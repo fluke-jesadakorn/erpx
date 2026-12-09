@@ -60,8 +60,10 @@ describe('quality hold-evidence full head dedupe (r25)', () => {
   });
   test('the hold-evidence reader uses the shared head with no residual inline copy', () => {
     const exec = read('adapters/executive-main-evidence-sources.ts');
-    expect(exec.match(/holdEvidenceSource\(/g)).toHaveLength(1);
-    expect(exec).toContain('import { holdEvidenceSource } from "./inspection-evidence-source-sql";');
+    expect(exec.match(/holdEvidenceSource\(/g)).toBeNull();
+    expect(exec).not.toContain('import { holdEvidenceSource } from "./inspection-evidence-source-sql";');
+    expect(exec).not.toContain('.prepare(');
+    expect(exec).toContain('RD_EXEC_EVIDENCE_QUALITY_HOLDS_DEFAULT');
     expect(exec).not.toContain('commerceProjectionSources');
     expect(exec).not.toContain('SELECT h.id,h.id hold_id,');
     expect(exec).not.toContain('FROM inventory_quality_holds h\n    JOIN (${commerceProjectionSources.commerce_products})');

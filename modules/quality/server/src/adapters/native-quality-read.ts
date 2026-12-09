@@ -35,6 +35,14 @@ export const RD_EXEC_METRIC_QUALITY_RELEASES_RELEASED = "quality_rd_exec_metric_
 export const RD_EXEC_METRIC_INSPECTION_PASS_RATE_DEFAULT = "quality_rd_exec_metric_inspection_pass_rate_default";
 export const RD_EXEC_METRIC_INSPECTION_PASS_RATE_MONTH = "quality_rd_exec_metric_inspection_pass_rate_month";
 export const RD_EXEC_METRIC_INSPECTION_PASS_RATE_BRANCH = "quality_rd_exec_metric_inspection_pass_rate_branch";
+export const RD_EXEC_EVIDENCE_QUALITY_HOLDS_DEFAULT = "quality_rd_exec_evidence_quality_holds_default";
+export const RD_EXEC_EVIDENCE_QUALITY_HOLDS_CURSOR = "quality_rd_exec_evidence_quality_holds_cursor";
+export const RD_EXEC_EVIDENCE_QUALITY_HOLDS_QUERY = "quality_rd_exec_evidence_quality_holds_query";
+export const RD_EXEC_EVIDENCE_QUALITY_HOLDS_QUERY_CURSOR = "quality_rd_exec_evidence_quality_holds_query_cursor";
+export const RD_EXEC_EVIDENCE_QUALITY_RELEASES_DEFAULT = "quality_rd_exec_evidence_quality_releases_default";
+export const RD_EXEC_EVIDENCE_QUALITY_RELEASES_CURSOR = "quality_rd_exec_evidence_quality_releases_cursor";
+export const RD_EXEC_EVIDENCE_QUALITY_RELEASES_QUERY = "quality_rd_exec_evidence_quality_releases_query";
+export const RD_EXEC_EVIDENCE_QUALITY_RELEASES_QUERY_CURSOR = "quality_rd_exec_evidence_quality_releases_query_cursor";
 
 /**
  * The registered Holding a committed read runs on. The owner route is keyed

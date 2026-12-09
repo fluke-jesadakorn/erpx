@@ -201,6 +201,14 @@ const kinds = [
   { kind: 'quality_rd_hold_evidence_parent', const: 'RD_HOLD_EVIDENCE_PARENT', binds: 6, digest: '1a0d9d195e9e48cfd1fb875f4c80bbc432ac6e4605f49608168ed1b6acd0e624' },
   { kind: 'quality_rd_inspection_evidence', const: 'RD_INSPECTION_EVIDENCE', binds: 7, digest: '4dda854f2c22bb34a9f235321df42601d7a64c19fcad35a42267d4bbcd3f3445' },
   { kind: 'quality_rd_manufacturing_obligations', const: 'RD_MANUFACTURING_OBLIGATIONS', binds: 2, digest: '11d6cfccc4d33e43988c03553971a140931c95f11dc4fbb4e27e07d1c9be8034' },
+  { kind: 'quality_rd_exec_evidence_quality_holds_default', const: 'RD_EXEC_EVIDENCE_QUALITY_HOLDS_DEFAULT', binds: 4, digest: 'c7b3a912bef6ea23874db1bd8f0726d1998a8b832ce3e1de7216081170e03f2f' },
+  { kind: 'quality_rd_exec_evidence_quality_holds_cursor', const: 'RD_EXEC_EVIDENCE_QUALITY_HOLDS_CURSOR', binds: 6, digest: '4431f3c52c85e125470821a462adaf86d0c3bd589d4b4fb667080c9f3513dc0f' },
+  { kind: 'quality_rd_exec_evidence_quality_holds_query', const: 'RD_EXEC_EVIDENCE_QUALITY_HOLDS_QUERY', binds: 6, digest: '5c6b932fe28f3f8cd749868f8776ef54b68946e42afeff3bd29f9da96526e1f5' },
+  { kind: 'quality_rd_exec_evidence_quality_holds_query_cursor', const: 'RD_EXEC_EVIDENCE_QUALITY_HOLDS_QUERY_CURSOR', binds: 8, digest: 'e3adbd926700c5c591ac57b33a78c0e72113bb0f0883ede61a61962971c38237' },
+  { kind: 'quality_rd_exec_evidence_quality_releases_default', const: 'RD_EXEC_EVIDENCE_QUALITY_RELEASES_DEFAULT', binds: 6, digest: 'bf6b73e4c01b7609622ff14ecd601af48be17cd052620ffba530efd94621c166' },
+  { kind: 'quality_rd_exec_evidence_quality_releases_cursor', const: 'RD_EXEC_EVIDENCE_QUALITY_RELEASES_CURSOR', binds: 8, digest: '129df5b6468d71e6f4ee22b6cbe073a7d1b912be34194b4b7ec2dffe43bfa1ef' },
+  { kind: 'quality_rd_exec_evidence_quality_releases_query', const: 'RD_EXEC_EVIDENCE_QUALITY_RELEASES_QUERY', binds: 8, digest: 'fd9c011c05c86888725de17b29683fbe4163c47da8befca58d060bb3e3747f9c' },
+  { kind: 'quality_rd_exec_evidence_quality_releases_query_cursor', const: 'RD_EXEC_EVIDENCE_QUALITY_RELEASES_QUERY_CURSOR', binds: 10, digest: 'eadc44f409a738d162e82158e9ee8fccb39a1524676a6aa55534042ed39edc9d' },
 ] as const;
 
 const rootPath = resolve(__dirname, '../../..');
@@ -231,7 +239,7 @@ describe('quality read-tail r9 native plan cutover', () => {
       ['adapters/alerts.ts', ['RD_ALERTS,[actor.userId,actor.companyId,actor.branchId,actor.branchId]']],
       ['adapters/attachment-purchases.ts', ['target==="hold"?RD_ATTACHMENT_PURCHASE_HOLD_SOURCE:RD_ATTACHMENT_PURCHASE_SPEC_SOURCE,[targetId,actor.companyId]']],
       ['adapters/attachment-read-sources.ts', ["RD_ATTACHMENT_IMAGE_SPEC:RD_ATTACHMENT_IMAGE_HOLD,[id,companyId]"]],
-      ['adapters/executive-main-evidence-sources.ts', ['RD_HOLD_EVIDENCE_PARENT, [recordId, actor.companyId, actor.branchId, actor.branchId, Date.parse(filters.from), Date.parse(filters.to) + 86400000]', 'RD_INSPECTION_EVIDENCE, [recordId, parent.hold_id, actor.companyId, actor.branchId, actor.branchId, Date.parse(filters.from), Date.parse(filters.to) + 86400000]']],
+      ['adapters/executive-main-evidence-sources.ts', ['RD_HOLD_EVIDENCE_PARENT, [recordId, actor.companyId, actor.branchId, actor.branchId, Date.parse(filters.from), Date.parse(filters.to) + 86400000]', 'RD_INSPECTION_EVIDENCE, [recordId, parent.hold_id, actor.companyId, actor.branchId, actor.branchId, Date.parse(filters.from), Date.parse(filters.to) + 86400000]', 'nativeQualityPlanAll<QualityInspectionRow>(kind, values, db)']],
       ['adapters/manufacturing-package-obligations.ts', ['RD_MANUFACTURING_OBLIGATIONS,[input.companyId,input.packageId==="manufacturing"]']],
     ];
     for (const [path, pins] of cases) {
@@ -259,6 +267,9 @@ describe('quality read-tail r9 native plan cutover', () => {
     const executive = repoRead('modules/quality/server/src/adapters/executive-main-evidence-sources.ts');
     expect(executive).toContain('RD_HOLD_EVIDENCE_PARENT');
     expect(executive).toContain('RD_INSPECTION_EVIDENCE');
+    expect(executive).toContain('RD_EXEC_EVIDENCE_QUALITY_HOLDS_DEFAULT');
+    expect(executive).toContain('RD_EXEC_EVIDENCE_QUALITY_RELEASES_QUERY_CURSOR');
+    expect(executive).not.toContain('.prepare(');
   });
 
   test('locks and the retained cross-owner projection consumers stay in place', () => {

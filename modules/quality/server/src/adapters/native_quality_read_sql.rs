@@ -378,6 +378,86 @@ const SQL_EXEC_METRIC_INSPECTION_PASS_RATE_BRANCH: &str = r#"SELECT COALESCE((SE
       WHERE h.company_id=? AND (?::text IS NULL OR h.branch_id=?) AND i.created_at>=? AND i.created_at<?
       GROUP BY 1 ORDER BY 1"#;
 
+/// Executive holds evidence search retired from executive-main-evidence-sources (default).
+pub const RD_EXEC_EVIDENCE_QUALITY_HOLDS_DEFAULT: &str = "quality_rd_exec_evidence_quality_holds_default";
+const SQL_EXEC_EVIDENCE_QUALITY_HOLDS_DEFAULT: &str = r#"SELECT h.id,h.id hold_id,h.updated_at created_at,h.version reviewed_version,h.status result,
+      p.name product_name,w.name warehouse_name
+    FROM inventory_quality_holds h
+    JOIN (SELECT "id","company_id","sku","name","unit","price_minor","tax_bps","status","version","tracking_mode" FROM commerce_products) p ON p.id=h.product_id AND p.company_id=h.company_id
+    JOIN (SELECT "id","company_id","branch_id","code","name","status","version" FROM commerce_warehouses) w ON w.id=h.warehouse_id AND w.company_id=h.company_id
+    WHERE h.company_id=? AND (?::text IS NULL OR h.branch_id=?) AND h.status NOT IN ('released','cancelled','disposed')
+    ORDER BY h.updated_at DESC,h.id DESC LIMIT ?"#;
+
+/// Executive holds evidence search retired from executive-main-evidence-sources (cursor).
+pub const RD_EXEC_EVIDENCE_QUALITY_HOLDS_CURSOR: &str = "quality_rd_exec_evidence_quality_holds_cursor";
+const SQL_EXEC_EVIDENCE_QUALITY_HOLDS_CURSOR: &str = r#"SELECT h.id,h.id hold_id,h.updated_at created_at,h.version reviewed_version,h.status result,
+      p.name product_name,w.name warehouse_name
+    FROM inventory_quality_holds h
+    JOIN (SELECT "id","company_id","sku","name","unit","price_minor","tax_bps","status","version","tracking_mode" FROM commerce_products) p ON p.id=h.product_id AND p.company_id=h.company_id
+    JOIN (SELECT "id","company_id","branch_id","code","name","status","version" FROM commerce_warehouses) w ON w.id=h.warehouse_id AND w.company_id=h.company_id
+    WHERE h.company_id=? AND (?::text IS NULL OR h.branch_id=?) AND h.status NOT IN ('released','cancelled','disposed') AND (h.updated_at,h.id)<(?,?)
+    ORDER BY h.updated_at DESC,h.id DESC LIMIT ?"#;
+
+/// Executive holds evidence search retired from executive-main-evidence-sources (query).
+pub const RD_EXEC_EVIDENCE_QUALITY_HOLDS_QUERY: &str = "quality_rd_exec_evidence_quality_holds_query";
+const SQL_EXEC_EVIDENCE_QUALITY_HOLDS_QUERY: &str = r#"SELECT h.id,h.id hold_id,h.updated_at created_at,h.version reviewed_version,h.status result,
+      p.name product_name,w.name warehouse_name
+    FROM inventory_quality_holds h
+    JOIN (SELECT "id","company_id","sku","name","unit","price_minor","tax_bps","status","version","tracking_mode" FROM commerce_products) p ON p.id=h.product_id AND p.company_id=h.company_id
+    JOIN (SELECT "id","company_id","branch_id","code","name","status","version" FROM commerce_warehouses) w ON w.id=h.warehouse_id AND w.company_id=h.company_id
+    WHERE h.company_id=? AND (?::text IS NULL OR h.branch_id=?) AND h.status NOT IN ('released','cancelled','disposed') AND (position(lower(?) in lower(p.name))>0 OR position(lower(?) in lower(h.status))>0)
+    ORDER BY h.updated_at DESC,h.id DESC LIMIT ?"#;
+
+/// Executive holds evidence search retired from executive-main-evidence-sources (query/cursor).
+pub const RD_EXEC_EVIDENCE_QUALITY_HOLDS_QUERY_CURSOR: &str = "quality_rd_exec_evidence_quality_holds_query_cursor";
+const SQL_EXEC_EVIDENCE_QUALITY_HOLDS_QUERY_CURSOR: &str = r#"SELECT h.id,h.id hold_id,h.updated_at created_at,h.version reviewed_version,h.status result,
+      p.name product_name,w.name warehouse_name
+    FROM inventory_quality_holds h
+    JOIN (SELECT "id","company_id","sku","name","unit","price_minor","tax_bps","status","version","tracking_mode" FROM commerce_products) p ON p.id=h.product_id AND p.company_id=h.company_id
+    JOIN (SELECT "id","company_id","branch_id","code","name","status","version" FROM commerce_warehouses) w ON w.id=h.warehouse_id AND w.company_id=h.company_id
+    WHERE h.company_id=? AND (?::text IS NULL OR h.branch_id=?) AND h.status NOT IN ('released','cancelled','disposed') AND (position(lower(?) in lower(p.name))>0 OR position(lower(?) in lower(h.status))>0) AND (h.updated_at,h.id)<(?,?)
+    ORDER BY h.updated_at DESC,h.id DESC LIMIT ?"#;
+
+/// Executive releases evidence search retired from executive-main-evidence-sources (default).
+pub const RD_EXEC_EVIDENCE_QUALITY_RELEASES_DEFAULT: &str = "quality_rd_exec_evidence_quality_releases_default";
+const SQL_EXEC_EVIDENCE_QUALITY_RELEASES_DEFAULT: &str = r#"SELECT h.id,h.id hold_id,h.released_at created_at,h.version reviewed_version,h.status result,
+      p.name product_name,w.name warehouse_name
+    FROM inventory_quality_holds h
+    JOIN (SELECT "id","company_id","sku","name","unit","price_minor","tax_bps","status","version","tracking_mode" FROM commerce_products) p ON p.id=h.product_id AND p.company_id=h.company_id
+    JOIN (SELECT "id","company_id","branch_id","code","name","status","version" FROM commerce_warehouses) w ON w.id=h.warehouse_id AND w.company_id=h.company_id
+    WHERE h.company_id=? AND (?::text IS NULL OR h.branch_id=?) AND h.status='released' AND h.released_at>=? AND h.released_at<?
+    ORDER BY h.released_at DESC,h.id DESC LIMIT ?"#;
+
+/// Executive releases evidence search retired from executive-main-evidence-sources (cursor).
+pub const RD_EXEC_EVIDENCE_QUALITY_RELEASES_CURSOR: &str = "quality_rd_exec_evidence_quality_releases_cursor";
+const SQL_EXEC_EVIDENCE_QUALITY_RELEASES_CURSOR: &str = r#"SELECT h.id,h.id hold_id,h.released_at created_at,h.version reviewed_version,h.status result,
+      p.name product_name,w.name warehouse_name
+    FROM inventory_quality_holds h
+    JOIN (SELECT "id","company_id","sku","name","unit","price_minor","tax_bps","status","version","tracking_mode" FROM commerce_products) p ON p.id=h.product_id AND p.company_id=h.company_id
+    JOIN (SELECT "id","company_id","branch_id","code","name","status","version" FROM commerce_warehouses) w ON w.id=h.warehouse_id AND w.company_id=h.company_id
+    WHERE h.company_id=? AND (?::text IS NULL OR h.branch_id=?) AND h.status='released' AND h.released_at>=? AND h.released_at<? AND (h.released_at,h.id)<(?,?)
+    ORDER BY h.released_at DESC,h.id DESC LIMIT ?"#;
+
+/// Executive releases evidence search retired from executive-main-evidence-sources (query).
+pub const RD_EXEC_EVIDENCE_QUALITY_RELEASES_QUERY: &str = "quality_rd_exec_evidence_quality_releases_query";
+const SQL_EXEC_EVIDENCE_QUALITY_RELEASES_QUERY: &str = r#"SELECT h.id,h.id hold_id,h.released_at created_at,h.version reviewed_version,h.status result,
+      p.name product_name,w.name warehouse_name
+    FROM inventory_quality_holds h
+    JOIN (SELECT "id","company_id","sku","name","unit","price_minor","tax_bps","status","version","tracking_mode" FROM commerce_products) p ON p.id=h.product_id AND p.company_id=h.company_id
+    JOIN (SELECT "id","company_id","branch_id","code","name","status","version" FROM commerce_warehouses) w ON w.id=h.warehouse_id AND w.company_id=h.company_id
+    WHERE h.company_id=? AND (?::text IS NULL OR h.branch_id=?) AND h.status='released' AND h.released_at>=? AND h.released_at<? AND (position(lower(?) in lower(p.name))>0 OR position(lower(?) in lower(h.status))>0)
+    ORDER BY h.released_at DESC,h.id DESC LIMIT ?"#;
+
+/// Executive releases evidence search retired from executive-main-evidence-sources (query/cursor).
+pub const RD_EXEC_EVIDENCE_QUALITY_RELEASES_QUERY_CURSOR: &str = "quality_rd_exec_evidence_quality_releases_query_cursor";
+const SQL_EXEC_EVIDENCE_QUALITY_RELEASES_QUERY_CURSOR: &str = r#"SELECT h.id,h.id hold_id,h.released_at created_at,h.version reviewed_version,h.status result,
+      p.name product_name,w.name warehouse_name
+    FROM inventory_quality_holds h
+    JOIN (SELECT "id","company_id","sku","name","unit","price_minor","tax_bps","status","version","tracking_mode" FROM commerce_products) p ON p.id=h.product_id AND p.company_id=h.company_id
+    JOIN (SELECT "id","company_id","branch_id","code","name","status","version" FROM commerce_warehouses) w ON w.id=h.warehouse_id AND w.company_id=h.company_id
+    WHERE h.company_id=? AND (?::text IS NULL OR h.branch_id=?) AND h.status='released' AND h.released_at>=? AND h.released_at<? AND (position(lower(?) in lower(p.name))>0 OR position(lower(?) in lower(h.status))>0) AND (h.released_at,h.id)<(?,?)
+    ORDER BY h.released_at DESC,h.id DESC LIMIT ?"#;
+
 pub struct QualityReadStatement {
     pub kind: &'static str,
     pub sql: &'static str,
@@ -558,6 +638,54 @@ const READ_EXEC_METRIC_INSPECTION_PASS_RATE_BRANCH: QualityReadStatement = Quali
     bind_count: 5,
 };
 
+const READ_EXEC_EVIDENCE_QUALITY_HOLDS_DEFAULT: QualityReadStatement = QualityReadStatement {
+    kind: RD_EXEC_EVIDENCE_QUALITY_HOLDS_DEFAULT,
+    sql: SQL_EXEC_EVIDENCE_QUALITY_HOLDS_DEFAULT,
+    bind_count: 4,
+};
+
+const READ_EXEC_EVIDENCE_QUALITY_HOLDS_CURSOR: QualityReadStatement = QualityReadStatement {
+    kind: RD_EXEC_EVIDENCE_QUALITY_HOLDS_CURSOR,
+    sql: SQL_EXEC_EVIDENCE_QUALITY_HOLDS_CURSOR,
+    bind_count: 6,
+};
+
+const READ_EXEC_EVIDENCE_QUALITY_HOLDS_QUERY: QualityReadStatement = QualityReadStatement {
+    kind: RD_EXEC_EVIDENCE_QUALITY_HOLDS_QUERY,
+    sql: SQL_EXEC_EVIDENCE_QUALITY_HOLDS_QUERY,
+    bind_count: 6,
+};
+
+const READ_EXEC_EVIDENCE_QUALITY_HOLDS_QUERY_CURSOR: QualityReadStatement = QualityReadStatement {
+    kind: RD_EXEC_EVIDENCE_QUALITY_HOLDS_QUERY_CURSOR,
+    sql: SQL_EXEC_EVIDENCE_QUALITY_HOLDS_QUERY_CURSOR,
+    bind_count: 8,
+};
+
+const READ_EXEC_EVIDENCE_QUALITY_RELEASES_DEFAULT: QualityReadStatement = QualityReadStatement {
+    kind: RD_EXEC_EVIDENCE_QUALITY_RELEASES_DEFAULT,
+    sql: SQL_EXEC_EVIDENCE_QUALITY_RELEASES_DEFAULT,
+    bind_count: 6,
+};
+
+const READ_EXEC_EVIDENCE_QUALITY_RELEASES_CURSOR: QualityReadStatement = QualityReadStatement {
+    kind: RD_EXEC_EVIDENCE_QUALITY_RELEASES_CURSOR,
+    sql: SQL_EXEC_EVIDENCE_QUALITY_RELEASES_CURSOR,
+    bind_count: 8,
+};
+
+const READ_EXEC_EVIDENCE_QUALITY_RELEASES_QUERY: QualityReadStatement = QualityReadStatement {
+    kind: RD_EXEC_EVIDENCE_QUALITY_RELEASES_QUERY,
+    sql: SQL_EXEC_EVIDENCE_QUALITY_RELEASES_QUERY,
+    bind_count: 8,
+};
+
+const READ_EXEC_EVIDENCE_QUALITY_RELEASES_QUERY_CURSOR: QualityReadStatement = QualityReadStatement {
+    kind: RD_EXEC_EVIDENCE_QUALITY_RELEASES_QUERY_CURSOR,
+    sql: SQL_EXEC_EVIDENCE_QUALITY_RELEASES_QUERY_CURSOR,
+    bind_count: 10,
+};
+
 /// Resolve one transaction-bound plan kind. The caller executes the returned
 /// statement on its own already-open unit, so the caller's uncommitted state
 /// and locks stay visible. No SQL is accepted from the wire.
@@ -589,6 +717,14 @@ pub fn plan_statement(kind: &str) -> Option<&'static QualityReadStatement> {
         RD_EXEC_METRIC_INSPECTION_PASS_RATE_DEFAULT => Some(&READ_EXEC_METRIC_INSPECTION_PASS_RATE_DEFAULT),
         RD_EXEC_METRIC_INSPECTION_PASS_RATE_MONTH => Some(&READ_EXEC_METRIC_INSPECTION_PASS_RATE_MONTH),
         RD_EXEC_METRIC_INSPECTION_PASS_RATE_BRANCH => Some(&READ_EXEC_METRIC_INSPECTION_PASS_RATE_BRANCH),
+        RD_EXEC_EVIDENCE_QUALITY_HOLDS_DEFAULT => Some(&READ_EXEC_EVIDENCE_QUALITY_HOLDS_DEFAULT),
+        RD_EXEC_EVIDENCE_QUALITY_HOLDS_CURSOR => Some(&READ_EXEC_EVIDENCE_QUALITY_HOLDS_CURSOR),
+        RD_EXEC_EVIDENCE_QUALITY_HOLDS_QUERY => Some(&READ_EXEC_EVIDENCE_QUALITY_HOLDS_QUERY),
+        RD_EXEC_EVIDENCE_QUALITY_HOLDS_QUERY_CURSOR => Some(&READ_EXEC_EVIDENCE_QUALITY_HOLDS_QUERY_CURSOR),
+        RD_EXEC_EVIDENCE_QUALITY_RELEASES_DEFAULT => Some(&READ_EXEC_EVIDENCE_QUALITY_RELEASES_DEFAULT),
+        RD_EXEC_EVIDENCE_QUALITY_RELEASES_CURSOR => Some(&READ_EXEC_EVIDENCE_QUALITY_RELEASES_CURSOR),
+        RD_EXEC_EVIDENCE_QUALITY_RELEASES_QUERY => Some(&READ_EXEC_EVIDENCE_QUALITY_RELEASES_QUERY),
+        RD_EXEC_EVIDENCE_QUALITY_RELEASES_QUERY_CURSOR => Some(&READ_EXEC_EVIDENCE_QUALITY_RELEASES_QUERY_CURSOR),
         _ => None,
     }
 }
@@ -764,6 +900,35 @@ mod tests {
             assert_eq!(format!("{:x}", Sha256::digest(plan.sql.as_bytes())), hash, "{kind}");
         }
         assert!(plan_statement("quality_rd_exec_metric_quality_holds_missing").is_none());
+    }
+
+
+    #[test]
+    fn executive_evidence_search_reads_are_exact() {
+        use sha2::{Digest, Sha256};
+        let cases = [
+            (RD_EXEC_EVIDENCE_QUALITY_HOLDS_DEFAULT, 4, "c7b3a912bef6ea23874db1bd8f0726d1998a8b832ce3e1de7216081170e03f2f"),
+            (RD_EXEC_EVIDENCE_QUALITY_HOLDS_CURSOR, 6, "4431f3c52c85e125470821a462adaf86d0c3bd589d4b4fb667080c9f3513dc0f"),
+            (RD_EXEC_EVIDENCE_QUALITY_HOLDS_QUERY, 6, "5c6b932fe28f3f8cd749868f8776ef54b68946e42afeff3bd29f9da96526e1f5"),
+            (RD_EXEC_EVIDENCE_QUALITY_HOLDS_QUERY_CURSOR, 8, "e3adbd926700c5c591ac57b33a78c0e72113bb0f0883ede61a61962971c38237"),
+            (RD_EXEC_EVIDENCE_QUALITY_RELEASES_DEFAULT, 6, "bf6b73e4c01b7609622ff14ecd601af48be17cd052620ffba530efd94621c166"),
+            (RD_EXEC_EVIDENCE_QUALITY_RELEASES_CURSOR, 8, "129df5b6468d71e6f4ee22b6cbe073a7d1b912be34194b4b7ec2dffe43bfa1ef"),
+            (RD_EXEC_EVIDENCE_QUALITY_RELEASES_QUERY, 8, "fd9c011c05c86888725de17b29683fbe4163c47da8befca58d060bb3e3747f9c"),
+            (RD_EXEC_EVIDENCE_QUALITY_RELEASES_QUERY_CURSOR, 10, "eadc44f409a738d162e82158e9ee8fccb39a1524676a6aa55534042ed39edc9d"),
+        ];
+        for (kind, binds, hash) in cases {
+            let plan = plan_statement(kind).expect("registered executive evidence plan kind");
+            assert_eq!(plan.kind, kind);
+            assert_eq!(plan.bind_count, binds, "{kind}");
+            assert_eq!(plan.sql.matches('?').count(), binds, "{kind}");
+            assert!(plan.sql.starts_with("SELECT h.id,h.id hold_id,"), "{kind}");
+            assert!(!plan.sql.contains("FOR UPDATE"), "{kind}");
+            assert!(!plan.sql.contains("LOCK "), "{kind}");
+            assert!(!plan.sql.contains(';'), "{kind}");
+            assert!(data_statement(kind).is_none(), "{kind}");
+            assert_eq!(format!("{:x}", Sha256::digest(plan.sql.as_bytes())), hash, "{kind}");
+        }
+        assert!(plan_statement("quality_rd_exec_evidence_quality_holds_missing").is_none());
     }
 
     #[test]
