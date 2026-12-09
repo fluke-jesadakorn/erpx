@@ -3,7 +3,7 @@ import {randomUUID} from "node:crypto";
 import type {TaskAlertRow} from "@erpx/operations-server/public/staff-task-alerts-contract";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {isTransactionalSqlDatabase,type SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
-import {projectsPackageEnforcementMode,readPurchasedAccesses,companyPurchaseReadLocks,purchaseCommandBoundary,purchaseCommandFailure} from "@erpx/commercial-server/public/purchase-command-boundary";
+import {projectsPackageEnforcementMode,readPurchasedAccesses,companyPurchaseReadLocks,purchaseCommandBoundary,purchaseCommandFailure,runPurchaseBoundary} from "@erpx/commercial-server/public/purchase-command-boundary";
 import {purchasedCapabilityPredicate} from "@erpx/commercial-server/public/purchased-capability-sql";
 import {projectPurchaseSourceHead} from './read-tail-r32';
 import {assignmentViewerSelect} from './read-tail-r28';
@@ -38,11 +38,11 @@ export async function withProjectTaskAlert<Result>(owner:SqlDatabase,selected:Ta
    const candidates=(await nativeProjectReadAll<{id:string;version:number}>(PROJECTS_RD_ALERT_RECIPIENT_ASSIGNMENTS,[target.userId,target.companyId],database)).results;
    for(const candidate of candidates){if(await nativeProjectReadFirst<{allowed:unknown}>(PROJECTS_RD_TASK_ALERT_AUTHORITY,[candidate.id,target.userId,target.companyId,candidate.version,target.id,target.companyId],database)){assignment=candidate;break;}}
    if(!assignment)return undefined;await (await nativeProjectLock(PROJECTS_LOCK_ASSIGNMENT_SHARE,[assignment.id],database)).all();
-   for(const capability of capabilities){const key=`project-alert:${randomUUID()}`,boundary=purchaseCommandBoundary(database,mode,key,{companyId:target.companyId,capability,purpose:'settle-existing'})!;await database.batch(boundary.before);boundaries.push({key,boundary});}
+   for(const capability of capabilities){const key=`project-alert:${randomUUID()}`,boundary=purchaseCommandBoundary(database,mode,key,{companyId:target.companyId,capability,purpose:'settle-existing'})!;await runPurchaseBoundary(database,boundary.before);boundaries.push({key,boundary});}
   }
   const result=await run(database);await flushFinanceDeferredEffects(database);
   if(!before||before!==((await nativeProjectReadFirst<{image:string}>(PROJECTS_RD_TASK_ALERT_IMAGE,[target.id,target.companyId],database))?.image??null))throw new ApiError(409,'PROJECT_ALERT_SOURCE_CHANGED','The queued Project task source changed before alert commit.');
   if(assignment&&!await nativeProjectReadFirst<{allowed:unknown}>(PROJECTS_RD_TASK_ALERT_AUTHORITY,[assignment.id,target.userId,target.companyId,assignment.version,target.id,target.companyId],database))throw new ApiError(403,'PROJECT_ALERT_AUTHORITY_CHANGED','The current Project alert recipient authority changed.');
-  const observations=await database.batch(boundaries.flatMap(({key,boundary})=>[...boundary.after,clearWorkflowCommandAssertions(database, key)]));boundaries[0]?.boundary.observe?.(observations);return result;
+  const observations=await runPurchaseBoundary(database,boundaries.flatMap(({key,boundary})=>[...boundary.after,clearWorkflowCommandAssertions(database, key)]));boundaries[0]?.boundary.observe?.(observations);return result;
  });}catch(error){throw purchaseCommandFailure(error)??error;}
 }

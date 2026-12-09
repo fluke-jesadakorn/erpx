@@ -7,7 +7,7 @@ import {holdingResources} from "../../../../../platform/runtime/server/src/publi
 import {isTransactionalSqlDatabase,type SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {flushFinanceDeferredEffects} from "@erpx/finance-server/public/finance-transactions";
-import {commercePackageEnforcementMode,checkPurchasedCapability,readPurchasedAccess,companyPurchaseReadLocks,purchaseCommandBoundary,purchaseCommandFailure} from "@erpx/commercial-server/public/purchase-command-boundary";
+import {commercePackageEnforcementMode,checkPurchasedCapability,readPurchasedAccess,companyPurchaseReadLocks,purchaseCommandBoundary,purchaseCommandFailure,runPurchaseBoundary} from "@erpx/commercial-server/public/purchase-command-boundary";
 import type {CapabilityPurpose} from "@erpx/commercial-server/public/rules/packages";
 import {supplierBillSchema,requestedBillReceipts} from "@erpx/procurement-server/domain/supplier-bills";
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
@@ -36,10 +36,10 @@ export async function withSupplierBillPurchasedCommand<Result>(actor:WorkContext
   for(const item of boundaries)await checkPurchasedCapability(database,mode,item.scope);await authority(database,actor,command.permissions,key);
   if(command.capture&&!replay)for(const receipt of requestedBillReceipts(supplierBillSchema.parse(command.capture))){const lock=await nativeProcurementLock(PROCUREMENT_LOCK_PURCHASE_RECEIPT_ROW,[receipt.fulfillmentId,actor.companyId,actor.branchId,actor.branchId,actor.departmentId,actor.departmentId],database),source=await lock.first();if(!source)throw new ApiError(404,"RECEIPT_NOT_FOUND","The actual Purchase receipt is not available in this workspace.");}
   else if(!command.policy&&!await image(database,actor,command.id))throw new ApiError(404,"SUPPLIER_BILL_NOT_FOUND","The actual supplier invoice source was not found.");
-  const purchases=boundaries.map(item=>({...item,boundary:purchaseCommandBoundary(database,mode,item.key,item.scope)!}));await database.batch(purchases.flatMap(item=>item.boundary.before));
+  const purchases=boundaries.map(item=>({...item,boundary:purchaseCommandBoundary(database,mode,item.key,item.scope)!}));await runPurchaseBoundary(database,purchases.flatMap(item=>item.boundary.before));
   const result=await run(database),witness=command.policy?null:await image(database,actor,command.id);if(!command.policy&&!witness)throw new ApiError(409,"SUPPLIER_BILL_SOURCE_CHANGED","The actual Purchase invoice source changed.");
   await flushFinanceDeferredEffects(database);await authority(database,actor,command.permissions,key);
   if(witness){const after=await image(database,actor,command.id);if(after!==witness)throw new ApiError(409,"SUPPLIER_BILL_SOURCE_CHANGED","The actual Purchase invoice source changed before commit.");}
-  const observed=await database.batch(purchases.flatMap(item=>[...item.boundary.after,clearWorkflowCommandAssertions(database, item.key)]));purchases[0]?.boundary.observe?.(observed);return result;
+  const observed=await runPurchaseBoundary(database,purchases.flatMap(item=>[...item.boundary.after,clearWorkflowCommandAssertions(database, item.key)]));purchases[0]?.boundary.observe?.(observed);return result;
  });}catch(error){throw purchaseCommandFailure(error)??financialConstraintError(error)??error;}
 }

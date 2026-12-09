@@ -9,7 +9,7 @@ import {currentAssignmentReadScope} from '@erpx/identity-access-server/public/re
 import {iamMutationGuards} from '@erpx/identity-access-server/public/iam-store';
 import {lockQueuedCommandAuthority,requireQueuedAccountAuthority} from '@erpx/identity-access-server/public/queued-command-authority';
 import {workContextGuards} from '@erpx/workflow-server/public/command-guards';
-import {appsPackageEnforcementMode,companyPurchaseReadLocks,readPurchasedAccess,checkPurchasedCapability,purchaseCommandBoundary,purchaseCommandFailure} from '@erpx/commercial-server/public/purchase-command-boundary';
+import {appsPackageEnforcementMode,companyPurchaseReadLocks,readPurchasedAccess,checkPurchasedCapability,purchaseCommandBoundary,purchaseCommandFailure,runPurchaseBoundary} from '@erpx/commercial-server/public/purchase-command-boundary';
 import type {CapabilityPurpose} from '@erpx/commercial-server/public/rules/packages';
 import {flushFinanceDeferredEffects} from '@erpx/finance-server/public/finance-transactions';
 import {lockScheduledFeatureSources} from '@erpx/pms-server/public/scheduled-feature-source-locks';
@@ -83,7 +83,7 @@ export async function withCalendarPurchasedTransaction<Result>(owner:SqlDatabase
  try{return await owner.transaction(async database=>{
   await calendarManualSourceReadLocks(database,actor.companyId);
   const id='id'in input&&input.id?input.id:`calendar-${key}`,operation=`calendar.${input.action}`,receipt=await nativeWorkFirst(WP_RD_CALENDAR_COMMAND_RECEIPT,[key,actor.userId,operation,id,actor.companyId],database,actor.companyId),purpose=receipt?'history' as const:calendarCommandPurpose(input),scope={companyId:actor.companyId,capability:'work.calendar',purpose},guard=`calendar-purchase:${randomUUID()}`,boundary=purchaseCommandBoundary(database,mode,guard,scope)!;
-  await current(database,actor,guard,true);await ready(database,actor);await checkPurchasedCapability(database,mode,scope);await recordAuthority(database,actor,input,id,!!('id'in input&&input.id)||!!receipt);await database.batch(boundary.before);
+  await current(database,actor,guard,true);await ready(database,actor);await checkPurchasedCapability(database,mode,scope);await recordAuthority(database,actor,input,id,!!('id'in input&&input.id)||!!receipt);await runPurchaseBoundary(database,boundary.before);
   const result=await run(database);
   if(!result||typeof result!=='object'||!('id'in result)||typeof result.id!=='string'||!('version'in result)||typeof result.version!=='number')throw new ApiError(503,'CALENDAR_RESULT_REQUIRED','The normal Calendar owner acknowledgement is unavailable.');
   const resultId=result.id,ids=[...new Set([id,resultId])];
@@ -95,6 +95,6 @@ export async function withCalendarPurchasedTransaction<Result>(owner:SqlDatabase
   if(await nativeWorkFirst<number>(kind(input)==='appointment'?WP_RD_CALENDAR_APPOINTMENT_VERSION:WP_RD_CALENDAR_ANNOUNCEMENT_VERSION,[resultId,actor.companyId],database,actor.companyId,'version')!==result.version&&!receipt)throw new ApiError(409,'CALENDAR_SOURCE_CHANGED','The original Calendar acknowledgement no longer matches its source.');
   await flushFinanceDeferredEffects(database);
   for(let i=0;i<ids.length;i++)if(!completed[i]||await image(database,actor.companyId,kind(input),ids[i])!==completed[i])throw new ApiError(409,'CALENDAR_SOURCE_CHANGED','The completed Calendar source changed during deferred effects.');
-  await current(database,actor,guard,true);await ready(database,actor);await recordAuthority(database,actor,input,resultId,true);if(queued)await requireQueuedAccountAuthority(database,queued);const results=await database.batch([...boundary.after,await nativeClearCommandAssertions(database, actor.companyId, guard)]);boundary.observe?.(results);return result;
+  await current(database,actor,guard,true);await ready(database,actor);await recordAuthority(database,actor,input,resultId,true);if(queued)await requireQueuedAccountAuthority(database,queued);const results=await runPurchaseBoundary(database,[...boundary.after,await nativeClearCommandAssertions(database, actor.companyId, guard)]);boundary.observe?.(results);return result;
  });}catch(error){throw purchaseCommandFailure(error)??error;}
 }

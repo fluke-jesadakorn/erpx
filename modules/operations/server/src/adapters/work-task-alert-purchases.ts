@@ -12,7 +12,7 @@ import {workApprovalSettlementSources as approval,workTaskApprovalSourceLocks} f
 import {finalRootOwnerProjectionSources as people} from '@erpx/people-payroll-server/public/final-root-owner-projection-sources';
 import {lockQueuedCommandAuthority} from '@erpx/identity-access-server/public/queued-command-authority';
 import {withProjectTaskAlert} from '@erpx/projects-server/public/scheduled-tasks';
-import {appsPackageEnforcementMode,projectsPackageEnforcementMode,readPurchasedAccesses,companyPurchaseReadLocks,purchaseCommandBoundary,purchaseCommandFailure} from '@erpx/commercial-server/public/purchase-command-boundary';
+import {appsPackageEnforcementMode,projectsPackageEnforcementMode,readPurchasedAccesses,companyPurchaseReadLocks,purchaseCommandBoundary,purchaseCommandFailure,runPurchaseBoundary} from '@erpx/commercial-server/public/purchase-command-boundary';
 import {purchasedCapabilityPredicate} from '@erpx/commercial-server/public/purchased-capability-sql';
 import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-availability";
 import {lockScheduledFeatureSources} from '@erpx/pms-server/public/scheduled-feature-source-locks';
@@ -82,12 +82,12 @@ export async function withWorkTaskAlert<Result>(owner:SqlDatabase,selected:TaskA
   if(codes.length){
    const purchased=await readPurchasedAccesses(database,mode,target.companyId,codes);if(codes.some(code=>!purchased[code].settleExisting))return undefined;
    assignment=(await recipientRows())[0];if(!assignment)return undefined;
-   for(const capability of codes){const key=`work-alert:${randomUUID()}`,boundary=purchaseCommandBoundary(database,mode,key,{companyId:target.companyId,capability,purpose:'settle-existing'})!;await database.batch(boundary.before);fences.push({key,boundary});}
+   for(const capability of codes){const key=`work-alert:${randomUUID()}`,boundary=purchaseCommandBoundary(database,mode,key,{companyId:target.companyId,capability,purpose:'settle-existing'})!;await runPurchaseBoundary(database,boundary.before);fences.push({key,boundary});}
   }
   const result=await run(database);await flushFinanceDeferredEffects(database);
   const socialAfter=await workTaskSocialPurchaseSource(database,target.companyId,target.id);
   if(!image||image!==await taskImage(database,target.id,target.companyId)||social.postsImage!==socialAfter.postsImage||social.originImage!==socialAfter.originImage)throw new ApiError(409,'WORK_ALERT_SOURCE_CHANGED','The original queued Work task source changed before alert commit.');
   if(assignment&&!(await recipientRows()).some(row=>row.id===assignment!.id&&row.version===assignment!.version))throw new ApiError(403,'WORK_ALERT_AUTHORITY_CHANGED','The current original Work alert recipient authority changed.');
-  const results=await database.batch(fences.flatMap(({key,boundary})=>[...boundary.after,clearWorkflowCommandAssertions(database, key)]));fences[0]?.boundary.observe?.(results);return result;
+  const results=await runPurchaseBoundary(database,fences.flatMap(({key,boundary})=>[...boundary.after,clearWorkflowCommandAssertions(database, key)]));fences[0]?.boundary.observe?.(results);return result;
  });}catch(error){throw purchaseCommandFailure(error)??error;}
 }

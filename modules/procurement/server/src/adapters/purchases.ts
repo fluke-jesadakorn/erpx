@@ -10,7 +10,7 @@ import {isTransactionalSqlDatabase,type SqlDatabase} from "@erpx/platform-runtim
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {flushFinanceDeferredEffects} from "@erpx/finance-server/public/finance-transactions";
 import {deferCommerceOwnerCheck} from "@erpx/commerce-server/public/purchase-boundary";
-import {commercePackageEnforcementMode,checkPurchasedCapability,readPurchasedAccess,companyPurchaseReadLocks,purchaseCommandBoundary,purchaseCommandFailure} from "@erpx/commercial-server/public/purchase-command-boundary";
+import {commercePackageEnforcementMode,checkPurchasedCapability,readPurchasedAccess,companyPurchaseReadLocks,purchaseCommandBoundary,purchaseCommandFailure,runPurchaseBoundary} from "@erpx/commercial-server/public/purchase-command-boundary";
 import type {CapabilityPurpose} from "@erpx/commercial-server/public/rules/packages";
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
 
@@ -72,12 +72,12 @@ export async function withProcurementPurchasedCommand<Result>(actor:WorkContext,
   const before=await source(database,actor,command.target,true);
   if(!before&&!command.creating)throw new ApiError(404,"PROCUREMENT_SOURCE_NOT_FOUND","The original purchasing source was not found in this workspace.");
   const key=`procurement-purchase:${randomUUID()}`,boundary=purchaseCommandBoundary(database,mode,key,scope)!;
-  await current(database,actor,command.permissions,before,key);await database.batch(boundary.before);
+  await current(database,actor,command.permissions,before,key);await runPurchaseBoundary(database,boundary.before);
   const result=await run(database),after=await source(database,actor,command.target);
   if(!after)throw new ApiError(409,"PROCUREMENT_SOURCE_CHANGED","The original purchasing source changed.");
   await flushFinanceDeferredEffects(database);
   await current(database,actor,command.permissions,after,key);
-  const observed=await database.batch([...sourceFence(database,command.target,after,key),...boundary.after,clearWorkflowCommandAssertions(database, key)]);boundary.observe?.(observed);
+  const observed=await runPurchaseBoundary(database,[...sourceFence(database,command.target,after,key),...boundary.after,clearWorkflowCommandAssertions(database, key)]);boundary.observe?.(observed);
   return result;
  });}catch(error){throw sourceFailure(error)??purchaseCommandFailure(error)??financialConstraintError(error)??error;}
 }
@@ -90,13 +90,13 @@ export async function prepareRfqPurchaseHandoff(database:SqlDatabase,actor:WorkC
  const target:Target={kind:"rfq",id:rfqId},before=await source(database,actor,target,true);
  if(!before)throw new ApiError(404,"RFQ_NOT_FOUND","Quotation request not found in this scope.");
  const scope={companyId:actor.companyId,capability,purpose:"new-work" as const},boundaryKey=`rfq-handoff-purchase:${randomUUID()}`,boundary=purchaseCommandBoundary(database,mode,boundaryKey,scope)!;
- await checkPurchasedCapability(database,mode,scope);await current(database,actor,["commerce.read","commerce.purchase"],before,boundaryKey);await database.batch(boundary.before);
+ await checkPurchasedCapability(database,mode,scope);await current(database,actor,["commerce.read","commerce.purchase"],before,boundaryKey);await runPurchaseBoundary(database,boundary.before);
  const sourceImage=JSON.parse(before.image) as {record:Record<string,unknown>;lines:unknown;offers:unknown;offerLines:unknown};
  const original=sourceImage.record;
  const expected:Record<string,unknown>={...original,...(editing?{}:{status:"ordered",order_id:orderId,version:Number(original.version)+1})};delete expected.updated_at;
  deferCommerceOwnerCheck(database,actor,async()=>{
   await current(database,actor,["commerce.read","commerce.purchase"],before,boundaryKey);
-  try{const observed=await database.batch([
+  try{const observed=await runPurchaseBoundary(database,[
    nativeProcurementGuard(database,boundaryKey,"rfq-handoff-source",PROCUREMENT_RD_RFQ_HANDOFF_SOURCE_GUARD,[rfqId,orderId,JSON.stringify({record:expected,lines:sourceImage.lines,offers:sourceImage.offers,offerLines:sourceImage.offerLines})]),
    ...boundary.after,clearWorkflowCommandAssertions(database, boundaryKey)
   ]);boundary.observe?.(observed);}catch(error){throw sourceFailure(error)??error;}

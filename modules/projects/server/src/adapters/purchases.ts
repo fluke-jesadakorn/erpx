@@ -11,7 +11,7 @@ import {StaffPolicyIdentityAccessFacts} from "@erpx/identity-access-server/publi
 import {projectWorkerReferenceSourceReadLocks,projectWorkerReferenceWitness} from "@erpx/people-payroll-server/public/project-worker-references";
 import {projectTaskSourceReadLocks} from "@erpx/operations-server/public/project-source-locks";
 import {workContextGuards,financialConstraintError} from '@erpx/workflow-server/public/command-guards';
-import {projectsPackageEnforcementMode,readPurchasedAccesses,checkPurchasedCapability,companyPurchaseReadLocks,purchaseCommandBoundary,purchaseCommandFailure} from "@erpx/commercial-server/public/purchase-command-boundary";
+import {projectsPackageEnforcementMode,readPurchasedAccesses,checkPurchasedCapability,companyPurchaseReadLocks,purchaseCommandBoundary,purchaseCommandFailure,runPurchaseBoundary} from "@erpx/commercial-server/public/purchase-command-boundary";
 import type {CapabilityPurpose} from "@erpx/commercial-server/public/rules/packages";
 import {flushFinanceDeferredEffects} from "@erpx/finance-server/public/finance-transactions";
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
@@ -113,7 +113,7 @@ export async function withProjectPurchasedCommand<Result>(owner:SqlDatabase,acto
   const scopes=[...new Set<ProjectCapability>(["projects.wbs",capability])].map(code=>({companyId:actor.companyId,capability:code,purpose}));
   const boundaries=scopes.map((scope,index)=>({key:`${key}:${index}`,boundary:purchaseCommandBoundary(database,mode,`${key}:${index}`,scope)!}));
   for(const scope of scopes)await checkPurchasedCapability(database,mode,scope);
-  await current(database,actor,key,permission);await database.batch(boundaries.flatMap(item=>item.boundary.before));
+  await current(database,actor,key,permission);await runPurchaseBoundary(database,boundaries.flatMap(item=>item.boundary.before));
   const workerImage=workers?await workerReferences(database,actor.companyId,workers):null,
    expectedMembers=members?(replay?await memberUsers(database,command.projectId):members):null;
   deferProjectOwnerCheck(database,actor.companyId,async()=>{
@@ -122,7 +122,7 @@ export async function withProjectPurchasedCommand<Result>(owner:SqlDatabase,acto
    if(before&&Object.keys(before).some(field=>before[field as keyof Source]!==after[field as keyof Source]))throw new ApiError(409,"PROJECT_SOURCE_CHANGED","The original Project owner or workspace changed.");
    if(command.target){const childAfter=await targetImage(database,actor,command.projectId,command.target);if(!childAfter||childBefore&&JSON.stringify(childBefore)!==JSON.stringify(childAfter))throw new ApiError(409,'PROJECT_SOURCE_CHANGED','The original Project source changed.');}
    await current(database,actor,key,permission);
-   const observations=await database.batch(boundaries.flatMap(item=>[...item.boundary.after,clearWorkflowCommandAssertions(database, item.key)]));
+   const observations=await runPurchaseBoundary(database,boundaries.flatMap(item=>[...item.boundary.after,clearWorkflowCommandAssertions(database, item.key)]));
    boundaries[0]?.boundary.observe?.(observations);
   });
   return run(database);
