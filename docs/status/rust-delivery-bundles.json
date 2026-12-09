@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32755,
+    "revision": 32763,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T10:11:43.010Z",
-      "expiresAt": "2026-12-09T10:41:43.010Z",
+      "heartbeatAt": "2026-12-09T10:14:49.656Z",
+      "expiresAt": "2026-12-09T10:44:49.656Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -352480,6 +352480,121 @@
         "nextAction": "Record workspaceGuard prod/eng release shapes (16) remain fill fallback; register prod static (8) + eng dim-flag (4 kinds) in follow-up slice.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.people-payroll.batch-ab-sites",
+        "goalId": "G4",
+        "owner": "people_payroll",
+        "title": "People-payroll batch A and B one-site reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/leave.ts",
+          "modules/people-payroll/server/src/adapters/leave-evidence.ts",
+          "modules/people-payroll/server/src/adapters/iam-subject-facts.ts",
+          "modules/people-payroll/server/src/adapters/financial-product-entry.ts",
+          "modules/people-payroll/server/src/adapters/finance-record-sources.ts",
+          "modules/people-payroll/server/src/adapters/finance-ai-receipt-candidates.ts",
+          "modules/people-payroll/server/src/adapters/company-acceptance-facts.ts",
+          "modules/people-payroll/server/src/adapters/executive-engagement-source.ts",
+          "modules/people-payroll/server/src/adapters/expense-payment-read.ts",
+          "modules/people-payroll/server/src/adapters/expense-workflow-read.ts",
+          "modules/people-payroll/server/src/adapters/final-pay-cancellation-sources.ts",
+          "modules/people-payroll/server/src/adapters/final-pay-cancellation-terminal-sources.ts",
+          "modules/people-payroll/server/src/adapters/native_read_sql.rs",
+          "modules/people-payroll/server/src/adapters/native_guard_sql.rs",
+          "modules/people-payroll/server/src/adapters/native_lock_sql.rs",
+          "modules/people-payroll/server/src/adapters/native-people-payroll-read.ts",
+          "tests/unit/people_payroll/**"
+        ],
+        "resources": [
+          "owner:people_payroll"
+        ],
+        "claim": null,
+        "baseSha": "8bfb20be22913efdcd42c0bbbbdec12fd6532131",
+        "implementedCommit": "674a520fe14c188f3514404c71fb0dca0cf58ea8",
+        "lastPushedSha": "674a520fe14c188f3514404c71fb0dca0cf58ea8",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "674a520fe14c188f3514404c71fb0dca0cf58ea8",
+            "before": 12,
+            "after": 1,
+            "residual": [
+              {
+                "path": "modules/people-payroll/server/src/adapters/financial-product-entry.ts",
+                "writes": 1,
+                "removalTaskId": "retire.people-payroll.financial-entry-fallback",
+                "removalCondition": "Parameterized deployment-context plan for engineering/built shapes, then remove retained TS query builder."
+              }
+            ],
+            "note": "A: 12 reads + 1 guard (ANY state list) + 1 lock native. B: 6 reads native. Combined READS 639 -> 669, GUARDS 204 -> 205, LOCKS 95 -> 96, SELECT pin 366 -> 301. Counting: 12 sites -> 1 retained fallback (financial-product-entry prod/eng)."
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "674a520fe14c188f3514404c71fb0dca0cf58ea8",
+            "note": "300 passed combined (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "674a520fe14c188f3514404c71fb0dca0cf58ea8",
+            "note": "workers exit 0 for PP scope; lead re-run no PP error lines (inventory WIP errors elsewhere)."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead; financial-entry fallback tracked.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.people-payroll.financial-entry-fallback",
+        "goalId": "G4",
+        "owner": "people_payroll",
+        "title": "People-payroll financial product entry prod shapes",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/leave.ts",
+          "modules/people-payroll/server/src/adapters/leave-evidence.ts",
+          "modules/people-payroll/server/src/adapters/iam-subject-facts.ts",
+          "modules/people-payroll/server/src/adapters/financial-product-entry.ts",
+          "modules/people-payroll/server/src/adapters/finance-record-sources.ts",
+          "modules/people-payroll/server/src/adapters/finance-ai-receipt-candidates.ts",
+          "modules/people-payroll/server/src/adapters/company-acceptance-facts.ts",
+          "modules/people-payroll/server/src/adapters/executive-engagement-source.ts",
+          "modules/people-payroll/server/src/adapters/expense-payment-read.ts",
+          "modules/people-payroll/server/src/adapters/expense-workflow-read.ts",
+          "modules/people-payroll/server/src/adapters/final-pay-cancellation-sources.ts",
+          "modules/people-payroll/server/src/adapters/final-pay-cancellation-terminal-sources.ts",
+          "modules/people-payroll/server/src/adapters/native_read_sql.rs",
+          "modules/people-payroll/server/src/adapters/native_guard_sql.rs",
+          "modules/people-payroll/server/src/adapters/native_lock_sql.rs",
+          "modules/people-payroll/server/src/adapters/native-people-payroll-read.ts",
+          "tests/unit/people_payroll/**"
+        ],
+        "resources": [
+          "owner:people_payroll"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "financial-product-entry prod engineering/built shapes remain TS fallback (attestation/version literals); parameterized deployment-context plan needed, then remove builder.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -352488,21 +352603,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3182,
-      "migratedPackets": 2721,
+      "totalPackets": 3184,
+      "migratedPackets": 2722,
       "statusCounts": {
-        "pending": 31,
+        "pending": 32,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2721,
+        "migrated": 2722,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T10:12:41.445Z",
+    "updatedAt": "2026-12-09T10:15:08.518Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
