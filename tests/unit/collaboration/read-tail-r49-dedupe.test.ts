@@ -159,7 +159,7 @@ describe('Collaboration read-tail r49 protected SQL isolation', () => {
     // still byte-identical (oracled in read-tail-r50-dedupe.test.ts).
     expect(sha(line(shared, 'export const socialPostRevisionsAgg='))).toBe('69bcdd6271524e9466d33d6d2b0dd21a3dfb9caed2ce81658c8bbb2cd457575d');
     expect(sha(line(shared, 'export const socialPostRevisionsFileAgg='))).toBe('d649d3932556829deac57895db6435f4f6a1fcf6ba717d8d4c954b68200b4c8c');
-    expect(sha(fixed('adapters/inbox.ts'))).toBe('cc0e1bda00edb0deab138a9a0910cec291759edfd1c530fcd2505933392e29ba');
+    expect(sha(fixed('adapters/inbox.ts'))).toBe('be86b8a6c74afcf590e16967086466163df1ddcaeed4cffa31fd0e7530a36447');
     expect(sha(fixed('adapters/staff-notifications.ts'))).toBe('f8cd1582b9b76135980af81d008be64287ccbe25fb7f15093257a61aa6bc9bae');
     // The Messaging purchase image moved to the native owner registry kinds
     // (messaging_purchase_image_team/_company/_room), pinned byte-for-byte in

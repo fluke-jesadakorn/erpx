@@ -1,4 +1,4 @@
-import { nativeInboxStatements, nativeInboxSqlFragment, SYSTEM_COMPANY } from './native-inbox-statements';
+import { nativeInboxStatements, SYSTEM_COMPANY } from './native-inbox-statements';
 import {nativeFieldInboxCandidates,nativeFieldInboxState} from './native-field-inbox';
 import {workSourceReadScope} from "@erpx/operations-server/public/record-purchases";
 import {benefitSourceReadScope} from "@erpx/benefits-server/public/record-purchases";
@@ -34,7 +34,7 @@ import { collaborationInboxSources as owner0 } from '@erpx/work-projection-serve
 import { collaborationInboxSources as owner1 } from '@erpx/identity-access-server/public/collaboration-inbox-sources';
 import { collaborationInboxSources as owner2 } from '@erpx/organization-server/public/collaboration-inbox-sources';
 import { collaborationInboxSources as owner3 } from '@erpx/workflow-server/public/collaboration-inbox-sources';
-import {legacyNativeUnion} from './read-tail-sql';
+import {nativeOwnerReadAll} from './native-owner-read';
 async function inward<T>(action: () => Promise<T>) {
     try {
         return await action();
@@ -114,20 +114,12 @@ function application(db: SqlDatabase, failedScope?: InboxFailedScope) {
             // Keep the validated native projection outside the SQL adapter, whose JSONB
             // compatibility contract returns JSON text. PostgreSQL owns ordering only.
             const nativeItems=new Map(native.map(row=>[row.id,row.native_field_item]));
-            const query = { view },scope=await financeNotificationReadScope(db,actor,"inbox"),basePeople=await peopleSourceReadScope(db,actor,"inbox"),commerce=await commerceSourceReadScope(db,actor,"inbox"),payroll=await payrollSourceReadScope(db,actor,"inbox"),count=await countSourceReadScope(db,actor,"inbox"),procurement=await procurementSourceReadScope(db,actor,"inbox"),transfer=await transferSourceReadScope(db,actor,"inbox"),projects=await projectSourceReadScope(db,actor,"inbox"),quality=await qualitySourceReadScope(db,actor,"inbox"),learning=await learningSourceReadScope(db,actor,"inbox"),assets=await assetSourceReadScope(db,actor,"inbox"),landedCost=await landedCostSourceReadScope(db,actor,"inbox"),manufacturing=await manufacturingSourceReadScope(db,actor,"inbox"),talent=await talentSourceReadScope(db,actor,"inbox"),legal=await legalSourceReadScope(db,actor,"inbox"),crm=await crmSourceReadScope(db,actor,"inbox"),marketing=await marketingSourceReadScope(db,actor,"inbox"),followups=await followupSourceReadScope(db,actor,"inbox"),workforce=await workforceSourceReadScope(db,actor,"inbox"),benefits=await benefitSourceReadScope(db,actor,"inbox"),work=await workSourceReadScope(db,actor,"inbox");
-            const [nativeRows,candidateSource,combinedOrder]=await Promise.all([
-                nativeInboxSqlFragment(actor.companyId,'inbox_native_rows_cte',[native]),
-                nativeInboxSqlFragment(actor.companyId,'inbox_candidate_source'),
-                nativeInboxSqlFragment(actor.companyId,'inbox_combined_order'),
-            ]);
-            return { results: (await db.prepare(`${nativeRows}${scope.clock}${candidateSource} AND NOT (e.source_type IN('field_service_order','operational_exception','collaboration_action','support_ticket','stock_count','invoice','journal') AND erpx_field_push_source(e.source_type,e.source_id,e.company_id))  AND ${scope.where} AND ${commerce.where} AND ${payroll.where} AND ${basePeople.where} AND ${count.where} AND ${procurement.where} AND ${transfer.where} AND ${projects.where} AND ${quality.where} AND ${learning.where} AND ${assets.where} AND ${landedCost.where} AND ${manufacturing.where} AND ${talent.where} AND ${legal.where} AND ${crm.where} AND ${marketing.where} AND ${followups.where} AND ${workforce.where} AND ${benefits.where} AND ${work.where}
-      ${query.view === "all" ? "" : "AND d.read_at IS NULL"}
-      ${category ? "AND e.category=?" : ""}
-      ${search ? "AND e.preview ILIKE '%'||?||'%'" : ""}
-      ${cursor ? "AND (d.delivered_at,d.id)<(?,?)" : ""}
-      ORDER BY d.delivered_at DESC,d.id DESC LIMIT 100), combined AS ${legacyNativeUnion} ${combinedOrder}`)
-                    .bind(JSON.stringify(native),actor.companyId, actor.userId,...scope.args,...commerce.args,...payroll.args,...basePeople.args,...count.args,...procurement.args,...transfer.args,...projects.args,...quality.args,...learning.args,...assets.args,...landedCost.args,...manufacturing.args,...talent.args,...legal.args,...crm.args,...marketing.args,...followups.args,...workforce.args,...benefits.args,...work.args, ...(category ? [category] : []), ...(search ? [search] : []), ...(cursor ? [cursor.at, cursor.id] : []))
-                    .all<Candidate>()).results.map(row=>nativeItems.has(row.id)?{...row,native_field_item:nativeItems.get(row.id)}:row) };
+            const scope=await financeNotificationReadScope(db,actor,"inbox"),basePeople=await peopleSourceReadScope(db,actor,"inbox"),commerce=await commerceSourceReadScope(db,actor,"inbox"),payroll=await payrollSourceReadScope(db,actor,"inbox"),count=await countSourceReadScope(db,actor,"inbox"),procurement=await procurementSourceReadScope(db,actor,"inbox"),transfer=await transferSourceReadScope(db,actor,"inbox"),projects=await projectSourceReadScope(db,actor,"inbox"),quality=await qualitySourceReadScope(db,actor,"inbox"),learning=await learningSourceReadScope(db,actor,"inbox"),assets=await assetSourceReadScope(db,actor,"inbox"),landedCost=await landedCostSourceReadScope(db,actor,"inbox"),manufacturing=await manufacturingSourceReadScope(db,actor,"inbox"),talent=await talentSourceReadScope(db,actor,"inbox"),legal=await legalSourceReadScope(db,actor,"inbox"),crm=await crmSourceReadScope(db,actor,"inbox"),marketing=await marketingSourceReadScope(db,actor,"inbox"),followups=await followupSourceReadScope(db,actor,"inbox"),workforce=await workforceSourceReadScope(db,actor,"inbox"),benefits=await benefitSourceReadScope(db,actor,"inbox"),work=await workSourceReadScope(db,actor,"inbox");
+            // The inbox candidates CTE/union/tail is rendered by the native
+            // Collaboration owner (inbox_candidates_* kinds); this adapter
+            // passes only the finance clock and ordered scope predicates
+            // plus binds, in the original order.
+            return { results: (await nativeOwnerReadAll<Candidate>(db,actor.companyId,`inbox_candidates_${view==='all'?'all':'unread'}${category?'_category':''}${search?'_search':''}${cursor?'_cursor':''}`,[JSON.stringify(native),actor.companyId,actor.userId,...scope.args,...commerce.args,...payroll.args,...basePeople.args,...count.args,...procurement.args,...transfer.args,...projects.args,...quality.args,...learning.args,...assets.args,...landedCost.args,...manufacturing.args,...talent.args,...legal.args,...crm.args,...marketing.args,...followups.args,...workforce.args,...benefits.args,...work.args,...(category ? [category] : []),...(search ? [search] : []),...(cursor ? [cursor.at, cursor.id] : [])],{ctePrefix:scope.clock,runtimePredicate:[scope.where,commerce.where,payroll.where,basePeople.where,count.where,procurement.where,transfer.where,projects.where,quality.where,learning.where,assets.where,landedCost.where,manufacturing.where,talent.where,legal.where,crm.where,marketing.where,followups.where,workforce.where,benefits.where,work.where].join(' AND ')})).results.map(row=>nativeItems.has(row.id)?{...row,native_field_item:nativeItems.get(row.id)}:row) };
         } });
 }
 /** The original candidate resolver runs before this final page projection.

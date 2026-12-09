@@ -103,7 +103,7 @@ describe('Collaboration read-tail r51 renderer fold', () => {
 
 describe('Collaboration read-tail r51 excluded SQL stays untouched', () => {
   test('inbox whole-file pins, agent-reply locks/finalize and notifications are unchanged', () => {
-    expect(sha(fixed('adapters/inbox.ts'))).toBe('cc0e1bda00edb0deab138a9a0910cec291759edfd1c530fcd2505933392e29ba');
+    expect(sha(fixed('adapters/inbox.ts'))).toBe('be86b8a6c74afcf590e16967086466163df1ddcaeed4cffa31fd0e7530a36447');
     expect(sha(fixed('adapters/staff-notifications.ts'))).toBe('f8cd1582b9b76135980af81d008be64287ccbe25fb7f15093257a61aa6bc9bae');
     // The Messaging purchase image moved to the native owner registry kinds
     // (messaging_purchase_image_team/_company/_room), pinned byte-for-byte in

@@ -91,11 +91,11 @@ describe('native inbox read family', () => {
     expect(inbox).toContain('nativeInboxStatements(db, SYSTEM_COMPANY).pendingMetrics()');
     expect(inbox).toContain('nativeInboxStatements(db, SYSTEM_COMPANY).unresolvedMetrics(types)');
     expect(inbox).toContain('nativeInboxStatements(db,actor.companyId).deliveryNativeOwned');
-    expect(inbox).toContain('nativeInboxSqlFragment(actor.companyId,\'inbox_native_rows_cte\',[native])');
-    expect(inbox).toContain('nativeInboxSqlFragment(actor.companyId,\'inbox_candidate_source\')');
-    expect(inbox).toContain('nativeInboxSqlFragment(actor.companyId,\'inbox_combined_order\')');
-    expect(inbox).toContain('${nativeRows}${scope.clock}${candidateSource}');
-    expect(inbox).toContain('${legacyNativeUnion} ${combinedOrder}');
+    expect(inbox).not.toContain('nativeInboxSqlFragment');
+    expect(inbox).not.toContain('legacyNativeUnion');
+    expect(inbox).not.toContain('db.prepare');
+    expect(inbox).toContain("nativeOwnerReadAll<Candidate>(db,actor.companyId,`inbox_candidates_${view==='all'?'all':'unread'}${category?'_category':''}${search?'_search':''}${cursor?'_cursor':''}`");
+    expect(inbox).toContain("{ctePrefix:scope.clock,runtimePredicate:[scope.where,commerce.where,");
   });
 
   it('pins the owner planner SQL byte for byte against the retired literals', () => {
@@ -109,9 +109,15 @@ describe('native inbox read family', () => {
 
   it('leaves the dynamic owner predicates, binds and locks at the caller', () => {
     const inbox = src('inbox.ts');
-    expect(inbox).toContain('AND NOT (e.source_type IN(');
-    expect(inbox).toContain('.bind(JSON.stringify(native),actor.companyId, actor.userId,...scope.args');
-    expect(inbox).toContain('ORDER BY d.delivered_at DESC,d.id DESC LIMIT 100), combined AS');
+    expect(inbox).toContain('runtimePredicate:[scope.where,commerce.where,payroll.where,basePeople.where,');
+    expect(inbox).toContain('JSON.stringify(native),actor.companyId,actor.userId,...scope.args');
+    expect(inbox).not.toContain('ORDER BY d.delivered_at DESC,d.id DESC LIMIT 100), combined AS');
+    const planner = src('notification_statement.rs');
+    expect(planner).toContain('inbox_candidates_unread_category_search_cursor');
+    expect(planner).toContain("AND NOT (e.source_type IN('field_service_order'");
+    expect(planner).toContain('legacy_rows AS ({clock}SELECT d.id,d.event_id');
+    expect(planner).toContain("company_id))  AND {predicates}");
+    expect(planner).toContain('ORDER BY d.delivered_at DESC,d.id DESC LIMIT 100), combined AS (SELECT * FROM legacy_rows UNION ALL SELECT * FROM native_rows) SELECT * FROM combined ORDER BY delivered_at DESC,id DESC LIMIT 100');
   });
 });
 
