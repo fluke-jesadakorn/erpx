@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33518,
+    "revision": 33524,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T14:30:28.025Z",
-      "expiresAt": "2026-12-09T15:00:28.025Z",
+      "heartbeatAt": "2026-12-09T14:37:18.317Z",
+      "expiresAt": "2026-12-09T15:07:18.317Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -360141,6 +360141,49 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.commercial.legacy-apply-pg-test",
+        "goalId": "G4",
+        "owner": "commercial",
+        "title": "Commercial legacy apply PG parity test",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "platform/composition/src/commercial.rs",
+          "tests/unit/commercial/**"
+        ],
+        "resources": [
+          "owner:commercial"
+        ],
+        "claim": null,
+        "baseSha": "70cf74503cdd09a99dcf8961c9f6971a1f57bfff",
+        "implementedCommit": "5544c3308085189efd04b6a74113787bda1482c3",
+        "lastPushedSha": "5544c3308085189efd04b6a74113787bda1482c3",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "5544c3308085189efd04b6a74113787bda1482c3",
+            "before": 1,
+            "after": 0,
+            "note": "Test-only (cfg(test) +273 lines): Rust PG apply replica (signer issue/read byte-identical token, revision check, LegacyReview verify+evidence, apply_batch grants 12/events 12 asserted field-by-field, retain freshness) + negative stale case exact STALE_LEGACY_PREVIEW message parity vs TS oracle. TS apply parity proven modulo documented fixture-targeting substitutions (org/people transition registry-direct on fixture DBs; evidence executor executes real -plan statements post-commit due FK deferrable + tx atomicity stronger in Rust). Forward/deletion gated on env regen + handler conversion slice."
+          },
+          {
+            "command": "cargo test -p erpx-platform-composition --lib --features existing-business legacy_lease",
+            "result": "passed",
+            "sourceSha": "5544c3308085189efd04b6a74113787bda1482c3",
+            "note": "Unit lane 3 passed (lead re-verified); PG lane passed per worker with python-dotenv env (snapshot+preview+negative+apply)."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -360149,21 +360192,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3318,
-      "migratedPackets": 2842,
+      "totalPackets": 3319,
+      "migratedPackets": 2843,
       "statusCounts": {
         "pending": 46,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2842,
+        "migrated": 2843,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T14:30:30.823Z",
+    "updatedAt": "2026-12-09T14:37:21.746Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
