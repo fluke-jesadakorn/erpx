@@ -167,15 +167,20 @@ fn plan_target(state: &LaneState, headers: &HeaderMap, slug: &str) -> Result<(),
     Ok(())
 }
 
-/// Resolve an allow-listed owner statement. Reads, guard conditions and fixed
-/// caller-unit locks share the plan route; fragments and unknown kinds are
-/// never resolvable.
+/// Resolve an allow-listed owner statement. Reads, guard conditions, fixed
+/// caller-unit locks and allow-listed owner writes share the plan route;
+/// fragments and unknown kinds are never resolvable. Discrimination is
+/// exclusive: a write kind resolves only from the writes registry, and the
+/// read/lock/guard resolutions are unchanged.
 fn planned_statement(kind: &str) -> Option<(&'static str, usize)> {
     if let Some(read) = crate::adapters::native_read_sql::read_statement(kind) {
         return Some((read.sql, read.bind_count));
     }
     if let Some(lock) = crate::adapters::native_lock_sql::lock_statement(kind) {
         return Some((lock.sql, lock.bind_count));
+    }
+    if let Some(write) = crate::adapters::native_read_sql::write_statement(kind) {
+        return Some((write.sql, write.bind_count));
     }
     crate::adapters::native_guard_sql::guard_statement(kind)
         .map(|guard| (guard.condition, guard.bind_count))
@@ -542,7 +547,7 @@ mod tests {
     }
 
     #[test]
-    fn plan_route_resolves_only_registered_reads_guards_and_locks() {
+    fn plan_route_resolves_only_registered_reads_guards_locks_and_writes() {
         let (sql, binds) =
             planned_statement(crate::adapters::native_read_sql::RD_TASK_ALERT_IMAGE).unwrap();
         assert!(sql.starts_with("SELECT "));
@@ -556,9 +561,17 @@ mod tests {
             planned_statement(crate::adapters::native_lock_sql::PROJECTS_LOCK_ALERT_SOURCE).unwrap();
         assert!(lock.ends_with("FOR UPDATE OF t"));
         assert_eq!(binds, 2);
+        let (write, binds) =
+            planned_statement(crate::adapters::native_read_sql::WRITE_ATTACHMENT_VERSION_STEP).unwrap();
+        assert_eq!(
+            write,
+            "UPDATE staff_projects SET version=version+1,updated_at=? WHERE id=? AND version=?"
+        );
+        assert_eq!(binds, 3);
         assert!(planned_statement("projects_rd_unknown").is_none());
         assert!(planned_statement("projects_guard_unknown").is_none());
         assert!(planned_statement("projects_lock_unknown").is_none());
+        assert!(planned_statement("projects_write_unknown").is_none());
     }
 
     #[test]

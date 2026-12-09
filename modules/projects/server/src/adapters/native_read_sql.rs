@@ -2913,6 +2913,49 @@ pub fn read_statement(kind: &str) -> Option<&'static NativeReadStatement> {
     READS.iter().find(|statement| statement.kind == kind)
 }
 
+/// A planned owner write. Separate from the read registry above (whose
+/// read-only invariant stays intact): these statements are planned by the
+/// mounted `projects/command-plan` route's write branch and executed by the
+/// caller on its own already-open unit at batch time (the Files command
+/// batch ignores row counts, preserving the retired semantics exactly). No
+/// SQL is ever accepted from the wire; an unknown kind or a bind-count
+/// mismatch fails closed. The statement is holding-scoped (the route target
+/// is the holding; the binds carry no company predicate, byte-identical to
+/// the retired literal).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct NativeWriteStatement {
+    pub kind: &'static str,
+    pub sql: &'static str,
+    pub bind_count: usize,
+    pub scope: &'static str,
+}
+
+/// Native successor of the TypeScript `ownerVersionStep` attachment version
+/// step retired from `attachments-service-facts.ts`; three binds in
+/// now/target-id/expected-version order.
+pub const WRITE_ATTACHMENT_VERSION_STEP: &str = "projects_write_attachment_version_step";
+const SQL_WRITE_ATTACHMENT_VERSION_STEP: &str =
+    "UPDATE staff_projects SET version=version+1,updated_at=? WHERE id=? AND version=?";
+const WRITE_ATTACHMENT_VERSION_STEP_STATEMENT: NativeWriteStatement = NativeWriteStatement {
+    kind: WRITE_ATTACHMENT_VERSION_STEP,
+    sql: SQL_WRITE_ATTACHMENT_VERSION_STEP,
+    bind_count: 3,
+    scope: "holding",
+};
+
+const WRITES: &[NativeWriteStatement] = &[WRITE_ATTACHMENT_VERSION_STEP_STATEMENT];
+
+/// Whether a kind is an allow-listed owner write (never a read).
+pub fn is_write(kind: &str) -> bool {
+    write_statement(kind).is_some()
+}
+
+/// Resolve an allow-listed owner write kind. Any unregistered kind —
+/// including every read/guard/lock kind — fails closed.
+pub fn write_statement(kind: &str) -> Option<&'static NativeWriteStatement> {
+    WRITES.iter().find(|statement| statement.kind == kind)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3369,6 +3412,31 @@ mod tests {
         assert!(read_statement(RD_EXEC_METRIC_OVERDUE_MILESTONES_OPEN_OTHER).unwrap().sql.contains("GROUP BY 1 ORDER BY 1 LIMIT 101"));
         assert!(read_statement(RD_EXEC_METRIC_DEPENDENCY_BLOCKERS_OPEN_PROJECT).unwrap().sql.contains("GROUP BY p.id"));
         assert!(read_statement(RD_EXEC_METRIC_ACTUAL_HOURS_OPEN_MONTH).unwrap().sql.contains("substring(l.work_date::text,1,7)"));
+        assert_eq!(READS.len(), 118);
+    }
+
+    #[test]
+    fn attachment_version_write_is_allowlisted_and_byte_exact() {
+        let statement = write_statement(WRITE_ATTACHMENT_VERSION_STEP).expect("registered owner write kind");
+        assert_eq!(statement.kind, "projects_write_attachment_version_step");
+        assert_eq!(
+            statement.sql,
+            "UPDATE staff_projects SET version=version+1,updated_at=? WHERE id=? AND version=?"
+        );
+        assert_eq!(statement.sql.len(), 81);
+        assert_eq!(statement.bind_count, 3);
+        assert_eq!(statement.scope, "holding");
+        assert_eq!(statement.sql.matches('?').count(), 3);
+        assert_eq!(WRITES.len(), 1);
+        assert!(is_write(WRITE_ATTACHMENT_VERSION_STEP));
+        // The registries stay disjoint: the write never resolves as a read,
+        // and no read kind resolves as a write.
+        assert!(!is_read(WRITE_ATTACHMENT_VERSION_STEP));
+        assert!(read_statement(WRITE_ATTACHMENT_VERSION_STEP).is_none());
+        assert!(write_statement(RD_TASK_ALERT_IMAGE).is_none());
+        for forged in ["projects_write_unknown", "projects_rd_unknown", "planning_write_unknown", ""] {
+            assert!(write_statement(forged).is_none(), "forged write kind must fail closed: {forged}");
+        }
         assert_eq!(READS.len(), 118);
     }
 }

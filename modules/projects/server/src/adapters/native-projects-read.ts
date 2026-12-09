@@ -2,7 +2,7 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import { nativeRequest } from '@erpx/platform-runtime-server/public/native-http';
-import { executeNativeAll, executeNativeFirst, nativeStatement } from '@erpx/platform-runtime-server/public/native-plan';
+import { executeNativeAll, executeNativeFirst, executeNativeRun, nativeStatement } from '@erpx/platform-runtime-server/public/native-plan';
 import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 import { assertion } from '@erpx/workflow-server/public/command-assertions';
 import lockContract from './lock-plan-sources.json' with { type: 'json' };
@@ -327,4 +327,42 @@ export const PROJECTS_RD_EXEC_METRIC_ACTUAL_HOURS_ENFORCED_PROJECT = 'projects_r
  * sources contract); the caller executes it on its own open unit. */
 export async function nativeProjectReadPlan(kind: string, values: readonly unknown[]): Promise<Planned> {
   return plan(kind, values);
+}
+
+/** Attachment version-step write kind shared with the Rust write registry in
+ * `native_read_sql.rs` (separate from the read registry). */
+export const PROJECTS_WRITE_ATTACHMENT_VERSION_STEP = 'projects_write_attachment_version_step';
+
+/** One owner-planned caller-unit write descriptor. Planning happens at
+ * execution time (through the route's write branch) so a retained synchronous
+ * repository contract can still hand the descriptor to its native effect
+ * runner on the caller's open unit; no SQL is composed here and row counts
+ * stay unchecked exactly as the retired literal's batch semantics. */
+export function nativeProjectWriteStatement(
+  db: SqlDatabase,
+  kind: string,
+  values: readonly unknown[],
+): SqlStatement {
+  if (!/^projects_write_[a-z0-9_]{1,100}$/.test(kind)) return unavailable();
+  let context: { db?: SqlDatabase; key?: string; companyId?: string; now?: number } | undefined;
+  const bound = [...values];
+  const execute = async (): Promise<SqlResult<Record<string, unknown>>> => {
+    const planned = await plan(kind, bound);
+    return executeNativeRun<Record<string, unknown>>(context?.db ?? db, planned);
+  };
+  const descriptor = {
+    __nativeWrite: true as const,
+    kind,
+    withContext(next: { db?: SqlDatabase; key?: string; companyId?: string; now?: number }) { context = { ...context, ...next }; return descriptor; },
+    bind(...extra: unknown[]) { bound.push(...extra); return descriptor; },
+    run() { return execute(); },
+    async first<T = Record<string, unknown>>(): Promise<T | null> {
+      return ((await execute()).results[0] as T | undefined) ?? null;
+    },
+    async all<T = Record<string, unknown>>(): Promise<SqlResult<T>> {
+      return (await execute()) as unknown as SqlResult<T>;
+    },
+    async raw<T = unknown[]>(): Promise<T[]> { return [] as T[]; },
+  };
+  return descriptor as unknown as SqlStatement;
 }

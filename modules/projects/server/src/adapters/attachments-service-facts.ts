@@ -1,7 +1,7 @@
 import "server-only";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
-import {nativeProjectGuard,PROJECTS_GUARD_ATTACHMENT_PROJECT_VERSION} from './native-projects-read';
+import {nativeProjectGuard,nativeProjectWriteStatement,PROJECTS_GUARD_ATTACHMENT_PROJECT_VERSION,PROJECTS_WRITE_ATTACHMENT_VERSION_STEP} from './native-projects-read';
 /** Closed Projects attachment target. The former generic table/column lists
  * only ever resolved to this single owner variant. */
 const projectTarget = "project";
@@ -14,8 +14,7 @@ function ownerVersionGuard(db: SqlDatabase, commandId: string, targetType: strin
 function ownerVersionStep(db: SqlDatabase, targetType: string, targetId: string, expectedVersion: number, now: number) {
     if (targetType !== projectTarget)
         return null;
-    return db.prepare('UPDATE staff_projects SET version=version+1,updated_at=? WHERE id=? AND version=?')
-        .bind(now, targetId, expectedVersion);
+    return nativeProjectWriteStatement(db, PROJECTS_WRITE_ATTACHMENT_VERSION_STEP, [now, targetId, expectedVersion]);
 }
 export function attachmentServiceProjectsFacts(db: SqlDatabase) {
     return { versionGuard: (...args: Parameters<typeof ownerVersionGuard> extends [
