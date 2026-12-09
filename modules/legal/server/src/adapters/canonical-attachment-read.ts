@@ -10,21 +10,8 @@ import {isTransactionalSqlDatabase,type SqlDatabase,type StoredFile} from '@erpx
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {requireLegalAttachmentReadPreparation,deferLegalAttachmentReadCheck} from '@erpx/legal-server/public/attachment-read-parent';
 import {inLegalCanonicalDocumentReadUnit,legalSourceWitness} from '@erpx/legal-server/adapters/purchases';
-import {legalActorScopeProjectionSql} from './legal-read-tail-r18-sources';
-import {legalJsonbAggByItemSql} from './legal-read-tail-r25-sources';
-import {legalExternalUploadShareJoinHead} from './legal-read-tail-r44-sources';
-import {legalItemsByIdCompanyHead} from './legal-read-tail-r45-sources';
-import contract from './legal-canonical-attachment-sources.json' with {type:'json'};
 import {nativeLegalLock,LEGAL_LOCK_CANONICAL_ATTACHMENT} from './native-legal-lock';
-const fill = (template: string, values: Record<string, string>) => {
-  let rendered = template;
-  for (const [name, value] of Object.entries(values)) {
-    const token = `{${name}}`;
-    if (!rendered.includes(token)) throw new Error('LEGAL_CANONICAL_ATTACHMENT_CONTRACT_INVALID');
-    rendered = rendered.split(token).join(value);
-  }
-  return rendered;
-};
+import {nativeLegalReadAll,nativeLegalReadFirst,LEGAL_RD_CANONICAL_ATTACHMENT_IMAGE,LEGAL_RD_CANONICAL_CURRENT_SCOPE_BASE,LEGAL_RD_CANONICAL_CURRENT_SCOPE_AUTH,LEGAL_RD_CANONICAL_CURRENT_SCOPE_HR,LEGAL_RD_CANONICAL_CURRENT_SCOPE_BOTH} from './native-legal-read';
 
 const identity=(actor:WorkContext)=>JSON.stringify([actor.holdingId,actor.companyId,actor.userId,actor.email,actor.assignmentId,actor.role,actor.branchId,actor.departmentId,actor.scope,actor.assignmentScope,actor.modules,actor.authority??null,actor.iam??null]);
 const parents=new WeakMap<SqlDatabase,string>();
@@ -39,7 +26,7 @@ export async function prepareLegalCanonicalAttachmentParentRead(database:SqlData
 }
 /** Finish every business owner lease before acquiring shared File/IAM leases. */
 export async function prepareLegalCanonicalAttachmentSharedSources(database:SqlDatabase){await attachmentPrivateReadSourceLocks(database).run();await database.batch(privateFileDenialAuthoritySourceLocks(database));await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);}
-async function image(database:SqlDatabase,actor:WorkContext,id:string){const original=await legalSourceWitness(database,actor,id);if(!original)return null;return database.prepare(`${legalItemsByIdCompanyHead(fill(contract.image,{holds:legalJsonbAggByItemSql("h","legal_holds"),destructions:legalJsonbAggByItemSql("d","legal_destructions"),uploads:legalExternalUploadShareJoinHead('jsonb_agg(to_jsonb(u) ORDER BY u.id)','u','share')}),'i.')}`).bind(original,id,actor.companyId).first<string>('image');}
+async function image(database:SqlDatabase,actor:WorkContext,id:string){const original=await legalSourceWitness(database,actor,id);if(!original)return null;return (await nativeLegalReadAll<{image:string}>(LEGAL_RD_CANONICAL_ATTACHMENT_IMAGE,[original,id,actor.companyId],database)).results[0]?.image??null;}
 /** Stored text and legacy evidence can bypass FileStore. Their actual Legal
  * source still belongs to the same final whole-parent source check. */
 export async function deferLegalCanonicalDocumentSourceRead(database:SqlDatabase,actor:WorkContext,itemId:string){
@@ -54,7 +41,7 @@ export async function withLegalCanonicalAttachmentContentRead<Result extends {ob
  const execute=async(database:SqlDatabase,standalone=false):Promise<Outcome>=>{
   if(parents.get(database)!==identity(actor))throw new ApiError(503,'LEGAL_CANONICAL_READ_PARENT_REQUIRED','Canonical Legal bytes require their original complete read parent.');
   const before=await attachmentReadSource(database,actor.companyId,linkId);assertAttachmentReadRoute(selected,before);if(!before)throw attachmentReadChanged();const original=await image(database,actor,before.targetId);if(!original)throw new ApiError(404,'ATTACHMENT_TARGET_NOT_FOUND','The original Legal document is unavailable.');
-  const current=currentAssignmentReadScope(actor,'workforce_actor_scope'),initiallyCurrent=standalone&&!!await database.prepare(fill(contract.currentScope,{actorScope:legalActorScopeProjectionSql,where:current.where})).bind(actor.companyId,actor.branchId,actor.departmentId,...current.args).first();
+  const current=currentAssignmentReadScope(actor,'workforce_actor_scope'),scopeKind=[LEGAL_RD_CANONICAL_CURRENT_SCOPE_BASE,LEGAL_RD_CANONICAL_CURRENT_SCOPE_AUTH,LEGAL_RD_CANONICAL_CURRENT_SCOPE_HR,LEGAL_RD_CANONICAL_CURRENT_SCOPE_BOTH][(actor.authority?1:0)+(actor.iam?.hrAppointmentVersion!==undefined?2:0)],initiallyCurrent=standalone&&!!await nativeLegalReadFirst(scopeKind,[actor.companyId,actor.branchId,actor.departmentId,...current.args],database);
   const invalidAuthority=standalone&&!initiallyCurrent?await privateFileDenialAuthorityWitness(database,actor):null;
   const checkpoint=standalone?new Set((await attachmentDeniedReadAudits(database,actor,linkId)).map(event=>event.id)):null;let result:Result;
   try{result=await read(database);}catch(error){

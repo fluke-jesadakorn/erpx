@@ -203,9 +203,14 @@ pub const LEGAL_RD_PORTAL_SHARE_ENFORCED: &str = "legal_rd_portal_share_enforced
 pub const LEGAL_RD_PORTAL_SHARES_OPEN: &str = "legal_rd_portal_shares_open";
 pub const LEGAL_RD_PORTAL_SHARES_ENFORCED: &str = "legal_rd_portal_shares_enforced";
 pub const LEGAL_RD_ATTACHMENT_PURCHASE_SOURCE: &str = "legal_rd_attachment_purchase_source";
+pub const LEGAL_RD_CANONICAL_ATTACHMENT_IMAGE: &str = "legal_rd_canonical_attachment_image";
+pub const LEGAL_RD_CANONICAL_CURRENT_SCOPE_BASE: &str = "legal_rd_canonical_current_scope_base";
+pub const LEGAL_RD_CANONICAL_CURRENT_SCOPE_AUTH: &str = "legal_rd_canonical_current_scope_auth";
+pub const LEGAL_RD_CANONICAL_CURRENT_SCOPE_HR: &str = "legal_rd_canonical_current_scope_hr";
+pub const LEGAL_RD_CANONICAL_CURRENT_SCOPE_BOTH: &str = "legal_rd_canonical_current_scope_both";
 
 /// Every fixed read kind in contract order.
-pub const LEGAL_RD_KINDS: [&str; 153] = [
+pub const LEGAL_RD_KINDS: [&str; 158] = [
     LEGAL_RD_PORTAL_DOCUMENT_SUMMARY,
     LEGAL_RD_PORTAL_COMMENTS,
     LEGAL_RD_PORTAL_ENVELOPES,
@@ -359,6 +364,11 @@ pub const LEGAL_RD_KINDS: [&str; 153] = [
     LEGAL_RD_PORTAL_SHARES_OPEN,
     LEGAL_RD_PORTAL_SHARES_ENFORCED,
     LEGAL_RD_ATTACHMENT_PURCHASE_SOURCE,
+    LEGAL_RD_CANONICAL_ATTACHMENT_IMAGE,
+    LEGAL_RD_CANONICAL_CURRENT_SCOPE_BASE,
+    LEGAL_RD_CANONICAL_CURRENT_SCOPE_AUTH,
+    LEGAL_RD_CANONICAL_CURRENT_SCOPE_HR,
+    LEGAL_RD_CANONICAL_CURRENT_SCOPE_BOTH,
 ];
 
 static LEGAL_READS: OnceLock<BTreeMap<String, String>> = OnceLock::new();
@@ -638,7 +648,7 @@ mod tests {
     fn fixed_read_contract_is_complete_bounded_and_read_only() {
         assert_eq!(
             digest(LEGAL_READ_PLAN_SOURCES_JSON),
-            "637dc17322955cac9240a3ac9f1a8ac34f08a2c3e41b5a4d97b22841f45a8b6b"
+            "9e3ca055a8a7ff7ec58879bcf7d6e5ba932431bd36677dc5600b72b3cbdf1460"
         );
         let reads = legal_reads();
         assert_eq!(reads.len(), LEGAL_RD_KINDS.len());
@@ -647,7 +657,17 @@ mod tests {
             assert!(sql.starts_with("SELECT "), "{kind}");
             assert!(!sql.ends_with(';'), "{kind}");
             let binds = legal_read_plan_bind_count(kind).unwrap();
-            if [LEGAL_RD_VISIBLE_ITEM].contains(&kind) {
+            if [LEGAL_RD_CANONICAL_ATTACHMENT_IMAGE].contains(&kind) {
+                assert_eq!(binds, 3, "{kind}");
+            } else if [LEGAL_RD_CANONICAL_CURRENT_SCOPE_BASE].contains(&kind) {
+                assert_eq!(binds, 19, "{kind}");
+            } else if [LEGAL_RD_CANONICAL_CURRENT_SCOPE_AUTH].contains(&kind) {
+                assert_eq!(binds, 25, "{kind}");
+            } else if [LEGAL_RD_CANONICAL_CURRENT_SCOPE_HR].contains(&kind) {
+                assert_eq!(binds, 23, "{kind}");
+            } else if [LEGAL_RD_CANONICAL_CURRENT_SCOPE_BOTH].contains(&kind) {
+                assert_eq!(binds, 29, "{kind}");
+            } else if [LEGAL_RD_VISIBLE_ITEM].contains(&kind) {
                 assert_eq!(binds, 7, "{kind}");
             } else if [LEGAL_RD_VISIBLE_ITEM_REQUEST].contains(&kind) {
                 assert_eq!(binds, 8, "{kind}");

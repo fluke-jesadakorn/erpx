@@ -516,6 +516,11 @@ const fixedKinds = [
   'legal_rd_portal_shares_open',
   'legal_rd_portal_shares_enforced',
   'legal_rd_attachment_purchase_source',
+  'legal_rd_canonical_attachment_image',
+  'legal_rd_canonical_current_scope_base',
+  'legal_rd_canonical_current_scope_auth',
+  'legal_rd_canonical_current_scope_hr',
+  'legal_rd_canonical_current_scope_both',
 ];
 
 describe('native Legal fixed read cutover', () => {
@@ -535,6 +540,11 @@ describe('native Legal fixed read cutover', () => {
         kind === LEGAL_RD_PORTAL_SNAPSHOT_IMAGE_ENFORCED
       )
         expect(binds).toBe(6);
+      else if (kind === 'legal_rd_canonical_attachment_image') expect(binds).toBe(3);
+      else if (kind === 'legal_rd_canonical_current_scope_base') expect(binds).toBe(19);
+      else if (kind === 'legal_rd_canonical_current_scope_auth') expect(binds).toBe(25);
+      else if (kind === 'legal_rd_canonical_current_scope_hr') expect(binds).toBe(23);
+      else if (kind === 'legal_rd_canonical_current_scope_both') expect(binds).toBe(29);
       else if (kind === 'legal_rd_visible_item') expect(binds).toBe(7);
       else if (kind === 'legal_rd_visible_item_request') expect(binds).toBe(8);
       else expect(binds).toBeLessThanOrEqual(5);
@@ -974,7 +984,7 @@ describe('native Legal fixed read cutover', () => {
       ),
     ]);
     expect(plan).toContain('include_str!("legal-read-plan-sources.json")');
-    expect(plan).toContain('pub const LEGAL_RD_KINDS: [&str; 153]');
+    expect(plan).toContain('pub const LEGAL_RD_KINDS: [&str; 158]');
     expect(plan).toContain('pub fn legal_read_plan_sql');
     expect(publicRead).toContain('LEGAL_RD_PORTAL_DOCUMENT_SUMMARY');
     expect(publicRead).toContain('legal_read_plan_sql');

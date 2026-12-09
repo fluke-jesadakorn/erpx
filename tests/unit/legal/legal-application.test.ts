@@ -846,9 +846,11 @@ it("keeps the canonical attachment image and current-assignment probe in the nat
     readFile(new URL("../../../modules/legal/server/src/adapters/legal_canonical_attachment_sources.rs", import.meta.url), "utf8"),
   ]);
   expect(shared.match(/SELECT /g) ?? []).toHaveLength(0);
-  expect(shared).toContain("legal-canonical-attachment-sources.json");
-  expect(shared).toContain("fill(contract.image");
-  expect(shared).toContain("fill(contract.currentScope");
+  expect(shared).not.toContain("legal-canonical-attachment-sources.json");
+  expect(shared).not.toContain("fill(contract.image");
+  expect(shared).not.toContain("fill(contract.currentScope");
+  expect(shared).toContain("LEGAL_RD_CANONICAL_ATTACHMENT_IMAGE");
+  expect(shared).toContain("LEGAL_RD_CANONICAL_CURRENT_SCOPE_");
   expect(canonicalContract.image).toContain("jsonb_build_object('owner',?::jsonb,'settings',(SELECT to_jsonb(s) FROM legal_settings s");
   expect(canonicalContract.image).toContain("'disposals',(SELECT jsonb_agg(to_jsonb(d) ORDER BY d.document_id)");
   expect(canonicalContract.image).toContain("'holds',{holds}");
