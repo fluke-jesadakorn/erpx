@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32380,
+    "revision": 32388,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T08:04:40.651Z",
-      "expiresAt": "2026-12-09T08:34:40.651Z",
+      "heartbeatAt": "2026-12-09T08:11:10.441Z",
+      "expiresAt": "2026-12-09T08:41:10.441Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -349072,6 +349072,87 @@
         "nextAction": "Shadow/enforced purchase shapes (18 web variants x vis/metric/query/cursor) and assignment-absent shapes remain TS fallback at lines 106/125; needs purchase-scope fragment port or multi-slice registration.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.support.ticket-source-pos",
+        "goalId": "G4",
+        "owner": "support",
+        "title": "Support POS ticket source id reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/support/server/src/adapters/ticket-source-read-policy.ts",
+          "modules/support/server/src/adapters/native_support_read_sql.rs",
+          "modules/support/server/src/adapters/native-support-read.ts",
+          "tests/unit/support/**"
+        ],
+        "resources": [
+          "owner:support"
+        ],
+        "claim": null,
+        "baseSha": "151b6db6d38ee581c5f4d11480ef0c599be6d042",
+        "implementedCommit": "42269433aecbea159493ec109d5f816fd191613e",
+        "lastPushedSha": "42269433aecbea159493ec109d5f816fd191613e",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "42269433aecbea159493ec109d5f816fd191613e",
+            "before": 2,
+            "after": 0,
+            "note": "2 POS kinds native (STATEMENTS 64 -> 66, 8 binds each); FALSE-gate still returns [] unprepared. PMS path retained verbatim, tracked in retire.support.ticket-source-pms-flags."
+          },
+          {
+            "command": "cargo test -p erpx-support-server --lib",
+            "result": "passed",
+            "sourceSha": "42269433aecbea159493ec109d5f816fd191613e",
+            "note": "136 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "42269433aecbea159493ec109d5f816fd191613e",
+            "note": "worker exit 0; lead re-run no support error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead; PMS flags redesign tracked.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.support.ticket-source-pms-flags",
+        "goalId": "G4",
+        "owner": "support",
+        "title": "Support PMS ticket source flag-bind redesign",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/support/server/src/adapters/ticket-source-read-policy.ts",
+          "modules/support/server/src/adapters/native_support_read_sql.rs",
+          "modules/support/server/src/adapters/native-support-read.ts",
+          "tests/unit/support/**"
+        ],
+        "resources": [
+          "owner:support"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "PMS projection: 296 executable variants (74 permission strings x assignment x enforced). Redesign readablePmsSourceIds SQL to fixed statement(s) with permission-flag scalar binds (open/scoped modes per kind group), register 2 kinds, switch ids() PMS path, then remove TS prepare at line 144.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -349080,21 +349161,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3124,
-      "migratedPackets": 2661,
+      "totalPackets": 3126,
+      "migratedPackets": 2662,
       "statusCounts": {
-        "pending": 33,
+        "pending": 34,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2661,
+        "migrated": 2662,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T08:04:53.156Z",
+    "updatedAt": "2026-12-09T08:11:21.687Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
