@@ -3727,6 +3727,232 @@ pub fn plan_commerce_eng(
     plan_commerce_eng_with_artifact(kind, values, release_version())
 }
 
+/// Allow-listed Commercial purchase boundary dynamic kind: assertion
+/// evaluation shell (company bind only; capability/purpose select the
+/// predicate the planner substitutes).
+pub const RD_PURCHASE_ASSERTION_EVAL: &str = "purchase.assertion-eval";
+/// Allow-listed Commercial purchase boundary dynamic kind: shadow
+/// observation shell (company, capability, purpose binds).
+pub const RD_PURCHASE_OBSERVATION_EVAL: &str = "purchase.observation-eval";
+
+/// Byte-identical Commercial purchase-assertion shell (owner JSON contract).
+const SQL_PURCHASE_ASSERTION_SHELL: &str = r#"WITH purchase_scope AS MATERIALIZED (SELECT ?::text company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint now) SELECT CASE WHEN ${predicate} THEN 1 ELSE 0 END ok FROM purchase_scope"#;
+/// Byte-identical Commercial purchase-observation shell (owner JSON contract).
+const SQL_PURCHASE_OBSERVATION_SHELL: &str = r#"WITH purchase_scope AS MATERIALIZED (SELECT ?::text company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint now) SELECT true commercial_purchase_observation,purchase_scope.company_id,?::text capability,?::text purpose,${predicate} allowed,purchase_scope.now observed_at,
+    COALESCE((SELECT jsonb_agg(jsonb_build_object('companyId',g.company_id,'packageId',g.package_id,'packageVersion',g.package_version,'state',g.state,'startsAt',g.starts_at,'endsAt',g.ends_at,'version',g.version)) FROM company_package_grants g WHERE g.company_id=purchase_scope.company_id),'[]'::jsonb) grants,
+    COALESCE((SELECT jsonb_agg(jsonb_build_object('companyId',h.company_id,'packageId',h.package_id,'packageVersion',h.package_version,'sourceGrantVersion',h.source_grant_version,'sourceEventId',h.source_event_id,'retainedAt',h.retained_at)) FROM company_package_history_rights h WHERE h.company_id=purchase_scope.company_id),'[]'::jsonb) history FROM purchase_scope"#;
+
+struct DynamicPackage {
+    id: String,
+    version: i64,
+    visible: Vec<String>,
+    included: Vec<String>,
+    dependencies: Vec<String>,
+}
+
+fn dynamic_catalogue() -> &'static [DynamicPackage] {
+    static CATALOGUE: std::sync::OnceLock<Vec<DynamicPackage>> = std::sync::OnceLock::new();
+    CATALOGUE
+        .get_or_init(|| {
+            let document: serde_json::Value = serde_json::from_str(include_str!(
+                "../../../../commercial/server/resources/packages.v1.json"
+            ))
+            .expect("commercial catalogue contract must be valid JSON");
+            let strings = |value: &serde_json::Value| -> Vec<String> {
+                value
+                    .as_array()
+                    .map(|items| {
+                        items
+                            .iter()
+                            .filter_map(|item| item.as_str().map(str::to_owned))
+                            .collect()
+                    })
+                    .unwrap_or_default()
+            };
+            document
+                .get("packages")
+                .and_then(serde_json::Value::as_array)
+                .expect("commercial catalogue packages")
+                .iter()
+                .map(|package| DynamicPackage {
+                    id: package.get("id").and_then(serde_json::Value::as_str).unwrap_or_default().to_owned(),
+                    version: package.get("version").and_then(serde_json::Value::as_i64).unwrap_or_default(),
+                    visible: package.get("visibleCapabilities").map(strings).unwrap_or_default(),
+                    included: package.get("includedCapabilities").map(strings).unwrap_or_default(),
+                    dependencies: package.get("dependencies").map(strings).unwrap_or_default(),
+                })
+                .collect()
+        })
+        .as_slice()
+}
+
+fn sql_literal(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "''"))
+}
+
+fn source_probe(source: &str, alias: &str, clause: &str, version_predicate: &str, tail: &str) -> String {
+    format!("EXISTS(SELECT 1 FROM {source} {alias} WHERE {clause}{version_predicate}{tail})")
+}
+
+fn source_projection(source: &str, company: &str, predicate: &str) -> String {
+    format!("SELECT package_id,package_version FROM {source} WHERE company_id={company} AND {predicate}")
+}
+
+/// Byte-exact port of the TypeScript `purchasedCapabilityPredicate` over the
+/// fixed `purchase_scope` expression. Returns None for capabilities outside
+/// the closed catalogue set or unknown purposes.
+fn dynamic_predicate(capability: &str, purpose: &str) -> Option<String> {
+    if !matches!(purpose, "history" | "new-work" | "settle-existing") {
+        return None;
+    }
+    let catalogue = dynamic_catalogue();
+    let candidates: Vec<&DynamicPackage> = catalogue
+        .iter()
+        .filter(|definition| {
+            definition
+                .visible
+                .iter()
+                .chain(definition.included.iter())
+                .any(|value| value == capability)
+        })
+        .collect();
+    if candidates.is_empty() {
+        return None;
+    }
+    let company = "purchase_scope.company_id";
+    let now = "purchase_scope.now";
+    let versions_of = |id: &str| -> String {
+        catalogue
+            .iter()
+            .filter(|definition| definition.id == id)
+            .map(|definition| definition.version.to_string())
+            .collect::<Vec<_>>()
+            .join(",")
+    };
+    let render_candidate = |definition: &DynamicPackage| -> String {
+        let mut out = String::from("(");
+        if purpose == "history" {
+            let sources = format!(
+                "{}\n      UNION {}",
+                source_projection(
+                    "company_package_grants",
+                    company,
+                    &format!("starts_at<={now} AND state<>'inactive'"),
+                ),
+                source_projection(
+                    "company_package_history_rights",
+                    company,
+                    &format!(
+                        "retained_at<={now}\n        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>''"
+                    ),
+                ),
+            );
+            out.push_str(&source_probe(
+                &format!("({sources})"),
+                "purchase",
+                &format!(
+                    "purchase.package_id={} AND purchase.package_version",
+                    sql_literal(&definition.id)
+                ),
+                &format!("={}", definition.version),
+                "",
+            ));
+            for dependency in &definition.dependencies {
+                out.push_str(" AND ");
+                out.push_str(&source_probe(
+                    &format!("({sources})"),
+                    "parent",
+                    &format!(
+                        "parent.package_id={} AND parent.package_version",
+                        sql_literal(dependency)
+                    ),
+                    &format!(" IN ({})", versions_of(dependency)),
+                    "",
+                ));
+            }
+        } else {
+            let available = |alias: &str| -> String {
+                let mut text = format!("{alias}.starts_at<={now}");
+                if purpose == "new-work" {
+                    text.push_str(&format!(
+                        " AND {alias}.state='active' AND ({alias}.ends_at IS NULL OR {alias}.ends_at>{now})"
+                    ));
+                } else {
+                    text.push_str(&format!(" AND {alias}.state<>'inactive'"));
+                }
+                text
+            };
+            out.push_str(&source_probe(
+                "company_package_grants",
+                "purchase",
+                &format!(
+                    "purchase.company_id={company} AND purchase.package_id={} AND purchase.package_version",
+                    sql_literal(&definition.id)
+                ),
+                &format!("={}", definition.version),
+                &format!(" AND {}", available("purchase")),
+            ));
+            for dependency in &definition.dependencies {
+                out.push_str(" AND ");
+                out.push_str(&source_probe(
+                    "company_package_grants",
+                    "parent",
+                    &format!(
+                        "parent.company_id={company} AND parent.package_id={} AND parent.package_version",
+                        sql_literal(dependency)
+                    ),
+                    &format!(" IN ({})", versions_of(dependency)),
+                    &format!(" AND {}", available("parent")),
+                ));
+            }
+        }
+        out.push(')');
+        out
+    };
+    Some(format!(
+        "({})",
+        candidates
+            .iter()
+            .map(|definition| render_candidate(definition))
+            .collect::<Vec<_>>()
+            .join(" OR ")
+    ))
+}
+
+/// Plan one Commercial purchase-boundary dynamic kind. Values are
+/// `[companyId, capability, purpose]`; the returned binds are the shell's
+/// positional binds in order. Unknown kinds, capabilities or purposes and
+/// malformed values fail closed.
+pub fn plan_commerce_dynamic(
+    kind: &str,
+    values: &[serde_json::Value],
+) -> Option<(String, Vec<serde_json::Value>)> {
+    let (shell, bind_indexes): (&str, &[usize]) = match kind {
+        RD_PURCHASE_ASSERTION_EVAL => (SQL_PURCHASE_ASSERTION_SHELL, &[0]),
+        RD_PURCHASE_OBSERVATION_EVAL => (SQL_PURCHASE_OBSERVATION_SHELL, &[0, 1, 2]),
+        _ => return None,
+    };
+    if values.len() != 3 {
+        return None;
+    }
+    let company = values[0].as_str()?;
+    let capability = values[1].as_str()?;
+    let purpose = values[2].as_str()?;
+    if company.is_empty() || company.len() > 200 {
+        return None;
+    }
+    let predicate = dynamic_predicate(capability, purpose)?;
+    if shell.matches("${predicate}").count() != 1 {
+        return None;
+    }
+    let sql = shell.replace("${predicate}", &predicate);
+    let binds: Vec<serde_json::Value> = bind_indexes.iter().map(|index| values[*index].clone()).collect();
+    if sql.matches('?').count() != binds.len() {
+        return None;
+    }
+    Some((sql, binds))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -5261,6 +5487,40 @@ mod tests {
             assert!(plan_commerce_eng_with_artifact(kind, &short_roster, &artifact).is_none(), "{kind}");
             assert!(plan_commerce_eng(kind, &db_values).is_none(), "{kind} unbuilt route wrapper");
         }
+    }
+
+    /// Dynamic purchase-boundary planner output is byte-identical to the
+    /// TypeScript-rendered assertion/observation SQL for census actors, and
+    /// fails closed on unknown capability/purpose or malformed values.
+    #[test]
+    fn commerce_dynamic_purchase_shells_match_typescript_renders() {
+        use sha2::{Digest, Sha256};
+        let cases: [(&str, &str, &str, &str); 5] = [
+            ("support.tickets", "history", "37807c66c4f86c5e12f736fd2687e619ebd6b2894e201f766f45e8681a69759c", "f8305b4691151ac920ae6a1447ac634950f874f28557a25513664fe538c0978f"),
+            ("support.tickets", "new-work", "4b3c80bcfe4e9c15a14c81fd156f9d3e9a23e9ef24479d7f66d3f515a4a5c1c5", "a6c08d00a569b64c6aea46648e5da7920ee4b70df987a17261b7348501d046c0"),
+            ("support.tickets", "settle-existing", "1a5a1b428a33a5d071b6ca62397810fb00da25ffad166f7b414677a483b12f3f", "bd3eac9b92cc1f6311de22b2470ea7d038410b9f7e8811d166f72b6b51e7f957"),
+            ("sales.portal", "history", "c900961d0064fca2a69e6c213ccbfa125b9a050ba524478ff0bdf1b520703869", "e3a9fbe58d77434a24be55ee7223709bf7a22a0ad49c12e6aaee86a95b99983a"),
+            ("sales.portal", "new-work", "95fd8fb8723b0cd8ec73136ed5a7f700e4e753e17e0dfd789f239633bb660af7", "98b69b68ff64b6e35a8776b391181db7f623cb65fded4c02e52be44607c93cd0"),
+        ];
+        for (capability, purpose, assertion_sha, observation_sha) in cases {
+            let values = vec![
+                serde_json::json!("company-1"),
+                serde_json::json!(capability),
+                serde_json::json!(purpose),
+            ];
+            let (sql, binds) = plan_commerce_dynamic(RD_PURCHASE_ASSERTION_EVAL, &values).expect("assertion plan");
+            assert_eq!(binds.len(), 1, "{capability} {purpose}");
+            assert_eq!(format!("{:x}", Sha256::digest(sql.as_bytes())), assertion_sha, "{capability} {purpose} assertion");
+            let (sql, binds) = plan_commerce_dynamic(RD_PURCHASE_OBSERVATION_EVAL, &values).expect("observation plan");
+            assert_eq!(binds.len(), 3, "{capability} {purpose}");
+            assert_eq!(format!("{:x}", Sha256::digest(sql.as_bytes())), observation_sha, "{capability} {purpose} observation");
+        }
+        let bad_capability = vec![serde_json::json!("c"), serde_json::json!("capability'; DROP TABLE x; --"), serde_json::json!("history")];
+        assert!(plan_commerce_dynamic(RD_PURCHASE_ASSERTION_EVAL, &bad_capability).is_none());
+        let bad_purpose = vec![serde_json::json!("c"), serde_json::json!("support.tickets"), serde_json::json!("bogus")];
+        assert!(plan_commerce_dynamic(RD_PURCHASE_ASSERTION_EVAL, &bad_purpose).is_none());
+        assert!(plan_commerce_dynamic("purchase.unknown", &bad_purpose).is_none());
+        assert!(plan_commerce_dynamic(RD_PURCHASE_ASSERTION_EVAL, &bad_purpose[..2]).is_none());
     }
 
 }

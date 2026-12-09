@@ -32,6 +32,19 @@ impl OwnerReadResponse {
 
 pub trait OwnerReadBackend: Send + Sync {
     fn read<'a>(&'a self, kind: &'a str) -> OwnerReadFuture<'a, OwnerReadResponse>;
+
+    /// Optional dynamic plan for value-dependent kinds. The provided default
+    /// declines every kind, so existing backends keep the static `read`
+    /// path unchanged. A backend overriding this method owns validation of
+    /// `values` and returns the exact reply data (`sql` plus bind values).
+    fn plan_dynamic<'a>(
+        &'a self,
+        _kind: &'a str,
+        _values: &'a [serde_json::Value],
+    ) -> Pin<Box<dyn Future<Output = Result<Option<OwnerReadResponse>, BusinessError>> + Send + 'a>>
+    {
+        Box::pin(async move { Ok(None) })
+    }
 }
 
 pub struct OwnerReadTarget {
@@ -197,6 +210,17 @@ async fn read(
             .get("kind")
             .and_then(serde_json::Value::as_str)
             .ok_or_else(malformed)?;
+        let values = body
+            .get("values")
+            .and_then(serde_json::Value::as_array)
+            .cloned()
+            .unwrap_or_default();
+        if values.len() > 64 {
+            return Err(malformed());
+        }
+        if let Some(reply) = target.backend.plan_dynamic(kind, &values).await? {
+            return Ok(reply);
+        }
         if !is_owner_read(kind) {
             return Err(malformed());
         }

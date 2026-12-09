@@ -23,6 +23,29 @@ impl OwnerReadBackend for CommercialOwnerReadBackend {
             })
         })
     }
+
+    fn plan_dynamic<'a>(
+        &'a self,
+        kind: &'a str,
+        values: &'a [serde_json::Value],
+    ) -> std::pin::Pin<
+        Box<
+            dyn std::future::Future<Output = Result<Option<OwnerReadResponse>, BusinessError>>
+                + Send
+                + 'a,
+        >,
+    > {
+        Box::pin(async move {
+            match erpx_commerce_server::public::native_commerce_read_sql::plan_commerce_dynamic(
+                kind, values,
+            ) {
+                Some((sql, binds)) => Ok(Some(OwnerReadResponse {
+                    data: serde_json::json!({"sql": sql, "values": binds}),
+                })),
+                None => Ok(None),
+            }
+        })
+    }
 }
 
 pub fn commercial_owner_read_composed_router(

@@ -1,7 +1,8 @@
 import "server-only";
 import type { SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";
-import { nativeStatement } from "@erpx/platform-runtime-server/public/native-plan";
+import { executeNativeFirst, nativeStatement } from "@erpx/platform-runtime-server/public/native-plan";
 import { nativeOwnerStatement } from "@erpx/commercial-server/adapters/native-owner-write";
+import { COMMERCIAL_RD_PURCHASE_ASSERTION_EVAL, nativeCommercialOwnerDynamic } from "@erpx/commercial-server/adapters/native-owner-read";
 import { createHash } from "node:crypto";
 import type { SqlDatabase, SqlResult } from "@erpx/platform-runtime-server/public/runtime/types";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
@@ -80,18 +81,18 @@ export async function readPurchasedAccesses(database: SqlDatabase | (() => Promi
 export function purchaseCommandBoundary(database: SqlDatabase, mode: PackageEnforcementMode, key: string, input: Scope) {
   if (mode === "disabled") return undefined;
   const predicate = purchasedCapabilityPredicate("purchase_scope.company_id", input.capability, input.purpose, "purchase_scope.now");
-  const assertion = plans.fragments.purchaseAssertion.replace("${predicate}", predicate);
   // The capability predicate is evaluated as a read on the caller's owned
   // snapshot; the resulting typed boolean is written by the native Commercial
-  // axum command. The shell bytes are owner-native; only the versioned
-  // predicate expression is generated in TypeScript.
+  // axum command. The evaluation statement (shell + predicate) is planned by
+  // the native dynamic planner at run() time from compact values; the
+  // observation shell below still renders its predicate in TypeScript.
   const guard = (phase: string) => {
     const step = `commercial-purchase-${phase}`;
     const statement: SqlStatement = {
       bind() { return statement; },
       async run<T>(): Promise<SqlResult<T>> {
-        const row = await nativeStatement(database, { sql: assertion, values: [input.companyId] })
-          .first<{ ok: number }>();
+        const planned = await nativeCommercialOwnerDynamic(COMMERCIAL_RD_PURCHASE_ASSERTION_EVAL, [input.companyId, input.capability, input.purpose]);
+        const row = await executeNativeFirst<{ ok: number }>(database, planned);
         // Before/after are distinct native writes sharing one boundary key: the
         // idempotency key carries the phase so the after-guard never replays or
         // conflicts with the before-guard's receipt. values[0] keeps the stable
