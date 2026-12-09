@@ -19,6 +19,9 @@ use erpx_platform_shared_server::public::{BusinessError, FailureKind, RecordId};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+#[path = "../native_read_plan.rs"]
+mod native_read_plan;
+
 const CONTEXT_COMPANY: HeaderName = HeaderName::from_static("x-erpx-context-company");
 const CONTEXT_USER: HeaderName = HeaderName::from_static("x-erpx-context-user");
 const CONTEXT_PROJECT: HeaderName = HeaderName::from_static("x-erpx-context-project");
@@ -226,6 +229,12 @@ async fn plan_read(
             .ok_or_else(invalid)?;
         if values.len() > 64 {
             return Err(invalid());
+        }
+        if native_read_plan::eng_template(kind).is_some() {
+            let planned = native_read_plan::plan_eng_read(kind, &values).map_err(|_| invalid())?;
+            return Ok(serde_json::json!({
+                "statements": [{ "sql": planned.sql, "values": planned.values }]
+            }));
         }
         let (sql, bind_count) = planned_statement(kind).ok_or_else(invalid)?;
         if values.len() != bind_count {

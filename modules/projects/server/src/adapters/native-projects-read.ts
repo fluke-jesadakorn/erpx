@@ -135,7 +135,7 @@ async function plan(kind: string, values: readonly unknown[]): Promise<Planned> 
   const statements = record(payload) ? (payload as { data?: { statements?: unknown } }).data?.statements : undefined;
   if (!Array.isArray(statements) || statements.length !== 1) return unavailable();
   const statement = statements[0];
-  if (!record(statement) || !text(statement.sql) || !Array.isArray(statement.values)) return unavailable();
+  if (!record(statement) || !text(statement.sql, 16384) || !Array.isArray(statement.values)) return unavailable();
   return { sql: statement.sql, values: statement.values };
 }
 
@@ -404,3 +404,25 @@ export const PROJECTS_RD_SOCIAL_AUDIENCE_SOURCE_ENF_NOPERM_PROD = 'projects_rd_s
 export const PROJECTS_RD_SOCIAL_AUDIENCE_SOURCE_ENF_NOPERM_HR_PROD = 'projects_rd_social_audience_source_enf_noperm_hr_prod';
 export const PROJECTS_RD_SOCIAL_AUDIENCE_SOURCE_ENF_NOPERM_AUTH_PROD = 'projects_rd_social_audience_source_enf_noperm_auth_prod';
 export const PROJECTS_RD_SOCIAL_AUDIENCE_SOURCE_ENF_NOPERM_AUTH_HR_PROD = 'projects_rd_social_audience_source_enf_noperm_auth_hr_prod';
+export const PROJECTS_RD_EXEC_METRIC_PROJECTS_ENFORCED_ENG = 'projects_rd_exec_metric_projects_enforced_eng';
+export const PROJECTS_RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_DEFAULT_ENG = 'projects_rd_exec_metric_overdue_milestones_enforced_default_eng';
+export const PROJECTS_RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_PROJECT_ENG = 'projects_rd_exec_metric_overdue_milestones_enforced_project_eng';
+export const PROJECTS_RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_OWNER_ENG = 'projects_rd_exec_metric_overdue_milestones_enforced_owner_eng';
+export const PROJECTS_RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_OTHER_ENG = 'projects_rd_exec_metric_overdue_milestones_enforced_other_eng';
+export const PROJECTS_RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_AGE_BAND_ENG = 'projects_rd_exec_metric_overdue_milestones_enforced_age_band_eng';
+export const PROJECTS_RD_EXEC_METRIC_DEPENDENCY_BLOCKERS_ENFORCED_DEFAULT_ENG = 'projects_rd_exec_metric_dependency_blockers_enforced_default_eng';
+export const PROJECTS_RD_EXEC_METRIC_DEPENDENCY_BLOCKERS_ENFORCED_PROJECT_ENG = 'projects_rd_exec_metric_dependency_blockers_enforced_project_eng';
+export const PROJECTS_RD_EXEC_METRIC_ACTUAL_HOURS_ENFORCED_DEFAULT_ENG = 'projects_rd_exec_metric_actual_hours_enforced_default_eng';
+export const PROJECTS_RD_EXEC_METRIC_ACTUAL_HOURS_ENFORCED_MONTH_ENG = 'projects_rd_exec_metric_actual_hours_enforced_month_eng';
+export const PROJECTS_RD_EXEC_METRIC_ACTUAL_HOURS_ENFORCED_PROJECT_ENG = 'projects_rd_exec_metric_actual_hours_enforced_project_eng';
+export const PROJECTS_RD_EXEC_METRIC_POSTED_COST_ENFORCED_DEFAULT_ENG = 'projects_rd_exec_metric_posted_cost_enforced_default_eng';
+export const PROJECTS_RD_EXEC_METRIC_POSTED_COST_ENFORCED_MONTH_ENG = 'projects_rd_exec_metric_posted_cost_enforced_month_eng';
+export const PROJECTS_RD_EXEC_METRIC_POSTED_COST_ENFORCED_PROJECT_ENG = 'projects_rd_exec_metric_posted_cost_enforced_project_eng';
+export const PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_ENG = 'projects_rd_social_audience_options_enf_eng';
+export const PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_HR_ENG = 'projects_rd_social_audience_options_enf_hr_eng';
+export const PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_AUTH_ENG = 'projects_rd_social_audience_options_enf_auth_eng';
+export const PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_AUTH_HR_ENG = 'projects_rd_social_audience_options_enf_auth_hr_eng';
+export const PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_ENG = 'projects_rd_social_audience_options_enf_noperm_eng';
+export const PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_HR_ENG = 'projects_rd_social_audience_options_enf_noperm_hr_eng';
+export const PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_AUTH_ENG = 'projects_rd_social_audience_options_enf_noperm_auth_eng';
+export const PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_AUTH_HR_ENG = 'projects_rd_social_audience_options_enf_noperm_auth_hr_eng';
