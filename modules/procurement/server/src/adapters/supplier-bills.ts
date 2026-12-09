@@ -1,4 +1,3 @@
-import { platformOwnerProjectionSources as commercePlatformSources } from "@erpx/commerce-server/public/platform-owner-projection-sources";
 import {withSupplierBillPurchasedRead,withSupplierBillPurchasedCommand,supplierBillPurchaseAccess} from "@erpx/procurement-server/adapters/bill-purchases";
 import {supplierBillDecisionSchema} from "@erpx/procurement-server/domain/supplier-bills";
 import "server-only";
@@ -11,7 +10,7 @@ import {getOrder} from '@erpx/commerce-server/public/commerce-order-read';
 import {stageSupplierBillReceiptVersion,stageSupplierBillReceiptLinks} from "@erpx/commerce-server/public/supplier-bill-receipts";
 import {stageSupplierBillDraftVoid} from "@erpx/finance-server/public/supplier-bill-draft-void";
 import {nativeSupplierBillNotification} from "./native-supplier-bill-notification";
-import {nativeProcurementReadAll,nativeProcurementReadFirst,nativeProcurementGuard,PROCUREMENT_RD_BILL_MATCH_RECEIPTS,PROCUREMENT_RD_BILL_MATCH_VARIANCE,PROCUREMENT_RD_BILL_MATCH_RECEIPT_HISTORY,PROCUREMENT_RD_INVOICE_POLICY_MATCHING_REQUIRED,PROCUREMENT_RD_BILL_MATCH_EVENTS,PROCUREMENT_RD_BILL_BY_INVOICE,PROCUREMENT_RD_LATEST_BILL_BY_FULFILLMENT,PROCUREMENT_RD_SUPPLIER_BILL_SETTINGS,PROCUREMENT_RD_SUPPLIER_BILL_POSTINGS,PROCUREMENT_RD_SUPPLIER_BILL_VARIANCE_ACCOUNT,PROCUREMENT_RD_SUPPLIER_BILL_DETAIL_RECEIPTS,PROCUREMENT_RD_SUPPLIER_BILL_HANDOFF_GUARD,PROCUREMENT_RD_SUPPLIER_BILL_POST_GUARD,PROCUREMENT_RD_SUPPLIER_BILL_REVIEW_GUARD,PROCUREMENT_RD_SUPPLIER_BILL_RECEIPT_GUARD,PROCUREMENT_RD_SUPPLIER_BILL_CAPTURE_GUARD,PROCUREMENT_RD_SUPPLIER_BILL_VARIANCE_GUARD,PROCUREMENT_RD_SUPPLIER_BILL_POINT,PROCUREMENT_RD_SUPPLIER_BILL_WORKSPACE,PROCUREMENT_RD_SUPPLIER_BILL_CAPTURE_OPTIONS,PROCUREMENT_RD_SUPPLIER_BILL_DETAIL_LINES,PROCUREMENT_RD_SUPPLIER_BILL_EXPENSE_ACCOUNTS,PROCUREMENT_RD_SUPPLIER_BILL_RECEIPT,PROCUREMENT_RD_SUPPLIER_BILL_WORK_ELIGIBLE} from "./native-procurement-read";
+import {nativeProcurementReadAll,nativeProcurementReadFirst,nativeProcurementGuard,PROCUREMENT_RD_BILL_MATCH_RECEIPTS,PROCUREMENT_RD_BILL_MATCH_VARIANCE,PROCUREMENT_RD_BILL_MATCH_RECEIPT_HISTORY,PROCUREMENT_RD_INVOICE_POLICY_MATCHING_REQUIRED,PROCUREMENT_RD_BILL_MATCH_EVENTS,PROCUREMENT_RD_BILL_BY_INVOICE,PROCUREMENT_RD_LATEST_BILL_BY_FULFILLMENT,PROCUREMENT_RD_SUPPLIER_BILL_SETTINGS,PROCUREMENT_RD_SUPPLIER_BILL_POSTINGS,PROCUREMENT_RD_SUPPLIER_BILL_VARIANCE_ACCOUNT,PROCUREMENT_RD_SUPPLIER_BILL_DETAIL_RECEIPTS,PROCUREMENT_RD_SUPPLIER_BILL_HANDOFF_GUARD,PROCUREMENT_RD_SUPPLIER_BILL_POST_GUARD,PROCUREMENT_RD_SUPPLIER_BILL_REVIEW_GUARD,PROCUREMENT_RD_SUPPLIER_BILL_RECEIPT_GUARD,PROCUREMENT_RD_SUPPLIER_BILL_CAPTURE_GUARD,PROCUREMENT_RD_SUPPLIER_BILL_VARIANCE_GUARD,PROCUREMENT_RD_SUPPLIER_BILL_RECEIPT_LINES,PROCUREMENT_RD_SUPPLIER_BILL_POINT,PROCUREMENT_RD_SUPPLIER_BILL_WORKSPACE,PROCUREMENT_RD_SUPPLIER_BILL_CAPTURE_OPTIONS,PROCUREMENT_RD_SUPPLIER_BILL_DETAIL_LINES,PROCUREMENT_RD_SUPPLIER_BILL_EXPENSE_ACCOUNTS,PROCUREMENT_RD_SUPPLIER_BILL_RECEIPT,PROCUREMENT_RD_SUPPLIER_BILL_WORK_ELIGIBLE} from "./native-procurement-read";
 import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
 import {samePerson} from "@erpx/identity-access-ui/lib/iam";
 import {holdingResources} from "../../../../../platform/runtime/server/src/public/runtime";
@@ -23,7 +22,6 @@ import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {BusinessRuleError} from "@erpx/platform-shared-server/index";
 import {createSupplierBillApplication,type BillPorts,type BillMutation} from "@erpx/procurement-server/application/supplier-bills";
 import type {BillRow as Row} from "@erpx/procurement-server/domain/supplier-bills";
-import {fulfillmentLinesBy} from './read-tail-r26';
 export {supplierBillSchema,supplierBillDecisionSchema,supplierInvoicePolicySchema,matchedBillLines} from "@erpx/procurement-server/domain/supplier-bills";
 const args=(actor:WorkContext)=>[actor.companyId,actor.branchId,actor.branchId,actor.departmentId,actor.departmentId];
 function event(db:SqlDatabase,actor:WorkContext,id:string,key:string,nextVersion:number,action:string,note:string,now:number){return nativeProcurementStatement('procurement_stmt_1', { now: Date.now() }).bind(`bill-event-${key}`,id,nextVersion,action,actor.userId,note,now);}
@@ -40,13 +38,7 @@ function application(actor:WorkContext,provided?:SqlDatabase){
   const receipts = (await nativeProcurementReadAll<Row>(PROCUREMENT_RD_SUPPLIER_BILL_CAPTURE_OPTIONS,[actor.companyId,actor.branchId,actor.branchId,actor.departmentId,actor.departmentId],write)).results;
   if (!receipts.length) return { fulfillments: [], lines: [], currency: null };
   const ids = receipts.map(receipt => String(receipt.id));
-  const placeholders = ids.map(() => "?").join(",");
-  const lines = (await write.prepare(fulfillmentLinesBy(
-    commercePlatformSources.commerce_fulfillment_lines,
-    commercePlatformSources.commerce_order_lines,
-    commercePlatformSources.commerce_products,
-    placeholders,
-  )).bind(...ids).all<Row>()).results;
+  const lines = (await nativeProcurementReadAll<Row>(PROCUREMENT_RD_SUPPLIER_BILL_RECEIPT_LINES,[ids.join(',')],write)).results;
   return { fulfillments: receipts, lines, currency: String(receipts[0].order_currency) };
 },detail:async(bill)=>{const write=await database(),id=String(bill.id);
   const [lines, receipts, events, accounts] = await Promise.all([
@@ -64,12 +56,7 @@ return {lines:lines.results,receipts:receipts.results,events:events.results,acco
  order:async(id)=>(await getOrder(actor,id,provided)).order,
  configuration:async()=>nativeProcurementReadFirst<Row>(PROCUREMENT_RD_SUPPLIER_BILL_SETTINGS,[actor.companyId],await database()),
  postings:async(id)=>(await nativeProcurementReadAll<Row>(PROCUREMENT_RD_SUPPLIER_BILL_POSTINGS,[id],await database())).results,
- receiptLines:async(ids)=>(await (await database()).prepare(fulfillmentLinesBy(
-    commercePlatformSources.commerce_fulfillment_lines,
-    commercePlatformSources.commerce_order_lines,
-    commercePlatformSources.commerce_products,
-    ids.map(()=>'?').join(','),
-  )).bind(...ids).all<Row>()).results,
+ receiptLines:async(ids)=>(await nativeProcurementReadAll<Row>(PROCUREMENT_RD_SUPPLIER_BILL_RECEIPT_LINES,[ids.join(',')],await database())).results,
  variance:async(id)=>!!await nativeProcurementReadFirst(PROCUREMENT_RD_BILL_MATCH_VARIANCE,[id],await database()),
  varianceAccount:async(id,chartId)=>!!await nativeProcurementReadFirst(PROCUREMENT_RD_SUPPLIER_BILL_VARIANCE_ACCOUNT,[id,actor.companyId,chartId],await database()),
  commit:async(m,result)=>commit(await database(),actor,m,result),

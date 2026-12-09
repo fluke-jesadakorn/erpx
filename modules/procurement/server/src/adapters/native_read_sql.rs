@@ -1251,7 +1251,13 @@ const READ_PROMISE_WORK_ROWS: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
+/// Native successor of the supplier-bill receipt line id-list read.
+pub const RD_SUPPLIER_BILL_RECEIPT_LINES: &str = "procurement_rd_supplier_bill_receipt_lines";
+const SQL_SUPPLIER_BILL_RECEIPT_LINES: &str = r#"SELECT fl.*,ol.product_id,ol.description,p.sku,p.unit,p.tracking_mode FROM (SELECT "id","fulfillment_id","order_line_id","quantity_milli","value_minor","subtotal_minor","tax_minor","stock_currency" FROM commerce_fulfillment_lines) fl JOIN (SELECT "id","order_id","product_id","description","quantity_milli","fulfilled_milli","price_minor","tax_bps","subtotal_minor","tax_minor","ordinal","list_price_minor","discount_bps" FROM commerce_order_lines) ol ON ol.id=fl.order_line_id JOIN (SELECT "id","company_id","sku","name","unit","price_minor","tax_bps","status","version","tracking_mode" FROM commerce_products) p ON p.id=ol.product_id WHERE fl.fulfillment_id = ANY(string_to_array(?::text,',')) ORDER BY fl.fulfillment_id,ol.ordinal"#;
+const READ_SUPPLIER_BILL_RECEIPT_LINES: NativeReadStatement = NativeReadStatement { kind: RD_SUPPLIER_BILL_RECEIPT_LINES, sql: SQL_SUPPLIER_BILL_RECEIPT_LINES, bind_count: 1, scope: "holding" };
+
 const READS: &[NativeReadStatement] = &[
+    READ_SUPPLIER_BILL_RECEIPT_LINES,
     READ_INVOICE_MATCH_FOR_FINANCE,
     READ_REQUEST_QUOTATION,
     READ_OPERATIONAL_ATTACHMENT_BILL_MATCH,

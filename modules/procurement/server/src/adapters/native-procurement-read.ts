@@ -102,6 +102,7 @@ export const PROCUREMENT_RD_RFQ_WORK_ROWS = 'procurement_rd_rfq_work_rows';
 export const PROCUREMENT_RD_PROGRESS_BILLS = 'procurement_rd_progress_bills';
 export const PROCUREMENT_RD_PROGRESS_PAYMENTS = 'procurement_rd_progress_payments';
 export const PROCUREMENT_RD_SUPPLIER_BILL_POINT = 'procurement_rd_supplier_bill_point';
+export const PROCUREMENT_RD_SUPPLIER_BILL_RECEIPT_LINES = 'procurement_rd_supplier_bill_receipt_lines';
 export const PROCUREMENT_RD_SUPPLIER_BILL_WORKSPACE = 'procurement_rd_supplier_bill_workspace';
 export const PROCUREMENT_RD_SUPPLIER_BILL_CAPTURE_OPTIONS = 'procurement_rd_supplier_bill_capture_options';
 export const PROCUREMENT_RD_SUPPLIER_BILL_DETAIL_LINES = 'procurement_rd_supplier_bill_detail_lines';
