@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33110,
+    "revision": 33115,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T11:38:45.207Z",
-      "expiresAt": "2026-12-09T12:08:45.207Z",
+      "heartbeatAt": "2026-12-09T11:39:29.152Z",
+      "expiresAt": "2026-12-09T12:09:29.152Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -356732,7 +356732,7 @@
         "owner": "benefits",
         "title": "Benefits drilldown mixed-category composition",
         "kind": "migration",
-        "status": "pending",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -356744,13 +356744,34 @@
           "owner:benefits"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "05d4798c867a4ebd58273c8f2e3fda4ecb76e313",
+        "implementedCommit": "c414dc5308e6ceb9536bd39cf91a9f583e59b9db",
+        "lastPushedSha": "c414dc5308e6ceb9536bd39cf91a9f583e59b9db",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "c414dc5308e6ceb9536bd39cf91a9f583e59b9db",
+            "before": 1,
+            "after": 0,
+            "note": "Mixed-category composition deleted: ENG planner now accepts exact TRUE per slot (in addition to FALSE/wrapper reconstruction), uniform across all 48 ENG templates with regression assemblies byte-equal TRUE forms. Census 256/256 mixed slot combinations byte-equal. TS mirror generalized. No TS-composed SQL remains in benefits server adapters (grep plannedSql.replace = 0); invalid scheduled fails closed 503/planner malformed."
+          },
+          {
+            "command": "cargo test -p erpx-benefits-server --lib",
+            "result": "passed",
+            "sourceSha": "c414dc5308e6ceb9536bd39cf91a9f583e59b9db",
+            "note": "54 passed incl eng TRUE-per-slot test (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "c414dc5308e6ceb9536bd39cf91a9f583e59b9db",
+            "note": "worker exit 0; lead re-run no benefits error lines."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Retained TS composition reachable only for mixed-category scheduled forms (main/private categories differ - same-process unreachable barring mid-request attestation mutation between two scheduledFeaturePredicate calls) + invalid scheduled fail-through. Delete when planner covers mixed slots (2-slot templates with independent scheduled per slot already support FALSE/eng per slot - census mixed assemblies) or keep as unreachable drift guard at G4 close decision.",
+        "nextAction": "Closed by lead. Benefits TS-composed SQL inventory = 0.",
         "handoff": null,
         "scopeRefinementRequired": false
       }
@@ -356762,20 +356783,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 3258,
-      "migratedPackets": 2775,
+      "migratedPackets": 2776,
       "statusCounts": {
-        "pending": 53,
+        "pending": 52,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2775,
+        "migrated": 2776,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T11:39:14.194Z",
+    "updatedAt": "2026-12-09T11:39:45.937Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
