@@ -184,7 +184,9 @@ describe('quality read-tail r26 evidence-head family (R)', () => {
     expect(entry).not.toContain('qualityClockCte');
     expect(entry).not.toContain('scopeSql');
     const purchase = read('adapters/attachment-purchases.ts');
-    expect(purchase).toContain('EXISTS${scopeSql(`1 FROM (${source(scope.kind)}) quality_file_source');
+    expect(purchase).not.toContain('quality_file_source');
+    expect(purchase).toContain('nativeQualityGuardAssertion(database,key,"quality-file-source",');
+    expect(read('adapters/native_quality_read_sql.rs')).toContain('quality_file_source WHERE image=? AND (?::text IS NULL OR branch_id IS NULL OR branch_id=?) AND ?::text IS NULL');
     expect(purchase).not.toContain('EXISTS(SELECT 1 FROM (${source(scope.kind)})');
     const recorded = read('adapters/record-purchases.ts');
     expect(recorded).toContain('import {qualityClockCte,withScopeSql} from "@erpx/quality-server/adapters/quality-scope-sql";');

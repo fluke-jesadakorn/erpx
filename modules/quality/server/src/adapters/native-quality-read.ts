@@ -51,6 +51,10 @@ export const RD_ATTACHMENT_READ_CURRENT_SCOPE_AUTHORITY = "quality_rd_attachment
 export const RD_ATTACHMENT_READ_CURRENT_SCOPE_HRSEAT = "quality_rd_attachment_read_current_scope_hrseat";
 export const RD_ATTACHMENT_READ_CURRENT_SCOPE_AUTHORITY_HRSEAT = "quality_rd_attachment_read_current_scope_authority_hrseat";
 export const RD_ATTACHMENT_SPEC_VERSION_STEP = "quality_rd_attachment_spec_version_step";
+export const RD_ATTACHMENT_PURCHASE_GUARD_HOLD_INSPECT = "quality_rd_attachment_purchase_guard_hold_inspect";
+export const RD_ATTACHMENT_PURCHASE_GUARD_HOLD_RELEASE = "quality_rd_attachment_purchase_guard_hold_release";
+export const RD_ATTACHMENT_PURCHASE_GUARD_HOLD_HOLD = "quality_rd_attachment_purchase_guard_hold_hold";
+export const RD_ATTACHMENT_PURCHASE_GUARD_SPEC_RELEASE = "quality_rd_attachment_purchase_guard_spec_release";
 
 /**
  * The registered Holding a committed read runs on. The owner route is keyed

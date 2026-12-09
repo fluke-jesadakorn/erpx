@@ -25,11 +25,13 @@ describe('quality attachment source projection family dedupe (r19)', () => {
   });
   test('the hold and spec readers share the helper with no inline projections', () => {
     const text = read('adapters/attachment-purchases.ts');
-    expect(text.match(/qualityAttachmentSourceSelect\(/g)).toHaveLength(2);
+    expect(text.match(/qualityAttachmentSourceSelect\(/g)).toBeNull();
+    expect(text).toContain('nativeQualityGuardAssertion(database,key,"quality-file-source",');
     for (const [, , , , before] of families) expect(text).not.toContain(before);
-    expect(text).toContain('import {qualityAttachmentSourceSelect} from "./quality-attachment-source-select-sql"');
-    expect(text).toContain('qualityAttachmentSourceSelect("branch_id","kind","witness::text image",');
-    expect(text).toContain('qualityAttachmentSourceSelect("NULL::text branch_id",');
+    expect(text).not.toContain('quality-attachment-source-select-sql');
+    expect(read('adapters/native_quality_read_sql.rs')).toContain('actual_quality_source');
+    expect(read('adapters/native_quality_read_sql.rs')).toContain('company_id=?) quality_file_source');
+    expect(read('adapters/native_quality_read_sql.rs')).toContain("inventory_quality_specs s WHERE id=? AND company_id=?) quality_file_source");
     expect(read('adapters/quality-attachment-source-select-sql.ts').match(/SELECT /g) ?? []).toHaveLength(0);
   });
   test('the helper is read-only; descriptor cutover, locks and r1-r18 helpers stay untouched', () => {

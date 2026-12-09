@@ -217,6 +217,10 @@ const kinds = [
   { kind: 'quality_rd_attachment_read_current_scope_hrseat', const: 'RD_ATTACHMENT_READ_CURRENT_SCOPE_HRSEAT', binds: 23, digest: '0c383ccf8c99b7d313f8d825d52b1e3eadf52122ead5f488a7cabd366a03dfb8' },
   { kind: 'quality_rd_attachment_read_current_scope_authority_hrseat', const: 'RD_ATTACHMENT_READ_CURRENT_SCOPE_AUTHORITY_HRSEAT', binds: 29, digest: '5eb5a14399822e0f2639ff17ed809b9265852538abc01d3dd9dc2dc0ec478149' },
   { kind: 'quality_rd_attachment_spec_version_step', const: 'RD_ATTACHMENT_SPEC_VERSION_STEP', binds: 3, digest: 'ac2a7beb4f0aea64f72079d633dfefef6b69aeb1e7860647b043053f1c0b8063' },
+  { kind: 'quality_rd_attachment_purchase_guard_hold_inspect', const: 'RD_ATTACHMENT_PURCHASE_GUARD_HOLD_INSPECT', binds: 12, digest: '8750bb1237191d3850041ab57a3aed07ba2762be663500f1b2709322c6c6ab99' },
+  { kind: 'quality_rd_attachment_purchase_guard_hold_release', const: 'RD_ATTACHMENT_PURCHASE_GUARD_HOLD_RELEASE', binds: 12, digest: '1c90e91fd25208753c4124ed9c92b6d7640d1396bbba4de323207cf71b1fddb3' },
+  { kind: 'quality_rd_attachment_purchase_guard_hold_hold', const: 'RD_ATTACHMENT_PURCHASE_GUARD_HOLD_HOLD', binds: 12, digest: '7cfc47cff7e3d9265c38424d50677d7ac80b164b7adfb9fcfb62a741481f825a' },
+  { kind: 'quality_rd_attachment_purchase_guard_spec_release', const: 'RD_ATTACHMENT_PURCHASE_GUARD_SPEC_RELEASE', binds: 12, digest: '5990f37ebda3d4ed16879227a95859e29dbbbfa52151b2df4b17616a981589b1' },
 ] as const;
 
 const rootPath = resolve(__dirname, '../../..');
@@ -245,7 +249,7 @@ describe('quality read-tail r9 native plan cutover', () => {
       ['adapters/purchases.ts', ['RD_CURRENT_SCOPE,[actor.assignmentId,actor.userId,actor.role,actor.companyId,actor.branchId]']],
       ['adapters/product-entry.ts', ['RD_PRODUCT_ENTRY_SOURCE,[target.id,scope.companyId,scope.branchId,scope.branchId,scope.assignmentId,scope.userId,scope.role,scope.assignmentId,scope.assignmentVersion]']],
       ['adapters/alerts.ts', ['RD_ALERTS,[actor.userId,actor.companyId,actor.branchId,actor.branchId]']],
-      ['adapters/attachment-purchases.ts', ['target==="hold"?RD_ATTACHMENT_PURCHASE_HOLD_SOURCE:RD_ATTACHMENT_PURCHASE_SPEC_SOURCE,[targetId,actor.companyId]']],
+      ['adapters/attachment-purchases.ts', ['target==="hold"?RD_ATTACHMENT_PURCHASE_HOLD_SOURCE:RD_ATTACHMENT_PURCHASE_SPEC_SOURCE,[targetId,actor.companyId]', 'nativeQualityGuardAssertion(database,key,"quality-file-source",scope.kind==="spec"?RD_ATTACHMENT_PURCHASE_GUARD_SPEC_RELEASE:scope.permission==="quality.inspect"?RD_ATTACHMENT_PURCHASE_GUARD_HOLD_INSPECT:scope.permission==="quality.release"?RD_ATTACHMENT_PURCHASE_GUARD_HOLD_RELEASE:RD_ATTACHMENT_PURCHASE_GUARD_HOLD_HOLD,[scope.targetId,scope.companyId,scope.witness,actor.branchId,actor.branchId,actor.departmentId,actor.assignmentId,actor.userId,actor.role,actor.assignmentId,actor.userId,actor.role])']],
       ['adapters/attachment-read-sources.ts', ["RD_ATTACHMENT_IMAGE_SPEC:RD_ATTACHMENT_IMAGE_HOLD,[id,companyId]"]],
       ['adapters/executive-main-evidence-sources.ts', ['RD_HOLD_EVIDENCE_PARENT, [recordId, actor.companyId, actor.branchId, actor.branchId, Date.parse(filters.from), Date.parse(filters.to) + 86400000]', 'RD_INSPECTION_EVIDENCE, [recordId, parent.hold_id, actor.companyId, actor.branchId, actor.branchId, Date.parse(filters.from), Date.parse(filters.to) + 86400000]', 'nativeQualityPlanAll<QualityInspectionRow>(kind, values, db)']],
       ['adapters/manufacturing-package-obligations.ts', ['RD_MANUFACTURING_OBLIGATIONS,[input.companyId,input.packageId==="manufacturing"]']],

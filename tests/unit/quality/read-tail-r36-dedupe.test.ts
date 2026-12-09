@@ -77,7 +77,9 @@ describe('quality read-tail r36 attachment source head dedupe', () => {
     const callers = read('adapters/attachment-purchases.ts');
     expect(callers).toContain('nativeQualityPlanFirst<{image:string;kind:string}>');
     expect(callers).toContain('target==="hold"?RD_ATTACHMENT_PURCHASE_HOLD_SOURCE:RD_ATTACHMENT_PURCHASE_SPEC_SOURCE,[targetId,actor.companyId]');
-    expect(callers.match(/qualityAttachmentSourceSelect\(/g)).toHaveLength(2);
+    expect(callers.match(/qualityAttachmentSourceSelect\(/g)).toBeNull();
+    expect(callers).toContain('nativeQualityGuardAssertion(database,key,"quality-file-source",scope.kind==="spec"?RD_ATTACHMENT_PURCHASE_GUARD_SPEC_RELEASE:scope.permission==="quality.inspect"?RD_ATTACHMENT_PURCHASE_GUARD_HOLD_INSPECT:scope.permission==="quality.release"?RD_ATTACHMENT_PURCHASE_GUARD_HOLD_RELEASE:RD_ATTACHMENT_PURCHASE_GUARD_HOLD_HOLD,[scope.targetId,scope.companyId,scope.witness,actor.branchId,actor.branchId,actor.departmentId,actor.assignmentId,actor.userId,actor.role,actor.assignmentId,actor.userId,actor.role])');
+    expect(callers).not.toContain('assertion(database,key,"quality-file-source",');
     expect(callers).not.toContain('.bind(targetId,actor.companyId).first');
     expect(read('adapters/native_quality_read_sql.rs')).toContain('pub const RD_ATTACHMENT_PURCHASE_HOLD_SOURCE');
     expect(read('adapters/native_quality_read_sql.rs')).toContain('pub const RD_ATTACHMENT_PURCHASE_SPEC_SOURCE');
