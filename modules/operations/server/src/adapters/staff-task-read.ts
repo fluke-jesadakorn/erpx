@@ -25,10 +25,29 @@ import { workTaskPurchaseAccess, workTaskReadScope } from '@erpx/operations-serv
 import {OPERATIONS_TASK_START_APPROVER_SQL,OPERATIONS_TASK_COMPLETION_APPROVER_SQL} from './task-approver-access-source';
 import {operationsActiveDelegationSql} from './task-delegation-source';
 import{createStaffTaskRead,type StaffTaskReadPorts}from '@erpx/operations-server/application/staff-tasks';
-import {nativeOperationsGuard,OPERATIONS_RD_GUARD_TASK_SOURCE_READ} from './native-operations-read';
+import {nativeOperationsGuard,nativeOperationsFragmentReadSql,OPERATIONS_RD_GUARD_TASK_SOURCE_READ,OPERATIONS_RD_STAFF_TASK_READ_ROW_FRAG} from './native-operations-read';
+import {executeNativeAll} from '@erpx/platform-runtime-server/public/native-plan';
 export function taskSelect(){return `SELECT t.*,o.post_id source_post_id,p.title project_title,p.owner_user_id project_owner_id,COALESCE(a.legal_name,t.assignee_user_id) assignee_name,COALESCE(c.legal_name,t.creator_user_id) creator_name,d.id active_delegation_id,d.delegate_user_id active_delegate_user_id,COALESCE(da.legal_name,d.delegate_user_id) active_delegate_name,d.expires_at active_delegate_expires_at,d.reason active_delegate_reason,d.version active_delegate_version FROM staff_tasks t LEFT JOIN (${collaborationProjectionSources.social_task_origins}) o ON o.task_id=t.id ${projectReadProjection.taskProject} LEFT JOIN LATERAL (${operationsActiveDelegationSql('sd.id,sd.delegate_user_id,sd.expires_at,sd.reason,sd.version','sd','t.id','t.company_id','floor(extract(epoch FROM clock_timestamp())*1000)::bigint',' ORDER BY sd.created_at DESC,sd.id DESC LIMIT 1')}) d ON TRUE LEFT JOIN (${people_payrollProjectionSources.hr_people}) a ON a.user_id=t.assignee_user_id AND a.company_id=t.company_id AND a.merged_into_id IS NULL LEFT JOIN (${people_payrollProjectionSources.hr_people}) c ON c.user_id=t.creator_user_id AND c.company_id=t.company_id AND c.merged_into_id IS NULL LEFT JOIN (${people_payrollProjectionSources.hr_people}) da ON da.user_id=d.delegate_user_id AND da.company_id=t.company_id AND da.merged_into_id IS NULL`;}
 export function taskAccess(){return `(iam_same_person(t.creator_user_id,?,t.company_id) OR iam_same_person(t.assignee_user_id,?,t.company_id) OR iam_same_person(d.delegate_user_id,?,t.company_id) OR iam_same_person(p.owner_user_id,?,t.company_id) OR ${projectReadProjection.taskMember} OR ${OPERATIONS_TASK_START_APPROVER_SQL} OR ${OPERATIONS_TASK_COMPLETION_APPROVER_SQL} OR ${participantSql("task", "t")})`;}
-export function nativeTaskReadRepository(database:SqlDatabase,projectReadWhere='TRUE',workReadArgs:(string|number|null)[]=[]):StaffTaskReadPorts<SqlStatement>['repository']{return{readGetTaskRow(id: string, companyId: string, userId: string, userId2: string, userId3: string, userId4: string, userId5: string, userId6: string, userId7: string, userId8: string) {
+/** Fragment gate for the task row read: the Rust template owns the fixed
+ *  taskSelect/access bytes and the composed `(project) AND (work)` scope
+ *  fragment is spliced verbatim (census-verified byte-identical across all
+ *  scope-producer shapes; the project fragment carries no placeholders, so
+ *  fragment `?` count == workReadArgs length is the exact invariant).
+ *  Production/engineering scheduled forms, empty or unsafe (`;`) fragments,
+ *  and placeholder/bind mismatches keep the retained prepare below. */
+function staffTaskFragmentKind(fragment: string, args: readonly unknown[]) {
+    if (process.env.NODE_ENV === 'production') return '';
+    if (!fragment || fragment.includes(';') || fragment.includes('company_feature_rollouts') || fragment.includes('engineering_subject')) return '';
+    if ((fragment.match(/\?/g) ?? []).length !== args.length) return '';
+    return OPERATIONS_RD_STAFF_TASK_READ_ROW_FRAG;
+}
+export function nativeTaskReadRepository(database:SqlDatabase,projectReadWhere='TRUE',workReadArgs:(string|number|null)[]=[]):StaffTaskReadPorts<SqlStatement>['repository']{return{async readGetTaskRow(id: string, companyId: string, userId: string, userId2: string, userId3: string, userId4: string, userId5: string, userId6: string, userId7: string, userId8: string) {
+            const kind = staffTaskFragmentKind(projectReadWhere, workReadArgs);
+            if (kind) {
+                const planned = await nativeOperationsFragmentReadSql(kind, [id, companyId, userId, userId2, userId3, userId4, userId5, userId6, userId7, userId8, ...workReadArgs], projectReadWhere);
+                return (await executeNativeAll<TaskRow>(database, planned)).results[0] ?? null;
+            }
             return database.prepare(`${taskSelect()} WHERE t.id=? AND t.company_id=? AND ${taskAccess()} AND (${projectReadWhere})`)
                 .bind(id, companyId, userId, userId2, userId3, userId4, userId5, userId6, userId7, userId8,...workReadArgs)
                 .first<TaskRow>();

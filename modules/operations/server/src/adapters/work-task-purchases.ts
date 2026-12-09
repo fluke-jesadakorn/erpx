@@ -1,7 +1,8 @@
 import 'server-only';
 import {nativeWorkforceActorScopeFeatureExists,nativeWorkforceActorScopeGuard,operationsClockProbe,operationsActorScopeInputExists} from './workforce-actor-scope-source';
 import {randomUUID} from 'node:crypto';
-import {nativeOperationsReadFirst,OPERATIONS_RD_WORK_TASK_SOURCE,OPERATIONS_RD_WORK_TASK_IMAGE,OPERATIONS_RD_WORK_TASK_REPLAY_RECEIPT,OPERATIONS_RD_WORK_TASK_REFERENCES_IMAGE} from './native-operations-read';
+import {nativeOperationsReadFirst,nativeOperationsFragmentReadSql,OPERATIONS_RD_WORK_TASK_SOURCE,OPERATIONS_RD_WORK_TASK_IMAGE,OPERATIONS_RD_WORK_TASK_REPLAY_RECEIPT,OPERATIONS_RD_WORK_TASK_REFERENCES_IMAGE,OPERATIONS_RD_WORK_TASK_SOCIAL_SOURCE_PROBE_FRAG} from './native-operations-read';
+import {executeNativeAll} from '@erpx/platform-runtime-server/public/native-plan';
 import type {StaffActor} from '@erpx/operations-server/public/staff-policy';
 import {staffGuard} from '@erpx/operations-server/adapters/staff-policy';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
@@ -58,7 +59,18 @@ export async function withWorkTaskPurchasedCommand<Result>(owner:SqlDatabase,act
   });return result;
  });
 }
-async function requireSocialSource(database:SqlDatabase,actor:StaffActor,id:string){const policy=await workTaskSocialReadPolicy(database,actor,id);if(policy.where!=='TRUE'&&!await database.prepare(`SELECT 1 WHERE ${policy.where}`).bind(...policy.args).first())throw new ApiError(403,'WORK_TASK_SOURCE_UNAVAILABLE','The original conversation source is no longer available to this task account.');}
+/** Fragment gate for the social-source probe: the Rust template owns the
+ *  fixed SELECT-1-WHERE head and the already-rendered policy fragment is
+ *  spliced verbatim (census-verified byte-identical across all actor/mode
+ *  shapes). Production/engineering scheduled forms, empty or unsafe (`;`)
+ *  fragments, and placeholder/bind mismatches keep the retained prepare. */
+function socialProbeFragmentKind(policy:{where:string,args:unknown[]}){
+ if(process.env.NODE_ENV==='production')return '';
+ if(!policy.where||policy.where.includes(';')||policy.where.includes('company_feature_rollouts')||policy.where.includes('engineering_subject'))return '';
+ if((policy.where.match(/\?/g)??[]).length!==policy.args.length)return '';
+ return OPERATIONS_RD_WORK_TASK_SOCIAL_SOURCE_PROBE_FRAG;
+}
+async function requireSocialSource(database:SqlDatabase,actor:StaffActor,id:string){const policy=await workTaskSocialReadPolicy(database,actor,id);if(policy.where==='TRUE')return;const kind=socialProbeFragmentKind(policy);const found=kind?(await executeNativeAll(database,await nativeOperationsFragmentReadSql(kind,policy.args,policy.where))).results[0]:await database.prepare(`SELECT 1 WHERE ${policy.where}`).bind(...policy.args).first();if(!found)throw new ApiError(403,'WORK_TASK_SOURCE_UNAVAILABLE','The original conversation source is no longer available to this task account.');}
 export async function workTaskPurchaseAccess(database:SqlDatabase,actor:StaffActor,id:string){const mode=await appsPackageEnforcementMode();if(mode==='disabled'&&await projectsPackageEnforcementMode()!=='enforced')return;await requireSocialSource(database,actor,id);if(mode==='disabled')return;const task=await source(database,actor,id);if(!task||task.project_id)return;await current(database,actor,`work-task-read:${randomUUID()}`);const codes=await capabilities(database,actor,task,true),all=await readPurchasedAccesses(database,mode,actor.companyId,codes);if(codes.some(code=>!all[code].history))throw new ApiError(403,'PACKAGE_REQUIRED','This ordinary Work task requires its purchased capability or retained history.');return {newWork:codes.every(code=>all[code].newWork),settleExisting:codes.every(code=>all[code].settleExisting),history:true,revision:codes.map(code=>all[code].revision).join(':')};}
 export async function workTaskReadScope(database:SqlDatabase,actor:StaffActor){
  const mode=await appsPackageEnforcementMode();if(mode==='disabled'&&await projectsPackageEnforcementMode()!=='enforced')return {where:'TRUE',args:[] as (string|number|null)[]};

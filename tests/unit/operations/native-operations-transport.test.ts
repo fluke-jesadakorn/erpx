@@ -502,6 +502,10 @@ describe('native Operations caller-unit plans',()=>{
     expect(recordPurchases).toContain('OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WENF_P1_M1_AUTH_HR_UNSELECTED');
     expect(source.split('operations_rd_metric_task_project_probe_wenf_p0_m0_base_handover').length-1).toBe(1);
     expect(recordPurchases).toContain('OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WENF_P1_M1_AUTH_HR_HANDOVER');
+    expect(source.split('operations_rd_work_task_social_source_probe_frag').length-1).toBe(1);
+    expect(source.split('operations_rd_staff_task_read_row_frag').length-1).toBe(1);
+    expect(adapter('work-task-purchases.ts')).toContain('nativeOperationsFragmentReadSql');
+    expect(adapter('staff-task-read.ts')).toContain('OPERATIONS_RD_STAFF_TASK_READ_ROW_FRAG');
     expect(recordPurchases).toContain('OPERATIONS_RD_RECORD_WORK_PROBE_NOTASK_BASE');
     expect(recordPurchases).toContain('OPERATIONS_RD_RECORD_WORK_PROBE_TASK_HR_P1M1');
     expect(recordPurchases).toContain('OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WENF_P1_M1_BASE');
