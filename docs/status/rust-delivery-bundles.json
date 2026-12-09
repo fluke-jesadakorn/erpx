@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32457,
+    "revision": 32462,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T08:36:03.353Z",
-      "expiresAt": "2026-12-09T09:06:03.353Z",
+      "heartbeatAt": "2026-12-09T08:39:38.333Z",
+      "expiresAt": "2026-12-09T09:09:38.333Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -346024,7 +346024,7 @@
         "owner": "people_payroll",
         "title": "People-payroll record purchases remaining sites",
         "kind": "migration",
-        "status": "pending",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -346038,13 +346038,34 @@
           "owner:people_payroll"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "d052428272972c2cea8eb5c9a036970758130aeb",
+        "implementedCommit": "35816b0776b0fd57fed1260a651086cec2bd2c63",
+        "lastPushedSha": "35816b0776b0fd57fed1260a651086cec2bd2c63",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "35816b0776b0fd57fed1260a651086cec2bd2c63",
+            "before": 4,
+            "after": 0,
+            "note": "11 fragment template kinds native (READS 609 -> 620); census 16/128/16/132 variants collapsed via validated purchase-fragment splice (non-empty/no-';'/single marker, bind validation = template+fragment ? count). File audit 4 -> 0. SELECT pin 381 -> 369."
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "35816b0776b0fd57fed1260a651086cec2bd2c63",
+            "note": "292 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "35816b0776b0fd57fed1260a651086cec2bd2c63",
+            "note": "worker exit 0; lead re-run no PP error lines."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Sites 79 (16 variants), 118 (128), 121 (16), 137 (132) need people-payroll validated-fragment splice channel or accepted partition; census in .scratch/dev/render/pp-record-purchases-census.ts.",
+        "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
       },
@@ -349808,20 +349829,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 3137,
-      "migratedPackets": 2673,
+      "migratedPackets": 2674,
       "statusCounts": {
-        "pending": 34,
+        "pending": 33,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2673,
+        "migrated": 2674,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T08:36:14.563Z",
+    "updatedAt": "2026-12-09T08:39:48.884Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
