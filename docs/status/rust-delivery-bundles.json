@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32972,
+    "revision": 32978,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T11:18:35.569Z",
-      "expiresAt": "2026-12-09T11:48:35.569Z",
+      "heartbeatAt": "2026-12-09T11:19:43.513Z",
+      "expiresAt": "2026-12-09T11:49:43.513Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -354544,7 +354544,7 @@
         "owner": "finance",
         "title": "Finance legal-setup C/D scheduled shapes",
         "kind": "migration",
-        "status": "pending",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -354559,13 +354559,42 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "a8981464f109d677f378f0a6b5be58b6040246c1",
+        "implementedCommit": "6ab70aa9e3ad10189c86b7685f97b089997c3faf",
+        "lastPushedSha": "6ab70aa9e3ad10189c86b7685f97b089997c3faf",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "6ab70aa9e3ad10189c86b7685f97b089997c3faf",
+            "before": 3,
+            "after": 1,
+            "residual": [
+              {
+                "path": "modules/finance/server/src/adapters/legal-setup.ts",
+                "writes": 1,
+                "removalTaskId": "retire.finance.legal-setup-fallback-deletion",
+                "removalCondition": "Delete retained prepare only after artifact-stamp hard-invariant decision (fallback unreachable today under current renderer+build)."
+              }
+            ],
+            "note": "C/D templates native via validated scheduledFragment (stricter than legal: C rebuilds accepted segments from artifact softwareVersion byte-equal; D whole-fragment reconstruction, roster exactly 3 write-bindings/unique token+oid). Templates share SQL sha 05526e2d, binds 8, READS unchanged 1054 (FRAGMENT_TEMPLATES). Counting: C + D-list + D-roster subforms -> 1 retained unreachable fallback site."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "6ab70aa9e3ad10189c86b7685f97b089997c3faf",
+            "note": "234 passed incl. scheduled validation census+rejection tests (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "6ab70aa9e3ad10189c86b7685f97b089997c3faf",
+            "note": "worker exit 0; lead re-run no finance error lines."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "C prod-built stamp-literal and D engineering scheduled shapes retained fallback in legal-setup.ts; retire via validated scheduled-fragment planner branch (legal dim-flag/ENG precedent: strict template reconstruction both sides) or parameterized scheduled plan.",
+        "nextAction": "Closed by lead; fallback deletion decision tracked.",
         "handoff": null,
         "scopeRefinementRequired": false
       },
@@ -355386,6 +355415,34 @@
         "nextAction": "21 fixed variants censused (open7 + enforced-nonprod7 + enforced-prod7, shas in misc12 manifest) - own budgeted slice; dispatch must be structural (args-length mode) not source.sql string-shape; eng/built enforced shapes dynamic remain fallback.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.legal-setup-fallback-deletion",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance legal-setup fallback deletion decision",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/legal-setup.ts",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Retained prepare in legal-setup.ts now unreachable under current renderer+build (A/B/C/D-list/D-roster all native; planner authoritative fail-closed). Delete only if artifact-stamp format made hard build invariant enforced at TS gate (artifact import) - lead decision; otherwise keep as drift guard.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -355394,21 +355451,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3233,
-      "migratedPackets": 2753,
+      "totalPackets": 3234,
+      "migratedPackets": 2754,
       "statusCounts": {
         "pending": 50,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2753,
+        "migrated": 2754,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T11:19:32.093Z",
+    "updatedAt": "2026-12-09T11:20:09.919Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
