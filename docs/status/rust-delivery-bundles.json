@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31705,
+    "revision": 31710,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -342393,6 +342393,74 @@
         "nextAction": "Closed at the user-management company list commit: audit 339 -> 338.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.identity-access.worker-startup-subject-options",
+        "goalId": "G4",
+        "owner": "identity_access",
+        "title": "Identity worker startup subject account options",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/identity-access/server/src/adapters/project-worker-startup-subject.ts",
+          "modules/identity-access/server/src/adapters/native-control-read-plan.ts",
+          "modules/identity-access/server/src/adapters/control_read_plan.rs",
+          "tests/unit/identity_access/**"
+        ],
+        "resources": [
+          "owner:identity_access"
+        ],
+        "claim": null,
+        "baseSha": "b5b8149e41bdd731e5717ba3c5201c173c69015d",
+        "implementedCommit": "754d39bd98804467755e7048113c1aa1a3ccebf6",
+        "lastPushedSha": "754d39bd98804467755e7048113c1aa1a3ccebf6",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "754d39bd98804467755e7048113c1aa1a3ccebf6",
+            "before": 1,
+            "after": 0,
+            "note": "Scoped to retire.identity-access.worker-startup-subject-options: the startup subject account-option search is now the native Identity read kind pc_worker_startup_subject_options using ANY(string_to_array(?)) and a nullable search bind. Global static audit 338 -> 337."
+          },
+          {
+            "command": "cargo test -p erpx-identity-access-server --lib",
+            "result": "passed",
+            "sourceSha": "754d39bd98804467755e7048113c1aa1a3ccebf6",
+            "note": "199 passed, 7 ignored; the 1 remaining failure is the pre-existing environment-dependent PostgreSQL profile read."
+          },
+          {
+            "command": "identity_access r36 native-retirement and r45 dedupe suites",
+            "result": "passed",
+            "sourceSha": "754d39bd98804467755e7048113c1aa1a3ccebf6",
+            "note": "r45 8/8; r36 native-retirement retains its 1 pre-existing unrelated iamServiceNodeSubquerySql failure."
+          },
+          {
+            "command": "identity_access.native-lane-12.unit and identity_access.people-access.unit",
+            "result": "passed",
+            "sourceSha": "754d39bd98804467755e7048113c1aa1a3ccebf6",
+            "note": "13/13 and 3/3."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "754d39bd98804467755e7048113c1aa1a3ccebf6",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "754d39bd98804467755e7048113c1aa1a3ccebf6"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the worker startup subject option commit: audit 338 -> 337.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -342401,21 +342469,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2992,
-      "migratedPackets": 2551,
+      "totalPackets": 2993,
+      "migratedPackets": 2552,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2551,
+        "migrated": 2552,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T02:35:28.361Z",
+    "updatedAt": "2026-12-09T02:37:10.407Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "223d09a66a195d918dfc0f1c7acd079f2741c0bb",
