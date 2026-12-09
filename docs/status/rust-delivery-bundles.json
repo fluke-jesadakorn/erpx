@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33382,
+    "revision": 33388,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T12:48:11.929Z",
-      "expiresAt": "2026-12-09T13:18:11.929Z",
+      "heartbeatAt": "2026-12-09T12:48:33.064Z",
+      "expiresAt": "2026-12-09T13:18:33.064Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -359102,6 +359102,65 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.boundary-consumers-batch2",
+        "goalId": "G4",
+        "owner": "misc",
+        "title": "Boundary consumers batch2 ops procurement projects work-projection",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/operations/server/src/adapters/work-task-alert-purchases.ts",
+          "modules/operations/server/src/adapters/work-task-purchases.ts",
+          "modules/procurement/server/src/adapters/bill-purchases.ts",
+          "modules/procurement/server/src/adapters/purchases.ts",
+          "modules/projects/server/src/adapters/purchases.ts",
+          "modules/projects/server/src/adapters/scheduled-tasks.ts",
+          "modules/work-projection/server/src/adapters/calendar/purchases.ts",
+          "modules/work-projection/server/src/adapters/calendar/reminder-purchases.ts",
+          "tests/unit/operations/**",
+          "tests/unit/procurement/**",
+          "tests/unit/projects/**",
+          "tests/unit/work_projection/**"
+        ],
+        "resources": [
+          "owner:misc"
+        ],
+        "claim": null,
+        "baseSha": "34d5063fa9b1d8f930b1a92465b48732f389e409",
+        "implementedCommit": "45b60a61ebb3dcdaa26a95f3c8f3bcbf6c81772f",
+        "lastPushedSha": "45b60a61ebb3dcdaa26a95f3c8f3bcbf6c81772f",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "45b60a61ebb3dcdaa26a95f3c8f3bcbf6c81772f",
+            "before": 18,
+            "after": 0,
+            "note": "Form R swaps at 18 sites/8 files (byte-identical exprs; procurement sourceFence interleaved first inside runner call unchanged; handoff guard+after moved as one array). Retained batches plain locks/guards only per file list. rfq_transition_stage.rs excluded WIP untouched."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "45b60a61ebb3dcdaa26a95f3c8f3bcbf6c81772f",
+            "note": "151 passed baseline (lead re-verified; no Rust touched)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "45b60a61ebb3dcdaa26a95f3c8f3bcbf6c81772f",
+            "note": "worker exit 0; lead re-run no error lines in touched owners."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -359110,21 +359169,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3298,
-      "migratedPackets": 2821,
+      "totalPackets": 3299,
+      "migratedPackets": 2822,
       "statusCounts": {
         "pending": 47,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2821,
+        "migrated": 2822,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T12:48:14.935Z",
+    "updatedAt": "2026-12-09T12:48:56.357Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
