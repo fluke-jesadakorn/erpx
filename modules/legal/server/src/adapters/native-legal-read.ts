@@ -360,6 +360,18 @@ export const LEGAL_RD_INTEGRATIONS_TASKS_POLICY_ACK_N_MGR = 'legal_rd_integratio
 export const LEGAL_RD_INTEGRATIONS_TASKS_POLICY_ACK_R_MGR = 'legal_rd_integrations_tasks_policy_ack_r_mgr';
 export const LEGAL_RD_INTEGRATIONS_TASKS_INTAKE_N_MGR = 'legal_rd_integrations_tasks_intake_n_mgr';
 export const LEGAL_RD_INTEGRATIONS_TASKS_INTAKE_R_MGR = 'legal_rd_integrations_tasks_intake_r_mgr';
+export const LEGAL_RD_INTEGRATIONS_RECORDS_N_ENF_PROD = 'legal_rd_integrations_records_n_enf_prod';
+export const LEGAL_RD_INTEGRATIONS_RECORDS_N_MGR_PROD = 'legal_rd_integrations_records_n_mgr_prod';
+export const LEGAL_RD_INTEGRATIONS_RECORDS_R_ENF_PROD = 'legal_rd_integrations_records_r_enf_prod';
+export const LEGAL_RD_INTEGRATIONS_RECORDS_R_MGR_PROD = 'legal_rd_integrations_records_r_mgr_prod';
+export const LEGAL_RD_INTEGRATIONS_APPROVALS_N_ENF_PROD = 'legal_rd_integrations_approvals_n_enf_prod';
+export const LEGAL_RD_INTEGRATIONS_APPROVALS_N_MGR_PROD = 'legal_rd_integrations_approvals_n_mgr_prod';
+export const LEGAL_RD_INTEGRATIONS_APPROVALS_R_ENF_PROD = 'legal_rd_integrations_approvals_r_enf_prod';
+export const LEGAL_RD_INTEGRATIONS_APPROVALS_R_MGR_PROD = 'legal_rd_integrations_approvals_r_mgr_prod';
+export const LEGAL_RD_INTEGRATIONS_CALENDAR_N_ENF_PROD = 'legal_rd_integrations_calendar_n_enf_prod';
+export const LEGAL_RD_INTEGRATIONS_CALENDAR_N_MGR_PROD = 'legal_rd_integrations_calendar_n_mgr_prod';
+export const LEGAL_RD_INTEGRATIONS_CALENDAR_R_ENF_PROD = 'legal_rd_integrations_calendar_r_enf_prod';
+export const LEGAL_RD_INTEGRATIONS_CALENDAR_R_MGR_PROD = 'legal_rd_integrations_calendar_r_mgr_prod';
 
 /** Caller-unit guard kinds. Each value is the exact assertion condition the
  * retired TypeScript built; the Workflow assertion writer keeps the audit row

@@ -443,9 +443,21 @@ pub const LEGAL_RD_INTEGRATIONS_TASKS_POLICY_ACK_N_MGR: &str = "legal_rd_integra
 pub const LEGAL_RD_INTEGRATIONS_TASKS_POLICY_ACK_R_MGR: &str = "legal_rd_integrations_tasks_policy_ack_r_mgr";
 pub const LEGAL_RD_INTEGRATIONS_TASKS_INTAKE_N_MGR: &str = "legal_rd_integrations_tasks_intake_n_mgr";
 pub const LEGAL_RD_INTEGRATIONS_TASKS_INTAKE_R_MGR: &str = "legal_rd_integrations_tasks_intake_r_mgr";
+pub const LEGAL_RD_INTEGRATIONS_RECORDS_N_ENF_PROD: &str = "legal_rd_integrations_records_n_enf_prod";
+pub const LEGAL_RD_INTEGRATIONS_RECORDS_N_MGR_PROD: &str = "legal_rd_integrations_records_n_mgr_prod";
+pub const LEGAL_RD_INTEGRATIONS_RECORDS_R_ENF_PROD: &str = "legal_rd_integrations_records_r_enf_prod";
+pub const LEGAL_RD_INTEGRATIONS_RECORDS_R_MGR_PROD: &str = "legal_rd_integrations_records_r_mgr_prod";
+pub const LEGAL_RD_INTEGRATIONS_APPROVALS_N_ENF_PROD: &str = "legal_rd_integrations_approvals_n_enf_prod";
+pub const LEGAL_RD_INTEGRATIONS_APPROVALS_N_MGR_PROD: &str = "legal_rd_integrations_approvals_n_mgr_prod";
+pub const LEGAL_RD_INTEGRATIONS_APPROVALS_R_ENF_PROD: &str = "legal_rd_integrations_approvals_r_enf_prod";
+pub const LEGAL_RD_INTEGRATIONS_APPROVALS_R_MGR_PROD: &str = "legal_rd_integrations_approvals_r_mgr_prod";
+pub const LEGAL_RD_INTEGRATIONS_CALENDAR_N_ENF_PROD: &str = "legal_rd_integrations_calendar_n_enf_prod";
+pub const LEGAL_RD_INTEGRATIONS_CALENDAR_N_MGR_PROD: &str = "legal_rd_integrations_calendar_n_mgr_prod";
+pub const LEGAL_RD_INTEGRATIONS_CALENDAR_R_ENF_PROD: &str = "legal_rd_integrations_calendar_r_enf_prod";
+pub const LEGAL_RD_INTEGRATIONS_CALENDAR_R_MGR_PROD: &str = "legal_rd_integrations_calendar_r_mgr_prod";
 
 /// Every fixed read kind in contract order.
-pub const LEGAL_RD_KINDS: [&str; 345] = [
+pub const LEGAL_RD_KINDS: [&str; 357] = [
     LEGAL_RD_PORTAL_DOCUMENT_SUMMARY,
     LEGAL_RD_PORTAL_COMMENTS,
     LEGAL_RD_PORTAL_ENVELOPES,
@@ -791,6 +803,18 @@ pub const LEGAL_RD_KINDS: [&str; 345] = [
     LEGAL_RD_INTEGRATIONS_TASKS_POLICY_ACK_R_MGR,
     LEGAL_RD_INTEGRATIONS_TASKS_INTAKE_N_MGR,
     LEGAL_RD_INTEGRATIONS_TASKS_INTAKE_R_MGR,
+    LEGAL_RD_INTEGRATIONS_RECORDS_N_ENF_PROD,
+    LEGAL_RD_INTEGRATIONS_RECORDS_N_MGR_PROD,
+    LEGAL_RD_INTEGRATIONS_RECORDS_R_ENF_PROD,
+    LEGAL_RD_INTEGRATIONS_RECORDS_R_MGR_PROD,
+    LEGAL_RD_INTEGRATIONS_APPROVALS_N_ENF_PROD,
+    LEGAL_RD_INTEGRATIONS_APPROVALS_N_MGR_PROD,
+    LEGAL_RD_INTEGRATIONS_APPROVALS_R_ENF_PROD,
+    LEGAL_RD_INTEGRATIONS_APPROVALS_R_MGR_PROD,
+    LEGAL_RD_INTEGRATIONS_CALENDAR_N_ENF_PROD,
+    LEGAL_RD_INTEGRATIONS_CALENDAR_N_MGR_PROD,
+    LEGAL_RD_INTEGRATIONS_CALENDAR_R_ENF_PROD,
+    LEGAL_RD_INTEGRATIONS_CALENDAR_R_MGR_PROD,
 ];
 
 static LEGAL_READS: OnceLock<BTreeMap<String, String>> = OnceLock::new();
@@ -1070,7 +1094,7 @@ mod tests {
     fn fixed_read_contract_is_complete_bounded_and_read_only() {
         assert_eq!(
             digest(LEGAL_READ_PLAN_SOURCES_JSON),
-            "934b837c9212be060ff509506db567347ebbe00d21e79157447711af3549f58a"
+            "d0bd6c1f4bd10eab1082ecf4968c2c234aac6830f9e2bc0637c039fc34bf40aa"
         );
         let reads = legal_reads();
         assert_eq!(reads.len(), LEGAL_RD_KINDS.len());
@@ -1172,6 +1196,8 @@ mod tests {
                 LEGAL_RD_INTEGRATIONS_RECORDS_N_OPEN,
                 LEGAL_RD_INTEGRATIONS_RECORDS_N_ENF,
                 LEGAL_RD_INTEGRATIONS_RECORDS_N_MGR,
+                LEGAL_RD_INTEGRATIONS_RECORDS_N_ENF_PROD,
+                LEGAL_RD_INTEGRATIONS_RECORDS_N_MGR_PROD,
             ]
             .contains(&kind)
             {
@@ -1180,6 +1206,8 @@ mod tests {
                 LEGAL_RD_INTEGRATIONS_RECORDS_R_OPEN,
                 LEGAL_RD_INTEGRATIONS_RECORDS_R_ENF,
                 LEGAL_RD_INTEGRATIONS_RECORDS_R_MGR,
+                LEGAL_RD_INTEGRATIONS_RECORDS_R_ENF_PROD,
+                LEGAL_RD_INTEGRATIONS_RECORDS_R_MGR_PROD,
             ]
             .contains(&kind)
             {
@@ -1188,6 +1216,8 @@ mod tests {
                 LEGAL_RD_INTEGRATIONS_APPROVALS_N_OPEN,
                 LEGAL_RD_INTEGRATIONS_APPROVALS_N_ENF,
                 LEGAL_RD_INTEGRATIONS_APPROVALS_N_MGR,
+                LEGAL_RD_INTEGRATIONS_APPROVALS_N_ENF_PROD,
+                LEGAL_RD_INTEGRATIONS_APPROVALS_N_MGR_PROD,
             ]
             .contains(&kind)
             {
@@ -1196,6 +1226,8 @@ mod tests {
                 LEGAL_RD_INTEGRATIONS_APPROVALS_R_OPEN,
                 LEGAL_RD_INTEGRATIONS_APPROVALS_R_ENF,
                 LEGAL_RD_INTEGRATIONS_APPROVALS_R_MGR,
+                LEGAL_RD_INTEGRATIONS_APPROVALS_R_ENF_PROD,
+                LEGAL_RD_INTEGRATIONS_APPROVALS_R_MGR_PROD,
             ]
             .contains(&kind)
             {
@@ -1204,6 +1236,8 @@ mod tests {
                 LEGAL_RD_INTEGRATIONS_CALENDAR_N_OPEN,
                 LEGAL_RD_INTEGRATIONS_CALENDAR_N_ENF,
                 LEGAL_RD_INTEGRATIONS_CALENDAR_N_MGR,
+                LEGAL_RD_INTEGRATIONS_CALENDAR_N_ENF_PROD,
+                LEGAL_RD_INTEGRATIONS_CALENDAR_N_MGR_PROD,
             ]
             .contains(&kind)
             {
@@ -1212,6 +1246,8 @@ mod tests {
                 LEGAL_RD_INTEGRATIONS_CALENDAR_R_OPEN,
                 LEGAL_RD_INTEGRATIONS_CALENDAR_R_ENF,
                 LEGAL_RD_INTEGRATIONS_CALENDAR_R_MGR,
+                LEGAL_RD_INTEGRATIONS_CALENDAR_R_ENF_PROD,
+                LEGAL_RD_INTEGRATIONS_CALENDAR_R_MGR_PROD,
             ]
             .contains(&kind)
             {
