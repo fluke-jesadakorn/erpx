@@ -20,10 +20,9 @@ import type {CapabilityPurpose} from '@erpx/commercial-server/public/rules/packa
 import {purchasedCapabilityPredicate,packageClockSql} from '@erpx/commercial-server/public/purchased-capability-sql';
 import {workSocialNativePostPredicate,workSocialUnresolvedPostPredicate,operationalHandoverReceiptPredicate,operationalHandoverBindings} from '@erpx/collaboration-server/adapters/work-social-source';
 
-import {sourceAccessSql} from '@erpx/collaboration-server/public/social-source-policy';
-
 import{units}from '@erpx/collaboration-server/adapters/work-social-unit-state';
-import {workforceActorScopeExists,jsonbTextIds,socialPurchaseActorFeature,socialPurchaseActorExists,projectPurchaseSourceAbsent,socialPostByIdPredicate,socialPurchaseActorCte} from './read-tail-sql';
+import {nativeOwnerReadAll,nativeOwnerReadFirst} from './native-owner-read';
+import {workforceActorScopeExists,socialPurchaseActorFeature,socialPurchaseActorExists,projectPurchaseSourceAbsent,socialPurchaseActorCte} from './read-tail-sql';
 type Reader=Pick<StaffActor,'companyId'|'userId'>&Partial<StaffActor>;
 type ReadScope={prefix:string;where:string;args:SqlValue[]};
 export const actorKey=(actor:StaffActor)=>JSON.stringify([actor.companyId,actor.branchId,actor.departmentId,actor.userId,actor.assignmentId,actor.role,actor.authority??null,actor.iam??null]);
@@ -69,18 +68,18 @@ export async function workSocialPresentation(database:SqlDatabase,actor:StaffAct
  const actualRevision=mode==='disabled'?(await readPurchasedAccesses(database,'enforced',actor.companyId,['pms.front-desk']))['pms.front-desk'].revision:accesses['work.social'].revision;
  const scope=actorScope(actor),revision=createHash('sha256').update(JSON.stringify([actualRevision,context])).digest('hex');
  const base=mode==='enforced'?`EXISTS(${socialPurchaseActorFeature(scheduledFeaturePredicate('social_purchase_actor.company_id','collaboration'))})`:'TRUE';
- const taskReady=Boolean(await database.prepare(`${scope.prefix}${socialPurchaseActorFeature(scheduledFeaturePredicate('social_purchase_actor.company_id','operations'))}`).bind(...scope.args).first());
- const active=Boolean(await database.prepare(`${scope.prefix}SELECT 1 WHERE ${base}`).bind(...scope.args).first());
+ const taskReady=Boolean(await nativeOwnerReadFirst(database,actor.companyId,'work_social_presentation_task_ready',[...scope.args],undefined,{ctePrefix:scope.prefix,runtimePredicate:scheduledFeaturePredicate('social_purchase_actor.company_id','operations')}));
+ const active=Boolean(await nativeOwnerReadFirst(database,actor.companyId,'work_social_presentation_active',[...scope.args],undefined,{ctePrefix:scope.prefix,runtimePredicate:base}));
  const minimal=(value:typeof accesses[string])=>({newWork:active&&value.newWork,settleExisting:active&&value.settleExisting,history:active&&value.history,revision});
  const purchase=mode==='enforced'?minimal(accesses['work.social']):undefined;
  if(!ids.length)return {context,purchase,posts:undefined};
  const enforcedProjectRead=(purpose:CapabilityPurpose)=>project==='enforced'?projectOnlyReadWhere(purpose):'TRUE';
  const ownerDecision=(purpose:CapabilityPurpose)=>mode==='enforced'?`(${purchasedReadWhere(project==='enforced',false,operationalHandoverReceiptPredicate('p'),purpose)}) AND ${socialPurchaseActorExists(`NOT (${operationalHandoverReceiptPredicate('p')}) OR ${project!=='enforced'?'TRUE':`NOT EXISTS(${projectPurchaseSourceAbsent(sourceRows,projectSocialPurchaseSources,purchasedCapabilityPredicate('p.company_id','projects.handover',purpose,'social_purchase_actor.now_ms'))})`}`)}`:enforcedProjectRead(purpose);
  const decision=(purpose:CapabilityPurpose)=>`(${ownerDecision(purpose)}) AND ${enforcedProjectRead(purpose)} AND ${pms==='enforced'?pmsRead(purpose):'TRUE'}`;
- const rows=(await database.prepare(`${scope.prefix}SELECT p.id,(${decision('new-work')}) new_work,(${decision('settle-existing')}) settle_existing,(${decision('history')}) history FROM social_posts p WHERE p.id IN${jsonbTextIds} AND p.company_id=? AND p.state='published' AND ${sourceAccessSql('p','?::text')}`).bind(...scope.args,JSON.stringify(ids),actor.companyId,actor.userId,Date.now(),Date.now(),actor.assignmentId).all<{id:string;new_work:boolean;settle_existing:boolean;history:boolean}>()).results;
+ const rows=(await nativeOwnerReadAll<{id:string;new_work:boolean;settle_existing:boolean;history:boolean}>(database,actor.companyId,'work_social_presentation_decisions',[...scope.args,JSON.stringify(ids),actor.companyId,actor.userId,Date.now(),Date.now(),actor.assignmentId],{ctePrefix:scope.prefix,runtimePredicate:`(${decision('new-work')}) new_work,(${decision('settle-existing')}) settle_existing,(${decision('history')}) history`})).results;
  return {context,purchase,posts:Object.fromEntries(rows.map(row=>[row.id,{newWork:row.new_work,settleExisting:row.settle_existing,history:row.history,revision,createTask:row.new_work&&taskReady&&accesses['work.actions'].newWork}]))};
 }
 export async function requireWorkSocialRead(database:SqlDatabase,actor:Reader,id:string){
  const scope=await workSocialReadScope(database,actor);if(!scope.prefix)return;
- if(!await database.prepare(`${scope.prefix}${socialPostByIdPredicate(scope.where)}`).bind(...scope.args,id,actor.companyId).first())throw new ApiError(404,'POST_NOT_FOUND','This post is unavailable.');
+ if(!await nativeOwnerReadFirst(database,actor.companyId,'work_social_require_read',[...scope.args,id,actor.companyId],undefined,{ctePrefix:scope.prefix,runtimePredicate:scope.where}))throw new ApiError(404,'POST_NOT_FOUND','This post is unavailable.');
 }

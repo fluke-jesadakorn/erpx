@@ -51,7 +51,7 @@ describe('Collaboration read-tail r16 parameterized families', () => {
 
   test('inline family literals are gone and callers use the helpers', () => {
     for (const [file, helper, calls] of [
-      ['work-social-read-policy.ts', 'socialPurchaseActorFeature', 2],
+      ['work-social-read-policy.ts', 'socialPurchaseActorFeature', 1],
       ['work-social-draft-policy.ts', 'socialPurchaseActorFeature', 1],
       ['work-social-purchases.ts', 'socialPurchaseActorFeature', 0],
       ['work-social-draft-policy.ts', 'socialPostByIdPredicate', 0],

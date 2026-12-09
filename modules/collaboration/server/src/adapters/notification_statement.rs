@@ -725,6 +725,66 @@ pub fn plan_values_statement(
             Err(_) => Some(Err(invalid())),
         };
     }
+    // Work Social read-policy probes (work-social-read-policy.ts:
+    // workSocialPresentation task-ready/active/decisions and
+    // requireWorkSocialRead). The owner owns every byte except the
+    // actor purchase CTE prefix (cte_prefix, from actorScope /
+    // workSocialReadScope) and the single already-computed purchase
+    // fragment (runtime_predicate): the scheduled-feature predicate
+    // (task-ready), the active base (TRUE or EXISTS of the collaboration
+    // scheduled-feature select), the three decision projections segment,
+    // or the read where clause. Fragment validation mirrors
+    // social_source_published_post. Binds keep the caller order
+    // (purchase args, then the site trailing binds); the decisions tail
+    // reuses the published-post access head/fence/tail spans.
+    if matches!(
+        kind,
+        "work_social_presentation_task_ready"
+            | "work_social_presentation_active"
+            | "work_social_presentation_decisions"
+            | "work_social_require_read"
+    ) {
+        return match values_from_json(input) {
+            Ok(values) => {
+                let prefix = input.cte_prefix.as_deref().unwrap_or("");
+                let runtime = input.runtime_predicate.as_deref().unwrap_or("");
+                if runtime.is_empty()
+                    || prefix.contains(';')
+                    || runtime.contains(';')
+                    || (!prefix.is_empty() && !prefix.starts_with("WITH "))
+                {
+                    return Some(Err(invalid()));
+                }
+                let sql = match kind {
+                    "work_social_presentation_task_ready" => format!(
+                        "{prefix}SELECT 1 FROM social_purchase_actor WHERE {runtime}",
+                        prefix = prefix,
+                        runtime = runtime,
+                    ),
+                    "work_social_presentation_active" => format!(
+                        "{prefix}SELECT 1 WHERE {runtime}",
+                        prefix = prefix,
+                        runtime = runtime,
+                    ),
+                    "work_social_presentation_decisions" => format!(
+                        "{prefix}SELECT p.id,{runtime} FROM social_posts p WHERE p.id IN(SELECT jsonb_array_elements_text(?::jsonb)) AND p.company_id=? AND p.state='published' AND {head}{fence}{tail}",
+                        prefix = prefix,
+                        runtime = runtime,
+                        head = SOCIAL_SOURCE_PUBLISHED_ACCESS_HEAD,
+                        fence = SOCIAL_SOURCE_PUBLISHED_ASSIGNMENT_FENCE,
+                        tail = SOCIAL_SOURCE_PUBLISHED_ACCESS_TAIL,
+                    ),
+                    _ => format!(
+                        "{prefix}SELECT 1 FROM social_posts p WHERE p.id=? AND p.company_id=? AND {runtime}",
+                        prefix = prefix,
+                        runtime = runtime,
+                    ),
+                };
+                Some(Ok(NotificationStatement { sql, values }))
+            }
+            Err(_) => Some(Err(invalid())),
+        };
+    }
     let sql = match kind {
         "legal_draft_set" => "INSERT INTO attachment_sets(id,company_id,branch_id,department_id,target_type,target_id,\
  component_kind,component_ref,purpose_key,expected_target_version,policy_version,classification,\
@@ -2927,6 +2987,100 @@ mod tests {
             );
         }
         assert!(super::plan_values_statement("social_home_bogus", &read_input("social_home_bogus", &[])).is_none());
+    }
+
+    #[test]
+    fn work_social_read_policy_kinds_render_the_retired_sql() {
+        use sha2::{Digest, Sha256};
+        let sha = |s: &str| format!("{:x}", Sha256::digest(s.as_bytes()));
+        // Open purchase scope (prefix "", runtime fragments as rendered by
+        // the retired TS composition in the dev environment) renders
+        // byte-identical statements, pinned from the TS renders.
+        let segment = "((TRUE) AND TRUE AND TRUE) new_work,((TRUE) AND TRUE AND TRUE) settle_existing,((TRUE) AND TRUE AND TRUE) history";
+        let cases: Vec<(&str, Vec<&str>, &str, &str)> = vec![
+            (
+                "work_social_presentation_task_ready",
+                vec![],
+                "TRUE",
+                "f2b38e4308b4c25f814d6126e802b9d76ed988a6d8b279ad535996ef18d6d04c",
+            ),
+            (
+                "work_social_presentation_active",
+                vec![],
+                "TRUE",
+                "b69d93bf5b245c88b0352164b587bcc0fd5e59dc33cf2e4cbf6ed4bb6b050d13",
+            ),
+            (
+                "work_social_presentation_active",
+                vec![],
+                "EXISTS(SELECT 1 FROM social_purchase_actor WHERE TRUE)",
+                "27470f36a76d488337e7614efb16c44823f769299f7240e7235a7f1ad7d88187",
+            ),
+            (
+                "work_social_presentation_decisions",
+                vec!["[\"post-1\"]", "company-1", "user-1", "111", "222", "assign-1"],
+                segment,
+                "17ecf618273f2620ef0ab182ba49a8f563ed41181c746124d03b7c4933a7e4a5",
+            ),
+            (
+                "work_social_require_read",
+                vec!["post-1", "company-1"],
+                "TRUE",
+                "927116189e1671ac1ba1dfac2ff87df7cb2dae511d24b4d70b272399c6fa177a",
+            ),
+        ];
+        for (kind, values, runtime, expected_sha) in cases {
+            let mut input = read_input(kind, &values);
+            input.cte_prefix = Some(String::new());
+            input.runtime_predicate = Some(runtime.into());
+            let planned = super::plan_values_statement(kind, &input)
+                .expect("registered kind")
+                .expect("planned statement");
+            assert_eq!(sha(&planned.sql), expected_sha, "{kind}");
+            assert_eq!(planned.sql.matches('?').count(), values.len(), "{kind}");
+            assert_eq!(planned.values.len(), values.len(), "{kind}");
+        }
+        // Enforced purchase scope splices the caller prefix/fragment
+        // verbatim; binds keep the caller order.
+        let kind = "work_social_require_read";
+        let values = vec!["user-1", "post-1", "company-1"];
+        let mut input = read_input(kind, &values);
+        input.cte_prefix =
+            Some("WITH social_purchase_actor AS MATERIALIZED(SELECT ?::text user_id) ".into());
+        input.runtime_predicate = Some("EXISTS(SELECT 1 FROM social_purchase_actor)".into());
+        let planned = super::plan_values_statement(kind, &input)
+            .expect("registered kind")
+            .expect("planned statement");
+        assert!(planned
+            .sql
+            .starts_with("WITH social_purchase_actor AS MATERIALIZED(SELECT ?::text user_id) "));
+        assert!(planned.sql.contains(
+            "SELECT 1 FROM social_posts p WHERE p.id=? AND p.company_id=? AND EXISTS(SELECT 1 FROM social_purchase_actor)"
+        ));
+        assert_eq!(planned.sql.matches('?').count(), values.len());
+        assert_eq!(planned.values.len(), values.len());
+        // Missing or malformed purchase fragments are rejected, never spliced.
+        for (kind, prefix, runtime) in [
+            ("work_social_presentation_task_ready", "", ""),
+            ("work_social_presentation_active", "SELECT 1", "TRUE"),
+            ("work_social_presentation_decisions", "WITH x AS (SELECT 1); SELECT 2", "TRUE"),
+            ("work_social_require_read", "", "TRUE; SELECT 2"),
+        ] {
+            let mut input = read_input(kind, &["company-1"]);
+            input.cte_prefix = Some(prefix.into());
+            input.runtime_predicate = Some(runtime.into());
+            assert!(
+                super::plan_values_statement(kind, &input)
+                    .expect("registered kind")
+                    .is_err(),
+                "{kind} {prefix} / {runtime}"
+            );
+        }
+        assert!(super::plan_values_statement(
+            "work_social_presentation_bogus",
+            &read_input("work_social_presentation_bogus", &[])
+        )
+        .is_none());
     }
 }
 

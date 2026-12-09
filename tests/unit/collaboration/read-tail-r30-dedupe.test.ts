@@ -26,10 +26,12 @@ describe('Collaboration read-tail r30 parameterized families', () => {
     const predicate = "p.version=? AND p.state='published' AND sourceAccess()";
     expect(socialPostByIdPredicate(predicate)).toBe(HEAD + predicate);
     expect(socialPostByIdPredicate('scope.where')).toBe(HEAD + 'scope.where');
-    // The fourth call site moved to the native Social source-link ingress, and
-    // the published-source guard moved to the owner read plan.
+    // The fourth call site moved to the native Social source-link ingress, the
+    // published-source guard moved to the owner read plan, and the read-policy
+    // require-read guard moved to the work_social_require_read owner kind.
     for (const file of [readPolicy]) {
-      expect(file).toContain('${socialPostByIdPredicate(');
+      expect(file).not.toContain('${socialPostByIdPredicate(');
+      expect(file).toContain("'work_social_require_read'");
       expect(file).not.toContain(HEAD);
     }
     expect(socialHome).not.toContain('${socialPostByIdPredicate(');
