@@ -71,12 +71,19 @@ const execEngKind=(where:string,argsLength:number,id:MetricId):string=>{
     return kinds[`${permitted}_${current}`]??'';
 };
 const activeSourceEngKind = (scopeWhere: string, scopeArgsLength: number, mainBindsLength: number, privateWhere: string, privateArgsLength: number): string => {
-    if (scopeArgsLength !== 32 || mainBindsLength !== 33) return '';
+    const shapes: Record<number, { current: string; mainBinds: number; privateArgs: number }> = {
+        22: { current: 'noauth_nohr', mainBinds: 23, privateArgs: 22 },
+        26: { current: 'noauth_hr', mainBinds: 27, privateArgs: 26 },
+        28: { current: 'auth_nohr', mainBinds: 29, privateArgs: 28 },
+        32: { current: 'auth_hr', mainBinds: 33, privateArgs: 32 },
+    };
+    const shape = shapes[scopeArgsLength];
+    if (!shape || mainBindsLength !== shape.mainBinds) return '';
     const permitted = scopeWhere.includes('workforce_actor_scope WHERE TRUE AND ') ? 'perm' : scopeWhere.includes('workforce_actor_scope WHERE FALSE AND ') ? 'noperm' : '';
     const review = privateWhere.includes("benefit_source.kind='election' AND iam_role_allows(?,?,'benefits.review')") ? 'rev' : privateWhere.includes("benefit_source.kind='election' AND FALSE") ? 'norev' : '';
-    if (!permitted || !review || privateArgsLength !== 32 + (review === 'rev' ? 2 : 0)) return '';
+    if (!permitted || !review || privateArgsLength !== shape.privateArgs + (review === 'rev' ? 2 : 0)) return '';
     const kinds: Record<string, string> = RD_EXEC_METRIC_ACTIVE_ELECTIONS_SOURCE_ENG_KINDS;
-    return kinds[`${permitted}_auth_hr_${review}`] ?? '';
+    return kinds[`${permitted}_${shape.current}_${review}`] ?? '';
 };
 export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: WorkContext, id: MetricId, f: Filters, _breakdown: Breakdown): Promise<MetricSnapshot> {
     void _breakdown;
