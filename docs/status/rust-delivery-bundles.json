@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33451,
+    "revision": 33458,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T13:25:35.231Z",
-      "expiresAt": "2026-12-09T13:55:35.231Z",
+      "heartbeatAt": "2026-12-09T13:27:28.016Z",
+      "expiresAt": "2026-12-09T13:57:28.016Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -359674,6 +359674,55 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.learning.boundary-consumer-runner",
+        "goalId": "G4",
+        "owner": "learning",
+        "title": "Learning purchase boundary consumer runner cutover",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/learning/server/src/adapters/purchases.ts",
+          "tests/unit/learning/**"
+        ],
+        "resources": [
+          "owner:learning"
+        ],
+        "claim": null,
+        "baseSha": "d40a9bcb7c92258f4ee7c3c72b7c03c66d602d55",
+        "implementedCommit": "0b29b9f2ec3c00995f14b3ae4f3a3819eb1a6622",
+        "lastPushedSha": "0b29b9f2ec3c00995f14b3ae4f3a3819eb1a6622",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "0b29b9f2ec3c00995f14b3ae4f3a3819eb1a6622",
+            "before": 2,
+            "after": 0,
+            "note": "Form R swaps at both boundary batch sites (96 before flatMap, 106 after+clears flatMap; expressions byte-identical, observe consumption unchanged on runner results). Retained batches at :34/:61/:62 carry plain locks/guards only. Last plain-batch boundary consumer repo-wide - commerce observation descriptor conversion now unblocked."
+          },
+          {
+            "command": "cargo test -p erpx-learning-server --lib",
+            "result": "passed",
+            "sourceSha": "0b29b9f2ec3c00995f14b3ae4f3a3819eb1a6622",
+            "note": "28 passed (lead re-verified; no Rust changes)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "0b29b9f2ec3c00995f14b3ae4f3a3819eb1a6622",
+            "note": "worker exit 0; lead re-run no learning error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -359682,21 +359731,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3309,
-      "migratedPackets": 2832,
+      "totalPackets": 3310,
+      "migratedPackets": 2833,
       "statusCounts": {
         "pending": 47,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2832,
+        "migrated": 2833,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T13:25:36.358Z",
+    "updatedAt": "2026-12-09T13:27:37.016Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
