@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31775,
+    "revision": 31781,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T03:19:31.907Z",
-      "expiresAt": "2026-12-09T03:49:31.907Z",
+      "heartbeatAt": "2026-12-09T03:31:50.511Z",
+      "expiresAt": "2026-12-09T04:01:50.511Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -343196,6 +343196,68 @@
         "nextAction": "Closed at the assets package obligation commit: audit 325 -> 324.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.expense-posting-prerequisites-entry",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance expense posting prerequisites product entry",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/expense-posting-prerequisites.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "82fc1b2da31bd3f97e9863c04f9a385c405aa7bc",
+        "implementedCommit": "bf8e551718a8720a9842c20f4e0ff3d26ee7f15a",
+        "lastPushedSha": "bf8e551718a8720a9842c20f4e0ff3d26ee7f15a",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "bf8e551718a8720a9842c20f4e0ff3d26ee7f15a",
+            "before": 1,
+            "after": 0,
+            "note": "Scoped to retire.finance.expense-posting-prerequisites-entry: the 9-bind expense posting prerequisites product-entry read is the native Finance read finance_rd_expense_posting_prerequisites_product_entry. Global static audit 324 -> 323; Finance SELECT pin 642 -> 640; read registry 795 -> 796."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "bf8e551718a8720a9842c20f4e0ff3d26ee7f15a",
+            "note": "229 passed."
+          },
+          {
+            "command": "finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "bf8e551718a8720a9842c20f4e0ff3d26ee7f15a",
+            "note": "190/190; the r19 clock helper oracle now excludes the migrated entry."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "bf8e551718a8720a9842c20f4e0ff3d26ee7f15a",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "bf8e551718a8720a9842c20f4e0ff3d26ee7f15a"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the expense prerequisites commit: audit 324 -> 323.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -343204,21 +343266,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3004,
-      "migratedPackets": 2563,
+      "totalPackets": 3005,
+      "migratedPackets": 2564,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2563,
+        "migrated": 2564,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T03:30:54.952Z",
+    "updatedAt": "2026-12-09T03:35:20.977Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "90c9f86b973940adabbb3c6f2ad758407161b407",
