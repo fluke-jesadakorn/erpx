@@ -75,7 +75,7 @@ describe('operations read-tail r54 viewer-clock head retirement', () => {
       }
     };
     await walk(srcRoot);
-    expect(total).toBe(33);
+    expect(total).toBe(28);
     expect(total).toBeLessThan(72);
   });
 });

@@ -884,9 +884,8 @@ describe('Operations read-tail r40 retirement',()=>{
   });
   test('the three count projections compose one canonical builder',()=>{
     const metric=source('executive-metric-projections.ts');
-    expect(metric).toContain("countProjectionSql('t.state', 'staff_tasks',");
-    expect(metric).toContain("countProjectionSql(label, 'staff_tasks',");
-    expect(metric).toContain("countProjectionSql(\"'Published'\", 'routine_templates',");
+    expect(metric).not.toContain('countProjectionSql');
+    expect(metric).toContain('OPERATIONS_RD_EXEC_METRIC_MY_TASKS_FRAG');
     expect(metric).not.toContain('SELECT t.state label,count(*)::text value FROM staff_tasks t WHERE');
     expect(metric).not.toContain("SELECT 'Published' label,count(*)::text value FROM routine_templates t WHERE");
   });
@@ -941,7 +940,7 @@ describe('Operations read-tail r41 retirement',()=>{
     walk(root);
     // r42 deduped the social task-origin EXISTS family and r43 deduped the
     // command-receipt version guard; the r41 BEFORE=110 baseline is unchanged.
-    expect(space).toBe(33);
+    expect(space).toBe(28);
     expect(space).toBeLessThan(110);
   });
 });
@@ -981,7 +980,7 @@ describe('Operations read-tail r42 retirement',()=>{
       }
     };
     walk(root);
-    expect(space).toBe(33);
+    expect(space).toBe(28);
     expect(space).toBeLessThan(110);
   });
 });
@@ -1017,7 +1016,7 @@ describe('Operations read-tail r43 retirement',()=>{
       }
     };
     walk(root);
-    expect(space).toBe(33);
+    expect(space).toBe(28);
     expect(space).toBeLessThan(109);
   });
 });
@@ -1061,7 +1060,7 @@ describe('Operations read-tail r44 retirement',()=>{
       }
     };
     walk(root);
-    expect(space).toBe(33);
+    expect(space).toBe(28);
     expect(space).toBeLessThan(108);
   });
 });
@@ -1109,7 +1108,7 @@ describe('Operations read-tail r45 retirement',()=>{
       }
     };
     walk(root);
-    expect(space).toBe(33);
+    expect(space).toBe(28);
     expect(space).toBeLessThan(107);
   });
 });
@@ -1129,8 +1128,7 @@ describe('Operations read-tail r46 retirement',()=>{
     const ops=source('operations-exceptions.ts'),metric=source('executive-metric-projections.ts');
     expect(ops).toContain('nativeLane28ExceptionCandidates(');
     expect(ops).not.toContain('operationsAliasSelectAll(');
-    expect(metric).toContain("operationsAliasSelectAll('t','staff_tasks',");
-    expect(metric.match(/operationsAliasSelectAll\(/g)).toHaveLength(1);
+    expect(metric).not.toContain('operationsAliasSelectAll(');
     expect(ops).not.toContain('SELECT e.* FROM operations_exceptions e WHERE ${scope}');
     expect(metric).not.toContain('SELECT t.* FROM staff_tasks t WHERE ${visibility.sql}');
     expect(source('operations-alias-select-all.ts').match(/SELECT /g) ?? []).toHaveLength(0);
@@ -1156,7 +1154,7 @@ describe('Operations read-tail r46 retirement',()=>{
       }
     };
     walk(root);
-    expect(space).toBe(33);
+    expect(space).toBe(28);
     expect(space).toBeLessThan(106);
   });
 });

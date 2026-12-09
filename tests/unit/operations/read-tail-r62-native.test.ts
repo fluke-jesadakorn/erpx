@@ -31,7 +31,7 @@ describe('operations read-tail r62 attachment owner-scope native cutover', () =>
 
   it('grows the native allow-list from 25 to 26 kinds with no duplicate entry', async () => {
     const native = await registry();
-    expect(native.match(/const READ_[A-Z_]+: NativeReadStatement/g) ?? []).toHaveLength(229);
+    expect(native.match(/const READ_[A-Z_]+: NativeReadStatement/g) ?? []).toHaveLength(231);
     expect(native.match(/RD_ATTACHMENT_OWNER_SCOPE/g) ?? []).toHaveLength(5);
   });
 
@@ -107,7 +107,7 @@ describe('operations read-tail r62 attachment owner-scope native cutover', () =>
       }
     };
     await walk(srcRoot);
-    expect(total).toBe(33);
+    expect(total).toBe(28);
     expect(total).toBeLessThan(61);
   });
 });

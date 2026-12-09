@@ -82,7 +82,7 @@ describe('operations read-tail r51 native read plans', () => {
 
   it('grows the native allow-list from 25 to 26 kinds with no duplicate entry', async () => {
     const native = await registry();
-    expect((native.match(/const READ_[A-Z_]+: NativeReadStatement/g) ?? [])).toHaveLength(229);
+    expect((native.match(/const READ_[A-Z_]+: NativeReadStatement/g) ?? [])).toHaveLength(231);
     for (const plan of plans) {
       expect(native.match(new RegExp(plan.rust, 'g'))).not.toBeNull();
     }
@@ -171,7 +171,7 @@ describe('operations read-tail r51 native read plans', () => {
       }
     };
     await walk(srcRoot);
-    expect(total).toBe(33);
+    expect(total).toBe(28);
     expect(total).toBeLessThan(82);
   });
 });

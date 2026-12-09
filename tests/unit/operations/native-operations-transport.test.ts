@@ -506,8 +506,8 @@ describe('native Operations caller-unit plans',()=>{
   });
   it('plans the executive-metric enforced my-tasks/routines subset kinds in Rust',()=>{
     const source=reads();
-    expect(source.split('operations_rd_exec_metric_my_tasks_').length-1).toBe(18);
-    expect(source.split('operations_rd_exec_metric_routines_').length-1).toBe(6);
+    expect(source.split('operations_rd_exec_metric_my_tasks_').length-1).toBe(19);
+    expect(source.split('operations_rd_exec_metric_routines_').length-1).toBe(7);
     const facts=adapter('executive-metric-projections.ts');
     expect(facts).toContain('OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WNOT_P0_M0_AUTH');
     expect(facts).toContain('OPERATIONS_RD_EXEC_METRIC_ROUTINES_WENF_PENF_AUTH_HR');
@@ -515,8 +515,10 @@ describe('native Operations caller-unit plans',()=>{
     expect(facts).toContain('routinesEnforcedKind');
     expect(facts).toContain("process.env.NODE_ENV === 'production'");
     expect(facts).toContain('company_feature_rollouts');
-    expect(facts).toContain("countProjectionSql('t.state', 'staff_tasks'");
-    expect(facts).toContain('ageBand');
+    expect(facts).not.toContain('countProjectionSql');
+    expect(facts).not.toContain('.prepare(');
+    expect(facts).toContain('OPERATIONS_RD_EXEC_METRIC_MY_TASKS_FRAG');
+    expect(facts).toContain('OPERATIONS_RD_EXEC_METRIC_ROUTINES_FRAG');
     expect(source.split('_frag').length-1).toBeGreaterThanOrEqual(20);
     expect(facts).toContain('OPERATIONS_RD_EXEC_METRIC_EXCEPTION_RESOLUTION_TIME_MONTH_BSCOPE_FRAG');
     expect(facts).toContain('OPERATIONS_RD_EXEC_METRIC_OPERATIONS_ESCALATIONS_DEFAULT_DSCOPE_FRAG');
@@ -609,7 +611,7 @@ describe('executive-metric enforced subset dispatch',()=>{
       }
     }catch{/* enforced cases assert below when unavailable */}
   }
-  it('selects only the proved enforced my-tasks/routines kinds and falls back otherwise',async()=>{
+  it('selects only the proved enforced my-tasks/routines kinds and fragments otherwise',async()=>{
     loadLocalRuntimeEnv();
     const saved=Object.fromEntries(ENV_KEYS.map(k=>[k,process.env[k]]));
     const fetchBodies:any[]=[];
@@ -626,11 +628,11 @@ describe('executive-metric enforced subset dispatch',()=>{
       const stub:any={prepare(sql:string){const st:any={sql,values:[] as unknown[],bind(...v:unknown[]){st.values=v;prepared.push({sql,values:v});return st;},async all(){return{results:[]};},async first(){return null;}};return st;},batch:vi.fn(async()=>[{results:[],success:true,meta:{changes:0,duration:0}}]),prepared};
       return stub;
     };
-    const run=async(metric:string,w:string,p:string,m:string,nargs:number,act:any=actor,production=false,breakdown='default',purchaseWhere?:string)=>{
+    const run=async(metric:string,w:string,p:string,m:string,nargs:number,act:any=actor,production=false,breakdown='default',purchaseWhere?:string,routineWhere?:string)=>{
       modes(w,p,m);
       vi.stubEnv('NODE_ENV',production?'production':(saved.NODE_ENV??'test'));
       purchaseMock.mockResolvedValue({where:purchaseWhere??'?'.repeat(nargs),args:Array(nargs).fill(null)});
-      routineMock.mockResolvedValue({where:'EXISTS(y)',args:Array(nargs).fill(null)});
+      routineMock.mockResolvedValue({where:routineWhere??'EXISTS(y)',args:Array(nargs).fill(null)});
       fetchBodies.length=0;
       const stub=db();
       await readExecutiveMetricProjection(stub,act,metric as never,filters,breakdown as never);
@@ -648,13 +650,11 @@ describe('executive-metric enforced subset dispatch',()=>{
       expect(out.kinds).toEqual(['operations_rd_exec_metric_my_tasks_wdis_pshadow_m1_auth']);
       expect(out.values).toHaveLength(61);
       out=await run('my-tasks','enforced','disabled','disabled',107,{...(actor as any),assignmentId:''});
-      expect(out.kinds).toEqual([]);
-      expect(out.prepared[0]?.sql).toContain('SELECT t.state label');
+      expect(out.kinds).toEqual(['operations_rd_exec_metric_my_tasks_frag']);
       out=await run('my-tasks','enforced','disabled','disabled',107,actor,true);
-      expect(out.kinds).toEqual([]);
-      expect(out.prepared[0]?.sql).toContain('SELECT t.state label');
+      expect(out.kinds).toEqual(['operations_rd_exec_metric_my_tasks_frag']);
       out=await run('my-tasks','shadow','shadow','shadow',18);
-      expect(out.kinds).toEqual([]);
+      expect(out.kinds).toEqual(['operations_rd_exec_metric_my_tasks_frag']);
       out=await run('routines','enforced','disabled','disabled',27);
       expect(out.kinds).toEqual(['operations_rd_exec_metric_routines_wenf_auth']);
       expect(out.values).toHaveLength(33);
@@ -665,8 +665,10 @@ describe('executive-metric enforced subset dispatch',()=>{
       expect(out.kinds).toEqual(['operations_rd_exec_metric_routines_wenf_penf_auth']);
       expect(out.values).toHaveLength(34);
       out=await run('routines','enforced','disabled','disabled',21);
-      expect(out.kinds).toEqual([]);
-      expect(out.prepared[0]?.sql).toContain("SELECT 'Published' label");
+      expect(out.kinds).toEqual(['']);
+      out=await run('routines','enforced','disabled','disabled',21,actor,false,'default',undefined,'?'.repeat(21));
+      expect(out.kinds).toEqual(['operations_rd_exec_metric_routines_frag']);
+      expect(out.values).toHaveLength(27);
       out=await run('exception-resolution-time','enforced','disabled','disabled',107);
       expect(out.kinds).toEqual(['operations_rd_exec_metric_exception_resolution_time_default_dscope_frag']);
       expect(out.values).toHaveLength(131);
@@ -696,8 +698,12 @@ describe('executive-metric enforced subset dispatch',()=>{
       expect(out.values[1]).toBe(out.values[2]);
       expect(out.values[3]).toBe('company-1');
       out=await run('open-operations-exceptions','enforced','disabled','disabled',107,actor,true,'age-band');
-      expect(out.kinds).toEqual([]);
-      expect(out.prepared[0]?.sql).toContain('Less than 1 day');
+      expect(out.kinds).toEqual(['operations_rd_exec_metric_open_operations_exceptions_age_band_dscope_frag']);
+      expect(out.values).toHaveLength(133);
+      expect(typeof out.values[0]).toBe('number');
+      expect(out.values[0]).toBe(out.values[1]);
+      expect(out.values[1]).toBe(out.values[2]);
+      expect(out.values[3]).toBe('company-1');
       out=await run('operations-escalations','disabled','disabled','disabled',0,actor,false,'age-band','TRUE');
       expect(out.kinds).toEqual(['operations_rd_exec_metric_operations_escalations_age_band_dscope']);
       expect(out.values).toHaveLength(27);
@@ -721,7 +727,7 @@ describe('executive-metric enforced subset dispatch',()=>{
       expect(out.kinds).toEqual(['operations_rd_exec_metric_open_operations_exceptions_status_dscope']);
       expect(out.values).toHaveLength(23);
       out=await run('open-operations-exceptions','enforced','disabled','disabled',107,actor,true,'status');
-      expect(out.kinds).toEqual([]);
+      expect(out.kinds).toEqual(['operations_rd_exec_metric_open_operations_exceptions_status_dscope_frag']);
       out=await run('open-operations-exceptions','enforced','disabled','disabled',41,actor,false,'status');
       expect(out.kinds).toEqual(['operations_rd_exec_metric_open_operations_exceptions_status_dscope_frag']);
       expect(out.values).toHaveLength(64);
@@ -738,9 +744,9 @@ describe('executive-metric enforced subset dispatch',()=>{
       expect(out.kinds).toEqual(['operations_rd_exec_metric_exception_resolution_time_default_dscope_frag']);
       expect(out.values).toHaveLength(133);
       out=await run('open-operations-exceptions','enforced','disabled','disabled',107,actor,false,'status','EXISTS(x)');
-      expect(out.kinds).toEqual([]);
+      expect(out.kinds).toEqual(['']);
       out=await run('open-operations-exceptions','enforced','disabled','disabled',107,actor,false,'status','TRUE; DROP');
-      expect(out.kinds).toEqual([]);
+      expect(out.kinds).toEqual(['']);
       out=await run('exception-resolution-time','shadow','shadow','shadow',18);
       expect(out.kinds).toEqual(['operations_rd_exec_metric_exception_resolution_time_default_dscope_frag']);
       expect(out.values).toHaveLength(42);
