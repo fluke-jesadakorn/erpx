@@ -549,6 +549,26 @@ pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_MGR_PROD: &str = "legal_rd_evidence_ho
 pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_MGR_PROD_Q: &str = "legal_rd_evidence_hold_search_r_mgr_prod_q";
 pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_MGR_PROD_C: &str = "legal_rd_evidence_hold_search_r_mgr_prod_c";
 pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_MGR_PROD_QC: &str = "legal_rd_evidence_hold_search_r_mgr_prod_qc";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_POINT_N_ENG: &str = "legal_rd_evidence_obligation_point_n_eng";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_POINT_R_ENG: &str = "legal_rd_evidence_obligation_point_r_eng";
+pub const LEGAL_RD_EVIDENCE_HOLD_POINT_N_ENG: &str = "legal_rd_evidence_hold_point_n_eng";
+pub const LEGAL_RD_EVIDENCE_HOLD_POINT_R_ENG: &str = "legal_rd_evidence_hold_point_r_eng";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENG: &str = "legal_rd_evidence_obligation_search_n_eng";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENG_Q: &str = "legal_rd_evidence_obligation_search_n_eng_q";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENG_C: &str = "legal_rd_evidence_obligation_search_n_eng_c";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENG_QC: &str = "legal_rd_evidence_obligation_search_n_eng_qc";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENG: &str = "legal_rd_evidence_obligation_search_r_eng";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENG_Q: &str = "legal_rd_evidence_obligation_search_r_eng_q";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENG_C: &str = "legal_rd_evidence_obligation_search_r_eng_c";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENG_QC: &str = "legal_rd_evidence_obligation_search_r_eng_qc";
+pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENG: &str = "legal_rd_evidence_hold_search_n_eng";
+pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENG_Q: &str = "legal_rd_evidence_hold_search_n_eng_q";
+pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENG_C: &str = "legal_rd_evidence_hold_search_n_eng_c";
+pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENG_QC: &str = "legal_rd_evidence_hold_search_n_eng_qc";
+pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENG: &str = "legal_rd_evidence_hold_search_r_eng";
+pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENG_Q: &str = "legal_rd_evidence_hold_search_r_eng_q";
+pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENG_C: &str = "legal_rd_evidence_hold_search_r_eng_c";
+pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENG_QC: &str = "legal_rd_evidence_hold_search_r_eng_qc";
 pub const LEGAL_RD_INTEGRATIONS_RECORDS_N_ENF_PROD: &str = "legal_rd_integrations_records_n_enf_prod";
 pub const LEGAL_RD_INTEGRATIONS_RECORDS_N_MGR_PROD: &str = "legal_rd_integrations_records_n_mgr_prod";
 pub const LEGAL_RD_INTEGRATIONS_RECORDS_R_ENF_PROD: &str = "legal_rd_integrations_records_r_enf_prod";
@@ -563,7 +583,7 @@ pub const LEGAL_RD_INTEGRATIONS_CALENDAR_R_ENF_PROD: &str = "legal_rd_integratio
 pub const LEGAL_RD_INTEGRATIONS_CALENDAR_R_MGR_PROD: &str = "legal_rd_integrations_calendar_r_mgr_prod";
 
 /// Every fixed read kind in contract order.
-pub const LEGAL_RD_KINDS: [&str; 463] = [
+pub const LEGAL_RD_KINDS: [&str; 483] = [
     LEGAL_RD_PORTAL_DOCUMENT_SUMMARY,
     LEGAL_RD_PORTAL_COMMENTS,
     LEGAL_RD_PORTAL_ENVELOPES,
@@ -1027,6 +1047,26 @@ pub const LEGAL_RD_KINDS: [&str; 463] = [
     LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_MGR_PROD_Q,
     LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_MGR_PROD_C,
     LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_MGR_PROD_QC,
+    LEGAL_RD_EVIDENCE_OBLIGATION_POINT_N_ENG,
+    LEGAL_RD_EVIDENCE_OBLIGATION_POINT_R_ENG,
+    LEGAL_RD_EVIDENCE_HOLD_POINT_N_ENG,
+    LEGAL_RD_EVIDENCE_HOLD_POINT_R_ENG,
+    LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENG,
+    LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENG_Q,
+    LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENG_C,
+    LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENG_QC,
+    LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENG,
+    LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENG_Q,
+    LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENG_C,
+    LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENG_QC,
+    LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENG,
+    LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENG_Q,
+    LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENG_C,
+    LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENG_QC,
+    LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENG,
+    LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENG_Q,
+    LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENG_C,
+    LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENG_QC,
 ];
 
 static LEGAL_READS: OnceLock<BTreeMap<String, String>> = OnceLock::new();
@@ -1165,7 +1205,7 @@ fn invalid() -> BusinessError {
 /// `engineeringVerificationPredicate` in the caller, never by caller SQL;
 /// this planner re-validates its fixed segments and literal formats and
 /// reconstructs it before substitution (fail-closed on any mismatch).
-const ENG_KINDS: [&str; 26] = [
+const ENG_KINDS: [&str; 46] = [
     LEGAL_RD_INTEGRATIONS_RECORDS_N_ENG,
     LEGAL_RD_INTEGRATIONS_RECORDS_R_ENG,
     LEGAL_RD_INTEGRATIONS_APPROVALS_N_ENG,
@@ -1192,6 +1232,26 @@ const ENG_KINDS: [&str; 26] = [
     LEGAL_RD_INTEGRATIONS_TASKS_POLICY_ACK_R_ENG,
     LEGAL_RD_INTEGRATIONS_TASKS_INTAKE_N_ENG,
     LEGAL_RD_INTEGRATIONS_TASKS_INTAKE_R_ENG,
+    LEGAL_RD_EVIDENCE_OBLIGATION_POINT_N_ENG,
+    LEGAL_RD_EVIDENCE_OBLIGATION_POINT_R_ENG,
+    LEGAL_RD_EVIDENCE_HOLD_POINT_N_ENG,
+    LEGAL_RD_EVIDENCE_HOLD_POINT_R_ENG,
+    LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENG,
+    LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENG_Q,
+    LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENG_C,
+    LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENG_QC,
+    LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENG,
+    LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENG_Q,
+    LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENG_C,
+    LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENG_QC,
+    LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENG,
+    LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENG_Q,
+    LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENG_C,
+    LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENG_QC,
+    LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENG,
+    LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENG_Q,
+    LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENG_C,
+    LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENG_QC,
 ];
 
 fn artifact_version() -> &'static str {
@@ -1542,7 +1602,7 @@ mod tests {
     fn fixed_read_contract_is_complete_bounded_and_read_only() {
         assert_eq!(
             digest(LEGAL_READ_PLAN_SOURCES_JSON),
-            "acdeadb858a269780b01f59df60c316dccb263456208080e5778eb152a7433a1"
+            "d00219cd5ca2699dd93352449d201c96aa31453cf7e5e496d2972f64e53c93aa"
         );
         let reads = legal_reads();
         assert_eq!(reads.len(), LEGAL_RD_KINDS.len());
@@ -1863,6 +1923,8 @@ mod tests {
                 LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_MGR_PROD_QC,
                 LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENF_PROD_QC,
                 LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_MGR_PROD_QC,
+                LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENG_QC,
+                LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENG_QC,
             ]
             .contains(&kind)
             {
@@ -1898,6 +1960,12 @@ mod tests {
                 LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENF_PROD_C,
                 LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_MGR_PROD_Q,
                 LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_MGR_PROD_C,
+                LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENG_QC,
+                LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENG_QC,
+                LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENG_Q,
+                LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENG_C,
+                LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENG_Q,
+                LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENG_C,
             ]
             .contains(&kind)
             {
@@ -1943,6 +2011,14 @@ mod tests {
                 LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_MGR_PROD_C,
                 LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENF_PROD,
                 LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_MGR_PROD,
+                LEGAL_RD_EVIDENCE_OBLIGATION_POINT_R_ENG,
+                LEGAL_RD_EVIDENCE_HOLD_POINT_R_ENG,
+                LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENG_Q,
+                LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENG_C,
+                LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENG_Q,
+                LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENG_C,
+                LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENG,
+                LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENG,
             ]
             .contains(&kind)
             {
@@ -1968,6 +2044,10 @@ mod tests {
                 LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_MGR_PROD,
                 LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENF_PROD,
                 LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_MGR_PROD,
+                LEGAL_RD_EVIDENCE_OBLIGATION_POINT_N_ENG,
+                LEGAL_RD_EVIDENCE_HOLD_POINT_N_ENG,
+                LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENG,
+                LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENG,
             ]
             .contains(&kind)
             {
@@ -2224,5 +2304,29 @@ mod tests {
         v.push(json!("enf"));
         v.push(json!(two_entries));
         assert!(plan_eng(LEGAL_RD_INTEGRATIONS_RECORDS_N_ENG, &v, artifact).is_err());
+    }
+
+    #[test]
+    fn evidence_engineering_planner_assembles_the_census_statements() {
+        const SCHEDULED_DB: &str = "(SELECT ((EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=engineering_subject.company_id AND f.module_id='legal' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END)) OR (current_database() IN ('erpx_browser_0123456789ab_h001_db','erpx_browser_0123456789ab_h002_db','erpx_browser_0123456789ab_h003_db') AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='0123456789ab' AND engineering.source_fingerprint='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' AND engineering.software_version='release-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' AND engineering.release_manifest_sha256='bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT i.company_id::text company_id) engineering_subject)";
+        const SCHEDULED_ROSTER: &str = "(SELECT ((EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=engineering_subject.company_id AND f.module_id='legal' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END)) OR (/*erpx-native-engineering-fence*/ (current_user='erpx_test_admin' AND session_user='erpx_test_admin' AND floor(extract(epoch FROM pg_postmaster_start_time())*1000)::bigint=1750000000000 AND EXISTS(SELECT 1 FROM pg_database d JOIN pg_roles role ON role.rolname=current_user WHERE d.datname=current_database() AND pg_get_userbyid(d.datdba)='erpx_test_admin' AND NOT role.rolsuper AND NOT role.rolcreaterole AND NOT role.rolreplication AND NOT role.rolbypassrls AND role.rolcanlogin AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','UPDATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','UPDATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','DELETE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','DELETE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','INSERT') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','INSERT') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','TRUNCATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','TRUNCATE') AND NOT EXISTS(SELECT 1 FROM aclexplode(COALESCE(d.datacl,acldefault('d',d.datdba))) acl WHERE acl.grantee=0 AND acl.privilege_type='CONNECT') AND ((d.datname='erpx_dev_rust_11111111111111111111111111111111' AND d.oid=16384::oid AND shobj_description(d.oid,'pg_database')='erpx-rust-test:11111111111111111111111111111111') OR (d.datname='erpx_dev_rust_22222222222222222222222222222222' AND d.oid=16385::oid AND shobj_description(d.oid,'pg_database')='erpx-rust-test:22222222222222222222222222222222') OR (d.datname='erpx_dev_rust_33333333333333333333333333333333' AND d.oid=16386::oid AND shobj_description(d.oid,'pg_database')='erpx-rust-test:33333333333333333333333333333333')))) AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='0123456789ab' AND engineering.source_fingerprint='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' AND engineering.software_version='release-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' AND engineering.release_manifest_sha256='bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT i.company_id::text company_id) engineering_subject)";
+        let artifact = "release-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        let binds: Vec<Value> = (0..7).map(|i| json!(format!("b{i}"))).collect();
+        let mut enf_values = binds.clone();
+        enf_values.push(json!("enf"));
+        enf_values.push(json!(SCHEDULED_DB));
+        let enf = plan_eng(LEGAL_RD_EVIDENCE_OBLIGATION_POINT_N_ENG, &enf_values, artifact).unwrap();
+        assert_eq!(enf.values, binds);
+        assert_eq!(digest(&enf.sql), "48bd3f045ee04ce173f7e91dd63afae1aef01237962aa897c9c4a0b86dadb26c");
+        let mut mgr_values = binds.clone();
+        mgr_values.push(json!("mgr"));
+        mgr_values.push(json!(SCHEDULED_ROSTER));
+        let mgr = plan_eng(LEGAL_RD_EVIDENCE_OBLIGATION_POINT_N_ENG, &mgr_values, artifact).unwrap();
+        assert_eq!(digest(&mgr.sql), "47ee546998a541947179d1a5a640c07df0da1872f08af0f7e31067d27d843c56");
+        let bad = SCHEDULED_DB.replace("run_id='0123456789ab'", "run_id='ZZZZZZZZZZZZ'");
+        let mut v = binds.clone();
+        v.push(json!("enf"));
+        v.push(json!(bad));
+        assert!(plan_eng(LEGAL_RD_EVIDENCE_OBLIGATION_POINT_N_ENG, &v, artifact).is_err());
     }
 }
