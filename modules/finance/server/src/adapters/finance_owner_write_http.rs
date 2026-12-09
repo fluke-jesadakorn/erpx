@@ -43,6 +43,11 @@ pub struct OwnerWriteCommand {
     pub result: Option<Value>,
     #[serde(default)]
     pub authority: Option<Value>,
+    /// Fragment-template reads only: caller-supplied capability fragments
+    /// spliced at the template marker after allow-list validation. Absent
+    /// for every write, guard and plain read kind.
+    #[serde(default)]
+    pub fragments: Option<Vec<String>>,
 }
 
 impl OwnerWriteCommand {
@@ -332,6 +337,31 @@ async fn plan_read(
             .await
             .map_err(|_| invalid())?;
         let command: OwnerWriteCommand = serde_json::from_slice(&bytes).map_err(|_| invalid())?;
+        if let Some(fragments) = &command.fragments {
+            // Fragment-template channel (ops/collaboration precedent): the
+            // kind must resolve to a registered template, every fragment
+            // must pass the planner guards and byte-match the closed
+            // allow-list, and the assembled statement must carry exactly
+            // the template bind count before any caller value is planned.
+            let statement =
+                crate::adapters::native_finance_read_sql::fragment_template(&command.kind)
+                    .ok_or_else(invalid)?;
+            let assembled =
+                crate::adapters::native_finance_read_sql::assembled_fragment_read(
+                    &command.kind,
+                    fragments,
+                )
+                .and_then(|result| result.ok())
+                .ok_or_else(invalid)?;
+            if command.values.len() != statement.bind_count
+                || assembled.matches('?').count() != statement.bind_count
+            {
+                return Err(invalid());
+            }
+            return Ok(json!({
+                "statements": [{ "sql": assembled, "values": command.values }]
+            }));
+        }
         if let Some(guard) = crate::adapters::native_finance_read_sql::guard_statement(&command.kind) {
             let operation = command.operation.as_deref().ok_or_else(invalid)?;
             if command.values.len() != guard.bind_count {
@@ -343,6 +373,9 @@ async fn plan_read(
             return Ok(json!({
                 "statements": [{ "sql": format!("INSERT INTO command_assertions(command_id,step,ok) VALUES(?,?,CASE WHEN ({}) THEN 1 ELSE 0 END)", guard.condition), "values": values }]
             }));
+        }
+        if crate::adapters::native_finance_read_sql::is_fragment_read(&command.kind) {
+            return Err(invalid());
         }
         let statement = crate::adapters::native_finance_read_sql::read_statement(&command.kind)
             .ok_or_else(invalid)?;

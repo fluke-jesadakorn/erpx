@@ -1,4 +1,5 @@
-import {nativeFinanceReadFirst,FINANCE_RD_ASSIGNMENT_VERSION} from './native-finance-read';
+import {nativeFinanceReadFirst,nativeFinanceFragmentReadFirst,FINANCE_RD_ASSIGNMENT_VERSION,FINANCE_RD_LEGAL_SETUP_ENTRY,FINANCE_RD_LEGAL_SETUP_ENTRY_PROD} from './native-finance-read';
+import { engineeringVerificationPredicate } from "@erpx/platform-administration-server/public/engineering-verification";
 import { FINANCE_SCOPE_BIND_SQL } from './finance-read-tail-r44-sql';
 import "server-only";
 import {materializedClockCteSql} from './finance-read-tail-r19-sql';
@@ -25,11 +26,21 @@ export async function financeProductLegalSetupEntry(scope: LegalSetupScope) {
   const database = (await holdingResources(scope.holdingId)).write;
   const access = await readPurchasedAccesses(database, "enforced", scope.companyId, financeReferenceCapabilities());
   const permitted = Object.entries(access).filter(([,value])=>value.history);if(!permitted.length)return null;
-  const current = await database.prepare(`${materializedClockCteSql('legal_setup_clock', packageClockSql)}
+  const scheduled=scheduledFeaturePredicate("legal_setup_scope.company_id","finance");
+  const fragments=permitted.map(([capability])=>purchasedCapabilityPredicate("legal_setup_scope.company_id",capability,"history","legal_setup_clock.now_ms"));
+  // Prod arm admits only the exact production/unbuilt scheduled shape
+  // frozen into FINANCE_RD_LEGAL_SETUP_ENTRY_PROD (release module, no
+  // engineering context, unbuilt accepted predicate FALSE in both CASE
+  // branches). Built-artifact and engineering-context shapes render
+  // different text and keep the retained fallback below.
+  const kind=scheduled==="TRUE"?FINANCE_RD_LEGAL_SETUP_ENTRY
+    :process.env.NODE_ENV==="production"&&engineeringVerificationPredicate("engineering_subject.company_id")==="FALSE"&&scheduled.startsWith("EXISTS(")&&scheduled.includes("FROM company_feature_rollouts f WHERE f.company_id=legal_setup_scope.company_id AND f.module_id='finance'")&&scheduled.endsWith("AND FALSE)) END))")?FINANCE_RD_LEGAL_SETUP_ENTRY_PROD:null;
+  const current=kind?await nativeFinanceFragmentReadFirst<Record<string,unknown>>(kind,fragments,[scope.companyId,scope.branchId,scope.departmentId,scope.assignmentId,scope.userId,scope.role,scope.assignmentId,scope.assignmentVersion],database)
+    :await database.prepare(`${materializedClockCteSql('legal_setup_clock', packageClockSql)}
     SELECT 1 FROM (${FINANCE_SCOPE_BIND_SQL}) legal_setup_scope CROSS JOIN legal_setup_clock
     WHERE ${assignmentReadSql("legal_setup_scope", "finance.read")} AND EXISTS(SELECT 1 FROM assignments WHERE id=? AND version=?)
-    AND ${scheduledFeaturePredicate("legal_setup_scope.company_id","finance")}
-    AND (${permitted.map(([capability])=>purchasedCapabilityPredicate("legal_setup_scope.company_id",capability,"history","legal_setup_clock.now_ms")).join(" OR ")})`)
+    AND ${scheduled}
+    AND (${fragments.join(" OR ")})`)
     .bind(scope.companyId,scope.branchId,scope.departmentId,scope.assignmentId,scope.userId,scope.role,scope.assignmentId,scope.assignmentVersion).first();
   return current ? { revision: permitted[0][1].revision } : null;
 }

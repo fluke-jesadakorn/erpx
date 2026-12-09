@@ -14346,6 +14346,81 @@ pub const FINANCE_RD_PACKAGE_OBLIGATIONS_ADVANCED: &str = "finance_rd_package_ob
 const SQL_FINANCE_RD_PACKAGE_OBLIGATIONS_ADVANCED: &str = r#"WITH scope AS (SELECT ?::text company_id) SELECT 'finance_leases' kind,r.id,to_jsonb(r)::text fact FROM finance_leases r,scope WHERE r.company_id=scope.company_id AND (r.status NOT IN ('terminated','completed')) UNION ALL SELECT 'finance_loans' kind,r.id,to_jsonb(r)::text fact FROM finance_loans r,scope WHERE r.company_id=scope.company_id AND (r.status<>'repaid' OR r.outstanding_minor<>0) UNION ALL SELECT 'finance_instrument_editions' kind,r.id,to_jsonb(r)::text fact FROM finance_instrument_editions r,scope WHERE r.company_id=scope.company_id AND (r.status NOT IN ('superseded','rejected','closed')) UNION ALL SELECT 'finance_instrument_runs' kind,r.id,to_jsonb(r)::text fact FROM finance_instrument_runs r,scope WHERE r.company_id=scope.company_id AND (r.status='draft') UNION ALL SELECT 'finance_book_rules' kind,r.id,to_jsonb(r)::text fact FROM finance_book_rules r,scope WHERE r.company_id=scope.company_id AND (r.status='draft') UNION ALL SELECT 'finance_book_adjustments' kind,r.id,to_jsonb(r)::text fact FROM finance_book_adjustments r,scope WHERE r.company_id=scope.company_id AND (r.status='draft') UNION ALL SELECT 'finance_calculation_policies' kind,r.id,to_jsonb(r)::text fact FROM finance_calculation_policies r,scope WHERE r.company_id=scope.company_id AND (r.status='draft') UNION ALL SELECT 'finance_calculation_runs' kind,r.id,to_jsonb(r)::text fact FROM finance_calculation_runs r,scope WHERE r.company_id=scope.company_id AND (r.status IN ('prepared','reviewed','stale') AND COALESCE(r.explanation_json::jsonb->>'engine','') NOT IN ('source-vat-register-v1','source-acquisition-v1')) UNION ALL SELECT 'finance_group_report_editions' kind,r.id,to_jsonb(r)::text fact FROM finance_group_report_editions r,scope WHERE r.company_id=scope.company_id AND (r.status='draft') UNION ALL SELECT 'finance_ownership_interests',r.id,to_jsonb(r)::text FROM finance_ownership_interests r,scope WHERE r.status='draft' AND (r.company_id=scope.company_id OR EXISTS(SELECT 1 FROM finance_group_entities e WHERE e.id IN (r.investor_entity_id,r.investee_entity_id) AND e.company_id=scope.company_id)) UNION ALL SELECT 'finance_acquisitions',r.id,to_jsonb(r)::text FROM finance_acquisitions r,scope WHERE r.status IN ('draft','reviewed') AND (r.company_id=scope.company_id OR EXISTS(SELECT 1 FROM finance_group_entities e WHERE e.id=r.investee_entity_id AND e.company_id=scope.company_id)) UNION ALL SELECT 'finance_intercompany_transactions',r.id,to_jsonb(r)::text FROM finance_intercompany_transactions r,scope WHERE scope.company_id IN (r.source_company_id,r.target_company_id) AND r.status NOT IN ('settled','eliminated') UNION ALL SELECT 'finance_intercompany_document_pairs',r.id,to_jsonb(r)::text FROM finance_intercompany_document_pairs r,scope WHERE scope.company_id IN (r.company_id,r.source_company_id,r.target_company_id) AND r.status='draft' UNION ALL SELECT 'finance_consolidation_runs',r.id,to_jsonb(r)::text FROM finance_consolidation_runs r,scope WHERE r.status<>'published' AND (CASE WHEN jsonb_typeof(r.source_snapshot_json::jsonb->'companies')='array' THEN jsonb_array_length(r.source_snapshot_json::jsonb->'companies')=0 OR EXISTS(SELECT 1 FROM jsonb_array_elements(r.source_snapshot_json::jsonb->'companies') company WHERE company->>'companyId'=scope.company_id OR jsonb_typeof(company->'companyId') IS DISTINCT FROM 'string') ELSE TRUE END) UNION ALL SELECT 'finance_due_drafts',r.id,to_jsonb(r)::text FROM finance_due_drafts r,scope WHERE r.company_id=scope.company_id AND r.kind='instrument_payment' AND r.status NOT IN ('prepared','cancelled') ORDER BY kind,id,fact"#;
 const READ_FINANCE_RD_PACKAGE_OBLIGATIONS_ADVANCED: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_PACKAGE_OBLIGATIONS_ADVANCED, sql: SQL_FINANCE_RD_PACKAGE_OBLIGATIONS_ADVANCED, bind_count: 1, scope: "holding" };
 
+/// Finance legal-setup entry fragment channel (run-20261209-g5-lead-r2):
+/// eight byte-fixed history-purpose capability fragments, allow-listed for
+/// splicing into the two outer entry templates. Exhaustive census (512
+/// subsets x both outers) proved fragments identical across outers, bind
+/// count invariant at 8, and empty subset never dispatched.
+/// Legal-setup capability fragment for package `finance` (history purpose, materialized legal_setup_clock). One of eight byte-fixed allow-listed fragments.
+const SQL_LEGAL_SETUP_FRAGMENT_FINANCE: &str = r#"((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=legal_setup_scope.company_id AND starts_at<=legal_setup_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=legal_setup_scope.company_id AND retained_at<=legal_setup_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='finance' AND purchase.package_version=1)))"#;
+/// Legal-setup capability fragment for package `pos` (history purpose, materialized legal_setup_clock). One of eight byte-fixed allow-listed fragments.
+const SQL_LEGAL_SETUP_FRAGMENT_POS: &str = r#"((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=legal_setup_scope.company_id AND starts_at<=legal_setup_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=legal_setup_scope.company_id AND retained_at<=legal_setup_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='pos' AND purchase.package_version=1)))"#;
+/// Legal-setup capability fragment for package `pms` (history purpose, materialized legal_setup_clock). One of eight byte-fixed allow-listed fragments.
+const SQL_LEGAL_SETUP_FRAGMENT_PMS: &str = r#"((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=legal_setup_scope.company_id AND starts_at<=legal_setup_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=legal_setup_scope.company_id AND retained_at<=legal_setup_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='pms' AND purchase.package_version=1)))"#;
+/// Legal-setup capability fragment for package `sales` (history purpose, materialized legal_setup_clock). One of eight byte-fixed allow-listed fragments.
+const SQL_LEGAL_SETUP_FRAGMENT_SALES: &str = r#"((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=legal_setup_scope.company_id AND starts_at<=legal_setup_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=legal_setup_scope.company_id AND retained_at<=legal_setup_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='sales' AND purchase.package_version=1)))"#;
+/// Legal-setup capability fragment for package `supply` (history purpose, materialized legal_setup_clock). One of eight byte-fixed allow-listed fragments.
+const SQL_LEGAL_SETUP_FRAGMENT_SUPPLY: &str = r#"((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=legal_setup_scope.company_id AND starts_at<=legal_setup_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=legal_setup_scope.company_id AND retained_at<=legal_setup_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='supply' AND purchase.package_version=1)))"#;
+/// Legal-setup capability fragment for package `assets` (history purpose, materialized legal_setup_clock). One of eight byte-fixed allow-listed fragments.
+const SQL_LEGAL_SETUP_FRAGMENT_ASSETS: &str = r#"((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=legal_setup_scope.company_id AND starts_at<=legal_setup_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=legal_setup_scope.company_id AND retained_at<=legal_setup_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='assets' AND purchase.package_version=1)))"#;
+/// Legal-setup capability fragment for package `service` (history purpose, materialized legal_setup_clock). One of eight byte-fixed allow-listed fragments.
+const SQL_LEGAL_SETUP_FRAGMENT_SERVICE: &str = r#"((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=legal_setup_scope.company_id AND starts_at<=legal_setup_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=legal_setup_scope.company_id AND retained_at<=legal_setup_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='service' AND purchase.package_version=1)))"#;
+/// Legal-setup capability fragment for package `manufacturing` (history purpose, materialized legal_setup_clock). One of eight byte-fixed allow-listed fragments.
+const SQL_LEGAL_SETUP_FRAGMENT_MANUFACTURING: &str = r#"((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=legal_setup_scope.company_id AND starts_at<=legal_setup_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=legal_setup_scope.company_id AND retained_at<=legal_setup_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='manufacturing' AND purchase.package_version=1)))"#;
+/// Closed allow-list of legal-setup capability fragments accepted by the fragment planner channel. Byte-equality against this list is required for every spliced fragment.
+pub const FINANCE_LEGAL_SETUP_FRAGMENTS: &[&str] = &[SQL_LEGAL_SETUP_FRAGMENT_FINANCE, SQL_LEGAL_SETUP_FRAGMENT_POS, SQL_LEGAL_SETUP_FRAGMENT_PMS, SQL_LEGAL_SETUP_FRAGMENT_SALES, SQL_LEGAL_SETUP_FRAGMENT_SUPPLY, SQL_LEGAL_SETUP_FRAGMENT_ASSETS, SQL_LEGAL_SETUP_FRAGMENT_SERVICE, SQL_LEGAL_SETUP_FRAGMENT_MANUFACTURING];
+/// Marker spliced by the finance fragment planner channel (ops/collaboration precedent).
+pub const LEGAL_SETUP_FRAGMENT_MARKER: &str = "__ERPX_PURCHASE_FRAGMENT__";
+
+/// Native successor of the legal-setup entry read, dev/non-production
+/// scheduled shape (`TRUE`). The permitted-capability OR group is spliced
+/// at the marker by the fragment planner; dispatched only with fragments.
+pub const FINANCE_RD_LEGAL_SETUP_ENTRY: &str = "finance_rd_legal_setup_entry";
+const SQL_FINANCE_RD_LEGAL_SETUP_ENTRY: &str = r#"WITH legal_setup_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms)
+    SELECT 1 FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) legal_setup_scope CROSS JOIN legal_setup_clock
+    WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=legal_setup_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'finance.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=legal_setup_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=legal_setup_scope.department_id)) AND EXISTS(SELECT 1 FROM assignments WHERE id=? AND version=?)
+    AND TRUE
+    AND (__ERPX_PURCHASE_FRAGMENT__)"#;
+const READ_FINANCE_RD_LEGAL_SETUP_ENTRY: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_LEGAL_SETUP_ENTRY, sql: SQL_FINANCE_RD_LEGAL_SETUP_ENTRY, bind_count: 8, scope: "holding" };
+/// Native successor of the legal-setup entry read, production
+/// scheduled shape (feature-rollout EXISTS, unbuilt-artifact accepted
+/// predicate FALSE). Built-artifact and engineering-context scheduled
+/// shapes retain the TypeScript fallback in the caller.
+pub const FINANCE_RD_LEGAL_SETUP_ENTRY_PROD: &str = "finance_rd_legal_setup_entry_prod";
+const SQL_FINANCE_RD_LEGAL_SETUP_ENTRY_PROD: &str = r#"WITH legal_setup_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms)
+    SELECT 1 FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) legal_setup_scope CROSS JOIN legal_setup_clock
+    WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=legal_setup_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'finance.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=legal_setup_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=legal_setup_scope.department_id)) AND EXISTS(SELECT 1 FROM assignments WHERE id=? AND version=?)
+    AND EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=legal_setup_scope.company_id AND f.module_id='finance' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END))
+    AND (__ERPX_PURCHASE_FRAGMENT__)"#;
+const READ_FINANCE_RD_LEGAL_SETUP_ENTRY_PROD: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_LEGAL_SETUP_ENTRY_PROD, sql: SQL_FINANCE_RD_LEGAL_SETUP_ENTRY_PROD, bind_count: 8, scope: "holding" };
+/// Fragment-template reads. Kept out of `READS` so marker-bearing SQL can
+/// never be planned unspliced; the fragment branch is the only dispatch.
+const FRAGMENT_TEMPLATES: &[NativeReadStatement] = &[READ_FINANCE_RD_LEGAL_SETUP_ENTRY, READ_FINANCE_RD_LEGAL_SETUP_ENTRY_PROD];
+
 const READS: &[NativeReadStatement] = &[
     READ_PAYROLL_OTHER_CHARTS,
     READ_PAYROLL_OTHER_ACCOUNTS,
@@ -15411,6 +15486,59 @@ pub fn is_read(kind: &str) -> bool {
 /// Resolve an owner read kind to its planned statement.
 pub fn read_statement(kind: &str) -> Option<&'static NativeReadStatement> {
     READS.iter().find(|s| s.kind == kind)
+}
+
+/// Resolve a fragment-template kind to its planned template statement.
+pub fn fragment_template(kind: &str) -> Option<&'static NativeReadStatement> {
+    FRAGMENT_TEMPLATES.iter().find(|s| s.kind == kind)
+}
+
+/// Whether a kind is a fragment-template read whose fixed template carries
+/// exactly one purchase-fragment marker.
+pub fn is_fragment_read(kind: &str) -> bool {
+    FRAGMENT_TEMPLATES
+        .iter()
+        .any(|s| s.kind == kind && s.sql.matches(LEGAL_SETUP_FRAGMENT_MARKER).count() == 1)
+}
+
+/// Assemble a fragment-template statement by splicing the caller-supplied
+/// fragments, joined with ` OR `, at the marker. Mirrors the
+/// Operations/Collaboration fragment planner guards, widened to the closed
+/// legal-setup allow-list: the fragment list must be non-empty (at most 16)
+/// and every fragment must be non-empty, at most 512 KiB, contain no `;` or
+/// comment markers, and be byte-equal to a registered allow-list fragment.
+/// Unknown kinds resolve to `None`; non-template kinds, unsafe or
+/// unlisted fragments, and templates without exactly one marker fail
+/// closed as `Err`.
+pub fn assembled_fragment_read(kind: &str, fragments: &[String]) -> Option<Result<String, ()>> {
+    let statement = fragment_template(kind)?;
+    if fragments.is_empty()
+        || fragments.len() > 16
+        || statement
+            .sql
+            .matches(LEGAL_SETUP_FRAGMENT_MARKER)
+            .count()
+            != 1
+    {
+        return Some(Err(()));
+    }
+    for fragment in fragments {
+        if fragment.is_empty()
+            || fragment.len() > 512 * 1024
+            || fragment.contains(';')
+            || fragment.contains("--")
+            || fragment.contains("/*")
+            || fragment.contains("*/")
+            || !FINANCE_LEGAL_SETUP_FRAGMENTS.contains(&fragment.as_str())
+        {
+            return Some(Err(()));
+        }
+    }
+    let joined = fragments.join(" OR ");
+    if joined.contains(';') || joined.contains("--") || joined.contains("/*") || joined.contains("*/") {
+        return Some(Err(()));
+    }
+    Some(Ok(statement.sql.replace(LEGAL_SETUP_FRAGMENT_MARKER, &joined)))
 }
 
 pub struct NativeFinanceGuard { pub kind: &'static str, pub condition: &'static str, pub bind_count: usize }
@@ -18455,5 +18583,109 @@ mod tests {
             let digest: String = Sha256::digest(read.sql.as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
             assert_eq!(digest, *sha, "{kind}: sha256 of retired TS template");
         }
+    }
+
+    /// Legal-setup fragment channel (run-20261209-g5-lead-r2 follow-up):
+    /// templates and the eight allow-listed fragments are byte-identical to
+    /// the exhaustive census (512 subsets x both outers, binds invariant at
+    /// 8, fragments identical across outers); representatives are pinned by
+    /// sha256 and every guard fails closed.
+    #[test]
+    fn legal_setup_fragment_reads_match_census_and_guards() {
+        use sha2::{Digest, Sha256};
+        let sha = |s: &str| -> String {
+            Sha256::digest(s.as_bytes())
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect()
+        };
+        let fragment_shas = [
+            "1f8288e4ff88f04b80b37440437731f00d314e3eb14d0f211b58cd056c395cfc",
+            "c8da93eb9b785993e69de859003647ce85326a8afaa6d8cc32131b3909f6ad23",
+            "fd8a84626dbfb75839d5d7c22183a238b0a4fffdd322aa875b2eb0c16e4b9a98",
+            "16a9ccf5b21c9ed3b103f24f2320ba2d1c1d61ca05101165931fa5ffbc4be06c",
+            "c64d9d092d53d0c2a3f777041164007c131b9c6b6dd489282fce25be5871e0dd",
+            "29bacfe62f7bfb04af4998f12fb603b360bad60e7db70fbf2438124e9ea27f8d",
+            "f3af577bca20a773e2f555586fe1311b3e296a2f962ebc7e10a8483de06b9739",
+            "02ccb4a65b38df8e84214df3af8f50416d5ba712fa1d9c6e613f0202cd18ba32",
+        ];
+        assert_eq!(FINANCE_LEGAL_SETUP_FRAGMENTS.len(), 8);
+        for (fragment, want) in FINANCE_LEGAL_SETUP_FRAGMENTS.iter().zip(fragment_shas) {
+            assert_eq!(sha(fragment), want, "fragment sha256");
+            assert_eq!(fragment.matches('?').count(), 0, "fragment adds no binds");
+            assert!(!fragment.contains(';') && !fragment.contains("--") && !fragment.contains("/*"));
+        }
+        let a = fragment_template(FINANCE_RD_LEGAL_SETUP_ENTRY).expect("template A");
+        let b = fragment_template(FINANCE_RD_LEGAL_SETUP_ENTRY_PROD).expect("template B");
+        assert_eq!(a.bind_count, 8);
+        assert_eq!(b.bind_count, 8);
+        assert_eq!(a.sql.matches(LEGAL_SETUP_FRAGMENT_MARKER).count(), 1);
+        assert_eq!(b.sql.matches(LEGAL_SETUP_FRAGMENT_MARKER).count(), 1);
+        assert_eq!(sha(a.sql), "a6f74ae1a1eb9735b94431c517a2397aa436a01505773f383e108e32c94f23aa");
+        assert_eq!(sha(b.sql), "1e951aa1518207cbfbabcf0692846a9de752d705e317d489e024dfcfd9eb2d20");
+        assert!(is_fragment_read(FINANCE_RD_LEGAL_SETUP_ENTRY));
+        assert!(is_fragment_read(FINANCE_RD_LEGAL_SETUP_ENTRY_PROD));
+        assert!(read_statement(FINANCE_RD_LEGAL_SETUP_ENTRY).is_none());
+        let fin = FINANCE_LEGAL_SETUP_FRAGMENTS[0].to_string();
+        let assets = FINANCE_LEGAL_SETUP_FRAGMENTS[5].to_string();
+        let one_a = assembled_fragment_read(FINANCE_RD_LEGAL_SETUP_ENTRY, &[fin.clone()])
+            .expect("template A")
+            .expect("singleton assembles");
+        assert_eq!(sha(&one_a), "c9ddae279e465f68a304eac3a9507b86d1428c59742352401867eca89dfee93b");
+        let one_b = assembled_fragment_read(FINANCE_RD_LEGAL_SETUP_ENTRY_PROD, &[fin.clone()])
+            .expect("template B")
+            .expect("singleton assembles");
+        assert_eq!(sha(&one_b), "e48bc7331cecea9a62245d0b0cd81fe36af93e99e92c05af45ea59542c571808");
+        let both = assembled_fragment_read(FINANCE_RD_LEGAL_SETUP_ENTRY, &[assets.clone(), assets])
+            .expect("template A")
+            .expect("both-assets assembles");
+        assert_eq!(sha(&both), "68b855e31f2670e13df9c139873ab7ccb4ad1ac7af76bc4bf6dba05f2331b76a");
+        let full: Vec<String> = [0usize, 1, 2, 3, 4, 5, 5, 6, 7]
+            .iter()
+            .map(|i| FINANCE_LEGAL_SETUP_FRAGMENTS[*i].to_string())
+            .collect();
+        let full_a = assembled_fragment_read(FINANCE_RD_LEGAL_SETUP_ENTRY, &full)
+            .expect("template A")
+            .expect("full assembles");
+        assert_eq!(sha(&full_a), "59dfa362981714900b951ec51a2291c47904b21c3ee10b7c97bbfa671d02d111");
+        let full_b = assembled_fragment_read(FINANCE_RD_LEGAL_SETUP_ENTRY_PROD, &full)
+            .expect("template B")
+            .expect("full assembles");
+        assert_eq!(sha(&full_b), "aac34c241848be8dc97c5b286c7bf33f4b92fdba008f290854e4b51baae27f73");
+        // Exhaustive placeholder invariant: every non-empty subset of the
+        // nine capabilities (assets fragment serving both asset caps)
+        // assembles on both outers with exactly the 8 template binds.
+        let cap_fragment = [0usize, 1, 2, 3, 4, 5, 5, 6, 7];
+        for mask in 1..512u32 {
+            let subset: Vec<String> = cap_fragment
+                .iter()
+                .enumerate()
+                .filter(|(j, _)| mask & (1 << j) != 0)
+                .map(|(_, i)| FINANCE_LEGAL_SETUP_FRAGMENTS[*i].to_string())
+                .collect();
+            for kind in [FINANCE_RD_LEGAL_SETUP_ENTRY, FINANCE_RD_LEGAL_SETUP_ENTRY_PROD] {
+                let assembled = assembled_fragment_read(kind, &subset)
+                    .unwrap_or_else(|| panic!("{kind} mask {mask}"))
+                    .unwrap_or_else(|_| panic!("{kind} mask {mask}"));
+                assert_eq!(assembled.matches('?').count(), 8, "{kind} mask {mask}");
+                assert!(!assembled.contains(LEGAL_SETUP_FRAGMENT_MARKER));
+            }
+        }
+        assert!(assembled_fragment_read(FINANCE_RD_LEGAL_SETUP_ENTRY, &[]).unwrap().is_err());
+        assert!(assembled_fragment_read(FINANCE_RD_LEGAL_SETUP_ENTRY, &["TRUE".to_string()])
+            .unwrap()
+            .is_err());
+        assert!(assembled_fragment_read(FINANCE_RD_LEGAL_SETUP_ENTRY, &["x; DROP TABLE t".to_string()])
+            .unwrap()
+            .is_err());
+        assert!(assembled_fragment_read(FINANCE_RD_LEGAL_SETUP_ENTRY, &["x--y".to_string()])
+            .unwrap()
+            .is_err());
+        assert!(assembled_fragment_read(FINANCE_RD_LEGAL_SETUP_ENTRY, &["x/*y*/".to_string()])
+            .unwrap()
+            .is_err());
+        assert!(assembled_fragment_read("finance_rd_unknown", &[fin.clone()]).is_none());
+        assert!(assembled_fragment_read(RD_ASSET_POLICY_ROW, &[fin]).is_none());
+        assert!(!is_fragment_read(RD_ASSET_POLICY_ROW));
     }
 }

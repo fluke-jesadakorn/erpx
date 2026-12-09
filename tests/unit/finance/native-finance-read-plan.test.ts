@@ -4086,10 +4086,36 @@ describe('finance one-site slice (run-20261209-g5-lead-r2)', () => {
     expect(ownerWrite).toContain('nativeStatement(db, { sql: sequencing.sql, values: sequencing.values })');
     expect(ownerWrite).not.toContain('db.prepare(sequencing.sql)');
     // legal-setup: dynamic permitted-capability OR (9 reference caps ->
-    // 511 subsets, 383 distinct) exceeds the <=24 variant budget;
-    // census-only fallback, template retained verbatim.
+    // 511 subsets, 383 distinct) switched to the fragment channel for the
+    // dev (TRUE) and prod-unbuilt scheduled shapes; built-artifact and
+    // engineering-context shapes keep the retained fallback behind exact
+    // gates (census: 8 fragments identical across outers, binds invariant 8).
     const legal = await read('legal-setup.ts');
     expect(legal).toContain('permitted.map(([capability])=>purchasedCapabilityPredicate');
+    expect(legal).toContain('nativeFinanceFragmentReadFirst');
+    expect(legal).toContain('FINANCE_RD_LEGAL_SETUP_ENTRY');
+    expect(legal).toContain('FINANCE_RD_LEGAL_SETUP_ENTRY_PROD');
+    expect(legal).toContain('FROM company_feature_rollouts f WHERE f.company_id=legal_setup_scope.company_id AND f.module_id=\'finance\'');
+    expect(legal).toContain('engineeringVerificationPredicate("engineering_subject.company_id")==="FALSE"');
     expect(legal).toContain('materializedClockCteSql');
+  });
+  it('registers the legal-setup fragment templates and allow-list with census-identical bytes', async () => {
+    const bridge = await readFile(new URL('../../../modules/finance/server/src/adapters/native-finance-read.ts', import.meta.url), 'utf8');
+    const rust = await readFile(new URL('../../../modules/finance/server/src/adapters/native_finance_read_sql.rs', import.meta.url), 'utf8');
+    const http = await readFile(new URL('../../../modules/finance/server/src/adapters/finance_owner_write_http.rs', import.meta.url), 'utf8');
+    for (const kind of ['FINANCE_RD_LEGAL_SETUP_ENTRY', 'FINANCE_RD_LEGAL_SETUP_ENTRY_PROD']) {
+      expect(bridge).toContain(`export const ${kind} = '${kind.toLowerCase()}'`);
+      expect(rust).toContain(`pub const ${kind}: &str = "${kind.toLowerCase()}"`);
+    }
+    expect(shaOfRustSql(rust, 'FINANCE_RD_LEGAL_SETUP_ENTRY')).toBe('a6f74ae1a1eb9735b94431c517a2397aa436a01505773f383e108e32c94f23aa');
+    expect(shaOfRustSql(rust, 'FINANCE_RD_LEGAL_SETUP_ENTRY_PROD')).toBe('1e951aa1518207cbfbabcf0692846a9de752d705e317d489e024dfcfd9eb2d20');
+    expect(rust).toContain('pub const FINANCE_LEGAL_SETUP_FRAGMENTS');
+    expect(rust).toContain('pub const LEGAL_SETUP_FRAGMENT_MARKER: &str = "__ERPX_PURCHASE_FRAGMENT__";');
+    expect(rust).toContain('pub fn assembled_fragment_read(kind: &str, fragments: &[String])');
+    expect(http).toContain('pub fragments: Option<Vec<String>>');
+    expect(http).toContain('assembled_fragment_read');
+    expect(bridge).toContain('nativeFinanceFragmentReadFirst');
+    // Templates stay out of READS so marker SQL can never plan unspliced.
+    expect(rust).toContain('assert_eq!(READS.len(), 1054);');
   });
 });
