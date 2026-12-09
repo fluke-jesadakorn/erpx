@@ -9291,17 +9291,17 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33536,
+    "revision": 33538,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
-      "runId": "run-20261209-g5-lead-r2",
+      "runId": "run-20261209-g5-lead-r3",
       "agentId": "g5-lead",
-      "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T14:47:28.988Z",
-      "expiresAt": "2026-12-09T15:17:28.988Z",
-      "generation": 334,
-      "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
+      "startedAt": "2026-12-09T15:41:39.344Z",
+      "heartbeatAt": "2026-12-09T15:41:39.961Z",
+      "expiresAt": "2026-12-09T16:11:39.961Z",
+      "generation": 335,
+      "tokenHash": "23eb2b5a2eecb142948db5c43661ac43316f250b8b88fc729855bec08543b182"
     },
     "coordinationPolicy": {
       "updatedAt": "2026-12-07T17:00:00Z",
@@ -360303,8 +360303,8 @@
         "done": 0
       }
     },
-    "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T14:47:38.869Z",
+    "lastCoordinatorGeneration": 335,
+    "updatedAt": "2026-12-09T15:41:39.969Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
@@ -360340,10 +360340,10 @@
       }
     },
     "lastRecovery": {
-      "previousRunId": "run-20261209-g5-lead-r1",
-      "runId": "run-20261209-g5-lead-r2",
-      "at": "2026-12-08T21:15:50.465Z",
-      "reason": "Lease expired at 20:15Z after closing the inventory consumption slice; worktree WIP reviewed (procurement RFQ and inventory consumption-facts files untouched), previous run stopped.",
+      "previousRunId": "run-20261209-g5-lead-r2",
+      "runId": "run-20261209-g5-lead-r3",
+      "at": "2026-12-09T15:41:39.345Z",
+      "reason": "Previous lead run lease expired after long commerce parity/conversion slices; reviewed checkout: remote 96ff92029 == local HEAD, no active task claims, commerce composition-conversion worker WIP preserved in scripts/testing + runtime-env + provider files, excluded WIP untouched, six parallel preflight workers dispatched on disjoint owner paths.",
       "wipReviewed": true,
       "previousRunStopped": true
     },
