@@ -1,6 +1,9 @@
 import "server-only";
 import type { PoolClient } from "pg";
 import type { SystemEvidenceTarget } from "@erpx/platform-administration-server/public/system-evidence-contract";
-const tables = { iam_review: "iam_reviews", iam_migration: "iam_migrations", people_provision_operation: "people_provision_operations" } as const;
-export async function lockSystemEvidenceTarget(client: PoolClient, target: SystemEvidenceTarget, id: string, companyId: string) { return (await client.query<{ version: number; status: string }>(`SELECT version,status FROM ${tables[target]} WHERE id=$1 AND company_id=$2 FOR UPDATE`, [id, companyId])).rows[0] ?? null; }
-export async function advanceSystemEvidenceTarget(client: PoolClient, target: SystemEvidenceTarget, id: string, companyId: string, now?: number) { await client.query(`UPDATE ${tables[target]} SET version=version+1${target === "people_provision_operation" ? ",updated_at=$3" : ""} WHERE id=$1 AND company_id=$2`, target === "people_provision_operation" ? [id, companyId, now] : [id, companyId]); }
+import { executeNativeQuery } from "@erpx/platform-runtime-server/public/native-plan";
+import { PC_SYSTEM_EVIDENCE_LOCK_IAM_MIGRATION, PC_SYSTEM_EVIDENCE_LOCK_IAM_REVIEW, PC_SYSTEM_EVIDENCE_LOCK_PEOPLE_PROVISION_OPERATION, PC_SYSTEM_EVIDENCE_UPDATE_IAM_MIGRATION, PC_SYSTEM_EVIDENCE_UPDATE_IAM_REVIEW, PC_SYSTEM_EVIDENCE_UPDATE_PEOPLE_PROVISION_OPERATION, planIdentityControlRead } from "./native-control-read-plan";
+const lockKinds = { iam_review: PC_SYSTEM_EVIDENCE_LOCK_IAM_REVIEW, iam_migration: PC_SYSTEM_EVIDENCE_LOCK_IAM_MIGRATION, people_provision_operation: PC_SYSTEM_EVIDENCE_LOCK_PEOPLE_PROVISION_OPERATION } as const;
+const updateKinds = { iam_review: PC_SYSTEM_EVIDENCE_UPDATE_IAM_REVIEW, iam_migration: PC_SYSTEM_EVIDENCE_UPDATE_IAM_MIGRATION, people_provision_operation: PC_SYSTEM_EVIDENCE_UPDATE_PEOPLE_PROVISION_OPERATION } as const;
+export async function lockSystemEvidenceTarget(client: PoolClient, target: SystemEvidenceTarget, id: string, companyId: string) { return (await executeNativeQuery<{ rows: { version: number; status: string }[] }>(client, await planIdentityControlRead(lockKinds[target], [id, companyId]))).rows[0] ?? null; }
+export async function advanceSystemEvidenceTarget(client: PoolClient, target: SystemEvidenceTarget, id: string, companyId: string, now?: number) { await executeNativeQuery(client, await planIdentityControlRead(updateKinds[target], target === "people_provision_operation" ? [id, companyId, now] : [id, companyId])); }

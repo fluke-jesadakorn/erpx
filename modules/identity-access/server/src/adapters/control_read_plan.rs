@@ -133,6 +133,12 @@ pub const PC_WORKFLOW_CONTEXT_GUARD: &str = "pc_workflow_context_guard";
 pub const PC_WORKFLOW_ASSIGNMENT_VERSION_GUARD: &str = "pc_workflow_assignment_version_guard";
 pub const PC_WORKFLOW_ASSIGNMENT_GUARD: &str = "pc_workflow_assignment_guard";
 pub const PC_CALENDAR_ACTIVE_RECIPIENTS: &str = "pc_calendar_active_recipients";
+pub const PC_SYSTEM_EVIDENCE_LOCK_IAM_REVIEW: &str = "pc_system_evidence_lock_iam_review";
+pub const PC_SYSTEM_EVIDENCE_LOCK_IAM_MIGRATION: &str = "pc_system_evidence_lock_iam_migration";
+pub const PC_SYSTEM_EVIDENCE_LOCK_PEOPLE_PROVISION_OPERATION: &str = "pc_system_evidence_lock_people_provision_operation";
+pub const PC_SYSTEM_EVIDENCE_UPDATE_IAM_REVIEW: &str = "pc_system_evidence_update_iam_review";
+pub const PC_SYSTEM_EVIDENCE_UPDATE_IAM_MIGRATION: &str = "pc_system_evidence_update_iam_migration";
+pub const PC_SYSTEM_EVIDENCE_UPDATE_PEOPLE_PROVISION_OPERATION: &str = "pc_system_evidence_update_people_provision_operation";
 pub const PC_PMS_ASSIGNEE_SCOPE: &str = "pc_pms_assignee_scope";
 pub const PC_MESSAGING_PEOPLE: &str = "pc_messaging_people";
 pub const PC_MESSAGING_PEOPLE_TEAM: &str = "pc_messaging_people_team";
@@ -809,6 +815,12 @@ pub const SQL_WORKFLOW_ASSIGNMENT_VERSION_GUARD: &str = r#"EXISTS(SELECT 1 FROM 
            AND (n.branch_id IS NULL OR EXISTS(SELECT 1 FROM (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) b WHERE b.id=n.branch_id AND b.company_id=a.company_id AND b.status='active')))))"#;
 pub const SQL_WORKFLOW_ASSIGNMENT_GUARD: &str = r#"EXISTS(SELECT 1 FROM assignments WHERE id=? AND user_id=? AND role=? AND company_id=? AND (scope_kind='holding' OR (scope_kind='branch' AND scope_node_id=?::text) OR (scope_kind='department' AND scope_node_id=?::text)) AND revoked_at IS NULL AND valid_from<=(floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND valid_until>(floor(extract(epoch FROM clock_timestamp())*1000)::bigint))"#;
 pub const SQL_CALENDAR_ACTIVE_RECIPIENTS: &str = r#"SELECT DISTINCT user_id FROM assignments WHERE company_id=? AND user_id = ANY(string_to_array(?::text,',')) AND revoked_at IS NULL AND iam_assignment_active(id,?) AND iam_principal_active(user_id,company_id,?)"#;
+pub const SQL_SYSTEM_EVIDENCE_LOCK_IAM_REVIEW: &str = r#"SELECT version,status FROM iam_reviews WHERE id=$1 AND company_id=$2 FOR UPDATE"#;
+pub const SQL_SYSTEM_EVIDENCE_LOCK_IAM_MIGRATION: &str = r#"SELECT version,status FROM iam_migrations WHERE id=$1 AND company_id=$2 FOR UPDATE"#;
+pub const SQL_SYSTEM_EVIDENCE_LOCK_PEOPLE_PROVISION_OPERATION: &str = r#"SELECT version,status FROM people_provision_operations WHERE id=$1 AND company_id=$2 FOR UPDATE"#;
+pub const SQL_SYSTEM_EVIDENCE_UPDATE_IAM_REVIEW: &str = r#"UPDATE iam_reviews SET version=version+1 WHERE id=$1 AND company_id=$2"#;
+pub const SQL_SYSTEM_EVIDENCE_UPDATE_IAM_MIGRATION: &str = r#"UPDATE iam_migrations SET version=version+1 WHERE id=$1 AND company_id=$2"#;
+pub const SQL_SYSTEM_EVIDENCE_UPDATE_PEOPLE_PROVISION_OPERATION: &str = r#"UPDATE people_provision_operations SET version=version+1,updated_at=$3 WHERE id=$1 AND company_id=$2"#;
 pub const SQL_PMS_ASSIGNEE_SCOPE: &str = r#"SELECT 1 FROM assignments WHERE user_id=? AND company_id=? AND revoked_at IS NULL AND valid_from<=? AND valid_until>? AND (scope_kind='holding' OR (scope_kind='branch' AND scope_node_id=?))"#;
 pub const SQL_MESSAGING_PEOPLE: &str = r#"SELECT DISTINCT a.user_id FROM assignments a WHERE a.company_id=? AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>? "#;
 pub const SQL_MESSAGING_PEOPLE_TEAM: &str = r#"SELECT DISTINCT a.user_id FROM assignments a WHERE a.company_id=? AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>? AND EXISTS(SELECT 1 FROM messaging_team_members tm WHERE tm.team_id=? AND tm.user_id=a.user_id)"#;
@@ -1660,6 +1672,12 @@ pub fn plan(kind: &str, values: &[Value]) -> Result<ControlReadPlan, BusinessErr
             SQL_CALENDAR_ACTIVE_RECIPIENTS,
             &[Bind::Text, Bind::Text, Bind::Int, Bind::Int],
         ),
+        PC_SYSTEM_EVIDENCE_LOCK_IAM_REVIEW => (SQL_SYSTEM_EVIDENCE_LOCK_IAM_REVIEW, &[Bind::Text, Bind::Text]),
+        PC_SYSTEM_EVIDENCE_LOCK_IAM_MIGRATION => (SQL_SYSTEM_EVIDENCE_LOCK_IAM_MIGRATION, &[Bind::Text, Bind::Text]),
+        PC_SYSTEM_EVIDENCE_LOCK_PEOPLE_PROVISION_OPERATION => (SQL_SYSTEM_EVIDENCE_LOCK_PEOPLE_PROVISION_OPERATION, &[Bind::Text, Bind::Text]),
+        PC_SYSTEM_EVIDENCE_UPDATE_IAM_REVIEW => (SQL_SYSTEM_EVIDENCE_UPDATE_IAM_REVIEW, &[Bind::Text, Bind::Text]),
+        PC_SYSTEM_EVIDENCE_UPDATE_IAM_MIGRATION => (SQL_SYSTEM_EVIDENCE_UPDATE_IAM_MIGRATION, &[Bind::Text, Bind::Text]),
+        PC_SYSTEM_EVIDENCE_UPDATE_PEOPLE_PROVISION_OPERATION => (SQL_SYSTEM_EVIDENCE_UPDATE_PEOPLE_PROVISION_OPERATION, &[Bind::Text, Bind::Text, Bind::Int]),
         PC_PMS_ASSIGNEE_SCOPE => (
             SQL_PMS_ASSIGNEE_SCOPE,
             &[Bind::Text, Bind::Text, Bind::Int, Bind::Int, Bind::TextOrNull],
@@ -3818,7 +3836,7 @@ mod tests {
 
     #[test]
     fn private_session_and_fixed_probe_plans_pin_closed_statements() {
-        let cases: [(&str, &str, &str, usize, Vec<Value>); 140] = [
+        let cases: [(&str, &str, &str, usize, Vec<Value>); 146] = [
             (PC_BEGIN_READ_COMMITTED, SQL_BEGIN_READ_COMMITTED, "7fb4b5a7dca2722fffe493de75ebb4273e8edfc3aeb099770827ce15a1eec517", 36, vec![]),
             (PC_SET_LOCK_TIMEOUT, SQL_SET_LOCK_TIMEOUT, "7596f02d47ffbe91c986fc1c3b0e2032254efa50443bebcf654842bc902a1957", 27, vec![]),
             (PC_LOCK_SESSION_EXCLUSIVE, SQL_LOCK_SESSION_EXCLUSIVE, "a4b8a2c4af1ec1ad9fd415cb427a205921a67ac9035acae1a8cfd6345d478230", 36, vec![]),
@@ -3938,6 +3956,12 @@ mod tests {
             (PC_WORKFLOW_ASSIGNMENT_VERSION_GUARD, SQL_WORKFLOW_ASSIGNMENT_VERSION_GUARD, "42cd0da86c36cddf59f2244094b5217c3df429282abb1f5bff29686863c48f8c", 1230, vec![Value::from("a1"), Value::from(3_i64), Value::from("u1"), Value::from("role"), Value::from("c1"), Value::from("b1"), Value::from("d1")]),
             (PC_WORKFLOW_ASSIGNMENT_GUARD, SQL_WORKFLOW_ASSIGNMENT_GUARD, "f0d11866b4361d03b84df61b3f41354658eae4c276fbbaac0772ef005b426f03", 394, vec![Value::from("a1"), Value::from("u1"), Value::from("role"), Value::from("c1"), Value::from("b1"), Value::from("d1")]),
             (PC_CALENDAR_ACTIVE_RECIPIENTS, SQL_CALENDAR_ACTIVE_RECIPIENTS, "4676d5c456e539988b915a5deaa7790e62e14d67fe52006e27ea69717b251efa", 209, vec![Value::from("c1"), Value::from("u1,u2"), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64)]),
+            (PC_SYSTEM_EVIDENCE_LOCK_IAM_REVIEW, SQL_SYSTEM_EVIDENCE_LOCK_IAM_REVIEW, "dab61da6b6e31797ad766f450133a09c4a6cdd7c95ffe48b03abee5791c2426c", 79, vec![Value::from("id1"), Value::from("c1")]),
+            (PC_SYSTEM_EVIDENCE_LOCK_IAM_MIGRATION, SQL_SYSTEM_EVIDENCE_LOCK_IAM_MIGRATION, "02d21f732470f5ede5bc05107b1e30f24f66fa79f9a57398b693540cba1974a6", 82, vec![Value::from("id1"), Value::from("c1")]),
+            (PC_SYSTEM_EVIDENCE_LOCK_PEOPLE_PROVISION_OPERATION, SQL_SYSTEM_EVIDENCE_LOCK_PEOPLE_PROVISION_OPERATION, "50feceac93140c09dc7ff15664318d87982eef29865865f0045480a422233bda", 95, vec![Value::from("id1"), Value::from("c1")]),
+            (PC_SYSTEM_EVIDENCE_UPDATE_IAM_REVIEW, SQL_SYSTEM_EVIDENCE_UPDATE_IAM_REVIEW, "79338b7e02df618cde2c96d64ad463ac7fb6262eaf57c763dfed6ed1cca19d33", 70, vec![Value::from("id1"), Value::from("c1")]),
+            (PC_SYSTEM_EVIDENCE_UPDATE_IAM_MIGRATION, SQL_SYSTEM_EVIDENCE_UPDATE_IAM_MIGRATION, "de0598a902a0a6af3923580f02d5ad259baca5d3300bec2961638daa410f3c24", 73, vec![Value::from("id1"), Value::from("c1")]),
+            (PC_SYSTEM_EVIDENCE_UPDATE_PEOPLE_PROVISION_OPERATION, SQL_SYSTEM_EVIDENCE_UPDATE_PEOPLE_PROVISION_OPERATION, "3f8fe1ecedf70a82f6dab0287bd2d49c8267fc47cf2454243aa8204575c9cd85", 100, vec![Value::from("id1"), Value::from("c1"), Value::from(1_700_000_000_000_i64)]),
             (PC_PMS_ASSIGNEE_SCOPE, SQL_PMS_ASSIGNEE_SCOPE, "e58479f2bf8d662fca7f25f0f45b1a9b3517cb413361b21e97a5cc94fa663806", 189, vec![Value::from("u1"), Value::from("c1"), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64), Value::from("b1")]),
             (PC_MESSAGING_PEOPLE, SQL_MESSAGING_PEOPLE, "4ccf9f1afc552d78f20722a82b511b2f478a75bab5fef1caad274a4cede43562", 131, vec![Value::from("c1"), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64)]),
             (PC_MESSAGING_PEOPLE_TEAM, SQL_MESSAGING_PEOPLE_TEAM, "4bcb91f2f612a281a69fd9b51040adf493e974159045645dce7eb5f5520fd0bb", 226, vec![Value::from("c1"), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64), Value::from("t1")]),

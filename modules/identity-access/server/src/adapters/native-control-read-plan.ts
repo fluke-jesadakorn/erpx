@@ -128,6 +128,12 @@ export const PC_WORKFLOW_CONTEXT_GUARD = 'pc_workflow_context_guard';
 export const PC_WORKFLOW_ASSIGNMENT_VERSION_GUARD = 'pc_workflow_assignment_version_guard';
 export const PC_WORKFLOW_ASSIGNMENT_GUARD = 'pc_workflow_assignment_guard';
 export const PC_CALENDAR_ACTIVE_RECIPIENTS = 'pc_calendar_active_recipients';
+export const PC_SYSTEM_EVIDENCE_LOCK_IAM_REVIEW = 'pc_system_evidence_lock_iam_review';
+export const PC_SYSTEM_EVIDENCE_LOCK_IAM_MIGRATION = 'pc_system_evidence_lock_iam_migration';
+export const PC_SYSTEM_EVIDENCE_LOCK_PEOPLE_PROVISION_OPERATION = 'pc_system_evidence_lock_people_provision_operation';
+export const PC_SYSTEM_EVIDENCE_UPDATE_IAM_REVIEW = 'pc_system_evidence_update_iam_review';
+export const PC_SYSTEM_EVIDENCE_UPDATE_IAM_MIGRATION = 'pc_system_evidence_update_iam_migration';
+export const PC_SYSTEM_EVIDENCE_UPDATE_PEOPLE_PROVISION_OPERATION = 'pc_system_evidence_update_people_provision_operation';
 export const PC_PMS_ASSIGNEE_SCOPE = 'pc_pms_assignee_scope';
 export const PC_MESSAGING_PEOPLE = 'pc_messaging_people';
 export const PC_MESSAGING_PEOPLE_TEAM = 'pc_messaging_people_team';
@@ -675,6 +681,12 @@ const BINDS: Readonly<Record<string, readonly Bind[]>> = {
   [PC_WORKFLOW_ASSIGNMENT_VERSION_GUARD]: ['text', 'int', 'text', 'text', 'text', 'text', 'text'],
   [PC_WORKFLOW_ASSIGNMENT_GUARD]: ['text', 'text', 'text', 'text', 'text', 'text'],
   [PC_CALENDAR_ACTIVE_RECIPIENTS]: ['text', 'text', 'int', 'int'],
+  [PC_SYSTEM_EVIDENCE_LOCK_IAM_REVIEW]: ['text', 'text'],
+  [PC_SYSTEM_EVIDENCE_LOCK_IAM_MIGRATION]: ['text', 'text'],
+  [PC_SYSTEM_EVIDENCE_LOCK_PEOPLE_PROVISION_OPERATION]: ['text', 'text'],
+  [PC_SYSTEM_EVIDENCE_UPDATE_IAM_REVIEW]: ['text', 'text'],
+  [PC_SYSTEM_EVIDENCE_UPDATE_IAM_MIGRATION]: ['text', 'text'],
+  [PC_SYSTEM_EVIDENCE_UPDATE_PEOPLE_PROVISION_OPERATION]: ['text', 'text', 'int'],
   [PC_PMS_ASSIGNEE_SCOPE]: ['text', 'text', 'int', 'int', 'text-or-null'],
   [PC_MESSAGING_PEOPLE]: ['text', 'int', 'int'],
   [PC_MESSAGING_PEOPLE_TEAM]: ['text', 'int', 'int', 'text'],
@@ -983,6 +995,12 @@ const PLAN_SHAS: Readonly<Record<string, string>> = {
   [PC_WORKFLOW_ASSIGNMENT_VERSION_GUARD]: '42cd0da86c36cddf59f2244094b5217c3df429282abb1f5bff29686863c48f8c',
   [PC_WORKFLOW_ASSIGNMENT_GUARD]: 'f0d11866b4361d03b84df61b3f41354658eae4c276fbbaac0772ef005b426f03',
   [PC_CALENDAR_ACTIVE_RECIPIENTS]: '4676d5c456e539988b915a5deaa7790e62e14d67fe52006e27ea69717b251efa',
+  [PC_SYSTEM_EVIDENCE_LOCK_IAM_REVIEW]: 'dab61da6b6e31797ad766f450133a09c4a6cdd7c95ffe48b03abee5791c2426c',
+  [PC_SYSTEM_EVIDENCE_LOCK_IAM_MIGRATION]: '02d21f732470f5ede5bc05107b1e30f24f66fa79f9a57398b693540cba1974a6',
+  [PC_SYSTEM_EVIDENCE_LOCK_PEOPLE_PROVISION_OPERATION]: '50feceac93140c09dc7ff15664318d87982eef29865865f0045480a422233bda',
+  [PC_SYSTEM_EVIDENCE_UPDATE_IAM_REVIEW]: '79338b7e02df618cde2c96d64ad463ac7fb6262eaf57c763dfed6ed1cca19d33',
+  [PC_SYSTEM_EVIDENCE_UPDATE_IAM_MIGRATION]: 'de0598a902a0a6af3923580f02d5ad259baca5d3300bec2961638daa410f3c24',
+  [PC_SYSTEM_EVIDENCE_UPDATE_PEOPLE_PROVISION_OPERATION]: '3f8fe1ecedf70a82f6dab0287bd2d49c8267fc47cf2454243aa8204575c9cd85',
   [PC_PMS_ASSIGNEE_SCOPE]: 'e58479f2bf8d662fca7f25f0f45b1a9b3517cb413361b21e97a5cc94fa663806',
   [PC_MESSAGING_PEOPLE]: '4ccf9f1afc552d78f20722a82b511b2f478a75bab5fef1caad274a4cede43562',
   [PC_MESSAGING_PEOPLE_TEAM]: '4bcb91f2f612a281a69fd9b51040adf493e974159045645dce7eb5f5520fd0bb',
