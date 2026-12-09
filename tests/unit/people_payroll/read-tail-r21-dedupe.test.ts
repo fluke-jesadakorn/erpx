@@ -36,7 +36,7 @@ describe('People Payroll read-tail r21 byte-identical dedupe', () => {
     const families = [
       { name: 'PP_RD21_CLOCK_NOW_MS_SQL', literal: PP_RD21_CLOCK_NOW_MS_SQL, callers: [
         ['expense-company-history-scope.ts', 1], ['expense-record-purchases.ts', 1],
-        ['financial-product-entry.ts', 1], ['people-lifecycle-jobs.ts', 1], ['project-worker-startup-entry.ts', 1],
+        ['financial-product-entry.ts', 1], ['project-worker-startup-entry.ts', 1],
         ['record-purchases.ts', 3], ['roster-notification-purchases.ts', 1], ['workforce-record-purchases.ts', 1],
       ] as [string, number][] },
       { name: 'PP_RD21_SCOPE_COMPANY_SQL', literal: PP_RD21_SCOPE_COMPANY_SQL, callers: [
@@ -83,6 +83,6 @@ describe('People Payroll read-tail r21 byte-identical dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1523);
-    expect(total).toBe(393);
+    expect(total).toBe(391);
   });
 });

@@ -92,6 +92,8 @@ pub const PP_LOCK_EXPENSE_AI_POLICY_ROW: &str = "pp_lock_expense_ai_policy_row";
 pub const PP_LOCK_EXPENSE_POSTING_SETUP: &str = "pp_lock_expense_posting_setup";
 pub const PP_LOCK_PROJECT_WORKER_REFERENCES: &str = "pp_lock_project_worker_references";
 pub const PP_LOCK_ATTACHMENT_READ_SOURCES: &str = "pp_lock_attachment_read_sources";
+pub const PP_LOCK_LIFECYCLE_JOB_CLAIM_OPEN: &str = "pp_lock_lifecycle_job_claim_open";
+pub const PP_LOCK_LIFECYCLE_JOB_CLAIM_ENFORCED: &str = "pp_lock_lifecycle_job_claim_enforced";
 pub const PP_LOCK_WORKFORCE_SOURCES_SRE: &str = "pp_lock_workforce_sources_sre";
 pub const PP_LOCK_HR_PEOPLE_SHARE: &str = "pp_lock_hr_people_share";
 pub const PP_LOCK_TABLE_BENEFITS_PEOPLE_SOURCE: &str = "pp_lock_table_benefits_people_source";
@@ -300,6 +302,16 @@ const LOCKS: &[NativeLockStatement] = &[
         kind: PP_LOCK_ATTACHMENT_READ_SOURCES,
         sql: r#"LOCK TABLE hr_people,hr_evaluation_assessments,people_lifecycle_cases,people_preparation_tasks,hr_payroll_runs,hr_payroll_advances,hr_payroll_final_pay_preparations,overtime_requests,hr_time_entries,people_provision_operations,hr_engagements,people_lifecycle_grants,people_applied_packages,people_provision_grants,hr_pay_groups,hr_payroll_items,hr_payroll_postings,hr_payroll_corrections,hr_payroll_advance_repayments,hr_payroll_advance_events,hr_payroll_final_pay_events,hr_evaluation_definitions,hr_evaluation_definition_history,hr_evaluation_assessment_history,hr_evaluation_evidence,approval_instances,approval_steps,approval_decisions IN SHARE ROW EXCLUSIVE MODE"#,
         bind_count: 0,
+    },
+    NativeLockStatement {
+        kind: PP_LOCK_LIFECYCLE_JOB_CLAIM_OPEN,
+        sql: r#"SELECT c.* FROM people_lifecycle_cases c WHERE c.status='scheduled' AND c.effective_at<=? AND c.next_attempt_at<=? AND NOT EXISTS(SELECT 1 FROM (SELECT record_id id,authority_json::jsonb->>'companyId' company_id FROM command_receipts WHERE jsonb_exists(result_json::jsonb,'_projectWorkerPlacement') UNION ALL SELECT r.record_id id,COALESCE(c.company_id,r.authority_json::jsonb->>'companyId') company_id FROM command_receipts r LEFT JOIN people_lifecycle_cases c ON c.id=r.record_id WHERE jsonb_exists(r.result_json::jsonb,'_learningWorkerPlacement')) project_worker_marked WHERE project_worker_marked.id=c.id) ORDER BY c.effective_at,c.id FOR UPDATE OF c SKIP LOCKED LIMIT 1"#,
+        bind_count: 2,
+    },
+    NativeLockStatement {
+        kind: PP_LOCK_LIFECYCLE_JOB_CLAIM_ENFORCED,
+        sql: r#"SELECT c.* FROM people_lifecycle_cases c CROSS JOIN (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) people_job_clock WHERE c.status='scheduled' AND c.effective_at<=? AND c.next_attempt_at<=? AND NOT EXISTS(SELECT 1 FROM (SELECT record_id id,authority_json::jsonb->>'companyId' company_id FROM command_receipts WHERE jsonb_exists(result_json::jsonb,'_projectWorkerPlacement') UNION ALL SELECT r.record_id id,COALESCE(c.company_id,r.authority_json::jsonb->>'companyId') company_id FROM command_receipts r LEFT JOIN people_lifecycle_cases c ON c.id=r.record_id WHERE jsonb_exists(r.result_json::jsonb,'_learningWorkerPlacement')) project_worker_marked WHERE project_worker_marked.id=c.id) AND ((c.kind IN ('offboarding','suspend') AND ((EXISTS(SELECT 1 FROM company_package_grants purchase WHERE purchase.company_id=c.company_id AND purchase.package_id='people' AND purchase.package_version=1 AND purchase.starts_at<=people_job_clock.now_ms AND purchase.state<>'inactive')))) OR (c.kind NOT IN ('offboarding','suspend') AND ((EXISTS(SELECT 1 FROM company_package_grants purchase WHERE purchase.company_id=c.company_id AND purchase.package_id='people' AND purchase.package_version=1 AND purchase.starts_at<=people_job_clock.now_ms AND purchase.state='active' AND (purchase.ends_at IS NULL OR purchase.ends_at>people_job_clock.now_ms)))))) ORDER BY c.effective_at,c.id FOR UPDATE OF c SKIP LOCKED LIMIT 1"#,
+        bind_count: 2,
     },
     NativeLockStatement {
         kind: PP_LOCK_LEAVE_REQUEST_OWNED_ROW,
@@ -539,7 +551,7 @@ mod tests {
 
     #[test]
     fn locks_are_bounded_caller_unit_statements() {
-        assert_eq!(LOCKS.len(), 93);
+        assert_eq!(LOCKS.len(), 95);
         for lock in LOCKS {
             let upper = lock.sql.to_ascii_uppercase();
             let select_lock = upper.starts_with("SELECT ")
