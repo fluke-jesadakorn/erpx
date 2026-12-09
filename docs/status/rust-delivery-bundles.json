@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32263,
+    "revision": 32270,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T07:01:51.722Z",
-      "expiresAt": "2026-12-09T07:31:51.722Z",
+      "heartbeatAt": "2026-12-09T07:03:11.766Z",
+      "expiresAt": "2026-12-09T07:33:11.766Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -347849,6 +347849,95 @@
         "nextAction": "Sites 2-3: need Witness/ModulesJson BindFields + witness bound/body-limit decisions; Site-3 guard 22578 bytes exceeds 16384 transport cap (raise or split). Census .scratch/dev/render/mfg-attach-purch-census.*.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.operations.people-evaluation-work-facts",
+        "goalId": "G4",
+        "owner": "operations",
+        "title": "Operations people evaluation task reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/operations/server/src/adapters/people-evaluation-work-facts.ts",
+          "modules/operations/server/src/adapters/native_operations_read_sql.rs",
+          "modules/operations/server/src/adapters/native-operations-read.ts",
+          "tests/unit/operations/**"
+        ],
+        "resources": [
+          "owner:operations"
+        ],
+        "claim": null,
+        "baseSha": "dd4f8420f7ea24832081029ffe62106857720fa3",
+        "implementedCommit": "6e607d3da9b8f0d17c214286cd1924a8627343e5",
+        "lastPushedSha": "6e607d3da9b8f0d17c214286cd1924a8627343e5",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "6e607d3da9b8f0d17c214286cd1924a8627343e5",
+            "before": 40,
+            "after": 2,
+            "residual": [
+              {
+                "path": "modules/operations/server/src/adapters/people-evaluation-work-facts.ts",
+                "writes": 2,
+                "removalTaskId": "retire.operations.people-evaluation-fallback",
+                "removalCondition": "Register finance-only/base/HR/handover/production variants or prove unreachable, then remove retained TS templates."
+              }
+            ],
+            "note": "40 kinds native (image 20 + rows 20, web-auth shapes; READS 138 -> 178). Counting: 40 distinct variants -> 2 retained fallback sites."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "6e607d3da9b8f0d17c214286cd1924a8627343e5",
+            "note": "128 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "6e607d3da9b8f0d17c214286cd1924a8627343e5",
+            "note": "worker exit 0; lead re-run no operations error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed with fallback tracked.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.operations.people-evaluation-fallback",
+        "goalId": "G4",
+        "owner": "operations",
+        "title": "Operations people evaluation fallback shapes",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/operations/server/src/adapters/people-evaluation-work-facts.ts",
+          "modules/operations/server/src/adapters/native_operations_read_sql.rs",
+          "modules/operations/server/src/adapters/native-operations-read.ts",
+          "tests/unit/operations/**"
+        ],
+        "resources": [
+          "owner:operations"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Finance-only combo (5/site), base/HR shapes, handover-unit and production shapes remain TS fallback at lines 89/91; register or prove unreachable, then remove templates.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -347857,21 +347946,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3098,
-      "migratedPackets": 2643,
+      "totalPackets": 3100,
+      "migratedPackets": 2644,
       "statusCounts": {
-        "pending": 25,
+        "pending": 26,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2643,
+        "migrated": 2644,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T07:02:59.675Z",
+    "updatedAt": "2026-12-09T07:03:52.635Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
