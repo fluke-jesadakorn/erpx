@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33126,
+    "revision": 33132,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T11:41:55.659Z",
-      "expiresAt": "2026-12-09T12:11:55.659Z",
+      "heartbeatAt": "2026-12-09T11:42:55.893Z",
+      "expiresAt": "2026-12-09T12:12:55.893Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -356857,6 +356857,68 @@
         "nextAction": "Four exact routings remain: finance/attachment-read.ts:37, service-initial-stock-journal-read.ts:21, manufacturing-initial-stock-journal-read.ts:27, pos-initial-stock-journal-read.ts:21 — replace transaction.batch(await ...Locks) with executeWithNativeEffects(db,[...],{db,companyId:actor.companyId}) at same position, then switch finance getter to nativeMaintenanceLockEffect (one line) + transport/r28 pins.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.identity.star-audit-unwraps",
+        "goalId": "G4",
+        "owner": "identity_access",
+        "title": "Identity star-projection caller unwraps",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/identity-access/server/src/adapters/iam-service-reads.ts",
+          "modules/identity-access/server/src/adapters/iam-my-access.ts",
+          "modules/identity-access/server/src/adapters/directory-lookup.ts",
+          "modules/identity-access/server/src/adapters/iam-directory-refresh.ts",
+          "modules/identity-access/server/src/adapters/people-access.ts",
+          "modules/identity-access/server/src/adapters/iam-service.ts",
+          "tests/unit/identity_access/**"
+        ],
+        "resources": [
+          "owner:identity_access"
+        ],
+        "claim": null,
+        "baseSha": "38d8c364f436954eecc8dc3c59b0e75fefd18683",
+        "implementedCommit": "e2234b4dd50d278e81a4b1a15a01addfb81d1c86",
+        "lastPushedSha": "e2234b4dd50d278e81a4b1a15a01addfb81d1c86",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "e2234b4dd50d278e81a4b1a15a01addfb81d1c86",
+            "before": 11,
+            "after": 1,
+            "residual": [
+              {
+                "path": "modules/identity-access/server/src/adapters/iam-db.ts",
+                "writes": 1,
+                "removalTaskId": "retire.identity.proxy-remaining-callers",
+                "removalCondition": "Core iam-transactions/iam-api pass-through, technology/directory-field-mapping pool semantics, readService people cross-owner port, iam-store guards batch, cross-owner PP/manage-erpx callers + tests - each needs own slice; delete proxy only when all gone."
+              }
+            ],
+            "note": "11 executions unwrapped (5 SAFE explicit/no-JSONB + 6 NEEDS-PARSE with iamJsonField parse mirroring iam-store pattern: audit evidence, reviews payload, migrations users_json, connection config). Schema audit per kind vs relied columns documented in worker report; platform pg returns JSONB raw strings so proxy decode was load-bearing only for those 4 cols. Blocked kept with proof (core, api pass-through, pool clients, people cross-owner port, guards batch). No new kinds; iam-db.ts untouched."
+          },
+          {
+            "command": "cargo test -p erpx-identity-access-server --lib",
+            "result": "passed",
+            "sourceSha": "e2234b4dd50d278e81a4b1a15a01addfb81d1c86",
+            "note": "200 passed / 1 pre-existing env-clock failure (portal_session child-expired-token fixture vs live clock, zero Rust touched) / 7 ignored (lead re-verified with env sourced)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "e2234b4dd50d278e81a4b1a15a01addfb81d1c86",
+            "note": "worker exit 0; lead re-run no identity error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead; core/cross-owner tracked.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -356865,21 +356927,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3259,
-      "migratedPackets": 2778,
+      "totalPackets": 3260,
+      "migratedPackets": 2779,
       "statusCounts": {
         "pending": 51,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2778,
+        "migrated": 2779,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T11:42:38.584Z",
+    "updatedAt": "2026-12-09T11:43:05.696Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
