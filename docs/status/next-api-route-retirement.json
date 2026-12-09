@@ -5,12 +5,12 @@
  "generatedAt": "2026-12-02T21:00:00.000Z",
  "interpretation": "Scout snapshot across the 250 shared/package API handlers. deleteReady is strict: exact native route/method, Rust SQL execution, no TS SQL/fallback, gateway entry, and a route-gone/native-payload test. The current cutover wave and subsequent Rust read ports must update this register. The routeFiles totals count app and package route modules from the 90c79de52 Git baseline.",
  "counts": {
-  "handlers": 250,
+  "handlers": 249,
   "retired": 64,
-  "remaining": 186,
+  "remaining": 185,
   "deleteReady": 0,
   "catchAlls": 46,
-  "R3-ts-read": 156,
+  "R3-ts-read": 155,
   "R2-native-exec": 7,
   "R5-provider": 23,
   "R4-transport": 0,
@@ -11912,65 +11912,6 @@
     "Only then delete the package catch-all and its five app re-exports; do not delete individual gateway paths earlier."
    ],
    "estimatedEffort": "large",
-   "status": "present"
-  },
-  {
-   "lane": "L15",
-   "path": "/api/ready",
-   "handler": "platform/workplace/src/routes/api/ready/route.ts",
-   "methods": [
-    "GET"
-   ],
-   "class": "R3-ts-read",
-   "catchAll": false,
-   "deleteReady": false,
-   "rust": [
-    {
-     "path": "/api/ready",
-     "methods": [
-      "GET"
-     ],
-     "executesSql": false,
-     "planOnly": false
-    }
-   ],
-   "consumers": [
-    "apps/recruit/src/app/api/ready/route.ts",
-    "apps/launcher/src/app/api/ready/route.ts",
-    "apps/learn/src/app/api/ready/route.ts",
-    "apps/compat/src/app/api/ready/route.ts",
-    "apps/portal/src/app/api/ready/route.ts",
-    "apps/legal-portal/src/app/api/ready/route.ts",
-    "apps/forms/src/app/api/ready/route.ts",
-    "apps/sales/src/app/api/ready/route.ts",
-    "apps/booking/src/app/api/ready/route.ts",
-    "apps/projects/src/app/api/ready/route.ts",
-    "apps/admin/src/app/api/ready/route.ts",
-    "apps/pms/src/app/api/ready/route.ts",
-    "apps/manufacturing/src/app/api/ready/route.ts",
-    "apps/supply/src/app/api/ready/route.ts",
-    "apps/pos/src/app/api/ready/route.ts",
-    "apps/support/src/app/api/ready/route.ts",
-    "apps/people/src/app/api/ready/route.ts",
-    "apps/finance/src/app/api/ready/route.ts",
-    "apps/account/src/app/api/ready/route.ts",
-    "apps/service/src/app/api/ready/route.ts",
-    "apps/legal/src/app/api/ready/route.ts",
-    "apps/assets/src/app/api/ready/route.ts"
-   ],
-   "blockers": [
-    "Rust /api/ready is a migration-inventory foundation probe (no SQL, acceptance:false) and returns a different payload than the TS jobs/maintenance readiness route.",
-    "TS still executes the jobs heartbeat SQL and owns the maintenance flag and 45s freshness rule.",
-    "No gateway entry exists for the production readiness path; 22 app re-exports and operator probes depend on current semantics.",
-    "Rust tests assert 503 for the foundation route, not parity with the Next payload."
-   ],
-   "gatewayEntries": [],
-   "deletionPlan": [
-    "Implement native /api/ready that reads the jobs heartbeat, checks ERPX_DATA_DIR maintenance and returns {status:'ready'|'unavailable'} with 200/503.",
-    "Add public and loopback gateway entries and update the foundation tests that currently expect the migration-inventory body.",
-    "Add parity tests for stale heartbeat and maintenance flag, then delete the package handler and 22 app re-exports."
-   ],
-   "estimatedEffort": "medium",
    "status": "present"
   },
   {
