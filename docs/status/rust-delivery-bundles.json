@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33172,
+    "revision": 33178,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T11:48:37.847Z",
-      "expiresAt": "2026-12-09T12:18:37.847Z",
+      "heartbeatAt": "2026-12-09T11:49:31.985Z",
+      "expiresAt": "2026-12-09T12:19:31.985Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -357264,6 +357264,55 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.manage-erpx.beta-team-unwrap",
+        "goalId": "G4",
+        "owner": "manage_erpx",
+        "title": "Manage-erpx beta-team iamDb unwrap",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/manage-erpx/server/src/adapters/beta-team.ts",
+          "tests/unit/manage_erpx/**"
+        ],
+        "resources": [
+          "owner:manage_erpx"
+        ],
+        "claim": null,
+        "baseSha": "913f9df6df54c54817e3410ed8fd90077ede3726",
+        "implementedCommit": "b7b68f1ddb44da02615a4f13244b5f58f1d7f3ad",
+        "lastPushedSha": "b7b68f1ddb44da02615a4f13244b5f58f1d7f3ad",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "b7b68f1ddb44da02615a4f13244b5f58f1d7f3ad",
+            "before": 1,
+            "after": 0,
+            "note": "Single-file unwrap: acceptMember wrap removed after per-execution census (invitation star schema verified all TEXT/INTEGER zero JSON cols; sole JSON reliance reviewedInvitation payload now parsed via local iamJsonField mirror; guards/descriptors batch results were never proxy-decoded). Raw-handle acceptance proven in-tree (inviteMember/addBetaBranch same bridges on raw db). No new kinds."
+          },
+          {
+            "command": "cargo test -p erpx-manage-erpx-server --lib",
+            "result": "passed",
+            "sourceSha": "b7b68f1ddb44da02615a4f13244b5f58f1d7f3ad",
+            "note": "87 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "b7b68f1ddb44da02615a4f13244b5f58f1d7f3ad",
+            "note": "worker exit 0; lead re-run no manage-erpx error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -357272,21 +357321,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3266,
-      "migratedPackets": 2786,
+      "totalPackets": 3267,
+      "migratedPackets": 2787,
       "statusCounts": {
         "pending": 50,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2786,
+        "migrated": 2787,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T11:49:00.203Z",
+    "updatedAt": "2026-12-09T11:50:08.301Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
