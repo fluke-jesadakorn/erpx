@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33271,
+    "revision": 33277,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T12:04:35.341Z",
-      "expiresAt": "2026-12-09T12:34:35.341Z",
+      "heartbeatAt": "2026-12-09T12:07:11.969Z",
+      "expiresAt": "2026-12-09T12:37:11.969Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -358097,6 +358097,55 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.identity.readservice-people-unwrap",
+        "goalId": "G4",
+        "owner": "identity_access",
+        "title": "Identity readService people port unwrap",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/identity-access/server/src/adapters/iam-service-reads.ts",
+          "tests/unit/identity_access/**"
+        ],
+        "resources": [
+          "owner:identity_access"
+        ],
+        "claim": null,
+        "baseSha": "ed08c5176d41f5ce8aa4b7fb7006ea4637e22e46",
+        "implementedCommit": "43c418ca2a8d4a2dad835c553cf85f8320227c76",
+        "lastPushedSha": "43c418ca2a8d4a2dad835c553cf85f8320227c76",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "43c418ca2a8d4a2dad835c553cf85f8320227c76",
+            "before": 1,
+            "after": 0,
+            "note": "People port was sole wrapped execution in iam-service-reads.ts: bridge identityServicePeopleScope single native execution, projection id/user_id/legal_name all scalar text, decodeIam jsonColumns intersection empty => wrap provable no-op. Overview is application composition (other ports raw with iamJsonField parses already). Zero wrapped executions remain in file; no parse needed."
+          },
+          {
+            "command": "cargo test -p erpx-identity-access-server --lib",
+            "result": "passed",
+            "sourceSha": "43c418ca2a8d4a2dad835c553cf85f8320227c76",
+            "note": "200 passed / 1 pre-existing env-clock failure / 7 ignored = baseline (lead re-verified, TS-only change)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "43c418ca2a8d4a2dad835c553cf85f8320227c76",
+            "note": "worker exit 0; lead re-run no identity error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -358105,21 +358154,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3280,
-      "migratedPackets": 2803,
+      "totalPackets": 3281,
+      "migratedPackets": 2804,
       "statusCounts": {
         "pending": 47,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2803,
+        "migrated": 2804,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T12:04:51.769Z",
+    "updatedAt": "2026-12-09T12:07:21.154Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
