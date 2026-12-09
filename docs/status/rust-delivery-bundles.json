@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31817,
+    "revision": 31824,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T04:01:46.784Z",
-      "expiresAt": "2026-12-09T04:31:46.784Z",
+      "heartbeatAt": "2026-12-09T04:15:11.703Z",
+      "expiresAt": "2026-12-09T04:45:11.703Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -343631,6 +343631,69 @@
         "nextAction": "Closed at the invitation share commit: audit 318 -> 317.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.legal.service-register-reads",
+        "goalId": "G4",
+        "owner": "legal",
+        "title": "Legal register items total counts holds and links reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/legal/server/src/adapters/legal/service.ts",
+          "modules/legal/server/src/adapters/native-legal-read.ts",
+          "modules/legal/server/src/adapters/native_read_plan.rs",
+          "modules/legal/server/src/adapters/legal-read-plan-sources.json",
+          "tests/unit/legal/**"
+        ],
+        "resources": [
+          "owner:legal"
+        ],
+        "claim": null,
+        "baseSha": "16c453dd53292af3faa9c4c20de6bb07508f3865",
+        "implementedCommit": "f64751de3530d7ce0e81868749ea7898c3844a22",
+        "lastPushedSha": "f64751de3530d7ce0e81868749ea7898c3844a22",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "f64751de3530d7ce0e81868749ea7898c3844a22",
+            "before": 5,
+            "after": 0,
+            "note": "Scoped to retire.legal.service-register-reads: register items, total, counts, holds and links are native Legal read kinds in open/enforced and normal/requester variants with visibility and purchase predicates fixed at render time. Global static audit 317 -> 312; Legal read kinds 160 -> 176."
+          },
+          {
+            "command": "cargo test -p erpx-legal-server --lib",
+            "result": "passed",
+            "sourceSha": "f64751de3530d7ce0e81868749ea7898c3844a22",
+            "note": "176 passed."
+          },
+          {
+            "command": "legal.package-obligations-native.unit and legal.application.unit",
+            "result": "passed",
+            "sourceSha": "f64751de3530d7ce0e81868749ea7898c3844a22",
+            "note": "15/15 and 73/73 after pin updates."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "f64751de3530d7ce0e81868749ea7898c3844a22",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "f64751de3530d7ce0e81868749ea7898c3844a22"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the register read commit: audit 317 -> 312.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -343639,21 +343702,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3011,
-      "migratedPackets": 2570,
+      "totalPackets": 3012,
+      "migratedPackets": 2571,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2570,
+        "migrated": 2571,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T04:06:20.184Z",
+    "updatedAt": "2026-12-09T04:15:21.011Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "6d06b761c5385169d2937f986de1ed9155f170bf",
