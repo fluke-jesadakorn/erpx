@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32553,
+    "revision": 32559,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T09:07:46.752Z",
-      "expiresAt": "2026-12-09T09:37:46.752Z",
+      "heartbeatAt": "2026-12-09T09:08:24.047Z",
+      "expiresAt": "2026-12-09T09:38:24.047Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -350485,7 +350485,7 @@
         "owner": "operations",
         "title": "Operations evidence assignment-absent shapes",
         "kind": "migration",
-        "status": "pending",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -350499,13 +350499,42 @@
           "owner:operations"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "f3bf0ead4ecb563c86976f758bdd1dd12ef0986a",
+        "implementedCommit": "9837950d25d3cabefedc4a16b295dd4ce0f1ed22",
+        "lastPushedSha": "9837950d25d3cabefedc4a16b295dd4ce0f1ed22",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "9837950d25d3cabefedc4a16b295dd4ce0f1ed22",
+            "before": 780,
+            "after": 2,
+            "residual": [
+              {
+                "path": "modules/operations/server/src/adapters/executive-main-evidence-sources.ts",
+                "writes": 2,
+                "removalTaskId": "retire.operations.exec-evidence-na-shapes",
+                "removalCondition": "This slice registers the NA templates; residual here is superseded — remaining fallbacks are TRUE-purchase NA flat shapes, prod and unsafe fragments (see task)."
+              }
+            ],
+            "note": "30 NA fragment kinds native (search 24 + read 6; READS 362 -> 392 within combined commit to 408). 780 NA assembly checks byte-identical. Counting: 780 NA combos -> 2 retained fallback sites (prod/unsafe/TRUE-NA)."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "9837950d25d3cabefedc4a16b295dd4ce0f1ed22",
+            "note": "139 passed combined tree (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "9837950d25d3cabefedc4a16b295dd4ce0f1ed22",
+            "note": "workers exit 0; lead re-run no operations error lines."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Assignment-absent evidence shapes need 30 NA fragment templates (census-only this slice; total would be 60 > cap) plus prod/unsafe fragment fallbacks; register under waived budget or widen templates, then remove retained prepares.",
+        "nextAction": "Closed by lead (joint ops commit).",
         "handoff": null,
         "scopeRefinementRequired": false
       },
@@ -350684,6 +350713,36 @@
         "nextAction": "30 reachable kinds via concat! fragment consts (HEAD/version/status fragments + closed table identifiers), batches B1 14 support / B2 14 / B3 2 plain; pin full literal SQL per kind in Rust tests. Census .scratch/dev/render/finance-attach-facts-r2-census.json (post-fix oracle).",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.operations.record-unselected83",
+        "goalId": "G4",
+        "owner": "operations",
+        "title": "Operations record unselected probes site 83",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/operations/server/src/adapters/record-purchases.ts",
+          "modules/operations/server/src/adapters/native_operations_read_sql.rs",
+          "modules/operations/server/src/adapters/native-operations-read.ts",
+          "tests/unit/operations/**"
+        ],
+        "resources": [
+          "owner:operations"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead after ops unselected83 review (merged jointly with evidence NA slice sharing ops registry).",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -350692,21 +350751,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3153,
-      "migratedPackets": 2688,
+      "totalPackets": 3154,
+      "migratedPackets": 2689,
       "statusCounts": {
         "pending": 35,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2688,
+        "migrated": 2689,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T09:08:14.485Z",
+    "updatedAt": "2026-12-09T09:08:43.164Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
