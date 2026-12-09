@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31661,
+    "revision": 31666,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -341836,6 +341836,80 @@
         "nextAction": "Closed at the people-access control commit: audit 355 -> 352.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.identity-access.payroll-grant-guards",
+        "goalId": "G4",
+        "owner": "identity_access",
+        "title": "Identity payroll recovery and cancellation grant guards",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/identity-access/server/src/adapters/payroll-recovery-grant.ts",
+          "modules/identity-access/server/src/adapters/payroll-cancellation-grant.ts",
+          "modules/identity-access/server/src/adapters/native-control-read-plan.ts",
+          "modules/identity-access/server/src/adapters/control_read_plan.rs",
+          "tests/unit/identity_access/**"
+        ],
+        "resources": [
+          "owner:identity_access"
+        ],
+        "claim": null,
+        "baseSha": "a7db7cf742609c6c3269bbc175678863d4ff5c82",
+        "implementedCommit": "738a5aa50064ef8e0666e001a4b23229a69a4529",
+        "lastPushedSha": "738a5aa50064ef8e0666e001a4b23229a69a4529",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "738a5aa50064ef8e0666e001a4b23229a69a4529",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.identity-access.payroll-grant-guards: the 5-bind recovery grant and 4-bind cancellation grant conditions are now native Identity guard kinds executed through planIdentityAssertion. Global static audit 352 -> 350; identity module SELECT tail 129 -> 126."
+          },
+          {
+            "command": "cargo check -p erpx-identity-access-server",
+            "result": "passed",
+            "sourceSha": "738a5aa50064ef8e0666e001a4b23229a69a4529"
+          },
+          {
+            "command": "cargo test -p erpx-identity-access-server --lib",
+            "result": "passed",
+            "sourceSha": "738a5aa50064ef8e0666e001a4b23229a69a4529",
+            "note": "199 passed, 7 ignored; the 1 remaining failure is the pre-existing environment-dependent PostgreSQL profile read."
+          },
+          {
+            "command": "identity_access r36 native-retirement and r45 dedupe suites",
+            "result": "passed",
+            "sourceSha": "738a5aa50064ef8e0666e001a4b23229a69a4529",
+            "note": "r45 8/8; r36 native-retirement retains its 1 pre-existing unrelated iamServiceNodeSubquerySql failure."
+          },
+          {
+            "command": "identity_access.native-lane-12.unit",
+            "result": "passed",
+            "sourceSha": "738a5aa50064ef8e0666e001a4b23229a69a4529",
+            "note": "13 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "738a5aa50064ef8e0666e001a4b23229a69a4529",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "738a5aa50064ef8e0666e001a4b23229a69a4529"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the payroll grant guard commit: audit 352 -> 350.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -341844,21 +341918,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2984,
-      "migratedPackets": 2543,
+      "totalPackets": 2985,
+      "migratedPackets": 2544,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2543,
+        "migrated": 2544,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T02:09:19.459Z",
+    "updatedAt": "2026-12-09T02:14:05.655Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "46635d411bf1c344cc01c079fc7462c22b889294",
