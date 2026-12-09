@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32343,
+    "revision": 32349,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T07:50:34.531Z",
-      "expiresAt": "2026-12-09T08:20:34.531Z",
+      "heartbeatAt": "2026-12-09T07:53:29.844Z",
+      "expiresAt": "2026-12-09T08:23:29.844Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -348716,6 +348716,58 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.projects.attachment-version-step",
+        "goalId": "G4",
+        "owner": "projects",
+        "title": "Projects attachment version-step write",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/projects/server/src/adapters/attachments-service-facts.ts",
+          "modules/projects/server/src/adapters/native_read_sql.rs",
+          "modules/projects/server/src/adapters/native-projects-read.ts",
+          "modules/projects/server/src/adapters/native_lane_27/http.rs",
+          "tests/unit/projects/**"
+        ],
+        "resources": [
+          "owner:projects"
+        ],
+        "claim": null,
+        "baseSha": "e724f44a0603fd9c1d576c7466618e885e187e9f",
+        "implementedCommit": "c01d1ac707f7cf1312d869a7f99739c35ab8d269",
+        "lastPushedSha": "c01d1ac707f7cf1312d869a7f99739c35ab8d269",
+        "checks": [
+          {
+            "command": "retirement:ts-writes",
+            "result": "passed",
+            "sourceSha": "c01d1ac707f7cf1312d869a7f99739c35ab8d269",
+            "before": 1,
+            "after": 0,
+            "note": "1 write kind native (projects_write_attachment_version_step) in separate writes registry outside READS (118 unchanged); write branch on existing command-plan route, no composition change; sync deferred descriptor preserves null fallthrough + unchecked rowcount."
+          },
+          {
+            "command": "cargo test -p erpx-projects-server --lib",
+            "result": "passed",
+            "sourceSha": "c01d1ac707f7cf1312d869a7f99739c35ab8d269",
+            "note": "69 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "c01d1ac707f7cf1312d869a7f99739c35ab8d269",
+            "note": "worker exit 0; lead re-run no projects error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -348724,21 +348776,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3117,
-      "migratedPackets": 2655,
+      "totalPackets": 3118,
+      "migratedPackets": 2656,
       "statusCounts": {
         "pending": 32,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2655,
+        "migrated": 2656,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T07:51:29.279Z",
+    "updatedAt": "2026-12-09T07:54:11.799Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
