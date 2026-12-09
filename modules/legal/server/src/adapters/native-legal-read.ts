@@ -520,6 +520,11 @@ export const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_ENG = 'legal_rd_knowledge_d
 export const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_ENG = 'legal_rd_knowledge_document_available_r_eng';
 export const LEGAL_RD_WORK_ROWS_N_ENG = 'legal_rd_work_rows_n_eng';
 export const LEGAL_RD_WORK_ROWS_R_ENG = 'legal_rd_work_rows_r_eng';
+export const LEGAL_RD_METRIC_RECORDS = 'legal_rd_metric_records';
+export const LEGAL_RD_METRIC_CONTRACT_VALUE = 'legal_rd_metric_contract_value';
+export const LEGAL_RD_METRIC_EXPOSURE = 'legal_rd_metric_exposure';
+export const LEGAL_RD_METRIC_OBLIGATIONS = 'legal_rd_metric_obligations';
+export const LEGAL_RD_METRIC_HOLDS = 'legal_rd_metric_holds';
 export const LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENF_BUILT = 'legal_rd_record_workspace_guard_n_true_enf_built';
 export const LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_ENF_BUILT = 'legal_rd_record_workspace_guard_r_true_enf_built';
 export const LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_MGR_BUILT = 'legal_rd_record_workspace_guard_n_true_mgr_built';
@@ -744,6 +749,17 @@ const WORK_ENG_KINDS = new Set([
   LEGAL_RD_WORK_ROWS_R_ENG,
 ]);
 
+/** Executive-metric fragment templates: visibility and purchase segments
+ * are planner-reconstructed from trailing fragment binds (stripped). */
+const METRIC_FRAGMENT_KINDS = new Set([
+  LEGAL_RD_METRIC_RECORDS,
+  LEGAL_RD_METRIC_CONTRACT_VALUE,
+  LEGAL_RD_METRIC_EXPOSURE,
+  LEGAL_RD_METRIC_OBLIGATIONS,
+  LEGAL_RD_METRIC_HOLDS,
+]);
+const METRIC_LABEL_KINDS = new Set([LEGAL_RD_METRIC_OBLIGATIONS, LEGAL_RD_METRIC_HOLDS]);
+
 /** Work-purchases ANY kinds: variable IN-list collapsed to one
  * comma-joined text bind at position 1, validated token-wise below. */
 const WORK_KINDS = new Set([
@@ -892,6 +908,17 @@ function validateBuiltScheduled(scheduled: string, subject: string): boolean {
     && scheduled.includes(`release.scope_version='thai-hotel-v1-crm-analytics'`);
 }
 
+
+/** Metric fragment planner consts (byte-equal to the Rust planner consts):
+ * the fixed purchase predicate, the two visibility fragments, and the
+ * unbuilt prod scheduled segment for `i.company_id`. */
+const METRIC_PROC = "EXISTS(WITH legal_purchase_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT 1 FROM legal_purchase_clock WHERE ((i.kind IN ('contract','template') AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=i.company_id AND starts_at<=legal_purchase_clock.now_ms AND state<>'inactive'\n      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=i.company_id AND retained_at<=legal_purchase_clock.now_ms\n        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='legal' AND purchase.package_version=1)))) OR (i.kind IN ('request','matter','counsel','ip') AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=i.company_id AND starts_at<=legal_purchase_clock.now_ms AND state<>'inactive'\n      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=i.company_id AND retained_at<=legal_purchase_clock.now_ms\n        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='legal' AND purchase.package_version=1)))) OR (i.kind IN ('obligation','compliance','license','corporate','privacy','rule') AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=i.company_id AND starts_at<=legal_purchase_clock.now_ms AND state<>'inactive'\n      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=i.company_id AND retained_at<=legal_purchase_clock.now_ms\n        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='legal' AND purchase.package_version=1))))))";
+const METRIC_VIS_N = "i.company_id=? AND (?::text IS NULL OR i.branch_id=?) AND (?::text IS NULL OR i.department_id=?) AND (i.classification='internal' OR EXISTS(SELECT 1 FROM legal_members lm WHERE lm.item_id=i.id AND lm.user_id=?))";
+const METRIC_VIS_R = "i.company_id=? AND (?::text IS NULL OR i.branch_id=?) AND (?::text IS NULL OR i.department_id=?) AND (i.classification='internal' OR EXISTS(SELECT 1 FROM legal_members lm WHERE lm.item_id=i.id AND lm.user_id=?)) AND i.kind='request' AND i.created_by=?";
+const METRIC_PROD_SCHEDULED_I = "EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=i.company_id AND f.module_id='legal' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END))";
+const METRIC_LABELS_OBLIGATIONS: readonly string[] = ['s.state', "coalesce(to_char(to_date(s.due_date,'YYYY-MM-DD'),'YYYY-MM'),'No due date')", 's.category'];
+const METRIC_LABELS_HOLDS: readonly string[] = ['h.state', 'i.kind'];
+
 function validIdListText(value: string | number | null): boolean {
   if (typeof value !== 'string' || !value.length || value.length > 1_048_576) return false;
   return value.split(',').every(token => token.length >= 1 && token.length <= MAX_VALUE);
@@ -901,6 +928,45 @@ function plannedStatement(
   kind: string,
   values: readonly (string | number | null)[],
 ): Readonly<{ sql: string; values: readonly (string | number | null)[] }> {
+  if (METRIC_FRAGMENT_KINDS.has(kind)) {
+    const template = statement(KINDS, kind);
+    const hasLabel = METRIC_LABEL_KINDS.has(kind);
+    if ((template.match(/__VISIBILITY__/g) ?? []).length !== 1 || (template.match(/__SCHED__/g) ?? []).length !== 1 || (template.match(/__LABEL__/g) ?? []).length !== (hasLabel ? 1 : 0)) invalid();
+    const placeholders = (template.match(/\?/g) ?? []).length;
+    const trailing = hasLabel ? 4 : 3;
+    if (values.length < trailing) invalid();
+    const totalBinds = values.length - trailing;
+    const vis = values[totalBinds];
+    if (vis !== METRIC_VIS_N && vis !== METRIC_VIS_R) invalid();
+    if ((vis as string).split('?').length - 1 + placeholders !== totalBinds) invalid();
+    const dim = values[totalBinds + 1];
+    const scheduled = values[totalBinds + 2];
+    let purchase: string;
+    if (dim === 'open') {
+      if (scheduled !== 'TRUE') invalid();
+      purchase = 'TRUE';
+    } else if (dim === 'enf' || dim === 'mgr') {
+      if (typeof scheduled !== 'string' || !(scheduled === 'TRUE' || scheduled === METRIC_PROD_SCHEDULED_I || validateBuiltScheduled(scheduled, 'i.company_id') || validateEngScheduled(scheduled, 'i.company_id'))) invalid();
+      purchase = dim === 'mgr' ? `${METRIC_PROC} AND (${scheduled} OR i.kind IN ('rule','template'))` : `${METRIC_PROC} AND ${scheduled}`;
+    } else invalid();
+    let label: string | null = null;
+    if (hasLabel) {
+      label = values[totalBinds + 3] as string;
+      const allowed = kind === LEGAL_RD_METRIC_OBLIGATIONS ? METRIC_LABELS_OBLIGATIONS : METRIC_LABELS_HOLDS;
+      if (typeof label !== 'string' || !allowed.includes(label)) invalid();
+    }
+    const binds = values.slice(0, totalBinds);
+    for (const value of binds) {
+      if (value === null) continue;
+      if (typeof value === 'string') {
+        if (!value.length || value.length > MAX_VALUE) invalid();
+      } else if (!Number.isSafeInteger(value) || value < 0) invalid();
+    }
+    let sql = template.split('__VISIBILITY__').join(vis as string).split('__SCHED__').join(purchase);
+    if (label !== null) sql = sql.split('__LABEL__').join(label);
+    if (sql.length > MAX_SQL) invalid();
+    return { sql, values: binds };
+  }
   if (WORK_BUILT_KINDS.has(kind) || RECORD_BUILT_KINDS.has(kind) || KNOWLEDGE_BUILT_KINDS.has(kind)) {
     const template = statement(KINDS, kind);
     if ((template.match(/__BUILT_SCHEDULED__/g) ?? []).length !== 1) invalid();
@@ -955,6 +1021,16 @@ function plannedStatement(
   const sql = template.split('__ENG_SCHEDULED__').join(slot);
   if (sql.length > MAX_SQL) invalid();
   return { sql, values: binds };
+}
+
+/** Plan one allow-listed Legal statement and return its exact SQL + stripped
+ * binds (for callers that also hand the statement to a derived-source reader,
+ * e.g. the executive metric drilldown). */
+export function nativeLegalPlannedStatement(
+  kind: string,
+  values: readonly (string | number | null)[],
+): Readonly<{ sql: string; values: readonly (string | number | null)[] }> {
+  return plannedStatement(kind, values);
 }
 
 /** Execute one allow-listed fixed Legal read on the caller's open unit. */

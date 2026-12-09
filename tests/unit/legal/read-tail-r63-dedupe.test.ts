@@ -91,7 +91,7 @@ describe('legal read-tail r63 later-approval guard head reuse', () => {
     expect(purchases).toContain('nativeLegalLock(database, LEGAL_LOCK_PORTAL_PURCHASE)');
   });
 
-  it('retirement:ts-statements is BEFORE=136 -> AFTER=18 (legal SELECT total)', async () => {
+  it('retirement:ts-statements is BEFORE=136 -> AFTER=31 (legal SELECT total)', async () => {
     let total = 0;
     const walk = async (dir: string) => {
       for (const entry of await readdir(dir, { withFileTypes: true })) {
@@ -103,6 +103,6 @@ describe('legal read-tail r63 later-approval guard head reuse', () => {
     await walk(srcRoot);
     expect(total).toBeLessThan(136);
     expect(total).toBeLessThanOrEqual(135);
-    expect(total).toBe(18);
+    expect(total).toBe(31);
   });
 });
