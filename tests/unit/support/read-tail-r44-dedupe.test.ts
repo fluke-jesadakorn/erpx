@@ -40,7 +40,7 @@ describe('Support read-tail r44 bound-row image aggregate retirement', () => {
   test('locks, advisory, eligibility wrappers and r18-r43 helpers stay native', () => {
     const registry = src('native_support_read_sql.rs');
     const bridge = src('native-support-read.ts');
-    expect(registry).toContain('assert_eq!(STATEMENTS.len(), 64);');
+    expect(registry).toContain('assert_eq!(STATEMENTS.len(), 66);');
     expect(bridge).toContain('SUPPORT_LOCK_TICKET_PORTAL_UNIT');
     expect(bridge).toContain('SUPPORT_LOCK_TICKET_PORTAL_COMPANY');
     expect(bridge).toContain('SUPPORT_RD_TICKET_WORK');

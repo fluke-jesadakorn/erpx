@@ -1054,6 +1054,34 @@ const READ_SERVICE_TEAM_SNAPSHOT: NativeSupportReadStatement = NativeSupportRead
     bind_count: 4,
 };
 
+/// Native successors of the executable shapes of the POS `readableRecordSourceIds`
+/// public port (`records-source-facts.ts`), consumed by Support's ticket-source
+/// id sets. The caller binds `[company_id, branch_id, branch_id, department_id,
+/// department_id, assignment_id, user_id, role]`; the department binds are the
+/// gate-null values on this path (the port returns its FALSE shape, which the
+/// caller keeps skipping without preparing, whenever `pos.read` is absent or a
+/// department is selected). The enforced kind carries the materialized
+/// purchase-clock CTE and the frozen `pos` history capability probe verbatim;
+/// disabled/shadow collapse to the plain kind. The PMS projection stays on its
+/// retained TypeScript prepare path and is not registered here.
+pub const RD_TICKET_SOURCE_POS_IDS: &str = "support_rd_ticket_source_pos_ids";
+const SQL_TICKET_SOURCE_POS_IDS: &str =
+    "SELECT s.id FROM pos_sales s WHERE s.company_id=? AND (?::text IS NULL OR s.branch_id=?) AND (?::text IS NULL OR NULL::text=?) AND TRUE AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=s.company_id\n    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_role_allows(g.role,g.company_id,'pos.read')\n    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=s.branch_id OR g.scope_kind='department' AND g.scope_node_id=NULL::text))";
+const READ_TICKET_SOURCE_POS_IDS: NativeSupportReadStatement = NativeSupportReadStatement {
+    kind: RD_TICKET_SOURCE_POS_IDS,
+    sql: SQL_TICKET_SOURCE_POS_IDS,
+    bind_count: 8,
+};
+
+pub const RD_TICKET_SOURCE_POS_IDS_ENFORCED: &str = "support_rd_ticket_source_pos_ids_enforced";
+const SQL_TICKET_SOURCE_POS_IDS_ENFORCED: &str =
+    "WITH purchase_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint observed_at) SELECT s.id FROM pos_sales s CROSS JOIN purchase_clock WHERE s.company_id=? AND (?::text IS NULL OR s.branch_id=?) AND (?::text IS NULL OR NULL::text=?) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=s.company_id AND starts_at<=purchase_clock.observed_at AND state<>'inactive'\n      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=s.company_id AND retained_at<=purchase_clock.observed_at\n        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='pos' AND purchase.package_version=1))) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=s.company_id\n    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_role_allows(g.role,g.company_id,'pos.read')\n    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=s.branch_id OR g.scope_kind='department' AND g.scope_node_id=NULL::text))";
+const READ_TICKET_SOURCE_POS_IDS_ENFORCED: NativeSupportReadStatement = NativeSupportReadStatement {
+    kind: RD_TICKET_SOURCE_POS_IDS_ENFORCED,
+    sql: SQL_TICKET_SOURCE_POS_IDS_ENFORCED,
+    bind_count: 8,
+};
+
 const STATEMENTS: &[NativeSupportReadStatement] = &[
     READ_SERVICE_TEAM_SNAPSHOT,
     READ_SERVICE_COVERAGE_HISTORY,
@@ -1119,6 +1147,8 @@ const STATEMENTS: &[NativeSupportReadStatement] = &[
     READ_TICKET_PORTAL_IMAGE_CORE,
     READ_TICKET_PORTAL_BINDING,
     READ_TICKET_PORTAL_WORKSPACE,
+    READ_TICKET_SOURCE_POS_IDS,
+    READ_TICKET_SOURCE_POS_IDS_ENFORCED,
 ];
 
 /// A planned owner read fragment. Unlike [`NativeSupportReadStatement`], a
@@ -1514,7 +1544,7 @@ mod tests {
             );
             assert_eq!(sql.matches('?').count(), binds);
         }
-        assert_eq!(STATEMENTS.len(), 64);
+        assert_eq!(STATEMENTS.len(), 66);
     }
 
     #[test]
@@ -1913,5 +1943,32 @@ mod tests {
             );
             assert!(!fragment.sql.contains(';'));
         }
+    }
+
+    #[test]
+    fn ticket_source_pos_id_reads_render_the_retired_owner_literals_byte_for_byte() {
+        let plain = read_statement(RD_TICKET_SOURCE_POS_IDS).expect("plain POS source ids read");
+        assert_eq!(plain.sql, SQL_TICKET_SOURCE_POS_IDS);
+        assert_eq!(plain.bind_count, 8);
+        assert_eq!(plain.sql.len(), 658);
+        assert_eq!(plain.sql.matches('?').count(), 8);
+        assert!(plain.sql.starts_with("SELECT s.id FROM pos_sales s WHERE s.company_id=?"));
+        assert!(plain.sql.contains(" AND TRUE AND EXISTS(SELECT 1 FROM assignments g WHERE"));
+        assert!(plain.sql.contains("\n    AND iam_role_allows(g.role,g.company_id,'pos.read')"));
+        assert!(plain.sql.ends_with("g.scope_node_id=NULL::text))"));
+        assert!(!plain.sql.contains(';'));
+
+        let enforced =
+            read_statement(RD_TICKET_SOURCE_POS_IDS_ENFORCED).expect("enforced POS source ids read");
+        assert_eq!(enforced.sql, SQL_TICKET_SOURCE_POS_IDS_ENFORCED);
+        assert_eq!(enforced.bind_count, 8);
+        assert_eq!(enforced.sql.len(), 1318);
+        assert_eq!(enforced.sql.matches('?').count(), 8);
+        assert!(enforced.sql.starts_with("WITH purchase_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint observed_at) SELECT s.id FROM pos_sales s CROSS JOIN purchase_clock WHERE"));
+        assert!(enforced.sql.contains("purchase.package_id='pos' AND purchase.package_version=1"));
+        assert!(enforced.sql.contains("\n      UNION SELECT package_id,package_version FROM company_package_history_rights"));
+        assert!(enforced.sql.ends_with("g.scope_node_id=NULL::text))"));
+        assert!(!enforced.sql.contains(';'));
+        assert!(read_statement("support_rd_ticket_source_pos_ids_select").is_none());
     }
 }

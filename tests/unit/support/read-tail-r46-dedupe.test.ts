@@ -55,7 +55,7 @@ describe('support read-tail r46 selected-bindings retirement', () => {
   test('native registry kinds and caller-unit locks stay fixed', () => {
     const registry = src('native_support_read_sql.rs');
     const bridge = src('native-support-read.ts');
-    expect(registry).toContain('assert_eq!(STATEMENTS.len(), 64);');
+    expect(registry).toContain('assert_eq!(STATEMENTS.len(), 66);');
     expect(bridge).toContain('SUPPORT_LOCK_TICKET_PORTAL_COMPANY');
     expect(bridge).toContain('SUPPORT_LOCK_TICKET_PORTAL_UNIT');
     expect(bridge).toContain('SUPPORT_RD_TICKET_WORK');

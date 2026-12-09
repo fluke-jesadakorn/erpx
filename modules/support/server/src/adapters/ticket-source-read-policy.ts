@@ -5,6 +5,8 @@ import { readablePmsSourceIds } from "@erpx/pms-server/public/pms/source";
 import { headers } from 'next/headers';
 import { createHash } from 'node:crypto';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
+import { posPackageEnforcementMode } from "@erpx/commercial-server/public/purchase-command-boundary";
+import { nativeSupportReadAll, SUPPORT_RD_TICKET_SOURCE_POS_IDS, SUPPORT_RD_TICKET_SOURCE_POS_IDS_ENFORCED } from "@erpx/support-server/adapters/native-support-read";
 
 /** Owned asset source facts for aggregate readers. The native Assets register
  * route (`erpx_server_assets::public::asset_http`) is the mounted contract: it
@@ -128,9 +130,11 @@ export async function supportTicketSourceReadPredicate(actor: WorkContext, alias
 }
 
 /** Resolve the same three source authorities to scalar id sets for owner-planned
- * aggregate reads. The composed subqueries come from the owning POS/Assets/PMS
- * public ports; this adapter emits no owner SQL and only the resulting ids
- * cross to the native read as scalar JSON binds. */
+ * aggregate reads. The POS projection is planned by its registered native kinds
+ * (keyed on the same gate and package-enforcement factor the POS port uses, with
+ * the port's bindings and row mapping preserved); the PMS projection stays on
+ * the retained TypeScript prepare path below. This adapter emits no owner SQL
+ * and only the resulting ids cross to the native read as scalar JSON binds. */
 export async function supportTicketSourceIdSets(actor: WorkContext, db: SqlDatabase) {
   const [pos, asset, pms] = await Promise.all([
     posSources(actor), nativeAssetSourceIds(actor), readablePmsSourceIds(actor),
@@ -140,5 +144,12 @@ export async function supportTicketSourceIdSets(actor: WorkContext, db: SqlDatab
     const rows = await db.prepare(projection.sql).bind(...projection.bindings).all<{ id: string }>();
     return rows.results.map(row => String(row.id));
   };
-  return { posSale: await ids(pos), asset: asset.bindings as string[], pmsRecord: await ids(pms) };
+  const posIds = async (): Promise<string[]> => {
+    if (pos.sql === 'NULL' || pos.sql.includes('WHERE FALSE')) return [];
+    const kind = (await posPackageEnforcementMode()) === 'enforced'
+      ? SUPPORT_RD_TICKET_SOURCE_POS_IDS_ENFORCED : SUPPORT_RD_TICKET_SOURCE_POS_IDS;
+    const result = await nativeSupportReadAll<{ id: string }>(kind, pos.bindings, db);
+    return result.results.map(row => String(row.id));
+  };
+  return { posSale: await posIds(), asset: asset.bindings as string[], pmsRecord: await ids(pms) };
 }

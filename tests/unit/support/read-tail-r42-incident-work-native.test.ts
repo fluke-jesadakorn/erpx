@@ -104,6 +104,6 @@ describe('Support read-tail r42 incident work native kind', () => {
         // retained under retire.support.read-tail-r43-r45-renderers (2 tokens).
         expect(countSelect(true)).toBe(7);
         expect(countSelect(false)).toBe(8);
-        expect(registry).toContain('assert_eq!(STATEMENTS.len(), 64);');
+        expect(registry).toContain('assert_eq!(STATEMENTS.len(), 66);');
     });
 });
