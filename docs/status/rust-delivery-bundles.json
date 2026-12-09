@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33406,
+    "revision": 33412,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T13:03:44.008Z",
-      "expiresAt": "2026-12-09T13:33:44.008Z",
+      "heartbeatAt": "2026-12-09T13:06:22.866Z",
+      "expiresAt": "2026-12-09T13:36:22.866Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -359320,6 +359320,61 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.runtime.operator-readiness-mount",
+        "goalId": "G4",
+        "owner": "shared.integration",
+        "title": "Runtime native readiness public mount",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "platform/runtime/server/src/adapters/native_r3_ready.rs",
+          "platform/runtime/server/src/adapters/http.rs",
+          "platform/runtime/server/src/public/mod.rs",
+          "platform/composition/src/private_development_api.rs",
+          "scripts/local/workspace-gateway-runtime.ts",
+          "scripts/local/browser-simulation.ts",
+          "scripts/local/isolated-app-build.ts",
+          "tests/integration/identity_access/rust-private-session-api-postgres.test.rs"
+        ],
+        "resources": [
+          "owner:shared.integration"
+        ],
+        "claim": null,
+        "baseSha": "dc421ead4b1e14a31c07b61d954b5d160bb442df",
+        "implementedCommit": "1439e03ee61c93b4f7d249415d0b72a150c375c0",
+        "lastPushedSha": "1439e03ee61c93b4f7d249415d0b72a150c375c0",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "1439e03ee61c93b4f7d249415d0b72a150c375c0",
+            "before": 1,
+            "after": 0,
+            "note": "Public mount gap closed: r3_ready_router registers /api/ready (internal loopback unchanged); foundation_router_inner factored with include_ready flag (existing foundation_router byte-identical); private_development_api selects foundation-without-ready when ERPX_DATA_DIR absolute (no duplicate-route panic); dev gateway nativeApiPath gate dropped for readiness (was absent from native-api-paths.json so interception never fired). Native semantics parity vs TS handler (maintenance metadata, heartbeat SQL identical, 45s freshness saturating, envelope/status, GET/HEAD+OPTIONS contract vs gateway). Direct harnesses switched: browser-simulation release spawns readiness bin + env injects origin (legacy fallback if missing), isolated entry.mjs spawn-if-present fail-soft. Legacy routes untouched (deletion next slice)."
+          },
+          {
+            "command": "cargo test -p erpx-platform-runtime-server --lib native_r3_ready",
+            "result": "passed",
+            "sourceSha": "1439e03ee61c93b4f7d249415d0b72a150c375c0",
+            "note": "8 passed incl public envelope/method/precedence tests (lead re-verified subset); runtime_foundation 7 passed per worker (pinned Node PATH)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "1439e03ee61c93b4f7d249415d0b72a150c375c0",
+            "note": "worker exit 0 full tree; lead re-run no error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -359328,21 +359383,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3302,
-      "migratedPackets": 2825,
+      "totalPackets": 3303,
+      "migratedPackets": 2826,
       "statusCounts": {
         "pending": 47,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2825,
+        "migrated": 2826,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T13:05:20.161Z",
+    "updatedAt": "2026-12-09T13:06:32.102Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
