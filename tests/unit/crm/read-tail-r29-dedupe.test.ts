@@ -84,7 +84,8 @@ describe('crm read-tail r29 byte-identical read families', () => {
     expect(src('sales-package-obligations.ts')).toContain('CRM_RD_SALES_PACKAGE_OBLIGATIONS');
     expect(src('leads.ts')).not.toContain('crmLeadOwnerGuardSql(scope,eligible)');
     expect(src('purchases.ts')).toContain('CRM_RD_LEAD_ELIGIBLE_OWNER');
-    expect(src('record-purchases.ts')).toContain("crmWorkLeadOwnerProbeSql(salesRecipientEligibility('l','l.owner_id'))");
+    expect(src('record-purchases.ts')).not.toContain("crmWorkLeadOwnerProbeSql(salesRecipientEligibility('l','l.owner_id'))");
+    expect(src('record-purchases.ts')).toContain('CRM_RD_ANALYTICS_WORK_FILTER_SALES_DENIED_READ_DENIED_PMS_DENIED');
 
     expect(src('attachment-purchases.ts')).not.toContain("SELECT jsonb_build_object('account',to_jsonb(account)-'version'");
     expect(src('attachments-policy-facts.ts')).not.toContain('SELECT account.company_id,account.version');

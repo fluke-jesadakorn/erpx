@@ -73,7 +73,8 @@ describe('crm purchase opportunity witness read family', () => {
     expect(purchases.match(/\$\{crmLeadActivityExists\}/g) ?? []).toHaveLength(0);
     expect(purchases).toContain('CRM_RD_LEAD_ACTIVITY_ELIGIBLE_OWNER');
     expect(record).not.toMatch(/SELECT 1 FROM crm_lead_activities c JOIN crm_leads l/);
-    expect(record.match(/\$\{crmLeadActivityExists\}/g)).toHaveLength(1);
+    expect(record.match(/\$\{crmLeadActivityExists\}/g) ?? []).toHaveLength(0);
+    expect(record).toContain('CRM_RD_ANALYTICS_WORK_FILTER');
   });
 
   it('keeps one assignment-modules EXISTS prefix shared by metric and analytics purchases', async () => {

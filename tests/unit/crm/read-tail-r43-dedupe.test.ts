@@ -95,7 +95,7 @@ describe('crm read-tail r43 byte-identical scalar-subquery reuse', () => {
   test('keeps every caller bind order unchanged', () => {
     expect(src('executive-metric-projections.ts')).toContain('values = [...purchased.args,...scopeArgs, f.from, f.to];');
     expect(src('purchases.ts')).toContain('nativeCrmReadFirst<Source>(sourceReads[target.kind],[target.id,actor.companyId,...args],database)');
-    expect(src('record-purchases.ts')).toContain('.bind(actor.assignmentId,actor.userId,actor.role,actor.userId,actor.userId,actor.companyId,...ids,...visible.args)');
+    expect(src('record-purchases.ts')).toContain('[actor.assignmentId,actor.userId,actor.role,actor.userId,actor.userId,actor.companyId,ids.join(\',\'),...visible.args]');
     expect(src('analytics.ts')).toContain('[...marketing.args,a.companyId,f.from,f.to,...(access?[a.branchId,a.departmentId,a.assignmentId,a.userId,a.role]:[])]');
     const a = src('attachment-purchases.ts');
     expect(a).toContain('[actor.assignmentId,actor.userId,actor.role,actor.companyId,actor.branchId,actor.departmentId]');

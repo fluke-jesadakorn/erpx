@@ -103,7 +103,7 @@ describe('crm read-tail r44 byte-identical UNION-ALL reuse', () => {
     const s = src('sales-package-obligations.ts'), m = src('marketing-package-obligations.ts'), r = src('record-purchases.ts');
     expect(s).toContain('nativeCrmReadAll<{kind:string;id:string;fact:unknown;pending:boolean}>(CRM_RD_SALES_PACKAGE_OBLIGATIONS,[input.companyId],database)');
     expect(m).toContain('nativeCrmReadAll<{kind:string;id:string;fact:unknown;pending:boolean}>(CRM_RD_MARKETING_PACKAGE_OBLIGATIONS,[input.companyId],database)');
-    expect(r).toContain('.bind(actor.assignmentId,actor.userId,actor.role,actor.userId,actor.userId,actor.companyId,...ids,...visible.args)');
+    expect(r).toContain('[actor.assignmentId,actor.userId,actor.role,actor.userId,actor.userId,actor.companyId,ids.join(\',\'),...visible.args]');
     expect(r).toContain('nativeCrmReadFirst<{kind:CRMPurchaseTarget[\'kind\'];target_id:string}>(CRM_RD_WORKSPACE_RECORD_SOURCE,[id,actor.companyId],database)');
     expect(r).toContain('nativeCrmReadFirst(CRM_RD_NATIVE_IDENTITY_EXISTS,[id],database)');
     expect(r).not.toContain('`)}`).bind(id).first())');

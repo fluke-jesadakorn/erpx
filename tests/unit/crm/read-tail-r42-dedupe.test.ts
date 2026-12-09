@@ -160,7 +160,7 @@ describe('crm read-tail r42 byte-identical existence-probe reuse', () => {
     const p = src('purchases.ts'), r = src('record-purchases.ts'), a = src('analytics.ts');
     const s = src('attachments-service-facts.ts'), m = src('marketing-package-obligations.ts'), sales = src('sales-package-obligations.ts');
     expect(p).toContain('(kind===\'lead\'?` AND (NOT EXISTS(${crmSelectOneSql(');
-    expect(r).toContain('.bind(actor.assignmentId,actor.userId,actor.role,actor.userId,actor.userId,actor.companyId,...ids,...visible.args)');
+    expect(r).toContain('[actor.assignmentId,actor.userId,actor.role,actor.userId,actor.userId,actor.companyId,ids.join(\',\'),...visible.args]');
     expect(r).toContain('nativeCrmReadFirst<{kind:CRMPurchaseTarget[\'kind\'];target_id:string}>(CRM_RD_WORKSPACE_RECORD_SOURCE,[id,actor.companyId],database)');
     expect(r).not.toContain('`)}`).bind(id).first())');
     expect(r).toContain('nativeCrmReadFirst(CRM_RD_NATIVE_IDENTITY_EXISTS,[id],database)');

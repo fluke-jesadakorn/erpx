@@ -146,6 +146,17 @@ export const CRM_RD_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_ENFORCED_MONTH = 'crm_rd_
 export const CRM_RD_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_ENFORCED_STATUS = 'crm_rd_analytics_metric_overdue_followups_enforced_status';
 export const CRM_RD_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_ENFORCED_BRANCH = 'crm_rd_analytics_metric_overdue_followups_enforced_branch';
 export const CRM_RD_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_ENFORCED_DEPARTMENT = 'crm_rd_analytics_metric_overdue_followups_enforced_department';
+export const CRM_RD_ANALYTICS_WORK_FILTER = 'crm_rd_analytics_work_filter';
+export const CRM_RD_ANALYTICS_WORK_FILTER_PMS_DENIED = 'crm_rd_analytics_work_filter_pms_denied';
+export const CRM_RD_ANALYTICS_WORK_FILTER_READ_DENIED = 'crm_rd_analytics_work_filter_read_denied';
+export const CRM_RD_ANALYTICS_WORK_FILTER_READ_DENIED_PMS_DENIED = 'crm_rd_analytics_work_filter_read_denied_pms_denied';
+export const CRM_RD_ANALYTICS_WORK_FILTER_SALES_DENIED = 'crm_rd_analytics_work_filter_sales_denied';
+export const CRM_RD_ANALYTICS_WORK_FILTER_SALES_DENIED_PMS_DENIED = 'crm_rd_analytics_work_filter_sales_denied_pms_denied';
+export const CRM_RD_ANALYTICS_WORK_FILTER_SALES_DENIED_READ_DENIED = 'crm_rd_analytics_work_filter_sales_denied_read_denied';
+export const CRM_RD_ANALYTICS_WORK_FILTER_SALES_DENIED_READ_DENIED_PMS_DENIED = 'crm_rd_analytics_work_filter_sales_denied_read_denied_pms_denied';
+export const CRM_RD_ANALYTICS_SALES_OPPORTUNITY_COUNTS = 'crm_rd_analytics_sales_opportunity_counts';
+export const CRM_RD_ANALYTICS_SALES_OPPORTUNITY_COUNTS_SCOPED = 'crm_rd_analytics_sales_opportunity_counts_scoped';
+export const CRM_RD_ANALYTICS_SALES_OPPORTUNITY_COUNTS_DENIED = 'crm_rd_analytics_sales_opportunity_counts_denied';
 
 /** Lock-kind ids shared with the Rust lock registry in `native_lock_sql.rs`. */
 export const CRM_LOCK_PURCHASE_SOURCES = 'crm_lock_purchase_sources';

@@ -124,8 +124,10 @@ describe('crm read-tail r46 byte-identical projection/FROM head', () => {
     expect(src('attachment-purchases.ts')).toContain('CRM_RD_ATTACHMENT_OPPORTUNITY_SOURCE');
     expect(src('attachment-read.ts')).toContain('CRM_RD_ATTACHMENT_OPPORTUNITY_IMAGE');
     expect(purchases).toContain('crmSalesOpportunitySql(');
-    expect(src('sales-projection.ts')).toContain('crmSalesOpportunitySql(');
-    expect(src('record-purchases.ts')).toContain('crmSalesOpportunitySql(');
+    expect(src('sales-projection.ts')).not.toContain('crmSalesOpportunitySql(');
+    expect(src('sales-projection.ts')).toContain('CRM_RD_ANALYTICS_SALES_OPPORTUNITY_COUNTS');
+    expect(src('record-purchases.ts')).not.toContain('crmSalesOpportunitySql(');
+    expect(src('record-purchases.ts')).toContain('CRM_RD_ANALYTICS_WORK_FILTER');
   });
 
   test('leaves crmSelectOneSql/crmUnionAllSql, locks, receipts and cross-owner exports untouched', () => {

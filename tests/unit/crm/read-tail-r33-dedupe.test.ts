@@ -60,7 +60,8 @@ describe('crm read-tail r33 byte-identical clocked-source SELECT-head family', (
     expect(purchases).toContain('CRM_LOCK_PURCHASE_SOURCES');
     expect(purchases).toContain('CRM_RD_COMMAND_RECEIPT_EXISTS');
     expect(purchases).toContain('crmCaseEventReceiptWitnessSql');
-    expect(rp).toContain('crmWorkLeadOwnerProbeSql');
+    expect(rp).not.toContain('crmWorkLeadOwnerProbeSql');
+    expect(rp).toContain('CRM_RD_ANALYTICS_WORK_FILTER');
     expect(rp).toContain('crmAssignmentScopeExistsSql');
     expect(analytics).toContain('CRM_RD_ANALYTICS_EVENTS');
     expect(analytics).toContain('CRM_RD_ANALYTICS_QUALIFICATION_EVENTS');

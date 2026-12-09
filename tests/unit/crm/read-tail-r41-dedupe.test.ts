@@ -86,9 +86,10 @@ describe('crm read-tail r41 byte-identical head reuse', () => {
     expect(a).not.toContain('`SELECT touch.lead_id,touch.campaign_id');
 
     const r = src('record-purchases.ts');
-    expect(r.match(/crmSalesOpportunitySql\(/g)).toHaveLength(1);
-    expect(r).toContain('crmSalesOpportunitySql(`crm_work.id,crm_work.kind,');
-    expect(r).toContain("`(${recordRows}) crm_work`");
+    expect(r.match(/crmSalesOpportunitySql\(/g) ?? []).toHaveLength(0);
+    expect(r).not.toContain('crmSalesOpportunitySql(`crm_work.id,crm_work.kind,');
+    expect(r).toContain('CRM_RD_ANALYTICS_WORK_FILTER');
+    expect(r).not.toContain("`(${recordRows}) crm_work`");
     expect(r).not.toContain('`SELECT crm_work.id,crm_work.kind,');
   });
 
@@ -97,7 +98,7 @@ describe('crm read-tail r41 byte-identical head reuse', () => {
     expect(l).toContain('nativeCrmReadAll<Row>(CRM_RD_LEAD_SOURCE_FOLLOWUPS,[a.companyId,row.account_customer_id,a.branchId,a.branchId,a.departmentId,a.departmentId],write)');
     expect(a).toContain('[...marketing.args,a.companyId,a.branchId,a.branchId,a.departmentId,a.departmentId,f.branchId??null,f.branchId??null,start,end]');
     expect(a).toContain('[...marketing.args,a.companyId,...crm.args]');
-    expect(r).toContain('.bind(actor.assignmentId,actor.userId,actor.role,actor.userId,actor.userId,actor.companyId,...ids,...visible.args)');
+    expect(r).toContain('[actor.assignmentId,actor.userId,actor.role,actor.userId,actor.userId,actor.companyId,ids.join(\',\'),...visible.args]');
   });
 
   test('leaves locks, command receipts, native kinds and r8-r40 helpers untouched', () => {

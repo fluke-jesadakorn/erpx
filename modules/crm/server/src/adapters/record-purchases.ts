@@ -1,5 +1,4 @@
 import 'server-only';
-import {salesRecipientEligibility} from '@erpx/sales-server/public/sales-recipient';
 import {hasPermission} from '@erpx/identity-access-ui/lib/permissions';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import {assignmentReadSql} from '@erpx/identity-access-server/public/record-source-authority';
@@ -8,13 +7,11 @@ import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import type {WorkItem} from '@erpx/work-projection-ui/lib/work-item';
 import {commercePackageEnforcementMode,readPurchasedAccesses} from '@erpx/commercial-server/public/purchase-command-boundary';
 import {purchasedCapabilityPredicate} from '@erpx/commercial-server/public/purchased-capability-sql';
-import {crmPurchaseLeadRows,crmPurchaseActivityRows,crmPurchaseAccountRows,crmPurchaseContactRows,crmPurchaseGuestLinkRows,crmLeadActivityExists,crmOpportunityExistsSql,crmOpportunityLeadSql,crmClockCteSql,crmAssignmentScopeExistsSql,requireCRMPurchasedRead,crmReferenceHistory,type CRMPurchaseTarget} from '@erpx/crm-server/adapters/purchases';
-import {crmWorkLeadOwnerProbeSql} from './read-tail-r29-sql';
+import {crmPurchaseLeadRows,crmPurchaseActivityRows,crmPurchaseAccountRows,crmPurchaseContactRows,crmPurchaseGuestLinkRows,crmOpportunityExistsSql,crmOpportunityLeadSql,crmClockCteSql,crmAssignmentScopeExistsSql,requireCRMPurchasedRead,crmReferenceHistory,type CRMPurchaseTarget} from '@erpx/crm-server/adapters/purchases';
 import {crmClockedSourceScopeSql} from './read-tail-r33-sql';
 import {crmLeadRowSourceSql} from './read-tail-r40-sql';
-import {crmSalesOpportunitySql} from './read-tail-r37-sql';
 import {crmSelectOneSql} from './read-tail-r42-sql';
-import {nativeCrmReadFirst,CRM_RD_NATIVE_IDENTITY_EXISTS,CRM_RD_WORKSPACE_RECORD_SOURCE} from './native-crm-read';
+import {nativeCrmReadAll,nativeCrmReadFirst,CRM_RD_NATIVE_IDENTITY_EXISTS,CRM_RD_WORKSPACE_RECORD_SOURCE,CRM_RD_ANALYTICS_WORK_FILTER,CRM_RD_ANALYTICS_WORK_FILTER_PMS_DENIED,CRM_RD_ANALYTICS_WORK_FILTER_READ_DENIED,CRM_RD_ANALYTICS_WORK_FILTER_READ_DENIED_PMS_DENIED,CRM_RD_ANALYTICS_WORK_FILTER_SALES_DENIED,CRM_RD_ANALYTICS_WORK_FILTER_SALES_DENIED_PMS_DENIED,CRM_RD_ANALYTICS_WORK_FILTER_SALES_DENIED_READ_DENIED,CRM_RD_ANALYTICS_WORK_FILTER_SALES_DENIED_READ_DENIED_PMS_DENIED} from './native-crm-read';
 import {crmScalarSubquerySql} from './read-tail-r43-sql';
 import {crmUnionAllSql} from './read-tail-r44-sql';
 const crmNativeIdSql=(table:string)=>`SELECT id FROM ${table}`;
@@ -56,6 +53,7 @@ export async function crmLeadProjectionScope(database:SqlDatabase,actor:WorkCont
 export async function filterCRMPurchasedWork(database:SqlDatabase,actor:WorkContext,items:WorkItem[]){
  const selected=items.filter(item=>item.type==='crm_lead'||item.type==='crm_activity');if(!selected.length||await commercePackageEnforcementMode()!=='enforced')return items;
  const ids=[...new Set(selected.map(item=>item.id))],visible=scope(actor,'crm_work.id','crm_work.company_id'),purchase=(await readPurchasedAccesses(database,'enforced',actor.companyId,['sales.crm']))['sales.crm'];
- const rows=(await database.prepare(crmSalesOpportunitySql(`crm_work.id,crm_work.kind,${hasPermission(actor,'commerce.sales')?'TRUE':'FALSE'} AND ${assignmentReadSql('crm_work','commerce.sales')} AND CASE WHEN crm_work.kind='lead' THEN EXISTS(${crmWorkLeadOwnerProbeSql(salesRecipientEligibility('l','l.owner_id'))}) ELSE EXISTS(${crmLeadActivityExists}crm_work.id AND c.owner_id=? AND c.status='open' AND ${salesRecipientEligibility('l','c.owner_id')}) END can_act`,`(${recordRows}) crm_work`,`crm_work.company_id=? AND crm_work.id IN (${ids.map(()=>'?').join(',')}) AND crm_work.kind IN ('lead','activity') AND crm_work.target_id=crm_work.id AND ${visible.where}`)).bind(actor.assignmentId,actor.userId,actor.role,actor.userId,actor.userId,actor.companyId,...ids,...visible.args).all<{id:string;kind:string;can_act:boolean}>()).results,map=new Map(rows.map(row=>[`${row.kind}:${row.id}`,row]));
+ const kind=hasPermission(actor,'commerce.sales')?(hasPermission(actor,'commerce.read')?(hasPermission(actor,'pms.read')?CRM_RD_ANALYTICS_WORK_FILTER:CRM_RD_ANALYTICS_WORK_FILTER_PMS_DENIED):hasPermission(actor,'pms.read')?CRM_RD_ANALYTICS_WORK_FILTER_READ_DENIED:CRM_RD_ANALYTICS_WORK_FILTER_READ_DENIED_PMS_DENIED):hasPermission(actor,'commerce.read')?(hasPermission(actor,'pms.read')?CRM_RD_ANALYTICS_WORK_FILTER_SALES_DENIED:CRM_RD_ANALYTICS_WORK_FILTER_SALES_DENIED_PMS_DENIED):hasPermission(actor,'pms.read')?CRM_RD_ANALYTICS_WORK_FILTER_SALES_DENIED_READ_DENIED:CRM_RD_ANALYTICS_WORK_FILTER_SALES_DENIED_READ_DENIED_PMS_DENIED;
+ const rows=(await nativeCrmReadAll<{id:string;kind:string;can_act:boolean}>(kind,[actor.assignmentId,actor.userId,actor.role,actor.userId,actor.userId,actor.companyId,ids.join(','),...visible.args],database)).results,map=new Map(rows.map(row=>[`${row.kind}:${row.id}`,row]));
  return items.flatMap(item=>{if(item.type!=='crm_lead'&&item.type!=='crm_activity')return [item];const row=map.get(`${item.type==='crm_lead'?'lead':'activity'}:${item.id}`);if(!row)return [];if(purchase.settleExisting&&row.can_act)return [item];return [{...item,canAct:false,actionKind:'work' as const,queue:item.queue==='completed'?'completed' as const:'waiting' as const,nextAction:'Review retained CRM source',flow:item.flow?{...item.flow,canAct:false,canManage:false}:undefined,relationships:(item.relationships??[]).filter(value=>!['assigned','approval'].includes(value))}];});
 }

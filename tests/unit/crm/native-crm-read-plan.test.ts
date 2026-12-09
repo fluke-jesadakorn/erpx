@@ -641,6 +641,10 @@ describe('native CRM analytics scope read registry', () => {
     expect(analytics).not.toContain('crmClockedReadSql');
     expect(src('executive-metric-projections.ts')).toContain('CRM_RD_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE_ENFORCED');
     expect(src('executive-metric-projections.ts')).not.toContain('crmMetricBreakdownSql');
+    expect(src('record-purchases.ts')).toContain('CRM_RD_ANALYTICS_WORK_FILTER_SALES_DENIED');
+    expect(src('record-purchases.ts')).not.toContain('crmSalesOpportunitySql');
+    expect(src('sales-projection.ts')).toContain('CRM_RD_ANALYTICS_SALES_OPPORTUNITY_COUNTS_DENIED');
+    expect(src('sales-projection.ts')).not.toContain('crmSalesOpportunitySql');
     expect(analytics).not.toContain('crmCampaignOptionsSql');
     expect(analytics).not.toContain('crmRevenueJournalHeadSql');
     expect(analytics).not.toContain('crmScopedDescListSql');
@@ -651,7 +655,7 @@ describe('native CRM analytics scope read registry', () => {
 
   it('leaves only the closed dynamic cross-owner residuals', () => {
     const findings = audit().filter(finding => finding.path.startsWith('modules/crm/'));
-    expect(findings).toHaveLength(4);
+    expect(findings).toHaveLength(2);
     const counts = Object.fromEntries([...new Set(findings.map(finding => finding.path))].sort().map(path => [
       path.replace('modules/crm/server/src/adapters/', ''),
       findings.filter(finding => finding.path === path).length,
@@ -659,8 +663,6 @@ describe('native CRM analytics scope read registry', () => {
     expect(counts).toEqual({
       'attachment-read.ts': 1,
       'attachments-service-facts.ts': 1,
-      'record-purchases.ts': 1,
-      'sales-projection.ts': 1,
     });
     for (const finding of findings) {
       expect(finding.snippet).not.toMatch(/LOCK TABLE|FOR UPDATE|FOR SHARE|pg_advisory/i);

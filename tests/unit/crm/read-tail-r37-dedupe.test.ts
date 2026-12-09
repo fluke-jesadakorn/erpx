@@ -76,8 +76,9 @@ describe('crm read-tail r37 byte-identical read heads', () => {
     expect(metrics).not.toContain('`SELECT ${label} label,');
 
     const sales = src('sales-projection.ts');
-    expect(sales.match(/crmSalesOpportunitySql\(/g)).toHaveLength(1);
-    expect(sales).toContain("crmSalesOpportunitySql('v.customer_id,COUNT(*) count','crm_opportunities v JOIN crm_leads l ON l.id=v.lead_id',");
+    expect(sales.match(/crmSalesOpportunitySql\(/g) ?? []).toHaveLength(0);
+    expect(sales).not.toContain("crmSalesOpportunitySql('v.customer_id,COUNT(*) count','crm_opportunities v JOIN crm_leads l ON l.id=v.lead_id',");
+    expect(sales).toContain('CRM_RD_ANALYTICS_SALES_OPPORTUNITY_COUNTS_SCOPED');
     expect(sales).toContain('CRM_RD_SALES_OPEN_OPPORTUNITIES');
     expect(sales).not.toContain("crmSalesOpportunitySql('l.id,l.title,l.due_date,v.stage,v.close_date,v.expected_minor,v.currency'");
     expect(sales).not.toContain('`SELECT v.customer_id,COUNT(*) count FROM');
@@ -90,7 +91,7 @@ describe('crm read-tail r37 byte-identical read heads', () => {
     expect(leads).toContain('nativeCrmReadAll<{id:string;name:string}>(CRM_RD_LEAD_RECIPIENT_OWNERS,[a.companyId,a.companyId,id],write)');
     expect(metrics).toContain('nativeCrmReadPlan(kind, values)');
     expect(metrics).toContain('executeNativeAll<RawMetricRow>(sourceDb, planned)');
-    expect(sales).toContain('.bind(...lead.args,...purchase.args, ...ids)');
+    expect(sales).toContain('[...lead.args,...purchase.args,ids.join(\',\')]');
     expect(sales).toContain('nativeCrmReadAll<Row>(kind,[...lead.args,...purchase.args,id],write)');
   });
 
