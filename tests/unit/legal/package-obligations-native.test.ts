@@ -105,6 +105,18 @@ import {
   LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_ENF_PROD,
   LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_MGR_PROD,
   LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_MGR_PROD,
+  LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENG,
+  LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_ENG,
+  LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_ENG,
+  LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_ENG,
+  LEGAL_RD_WORK_ROWS_N_ENF,
+  LEGAL_RD_WORK_ROWS_N_MGR,
+  LEGAL_RD_WORK_ROWS_R_ENF,
+  LEGAL_RD_WORK_ROWS_R_MGR,
+  LEGAL_RD_WORK_ROWS_N_ENF_PROD,
+  LEGAL_RD_WORK_ROWS_N_MGR_PROD,
+  LEGAL_RD_WORK_ROWS_R_ENF_PROD,
+  LEGAL_RD_WORK_ROWS_R_MGR_PROD,
   LEGAL_RD_SETTINGS_ENABLED_FLAG,
   LEGAL_RD_RETENTION_EXECUTION_SOURCE,
   LEGAL_RD_DESTRUCTION_DRAIN,
@@ -471,6 +483,18 @@ const fixedKinds = [
   LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_ENF_PROD,
   LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_MGR_PROD,
   LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_MGR_PROD,
+  LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENG,
+  LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_ENG,
+  LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_ENG,
+  LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_ENG,
+  LEGAL_RD_WORK_ROWS_N_ENF,
+  LEGAL_RD_WORK_ROWS_N_MGR,
+  LEGAL_RD_WORK_ROWS_R_ENF,
+  LEGAL_RD_WORK_ROWS_R_MGR,
+  LEGAL_RD_WORK_ROWS_N_ENF_PROD,
+  LEGAL_RD_WORK_ROWS_N_MGR_PROD,
+  LEGAL_RD_WORK_ROWS_R_ENF_PROD,
+  LEGAL_RD_WORK_ROWS_R_MGR_PROD,
   LEGAL_RD_SETTINGS_ENABLED_FLAG,
   LEGAL_RD_RETENTION_EXECUTION_SOURCE,
   LEGAL_RD_DESTRUCTION_DRAIN,
@@ -983,6 +1007,8 @@ describe('native Legal fixed read cutover', () => {
       else if (kind.startsWith('legal_rd_knowledge_document_available_n_')) expect(binds).toBe(7);
       else if (kind.startsWith('legal_rd_record_workspace_guard_r_')) expect(binds).toBe(11);
       else if (kind.startsWith('legal_rd_record_workspace_guard_n_')) expect(binds).toBe(10);
+      else if (kind.startsWith('legal_rd_work_rows_r_')) expect(binds).toBe(9);
+      else if (kind.startsWith('legal_rd_work_rows_n_')) expect(binds).toBe(8);
       else expect(binds).toBeLessThanOrEqual(5);
       expect(sql).not.toContain(';');
     }
@@ -1156,6 +1182,28 @@ describe('native Legal fixed read cutover', () => {
       expect(createHash('sha256').update(reads[kind]).digest('hex')).toBe(digest);
       expect(reads[kind]).toContain("FROM company_feature_rollouts f WHERE f.company_id=legal_native.company_id AND f.module_id='legal'");
       expect(reads[kind]).toContain('AND FALSE ELSE');
+    }
+    for (const [kind,digest] of [
+      [LEGAL_RD_WORK_ROWS_N_ENF,'5242e65c9e50b8d93890469ed623317edda46683c5b4fb23c4b59923d72a0f1f'],
+      [LEGAL_RD_WORK_ROWS_N_MGR,'2a9bb0e926b3a07dc6f1cbd4efb6a775238a8260096324c6cac293072fc87678'],
+      [LEGAL_RD_WORK_ROWS_R_ENF,'abc458010eb044119d747cc2fa3bae69b8b2a9375872785629c159faff9586cc'],
+      [LEGAL_RD_WORK_ROWS_R_MGR,'5437d4dd4c1353c2806899c1c7ce5603251b7c87f6fce0543827eb1718b42dc7'],
+      [LEGAL_RD_WORK_ROWS_N_ENF_PROD,'bad41ae45f68e4788c2de4cb8e185eadefc108327663abe59f06271af42a6554'],
+      [LEGAL_RD_WORK_ROWS_N_MGR_PROD,'67dcaf552a91b312cc8dc8a00bb8d0d79be243b8d820abf1af0468653a96b0ba'],
+      [LEGAL_RD_WORK_ROWS_R_ENF_PROD,'dc65e00c497bbd215ba02ed4360f1a4880ad0c2f149a1a46750f2cb913586f11'],
+      [LEGAL_RD_WORK_ROWS_R_MGR_PROD,'0e9a01932c1caa7a7f94f2d5781f273f441ac825249342da4d2dbc1d5a53cd5d'],
+    ] as const) {
+      expect(createHash('sha256').update(reads[kind]).digest('hex')).toBe(digest);
+      expect(reads[kind]).toContain("source.work_id = ANY(string_to_array(?::text,','))");
+    }
+    for (const [kind,digest] of [
+      [LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENG,'6bce9ac255e962c2ddcde4283635aef2b63382e61449faa73b25451ea24953ca'],
+      [LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_ENG,'8fd3da9c8572b23ca2288b9f97ad2e8f4fdbfecb629b77fb6350d46a7db3a9c6'],
+      [LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_ENG,'6f9f2d78a5e9fb6cff637f3025ce206ded5b94b805e06f307611d1c4d8d1f78c'],
+      [LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_ENG,'cbbe0194cc08e3baa4b65ea7608f5103bde76285e0699e0e1cece79c0d1aea3a'],
+    ] as const) {
+      expect(createHash('sha256').update(reads[kind]).digest('hex')).toBe(digest);
+      expect((reads[kind].match(/__ENG_SCHEDULED__/g) ?? []).length).toBe(1);
     }
     expect(reads[LEGAL_RD_SETTINGS_ENABLED_FLAG]).toBe(
       'SELECT 1 FROM legal_settings WHERE company_id=? AND enabled',
@@ -1346,6 +1394,43 @@ describe('native Legal fixed read cutover', () => {
     expect(calls).toHaveLength(2);
   });
 
+  it('plans work ANY kinds with one long comma-joined id bind and rejects bad tokens', async () => {
+    const { database, calls } = fake([]);
+    const longIds = Array.from({ length: 40 }, (_, i) => `id-${i}`).join(',');
+    await nativeLegalReadAll(LEGAL_RD_WORK_ROWS_N_ENF, ['user-one', longIds, 'c', 'b', 'b', 'd', 'd', 'user-one'], database);
+    expect(calls).toEqual([{ sql: reads[LEGAL_RD_WORK_ROWS_N_ENF], binds: ['user-one', longIds, 'c', 'b', 'b', 'd', 'd', 'user-one'] }]);
+    for (const bad of ['', 'a,,b', 'a,', 'x'.repeat(201)]) {
+      let thrown: unknown;
+      try {
+        await nativeLegalReadAll(LEGAL_RD_WORK_ROWS_N_ENF, ['user-one', bad, 'c', 'b', 'b', 'd', 'd', 'user-one'], database);
+      } catch (error) {
+        thrown = error;
+      }
+      expect(thrown).toMatchObject({ code: 'NATIVE_LEGAL_READ_PLAN_INVALID' });
+    }
+    expect(calls).toHaveLength(1);
+  });
+
+  it('plans record workspace ENG kinds scoped to legal_native', async () => {
+    const { database, calls } = fake([{ present: 1 }]);
+    const accepted = "EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=engineering_subject.company_id AND f.module_id='legal' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END))";
+    const fp = 'a'.repeat(64), mf = 'b'.repeat(64);
+    const scheduledRecord = `(SELECT ((${accepted} OR (current_database() IN ('erpx_browser_0123456789ab_h001_db','erpx_browser_0123456789ab_h002_db','erpx_browser_0123456789ab_h003_db') AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='0123456789ab' AND engineering.source_fingerprint='${fp}' AND engineering.software_version='release-${fp}' AND engineering.release_manifest_sha256='${mf}' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT legal_native.company_id::text company_id) engineering_subject)`;
+    const binds = ['row-1', 'c1', 'b1', 'b1', 'd1', 'd1', 'u1', 'asg-1', 'u1', 'legal_counsel'];
+    await nativeLegalReadFirst(LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENG, [...binds, 'mgr', scheduledRecord], database);
+    expect(calls[0].sql).toContain(`(${scheduledRecord} OR legal_native.kind IN ('rule','template'))`);
+    expect(calls[0].binds).toEqual(binds);
+    const scheduledI = scheduledRecord.replace('legal_native.company_id::text', 'i.company_id::text');
+    let thrown: unknown;
+    try {
+      await nativeLegalReadFirst(LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENG, [...binds, 'enf', scheduledI], database);
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toMatchObject({ code: 'NATIVE_LEGAL_READ_PLAN_INVALID' });
+    expect(calls).toHaveLength(1);
+  });
+
   it('executes the owner statement on the caller unit with the original binds', async () => {
     const rows = [{ id: 'row-one' }];
     const { database, calls } = fake(rows);
@@ -1509,6 +1594,11 @@ describe('native Legal fixed read cutover', () => {
     expect(record).toContain('LEGAL_RD_ITEM_KIND');
     for (const kind of [LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENF_PROD,LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_ENF_PROD,LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_MGR_PROD,LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_MGR_PROD,LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_ENF_PROD,LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_ENF_PROD,LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_MGR_PROD,LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_MGR_PROD])
       expect(record).toContain(kind.toUpperCase());
+    for (const kind of [LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENG,LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_ENG,LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_ENG,LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_ENG])
+      expect(record).toContain(kind.toUpperCase());
+    const work = await readFile(new URL('../../../modules/legal/server/src/adapters/work-purchases.ts', import.meta.url), 'utf8');
+    for (const kind of [LEGAL_RD_WORK_ROWS_N_ENF,LEGAL_RD_WORK_ROWS_N_MGR,LEGAL_RD_WORK_ROWS_R_ENF,LEGAL_RD_WORK_ROWS_R_MGR,LEGAL_RD_WORK_ROWS_N_ENF_PROD,LEGAL_RD_WORK_ROWS_N_MGR_PROD,LEGAL_RD_WORK_ROWS_R_ENF_PROD,LEGAL_RD_WORK_ROWS_R_MGR_PROD])
+      expect(work).toContain(kind.toUpperCase());
     expect(rollout).toContain('LEGAL_RD_SETTINGS_ENABLED_FLAG');
     expect(execution).toContain('LEGAL_RD_RETENTION_EXECUTION_SOURCE');
     for (const kind of Object.values(reads))
@@ -1538,7 +1628,7 @@ describe('native Legal fixed read cutover', () => {
     expect(plan).toContain('include_str!("legal-read-plan-sources.json")');
     expect(plan).toContain('include_str!("legal-write-plan-sources.json")');
     expect(plan).toContain('pub fn plan_legal_write');
-    expect(plan).toContain('pub const LEGAL_RD_KINDS: [&str; 528]');
+    expect(plan).toContain('pub const LEGAL_RD_KINDS: [&str; 540]');
     expect(plan).toContain('pub fn legal_read_plan_sql');
     expect(publicRead).toContain('LEGAL_RD_PORTAL_DOCUMENT_SUMMARY');
     expect(publicRead).toContain('legal_read_plan_sql');

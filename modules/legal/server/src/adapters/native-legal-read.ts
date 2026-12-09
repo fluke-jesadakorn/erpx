@@ -492,6 +492,18 @@ export const LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_ENF_PROD = 'legal_rd_record
 export const LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_ENF_PROD = 'legal_rd_record_workspace_guard_r_false_enf_prod';
 export const LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_MGR_PROD = 'legal_rd_record_workspace_guard_n_false_mgr_prod';
 export const LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_MGR_PROD = 'legal_rd_record_workspace_guard_r_false_mgr_prod';
+export const LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENG = 'legal_rd_record_workspace_guard_n_true_eng';
+export const LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_ENG = 'legal_rd_record_workspace_guard_r_true_eng';
+export const LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_ENG = 'legal_rd_record_workspace_guard_n_false_eng';
+export const LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_ENG = 'legal_rd_record_workspace_guard_r_false_eng';
+export const LEGAL_RD_WORK_ROWS_N_ENF = 'legal_rd_work_rows_n_enf';
+export const LEGAL_RD_WORK_ROWS_N_MGR = 'legal_rd_work_rows_n_mgr';
+export const LEGAL_RD_WORK_ROWS_R_ENF = 'legal_rd_work_rows_r_enf';
+export const LEGAL_RD_WORK_ROWS_R_MGR = 'legal_rd_work_rows_r_mgr';
+export const LEGAL_RD_WORK_ROWS_N_ENF_PROD = 'legal_rd_work_rows_n_enf_prod';
+export const LEGAL_RD_WORK_ROWS_N_MGR_PROD = 'legal_rd_work_rows_n_mgr_prod';
+export const LEGAL_RD_WORK_ROWS_R_ENF_PROD = 'legal_rd_work_rows_r_enf_prod';
+export const LEGAL_RD_WORK_ROWS_R_MGR_PROD = 'legal_rd_work_rows_r_mgr_prod';
 export const LEGAL_RD_EVIDENCE_OBLIGATION_POINT_N_ENF_PROD = 'legal_rd_evidence_obligation_point_n_enf_prod';
 export const LEGAL_RD_EVIDENCE_OBLIGATION_POINT_N_MGR_PROD = 'legal_rd_evidence_obligation_point_n_mgr_prod';
 export const LEGAL_RD_EVIDENCE_OBLIGATION_POINT_R_ENF_PROD = 'legal_rd_evidence_obligation_point_r_enf_prod';
@@ -651,6 +663,32 @@ const ENG_KINDS = new Set([
   LEGAL_RD_PORTAL_ORIGINAL_IMAGE_ENG,
   LEGAL_RD_ENROLLMENT_SHARE_ENG,
   LEGAL_RD_ENROLLMENT_CONTINUATION_ENG,
+  LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENG,
+  LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_ENG,
+  LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_ENG,
+  LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_ENG,
+]);
+
+/** Record-workspace ENG kinds scope the scheduled fragment to
+ * `legal_native.company_id` and release `legal_native.kind` when mgr. */
+const RECORD_ENG_KINDS = new Set([
+  LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENG,
+  LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_ENG,
+  LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_ENG,
+  LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_ENG,
+]);
+
+/** Work-purchases ANY kinds: variable IN-list collapsed to one
+ * comma-joined text bind at position 1, validated token-wise below. */
+const WORK_KINDS = new Set([
+  LEGAL_RD_WORK_ROWS_N_ENF,
+  LEGAL_RD_WORK_ROWS_N_MGR,
+  LEGAL_RD_WORK_ROWS_R_ENF,
+  LEGAL_RD_WORK_ROWS_R_MGR,
+  LEGAL_RD_WORK_ROWS_N_ENF_PROD,
+  LEGAL_RD_WORK_ROWS_N_MGR_PROD,
+  LEGAL_RD_WORK_ROWS_R_ENF_PROD,
+  LEGAL_RD_WORK_ROWS_R_MGR_PROD,
 ]);
 
 function invalid(): never {
@@ -738,13 +776,13 @@ function validateRosterIdentity(identity: string): boolean {
   }
   return count === 3;
 }
-function validateEngScheduled(scheduled: string): boolean {
+function validateEngScheduled(scheduled: string, subject = 'i.company_id'): boolean {
   if (!scheduled || scheduled.length > 32768) return false;
   if (scheduled.split(FENCE_MARKER).length - 1 > 1) return false;
   const banChecked = scheduled.split(FENCE_MARKER).join('');
   if (banChecked.includes(';') || banChecked.includes('--') || banChecked.includes('/*') || banChecked.includes('*/')) return false;
   if (!scheduled.startsWith(`(${SEL} ((`)) return false;
-  if (!scheduled.endsWith('i.company_id::text company_id) engineering_subject)')) return false;
+  if (!scheduled.endsWith(`${subject}::text company_id) engineering_subject)`)) return false;
   const run = engLiteral(scheduled, "engineering.run_id='");
   const fingerprint = engLiteral(scheduled, "engineering.source_fingerprint='");
   const version = engLiteral(scheduled, "engineering.software_version='");
@@ -770,13 +808,30 @@ function validateEngScheduled(scheduled: string): boolean {
   } else return false;
   const accepted = scheduled.slice(`(${SEL} ((`.length, orIdx);
   if (!accepted.startsWith(`EXISTS(${SEL} 1 FROM company_feature_rollouts f WHERE f.company_id=engineering_subject.company_id AND f.module_id='legal' AND `)) return false;
-  const expected = `(${SEL} ((${accepted} OR (${identity} AND EXISTS(${SEL} 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='${run}' AND engineering.source_fingerprint='${fingerprint}' AND engineering.software_version='${version}' AND engineering.release_manifest_sha256='${manifest}' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (${SEL} i.company_id::text company_id) engineering_subject)`;
+  const expected = `(${SEL} ((${accepted} OR (${identity} AND EXISTS(${SEL} 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='${run}' AND engineering.source_fingerprint='${fingerprint}' AND engineering.software_version='${version}' AND engineering.release_manifest_sha256='${manifest}' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (${SEL} ${subject}::text company_id) engineering_subject)`;
   return expected === scheduled;
 }
+function validIdListText(value: string | number | null): boolean {
+  if (typeof value !== 'string' || !value.length || value.length > 1_048_576) return false;
+  return value.split(',').every(token => token.length >= 1 && token.length <= MAX_VALUE);
+}
+
 function plannedStatement(
   kind: string,
   values: readonly (string | number | null)[],
 ): Readonly<{ sql: string; values: readonly (string | number | null)[] }> {
+  if (WORK_KINDS.has(kind)) {
+    const sql = statement(KINDS, kind);
+    if (values.length !== (sql.match(/\?/g) ?? []).length || values.length < 2) invalid();
+    if (!validIdListText(values[1])) invalid();
+    for (const [index, value] of values.entries()) {
+      if (index === 1 || value === null) continue;
+      if (typeof value === 'string') {
+        if (!value.length || value.length > MAX_VALUE) invalid();
+      } else if (!Number.isSafeInteger(value) || value < 0) invalid();
+    }
+    return { sql, values };
+  }
   if (!ENG_KINDS.has(kind)) return { sql: planned(KINDS, kind, values), values };
   const template = statement(KINDS, kind);
   if ((template.match(/__ENG_SCHEDULED__/g) ?? []).length !== 1) invalid();
@@ -791,8 +846,9 @@ function plannedStatement(
   }
   const dim = values[placeholders];
   const scheduled = values[placeholders + 1];
-  if ((dim !== 'enf' && dim !== 'mgr') || typeof scheduled !== 'string' || !validateEngScheduled(scheduled)) invalid();
-  const slot = dim === 'mgr' ? `(${scheduled} OR i.kind IN ('rule','template'))` : scheduled;
+  const recordEng = RECORD_ENG_KINDS.has(kind);
+  if ((dim !== 'enf' && dim !== 'mgr') || typeof scheduled !== 'string' || !validateEngScheduled(scheduled, recordEng ? 'legal_native.company_id' : 'i.company_id')) invalid();
+  const slot = dim === 'mgr' ? `(${scheduled} OR ${recordEng ? 'legal_native' : 'i'}.kind IN ('rule','template'))` : scheduled;
   const sql = template.split('__ENG_SCHEDULED__').join(slot);
   if (sql.length > MAX_SQL) invalid();
   return { sql, values: binds };
