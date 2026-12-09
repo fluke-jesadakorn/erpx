@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33313,
+    "revision": 33319,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T12:13:44.211Z",
-      "expiresAt": "2026-12-09T12:43:44.211Z",
+      "heartbeatAt": "2026-12-09T12:15:37.939Z",
+      "expiresAt": "2026-12-09T12:45:37.939Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -358471,6 +358471,55 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.people-payroll.calendar-wrap-removal",
+        "goalId": "G4",
+        "owner": "people_payroll",
+        "title": "PP calendarCommand outer wrap removal",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/people-lifecycle.ts",
+          "tests/unit/people_payroll/**"
+        ],
+        "resources": [
+          "owner:people_payroll"
+        ],
+        "claim": null,
+        "baseSha": "6c7c76eaab7f99808126e39d2e67920f2caea8f0",
+        "implementedCommit": "9028322e7f650eeb9cc12d0108331571634c3a1a",
+        "lastPushedSha": "9028322e7f650eeb9cc12d0108331571634c3a1a",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "9028322e7f650eeb9cc12d0108331571634c3a1a",
+            "before": 1,
+            "after": 0,
+            "note": "53-port census: nativeCalendarRead ports server-side (db never passed), WorkProjectionFacts writes server-side/read44 truthiness, identity/ops facts scalar/existence, PP read5 document_references already string-tolerant downstream (no new parse needed), reschedule scalar, infra ports scalar/write/descriptor. calendarCommand(iamDb(raw)) -> calendarCommand(raw), import deleted; people-lifecycle.ts iamDb count = 0. Startup-binding alias unaffected (WeakMaps key on SqlDatabase wrappers, not calendar tx client)."
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "9028322e7f650eeb9cc12d0108331571634c3a1a",
+            "note": "305 passed (lead re-verified; no Rust changes)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "9028322e7f650eeb9cc12d0108331571634c3a1a",
+            "note": "worker exit 0; lead re-run no people-payroll error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -358479,21 +358528,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3287,
-      "migratedPackets": 2810,
+      "totalPackets": 3288,
+      "migratedPackets": 2811,
       "statusCounts": {
         "pending": 47,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2810,
+        "migrated": 2811,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T12:14:03.570Z",
+    "updatedAt": "2026-12-09T12:15:46.833Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
