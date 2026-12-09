@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32985,
+    "revision": 32991,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T11:20:23.045Z",
-      "expiresAt": "2026-12-09T11:50:23.045Z",
+      "heartbeatAt": "2026-12-09T11:20:56.354Z",
+      "expiresAt": "2026-12-09T11:50:56.354Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -355542,6 +355542,58 @@
         "nextAction": "Closed by lead; work IN-list decision tracked.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.benefits.record-eng-templates",
+        "goalId": "G4",
+        "owner": "benefits",
+        "title": "Benefits record workspace ENG templates",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/benefits/server/src/adapters/record-purchases.ts",
+          "modules/benefits/server/src/adapters/native_owner_read_sql.rs",
+          "modules/benefits/server/src/adapters/native-benefit-read.ts",
+          "modules/benefits/server/src/adapters/command_http.rs",
+          "tests/unit/benefits/**"
+        ],
+        "resources": [
+          "owner:benefits"
+        ],
+        "claim": null,
+        "baseSha": "ca12fd7ca09f0978f5cca2919b84f8019bcfeea5",
+        "implementedCommit": "1dc5c7d05ac296fab2788ddede610d8522d9f1e2",
+        "lastPushedSha": "1dc5c7d05ac296fab2788ddede610d8522d9f1e2",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "1dc5c7d05ac296fab2788ddede610d8522d9f1e2",
+            "before": 1,
+            "after": 0,
+            "note": "16 ENG templates in separate ENG_STATEMENTS (STATEMENTS 109 and WRITES 3 unchanged, asserted). Planner ENG arm in command_http plan_read_body: trailing scheduled bind, strict byte-reconstruction (run12/fp64/version=release-fp, db-list XOR roster 3-entry, accepted FALSE fixed non-release), also accepts exact FALSE. TS mirror full cheap reconstruction; Rust authoritative. Census 64/64 byte-equal (16 shapes x TRUE/FALSE/eng-db/eng-roster). Fallback deleted (all render forms covered); record-purchases audit = 0."
+          },
+          {
+            "command": "cargo test -p erpx-benefits-server --lib",
+            "result": "passed",
+            "sourceSha": "1dc5c7d05ac296fab2788ddede610d8522d9f1e2",
+            "note": "49 passed incl route ENG test + rejection cases (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "1dc5c7d05ac296fab2788ddede610d8522d9f1e2",
+            "note": "worker exit 0; lead re-run no benefits error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -355550,21 +355602,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3236,
-      "migratedPackets": 2755,
+      "totalPackets": 3237,
+      "migratedPackets": 2756,
       "statusCounts": {
         "pending": 51,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2755,
+        "migrated": 2756,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T11:20:44.844Z",
+    "updatedAt": "2026-12-09T11:21:07.371Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
