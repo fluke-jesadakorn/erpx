@@ -53,10 +53,12 @@ describe('Projects read-tail r33 point-read head and owner-or-member dedupe', ()
     expect(projectOwnerOrMemberSql('p')).toBe(
       `(iam_same_person(p.owner_user_id,?,p.company_id) OR EXISTS(SELECT 1 FROM staff_project_members member WHERE member.project_id=p.id AND iam_same_person(member.user_id,?,p.company_id)))`);
     const evidence = src('executive-main-evidence-sources.ts');
-    expect(evidence).toContain('import { projectOwnerOrMemberSql } from "@erpx/projects-server/adapters/project-read-projections";');
-    expect(evidence).toContain('AND ${projectOwnerOrMemberSql(\'p\')}`');
+    // The evidence file's last scope composition moved into the native kinds.
+    expect(evidence).not.toContain('import { projectOwnerOrMemberSql } from "@erpx/projects-server/adapters/project-read-projections";');
+    expect(evidence).not.toContain('AND ${projectOwnerOrMemberSql(\'p\')}`');
     expect(evidence).not.toContain('SELECT 1 FROM staff_project_members member WHERE member.project_id=p.id AND iam_same_person(member.user_id,?,p.company_id)');
-    expect(evidence).toContain('p.company_id=? AND (?::text IS NULL OR p.branch_id=?) AND (?::text IS NULL OR p.department_id=?)');
+    expect(evidence).not.toContain('p.company_id=? AND (?::text IS NULL OR p.branch_id=?) AND (?::text IS NULL OR p.department_id=?)');
+    expect(evidence).toContain('PROJECTS_RD_EXEC_ACTUAL_HOURS_SEARCH_OPEN');
     expect(evidence).toContain('nativeProjectReadFirst');
     expect(evidence).toContain('PROJECTS_RD_EXEC_ACTUAL_HOURS_READ_OPEN');
     expect(evidence).toContain('[...projectSource.args,actor.companyId, actor.branchId, actor.branchId, actor.departmentId, actor.departmentId, actor.userId, actor.userId, id, filters.from, filters.to, actor.userId, actor.userId]');

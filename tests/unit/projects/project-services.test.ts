@@ -637,10 +637,12 @@ it('keeps one byte-identical literal per Projects actual-evidence and blocker fa
  const source=await readFile(new URL('../../../modules/projects/server/src/adapters/executive-main-evidence-sources.ts',import.meta.url),'utf8');
  const count=(token:string)=>source.split(token).length-1;
  const helper=await readFile(new URL('../../../modules/projects/server/src/adapters/read-tail-r38.ts',import.meta.url),'utf8');
- expect(count('const projectActualHoursEvidenceFrom =')).toBe(1);
- expect(count('projectActualHoursEvidenceFrom(projectSource.sql)')).toBe(1);
- expect(count('const projectPostedCostEvidenceHead =')).toBe(1);
- expect(count('${projectPostedCostEvidenceHead}')).toBe(1);
+ expect(count('const projectActualHoursEvidenceFrom =')).toBe(0);
+ expect(count('projectActualHoursEvidenceFrom(projectSource.sql)')).toBe(0);
+ expect(count('const projectPostedCostEvidenceHead =')).toBe(0);
+ expect(count('${projectPostedCostEvidenceHead}')).toBe(0);
+ expect(source).toContain('PROJECTS_RD_EXEC_ACTUAL_HOURS_SEARCH_OPEN');
+ expect(source).toContain('PROJECTS_RD_EXEC_POSTED_COST_SEARCH_OPEN');
  expect(count('const projectDependencyBlockerLateral =')).toBe(0);
  expect(count('projectDependencyBlockerLateral(projectSource.sql)')).toBe(0);
  expect(helper.split('l.work_date::text work_date,l.work_date::text sort_date').length-1).toBe(1);
@@ -650,6 +652,8 @@ it('keeps one byte-identical literal per Projects actual-evidence and blocker fa
  expect(count("SELECT jsonb_agg(jsonb_build_object('id',pr.id")).toBe(0);
  const native=await readFile(new URL('../../../modules/projects/server/src/adapters/native_read_sql.rs',import.meta.url),'utf8');
  expect(native).toContain("SELECT jsonb_agg(jsonb_build_object('id',pr.id,'title',pr.title,'state',pr.state,'version',pr.version) ORDER BY pr.due_at,pr.title) items");
+ expect(native).toContain('SELECT l.id,l.project_id,p.title project_title');
+ expect(native).toContain('SELECT a.id,a.project_id,p.title project_title');
 });
 it('keeps one shared definition per byte-identical Projects collaboration-home SQL family',async()=>{
  const {readFile}=await import('node:fs/promises');

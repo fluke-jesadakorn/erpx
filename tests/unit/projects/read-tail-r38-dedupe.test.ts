@@ -95,21 +95,24 @@ describe('Projects read-tail r38 closed member EXISTS and evidence super-head de
 
   test('Rank2 const names stay as delegates and rendered SQL matches the HEAD oracles', () => {
     const ev = src('executive-main-evidence-sources.ts');
-    expect(ev).toContain("import { evidenceProjectionHead } from './read-tail-r38';");
+    expect(ev).not.toContain("import { evidenceProjectionHead } from './read-tail-r38';");
     // Milestone/dependency evidence now delegates to the native exec reads.
     expect(ev).toContain('PROJECTS_RD_EXEC_MILESTONE_SEARCH_OPEN');
     expect(ev).toContain('PROJECTS_RD_EXEC_DEPENDENCY_SEARCH_OPEN');
     expect(ev).not.toContain("const milestoneEvidenceSelect = evidenceProjectionHead('milestone');");
     expect(ev).not.toContain("const dependencyEvidenceSelect = evidenceProjectionHead('dependency');");
-    expect(ev).toContain("const projectActualHoursEvidenceFrom = (sourceSql: string) => `${evidenceProjectionHead('actual-hours')}");
-    expect(ev).toContain("const projectPostedCostEvidenceHead = evidenceProjectionHead('posted-cost');");
+    expect(ev).toContain('PROJECTS_RD_EXEC_ACTUAL_HOURS_SEARCH_OPEN');
+    expect(ev).toContain('PROJECTS_RD_EXEC_POSTED_COST_SEARCH_OPEN');
+    expect(ev).not.toContain("const projectActualHoursEvidenceFrom = (sourceSql: string) => `${evidenceProjectionHead('actual-hours')}");
+    expect(ev).not.toContain("const projectPostedCostEvidenceHead = evidenceProjectionHead('posted-cost');");
     // Four former in-file SELECT heads are gone from this file; the one head now lives in the helper.
     expect((ev.match(/SELECT m\.id,m\.project_id,p\.title project_title/g) ?? []).length).toBe(0);
     expect((ev.match(/SELECT l\.id,l\.project_id,p\.title project_title/g) ?? []).length).toBe(0);
     expect((ev.match(/SELECT a\.id,a\.project_id,p\.title project_title/g) ?? []).length).toBe(0);
-    // By-id and paged SQL still compose the fixed heads with the original FROM chains.
-    expect(ev).toContain('${projectActualHoursFrom(sourceSql)}');
-    expect(ev).toContain('${projectPostedCostFrom(projectSource.sql)}');
+    // All six evidence readers now delegate to the native exec reads; the
+    // fixed heads with their original FROM chains live in the Rust registry.
+    expect(ev).not.toContain('${projectActualHoursFrom(sourceSql)}');
+    expect(ev).not.toContain('${projectPostedCostFrom(projectSource.sql)}');
     expect(src('executive-evidence-chains.ts'))
       .toContain('JOIN (${sourceSql}) p ON p.id=m.project_id AND p.company_id=m.company_id');
   });
