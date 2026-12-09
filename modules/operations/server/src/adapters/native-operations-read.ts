@@ -329,6 +329,36 @@ export const OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WENF_P1_M1_BASE_HANDOVER = 
 export const OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WENF_P1_M1_HR_HANDOVER = 'operations_rd_metric_task_project_probe_wenf_p1_m1_hr_handover';
 export const OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WENF_P1_M1_AUTH_HANDOVER = 'operations_rd_metric_task_project_probe_wenf_p1_m1_auth_handover';
 export const OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WENF_P1_M1_AUTH_HR_HANDOVER = 'operations_rd_metric_task_project_probe_wenf_p1_m1_auth_hr_handover';
+export const OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q0C0_FRAG = 'operations_rd_exec_main_evidence_search_dept_open_q0c0_frag';
+export const OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q0C1_FRAG = 'operations_rd_exec_main_evidence_search_dept_open_q0c1_frag';
+export const OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q1C0_FRAG = 'operations_rd_exec_main_evidence_search_dept_open_q1c0_frag';
+export const OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q1C1_FRAG = 'operations_rd_exec_main_evidence_search_dept_open_q1c1_frag';
+export const OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_RTIME_Q0C0_FRAG = 'operations_rd_exec_main_evidence_search_dept_rtime_q0c0_frag';
+export const OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_RTIME_Q0C1_FRAG = 'operations_rd_exec_main_evidence_search_dept_rtime_q0c1_frag';
+export const OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_RTIME_Q1C0_FRAG = 'operations_rd_exec_main_evidence_search_dept_rtime_q1c0_frag';
+export const OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_RTIME_Q1C1_FRAG = 'operations_rd_exec_main_evidence_search_dept_rtime_q1c1_frag';
+export const OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_ESC_Q0C0_FRAG = 'operations_rd_exec_main_evidence_search_dept_esc_q0c0_frag';
+export const OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_ESC_Q0C1_FRAG = 'operations_rd_exec_main_evidence_search_dept_esc_q0c1_frag';
+export const OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_ESC_Q1C0_FRAG = 'operations_rd_exec_main_evidence_search_dept_esc_q1c0_frag';
+export const OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_ESC_Q1C1_FRAG = 'operations_rd_exec_main_evidence_search_dept_esc_q1c1_frag';
+export const OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_OPEN_Q0C0_FRAG = 'operations_rd_exec_main_evidence_search_branch_open_q0c0_frag';
+export const OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_OPEN_Q0C1_FRAG = 'operations_rd_exec_main_evidence_search_branch_open_q0c1_frag';
+export const OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_OPEN_Q1C0_FRAG = 'operations_rd_exec_main_evidence_search_branch_open_q1c0_frag';
+export const OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_OPEN_Q1C1_FRAG = 'operations_rd_exec_main_evidence_search_branch_open_q1c1_frag';
+export const OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_RTIME_Q0C0_FRAG = 'operations_rd_exec_main_evidence_search_branch_rtime_q0c0_frag';
+export const OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_RTIME_Q0C1_FRAG = 'operations_rd_exec_main_evidence_search_branch_rtime_q0c1_frag';
+export const OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_RTIME_Q1C0_FRAG = 'operations_rd_exec_main_evidence_search_branch_rtime_q1c0_frag';
+export const OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_RTIME_Q1C1_FRAG = 'operations_rd_exec_main_evidence_search_branch_rtime_q1c1_frag';
+export const OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_ESC_Q0C0_FRAG = 'operations_rd_exec_main_evidence_search_branch_esc_q0c0_frag';
+export const OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_ESC_Q0C1_FRAG = 'operations_rd_exec_main_evidence_search_branch_esc_q0c1_frag';
+export const OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_ESC_Q1C0_FRAG = 'operations_rd_exec_main_evidence_search_branch_esc_q1c0_frag';
+export const OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_ESC_Q1C1_FRAG = 'operations_rd_exec_main_evidence_search_branch_esc_q1c1_frag';
+export const OPERATIONS_RD_EXEC_MAIN_EVIDENCE_READ_DEPT_OPEN_FRAG = 'operations_rd_exec_main_evidence_read_dept_open_frag';
+export const OPERATIONS_RD_EXEC_MAIN_EVIDENCE_READ_DEPT_RTIME_FRAG = 'operations_rd_exec_main_evidence_read_dept_rtime_frag';
+export const OPERATIONS_RD_EXEC_MAIN_EVIDENCE_READ_DEPT_ESC_FRAG = 'operations_rd_exec_main_evidence_read_dept_esc_frag';
+export const OPERATIONS_RD_EXEC_MAIN_EVIDENCE_READ_BRANCH_OPEN_FRAG = 'operations_rd_exec_main_evidence_read_branch_open_frag';
+export const OPERATIONS_RD_EXEC_MAIN_EVIDENCE_READ_BRANCH_RTIME_FRAG = 'operations_rd_exec_main_evidence_read_branch_rtime_frag';
+export const OPERATIONS_RD_EXEC_MAIN_EVIDENCE_READ_BRANCH_ESC_FRAG = 'operations_rd_exec_main_evidence_read_branch_esc_frag';
 
 const unavailable = (): never => {
   throw new ApiError(503, 'OPERATIONS_NATIVE_READ_UNAVAILABLE', 'The native Operations read service is unavailable.');
@@ -505,4 +535,32 @@ export function nativeOperationsGuard(
     },
   };
   return descriptor as unknown as SqlStatement;
+}
+
+/** Plan a fragment read and run it on the caller's open unit. Reuses the
+ * fragment plumbing above (`nativeOperationsFragmentReadSql`): the Rust
+ * owner splices the validated runtime predicate into its fixed template at
+ * the registered marker, and the returned binds stay in caller order
+ * (template binds before and after the marker, fragment binds at the
+ * marker), exactly as the caller composed them. */
+export async function nativeOperationsFragmentReadAll<T>(
+  kind: string,
+  values: readonly unknown[],
+  runtimePredicate: string,
+  db: SqlDatabase,
+): Promise<SqlResult<T>> {
+  const planned = await nativeOperationsFragmentReadSql(kind, values, runtimePredicate);
+  const results = await executeNativeBatch<T>(db, [planned]);
+  return results[0] ?? { results: [], success: true, meta: { changes: 0, duration: 0 } };
+}
+
+/** Run a single-row fragment read and return its first row (or null). */
+export async function nativeOperationsFragmentReadFirst<T>(
+  kind: string,
+  values: readonly unknown[],
+  runtimePredicate: string,
+  db: SqlDatabase,
+): Promise<T | null> {
+  const result = await nativeOperationsFragmentReadAll<T>(kind, values, runtimePredicate, db);
+  return result.results[0] ?? null;
 }

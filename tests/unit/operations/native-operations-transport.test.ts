@@ -27,6 +27,7 @@ import {nativeOperationsAvailable} from '../../../platform/workplace/src/lib/nat
 import {workTaskProjectionReadScope} from '@erpx/operations-server/adapters/record-purchases';
 import {routineSourceReadScope} from '@erpx/operations-server/adapters/routine-source-read';
 import {readExecutiveMetricProjection} from '../../../modules/operations/server/src/adapters/executive-metric-projections';
+import {executiveMainEvidenceSources} from '../../../modules/operations/server/src/adapters/executive-main-evidence-sources';
 
 const config=(overrides:Record<string,unknown>={})=>JSON.stringify({
   privateBaseUrl:'http://127.0.0.1:44993',
@@ -366,10 +367,12 @@ describe('native Operations caller-unit plans',()=>{
     expect(facts).toContain('SELECT evaluation_task.id,evaluation_task.title');
     expect(facts).toContain("process.env.NODE_ENV==='production'");
   });
-  it('plans the executive-main-evidence open-purchase census kinds in Rust with TS fallback retained',()=>{
+  it('plans the executive-main-evidence open-purchase census kinds and non-TRUE fragment kinds in Rust with TS fallback retained',()=>{
     const source=reads();
-    expect(source.split('operations_rd_exec_main_evidence_search_').length-1).toBe(24);
-    expect(source.split('operations_rd_exec_main_evidence_read_').length-1).toBe(6);
+    expect(source.split('operations_rd_exec_main_evidence_search_').length-1).toBe(48);
+    expect(source.split('operations_rd_exec_main_evidence_read_').length-1).toBe(12);
+    expect(source.split('_evidence_search_dept_open_q0c0_frag').length-1).toBe(1);
+    expect(source.split('_evidence_read_branch_esc_frag').length-1).toBe(1);
     const facts=adapter('executive-main-evidence-sources.ts');
     expect(facts).toContain('OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q0C0');
     expect(facts).toContain('OPERATIONS_RD_EXEC_MAIN_EVIDENCE_READ_BRANCH_ESC');
@@ -379,6 +382,71 @@ describe('native Operations caller-unit plans',()=>{
     expect(facts).toContain('company_feature_rollouts');
     expect(facts).toContain('${evidenceSelect(metric, alertSelect,');
     expect(facts).toContain('${evidenceSelect(metric, alertSelect)}');
+    expect(facts).toContain('OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q0C0_FRAG');
+    expect(facts).toContain('OPERATIONS_RD_EXEC_MAIN_EVIDENCE_READ_BRANCH_ESC_FRAG');
+    expect(facts).toContain('nativeOperationsFragmentReadAll');
+    expect(facts).toContain('nativeOperationsFragmentReadFirst');
+    expect(facts).toContain('evidenceFragmentKind');
+    expect(facts).toContain('SEARCH_FRAG_KINDS');
+    expect(facts).toContain('READ_FRAG_KINDS');
+  });
+  it('dispatches executive-main-evidence non-TRUE purchases through fragment kinds and falls back otherwise',async()=>{
+    const purchaseMock=vi.mocked(workTaskProjectionReadScope) as any;
+    const previous=process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG;
+    const previousNodeEnv=process.env.NODE_ENV;
+    process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG=JSON.stringify({privateBaseUrl:'http://127.0.0.1:3999',timeoutMs:1000,holdings:[{origin:'https://acme.jesadakorn.com',holdingSlug:'acme',holdingId:'h1',companyId:'company-1'}]});
+    const fetchBodies:any[]=[];
+    const fetchMock=vi.spyOn(globalThis,'fetch').mockImplementation(async(_url:any,init:any)=>{
+      const body=JSON.parse(String(init.body));
+      fetchBodies.push(body);
+      return new Response(JSON.stringify({data:{statements:[{sql:'SELECT 1',values:body.values}]}}),{status:200,headers:{'content-type':'application/json'}});
+    });
+    const actor={userId:'user-1',assignmentId:'assignment-1',role:'holding_owner',companyId:'company-1',branchId:'branch-1',departmentId:'dept-1',holdingId:'h1',holdingSlug:'acme',holdingName:'Acme',name:'T',email:'t@x',scope:{kind:'holding'},assignmentScope:'holding',inherited:false,modules:[],assignments:[],workspaces:[]} as never;
+    const filters={from:'2026-01-01',to:'2026-01-31',currency:'USD'};
+    const where='t.x=? AND t.y=?';
+    const db=()=>{
+      const prepared:{sql:string,values:unknown[]}[]=[];
+      const stub:any={prepare(sql:string){const st:any={sql,values:[] as unknown[],bind(...v:unknown[]){st.values=v;prepared.push({sql,values:v});return st;},async all(){return{results:[]};},async first(){return null;}};return st;},batch:vi.fn(async()=>[{results:[],success:true,meta:{changes:0,duration:0}}]),prepared};
+      return stub;
+    };
+    const run=async(metric:string,query:string,cursor:any,act:any,purchase:any,production=false)=>{
+      purchaseMock.mockResolvedValue(purchase);
+      vi.stubEnv('NODE_ENV',production?'production':(previousNodeEnv??'test'));
+      fetchBodies.length=0;
+      const stub=db();
+      const ev=executiveMainEvidenceSources(stub);
+      await ev.factsSearchOperationsEvidence(act,1700000000000,metric as never,{filters,query,limit:10,metric:metric as never},cursor);
+      await ev.factsReadOperationsEvidence(act,1700000000000,metric as never,filters,'task-1');
+      return {kinds:fetchBodies.map(b=>b.kind),values:fetchBodies[0]?.values,runtimePredicate:fetchBodies[0]?.runtimePredicate,prepared:stub.prepared as {sql:string,values:unknown[]}[]};
+    };
+    try{
+      let out=await run('open-operations-exceptions','',null,actor,{where,args:[null,null]});
+      expect(out.kinds).toEqual(['operations_rd_exec_main_evidence_search_dept_open_q0c0_frag','operations_rd_exec_main_evidence_read_dept_open_frag']);
+      expect(out.runtimePredicate).toBe(where);
+      expect(out.values).toHaveLength(26);
+      out=await run('operations-escalations','abc',{sortAt:5,id:'t1'},{...(actor as any),departmentId:null},{where,args:[null,null]});
+      expect(out.kinds).toEqual(['operations_rd_exec_main_evidence_search_branch_esc_q1c1_frag','operations_rd_exec_main_evidence_read_branch_esc_frag']);
+      out=await run('exception-resolution-time','abc',null,actor,{where:'TRUE',args:[]});
+      expect(out.kinds).toEqual(['operations_rd_exec_main_evidence_search_dept_rtime_q1c0','operations_rd_exec_main_evidence_read_dept_rtime']);
+      expect(out.runtimePredicate).toBeUndefined();
+      out=await run('open-operations-exceptions','',null,actor,{where,args:[null,null]},true);
+      expect(out.kinds).toEqual([]);
+      expect(out.prepared[0]?.sql).toContain('FROM staff_tasks t WHERE');
+      out=await run('open-operations-exceptions','',null,{...(actor as any),assignmentId:''},{where,args:[null,null]});
+      expect(out.kinds).toEqual([]);
+      expect(out.prepared[0]?.sql).toContain('FROM staff_tasks t WHERE');
+      out=await run('open-operations-exceptions','',null,actor,{where:'t.x=?; DROP TABLE t',args:[null]});
+      expect(out.kinds).toEqual([]);
+      out=await run('open-operations-exceptions','',null,actor,{where:'EXISTS(company_feature_rollouts)',args:[]});
+      expect(out.kinds).toEqual([]);
+      out=await run('open-operations-exceptions','',null,actor,{where:'t.x=?',args:[null,null]});
+      expect(out.kinds).toEqual([]);
+    }finally{
+      fetchMock.mockRestore();
+      vi.unstubAllEnvs();
+      purchaseMock.mockResolvedValue({where:'TRUE',args:[]});
+      if(previous===undefined)delete process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG;else process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG=previous;
+    }
   });
   it('plans the executive-metric enforced my-tasks/routines subset kinds in Rust',()=>{
     const source=reads();
