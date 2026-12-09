@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33418,
+    "revision": 33424,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T13:09:03.986Z",
-      "expiresAt": "2026-12-09T13:39:03.986Z",
+      "heartbeatAt": "2026-12-09T13:13:15.415Z",
+      "expiresAt": "2026-12-09T13:43:15.415Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -359419,6 +359419,52 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.people-payroll.legacy-lock-accessor",
+        "goalId": "G4",
+        "owner": "people_payroll",
+        "title": "PP legacy lock plan accessor and deadline helper",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/public/native_command.rs",
+          "modules/people-payroll/server/src/adapters/native_lane_7/postgres.rs",
+          "modules/people-payroll/server/src/adapters/native_lane_7/mod.rs",
+          "modules/people-payroll/server/src/adapters/native_lock_sql.rs",
+          "tests/unit/people_payroll/**"
+        ],
+        "resources": [
+          "owner:people_payroll"
+        ],
+        "claim": null,
+        "baseSha": "1754d0502754f2a66007fb9a13cd9b1fbfbfdf0a",
+        "implementedCommit": "dff668acde7d790554606ccc73c1a4ae211a4a89",
+        "lastPushedSha": "dff668acde7d790554606ccc73c1a4ae211a4a89",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "dff668acde7d790554606ccc73c1a4ae211a4a89",
+            "before": 1,
+            "after": 0,
+            "note": "Visibility/additive only, no behavior change: general lock_statement accessor already public (premise correction) - landed missing PP_LOCK_TABLE_LEGACY_ACCESS const re-export (byte-identical LOCK TABLE ... IN SHARE MODE, bind_count 0) + legacy_people_transition_plan accessor + next_legacy_people_transition_on in-tx helper (lane-7 binds [company x5, observed_at_ms], PgLegacyPeopleClock delegates inside unit closure, same SQL/errors). Composition can now plan legacy lock + execute deadline in-tx."
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "dff668acde7d790554606ccc73c1a4ae211a4a89",
+            "note": "307 passed (305 baseline + 2 new; lead re-verified). Composition check clean per worker."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -359427,21 +359473,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3304,
-      "migratedPackets": 2827,
+      "totalPackets": 3305,
+      "migratedPackets": 2828,
       "statusCounts": {
         "pending": 47,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2827,
+        "migrated": 2828,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T13:09:07.229Z",
+    "updatedAt": "2026-12-09T13:13:54.147Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
