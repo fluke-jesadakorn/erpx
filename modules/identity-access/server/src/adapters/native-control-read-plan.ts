@@ -138,6 +138,7 @@ export const PC_EXEC_ACTIVE_EVIDENCE_SEARCH = 'pc_exec_active_evidence_search';
 export const PC_EXEC_PENDING_EVIDENCE_SEARCH = 'pc_exec_pending_evidence_search';
 export const PC_BRANCH_COVERS_REVIEW = 'pc_branch_covers_review';
 export const PC_UM_ATTACHMENT_COMPANIES = 'pc_um_attachment_companies';
+export const PC_WORKER_STARTUP_SUBJECT_OPTIONS = 'pc_worker_startup_subject_options';
 export const PC_PMS_ASSIGNEE_SCOPE = 'pc_pms_assignee_scope';
 export const PC_MESSAGING_PEOPLE = 'pc_messaging_people';
 export const PC_MESSAGING_PEOPLE_TEAM = 'pc_messaging_people_team';
@@ -695,6 +696,7 @@ const BINDS: Readonly<Record<string, readonly Bind[]>> = {
   [PC_EXEC_PENDING_EVIDENCE_SEARCH]: ['text', 'int', 'int', 'text-or-null', 'text-or-null', 'int', 'text-or-null', 'text-or-null', 'text-or-null', 'text-or-null', 'int-or-null', 'int-or-null', 'int-or-null', 'text-or-null', 'int'],
   [PC_BRANCH_COVERS_REVIEW]: ['text', 'text', 'text'],
   [PC_UM_ATTACHMENT_COMPANIES]: [],
+  [PC_WORKER_STARTUP_SUBJECT_OPTIONS]: ['text', 'text', 'text'],
   [PC_PMS_ASSIGNEE_SCOPE]: ['text', 'text', 'int', 'int', 'text-or-null'],
   [PC_MESSAGING_PEOPLE]: ['text', 'int', 'int'],
   [PC_MESSAGING_PEOPLE_TEAM]: ['text', 'int', 'int', 'text'],
@@ -1013,6 +1015,7 @@ const PLAN_SHAS: Readonly<Record<string, string>> = {
   [PC_EXEC_PENDING_EVIDENCE_SEARCH]: 'b9857eb26f1bd7a50370ef78670e33474403918eafc63f521f09af943809d8fe',
   [PC_BRANCH_COVERS_REVIEW]: '4500602e9462b8d511d5dc7544d8dc493b2d3d08d6d0a9c0492cf0cb51514d18',
   [PC_UM_ATTACHMENT_COMPANIES]: '65983cb6ee5c2734ee29a4090a91d6d33d6e8a67c7d7528df08f93307b00355d',
+  [PC_WORKER_STARTUP_SUBJECT_OPTIONS]: 'e314b85003b5f25fabd880272ddb070535650b0cff1ad53d364eec308aa62063',
   [PC_PMS_ASSIGNEE_SCOPE]: 'e58479f2bf8d662fca7f25f0f45b1a9b3517cb413361b21e97a5cc94fa663806',
   [PC_MESSAGING_PEOPLE]: '4ccf9f1afc552d78f20722a82b511b2f478a75bab5fef1caad274a4cede43562',
   [PC_MESSAGING_PEOPLE_TEAM]: '4bcb91f2f612a281a69fd9b51040adf493e974159045645dce7eb5f5520fd0bb',
