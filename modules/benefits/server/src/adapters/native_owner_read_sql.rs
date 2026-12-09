@@ -1660,8 +1660,9 @@ const STATEMENTS: &[NativeBenefitReadStatement] = &[
 /// the read/guard `STATEMENTS` above so read counts never inflate. The
 /// caller binds `[now, target_id, expected_version]`; the mounted
 /// `benefits/command-plan` route resolves these kinds through
-/// `read_statement`'s write fallback below and returns the exact SQL for
-/// the caller to execute on its own open unit inside its transaction.
+/// `write_statement` directly (its own arm, like locks) and returns the
+/// exact SQL for the caller to execute on its own open unit inside its
+/// transaction. `read_statement` never resolves a write kind.
 pub const WRITE_ATTACHMENT_VERSION_STEP_PLAN: &str = "benefits_write_attachment_version_step_plan";
 const SQL_WRITE_ATTACHMENT_VERSION_STEP_PLAN: &str =
     "UPDATE benefit_plans SET version=version+1,updated_at=? WHERE id=? AND version=?";
@@ -1704,15 +1705,8 @@ pub fn write_statement(kind: &str) -> Option<&'static NativeBenefitReadStatement
 }
 
 /// Resolve an allow-listed owner read kind. Any unregistered kind fails closed.
-/// The benefits command-plan route resolves read, guard, lock and write
-/// kinds through this function (locks via their own registry arm in the
-/// route), so write kinds fall back to the separate `WRITES` registry;
-/// `STATEMENTS` itself stays reads/guards only.
 pub fn read_statement(kind: &str) -> Option<&'static NativeBenefitReadStatement> {
-    STATEMENTS
-        .iter()
-        .find(|statement| statement.kind == kind)
-        .or_else(|| WRITES.iter().find(|statement| statement.kind == kind))
+    STATEMENTS.iter().find(|statement| statement.kind == kind)
 }
 
 #[cfg(test)]
@@ -2167,7 +2161,7 @@ mod tests {
             assert_eq!(statement.sql.matches('?').count(), 3, "{kind}");
             assert!(is_write(kind), "{kind}");
             assert!(STATEMENTS.iter().all(|item| item.kind != kind), "{kind} must stay out of STATEMENTS");
-            assert_eq!(read_statement(kind).map(|item| item.kind), Some(kind), "{kind}");
+            assert!(read_statement(kind).is_none(), "{kind} must stay out of read_statement");
         }
         assert!(write_statement("benefits_write_unknown").is_none());
         assert!(!is_write(RD_ATTACHMENT_BENEFIT_DEPENDENTS));

@@ -10,7 +10,7 @@ use erpx_platform_runtime_server::public::http_support::{
     StatusCode, body::to_bytes, header, routing::post, serde_json,
 };
 use crate::adapters::native_benefit_lock_sql::lock_statement;
-use crate::adapters::native_owner_read_sql::read_statement;
+use crate::adapters::native_owner_read_sql::{read_statement, write_statement};
 use erpx_platform_shared_server::public::{BusinessError, CommandKey, FailureKind};
 use std::collections::BTreeMap;
 use std::{future::Future, pin::Pin, sync::Arc};
@@ -196,7 +196,7 @@ pub fn benefits_command_http_router(
         })))
 }
 
-/// Resolve one allow-listed read or lock kind. Only the typed kind and its
+/// Resolve one allow-listed read, lock or write kind. Only the typed kind and its
 /// positional values cross the wire; the caller executes the planned statement
 /// on its own open unit.
 fn plan_read_body(body: &[u8]) -> Result<serde_json::Value, BusinessError> {
@@ -216,7 +216,10 @@ fn plan_read_body(body: &[u8]) -> Result<serde_json::Value, BusinessError> {
         Some(statement) => (statement.sql, statement.bind_count),
         None => match lock_statement(kind) {
             Some(statement) => (statement.sql, statement.bind_count),
-            None => return Err(malformed()),
+            None => match write_statement(kind) {
+                Some(statement) => (statement.sql, statement.bind_count),
+                None => return Err(malformed()),
+            },
         },
     };
     if values.len() != bind_count {
@@ -308,6 +311,8 @@ mod tests {
     };
     use crate::adapters::native_owner_read_sql::{
         RD_ATTACHMENT_BENEFIT_DEPENDENTS, RD_ATTACHMENT_BENEFIT_ELECTIONS,
+        WRITE_ATTACHMENT_VERSION_STEP_DEPENDENT, WRITE_ATTACHMENT_VERSION_STEP_ELECTION,
+        WRITE_ATTACHMENT_VERSION_STEP_PLAN,
     };
 
     fn body(kind: &str, values: &[serde_json::Value]) -> Vec<u8> {
@@ -351,6 +356,35 @@ mod tests {
         assert!(
             plan_read_body(&body(LK_PACKAGE_OBLIGATIONS_SHARE, &[serde_json::json!(1)])).is_err()
         );
+    }
+
+    #[test]
+    fn plans_the_registered_write_kinds() {
+        for kind in [
+            WRITE_ATTACHMENT_VERSION_STEP_PLAN,
+            WRITE_ATTACHMENT_VERSION_STEP_DEPENDENT,
+            WRITE_ATTACHMENT_VERSION_STEP_ELECTION,
+        ] {
+            let values = [
+                serde_json::json!(123456),
+                serde_json::json!("target-1"),
+                serde_json::json!(7),
+            ];
+            let reply = plan_read_body(&body(kind, &values)).expect("allowed write plan");
+            let statements = reply["statements"].as_array().expect("one statement");
+            assert_eq!(statements.len(), 1);
+            let statement = &statements[0];
+            let registered = write_statement(kind).expect("registered write kind");
+            assert_eq!(statement["sql"], registered.sql);
+            assert_eq!(statement["values"], serde_json::json!(values));
+            assert!(statement["sql"].as_str().expect("sql").starts_with("UPDATE benefit_"));
+            assert!(read_statement(kind).is_none(), "{kind} must stay out of read_statement");
+        }
+        assert!(plan_read_body(&body(
+            WRITE_ATTACHMENT_VERSION_STEP_PLAN,
+            &[serde_json::json!(1)],
+        ))
+        .is_err());
     }
 
     #[test]
