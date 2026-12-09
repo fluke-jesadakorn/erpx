@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32295,
+    "revision": 32302,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T07:20:06.174Z",
-      "expiresAt": "2026-12-09T07:50:06.175Z",
+      "heartbeatAt": "2026-12-09T07:30:52.292Z",
+      "expiresAt": "2026-12-09T08:00:52.292Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -348183,6 +348183,99 @@
         "nextAction": "S1 read() explodes to 88 variants (records-fragment alone 64); needs permission-gated collapse or PP fragment channel. Census .scratch/dev/render/pp-workforce-record-census.ts. Also S3 condition audit taint (line 100) tracked here.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.learning.people-evaluation-facts",
+        "goalId": "G4",
+        "owner": "learning",
+        "title": "Learning people evaluation reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/learning/server/src/adapters/people-evaluation-facts.ts",
+          "modules/learning/server/src/adapters/learning-plan-sources.json",
+          "modules/learning/server/src/adapters/native-learning-plan.ts",
+          "modules/learning/server/src/adapters/native_plan_sql.rs",
+          "modules/learning/server/src/public/native_plan_sql.rs",
+          "tests/unit/learning/**"
+        ],
+        "resources": [
+          "owner:learning"
+        ],
+        "claim": null,
+        "baseSha": "614fd17926f71bb4da7b8d3aabc251e408888cbd",
+        "implementedCommit": "25a5117cc5f05dbad88c82d0e1481a136f7c6b41",
+        "lastPushedSha": "25a5117cc5f05dbad88c82d0e1481a136f7c6b41",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "25a5117cc5f05dbad88c82d0e1481a136f7c6b41",
+            "before": 6,
+            "after": 2,
+            "residual": [
+              {
+                "path": "modules/learning/server/src/adapters/people-evaluation-facts.ts",
+                "writes": 2,
+                "removalTaskId": "retire.learning.people-evaluation-fallback",
+                "removalCondition": "Register production enforced variants or parameterize scheduled/engineering predicate cross-owner, then remove retained TS builders."
+              }
+            ],
+            "note": "6 kinds native (image open/permitted/denied + rows open/permitted/denied; kinds 34 -> 40). Counting: 6 distinct variants -> 2 retained fallback sites (production). Lead appended public facade consts."
+          },
+          {
+            "command": "cargo test -p erpx-learning-server --lib",
+            "result": "passed",
+            "sourceSha": "25a5117cc5f05dbad88c82d0e1481a136f7c6b41",
+            "note": "24 passed lib (lead re-verified incl. facade); postgres integration env-blocked pre-existing."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "25a5117cc5f05dbad88c82d0e1481a136f7c6b41",
+            "note": "worker pass; lead re-run no learning error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed with prod fallback tracked.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.learning.people-evaluation-fallback",
+        "goalId": "G4",
+        "owner": "learning",
+        "title": "Learning people evaluation production fallback",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/learning/server/src/adapters/people-evaluation-facts.ts",
+          "modules/learning/server/src/adapters/learning-plan-sources.json",
+          "modules/learning/server/src/adapters/native-learning-plan.ts",
+          "modules/learning/server/src/adapters/native_plan_sql.rs",
+          "modules/learning/server/src/public/native_plan_sql.rs",
+          "tests/unit/learning/**"
+        ],
+        "resources": [
+          "owner:learning"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Production enforced shapes (fixed FALSE-segment + dynamic engineering-context) remain TS fallback at lines 38/40; register when scheduled/engineering rendering migrates cross-owner.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -348191,21 +348284,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3105,
-      "migratedPackets": 2648,
+      "totalPackets": 3107,
+      "migratedPackets": 2649,
       "statusCounts": {
-        "pending": 27,
+        "pending": 28,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2648,
+        "migrated": 2649,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T07:20:46.498Z",
+    "updatedAt": "2026-12-09T07:31:07.957Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
