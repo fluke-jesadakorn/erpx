@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33331,
+    "revision": 33336,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T12:19:06.796Z",
-      "expiresAt": "2026-12-09T12:49:06.796Z",
+      "heartbeatAt": "2026-12-09T12:22:51.505Z",
+      "expiresAt": "2026-12-09T12:52:51.505Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -356732,7 +356732,7 @@
         "owner": "identity_access",
         "title": "Identity iamDb proxy remaining callers",
         "kind": "migration",
-        "status": "pending",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -356748,13 +356748,35 @@
           "owner:identity_access"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "f386f856aac0db34e0bd38b3c2b0cee9dc12c762",
+        "implementedCommit": "bcd5aaaff7f610f7cbcf3b04750f37a3a7a1e02a",
+        "lastPushedSha": "bcd5aaaff7f610f7cbcf3b04750f37a3a7a1e02a",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "bcd5aaaff7f610f7cbcf3b04750f37a3a7a1e02a",
+            "before": 1,
+            "after": 0,
+            "residual": [],
+            "note": "Strict TS SQL audit goes 1 -> 0 with iam-db.ts deletion (last site was proxy prepare passthrough at iam-db.ts:71). All other owners' sites already 0 on this tree. Grep iamDb|decodeIam repo-wide (modules/platform/apps/tests/scripts) = 0 hits post-edit."
+          },
+          {
+            "command": "cargo test -p erpx-identity-access-server --lib",
+            "result": "passed",
+            "sourceSha": "bcd5aaaff7f610f7cbcf3b04750f37a3a7a1e02a",
+            "note": "200 passed / 1 pre-existing env-clock failure / 7 ignored = baseline (lead re-verified; no Rust touched)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "bcd5aaaff7f610f7cbcf3b04750f37a3a7a1e02a",
+            "note": "worker full-tree exit 0; lead re-run no error lines."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Proxy retained for: iam-store guards (cross-owner batch), iam-service-reads (~14 native PC ports incl SELECT * schema audit + cross-owner scope), people-access/iam-transactions core re-wrap chains, iam-my-access SELECT *, directory-lookup/refresh SELECT * incl config json relied, technology/directory-field-mapping pool clients, iam-api central pass-through. Cross-owner: manage-erpx beta-team, people-payroll x5 incl clientDatabase dynamic shim family - separate owner slices. Per-kind SELECT * schema verification required before unwrapping kept identity callers.",
+        "nextAction": "Closed by lead. Strict audit = 0 on this SHA tree.",
         "handoff": null,
         "scopeRefinementRequired": false
       },
@@ -358627,20 +358649,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 3290,
-      "migratedPackets": 2813,
+      "migratedPackets": 2814,
       "statusCounts": {
-        "pending": 47,
+        "pending": 46,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2813,
+        "migrated": 2814,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T12:19:15.688Z",
+    "updatedAt": "2026-12-09T12:23:12.847Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
