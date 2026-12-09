@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32489,
+    "revision": 32494,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T08:53:39.314Z",
-      "expiresAt": "2026-12-09T09:23:39.314Z",
+      "heartbeatAt": "2026-12-09T08:54:04.326Z",
+      "expiresAt": "2026-12-09T09:24:04.326Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -348202,7 +348202,7 @@
         "owner": "people_payroll",
         "title": "People-payroll workforce read() collapse",
         "kind": "migration",
-        "status": "pending",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -348216,13 +348216,34 @@
           "owner:people_payroll"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "a6a8f68cff8725d8fc9584949acd3edd2f4bace3",
+        "implementedCommit": "4e60cfe84829da526e8a2a1cf43009a4002df39b",
+        "lastPushedSha": "4e60cfe84829da526e8a2a1cf43009a4002df39b",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "4e60cfe84829da526e8a2a1cf43009a4002df39b",
+            "before": 8,
+            "after": 0,
+            "note": "8 flow-source guard kinds native (conditions byte-identical to prior READ kinds; FLOW_SOURCE_GUARDS registry in native_read_sql.rs + http guard branch with exact-arity envelope). File audit 1 -> 0. S1 portion closed in prior slice; this closes remaining S3 taint condition of retire.people-payroll.workforce-read-collapse."
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "4e60cfe84829da526e8a2a1cf43009a4002df39b",
+            "note": "295 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "4e60cfe84829da526e8a2a1cf43009a4002df39b",
+            "note": "worker exit 0; lead re-run no PP error lines."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "S1 read() explodes to 88 variants (records-fragment alone 64); needs permission-gated collapse or PP fragment channel. Census .scratch/dev/render/pp-workforce-record-census.ts. Also S3 condition audit taint (line 100) tracked here.",
+        "nextAction": "Closed by lead; workforce file fully native.",
         "handoff": null,
         "scopeRefinementRequired": false
       },
@@ -350095,20 +350116,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 3142,
-      "migratedPackets": 2678,
+      "migratedPackets": 2679,
       "statusCounts": {
-        "pending": 34,
+        "pending": 33,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2678,
+        "migrated": 2679,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T08:53:51.139Z",
+    "updatedAt": "2026-12-09T08:54:14.880Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
