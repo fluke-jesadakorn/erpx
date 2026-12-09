@@ -812,6 +812,22 @@ const fixedKinds = [
   'legal_rd_evidence_obligation_search_r_mgr_prod_q',
   'legal_rd_evidence_obligation_search_r_mgr_prod_c',
   'legal_rd_evidence_obligation_search_r_mgr_prod_qc',
+  'legal_rd_evidence_hold_search_n_enf_prod',
+  'legal_rd_evidence_hold_search_n_enf_prod_q',
+  'legal_rd_evidence_hold_search_n_enf_prod_c',
+  'legal_rd_evidence_hold_search_n_enf_prod_qc',
+  'legal_rd_evidence_hold_search_r_enf_prod',
+  'legal_rd_evidence_hold_search_r_enf_prod_q',
+  'legal_rd_evidence_hold_search_r_enf_prod_c',
+  'legal_rd_evidence_hold_search_r_enf_prod_qc',
+  'legal_rd_evidence_hold_search_n_mgr_prod',
+  'legal_rd_evidence_hold_search_n_mgr_prod_q',
+  'legal_rd_evidence_hold_search_n_mgr_prod_c',
+  'legal_rd_evidence_hold_search_n_mgr_prod_qc',
+  'legal_rd_evidence_hold_search_r_mgr_prod',
+  'legal_rd_evidence_hold_search_r_mgr_prod_q',
+  'legal_rd_evidence_hold_search_r_mgr_prod_c',
+  'legal_rd_evidence_hold_search_r_mgr_prod_qc',
 ];
 
 describe('native Legal fixed read cutover', () => {
@@ -1318,7 +1334,7 @@ describe('native Legal fixed read cutover', () => {
       ),
     ]);
     expect(plan).toContain('include_str!("legal-read-plan-sources.json")');
-    expect(plan).toContain('pub const LEGAL_RD_KINDS: [&str; 447]');
+    expect(plan).toContain('pub const LEGAL_RD_KINDS: [&str; 463]');
     expect(plan).toContain('pub fn legal_read_plan_sql');
     expect(publicRead).toContain('LEGAL_RD_PORTAL_DOCUMENT_SUMMARY');
     expect(publicRead).toContain('legal_read_plan_sql');
