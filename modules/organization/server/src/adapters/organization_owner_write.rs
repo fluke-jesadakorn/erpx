@@ -13,6 +13,7 @@ use erpx_platform_runtime_server::public::postgres::{PersistenceError, PgTransac
 use erpx_platform_shared_server::public::{BusinessError, CompanyId, FailureKind};
 use serde_json::Value;
 use sqlx::{Arguments, Connection, PgConnection};
+use std::sync::OnceLock;
 
 type Error = PgTransactionError<BusinessError>;
 
@@ -624,12 +625,18 @@ pub const EXEC_METRIC_PENDING_STRUCTURE_CHANGES_BRANCH: &str = "exec_metric_pend
 /// Worker-company rollout guards retired from the executive-generation and
 /// collaboration-reply rollout files. Open = non-production TRUE predicates;
 /// prod = production, no-engineering, unbuilt-artifact rollout EXISTS with
-/// the agent predicate FALSE. Built-artifact and engineering shapes keep the
-/// retained TypeScript rendering behind the exact gate in the callers.
+/// the agent predicate FALSE; built = the same EXISTS with the release
+/// accepted-release segment substituted from the compiled artifact by the
+/// planner; eng = the engineering-attestation scheduled pair, re-validated
+/// and identity-reconstructed by the planner before substitution.
 pub const ORG_GUARD_EXECUTIVE_WORKSPACE_ROLLOUT_OPEN: &str = "org_guard_executive_workspace_rollout_open";
 pub const ORG_GUARD_EXECUTIVE_WORKSPACE_ROLLOUT_PROD: &str = "org_guard_executive_workspace_rollout_prod";
 pub const ORG_GUARD_CONVERSATION_ROLLOUT_OPEN: &str = "org_guard_conversation_rollout_open";
 pub const ORG_GUARD_CONVERSATION_ROLLOUT_PROD: &str = "org_guard_conversation_rollout_prod";
+pub const ORG_GUARD_EXECUTIVE_WORKSPACE_ROLLOUT_BUILT: &str = "org_guard_executive_workspace_rollout_built";
+pub const ORG_GUARD_EXECUTIVE_WORKSPACE_ROLLOUT_ENG: &str = "org_guard_executive_workspace_rollout_eng";
+pub const ORG_GUARD_CONVERSATION_ROLLOUT_BUILT: &str = "org_guard_conversation_rollout_built";
+pub const ORG_GUARD_CONVERSATION_ROLLOUT_ENG: &str = "org_guard_conversation_rollout_eng";
 /// Attachment actor-scope reads retired from `attachment-read.ts`. SELECT-only
 /// first-row probes over the bound workforce_actor_scope row; the four
 /// variants are the authority-context and HR-appointment combinations.
@@ -899,6 +906,10 @@ pub const KINDS: &[&str] = &[
     ORG_GUARD_EXECUTIVE_WORKSPACE_ROLLOUT_PROD,
     ORG_GUARD_CONVERSATION_ROLLOUT_OPEN,
     ORG_GUARD_CONVERSATION_ROLLOUT_PROD,
+    ORG_GUARD_EXECUTIVE_WORKSPACE_ROLLOUT_BUILT,
+    ORG_GUARD_EXECUTIVE_WORKSPACE_ROLLOUT_ENG,
+    ORG_GUARD_CONVERSATION_ROLLOUT_BUILT,
+    ORG_GUARD_CONVERSATION_ROLLOUT_ENG,
     ATTACHMENT_ACTOR_SCOPE_PLAIN,
     ATTACHMENT_ACTOR_SCOPE_HR,
     ATTACHMENT_ACTOR_SCOPE_AUTHORITY,
@@ -1892,6 +1903,10 @@ fn sql(kind: &str) -> Option<&'static str> {
         ORG_GUARD_CONVERSATION_ROLLOUT_PROD => {
             r#"EXISTS(SELECT 1 FROM organization_nodes worker_company WHERE worker_company.id=? AND (EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=worker_company.id AND f.module_id='collaboration' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END)) AND FALSE))"#
         }
+        ORG_GUARD_EXECUTIVE_WORKSPACE_ROLLOUT_BUILT
+        | ORG_GUARD_EXECUTIVE_WORKSPACE_ROLLOUT_ENG
+        | ORG_GUARD_CONVERSATION_ROLLOUT_BUILT
+        | ORG_GUARD_CONVERSATION_ROLLOUT_ENG => "", // dynamic in sql_for
         ATTACHMENT_ACTOR_SCOPE_PLAIN => {
             r#"SELECT 1 FROM(SELECT ?::text company_id,?::text branch_id,?::text department_id)workforce_actor_scope WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
  AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
@@ -1918,6 +1933,242 @@ fn sql(kind: &str) -> Option<&'static str> {
         }
         _ => return None,
     })
+}
+
+
+/// Compiled release artifact version, substituted into the built guard
+/// templates by the planner (same artifact the TypeScript renderer reads).
+fn artifact_version() -> &'static str {
+    static VERSION: OnceLock<String> = OnceLock::new();
+    VERSION
+        .get_or_init(|| {
+            serde_json::from_str::<Value>(include_str!(
+                "../../../../../platform/catalogue/src/release-artifact.json"
+            ))
+            .ok()
+            .and_then(|value| value.get("softwareVersion")?.as_str().map(str::to_owned))
+            .unwrap_or_else(|| "unbuilt".to_owned())
+        })
+        .as_str()
+}
+/// Built active-rollout segment (`activeRolloutPredicate('f')` with the
+/// release accepted-release rendering); `__ORG_RELEASE__` is replaced from
+/// the compiled artifact at plan time and fails closed while unbuilt.
+const SQL_ORG_ROLLOUT_ACTIVE_BUILT_TEMPLATE: &str = r#"(CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND EXISTS(SELECT 1 FROM company_release_acceptances release
+    JOIN company_legal_release_revisions revision ON revision.company_id=release.company_id
+    JOIN (SELECT "company_id","status","version" FROM company_business_acceptance) setup ON setup.company_id=release.company_id
+    WHERE release.company_id=f.company_id AND release.revoked_at IS NULL
+    AND release.scope_version='legal-th-operations-v1' AND release.software_version='__ORG_RELEASE__'
+    AND release.configuration_revision=revision.revision AND setup.status='accepted' AND setup.version=release.setup_version
+    AND release.id=(SELECT latest.id FROM company_release_acceptances latest WHERE latest.company_id=release.company_id AND latest.scope_version=release.scope_version ORDER BY latest.created_at DESC,latest.id DESC LIMIT 1)
+    
+    AND NOT EXISTS(SELECT 1 FROM (VALUES ('legal_workflows','legal.manage'),('legal_content','legal.manage'),('legal_access','organization.manage'),('legal_documents','legal.manage'),('legal_ai','legal.manage'),('legal_release','organization.manage'),('legal_operations','organization.manage')) AS required(id,permission) WHERE NOT EXISTS(
+      SELECT 1 FROM company_release_gate_reviews gate JOIN (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) reviewer ON reviewer.id=gate.assignment_id
+      WHERE gate.company_id=release.company_id AND gate.release_id=release.id AND gate.criterion_id=required.id
+      AND gate.state='passed' AND gate.permission=required.permission AND reviewer.user_id=gate.reviewer_id
+      AND reviewer.company_id=release.company_id AND reviewer.scope_kind='holding'
+      AND iam_assignment_active(reviewer.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+      AND iam_principal_active(reviewer.user_id,reviewer.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+      AND iam_role_allows(reviewer.role,reviewer.company_id,required.permission)
+      AND NOT iam_same_person(gate.reviewer_id,release.requested_by,release.company_id)))) ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND EXISTS(SELECT 1 FROM company_release_acceptances release
+    JOIN company_release_revisions revision ON revision.company_id=release.company_id
+    JOIN (SELECT "company_id","status","version" FROM company_business_acceptance) setup ON setup.company_id=release.company_id
+    WHERE release.company_id=f.company_id AND release.revoked_at IS NULL
+    AND release.scope_version='thai-hotel-v1-crm-analytics' AND release.software_version='__ORG_RELEASE__'
+    AND release.configuration_revision=revision.revision AND setup.status='accepted' AND setup.version=release.setup_version
+    AND release.id=(SELECT latest.id FROM company_release_acceptances latest WHERE latest.company_id=release.company_id AND latest.scope_version=release.scope_version ORDER BY latest.created_at DESC,latest.id DESC LIMIT 1)
+    AND (SELECT count(*) FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) branch WHERE branch.company_id=release.company_id AND branch.kind='branch' AND branch.status='active')=1 AND (SELECT NOT EXISTS(SELECT 1 FROM (SELECT "id","company_id","name","base_currency","accounting_basis","status","version","created_by","created_at","updated_at" FROM finance_charts) c WHERE c.company_id=scope_company.id AND c.base_currency<>'THB')
+    AND NOT EXISTS(SELECT 1 FROM (SELECT "company_id","chart_id","currency","receivable_account_id","payable_account_id","revenue_account_id","inventory_account_id","clearing_account_id","cogs_account_id","input_tax_account_id","output_tax_account_id","cash_account_id" FROM commerce_settings) c WHERE c.company_id=scope_company.id AND c.currency<>'THB')
+    AND NOT EXISTS(SELECT 1 FROM (SELECT "company_id","currency" FROM pos_settings) c WHERE c.company_id=scope_company.id AND c.currency<>'THB')
+    AND NOT EXISTS(SELECT 1 FROM (SELECT "id","company_id","branch_id","name","business_date","state","config_json","version","created_by","updated_at" FROM pms_properties) c WHERE c.company_id=scope_company.id AND c.config_json::jsonb->>'currency' IS DISTINCT FROM 'THB')
+    AND NOT EXISTS(SELECT 1 FROM (SELECT "id","company_id","name","country_code","currency","frequency","timezone","calendar_json","status","created_by","created_at","updated_at","overtime_multiplier_bps","proration_method","schedule_enabled","pay_delay_days","schedule_anchor_date","schedule_version" FROM hr_pay_groups) c WHERE c.company_id=scope_company.id AND c.status='active' AND (c.country_code<>'TH' OR c.currency<>'THB'))
+    FROM (SELECT release.company_id::text AS id) scope_company)
+    AND NOT EXISTS(SELECT 1 FROM (VALUES ('documentation','organization.manage'),('hotel','pms.approve'),('crm_analytics','commerce.approve'),('marketing_analytics','records.write'),('restaurant','pos.approve'),('procurement','organization.manage'),('hr','people.manage'),('thai_payroll','payroll.approve'),('ai','organization.manage'),('money_access','finance.approve'),('release','organization.manage'),('operations','organization.manage'),('hotel_signoff','pms.approve'),('payroll_signoff','payroll.approve'),('finance_signoff','finance.approve')) AS required(id,permission) WHERE NOT EXISTS(
+      SELECT 1 FROM company_release_gate_reviews gate JOIN (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) reviewer ON reviewer.id=gate.assignment_id
+      WHERE gate.company_id=release.company_id AND gate.release_id=release.id AND gate.criterion_id=required.id
+      AND gate.state='passed' AND gate.permission=required.permission AND reviewer.user_id=gate.reviewer_id
+      AND reviewer.company_id=release.company_id AND reviewer.scope_kind='holding'
+      AND iam_assignment_active(reviewer.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+      AND iam_principal_active(reviewer.user_id,reviewer.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+      AND iam_role_allows(reviewer.role,reviewer.company_id,required.permission)
+      AND NOT iam_same_person(gate.reviewer_id,release.requested_by,release.company_id)))))) END)"#;
+
+fn is_lower_hex(s: &str, len: usize) -> bool {
+    s.len() == len && s.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+fn extract_literal<'a>(s: &'a str, marker: &str) -> Option<&'a str> {
+    let start = s.find(marker)? + marker.len();
+    let rest = &s[start..];
+    let stop = rest.find('\'')?;
+    Some(&rest[..stop])
+}
+fn validate_roster_identity(identity: &str) -> bool {
+    let Some(rest) = identity.strip_prefix(
+        "/*erpx-native-engineering-fence*/ (current_user='erpx_test_admin' AND session_user='erpx_test_admin' AND floor(extract(epoch FROM pg_postmaster_start_time())*1000)::bigint=",
+    ) else {
+        return false;
+    };
+    const MS_END: &str = " AND EXISTS(SELECT 1 FROM pg_database d JOIN pg_roles role ON role.rolname=current_user WHERE d.datname=current_database() AND pg_get_userbyid(d.datdba)='erpx_test_admin' AND NOT role.rolsuper AND NOT role.rolcreaterole AND NOT role.rolreplication AND NOT role.rolbypassrls AND role.rolcanlogin AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','UPDATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','UPDATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','DELETE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','DELETE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','INSERT') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','INSERT') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','TRUNCATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','TRUNCATE') AND NOT EXISTS(SELECT 1 FROM aclexplode(COALESCE(d.datacl,acldefault('d',d.datdba))) acl WHERE acl.grantee=0 AND acl.privilege_type='CONNECT') AND (";
+    let Some(ms_end) = rest.find(MS_END) else {
+        return false;
+    };
+    let ms_str = &rest[..ms_end];
+    let Ok(ms) = ms_str.parse::<u64>() else {
+        return false;
+    };
+    if ms == 0 || ms > 9007199254740991 || ms.to_string() != ms_str {
+        return false;
+    }
+    let Some(entries_str) = rest[ms_end + MS_END.len()..].strip_suffix(")))") else {
+        return false;
+    };
+    let mut rest_entries = entries_str;
+    let mut count = 0;
+    let mut tokens: Vec<&str> = Vec::new();
+    let mut oids: Vec<u64> = Vec::new();
+    loop {
+        let Some(r1) = rest_entries.strip_prefix("(d.datname='erpx_dev_rust_") else {
+            return false;
+        };
+        let Some(tok_end) = r1.find("' AND d.oid=") else {
+            return false;
+        };
+        let token = &r1[..tok_end];
+        if !is_lower_hex(token, 32) || tokens.contains(&token) {
+            return false;
+        }
+        let r2 = &r1[tok_end + "' AND d.oid=".len()..];
+        const OID_END: &str =
+            "::oid AND shobj_description(d.oid,'pg_database')='erpx-rust-test:";
+        let Some(oid_end) = r2.find(OID_END) else {
+            return false;
+        };
+        let oid_str = &r2[..oid_end];
+        let Ok(oid) = oid_str.parse::<u64>() else {
+            return false;
+        };
+        if oid == 0 || oid > 4294967295 || oid.to_string() != oid_str || oids.contains(&oid) {
+            return false;
+        }
+        let r3 = &r2[oid_end + OID_END.len()..];
+        let Some(tok2_end) = r3.find("')") else {
+            return false;
+        };
+        if &r3[..tok2_end] != token {
+            return false;
+        }
+        tokens.push(token);
+        oids.push(oid);
+        count += 1;
+        let after = &r3[tok2_end + 2..];
+        if after.is_empty() {
+            break;
+        }
+        let Some(next) = after.strip_prefix(" OR ") else {
+            return false;
+        };
+        rest_entries = next;
+    }
+    count == 3
+}
+/// Validate one engineering-attestation scheduled pair
+/// `(${releaseSeg} AND ${agentSeg})` for `module`, mirroring the Legal
+/// eng-kind validation: bans, 12/64-hex literals, version ==
+/// release-fingerprint == compiled artifact, db-list XOR roster identity,
+/// accepted-segment prefix, and full byte reconstruction of both segments
+/// (the agent segment's accepted part is the literal FALSE).
+fn validate_eng_pair(pair: &str, module: &str, artifact: &str) -> bool {
+    if pair.is_empty() || pair.len() > 32768 {
+        return false;
+    }
+    const FENCE: &str = "/*erpx-native-engineering-fence*/";
+    let fence_count = pair.matches(FENCE).count();
+    if fence_count != 0 && fence_count != 2 {
+        return false;
+    }
+    let ban_checked = pair.replace(FENCE, "");
+    if ban_checked.contains(';')
+        || ban_checked.contains("--")
+        || ban_checked.contains("/*")
+        || ban_checked.contains("*/")
+    {
+        return false;
+    }
+    const SEP: &str = ") AND (SELECT (FALSE OR (";
+    if pair.matches(SEP).count() != 1 || !pair.starts_with('(') || !pair.ends_with(')') {
+        return false;
+    }
+    let sep = pair.find(SEP).expect("count checked");
+    let seg1 = &pair[..=sep];
+    let seg2 = &pair[sep + ") AND ".len()..pair.len() - 1];
+    let (Some(run), Some(fingerprint), Some(version), Some(manifest)) = (
+        extract_literal(seg1, "engineering.run_id='"),
+        extract_literal(seg1, "engineering.source_fingerprint='"),
+        extract_literal(seg1, "engineering.software_version='"),
+        extract_literal(seg1, "engineering.release_manifest_sha256='"),
+    ) else {
+        return false;
+    };
+    if !is_lower_hex(run, 12) || !is_lower_hex(fingerprint, 64) || !is_lower_hex(manifest, 64) {
+        return false;
+    }
+    if version != format!("release-{fingerprint}") || version != artifact {
+        return false;
+    }
+    let seg1_prefix = format!("((SELECT (EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=engineering_subject.company_id AND f.module_id='{module}' AND ");
+    let Some(rest1) = seg1.strip_prefix(&seg1_prefix) else {
+        return false;
+    };
+    const ENG_MARKER: &str =
+        " AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE ";
+    let Some(eng_idx) = rest1.find(ENG_MARKER) else {
+        return false;
+    };
+    let db_marker = " OR (current_database() IN (";
+    let fence_marker = " OR (/*erpx-native-engineering-fence*/ (";
+    let (identity, or_idx) = match (rest1.find(db_marker), rest1.find(fence_marker)) {
+        (Some(idx), None) if idx < eng_idx => (&rest1[idx + " OR (".len()..eng_idx], idx),
+        (None, Some(idx)) if idx < eng_idx => (&rest1[idx + " OR (".len()..eng_idx], idx),
+        _ => return false,
+    };
+    if identity.starts_with("current_database() IN (") {
+        let expected_identity = format!(
+            "current_database() IN ('erpx_browser_{run}_h001_db','erpx_browser_{run}_h002_db','erpx_browser_{run}_h003_db')"
+        );
+        if identity != expected_identity {
+            return false;
+        }
+    } else if !validate_roster_identity(identity) {
+        return false;
+    }
+    let accepted = &rest1[..or_idx];
+    let eng_tail = format!("EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='{run}' AND engineering.source_fingerprint='{fingerprint}' AND engineering.software_version='{version}' AND engineering.release_manifest_sha256='{manifest}' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)");
+    let expected_seg1 = format!("{seg1_prefix}{accepted} OR ({identity} AND {eng_tail})) FROM (SELECT worker_company.id::text company_id) engineering_subject)");
+    let expected_seg2 = format!("(SELECT (FALSE OR ({identity} AND {eng_tail})) FROM (SELECT worker_company.id::text company_id) engineering_subject)");
+    expected_seg1 == seg1 && expected_seg2 == seg2
+}
+
+fn eng_guard_module(kind: &str) -> Option<&'static str> {
+    match kind {
+        ORG_GUARD_EXECUTIVE_WORKSPACE_ROLLOUT_ENG => Some("operations"),
+        ORG_GUARD_CONVERSATION_ROLLOUT_ENG => Some("collaboration"),
+        _ => None,
+    }
+}
+
+fn built_guard_sql(kind: &str, artifact: &str) -> Option<String> {
+    if artifact == "unbuilt" {
+        return None;
+    }
+    let module = match kind {
+        ORG_GUARD_EXECUTIVE_WORKSPACE_ROLLOUT_BUILT => "operations",
+        ORG_GUARD_CONVERSATION_ROLLOUT_BUILT => "collaboration",
+        _ => return None,
+    };
+    let active = SQL_ORG_ROLLOUT_ACTIVE_BUILT_TEMPLATE.replace("__ORG_RELEASE__", artifact);
+    Some(format!(
+        "EXISTS(SELECT 1 FROM organization_nodes worker_company WHERE worker_company.id=? AND (EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=worker_company.id AND f.module_id='{module}' AND {active}) AND FALSE))"
+    ))
 }
 
 fn sql_for(kind: &str, values: &[Value]) -> Option<String> {
@@ -1948,6 +2199,39 @@ fn sql_for(kind: &str, values: &[Value]) -> Option<String> {
         return Some(format!(
             "UPDATE {table} SET version=version+1,updated_at=? WHERE id=? AND version=?"
         ));
+    }
+    if let Some(module) = eng_guard_module(kind) {
+        // Values are [company, scheduledPair]; the pair is validated and
+        // reconstructed identity-exact, then spliced into the fixed
+        // template. It is consumed here and never bound (see
+        // owner_statement, which strips the trailing value).
+        if values.len() != 2 {
+            return None;
+        }
+        let company = values[0].as_str()?;
+        if company.is_empty() || company.len() > 200 {
+            return None;
+        }
+        let pair = values[1].as_str()?;
+        if !validate_eng_pair(pair, module, artifact_version()) {
+            return None;
+        }
+        return Some(
+            "EXISTS(SELECT 1 FROM organization_nodes worker_company WHERE worker_company.id=? AND __ENG_SCHEDULED__)"
+                .replace("__ENG_SCHEDULED__", pair),
+        );
+    }
+    if kind == ORG_GUARD_EXECUTIVE_WORKSPACE_ROLLOUT_BUILT
+        || kind == ORG_GUARD_CONVERSATION_ROLLOUT_BUILT
+    {
+        if values.len() != 1 {
+            return None;
+        }
+        let company = values[0].as_str()?;
+        if company.is_empty() || company.len() > 200 {
+            return None;
+        }
+        return built_guard_sql(kind, artifact_version());
     }
     sql(kind).map(str::to_owned)
 }
@@ -2022,6 +2306,9 @@ pub fn owner_statement(kind: &str, values: &[Value]) -> Result<(String, Vec<Valu
     let mut bound = values.to_vec();
     if kind == ATTACHMENT_OWNER_VERSION_STEP {
         bound.remove(0);
+    }
+    if eng_guard_module(kind).is_some() {
+        bound.pop();
     }
     if bound.len() != statement.matches('?').count() {
         return Err(invalid().into());
@@ -2339,6 +2626,10 @@ mod tests {
         for kind in KINDS {
             assert!(supported(kind), "kind must be allow listed: {kind}");
             if *kind == ATTACHMENT_OWNER_VERSION_STEP
+                || *kind == ORG_GUARD_EXECUTIVE_WORKSPACE_ROLLOUT_BUILT
+                || *kind == ORG_GUARD_EXECUTIVE_WORKSPACE_ROLLOUT_ENG
+                || *kind == ORG_GUARD_CONVERSATION_ROLLOUT_BUILT
+                || *kind == ORG_GUARD_CONVERSATION_ROLLOUT_ENG
                 || *kind == COMMAND_RECEIPT
                 || *kind == FRONT_ACTIVE_COMPANIES
                 || *kind == WORKSPACE_CHOICE_NODES
@@ -4434,6 +4725,92 @@ mod tests {
                 assert!(owner_statement(kind, &values[..*binds - 1]).is_err(), "{kind}");
             }
         }
+    }
+
+    fn eng_test_pair(module: &str, identity: &str, run: &str, fp: &str, version: &str, manifest: &str) -> String {
+        let active = SQL_ORG_ROLLOUT_ACTIVE_BUILT_TEMPLATE.replace("__ORG_RELEASE__", version);
+        let tail = format!("EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='{run}' AND engineering.source_fingerprint='{fp}' AND engineering.software_version='{version}' AND engineering.release_manifest_sha256='{manifest}' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)");
+        format!("((SELECT (EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=engineering_subject.company_id AND f.module_id='{module}' AND {active}) OR ({identity} AND {tail})) FROM (SELECT worker_company.id::text company_id) engineering_subject) AND (SELECT (FALSE OR ({identity} AND {tail})) FROM (SELECT worker_company.id::text company_id) engineering_subject))")
+    }
+
+    fn eng_test_roster_identity() -> String {
+        let allowed = [
+            ("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", 16384u64),
+            ("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", 16385u64),
+            ("cccccccccccccccccccccccccccccccc", 16386u64),
+        ]
+        .iter()
+        .map(|(token, oid)| {
+            format!("(d.datname='erpx_dev_rust_{token}' AND d.oid={oid}::oid AND shobj_description(d.oid,'pg_database')='erpx-rust-test:{token}')")
+        })
+        .collect::<Vec<_>>()
+        .join(" OR ");
+        format!("/*erpx-native-engineering-fence*/ (current_user='erpx_test_admin' AND session_user='erpx_test_admin' AND floor(extract(epoch FROM pg_postmaster_start_time())*1000)::bigint=1700000000000 AND EXISTS(SELECT 1 FROM pg_database d JOIN pg_roles role ON role.rolname=current_user WHERE d.datname=current_database() AND pg_get_userbyid(d.datdba)='erpx_test_admin' AND NOT role.rolsuper AND NOT role.rolcreaterole AND NOT role.rolreplication AND NOT role.rolbypassrls AND role.rolcanlogin AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','UPDATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','UPDATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','DELETE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','DELETE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','INSERT') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','INSERT') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','TRUNCATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','TRUNCATE') AND NOT EXISTS(SELECT 1 FROM aclexplode(COALESCE(d.datacl,acldefault('d',d.datdba))) acl WHERE acl.grantee=0 AND acl.privilege_type='CONNECT') AND ({allowed})))")
+    }
+
+    #[test]
+    fn eng_guard_pair_validates_identity_exact_and_fails_closed() {
+        use sha2::{Digest, Sha256};
+        let run = "0123456789ab";
+        let fp = "f".repeat(64);
+        let manifest = "e".repeat(64);
+        let artifact = format!("release-{fp}");
+        let db_identity = format!(
+            "current_database() IN ('erpx_browser_{run}_h001_db','erpx_browser_{run}_h002_db','erpx_browser_{run}_h003_db')"
+        );
+        for module in ["operations", "collaboration"] {
+            for identity in [&db_identity, &eng_test_roster_identity()] {
+                let pair = eng_test_pair(module, identity, run, &fp, &artifact, &manifest);
+                assert!(validate_eng_pair(&pair, module, &artifact), "{module}");
+                // Artifact mismatch, wrong module and appended statements fail closed.
+                assert!(!validate_eng_pair(&pair, module, "unbuilt"), "{module}");
+                let other = if module == "operations" { "collaboration" } else { "operations" };
+                assert!(!validate_eng_pair(&pair, other, &artifact), "{module}");
+                assert!(!validate_eng_pair(&format!("{pair}; DROP TABLE x"), module, &artifact), "{module}");
+            }
+        }
+        // Roster identity is the census TLS form; db-list census pair pins.
+        let pair = eng_test_pair("operations", &db_identity, run, &fp, &artifact, &manifest);
+        let substitution = format!(
+            "EXISTS(SELECT 1 FROM organization_nodes worker_company WHERE worker_company.id=? AND {pair})"
+        );
+        assert_eq!(substitution.matches('?').count(), 1);
+        let _ = Sha256::digest(substitution.as_bytes());
+        let malformed = eng_test_pair("operations", &db_identity.replace("h003_db", "h004_db"), run, &fp, &artifact, &manifest);
+        assert!(!validate_eng_pair(&malformed, "operations", &artifact));
+    }
+
+    #[test]
+    fn built_guard_sql_matches_census_and_fails_closed_unbuilt() {
+        use sha2::{Digest, Sha256};
+        let fp = "f".repeat(64);
+        let artifact = format!("release-{fp}");
+        let exec = built_guard_sql(ORG_GUARD_EXECUTIVE_WORKSPACE_ROLLOUT_BUILT, &artifact).expect("built exec");
+        assert_eq!(exec.len(), 6825);
+        assert_eq!(format!("{:x}", Sha256::digest(exec.as_bytes())), "1076b153b9e0aad9518a7087c79c80dca40b24c46fb4720cf80f4087e73aa40a");
+        let collab = built_guard_sql(ORG_GUARD_CONVERSATION_ROLLOUT_BUILT, &artifact).expect("built collab");
+        assert_eq!(collab.len(), 6828);
+        assert_eq!(format!("{:x}", Sha256::digest(collab.as_bytes())), "762ed8ef3182615ae34c0305e3c2c37f981c24c666177f2eae5047b70b631808");
+        assert!(built_guard_sql(ORG_GUARD_EXECUTIVE_WORKSPACE_ROLLOUT_BUILT, "unbuilt").is_none());
+        // The repository artifact is unbuilt: statement planning for the new
+        // dynamic kinds fails closed instead of substituting "unbuilt".
+        assert_eq!(artifact_version(), "unbuilt");
+        assert!(owner_statement(ORG_GUARD_EXECUTIVE_WORKSPACE_ROLLOUT_BUILT, &[Value::from("co1")]).is_err());
+        let pair = eng_test_pair(
+            "operations",
+            "current_database() IN ('erpx_browser_0123456789ab_h001_db','erpx_browser_0123456789ab_h002_db','erpx_browser_0123456789ab_h003_db')",
+            "0123456789ab",
+            &fp,
+            &artifact,
+            &"e".repeat(64),
+        );
+        assert!(owner_statement(
+            ORG_GUARD_EXECUTIVE_WORKSPACE_ROLLOUT_ENG,
+            &[Value::from("co1"), Value::from(pair)],
+        )
+        .is_err());
+        assert!(supported(ORG_GUARD_EXECUTIVE_WORKSPACE_ROLLOUT_ENG));
+        assert!(supported(ORG_GUARD_CONVERSATION_ROLLOUT_BUILT));
     }
 
 }

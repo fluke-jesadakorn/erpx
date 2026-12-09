@@ -60,21 +60,28 @@ describe('Organization read-tail r47 parameterized head', () => {
   });
 
   test('inline literals are gone, call sites delegate with one bind, locks and native stay untouched', () => {
-    const dispatched: [string, string, string, string][] = [
-      ['collaboration-reply-rollout.ts', 'org_guard_conversation_rollout_open', 'org_guard_conversation_rollout_prod', 'workerCompanyRolloutGuard(`(${collab} AND ${agent})`)'],
-      ['executive-generation-workspace-guard.ts', 'org_guard_executive_workspace_rollout_open', 'org_guard_executive_workspace_rollout_prod', 'workerCompanyRolloutGuard(`(${ops} AND ${agent})`)'],
+    const dispatched: [string, string, string, string, string][] = [
+      ['collaboration-reply-rollout.ts', 'org_guard_conversation_rollout_open', 'org_guard_conversation_rollout_prod', 'org_guard_conversation_rollout_eng', 'org_guard_conversation_rollout_built'],
+      ['executive-generation-workspace-guard.ts', 'org_guard_executive_workspace_rollout_open', 'org_guard_executive_workspace_rollout_prod', 'org_guard_executive_workspace_rollout_eng', 'org_guard_executive_workspace_rollout_built'],
     ];
-    for (const [file, openKind, prodKind, fallback] of dispatched) {
+    for (const [file, openKind, prodKind, engKind, builtKind] of dispatched) {
       const src = read(file);
-      // Inline worker_company head is gone from the native dispatch; only the
-      // retained fallback (built-artifact / engineering shapes) still calls
-      // the helper, behind the exact TRUE / prod-unbuilt gates.
+      // Inline worker_company head is gone from the native dispatch. Every
+      // scheduled form dispatches to a native guard kind: dev TRUE (open),
+      // prod-unbuilt EXISTS (prod), engineering pair (eng, planner-validated
+      // and reconstructed), built EXISTS (built, release-substituted in the
+      // planner); the retained helper fallback is deleted.
       expect(src).not.toContain(INLINE);
+      expect(src).not.toContain('workerCompanyRolloutGuard(');
       expect(src.split(openKind).length - 1).toBe(1);
       expect(src.split(prodKind).length - 1).toBe(1);
-      expect(src).toContain(fallback);
-      // One [company] bind per branch: open, prod and fallback assertion.
+      expect(src.split(builtKind).length - 1).toBe(1);
+      // eng kind serves the eng branch and the fail-closed else branch.
+      expect(src.split(engKind).length - 1).toBe(2);
+      // One [company] bind per fixed branch: open, prod and built. The eng
+      // branches carry [company, scheduledPair] consumed by the planner.
       expect((src.match(/\[company\]/g) ?? []).length).toBe(3);
+      expect((src.match(/\[company,`\(/g) ?? []).length).toBe(2);
     }
     expect((helper.match(/SELECT 1 FROM organization_nodes worker_company/g) ?? []).length).toBe(1);
 
@@ -100,7 +107,7 @@ describe('Organization read-tail r47 parameterized head', () => {
     };
     walk(srcRoot);
     // r47 collapses two worker-company rollout guards into one shared source (-1).
-    expect(space).toBe(100);
+    expect(space).toBe(108);
     expect(space).toBeLessThan(239);
   });
 });
