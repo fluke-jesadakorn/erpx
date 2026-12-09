@@ -113,6 +113,7 @@ import {
   LEGAL_RD_PORTAL_SHARE_SOURCE,
   LEGAL_RD_PORTAL_RECEIPT_OWNER,
   LEGAL_RD_PORTAL_RELEASE_PROBE,
+  LEGAL_RD_EVIDENCE_DOCUMENT_AVAILABLE,
   LEGAL_GUARD_LAW_SOURCE_CURRENT,
   LEGAL_GUARD_SETTINGS_ENABLED,
   LEGAL_GUARD_SETTINGS_ENABLED_TRUE,
@@ -543,6 +544,7 @@ const fixedKinds = [
   'legal_rd_ops_hold_preview_n_enf',
   'legal_rd_ops_hold_preview_r_open',
   'legal_rd_ops_hold_preview_r_enf',
+  'legal_rd_evidence_document_available',
 ];
 
 describe('native Legal fixed read cutover', () => {
@@ -550,7 +552,7 @@ describe('native Legal fixed read cutover', () => {
     expect(Object.keys(reads).sort()).toEqual([...fixedKinds].sort());
     for (const kind of fixedKinds) {
       const sql = reads[kind as keyof typeof reads];
-      expect(sql.startsWith('SELECT ') || sql.startsWith('WITH RECURSIVE ')).toBe(true);
+      expect(sql.startsWith('SELECT ') || sql.startsWith('WITH ')).toBe(true);
       expect(sql).not.toMatch(
         /INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|LOCK TABLE|FOR\s+(?:UPDATE|SHARE)|pg_advisory/i,
       );
@@ -1019,7 +1021,7 @@ describe('native Legal fixed read cutover', () => {
       ),
     ]);
     expect(plan).toContain('include_str!("legal-read-plan-sources.json")');
-    expect(plan).toContain('pub const LEGAL_RD_KINDS: [&str; 180]');
+    expect(plan).toContain('pub const LEGAL_RD_KINDS: [&str; 181]');
     expect(plan).toContain('pub fn legal_read_plan_sql');
     expect(publicRead).toContain('LEGAL_RD_PORTAL_DOCUMENT_SUMMARY');
     expect(publicRead).toContain('legal_read_plan_sql');

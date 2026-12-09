@@ -195,6 +195,7 @@ export const LEGAL_RD_OPS_HOLD_PREVIEW_N_OPEN = 'legal_rd_ops_hold_preview_n_ope
 export const LEGAL_RD_OPS_HOLD_PREVIEW_N_ENF = 'legal_rd_ops_hold_preview_n_enf';
 export const LEGAL_RD_OPS_HOLD_PREVIEW_R_OPEN = 'legal_rd_ops_hold_preview_r_open';
 export const LEGAL_RD_OPS_HOLD_PREVIEW_R_ENF = 'legal_rd_ops_hold_preview_r_enf';
+export const LEGAL_RD_EVIDENCE_DOCUMENT_AVAILABLE = 'legal_rd_evidence_document_available';
 
 /** Caller-unit guard kinds. Each value is the exact assertion condition the
  * retired TypeScript built; the Workflow assertion writer keeps the audit row
