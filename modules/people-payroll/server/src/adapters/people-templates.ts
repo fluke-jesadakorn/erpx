@@ -17,12 +17,15 @@ import { peopleTemplateAttributes } from '@erpx/identity-access-server/public/pe
 import { adoptTemplateInput, type TemplateRow, type SettingsRow } from '@erpx/people-payroll-server/domain/people-templates';
 import { createPeopleTemplateApplication, type PeopleTemplateRepository } from '@erpx/people-payroll-server/application/people-templates';
 export { adoptTemplateInput } from '@erpx/people-payroll-server/domain/people-templates';
+/** Raw pg clients return JSONB columns as text; parse the fields callers consume as objects. */
+function parseJsonField(row: Record<string, unknown>, key: string) { const value = row[key]; if (typeof value === 'string') row[key] = JSON.parse(value); }
+function parseDefinition<T extends { definition?: unknown }>(rows: T[]): T[] { for (const row of rows) parseJsonField(row, 'definition'); return rows; }
 function repository(client: PoolClient | Pool, database: SqlDatabase): PeopleTemplateRepository {
     return { templates(companyId: string, holdingId: string | null) {
-            return holdingTemplatesAdopted<TemplateRow>(database, companyId, holdingId);
+            return holdingTemplatesAdopted<TemplateRow>(database, companyId, holdingId).then(result => ({ ...result, rows: parseDefinition(result.rows) }));
         },
         publishedTemplate(id: string, holdingId: string | null) {
-            return ppLockRows<TemplateRow>(PP_LOCK_HOLDING_TEMPLATE_ROW, [id, holdingId], database);
+            return ppLockRows<TemplateRow>(PP_LOCK_HOLDING_TEMPLATE_ROW, [id, holdingId], database).then(result => ({ rows: parseDefinition(result.rows), rowCount: result.rowCount }));
         },
         updateTemplate(name: string, value: string, now: number, id: string) {
             return nativePpQuery<TemplateRow>('pp_people_templates_stmt_1', [name, value, now, id]);
@@ -38,10 +41,10 @@ function repository(client: PoolClient | Pool, database: SqlDatabase): PeopleTem
             ]);
         },
         adoptionTemplate(templateId: string, holdingId: string | null) {
-            return holdingTemplate<TemplateRow>(database, templateId, holdingId);
+            return holdingTemplate<TemplateRow>(database, templateId, holdingId).then(result => ({ ...result, rows: parseDefinition(result.rows) }));
         },
         settings(companyId: string) {
-            return ppLockRows<SettingsRow>(PP_LOCK_LIFECYCLE_SETTINGS_ROW, [companyId], database, companyId);
+            return ppLockRows<SettingsRow>(PP_LOCK_LIFECYCLE_SETTINGS_ROW, [companyId], database, companyId).then(result => ({ rows: parseDefinition(result.rows), rowCount: result.rowCount }));
         },
         attributes(...args) { return peopleTemplateAttributes(client as PoolClient).attributes(...args); },
         activeRole(...args) { return peopleTemplateAttributes(client as PoolClient).activeRole(...args); },
