@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32619,
+    "revision": 32624,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T09:29:07.641Z",
-      "expiresAt": "2026-12-09T09:59:07.641Z",
+      "heartbeatAt": "2026-12-09T09:29:50.046Z",
+      "expiresAt": "2026-12-09T09:59:50.046Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -348963,7 +348963,7 @@
         "owner": "work_projection",
         "title": "Work-projection list-page inner-kind composition contract",
         "kind": "migration",
-        "status": "pending",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -348978,13 +348978,42 @@
           "owner:work_projection"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "94470d0b98913b2d4d8f44a913cbbc2f53b71ed0",
+        "implementedCommit": "8650f6b3b03050c2f0b29bd3f9c822fb98164d8f",
+        "lastPushedSha": "8650f6b3b03050c2f0b29bd3f9c822fb98164d8f",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "8650f6b3b03050c2f0b29bd3f9c822fb98164d8f",
+            "before": 4,
+            "after": 1,
+            "residual": [
+              {
+                "path": "modules/work-projection/server/src/adapters/list-page.ts",
+                "writes": 1,
+                "removalTaskId": "retire.work-projection.list-page-contract",
+                "removalCondition": "Retire fallback once caller telemetry shows no guard-failure inners in practice (fragment >16000B, unsafe chars, bind mismatch, >63 binds)."
+              }
+            ],
+            "note": "4 outer template kinds native via fragment-in-values[0] channel (no http/composition edit: deny_unknown_fields avoided by reusing values channel; Rust revalidates + splices). 18 native cases byte-identical; 20 guard-failure cases zero plan calls + verbatim fallback."
+          },
+          {
+            "command": "cargo test -p erpx-work-projection-server --lib",
+            "result": "passed",
+            "sourceSha": "8650f6b3b03050c2f0b29bd3f9c822fb98164d8f",
+            "note": "148 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "8650f6b3b03050c2f0b29bd3f9c822fb98164d8f",
+            "note": "worker exit 0; lead re-run no work-projection error lines."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "list-page outer wrapper (4 variants) composes caller-owned inner SELECTs across many owners; each caller must register inner kind in owner registry and pass kind+args to WP native list-page plan (Rust composes WITH list AS + cursor/order/limit). Also: prod-enforced calendar kind embeds unbuilt-artifact FALSE expansion (rebuild on built artifact) and engineering-context shapes unrepresented.",
+        "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
       },
@@ -351224,20 +351253,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 3161,
-      "migratedPackets": 2699,
+      "migratedPackets": 2700,
       "statusCounts": {
-        "pending": 32,
+        "pending": 31,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2699,
+        "migrated": 2700,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T09:29:07.648Z",
+    "updatedAt": "2026-12-09T09:30:01.835Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
