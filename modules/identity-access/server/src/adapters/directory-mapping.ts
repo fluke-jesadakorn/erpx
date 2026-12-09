@@ -1,7 +1,6 @@
 import 'server-only';
-import { iamGroupProbeSql } from './read-tail-family-r28';
 import { executeNativeQuery } from '@erpx/platform-runtime-server/public/native-plan';
-import { PC_DIRECTORY_MAPPING_PREVIEW, planIdentityControlRead } from './native-control-read-plan';
+import { PC_DIRECTORY_MAPPING_PREVIEW, PC_KNOWN_DIRECTORY_GROUP, planIdentityControlRead } from './native-control-read-plan';
 import { z } from 'zod';
 import type { PoolClient, QueryResult } from 'pg';
 import type { PostgresDatabase } from '@erpx/platform-runtime-server/public/runtime/postgres';
@@ -17,10 +16,8 @@ import { mappingInput } from '@erpx/identity-access-server/domain/directories';
 export { mappingInput } from '@erpx/identity-access-server/domain/directories';
 
 async function knownGroup(c: PoolClient, actor: IamActor, input: z.infer<typeof mappingInput>) {
-  return (await c.query(
-    iamGroupProbeSql('g JOIN iam_connections c ON c.id=g.connection_id WHERE c.company_id=$1 AND c.id=$2 AND g.external_id=$3'),
-    [actor.companyId, input.connectionId, input.groupId],
-  )).rowCount;
+  const plan = await planIdentityControlRead(PC_KNOWN_DIRECTORY_GROUP, [actor.companyId, input.connectionId, input.groupId]);
+  return (await executeNativeQuery<QueryResult<Record<string, unknown>>>(c, plan)).rowCount;
 }
 
 async function previewGroups(c: PoolClient, actor: IamActor, input: z.infer<typeof mappingInput>) {
