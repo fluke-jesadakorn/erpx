@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32684,
+    "revision": 32686,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T09:42:54.185Z",
-      "expiresAt": "2026-12-09T10:12:54.185Z",
+      "heartbeatAt": "2026-12-09T09:43:16.847Z",
+      "expiresAt": "2026-12-09T10:13:16.847Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -351771,7 +351771,7 @@
         "owner": "legal",
         "title": "Legal integrations tasks engineering reads",
         "kind": "migration",
-        "status": "integrating",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -351785,21 +351785,43 @@
         "resources": [
           "owner:legal"
         ],
-        "claim": {
-          "runId": "run-20261209-g5-lead-r2",
-          "agentId": "g5-lead",
-          "claimedAt": "2026-12-09T09:43:03.563Z",
-          "heartbeatAt": "2026-12-09T09:43:03.563Z",
-          "expiresAt": "2026-12-09T10:13:03.563Z",
-          "generation": 334
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "claim": null,
+        "baseSha": "b7d126d8a50db4c267d02530ae83a786b132258d",
+        "implementedCommit": "e1d1b39146f71b47a9334c94d1fa70151cbb2edc",
+        "lastPushedSha": "e1d1b39146f71b47a9334c94d1fa70151cbb2edc",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "e1d1b39146f71b47a9334c94d1fa70151cbb2edc",
+            "before": 20,
+            "after": 4,
+            "residual": [
+              {
+                "path": "modules/legal/server/src/adapters/legal/integrations.ts",
+                "writes": 4,
+                "removalTaskId": "retire.legal.integrations-fallback",
+                "removalCondition": "Roster-fence engineering contexts (all sites) via validated roster entries in planner reconstruction, then remove retained TS builders."
+              }
+            ],
+            "note": "20 tasks dim-flag eng kinds native (10 categories x n/r; kinds 403 -> 423, ENG_KINDS 6 -> 26). Roster contexts fallback by design."
+          },
+          {
+            "command": "cargo test -p erpx-legal-server --lib",
+            "result": "passed",
+            "sourceSha": "e1d1b39146f71b47a9334c94d1fa70151cbb2edc",
+            "note": "178 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "e1d1b39146f71b47a9334c94d1fa70151cbb2edc",
+            "note": "worker exit 0; lead re-run no legal error lines."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Lead integrates.",
+        "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
       }
@@ -351811,20 +351833,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 3171,
-      "migratedPackets": 2709,
+      "migratedPackets": 2710,
       "statusCounts": {
         "pending": 31,
         "in_progress": 0,
         "ready_for_integration": 9,
-        "integrating": 1,
-        "migrated": 2709,
+        "integrating": 0,
+        "migrated": 2710,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T09:43:04.658Z",
+    "updatedAt": "2026-12-09T09:43:17.402Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
