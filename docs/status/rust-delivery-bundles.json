@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32270,
+    "revision": 32276,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T07:03:11.766Z",
-      "expiresAt": "2026-12-09T07:33:11.766Z",
+      "heartbeatAt": "2026-12-09T07:09:35.695Z",
+      "expiresAt": "2026-12-09T07:39:35.695Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -347938,6 +347938,57 @@
         "nextAction": "Finance-only combo (5/site), base/HR shapes, handover-unit and production shapes remain TS fallback at lines 89/91; register or prove unreachable, then remove templates.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.pms.exec-evidence-sources",
+        "goalId": "G4",
+        "owner": "pms",
+        "title": "PMS executive evidence reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/pms/server/src/adapters/executive-main-evidence-sources.ts",
+          "modules/pms/server/src/adapters/native_read_sql.rs",
+          "modules/pms/server/src/adapters/native-pms-read.ts",
+          "tests/unit/pms/**"
+        ],
+        "resources": [
+          "owner:pms"
+        ],
+        "claim": null,
+        "baseSha": "8490aaf527b40020cea6923776c5f15f4b628ee2",
+        "implementedCommit": "f191f246a0d5abf40771894236ae2a2083fadd7f",
+        "lastPushedSha": "f191f246a0d5abf40771894236ae2a2083fadd7f",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "f191f246a0d5abf40771894236ae2a2083fadd7f",
+            "before": 3,
+            "after": 0,
+            "note": "20 kinds native (occupancy 10 + guest-balance 5 + night-audit-blockers 5; READS 129 -> 149). Exported-reachable census only (raw internal 32-variant superset unreachable via exported surface, manufacturing precedent)."
+          },
+          {
+            "command": "cargo test -p erpx-pms-server --lib native_read_sql",
+            "result": "passed",
+            "sourceSha": "f191f246a0d5abf40771894236ae2a2083fadd7f",
+            "note": "44 passed incl. new hash test (lead re-verified); full crate 2 Postgres tests env-blocked (ERPX_TEST_ADMIN_URL), pre-existing."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "f191f246a0d5abf40771894236ae2a2083fadd7f",
+            "note": "exit 0 worker; lead re-run no pms error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -347946,21 +347997,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3100,
-      "migratedPackets": 2644,
+      "totalPackets": 3101,
+      "migratedPackets": 2645,
       "statusCounts": {
         "pending": 26,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2644,
+        "migrated": 2645,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T07:03:52.635Z",
+    "updatedAt": "2026-12-09T07:10:16.117Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
