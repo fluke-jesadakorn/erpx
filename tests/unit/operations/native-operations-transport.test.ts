@@ -2,6 +2,13 @@ import {describe,it,expect,vi} from 'vitest';
 import {readFileSync} from 'node:fs';
 vi.mock('next/headers',()=>({headers:async()=>new Headers()}));
 vi.mock('server-only',()=>({}));
+vi.mock('@erpx/operations-server/adapters/record-purchases',()=>({
+  workMetricHistoryAccess:vi.fn(async()=>({'my-tasks':true,'open-operations-exceptions':true,'exception-resolution-time':true,'operations-escalations':true,routines:true})),
+  workTaskProjectionReadScope:vi.fn(async()=>({where:'TRUE',args:[]})),
+}));
+vi.mock('@erpx/operations-server/adapters/routine-source-read',()=>({
+  routineSourceReadScope:vi.fn(async()=>({where:'TRUE',args:[]})),
+}));
 import {
   nativeOperationsLock,
   OPERATIONS_LOCK_LEGACY_ROUTINE_SOURCES,
@@ -17,6 +24,9 @@ import {
   type NativeOperationsPageContext,
 } from '../../../modules/operations/ui/src/adapters/server/native-operations';
 import {nativeOperationsAvailable} from '../../../platform/workplace/src/lib/native-operations';
+import {workTaskProjectionReadScope} from '@erpx/operations-server/adapters/record-purchases';
+import {routineSourceReadScope} from '@erpx/operations-server/adapters/routine-source-read';
+import {readExecutiveMetricProjection} from '../../../modules/operations/server/src/adapters/executive-metric-projections';
 
 const config=(overrides:Record<string,unknown>={})=>JSON.stringify({
   privateBaseUrl:'http://127.0.0.1:44993',
@@ -370,6 +380,20 @@ describe('native Operations caller-unit plans',()=>{
     expect(facts).toContain('${evidenceSelect(metric, alertSelect,');
     expect(facts).toContain('${evidenceSelect(metric, alertSelect)}');
   });
+  it('plans the executive-metric enforced my-tasks/routines subset kinds in Rust',()=>{
+    const source=reads();
+    expect(source.split('operations_rd_exec_metric_my_tasks_').length-1).toBe(18);
+    expect(source.split('operations_rd_exec_metric_routines_').length-1).toBe(6);
+    const facts=adapter('executive-metric-projections.ts');
+    expect(facts).toContain('OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WNOT_P0_M0_AUTH');
+    expect(facts).toContain('OPERATIONS_RD_EXEC_METRIC_ROUTINES_WENF_PENF_AUTH_HR');
+    expect(facts).toContain('myTasksEnforcedKind');
+    expect(facts).toContain('routinesEnforcedKind');
+    expect(facts).toContain("process.env.NODE_ENV === 'production'");
+    expect(facts).toContain('company_feature_rollouts');
+    expect(facts).toContain("countProjectionSql('t.state', 'staff_tasks'");
+    expect(facts).toContain('ageBand');
+  });
 });
 
 describe('closed Operations task and workforce scope variants',()=>{
@@ -401,6 +425,90 @@ describe('closed Operations task and workforce scope variants',()=>{
     }finally{
       fetchMock.mockRestore();
       if(previous===undefined)delete process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG;else process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG=previous;
+    }
+  });
+});
+
+describe('executive-metric enforced subset dispatch',()=>{
+  const purchaseMock=vi.mocked(workTaskProjectionReadScope) as any;
+  const routineMock=vi.mocked(routineSourceReadScope) as any;
+  const ENV_KEYS=['ERPX_APPS_PACKAGE_ENFORCEMENT','ERPX_PROJECTS_PACKAGE_ENFORCEMENT','ERPX_PMS_PACKAGE_ENFORCEMENT','ERPX_ENVIRONMENT','ERPX_DATABASE_MANIFEST','BETTER_AUTH_SECRET','ERPX_NATIVE_OPERATIONS_READ_CONFIG'] as const;
+  function loadLocalRuntimeEnv(){
+    try{
+      const text=readFileSync(new URL('../../../.env.local',import.meta.url),'utf8');
+      for(const line of text.split('\n')){
+        const match=/^(ERPX_DATABASE_MANIFEST|BETTER_AUTH_SECRET)=(.*)$/.exec(line.trim());
+        if(match&&!process.env[match[1]])process.env[match[1]]=match[2].replace(/^["']|["']$/g,'');
+      }
+    }catch{/* enforced cases assert below when unavailable */}
+  }
+  it('selects only the proved enforced my-tasks/routines kinds and falls back otherwise',async()=>{
+    loadLocalRuntimeEnv();
+    const saved=Object.fromEntries(ENV_KEYS.map(k=>[k,process.env[k]]));
+    const fetchBodies:any[]=[];
+    const fetchMock=vi.spyOn(globalThis,'fetch').mockImplementation(async(_url:any,init:any)=>{
+      const body=JSON.parse(String(init.body));
+      fetchBodies.push(body);
+      return new Response(JSON.stringify({data:{statements:[{sql:'SELECT 1',values:body.values}]}}),{status:200,headers:{'content-type':'application/json'}});
+    });
+    const actor={userId:'user-1',assignmentId:'assignment-1',role:'holding_owner',companyId:'company-1',branchId:'branch-1',departmentId:'dept-1',holdingId:'h1',holdingSlug:'acme',holdingName:'Acme',name:'T',email:'t@x',scope:{kind:'holding'},assignmentScope:'holding',inherited:false,modules:[],assignments:[],workspaces:[]} as never;
+    const filters={from:'2026-01-01',to:'2026-12-31',currency:'THB'};
+    const modes=(w:string,p:string,m:string)=>{process.env.ERPX_APPS_PACKAGE_ENFORCEMENT=w;process.env.ERPX_PROJECTS_PACKAGE_ENFORCEMENT=p;process.env.ERPX_PMS_PACKAGE_ENFORCEMENT=m;process.env.ERPX_ENVIRONMENT='local';};
+    const db=()=>{
+      const prepared:{sql:string,values:unknown[]}[]=[];
+      const stub:any={prepare(sql:string){const st:any={sql,values:[] as unknown[],bind(...v:unknown[]){st.values=v;prepared.push({sql,values:v});return st;},async all(){return{results:[]};},async first(){return null;}};return st;},batch:vi.fn(async()=>[{results:[],success:true,meta:{changes:0,duration:0}}]),prepared};
+      return stub;
+    };
+    const run=async(metric:string,w:string,p:string,m:string,nargs:number,act:any=actor,production=false)=>{
+      modes(w,p,m);
+      vi.stubEnv('NODE_ENV',production?'production':(saved.NODE_ENV??'test'));
+      purchaseMock.mockResolvedValue({where:'EXISTS(x)',args:Array(nargs).fill(null)});
+      routineMock.mockResolvedValue({where:'EXISTS(y)',args:Array(nargs).fill(null)});
+      fetchBodies.length=0;
+      const stub=db();
+      await readExecutiveMetricProjection(stub,act,metric as never,filters,'default' as never);
+      return {kinds:fetchBodies.map(b=>b.kind),values:fetchBodies[0]?.values,prepared:stub.prepared as {sql:string,values:unknown[]}[]};
+    };
+    try{
+      process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG=JSON.stringify({privateBaseUrl:'http://127.0.0.1:3999',timeoutMs:1000,holdings:[{origin:'https://acme.jesadakorn.com',holdingSlug:'acme',holdingId:'h1',companyId:'company-1'}]});
+      let out=await run('my-tasks','enforced','disabled','disabled',107);
+      expect(out.kinds).toEqual(['operations_rd_exec_metric_my_tasks_wenf_p0_m0_auth']);
+      expect(out.values).toHaveLength(115);
+      out=await run('my-tasks','shadow','shadow','shadow',28);
+      expect(out.kinds).toEqual(['operations_rd_exec_metric_my_tasks_wnot_p0_m0_auth_hr']);
+      expect(out.values).toHaveLength(36);
+      out=await run('my-tasks','disabled','shadow','enforced',53);
+      expect(out.kinds).toEqual(['operations_rd_exec_metric_my_tasks_wdis_pshadow_m1_auth']);
+      expect(out.values).toHaveLength(61);
+      out=await run('my-tasks','enforced','disabled','disabled',107,{...(actor as any),assignmentId:''});
+      expect(out.kinds).toEqual([]);
+      expect(out.prepared[0]?.sql).toContain('SELECT t.state label');
+      out=await run('my-tasks','enforced','disabled','disabled',107,actor,true);
+      expect(out.kinds).toEqual([]);
+      expect(out.prepared[0]?.sql).toContain('SELECT t.state label');
+      out=await run('my-tasks','shadow','shadow','shadow',18);
+      expect(out.kinds).toEqual([]);
+      out=await run('routines','enforced','disabled','disabled',27);
+      expect(out.kinds).toEqual(['operations_rd_exec_metric_routines_wenf_auth']);
+      expect(out.values).toHaveLength(33);
+      out=await run('routines','disabled','enforced','disabled',32);
+      expect(out.kinds).toEqual(['operations_rd_exec_metric_routines_penf_auth_hr']);
+      expect(out.values).toHaveLength(38);
+      out=await run('routines','enforced','enforced','disabled',28);
+      expect(out.kinds).toEqual(['operations_rd_exec_metric_routines_wenf_penf_auth']);
+      expect(out.values).toHaveLength(34);
+      out=await run('routines','enforced','disabled','disabled',21);
+      expect(out.kinds).toEqual([]);
+      expect(out.prepared[0]?.sql).toContain("SELECT 'Published' label");
+      out=await run('exception-resolution-time','enforced','disabled','disabled',107);
+      expect(out.kinds).toEqual([]);
+      expect(out.prepared[0]?.sql).toContain('visible_tasks');
+    }finally{
+      fetchMock.mockRestore();
+      vi.unstubAllEnvs();
+      for(const k of ENV_KEYS){if(saved[k]===undefined)delete process.env[k];else process.env[k]=saved[k];}
+      purchaseMock.mockResolvedValue({where:'TRUE',args:[]});
+      routineMock.mockResolvedValue({where:'TRUE',args:[]});
     }
   });
 });

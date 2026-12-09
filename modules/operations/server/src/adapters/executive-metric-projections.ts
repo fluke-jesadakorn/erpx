@@ -4,7 +4,8 @@ import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {executeNativeAll} from '@erpx/platform-runtime-server/public/native-plan';
 import { finalRootOwnerProjectionSources as organizationProjectionSources } from "@erpx/organization-server/public/final-root-owner-projection-sources";
 import { readMetricSources } from '@erpx/platform-runtime-server/public/executive/metric-sources';
-import { nativeOperationsReadSql } from './native-operations-read';
+import { nativeOperationsReadSql, OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WNOT_P0_M0_AUTH, OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WNOT_P0_M0_AUTH_HR, OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WDIS_PSHADOW_M1_AUTH, OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WDIS_PSHADOW_M1_AUTH_HR, OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WNOT_P1_M0_AUTH, OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WNOT_P1_M0_AUTH_HR, OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WNOT_P1_M1_AUTH, OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WNOT_P1_M1_AUTH_HR, OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WSHADOW_P0_M1_AUTH, OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WSHADOW_P0_M1_AUTH_HR, OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WENF_P0_M0_AUTH, OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WENF_P0_M0_AUTH_HR, OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WENF_P0_M1_AUTH, OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WENF_P0_M1_AUTH_HR, OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WENF_P1_M0_AUTH, OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WENF_P1_M0_AUTH_HR, OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WENF_P1_M1_AUTH, OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WENF_P1_M1_AUTH_HR, OPERATIONS_RD_EXEC_METRIC_ROUTINES_WENF_AUTH, OPERATIONS_RD_EXEC_METRIC_ROUTINES_WENF_AUTH_HR, OPERATIONS_RD_EXEC_METRIC_ROUTINES_PENF_AUTH, OPERATIONS_RD_EXEC_METRIC_ROUTINES_PENF_AUTH_HR, OPERATIONS_RD_EXEC_METRIC_ROUTINES_WENF_PENF_AUTH, OPERATIONS_RD_EXEC_METRIC_ROUTINES_WENF_PENF_AUTH_HR } from './native-operations-read';
+import { appsPackageEnforcementMode, pmsPackageEnforcementMode, projectsPackageEnforcementMode } from '@erpx/commercial-server/public/purchase-command-boundary';
 import "server-only";
 import { type Breakdown, type Filters, type MetricId } from "@erpx/platform-shared-ui/lib/executive/canvas";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
@@ -57,6 +58,80 @@ const EXEC_METRIC_OPERATIONS_ESCALATIONS_KINDS: Record<string, string> = {
     default_bscope: 'operations_rd_exec_metric_operations_escalations_default_bscope',
     default_dscope: 'operations_rd_exec_metric_operations_escalations_default_dscope',
 };
+/** Enforced-shape subset (24 census statements: my-tasks 9 purchase classes x
+ *  auth/auth_hr, routines 3 routine classes x auth/auth_hr). Dispatch is
+ *  exact, mirroring the record-purchases probes: the purchase/routine arg
+ *  count selects the auth shape (auth 24/53/82/107, auth+HR 28/61/94/123;
+ *  routines 27/31 vs 28/32) and the Work/Projects/PMS enforced flags select
+ *  the class the scope was rendered with (shadow renders identically to
+ *  disabled except the two named shadow classes). Only assignment-present
+ *  selected web shapes are eligible — the social actor scope in the purchase
+ *  fragment changes text for unselected actors, and base/HR shapes carry
+ *  disjoint arg counts — and only outside production, where the enforced
+ *  fragments' scheduled-feature text is not the censused fixed text (the
+ *  rollout/engineering markers fail closed as well). Handover-unit purchase
+ *  variants shift the arg count out of the registered set. Every other
+ *  shape (exception/open/escalations incl. age-band, base/HR, unselected,
+ *  handover, production) keeps the retained TypeScript builders below and
+ *  those branches are byte-untouched. Binds/order unchanged. */
+const EXEC_METRIC_MY_TASKS_ENFORCED_KINDS: Record<string, string> = {
+    wnot_p0_m0_auth: OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WNOT_P0_M0_AUTH,
+    wnot_p0_m0_auth_hr: OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WNOT_P0_M0_AUTH_HR,
+    wdis_pshadow_m1_auth: OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WDIS_PSHADOW_M1_AUTH,
+    wdis_pshadow_m1_auth_hr: OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WDIS_PSHADOW_M1_AUTH_HR,
+    wnot_p1_m0_auth: OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WNOT_P1_M0_AUTH,
+    wnot_p1_m0_auth_hr: OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WNOT_P1_M0_AUTH_HR,
+    wnot_p1_m1_auth: OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WNOT_P1_M1_AUTH,
+    wnot_p1_m1_auth_hr: OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WNOT_P1_M1_AUTH_HR,
+    wshadow_p0_m1_auth: OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WSHADOW_P0_M1_AUTH,
+    wshadow_p0_m1_auth_hr: OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WSHADOW_P0_M1_AUTH_HR,
+    wenf_p0_m0_auth: OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WENF_P0_M0_AUTH,
+    wenf_p0_m0_auth_hr: OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WENF_P0_M0_AUTH_HR,
+    wenf_p0_m1_auth: OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WENF_P0_M1_AUTH,
+    wenf_p0_m1_auth_hr: OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WENF_P0_M1_AUTH_HR,
+    wenf_p1_m0_auth: OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WENF_P1_M0_AUTH,
+    wenf_p1_m0_auth_hr: OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WENF_P1_M0_AUTH_HR,
+    wenf_p1_m1_auth: OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WENF_P1_M1_AUTH,
+    wenf_p1_m1_auth_hr: OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WENF_P1_M1_AUTH_HR,
+};
+const EXEC_METRIC_ROUTINES_ENFORCED_KINDS: Record<string, string> = {
+    wenf_auth: OPERATIONS_RD_EXEC_METRIC_ROUTINES_WENF_AUTH,
+    wenf_auth_hr: OPERATIONS_RD_EXEC_METRIC_ROUTINES_WENF_AUTH_HR,
+    penf_auth: OPERATIONS_RD_EXEC_METRIC_ROUTINES_PENF_AUTH,
+    penf_auth_hr: OPERATIONS_RD_EXEC_METRIC_ROUTINES_PENF_AUTH_HR,
+    wenf_penf_auth: OPERATIONS_RD_EXEC_METRIC_ROUTINES_WENF_PENF_AUTH,
+    wenf_penf_auth_hr: OPERATIONS_RD_EXEC_METRIC_ROUTINES_WENF_PENF_AUTH_HR,
+};
+const selectedWebActor = (a: WorkContext) => typeof a.assignmentId === 'string' && a.assignmentId.length > 0 && typeof a.role === 'string' && 'branchId' in a && 'departmentId' in a;
+const scheduledFormPresent = (where: string) => where.includes('company_feature_rollouts') || where.includes('engineering_subject');
+async function myTasksEnforcedKind(a: WorkContext, purchase: { where: string; args: unknown[] }) {
+    if (process.env.NODE_ENV === 'production' || !selectedWebActor(a) || scheduledFormPresent(purchase.where)) return '';
+    const n = purchase.args.length;
+    if (![24, 28, 53, 61, 82, 94, 107, 123].includes(n)) return '';
+    const [mode, projectMode] = await Promise.all([appsPackageEnforcementMode(), projectsPackageEnforcementMode()]);
+    const mEnf = await pmsPackageEnforcementMode() === 'enforced', pEnf = projectMode === 'enforced', hr = [28, 61, 94, 123].includes(n);
+    const key = mode !== 'enforced' && !pEnf && !mEnf && (n === 24 || n === 28) ? 'wnot_p0_m0'
+        : mode === 'disabled' && projectMode === 'shadow' && mEnf && (n === 53 || n === 61) ? 'wdis_pshadow_m1'
+        : mode !== 'enforced' && pEnf && !mEnf && (n === 82 || n === 94) ? 'wnot_p1_m0'
+        : mode !== 'enforced' && pEnf && mEnf && (n === 82 || n === 94) ? 'wnot_p1_m1'
+        : mode === 'shadow' && !pEnf && mEnf && (n === 82 || n === 94) ? 'wshadow_p0_m1'
+        : mode === 'enforced' && !pEnf && !mEnf && (n === 107 || n === 123) ? 'wenf_p0_m0'
+        : mode === 'enforced' && !pEnf && mEnf && (n === 107 || n === 123) ? 'wenf_p0_m1'
+        : mode === 'enforced' && pEnf && !mEnf && (n === 107 || n === 123) ? 'wenf_p1_m0'
+        : mode === 'enforced' && pEnf && mEnf && (n === 107 || n === 123) ? 'wenf_p1_m1' : '';
+    return key ? EXEC_METRIC_MY_TASKS_ENFORCED_KINDS[`${key}_${hr ? 'auth_hr' : 'auth'}`] ?? '' : '';
+}
+async function routinesEnforcedKind(a: WorkContext, routine: { where: string; args: unknown[] }) {
+    if (process.env.NODE_ENV === 'production' || !selectedWebActor(a) || scheduledFormPresent(routine.where)) return '';
+    const n = routine.args.length;
+    if (![27, 28, 31, 32].includes(n)) return '';
+    const [mode, projectMode] = await Promise.all([appsPackageEnforcementMode(), projectsPackageEnforcementMode()]);
+    const hr = n === 31 || n === 32;
+    const key = mode === 'enforced' && projectMode !== 'enforced' && (n === 27 || n === 31) ? 'wenf'
+        : mode !== 'enforced' && projectMode === 'enforced' && (n === 28 || n === 32) ? 'penf'
+        : mode === 'enforced' && projectMode === 'enforced' && (n === 28 || n === 32) ? 'wenf_penf' : '';
+    return key ? EXEC_METRIC_ROUTINES_ENFORCED_KINDS[`${key}_${hr ? 'auth_hr' : 'auth'}`] ?? '' : '';
+}
 export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: WorkContext, id: MetricId, f: Filters, breakdown: Breakdown): Promise<MetricSnapshot> {
     const access=await workMetricHistoryAccess(sourceDb,a);if(access[id as keyof typeof access]===false)throw new ApiError(403,'METRIC_SOURCE_UNAVAILABLE','This Work metric requires its retained purchase and current original authority.');
     const purchase=await workTaskProjectionReadScope(sourceDb,a);
@@ -66,6 +141,7 @@ export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: Wo
     if (id === "my-tasks") {
         values = [...scopeArgs, a.userId, Date.parse(f.from), Date.parse(f.to) + 86400000,...purchase.args];
         if (purchaseTrue) kind = OPERATIONS_RD_EXEC_METRIC_MY_TASKS;
+        else if ((kind = await myTasksEnforcedKind(a, purchase))) { /* enforced-shape kind above; values unchanged */ }
         else sql = countProjectionSql('t.state', 'staff_tasks', `${scopedAlias("t")} AND t.assignee_user_id=? AND t.state NOT IN ('draft','completed','cancelled') AND t.due_at>=? AND t.due_at<? AND ${purchase.where}`);
     }
     if (operationsMetrics.includes(id as OperationsMetricId)) {
@@ -117,6 +193,7 @@ export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: Wo
         const routine=await routineSourceReadScope(sourceDb,a);
         values = [...scopeArgs, a.userId,...routine.args];
         if (routine.where === 'TRUE' && routine.args.length === 0) kind = OPERATIONS_RD_EXEC_METRIC_ROUTINES;
+        else if ((kind = await routinesEnforcedKind(a, routine))) { /* enforced-shape kind above; values unchanged */ }
         else sql = countProjectionSql("'Published'", 'routine_templates', `${scopedAlias("t")} AND t.assignee_user_id=? AND t.published=1 AND ${routine.where}`, ' ', '');
     }
     let plannedSql = sql, plannedValues = values, raw: RawMetricRow[];
