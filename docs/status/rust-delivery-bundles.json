@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32867,
+    "revision": 32874,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T11:01:55.828Z",
-      "expiresAt": "2026-12-09T11:31:55.828Z",
+      "heartbeatAt": "2026-12-09T11:02:39.795Z",
+      "expiresAt": "2026-12-09T11:32:39.795Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -354066,6 +354066,111 @@
         "nextAction": "command_http.rs (benefits crate) currently resolves only read/lock statements; worker added read_statement->WRITES fallback (behaviour identical, writes excluded from STATEMENTS=109). Purity follow-up: add write arm in command_http.rs resolving write_statement() directly (projects precedent), remove read_statement fallback, keep tests green. Remaining benefits TS fallbacks (exec-metric engineering, record engineering shapes) stay in retire.benefits.remaining-sites.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.commerce.writes-metric-remainder",
+        "goalId": "G4",
+        "owner": "commerce",
+        "title": "Commerce writes and metric remainder kinds",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/commerce/server/src/adapters/billing-test-finance.ts",
+          "modules/commerce/server/src/adapters/attachments-service-facts.ts",
+          "modules/commerce/server/src/adapters/executive-metric-projections.ts",
+          "modules/commerce/server/src/adapters/native-commerce-read.ts",
+          "modules/commerce/server/src/adapters/native-owner-write.ts",
+          "modules/commerce/server/src/adapters/native_commerce_read_sql.rs",
+          "modules/commerce/server/src/adapters/order_http.rs",
+          "modules/commerce/server/src/adapters/owner_write_postgres.rs",
+          "modules/commerce/server/src/domain/owner_write.rs",
+          "modules/commerce/server/src/adapters/service-parts-posting-setup.ts",
+          "modules/commerce/server/src/adapters/posting-setup.ts",
+          "tests/unit/commerce/**"
+        ],
+        "resources": [
+          "owner:commerce"
+        ],
+        "claim": null,
+        "baseSha": "6be98b0ff60fd52d4b43df8fbc3a0700a4befcde",
+        "implementedCommit": "e1135bb6aefcb3cfe54a1d256e558ddadcc76c6c",
+        "lastPushedSha": "e1135bb6aefcb3cfe54a1d256e558ddadcc76c6c",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "e1135bb6aefcb3cfe54a1d256e558ddadcc76c6c",
+            "before": 3,
+            "after": 1,
+            "residual": [
+              {
+                "path": "modules/commerce/server/src/adapters/executive-metric-projections.ts",
+                "writes": 1,
+                "removalTaskId": "retire.commerce.recent-customer-and-prod-shapes",
+                "removalCondition": "Recent-customer dynamic timeline source fragment port or parameterized plan; prod posting shapes in linked task."
+              }
+            ],
+            "note": "15 kinds native: billing-test.document-status write (owner-write registry, idempotency key includes now per supplier.order-version precedent), 4 versionStep writes in separate WRITES registry with exclusive write branch in order_http plan_read (projects precedent; 422 targets preserved), 10 metric reads (cancellations/value/open-PO; STATEMENTS 225 -> 235). billing-test-finance + attachments-service-facts audit = 0."
+          },
+          {
+            "command": "cargo test -p erpx-commerce-server --lib",
+            "result": "passed",
+            "sourceSha": "e1135bb6aefcb3cfe54a1d256e558ddadcc76c6c",
+            "note": "124 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "e1135bb6aefcb3cfe54a1d256e558ddadcc76c6c",
+            "note": "worker: only operations worker WIP error; lead re-run grep commerce = no error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead; recent-customer tracked.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.commerce.recent-customer-and-prod-shapes",
+        "goalId": "G4",
+        "owner": "commerce",
+        "title": "Commerce recent-customer source and prod posting shapes",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/commerce/server/src/adapters/billing-test-finance.ts",
+          "modules/commerce/server/src/adapters/attachments-service-facts.ts",
+          "modules/commerce/server/src/adapters/executive-metric-projections.ts",
+          "modules/commerce/server/src/adapters/native-commerce-read.ts",
+          "modules/commerce/server/src/adapters/native-owner-write.ts",
+          "modules/commerce/server/src/adapters/native_commerce_read_sql.rs",
+          "modules/commerce/server/src/adapters/order_http.rs",
+          "modules/commerce/server/src/adapters/owner_write_postgres.rs",
+          "modules/commerce/server/src/domain/owner_write.rs",
+          "modules/commerce/server/src/adapters/service-parts-posting-setup.ts",
+          "modules/commerce/server/src/adapters/posting-setup.ts",
+          "tests/unit/commerce/**"
+        ],
+        "resources": [
+          "owner:commerce"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Recent-customer metric: customerTimelineEvents union varies with service/finance/legal/support visibility + DB support policy - needs DB-dependent census/design (fragment port candidate). Posting-setup prod/engineering EXISTS-rollout shapes (service-parts, posting-setup) need prod kinds or dim-flag parameterized plan; engineering attestation stays fallback by precedent.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -354074,21 +354179,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3209,
-      "migratedPackets": 2737,
+      "totalPackets": 3211,
+      "migratedPackets": 2738,
       "statusCounts": {
-        "pending": 42,
+        "pending": 43,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2737,
+        "migrated": 2738,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T11:02:18.075Z",
+    "updatedAt": "2026-12-09T11:03:41.156Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
