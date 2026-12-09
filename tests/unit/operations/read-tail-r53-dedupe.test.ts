@@ -31,13 +31,40 @@ async function evidenceSql() {
       sqls.push(sql);
       return { bind() { return this; }, async all() { return { results: [] }; }, async first() { return null; } };
     },
+    async batch(stmts: unknown[]) { return stmts.map(() => ({ results: [], success: true, meta: { changes: 0, duration: 0 } })); },
   } as never;
+  const native = await readFile(new URL('../../../modules/operations/server/src/adapters/native_operations_read_sql.rs', import.meta.url), 'utf8');
+  // The assignment-absent actor now plans through the native fragment
+  // channel instead of the retained prepare. The mock below splices the
+  // runtime fragment into the same Rust template bytes the planner owns, so
+  // the captured prepare SQL is exactly the assembled native statement;
+  // the retired-literal sha assertions below therefore still prove the
+  // assembled bytes equal the pre-r53 inline literals.
+  const templates = new Map<string, string>();
+  for (const match of native.matchAll(/pub const (RD_\w+): &str = "([^"]+)";/g)) {
+    const sql = native.match(new RegExp(`const SQL_${match[1].slice(3)}: &str = r#"([\\s\\S]*?)"#;`))?.[1];
+    if (sql) templates.set(match[2], sql);
+  }
   const actor = { companyId: 'c', branchId: 'b', departmentId: 'd', userId: 'u' } as never;
   const filters = { from: '2026-01-01', to: '2026-01-02', currency: 'USD' };
   const evidence = executiveMainEvidenceSources(db);
-  await evidence.factsSearchOperationsEvidence(actor, 1, 'operations-escalations', { filters, query: '', limit: 10, metric: 'operations-escalations' }, null);
-  await evidence.factsReadOperationsEvidence(actor, 1, 'open-operations-exceptions', filters, 'tid');
-  const native = await readFile(new URL('../../../modules/operations/server/src/adapters/native_operations_read_sql.rs', import.meta.url), 'utf8');
+  const previousEnv = process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG;
+  const previousFetch = globalThis.fetch;
+  process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG = JSON.stringify({ privateBaseUrl: 'http://127.0.0.1:3999', timeoutMs: 1000, holdings: [{ origin: 'https://acme.jesadakorn.com', holdingSlug: 'acme', holdingId: 'h1', companyId: 'company' }] });
+  globalThis.fetch = (async (_url: unknown, init: { body?: unknown }) => {
+    const body = JSON.parse(String(init.body)) as { kind: string; values: unknown[]; runtimePredicate?: string };
+    const template = templates.get(body.kind) ?? '';
+    const sql = template.split('__ERPX_PURCHASE_FRAGMENT__').join(body.runtimePredicate ?? '');
+    return new Response(JSON.stringify({ data: { statements: [{ sql, values: body.values }] } }), { status: 200, headers: { 'content-type': 'application/json' } });
+  }) as never;
+  try {
+    await evidence.factsSearchOperationsEvidence(actor, 1, 'operations-escalations', { filters, query: '', limit: 10, metric: 'operations-escalations' }, null);
+    await evidence.factsReadOperationsEvidence(actor, 1, 'open-operations-exceptions', filters, 'tid');
+  } finally {
+    globalThis.fetch = previousFetch;
+    if (previousEnv === undefined) delete process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG;
+    else process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG = previousEnv;
+  }
   return { search: sqls[0] ?? '', read: sqls[1] ?? '', structure: native };
 }
 

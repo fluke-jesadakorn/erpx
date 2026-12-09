@@ -443,8 +443,8 @@ describe('native Operations caller-unit plans',()=>{
       expect(out.runtimePredicate).toBe(where);
       expect(out.values).toHaveLength(25);
       out=await run('open-operations-exceptions','',null,{...(actor as any),assignmentId:''},{where:'TRUE',args:[]});
-      expect(out.kinds).toEqual([]);
-      expect(out.prepared[0]?.sql).toContain('FROM staff_tasks t WHERE');
+      expect(out.kinds).toEqual(['operations_rd_exec_main_evidence_search_dept_open_q0c0_frag_na','operations_rd_exec_main_evidence_read_dept_open_frag_na']);
+      expect(out.values).toHaveLength(23);
       out=await run('open-operations-exceptions','',null,{...(actor as any),assignmentId:''},{where,args:[null,null]},true);
       expect(out.kinds).toEqual([]);
       expect(out.prepared[0]?.sql).toContain('FROM staff_tasks t WHERE');

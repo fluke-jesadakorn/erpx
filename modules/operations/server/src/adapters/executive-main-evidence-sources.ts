@@ -142,7 +142,9 @@ const READ_FRAG_NA_KINDS = new Map<string, string>([
  *  (visibility fence differs by one bind) use the *_frag_na templates
  *  (24 search + 6 read; same census, 780 NA assembly checks) selected
  *  by the same assignment truthiness that renders the fence; their
- *  TRUE-purchase shapes keep the retained prepare on the flat dispatch.
+ *  TRUE-purchase shapes (fragment `TRUE`, zero binds) likewise assemble
+ *  through the same NA templates when the flat dispatch's assignment
+ *  gate declines (census-verified assembly, 30 combos).
  *  Production, scheduled-form (rollout/engineering) and unsafe
  *  (empty/;/placeholder-mismatch) fragments likewise keep the retained
  *  prepares. */
@@ -154,7 +156,7 @@ function openEvidenceKind(kinds: Map<string, string>, actor: WorkContext, metric
 }
 function evidenceFragmentKind(kinds: Map<string, string>, naKinds: Map<string, string>, actor: WorkContext, metric: string, suffix: string, scopeSql: string, purchase: { where: string; args: unknown[] }) {
     if (process.env.NODE_ENV === 'production') return '';
-    if (!purchase.where || purchase.where === 'TRUE' || purchase.where.includes(';')) return '';
+    if (!purchase.where || purchase.where.includes(';')) return '';
     if (scopeSql.includes('company_feature_rollouts') || scopeSql.includes('engineering_subject')) return '';
     if ((purchase.where.match(/\?/g) ?? []).length !== purchase.args.length) return '';
     const vis = actor.departmentId ? 'DEPT' : 'BRANCH';
