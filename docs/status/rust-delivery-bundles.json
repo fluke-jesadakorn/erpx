@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32740,
+    "revision": 32746,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T10:05:13.242Z",
-      "expiresAt": "2026-12-09T10:35:13.242Z",
+      "heartbeatAt": "2026-12-09T10:05:38.954Z",
+      "expiresAt": "2026-12-09T10:35:38.954Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -352291,6 +352291,55 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.people-payroll.finance-group-person",
+        "goalId": "G4",
+        "owner": "people_payroll",
+        "title": "People-payroll finance group person names read",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/finance-group-person-facts.ts",
+          "tests/unit/people_payroll/**"
+        ],
+        "resources": [
+          "owner:people_payroll"
+        ],
+        "claim": null,
+        "baseSha": "3fe428a503051da118418d035269fa345c96f68a",
+        "implementedCommit": "291ec60c848e97db2d2771076e5a4bf066f57caa",
+        "lastPushedSha": "291ec60c848e97db2d2771076e5a4bf066f57caa",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "291ec60c848e97db2d2771076e5a4bf066f57caa",
+            "before": 1,
+            "after": 0,
+            "note": "Variable-IN switched to existing PP ANY kind people_payroll_rd_records_request_legal_names_any (sha 160a16bd..., binds [companyId, ids.join(',')]). Reachable n=1..4 only (sole caller guards empty). Finance-side registration rejected: would need non-public cross-owner import + package cycle - PP reuse precedent-identical."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "291ec60c848e97db2d2771076e5a4bf066f57caa",
+            "note": "worker exit 0; lead re-run no PP/finance-group error lines."
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "291ec60c848e97db2d2771076e5a4bf066f57caa",
+            "note": "295 passed at slice time (registry unchanged this slice); lead re-verified typecheck+audit only, cargo unchanged code."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -352299,21 +352348,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3178,
-      "migratedPackets": 2719,
+      "totalPackets": 3179,
+      "migratedPackets": 2720,
       "statusCounts": {
         "pending": 29,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2719,
+        "migrated": 2720,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T10:05:23.837Z",
+    "updatedAt": "2026-12-09T10:05:49.798Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
