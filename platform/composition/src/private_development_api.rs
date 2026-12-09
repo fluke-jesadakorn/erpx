@@ -11824,6 +11824,7 @@ fn validate_request(state: &Boundary, request: &Request) -> Result<(), BoundaryD
                 && path.ends_with("/assets/read-plan")
             || path.ends_with("/pos/owner-write")
             || path.ends_with("/organization/owner-write")
+            || path.ends_with("/organization/owner-write-plan")
             || path.ends_with("/system/collaboration/owner-write"));
     if state.policy.audience(host).is_none()
         && !(host == state.loopback
