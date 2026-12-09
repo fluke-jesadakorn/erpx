@@ -1656,9 +1656,63 @@ const STATEMENTS: &[NativeBenefitReadStatement] = &[
     READ_GUARD_FILE_SOURCE_ELECTION_MANAGE_OTHER_SELF_AUTH_HR,
 ];
 
+/// Owner-owned caller-unit write plans, kept in a separate registry from
+/// the read/guard `STATEMENTS` above so read counts never inflate. The
+/// caller binds `[now, target_id, expected_version]`; the mounted
+/// `benefits/command-plan` route resolves these kinds through
+/// `read_statement`'s write fallback below and returns the exact SQL for
+/// the caller to execute on its own open unit inside its transaction.
+pub const WRITE_ATTACHMENT_VERSION_STEP_PLAN: &str = "benefits_write_attachment_version_step_plan";
+const SQL_WRITE_ATTACHMENT_VERSION_STEP_PLAN: &str =
+    "UPDATE benefit_plans SET version=version+1,updated_at=? WHERE id=? AND version=?";
+const WRITE_ATTACHMENT_VERSION_STEP_PLAN_STATEMENT: NativeBenefitReadStatement = NativeBenefitReadStatement {
+    kind: WRITE_ATTACHMENT_VERSION_STEP_PLAN,
+    sql: SQL_WRITE_ATTACHMENT_VERSION_STEP_PLAN,
+    bind_count: 3,
+};
+pub const WRITE_ATTACHMENT_VERSION_STEP_DEPENDENT: &str = "benefits_write_attachment_version_step_dependent";
+const SQL_WRITE_ATTACHMENT_VERSION_STEP_DEPENDENT: &str =
+    "UPDATE benefit_dependents SET version=version+1,updated_at=? WHERE id=? AND version=?";
+const WRITE_ATTACHMENT_VERSION_STEP_DEPENDENT_STATEMENT: NativeBenefitReadStatement = NativeBenefitReadStatement {
+    kind: WRITE_ATTACHMENT_VERSION_STEP_DEPENDENT,
+    sql: SQL_WRITE_ATTACHMENT_VERSION_STEP_DEPENDENT,
+    bind_count: 3,
+};
+pub const WRITE_ATTACHMENT_VERSION_STEP_ELECTION: &str = "benefits_write_attachment_version_step_election";
+const SQL_WRITE_ATTACHMENT_VERSION_STEP_ELECTION: &str =
+    "UPDATE benefit_elections SET version=version+1,updated_at=? WHERE id=? AND version=?";
+const WRITE_ATTACHMENT_VERSION_STEP_ELECTION_STATEMENT: NativeBenefitReadStatement = NativeBenefitReadStatement {
+    kind: WRITE_ATTACHMENT_VERSION_STEP_ELECTION,
+    sql: SQL_WRITE_ATTACHMENT_VERSION_STEP_ELECTION,
+    bind_count: 3,
+};
+
+const WRITES: &[NativeBenefitReadStatement] = &[
+    WRITE_ATTACHMENT_VERSION_STEP_PLAN_STATEMENT,
+    WRITE_ATTACHMENT_VERSION_STEP_DEPENDENT_STATEMENT,
+    WRITE_ATTACHMENT_VERSION_STEP_ELECTION_STATEMENT,
+];
+
+/// Whether a kind is an allow-listed owner write plan (never in `STATEMENTS`).
+pub fn is_write(kind: &str) -> bool {
+    write_statement(kind).is_some()
+}
+
+/// Resolve an allow-listed owner write kind. Any unregistered kind fails closed.
+pub fn write_statement(kind: &str) -> Option<&'static NativeBenefitReadStatement> {
+    WRITES.iter().find(|statement| statement.kind == kind)
+}
+
 /// Resolve an allow-listed owner read kind. Any unregistered kind fails closed.
+/// The benefits command-plan route resolves read, guard, lock and write
+/// kinds through this function (locks via their own registry arm in the
+/// route), so write kinds fall back to the separate `WRITES` registry;
+/// `STATEMENTS` itself stays reads/guards only.
 pub fn read_statement(kind: &str) -> Option<&'static NativeBenefitReadStatement> {
-    STATEMENTS.iter().find(|statement| statement.kind == kind)
+    STATEMENTS
+        .iter()
+        .find(|statement| statement.kind == kind)
+        .or_else(|| WRITES.iter().find(|statement| statement.kind == kind))
 }
 
 #[cfg(test)]
@@ -2094,6 +2148,29 @@ mod tests {
             assert!(statement.sql.contains("AND FALSE)"), "{kind}");
             assert!(statement.sql.ends_with("))"), "{kind}");
         }
+    }
+
+    #[test]
+    fn attachment_version_step_writes_keep_the_retired_literals() {
+        // Writes live outside STATEMENTS: the read registry count is unchanged.
+        assert_eq!(STATEMENTS.len(), 109);
+        let cases = [
+            (WRITE_ATTACHMENT_VERSION_STEP_PLAN, "UPDATE benefit_plans SET version=version+1,updated_at=? WHERE id=? AND version=?"),
+            (WRITE_ATTACHMENT_VERSION_STEP_DEPENDENT, "UPDATE benefit_dependents SET version=version+1,updated_at=? WHERE id=? AND version=?"),
+            (WRITE_ATTACHMENT_VERSION_STEP_ELECTION, "UPDATE benefit_elections SET version=version+1,updated_at=? WHERE id=? AND version=?"),
+        ];
+        for (kind, sql) in cases {
+            let statement = write_statement(kind).expect("registered owner write kind");
+            assert_eq!(statement.kind, kind);
+            assert_eq!(statement.sql, sql, "{kind}");
+            assert_eq!(statement.bind_count, 3, "{kind}");
+            assert_eq!(statement.sql.matches('?').count(), 3, "{kind}");
+            assert!(is_write(kind), "{kind}");
+            assert!(STATEMENTS.iter().all(|item| item.kind != kind), "{kind} must stay out of STATEMENTS");
+            assert_eq!(read_statement(kind).map(|item| item.kind), Some(kind), "{kind}");
+        }
+        assert!(write_statement("benefits_write_unknown").is_none());
+        assert!(!is_write(RD_ATTACHMENT_BENEFIT_DEPENDENTS));
     }
 
 }

@@ -2,7 +2,7 @@ import 'server-only';
 import { Agent, request as httpRequest } from 'node:http';
 import lockContract from './benefits-lock-plans.json' with { type: 'json' };
 import { assertionPlan } from '@erpx/workflow-server/public/command-assertions';
-import { executeNativeAll, executeNativeFirst, nativeStatement } from '@erpx/platform-runtime-server/public/native-plan';
+import { executeNativeAll, executeNativeFirst, executeNativeRun, nativeStatement } from '@erpx/platform-runtime-server/public/native-plan';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 
@@ -441,3 +441,46 @@ export const GUARD_FILE_SOURCE_ELECTION_MANAGE_OTHER_KINDS = {
   self_auth_nohr: 'benefits_guard_file_source_election_manage_other_self_auth_nohr',
   self_auth_hr: 'benefits_guard_file_source_election_manage_other_self_auth_hr',
 } as const;
+
+/** Attachment version-step write kinds shared with the separate Rust
+ * writes registry in `native_owner_read_sql.rs` (outside the read
+ * `STATEMENTS`). Binds are `[now, target_id, expected_version]`. */
+export const WRITE_ATTACHMENT_VERSION_STEP_PLAN = 'benefits_write_attachment_version_step_plan';
+export const WRITE_ATTACHMENT_VERSION_STEP_DEPENDENT = 'benefits_write_attachment_version_step_dependent';
+export const WRITE_ATTACHMENT_VERSION_STEP_ELECTION = 'benefits_write_attachment_version_step_election';
+
+/** One owner-planned caller-unit write descriptor, mirroring
+ * `nativeBenefitGuard`: planning happens at execution time through the
+ * same command-plan route, and the returned SQL executes on the caller's
+ * open unit (context db when the batch resolver supplies it), so the
+ * write stays inside the caller's transaction exactly as the retired
+ * prepared literal did. No SQL is composed here. */
+export function nativeBenefitWriteStatement(
+  db: SqlDatabase,
+  kind: string,
+  values: readonly unknown[],
+): SqlStatement {
+  if (!/^benefits_write_[a-z0-9_]{1,100}$/.test(kind)) return unavailable('BENEFIT_OWNER_READ_INVALID', 'Use one bounded Benefits owner write.');
+  let context: GuardContext | undefined;
+  const bound = [...values];
+  const execute = async (): Promise<SqlResult<Record<string, unknown>>> => {
+    const cfg = benefitOwnerReadConfiguration(process.env[NATIVE_BENEFITS_OWNER_READ_CONFIG]);
+    const planned = await createBenefitOwnerReadClient(cfg, httpPost)(kind, bound);
+    return executeNativeRun<Record<string, unknown>>(context?.db ?? db, planned);
+  };
+  const descriptor = {
+    __nativeWrite: true as const,
+    kind,
+    withContext(next: GuardContext) { context = { ...context, ...next }; return descriptor; },
+    bind(...extra: unknown[]) { bound.push(...extra); return descriptor; },
+    run() { return execute(); },
+    async first<T = Record<string, unknown>>(): Promise<T | null> {
+      return ((await execute()).results[0] as T | undefined) ?? null;
+    },
+    async all<T = Record<string, unknown>>(): Promise<SqlResult<T>> {
+      return (await execute()) as unknown as SqlResult<T>;
+    },
+    async raw<T = unknown[]>(): Promise<T[]> { return [] as T[]; },
+  };
+  return descriptor as unknown as SqlStatement;
+}
