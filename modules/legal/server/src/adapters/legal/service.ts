@@ -6,7 +6,7 @@ import {parseItem} from '@erpx/legal-server/domain/model';
 import { finalRootOwnerProjectionSources as identity_accessProjectionSources } from "@erpx/identity-access-server/public/final-root-owner-projection-sources";
 import { legalManagerAvailableSql } from "../legal-read-tail-r9-sources";
 import { legalItemSelectSql } from "../legal-read-tail-r16-sources";
-import {nativeLegalGuard,nativeLegalReadAll,nativeLegalReadFirst,LEGAL_GUARD_HOLD_PRESERVABLE,LEGAL_GUARD_HOLD_SOURCES_PRESERVABLE,LEGAL_GUARD_SETTINGS_ENABLED,LEGAL_GUARD_MANAGER_AVAILABLE,LEGAL_RD_MANAGER_AVAILABLE,LEGAL_RD_SERVICE_COMMENTS,LEGAL_RD_SERVICE_DOCUMENTS,LEGAL_RD_SERVICE_ENVELOPES,LEGAL_RD_SERVICE_EVENTS,LEGAL_RD_SERVICE_MEMBERS,LEGAL_RD_SERVICE_SHARES,LEGAL_RD_SERVICE_SIGNERS,LEGAL_RD_SERVICE_SUBMISSIONS} from "../native-legal-read";
+import { nativeLegalGuard, nativeLegalReadAll, nativeLegalReadFirst, LEGAL_GUARD_HOLD_PRESERVABLE, LEGAL_GUARD_HOLD_SOURCES_PRESERVABLE, LEGAL_GUARD_SETTINGS_ENABLED, LEGAL_GUARD_MANAGER_AVAILABLE, LEGAL_RD_MANAGER_AVAILABLE, LEGAL_RD_SERVICE_COMMENTS, LEGAL_RD_SERVICE_DOCUMENTS, LEGAL_RD_SERVICE_ENVELOPES, LEGAL_RD_SERVICE_EVENTS, LEGAL_RD_SERVICE_MEMBERS, LEGAL_RD_SERVICE_SHARES, LEGAL_RD_SERVICE_SIGNERS, LEGAL_RD_SERVICE_SUBMISSIONS, LEGAL_RD_SERVICE_ITEMS_N_OPEN, LEGAL_RD_SERVICE_ITEMS_N_ENF, LEGAL_RD_SERVICE_TOTAL_N_OPEN, LEGAL_RD_SERVICE_TOTAL_N_ENF, LEGAL_RD_SERVICE_COUNTS_N_OPEN, LEGAL_RD_SERVICE_COUNTS_N_ENF, LEGAL_RD_SERVICE_HOLDS_N, LEGAL_RD_SERVICE_LINKS_N, LEGAL_RD_SERVICE_ITEMS_R_OPEN, LEGAL_RD_SERVICE_ITEMS_R_ENF, LEGAL_RD_SERVICE_TOTAL_R_OPEN, LEGAL_RD_SERVICE_TOTAL_R_ENF, LEGAL_RD_SERVICE_COUNTS_R_OPEN, LEGAL_RD_SERVICE_COUNTS_R_ENF, LEGAL_RD_SERVICE_HOLDS_R, LEGAL_RD_SERVICE_LINKS_R } from "../native-legal-read";
 import contract from '../legal-service-sources.json' with {type:'json'};
 import {nativeLegalHoldNotice} from "../native-legal-hold-notice";
 import "server-only";
@@ -57,37 +57,14 @@ function listScope(q:LegalListQuery){
   ];
 return {clause,args};}
 return createLegalRegisterApplication({actor:a,clock:{now:()=>Date.now()},identifiers:{next:()=>crypto.randomUUID()},require:permission=>requirePermission(a,permission),can:permission=>hasPermission(a,permission),samePerson:userId=>samePerson(a,userId),permissionCatalog,error:(status,code,message)=>new ApiError(status,code,message),hash,utf8Length:value=>Buffer.byteLength(value),access:(id,permission)=>access(db,a,id,permission),eligible:(id,scope,permission)=>eligible(db,a,id,scope,permission),people:()=>legalPeople(db,a),repository:{
-items:async(query:LegalListQuery)=>{const {clause,args}=listScope(query),purchase=await purchasedRead();return db
-      .prepare(
-        `${legalItemSelectSql}${clause} AND ${purchase.where} ORDER BY i.updated_at DESC,i.id LIMIT 30 OFFSET ?`,
-      )
-      .bind(...args, (query.page - 1) * 30)
-      .all<LegalItem>();},
-total:async(query:LegalListQuery)=>{const {clause,args}=listScope(query),purchase=await purchasedRead();return db
-      .prepare(fill(contract.total,{clause,purchase:purchase.where}))
-      .bind(...args)
-      .first<{ n: number }>();},
-counts:async()=>{const purchase=await purchasedRead();return db
-      .prepare(
-        fill(contract.stateCounts,{visibility:v.sql,purchase:purchase.where}),
-      )
-      .bind(...v.values)
-      .all<{ state: string; count: number }>();},
+items:async(query:LegalListQuery)=>{const {args}=listScope(query),purchase=await purchasedRead(),enforced=!!purchase.purchases&&await legalPackageEnforcementMode()==='enforced';return nativeLegalReadAll<LegalItem>(a.role==='legal_requester'?(enforced?LEGAL_RD_SERVICE_ITEMS_R_ENF:LEGAL_RD_SERVICE_ITEMS_R_OPEN):(enforced?LEGAL_RD_SERVICE_ITEMS_N_ENF:LEGAL_RD_SERVICE_ITEMS_N_OPEN),[...args,(query.page-1)*30],db);},
+total:async(query:LegalListQuery)=>{const {args}=listScope(query),purchase=await purchasedRead(),enforced=!!purchase.purchases&&await legalPackageEnforcementMode()==='enforced';return nativeLegalReadFirst<{ n: number }>(a.role==='legal_requester'?(enforced?LEGAL_RD_SERVICE_TOTAL_R_ENF:LEGAL_RD_SERVICE_TOTAL_R_OPEN):(enforced?LEGAL_RD_SERVICE_TOTAL_N_ENF:LEGAL_RD_SERVICE_TOTAL_N_OPEN),args,db);},
+counts:async()=>{const purchase=await purchasedRead(),enforced=!!purchase.purchases&&await legalPackageEnforcementMode()==='enforced';return nativeLegalReadAll<{ state: string; count: number }>(a.role==='legal_requester'?(enforced?LEGAL_RD_SERVICE_COUNTS_R_ENF:LEGAL_RD_SERVICE_COUNTS_R_OPEN):(enforced?LEGAL_RD_SERVICE_COUNTS_N_ENF:LEGAL_RD_SERVICE_COUNTS_N_OPEN),v.values,db);},
 documents:(id:string)=>nativeLegalReadAll<DocumentVersion>(LEGAL_RD_SERVICE_DOCUMENTS,[id],db),
 events:(id:string)=>nativeLegalReadAll<LegalDetail["events"][number]>(LEGAL_RD_SERVICE_EVENTS,[id],db),
 members:(id:string)=>nativeLegalReadAll<LegalDetail["members"][number]>(LEGAL_RD_SERVICE_MEMBERS,[id],db),
-holds:(id:string)=>{return db
-        .prepare(
-          fill(contract.holds,{holdScope:holdScope.sql}),
-        )
-        .bind(...holdScope.values, id, a.userId, id)
-        .all<LegalDetail["holds"][number]>();},
-links:(id:string)=>{return db
-        .prepare(
-          fill(contract.links,{linkScope:linkScope.sql}),
-        )
-        .bind(id, ...linkScope.values)
-        .all<LegalDetail["links"][number]>();},
+holds:(id:string)=>nativeLegalReadAll<LegalDetail["holds"][number]>(a.role==='legal_requester'?LEGAL_RD_SERVICE_HOLDS_R:LEGAL_RD_SERVICE_HOLDS_N,[...holdScope.values,id,a.userId,id],db),
+links:(id:string)=>nativeLegalReadAll<LegalDetail["links"][number]>(a.role==='legal_requester'?LEGAL_RD_SERVICE_LINKS_R:LEGAL_RD_SERVICE_LINKS_N,[id,...linkScope.values],db),
 comments:(id:string)=>nativeLegalReadAll<LegalDetail["comments"][number]>(LEGAL_RD_SERVICE_COMMENTS,[id],db),
 envelopes:(id:string)=>nativeLegalReadAll<Omit<LegalDetail["envelopes"][number], "signers">>(LEGAL_RD_SERVICE_ENVELOPES,[id],db),
 signers:(envelopeId:string)=>nativeLegalReadAll<LegalDetail["envelopes"][number]["signers"][number]>(LEGAL_RD_SERVICE_SIGNERS,[envelopeId],db),

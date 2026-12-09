@@ -210,9 +210,25 @@ pub const LEGAL_RD_CANONICAL_CURRENT_SCOPE_HR: &str = "legal_rd_canonical_curren
 pub const LEGAL_RD_CANONICAL_CURRENT_SCOPE_BOTH: &str = "legal_rd_canonical_current_scope_both";
 pub const LEGAL_RD_INVITATION_SHARE: &str = "legal_rd_invitation_share";
 pub const LEGAL_RD_INVITATION_SHARE_ENFORCED: &str = "legal_rd_invitation_share_enforced";
+pub const LEGAL_RD_SERVICE_ITEMS_N_OPEN: &str = "legal_rd_service_items_n_open";
+pub const LEGAL_RD_SERVICE_ITEMS_N_ENF: &str = "legal_rd_service_items_n_enf";
+pub const LEGAL_RD_SERVICE_TOTAL_N_OPEN: &str = "legal_rd_service_total_n_open";
+pub const LEGAL_RD_SERVICE_TOTAL_N_ENF: &str = "legal_rd_service_total_n_enf";
+pub const LEGAL_RD_SERVICE_COUNTS_N_OPEN: &str = "legal_rd_service_counts_n_open";
+pub const LEGAL_RD_SERVICE_COUNTS_N_ENF: &str = "legal_rd_service_counts_n_enf";
+pub const LEGAL_RD_SERVICE_HOLDS_N: &str = "legal_rd_service_holds_n";
+pub const LEGAL_RD_SERVICE_LINKS_N: &str = "legal_rd_service_links_n";
+pub const LEGAL_RD_SERVICE_ITEMS_R_OPEN: &str = "legal_rd_service_items_r_open";
+pub const LEGAL_RD_SERVICE_ITEMS_R_ENF: &str = "legal_rd_service_items_r_enf";
+pub const LEGAL_RD_SERVICE_TOTAL_R_OPEN: &str = "legal_rd_service_total_r_open";
+pub const LEGAL_RD_SERVICE_TOTAL_R_ENF: &str = "legal_rd_service_total_r_enf";
+pub const LEGAL_RD_SERVICE_COUNTS_R_OPEN: &str = "legal_rd_service_counts_r_open";
+pub const LEGAL_RD_SERVICE_COUNTS_R_ENF: &str = "legal_rd_service_counts_r_enf";
+pub const LEGAL_RD_SERVICE_HOLDS_R: &str = "legal_rd_service_holds_r";
+pub const LEGAL_RD_SERVICE_LINKS_R: &str = "legal_rd_service_links_r";
 
 /// Every fixed read kind in contract order.
-pub const LEGAL_RD_KINDS: [&str; 160] = [
+pub const LEGAL_RD_KINDS: [&str; 176] = [
     LEGAL_RD_PORTAL_DOCUMENT_SUMMARY,
     LEGAL_RD_PORTAL_COMMENTS,
     LEGAL_RD_PORTAL_ENVELOPES,
@@ -373,6 +389,22 @@ pub const LEGAL_RD_KINDS: [&str; 160] = [
     LEGAL_RD_CANONICAL_CURRENT_SCOPE_BOTH,
     LEGAL_RD_INVITATION_SHARE,
     LEGAL_RD_INVITATION_SHARE_ENFORCED,
+    LEGAL_RD_SERVICE_ITEMS_N_OPEN,
+    LEGAL_RD_SERVICE_ITEMS_N_ENF,
+    LEGAL_RD_SERVICE_TOTAL_N_OPEN,
+    LEGAL_RD_SERVICE_TOTAL_N_ENF,
+    LEGAL_RD_SERVICE_COUNTS_N_OPEN,
+    LEGAL_RD_SERVICE_COUNTS_N_ENF,
+    LEGAL_RD_SERVICE_HOLDS_N,
+    LEGAL_RD_SERVICE_LINKS_N,
+    LEGAL_RD_SERVICE_ITEMS_R_OPEN,
+    LEGAL_RD_SERVICE_ITEMS_R_ENF,
+    LEGAL_RD_SERVICE_TOTAL_R_OPEN,
+    LEGAL_RD_SERVICE_TOTAL_R_ENF,
+    LEGAL_RD_SERVICE_COUNTS_R_OPEN,
+    LEGAL_RD_SERVICE_COUNTS_R_ENF,
+    LEGAL_RD_SERVICE_HOLDS_R,
+    LEGAL_RD_SERVICE_LINKS_R,
 ];
 
 static LEGAL_READS: OnceLock<BTreeMap<String, String>> = OnceLock::new();
@@ -652,7 +684,7 @@ mod tests {
     fn fixed_read_contract_is_complete_bounded_and_read_only() {
         assert_eq!(
             digest(LEGAL_READ_PLAN_SOURCES_JSON),
-            "dcab64acf484dd0b3ea8febeec601d28e4ccf2ad277458aee23c467416ae8c0e"
+            "b918f6fd1427d346098de9f909b5f03b189856fc39a428031e8336b9fbbbea1b"
         );
         let reads = legal_reads();
         assert_eq!(reads.len(), LEGAL_RD_KINDS.len());
@@ -684,6 +716,56 @@ mod tests {
             .contains(&kind)
             {
                 assert_eq!(binds, 6, "{kind}");
+            } else if [
+                LEGAL_RD_SERVICE_ITEMS_N_OPEN,
+                LEGAL_RD_SERVICE_ITEMS_N_ENF,
+            ]
+            .contains(&kind)
+            {
+                assert_eq!(binds, 17, "{kind}");
+            } else if [
+                LEGAL_RD_SERVICE_ITEMS_R_OPEN,
+                LEGAL_RD_SERVICE_ITEMS_R_ENF,
+            ]
+            .contains(&kind)
+            {
+                assert_eq!(binds, 18, "{kind}");
+            } else if [
+                LEGAL_RD_SERVICE_TOTAL_N_OPEN,
+                LEGAL_RD_SERVICE_TOTAL_N_ENF,
+            ]
+            .contains(&kind)
+            {
+                assert_eq!(binds, 16, "{kind}");
+            } else if [
+                LEGAL_RD_SERVICE_TOTAL_R_OPEN,
+                LEGAL_RD_SERVICE_TOTAL_R_ENF,
+            ]
+            .contains(&kind)
+            {
+                assert_eq!(binds, 17, "{kind}");
+            } else if [
+                LEGAL_RD_SERVICE_COUNTS_N_OPEN,
+                LEGAL_RD_SERVICE_COUNTS_N_ENF,
+            ]
+            .contains(&kind)
+            {
+                assert_eq!(binds, 6, "{kind}");
+            } else if [
+                LEGAL_RD_SERVICE_COUNTS_R_OPEN,
+                LEGAL_RD_SERVICE_COUNTS_R_ENF,
+            ]
+            .contains(&kind)
+            {
+                assert_eq!(binds, 7, "{kind}");
+            } else if [LEGAL_RD_SERVICE_HOLDS_N].contains(&kind) {
+                assert_eq!(binds, 9, "{kind}");
+            } else if [LEGAL_RD_SERVICE_HOLDS_R].contains(&kind) {
+                assert_eq!(binds, 10, "{kind}");
+            } else if [LEGAL_RD_SERVICE_LINKS_N].contains(&kind) {
+                assert_eq!(binds, 7, "{kind}");
+            } else if [LEGAL_RD_SERVICE_LINKS_R].contains(&kind) {
+                assert_eq!(binds, 8, "{kind}");
             } else {
                 assert!((1..=5).contains(&binds), "{kind}:{binds}");
             }

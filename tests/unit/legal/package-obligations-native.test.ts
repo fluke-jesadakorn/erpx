@@ -523,6 +523,22 @@ const fixedKinds = [
   'legal_rd_canonical_current_scope_both',
   'legal_rd_invitation_share',
   'legal_rd_invitation_share_enforced',
+  'legal_rd_service_items_n_open',
+  'legal_rd_service_items_n_enf',
+  'legal_rd_service_total_n_open',
+  'legal_rd_service_total_n_enf',
+  'legal_rd_service_counts_n_open',
+  'legal_rd_service_counts_n_enf',
+  'legal_rd_service_holds_n',
+  'legal_rd_service_links_n',
+  'legal_rd_service_items_r_open',
+  'legal_rd_service_items_r_enf',
+  'legal_rd_service_total_r_open',
+  'legal_rd_service_total_r_enf',
+  'legal_rd_service_counts_r_open',
+  'legal_rd_service_counts_r_enf',
+  'legal_rd_service_holds_r',
+  'legal_rd_service_links_r',
 ];
 
 describe('native Legal fixed read cutover', () => {
@@ -549,6 +565,17 @@ describe('native Legal fixed read cutover', () => {
       else if (kind === 'legal_rd_canonical_current_scope_both') expect(binds).toBe(29);
       else if (kind === 'legal_rd_visible_item') expect(binds).toBe(7);
       else if (kind === 'legal_rd_visible_item_request') expect(binds).toBe(8);
+      else if (kind === 'legal_rd_service_items_n_open' || kind === 'legal_rd_service_items_n_enf') expect(binds).toBe(17);
+      else if (kind === 'legal_rd_service_items_r_open' || kind === 'legal_rd_service_items_r_enf') expect(binds).toBe(18);
+      else if (kind === 'legal_rd_service_total_n_open' || kind === 'legal_rd_service_total_n_enf') expect(binds).toBe(16);
+      else if (kind === 'legal_rd_service_total_r_open' || kind === 'legal_rd_service_total_r_enf') expect(binds).toBe(17);
+      else if (kind === 'legal_rd_service_counts_n_open' || kind === 'legal_rd_service_counts_n_enf') expect(binds).toBe(6);
+      else if (kind === 'legal_rd_service_counts_r_open' || kind === 'legal_rd_service_counts_r_enf') expect(binds).toBe(7);
+      else if (kind === 'legal_rd_service_holds_n') expect(binds).toBe(9);
+      else if (kind === 'legal_rd_service_holds_r') expect(binds).toBe(10);
+      else if (kind === 'legal_rd_service_links_n') expect(binds).toBe(7);
+      else if (kind === 'legal_rd_service_links_r') expect(binds).toBe(8);
+
       else expect(binds).toBeLessThanOrEqual(5);
       expect(sql).not.toContain(';');
     }
@@ -986,7 +1013,7 @@ describe('native Legal fixed read cutover', () => {
       ),
     ]);
     expect(plan).toContain('include_str!("legal-read-plan-sources.json")');
-    expect(plan).toContain('pub const LEGAL_RD_KINDS: [&str; 160]');
+    expect(plan).toContain('pub const LEGAL_RD_KINDS: [&str; 176]');
     expect(plan).toContain('pub fn legal_read_plan_sql');
     expect(publicRead).toContain('LEGAL_RD_PORTAL_DOCUMENT_SUMMARY');
     expect(publicRead).toContain('legal_read_plan_sql');

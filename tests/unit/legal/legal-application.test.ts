@@ -734,10 +734,11 @@ it("keeps the register list, count, hold and link reads in the native contract w
   expect(shared.match(/SELECT /g) ?? []).toHaveLength(0);
   expect(shared).toContain("legal-service-sources.json");
   expect(shared).toContain("fill(contract.listClause");
-  expect(shared).toContain("fill(contract.total");
-  expect(shared).toContain("fill(contract.stateCounts");
-  expect(shared).toContain("fill(contract.holds");
-  expect(shared).toContain("fill(contract.links");
+  expect(shared).toContain("LEGAL_RD_SERVICE_ITEMS_N_OPEN");
+  expect(shared).toContain("LEGAL_RD_SERVICE_TOTAL_N_OPEN");
+  expect(shared).toContain("LEGAL_RD_SERVICE_COUNTS_N_OPEN");
+  expect(shared).toContain("LEGAL_RD_SERVICE_HOLDS_N");
+  expect(shared).toContain("LEGAL_RD_SERVICE_LINKS_N");
   expect(shared).toContain('LEGAL_GUARD_HOLD_PRESERVABLE');
   expect(shared).toContain('LEGAL_GUARD_HOLD_SOURCES_PRESERVABLE');
   expect(shared).toContain('LEGAL_GUARD_SETTINGS_ENABLED');
