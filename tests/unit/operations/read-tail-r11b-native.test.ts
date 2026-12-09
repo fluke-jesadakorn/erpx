@@ -72,7 +72,7 @@ describe('operations read-tail r11b attachment purchase witness native cutover',
 
   it('grows the native allow-list from 25 to 26 kinds with no duplicate entry', async () => {
     const native = await registry();
-    expect(native.match(/const READ_[A-Z_]+: NativeReadStatement/g) ?? []).toHaveLength(152);
+    expect(native.match(/const READ_[A-Z_]+: NativeReadStatement/g) ?? []).toHaveLength(172);
     for (const v of variants) {
       expect(native.match(new RegExp(`\\bRD_${v.kind}\\b`, 'g')) ?? []).toHaveLength(4);
     }
