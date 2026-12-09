@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31741,
+    "revision": 31747,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T02:57:29.682Z",
-      "expiresAt": "2026-12-09T03:27:29.682Z",
+      "heartbeatAt": "2026-12-09T03:03:41.011Z",
+      "expiresAt": "2026-12-09T03:33:41.011Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -342839,6 +342839,74 @@
         "nextAction": "Closed at the known directory group commit: audit 333 -> 332.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.identity-access.queued-authority-scope",
+        "goalId": "G4",
+        "owner": "identity_access",
+        "title": "Identity queued command authority scope read",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/identity-access/server/src/adapters/queued-command-authority.ts",
+          "modules/identity-access/server/src/adapters/native-control-read-plan.ts",
+          "modules/identity-access/server/src/adapters/control_read_plan.rs",
+          "tests/unit/identity_access/**"
+        ],
+        "resources": [
+          "owner:identity_access"
+        ],
+        "claim": null,
+        "baseSha": "1577b742e1c86ad177860601d8b3ee95d1c9fb04",
+        "implementedCommit": "beb5002b18c5b325746162a8ebb24668900df4e2",
+        "lastPushedSha": "beb5002b18c5b325746162a8ebb24668900df4e2",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "beb5002b18c5b325746162a8ebb24668900df4e2",
+            "before": 1,
+            "after": 0,
+            "note": "Scoped to retire.identity-access.queued-authority-scope: the queued authority read is now five native Identity kinds covering permission, base account, authority, HR and authority+HR scope shapes, selected by the actor flags. Global static audit 332 -> 331; identity module SELECT tail 108 -> 105."
+          },
+          {
+            "command": "cargo test -p erpx-identity-access-server --lib",
+            "result": "passed",
+            "sourceSha": "beb5002b18c5b325746162a8ebb24668900df4e2",
+            "note": "199 passed, 7 ignored; the 1 remaining failure is the pre-existing environment-dependent PostgreSQL profile read."
+          },
+          {
+            "command": "identity_access r36 native-retirement and r45 dedupe suites",
+            "result": "passed",
+            "sourceSha": "beb5002b18c5b325746162a8ebb24668900df4e2",
+            "note": "r45 8/8; r36 native-retirement retains its 1 pre-existing unrelated iamServiceNodeSubquerySql failure."
+          },
+          {
+            "command": "identity_access.native-lane-12.unit and identity_access.people-access.unit",
+            "result": "passed",
+            "sourceSha": "beb5002b18c5b325746162a8ebb24668900df4e2",
+            "note": "13/13 and 3/3."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "beb5002b18c5b325746162a8ebb24668900df4e2",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "beb5002b18c5b325746162a8ebb24668900df4e2"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the queued authority scope commit: audit 332 -> 331.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -342847,21 +342915,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2999,
-      "migratedPackets": 2557,
+      "totalPackets": 3000,
+      "migratedPackets": 2558,
       "statusCounts": {
         "pending": 12,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2557,
+        "migrated": 2558,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T03:02:14.198Z",
+    "updatedAt": "2026-12-09T03:08:28.179Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "4b7446a2a3ce88af11e6f78abfa4f706ffd2017e",
