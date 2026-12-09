@@ -69,7 +69,7 @@ describe('Learning read-tail r7 byte-identical families', () => {
       ['evaluation-source-policy.ts', 'actorScopeExistsProbe', 1],
       // d638334fc moved the purchase target image into the native owner plan.
       ['purchases.ts', 'assignmentsImage', 0],
-      ['people-evaluation-facts.ts', 'assignmentsImage', 1],
+      ['people-evaluation-facts.ts', 'assignmentsImage', 0],
       ['metric-purchases.ts', 'sourceLiteral', 1],
       ['package-obligations.ts', 'sourceLiteral', 2],
     ] as const) {

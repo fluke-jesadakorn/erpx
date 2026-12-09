@@ -147,6 +147,19 @@ pub const LEARNING_RD_PEOPLE_EVALUATION_IMAGE_ENFORCED_PROD_DENIED: &str = "lear
 pub const LEARNING_RD_PEOPLE_EVALUATION_ROWS_ENFORCED_PROD_PERMITTED: &str = "learning_rd_people_evaluation_rows_enforced_prod_permitted";
 pub const LEARNING_RD_PEOPLE_EVALUATION_ROWS_ENFORCED_PROD_DENIED: &str = "learning_rd_people_evaluation_rows_enforced_prod_denied";
 
+// People-evaluation scheduled-template kinds: one template per site x
+// permitted/denied carrying a single __LEARNING_SCHEDULED__ slot, shared
+// by the eng kind (trailing validated segment) and built kind (segment
+// constructed from the compiled artifact).
+pub const LEARNING_RD_PEOPLE_EVALUATION_IMAGE_SCHEDULED_ENG_PERMITTED: &str = "learning_rd_people_evaluation_image_scheduled_eng_permitted";
+pub const LEARNING_RD_PEOPLE_EVALUATION_IMAGE_SCHEDULED_ENG_DENIED: &str = "learning_rd_people_evaluation_image_scheduled_eng_denied";
+pub const LEARNING_RD_PEOPLE_EVALUATION_IMAGE_SCHEDULED_BUILT_PERMITTED: &str = "learning_rd_people_evaluation_image_scheduled_built_permitted";
+pub const LEARNING_RD_PEOPLE_EVALUATION_IMAGE_SCHEDULED_BUILT_DENIED: &str = "learning_rd_people_evaluation_image_scheduled_built_denied";
+pub const LEARNING_RD_PEOPLE_EVALUATION_ROWS_SCHEDULED_ENG_PERMITTED: &str = "learning_rd_people_evaluation_rows_scheduled_eng_permitted";
+pub const LEARNING_RD_PEOPLE_EVALUATION_ROWS_SCHEDULED_ENG_DENIED: &str = "learning_rd_people_evaluation_rows_scheduled_eng_denied";
+pub const LEARNING_RD_PEOPLE_EVALUATION_ROWS_SCHEDULED_BUILT_PERMITTED: &str = "learning_rd_people_evaluation_rows_scheduled_built_permitted";
+pub const LEARNING_RD_PEOPLE_EVALUATION_ROWS_SCHEDULED_BUILT_DENIED: &str = "learning_rd_people_evaluation_rows_scheduled_built_denied";
+
 const KINDS: &[&str] = &[
     LEARNING_RD_ATTACHMENT_PURCHASE_COURSE_SOURCE,
     LEARNING_RD_ATTACHMENT_PURCHASE_ASSIGNMENT_SOURCE,
@@ -224,9 +237,294 @@ const KINDS: &[&str] = &[
     LEARNING_RD_PEOPLE_EVALUATION_IMAGE_ENFORCED_PROD_DENIED,
     LEARNING_RD_PEOPLE_EVALUATION_ROWS_ENFORCED_PROD_PERMITTED,
     LEARNING_RD_PEOPLE_EVALUATION_ROWS_ENFORCED_PROD_DENIED,
+    LEARNING_RD_PEOPLE_EVALUATION_IMAGE_SCHEDULED_ENG_PERMITTED,
+    LEARNING_RD_PEOPLE_EVALUATION_IMAGE_SCHEDULED_ENG_DENIED,
+    LEARNING_RD_PEOPLE_EVALUATION_IMAGE_SCHEDULED_BUILT_PERMITTED,
+    LEARNING_RD_PEOPLE_EVALUATION_IMAGE_SCHEDULED_BUILT_DENIED,
+    LEARNING_RD_PEOPLE_EVALUATION_ROWS_SCHEDULED_ENG_PERMITTED,
+    LEARNING_RD_PEOPLE_EVALUATION_ROWS_SCHEDULED_ENG_DENIED,
+    LEARNING_RD_PEOPLE_EVALUATION_ROWS_SCHEDULED_BUILT_PERMITTED,
+    LEARNING_RD_PEOPLE_EVALUATION_ROWS_SCHEDULED_BUILT_DENIED,
 ];
 
 /// Every allow-listed owner plan kind in registry order.
+
+/// Built rollout segment template for the people-evaluation scheduled kinds
+/// (POS/PMS pattern): the release literal is stamped from the same compiled
+/// artifact at plan time and the built kinds fail closed while unbuilt.
+const PEOPLE_EVALUATION_BUILT_SEGMENT_TEMPLATE: &str = r#"EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=a.company_id AND f.module_id='learning' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND EXISTS(SELECT 1 FROM company_release_acceptances release
+    JOIN company_legal_release_revisions revision ON revision.company_id=release.company_id
+    JOIN (SELECT "company_id","status","version" FROM company_business_acceptance) setup ON setup.company_id=release.company_id
+    WHERE release.company_id=f.company_id AND release.revoked_at IS NULL
+    AND release.scope_version='legal-th-operations-v1' AND release.software_version='__LEARNING_RELEASE__'
+    AND release.configuration_revision=revision.revision AND setup.status='accepted' AND setup.version=release.setup_version
+    AND release.id=(SELECT latest.id FROM company_release_acceptances latest WHERE latest.company_id=release.company_id AND latest.scope_version=release.scope_version ORDER BY latest.created_at DESC,latest.id DESC LIMIT 1)
+    
+    AND NOT EXISTS(SELECT 1 FROM (VALUES ('legal_workflows','legal.manage'),('legal_content','legal.manage'),('legal_access','organization.manage'),('legal_documents','legal.manage'),('legal_ai','legal.manage'),('legal_release','organization.manage'),('legal_operations','organization.manage')) AS required(id,permission) WHERE NOT EXISTS(
+      SELECT 1 FROM company_release_gate_reviews gate JOIN (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) reviewer ON reviewer.id=gate.assignment_id
+      WHERE gate.company_id=release.company_id AND gate.release_id=release.id AND gate.criterion_id=required.id
+      AND gate.state='passed' AND gate.permission=required.permission AND reviewer.user_id=gate.reviewer_id
+      AND reviewer.company_id=release.company_id AND reviewer.scope_kind='holding'
+      AND iam_assignment_active(reviewer.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+      AND iam_principal_active(reviewer.user_id,reviewer.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+      AND iam_role_allows(reviewer.role,reviewer.company_id,required.permission)
+      AND NOT iam_same_person(gate.reviewer_id,release.requested_by,release.company_id))) ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND EXISTS(SELECT 1 FROM company_release_acceptances release
+    JOIN company_release_revisions revision ON revision.company_id=release.company_id
+    JOIN (SELECT "company_id","status","version" FROM company_business_acceptance) setup ON setup.company_id=release.company_id
+    WHERE release.company_id=f.company_id AND release.revoked_at IS NULL
+    AND release.scope_version='thai-hotel-v1-crm-analytics' AND release.software_version='__LEARNING_RELEASE__'
+    AND release.configuration_revision=revision.revision AND setup.status='accepted' AND setup.version=release.setup_version
+    AND release.id=(SELECT latest.id FROM company_release_acceptances latest WHERE latest.company_id=release.company_id AND latest.scope_version=release.scope_version ORDER BY latest.created_at DESC,latest.id DESC LIMIT 1)
+    AND (SELECT count(*) FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) branch WHERE branch.company_id=release.company_id AND branch.kind='branch' AND branch.status='active')=1 AND (SELECT NOT EXISTS(SELECT 1 FROM (SELECT "id","company_id","name","base_currency","accounting_basis","status","version","created_by","created_at","updated_at" FROM finance_charts) c WHERE c.company_id=scope_company.id AND c.base_currency<>'THB')
+    AND NOT EXISTS(SELECT 1 FROM (SELECT "company_id","chart_id","currency","receivable_account_id","payable_account_id","revenue_account_id","inventory_account_id","clearing_account_id","cogs_account_id","input_tax_account_id","output_tax_account_id","cash_account_id" FROM commerce_settings) c WHERE c.company_id=scope_company.id AND c.currency<>'THB')
+    AND NOT EXISTS(SELECT 1 FROM (SELECT "company_id","currency" FROM pos_settings) c WHERE c.company_id=scope_company.id AND c.currency<>'THB')
+    AND NOT EXISTS(SELECT 1 FROM (SELECT "id","company_id","branch_id","name","business_date","state","config_json","version","created_by","updated_at" FROM pms_properties) c WHERE c.company_id=scope_company.id AND c.config_json::jsonb->>'currency' IS DISTINCT FROM 'THB')
+    AND NOT EXISTS(SELECT 1 FROM (SELECT "id","company_id","name","country_code","currency","frequency","timezone","calendar_json","status","created_by","created_at","updated_at","overtime_multiplier_bps","proration_method","schedule_enabled","pay_delay_days","schedule_anchor_date","schedule_version" FROM hr_pay_groups) c WHERE c.company_id=scope_company.id AND c.status='active' AND (c.country_code<>'TH' OR c.currency<>'THB'))
+    FROM (SELECT release.company_id::text AS id) scope_company)
+    AND NOT EXISTS(SELECT 1 FROM (VALUES ('documentation','organization.manage'),('hotel','pms.approve'),('crm_analytics','commerce.approve'),('marketing_analytics','records.write'),('restaurant','pos.approve'),('procurement','organization.manage'),('hr','people.manage'),('thai_payroll','payroll.approve'),('ai','organization.manage'),('money_access','finance.approve'),('release','organization.manage'),('operations','organization.manage'),('hotel_signoff','pms.approve'),('payroll_signoff','payroll.approve'),('finance_signoff','finance.approve')) AS required(id,permission) WHERE NOT EXISTS(
+      SELECT 1 FROM company_release_gate_reviews gate JOIN (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) reviewer ON reviewer.id=gate.assignment_id
+      WHERE gate.company_id=release.company_id AND gate.release_id=release.id AND gate.criterion_id=required.id
+      AND gate.state='passed' AND gate.permission=required.permission AND reviewer.user_id=gate.reviewer_id
+      AND reviewer.company_id=release.company_id AND reviewer.scope_kind='holding'
+      AND iam_assignment_active(reviewer.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+      AND iam_principal_active(reviewer.user_id,reviewer.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+      AND iam_role_allows(reviewer.role,reviewer.company_id,required.permission)
+      AND NOT iam_same_person(gate.reviewer_id,release.requested_by,release.company_id))))) END))"#;
+
+const PEOPLE_EVALUATION_ENG_KINDS: &[&str] = &[
+    LEARNING_RD_PEOPLE_EVALUATION_IMAGE_SCHEDULED_ENG_PERMITTED,
+    LEARNING_RD_PEOPLE_EVALUATION_IMAGE_SCHEDULED_ENG_DENIED,
+    LEARNING_RD_PEOPLE_EVALUATION_ROWS_SCHEDULED_ENG_PERMITTED,
+    LEARNING_RD_PEOPLE_EVALUATION_ROWS_SCHEDULED_ENG_DENIED,
+];
+const PEOPLE_EVALUATION_BUILT_KINDS: &[&str] = &[
+    LEARNING_RD_PEOPLE_EVALUATION_IMAGE_SCHEDULED_BUILT_PERMITTED,
+    LEARNING_RD_PEOPLE_EVALUATION_IMAGE_SCHEDULED_BUILT_DENIED,
+    LEARNING_RD_PEOPLE_EVALUATION_ROWS_SCHEDULED_BUILT_PERMITTED,
+    LEARNING_RD_PEOPLE_EVALUATION_ROWS_SCHEDULED_BUILT_DENIED,
+];
+
+/// Compiled release artifact version, read from the same pinned artifact
+/// the TypeScript renderer uses.
+pub fn people_evaluation_artifact_version() -> &'static str {
+    static VERSION: OnceLock<String> = OnceLock::new();
+    VERSION
+        .get_or_init(|| {
+            serde_json::from_str::<serde_json::Value>(include_str!(
+                "../../../../../platform/catalogue/src/release-artifact.json"
+            ))
+            .ok()
+            .and_then(|value| value.get("softwareVersion")?.as_str().map(str::to_owned))
+            .unwrap_or_else(|| "unbuilt".to_owned())
+        })
+        .as_str()
+}
+
+fn pe_is_lower_hex(s: &str, len: usize) -> bool {
+    s.len() == len && s.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+fn pe_extract_literal<'a>(s: &'a str, marker: &str) -> Option<&'a str> {
+    let start = s.find(marker)? + marker.len();
+    let rest = &s[start..];
+    let stop = rest.find('\'')?;
+    Some(&rest[..stop])
+}
+
+fn pe_validate_roster_identity(identity: &str) -> bool {
+    let Some(rest) = identity.strip_prefix(
+        "/*erpx-native-engineering-fence*/ (current_user='erpx_test_admin' AND session_user='erpx_test_admin' AND floor(extract(epoch FROM pg_postmaster_start_time())*1000)::bigint=",
+    ) else {
+        return false;
+    };
+    const MS_END: &str =
+        " AND EXISTS(SELECT 1 FROM pg_database d JOIN pg_roles role ON role.rolname=current_user WHERE d.datname=current_database() AND pg_get_userbyid(d.datdba)='erpx_test_admin' AND NOT role.rolsuper AND NOT role.rolcreaterole AND NOT role.rolreplication AND NOT role.rolbypassrls AND role.rolcanlogin AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','UPDATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','UPDATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','DELETE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','DELETE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','INSERT') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','INSERT') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','TRUNCATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','TRUNCATE') AND NOT EXISTS(SELECT 1 FROM aclexplode(COALESCE(d.datacl,acldefault('d',d.datdba))) acl WHERE acl.grantee=0 AND acl.privilege_type='CONNECT') AND (";
+    let Some(ms_end) = rest.find(MS_END) else {
+        return false;
+    };
+    let ms_str = &rest[..ms_end];
+    let Ok(ms) = ms_str.parse::<u64>() else {
+        return false;
+    };
+    if ms == 0 || ms > 9007199254740991 || ms.to_string() != ms_str {
+        return false;
+    }
+    let Some(entries_str) = rest[ms_end + MS_END.len()..].strip_suffix(")))") else {
+        return false;
+    };
+    let mut rest_entries = entries_str;
+    let mut count = 0;
+    let mut tokens: Vec<&str> = Vec::new();
+    let mut oids: Vec<u64> = Vec::new();
+    loop {
+        let Some(r1) = rest_entries.strip_prefix("(d.datname='erpx_dev_rust_") else {
+            return false;
+        };
+        let Some(tok_end) = r1.find("' AND d.oid=") else {
+            return false;
+        };
+        let token = &r1[..tok_end];
+        if !pe_is_lower_hex(token, 32) || tokens.contains(&token) {
+            return false;
+        }
+        let r2 = &r1[tok_end + "' AND d.oid=".len()..];
+        const OID_END: &str =
+            "::oid AND shobj_description(d.oid,'pg_database')='erpx-rust-test:";
+        let Some(oid_end) = r2.find(OID_END) else {
+            return false;
+        };
+        let oid_str = &r2[..oid_end];
+        let Ok(oid) = oid_str.parse::<u64>() else {
+            return false;
+        };
+        if oid == 0 || oid > 4294967295 || oid.to_string() != oid_str || oids.contains(&oid) {
+            return false;
+        }
+        let r3 = &r2[oid_end + OID_END.len()..];
+        let Some(tok2_end) = r3.find("')") else {
+            return false;
+        };
+        if &r3[..tok2_end] != token {
+            return false;
+        }
+        tokens.push(token);
+        oids.push(oid);
+        count += 1;
+        let after = &r3[tok2_end + 2..];
+        if after.is_empty() {
+            break;
+        }
+        let Some(next) = after.strip_prefix(" OR ") else {
+            return false;
+        };
+        rest_entries = next;
+    }
+    count == 3
+}
+
+/// Validate the renderer-computed engineering scheduled segment for the
+/// `a.company_id` expression. Learning is outside the pilot release scope,
+/// so the accepted side of the wrapper is the fixed `FALSE` render; the
+/// segment is reconstructed identity-exact before substitution.
+fn pe_validate_eng_scheduled(scheduled: &str, artifact: &str) -> bool {
+    if scheduled.is_empty() || scheduled.len() > 32768 {
+        return false;
+    }
+    const FENCE: &str = "/*erpx-native-engineering-fence*/";
+    if scheduled.matches(FENCE).count() > 1 {
+        return false;
+    }
+    let ban_checked = scheduled.replace(FENCE, "");
+    if ban_checked.contains(';')
+        || ban_checked.contains("--")
+        || ban_checked.contains("/*")
+        || ban_checked.contains("*/")
+    {
+        return false;
+    }
+    const PREFIX: &str = "(SELECT (FALSE OR (";
+    if !scheduled.starts_with(PREFIX)
+        || !scheduled.ends_with(
+            "FROM (SELECT a.company_id::text company_id) engineering_subject)",
+        )
+    {
+        return false;
+    }
+    let (Some(run), Some(fingerprint), Some(version), Some(manifest)) = (
+        pe_extract_literal(scheduled, "engineering.run_id='"),
+        pe_extract_literal(scheduled, "engineering.source_fingerprint='"),
+        pe_extract_literal(scheduled, "engineering.software_version='"),
+        pe_extract_literal(scheduled, "engineering.release_manifest_sha256='"),
+    ) else {
+        return false;
+    };
+    if !pe_is_lower_hex(run, 12) || !pe_is_lower_hex(fingerprint, 64) || !pe_is_lower_hex(manifest, 64) {
+        return false;
+    }
+    if version != format!("release-{fingerprint}") || version != artifact {
+        return false;
+    }
+    const ENG_MARKER: &str =
+        " AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE ";
+    let Some(eng_idx) = scheduled.find(ENG_MARKER) else {
+        return false;
+    };
+    let identity = &scheduled[PREFIX.len()..eng_idx];
+    if identity.starts_with("current_database() IN (") {
+        let expected_identity = format!(
+            "current_database() IN ('erpx_browser_{run}_h001_db','erpx_browser_{run}_h002_db','erpx_browser_{run}_h003_db')"
+        );
+        if identity != expected_identity {
+            return false;
+        }
+    } else if !pe_validate_roster_identity(identity) {
+        return false;
+    }
+    let expected = format!("(SELECT (FALSE OR ({identity} AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='{run}' AND engineering.source_fingerprint='{fingerprint}' AND engineering.software_version='{version}' AND engineering.release_manifest_sha256='{manifest}' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT a.company_id::text company_id) engineering_subject)");
+    expected == scheduled
+}
+
+fn pe_valid_read_value(value: &serde_json::Value) -> bool {
+    match value {
+        serde_json::Value::Null => true,
+        serde_json::Value::String(s) => !s.is_empty() && s.len() <= 1_000_000,
+        serde_json::Value::Number(n) => n.as_i64().is_some_and(|v| v >= 0),
+        _ => false,
+    }
+}
+
+/// Plan one people-evaluation scheduled-template statement. Eng kinds carry
+/// the retired binds plus the validated scheduled segment as the trailing
+/// value (consumed by the planner, never executed as a bind); built kinds
+/// carry only the retired binds and the segment is constructed from the
+/// compiled artifact, failing closed while unbuilt.
+pub fn plan_people_evaluation_scheduled(
+    kind: &str,
+    values: &[serde_json::Value],
+    artifact: &str,
+) -> Option<(String, Vec<serde_json::Value>)> {
+    let eng = PEOPLE_EVALUATION_ENG_KINDS.contains(&kind);
+    let built = PEOPLE_EVALUATION_BUILT_KINDS.contains(&kind);
+    if !eng && !built {
+        return None;
+    }
+    let template = statement(kind)?;
+    if template.matches("__LEARNING_SCHEDULED__").count() != 1 {
+        return None;
+    }
+    let binds = template.matches('?').count();
+    if values.len() != binds + usize::from(eng)
+        || !values[..binds].iter().all(pe_valid_read_value)
+    {
+        return None;
+    }
+    let segment = if eng {
+        let scheduled = values[binds].as_str()?;
+        if !pe_validate_eng_scheduled(scheduled, artifact) {
+            return None;
+        }
+        scheduled.to_owned()
+    } else {
+        if artifact == "unbuilt" {
+            return None;
+        }
+        PEOPLE_EVALUATION_BUILT_SEGMENT_TEMPLATE.replace("__LEARNING_RELEASE__", artifact)
+    };
+    let sql = template.replace("__LEARNING_SCHEDULED__", &segment);
+    if sql.contains(';') || sql.contains("__LEARNING_") {
+        return None;
+    }
+    Some((sql, values[..binds].to_vec()))
+}
+
+/// Plan with the compiled release artifact.
+pub fn plan_people_evaluation_scheduled_compiled(
+    kind: &str,
+    values: &[serde_json::Value],
+) -> Option<(String, Vec<serde_json::Value>)> {
+    plan_people_evaluation_scheduled(kind, values, people_evaluation_artifact_version())
+}
+
 pub fn kinds() -> &'static [&'static str] {
     KINDS
 }
@@ -242,8 +540,8 @@ mod tests {
 
     #[test]
     fn registry_has_exactly_the_retired_owner_kinds() {
-        assert_eq!(kinds().len(), 76);
-        assert_eq!(sources().statements.len(), kinds().len());
+        assert_eq!(kinds().len(), 84);
+        assert_eq!(sources().statements.len(), kinds().len() + 1); // +1 built segment template entry (not a plan kind)
         for kind in kinds() {
             assert!(statement(kind).is_some(), "{kind}");
             let prefix = kind.split('_').take(2).collect::<Vec<_>>().join("_");
@@ -416,6 +714,14 @@ mod tests {
             (LEARNING_RD_PEOPLE_EVALUATION_IMAGE_ENFORCED_PROD_DENIED, 2105usize, 12usize, "da3e760c9cf5c9e9b033efcb99fa7f6e08d40224e7880672078d3d3db332c3bf"),
             (LEARNING_RD_PEOPLE_EVALUATION_ROWS_ENFORCED_PROD_PERMITTED, 2198usize, 18usize, "38249d75ffca2dc8dae8cc035aaf5522277f426e3b9063409da76ce8ca9549e0"),
             (LEARNING_RD_PEOPLE_EVALUATION_ROWS_ENFORCED_PROD_DENIED, 2199usize, 18usize, "913564373e95c5cf16aa777924cb7f35b0be0eb53dc0e75fb7307d1cd519d3c8"),
+            (LEARNING_RD_PEOPLE_EVALUATION_IMAGE_SCHEDULED_ENG_PERMITTED, 2121usize, 12usize, "a69cb290ed78c25a6884d9cc84b921fbcee1ed082bcd0c114672f0f31535e623"),
+            (LEARNING_RD_PEOPLE_EVALUATION_IMAGE_SCHEDULED_ENG_DENIED, 2122usize, 12usize, "06f924370d1e518cce319fd6ad126bc6059be05036ead5f78fc2662b409c82e5"),
+            (LEARNING_RD_PEOPLE_EVALUATION_IMAGE_SCHEDULED_BUILT_PERMITTED, 2121usize, 12usize, "a69cb290ed78c25a6884d9cc84b921fbcee1ed082bcd0c114672f0f31535e623"),
+            (LEARNING_RD_PEOPLE_EVALUATION_IMAGE_SCHEDULED_BUILT_DENIED, 2122usize, 12usize, "06f924370d1e518cce319fd6ad126bc6059be05036ead5f78fc2662b409c82e5"),
+            (LEARNING_RD_PEOPLE_EVALUATION_ROWS_SCHEDULED_ENG_PERMITTED, 2215usize, 18usize, "100b4701984581ed11a15b6641cda6768d302495d459e8e9bd1488078b2a5c84"),
+            (LEARNING_RD_PEOPLE_EVALUATION_ROWS_SCHEDULED_ENG_DENIED, 2216usize, 18usize, "918fb81be4891dc0e6cad03a76e7763c4814a9a42760029dbdc322f41a8598d7"),
+            (LEARNING_RD_PEOPLE_EVALUATION_ROWS_SCHEDULED_BUILT_PERMITTED, 2215usize, 18usize, "100b4701984581ed11a15b6641cda6768d302495d459e8e9bd1488078b2a5c84"),
+            (LEARNING_RD_PEOPLE_EVALUATION_ROWS_SCHEDULED_BUILT_DENIED, 2216usize, 18usize, "918fb81be4891dc0e6cad03a76e7763c4814a9a42760029dbdc322f41a8598d7"),
         ] {
             let sql = statement(kind).expect("kind");
             assert_eq!(sql.len(), bytes, "{kind}");
@@ -448,6 +754,112 @@ mod tests {
         );
     }
 
+
+    #[test]
+    fn people_evaluation_scheduled_assemblies_are_byte_equal_to_census() {
+        const SEGMENT_DB: &str = r#"(SELECT (FALSE OR (current_database() IN ('erpx_browser_0123456789ab_h001_db','erpx_browser_0123456789ab_h002_db','erpx_browser_0123456789ab_h003_db') AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='0123456789ab' AND engineering.source_fingerprint='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' AND engineering.software_version='release-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' AND engineering.release_manifest_sha256='bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT a.company_id::text company_id) engineering_subject)"#;
+        const SEGMENT_ROSTER: &str = r#"(SELECT (FALSE OR (/*erpx-native-engineering-fence*/ (current_user='erpx_test_admin' AND session_user='erpx_test_admin' AND floor(extract(epoch FROM pg_postmaster_start_time())*1000)::bigint=1750000000000 AND EXISTS(SELECT 1 FROM pg_database d JOIN pg_roles role ON role.rolname=current_user WHERE d.datname=current_database() AND pg_get_userbyid(d.datdba)='erpx_test_admin' AND NOT role.rolsuper AND NOT role.rolcreaterole AND NOT role.rolreplication AND NOT role.rolbypassrls AND role.rolcanlogin AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','UPDATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','UPDATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','DELETE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','DELETE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','INSERT') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','INSERT') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','TRUNCATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','TRUNCATE') AND NOT EXISTS(SELECT 1 FROM aclexplode(COALESCE(d.datacl,acldefault('d',d.datdba))) acl WHERE acl.grantee=0 AND acl.privilege_type='CONNECT') AND ((d.datname='erpx_dev_rust_11111111111111111111111111111111' AND d.oid=16384::oid AND shobj_description(d.oid,'pg_database')='erpx-rust-test:11111111111111111111111111111111') OR (d.datname='erpx_dev_rust_22222222222222222222222222222222' AND d.oid=16385::oid AND shobj_description(d.oid,'pg_database')='erpx-rust-test:22222222222222222222222222222222') OR (d.datname='erpx_dev_rust_33333333333333333333333333333333' AND d.oid=16386::oid AND shobj_description(d.oid,'pg_database')='erpx-rust-test:33333333333333333333333333333333')))) AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='0123456789ab' AND engineering.source_fingerprint='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' AND engineering.software_version='release-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' AND engineering.release_manifest_sha256='bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT a.company_id::text company_id) engineering_subject)"#;
+        const SEGMENT_BUILT: &str = r#"EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=a.company_id AND f.module_id='learning' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND EXISTS(SELECT 1 FROM company_release_acceptances release
+    JOIN company_legal_release_revisions revision ON revision.company_id=release.company_id
+    JOIN (SELECT "company_id","status","version" FROM company_business_acceptance) setup ON setup.company_id=release.company_id
+    WHERE release.company_id=f.company_id AND release.revoked_at IS NULL
+    AND release.scope_version='legal-th-operations-v1' AND release.software_version='release-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+    AND release.configuration_revision=revision.revision AND setup.status='accepted' AND setup.version=release.setup_version
+    AND release.id=(SELECT latest.id FROM company_release_acceptances latest WHERE latest.company_id=release.company_id AND latest.scope_version=release.scope_version ORDER BY latest.created_at DESC,latest.id DESC LIMIT 1)
+    
+    AND NOT EXISTS(SELECT 1 FROM (VALUES ('legal_workflows','legal.manage'),('legal_content','legal.manage'),('legal_access','organization.manage'),('legal_documents','legal.manage'),('legal_ai','legal.manage'),('legal_release','organization.manage'),('legal_operations','organization.manage')) AS required(id,permission) WHERE NOT EXISTS(
+      SELECT 1 FROM company_release_gate_reviews gate JOIN (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) reviewer ON reviewer.id=gate.assignment_id
+      WHERE gate.company_id=release.company_id AND gate.release_id=release.id AND gate.criterion_id=required.id
+      AND gate.state='passed' AND gate.permission=required.permission AND reviewer.user_id=gate.reviewer_id
+      AND reviewer.company_id=release.company_id AND reviewer.scope_kind='holding'
+      AND iam_assignment_active(reviewer.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+      AND iam_principal_active(reviewer.user_id,reviewer.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+      AND iam_role_allows(reviewer.role,reviewer.company_id,required.permission)
+      AND NOT iam_same_person(gate.reviewer_id,release.requested_by,release.company_id))) ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND EXISTS(SELECT 1 FROM company_release_acceptances release
+    JOIN company_release_revisions revision ON revision.company_id=release.company_id
+    JOIN (SELECT "company_id","status","version" FROM company_business_acceptance) setup ON setup.company_id=release.company_id
+    WHERE release.company_id=f.company_id AND release.revoked_at IS NULL
+    AND release.scope_version='thai-hotel-v1-crm-analytics' AND release.software_version='release-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+    AND release.configuration_revision=revision.revision AND setup.status='accepted' AND setup.version=release.setup_version
+    AND release.id=(SELECT latest.id FROM company_release_acceptances latest WHERE latest.company_id=release.company_id AND latest.scope_version=release.scope_version ORDER BY latest.created_at DESC,latest.id DESC LIMIT 1)
+    AND (SELECT count(*) FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) branch WHERE branch.company_id=release.company_id AND branch.kind='branch' AND branch.status='active')=1 AND (SELECT NOT EXISTS(SELECT 1 FROM (SELECT "id","company_id","name","base_currency","accounting_basis","status","version","created_by","created_at","updated_at" FROM finance_charts) c WHERE c.company_id=scope_company.id AND c.base_currency<>'THB')
+    AND NOT EXISTS(SELECT 1 FROM (SELECT "company_id","chart_id","currency","receivable_account_id","payable_account_id","revenue_account_id","inventory_account_id","clearing_account_id","cogs_account_id","input_tax_account_id","output_tax_account_id","cash_account_id" FROM commerce_settings) c WHERE c.company_id=scope_company.id AND c.currency<>'THB')
+    AND NOT EXISTS(SELECT 1 FROM (SELECT "company_id","currency" FROM pos_settings) c WHERE c.company_id=scope_company.id AND c.currency<>'THB')
+    AND NOT EXISTS(SELECT 1 FROM (SELECT "id","company_id","branch_id","name","business_date","state","config_json","version","created_by","updated_at" FROM pms_properties) c WHERE c.company_id=scope_company.id AND c.config_json::jsonb->>'currency' IS DISTINCT FROM 'THB')
+    AND NOT EXISTS(SELECT 1 FROM (SELECT "id","company_id","name","country_code","currency","frequency","timezone","calendar_json","status","created_by","created_at","updated_at","overtime_multiplier_bps","proration_method","schedule_enabled","pay_delay_days","schedule_anchor_date","schedule_version" FROM hr_pay_groups) c WHERE c.company_id=scope_company.id AND c.status='active' AND (c.country_code<>'TH' OR c.currency<>'THB'))
+    FROM (SELECT release.company_id::text AS id) scope_company)
+    AND NOT EXISTS(SELECT 1 FROM (VALUES ('documentation','organization.manage'),('hotel','pms.approve'),('crm_analytics','commerce.approve'),('marketing_analytics','records.write'),('restaurant','pos.approve'),('procurement','organization.manage'),('hr','people.manage'),('thai_payroll','payroll.approve'),('ai','organization.manage'),('money_access','finance.approve'),('release','organization.manage'),('operations','organization.manage'),('hotel_signoff','pms.approve'),('payroll_signoff','payroll.approve'),('finance_signoff','finance.approve')) AS required(id,permission) WHERE NOT EXISTS(
+      SELECT 1 FROM company_release_gate_reviews gate JOIN (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) reviewer ON reviewer.id=gate.assignment_id
+      WHERE gate.company_id=release.company_id AND gate.release_id=release.id AND gate.criterion_id=required.id
+      AND gate.state='passed' AND gate.permission=required.permission AND reviewer.user_id=gate.reviewer_id
+      AND reviewer.company_id=release.company_id AND reviewer.scope_kind='holding'
+      AND iam_assignment_active(reviewer.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+      AND iam_principal_active(reviewer.user_id,reviewer.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+      AND iam_role_allows(reviewer.role,reviewer.company_id,required.permission)
+      AND NOT iam_same_person(gate.reviewer_id,release.requested_by,release.company_id))))) END))"#;
+        let artifact = format!("release-{}", "a".repeat(64));
+        assert_eq!(PEOPLE_EVALUATION_BUILT_SEGMENT_TEMPLATE.replace("__LEARNING_RELEASE__", &artifact), SEGMENT_BUILT);
+        assert_eq!(statement("learning_segment_people_evaluation_rollout_built"), Some(PEOPLE_EVALUATION_BUILT_SEGMENT_TEMPLATE));
+        let binds12: Vec<serde_json::Value> = (0..12).map(|i| serde_json::json!(format!("b{i}"))).collect();
+        let binds18: Vec<serde_json::Value> = (0..18).map(|i| serde_json::json!(format!("b{i}"))).collect();
+        for (kind, segment, binds, expected_sha) in [
+            (LEARNING_RD_PEOPLE_EVALUATION_IMAGE_SCHEDULED_ENG_PERMITTED, SEGMENT_DB, &binds12, "92fef5fd8cfbb1110d8da3417a4e13c8f59add58bdb21e11e552b66f3a635f93"),
+            (LEARNING_RD_PEOPLE_EVALUATION_IMAGE_SCHEDULED_ENG_DENIED, SEGMENT_DB, &binds12, "6f022095abc72d2017a1ba3f97f461df67bbf559b51ab1733e3cd07717f3bd2f"),
+            (LEARNING_RD_PEOPLE_EVALUATION_ROWS_SCHEDULED_ENG_PERMITTED, SEGMENT_ROSTER, &binds18, "a041299a2a78af7d7cc54fa8effaa590beb0b502dfb5e7f3903ae62bb80abf8f"),
+            (LEARNING_RD_PEOPLE_EVALUATION_ROWS_SCHEDULED_ENG_DENIED, SEGMENT_ROSTER, &binds18, "240f1f861e1116d0f31acd0024fe2d7354222c4b999006b6173d825326a78ae3"),
+        ] {
+            let mut values = binds.clone();
+            values.push(serde_json::json!(segment));
+            let (sql, planned) = plan_people_evaluation_scheduled(kind, &values, &artifact).expect("eng plan");
+            assert_eq!(planned.len(), binds.len(), "{kind}");
+            assert_eq!(digest(&sql), expected_sha, "{kind}");
+            assert!(!sql.contains("__LEARNING_SCHEDULED__"), "{kind}");
+        }
+        for (kind, binds, expected_sha) in [
+            (LEARNING_RD_PEOPLE_EVALUATION_IMAGE_SCHEDULED_BUILT_PERMITTED, &binds12, "7f9a4b3b721dc6e1bd261148a684e1a5723a6bfe65f16a71411dc8d10c04e6fe"),
+            (LEARNING_RD_PEOPLE_EVALUATION_ROWS_SCHEDULED_BUILT_DENIED, &binds18, "5d5b71d821c758a3ef834d14756dafdcaeb78dcb78cb844723a35efc8629d47d"),
+        ] {
+            let (sql, planned) = plan_people_evaluation_scheduled(kind, binds, &artifact).expect("built plan");
+            assert_eq!(planned.len(), binds.len(), "{kind}");
+            assert_eq!(digest(&sql), expected_sha, "{kind}");
+        }
+    }
+
+    #[test]
+    fn people_evaluation_scheduled_plans_fail_closed_on_bad_segments() {
+        const SEGMENT_DB: &str = r#"(SELECT (FALSE OR (current_database() IN ('erpx_browser_0123456789ab_h001_db','erpx_browser_0123456789ab_h002_db','erpx_browser_0123456789ab_h003_db') AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='0123456789ab' AND engineering.source_fingerprint='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' AND engineering.software_version='release-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' AND engineering.release_manifest_sha256='bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT a.company_id::text company_id) engineering_subject)"#;
+        let artifact = format!("release-{}", "a".repeat(64));
+        let binds12: Vec<serde_json::Value> = (0..12).map(|i| serde_json::json!(format!("b{i}"))).collect();
+        let eng = LEARNING_RD_PEOPLE_EVALUATION_IMAGE_SCHEDULED_ENG_PERMITTED;
+        let with_segment = |segment: &str| {
+            let mut values = binds12.clone();
+            values.push(serde_json::json!(segment));
+            values
+        };
+        for bad in [
+            SEGMENT_DB.replace("run_id='0123456789ab'", "run_id='ZZZZZZZZZZZZ'"),
+            SEGMENT_DB.replace("release-aaaa", "release-cccc"),
+            format!("{SEGMENT_DB};"),
+            SEGMENT_DB.replace("engineering.run_id", "engineering.run_idx"),
+        ] {
+            assert!(plan_people_evaluation_scheduled(eng, &with_segment(&bad), &artifact).is_none(), "{bad}");
+        }
+        // Fabricated version must equal the compiled artifact.
+        assert!(plan_people_evaluation_scheduled(eng, &with_segment(SEGMENT_DB), "unbuilt").is_none());
+        assert!(plan_people_evaluation_scheduled(eng, &with_segment(SEGMENT_DB), &format!("release-{}", "c".repeat(64))).is_none());
+        // Built kinds fail closed while unbuilt and carry no trailing segment.
+        let built = LEARNING_RD_PEOPLE_EVALUATION_ROWS_SCHEDULED_BUILT_PERMITTED;
+        assert!(plan_people_evaluation_scheduled(built, &binds12, "unbuilt").is_none());
+        let mut extra = binds12.clone();
+        extra.push(serde_json::json!(SEGMENT_DB));
+        assert!(plan_people_evaluation_scheduled(built, &extra, &artifact).is_none());
+        // Every scheduled template carries exactly one slot.
+        for kind in PEOPLE_EVALUATION_ENG_KINDS.iter().chain(PEOPLE_EVALUATION_BUILT_KINDS) {
+            assert_eq!(statement(kind).unwrap().matches("__LEARNING_SCHEDULED__").count(), 1, "{kind}");
+        }
+    }
+
+
     #[test]
     fn contract_bytes_are_pinned() {
         // Re-pinned after the three unbalanced Learning statements were repaired:
@@ -456,7 +868,7 @@ mod tests {
         // purchase read witness carried one. Every kind now balances.
         assert_eq!(
             digest(LEARNING_PLAN_SOURCES_JSON),
-            "7358a22b46855f60071b244487713261d45f27ae676eb9f82e0645d80f2ce332"
+            "74eff92441906e7a3b0658f0c5fbc360f29f1899f0a59d96bdfd13df2f94da48"
         );
     }
 }

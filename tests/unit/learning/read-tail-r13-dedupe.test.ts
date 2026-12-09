@@ -105,7 +105,7 @@ describe('Learning read-tail r13 workspace image frame', () => {
     const shared = src('learning-read-sql.ts');
     expect(shared.match(/export const workspaceImageFrame =/g) ?? []).toHaveLength(1);
     expect(src('purchases.ts').match(/workspaceImageFrame\(/g) ?? []).toHaveLength(0);
-    expect(src('people-evaluation-facts.ts').match(/workspaceImageFrame\(/g) ?? []).toHaveLength(1);
+    expect(src('people-evaluation-facts.ts').match(/workspaceImageFrame\(/g) ?? []).toHaveLength(0);
     expect(src('purchases.ts')).toContain('LEARNING_RD_PURCHASE_READ_WITNESS');
     expect(src('purchases.ts')).not.toContain(preImagePurchases);
     expect(src('people-evaluation-facts.ts')).not.toContain(preImageEvaluation);

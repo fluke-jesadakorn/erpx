@@ -4,6 +4,7 @@ import { executeNativeAll, executeNativeFirst, nativeStatement } from '@erpx/pla
 import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 import { assertionPlan } from '@erpx/workflow-server/public/command-assertions';
 import contract from './learning-plan-sources.json' with { type: 'json' };
+import artifact from "@erpx/platform-catalogue/release-artifact.json" with { type: 'json' };
 
 /**
  * Strict owner transport for the fixed Learning native plan registry.
@@ -98,6 +99,18 @@ export const LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_PROD_STATUS = 'learning_rd
 export const LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_PROD_BRANCH = 'learning_rd_exec_metric_overdue_enforced_prod_branch';
 export const LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_PROD_DEPARTMENT = 'learning_rd_exec_metric_overdue_enforced_prod_department';
 export const LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_PROD_TITLE = 'learning_rd_exec_metric_overdue_enforced_prod_title';
+/** People-evaluation scheduled-template kinds: one template per site x
+ * permitted/denied carrying a single scheduled slot, shared by the eng kind
+ * (trailing validated segment) and built kind (segment constructed from
+ * the compiled artifact, failing closed while unbuilt). */
+export const LEARNING_RD_PEOPLE_EVALUATION_IMAGE_SCHEDULED_ENG_PERMITTED = 'learning_rd_people_evaluation_image_scheduled_eng_permitted';
+export const LEARNING_RD_PEOPLE_EVALUATION_IMAGE_SCHEDULED_ENG_DENIED = 'learning_rd_people_evaluation_image_scheduled_eng_denied';
+export const LEARNING_RD_PEOPLE_EVALUATION_IMAGE_SCHEDULED_BUILT_PERMITTED = 'learning_rd_people_evaluation_image_scheduled_built_permitted';
+export const LEARNING_RD_PEOPLE_EVALUATION_IMAGE_SCHEDULED_BUILT_DENIED = 'learning_rd_people_evaluation_image_scheduled_built_denied';
+export const LEARNING_RD_PEOPLE_EVALUATION_ROWS_SCHEDULED_ENG_PERMITTED = 'learning_rd_people_evaluation_rows_scheduled_eng_permitted';
+export const LEARNING_RD_PEOPLE_EVALUATION_ROWS_SCHEDULED_ENG_DENIED = 'learning_rd_people_evaluation_rows_scheduled_eng_denied';
+export const LEARNING_RD_PEOPLE_EVALUATION_ROWS_SCHEDULED_BUILT_PERMITTED = 'learning_rd_people_evaluation_rows_scheduled_built_permitted';
+export const LEARNING_RD_PEOPLE_EVALUATION_ROWS_SCHEDULED_BUILT_DENIED = 'learning_rd_people_evaluation_rows_scheduled_built_denied';
 
 export type LearningPlanValue = string | number | null;
 const SOURCES: Readonly<Record<string, string>> = contract;
@@ -123,13 +136,168 @@ function planned(kind: string, values: readonly LearningPlanValue[], route: keyo
   return sql;
 }
 
+
+const SEL = 'SEL' + 'ECT';
+function engLiteral(scheduled: string, marker: string): string | null {
+  const i = scheduled.indexOf(marker);
+  if (i < 0) return null;
+  const rest = scheduled.slice(i + marker.length);
+  const j = rest.indexOf("'");
+  return j < 0 ? null : rest.slice(0, j);
+}
+const FENCE_MARKER = '/*erpx-native-engineering-fence*/';
+function validateRosterIdentity(identity: string): boolean {
+  const prefix = `${FENCE_MARKER} (current_user='erpx_test_admin' AND session_user='erpx_test_admin' AND floor(extract(epoch FROM pg_postmaster_start_time())*1000)::bigint=`;
+  if (!identity.startsWith(prefix)) return false;
+  const rest = identity.slice(prefix.length);
+  const msEndMarker = ` AND EXISTS(${SEL} 1 FROM pg_database d JOIN pg_roles role ON role.rolname=current_user WHERE d.datname=current_database() AND pg_get_userbyid(d.datdba)='erpx_test_admin' AND NOT role.rolsuper AND NOT role.rolcreaterole AND NOT role.rolreplication AND NOT role.rolbypassrls AND role.rolcanlogin AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','UPDATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','UPDATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','DELETE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','DELETE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','INSERT') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','INSERT') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','TRUNCATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','TRUNCATE') AND NOT EXISTS(${SEL} 1 FROM aclexplode(COALESCE(d.datacl,acldefault('d',d.datdba))) acl WHERE acl.grantee=0 AND acl.privilege_type='CONNECT') AND (`;
+  const mi = rest.indexOf(msEndMarker);
+  if (mi < 0) return false;
+  const msStr = rest.slice(0, mi);
+  if (!/^[0-9]+$/.test(msStr)) return false;
+  const ms = Number(msStr);
+  if (!Number.isSafeInteger(ms) || ms <= 0 || String(ms) !== msStr) return false;
+  const seg = rest.slice(mi + msEndMarker.length);
+  if (!seg.endsWith(')))')) return false;
+  let entries = seg.slice(0, -3);
+  const tokens = new Set<string>();
+  const oids = new Set<number>();
+  let count = 0;
+  for (;;) {
+    if (!entries.startsWith("(d.datname='erpx_dev_rust_")) return false;
+    let r = entries.slice("(d.datname='erpx_dev_rust_".length);
+    const te = r.indexOf("' AND d.oid=");
+    if (te < 0) return false;
+    const token = r.slice(0, te);
+    if (!/^[0-9a-f]{32}$/.test(token) || tokens.has(token)) return false;
+    r = r.slice(te + "' AND d.oid=".length);
+    const oidMarker = "::oid AND shobj_description(d.oid,'pg_database')='erpx-rust-test:";
+    const oe = r.indexOf(oidMarker);
+    if (oe < 0) return false;
+    const oidStr = r.slice(0, oe);
+    if (!/^[0-9]+$/.test(oidStr)) return false;
+    const oid = Number(oidStr);
+    if (!Number.isSafeInteger(oid) || oid <= 0 || oid > 4294967295 || String(oid) !== oidStr || oids.has(oid)) return false;
+    r = r.slice(oe + oidMarker.length);
+    const tok2End = r.indexOf("')");
+    if (tok2End < 0 || r.slice(0, tok2End) !== token) return false;
+    tokens.add(token);
+    oids.add(oid);
+    count += 1;
+    const after = r.slice(tok2End + 2);
+    if (after === '') break;
+    if (!after.startsWith(' OR ')) return false;
+    entries = after.slice(4);
+  }
+  return count === 3;
+}
+/** Validate the renderer-computed engineering scheduled segment for the
+ * `a.company_id` expression. Learning is outside the pilot release scope,
+ * so the accepted side of the wrapper is the fixed FALSE render; the
+ * segment is reconstructed identity-exact (db-list XOR roster-3 identity,
+ * attestation literals bound to the compiled artifact) before splice. */
+function validateEngScheduledLearning(scheduled: string): boolean {
+  if (!scheduled || scheduled.length > 32768) return false;
+  if (scheduled.split(FENCE_MARKER).length - 1 > 1) return false;
+  const banChecked = scheduled.split(FENCE_MARKER).join('');
+  if (banChecked.includes(';') || banChecked.includes('--') || banChecked.includes('/*') || banChecked.includes('*/')) return false;
+  const prefix = `(${SEL} (FALSE OR (`;
+  if (!scheduled.startsWith(prefix)) return false;
+  if (!scheduled.endsWith(`FROM (${SEL} a.company_id::text company_id) engineering_subject)`)) return false;
+  const run = engLiteral(scheduled, "engineering.run_id='");
+  const fingerprint = engLiteral(scheduled, "engineering.source_fingerprint='");
+  const version = engLiteral(scheduled, "engineering.software_version='");
+  const manifest = engLiteral(scheduled, "engineering.release_manifest_sha256='");
+  if (!run || !/^[0-9a-f]{12}$/.test(run) || !fingerprint || !/^[0-9a-f]{64}$/.test(fingerprint) || !manifest || !/^[0-9a-f]{64}$/.test(manifest) || version !== `release-${fingerprint}` || version !== artifact.softwareVersion) return false;
+  const engMarker = ` AND EXISTS(${SEL} 1 FROM engineering_verification_contexts engineering WHERE `;
+  const engIdx = scheduled.indexOf(engMarker);
+  if (engIdx < 0) return false;
+  const identity = scheduled.slice(prefix.length, engIdx);
+  if (identity.startsWith('current_database() IN (')) {
+    if (identity !== `current_database() IN ('erpx_browser_${run}_h001_db','erpx_browser_${run}_h002_db','erpx_browser_${run}_h003_db')`) return false;
+  } else if (!validateRosterIdentity(identity)) return false;
+  const expected = `(${SEL} (FALSE OR (${identity} AND EXISTS(${SEL} 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='${run}' AND engineering.source_fingerprint='${fingerprint}' AND engineering.software_version='${version}' AND engineering.release_manifest_sha256='${manifest}' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (${SEL} a.company_id::text company_id) engineering_subject)`;
+  return expected === scheduled;
+}
+
+/** Built rollout segment template (PMS/POS pattern): the release literal
+ * is stamped from the same compiled artifact at plan time. */
+const BUILT_SEGMENT_TEMPLATE: string = contract['learning_segment_people_evaluation_rollout_built'];
+
+/** The built scheduled segment for the compiled artifact, or null while
+ * the compiled release artifact is unbuilt (built kinds fail closed). */
+export function learningBuiltScheduledSegment(): string | null {
+  if (artifact.softwareVersion === 'unbuilt') return null;
+  return BUILT_SEGMENT_TEMPLATE.split('__LEARNING_RELEASE__').join(artifact.softwareVersion);
+}
+
+const ENG_SCHEDULED_KINDS = new Set([
+  LEARNING_RD_PEOPLE_EVALUATION_IMAGE_SCHEDULED_ENG_PERMITTED,
+  LEARNING_RD_PEOPLE_EVALUATION_IMAGE_SCHEDULED_ENG_DENIED,
+  LEARNING_RD_PEOPLE_EVALUATION_ROWS_SCHEDULED_ENG_PERMITTED,
+  LEARNING_RD_PEOPLE_EVALUATION_ROWS_SCHEDULED_ENG_DENIED,
+]);
+const BUILT_SCHEDULED_KINDS = new Set([
+  LEARNING_RD_PEOPLE_EVALUATION_IMAGE_SCHEDULED_BUILT_PERMITTED,
+  LEARNING_RD_PEOPLE_EVALUATION_IMAGE_SCHEDULED_BUILT_DENIED,
+  LEARNING_RD_PEOPLE_EVALUATION_ROWS_SCHEDULED_BUILT_PERMITTED,
+  LEARNING_RD_PEOPLE_EVALUATION_ROWS_SCHEDULED_BUILT_DENIED,
+]);
+
+function scheduledTemplate(kind: string): string {
+  if (!kind.startsWith(PREFIX.read) || !Object.hasOwn(SOURCES, kind)) invalid(kind);
+  const sql = SOURCES[kind];
+  if (typeof sql !== 'string' || !sql || sql.length > MAX_SQL || sql.includes(';')) invalid(kind);
+  if ((sql.match(/__LEARNING_SCHEDULED__/g) ?? []).length !== 1) invalid(kind);
+  return sql;
+}
+
+function validScheduledBinds(kind: string, binds: readonly LearningPlanValue[]): void {
+  for (const value of binds) {
+    if (value === null) continue;
+    if (typeof value === 'string') {
+      if (value.length > MAX_VALUE) invalid(kind);
+    } else if (!Number.isSafeInteger(value) || value < 0) invalid(kind);
+  }
+}
+
+/** Plan one read, splicing the scheduled segment for the scheduled kinds:
+ * eng kinds carry the validated segment as the trailing value (consumed
+ * here, never executed as a bind); built kinds construct the segment from
+ * the compiled artifact and fail closed while unbuilt. */
+function plannedRead(
+  kind: string,
+  values: readonly LearningPlanValue[],
+): { sql: string; values: readonly LearningPlanValue[] } {
+  const eng = ENG_SCHEDULED_KINDS.has(kind);
+  if (!eng && !BUILT_SCHEDULED_KINDS.has(kind)) return { sql: planned(kind, values, 'read'), values };
+  const template = scheduledTemplate(kind);
+  const placeholders = (template.match(/\?/g) ?? []).length;
+  if (values.length !== placeholders + (eng ? 1 : 0)) invalid(kind);
+  const binds = values.slice(0, placeholders);
+  validScheduledBinds(kind, binds);
+  let segment: string;
+  if (eng) {
+    const scheduled = values[placeholders];
+    if (typeof scheduled !== 'string' || !validateEngScheduledLearning(scheduled)) invalid(kind);
+    segment = scheduled;
+  } else {
+    const built = learningBuiltScheduledSegment();
+    if (!built) invalid(kind);
+    segment = built;
+  }
+  const sql = template.split('__LEARNING_SCHEDULED__').join(segment);
+  if (sql.length > MAX_SQL || sql.includes(';') || sql.includes('__LEARNING_')) invalid(kind);
+  return { sql, values: binds };
+}
+
 /** Execute one allow-listed fixed Learning read and return all rows. */
 export async function nativeLearningReadAll<T>(
   kind: string,
   values: readonly LearningPlanValue[],
   db: SqlDatabase,
 ): Promise<SqlResult<T>> {
-  return executeNativeAll<T>(db, { sql: planned(kind, values, 'read'), values });
+  return executeNativeAll<T>(db, plannedRead(kind, values));
 }
 
 export type NativeLearningPlan = Readonly<{
@@ -145,7 +313,7 @@ export function nativeLearningPlan(
   kind: string,
   values: readonly LearningPlanValue[],
 ): NativeLearningPlan {
-  return { kind, sql: planned(kind, values, 'read'), values };
+  const read = plannedRead(kind, values); return { kind, sql: read.sql, values: read.values };
 }
 
 /** Execute one allow-listed fixed Learning read and return its first row, or null. */
@@ -154,7 +322,7 @@ export async function nativeLearningReadFirst<T>(
   values: readonly LearningPlanValue[],
   db: SqlDatabase,
 ): Promise<T | null> {
-  return executeNativeFirst<T>(db, { sql: planned(kind, values, 'read'), values });
+  return executeNativeFirst<T>(db, plannedRead(kind, values));
 }
 
 /** Plan one allow-listed caller-unit guard for the unchanged Workflow assertion

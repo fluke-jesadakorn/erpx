@@ -59,10 +59,10 @@ describe('Learning read-tail r10 assignment x course join head family', () => {
     readOnly(preEvaluationEvidence);
   });
 
-  test('the retained evaluation caller composes the shared head', () => {
+  test('no evaluation caller composes the shared head in TypeScript', () => {
     expect(src('learning-read-sql.ts').match(/export const assignmentCourseJoinHead =/g) ?? []).toHaveLength(1);
     expect(src('attachment-purchases.ts').match(/assignmentCourseJoinHead\(/g) ?? []).toHaveLength(0);
-    expect(src('people-evaluation-facts.ts').match(/assignmentCourseJoinHead\(/g) ?? []).toHaveLength(1);
+    expect(src('people-evaluation-facts.ts').match(/assignmentCourseJoinHead\(/g) ?? []).toHaveLength(0);
     expect(src('attachment-purchases.ts')).not.toContain('FROM learning_assignments a JOIN learning_courses c ON c.id=a.course_id AND c.company_id=a.company_id WHERE a.id=?');
     expect(src('people-evaluation-facts.ts')).not.toContain('FROM learning_assignments a JOIN learning_courses c ON c.id=a.course_id AND c.company_id=a.company_id WHERE a.company_id=?');
   });

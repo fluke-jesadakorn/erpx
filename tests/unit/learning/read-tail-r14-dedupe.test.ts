@@ -44,13 +44,13 @@ describe('Learning read-tail r14 attachment image frame', () => {
     readOnly(preImageFrame);
   });
 
-  test('the native attachment image is pinned and only the evaluation caller composes the frame', () => {
+  test('the native attachment image is pinned and no caller composes the frame in TypeScript', () => {
     const shared = src('learning-read-sql.ts');
     expect(shared.match(/export const workspaceImageFrame =/g) ?? []).toHaveLength(1);
     expect(plan['learning_rd_attachment_read_image']).toBe(`${preImageFrame}
  FROM learning_courses course WHERE course.company_id=? AND (?::text='learning_course' AND course.id=? OR ?::text='learning_assignment' AND EXISTS(SELECT 1 FROM learning_assignments selected WHERE selected.id=? AND selected.course_id=course.id AND selected.company_id=course.company_id))`);
     expect(src('purchases.ts').match(/workspaceImageFrame\(/g) ?? []).toHaveLength(0);
-    expect(src('people-evaluation-facts.ts').match(/workspaceImageFrame\(/g) ?? []).toHaveLength(1);
+    expect(src('people-evaluation-facts.ts').match(/workspaceImageFrame\(/g) ?? []).toHaveLength(0);
     const attachment = src('attachment-read.ts');
     expect(attachment.match(/workspaceImageFrame\(/g) ?? []).toHaveLength(0);
     expect(attachment).toContain('LEARNING_RD_ATTACHMENT_READ_IMAGE');
