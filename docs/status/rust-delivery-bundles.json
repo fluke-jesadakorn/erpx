@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32438,
+    "revision": 32444,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T08:31:56.602Z",
-      "expiresAt": "2026-12-09T09:01:56.602Z",
+      "heartbeatAt": "2026-12-09T08:32:28.556Z",
+      "expiresAt": "2026-12-09T09:02:28.556Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -349627,6 +349627,59 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.pos.attachment-facts",
+        "goalId": "G4",
+        "owner": "pos",
+        "title": "POS attachment policy and backfill reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/pos/server/src/adapters/attachments-policy-facts.ts",
+          "modules/pos/server/src/adapters/attachment-migration-facts.ts",
+          "modules/pos/server/src/adapters/read_tail_r34_reads.rs",
+          "modules/pos/server/src/adapters/owner_writes.rs",
+          "modules/pos/server/src/adapters/native-pos-core-statement.ts",
+          "tests/unit/pos/**"
+        ],
+        "resources": [
+          "owner:pos"
+        ],
+        "claim": null,
+        "baseSha": "645c490f1ab602a8d34dcbca588c88c54deb5c1a",
+        "implementedCommit": "194b8c5ac500f11a4ef20aa66881d997470d827c",
+        "lastPushedSha": "194b8c5ac500f11a4ef20aa66881d997470d827c",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "194b8c5ac500f11a4ef20aa66881d997470d827c",
+            "before": 2,
+            "after": 0,
+            "note": "2 kinds native (policy product 12 binds + backfill images 0 binds; r34 29 -> 31, owner 237 -> 239, SELECT pin 111 -> 107). Both pure reads; existing nativePosWrite backfill write untouched."
+          },
+          {
+            "command": "cargo test -p erpx-pos-server --lib",
+            "result": "passed",
+            "sourceSha": "194b8c5ac500f11a4ef20aa66881d997470d827c",
+            "note": "121 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "194b8c5ac500f11a4ef20aa66881d997470d827c",
+            "note": "worker exit 0; lead re-run no pos error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -349635,21 +349688,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3134,
-      "migratedPackets": 2670,
+      "totalPackets": 3135,
+      "migratedPackets": 2671,
       "statusCounts": {
         "pending": 34,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2670,
+        "migrated": 2671,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T08:32:08.374Z",
+    "updatedAt": "2026-12-09T08:32:41.524Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
