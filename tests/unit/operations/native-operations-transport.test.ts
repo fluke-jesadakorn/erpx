@@ -402,6 +402,14 @@ describe('native Operations caller-unit plans',()=>{
     expect(source.split('_frag_na').length-1).toBe(20);
     expect(facts).toContain('OPERATIONS_RD_EXEC_METRIC_EXCEPTION_RESOLUTION_TIME_MONTH_BSCOPE_FRAG_NA');
     expect(facts).toContain('EXEC_METRIC_ESCALATIONS_FRAGMENT_NA_KINDS');
+    const recordPurchases=adapter('record-purchases.ts');
+    expect(source.split('operations_rd_record_work_probe_notask_').length-1).toBe(4);
+    expect(source.split('operations_rd_record_work_probe_task_').length-1).toBe(16);
+    expect(source.split('operations_rd_metric_task_project_probe_').length-1).toBe(36);
+    expect(recordPurchases).toContain('OPERATIONS_RD_RECORD_WORK_PROBE_NOTASK_BASE');
+    expect(recordPurchases).toContain('OPERATIONS_RD_RECORD_WORK_PROBE_TASK_HR_P1M1');
+    expect(recordPurchases).toContain('OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WENF_P1_M1_BASE');
+    expect(recordPurchases).toContain('projectSourceProbe');
   });
 });
 

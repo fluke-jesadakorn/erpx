@@ -1,6 +1,6 @@
 import{visibleTask,authority}from '@erpx/operations-server/adapters/evaluation-source-policy';
 import {nativeWorkforceActorScopeExists,operationsViewerClockHead,OPERATIONS_TASK_SCOPE_SQL,operationsClockProbe,operationsActorScopeInput,operationsPurchasedActorScopeClockExists} from './workforce-actor-scope-source';
-import {nativeOperationsReadFirst,OPERATIONS_RD_RECORD_TASK_PROJECT,OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_TRUE,OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_WORK_AUTH,OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_WORK_AUTH_HR,OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_PROJECT_AUTH,OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_PROJECT_AUTH_HR,OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_WORK_PROJECT_AUTH,OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_WORK_PROJECT_AUTH_HR,OPERATIONS_RD_RECORD_WORK_PROBE_NOTASK_AUTH,OPERATIONS_RD_RECORD_WORK_PROBE_NOTASK_AUTH_HR,OPERATIONS_RD_RECORD_WORK_PROBE_TASK_AUTH_P0M0,OPERATIONS_RD_RECORD_WORK_PROBE_TASK_AUTH_HR_P0M0,OPERATIONS_RD_RECORD_WORK_PROBE_TASK_AUTH_P0M1,OPERATIONS_RD_RECORD_WORK_PROBE_TASK_AUTH_HR_P0M1,OPERATIONS_RD_RECORD_WORK_PROBE_TASK_AUTH_P1M0,OPERATIONS_RD_RECORD_WORK_PROBE_TASK_AUTH_HR_P1M0,OPERATIONS_RD_RECORD_WORK_PROBE_TASK_AUTH_P1M1,OPERATIONS_RD_RECORD_WORK_PROBE_TASK_AUTH_HR_P1M1,OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WNOT_P0_M0_AUTH,OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WNOT_P0_M0_AUTH_HR,OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WDIS_PSHADOW_M1_AUTH,OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WDIS_PSHADOW_M1_AUTH_HR,OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WNOT_P1_M0_AUTH,OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WNOT_P1_M0_AUTH_HR,OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WNOT_P1_M1_AUTH,OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WNOT_P1_M1_AUTH_HR,OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WSHADOW_P0_M1_AUTH,OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WSHADOW_P0_M1_AUTH_HR,OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WENF_P0_M0_AUTH,OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WENF_P0_M0_AUTH_HR,OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WENF_P0_M1_AUTH,OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WENF_P0_M1_AUTH_HR,OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WENF_P1_M0_AUTH,OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WENF_P1_M0_AUTH_HR,OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WENF_P1_M1_AUTH,OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WENF_P1_M1_AUTH_HR,OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_WORK_BASE,OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_WORK_HR,OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_PROJECT_BASE,OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_PROJECT_HR,OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_WORK_PROJECT_BASE,OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_WORK_PROJECT_HR} from './native-operations-read';
+import {nativeOperationsReadFirst,OPERATIONS_RD_RECORD_TASK_PROJECT,OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_TRUE,OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_WORK_AUTH,OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_WORK_AUTH_HR,OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_PROJECT_AUTH,OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_PROJECT_AUTH_HR,OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_WORK_PROJECT_AUTH,OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_WORK_PROJECT_AUTH_HR,OPERATIONS_RD_RECORD_WORK_PROBE_NOTASK_AUTH,OPERATIONS_RD_RECORD_WORK_PROBE_NOTASK_AUTH_HR,OPERATIONS_RD_RECORD_WORK_PROBE_TASK_AUTH_P0M0,OPERATIONS_RD_RECORD_WORK_PROBE_TASK_AUTH_HR_P0M0,OPERATIONS_RD_RECORD_WORK_PROBE_TASK_AUTH_P0M1,OPERATIONS_RD_RECORD_WORK_PROBE_TASK_AUTH_HR_P0M1,OPERATIONS_RD_RECORD_WORK_PROBE_TASK_AUTH_P1M0,OPERATIONS_RD_RECORD_WORK_PROBE_TASK_AUTH_HR_P1M0,OPERATIONS_RD_RECORD_WORK_PROBE_TASK_AUTH_P1M1,OPERATIONS_RD_RECORD_WORK_PROBE_TASK_AUTH_HR_P1M1,OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WNOT_P0_M0_AUTH,OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WNOT_P0_M0_AUTH_HR,OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WDIS_PSHADOW_M1_AUTH,OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WDIS_PSHADOW_M1_AUTH_HR,OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WNOT_P1_M0_AUTH,OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WNOT_P1_M0_AUTH_HR,OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WNOT_P1_M1_AUTH,OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WNOT_P1_M1_AUTH_HR,OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WSHADOW_P0_M1_AUTH,OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WSHADOW_P0_M1_AUTH_HR,OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WENF_P0_M0_AUTH,OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WENF_P0_M0_AUTH_HR,OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WENF_P0_M1_AUTH,OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WENF_P0_M1_AUTH_HR,OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WENF_P1_M0_AUTH,OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WENF_P1_M0_AUTH_HR,OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WENF_P1_M1_AUTH,OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WENF_P1_M1_AUTH_HR,OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_WORK_BASE,OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_WORK_HR,OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_PROJECT_BASE,OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_PROJECT_HR,OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_WORK_PROJECT_BASE,OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_WORK_PROJECT_HR,OPERATIONS_RD_RECORD_WORK_PROBE_NOTASK_BASE,OPERATIONS_RD_RECORD_WORK_PROBE_NOTASK_HR,OPERATIONS_RD_RECORD_WORK_PROBE_TASK_BASE_P0M0,OPERATIONS_RD_RECORD_WORK_PROBE_TASK_BASE_P0M1,OPERATIONS_RD_RECORD_WORK_PROBE_TASK_BASE_P1M0,OPERATIONS_RD_RECORD_WORK_PROBE_TASK_BASE_P1M1,OPERATIONS_RD_RECORD_WORK_PROBE_TASK_HR_P0M0,OPERATIONS_RD_RECORD_WORK_PROBE_TASK_HR_P0M1,OPERATIONS_RD_RECORD_WORK_PROBE_TASK_HR_P1M0,OPERATIONS_RD_RECORD_WORK_PROBE_TASK_HR_P1M1,OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WNOT_P0_M0_BASE,OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WNOT_P0_M0_HR,OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WDIS_PSHADOW_M1_BASE,OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WDIS_PSHADOW_M1_HR,OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WNOT_P1_M0_BASE,OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WNOT_P1_M0_HR,OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WNOT_P1_M1_BASE,OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WNOT_P1_M1_HR,OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WSHADOW_P0_M1_BASE,OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WSHADOW_P0_M1_HR,OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WENF_P0_M0_BASE,OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WENF_P0_M0_HR,OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WENF_P0_M1_BASE,OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WENF_P0_M1_HR,OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WENF_P1_M0_BASE,OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WENF_P1_M0_HR,OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WENF_P1_M1_BASE,OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WENF_P1_M1_HR} from './native-operations-read';
 import 'server-only';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 
@@ -80,21 +80,27 @@ export async function requireWorkWorkspaceRecordRead(database:SqlDatabase,actor:
  if(mode==='shadow'){await readPurchasedAccess(database,mode,{companyId:actor.companyId,capability:'work.actions'});return;}
  const source=task?await visibleTask(database,actor,'work_record_input.id','work_record_input.company_id'):null,current=authority(actor);
  const where=source?.where??operationsPurchasedActorScopeClockExists('?::text company_id','?::text branch_id','?::text department_id',current.where),args=source?.args??[actor.companyId,actor.branchId,actor.departmentId,...current.args];
- /** Exact native dispatch for the Work record guard (10 web-context census
-  * statements). A kind is selected only when the rendered where/args are
-  * byte-identical to the registered statement: no-task authority shapes
-  * (args 25/29), or task-branch authority shapes (args 53/61) under the same
-  * Projects/PMS enforced flags the social scope was rendered with (shadow
-  * renders identically to disabled there). Authority-absent shapes and the
-  * handover-unit social variants (args 55/63, unreachable on this records
-  * path) keep the retained prepare below. Binds/order unchanged; the retired
+ /** Exact native dispatch for the Work record guard (20 census statements:
+  * 10 web-authority + 10 base/HR). A kind is selected only when the rendered
+  * where/args are byte-identical to the registered statement: no-task shapes
+  * (args 19 base / 25 auth / 23 HR / 29 auth+HR), or task-branch shapes
+  * (args 41 base / 53 auth / 49 HR / 61 auth+HR) under the same Projects/PMS
+  * enforced flags the social scope was rendered with (shadow renders
+  * identically to disabled there). Handover-unit social variants shift the
+  * task args by +2 (43/51/55/63) and match no registered length, so they
+  * keep the retained prepare below. Binds/order unchanged; the retired
   * `.first('allowed')` truthiness is `!row?.allowed`. */
  let workKind='';
- if(!source){if(args.length===25)workKind=OPERATIONS_RD_RECORD_WORK_PROBE_NOTASK_AUTH;else if(args.length===29)workKind=OPERATIONS_RD_RECORD_WORK_PROBE_NOTASK_AUTH_HR;}
+ if(!source){if(args.length===25)workKind=OPERATIONS_RD_RECORD_WORK_PROBE_NOTASK_AUTH;else if(args.length===29)workKind=OPERATIONS_RD_RECORD_WORK_PROBE_NOTASK_AUTH_HR;else if(args.length===19)workKind=OPERATIONS_RD_RECORD_WORK_PROBE_NOTASK_BASE;else if(args.length===23)workKind=OPERATIONS_RD_RECORD_WORK_PROBE_NOTASK_HR;}
  else if(args.length===53||args.length===61){
   const pEnf=await projectsPackageEnforcementMode()==='enforced',mEnf=await pmsPackageEnforcementMode()==='enforced',hr=args.length===61;
   workKind=!hr?(pEnf?(mEnf?OPERATIONS_RD_RECORD_WORK_PROBE_TASK_AUTH_P1M1:OPERATIONS_RD_RECORD_WORK_PROBE_TASK_AUTH_P1M0):(mEnf?OPERATIONS_RD_RECORD_WORK_PROBE_TASK_AUTH_P0M1:OPERATIONS_RD_RECORD_WORK_PROBE_TASK_AUTH_P0M0))
    :(pEnf?(mEnf?OPERATIONS_RD_RECORD_WORK_PROBE_TASK_AUTH_HR_P1M1:OPERATIONS_RD_RECORD_WORK_PROBE_TASK_AUTH_HR_P1M0):(mEnf?OPERATIONS_RD_RECORD_WORK_PROBE_TASK_AUTH_HR_P0M1:OPERATIONS_RD_RECORD_WORK_PROBE_TASK_AUTH_HR_P0M0));
+ }
+ else if(args.length===41||args.length===49){
+  const pEnf=await projectsPackageEnforcementMode()==='enforced',mEnf=await pmsPackageEnforcementMode()==='enforced',hr=args.length===49;
+  workKind=!hr?(pEnf?(mEnf?OPERATIONS_RD_RECORD_WORK_PROBE_TASK_BASE_P1M1:OPERATIONS_RD_RECORD_WORK_PROBE_TASK_BASE_P1M0):(mEnf?OPERATIONS_RD_RECORD_WORK_PROBE_TASK_BASE_P0M1:OPERATIONS_RD_RECORD_WORK_PROBE_TASK_BASE_P0M0))
+   :(pEnf?(mEnf?OPERATIONS_RD_RECORD_WORK_PROBE_TASK_HR_P1M1:OPERATIONS_RD_RECORD_WORK_PROBE_TASK_HR_P1M0):(mEnf?OPERATIONS_RD_RECORD_WORK_PROBE_TASK_HR_P0M1:OPERATIONS_RD_RECORD_WORK_PROBE_TASK_HR_P0M0));
  }
  if(workKind){const row=await nativeOperationsReadFirst<{allowed:unknown}>(workKind,[...args,id,actor.companyId],database);if(!row?.allowed)throw new ApiError(404,'WORK_SOURCE_NOT_FOUND','The original Work source is unavailable to this current assignment.');}
  else if(!await database.prepare(`SELECT ${where} allowed FROM(SELECT ?::text id,?::text company_id)work_record_input`).bind(...args,id,actor.companyId).first('allowed'))throw new ApiError(404,'WORK_SOURCE_NOT_FOUND','The original Work source is unavailable to this current assignment.');
@@ -128,15 +134,16 @@ export async function workMetricHistoryAccess(database:SqlDatabase,actor:WorkCon
  const live=mode==='disabled'&&projectMode==='disabled'||await nativeWorkforceActorScopeExists(database,actor);
  if(!live)return result(false,false);
  const source=await workTaskProjectionReadScope(database,actor);
- /** Exact native dispatch for the Work task project probe (18 web-context
-  * census statements). A kind is selected only when the rendered scope is
-  * byte-identical to the registered statement: the exact source-args length
-  * for the authority shape (auth 24/53/82/107, authority+HR 28/61/94/123)
-  * under the mode class that produced it (Work mode, Projects enforced flag
-  * — Projects shadow is its own class only beside Work disabled — and PMS
-  * enforced flag; shadow renders identically to disabled for the flag-only
-  * classes). Authority-absent shapes and handover-unit variants (shifted
-  * args lengths) keep the retained prepare below. Binds unchanged. */
+ /** Exact native dispatch for the Work task project probe (36 census
+  * statements: 18 web-authority + 18 base/HR). A kind is selected only when
+  * the rendered scope is byte-identical to the registered statement: the
+  * exact source-args length for the shape (auth 24/53/82/107, authority+HR
+  * 28/61/94/123, base 18/41/64/83, HR 22/49/76/99) under the mode class that
+  * produced it (Work mode, Projects enforced flag — Projects shadow is its
+  * own class only beside Work disabled — and PMS enforced flag; shadow
+  * renders identically to disabled for the flag-only classes). Handover-unit
+  * variants shift the enforced-class lengths by +2 and match no registered
+  * length, so they keep the retained prepare below. Binds unchanged. */
  let taskKind='';
  if([24,28,53,61,82,94,107,123].includes(source.args.length)){
   const pEnf=projectMode==='enforced',mEnf=await pmsPackageEnforcementMode()==='enforced',hr=[28,61,94,123].includes(source.args.length),n=source.args.length;
@@ -149,6 +156,18 @@ export async function workMetricHistoryAccess(database:SqlDatabase,actor:WorkCon
    :mode==='enforced'&&!pEnf&&mEnf&&(n===107||n===123)?(hr?OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WENF_P0_M1_AUTH_HR:OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WENF_P0_M1_AUTH)
    :mode==='enforced'&&pEnf&&!mEnf&&(n===107||n===123)?(hr?OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WENF_P1_M0_AUTH_HR:OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WENF_P1_M0_AUTH)
    :mode==='enforced'&&pEnf&&mEnf&&(n===107||n===123)?(hr?OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WENF_P1_M1_AUTH_HR:OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WENF_P1_M1_AUTH):'';
+ }
+ else if([18,22,41,49,64,76,83,99].includes(source.args.length)){
+  const pEnf=projectMode==='enforced',mEnf=await pmsPackageEnforcementMode()==='enforced',hr=[22,49,76,99].includes(source.args.length),n=source.args.length;
+  taskKind=mode!=='enforced'&&!pEnf&&!mEnf&&(n===18||n===22)?(hr?OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WNOT_P0_M0_HR:OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WNOT_P0_M0_BASE)
+   :mode==='disabled'&&projectMode==='shadow'&&mEnf&&(n===41||n===49)?(hr?OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WDIS_PSHADOW_M1_HR:OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WDIS_PSHADOW_M1_BASE)
+   :mode!=='enforced'&&pEnf&&!mEnf&&(n===64||n===76)?(hr?OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WNOT_P1_M0_HR:OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WNOT_P1_M0_BASE)
+   :mode!=='enforced'&&pEnf&&mEnf&&(n===64||n===76)?(hr?OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WNOT_P1_M1_HR:OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WNOT_P1_M1_BASE)
+   :mode==='shadow'&&!pEnf&&mEnf&&(n===64||n===76)?(hr?OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WSHADOW_P0_M1_HR:OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WSHADOW_P0_M1_BASE)
+   :mode==='enforced'&&!pEnf&&!mEnf&&(n===83||n===99)?(hr?OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WENF_P0_M0_HR:OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WENF_P0_M0_BASE)
+   :mode==='enforced'&&!pEnf&&mEnf&&(n===83||n===99)?(hr?OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WENF_P0_M1_HR:OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WENF_P0_M1_BASE)
+   :mode==='enforced'&&pEnf&&!mEnf&&(n===83||n===99)?(hr?OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WENF_P1_M0_HR:OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WENF_P1_M0_BASE)
+   :mode==='enforced'&&pEnf&&mEnf&&(n===83||n===99)?(hr?OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WENF_P1_M1_HR:OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WENF_P1_M1_BASE):'';
  }
  const projectTask=project.history&&!!(taskKind?await nativeOperationsReadFirst(taskKind,[actor.companyId,...source.args],database):await database.prepare(projectSourceProbe('staff_tasks',source.where)).bind(actor.companyId,...source.args).first());
  const routineScope=await routineSourceReadScope(database,actor);
