@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32476,
+    "revision": 32482,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T08:46:34.614Z",
-      "expiresAt": "2026-12-09T09:16:34.614Z",
+      "heartbeatAt": "2026-12-09T08:50:08.618Z",
+      "expiresAt": "2026-12-09T09:20:08.618Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -349968,6 +349968,65 @@
         "nextAction": "Built-artifact and engineering-context shapes embed attestation literals owned by Platform Administration; scheduledFeaturePredicate sync fragment needs parameterized guard plan (typed deployment context) or sync bundled fragment contract with caller-expression allow-list. Then remove retained TS templates.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.operations.record-purchases-base-hr",
+        "goalId": "G4",
+        "owner": "operations",
+        "title": "Operations record purchases base HR probes",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/operations/server/src/adapters/record-purchases.ts",
+          "modules/operations/server/src/adapters/native_operations_read_sql.rs",
+          "modules/operations/server/src/adapters/native-operations-read.ts",
+          "tests/unit/operations/**"
+        ],
+        "resources": [
+          "owner:operations"
+        ],
+        "claim": null,
+        "baseSha": "69b7fd789535ca91f70a4444c68b6bfb1e27c39b",
+        "implementedCommit": "6e37f951ca0ac178268b8e8ea155993374885496",
+        "lastPushedSha": "6e37f951ca0ac178268b8e8ea155993374885496",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "6e37f951ca0ac178268b8e8ea155993374885496",
+            "before": 28,
+            "after": 3,
+            "residual": [
+              {
+                "path": "modules/operations/server/src/adapters/record-purchases.ts",
+                "writes": 3,
+                "removalTaskId": "retire.operations.record-purchases-rest",
+                "removalCondition": "Register handover-unit and unselected-actor variants or fragment-port the probes, then remove retained TS probes."
+              }
+            ],
+            "note": "28 kinds native (site83 base/HR 10 + site113 base/HR 18; READS 272 -> 300). Budget waived +4 by lead. Handover excluded by nargs disjointness (verified). Counting: 28 variants -> 3 retained fallback sites (83/113 handover+unmodeled, 114 unmodeled-only)."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "6e37f951ca0ac178268b8e8ea155993374885496",
+            "note": "134 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "6e37f951ca0ac178268b8e8ea155993374885496",
+            "note": "worker exit 0; lead re-run no operations error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -349976,21 +350035,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3140,
-      "migratedPackets": 2676,
+      "totalPackets": 3141,
+      "migratedPackets": 2677,
       "statusCounts": {
         "pending": 34,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2676,
+        "migrated": 2677,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T08:46:53.327Z",
+    "updatedAt": "2026-12-09T08:50:19.970Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
