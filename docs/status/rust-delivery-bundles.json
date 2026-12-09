@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32115,
+    "revision": 32122,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T06:05:12.974Z",
-      "expiresAt": "2026-12-09T06:35:12.974Z",
+      "heartbeatAt": "2026-12-09T06:05:57.926Z",
+      "expiresAt": "2026-12-09T06:35:57.926Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -346416,6 +346416,95 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.operations.work-task-alert-recipient",
+        "goalId": "G4",
+        "owner": "operations",
+        "title": "Operations work task alert recipient reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/operations/server/src/adapters/work-task-alert-purchases.ts",
+          "modules/operations/server/src/adapters/native_operations_read_sql.rs",
+          "modules/operations/server/src/adapters/native-operations-read.ts",
+          "tests/unit/operations/**"
+        ],
+        "resources": [
+          "owner:operations"
+        ],
+        "claim": null,
+        "baseSha": "8c10fa1e20abcb9c79ff2d5b4b8ed6bfe526d1c5",
+        "implementedCommit": "e5cb662f1c5645d051f46f19dc863797fc889448",
+        "lastPushedSha": "e5cb662f1c5645d051f46f19dc863797fc889448",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "e5cb662f1c5645d051f46f19dc863797fc889448",
+            "before": 2,
+            "after": 1,
+            "residual": [
+              {
+                "path": "modules/operations/server/src/adapters/work-task-alert-purchases.ts",
+                "writes": 1,
+                "removalTaskId": "retire.operations.work-task-alert-prod-fallback",
+                "removalCondition": "Production rendering becomes fixed/context-free; register prod variants and remove retained prepare fallback."
+              }
+            ],
+            "note": "2 recipient kinds native (READS 112 -> 114, 5 binds each); both sites share exact gated dispatch, production fallback retained."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "e5cb662f1c5645d051f46f19dc863797fc889448",
+            "note": "126 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "e5cb662f1c5645d051f46f19dc863797fc889448",
+            "note": "exit 0 on lead re-run after transient unrelated WIP settled (no error lines)."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed with prod fallback tracked.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.operations.work-task-alert-prod-fallback",
+        "goalId": "G4",
+        "owner": "operations",
+        "title": "Operations work task alert production fallback",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/operations/server/src/adapters/work-task-alert-purchases.ts",
+          "modules/operations/server/src/adapters/native_operations_read_sql.rs",
+          "modules/operations/server/src/adapters/native-operations-read.ts",
+          "tests/unit/operations/**"
+        ],
+        "resources": [
+          "owner:operations"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Line 72 fallback covers NODE_ENV=production + engineering-attestation shapes; register when production rendering becomes fixed/context-free, then remove.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -346424,21 +346513,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3069,
-      "migratedPackets": 2619,
+      "totalPackets": 3071,
+      "migratedPackets": 2620,
       "statusCounts": {
-        "pending": 20,
+        "pending": 21,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2619,
+        "migrated": 2620,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T06:05:16.303Z",
+    "updatedAt": "2026-12-09T06:06:01.478Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
