@@ -84,15 +84,23 @@ describe('marketing read-tail r68 fixed SELECT/guard/lock retirement', () => {
     expect(transport).toContain('export async function nativeMarketingLock(');
   });
 
-  it('keeps the 4 residual dynamic cross-owner, filter and version-write sites', async () => {
+  it('keeps the 2 residual dynamic cross-owner, filter and version-write sites', async () => {
     const residual: ReadonlyArray<readonly [string, string]> = [
-      ['executive-evidence-sources.ts', 'marketingEvidenceCandidateRows(candidateSource)'],
-      ['executive-evidence-sources.ts', 'marketingEvidenceEventRows(candidateSource)'],
       ['executive-metric-projections.ts', 'sourceDb.prepare(sql)'],
       ['record-purchases.ts', 'database.prepare(marketingSelectHeadSql('],
     ];
-    expect(residual).toHaveLength(4);
+    expect(residual).toHaveLength(2);
     for (const [name, marker] of residual) expect(await src(name), `${name}:${marker}`).toContain(marker);
+
+    // The executive evidence search reader left this family: both sites plan
+    // the sixteen fixed native search variants (metric x purchased mode x
+    // query x cursor) on the owner port instead of rendering row builders.
+    const evidenceSearch = await src('executive-evidence-sources.ts');
+    expect(evidenceSearch).not.toContain('marketingEvidenceCandidateRows');
+    expect(evidenceSearch).not.toContain('marketingEvidenceEventRows');
+    expect(evidenceSearch).toContain('MARKETING_RD_EVIDENCE_SEARCH_CANDIDATE_OPEN_DEFAULT');
+    expect(evidenceSearch).toContain('MARKETING_RD_EVIDENCE_SEARCH_EVENT_ENFORCED_QUERY_CURSOR');
+    expect(evidenceSearch).toContain('nativeMarketingReadAll');
 
     // The three workspace sites in marketing.ts left this family: the pending
     // work list plans the disabled/purchased native variants by enforcement

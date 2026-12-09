@@ -76,6 +76,27 @@ pub const RD_WORK_PENDING_PURCHASED: &str = "marketing-work-pending-purchased";
 pub const RD_EVIDENCE_CANDIDATE: &str = "marketing-evidence-candidate";
 pub const RD_EVIDENCE_EVENT: &str = "marketing-evidence-event";
 
+// Executive evidence searchRows0 reads (metric x purchased mode x query x cursor).
+// Scope channels ride the closed slots in bind order: query on AssetId, event range and
+// cursor epoch on CommandId/Operation/ActorId as decimal text, cursor name on
+// CampaignId, cursor id on RecordId, and limit+1 on the integer Version channel.
+pub const RD_EVIDENCE_SEARCH_CANDIDATE_OPEN_DEFAULT: &str = "marketing-evidence-search-candidate-open-default";
+pub const RD_EVIDENCE_SEARCH_CANDIDATE_OPEN_CURSOR: &str = "marketing-evidence-search-candidate-open-cursor";
+pub const RD_EVIDENCE_SEARCH_CANDIDATE_OPEN_QUERY: &str = "marketing-evidence-search-candidate-open-query";
+pub const RD_EVIDENCE_SEARCH_CANDIDATE_OPEN_QUERY_CURSOR: &str = "marketing-evidence-search-candidate-open-query-cursor";
+pub const RD_EVIDENCE_SEARCH_CANDIDATE_ENFORCED_DEFAULT: &str = "marketing-evidence-search-candidate-enforced-default";
+pub const RD_EVIDENCE_SEARCH_CANDIDATE_ENFORCED_CURSOR: &str = "marketing-evidence-search-candidate-enforced-cursor";
+pub const RD_EVIDENCE_SEARCH_CANDIDATE_ENFORCED_QUERY: &str = "marketing-evidence-search-candidate-enforced-query";
+pub const RD_EVIDENCE_SEARCH_CANDIDATE_ENFORCED_QUERY_CURSOR: &str = "marketing-evidence-search-candidate-enforced-query-cursor";
+pub const RD_EVIDENCE_SEARCH_EVENT_OPEN_DEFAULT: &str = "marketing-evidence-search-event-open-default";
+pub const RD_EVIDENCE_SEARCH_EVENT_OPEN_CURSOR: &str = "marketing-evidence-search-event-open-cursor";
+pub const RD_EVIDENCE_SEARCH_EVENT_OPEN_QUERY: &str = "marketing-evidence-search-event-open-query";
+pub const RD_EVIDENCE_SEARCH_EVENT_OPEN_QUERY_CURSOR: &str = "marketing-evidence-search-event-open-query-cursor";
+pub const RD_EVIDENCE_SEARCH_EVENT_ENFORCED_DEFAULT: &str = "marketing-evidence-search-event-enforced-default";
+pub const RD_EVIDENCE_SEARCH_EVENT_ENFORCED_CURSOR: &str = "marketing-evidence-search-event-enforced-cursor";
+pub const RD_EVIDENCE_SEARCH_EVENT_ENFORCED_QUERY: &str = "marketing-evidence-search-event-enforced-query";
+pub const RD_EVIDENCE_SEARCH_EVENT_ENFORCED_QUERY_CURSOR: &str = "marketing-evidence-search-event-enforced-query-cursor";
+
 /// Fixed caller-unit locks retired from TypeScript `LOCK TABLE`/`FOR SHARE`.
 pub const LK_ATTACHMENT_READ: &str = "marketing-lock-attachment-read";
 pub const LK_PACKAGE_OBLIGATION: &str = "marketing-lock-package-obligation";
@@ -356,6 +377,158 @@ const PLAN_EVIDENCE_EVENT: &str = concat!(
     "      FROM marketing_engagement_events e JOIN marketing_lead_candidates c ON c.id=e.candidate_id JOIN marketing_assets f ON f.id=c.form_id AND f.company_id=c.company_id\n",
     "    WHERE e.id=? AND c.company_id=? AND (?::text IS NULL OR c.branch_id=?) AND (?::text IS NULL OR c.department_id=?)\n",
     "      AND e.created_at>=? AND e.created_at<? LIMIT 1"
+);
+
+// Verbatim purchased-history source of the enforced evidence-search variants:
+// the metric clock frame wraps the CRM candidate witness, the records.read
+// assignment guard and the sales.marketing history predicate.
+macro_rules! evidence_search_purchased_predicate {
+    () => {
+        concat!(
+            "((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=marketing_metric_owned.company_id AND starts_at<=marketing_metric_clock.now_ms AND state<>'inactive'\n",
+            "      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=marketing_metric_owned.company_id AND retained_at<=marketing_metric_clock.now_ms\n",
+            "        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='sales-marketing' AND purchase.package_version=1) AND EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=marketing_metric_owned.company_id AND starts_at<=marketing_metric_clock.now_ms AND state<>'inactive'\n",
+            "      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=marketing_metric_owned.company_id AND retained_at<=marketing_metric_clock.now_ms\n",
+            "        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') parent WHERE parent.package_id='sales' AND parent.package_version IN (1))))",
+        )
+    };
+}
+macro_rules! evidence_search_candidate_source_open {
+    () => { "(SELECT * FROM marketing_lead_candidates)" };
+}
+macro_rules! evidence_search_candidate_source_enforced {
+    () => {
+        concat!(
+            "(WITH marketing_metric_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT marketing_metric_owned.* FROM (",
+            crm_candidates!(),
+            ") marketing_metric_owned CROSS JOIN marketing_metric_clock WHERE ",
+            assignment_read!("marketing_metric_owned", "records.read"),
+            " AND ",
+            evidence_search_purchased_predicate!(),
+            " AND ",
+            "EXISTS(SELECT 1 FROM assignments selected WHERE selected.id=? AND (jsonb_array_length(selected.modules_json::jsonb)=0 OR selected.modules_json::jsonb @> jsonb_build_array('marketing'::text))))"
+        )
+    };
+}
+const PLAN_EVIDENCE_SEARCH_CANDIDATE_OPEN_DEFAULT: &str = concat!(
+    "SELECT c.id,c.contact_name,c.status,c.form_version,c.version,c.created_at,c.updated_at,c.branch_id,c.department_id,f.name form_name\n      FROM ",
+    evidence_search_candidate_source_open!(),
+    " c JOIN marketing_assets f ON f.id=c.form_id AND f.company_id=c.company_id\n      WHERE c.company_id=? AND (?::text IS NULL OR c.branch_id=?) AND (?::text IS NULL OR c.department_id=?)",
+    " ORDER BY c.contact_name,c.id LIMIT ?"
+);
+const PLAN_EVIDENCE_SEARCH_CANDIDATE_OPEN_CURSOR: &str = concat!(
+    "SELECT c.id,c.contact_name,c.status,c.form_version,c.version,c.created_at,c.updated_at,c.branch_id,c.department_id,f.name form_name\n      FROM ",
+    evidence_search_candidate_source_open!(),
+    " c JOIN marketing_assets f ON f.id=c.form_id AND f.company_id=c.company_id\n      WHERE c.company_id=? AND (?::text IS NULL OR c.branch_id=?) AND (?::text IS NULL OR c.department_id=?)",
+    " AND (c.contact_name>? OR (c.contact_name=? AND c.id>?))",
+    " ORDER BY c.contact_name,c.id LIMIT ?"
+);
+const PLAN_EVIDENCE_SEARCH_CANDIDATE_OPEN_QUERY: &str = concat!(
+    "SELECT c.id,c.contact_name,c.status,c.form_version,c.version,c.created_at,c.updated_at,c.branch_id,c.department_id,f.name form_name\n      FROM ",
+    evidence_search_candidate_source_open!(),
+    " c JOIN marketing_assets f ON f.id=c.form_id AND f.company_id=c.company_id\n      WHERE c.company_id=? AND (?::text IS NULL OR c.branch_id=?) AND (?::text IS NULL OR c.department_id=?)",
+    " AND (position(lower(?) in lower(c.contact_name))>0 OR position(lower(?) in lower(f.name))>0\n        OR position(lower(?) in lower(c.status))>0 OR position(lower(?) in to_char(to_timestamp(c.created_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM-DD'))>0)",
+    " ORDER BY c.contact_name,c.id LIMIT ?"
+);
+const PLAN_EVIDENCE_SEARCH_CANDIDATE_OPEN_QUERY_CURSOR: &str = concat!(
+    "SELECT c.id,c.contact_name,c.status,c.form_version,c.version,c.created_at,c.updated_at,c.branch_id,c.department_id,f.name form_name\n      FROM ",
+    evidence_search_candidate_source_open!(),
+    " c JOIN marketing_assets f ON f.id=c.form_id AND f.company_id=c.company_id\n      WHERE c.company_id=? AND (?::text IS NULL OR c.branch_id=?) AND (?::text IS NULL OR c.department_id=?)",
+    " AND (position(lower(?) in lower(c.contact_name))>0 OR position(lower(?) in lower(f.name))>0\n        OR position(lower(?) in lower(c.status))>0 OR position(lower(?) in to_char(to_timestamp(c.created_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM-DD'))>0)",
+    " AND (c.contact_name>? OR (c.contact_name=? AND c.id>?))",
+    " ORDER BY c.contact_name,c.id LIMIT ?"
+);
+const PLAN_EVIDENCE_SEARCH_CANDIDATE_ENFORCED_DEFAULT: &str = concat!(
+    "SELECT c.id,c.contact_name,c.status,c.form_version,c.version,c.created_at,c.updated_at,c.branch_id,c.department_id,f.name form_name\n      FROM ",
+    evidence_search_candidate_source_enforced!(),
+    " c JOIN marketing_assets f ON f.id=c.form_id AND f.company_id=c.company_id\n      WHERE c.company_id=? AND (?::text IS NULL OR c.branch_id=?) AND (?::text IS NULL OR c.department_id=?)",
+    " ORDER BY c.contact_name,c.id LIMIT ?"
+);
+const PLAN_EVIDENCE_SEARCH_CANDIDATE_ENFORCED_CURSOR: &str = concat!(
+    "SELECT c.id,c.contact_name,c.status,c.form_version,c.version,c.created_at,c.updated_at,c.branch_id,c.department_id,f.name form_name\n      FROM ",
+    evidence_search_candidate_source_enforced!(),
+    " c JOIN marketing_assets f ON f.id=c.form_id AND f.company_id=c.company_id\n      WHERE c.company_id=? AND (?::text IS NULL OR c.branch_id=?) AND (?::text IS NULL OR c.department_id=?)",
+    " AND (c.contact_name>? OR (c.contact_name=? AND c.id>?))",
+    " ORDER BY c.contact_name,c.id LIMIT ?"
+);
+const PLAN_EVIDENCE_SEARCH_CANDIDATE_ENFORCED_QUERY: &str = concat!(
+    "SELECT c.id,c.contact_name,c.status,c.form_version,c.version,c.created_at,c.updated_at,c.branch_id,c.department_id,f.name form_name\n      FROM ",
+    evidence_search_candidate_source_enforced!(),
+    " c JOIN marketing_assets f ON f.id=c.form_id AND f.company_id=c.company_id\n      WHERE c.company_id=? AND (?::text IS NULL OR c.branch_id=?) AND (?::text IS NULL OR c.department_id=?)",
+    " AND (position(lower(?) in lower(c.contact_name))>0 OR position(lower(?) in lower(f.name))>0\n        OR position(lower(?) in lower(c.status))>0 OR position(lower(?) in to_char(to_timestamp(c.created_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM-DD'))>0)",
+    " ORDER BY c.contact_name,c.id LIMIT ?"
+);
+const PLAN_EVIDENCE_SEARCH_CANDIDATE_ENFORCED_QUERY_CURSOR: &str = concat!(
+    "SELECT c.id,c.contact_name,c.status,c.form_version,c.version,c.created_at,c.updated_at,c.branch_id,c.department_id,f.name form_name\n      FROM ",
+    evidence_search_candidate_source_enforced!(),
+    " c JOIN marketing_assets f ON f.id=c.form_id AND f.company_id=c.company_id\n      WHERE c.company_id=? AND (?::text IS NULL OR c.branch_id=?) AND (?::text IS NULL OR c.department_id=?)",
+    " AND (position(lower(?) in lower(c.contact_name))>0 OR position(lower(?) in lower(f.name))>0\n        OR position(lower(?) in lower(c.status))>0 OR position(lower(?) in to_char(to_timestamp(c.created_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM-DD'))>0)",
+    " AND (c.contact_name>? OR (c.contact_name=? AND c.id>?))",
+    " ORDER BY c.contact_name,c.id LIMIT ?"
+);
+const PLAN_EVIDENCE_SEARCH_EVENT_OPEN_DEFAULT: &str = concat!(
+    "SELECT e.id,e.candidate_id,e.event_type,e.channel,e.version event_version,e.created_at,c.contact_name,c.status candidate_status,c.version candidate_version,c.branch_id,c.department_id,f.name form_name\n      FROM ",
+    "marketing_engagement_events e JOIN ",
+    evidence_search_candidate_source_open!(),
+    " c ON c.id=e.candidate_id JOIN marketing_assets f ON f.id=c.form_id AND f.company_id=c.company_id\n      WHERE c.company_id=? AND (?::text IS NULL OR c.branch_id=?) AND (?::text IS NULL OR c.department_id=?) AND e.created_at>=? AND e.created_at<?",
+    " ORDER BY e.created_at DESC,e.id DESC LIMIT ?"
+);
+const PLAN_EVIDENCE_SEARCH_EVENT_OPEN_CURSOR: &str = concat!(
+    "SELECT e.id,e.candidate_id,e.event_type,e.channel,e.version event_version,e.created_at,c.contact_name,c.status candidate_status,c.version candidate_version,c.branch_id,c.department_id,f.name form_name\n      FROM ",
+    "marketing_engagement_events e JOIN ",
+    evidence_search_candidate_source_open!(),
+    " c ON c.id=e.candidate_id JOIN marketing_assets f ON f.id=c.form_id AND f.company_id=c.company_id\n      WHERE c.company_id=? AND (?::text IS NULL OR c.branch_id=?) AND (?::text IS NULL OR c.department_id=?) AND e.created_at>=? AND e.created_at<?",
+    " AND (e.created_at<? OR (e.created_at=? AND e.id<?))",
+    " ORDER BY e.created_at DESC,e.id DESC LIMIT ?"
+);
+const PLAN_EVIDENCE_SEARCH_EVENT_OPEN_QUERY: &str = concat!(
+    "SELECT e.id,e.candidate_id,e.event_type,e.channel,e.version event_version,e.created_at,c.contact_name,c.status candidate_status,c.version candidate_version,c.branch_id,c.department_id,f.name form_name\n      FROM ",
+    "marketing_engagement_events e JOIN ",
+    evidence_search_candidate_source_open!(),
+    " c ON c.id=e.candidate_id JOIN marketing_assets f ON f.id=c.form_id AND f.company_id=c.company_id\n      WHERE c.company_id=? AND (?::text IS NULL OR c.branch_id=?) AND (?::text IS NULL OR c.department_id=?) AND e.created_at>=? AND e.created_at<?",
+    " AND (position(lower(?) in lower(c.contact_name))>0 OR position(lower(?) in lower(f.name))>0\n        OR position(lower(?) in lower(e.event_type))>0 OR position(lower(?) in lower(e.channel))>0\n        OR position(lower(?) in to_char(to_timestamp(e.created_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM-DD'))>0)",
+    " ORDER BY e.created_at DESC,e.id DESC LIMIT ?"
+);
+const PLAN_EVIDENCE_SEARCH_EVENT_OPEN_QUERY_CURSOR: &str = concat!(
+    "SELECT e.id,e.candidate_id,e.event_type,e.channel,e.version event_version,e.created_at,c.contact_name,c.status candidate_status,c.version candidate_version,c.branch_id,c.department_id,f.name form_name\n      FROM ",
+    "marketing_engagement_events e JOIN ",
+    evidence_search_candidate_source_open!(),
+    " c ON c.id=e.candidate_id JOIN marketing_assets f ON f.id=c.form_id AND f.company_id=c.company_id\n      WHERE c.company_id=? AND (?::text IS NULL OR c.branch_id=?) AND (?::text IS NULL OR c.department_id=?) AND e.created_at>=? AND e.created_at<?",
+    " AND (position(lower(?) in lower(c.contact_name))>0 OR position(lower(?) in lower(f.name))>0\n        OR position(lower(?) in lower(e.event_type))>0 OR position(lower(?) in lower(e.channel))>0\n        OR position(lower(?) in to_char(to_timestamp(e.created_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM-DD'))>0)",
+    " AND (e.created_at<? OR (e.created_at=? AND e.id<?))",
+    " ORDER BY e.created_at DESC,e.id DESC LIMIT ?"
+);
+const PLAN_EVIDENCE_SEARCH_EVENT_ENFORCED_DEFAULT: &str = concat!(
+    "SELECT e.id,e.candidate_id,e.event_type,e.channel,e.version event_version,e.created_at,c.contact_name,c.status candidate_status,c.version candidate_version,c.branch_id,c.department_id,f.name form_name\n      FROM ",
+    "marketing_engagement_events e JOIN ",
+    evidence_search_candidate_source_enforced!(),
+    " c ON c.id=e.candidate_id JOIN marketing_assets f ON f.id=c.form_id AND f.company_id=c.company_id\n      WHERE c.company_id=? AND (?::text IS NULL OR c.branch_id=?) AND (?::text IS NULL OR c.department_id=?) AND e.created_at>=? AND e.created_at<?",
+    " ORDER BY e.created_at DESC,e.id DESC LIMIT ?"
+);
+const PLAN_EVIDENCE_SEARCH_EVENT_ENFORCED_CURSOR: &str = concat!(
+    "SELECT e.id,e.candidate_id,e.event_type,e.channel,e.version event_version,e.created_at,c.contact_name,c.status candidate_status,c.version candidate_version,c.branch_id,c.department_id,f.name form_name\n      FROM ",
+    "marketing_engagement_events e JOIN ",
+    evidence_search_candidate_source_enforced!(),
+    " c ON c.id=e.candidate_id JOIN marketing_assets f ON f.id=c.form_id AND f.company_id=c.company_id\n      WHERE c.company_id=? AND (?::text IS NULL OR c.branch_id=?) AND (?::text IS NULL OR c.department_id=?) AND e.created_at>=? AND e.created_at<?",
+    " AND (e.created_at<? OR (e.created_at=? AND e.id<?))",
+    " ORDER BY e.created_at DESC,e.id DESC LIMIT ?"
+);
+const PLAN_EVIDENCE_SEARCH_EVENT_ENFORCED_QUERY: &str = concat!(
+    "SELECT e.id,e.candidate_id,e.event_type,e.channel,e.version event_version,e.created_at,c.contact_name,c.status candidate_status,c.version candidate_version,c.branch_id,c.department_id,f.name form_name\n      FROM ",
+    "marketing_engagement_events e JOIN ",
+    evidence_search_candidate_source_enforced!(),
+    " c ON c.id=e.candidate_id JOIN marketing_assets f ON f.id=c.form_id AND f.company_id=c.company_id\n      WHERE c.company_id=? AND (?::text IS NULL OR c.branch_id=?) AND (?::text IS NULL OR c.department_id=?) AND e.created_at>=? AND e.created_at<?",
+    " AND (position(lower(?) in lower(c.contact_name))>0 OR position(lower(?) in lower(f.name))>0\n        OR position(lower(?) in lower(e.event_type))>0 OR position(lower(?) in lower(e.channel))>0\n        OR position(lower(?) in to_char(to_timestamp(e.created_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM-DD'))>0)",
+    " ORDER BY e.created_at DESC,e.id DESC LIMIT ?"
+);
+const PLAN_EVIDENCE_SEARCH_EVENT_ENFORCED_QUERY_CURSOR: &str = concat!(
+    "SELECT e.id,e.candidate_id,e.event_type,e.channel,e.version event_version,e.created_at,c.contact_name,c.status candidate_status,c.version candidate_version,c.branch_id,c.department_id,f.name form_name\n      FROM ",
+    "marketing_engagement_events e JOIN ",
+    evidence_search_candidate_source_enforced!(),
+    " c ON c.id=e.candidate_id JOIN marketing_assets f ON f.id=c.form_id AND f.company_id=c.company_id\n      WHERE c.company_id=? AND (?::text IS NULL OR c.branch_id=?) AND (?::text IS NULL OR c.department_id=?) AND e.created_at>=? AND e.created_at<?",
+    " AND (position(lower(?) in lower(c.contact_name))>0 OR position(lower(?) in lower(f.name))>0\n        OR position(lower(?) in lower(e.event_type))>0 OR position(lower(?) in lower(e.channel))>0\n        OR position(lower(?) in to_char(to_timestamp(e.created_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM-DD'))>0)",
+    " AND (e.created_at<? OR (e.created_at=? AND e.id<?))",
+    " ORDER BY e.created_at DESC,e.id DESC LIMIT ?"
 );
 
 const NO_SCOPE: ScopeRequirement = ScopeRequirement {
@@ -1028,6 +1201,359 @@ pub const EVIDENCE_EVENT_READ: ReadPlan = ReadPlan {
     authority: "marketing_engagement_events,marketing_lead_candidates,marketing_assets",
 };
 
+/// Exact former live read of executive `searchRows0`
+/// (marketing-lead-candidates, open, query=false, cursor=false).
+pub const EVIDENCE_SEARCH_CANDIDATE_OPEN_DEFAULT_READ: ReadPlan = ReadPlan {
+    kind: RD_EVIDENCE_SEARCH_CANDIDATE_OPEN_DEFAULT,
+    caller: "marketing.workspace.evidence.search-candidate",
+    sql: PLAN_EVIDENCE_SEARCH_CANDIDATE_OPEN_DEFAULT,
+    binds: &[BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId, BindField::Version],
+    scope: ScopeRequirement {
+        asset: false,
+        company: true,
+        version: true,
+        campaign: false,
+        command: false,
+        operation: false,
+        record: false,
+        actor: false,
+        submission: false,
+        assignment: false,
+    },
+    cross_owner: &[],
+    authority: "marketing_lead_candidates,marketing_assets",
+};
+/// Exact former live read of executive `searchRows0`
+/// (marketing-lead-candidates, open, query=false, cursor=true).
+pub const EVIDENCE_SEARCH_CANDIDATE_OPEN_CURSOR_READ: ReadPlan = ReadPlan {
+    kind: RD_EVIDENCE_SEARCH_CANDIDATE_OPEN_CURSOR,
+    caller: "marketing.workspace.evidence.search-candidate",
+    sql: PLAN_EVIDENCE_SEARCH_CANDIDATE_OPEN_CURSOR,
+    binds: &[BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId, BindField::CampaignId, BindField::CampaignId, BindField::RecordId, BindField::Version],
+    scope: ScopeRequirement {
+        asset: false,
+        company: true,
+        version: true,
+        campaign: true,
+        command: false,
+        operation: false,
+        record: true,
+        actor: false,
+        submission: false,
+        assignment: false,
+    },
+    cross_owner: &[],
+    authority: "marketing_lead_candidates,marketing_assets",
+};
+/// Exact former live read of executive `searchRows0`
+/// (marketing-lead-candidates, open, query=true, cursor=false).
+pub const EVIDENCE_SEARCH_CANDIDATE_OPEN_QUERY_READ: ReadPlan = ReadPlan {
+    kind: RD_EVIDENCE_SEARCH_CANDIDATE_OPEN_QUERY,
+    caller: "marketing.workspace.evidence.search-candidate",
+    sql: PLAN_EVIDENCE_SEARCH_CANDIDATE_OPEN_QUERY,
+    binds: &[BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId, BindField::AssetId, BindField::AssetId, BindField::AssetId, BindField::AssetId, BindField::Version],
+    scope: ScopeRequirement {
+        asset: true,
+        company: true,
+        version: true,
+        campaign: false,
+        command: false,
+        operation: false,
+        record: false,
+        actor: false,
+        submission: false,
+        assignment: false,
+    },
+    cross_owner: &[],
+    authority: "marketing_lead_candidates,marketing_assets",
+};
+/// Exact former live read of executive `searchRows0`
+/// (marketing-lead-candidates, open, query=true, cursor=true).
+pub const EVIDENCE_SEARCH_CANDIDATE_OPEN_QUERY_CURSOR_READ: ReadPlan = ReadPlan {
+    kind: RD_EVIDENCE_SEARCH_CANDIDATE_OPEN_QUERY_CURSOR,
+    caller: "marketing.workspace.evidence.search-candidate",
+    sql: PLAN_EVIDENCE_SEARCH_CANDIDATE_OPEN_QUERY_CURSOR,
+    binds: &[BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId, BindField::AssetId, BindField::AssetId, BindField::AssetId, BindField::AssetId, BindField::CampaignId, BindField::CampaignId, BindField::RecordId, BindField::Version],
+    scope: ScopeRequirement {
+        asset: true,
+        company: true,
+        version: true,
+        campaign: true,
+        command: false,
+        operation: false,
+        record: true,
+        actor: false,
+        submission: false,
+        assignment: false,
+    },
+    cross_owner: &[],
+    authority: "marketing_lead_candidates,marketing_assets",
+};
+/// Exact former live read of executive `searchRows0`
+/// (marketing-lead-candidates, enforced, query=false, cursor=false).
+pub const EVIDENCE_SEARCH_CANDIDATE_ENFORCED_DEFAULT_READ: ReadPlan = ReadPlan {
+    kind: RD_EVIDENCE_SEARCH_CANDIDATE_ENFORCED_DEFAULT,
+    caller: "marketing.workspace.evidence.search-candidate",
+    sql: PLAN_EVIDENCE_SEARCH_CANDIDATE_ENFORCED_DEFAULT,
+    binds: &[BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::AssignmentId, BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId, BindField::Version],
+    scope: ScopeRequirement {
+        asset: false,
+        company: true,
+        version: true,
+        campaign: false,
+        command: false,
+        operation: false,
+        record: false,
+        actor: false,
+        submission: false,
+        assignment: true,
+    },
+    cross_owner: &[crm_candidates!(), evidence_search_purchased_predicate!()],
+    authority: "marketing_lead_candidates,marketing_assets,marketing_asset_events,marketing_engagement_events,company_package_grants,company_package_history_rights,assignments",
+};
+/// Exact former live read of executive `searchRows0`
+/// (marketing-lead-candidates, enforced, query=false, cursor=true).
+pub const EVIDENCE_SEARCH_CANDIDATE_ENFORCED_CURSOR_READ: ReadPlan = ReadPlan {
+    kind: RD_EVIDENCE_SEARCH_CANDIDATE_ENFORCED_CURSOR,
+    caller: "marketing.workspace.evidence.search-candidate",
+    sql: PLAN_EVIDENCE_SEARCH_CANDIDATE_ENFORCED_CURSOR,
+    binds: &[BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::AssignmentId, BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId, BindField::CampaignId, BindField::CampaignId, BindField::RecordId, BindField::Version],
+    scope: ScopeRequirement {
+        asset: false,
+        company: true,
+        version: true,
+        campaign: true,
+        command: false,
+        operation: false,
+        record: true,
+        actor: false,
+        submission: false,
+        assignment: true,
+    },
+    cross_owner: &[crm_candidates!(), evidence_search_purchased_predicate!()],
+    authority: "marketing_lead_candidates,marketing_assets,marketing_asset_events,marketing_engagement_events,company_package_grants,company_package_history_rights,assignments",
+};
+/// Exact former live read of executive `searchRows0`
+/// (marketing-lead-candidates, enforced, query=true, cursor=false).
+pub const EVIDENCE_SEARCH_CANDIDATE_ENFORCED_QUERY_READ: ReadPlan = ReadPlan {
+    kind: RD_EVIDENCE_SEARCH_CANDIDATE_ENFORCED_QUERY,
+    caller: "marketing.workspace.evidence.search-candidate",
+    sql: PLAN_EVIDENCE_SEARCH_CANDIDATE_ENFORCED_QUERY,
+    binds: &[BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::AssignmentId, BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId, BindField::AssetId, BindField::AssetId, BindField::AssetId, BindField::AssetId, BindField::Version],
+    scope: ScopeRequirement {
+        asset: true,
+        company: true,
+        version: true,
+        campaign: false,
+        command: false,
+        operation: false,
+        record: false,
+        actor: false,
+        submission: false,
+        assignment: true,
+    },
+    cross_owner: &[crm_candidates!(), evidence_search_purchased_predicate!()],
+    authority: "marketing_lead_candidates,marketing_assets,marketing_asset_events,marketing_engagement_events,company_package_grants,company_package_history_rights,assignments",
+};
+/// Exact former live read of executive `searchRows0`
+/// (marketing-lead-candidates, enforced, query=true, cursor=true).
+pub const EVIDENCE_SEARCH_CANDIDATE_ENFORCED_QUERY_CURSOR_READ: ReadPlan = ReadPlan {
+    kind: RD_EVIDENCE_SEARCH_CANDIDATE_ENFORCED_QUERY_CURSOR,
+    caller: "marketing.workspace.evidence.search-candidate",
+    sql: PLAN_EVIDENCE_SEARCH_CANDIDATE_ENFORCED_QUERY_CURSOR,
+    binds: &[BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::AssignmentId, BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId, BindField::AssetId, BindField::AssetId, BindField::AssetId, BindField::AssetId, BindField::CampaignId, BindField::CampaignId, BindField::RecordId, BindField::Version],
+    scope: ScopeRequirement {
+        asset: true,
+        company: true,
+        version: true,
+        campaign: true,
+        command: false,
+        operation: false,
+        record: true,
+        actor: false,
+        submission: false,
+        assignment: true,
+    },
+    cross_owner: &[crm_candidates!(), evidence_search_purchased_predicate!()],
+    authority: "marketing_lead_candidates,marketing_assets,marketing_asset_events,marketing_engagement_events,company_package_grants,company_package_history_rights,assignments",
+};
+/// Exact former live read of executive `searchRows0`
+/// (marketing-engagement-events, open, query=false, cursor=false).
+pub const EVIDENCE_SEARCH_EVENT_OPEN_DEFAULT_READ: ReadPlan = ReadPlan {
+    kind: RD_EVIDENCE_SEARCH_EVENT_OPEN_DEFAULT,
+    caller: "marketing.workspace.evidence.search-event",
+    sql: PLAN_EVIDENCE_SEARCH_EVENT_OPEN_DEFAULT,
+    binds: &[BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId, BindField::CommandId, BindField::Operation, BindField::Version],
+    scope: ScopeRequirement {
+        asset: false,
+        company: true,
+        version: true,
+        campaign: false,
+        command: true,
+        operation: true,
+        record: false,
+        actor: false,
+        submission: false,
+        assignment: false,
+    },
+    cross_owner: &[],
+    authority: "marketing_engagement_events,marketing_lead_candidates,marketing_assets",
+};
+/// Exact former live read of executive `searchRows0`
+/// (marketing-engagement-events, open, query=false, cursor=true).
+pub const EVIDENCE_SEARCH_EVENT_OPEN_CURSOR_READ: ReadPlan = ReadPlan {
+    kind: RD_EVIDENCE_SEARCH_EVENT_OPEN_CURSOR,
+    caller: "marketing.workspace.evidence.search-event",
+    sql: PLAN_EVIDENCE_SEARCH_EVENT_OPEN_CURSOR,
+    binds: &[BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId, BindField::CommandId, BindField::Operation, BindField::ActorId, BindField::ActorId, BindField::RecordId, BindField::Version],
+    scope: ScopeRequirement {
+        asset: false,
+        company: true,
+        version: true,
+        campaign: false,
+        command: true,
+        operation: true,
+        record: true,
+        actor: true,
+        submission: false,
+        assignment: false,
+    },
+    cross_owner: &[],
+    authority: "marketing_engagement_events,marketing_lead_candidates,marketing_assets",
+};
+/// Exact former live read of executive `searchRows0`
+/// (marketing-engagement-events, open, query=true, cursor=false).
+pub const EVIDENCE_SEARCH_EVENT_OPEN_QUERY_READ: ReadPlan = ReadPlan {
+    kind: RD_EVIDENCE_SEARCH_EVENT_OPEN_QUERY,
+    caller: "marketing.workspace.evidence.search-event",
+    sql: PLAN_EVIDENCE_SEARCH_EVENT_OPEN_QUERY,
+    binds: &[BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId, BindField::CommandId, BindField::Operation, BindField::AssetId, BindField::AssetId, BindField::AssetId, BindField::AssetId, BindField::AssetId, BindField::Version],
+    scope: ScopeRequirement {
+        asset: true,
+        company: true,
+        version: true,
+        campaign: false,
+        command: true,
+        operation: true,
+        record: false,
+        actor: false,
+        submission: false,
+        assignment: false,
+    },
+    cross_owner: &[],
+    authority: "marketing_engagement_events,marketing_lead_candidates,marketing_assets",
+};
+/// Exact former live read of executive `searchRows0`
+/// (marketing-engagement-events, open, query=true, cursor=true).
+pub const EVIDENCE_SEARCH_EVENT_OPEN_QUERY_CURSOR_READ: ReadPlan = ReadPlan {
+    kind: RD_EVIDENCE_SEARCH_EVENT_OPEN_QUERY_CURSOR,
+    caller: "marketing.workspace.evidence.search-event",
+    sql: PLAN_EVIDENCE_SEARCH_EVENT_OPEN_QUERY_CURSOR,
+    binds: &[BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId, BindField::CommandId, BindField::Operation, BindField::AssetId, BindField::AssetId, BindField::AssetId, BindField::AssetId, BindField::AssetId, BindField::ActorId, BindField::ActorId, BindField::RecordId, BindField::Version],
+    scope: ScopeRequirement {
+        asset: true,
+        company: true,
+        version: true,
+        campaign: false,
+        command: true,
+        operation: true,
+        record: true,
+        actor: true,
+        submission: false,
+        assignment: false,
+    },
+    cross_owner: &[],
+    authority: "marketing_engagement_events,marketing_lead_candidates,marketing_assets",
+};
+/// Exact former live read of executive `searchRows0`
+/// (marketing-engagement-events, enforced, query=false, cursor=false).
+pub const EVIDENCE_SEARCH_EVENT_ENFORCED_DEFAULT_READ: ReadPlan = ReadPlan {
+    kind: RD_EVIDENCE_SEARCH_EVENT_ENFORCED_DEFAULT,
+    caller: "marketing.workspace.evidence.search-event",
+    sql: PLAN_EVIDENCE_SEARCH_EVENT_ENFORCED_DEFAULT,
+    binds: &[BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::AssignmentId, BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId, BindField::CommandId, BindField::Operation, BindField::Version],
+    scope: ScopeRequirement {
+        asset: false,
+        company: true,
+        version: true,
+        campaign: false,
+        command: true,
+        operation: true,
+        record: false,
+        actor: false,
+        submission: false,
+        assignment: true,
+    },
+    cross_owner: &[crm_candidates!(), evidence_search_purchased_predicate!()],
+    authority: "marketing_engagement_events,marketing_lead_candidates,marketing_assets,marketing_asset_events,company_package_grants,company_package_history_rights,assignments",
+};
+/// Exact former live read of executive `searchRows0`
+/// (marketing-engagement-events, enforced, query=false, cursor=true).
+pub const EVIDENCE_SEARCH_EVENT_ENFORCED_CURSOR_READ: ReadPlan = ReadPlan {
+    kind: RD_EVIDENCE_SEARCH_EVENT_ENFORCED_CURSOR,
+    caller: "marketing.workspace.evidence.search-event",
+    sql: PLAN_EVIDENCE_SEARCH_EVENT_ENFORCED_CURSOR,
+    binds: &[BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::AssignmentId, BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId, BindField::CommandId, BindField::Operation, BindField::ActorId, BindField::ActorId, BindField::RecordId, BindField::Version],
+    scope: ScopeRequirement {
+        asset: false,
+        company: true,
+        version: true,
+        campaign: false,
+        command: true,
+        operation: true,
+        record: true,
+        actor: true,
+        submission: false,
+        assignment: true,
+    },
+    cross_owner: &[crm_candidates!(), evidence_search_purchased_predicate!()],
+    authority: "marketing_engagement_events,marketing_lead_candidates,marketing_assets,marketing_asset_events,company_package_grants,company_package_history_rights,assignments",
+};
+/// Exact former live read of executive `searchRows0`
+/// (marketing-engagement-events, enforced, query=true, cursor=false).
+pub const EVIDENCE_SEARCH_EVENT_ENFORCED_QUERY_READ: ReadPlan = ReadPlan {
+    kind: RD_EVIDENCE_SEARCH_EVENT_ENFORCED_QUERY,
+    caller: "marketing.workspace.evidence.search-event",
+    sql: PLAN_EVIDENCE_SEARCH_EVENT_ENFORCED_QUERY,
+    binds: &[BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::AssignmentId, BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId, BindField::CommandId, BindField::Operation, BindField::AssetId, BindField::AssetId, BindField::AssetId, BindField::AssetId, BindField::AssetId, BindField::Version],
+    scope: ScopeRequirement {
+        asset: true,
+        company: true,
+        version: true,
+        campaign: false,
+        command: true,
+        operation: true,
+        record: false,
+        actor: false,
+        submission: false,
+        assignment: true,
+    },
+    cross_owner: &[crm_candidates!(), evidence_search_purchased_predicate!()],
+    authority: "marketing_engagement_events,marketing_lead_candidates,marketing_assets,marketing_asset_events,company_package_grants,company_package_history_rights,assignments",
+};
+/// Exact former live read of executive `searchRows0`
+/// (marketing-engagement-events, enforced, query=true, cursor=true).
+pub const EVIDENCE_SEARCH_EVENT_ENFORCED_QUERY_CURSOR_READ: ReadPlan = ReadPlan {
+    kind: RD_EVIDENCE_SEARCH_EVENT_ENFORCED_QUERY_CURSOR,
+    caller: "marketing.workspace.evidence.search-event",
+    sql: PLAN_EVIDENCE_SEARCH_EVENT_ENFORCED_QUERY_CURSOR,
+    binds: &[BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::AssignmentId, BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId, BindField::CommandId, BindField::Operation, BindField::AssetId, BindField::AssetId, BindField::AssetId, BindField::AssetId, BindField::AssetId, BindField::ActorId, BindField::ActorId, BindField::RecordId, BindField::Version],
+    scope: ScopeRequirement {
+        asset: true,
+        company: true,
+        version: true,
+        campaign: false,
+        command: true,
+        operation: true,
+        record: true,
+        actor: true,
+        submission: false,
+        assignment: true,
+    },
+    cross_owner: &[crm_candidates!(), evidence_search_purchased_predicate!()],
+    authority: "marketing_engagement_events,marketing_lead_candidates,marketing_assets,marketing_asset_events,company_package_grants,company_package_history_rights,assignments",
+};
+
 /// Fixed caller-unit locks. Statements keep the exact bytes and bind order of
 /// the retired TypeScript lock sites; the caller still owns the transaction.
 pub const ATTACHMENT_READ_LOCK: ReadPlan = ReadPlan {
@@ -1143,6 +1669,22 @@ pub const PLANS: &[ReadPlan] = &[
     WORK_PENDING_PURCHASED_READ,
     EVIDENCE_CANDIDATE_READ,
     EVIDENCE_EVENT_READ,
+    EVIDENCE_SEARCH_CANDIDATE_OPEN_DEFAULT_READ,
+    EVIDENCE_SEARCH_CANDIDATE_OPEN_CURSOR_READ,
+    EVIDENCE_SEARCH_CANDIDATE_OPEN_QUERY_READ,
+    EVIDENCE_SEARCH_CANDIDATE_OPEN_QUERY_CURSOR_READ,
+    EVIDENCE_SEARCH_CANDIDATE_ENFORCED_DEFAULT_READ,
+    EVIDENCE_SEARCH_CANDIDATE_ENFORCED_CURSOR_READ,
+    EVIDENCE_SEARCH_CANDIDATE_ENFORCED_QUERY_READ,
+    EVIDENCE_SEARCH_CANDIDATE_ENFORCED_QUERY_CURSOR_READ,
+    EVIDENCE_SEARCH_EVENT_OPEN_DEFAULT_READ,
+    EVIDENCE_SEARCH_EVENT_OPEN_CURSOR_READ,
+    EVIDENCE_SEARCH_EVENT_OPEN_QUERY_READ,
+    EVIDENCE_SEARCH_EVENT_OPEN_QUERY_CURSOR_READ,
+    EVIDENCE_SEARCH_EVENT_ENFORCED_DEFAULT_READ,
+    EVIDENCE_SEARCH_EVENT_ENFORCED_CURSOR_READ,
+    EVIDENCE_SEARCH_EVENT_ENFORCED_QUERY_READ,
+    EVIDENCE_SEARCH_EVENT_ENFORCED_QUERY_CURSOR_READ,
 ];
 
 /// The closed caller-unit lock registry, in stable wire order.
@@ -1188,12 +1730,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn closed_registry_of_forty_three_caller_unit_reads() {
-        assert_eq!(PLANS.len(), 43);
-        assert_eq!(kinds().count(), 43);
+    fn closed_registry_of_fifty_nine_caller_unit_reads() {
+        assert_eq!(PLANS.len(), 59);
+        assert_eq!(kinds().count(), 59);
         assert_eq!(
             kinds().collect::<std::collections::BTreeSet<_>>().len(),
-            43,
+            59,
             "read kinds must be unique"
         );
         for kind in kinds() {
@@ -1212,7 +1754,7 @@ mod tests {
         let all = kinds()
             .chain(lock_kinds())
             .collect::<std::collections::BTreeSet<_>>();
-        assert_eq!(all.len(), 50, "read and lock kinds must be unique");
+        assert_eq!(all.len(), 66, "read and lock kinds must be unique");
         for kind in lock_kinds() {
             assert!(plan(kind).is_some(), "{kind}");
             assert!(is_owner_lock(kind), "{kind}");
@@ -1617,4 +2159,62 @@ mod tests {
         );
         assert_eq!(event.sql.matches('?').count(), 8);
     }
+    #[test]
+    fn executive_evidence_search_plans_are_byte_identical_to_their_retired_sites() {
+        assert_eq!(plan(RD_EVIDENCE_SEARCH_CANDIDATE_OPEN_DEFAULT).unwrap().binds, &[BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId, BindField::Version]);
+        assert_eq!(plan(RD_EVIDENCE_SEARCH_CANDIDATE_OPEN_DEFAULT).unwrap().sql.matches('?').count(), 6);
+        assert_eq!(plan(RD_EVIDENCE_SEARCH_CANDIDATE_OPEN_CURSOR).unwrap().binds, &[BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId, BindField::CampaignId, BindField::CampaignId, BindField::RecordId, BindField::Version]);
+        assert_eq!(plan(RD_EVIDENCE_SEARCH_CANDIDATE_OPEN_CURSOR).unwrap().sql.matches('?').count(), 9);
+        assert_eq!(plan(RD_EVIDENCE_SEARCH_CANDIDATE_OPEN_QUERY).unwrap().binds, &[BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId, BindField::AssetId, BindField::AssetId, BindField::AssetId, BindField::AssetId, BindField::Version]);
+        assert_eq!(plan(RD_EVIDENCE_SEARCH_CANDIDATE_OPEN_QUERY).unwrap().sql.matches('?').count(), 10);
+        assert_eq!(plan(RD_EVIDENCE_SEARCH_CANDIDATE_OPEN_QUERY_CURSOR).unwrap().binds, &[BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId, BindField::AssetId, BindField::AssetId, BindField::AssetId, BindField::AssetId, BindField::CampaignId, BindField::CampaignId, BindField::RecordId, BindField::Version]);
+        assert_eq!(plan(RD_EVIDENCE_SEARCH_CANDIDATE_OPEN_QUERY_CURSOR).unwrap().sql.matches('?').count(), 13);
+        assert_eq!(plan(RD_EVIDENCE_SEARCH_CANDIDATE_ENFORCED_DEFAULT).unwrap().binds, &[BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::AssignmentId, BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId, BindField::Version]);
+        assert_eq!(plan(RD_EVIDENCE_SEARCH_CANDIDATE_ENFORCED_DEFAULT).unwrap().sql.matches('?').count(), 10);
+        assert_eq!(plan(RD_EVIDENCE_SEARCH_CANDIDATE_ENFORCED_CURSOR).unwrap().binds, &[BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::AssignmentId, BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId, BindField::CampaignId, BindField::CampaignId, BindField::RecordId, BindField::Version]);
+        assert_eq!(plan(RD_EVIDENCE_SEARCH_CANDIDATE_ENFORCED_CURSOR).unwrap().sql.matches('?').count(), 13);
+        assert_eq!(plan(RD_EVIDENCE_SEARCH_CANDIDATE_ENFORCED_QUERY).unwrap().binds, &[BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::AssignmentId, BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId, BindField::AssetId, BindField::AssetId, BindField::AssetId, BindField::AssetId, BindField::Version]);
+        assert_eq!(plan(RD_EVIDENCE_SEARCH_CANDIDATE_ENFORCED_QUERY).unwrap().sql.matches('?').count(), 14);
+        assert_eq!(plan(RD_EVIDENCE_SEARCH_CANDIDATE_ENFORCED_QUERY_CURSOR).unwrap().binds, &[BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::AssignmentId, BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId, BindField::AssetId, BindField::AssetId, BindField::AssetId, BindField::AssetId, BindField::CampaignId, BindField::CampaignId, BindField::RecordId, BindField::Version]);
+        assert_eq!(plan(RD_EVIDENCE_SEARCH_CANDIDATE_ENFORCED_QUERY_CURSOR).unwrap().sql.matches('?').count(), 17);
+        assert_eq!(plan(RD_EVIDENCE_SEARCH_EVENT_OPEN_DEFAULT).unwrap().binds, &[BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId, BindField::CommandId, BindField::Operation, BindField::Version]);
+        assert_eq!(plan(RD_EVIDENCE_SEARCH_EVENT_OPEN_DEFAULT).unwrap().sql.matches('?').count(), 8);
+        assert_eq!(plan(RD_EVIDENCE_SEARCH_EVENT_OPEN_CURSOR).unwrap().binds, &[BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId, BindField::CommandId, BindField::Operation, BindField::ActorId, BindField::ActorId, BindField::RecordId, BindField::Version]);
+        assert_eq!(plan(RD_EVIDENCE_SEARCH_EVENT_OPEN_CURSOR).unwrap().sql.matches('?').count(), 11);
+        assert_eq!(plan(RD_EVIDENCE_SEARCH_EVENT_OPEN_QUERY).unwrap().binds, &[BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId, BindField::CommandId, BindField::Operation, BindField::AssetId, BindField::AssetId, BindField::AssetId, BindField::AssetId, BindField::AssetId, BindField::Version]);
+        assert_eq!(plan(RD_EVIDENCE_SEARCH_EVENT_OPEN_QUERY).unwrap().sql.matches('?').count(), 13);
+        assert_eq!(plan(RD_EVIDENCE_SEARCH_EVENT_OPEN_QUERY_CURSOR).unwrap().binds, &[BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId, BindField::CommandId, BindField::Operation, BindField::AssetId, BindField::AssetId, BindField::AssetId, BindField::AssetId, BindField::AssetId, BindField::ActorId, BindField::ActorId, BindField::RecordId, BindField::Version]);
+        assert_eq!(plan(RD_EVIDENCE_SEARCH_EVENT_OPEN_QUERY_CURSOR).unwrap().sql.matches('?').count(), 16);
+        assert_eq!(plan(RD_EVIDENCE_SEARCH_EVENT_ENFORCED_DEFAULT).unwrap().binds, &[BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::AssignmentId, BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId, BindField::CommandId, BindField::Operation, BindField::Version]);
+        assert_eq!(plan(RD_EVIDENCE_SEARCH_EVENT_ENFORCED_DEFAULT).unwrap().sql.matches('?').count(), 12);
+        assert_eq!(plan(RD_EVIDENCE_SEARCH_EVENT_ENFORCED_CURSOR).unwrap().binds, &[BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::AssignmentId, BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId, BindField::CommandId, BindField::Operation, BindField::ActorId, BindField::ActorId, BindField::RecordId, BindField::Version]);
+        assert_eq!(plan(RD_EVIDENCE_SEARCH_EVENT_ENFORCED_CURSOR).unwrap().sql.matches('?').count(), 15);
+        assert_eq!(plan(RD_EVIDENCE_SEARCH_EVENT_ENFORCED_QUERY).unwrap().binds, &[BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::AssignmentId, BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId, BindField::CommandId, BindField::Operation, BindField::AssetId, BindField::AssetId, BindField::AssetId, BindField::AssetId, BindField::AssetId, BindField::Version]);
+        assert_eq!(plan(RD_EVIDENCE_SEARCH_EVENT_ENFORCED_QUERY).unwrap().sql.matches('?').count(), 17);
+        assert_eq!(plan(RD_EVIDENCE_SEARCH_EVENT_ENFORCED_QUERY_CURSOR).unwrap().binds, &[BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::AssignmentId, BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId, BindField::CommandId, BindField::Operation, BindField::AssetId, BindField::AssetId, BindField::AssetId, BindField::AssetId, BindField::AssetId, BindField::ActorId, BindField::ActorId, BindField::RecordId, BindField::Version]);
+        assert_eq!(plan(RD_EVIDENCE_SEARCH_EVENT_ENFORCED_QUERY_CURSOR).unwrap().sql.matches('?').count(), 20);
+        for kind in [RD_EVIDENCE_SEARCH_CANDIDATE_OPEN_DEFAULT, RD_EVIDENCE_SEARCH_CANDIDATE_OPEN_CURSOR, RD_EVIDENCE_SEARCH_CANDIDATE_OPEN_QUERY, RD_EVIDENCE_SEARCH_CANDIDATE_OPEN_QUERY_CURSOR, RD_EVIDENCE_SEARCH_EVENT_OPEN_DEFAULT, RD_EVIDENCE_SEARCH_EVENT_OPEN_CURSOR, RD_EVIDENCE_SEARCH_EVENT_OPEN_QUERY, RD_EVIDENCE_SEARCH_EVENT_OPEN_QUERY_CURSOR] {
+            let sql = plan(kind).unwrap().sql;
+            assert!(sql.contains("(SELECT * FROM marketing_lead_candidates)"), "{kind}");
+            assert!(!sql.contains("marketing_metric_owned"), "{kind}");
+        }
+        for kind in [RD_EVIDENCE_SEARCH_CANDIDATE_ENFORCED_DEFAULT, RD_EVIDENCE_SEARCH_CANDIDATE_ENFORCED_CURSOR, RD_EVIDENCE_SEARCH_CANDIDATE_ENFORCED_QUERY, RD_EVIDENCE_SEARCH_CANDIDATE_ENFORCED_QUERY_CURSOR, RD_EVIDENCE_SEARCH_EVENT_ENFORCED_DEFAULT, RD_EVIDENCE_SEARCH_EVENT_ENFORCED_CURSOR, RD_EVIDENCE_SEARCH_EVENT_ENFORCED_QUERY, RD_EVIDENCE_SEARCH_EVENT_ENFORCED_QUERY_CURSOR] {
+            let entry = plan(kind).unwrap();
+            assert!(entry.sql.contains("marketing_metric_owned"), "{kind}");
+            assert!(entry.sql.contains(crm_candidates!()), "{kind}");
+            assert!(entry.sql.contains(assignment_read!("marketing_metric_owned", "records.read")), "{kind}");
+            for fragment in entry.cross_owner {
+                assert!(entry.sql.contains(fragment), "{kind} missing {fragment}");
+            }
+        }
+        assert_eq!(plan(RD_EVIDENCE_SEARCH_CANDIDATE_OPEN_DEFAULT).unwrap().sql, "SELECT c.id,c.contact_name,c.status,c.form_version,c.version,c.created_at,c.updated_at,c.branch_id,c.department_id,f.name form_name\n      FROM (SELECT * FROM marketing_lead_candidates) c JOIN marketing_assets f ON f.id=c.form_id AND f.company_id=c.company_id\n      WHERE c.company_id=? AND (?::text IS NULL OR c.branch_id=?) AND (?::text IS NULL OR c.department_id=?) ORDER BY c.contact_name,c.id LIMIT ?");
+        assert_eq!(plan(RD_EVIDENCE_SEARCH_EVENT_OPEN_DEFAULT).unwrap().sql, "SELECT e.id,e.candidate_id,e.event_type,e.channel,e.version event_version,e.created_at,c.contact_name,c.status candidate_status,c.version candidate_version,c.branch_id,c.department_id,f.name form_name\n      FROM marketing_engagement_events e JOIN (SELECT * FROM marketing_lead_candidates) c ON c.id=e.candidate_id JOIN marketing_assets f ON f.id=c.form_id AND f.company_id=c.company_id\n      WHERE c.company_id=? AND (?::text IS NULL OR c.branch_id=?) AND (?::text IS NULL OR c.department_id=?) AND e.created_at>=? AND e.created_at<? ORDER BY e.created_at DESC,e.id DESC LIMIT ?");
+        assert!(plan(RD_EVIDENCE_SEARCH_CANDIDATE_OPEN_QUERY).unwrap().sql.contains("position(lower(?) in lower(c.status))"));
+        assert!(!plan(RD_EVIDENCE_SEARCH_CANDIDATE_OPEN_DEFAULT).unwrap().sql.contains("position(lower(?)"));
+        assert!(plan(RD_EVIDENCE_SEARCH_EVENT_OPEN_QUERY_CURSOR).unwrap().sql.contains("(e.created_at<? OR (e.created_at=? AND e.id<?))"));
+        assert!(plan(RD_EVIDENCE_SEARCH_CANDIDATE_ENFORCED_QUERY_CURSOR).unwrap().sql.contains("(c.contact_name>? OR (c.contact_name=? AND c.id>?))"));
+        assert!(plan(RD_EVIDENCE_SEARCH_CANDIDATE_ENFORCED_DEFAULT).unwrap().sql.ends_with(" ORDER BY c.contact_name,c.id LIMIT ?"));
+        assert!(plan(RD_EVIDENCE_SEARCH_EVENT_ENFORCED_DEFAULT).unwrap().sql.ends_with(" ORDER BY e.created_at DESC,e.id DESC LIMIT ?"));
+    }
+
 }

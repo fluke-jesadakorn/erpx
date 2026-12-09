@@ -115,15 +115,15 @@ describe('marketing evidence-row tail merge (r42)', () => {
     expect(delegated).toEqual(["'candidate',candidateSource", "'event',candidateSource"]);
   });
 
-  it('keeps the two source consumers and their binds unchanged', async () => {
+  it('keeps the two source consumers on the native evidence ports', async () => {
     const evidence = await src('executive-evidence-sources.ts');
-    expect(evidence).toContain(
-      'import {marketingEvidenceCandidateRows,marketingEvidenceEventRows} from "./executive-evidence-rows"',
-    );
-    expect(evidence.match(/marketingEvidenceCandidateRows\(candidateSource\)/g)).toHaveLength(1);
-    expect(evidence.match(/marketingEvidenceEventRows\(candidateSource\)/g)).toHaveLength(1);
-    expect(evidence).toContain('ORDER BY c.contact_name,c.id LIMIT ?');
-    expect(evidence).toContain('ORDER BY e.created_at DESC,e.id DESC LIMIT ?');
+    expect(evidence).not.toContain('marketingEvidenceCandidateRows');
+    expect(evidence).not.toContain('marketingEvidenceEventRows');
+    expect(evidence).not.toContain('ORDER BY c.contact_name,c.id LIMIT ?');
+    expect(evidence).not.toContain('ORDER BY e.created_at DESC,e.id DESC LIMIT ?');
+    expect(evidence).toContain('MARKETING_RD_EVIDENCE_SEARCH_CANDIDATE_OPEN_DEFAULT');
+    expect(evidence).toContain('MARKETING_RD_EVIDENCE_SEARCH_EVENT_ENFORCED_QUERY_CURSOR');
+    expect(evidence).toContain('nativeMarketingReadAll<MarketingEvidenceRow>');
 
     const marketing = await src('marketing.ts');
     expect(marketing).not.toContain('marketingEvidenceCandidateRows');

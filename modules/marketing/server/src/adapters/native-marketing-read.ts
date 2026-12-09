@@ -60,6 +60,29 @@ export const MARKETING_RD_WORK_PENDING_PURCHASED = 'marketing-work-pending-purch
 export const MARKETING_RD_EVIDENCE_CANDIDATE = 'marketing-evidence-candidate';
 export const MARKETING_RD_EVIDENCE_EVENT = 'marketing-evidence-event';
 
+/** Executive-evidence searchRows0 kinds shared with the Rust registry in
+ * `native_read.rs`. Open variants serve the disabled/shadow source; enforced
+ * variants serve the purchased-history wrapped source. Scope slots ride the
+ * closed channels in bind order (query on assetId, event range/cursor epoch
+ * as decimal text on commandId/operation/actorId, cursor name on campaignId,
+ * cursor id on recordId, limit+1 on version). */
+export const MARKETING_RD_EVIDENCE_SEARCH_CANDIDATE_OPEN_DEFAULT = 'marketing-evidence-search-candidate-open-default';
+export const MARKETING_RD_EVIDENCE_SEARCH_CANDIDATE_OPEN_CURSOR = 'marketing-evidence-search-candidate-open-cursor';
+export const MARKETING_RD_EVIDENCE_SEARCH_CANDIDATE_OPEN_QUERY = 'marketing-evidence-search-candidate-open-query';
+export const MARKETING_RD_EVIDENCE_SEARCH_CANDIDATE_OPEN_QUERY_CURSOR = 'marketing-evidence-search-candidate-open-query-cursor';
+export const MARKETING_RD_EVIDENCE_SEARCH_CANDIDATE_ENFORCED_DEFAULT = 'marketing-evidence-search-candidate-enforced-default';
+export const MARKETING_RD_EVIDENCE_SEARCH_CANDIDATE_ENFORCED_CURSOR = 'marketing-evidence-search-candidate-enforced-cursor';
+export const MARKETING_RD_EVIDENCE_SEARCH_CANDIDATE_ENFORCED_QUERY = 'marketing-evidence-search-candidate-enforced-query';
+export const MARKETING_RD_EVIDENCE_SEARCH_CANDIDATE_ENFORCED_QUERY_CURSOR = 'marketing-evidence-search-candidate-enforced-query-cursor';
+export const MARKETING_RD_EVIDENCE_SEARCH_EVENT_OPEN_DEFAULT = 'marketing-evidence-search-event-open-default';
+export const MARKETING_RD_EVIDENCE_SEARCH_EVENT_OPEN_CURSOR = 'marketing-evidence-search-event-open-cursor';
+export const MARKETING_RD_EVIDENCE_SEARCH_EVENT_OPEN_QUERY = 'marketing-evidence-search-event-open-query';
+export const MARKETING_RD_EVIDENCE_SEARCH_EVENT_OPEN_QUERY_CURSOR = 'marketing-evidence-search-event-open-query-cursor';
+export const MARKETING_RD_EVIDENCE_SEARCH_EVENT_ENFORCED_DEFAULT = 'marketing-evidence-search-event-enforced-default';
+export const MARKETING_RD_EVIDENCE_SEARCH_EVENT_ENFORCED_CURSOR = 'marketing-evidence-search-event-enforced-cursor';
+export const MARKETING_RD_EVIDENCE_SEARCH_EVENT_ENFORCED_QUERY = 'marketing-evidence-search-event-enforced-query';
+export const MARKETING_RD_EVIDENCE_SEARCH_EVENT_ENFORCED_QUERY_CURSOR = 'marketing-evidence-search-event-enforced-query-cursor';
+
 /** Fixed caller-unit lock kinds shared with the Rust lock registry. */
 export const MARKETING_LK_ATTACHMENT_READ = 'marketing-lock-attachment-read';
 export const MARKETING_LK_PACKAGE_OBLIGATION = 'marketing-lock-package-obligation';
@@ -147,6 +170,22 @@ const KINDS = new Set<string>([
   MARKETING_RD_WORK_PENDING_PURCHASED,
   MARKETING_RD_EVIDENCE_CANDIDATE,
   MARKETING_RD_EVIDENCE_EVENT,
+  MARKETING_RD_EVIDENCE_SEARCH_CANDIDATE_OPEN_DEFAULT,
+  MARKETING_RD_EVIDENCE_SEARCH_CANDIDATE_OPEN_CURSOR,
+  MARKETING_RD_EVIDENCE_SEARCH_CANDIDATE_OPEN_QUERY,
+  MARKETING_RD_EVIDENCE_SEARCH_CANDIDATE_OPEN_QUERY_CURSOR,
+  MARKETING_RD_EVIDENCE_SEARCH_CANDIDATE_ENFORCED_DEFAULT,
+  MARKETING_RD_EVIDENCE_SEARCH_CANDIDATE_ENFORCED_CURSOR,
+  MARKETING_RD_EVIDENCE_SEARCH_CANDIDATE_ENFORCED_QUERY,
+  MARKETING_RD_EVIDENCE_SEARCH_CANDIDATE_ENFORCED_QUERY_CURSOR,
+  MARKETING_RD_EVIDENCE_SEARCH_EVENT_OPEN_DEFAULT,
+  MARKETING_RD_EVIDENCE_SEARCH_EVENT_OPEN_CURSOR,
+  MARKETING_RD_EVIDENCE_SEARCH_EVENT_OPEN_QUERY,
+  MARKETING_RD_EVIDENCE_SEARCH_EVENT_OPEN_QUERY_CURSOR,
+  MARKETING_RD_EVIDENCE_SEARCH_EVENT_ENFORCED_DEFAULT,
+  MARKETING_RD_EVIDENCE_SEARCH_EVENT_ENFORCED_CURSOR,
+  MARKETING_RD_EVIDENCE_SEARCH_EVENT_ENFORCED_QUERY,
+  MARKETING_RD_EVIDENCE_SEARCH_EVENT_ENFORCED_QUERY_CURSOR,
 ]);
 
 const LOCK_KINDS = new Set<string>([

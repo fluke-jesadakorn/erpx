@@ -208,11 +208,14 @@ describe('Marketing owner-local campaign read tail', () => {
       expect(consumer).not.toContain(candidatePredicate);
       expect(consumer).not.toContain(eventPredicate);
     }
-    expect(evidence).toMatch(/from ['"]\.\/executive-evidence-rows['"]/);
-    expect(evidence).toContain('marketingEvidenceCandidateRows(candidateSource)');
-    expect(evidence).toContain('marketingEvidenceEventRows(candidateSource)');
-    // The workspace evidence reads retired to the native owner port; the
-    // search reader above keeps the shared row builders.
+    expect(evidence).not.toContain('executive-evidence-rows');
+    expect(evidence).not.toContain('marketingEvidenceCandidateRows');
+    expect(evidence).not.toContain('marketingEvidenceEventRows');
+    expect(evidence).toContain('MARKETING_RD_EVIDENCE_SEARCH_CANDIDATE_OPEN_DEFAULT');
+    expect(evidence).toContain('MARKETING_RD_EVIDENCE_SEARCH_EVENT_ENFORCED_QUERY_CURSOR');
+    // The workspace evidence reads and the executive search reader both
+    // retired to the native owner port; the shared row builders above stay
+    // as the pinned owner-local projection.
     expect(workspace).not.toContain("marketingEvidenceCandidateRows('marketing_lead_candidates')");
     expect(workspace).not.toContain("marketingEvidenceEventRows('marketing_lead_candidates')");
     expect(workspace).toContain('MARKETING_RD_EVIDENCE_CANDIDATE');
