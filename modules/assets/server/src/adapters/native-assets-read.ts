@@ -39,16 +39,30 @@ export const ASSETS_RD_RECORD_WORK_SOURCE = 'maintenance-work-record-source-read
 export const ASSETS_RD_RECORD_PLAN_SOURCE = 'maintenance-plan-record-source-read';
 export const ASSETS_RD_OWNER_SOURCE = 'asset-owner-source';
 export const ASSETS_RD_OWNER_FILE_SOURCE = 'asset-owner-file-source';
-/** Executive in-service metric breakdown kinds shared with the Rust registry
- * in `native_read.rs` (mode x collapsed label). Active-assets and
- * asset-condition-location share this branch. Retirements stay on the retained
- * TypeScript fallback pending honest numeric range channels here. */
+/** Executive metric breakdown kinds shared with the Rust registry in
+ * `native_read.rs` (mode x collapsed label). Active-assets and
+ * asset-condition-location share the in-service branch; the retirements
+ * RETIRED label serves the department breakdown and every other unhandled
+ * breakdown. Retirements range bounds ride fromMs/toMs epoch milliseconds. */
 export const ASSETS_RD_EXEC_METRIC_IN_SERVICE_OPEN_DEFAULT = 'asset-exec-metric-in-service-open-default';
 export const ASSETS_RD_EXEC_METRIC_IN_SERVICE_OPEN_BRANCH = 'asset-exec-metric-in-service-open-branch';
 export const ASSETS_RD_EXEC_METRIC_IN_SERVICE_OPEN_DEPARTMENT = 'asset-exec-metric-in-service-open-department';
 export const ASSETS_RD_EXEC_METRIC_IN_SERVICE_ENFORCED_DEFAULT = 'asset-exec-metric-in-service-enforced-default';
 export const ASSETS_RD_EXEC_METRIC_IN_SERVICE_ENFORCED_BRANCH = 'asset-exec-metric-in-service-enforced-branch';
 export const ASSETS_RD_EXEC_METRIC_IN_SERVICE_ENFORCED_DEPARTMENT = 'asset-exec-metric-in-service-enforced-department';
+export const ASSETS_RD_EXEC_METRIC_RETIREMENTS_OPEN_DEFAULT = 'asset-exec-metric-retirements-open-default';
+export const ASSETS_RD_EXEC_METRIC_RETIREMENTS_OPEN_BRANCH = 'asset-exec-metric-retirements-open-branch';
+export const ASSETS_RD_EXEC_METRIC_RETIREMENTS_OPEN_RETIRED = 'asset-exec-metric-retirements-open-retired';
+export const ASSETS_RD_EXEC_METRIC_RETIREMENTS_ENFORCED_DEFAULT = 'asset-exec-metric-retirements-enforced-default';
+export const ASSETS_RD_EXEC_METRIC_RETIREMENTS_ENFORCED_BRANCH = 'asset-exec-metric-retirements-enforced-branch';
+export const ASSETS_RD_EXEC_METRIC_RETIREMENTS_ENFORCED_RETIRED = 'asset-exec-metric-retirements-enforced-retired';
+/** Private attachment actor-current probe kinds (authority x HR appointment).
+ * Nullable version/revision/epoch channels bind SQL NULL when absent behind
+ * their guards; revision is required on the authority variants. */
+export const ASSETS_RD_ATTACHMENT_ACTOR_CURRENT_BASE = 'asset-attachment-actor-current-base';
+export const ASSETS_RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY = 'asset-attachment-actor-current-authority';
+export const ASSETS_RD_ATTACHMENT_ACTOR_CURRENT_HR = 'asset-attachment-actor-current-hr';
+export const ASSETS_RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY_HR = 'asset-attachment-actor-current-authority-hr';
 export const ASSETS_GD_FILE_AUTHORITY = 'asset-file-authority-guard';
 export const ASSETS_GD_OWNER_SOURCE = 'asset-owner-source-guard';
 export const ASSETS_GD_OWNER_FILE_SOURCE = 'asset-owner-file-source-guard';
@@ -72,6 +86,24 @@ export type NativeAssetsReadScope = Readonly<{
   departmentId?: string | null;
   financeAssetId?: string;
   witness?: string;
+  /** Executive retirements range lower bound, epoch milliseconds. */
+  fromMs?: number;
+  /** Executive retirements range upper bound (exclusive), epoch milliseconds. */
+  toMs?: number;
+  /** Optional assignment version; absent binds SQL `NULL` behind its guard. */
+  assignmentVersion?: number;
+  /** Optional role revision; absent binds SQL `NULL` behind its guard. */
+  roleRevision?: number;
+  /** Optional work-context session id; absent binds SQL `NULL`. */
+  sessionId?: string;
+  /** Optional identity version; absent binds SQL `NULL` behind its guard. */
+  identityVersion?: number;
+  /** Optional emergency expiry, epoch milliseconds; absent binds SQL `NULL`. */
+  emergencyUntil?: number;
+  /** Current work-context revision; required on authority variants. */
+  revision?: number;
+  /** Optional HR appointment version; absent binds SQL `NULL`. */
+  hrAppointmentVersion?: number;
 }>;
 
 export type NativeAssetsPlan = Readonly<{
@@ -110,6 +142,16 @@ const KINDS = new Set<string>([
   ASSETS_RD_EXEC_METRIC_IN_SERVICE_ENFORCED_DEFAULT,
   ASSETS_RD_EXEC_METRIC_IN_SERVICE_ENFORCED_BRANCH,
   ASSETS_RD_EXEC_METRIC_IN_SERVICE_ENFORCED_DEPARTMENT,
+  ASSETS_RD_EXEC_METRIC_RETIREMENTS_OPEN_DEFAULT,
+  ASSETS_RD_EXEC_METRIC_RETIREMENTS_OPEN_BRANCH,
+  ASSETS_RD_EXEC_METRIC_RETIREMENTS_OPEN_RETIRED,
+  ASSETS_RD_EXEC_METRIC_RETIREMENTS_ENFORCED_DEFAULT,
+  ASSETS_RD_EXEC_METRIC_RETIREMENTS_ENFORCED_BRANCH,
+  ASSETS_RD_EXEC_METRIC_RETIREMENTS_ENFORCED_RETIRED,
+  ASSETS_RD_ATTACHMENT_ACTOR_CURRENT_BASE,
+  ASSETS_RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY,
+  ASSETS_RD_ATTACHMENT_ACTOR_CURRENT_HR,
+  ASSETS_RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY_HR,
 ]);
 const GUARDS = new Set<string>([
   ASSETS_GD_FILE_AUTHORITY,
@@ -125,7 +167,7 @@ const LOCKS = new Set<string>([
 ]);
 const SCOPE_FIELDS = [
   'assetId', 'companyId', 'targetId', 'assignmentId', 'userId', 'role',
-  'branchId', 'departmentId', 'financeAssetId', 'witness',
+  'branchId', 'departmentId', 'financeAssetId', 'witness', 'sessionId',
 ] as const;
 
 const unavailable = (): never => {
@@ -184,6 +226,9 @@ const ROUTES: Record<Route, Readonly<{
 
 function planScopeValid(scope: NativeAssetsReadScope): boolean {
   if (scope.isBase !== undefined && typeof scope.isBase !== 'boolean') return false;
+  for (const value of [scope.fromMs, scope.toMs, scope.assignmentVersion, scope.roleRevision, scope.identityVersion, scope.emergencyUntil, scope.revision, scope.hrAppointmentVersion]) {
+    if (value !== undefined && !Number.isSafeInteger(value)) return false;
+  }
   for (const field of SCOPE_FIELDS) {
     const value = scope[field];
     if (value === undefined) continue;

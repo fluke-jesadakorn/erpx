@@ -43,6 +43,24 @@ pub struct NativeReadPlanScope {
     pub department_id: Option<String>,
     pub finance_asset_id: Option<String>,
     pub witness: Option<String>,
+    /// Executive retirements range lower bound, epoch milliseconds.
+    pub from_ms: Option<i64>,
+    /// Executive retirements range upper bound (exclusive), epoch milliseconds.
+    pub to_ms: Option<i64>,
+    /// Optional assignment version; absent binds SQL `NULL`.
+    pub assignment_version: Option<i64>,
+    /// Optional role revision; absent binds SQL `NULL`.
+    pub role_revision: Option<i64>,
+    /// Optional work-context session id; absent binds SQL `NULL`.
+    pub session_id: Option<String>,
+    /// Optional identity version; absent binds SQL `NULL`.
+    pub identity_version: Option<i64>,
+    /// Optional emergency expiry, epoch milliseconds; absent binds SQL `NULL`.
+    pub emergency_until: Option<i64>,
+    /// Current work-context revision; required on authority variants.
+    pub revision: Option<i64>,
+    /// Optional HR appointment version; absent binds SQL `NULL`.
+    pub hr_appointment_version: Option<i64>,
 }
 
 impl NativeReadPlanScope {
@@ -59,6 +77,15 @@ impl NativeReadPlanScope {
             department_id: self.department_id.as_deref(),
             finance_asset_id: self.finance_asset_id.as_deref(),
             witness: self.witness.as_deref(),
+            from_ms: self.from_ms,
+            to_ms: self.to_ms,
+            assignment_version: self.assignment_version,
+            role_revision: self.role_revision,
+            session_id: self.session_id.as_deref(),
+            identity_version: self.identity_version,
+            emergency_until: self.emergency_until,
+            revision: self.revision,
+            hr_appointment_version: self.hr_appointment_version,
         }
     }
 }
@@ -162,6 +189,7 @@ fn bounded_scope(scope: &NativeReadPlanScope) -> Result<(), BusinessError> {
         scope.department_id.as_deref(),
         scope.finance_asset_id.as_deref(),
         scope.witness.as_deref(),
+        scope.session_id.as_deref(),
     ]
     .into_iter()
     .flatten()
@@ -362,6 +390,15 @@ mod tests {
             department_id: Some("department-1".into()),
             finance_asset_id: Some("finance-1".into()),
             witness: Some("witness-1".into()),
+            from_ms: Some(1_704_067_200_000),
+            to_ms: Some(1_735_689_600_000),
+            assignment_version: Some(7),
+            role_revision: Some(3),
+            session_id: Some("session-1".into()),
+            identity_version: Some(2),
+            emergency_until: Some(9_999_999_999_999),
+            revision: Some(5),
+            hr_appointment_version: Some(11),
         }
     }
 

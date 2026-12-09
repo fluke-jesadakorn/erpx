@@ -1,6 +1,5 @@
 import 'server-only';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
-import {currentAssignmentReadScope} from '@erpx/identity-access-server/adapters/record-source-authority';
 import {privateFileDenialAuthorityWitness,privateFileDenialAuthoritySourceLocks} from '@erpx/identity-access-server/public/private-file-denial-authority';
 import {lockQueuedCommandAuthority} from '@erpx/identity-access-server/public/queued-command-authority';
 import {lockScheduledFeatureSources} from '@erpx/pms-server/public/scheduled-feature-source-locks';
@@ -15,8 +14,7 @@ import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {attachmentDeniedReadAudits} from '@erpx/files-server/public/attachment-denied-read-audits';
 import {attachmentReadSource,attachmentPrivateReadSourceLocks,assertAttachmentReadRoute,requirePrivateAttachmentReaderCurrent,bufferedAttachmentRead,type AttachmentReadRoute,type AttachmentReadSource} from '@erpx/files-server/public/private-attachment-reads';
 import {assetOwnerSourceImage} from '@erpx/assets-server/adapters/purchases';
-import {assetCurrentScopeProbeSql,assetScopeTupleSql} from './asset-scope-tuple';
-import {ASSETS_LK_ATTACHMENT_READ,nativeAssetsLock} from './native-assets-read';
+import {ASSETS_LK_ATTACHMENT_READ,ASSETS_RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY,ASSETS_RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY_HR,ASSETS_RD_ATTACHMENT_ACTOR_CURRENT_BASE,ASSETS_RD_ATTACHMENT_ACTOR_CURRENT_HR,nativeAssetsLock,nativeAssetsReadFirst} from './native-assets-read';
 
 export function isAssetAttachmentReadTarget(target:string){return target==='asset'||target==='maintenance_work';}
 const identity=(actor:WorkContext)=>JSON.stringify(actor);
@@ -36,7 +34,9 @@ export async function withAssetAttachmentContentRead<Result extends {object:Stor
   await database.batch([await nativeAssetsLock(ASSETS_LK_ATTACHMENT_READ,{},database),...maintenancePurchaseSourceReadLocks(database),...(selected.targetType==='asset'?assetsSettlementFinancialAssetReadLocks(database):[]),attachmentPrivateReadSourceLocks(database),...privateFileDenialAuthoritySourceLocks(database)]);
   await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);await database.batch(purchase.slice(1));
   const source=await attachmentReadSource(database,actor.companyId,linkId);assertAttachmentReadRoute(selected,source);if(!source)throw changed();
-  const before=await image(database,actor,source),currentScope=currentAssignmentReadScope(actor,'workforce_actor_scope'),initiallyCurrent=!!await database.prepare(assetCurrentScopeProbeSql("1",assetScopeTupleSql("workforce_actor_scope"),` WHERE ${currentScope.where}`)).bind(actor.companyId,actor.branchId,actor.departmentId,...currentScope.args).first();
+  const before=await image(database,actor,source),iam=actor.iam,authority=actor.authority,hasHr=iam?.hrAppointmentVersion!==undefined;
+  const actorKind=authority?(hasHr?ASSETS_RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY_HR:ASSETS_RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY):(hasHr?ASSETS_RD_ATTACHMENT_ACTOR_CURRENT_HR:ASSETS_RD_ATTACHMENT_ACTOR_CURRENT_BASE);
+  const initiallyCurrent=!!await nativeAssetsReadFirst(actorKind,{companyId:actor.companyId,branchId:actor.branchId??undefined,departmentId:actor.departmentId??undefined,assignmentId:actor.assignmentId,userId:actor.userId,role:actor.role,assignmentVersion:authority?.assignmentVersion??iam?.queuedAssignmentVersion??undefined,roleRevision:iam?.roleRevision??undefined,sessionId:authority?.sessionId??undefined,identityVersion:iam?.identityVersion??undefined,emergencyUntil:iam?.emergencyUntil??undefined,...(authority?{revision:authority.revision}:{}),...(hasHr?{hrAppointmentVersion:iam?.hrAppointmentVersion}:{})},database);
   const deniedAuthority=initiallyCurrent?null:await privateFileDenialAuthorityWitness(database,actor),checkpoint=new Set((await attachmentDeniedReadAudits(database,actor,linkId)).map(event=>event.id));
   const check=async(authorizeSource:boolean,denial=false)=>{
    if(identity(actor)!==context)throw changed();

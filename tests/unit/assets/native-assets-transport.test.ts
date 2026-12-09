@@ -210,8 +210,11 @@ it('shares one parameterized org-node label projection across the Assets executi
  expect(adapter).not.toContain('assetDepartmentDisplayNameLabel');
  expect(adapter).toContain('ASSETS_RD_EXEC_METRIC_IN_SERVICE_OPEN_BRANCH');
  expect(adapter).toContain('ASSETS_RD_EXEC_METRIC_IN_SERVICE_ENFORCED_DEPARTMENT');
- expect(count(adapter,'? assetBranchDisplayNameLabel')).toBe(1);
- expect(adapter).toContain('breakdown === "branch"\n            ? assetBranchDisplayNameLabel');
+ // Both breakdown families are native now; the exported label helpers remain
+ // for the r32 projection-from family pinned below.
+ expect(count(adapter,'? assetBranchDisplayNameLabel')).toBe(0);
+ expect(adapter).toContain('ASSETS_RD_EXEC_METRIC_RETIREMENTS_OPEN_BRANCH');
+ expect(adapter).toContain('ASSETS_RD_EXEC_METRIC_RETIREMENTS_ENFORCED_RETIRED');
  expect(adapter).not.toContain("WHERE n.id=a.department_id AND n.company_id=a.company_id),'Unassigned')");
 });
 it('shares one canonical permission-probe SQL with the purchase and metric callers (52->50)',async()=>{
@@ -293,7 +296,9 @@ it('shares one canonical aggregate projection across the Assets executive breakd
  expect(count(adapter,'${assetMetricBreakdownProjectionSql(label)} (${source.sql}) a')).toBe(0);
  expect(adapter).toContain('ASSETS_RD_EXEC_METRIC_IN_SERVICE_OPEN_DEFAULT');
  expect(adapter).toContain('nativeAssetsPlan(kind, scope)');
- expect(count(adapter,'${assetMetricBreakdownProjectionSql(label)} operational_asset_events e')).toBe(1);
+ expect(count(adapter,'${assetMetricBreakdownProjectionSql(label)} operational_asset_events e')).toBe(0);
+ expect(adapter).toContain('ASSETS_RD_EXEC_METRIC_RETIREMENTS_ENFORCED_DEFAULT');
+ expect(adapter).toContain('fromMs: Date.parse(f.from)');
  // The already-shared org-node label family remains intact.
  // r32 delegates the org-node label head to assetProjectionFromSql; the raw
  // literal is gone but the composed label renders byte-identically.
@@ -405,16 +410,20 @@ it('shares one canonical current-assignment scope probe across the Assets privat
  expect(helper).toContain('export const assetCurrentScopeProbeSql = (projection:string,from:string,tail="") =>');
  expect(count(helper,tuple)).toBe(0);
  expect(count(helper,'heads.selectHead.replace("{projection}",projection).replace("{tail}",tail)')).toBe(1);
- expect(read).toMatch(/import \{assetCurrentScopeProbeSql,assetScopeTupleSql\} from ['"]\.\/asset-scope-tuple['"]/);
+ expect(read).not.toMatch(/assetCurrentScopeProbeSql|assetScopeTupleSql/);
+ expect(read).toContain('ASSETS_RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY_HR');
+ expect(read).toContain('nativeAssetsReadFirst(actorKind');
  expect(count(read,tuple)).toBe(0);
- // The private-file authority guard plans natively; the retained read keeps
- // the identity-access current-scope builder on its own unit.
+ // The private-file authority guard plans natively; the retained read now
+ // plans the four actor-current variants on the Assets native registry,
+ // dispatching on authority presence and HR appointment version exactly as
+ // the retired identity-access scope builder appended its guards.
  expect(count(read,'SELECT 1 FROM${assetScopeTupleSql("workforce_actor_scope")}')).toBe(0);
  expect(authority).toContain('ASSETS_GD_FILE_AUTHORITY');
  expect(authority).toContain('ASSETS_LK_ASSIGNMENT');
  expect(authority).not.toContain('assetCurrentScopeProbeSql');
- expect(read).toContain('assetCurrentScopeProbeSql("1",assetScopeTupleSql("workforce_actor_scope"),` WHERE ${currentScope.where}`)');
- expect(read).toContain('assetScopeTupleSql("workforce_actor_scope")');
+ expect(read).toContain('assignmentVersion:authority?.assignmentVersion??iam?.queuedAssignmentVersion??undefined');
+ expect(read).toContain('hrAppointmentVersion:iam?.hrAppointmentVersion');
  // r31 delegates the r3 permission-probe head; r12 record-purchase probe stays untouched.
  const probe=await readFile(new URL('asset-scope-probe.ts',base),'utf8');
  expect(count(probe,tuple)).toBe(0);

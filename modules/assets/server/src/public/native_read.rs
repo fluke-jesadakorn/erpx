@@ -40,16 +40,33 @@ pub const RD_RECORD_PLAN_SOURCE: &str = "maintenance-plan-record-source-read";
 pub const RD_OWNER_SOURCE: &str = "asset-owner-source";
 pub const RD_OWNER_FILE_SOURCE: &str = "asset-owner-file-source";
 
-// Executive in-service metric breakdown reads (misc12 census: mode x collapsed
-// label; active-assets and asset-condition-location share this branch).
-// Retirements stay on the retained TypeScript fallback pending honest
-// numeric range channels in this string-scope registry.
+// Executive metric breakdown reads (misc12 census: mode x collapsed label;
+// active-assets and asset-condition-location share the in-service branch).
 pub const RD_EXEC_METRIC_IN_SERVICE_OPEN_DEFAULT: &str = "asset-exec-metric-in-service-open-default";
 pub const RD_EXEC_METRIC_IN_SERVICE_OPEN_BRANCH: &str = "asset-exec-metric-in-service-open-branch";
 pub const RD_EXEC_METRIC_IN_SERVICE_OPEN_DEPARTMENT: &str = "asset-exec-metric-in-service-open-department";
 pub const RD_EXEC_METRIC_IN_SERVICE_ENFORCED_DEFAULT: &str = "asset-exec-metric-in-service-enforced-default";
 pub const RD_EXEC_METRIC_IN_SERVICE_ENFORCED_BRANCH: &str = "asset-exec-metric-in-service-enforced-branch";
 pub const RD_EXEC_METRIC_IN_SERVICE_ENFORCED_DEPARTMENT: &str = "asset-exec-metric-in-service-enforced-department";
+
+// Executive retirements breakdown reads. The RETIRED label kind serves the
+// department breakdown and every other unhandled breakdown; epoch range
+// bounds ride the honest FromMs/ToMs channels after the scope binds.
+pub const RD_EXEC_METRIC_RETIREMENTS_OPEN_DEFAULT: &str = "asset-exec-metric-retirements-open-default";
+pub const RD_EXEC_METRIC_RETIREMENTS_OPEN_BRANCH: &str = "asset-exec-metric-retirements-open-branch";
+pub const RD_EXEC_METRIC_RETIREMENTS_OPEN_RETIRED: &str = "asset-exec-metric-retirements-open-retired";
+pub const RD_EXEC_METRIC_RETIREMENTS_ENFORCED_DEFAULT: &str = "asset-exec-metric-retirements-enforced-default";
+pub const RD_EXEC_METRIC_RETIREMENTS_ENFORCED_BRANCH: &str = "asset-exec-metric-retirements-enforced-branch";
+pub const RD_EXEC_METRIC_RETIREMENTS_ENFORCED_RETIRED: &str = "asset-exec-metric-retirements-enforced-retired";
+
+// Private attachment actor-current probe (authority x HR appointment),
+// mirroring the Manufacturing nullable-channel slice: SessionId and the
+// version/revision/epoch channels bind SQL NULL when absent; Revision is
+// required on the authority variants.
+pub const RD_ATTACHMENT_ACTOR_CURRENT_BASE: &str = "asset-attachment-actor-current-base";
+pub const RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY: &str = "asset-attachment-actor-current-authority";
+pub const RD_ATTACHMENT_ACTOR_CURRENT_HR: &str = "asset-attachment-actor-current-hr";
+pub const RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY_HR: &str = "asset-attachment-actor-current-authority-hr";
 
 /// Fixed owner guards retired from TypeScript assertions.
 pub const GD_FILE_AUTHORITY: &str = "asset-file-authority-guard";
@@ -80,6 +97,24 @@ pub enum BindField {
     DepartmentId,
     FinanceAssetId,
     Witness,
+    /// Executive retirements range lower bound, epoch milliseconds; bound as a PG integer.
+    FromMs,
+    /// Executive retirements range upper bound (exclusive), epoch milliseconds; bound as a PG integer.
+    ToMs,
+    /// Optional: a `None` scope binds SQL NULL behind the assignment-version guard.
+    AssignmentVersion,
+    /// Optional: a `None` scope binds SQL NULL behind the role-revision guard.
+    RoleRevision,
+    /// Optional: a `None` scope binds SQL NULL in the revoked-session probe.
+    SessionId,
+    /// Optional: a `None` scope binds SQL NULL behind the identity-version guard.
+    IdentityVersion,
+    /// Optional: a `None` scope binds SQL NULL behind the emergency-expiry guard.
+    EmergencyUntil,
+    /// Current work-context revision (required when bound).
+    Revision,
+    /// Optional: a `None` scope binds SQL NULL in the HR-seat probe.
+    HrAppointmentVersion,
 }
 
 /// Scope facts a kind needs from its caller before its plan can be bound.
@@ -401,6 +436,66 @@ const PLAN_RD_EXEC_METRIC_IN_SERVICE_ENFORCED_DEPARTMENT: &str = r#"SELECT COALE
     AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=asset_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=asset_metric_owned.department_id)) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=asset_metric_owned.company_id AND starts_at<=asset_metric_clock.now_ms AND state<>'inactive'
       UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=asset_metric_owned.company_id AND retained_at<=asset_metric_clock.now_ms
         AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='assets' AND purchase.package_version=1)))) a WHERE a.company_id=? AND (?::text IS NULL OR a.branch_id=?) AND (?::text IS NULL OR a.department_id=?) AND a.lifecycle_status='in_service' GROUP BY 1 ORDER BY 1"#;
+// Verbatim retirements breakdown and attachment actor-current statements
+// rendered by the retired TypeScript compositions.
+const PLAN_RD_EXEC_METRIC_RETIREMENTS_OPEN_DEFAULT: &str = r#"SELECT to_char(to_timestamp(e.created_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM') label,count(*)::text value FROM operational_asset_events e
+      JOIN (SELECT * FROM operational_assets) a ON a.id=e.asset_id
+      WHERE a.company_id=? AND (?::text IS NULL OR a.branch_id=?) AND (?::text IS NULL OR a.department_id=?) AND e.action IN ('retire','retire-approve') AND e.lifecycle_status='retired' AND e.created_at>=? AND e.created_at<?
+      GROUP BY 1 ORDER BY 1"#;
+const PLAN_RD_EXEC_METRIC_RETIREMENTS_OPEN_BRANCH: &str = r#"SELECT COALESCE((SELECT n.display_name FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) n WHERE n.id=a.branch_id AND n.company_id=a.company_id),'Company-wide') label,count(*)::text value FROM operational_asset_events e
+      JOIN (SELECT * FROM operational_assets) a ON a.id=e.asset_id
+      WHERE a.company_id=? AND (?::text IS NULL OR a.branch_id=?) AND (?::text IS NULL OR a.department_id=?) AND e.action IN ('retire','retire-approve') AND e.lifecycle_status='retired' AND e.created_at>=? AND e.created_at<?
+      GROUP BY 1 ORDER BY 1"#;
+const PLAN_RD_EXEC_METRIC_RETIREMENTS_OPEN_RETIRED: &str = r#"SELECT 'Retired assets' label,count(*)::text value FROM operational_asset_events e
+      JOIN (SELECT * FROM operational_assets) a ON a.id=e.asset_id
+      WHERE a.company_id=? AND (?::text IS NULL OR a.branch_id=?) AND (?::text IS NULL OR a.department_id=?) AND e.action IN ('retire','retire-approve') AND e.lifecycle_status='retired' AND e.created_at>=? AND e.created_at<?
+      GROUP BY 1 ORDER BY 1"#;
+const PLAN_RD_EXEC_METRIC_RETIREMENTS_ENFORCED_DEFAULT: &str = r#"SELECT to_char(to_timestamp(e.created_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM') label,count(*)::text value FROM operational_asset_events e
+      JOIN (WITH asset_metric_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT asset_metric_owned.* FROM operational_assets asset_metric_owned CROSS JOIN asset_metric_clock WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=asset_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=asset_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=asset_metric_owned.department_id)) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=asset_metric_owned.company_id AND starts_at<=asset_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=asset_metric_owned.company_id AND retained_at<=asset_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='assets' AND purchase.package_version=1)))) a ON a.id=e.asset_id
+      WHERE a.company_id=? AND (?::text IS NULL OR a.branch_id=?) AND (?::text IS NULL OR a.department_id=?) AND e.action IN ('retire','retire-approve') AND e.lifecycle_status='retired' AND e.created_at>=? AND e.created_at<?
+      GROUP BY 1 ORDER BY 1"#;
+const PLAN_RD_EXEC_METRIC_RETIREMENTS_ENFORCED_BRANCH: &str = r#"SELECT COALESCE((SELECT n.display_name FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) n WHERE n.id=a.branch_id AND n.company_id=a.company_id),'Company-wide') label,count(*)::text value FROM operational_asset_events e
+      JOIN (WITH asset_metric_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT asset_metric_owned.* FROM operational_assets asset_metric_owned CROSS JOIN asset_metric_clock WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=asset_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=asset_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=asset_metric_owned.department_id)) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=asset_metric_owned.company_id AND starts_at<=asset_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=asset_metric_owned.company_id AND retained_at<=asset_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='assets' AND purchase.package_version=1)))) a ON a.id=e.asset_id
+      WHERE a.company_id=? AND (?::text IS NULL OR a.branch_id=?) AND (?::text IS NULL OR a.department_id=?) AND e.action IN ('retire','retire-approve') AND e.lifecycle_status='retired' AND e.created_at>=? AND e.created_at<?
+      GROUP BY 1 ORDER BY 1"#;
+const PLAN_RD_EXEC_METRIC_RETIREMENTS_ENFORCED_RETIRED: &str = r#"SELECT 'Retired assets' label,count(*)::text value FROM operational_asset_events e
+      JOIN (WITH asset_metric_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT asset_metric_owned.* FROM operational_assets asset_metric_owned CROSS JOIN asset_metric_clock WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=asset_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=asset_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=asset_metric_owned.department_id)) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=asset_metric_owned.company_id AND starts_at<=asset_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=asset_metric_owned.company_id AND retained_at<=asset_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='assets' AND purchase.package_version=1)))) a ON a.id=e.asset_id
+      WHERE a.company_id=? AND (?::text IS NULL OR a.branch_id=?) AND (?::text IS NULL OR a.department_id=?) AND e.action IN ('retire','retire-approve') AND e.lifecycle_status='retired' AND e.created_at>=? AND e.created_at<?
+      GROUP BY 1 ORDER BY 1"#;
+const PLAN_RD_ATTACHMENT_ACTOR_CURRENT_BASE: &str = r#"SELECT 1 FROM(SELECT ?::text company_id,?::text branch_id,?::text department_id) workforce_actor_scope WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)"#;
+const PLAN_RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY: &str = r#"SELECT 1 FROM(SELECT ?::text company_id,?::text branch_id,?::text department_id) workforce_actor_scope WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM active_work_contexts c WHERE c.session_id=? AND c.company_id=? AND c.user_id=? AND c.assignment_id=? AND c.revision=? AND c.assignment_version=? AND c.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)"#;
+const PLAN_RD_ATTACHMENT_ACTOR_CURRENT_HR: &str = r#"SELECT 1 FROM(SELECT ?::text company_id,?::text branch_id,?::text department_id) workforce_actor_scope WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM (SELECT "company_id","kind","scope_id","version","position_id","person_id","effective_at" FROM authority_seats) s JOIN (SELECT "id", "user_id", "company_id", "legal_name", "preferred_name", "email", "phone", "country_code", "status", "version", "created_by", "created_at", "updated_at", "merged_into_id", "work_email", "work_phone" FROM hr_people) p ON p.id=s.person_id AND p.company_id=s.company_id AND p.status='active' AND p.merged_into_id IS NULL JOIN (SELECT "id", "person_id", "company_id", "branch_id", "department_id", "worker_type", "employment_type", "status", "start_date", "end_date", "manager_person_id", "job_title", "currency", "version", "created_by", "created_at", "updated_at", "pay_group_id", "level_id", "position_id", "self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id AND e.status='active' WHERE s.company_id=? AND s.kind='hr' AND s.scope_id=? AND s.version=? AND s.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND iam_same_person(p.user_id,?,s.company_id))"#;
+const PLAN_RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY_HR: &str = r#"SELECT 1 FROM(SELECT ?::text company_id,?::text branch_id,?::text department_id) workforce_actor_scope WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM active_work_contexts c WHERE c.session_id=? AND c.company_id=? AND c.user_id=? AND c.assignment_id=? AND c.revision=? AND c.assignment_version=? AND c.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM (SELECT "company_id","kind","scope_id","version","position_id","person_id","effective_at" FROM authority_seats) s JOIN (SELECT "id", "user_id", "company_id", "legal_name", "preferred_name", "email", "phone", "country_code", "status", "version", "created_by", "created_at", "updated_at", "merged_into_id", "work_email", "work_phone" FROM hr_people) p ON p.id=s.person_id AND p.company_id=s.company_id AND p.status='active' AND p.merged_into_id IS NULL JOIN (SELECT "id", "person_id", "company_id", "branch_id", "department_id", "worker_type", "employment_type", "status", "start_date", "end_date", "manager_person_id", "job_title", "currency", "version", "created_by", "created_at", "updated_at", "pay_group_id", "level_id", "position_id", "self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id AND e.status='active' WHERE s.company_id=? AND s.kind='hr' AND s.scope_id=? AND s.version=? AND s.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND iam_same_person(p.user_id,?,s.company_id))"#;
 const FS_LOCKS: &str = "operational_assets";
 const PKG_LOCKS: &str = "operational_assets,operational_asset_events,operational_asset_finance_links,organization_nodes,finance_assets,maintenance_work_orders,maintenance_preventive_plans,operational_inventory_consumptions";
 const CLOCK_AUTHORITY: &str = "package-clock-no-locks";
@@ -768,6 +863,96 @@ pub const PLAN_RD_EXEC_METRIC_IN_SERVICE_ENFORCED_DEPARTMENT_READ: ReadPlan = Re
     cross_owner: &[assignment_read!("asset_metric_owned", "records.read"), ORG_NODES_LABEL],
     authority: "operational_assets,company_package_grants,company_package_history_rights,assignments,organization_nodes",
 };
+pub const PLAN_RD_EXEC_METRIC_RETIREMENTS_OPEN_DEFAULT_READ: ReadPlan = ReadPlan {
+    kind: RD_EXEC_METRIC_RETIREMENTS_OPEN_DEFAULT,
+    caller: "assets.exec-metric.retirements",
+    sql: PLAN_RD_EXEC_METRIC_RETIREMENTS_OPEN_DEFAULT,
+    binds: &[BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId, BindField::FromMs, BindField::ToMs],
+    scope: NO_SCOPE,
+    cross_owner: &[],
+    authority: "operational_assets,operational_asset_events,organization_nodes",
+};
+pub const PLAN_RD_EXEC_METRIC_RETIREMENTS_OPEN_BRANCH_READ: ReadPlan = ReadPlan {
+    kind: RD_EXEC_METRIC_RETIREMENTS_OPEN_BRANCH,
+    caller: "assets.exec-metric.retirements",
+    sql: PLAN_RD_EXEC_METRIC_RETIREMENTS_OPEN_BRANCH,
+    binds: &[BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId, BindField::FromMs, BindField::ToMs],
+    scope: NO_SCOPE,
+    cross_owner: &[ORG_NODES_LABEL],
+    authority: "operational_assets,operational_asset_events,organization_nodes",
+};
+pub const PLAN_RD_EXEC_METRIC_RETIREMENTS_OPEN_RETIRED_READ: ReadPlan = ReadPlan {
+    kind: RD_EXEC_METRIC_RETIREMENTS_OPEN_RETIRED,
+    caller: "assets.exec-metric.retirements",
+    sql: PLAN_RD_EXEC_METRIC_RETIREMENTS_OPEN_RETIRED,
+    binds: &[BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId, BindField::FromMs, BindField::ToMs],
+    scope: NO_SCOPE,
+    cross_owner: &[],
+    authority: "operational_assets,operational_asset_events,organization_nodes",
+};
+pub const PLAN_RD_EXEC_METRIC_RETIREMENTS_ENFORCED_DEFAULT_READ: ReadPlan = ReadPlan {
+    kind: RD_EXEC_METRIC_RETIREMENTS_ENFORCED_DEFAULT,
+    caller: "assets.exec-metric.retirements",
+    sql: PLAN_RD_EXEC_METRIC_RETIREMENTS_ENFORCED_DEFAULT,
+    binds: &[BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId, BindField::FromMs, BindField::ToMs],
+    scope: NO_SCOPE,
+    cross_owner: &[assignment_read!("asset_metric_owned", "records.read")],
+    authority: "operational_assets,operational_asset_events,company_package_grants,company_package_history_rights,assignments,organization_nodes",
+};
+pub const PLAN_RD_EXEC_METRIC_RETIREMENTS_ENFORCED_BRANCH_READ: ReadPlan = ReadPlan {
+    kind: RD_EXEC_METRIC_RETIREMENTS_ENFORCED_BRANCH,
+    caller: "assets.exec-metric.retirements",
+    sql: PLAN_RD_EXEC_METRIC_RETIREMENTS_ENFORCED_BRANCH,
+    binds: &[BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId, BindField::FromMs, BindField::ToMs],
+    scope: NO_SCOPE,
+    cross_owner: &[assignment_read!("asset_metric_owned", "records.read"), ORG_NODES_LABEL],
+    authority: "operational_assets,operational_asset_events,company_package_grants,company_package_history_rights,assignments,organization_nodes",
+};
+pub const PLAN_RD_EXEC_METRIC_RETIREMENTS_ENFORCED_RETIRED_READ: ReadPlan = ReadPlan {
+    kind: RD_EXEC_METRIC_RETIREMENTS_ENFORCED_RETIRED,
+    caller: "assets.exec-metric.retirements",
+    sql: PLAN_RD_EXEC_METRIC_RETIREMENTS_ENFORCED_RETIRED,
+    binds: &[BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId, BindField::FromMs, BindField::ToMs],
+    scope: NO_SCOPE,
+    cross_owner: &[assignment_read!("asset_metric_owned", "records.read")],
+    authority: "operational_assets,operational_asset_events,company_package_grants,company_package_history_rights,assignments,organization_nodes",
+};
+pub const PLAN_RD_ATTACHMENT_ACTOR_CURRENT_BASE_READ: ReadPlan = ReadPlan {
+    kind: RD_ATTACHMENT_ACTOR_CURRENT_BASE,
+    caller: "files.asset-attachment-current",
+    sql: PLAN_RD_ATTACHMENT_ACTOR_CURRENT_BASE,
+    binds: &[BindField::CompanyId, BindField::BranchId, BindField::DepartmentId, BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::AssignmentVersion, BindField::AssignmentVersion, BindField::RoleRevision, BindField::RoleRevision, BindField::SessionId, BindField::CompanyId, BindField::UserId, BindField::IdentityVersion, BindField::CompanyId, BindField::UserId, BindField::IdentityVersion, BindField::EmergencyUntil, BindField::EmergencyUntil],
+    scope: NO_SCOPE,
+    cross_owner: &["FROM assignments g WHERE g.id=?", "FROM iam_roles role", "FROM iam_revoked_sessions"],
+    authority: "assignments,iam_roles,iam_revoked_sessions,iam_members",
+};
+pub const PLAN_RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY_READ: ReadPlan = ReadPlan {
+    kind: RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY,
+    caller: "files.asset-attachment-current",
+    sql: PLAN_RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY,
+    binds: &[BindField::CompanyId, BindField::BranchId, BindField::DepartmentId, BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::AssignmentVersion, BindField::AssignmentVersion, BindField::RoleRevision, BindField::RoleRevision, BindField::SessionId, BindField::CompanyId, BindField::UserId, BindField::IdentityVersion, BindField::CompanyId, BindField::UserId, BindField::IdentityVersion, BindField::EmergencyUntil, BindField::EmergencyUntil, BindField::SessionId, BindField::CompanyId, BindField::UserId, BindField::AssignmentId, BindField::Revision, BindField::AssignmentVersion],
+    scope: NO_SCOPE,
+    cross_owner: &["FROM assignments g WHERE g.id=?", "FROM active_work_contexts c"],
+    authority: "assignments,iam_roles,iam_revoked_sessions,iam_members,active_work_contexts",
+};
+pub const PLAN_RD_ATTACHMENT_ACTOR_CURRENT_HR_READ: ReadPlan = ReadPlan {
+    kind: RD_ATTACHMENT_ACTOR_CURRENT_HR,
+    caller: "files.asset-attachment-current",
+    sql: PLAN_RD_ATTACHMENT_ACTOR_CURRENT_HR,
+    binds: &[BindField::CompanyId, BindField::BranchId, BindField::DepartmentId, BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::AssignmentVersion, BindField::AssignmentVersion, BindField::RoleRevision, BindField::RoleRevision, BindField::SessionId, BindField::CompanyId, BindField::UserId, BindField::IdentityVersion, BindField::CompanyId, BindField::UserId, BindField::IdentityVersion, BindField::EmergencyUntil, BindField::EmergencyUntil, BindField::CompanyId, BindField::CompanyId, BindField::HrAppointmentVersion, BindField::UserId],
+    scope: NO_SCOPE,
+    cross_owner: &["FROM assignments g WHERE g.id=?", "iam_same_person"],
+    authority: "assignments,iam_roles,iam_revoked_sessions,iam_members,authority_seats,hr_people,hr_engagements",
+};
+pub const PLAN_RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY_HR_READ: ReadPlan = ReadPlan {
+    kind: RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY_HR,
+    caller: "files.asset-attachment-current",
+    sql: PLAN_RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY_HR,
+    binds: &[BindField::CompanyId, BindField::BranchId, BindField::DepartmentId, BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::AssignmentVersion, BindField::AssignmentVersion, BindField::RoleRevision, BindField::RoleRevision, BindField::SessionId, BindField::CompanyId, BindField::UserId, BindField::IdentityVersion, BindField::CompanyId, BindField::UserId, BindField::IdentityVersion, BindField::EmergencyUntil, BindField::EmergencyUntil, BindField::SessionId, BindField::CompanyId, BindField::UserId, BindField::AssignmentId, BindField::Revision, BindField::AssignmentVersion, BindField::CompanyId, BindField::CompanyId, BindField::HrAppointmentVersion, BindField::UserId],
+    scope: NO_SCOPE,
+    cross_owner: &["FROM assignments g WHERE g.id=?", "FROM active_work_contexts c", "iam_same_person"],
+    authority: "assignments,iam_roles,iam_revoked_sessions,iam_members,active_work_contexts,authority_seats,hr_people,hr_engagements",
+};
 pub const PLAN_ASSIGNMENT_LOCK: ReadPlan = ReadPlan {
     kind: LK_ASSIGNMENT,
     caller: "files.asset-assignment-lock",
@@ -844,6 +1029,16 @@ pub const PLANS: &[ReadPlan] = &[
     PLAN_RD_EXEC_METRIC_IN_SERVICE_ENFORCED_DEFAULT_READ,
     PLAN_RD_EXEC_METRIC_IN_SERVICE_ENFORCED_BRANCH_READ,
     PLAN_RD_EXEC_METRIC_IN_SERVICE_ENFORCED_DEPARTMENT_READ,
+    PLAN_RD_EXEC_METRIC_RETIREMENTS_OPEN_DEFAULT_READ,
+    PLAN_RD_EXEC_METRIC_RETIREMENTS_OPEN_BRANCH_READ,
+    PLAN_RD_EXEC_METRIC_RETIREMENTS_OPEN_RETIRED_READ,
+    PLAN_RD_EXEC_METRIC_RETIREMENTS_ENFORCED_DEFAULT_READ,
+    PLAN_RD_EXEC_METRIC_RETIREMENTS_ENFORCED_BRANCH_READ,
+    PLAN_RD_EXEC_METRIC_RETIREMENTS_ENFORCED_RETIRED_READ,
+    PLAN_RD_ATTACHMENT_ACTOR_CURRENT_BASE_READ,
+    PLAN_RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY_READ,
+    PLAN_RD_ATTACHMENT_ACTOR_CURRENT_HR_READ,
+    PLAN_RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY_HR_READ,
 ];
 pub const GUARDS: &[ReadPlan] = &[
     PLAN_FILE_AUTHORITY_GUARD_READ,
@@ -903,15 +1098,15 @@ mod tests {
 
     #[test]
     fn closed_registry_has_unique_read_guard_and_lock_kinds() {
-        assert_eq!(PLANS.len(), 28);
-        assert_eq!(kinds().count(), 28);
+        assert_eq!(PLANS.len(), 38);
+        assert_eq!(kinds().count(), 38);
         assert_eq!(GUARDS.len(), 3);
         assert_eq!(LOCKS.len(), 5);
         let all = kinds()
             .chain(guard_kinds())
             .chain(lock_kinds())
             .collect::<std::collections::BTreeSet<_>>();
-        assert_eq!(all.len(), 36, "kinds must be unique");
+        assert_eq!(all.len(), 46, "kinds must be unique");
         for kind in kinds() {
             assert!(plan(kind).is_some(), "{kind}");
             assert!(is_owner_read(kind), "{kind}");
@@ -1066,5 +1261,57 @@ mod tests {
         assert!(plan(RD_EXEC_METRIC_IN_SERVICE_OPEN_DEFAULT).unwrap().sql.contains("(SELECT * FROM operational_assets) a"));
         assert!(plan(RD_EXEC_METRIC_IN_SERVICE_ENFORCED_DEFAULT).unwrap().sql.contains("asset_metric_owned"));
         assert!(plan(RD_EXEC_METRIC_IN_SERVICE_ENFORCED_DEFAULT).unwrap().sql.contains(assignment_read!("asset_metric_owned", "records.read")));
+    }
+
+    #[test]
+    fn executive_retirements_plans_bind_scope_and_range_in_order() {
+        let open: &[BindField] = &[BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId, BindField::FromMs, BindField::ToMs];
+        let enforced: &[BindField] = &[BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::CompanyId, BindField::BranchId, BindField::BranchId, BindField::DepartmentId, BindField::DepartmentId, BindField::FromMs, BindField::ToMs];
+        for (kind, binds) in [
+            (RD_EXEC_METRIC_RETIREMENTS_OPEN_DEFAULT, open),
+            (RD_EXEC_METRIC_RETIREMENTS_OPEN_BRANCH, open),
+            (RD_EXEC_METRIC_RETIREMENTS_OPEN_RETIRED, open),
+            (RD_EXEC_METRIC_RETIREMENTS_ENFORCED_DEFAULT, enforced),
+            (RD_EXEC_METRIC_RETIREMENTS_ENFORCED_BRANCH, enforced),
+            (RD_EXEC_METRIC_RETIREMENTS_ENFORCED_RETIRED, enforced),
+        ] {
+            let entry = plan(kind).unwrap();
+            assert_eq!(entry.binds, binds, "{kind}");
+            assert!(entry.sql.contains("operational_asset_events e"), "{kind}");
+            assert!(entry.sql.contains("e.action IN ('retire','retire-approve')"), "{kind}");
+            assert!(entry.sql.contains("AND e.created_at>=? AND e.created_at<?"), "{kind}");
+            for fragment in entry.cross_owner { assert!(entry.sql.contains(fragment), "{kind} missing {fragment}"); }
+        }
+        assert!(plan(RD_EXEC_METRIC_RETIREMENTS_OPEN_DEFAULT).unwrap().sql.contains("to_char(to_timestamp(e.created_at/1000.0)"));
+        assert!(plan(RD_EXEC_METRIC_RETIREMENTS_OPEN_BRANCH).unwrap().sql.contains("'Company-wide')"));
+        assert!(plan(RD_EXEC_METRIC_RETIREMENTS_OPEN_RETIRED).unwrap().sql.contains("'Retired assets'"));
+        assert!(plan(RD_EXEC_METRIC_RETIREMENTS_ENFORCED_DEFAULT).unwrap().sql.contains("asset_metric_owned"));
+    }
+
+    #[test]
+    fn attachment_actor_current_plans_bind_nullable_and_required_channels_in_order() {
+        let base: &[BindField] = &[BindField::CompanyId, BindField::BranchId, BindField::DepartmentId, BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::AssignmentVersion, BindField::AssignmentVersion, BindField::RoleRevision, BindField::RoleRevision, BindField::SessionId, BindField::CompanyId, BindField::UserId, BindField::IdentityVersion, BindField::CompanyId, BindField::UserId, BindField::IdentityVersion, BindField::EmergencyUntil, BindField::EmergencyUntil];
+        let authority: &[BindField] = &[BindField::CompanyId, BindField::BranchId, BindField::DepartmentId, BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::AssignmentVersion, BindField::AssignmentVersion, BindField::RoleRevision, BindField::RoleRevision, BindField::SessionId, BindField::CompanyId, BindField::UserId, BindField::IdentityVersion, BindField::CompanyId, BindField::UserId, BindField::IdentityVersion, BindField::EmergencyUntil, BindField::EmergencyUntil, BindField::SessionId, BindField::CompanyId, BindField::UserId, BindField::AssignmentId, BindField::Revision, BindField::AssignmentVersion];
+        let hr: &[BindField] = &[BindField::CompanyId, BindField::BranchId, BindField::DepartmentId, BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::AssignmentVersion, BindField::AssignmentVersion, BindField::RoleRevision, BindField::RoleRevision, BindField::SessionId, BindField::CompanyId, BindField::UserId, BindField::IdentityVersion, BindField::CompanyId, BindField::UserId, BindField::IdentityVersion, BindField::EmergencyUntil, BindField::EmergencyUntil, BindField::CompanyId, BindField::CompanyId, BindField::HrAppointmentVersion, BindField::UserId];
+        let authority_hr: &[BindField] = &[BindField::CompanyId, BindField::BranchId, BindField::DepartmentId, BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::AssignmentVersion, BindField::AssignmentVersion, BindField::RoleRevision, BindField::RoleRevision, BindField::SessionId, BindField::CompanyId, BindField::UserId, BindField::IdentityVersion, BindField::CompanyId, BindField::UserId, BindField::IdentityVersion, BindField::EmergencyUntil, BindField::EmergencyUntil, BindField::SessionId, BindField::CompanyId, BindField::UserId, BindField::AssignmentId, BindField::Revision, BindField::AssignmentVersion, BindField::CompanyId, BindField::CompanyId, BindField::HrAppointmentVersion, BindField::UserId];
+        for (kind, binds) in [
+            (RD_ATTACHMENT_ACTOR_CURRENT_BASE, base),
+            (RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY, authority),
+            (RD_ATTACHMENT_ACTOR_CURRENT_HR, hr),
+            (RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY_HR, authority_hr),
+        ] {
+            let entry = plan(kind).unwrap();
+            assert_eq!(entry.binds, binds, "{kind}");
+            assert!(entry.sql.starts_with("SELECT 1 FROM(SELECT ?::text company_id"), "{kind}");
+            assert!(entry.sql.contains("workforce_actor_scope"), "{kind}");
+            for fragment in entry.cross_owner { assert!(entry.sql.contains(fragment), "{kind} missing {fragment}"); }
+        }
+        assert!(!plan(RD_ATTACHMENT_ACTOR_CURRENT_BASE).unwrap().sql.contains("active_work_contexts"));
+        assert!(plan(RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY).unwrap().sql.contains("c.revision=? AND c.assignment_version=?"));
+        assert!(plan(RD_ATTACHMENT_ACTOR_CURRENT_HR).unwrap().sql.contains("iam_same_person"));
+        assert_eq!(plan(RD_ATTACHMENT_ACTOR_CURRENT_BASE).unwrap().sql.matches('?').count(), 19);
+        assert_eq!(plan(RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY).unwrap().sql.matches('?').count(), 25);
+        assert_eq!(plan(RD_ATTACHMENT_ACTOR_CURRENT_HR).unwrap().sql.matches('?').count(), 23);
+        assert_eq!(plan(RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY_HR).unwrap().sql.matches('?').count(), 29);
     }
 }

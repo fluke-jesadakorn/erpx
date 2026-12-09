@@ -247,14 +247,10 @@ describe('native Assets read-plan transport', () => {
     expect(transport).toContain("lock: { path: 'lock-plan'");
   });
 
-  it('leaves two genuine cross-owner dynamic builders as the only owner findings', () => {
+  it('leaves no owner findings after the retirements and actor-current retirements', () => {
     const findings = audit().filter(finding => finding.path.startsWith('modules/assets/'));
-    expect(findings).toHaveLength(2);
-    expect([...new Set(findings.map(finding => finding.path))].sort()).toEqual([
-      'modules/assets/server/src/adapters/attachment-read.ts',
-      'modules/assets/server/src/adapters/executive-metric-projections.ts',
-    ]);
-    for (const finding of findings) expect(['json-renderer', 'literal', 'sql-value']).toContain(finding.kind);
+    expect(findings).toHaveLength(0);
+    expect([...new Set(findings.map(finding => finding.path))].sort()).toEqual([]);
   });
 });
 
