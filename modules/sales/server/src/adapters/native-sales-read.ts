@@ -59,6 +59,9 @@ export const SALES_RD_PRICING_SCOPE_READ = 'sales_rd_pricing_scope_read';
 export const SALES_RD_PRICING_SCOPE_SALES = 'sales_rd_pricing_scope_sales';
 export const SALES_RD_FOLLOWUP_AUTHORITY = 'sales_rd_followup_authority';
 export const SALES_RD_METRIC_AUTHORITY = 'sales_rd_metric_authority';
+export const SALES_RD_FOLLOWUP_LIST_TRUE = 'sales_rd_followup_list_true';
+export const SALES_RD_FOLLOWUP_LIST_PURCHASE_READ = 'sales_rd_followup_list_purchase_read';
+export const SALES_RD_FOLLOWUP_LIST_PURCHASE_DENY = 'sales_rd_followup_list_purchase_deny';
 
 /** Guard-kind ids shared with the Rust guard registry in `native_sales_guard_sql.rs`. */
 export const SALES_GUARD_PRICE_LIST_ACTIVE = 'sales_guard_price_list_active';

@@ -72,7 +72,7 @@ describe('Sales read-tail r33 folded followup order-join generator', () => {
     expect(followupCustomerOrderTailRead.length).toBe(6);
     expect(tailRead).toContain("import {followupCustomerOrderRead} from './followup-customer-order-read';");
     expect(tailRead).toContain('followupCustomerOrderRead(orders, columns, scope, purchaseWhere, whereTail, order, joinTail)');
-    expect(followups).toContain('followupCustomerOrderTailRead(');
+    expect(followups).not.toContain('followupCustomerOrderTailRead(');
     expect(calendar).toContain('followupCustomerOrderTailRead(');
     for (const source of [orderRead, tailRead, followups, calendar]) {
       expect(source).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
@@ -80,8 +80,10 @@ describe('Sales read-tail r33 folded followup order-join generator', () => {
   });
 
   test('both call sites keep their argument order and bind order', () => {
-    expect(followups).toContain('scope,purchase.where,`(?::text IS NULL OR c.id=?) AND (?::text IS NULL OR c.order_id=?)`,\'ORDER BY c.due_date,c.id\',` JOIN (${financeProjectionSources.finance_parties}) p ON p.id=o.party_id AND p.company_id=o.company_id`');
-    expect(followups).toContain('.bind(...args(a),...purchase.args,id??null,id??null,orderId??null,orderId??null)');
+    // followups list retired to the native registry kinds; its bind order is
+    // pinned in read-tail-r31. The calendar head keeps the generator call.
+    expect(followups).toContain('nativeSalesReadAll<Row>(kind,[...args(a),...purchase.args,id??null,id??null,orderId??null,orderId??null],db)');
+    expect(followups).not.toContain('scope,purchase.where,`(?::text IS NULL OR c.id=?)');
     expect(calendar).toContain("purchase.where,'ORDER BY c.due_date,c.id LIMIT ?')).bind(facts.value1,");
     expect(calendar).toContain('.bind(facts.value1, facts.value2, facts.value2, facts.value3, facts.value3, facts.value4, facts.value5, facts.value6, facts.value7, facts.value8, facts.value8, facts.value9, facts.value9, facts.value10, facts.value10,...purchase.args, facts.value11)');
   });

@@ -131,22 +131,22 @@ describe('Sales read-tail r18 native cutover', () => {
   });
 
   test('retained dynamic builders stay cross-owner and bounded', () => {
-    for (const code of [read('calendar-customer-followups-facts.ts'), read('customers.ts'), read('followup-purchases.ts'), read('followups.ts')]) {
+    for (const code of [read('calendar-customer-followups-facts.ts'), read('customers.ts'), read('followup-purchases.ts')]) {
       expect(code).toContain('followupCustomerOrder');
     }
+    expect(read('followups.ts')).not.toContain('followupCustomerOrder');
     expect(read('commerce-owner-sources.ts')).toContain('nativeSalesLockContract(SALES_LOCK_PRICE_LIST_SOURCES,database)');
     expect(read('commerce-owner-sources.ts')).not.toContain('LOCK TABLE');
   });
 
   test('strict Sales SQL execution findings drop to the retained dynamic families', () => {
     const findings = audit().filter(finding => finding.path.startsWith('modules/sales/'));
-    expect(findings).toHaveLength(5);
+    expect(findings).toHaveLength(4);
     expect(findings.map(finding => finding.path.slice('modules/sales/server/src/adapters/'.length))).toEqual([
       'calendar-customer-followups-facts.ts',
       'customers.ts',
       'customers.ts',
       'followup-purchases.ts',
-      'followups.ts',
     ]);
     expect(findings.every(finding => finding.kind === 'json-renderer')).toBe(true);
   });

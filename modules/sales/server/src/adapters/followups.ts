@@ -1,10 +1,8 @@
 import {followupProjectionScope,followupPurchasedAccess,requireFollowupPurchasedRead,filterFollowupPurchasedWork} from '@erpx/sales-server/adapters/followup-purchases';
-import {nativeSalesPlan,nativeSalesReadAll,SALES_RD_OWNER_NAME_PROJECTION,SALES_RD_FOLLOWUP_EVIDENCE_PREFIX,SALES_RD_FOLLOWUP_EVENTS,SALES_RD_FOLLOWUP_RECIPIENTS} from './native-sales-read';
-import {followupCustomerOrderTailRead} from './followup-customer-order-tail-read';
+import {nativeSalesPlan,nativeSalesReadAll,SALES_RD_OWNER_NAME_PROJECTION,SALES_RD_FOLLOWUP_EVIDENCE_PREFIX,SALES_RD_FOLLOWUP_EVENTS,SALES_RD_FOLLOWUP_RECIPIENTS,SALES_RD_FOLLOWUP_LIST_TRUE,SALES_RD_FOLLOWUP_LIST_PURCHASE_READ,SALES_RD_FOLLOWUP_LIST_PURCHASE_DENY} from './native-sales-read';
 import { commercialOwnerProjectionSources as commerceProjectionSources } from "@erpx/commerce-server/public/commercial-owner-projection-sources";
 import { commercialOwnerProjectionSources as financeProjectionSources } from "@erpx/finance-server/public/commercial-owner-projection-sources";
 import 'server-only';
-import {salesRecipientEligibility} from "@erpx/sales-server/adapters/recipient";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import {getOrder} from '@erpx/commerce-server/public/commerce-order-read';
@@ -24,9 +22,12 @@ import {createFollowupApplication,type FollowupRepository} from '@erpx/sales-ser
  */
 const scope="o.company_id=? AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?)";
 const args=(a:WorkContext)=>[a.companyId,a.branchId,a.branchId,a.departmentId,a.departmentId];
-// Current account authority and effective employment both determine whether the recipient can take work.
-const ownerEligible=salesRecipientEligibility();
-async function list(db:SqlDatabase,a:WorkContext,id?:string,orderId?:string){const purchase=await followupProjectionScope(db,a,'c'),ownerName=(await nativeSalesPlan(SALES_RD_OWNER_NAME_PROJECTION,[])).sql;return (await db.prepare(followupCustomerOrderTailRead(commerceProjectionSources.commerce_orders,`c.*,${ownerName},o.number order_number,o.branch_id,o.department_id,p.name customer_name,CASE WHEN ${ownerEligible} THEN 1 ELSE 0 END owner_eligible`,scope,purchase.where,`(?::text IS NULL OR c.id=?) AND (?::text IS NULL OR c.order_id=?)`,'ORDER BY c.due_date,c.id',` JOIN (${financeProjectionSources.finance_parties}) p ON p.id=o.party_id AND p.company_id=o.company_id`)).bind(...args(a),...purchase.args,id??null,id??null,orderId??null,orderId??null).all<Row>()).results;}
+/** Owner-local list read: the axum `command-plan` registry owns the exact composed
+ * statement for each purchase-scope variant. followupProjectionScope still runs
+ * first (shadow-mode purchased-access read and enforced bind tuple unchanged);
+ * its empty args select the TRUE variant, otherwise commerce.read selects
+ * read/deny exactly as the scope helper does. Only bounded identities cross. */
+async function list(db:SqlDatabase,a:WorkContext,id?:string,orderId?:string){const purchase=await followupProjectionScope(db,a,'c'),kind=purchase.args.length?(hasPermission(a,'commerce.read')?SALES_RD_FOLLOWUP_LIST_PURCHASE_READ:SALES_RD_FOLLOWUP_LIST_PURCHASE_DENY):SALES_RD_FOLLOWUP_LIST_TRUE;return (await nativeSalesReadAll<Row>(kind,[...args(a),...purchase.args,id??null,id??null,orderId??null,orderId??null],db)).results;}
 
 /** Owner-local recipient read: the axum `command-plan` registry owns the statement;
  * the caller sends only the bounded Company/order identities and runs the planned

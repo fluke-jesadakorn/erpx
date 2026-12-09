@@ -156,7 +156,7 @@ describe('Sales read-tail r30 retirement check', () => {
     expect(pricingPurchases).not.toContain('LOCK TABLE sales_price_lists,sales_price_list_items IN SHARE ROW EXCLUSIVE MODE');
     expect(obligations).toContain('SALES_LOCK_PACKAGE_OBLIGATIONS');
     expect(native).toContain('export const SALES_RD_PRICE_LIST_ACTIVE');
-    expect((rustRegistry.match(/pub const RD_\w+: &str =/g) ?? []).length).toBe(38);
+    expect((rustRegistry.match(/pub const RD_\w+: &str =/g) ?? []).length).toBe(41);
     expect(shared).not.toMatch(/LOCK TABLE|FOR UPDATE|FOR SHARE/i);
     expect(commercial).not.toMatch(/LOCK TABLE|FOR UPDATE|FOR SHARE/i);
     expect(finalRoot).not.toMatch(/LOCK TABLE|FOR UPDATE|FOR SHARE/i);
