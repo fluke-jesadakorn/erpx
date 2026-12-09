@@ -138,6 +138,8 @@ import {
   LEGAL_RD_METRIC_EXPOSURE,
   LEGAL_RD_METRIC_OBLIGATIONS,
   LEGAL_RD_METRIC_HOLDS,
+  LEGAL_RD_OPS_REGISTER_ROWS_OPEN,
+  LEGAL_RD_OPS_REGISTER_ROWS_ENF,
   nativeLegalPlannedStatement,
   LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENF_BUILT,
   LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_MGR_BUILT,
@@ -546,6 +548,8 @@ const fixedKinds = [
   LEGAL_RD_METRIC_EXPOSURE,
   LEGAL_RD_METRIC_OBLIGATIONS,
   LEGAL_RD_METRIC_HOLDS,
+  LEGAL_RD_OPS_REGISTER_ROWS_OPEN,
+  LEGAL_RD_OPS_REGISTER_ROWS_ENF,
   LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENF_BUILT,
   LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_MGR_BUILT,
   LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_ENF_BUILT,
@@ -1311,6 +1315,16 @@ describe('native Legal fixed read cutover', () => {
       expect((reads[kind].match(/__VISIBILITY__/g) ?? []).length).toBe(1);
       expect((reads[kind].match(/__SCHED__/g) ?? []).length).toBe(1);
     }
+    for (const [kind,digest] of [
+      [LEGAL_RD_OPS_REGISTER_ROWS_OPEN,'da705c955e4ba62f500cbe7ad8f7d966b08fc5f6dea4efb8bbc3a11ebe9bec5a'],
+      [LEGAL_RD_OPS_REGISTER_ROWS_ENF,'ed160f2b9a07edd519e53b9f8d300a5cefa7be01db202dfe603ddc42ef9857c0'],
+    ] as const) {
+      expect(createHash('sha256').update(reads[kind]).digest('hex')).toBe(digest);
+      expect((reads[kind].match(/__TABLE__/g) ?? []).length).toBe(1);
+      expect((reads[kind].match(/__VISIBILITY__/g) ?? []).length).toBe(1);
+    }
+    expect((reads[LEGAL_RD_OPS_REGISTER_ROWS_OPEN].match(/__SCHED__/g) ?? []).length).toBe(0);
+    expect((reads[LEGAL_RD_OPS_REGISTER_ROWS_ENF].match(/__SCHED__/g) ?? []).length).toBe(1);
     expect(reads[LEGAL_RD_SETTINGS_ENABLED_FLAG]).toBe(
       'SELECT 1 FROM legal_settings WHERE company_id=? AND enabled',
     );
@@ -1632,6 +1646,29 @@ describe('native Legal fixed read cutover', () => {
     expect(calls).toHaveLength(1);
   });
 
+  it('plans ops registerRows fragment kinds and rejects bad fragments', async () => {
+    const { database, calls } = fake([{ present: 1 }]);
+    const VIS_N = "i.company_id=? AND (?::text IS NULL OR i.branch_id=?) AND (?::text IS NULL OR i.department_id=?) AND (i.classification='internal' OR EXISTS(SELECT 1 FROM legal_members lm WHERE lm.item_id=i.id AND lm.user_id=?))";
+    await nativeLegalReadAll(LEGAL_RD_OPS_REGISTER_ROWS_OPEN, ['c', 'b', 'b', 'd', 'd', 'u', 'request', 'legal_requests', VIS_N], database);
+    expect(createHash('sha256').update(calls[0].sql).digest('hex')).toBe('d0e47a2c5702ee7c760975852de9140ca3490c5fde81a382ad65c089c6a73672');
+    expect(calls[0].binds).toEqual(['c', 'b', 'b', 'd', 'd', 'u', 'request']);
+    let thrown: unknown;
+    try {
+      await nativeLegalReadAll(LEGAL_RD_OPS_REGISTER_ROWS_ENF, ['c', 'b', 'b', 'd', 'd', 'u', 'request', 'legal_evil', VIS_N, 'enf', 'TRUE'], database);
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toMatchObject({ code: 'NATIVE_LEGAL_READ_PLAN_INVALID' });
+    let thrown2: unknown;
+    try {
+      await nativeLegalReadAll(LEGAL_RD_OPS_REGISTER_ROWS_ENF, ['c', 'b', 'b', 'd', 'd', 'u', 'request', 'legal_requests', VIS_N, 'enf', 'TRUE; DROP'], database);
+    } catch (error) {
+      thrown2 = error;
+    }
+    expect(thrown2).toMatchObject({ code: 'NATIVE_LEGAL_READ_PLAN_INVALID' });
+    expect(calls).toHaveLength(1);
+  });
+
   it('executes the owner statement on the caller unit with the original binds', async () => {
     const rows = [{ id: 'row-one' }];
     const { database, calls } = fake(rows);
@@ -1813,6 +1850,11 @@ describe('native Legal fixed read cutover', () => {
       expect(metric).toContain(kind.toUpperCase());
     expect(metric).not.toContain('database.prepare');
     expect(metric).toContain('nativeLegalPlannedStatement');
+    const opsFile = await readFile(new URL('../../../modules/legal/server/src/adapters/legal/operations.ts', import.meta.url), 'utf8');
+    for (const kind of [LEGAL_RD_OPS_REGISTER_ROWS_OPEN,LEGAL_RD_OPS_REGISTER_ROWS_ENF])
+      expect(opsFile).toContain(kind.toUpperCase());
+    expect(opsFile).not.toContain('database.prepare');
+    expect(opsFile).not.toContain('contract.registerRows');
     expect(rollout).toContain('LEGAL_RD_SETTINGS_ENABLED_FLAG');
     expect(execution).toContain('LEGAL_RD_RETENTION_EXECUTION_SOURCE');
     for (const kind of Object.values(reads))
@@ -1842,7 +1884,7 @@ describe('native Legal fixed read cutover', () => {
     expect(plan).toContain('include_str!("legal-read-plan-sources.json")');
     expect(plan).toContain('include_str!("legal-write-plan-sources.json")');
     expect(plan).toContain('pub fn plan_legal_write');
-    expect(plan).toContain('pub const LEGAL_RD_KINDS: [&str; 569]');
+    expect(plan).toContain('pub const LEGAL_RD_KINDS: [&str; 571]');
     expect(plan).toContain('pub fn legal_read_plan_sql');
     expect(publicRead).toContain('LEGAL_RD_PORTAL_DOCUMENT_SUMMARY');
     expect(publicRead).toContain('legal_read_plan_sql');

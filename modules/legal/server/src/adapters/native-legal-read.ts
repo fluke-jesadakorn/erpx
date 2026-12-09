@@ -525,6 +525,8 @@ export const LEGAL_RD_METRIC_CONTRACT_VALUE = 'legal_rd_metric_contract_value';
 export const LEGAL_RD_METRIC_EXPOSURE = 'legal_rd_metric_exposure';
 export const LEGAL_RD_METRIC_OBLIGATIONS = 'legal_rd_metric_obligations';
 export const LEGAL_RD_METRIC_HOLDS = 'legal_rd_metric_holds';
+export const LEGAL_RD_OPS_REGISTER_ROWS_OPEN = 'legal_rd_ops_register_rows_open';
+export const LEGAL_RD_OPS_REGISTER_ROWS_ENF = 'legal_rd_ops_register_rows_enf';
 export const LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENF_BUILT = 'legal_rd_record_workspace_guard_n_true_enf_built';
 export const LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_ENF_BUILT = 'legal_rd_record_workspace_guard_r_true_enf_built';
 export const LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_MGR_BUILT = 'legal_rd_record_workspace_guard_n_true_mgr_built';
@@ -760,6 +762,17 @@ const METRIC_FRAGMENT_KINDS = new Set([
 ]);
 const METRIC_LABEL_KINDS = new Set([LEGAL_RD_METRIC_OBLIGATIONS, LEGAL_RD_METRIC_HOLDS]);
 
+/** Operations registerRows fragment templates (open + enf). */
+const OPS_FRAGMENT_KINDS = new Set([
+  LEGAL_RD_OPS_REGISTER_ROWS_OPEN,
+  LEGAL_RD_OPS_REGISTER_ROWS_ENF,
+]);
+const OPS_TABLES: readonly string[] = [
+  'legal_requests', 'legal_matters', 'legal_contracts', 'legal_obligations',
+  'legal_compliance', 'legal_licenses', 'legal_corporate', 'legal_ip_assets',
+  'legal_privacy', 'legal_counsel', 'legal_templates', 'legal_rules',
+];
+
 /** Work-purchases ANY kinds: variable IN-list collapsed to one
  * comma-joined text bind at position 1, validated token-wise below. */
 const WORK_KINDS = new Set([
@@ -928,6 +941,39 @@ function plannedStatement(
   kind: string,
   values: readonly (string | number | null)[],
 ): Readonly<{ sql: string; values: readonly (string | number | null)[] }> {
+  if (OPS_FRAGMENT_KINDS.has(kind)) {
+    const template = statement(KINDS, kind);
+    const enf = kind === LEGAL_RD_OPS_REGISTER_ROWS_ENF;
+    if ((template.match(/__TABLE__/g) ?? []).length !== 1 || (template.match(/__VISIBILITY__/g) ?? []).length !== 1 || (template.match(/__SCHED__/g) ?? []).length !== (enf ? 1 : 0)) invalid();
+    const trailing = enf ? 4 : 2;
+    if (values.length < trailing) invalid();
+    const totalBinds = values.length - trailing;
+    const table = values[totalBinds];
+    if (typeof table !== 'string' || !OPS_TABLES.includes(table)) invalid();
+    const vis = values[totalBinds + 1];
+    if (vis !== METRIC_VIS_N && vis !== METRIC_VIS_R) invalid();
+    if ((vis as string).split('?').length - 1 + ((template.match(/\?/g) ?? []).length) !== totalBinds) invalid();
+    let purchase = '';
+    if (enf) {
+      const dim = values[totalBinds + 2];
+      const scheduled = values[totalBinds + 3];
+      if (typeof scheduled !== 'string' || !(scheduled === 'TRUE' || scheduled === METRIC_PROD_SCHEDULED_I || validateBuiltScheduled(scheduled, 'i.company_id') || validateEngScheduled(scheduled, 'i.company_id'))) invalid();
+      if (dim === 'enf') purchase = `${METRIC_PROC} AND ${scheduled}`;
+      else if (dim === 'mgr') purchase = `${METRIC_PROC} AND (${scheduled} OR i.kind IN ('rule','template'))`;
+      else invalid();
+    }
+    const binds = values.slice(0, totalBinds);
+    for (const value of binds) {
+      if (value === null) continue;
+      if (typeof value === 'string') {
+        if (!value.length || value.length > MAX_VALUE) invalid();
+      } else if (!Number.isSafeInteger(value) || value < 0) invalid();
+    }
+    let sql = template.split('__TABLE__').join(table).split('__VISIBILITY__').join(vis as string);
+    if (enf) sql = sql.split('__SCHED__').join(purchase);
+    if (sql.length > MAX_SQL) invalid();
+    return { sql, values: binds };
+  }
   if (METRIC_FRAGMENT_KINDS.has(kind)) {
     const template = statement(KINDS, kind);
     const hasLabel = METRIC_LABEL_KINDS.has(kind);

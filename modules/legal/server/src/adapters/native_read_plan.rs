@@ -603,6 +603,8 @@ pub const LEGAL_RD_METRIC_CONTRACT_VALUE: &str = "legal_rd_metric_contract_value
 pub const LEGAL_RD_METRIC_EXPOSURE: &str = "legal_rd_metric_exposure";
 pub const LEGAL_RD_METRIC_OBLIGATIONS: &str = "legal_rd_metric_obligations";
 pub const LEGAL_RD_METRIC_HOLDS: &str = "legal_rd_metric_holds";
+pub const LEGAL_RD_OPS_REGISTER_ROWS_OPEN: &str = "legal_rd_ops_register_rows_open";
+pub const LEGAL_RD_OPS_REGISTER_ROWS_ENF: &str = "legal_rd_ops_register_rows_enf";
 pub const LEGAL_RD_RUNTIME_MUTATION_HELD: &str = "legal_rd_runtime_mutation_held";
 pub const LEGAL_RD_RUNTIME_MINIO_HELD: &str = "legal_rd_runtime_minio_held";
 pub const LEGAL_RD_RETENTION_SOURCE_ACCESS_N: &str = "legal_rd_retention_source_access_n";
@@ -669,7 +671,7 @@ pub const LEGAL_RD_INTEGRATIONS_CALENDAR_R_ENF_PROD: &str = "legal_rd_integratio
 pub const LEGAL_RD_INTEGRATIONS_CALENDAR_R_MGR_PROD: &str = "legal_rd_integrations_calendar_r_mgr_prod";
 
 /// Every fixed read kind in contract order.
-pub const LEGAL_RD_KINDS: [&str; 569] = [
+pub const LEGAL_RD_KINDS: [&str; 571] = [
     LEGAL_RD_PORTAL_DOCUMENT_SUMMARY,
     LEGAL_RD_PORTAL_COMMENTS,
     LEGAL_RD_PORTAL_ENVELOPES,
@@ -1222,6 +1224,8 @@ pub const LEGAL_RD_KINDS: [&str; 569] = [
     LEGAL_RD_METRIC_EXPOSURE,
     LEGAL_RD_METRIC_OBLIGATIONS,
     LEGAL_RD_METRIC_HOLDS,
+    LEGAL_RD_OPS_REGISTER_ROWS_OPEN,
+    LEGAL_RD_OPS_REGISTER_ROWS_ENF,
     LEGAL_RD_DESTRUCTION_HELD,
     LEGAL_RD_ENROLLMENT_SHARE_OPEN,
     LEGAL_RD_ENROLLMENT_SHARE_ENF,
@@ -1506,6 +1510,29 @@ const METRIC_FRAGMENT_KINDS: [&str; 5] = [
 
 /// Metric kinds whose template carries a `__LABEL__` slot.
 const METRIC_LABEL_KINDS: [&str; 2] = [LEGAL_RD_METRIC_OBLIGATIONS, LEGAL_RD_METRIC_HOLDS];
+
+/// Operations registerRows fragment templates (open + enf).
+const OPS_FRAGMENT_KINDS: [&str; 2] = [
+    LEGAL_RD_OPS_REGISTER_ROWS_OPEN,
+    LEGAL_RD_OPS_REGISTER_ROWS_ENF,
+];
+
+/// Closed fact-table allow-list for the operations `__TABLE__` slot
+/// (byte-equal to the owner `tables` map values, in map order).
+const OPS_TABLES: [&str; 12] = [
+    "legal_requests",
+    "legal_matters",
+    "legal_contracts",
+    "legal_obligations",
+    "legal_compliance",
+    "legal_licenses",
+    "legal_corporate",
+    "legal_ip_assets",
+    "legal_privacy",
+    "legal_counsel",
+    "legal_templates",
+    "legal_rules",
+];
 
 /// Built-artifact record kinds: prod templates with the scheduled segment
 /// slotted, scoped to `legal_native.company_id`.
@@ -1870,6 +1897,79 @@ const METRIC_VIS_N: &str = r#"i.company_id=? AND (?::text IS NULL OR i.branch_id
 const METRIC_VIS_R: &str = r#"i.company_id=? AND (?::text IS NULL OR i.branch_id=?) AND (?::text IS NULL OR i.department_id=?) AND (i.classification='internal' OR EXISTS(SELECT 1 FROM legal_members lm WHERE lm.item_id=i.id AND lm.user_id=?)) AND i.kind='request' AND i.created_by=?"#;
 const METRIC_PROD_SCHEDULED_I: &str = r#"EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=i.company_id AND f.module_id='legal' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END))"#;
 
+/// Scheduled-form validation shared by the metric/ops fragment planners:
+/// TRUE literal, the unbuilt prod segment byte-equal, the built segment
+/// (artifact reconstruction), or the eng segment (ENG validation).
+fn valid_fragment_scheduled(scheduled: &str, artifact: &str) -> bool {
+    scheduled == "TRUE"
+        || scheduled == METRIC_PROD_SCHEDULED_I
+        || validate_built_scheduled(scheduled, artifact, "i.company_id")
+        || validate_eng_scheduled(scheduled, artifact, "i.company_id")
+}
+
+/// Plan one operations registerRows fragment template. Trailing values are
+/// `[tableFragment, visFragment]` (open) or
+/// `[tableFragment, visFragment, dim, scheduled]` (enf); they are validated
+/// against closed allow-lists / scheduled-form validators and stripped, so
+/// returned binds are the original binds (`[...vis.values, kind]`) unchanged.
+fn plan_ops_fragment(
+    kind: &str,
+    values: &[Value],
+    artifact: &str,
+) -> Result<LegalReadStatement, BusinessError> {
+    let template = legal_read_plan_sql(kind).ok_or_else(invalid)?;
+    let enf = kind == LEGAL_RD_OPS_REGISTER_ROWS_ENF;
+    if template.matches("__TABLE__").count() != 1
+        || template.matches("__VISIBILITY__").count() != 1
+        || template.matches("__SCHED__").count() != usize::from(enf)
+    {
+        return Err(invalid());
+    }
+    let trailing = if enf { 4 } else { 2 };
+    if values.len() < trailing {
+        return Err(invalid());
+    }
+    let binds = values.len() - trailing;
+    let table = values[binds].as_str().ok_or_else(invalid)?;
+    if !OPS_TABLES.contains(&table) {
+        return Err(invalid());
+    }
+    let vis = values[binds + 1].as_str().ok_or_else(invalid)?;
+    if vis != METRIC_VIS_N && vis != METRIC_VIS_R {
+        return Err(invalid());
+    }
+    if vis.matches('?').count() + template.matches('?').count() != binds {
+        return Err(invalid());
+    }
+    let purchase = if enf {
+        let dim = values[binds + 2].as_str().ok_or_else(invalid)?;
+        let scheduled = values[binds + 3].as_str().ok_or_else(invalid)?;
+        if !valid_fragment_scheduled(scheduled, artifact) {
+            return Err(invalid());
+        }
+        match dim {
+            "enf" => format!("{METRIC_PROC} AND {scheduled}"),
+            "mgr" => format!("{METRIC_PROC} AND ({scheduled} OR i.kind IN ('rule','template'))"),
+            _ => return Err(invalid()),
+        }
+    } else {
+        String::new()
+    };
+    if !values[..binds].iter().all(valid_read_value) {
+        return Err(invalid());
+    }
+    let mut sql = template
+        .replace("__TABLE__", table)
+        .replace("__VISIBILITY__", vis);
+    if enf {
+        sql = sql.replace("__SCHED__", &purchase);
+    }
+    Ok(LegalReadStatement {
+        sql,
+        values: values[..binds].to_vec(),
+    })
+}
+
 /// Plan one executive-metric fragment template. Trailing values are
 /// `[visibilityFragment, dim, scheduled(, label)]`; they are validated
 /// against closed allow-lists / scheduled-form validators and stripped, so
@@ -1917,11 +2017,7 @@ fn plan_fragment(
             "TRUE".to_owned()
         }
         "enf" | "mgr" => {
-            let scheduled_ok = scheduled == "TRUE"
-                || scheduled == METRIC_PROD_SCHEDULED_I
-                || validate_built_scheduled(scheduled, artifact, "i.company_id")
-                || validate_eng_scheduled(scheduled, artifact, "i.company_id");
-            if !scheduled_ok {
+            if !valid_fragment_scheduled(scheduled, artifact) {
                 return Err(invalid());
             }
             if dim == "mgr" {
@@ -2006,6 +2102,9 @@ pub fn plan_legal_read(kind: &str, values: &[Value]) -> Result<LegalReadStatemen
         }
         kind if METRIC_FRAGMENT_KINDS.contains(&kind) => {
             plan_fragment(kind, values, artifact_version())
+        }
+        kind if OPS_FRAGMENT_KINDS.contains(&kind) => {
+            plan_ops_fragment(kind, values, artifact_version())
         }
         kind if ENG_KINDS.contains(&kind) => plan_eng(kind, values, artifact_version()),
         kind if WORK_KINDS.contains(&kind) => {
@@ -2220,7 +2319,7 @@ mod tests {
     fn fixed_read_contract_is_complete_bounded_and_read_only() {
         assert_eq!(
             digest(LEGAL_READ_PLAN_SOURCES_JSON),
-            "51866509cbce3c78617fe89a5bbdcbfecd104e5e07cf6e6ba96c9ce9e5ec6764"
+            "6ccc93e6233957e7a79485e541323c22316f52204b538cea3e1f87b24aad10e7"
         );
         let reads = legal_reads();
         assert_eq!(reads.len(), LEGAL_RD_KINDS.len());
@@ -3377,6 +3476,110 @@ mod tests {
     }
 
     #[test]
+    fn ops_fragment_plan_assembles_all_216_census_combos() {
+        let stamp = format!("release-{}", "f".repeat(64));
+        let built_i = format!(
+            "EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=i.company_id AND f.module_id='legal' AND {})",
+            BUILT_ROLLOUT_ACTIVE_TEMPLATE.replace("__LEGAL_RELEASE__", &stamp)
+        );
+        const ACCEPTED: &str = "EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=engineering_subject.company_id AND f.module_id='legal' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END))";
+        let fp = "a".repeat(64);
+        let mf = "b".repeat(64);
+        let eng_artifact = format!("release-{fp}");
+        let eng_i = format!("(SELECT ({ACCEPTED} OR (current_database() IN ('erpx_browser_0123456789ab_h001_db','erpx_browser_0123456789ab_h002_db','erpx_browser_0123456789ab_h003_db') AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='0123456789ab' AND engineering.source_fingerprint='{fp}' AND engineering.software_version='release-{fp}' AND engineering.release_manifest_sha256='{mf}' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT i.company_id::text company_id) engineering_subject)");
+        let direct = |table: &str, vis: &str, purchase: &str| {
+            format!("SELECT i.*,t.data FROM legal_items i JOIN {table} t ON t.item_id=i.id WHERE {vis} AND {purchase} AND i.kind=? ORDER BY i.id LIMIT 10001")
+        };
+        let vis_cases: [(&str, Vec<Value>); 2] = [
+            (METRIC_VIS_N, values(json!(["c", "b", "b", "d", "d", "user"]))),
+            (METRIC_VIS_R, values(json!(["c", "b", "b", "d", "d", "user", "user"]))),
+        ];
+        let mut checks = 0;
+        for table in OPS_TABLES {
+            for (vis_sql, vis_vals) in &vis_cases {
+                // open form
+                {
+                    let mut v = vis_vals.clone();
+                    v.push(json!("request"));
+                    v.push(json!(table));
+                    v.push(json!(vis_sql));
+                    let planned =
+                        plan_ops_fragment(LEGAL_RD_OPS_REGISTER_ROWS_OPEN, &v, &stamp).unwrap();
+                    assert_eq!(planned.sql, direct(table, vis_sql, "TRUE"), "{table} open");
+                    assert_eq!(planned.values.len(), vis_vals.len() + 1);
+                    checks += 1;
+                }
+                for dim in ["enf", "mgr"] {
+                    for (sched, _label) in [
+                        ("TRUE", "TRUE"),
+                        (METRIC_PROD_SCHEDULED_I, "prod"),
+                        (built_i.as_str(), "built"),
+                        (eng_i.as_str(), "eng"),
+                    ] {
+                        let artifact = if sched == eng_i.as_str() {
+                            &eng_artifact
+                        } else {
+                            &stamp
+                        };
+                        let release = if dim == "mgr" {
+                            format!("({sched} OR i.kind IN ('rule','template'))")
+                        } else {
+                            sched.to_owned()
+                        };
+                        let purchase = format!("{METRIC_PROC} AND {release}");
+                        let mut v = vis_vals.clone();
+                        v.push(json!("request"));
+                        v.push(json!(table));
+                        v.push(json!(vis_sql));
+                        v.push(json!(dim));
+                        v.push(json!(sched));
+                        let planned =
+                            plan_ops_fragment(LEGAL_RD_OPS_REGISTER_ROWS_ENF, &v, artifact)
+                                .unwrap_or_else(|_| panic!("{table} {dim} {sched:.20}"));
+                        assert_eq!(planned.sql, direct(table, vis_sql, &purchase), "{table} {dim}");
+                        assert_eq!(planned.values.len(), vis_vals.len() + 1);
+                        checks += 1;
+                    }
+                }
+            }
+        }
+        assert_eq!(checks, 12 * 2 * 9);
+        // Representative census sha pins.
+        let open_sha = {
+            let mut v2 = values(json!(["c", "b", "b", "d", "d", "user", "request"]));
+            v2.push(json!("legal_requests"));
+            v2.push(json!(METRIC_VIS_N));
+            digest(&plan_ops_fragment(LEGAL_RD_OPS_REGISTER_ROWS_OPEN, &v2, &stamp).unwrap().sql)
+        };
+        assert_eq!(
+            open_sha,
+            "d0e47a2c5702ee7c760975852de9140ca3490c5fde81a382ad65c089c6a73672"
+        );
+        // Rejections: unknown table, wrong vis, bogus dim, garbage scheduled.
+        let base = || {
+            let mut v = values(json!(["c", "b", "b", "d", "d", "user", "request"]));
+            v.push(json!("legal_requests"));
+            v.push(json!(METRIC_VIS_N));
+            v.push(json!("enf"));
+            v.push(json!("TRUE"));
+            v
+        };
+        let mut bad = base();
+        bad[7] = json!("legal_evil");
+        assert!(plan_ops_fragment(LEGAL_RD_OPS_REGISTER_ROWS_ENF, &bad, &stamp).is_err());
+        let mut bad = base();
+        bad[8] = json!("i.id=?");
+        assert!(plan_ops_fragment(LEGAL_RD_OPS_REGISTER_ROWS_ENF, &bad, &stamp).is_err());
+        let mut bad = base();
+        bad[9] = json!("bogus");
+        assert!(plan_ops_fragment(LEGAL_RD_OPS_REGISTER_ROWS_ENF, &bad, &stamp).is_err());
+        let mut bad = base();
+        bad[10] = json!("TRUE; DROP TABLE legal_items");
+        assert!(plan_ops_fragment(LEGAL_RD_OPS_REGISTER_ROWS_ENF, &bad, &stamp).is_err());
+        assert!(plan_ops_fragment(LEGAL_RD_OPS_REGISTER_ROWS_OPEN, &base(), &stamp).is_err());
+    }
+
+    #[test]
     fn fixed_read_plan_accepts_exact_payloads_and_rejects_wrong_arity_or_values() {
         for kind in LEGAL_RD_KINDS {
             let count = legal_read_plan_bind_count(kind).unwrap();
@@ -3397,7 +3600,7 @@ mod tests {
                 assert!(plan_legal_read(kind, &planned).is_err(), "{kind}");
                 continue;
             }
-            if METRIC_FRAGMENT_KINDS.contains(&kind) {
+            if METRIC_FRAGMENT_KINDS.contains(&kind) || OPS_FRAGMENT_KINDS.contains(&kind) {
                 // Fragment kinds additionally require trailing fragment
                 // values; covered by the dedicated planner test.
                 assert!(plan_legal_read(kind, &planned).is_err(), "{kind}");

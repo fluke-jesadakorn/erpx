@@ -5,6 +5,8 @@ import type {SqlDatabase,SqlStatement} from "@erpx/platform-runtime-server/publi
 import {PostgresDatabase} from "@erpx/platform-runtime-server/public/runtime/postgres";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import {requirePermission} from "@erpx/identity-access-server/public/iam-permissions";
+import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
+import {scheduledFeaturePredicate} from "@erpx/pms-server/public/feature-availability";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {replayCommand} from "@erpx/workflow-server/public/commands";
 import {nativeLegalCommandCommit} from "../native-legal-command";
@@ -17,27 +19,12 @@ import type {LegalWrite} from "@erpx/legal-server/application/service";
 import {createLegalOperationsApplication,type LegalOperationUnit,type LegalOperationsRepository} from "@erpx/legal-server/application/operations";
 import { legalOperations } from '@erpx/collaboration-server/public/native/native-legal-operations';
 import {nativeLegalAuxiliaryRead} from '../native-legal-auxiliary';
-import {nativeLegalReadAll,nativeLegalReadFirst,LEGAL_RD_NEXT_DOCUMENT_VERSION,LEGAL_RD_OPS_ACCESSES,LEGAL_RD_OPS_DOCUMENTS,LEGAL_RD_OPS_ENVELOPES,LEGAL_RD_OPS_EVENTS,LEGAL_RD_OPS_FEATURE_HISTORY,LEGAL_RD_OPS_HOLD_PREVIEW_N_ENF,LEGAL_RD_OPS_HOLD_PREVIEW_N_OPEN,LEGAL_RD_OPS_HOLD_PREVIEW_R_ENF,LEGAL_RD_OPS_HOLD_PREVIEW_R_OPEN,LEGAL_RD_OPS_PROPOSED_AI,LEGAL_RD_OPS_RETENTION} from '../native-legal-read';
-import contract from '../legal-operations-sources.json' with {type:'json'};
-const fill = (template: string, values: Record<string, string>) => {
-  let rendered = template;
-  for (const [name, value] of Object.entries(values)) {
-    const token = `{${name}}`;
-    if (!rendered.includes(token)) throw new Error('LEGAL_OPERATIONS_CONTRACT_INVALID');
-    rendered = rendered.split(token).join(value);
-  }
-  return rendered;
-};
+import {nativeLegalReadAll,nativeLegalReadFirst,LEGAL_RD_NEXT_DOCUMENT_VERSION,LEGAL_RD_OPS_ACCESSES,LEGAL_RD_OPS_DOCUMENTS,LEGAL_RD_OPS_ENVELOPES,LEGAL_RD_OPS_EVENTS,LEGAL_RD_OPS_FEATURE_HISTORY,LEGAL_RD_OPS_HOLD_PREVIEW_N_ENF,LEGAL_RD_OPS_HOLD_PREVIEW_N_OPEN,LEGAL_RD_OPS_HOLD_PREVIEW_R_ENF,LEGAL_RD_OPS_HOLD_PREVIEW_R_OPEN,LEGAL_RD_OPS_PROPOSED_AI,LEGAL_RD_OPS_RETENTION,LEGAL_RD_OPS_REGISTER_ROWS_OPEN,LEGAL_RD_OPS_REGISTER_ROWS_ENF} from '../native-legal-read';
 /** Exact projection of the native `views` auxiliary read; no view SQL remains in TypeScript. */
 type LegalSavedViewsView={name:string;query:unknown}[];
 function unit(db:SqlDatabase,a:WorkContext,views?:LegalSavedViewsView):LegalOperationUnit{const nativeOps=legalOperations(db,a.companyId,a.userId);let observation:ReturnType<typeof legalReadScope>|undefined;const purchase=()=>observation??=legalReadScope(db,a);const v=visibility(a),writes=new WeakMap<LegalWrite,SqlStatement>();function stage(statement:SqlStatement):LegalWrite{const write:LegalWrite={owner:"legal"};writes.set(write,statement);return write;}function resolve(write:LegalWrite){const statement=writes.get(write);if(!statement)throw new Error("LEGAL_OPERATIONS_REPOSITORY_MISMATCH");return statement;}
 return {
-registerRows:async(kind)=>db
-      .prepare(
-        fill(contract.registerRows,{table:tables[kind],visibility:v.sql,purchase:(await purchase()).where}),
-      )
-      .bind(...v.values, kind)
-      .all<LegalItem>(),
+registerRows:async(kind)=>{const purchaseScope=await purchase(),scheduled=scheduledFeaturePredicate('i.company_id','legal'),mgr=!a.branchId&&!a.departmentId&&hasPermission(a,'legal.manage');if(purchaseScope.where==='TRUE')return nativeLegalReadAll<LegalItem>(LEGAL_RD_OPS_REGISTER_ROWS_OPEN,[...v.values,kind,tables[kind],v.sql],db);const tail=mgr?`(${scheduled} OR i.kind IN ('rule','template'))`:`AND ${scheduled}`;if(!purchaseScope.where.endsWith(tail))throw new ApiError(500,'NATIVE_LEGAL_READ_PLAN_INVALID','The native Legal read plan was invalid.');return nativeLegalReadAll<LegalItem>(LEGAL_RD_OPS_REGISTER_ROWS_ENF,[...v.values,kind,tables[kind],v.sql,mgr?'mgr':'enf',scheduled],db);},
 async exportRead(facts){return stage(await nativeOps.accessEvent({identifier:facts.identifier,id:facts.id,actorId:facts.actorId,action:facts.fact4,now:facts.now}));},
 savedViews:async()=>({results:views??[]}),
 async saveView(facts){return stage(await nativeOps.saveView({companyId:facts.companyId,actorId:facts.actorId,name:facts.name,queryJson:facts.fact3}));},
