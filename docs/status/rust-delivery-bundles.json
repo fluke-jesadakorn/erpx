@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33197,
+    "revision": 33202,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T11:51:38.152Z",
-      "expiresAt": "2026-12-09T12:21:38.152Z",
+      "heartbeatAt": "2026-12-09T11:52:00.691Z",
+      "expiresAt": "2026-12-09T12:22:00.691Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -357187,7 +357187,7 @@
         "owner": "learning",
         "title": "Learning purchases unknown-permission disposition",
         "kind": "migration",
-        "status": "pending",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -357202,13 +357202,34 @@
           "owner:learning"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "84c2bdf6960af43d290ee42d72ff3662423f85a6",
+        "implementedCommit": "a337212e30909208d8feedfe707eea5135968914",
+        "lastPushedSha": "a337212e30909208d8feedfe707eea5135968914",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "a337212e30909208d8feedfe707eea5135968914",
+            "before": 1,
+            "after": 0,
+            "note": "1 bind-parameterized kind (KINDS 93 -> 94, digest 0fc20ea4): permission literal was value-comparison arg in iam_role_allows(g.role,g.company_id,'') - now ? bind at index 3, semantics identical for all strings (hostile quotes strictly safer as binds). Closed 3 kinds byte-untouched; retained render deleted. Learning owner audit = 0."
+          },
+          {
+            "command": "cargo test -p erpx-learning-server --lib",
+            "result": "passed",
+            "sourceSha": "a337212e30909208d8feedfe707eea5135968914",
+            "note": "28 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "a337212e30909208d8feedfe707eea5135968914",
+            "note": "worker exit 0; lead re-run no learning error lines."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "current() unknown-permission retained render interpolates permission literal (open string); census callers for closed-set proof vs bind-parameterized single kind (permission as bind preserves semantics for any string if SQL compares literal) - delete retained render accordingly.",
+        "nextAction": "Closed by lead. Learning audit-clean.",
         "handoff": null,
         "scopeRefinementRequired": false
       },
@@ -357551,20 +357572,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 3271,
-      "migratedPackets": 2790,
+      "migratedPackets": 2791,
       "statusCounts": {
-        "pending": 51,
+        "pending": 50,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2790,
+        "migrated": 2791,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T11:51:47.766Z",
+    "updatedAt": "2026-12-09T11:52:11.816Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
