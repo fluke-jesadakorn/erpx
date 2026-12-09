@@ -1279,6 +1279,7 @@ pub const RD_INVOICE_LINE_ACCOUNTS: &str = "finance_rd_invoice_line_accounts";
 pub const FINANCE_RD_CALENDAR_REFUNDS_DISABLED: &str = "finance_rd_calendar_refunds_disabled";
 pub const FINANCE_RD_CALENDAR_REFUNDS_SHADOW: &str = "finance_rd_calendar_refunds_shadow";
 pub const FINANCE_RD_CALENDAR_REFUNDS_ENFORCED: &str = "finance_rd_calendar_refunds_enforced";
+pub const FINANCE_RD_ASSETS_FINANCIAL_PRODUCT_ENTRY: &str = "finance_rd_assets_financial_product_entry";
 const SQL_FINANCE_RD_PMS_DAY_STOCK_LEDGER: &str = "SELECT COALESCE(SUM(l.debit_minor-l.credit_minor),0) n FROM finance_journal_lines l\n    JOIN finance_journals j ON j.id=l.journal_id\n    WHERE j.company_id=? AND j.entry_date=? AND j.source_type='pos' AND j.status='posted'\n      AND l.dimension_json::jsonb->>'branchId'=?\n      AND l.account_id IN (SELECT DISTINCT s.accounts_json::jsonb->>'inventory' FROM pos_sales s WHERE s.company_id=j.company_id AND s.branch_id=?) AND EXISTS(SELECT 1 FROM pos_registers r WHERE r.property_id=? AND (EXISTS(SELECT 1 FROM pos_sales s WHERE s.register_id=r.id AND s.company_id=j.company_id AND (s.id=j.source_id OR EXISTS(SELECT 1 FROM pos_lines li WHERE li.sale_id=s.id AND li.fulfillment_id=j.source_id) OR EXISTS(SELECT 1 FROM pos_refunds rf WHERE rf.sale_id=s.id AND rf.id=j.source_id))) OR EXISTS(SELECT 1 FROM pos_shifts sh WHERE sh.register_id=r.id AND sh.id=j.source_id AND sh.company_id=j.company_id)))";
 const SQL_FINANCE_RD_PMS_DAY_UNBALANCED_JOURNALS: &str = r#"SELECT count(*) n FROM (
       SELECT j.id FROM finance_journals j JOIN finance_journal_lines l ON l.journal_id=j.id
@@ -1479,6 +1480,25 @@ const SQL_FINANCE_RD_CALENDAR_REFUNDS_ENFORCED: &str = r#"WITH finance_calendar_
     AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
     AND iam_role_allows(g.role,g.company_id,'finance.read')
     AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=finance_calendar_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=finance_calendar_scope.department_id)) FROM (SELECT o.company_id,o.branch_id branch_id,o.department_id department_id) finance_calendar_scope) ORDER BY i.id LIMIT ?"#;
+const SQL_FINANCE_RD_ASSETS_FINANCIAL_PRODUCT_ENTRY: &str = r#"WITH assets_financial_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms)
+ SELECT a.id FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) a CROSS JOIN (SELECT ?::text company_id,NULL::text branch_id,NULL::text department_id) assets_financial_scope CROSS JOIN assets_financial_clock
+ WHERE a.id=? AND a.user_id=? AND a.company_id=assets_financial_scope.company_id AND a.role=? AND a.version=? AND a.scope_kind='holding'
+ AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=assets_financial_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'finance.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=assets_financial_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=assets_financial_scope.department_id))
+ AND TRUE AND TRUE
+ AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=assets_financial_scope.company_id AND starts_at<=assets_financial_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=assets_financial_scope.company_id AND retained_at<=assets_financial_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='assets' AND purchase.package_version=1)))
+ AND (((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=assets_financial_scope.company_id AND starts_at<=assets_financial_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=assets_financial_scope.company_id AND retained_at<=assets_financial_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='assets' AND purchase.package_version=1))) OR ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=assets_financial_scope.company_id AND starts_at<=assets_financial_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=assets_financial_scope.company_id AND retained_at<=assets_financial_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='assets' AND purchase.package_version=1))))
+ AND (?::text IS NULL OR EXISTS(SELECT 1 FROM finance_assets asset JOIN finance_accounts cost ON cost.id=asset.account_id AND cost.company_id=asset.company_id WHERE asset.id=? AND asset.company_id=assets_financial_scope.company_id))"#;
+const READ_FINANCE_RD_ASSETS_FINANCIAL_PRODUCT_ENTRY: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ASSETS_FINANCIAL_PRODUCT_ENTRY, sql: SQL_FINANCE_RD_ASSETS_FINANCIAL_PRODUCT_ENTRY, bind_count: 10, scope: "holding" };
 const READ_FINANCE_RD_CALENDAR_REFUNDS_ENFORCED: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_CALENDAR_REFUNDS_ENFORCED, sql: SQL_FINANCE_RD_CALENDAR_REFUNDS_ENFORCED, bind_count: 25, scope: "holding" };
 const READ_INVOICE_LINE_ACCOUNTS: NativeReadStatement = NativeReadStatement { kind: RD_INVOICE_LINE_ACCOUNTS, sql: SQL_RD_INVOICE_LINE_ACCOUNTS, bind_count: 2, scope: "holding" };
 const READ_FINANCE_RD_CALENDAR_SUPPLIER_BATCHES_ENFORCED: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_CALENDAR_SUPPLIER_BATCHES_ENFORCED, sql: SQL_FINANCE_RD_CALENDAR_SUPPLIER_BATCHES_ENFORCED, bind_count: 20, scope: "holding" };
@@ -8314,6 +8334,7 @@ const READS: &[NativeReadStatement] = &[
     READ_FINANCE_RD_CALENDAR_REFUNDS_DISABLED,
     READ_FINANCE_RD_CALENDAR_REFUNDS_SHADOW,
     READ_FINANCE_RD_CALENDAR_REFUNDS_ENFORCED,
+    READ_FINANCE_RD_ASSETS_FINANCIAL_PRODUCT_ENTRY,
     READ_FINANCE_RD_DOCUMENT_SERVICE_STOCK_GUARD,
     READ_FINANCE_RD_DOCUMENT_POS_STOCK_GUARD,
     READ_FINANCE_RD_DOCUMENT_MANUFACTURING_STOCK_GUARD,
@@ -9460,7 +9481,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 809);
+        assert_eq!(READS.len(), 810);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
