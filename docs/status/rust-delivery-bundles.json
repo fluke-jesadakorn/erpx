@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31699,
+    "revision": 31705,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T02:29:50.382Z",
-      "expiresAt": "2026-12-09T02:59:50.382Z",
+      "heartbeatAt": "2026-12-09T02:33:26.430Z",
+      "expiresAt": "2026-12-09T03:03:26.430Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -342325,6 +342325,74 @@
         "nextAction": "Closed at the iam service branch cover commit: audit 340 -> 339.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.identity-access.um-attachment-companies",
+        "goalId": "G4",
+        "owner": "identity_access",
+        "title": "Identity user-management attachment company read",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/identity-access/server/src/public/user-management.ts",
+          "modules/identity-access/server/src/adapters/native-control-read-plan.ts",
+          "modules/identity-access/server/src/adapters/control_read_plan.rs",
+          "tests/unit/identity_access/**"
+        ],
+        "resources": [
+          "owner:identity_access"
+        ],
+        "claim": null,
+        "baseSha": "4e4a8be1ef8431989db5df89a50c1f9abbaa16e9",
+        "implementedCommit": "b5fa873bafe3aa117c7fe14236c99c16ab332d7e",
+        "lastPushedSha": "b5fa873bafe3aa117c7fe14236c99c16ab332d7e",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "b5fa873bafe3aa117c7fe14236c99c16ab332d7e",
+            "before": 1,
+            "after": 0,
+            "note": "Scoped to retire.identity-access.um-attachment-companies: the distinct um_attachments company list is now the native Identity read kind pc_um_attachment_companies executed through executeNativeAll. Global static audit 339 -> 338; identity module SELECT tail 114 -> 113."
+          },
+          {
+            "command": "cargo test -p erpx-identity-access-server --lib",
+            "result": "passed",
+            "sourceSha": "b5fa873bafe3aa117c7fe14236c99c16ab332d7e",
+            "note": "199 passed, 7 ignored; the 1 remaining failure is the pre-existing environment-dependent PostgreSQL profile read."
+          },
+          {
+            "command": "identity_access r36 native-retirement and r45 dedupe suites",
+            "result": "passed",
+            "sourceSha": "b5fa873bafe3aa117c7fe14236c99c16ab332d7e",
+            "note": "r45 8/8; r36 native-retirement retains its 1 pre-existing unrelated iamServiceNodeSubquerySql failure."
+          },
+          {
+            "command": "identity_access.native-lane-12.unit and identity_access.people-access.unit",
+            "result": "passed",
+            "sourceSha": "b5fa873bafe3aa117c7fe14236c99c16ab332d7e",
+            "note": "13/13 and 3/3."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "b5fa873bafe3aa117c7fe14236c99c16ab332d7e",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "b5fa873bafe3aa117c7fe14236c99c16ab332d7e"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the user-management company list commit: audit 339 -> 338.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -342333,21 +342401,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2991,
-      "migratedPackets": 2550,
+      "totalPackets": 2992,
+      "migratedPackets": 2551,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2550,
+        "migrated": 2551,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T02:32:29.168Z",
+    "updatedAt": "2026-12-09T02:35:28.361Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "223d09a66a195d918dfc0f1c7acd079f2741c0bb",
