@@ -253,6 +253,6 @@ describe('Identity access read-tail r45 retirement check', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(360);
-    expect(total).toBe(109);
+    expect(total).toBe(108);
   });
 });

@@ -1,13 +1,11 @@
 import { nativeIdentityWrite } from '@erpx/identity-access-server/public/native-identity-write';
 import { nativePrepare } from '@erpx/identity-access-server/public/native-identity-write';
 import { executeNativeAll, executeNativeFirst, executeNativeQuery } from '@erpx/platform-runtime-server/public/native-plan';
-import { PC_API_USER_ASSIGNMENT_COMPANY, PC_API_USER_ASSIGNMENT_PLATFORM, PC_API_USER_GRANT_LOCKS_COMPANY, PC_API_USER_GRANT_LOCKS_PLATFORM, PC_DIRECTORY_REVOKE_COMPANY, PC_DIRECTORY_REVOKE_PLATFORM, PC_MEMBER_LOCK, PC_MFA_ENABLED_PROBE, PC_PENDING_INVITATION_PROBE, PC_POLICY_GRANT_REVIEW_PROBE, PC_SAME_PERSON_QUERY, PC_SESSION_EXISTS, PC_SESSION_IDS_BY_USER, PC_SUSPENDED_MEMBER_PROBE, planIdentityControlRead } from './native-control-read-plan';
+import { PC_API_USER_ASSIGNMENT_COMPANY, PC_API_USER_ASSIGNMENT_PLATFORM, PC_API_USER_GRANT_LOCKS_COMPANY, PC_API_USER_GRANT_LOCKS_PLATFORM, PC_BETA_TEAM_INVITATION_ACTIVE, PC_DIRECTORY_REVOKE_COMPANY, PC_DIRECTORY_REVOKE_PLATFORM, PC_MEMBER_LOCK, PC_MFA_ENABLED_PROBE, PC_PENDING_INVITATION_PROBE, PC_POLICY_GRANT_REVIEW_PROBE, PC_SAME_PERSON_QUERY, PC_SESSION_EXISTS, PC_SESSION_IDS_BY_USER, PC_SUSPENDED_MEMBER_PROBE, planIdentityControlRead } from './native-control-read-plan';
 import type { QueryResult } from 'pg';
 import {canonicalDestinationLinks} from "@erpx/work-projection-ui/lib/destination-links";
 import {identitySnapshotSources as manageerpxSnapshotSources} from '@erpx/manage-erpx-server/public/identity-snapshot-sources';
 import {identitySnapshotSources as organizationSnapshotSources} from '@erpx/organization-server/public/identity-snapshot-sources';
-const manageerpxSources=manageerpxSnapshotSources();
-const organizationSources=organizationSnapshotSources();
 import { applyProvisioningReview } from "@erpx/identity-access-server/public/technology";
 import { applyLifecycleReview } from "@erpx/people-payroll-server/public/people-lifecycle";
 import { inspectIamAccess, inspectorInput } from "@erpx/identity-access-server/public/iam-inspector";
@@ -566,12 +564,8 @@ export async function iamApi(
             return;
           }
           if (kind === "beta.invitation") {
-            const invitation = (
-              await c.query(
-                `SELECT 1 ${manageerpxSources.iam_api_beta_team_invitations_i_from} ${organizationSources.iam_api_organization_nodes_b_join} ON b.id=i.branch_id WHERE i.id=$1 AND b.company_id=$2 AND i.revoked_at IS NULL AND i.accepted_at IS NULL AND i.expires_at>$3`,
-                [p.invitationId, actor.companyId, Date.now()],
-              )
-            ).rowCount;
+            const invitationPlan = await planIdentityControlRead(PC_BETA_TEAM_INVITATION_ACTIVE, [p.invitationId, actor.companyId, Date.now()]);
+            const invitation = (await executeNativeQuery<QueryResult<Record<string, unknown>>>(c, invitationPlan)).rowCount;
             if (!invitation)
               throw new ApiError(
                 409,

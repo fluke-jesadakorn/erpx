@@ -150,6 +150,7 @@ pub const PC_PEOPLE_DIRECTORY_MEMBER_LINK_GUARD: &str = "pc_people_directory_mem
 pub const PC_GRANT_SCOPE_NODE: &str = "pc_grant_scope_node";
 pub const PC_ADMIN_WORKSPACE_ACTOR_SCOPE: &str = "pc_admin_workspace_actor_scope";
 pub const PC_ADMIN_WORKSPACE_ACTOR_SCOPE_HR: &str = "pc_admin_workspace_actor_scope_hr";
+pub const PC_BETA_TEAM_INVITATION_ACTIVE: &str = "pc_beta_team_invitation_active";
 pub const PC_PMS_ASSIGNEE_SCOPE: &str = "pc_pms_assignee_scope";
 pub const PC_MESSAGING_PEOPLE: &str = "pc_messaging_people";
 pub const PC_MESSAGING_PEOPLE_TEAM: &str = "pc_messaging_people_team";
@@ -865,6 +866,7 @@ pub const SQL_ADMIN_WORKSPACE_ACTOR_SCOPE_HR: &str = r#"SELECT 1 FROM(SELECT ?::
  AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
  AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
  AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM (SELECT "company_id","kind","scope_id","version","position_id","person_id","effective_at" FROM authority_seats) s JOIN (SELECT "id", "user_id", "company_id", "legal_name", "preferred_name", "email", "phone", "country_code", "status", "version", "created_by", "created_at", "updated_at", "merged_into_id", "work_email", "work_phone" FROM hr_people) p ON p.id=s.person_id AND p.company_id=s.company_id AND p.status='active' AND p.merged_into_id IS NULL JOIN (SELECT "id", "person_id", "company_id", "branch_id", "department_id", "worker_type", "employment_type", "status", "start_date", "end_date", "manager_person_id", "job_title", "currency", "version", "created_by", "created_at", "updated_at", "pay_group_id", "level_id", "position_id", "self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id AND e.status='active' WHERE s.company_id=? AND s.kind='hr' AND s.scope_id=? AND s.version=? AND s.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND iam_same_person(p.user_id,?,s.company_id)) AND EXISTS(SELECT 1 FROM assignments WHERE id=? AND company_id=? AND version=?)"#;
+pub const SQL_BETA_TEAM_INVITATION_ACTIVE: &str = r#"SELECT 1 FROM (SELECT "id", "email", "branch_id", "invited_by", "token_hash", "expires_at", "accepted_user_id", "accepted_at", "revoked_at", "created_at", "role" FROM beta_team_invitations) i JOIN (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) b ON b.id=i.branch_id WHERE i.id=$1 AND b.company_id=$2 AND i.revoked_at IS NULL AND i.accepted_at IS NULL AND i.expires_at>$3"#;
 pub const SQL_PMS_ASSIGNEE_SCOPE: &str = r#"SELECT 1 FROM assignments WHERE user_id=? AND company_id=? AND revoked_at IS NULL AND valid_from<=? AND valid_until>? AND (scope_kind='holding' OR (scope_kind='branch' AND scope_node_id=?))"#;
 pub const SQL_MESSAGING_PEOPLE: &str = r#"SELECT DISTINCT a.user_id FROM assignments a WHERE a.company_id=? AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>? "#;
 pub const SQL_MESSAGING_PEOPLE_TEAM: &str = r#"SELECT DISTINCT a.user_id FROM assignments a WHERE a.company_id=? AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>? AND EXISTS(SELECT 1 FROM messaging_team_members tm WHERE tm.team_id=? AND tm.user_id=a.user_id)"#;
@@ -1745,6 +1747,7 @@ pub fn plan(kind: &str, values: &[Value]) -> Result<ControlReadPlan, BusinessErr
             SQL_ADMIN_WORKSPACE_ACTOR_SCOPE_HR,
             &[Bind::Text, Bind::TextOrNull, Bind::TextOrNull, Bind::Text, Bind::Text, Bind::Text, Bind::IntOrNull, Bind::IntOrNull, Bind::IntOrNull, Bind::IntOrNull, Bind::TextOrNull, Bind::Text, Bind::Text, Bind::IntOrNull, Bind::Text, Bind::Text, Bind::IntOrNull, Bind::IntOrNull, Bind::IntOrNull, Bind::Text, Bind::Text, Bind::Int, Bind::Text, Bind::Text, Bind::Text, Bind::Int],
         ),
+        PC_BETA_TEAM_INVITATION_ACTIVE => (SQL_BETA_TEAM_INVITATION_ACTIVE, &[Bind::Text, Bind::Text, Bind::Int]),
         PC_PMS_ASSIGNEE_SCOPE => (
             SQL_PMS_ASSIGNEE_SCOPE,
             &[Bind::Text, Bind::Text, Bind::Int, Bind::Int, Bind::TextOrNull],
@@ -3903,7 +3906,7 @@ mod tests {
 
     #[test]
     fn private_session_and_fixed_probe_plans_pin_closed_statements() {
-        let cases: [(&str, &str, &str, usize, Vec<Value>); 157] = [
+        let cases: [(&str, &str, &str, usize, Vec<Value>); 158] = [
             (PC_BEGIN_READ_COMMITTED, SQL_BEGIN_READ_COMMITTED, "7fb4b5a7dca2722fffe493de75ebb4273e8edfc3aeb099770827ce15a1eec517", 36, vec![]),
             (PC_SET_LOCK_TIMEOUT, SQL_SET_LOCK_TIMEOUT, "7596f02d47ffbe91c986fc1c3b0e2032254efa50443bebcf654842bc902a1957", 27, vec![]),
             (PC_LOCK_SESSION_EXCLUSIVE, SQL_LOCK_SESSION_EXCLUSIVE, "a4b8a2c4af1ec1ad9fd415cb427a205921a67ac9035acae1a8cfd6345d478230", 36, vec![]),
@@ -4040,6 +4043,7 @@ mod tests {
             (PC_GRANT_SCOPE_NODE, SQL_GRANT_SCOPE_NODE, "b28f88b4e3072633caadb83422d4c63404e9100f7cf88dde515749ce94451ee6", 236, vec![Value::from("n1"), Value::from("c1"), Value::from("branch")]),
             (PC_ADMIN_WORKSPACE_ACTOR_SCOPE, SQL_ADMIN_WORKSPACE_ACTOR_SCOPE, "090077de35175483e6a14e7eff25d2a81885d4c611f65c01f7d01855798b585c", 1234, vec![Value::from("c1"), Value::from("b1"), Value::Null, Value::from("a1"), Value::from("u1"), Value::from("admin"), Value::Null, Value::Null, Value::from(5_i64), Value::from(5_i64), Value::Null, Value::from("c1"), Value::from("u1"), Value::from(3_i64), Value::from("c1"), Value::from("u1"), Value::from(3_i64), Value::Null, Value::Null, Value::from("a1"), Value::from("c1"), Value::from(4_i64)]),
             (PC_ADMIN_WORKSPACE_ACTOR_SCOPE_HR, SQL_ADMIN_WORKSPACE_ACTOR_SCOPE_HR, "bebafc56ec2b7a9e17c107767c5f328a86b7f57451837d52db5ab5e524a6c0ae", 2313, vec![Value::from("c1"), Value::from("b1"), Value::Null, Value::from("a1"), Value::from("u1"), Value::from("admin"), Value::Null, Value::Null, Value::from(5_i64), Value::from(5_i64), Value::Null, Value::from("c1"), Value::from("u1"), Value::from(3_i64), Value::from("c1"), Value::from("u1"), Value::from(3_i64), Value::Null, Value::Null, Value::from("c1"), Value::from("c1"), Value::from(7_i64), Value::from("u1"), Value::from("a1"), Value::from("c1"), Value::from(4_i64)]),
+            (PC_BETA_TEAM_INVITATION_ACTIVE, SQL_BETA_TEAM_INVITATION_ACTIVE, "57c266c631a97fd28a8d3b0ddb9ef8b0be4178c7fd7da9faa565c68a5ab49d3e", 465, vec![Value::from("i1"), Value::from("c1"), Value::from(1_700_000_000_000_i64)]),
             (PC_PMS_ASSIGNEE_SCOPE, SQL_PMS_ASSIGNEE_SCOPE, "e58479f2bf8d662fca7f25f0f45b1a9b3517cb413361b21e97a5cc94fa663806", 189, vec![Value::from("u1"), Value::from("c1"), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64), Value::from("b1")]),
             (PC_MESSAGING_PEOPLE, SQL_MESSAGING_PEOPLE, "4ccf9f1afc552d78f20722a82b511b2f478a75bab5fef1caad274a4cede43562", 131, vec![Value::from("c1"), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64)]),
             (PC_MESSAGING_PEOPLE_TEAM, SQL_MESSAGING_PEOPLE_TEAM, "4bcb91f2f612a281a69fd9b51040adf493e974159045645dce7eb5f5520fd0bb", 226, vec![Value::from("c1"), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64), Value::from("t1")]),

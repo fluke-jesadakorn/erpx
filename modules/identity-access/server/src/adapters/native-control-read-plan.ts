@@ -145,6 +145,7 @@ export const PC_PEOPLE_DIRECTORY_MEMBER_LINK_GUARD = 'pc_people_directory_member
 export const PC_GRANT_SCOPE_NODE = 'pc_grant_scope_node';
 export const PC_ADMIN_WORKSPACE_ACTOR_SCOPE = 'pc_admin_workspace_actor_scope';
 export const PC_ADMIN_WORKSPACE_ACTOR_SCOPE_HR = 'pc_admin_workspace_actor_scope_hr';
+export const PC_BETA_TEAM_INVITATION_ACTIVE = 'pc_beta_team_invitation_active';
 export const PC_PMS_ASSIGNEE_SCOPE = 'pc_pms_assignee_scope';
 export const PC_MESSAGING_PEOPLE = 'pc_messaging_people';
 export const PC_MESSAGING_PEOPLE_TEAM = 'pc_messaging_people_team';
@@ -709,6 +710,7 @@ const BINDS: Readonly<Record<string, readonly Bind[]>> = {
   [PC_GRANT_SCOPE_NODE]: ['text', 'text', 'text'],
   [PC_ADMIN_WORKSPACE_ACTOR_SCOPE]: ['text','text-or-null','text-or-null','text','text','text','int-or-null','int-or-null','int-or-null','int-or-null','text-or-null','text','text','int-or-null','text','text','int-or-null','int-or-null','int-or-null','text','text','int'],
   [PC_ADMIN_WORKSPACE_ACTOR_SCOPE_HR]: ['text','text-or-null','text-or-null','text','text','text','int-or-null','int-or-null','int-or-null','int-or-null','text-or-null','text','text','int-or-null','text','text','int-or-null','int-or-null','int-or-null','text','text','int','text','text','text','int'],
+  [PC_BETA_TEAM_INVITATION_ACTIVE]: ['text', 'text', 'int'],
   [PC_PMS_ASSIGNEE_SCOPE]: ['text', 'text', 'int', 'int', 'text-or-null'],
   [PC_MESSAGING_PEOPLE]: ['text', 'int', 'int'],
   [PC_MESSAGING_PEOPLE_TEAM]: ['text', 'int', 'int', 'text'],
@@ -1034,6 +1036,7 @@ const PLAN_SHAS: Readonly<Record<string, string>> = {
   [PC_GRANT_SCOPE_NODE]: 'b28f88b4e3072633caadb83422d4c63404e9100f7cf88dde515749ce94451ee6',
   [PC_ADMIN_WORKSPACE_ACTOR_SCOPE]: '090077de35175483e6a14e7eff25d2a81885d4c611f65c01f7d01855798b585c',
   [PC_ADMIN_WORKSPACE_ACTOR_SCOPE_HR]: 'bebafc56ec2b7a9e17c107767c5f328a86b7f57451837d52db5ab5e524a6c0ae',
+  [PC_BETA_TEAM_INVITATION_ACTIVE]: '57c266c631a97fd28a8d3b0ddb9ef8b0be4178c7fd7da9faa565c68a5ab49d3e',
   [PC_PMS_ASSIGNEE_SCOPE]: 'e58479f2bf8d662fca7f25f0f45b1a9b3517cb413361b21e97a5cc94fa663806',
   [PC_MESSAGING_PEOPLE]: '4ccf9f1afc552d78f20722a82b511b2f478a75bab5fef1caad274a4cede43562',
   [PC_MESSAGING_PEOPLE_TEAM]: '4bcb91f2f612a281a69fd9b51040adf493e974159045645dce7eb5f5520fd0bb',
