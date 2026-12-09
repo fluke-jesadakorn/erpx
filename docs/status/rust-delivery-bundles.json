@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33020,
+    "revision": 33028,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T11:26:08.375Z",
-      "expiresAt": "2026-12-09T11:56:08.375Z",
+      "heartbeatAt": "2026-12-09T11:27:32.564Z",
+      "expiresAt": "2026-12-09T11:57:32.564Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -355865,6 +355865,112 @@
         "nextAction": "Closed by lead; alert tracked.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.maintenance.lock-consumers-rest",
+        "goalId": "G4",
+        "owner": "maintenance",
+        "title": "Maintenance purchase and finance lock consumers",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/maintenance/server/src/adapters/purchase-sources.ts",
+          "modules/maintenance/server/src/adapters/finance-record-sources.ts",
+          "modules/maintenance/server/src/adapters/native-maintenance-plan.ts",
+          "modules/assets/server/src/adapters/attachment-read.ts",
+          "modules/assets/server/src/adapters/purchases.ts",
+          "modules/files/server/src/adapters/attachments/service.ts",
+          "modules/finance/server/src/adapters/supplier-payment-corrections.ts",
+          "modules/finance/server/src/adapters/supplier-payment-money.ts",
+          "modules/finance/server/src/adapters/payments/refund-bank-evidence.ts",
+          "modules/finance/server/src/adapters/payments/sales-payment-reversal.ts",
+          "tests/unit/maintenance/**",
+          "tests/unit/assets/**",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:maintenance"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Purchase getter blocked by assets/attachment-read.ts:34 direct database.batch; finance getter blocked by finance supplier-payment-corrections:47/:67, supplier-payment-money:162, refund-bank-evidence:106, sales-payment-reversal:41 direct batches (+ return-list consumers). Unblock: route each batch via executeWithNativeEffects(database,list,{db:database,companyId}) at same tx position (files precedent), then switch getters to nativeMaintenanceLockEffect + files service.ts:127 batches. Note supplier-correction batches already embed finance lock descriptors (latent instanceof violation today; runner route fixes intended execution).",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.maintenance.settlement-lock",
+        "goalId": "G4",
+        "owner": "maintenance",
+        "title": "Maintenance settlement lock descriptor cutover",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/maintenance/server/src/adapters/asset-settlement-refs.ts",
+          "modules/maintenance/server/src/adapters/native-maintenance-plan.ts",
+          "modules/maintenance/server/src/adapters/read_head.rs",
+          "modules/assets/server/src/adapters/package-obligations.ts",
+          "tests/unit/maintenance/**",
+          "tests/unit/assets/**"
+        ],
+        "resources": [
+          "owner:maintenance"
+        ],
+        "claim": null,
+        "baseSha": "eff5f44a5a31974ea71a2e631a4c00a0d0273125",
+        "implementedCommit": "4bdc4759380507373ed73a7eae84aae97c2214a7",
+        "lastPushedSha": "4bdc4759380507373ed73a7eae84aae97c2214a7",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "4bdc4759380507373ed73a7eae84aae97c2214a7",
+            "before": 3,
+            "after": 2,
+            "residual": [
+              {
+                "path": "modules/maintenance/server/src/adapters/purchase-sources.ts",
+                "writes": 1,
+                "removalTaskId": "retire.maintenance.lock-consumers-rest",
+                "removalCondition": "Route assets/attachment-read.ts:34 batch via executeWithNativeEffects, then switch getter + files batches."
+              },
+              {
+                "path": "modules/maintenance/server/src/adapters/finance-record-sources.ts",
+                "writes": 1,
+                "removalTaskId": "retire.maintenance.lock-consumers-rest",
+                "removalCondition": "Route finance direct-batch consumers (supplier corrections/money, refund evidence, sales reversal) + return-list consumers via runner, then switch getter."
+              }
+            ],
+            "note": "Settlement getter switched to nativeMaintenanceLockEffect descriptor (registered LK_SETTLEMENT_REFS byte-identical, no registry change); sole consumer assets/package-obligations routed via executeWithNativeEffects at exact batch position (same list/order/tx, plain statements flush in segments). asset-settlement-refs audit = 0. Purchase/finance census-only with exact unblock sites."
+          },
+          {
+            "command": "cargo test -p erpx-maintenance-server --lib",
+            "result": "passed",
+            "sourceSha": "4bdc4759380507373ed73a7eae84aae97c2214a7",
+            "note": "57 passed; assets crate 41 passed (lead re-verified in shell)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "4bdc4759380507373ed73a7eae84aae97c2214a7",
+            "note": "worker exit 0 scoped; lead re-run no maintenance/assets error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead; purchase/finance locks tracked.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -355873,21 +355979,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3241,
-      "migratedPackets": 2761,
+      "totalPackets": 3243,
+      "migratedPackets": 2762,
       "statusCounts": {
-        "pending": 50,
+        "pending": 51,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2761,
+        "migrated": 2762,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T11:26:19.593Z",
+    "updatedAt": "2026-12-09T11:29:23.214Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
