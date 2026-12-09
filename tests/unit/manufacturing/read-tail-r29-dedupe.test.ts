@@ -31,14 +31,14 @@ describe('manufacturing read-tail r29 scoped EXISTS probe family', () => {
     }
   });
 
-  it('defines one text-only emitter and routes both probes through it', () => {
+  it('defines one text-only emitter; both former probe callers retired to native plans', () => {
     const helper = src('manufacturing-read-tail-r29-sql.ts');
     expect(helper.match(/export const manufacturingScopedExistsProbe =/g) ?? []).toHaveLength(1);
     expect(helper.match(/SELECT/g) ?? []).toHaveLength(1);
     expect(helper).not.toMatch(/prepare\(|\.run\(|\.all\(|\.first\(/);
     const evidence = src('executive-main-evidence-sources.ts');
     const posting = src('existing-posting-sources.ts');
-    expect(evidence.split('manufacturingScopedExistsProbe(').length - 1).toBe(1); // one call site
+    expect(evidence.split('manufacturingScopedExistsProbe(').length - 1).toBe(0); // retired to the native RD_EXECUTIVE_COST_* plans
     // The posting witness moved to the native lane-28 owner; its adapter is a
     // strict transport with no inline probe and no SQL.
     expect(posting).not.toContain('manufacturingScopedExistsProbe(');
@@ -68,7 +68,7 @@ describe('manufacturing read-tail r29 scoped EXISTS probe family', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(28); // r28 left 57; r29 parameterizes the scoped EXISTS probe family 57->56; r30 scope CTE family 56->55; r31 allowed-select head family 55->53; r32 metric breakdown head 53->52; r34 r15/r23 head fold 52->51; r35 scope-row head fold 51->50; r36 owner-table head fold 50->49; r37 projection-from-source head fold 49->48; r22 native detail-read cut 46->45; purchased-source heads 42->34.
+    expect(total).toBe(27); // r28 left 57; r29 parameterizes the scoped EXISTS probe family 57->56; r30 scope CTE family 56->55; r31 allowed-select head family 55->53; r32 metric breakdown head 53->52; r34 r15/r23 head fold 52->51; r35 scope-row head fold 51->50; r36 owner-table head fold 50->49; r37 projection-from-source head fold 49->48; r22 native detail-read cut 46->45; purchased-source heads 42->34.
     expect(total).toBeLessThan(57);
   });
 });

@@ -31,6 +31,16 @@ pub struct ReadScope<'a> {
     pub operation: Option<&'a str>,
     pub record_id: Option<&'a str>,
     pub actor_id: Option<&'a str>,
+    pub currency: Option<&'a str>,
+    pub from_ms: Option<i64>,
+    pub to_ms: Option<i64>,
+    pub query: Option<&'a str>,
+    pub cursor_posted_at: Option<i64>,
+    pub cursor_id: Option<&'a str>,
+    /// `None` binds SQL NULL and preserves the unscoped department predicate.
+    pub department_id: Option<&'a str>,
+    pub role: Option<&'a str>,
+    pub limit: Option<i64>,
 }
 
 /// A plan ready for the caller to run on its existing SQL snapshot.
@@ -62,6 +72,15 @@ fn scope_required(_kind: &str, field: BindField) -> BusinessError {
         BindField::Operation => "The Manufacturing read needs a command operation.",
         BindField::RecordId => "The Manufacturing read needs a record id.",
         BindField::ActorId => "The Manufacturing read needs the current actor.",
+        BindField::Currency => "The Manufacturing read needs a currency.",
+        BindField::FromMs => "The Manufacturing read needs a start time.",
+        BindField::ToMs => "The Manufacturing read needs an end time.",
+        BindField::Query => "The Manufacturing read needs a search query.",
+        BindField::CursorPostedAt => "The Manufacturing read needs a cursor time.",
+        BindField::CursorId => "The Manufacturing read needs a cursor id.",
+        BindField::DepartmentId => "The Manufacturing read needs a department scope.",
+        BindField::Role => "The Manufacturing read needs a role.",
+        BindField::Limit => "The Manufacturing read needs a limit.",
     };
     BusinessError::invalid("MANUFACTURING_READ_SCOPE_REQUIRED", message)
 }
@@ -87,12 +106,24 @@ fn bind_fields(plan: &'static ReadPlan, scope: &ReadScope<'_>) -> Result<BoundPl
             BindField::Operation => scope.operation.map(str::to_owned),
             BindField::RecordId => scope.record_id.map(str::to_owned),
             BindField::ActorId => scope.actor_id.map(str::to_owned),
+            BindField::Currency => scope.currency.map(str::to_owned),
+            BindField::FromMs => scope.from_ms.map(|value| value.to_string()),
+            BindField::ToMs => scope.to_ms.map(|value| value.to_string()),
+            BindField::Query => scope.query.map(str::to_owned),
+            BindField::CursorPostedAt => scope.cursor_posted_at.map(|value| value.to_string()),
+            BindField::CursorId => scope.cursor_id.map(str::to_owned),
+            BindField::DepartmentId => scope.department_id.map(str::to_owned),
+            BindField::Role => scope.role.map(str::to_owned),
+            BindField::Limit => scope.limit.map(|value| value.to_string()),
         };
         match value {
             Some(value) => binds.push(Some(value)),
             None if matches!(
                 field,
-                BindField::BranchId | BindField::ProductId | BindField::Status
+                BindField::BranchId
+                    | BindField::ProductId
+                    | BindField::Status
+                    | BindField::DepartmentId
             ) =>
             {
                 binds.push(None)
@@ -145,6 +176,15 @@ mod tests {
             operation: Some("manufacturing.order.reserve"),
             record_id: Some("record-1"),
             actor_id: Some("user-1"),
+            currency: Some("THB"),
+            from_ms: Some(1767225600000),
+            to_ms: Some(1798761600000),
+            query: Some("abc"),
+            cursor_posted_at: Some(1750000000000),
+            cursor_id: Some("m-cursor-1"),
+            department_id: Some("dept-1"),
+            role: Some("role-1"),
+            limit: Some(26),
         }
     }
 
@@ -338,5 +378,47 @@ mod tests {
                 Some("3".to_owned()),
             ]
         );
+    }
+
+    #[test]
+    fn executive_cost_binds_keep_the_caller_order() {
+        let search = bind(
+            kinds::RD_EXECUTIVE_COST_SEARCH_QUERY_CURSOR_ENFORCED,
+            &full_scope(),
+        )
+        .unwrap();
+        assert_eq!(
+            search.binds,
+            vec![
+                Some("company-1".to_owned()),
+                Some("branch-1".to_owned()),
+                Some("branch-1".to_owned()),
+                Some("THB".to_owned()),
+                Some("1767225600000".to_owned()),
+                Some("1798761600000".to_owned()),
+                Some("abc".to_owned()),
+                Some("abc".to_owned()),
+                Some("abc".to_owned()),
+                Some("abc".to_owned()),
+                Some("1750000000000".to_owned()),
+                Some("m-cursor-1".to_owned()),
+                Some("dept-1".to_owned()),
+                Some("assignment-1".to_owned()),
+                Some("user-1".to_owned()),
+                Some("role-1".to_owned()),
+                Some("26".to_owned()),
+            ]
+        );
+        let read = bind(kinds::RD_EXECUTIVE_COST_READ, &full_scope()).unwrap();
+        assert_eq!(read.binds.len(), 8);
+        assert_eq!(read.binds[6], Some("record-1".to_owned()));
+        assert_eq!(read.binds[7], Some("26".to_owned()));
+        let unscoped_department = ReadScope {
+            department_id: None,
+            ..full_scope()
+        };
+        let enforced = bind(kinds::RD_EXECUTIVE_COST_READ_ENFORCED, &unscoped_department).unwrap();
+        assert_eq!(enforced.binds.len(), 12);
+        assert_eq!(enforced.binds[7], None);
     }
 }

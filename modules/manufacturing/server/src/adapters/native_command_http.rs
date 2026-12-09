@@ -45,6 +45,15 @@ pub struct NativeReadPlanScope {
     pub operation: Option<String>,
     pub record_id: Option<String>,
     pub actor_id: Option<String>,
+    pub currency: Option<String>,
+    pub from_ms: Option<i64>,
+    pub to_ms: Option<i64>,
+    pub query: Option<String>,
+    pub cursor_posted_at: Option<i64>,
+    pub cursor_id: Option<String>,
+    pub department_id: Option<String>,
+    pub role: Option<String>,
+    pub limit: Option<i64>,
 }
 
 impl NativeReadPlanScope {
@@ -67,6 +76,15 @@ impl NativeReadPlanScope {
             operation: self.operation.as_deref(),
             record_id: self.record_id.as_deref(),
             actor_id: self.actor_id.as_deref(),
+            currency: self.currency.as_deref(),
+            from_ms: self.from_ms,
+            to_ms: self.to_ms,
+            query: self.query.as_deref(),
+            cursor_posted_at: self.cursor_posted_at,
+            cursor_id: self.cursor_id.as_deref(),
+            department_id: self.department_id.as_deref(),
+            role: self.role.as_deref(),
+            limit: self.limit,
         }
     }
 }
@@ -182,6 +200,11 @@ fn bounded_scope(scope: &NativeReadPlanScope) -> Result<(), BusinessError> {
         scope.operation.as_deref(),
         scope.record_id.as_deref(),
         scope.actor_id.as_deref(),
+        scope.currency.as_deref(),
+        scope.query.as_deref(),
+        scope.cursor_id.as_deref(),
+        scope.department_id.as_deref(),
+        scope.role.as_deref(),
     ]
     .into_iter()
     .flatten()
@@ -377,9 +400,10 @@ async fn plan_lock(
         if !envelope.kind.starts_with("manufacturing_lock_")
             || envelope.kind.len() > 120
             || envelope.values.len() > 8
-            || envelope.values.iter().any(|value| {
-                !value.is_string() && !value.is_number() && !value.is_null()
-            })
+            || envelope
+                .values
+                .iter()
+                .any(|value| !value.is_string() && !value.is_number() && !value.is_null())
         {
             return Err(invalid());
         }
@@ -422,6 +446,15 @@ mod tests {
             operation: Some("manufacturing.order.reserve".into()),
             record_id: Some("record-1".into()),
             actor_id: Some("user-1".into()),
+            currency: Some("THB".into()),
+            from_ms: Some(1767225600000),
+            to_ms: Some(1798761600000),
+            query: Some("abc".into()),
+            cursor_posted_at: Some(1750000000000),
+            cursor_id: Some("m-cursor-1".into()),
+            department_id: Some("dept-1".into()),
+            role: Some("role-1".into()),
+            limit: Some(26),
         }
     }
 

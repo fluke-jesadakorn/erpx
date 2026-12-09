@@ -51,6 +51,16 @@ export const MANUFACTURING_RD_SCOPED_ORDER = 'scoped-order';
 export const MANUFACTURING_RD_ATTACHMENT_SPECIFICATION_IMAGE = 'attachment-specification-image';
 export const MANUFACTURING_RD_ATTACHMENT_SCENARIO_IMAGE = 'attachment-scenario-image';
 export const MANUFACTURING_RD_ATTACHMENT_ORDER_IMAGE = 'attachment-order-image';
+export const MANUFACTURING_RD_EXECUTIVE_COST_SEARCH = 'executive-cost-search';
+export const MANUFACTURING_RD_EXECUTIVE_COST_SEARCH_QUERY = 'executive-cost-search-query';
+export const MANUFACTURING_RD_EXECUTIVE_COST_SEARCH_CURSOR = 'executive-cost-search-cursor';
+export const MANUFACTURING_RD_EXECUTIVE_COST_SEARCH_QUERY_CURSOR = 'executive-cost-search-query-cursor';
+export const MANUFACTURING_RD_EXECUTIVE_COST_SEARCH_ENFORCED = 'executive-cost-search-enforced';
+export const MANUFACTURING_RD_EXECUTIVE_COST_SEARCH_QUERY_ENFORCED = 'executive-cost-search-query-enforced';
+export const MANUFACTURING_RD_EXECUTIVE_COST_SEARCH_CURSOR_ENFORCED = 'executive-cost-search-cursor-enforced';
+export const MANUFACTURING_RD_EXECUTIVE_COST_SEARCH_QUERY_CURSOR_ENFORCED = 'executive-cost-search-query-cursor-enforced';
+export const MANUFACTURING_RD_EXECUTIVE_COST_READ = 'executive-cost-read';
+export const MANUFACTURING_RD_EXECUTIVE_COST_READ_ENFORCED = 'executive-cost-read-enforced';
 
 /** Caller-unit guard kinds. Each plans one exact read-only assertion condition
  * through the owner registry and hands it to the Workflow assertion writer. */
@@ -98,6 +108,16 @@ export type NativeManufacturingReadScope = Readonly<{
   operation?: string;
   recordId?: string;
   actorId?: string;
+  currency?: string;
+  fromMs?: number;
+  toMs?: number;
+  query?: string;
+  cursorPostedAt?: number;
+  cursorId?: string;
+  /** Omitted binds SQL NULL and keeps the unscoped department predicate. */
+  departmentId?: string;
+  role?: string;
+  limit?: number;
 }>;
 
 export type NativeManufacturingPlan = Readonly<{
@@ -141,6 +161,16 @@ const KINDS = new Set<string>([
   MANUFACTURING_RD_ATTACHMENT_SPECIFICATION_IMAGE,
   MANUFACTURING_RD_ATTACHMENT_SCENARIO_IMAGE,
   MANUFACTURING_RD_ATTACHMENT_ORDER_IMAGE,
+  MANUFACTURING_RD_EXECUTIVE_COST_SEARCH,
+  MANUFACTURING_RD_EXECUTIVE_COST_SEARCH_QUERY,
+  MANUFACTURING_RD_EXECUTIVE_COST_SEARCH_CURSOR,
+  MANUFACTURING_RD_EXECUTIVE_COST_SEARCH_QUERY_CURSOR,
+  MANUFACTURING_RD_EXECUTIVE_COST_SEARCH_ENFORCED,
+  MANUFACTURING_RD_EXECUTIVE_COST_SEARCH_QUERY_ENFORCED,
+  MANUFACTURING_RD_EXECUTIVE_COST_SEARCH_CURSOR_ENFORCED,
+  MANUFACTURING_RD_EXECUTIVE_COST_SEARCH_QUERY_CURSOR_ENFORCED,
+  MANUFACTURING_RD_EXECUTIVE_COST_READ,
+  MANUFACTURING_RD_EXECUTIVE_COST_READ_ENFORCED,
 ]);
 
 const GUARDS = new Set<string>([
@@ -197,10 +227,10 @@ const invalidGuard = (): never => {
 };
 
 function validateScope(scope: NativeManufacturingReadScope, invalidScope: () => never): void {
-  for (const value of [scope.version, scope.now, scope.ordinal]) {
+  for (const value of [scope.version, scope.now, scope.ordinal, scope.fromMs, scope.toMs, scope.cursorPostedAt, scope.limit]) {
     if (value !== undefined && !Number.isSafeInteger(value)) invalidScope();
   }
-  for (const value of [scope.id, scope.companyId, scope.branchId, scope.specificationId, scope.orderId, scope.productId, scope.status, scope.userId, scope.assignmentId, scope.module, scope.commandId, scope.operation, scope.recordId, scope.actorId]) {
+  for (const value of [scope.id, scope.companyId, scope.branchId, scope.specificationId, scope.orderId, scope.productId, scope.status, scope.userId, scope.assignmentId, scope.module, scope.commandId, scope.operation, scope.recordId, scope.actorId, scope.currency, scope.query, scope.cursorId, scope.departmentId, scope.role]) {
     if (value !== undefined && (value.length === 0 || value.length > 200)) invalidScope();
   }
 }
