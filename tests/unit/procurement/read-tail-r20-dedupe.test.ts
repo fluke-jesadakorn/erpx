@@ -42,7 +42,8 @@ describe('Procurement read-tail r20 byte-identical / parameterized dedupe', () =
     );
     for (const name of ['calendar-procurement-rfqs-facts.ts', 'calendar-supplier-promises-facts.ts']) {
       const s = src(name);
-      expect(s).toContain('hrPersonIn(');
+      expect(s).not.toContain('hrPersonIn('); // calendar facts now plan in Rust
+      expect(s).toContain('nativeProcurementReadAll');
       expect(s).not.toContain(' IN(SELECT user_id FROM (${people_payrollPlatformSources.hr_people}) hr_people WHERE id=? AND company_id=');
     }
   });

@@ -24,7 +24,8 @@ describe('Procurement read-tail r21 byte-identical / parameterized dedupe', () =
     const ar = src('attachment-read-sources.ts');
     expect(po).not.toContain('SELECT jsonb_agg(to_jsonb');
     expect(ar).not.toContain('SELECT jsonb_agg(to_jsonb');
-    expect(po.match(/jsonbAggBy\(/g)?.length).toBe(7);
+    expect(po.match(/jsonbAggBy\(/g)?.length ?? 0).toBe(0); // supply obligations now plan in Rust
+    expect(po).toContain('PROCUREMENT_RD_SUPPLY_PACKAGE_OBLIGATIONS');
     expect(ar.match(/jsonbAggBy\(/g)?.length ?? 0).toBe(0);
     expect(ar).toContain('PROCUREMENT_RD_ATTACHMENT_BILL_SOURCE_IMAGE');
   });

@@ -1,11 +1,9 @@
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import {procurementSourcePredicate} from "@erpx/procurement-server/adapters/record-purchases";
-import { platformOwnerProjectionSources as people_payrollPlatformSources } from "@erpx/people-payroll-server/public/platform-owner-projection-sources";
+import {commercePackageEnforcementMode} from "@erpx/commercial-server/public/purchase-command-boundary";
+import {nativeProcurementReadAll,PROCUREMENT_RD_CALENDAR_PROCUREMENT_RFQS_DISABLED,PROCUREMENT_RD_CALENDAR_PROCUREMENT_RFQS_DENIED,PROCUREMENT_RD_CALENDAR_PROCUREMENT_RFQS_SHADOW,PROCUREMENT_RD_CALENDAR_PROCUREMENT_RFQS_ENFORCED} from "./native-procurement-read";
 import "server-only";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
-import {inList,branchDepartmentScope} from './read-tail-sql';
-import {hrPersonIn} from './read-tail-r20';
-import {calendarScopedListRead} from './read-tail-r34';
 export function calendarProcurementRfqsProcurementFacts(db: SqlDatabase,actor?:WorkContext) { return { read1: async (facts: {
         value1: string;
         value2: string | null;
@@ -18,7 +16,7 @@ export function calendarProcurementRfqsProcurementFacts(db: SqlDatabase,actor?:W
         value9: string | null;
         value10: string;
         value11: number;
-    }) => { const scope=await procurementSourcePredicate(db,actor,"r");return db.prepare(calendarScopedListRead('r.*','procurement_rfqs r',branchDepartmentScope("r"),inList('coalesce(r.department_id,r.branch_id,r.company_id)'),`r.status NOT IN ('ordered','cancelled') AND r.needed_date>=? AND r.needed_date<? AND (?='team' OR r.created_by=? OR r.submitted_by=? OR r.approved_by=?) AND (?::text IS NULL OR ${hrPersonIn(people_payrollPlatformSources.hr_people,"r.created_by","r")}) AND (?='' OR r.title ILIKE '%'||?||'%')`,scope.where,'r.needed_date,r.id')).bind(facts.value1, facts.value2, facts.value2, facts.value3, facts.value3, facts.value4, facts.value5, facts.value6, facts.value7, facts.value8, facts.value8, facts.value8, facts.value9, facts.value9, facts.value10, facts.value10,...scope.args, facts.value11).all<{
+    }) => { const scope=await procurementSourcePredicate(db,actor,"r"),mode=await commercePackageEnforcementMode(),kind=mode==="disabled"?PROCUREMENT_RD_CALENDAR_PROCUREMENT_RFQS_DISABLED:scope.args.length===0?PROCUREMENT_RD_CALENDAR_PROCUREMENT_RFQS_DENIED:mode==="enforced"?PROCUREMENT_RD_CALENDAR_PROCUREMENT_RFQS_ENFORCED:PROCUREMENT_RD_CALENDAR_PROCUREMENT_RFQS_SHADOW;return nativeProcurementReadAll<{
         id: string;
         title: string;
         needed_date: string;
@@ -26,4 +24,4 @@ export function calendarProcurementRfqsProcurementFacts(db: SqlDatabase,actor?:W
         version: number;
         branch_id: string;
         department_id: string | null;
-    }>().then(result => result.results); } }; }
+    }>(kind,[facts.value1, facts.value2, facts.value2, facts.value3, facts.value3, facts.value4, facts.value5, facts.value6, facts.value7, facts.value8, facts.value8, facts.value8, facts.value9, facts.value9, facts.value10, facts.value10,...scope.args, facts.value11],db).then(result => result.results); } }; }

@@ -119,6 +119,19 @@ export const PROCUREMENT_RD_RECORD_BILL_DENIED = 'procurement_rd_record_bill_den
 export const PROCUREMENT_RD_PURCHASE_SCOPE_COMMERCE_READ = 'procurement_rd_purchase_scope_commerce_read';
 export const PROCUREMENT_RD_PURCHASE_SCOPE_COMMERCE_PURCHASE = 'procurement_rd_purchase_scope_commerce_purchase';
 export const PROCUREMENT_RD_PURCHASE_SCOPE_COMMERCE_APPROVE = 'procurement_rd_purchase_scope_commerce_approve';
+export const PROCUREMENT_RD_CALENDAR_SUPPLIER_PROMISES_DISABLED = 'procurement_rd_calendar_supplier_promises_disabled';
+export const PROCUREMENT_RD_CALENDAR_SUPPLIER_PROMISES_DENIED = 'procurement_rd_calendar_supplier_promises_denied';
+export const PROCUREMENT_RD_CALENDAR_SUPPLIER_PROMISES_SHADOW = 'procurement_rd_calendar_supplier_promises_shadow';
+export const PROCUREMENT_RD_CALENDAR_SUPPLIER_PROMISES_ENFORCED = 'procurement_rd_calendar_supplier_promises_enforced';
+export const PROCUREMENT_RD_CALENDAR_SUPPLIER_BILLS_DISABLED = 'procurement_rd_calendar_supplier_bills_disabled';
+export const PROCUREMENT_RD_CALENDAR_SUPPLIER_BILLS_DENIED = 'procurement_rd_calendar_supplier_bills_denied';
+export const PROCUREMENT_RD_CALENDAR_SUPPLIER_BILLS_SHADOW = 'procurement_rd_calendar_supplier_bills_shadow';
+export const PROCUREMENT_RD_CALENDAR_SUPPLIER_BILLS_ENFORCED = 'procurement_rd_calendar_supplier_bills_enforced';
+export const PROCUREMENT_RD_CALENDAR_PROCUREMENT_RFQS_DISABLED = 'procurement_rd_calendar_procurement_rfqs_disabled';
+export const PROCUREMENT_RD_CALENDAR_PROCUREMENT_RFQS_DENIED = 'procurement_rd_calendar_procurement_rfqs_denied';
+export const PROCUREMENT_RD_CALENDAR_PROCUREMENT_RFQS_SHADOW = 'procurement_rd_calendar_procurement_rfqs_shadow';
+export const PROCUREMENT_RD_CALENDAR_PROCUREMENT_RFQS_ENFORCED = 'procurement_rd_calendar_procurement_rfqs_enforced';
+export const PROCUREMENT_RD_SUPPLY_PACKAGE_OBLIGATIONS = 'procurement_rd_supply_package_obligations';
 
 /** Lock kinds shared with `native_lock_plan.rs` and `lock-plan-sources.json`. */
 export const PROCUREMENT_LOCK_ATTACHMENT_SOURCE_READ = 'procurement_lock_attachment_source_read';

@@ -18,8 +18,9 @@ describe('Procurement read-tail r38 parameterized family dedupe', () => {
 
   test('all three call sites delegate and keep no inline line witness', () => {
     const file = src('package-obligations.ts');
-    expect(file).toContain('lineSourceWitness(');
-    expect(file.match(/lineSourceWitness\(/g)?.length).toBe(3);
+    expect(file).not.toContain('lineSourceWitness('); // obligations now plan in Rust
+    expect(file.match(/lineSourceWitness\(/g)?.length ?? 0).toBe(0);
+    expect(file).toContain('PROCUREMENT_RD_SUPPLY_PACKAGE_OBLIGATIONS');
     expect(file).not.toContain('EXISTS(SELECT 1 FROM (${commerce.lines}) line WHERE line.order_id=o.id)');
     expect(file).not.toContain('NOT EXISTS(SELECT 1 FROM (${commerce.receiptLines}) line WHERE line.fulfillment_id=receipt.id)');
     expect(file).not.toContain('NOT EXISTS(SELECT 1 FROM (${commerce.returnLines}) line WHERE line.return_id=returned.id)');
@@ -39,7 +40,8 @@ describe('Procurement read-tail r38 parameterized family dedupe', () => {
       ['r35', 'quotedFromSource'],
     ] as const) expect(src(`read-tail-${n}.ts`)).toContain(`export const ${e} =`);
     const obligation = src('package-obligations.ts');
-    expect(obligation).toContain('commandReceiptMissing("command",`command.record_id=o.id');
+    expect(obligation).not.toContain('commandReceiptMissing("command",`command.record_id=o.id');
+    expect(obligation).toContain('PROCUREMENT_RD_SUPPLY_PACKAGE_OBLIGATIONS');
     expect(src('purchases.ts')).toContain('PROCUREMENT_LOCK_SOURCE_');
     expect(src('bill-purchases.ts')).toContain('PROCUREMENT_LOCK_PURCHASE_RECEIPT_ROW');
     expect(src('attachment-purchases.ts')).toContain('PROCUREMENT_LOCK_ATTACHMENT_');

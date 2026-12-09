@@ -31,7 +31,8 @@ describe('Procurement read-tail r23 parameterized family dedupe', () => {
     expect(src('executive-metric-projections.ts')).toContain('returnedWithoutReplacement("latest")');
     expect(src('bill-source-sql.ts')).toContain('billReceiptBinding(false,"br",alias)');
     expect(src('bill-purchases.ts')).toContain('PROCUREMENT_RD_SUPPLIER_BILL_PURCHASE_IMAGE');
-    expect(src('package-obligations.ts')).toContain('billReceiptBinding(true,"binding","bill")');
+    expect(src('package-obligations.ts')).not.toContain('billReceiptBinding(true,"binding","bill")'); // supplier-bill branch now plans in Rust
+    expect(src('package-obligations.ts')).toContain('PROCUREMENT_RD_SUPPLY_PACKAGE_OBLIGATIONS');
     expect(norm(src('executive-main-evidence-sources.ts'))).not.toContain(norm('returned_receipt JOIN procurement_bill_match_receipts replacement_receipt'));
     expect(norm(src('executive-metric-projections.ts'))).not.toContain(norm('returned_receipt JOIN procurement_bill_match_receipts replacement_receipt'));
     expect(src('bill-source-sql.ts')).not.toContain('br.match_id=${alias}.id AND br.fulfillment_id=${alias}.fulfillment_id)');

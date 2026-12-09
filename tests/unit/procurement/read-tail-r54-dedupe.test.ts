@@ -100,9 +100,12 @@ describe('Procurement read-tail r54 columns/FROM/WHERE head dedupe', () => {
     // Call sites keep their binds and ordering fragments untouched.
     expect(src('purchase-request-progress.ts')).not.toContain('orderScopedAggregate(');
     expect(src('purchase-request-progress.ts')).toContain('PROCUREMENT_RD_PROGRESS_ORDERS');
-    expect(src('calendar-supplier-bills-facts.ts')).toContain('calendarScopedListRead(');
-    expect(src('calendar-procurement-rfqs-facts.ts')).toContain('calendarScopedListRead(');
-    expect(src('calendar-supplier-promises-facts.ts')).toContain('calendarScopedListRead(');
+    expect(src('calendar-supplier-bills-facts.ts')).not.toContain('calendarScopedListRead('); // calendar facts now plan in Rust
+    expect(src('calendar-supplier-bills-facts.ts')).toContain('nativeProcurementReadAll');
+    expect(src('calendar-procurement-rfqs-facts.ts')).not.toContain('calendarScopedListRead(');
+    expect(src('calendar-procurement-rfqs-facts.ts')).toContain('nativeProcurementReadAll');
+    expect(src('calendar-supplier-promises-facts.ts')).not.toContain('calendarScopedListRead(');
+    expect(src('calendar-supplier-promises-facts.ts')).toContain('nativeProcurementReadAll');
   });
 
   test('reversing both folds reproduces the original source bytes', () => {
@@ -131,7 +134,7 @@ describe('Procurement read-tail r54 columns/FROM/WHERE head dedupe', () => {
     expect(sha(src('read-tail-r51.ts'))).toBe('08bd16f0507ba84fe3f9bf6285faea9c24126a871141c78707dcbdeb3f907958');
     expect(sha(src('read-tail-r52.ts'))).toBe('3b588e2a3ec73e6ac8caf5eee864c1b8e5b95139e9eb40da12e732c31261603d');
     expect(sha(src('read-tail-r53.ts'))).toBe('70fe1a434534f27038ec5225e1f2558fcbf57734335db2cd1aefbdfed9913ce5');
-    expect(sha(src('package-obligations.ts'))).toBe('40937922b2ae16eb5be4c6583033462c1867d9b64bfcc813e995522cdad186ab');
+    expect(sha(src('package-obligations.ts'))).toBe('c6967bb5026d5aca3281dbc6f9ae2dd17029c86a7ba745007e9366b083859f16');
     expect(sha(src('supplier-bills.ts'))).toBe('d3650a25df9034f7980c11e2f2b4832465fc8e6d63fc41bf548ea3bf2fa6cd67');
   });
 
@@ -148,6 +151,6 @@ describe('Procurement read-tail r54 columns/FROM/WHERE head dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(78);
-    expect(total).toBe(55); // r46 native fixed read/guard family retired seven more TS SELECT literals (62 -> 55).
+    expect(total).toBe(47); // r46 native fixed read/guard family retired seven more TS SELECT literals (62 -> 55); calendar facts + supply package-obligations native cut retired eight more (55 -> 47).
   });
 });

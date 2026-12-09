@@ -42,14 +42,15 @@ describe('Procurement read-tail r45 native attachment source-image cut', () => {
 
   test('package-obligations RETURNED frame delegates and keeps the command alias', () => {
     const o = src('package-obligations.ts');
-    expect(o).toContain("import {attachmentVersionWitness} from './read-tail-r28';");
-    expect(count(o, '${attachmentVersionWitness(')).toBe(3);
-    expect(o).toContain('${attachmentVersionWitness(recordAttachmentVersionSteps,"r","procurement_rfq")}');
-    expect(o).toContain('${attachmentVersionWitness(recordAttachmentVersionSteps,"bill","supplier_bill_match")}');
-    expect(o).toContain('${attachmentVersionWitness(recordAttachmentVersionSteps,"returned","commerce_return",');
-    expect(o).toContain(SEED);
+    expect(o).not.toContain("import {attachmentVersionWitness} from './read-tail-r28';"); // RETURNED frame now plans in Rust
+    expect(count(o, '${attachmentVersionWitness(')).toBe(0);
+    expect(o).not.toContain('${attachmentVersionWitness(recordAttachmentVersionSteps,"r","procurement_rfq")}');
+    expect(o).not.toContain('${attachmentVersionWitness(recordAttachmentVersionSteps,"bill","supplier_bill_match")}');
+    expect(o).not.toContain('${attachmentVersionWitness(recordAttachmentVersionSteps,"returned","commerce_return",');
+    expect(o).not.toContain(SEED);
+    expect(o).toContain('PROCUREMENT_RD_SUPPLY_PACKAGE_OBLIGATIONS');
     expect(count(o, "AND binding.target_type='commerce_return' AND binding.target_id=returned.id")).toBe(0);
-    expect(count(o, '${commandReceiptMissing(')).toBe(4);
+    expect(count(o, '${commandReceiptMissing(')).toBe(0);
   });
 
   test('attachment-read-sources plans both attachment source images natively', () => {
@@ -98,6 +99,6 @@ describe('Procurement read-tail r45 native attachment source-image cut', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(73);
-    expect(total).toBe(55); // r46 native fixed read/guard family retired seven more TS SELECT literals (62 -> 55).
+    expect(total).toBe(47); // r46 native fixed read/guard family retired seven more TS SELECT literals (62 -> 55); calendar facts + supply package-obligations native cut retired eight more (55 -> 47).
   });
 });

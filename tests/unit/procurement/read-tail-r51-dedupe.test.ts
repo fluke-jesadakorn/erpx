@@ -95,7 +95,8 @@ describe('Procurement read-tail r51 jsonb_agg head dedupe', () => {
     expect(r21).not.toContain('`(SELECT jsonb_agg(to_jsonb(');
     expect(r22).not.toContain('`(SELECT jsonb_agg(to_jsonb(');
     // Call sites keep their binds and ordering fragments untouched.
-    expect(src('package-obligations.ts')).toContain('jsonbAggBy(');
+    expect(src('package-obligations.ts')).not.toContain('jsonbAggBy('); // obligations now plan in Rust
+    expect(src('package-obligations.ts')).toContain('PROCUREMENT_RD_SUPPLY_PACKAGE_OBLIGATIONS');
     expect(src('attachment-read-sources.ts')).toContain('PROCUREMENT_RD_ATTACHMENT_BILL_SOURCE_IMAGE');
     expect(src('command-source.ts')).toContain('jsonbAggJoinBy(');
   });
@@ -122,7 +123,7 @@ describe('Procurement read-tail r51 jsonb_agg head dedupe', () => {
     expect(sha(src('read-tail-r47.ts'))).toBe('d4908a00c22d2da7aebc30a2b14f0f514ae602872b15e464399fc6768b21a67e');
     expect(sha(src('read-tail-r48.ts'))).toBe('3c49967c017a03df44136e588df5b9ca71abf04d49465be79c2c572a3cadc816');
     expect(sha(src('read-tail-r50.ts'))).toBe('a22440f40b969c713465c4ad55110805176fb27c70500cc4c7584889110d919e');
-    expect(sha(src('package-obligations.ts'))).toBe('40937922b2ae16eb5be4c6583033462c1867d9b64bfcc813e995522cdad186ab');
+    expect(sha(src('package-obligations.ts'))).toBe('c6967bb5026d5aca3281dbc6f9ae2dd17029c86a7ba745007e9366b083859f16');
     expect(sha(src('read-tail-r23.ts'))).toBe('b1f282c6de197c6681cb53bea93075a89fd9d16684d7d039af4ffe44d0c5548e');
     expect(sha(src('read-tail-r25.ts'))).toBe('61c9ca5ddd4cf429652ba5f4b0f8130bc065150070f5f6bc29c8a723f9c94bb2');
     expect(sha(src('supplier-bills.ts'))).toBe('d3650a25df9034f7980c11e2f2b4832465fc8e6d63fc41bf548ea3bf2fa6cd67');
@@ -141,6 +142,6 @@ describe('Procurement read-tail r51 jsonb_agg head dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(81);
-    expect(total).toBe(55); // r46 native fixed read/guard family retired seven more TS SELECT literals (62 -> 55).
+    expect(total).toBe(47); // r46 native fixed read/guard family retired seven more TS SELECT literals (62 -> 55); calendar facts + supply package-obligations native cut retired eight more (55 -> 47).
   });
 });

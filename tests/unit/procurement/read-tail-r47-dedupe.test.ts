@@ -35,32 +35,33 @@ describe('Procurement read-tail r47 settlement-fact dedupe', () => {
     expect(procurementSettlementFactSelect('a,b', 't x')).toBe('SELECT a,b FROM t x');
   });
 
-  test('package-obligations delegates all six facts and keeps kind/cast/pending text', () => {
+  test('package-obligations plans all six facts in Rust and keeps no TS fact text', () => {
     const o = src('package-obligations.ts');
-    expect(o).toContain("import {procurementSettlementFactSelect} from './read-tail-r47';");
-    expect(count(o, '${procurementSettlementFactSelect(')).toBe(6);
-    expect(count(o, ' UNION ALL ${procurementSettlementFactSelect(')).toBe(5);
+    expect(o).not.toContain("import {procurementSettlementFactSelect} from './read-tail-r47';");
+    expect(o).toContain('PROCUREMENT_RD_SUPPLY_PACKAGE_OBLIGATIONS');
+    expect(count(o, '${procurementSettlementFactSelect(')).toBe(0);
+    expect(count(o, ' UNION ALL ${procurementSettlementFactSelect(')).toBe(0);
     for (const kind of ["'rfq' kind", "'order',o.id", "'receipt',receipt.id", "'supplier-return',returned.id", "'promise',promise.id", "'supplier-bill',bill.id"]) {
-      expect(o).toContain(kind);
+      expect(o).not.toContain(kind);
       expect(o).not.toContain('SELECT ' + kind);
     }
-    expect(count(o, ')::text fact,')).toBe(1);
-    expect(o).toContain('pending\n`,`procurement_rfqs r,scope WHERE r.company_id=scope.company_id`');
-    expect(o).toContain('`,`orders o`');
-    expect(o).toContain(`"returned","commerce_return", "CASE WHEN command.result_json::jsonb->>'version'`);
-    expect(count(o, 'WITH scope AS(SELECT ?::text company_id)')).toBe(1);
-    expect(count(o, '.bind(input.companyId)')).toBe(1);
-    expect(count(o, 'ORDER BY kind,id')).toBe(1);
+    expect(count(o, ')::text fact,')).toBe(0);
+    expect(o).not.toContain('pending\n`,`procurement_rfqs r,scope WHERE r.company_id=scope.company_id`');
+    expect(o).not.toContain('`,`orders o`');
+    expect(o).not.toContain(`"returned","commerce_return", "CASE WHEN command.result_json::jsonb->>'version'`);
+    expect(count(o, 'WITH scope AS(SELECT ?::text company_id)')).toBe(0);
+    expect(count(o, '.bind(input.companyId)')).toBe(0);
+    expect(count(o, 'ORDER BY kind,id')).toBe(0);
   });
 
   test('witnesses, LOCK TABLE and r45 outer frame stay untouched', () => {
     const o = src('package-obligations.ts');
-    expect(count(o, '${attachmentVersionWitness(')).toBe(3);
-    expect(o).toContain('${attachmentVersionWitness(recordAttachmentVersionSteps,"r","procurement_rfq")}');
-    expect(o).toContain('${attachmentVersionWitness(recordAttachmentVersionSteps,"bill","supplier_bill_match")}');
-    expect(o).toContain('${attachmentVersionWitness(recordAttachmentVersionSteps,"returned","commerce_return",');
-    expect(count(o, '${commandReceiptEventWitness(')).toBe(2);
-    expect(count(o, '${commandReceiptMissing(')).toBe(4);
+    expect(count(o, '${attachmentVersionWitness(')).toBe(0); // witnesses now render inside the Rust plan
+    expect(o).not.toContain('${attachmentVersionWitness(recordAttachmentVersionSteps,"r","procurement_rfq")}');
+    expect(o).not.toContain('${attachmentVersionWitness(recordAttachmentVersionSteps,"bill","supplier_bill_match")}');
+    expect(o).not.toContain('${attachmentVersionWitness(recordAttachmentVersionSteps,"returned","commerce_return",');
+    expect(count(o, '${commandReceiptEventWitness(')).toBe(0);
+    expect(count(o, '${commandReceiptMissing(')).toBe(0);
     expect(src('read-tail-r28.ts')).toContain('export const attachmentVersionWitness =');
     expect(src('read-tail-r44.ts')).toContain('export const commandReceiptEventWitness =');
     expect(o).toContain('PROCUREMENT_LOCK_PACKAGE_OBLIGATION_SOURCES');
@@ -79,6 +80,6 @@ describe('Procurement read-tail r47 settlement-fact dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(95);
-    expect(total).toBe(55); // r46 native fixed read/guard family retired seven more TS SELECT literals (62 -> 55).
+    expect(total).toBe(47); // r46 native fixed read/guard family retired seven more TS SELECT literals (62 -> 55); calendar facts + supply package-obligations native cut retired eight more (55 -> 47).
   });
 });

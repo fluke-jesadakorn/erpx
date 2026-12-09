@@ -24,9 +24,10 @@ describe('Procurement read-tail r28 parameterized family dedupe', () => {
 
   test('both obligation branches use the helper and keep no inline CTE fragment', () => {
     const s = src('package-obligations.ts');
-    expect(s).toContain('${attachmentVersionWitness(recordAttachmentVersionSteps,"r","procurement_rfq")}');
-    expect(s).toContain('${attachmentVersionWitness(recordAttachmentVersionSteps,"bill","supplier_bill_match")}');
-    expect(s).toContain("import {attachmentVersionWitness} from './read-tail-r28';");
+    expect(s).not.toContain('${attachmentVersionWitness(recordAttachmentVersionSteps,"r","procurement_rfq")}'); // obligations now plan in Rust
+    expect(s).not.toContain('${attachmentVersionWitness(recordAttachmentVersionSteps,"bill","supplier_bill_match")}');
+    expect(s).not.toContain("import {attachmentVersionWitness} from './read-tail-r28';");
+    expect(s).toContain('PROCUREMENT_RD_SUPPLY_PACKAGE_OBLIGATIONS');
     expect(s).not.toContain("AND binding.target_type='procurement_rfq' AND binding.target_id=r.id");
     expect(s).not.toContain("AND binding.target_type='supplier_bill_match' AND binding.target_id=bill.id");
   });

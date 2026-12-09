@@ -55,15 +55,16 @@ describe('Procurement read-tail r44 byte-exact helpers', () => {
 
   test('every call site delegates and no inline family fragment remains', () => {
     const o = src('package-obligations.ts');
-    expect(count(o, '${commandReceiptMissing(')).toBe(4);
-    expect(count(o, '${commandReceiptEventWitness(')).toBe(2);
+    expect(count(o, '${commandReceiptMissing(')).toBe(0); // obligations now plan in Rust
+    expect(count(o, '${commandReceiptEventWitness(')).toBe(0);
     expect(o).not.toContain('NOT EXISTS(SELECT 1 FROM command_receipts ');
     expect(o).not.toContain("(SELECT 1 FROM procurement_rfq_events event JOIN command_receipts command");
     expect(o).not.toContain("(SELECT 1 FROM procurement_bill_match_events event JOIN command_receipts command");
-    expect(o).toContain("import {commandReceiptMissing,commandReceiptEventWitness} from './read-tail-r44';");
-    // The r28 witness literals stay at the caller, rendered into the r44 frame.
-    expect(o).toContain('${attachmentVersionWitness(recordAttachmentVersionSteps,"r","procurement_rfq")}');
-    expect(o).toContain('${attachmentVersionWitness(recordAttachmentVersionSteps,"bill","supplier_bill_match")}');
+    expect(o).not.toContain("import {commandReceiptMissing,commandReceiptEventWitness} from './read-tail-r44';");
+    expect(o).toContain('PROCUREMENT_RD_SUPPLY_PACKAGE_OBLIGATIONS');
+    // The r28 witness literals retired with the r44 frames into the Rust plan.
+    expect(o).not.toContain('${attachmentVersionWitness(recordAttachmentVersionSteps,"r","procurement_rfq")}');
+    expect(o).not.toContain('${attachmentVersionWitness(recordAttachmentVersionSteps,"bill","supplier_bill_match")}');
   });
 
   test('r44 defines exactly two new helpers; r17-r43 helpers, locks and writes stay untouched', () => {
@@ -99,6 +100,6 @@ describe('Procurement read-tail r44 byte-exact helpers', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(103);
-    expect(total).toBe(55); // r46 native fixed read/guard family retired seven more TS SELECT literals (62 -> 55).
+    expect(total).toBe(47); // r46 native fixed read/guard family retired seven more TS SELECT literals (62 -> 55); calendar facts + supply package-obligations native cut retired eight more (55 -> 47).
   });
 });

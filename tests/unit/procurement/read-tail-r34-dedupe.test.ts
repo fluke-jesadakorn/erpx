@@ -35,9 +35,12 @@ describe('Procurement read-tail r34 parameterized family dedupe', () => {
   });
 
   test('all ten call sites use the helpers and keep no inline statements', () => {
-    expect(src('calendar-procurement-rfqs-facts.ts')).toContain('calendarScopedListRead(');
-    expect(src('calendar-supplier-bills-facts.ts')).toContain('calendarScopedListRead(');
-    expect(src('calendar-supplier-promises-facts.ts')).toContain('calendarScopedListRead(');
+    expect(src('calendar-procurement-rfqs-facts.ts')).not.toContain('calendarScopedListRead('); // calendar facts now plan in Rust
+    expect(src('calendar-procurement-rfqs-facts.ts')).toContain('nativeProcurementReadAll');
+    expect(src('calendar-supplier-bills-facts.ts')).not.toContain('calendarScopedListRead(');
+    expect(src('calendar-supplier-bills-facts.ts')).toContain('nativeProcurementReadAll');
+    expect(src('calendar-supplier-promises-facts.ts')).not.toContain('calendarScopedListRead(');
+    expect(src('calendar-supplier-promises-facts.ts')).toContain('nativeProcurementReadAll');
     expect(src('rfqs.ts')).toContain('PROCUREMENT_RD_RFQ_SCOPED_DETAIL');
     expect(src('rfqs.ts')).toContain('PROCUREMENT_RD_RFQ_SCOPED_LIST');
     expect(src('rfqs.ts')).not.toContain('rfqScopedRead');
