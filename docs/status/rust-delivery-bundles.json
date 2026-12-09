@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31599,
+    "revision": 31605,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T01:01:40.507Z",
-      "expiresAt": "2026-12-09T01:31:40.507Z",
+      "heartbeatAt": "2026-12-09T01:08:21.064Z",
+      "expiresAt": "2026-12-09T01:38:21.064Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -341059,6 +341059,75 @@
         "nextAction": "Closed at the lifecycle job claim commit: audit 382 -> 380.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.legal.attachment-purchase-reads",
+        "goalId": "G4",
+        "owner": "legal",
+        "title": "Legal attachment purchase source and guard",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/legal/server/src/adapters/attachment-purchases.ts",
+          "modules/legal/server/src/adapters/native-legal-read.ts",
+          "modules/legal/server/src/adapters/native_read_plan.rs",
+          "modules/legal/server/src/adapters/legal-read-plan-sources.json",
+          "modules/legal/server/src/adapters/legal-guard-plan-sources.json",
+          "tests/unit/legal/**"
+        ],
+        "resources": [
+          "owner:legal"
+        ],
+        "claim": null,
+        "baseSha": "3c9bdd654c4bf1579fb09e7d6782ddbee4ff0be8",
+        "implementedCommit": "88442c37aeb1b52bf741b0ad04fbfd5d2a0f0598",
+        "lastPushedSha": "88442c37aeb1b52bf741b0ad04fbfd5d2a0f0598",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "88442c37aeb1b52bf741b0ad04fbfd5d2a0f0598",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.legal.attachment-purchase-reads: the 2-bind attachment purchase source read and 11-bind source guard are native Legal kinds. Global static audit 380 -> 378; legal read kinds 152 -> 153; legal guard kinds 30 -> 31; Legal SELECT pin 23 -> 22."
+          },
+          {
+            "command": "cargo check -p erpx-legal-server",
+            "result": "passed",
+            "sourceSha": "88442c37aeb1b52bf741b0ad04fbfd5d2a0f0598"
+          },
+          {
+            "command": "cargo test -p erpx-legal-server --lib",
+            "result": "passed",
+            "sourceSha": "88442c37aeb1b52bf741b0ad04fbfd5d2a0f0598",
+            "note": "176 passed; both digests updated and the 11-bind guard is pinned explicitly."
+          },
+          {
+            "command": "legal package-obligations-native and application suites",
+            "result": "passed",
+            "sourceSha": "88442c37aeb1b52bf741b0ad04fbfd5d2a0f0598",
+            "note": "15/15 and 73/73 passed with the Legal SELECT pin at 22."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "88442c37aeb1b52bf741b0ad04fbfd5d2a0f0598",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "88442c37aeb1b52bf741b0ad04fbfd5d2a0f0598"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the attachment purchase commit: audit 380 -> 378.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -341067,21 +341136,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2973,
-      "migratedPackets": 2532,
+      "totalPackets": 2974,
+      "migratedPackets": 2533,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2532,
+        "migrated": 2533,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T01:07:06.960Z",
+    "updatedAt": "2026-12-09T01:12:01.266Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "012d9efa3605484908d6bca5b91fdf67db7cb3a5",
