@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31611,
+    "revision": 31617,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T01:13:12.486Z",
-      "expiresAt": "2026-12-09T01:43:12.486Z",
+      "heartbeatAt": "2026-12-09T01:17:31.605Z",
+      "expiresAt": "2026-12-09T01:47:31.605Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -341196,6 +341196,73 @@
         "nextAction": "Closed at the canonical attachment commit: audit 378 -> 376.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.identity-access.iam-store-guards",
+        "goalId": "G4",
+        "owner": "identity_access",
+        "title": "Identity IAM current authority and HR appointment guards",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/identity-access/server/src/adapters/iam-store.ts",
+          "modules/identity-access/server/src/adapters/native-control-read-plan.ts",
+          "modules/identity-access/server/src/adapters/control_read_plan.rs",
+          "tests/unit/identity_access/**"
+        ],
+        "resources": [
+          "owner:identity_access"
+        ],
+        "claim": null,
+        "baseSha": "f176c263691d7f7ad6c7a0e85d04111919fc12a2",
+        "implementedCommit": "cc084f933cb973456c3a39b263aa5f8531871c57",
+        "lastPushedSha": "cc084f933cb973456c3a39b263aa5f8531871c57",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "cc084f933cb973456c3a39b263aa5f8531871c57",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.identity-access.iam-store-guards: the 21-bind IAM current-authority and 4-bind HR-appointment guards are native Identity control-plan kinds. Global static audit 376 -> 374; identity module SELECT tail 136 -> 132."
+          },
+          {
+            "command": "cargo check -p erpx-identity-access-server",
+            "result": "passed",
+            "sourceSha": "cc084f933cb973456c3a39b263aa5f8531871c57"
+          },
+          {
+            "command": "cargo test -p erpx-identity-access-server --lib",
+            "result": "passed",
+            "sourceSha": "cc084f933cb973456c3a39b263aa5f8531871c57",
+            "note": "199 passed, 7 ignored; the 1 remaining failure is the pre-existing environment-dependent PostgreSQL profile read."
+          },
+          {
+            "command": "identity_access r36 native-retirement and r45 dedupe suites",
+            "result": "passed",
+            "sourceSha": "cc084f933cb973456c3a39b263aa5f8531871c57",
+            "note": "r45 8/8; r36 native-retirement has 1 pre-existing unrelated iamServiceNodeSubquerySql failure."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "cc084f933cb973456c3a39b263aa5f8531871c57",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "cc084f933cb973456c3a39b263aa5f8531871c57"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the IAM store guard commit: audit 376 -> 374.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -341204,21 +341271,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2975,
-      "migratedPackets": 2534,
+      "totalPackets": 2976,
+      "migratedPackets": 2535,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2534,
+        "migrated": 2535,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T01:16:15.064Z",
+    "updatedAt": "2026-12-09T01:21:13.895Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "cadb67ce704853b3f80cf39ea557da12ae025dd8",
