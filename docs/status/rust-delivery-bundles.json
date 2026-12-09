@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31824,
+    "revision": 31831,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T04:15:11.703Z",
-      "expiresAt": "2026-12-09T04:45:11.703Z",
+      "heartbeatAt": "2026-12-09T04:18:32.223Z",
+      "expiresAt": "2026-12-09T04:48:32.223Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -343694,6 +343694,68 @@
         "nextAction": "Closed at the register read commit: audit 317 -> 312.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.calendar-supplier-batches",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance calendar supplier batches read",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/calendar-supplier-batches-facts.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "bfb672f60194331c1873c8ee484f34fefbc2f78f",
+        "implementedCommit": "7f7a2b66a2d0afa7bd498296a14a23edc176b105",
+        "lastPushedSha": "7f7a2b66a2d0afa7bd498296a14a23edc176b105",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "7f7a2b66a2d0afa7bd498296a14a23edc176b105",
+            "before": 1,
+            "after": 0,
+            "note": "Scoped to retire.finance.calendar-supplier-batches: the calendar supplier-batch list is three native Finance read kinds selected by enforcement mode (disabled 12 binds, shadow/enforced 20 binds) with clock and purchase predicates fixed in Rust. Global static audit 312 -> 311; Finance SELECT pin 626 -> 624; read registry 801 -> 804."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "7f7a2b66a2d0afa7bd498296a14a23edc176b105",
+            "note": "229 passed."
+          },
+          {
+            "command": "finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "7f7a2b66a2d0afa7bd498296a14a23edc176b105",
+            "note": "190/190."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "7f7a2b66a2d0afa7bd498296a14a23edc176b105",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "7f7a2b66a2d0afa7bd498296a14a23edc176b105"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the calendar supplier batches commit: audit 312 -> 311.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -343702,21 +343764,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3012,
-      "migratedPackets": 2571,
+      "totalPackets": 3013,
+      "migratedPackets": 2572,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2571,
+        "migrated": 2572,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T04:15:21.011Z",
+    "updatedAt": "2026-12-09T04:18:40.146Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "f64751de3530d7ce0e81868749ea7898c3844a22",
