@@ -53,8 +53,11 @@ export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: Wo
     }
     values=[...source.args,...values];
     const enforced = source.args.length > 0;
-    let kind: string | null = null;
-    let planScope: NativeManufacturingReadScope | null = null;
+    // The executive dispatcher routes exactly the three implemented ids here
+    // (platform executive metrics metricOwner table); any other id fails
+    // closed through the bridge's unknown-kind 503 instead of preparing ''.
+    let kind = '';
+    let planScope: NativeManufacturingReadScope = {};
     if (id === "completed-manufacturing-orders" || id === "manufacturing-orders-with-scrap") {
         const pair = id === "manufacturing-orders-with-scrap"
             ? (breakdown === "branch" ? [MANUFACTURING_RD_METRIC_ORDERS_BRANCH_SCRAP, MANUFACTURING_RD_METRIC_ORDERS_BRANCH_SCRAP_ENFORCED] : [MANUFACTURING_RD_METRIC_ORDERS_MONTH_SCRAP, MANUFACTURING_RD_METRIC_ORDERS_MONTH_SCRAP_ENFORCED])
@@ -70,6 +73,6 @@ export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: Wo
         kind = enforced ? pair[1] : pair[0];
         planScope = { ...(enforced ? { departmentId: a.departmentId ?? undefined, assignmentId: a.assignmentId, userId: a.userId, role: a.role } : {}), currency: f.currency, companyId: a.companyId, branchId: a.branchId ?? undefined, fromMs: Date.parse(f.from), toMs: Date.parse(f.to) + 86400000 };
     }
-    const raw = kind && planScope ? (await nativeManufacturingReadAll<RawMetricRow>(kind, planScope, sourceDb)).results : (await sourceDb.prepare(sql).bind(...values).all<RawMetricRow>()).results;
+    const raw = (await nativeManufacturingReadAll<RawMetricRow>(kind, planScope, sourceDb)).results;
     return { raw, referenceAtOverride, source: async (group, reported) => {await manufacturingMetricSource(sourceDb,a,id);return readMetricSources(sourceDb, id, sql, values, group, raw, `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported);}, watermarks: async () => [] };
 }
