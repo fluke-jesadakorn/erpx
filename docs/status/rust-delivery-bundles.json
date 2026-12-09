@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32202,
+    "revision": 32208,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T06:23:14.841Z",
-      "expiresAt": "2026-12-09T06:53:14.841Z",
+      "heartbeatAt": "2026-12-09T06:24:18.954Z",
+      "expiresAt": "2026-12-09T06:54:18.954Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -347224,6 +347224,57 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.talent.attachment-read-sources",
+        "goalId": "G4",
+        "owner": "talent",
+        "title": "Talent attachment read source images",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/talent/server/src/adapters/attachment-read-sources.ts",
+          "modules/talent/server/src/adapters/native_talent_read_sql.rs",
+          "modules/talent/server/src/adapters/native-talent-read.ts",
+          "tests/unit/talent/**"
+        ],
+        "resources": [
+          "owner:talent"
+        ],
+        "claim": null,
+        "baseSha": "f1cb5b4465da70162dcf76a33515fc2ff763f519",
+        "implementedCommit": "b6710d20a7e85c903840338e7cce8921edefbf9a",
+        "lastPushedSha": "b6710d20a7e85c903840338e7cce8921edefbf9a",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "b6710d20a7e85c903840338e7cce8921edefbf9a",
+            "before": 1,
+            "after": 0,
+            "note": "2 kinds native (candidate/offer images, STATEMENTS 87 -> 89); lock site already native (talent_rd_attachment_source_locks), untouched."
+          },
+          {
+            "command": "cargo test -p erpx-talent-server --lib",
+            "result": "passed",
+            "sourceSha": "b6710d20a7e85c903840338e7cce8921edefbf9a",
+            "note": "36 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "b6710d20a7e85c903840338e7cce8921edefbf9a",
+            "note": "worker exit 0 twice; lead re-run no talent error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -347232,21 +347283,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3085,
-      "migratedPackets": 2633,
+      "totalPackets": 3086,
+      "migratedPackets": 2634,
       "statusCounts": {
         "pending": 22,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2633,
+        "migrated": 2634,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T06:23:22.785Z",
+    "updatedAt": "2026-12-09T06:24:28.265Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
