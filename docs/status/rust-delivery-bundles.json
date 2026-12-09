@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32109,
+    "revision": 32115,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T06:04:50.834Z",
-      "expiresAt": "2026-12-09T06:34:50.834Z",
+      "heartbeatAt": "2026-12-09T06:05:12.974Z",
+      "expiresAt": "2026-12-09T06:35:12.974Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -346365,6 +346365,57 @@
         "nextAction": "Register baseRows 9 variants (binds 13/16/19/33/36) from crm-analytics census with exact dispatch, then remove TS builder.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.collaboration.social-home-reads",
+        "goalId": "G4",
+        "owner": "collaboration",
+        "title": "Collaboration social home published reads (remaining TS sites)",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/collaboration/server/src/adapters/social-home.ts",
+          "modules/collaboration/server/src/adapters/notification_statement.rs",
+          "tests/unit/collaboration/**",
+          "tests/catalogue/suite-manifest.json"
+        ],
+        "resources": [
+          "owner:collaboration"
+        ],
+        "claim": null,
+        "baseSha": "c5d75c735ac3505865ef4b9b0be5953080a06d64",
+        "implementedCommit": "16e18908249305f9e2f8dc4c831245caf7d54306",
+        "lastPushedSha": "16e18908249305f9e2f8dc4c831245caf7d54306",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "16e18908249305f9e2f8dc4c831245caf7d54306",
+            "before": 4,
+            "after": 0,
+            "note": "5 kinds native (posts-by-ids variable-IN derivation guarded fail-closed + census invariant; feed-ids, revision-author, hidden-replay x2). SELECT KPI 118 -> 113. Distinct from historical retire.collaboration.social-home task."
+          },
+          {
+            "command": "cargo test -p erpx-collaboration-server --lib",
+            "result": "passed",
+            "sourceSha": "16e18908249305f9e2f8dc4c831245caf7d54306",
+            "note": "289 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "16e18908249305f9e2f8dc4c831245caf7d54306",
+            "note": "exit 0 (lead re-verified)."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -346373,21 +346424,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3068,
-      "migratedPackets": 2618,
+      "totalPackets": 3069,
+      "migratedPackets": 2619,
       "statusCounts": {
         "pending": 20,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2618,
+        "migrated": 2619,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T06:04:50.841Z",
+    "updatedAt": "2026-12-09T06:05:16.303Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
