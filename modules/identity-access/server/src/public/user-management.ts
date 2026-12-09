@@ -2,6 +2,8 @@ import 'server-only';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import type { PostgresDatabase } from '@erpx/platform-runtime-server/public/runtime/postgres';
+import { executeNativeAll } from '@erpx/platform-runtime-server/public/native-plan';
+import { PC_UM_ATTACHMENT_COMPANIES, planIdentityControlRead } from '../adapters/native-control-read-plan';
 
 const exec = promisify(execFile);
 
@@ -19,11 +21,7 @@ export async function managementWork(db: PostgresDatabase): Promise<void> {
       new Error('The native user-management worker is not configured.'),
       { code: 'NATIVE_USER_MANAGEMENT_WORKER_REQUIRED' },
     );
-  const companies = await db
-    .prepare(
-      'SELECT DISTINCT company_id FROM um_attachments ORDER BY company_id',
-    )
-    .all<{ company_id: string }>();
+  const companies = await executeNativeAll<{ company_id: string }>(db, await planIdentityControlRead(PC_UM_ATTACHMENT_COMPANIES, []));
   for (const row of companies.results ?? []) {
     if (!row.company_id) continue;
     let stdout: string;
