@@ -33,8 +33,14 @@ import {
   MARKETING_RD_ATTACHMENT_FACT_CAMPAIGN,
   MARKETING_RD_MODULE_MEMBER_ALLOWED,
   MARKETING_GUARD_FORM_CONTENT_EXISTS,
+  MARKETING_ATTACHMENT_ASSET_VERSION_STEP,
+  MARKETING_ATTACHMENT_CAMPAIGN_VERSION_STEP,
+  nativeMarketingStatement,
+  nativeMarketingStatementPlan,
 } from '../../../modules/marketing/server/src/adapters/native-marketing-read';
 import { nativeMarketingGuard } from '../../../modules/marketing/server/src/adapters/native-marketing-guard';
+import { OperationalAttachmentMarketingFacts } from '../../../modules/marketing/server/src/adapters/attachments-operational-facts';
+import { attachmentServiceMarketingFacts } from '../../../modules/marketing/server/src/adapters/attachments-service-facts';
 
 const CONFIG_KEY = 'ERPX_NATIVE_MARKETING_READ_CONFIG';
 const FALLBACK_KEY = 'ERPX_NATIVE_MARKETING_CONFIG';
@@ -316,5 +322,148 @@ describe('native Marketing read-plan transport', () => {
     ]);
     await expect(statement.run()).rejects.toMatchObject({ code: 'MARKETING_NATIVE_GUARD_INVALID' });
     expect(workflow.assertionPlan).not.toHaveBeenCalled();
+  });
+
+  it('plans the exact attachment asset version step and rejects other shapes', async () => {
+    const sql = 'UPDATE marketing_assets SET version=version+1,updated_at=? WHERE id=? AND version=?';
+    expect(sql.split('?').length - 1).toBe(3);
+    let body: unknown;
+    vi.stubGlobal('fetch', vi.fn(async (url: URL, init: RequestInit) => {
+      expect(String(url)).toBe('http://127.0.0.1:44994/api/v1/holdings/acme/marketing/read-plan');
+      body = JSON.parse(String(init.body));
+      return ok({
+        data: { kind: MARKETING_ATTACHMENT_ASSET_VERSION_STEP, caller: 'marketing.owner-statement', sql, binds: 3 },
+      });
+    }));
+    const planned = await nativeMarketingStatementPlan(MARKETING_ATTACHMENT_ASSET_VERSION_STEP);
+    expect(body).toEqual({ kind: MARKETING_ATTACHMENT_ASSET_VERSION_STEP });
+    expect(planned.sql).toBe(sql);
+    expect(planned.binds).toBe(3);
+    await expect(nativeMarketingStatementPlan('marketing_statement_unknown'))
+      .rejects.toMatchObject({ code: 'MARKETING_STATEMENT_PLAN_INVALID' });
+    vi.stubGlobal('fetch', vi.fn(async () => ok({
+      data: { kind: MARKETING_ATTACHMENT_ASSET_VERSION_STEP, caller: 'x', sql: 'SELECT 1', binds: 0 },
+    })));
+    await expect(nativeMarketingStatementPlan(MARKETING_ATTACHMENT_ASSET_VERSION_STEP))
+      .rejects.toMatchObject({ code: 'MARKETING_NATIVE_READ_UNAVAILABLE' });
+  });
+
+  it('keeps the version step deferred until the caller-unit descriptor runs', async () => {
+    const sql = 'UPDATE marketing_assets SET version=version+1,updated_at=? WHERE id=? AND version=?';
+    const fetchFn = vi.fn(async () => ok({
+      data: { kind: MARKETING_ATTACHMENT_ASSET_VERSION_STEP, caller: 'marketing.owner-statement', sql, binds: 3 },
+    }));
+    vi.stubGlobal('fetch', fetchFn);
+    const prepares: string[] = [];
+    const binds: unknown[][] = [];
+    const db = {
+      prepare(got: string) {
+        prepares.push(got);
+        return {
+          bind(...values: unknown[]) {
+            binds.push(values);
+            return { sql: got, values, run: async () => ({ results: [], success: true, meta: { changes: 1, duration: 0 } }) };
+          },
+        };
+      },
+    } as never;
+
+    const statement = nativeMarketingStatement(db, MARKETING_ATTACHMENT_ASSET_VERSION_STEP, [42, 'asset-1', 3]);
+    expect(statement.__nativeWrite).toBe(true);
+    expect(fetchFn).not.toHaveBeenCalled();
+    expect(prepares).toEqual([]);
+    await statement.run();
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    expect(prepares).toEqual([sql]);
+    expect(binds).toEqual([[42, 'asset-1', 3]]);
+
+    const short = nativeMarketingStatement(db, MARKETING_ATTACHMENT_ASSET_VERSION_STEP, [42]);
+    await expect(short.run()).rejects.toMatchObject({ code: 'MARKETING_NATIVE_STATEMENT_INVALID' });
+    expect(prepares).toEqual([sql]);
+  });
+
+  it('routes only the marketing_asset operational version step to the native statement', async () => {
+    const sql = 'UPDATE marketing_assets SET version=version+1,updated_at=? WHERE id=? AND version=?';
+    vi.stubGlobal('fetch', vi.fn(async () => ok({
+      data: { kind: MARKETING_ATTACHMENT_ASSET_VERSION_STEP, caller: 'marketing.owner-statement', sql, binds: 3 },
+    })));
+    const prepares: string[] = [];
+    const binds: unknown[][] = [];
+    const db = {
+      prepare(got: string) {
+        prepares.push(got);
+        return {
+          bind(...values: unknown[]) {
+            binds.push(values);
+            return { sql: got, values, run: async () => ({ results: [], success: true, meta: { changes: 1, duration: 0 } }) };
+          },
+        };
+      },
+    } as never;
+    const facts = OperationalAttachmentMarketingFacts(db);
+    const step = facts.versionStep('marketing_asset', 'asset-1', 3, 42);
+    expect(step).not.toBeNull();
+    expect((step as unknown as { __nativeWrite?: boolean }).__nativeWrite).toBe(true);
+    expect(facts.versionStep('marketing_campaign', 'asset-1', 3, 42)).toBeNull();
+    expect(facts.versionStep('unknown', 'asset-1', 3, 42)).toBeNull();
+    expect(prepares).toEqual([]);
+    await step!.run();
+    expect(prepares).toEqual([sql]);
+    expect(binds).toEqual([[42, 'asset-1', 3]]);
+  });
+
+  it('plans the exact attachment campaign version step with two binds', async () => {
+    const sql = 'UPDATE marketing_campaigns SET version=version+1 WHERE id=? AND version=?';
+    expect(sql.split('?').length - 1).toBe(2);
+    let body: unknown;
+    vi.stubGlobal('fetch', vi.fn(async (url: URL, init: RequestInit) => {
+      expect(String(url)).toBe('http://127.0.0.1:44994/api/v1/holdings/acme/marketing/read-plan');
+      body = JSON.parse(String(init.body));
+      return ok({
+        data: { kind: MARKETING_ATTACHMENT_CAMPAIGN_VERSION_STEP, caller: 'marketing.owner-statement', sql, binds: 2 },
+      });
+    }));
+    const planned = await nativeMarketingStatementPlan(MARKETING_ATTACHMENT_CAMPAIGN_VERSION_STEP);
+    expect(body).toEqual({ kind: MARKETING_ATTACHMENT_CAMPAIGN_VERSION_STEP });
+    expect(planned.sql).toBe(sql);
+    expect(planned.binds).toBe(2);
+  });
+
+  it('routes only the marketing_campaign service version step to the native statement', async () => {
+    const sql = 'UPDATE marketing_campaigns SET version=version+1 WHERE id=? AND version=?';
+    const fetchFn = vi.fn(async () => ok({
+      data: { kind: MARKETING_ATTACHMENT_CAMPAIGN_VERSION_STEP, caller: 'marketing.owner-statement', sql, binds: 2 },
+    }));
+    vi.stubGlobal('fetch', fetchFn);
+    const prepares: string[] = [];
+    const binds: unknown[][] = [];
+    const db = {
+      prepare(got: string) {
+        prepares.push(got);
+        return {
+          bind(...values: unknown[]) {
+            binds.push(values);
+            return { sql: got, values, run: async () => ({ results: [], success: true, meta: { changes: 1, duration: 0 } }) };
+          },
+        };
+      },
+    } as never;
+    const facts = attachmentServiceMarketingFacts(db);
+    const step = facts.versionStep('marketing_campaign', 'campaign-1', 3, 42);
+    expect(step).not.toBeNull();
+    expect((step as unknown as { __nativeWrite?: boolean }).__nativeWrite).toBe(true);
+    expect(facts.versionStep('marketing_asset', 'campaign-1', 3, 42)).toBeNull();
+    expect(facts.versionStep('unknown', 'campaign-1', 3, 42)).toBeNull();
+    expect(fetchFn).not.toHaveBeenCalled();
+    expect(prepares).toEqual([]);
+    await step!.run();
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    expect(prepares).toEqual([sql]);
+    // The campaign CAS binds no timestamp: `now` (42) never reaches the wire.
+    expect(binds).toEqual([['campaign-1', 3]]);
+
+    const short = nativeMarketingStatement(db, MARKETING_ATTACHMENT_CAMPAIGN_VERSION_STEP, ['campaign-1']);
+    await expect(short.run()).rejects.toMatchObject({ code: 'MARKETING_NATIVE_STATEMENT_INVALID' });
+    expect(prepares).toEqual([sql]);
   });
 });

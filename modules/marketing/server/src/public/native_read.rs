@@ -77,6 +77,7 @@ pub const LK_PUBLIC_FORM_READ: &str = "marketing-lock-public-form-read";
 pub const LK_PURCHASE: &str = "marketing-lock-purchase";
 pub const LK_FORM_CONTENT: &str = "marketing-lock-form-content";
 pub const LK_FORM_VERSIONED: &str = "marketing-lock-form-versioned";
+pub const LK_CRM_PURCHASE_SOURCE_READ: &str = "marketing-lock-crm-purchase-source-read";
 
 /// A bind position in a planned statement, in wire order.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -990,6 +991,15 @@ pub const FORM_VERSIONED_LOCK: ReadPlan = ReadPlan {
     cross_owner: &[],
     authority: ASSET_TABLES,
 };
+pub const CRM_PURCHASE_SOURCE_READ_LOCK: ReadPlan = ReadPlan {
+    kind: LK_CRM_PURCHASE_SOURCE_READ,
+    caller: "marketing.crm-purchase-source.lock",
+    sql: "LOCK TABLE marketing_assets,marketing_asset_events,marketing_lead_candidates,marketing_engagement_events,marketing_campaigns,marketing_touches IN SHARE ROW EXCLUSIVE MODE",
+    binds: &[],
+    scope: NO_SCOPE,
+    cross_owner: &[],
+    authority: "marketing_assets,marketing_asset_events,marketing_lead_candidates,marketing_engagement_events,marketing_campaigns,marketing_touches",
+};
 
 /// The closed registry, in stable wire order.
 pub const PLANS: &[ReadPlan] = &[
@@ -1042,6 +1052,7 @@ pub const LOCKS: &[ReadPlan] = &[
     PURCHASE_LOCK,
     FORM_CONTENT_LOCK,
     FORM_VERSIONED_LOCK,
+    CRM_PURCHASE_SOURCE_READ_LOCK,
 ];
 
 pub fn plan(kind: &str) -> Option<&'static ReadPlan> {
@@ -1094,13 +1105,13 @@ mod tests {
     }
 
     #[test]
-    fn closed_registry_has_six_caller_unit_locks() {
-        assert_eq!(LOCKS.len(), 6);
-        assert_eq!(lock_kinds().count(), 6);
+    fn closed_registry_has_seven_caller_unit_locks() {
+        assert_eq!(LOCKS.len(), 7);
+        assert_eq!(lock_kinds().count(), 7);
         let all = kinds()
             .chain(lock_kinds())
             .collect::<std::collections::BTreeSet<_>>();
-        assert_eq!(all.len(), 45, "read and lock kinds must be unique");
+        assert_eq!(all.len(), 46, "read and lock kinds must be unique");
         for kind in lock_kinds() {
             assert!(plan(kind).is_some(), "{kind}");
             assert!(is_owner_lock(kind), "{kind}");
@@ -1398,6 +1409,11 @@ mod tests {
             plan(LK_FORM_VERSIONED).unwrap().sql,
             "SELECT id FROM marketing_assets WHERE id=? AND company_id=? AND version=? AND status='active' FOR SHARE"
         );
+        assert_eq!(
+            plan(LK_CRM_PURCHASE_SOURCE_READ).unwrap().sql,
+            "LOCK TABLE marketing_assets,marketing_asset_events,marketing_lead_candidates,marketing_engagement_events,marketing_campaigns,marketing_touches IN SHARE ROW EXCLUSIVE MODE"
+        );
+        assert!(plan(LK_CRM_PURCHASE_SOURCE_READ).unwrap().binds.is_empty());
         for entry in LOCKS {
             if entry.kind == LK_FORM_CONTENT {
                 assert_eq!(entry.binds, &[BindField::AssetId, BindField::CompanyId]);

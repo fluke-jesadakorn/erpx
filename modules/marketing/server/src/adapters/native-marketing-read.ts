@@ -63,6 +63,7 @@ export const MARKETING_LK_PUBLIC_FORM_READ = 'marketing-lock-public-form-read';
 export const MARKETING_LK_PURCHASE = 'marketing-lock-purchase';
 export const MARKETING_LK_FORM_CONTENT = 'marketing-lock-form-content';
 export const MARKETING_LK_FORM_VERSIONED = 'marketing-lock-form-versioned';
+export const MARKETING_LK_CRM_PURCHASE_SOURCE_READ = 'marketing-lock-crm-purchase-source-read';
 
 /** Fixed owner guard kinds; the owner returns the exact boolean condition. */
 export const MARKETING_GUARD_ATTACHMENT_ASSET_VERSION = 'marketing_guard_attachment_asset_version';
@@ -147,6 +148,7 @@ const LOCK_KINDS = new Set<string>([
   MARKETING_LK_PURCHASE,
   MARKETING_LK_FORM_CONTENT,
   MARKETING_LK_FORM_VERSIONED,
+  MARKETING_LK_CRM_PURCHASE_SOURCE_READ,
 ]);
 
 const unavailable = (): never => {
@@ -372,4 +374,123 @@ export async function nativeMarketingReadFirst<T>(
 ): Promise<T | null> {
   const result = await nativeMarketingReadAll<T>(kind, scope, db);
   return result.results[0] ?? null;
+}
+
+/** Fixed owner caller-unit write statement kinds; the owner returns the exact
+ * statement and its bind count, and the caller runs it on its own open unit
+ * only when its deferred batch boundary executes the returned descriptor. */
+export const MARKETING_ATTACHMENT_ASSET_VERSION_STEP = 'marketing_attachment_asset_version_step';
+export const MARKETING_ATTACHMENT_CAMPAIGN_VERSION_STEP = 'marketing_attachment_campaign_version_step';
+
+const STATEMENT_KINDS = new Set<string>([
+  MARKETING_ATTACHMENT_ASSET_VERSION_STEP,
+  MARKETING_ATTACHMENT_CAMPAIGN_VERSION_STEP,
+]);
+
+export type NativeMarketingStatementPlan = Readonly<{
+  kind: string;
+  caller: string;
+  sql: string;
+  binds: number;
+}>;
+
+/** Ask the owner for one fixed write statement and validate its shape. */
+export async function nativeMarketingStatementPlan(kind: string): Promise<NativeMarketingStatementPlan> {
+  if (!STATEMENT_KINDS.has(kind)) {
+    throw new ApiError(503, 'MARKETING_STATEMENT_PLAN_INVALID', 'Review the Marketing owner statement plan.');
+  }
+  const config = configuration();
+  const holding = config.holdings[0]!;
+  const key = 'mkt-stmt-' + createHash('sha256').update(kind).digest('hex').slice(0, 32);
+  const url = new URL(`/api/v1/holdings/${encodeURIComponent(holding.holdingSlug)}/marketing/read-plan`, config.base);
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method: 'POST',
+      headers: new Headers({
+        host: new URL(holding.origin).host,
+        origin: holding.origin,
+        'content-type': 'application/json',
+        accept: 'application/json',
+        'cache-control': 'no-cache',
+        'idempotency-key': key,
+      }),
+      body: JSON.stringify({ kind }),
+      cache: 'no-store',
+      redirect: 'error',
+      signal: AbortSignal.timeout(config.timeoutMs),
+    });
+  } catch { return unavailable(); }
+  if (response.status !== 200) {
+    const payload: unknown = await response.json().catch((): unknown => null);
+    const err = record(payload) && record(payload.error) ? payload.error : undefined;
+    if (response.status >= 400 && response.status < 500) {
+      throw new ApiError(
+        response.status,
+        typeof err?.code === 'string' ? err.code : 'MARKETING_NATIVE_STATEMENT_FAILED',
+        typeof err?.message === 'string' ? err.message : 'The native Marketing statement was rejected.',
+      );
+    }
+    return unavailable();
+  }
+  const payload: unknown = await response.json().catch((): unknown => null);
+  const data = record(payload) && record(payload.data) ? payload.data : undefined;
+  if (!data || data.kind !== kind || typeof data.caller !== 'string') return unavailable();
+  const sql = data.sql;
+  if (
+    typeof sql !== 'string' ||
+    !/^\s*[Uu][Pp][Dd][Aa][Tt][Ee]\s+\w+\s+[Ss][Ee][Tt]\s/.test(sql) ||
+    sql.includes(';') ||
+    sql.length > 64 * 1024 ||
+    typeof data.binds !== 'number' ||
+    !Number.isSafeInteger(data.binds) ||
+    data.binds !== sql.split('?').length - 1
+  ) return unavailable();
+  return { kind: data.kind, caller: data.caller, sql, binds: data.binds };
+}
+
+export type NativeMarketingStatementContext = Readonly<{
+  db?: SqlDatabase;
+  companyId?: string;
+  key?: string;
+  now?: number;
+}>;
+
+export type NativeMarketingStatement = SqlStatement & {
+  readonly __nativeWrite: true;
+  withContext(context: NativeMarketingStatementContext): NativeMarketingStatement;
+};
+
+/**
+ * One fixed owner-planned caller-unit write, returned synchronously like the
+ * native guard descriptor: no plan fetch and no execution happen until the
+ * caller's batch boundary runs the descriptor on its open unit.
+ */
+export function nativeMarketingStatement(
+  db: SqlDatabase,
+  kind: string,
+  values: readonly unknown[],
+): NativeMarketingStatement {
+  const bound = [...values];
+  let context: NativeMarketingStatementContext = {};
+  const run = async (): Promise<SqlResult<Record<string, unknown>>> => {
+    const plan = await nativeMarketingStatementPlan(kind);
+    if (plan.binds !== bound.length) {
+      throw new ApiError(503, 'MARKETING_NATIVE_STATEMENT_INVALID', 'The native Marketing statement plan is invalid.');
+    }
+    return nativeStatement(context.db ?? db, { sql: plan.sql, values: bound }).run();
+  };
+  const statement: NativeMarketingStatement = {
+    __nativeWrite: true,
+    withContext(next) { context = { ...context, ...next }; return statement; },
+    bind(...extra) { bound.push(...extra); return statement; },
+    async first<T = Record<string, unknown>>() { await run(); return null as T | null; },
+    async all<T = Record<string, unknown>>() {
+      const result = await run();
+      return { results: result.results as T[], success: true, meta: result.meta };
+    },
+    async run<T = Record<string, unknown>>() { return await run() as SqlResult<T>; },
+    async raw<T = unknown[]>() { await run(); return [] as T[]; },
+  };
+  return statement;
 }

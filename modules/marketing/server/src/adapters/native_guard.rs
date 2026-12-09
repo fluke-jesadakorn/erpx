@@ -83,6 +83,59 @@ pub fn invalid() -> BusinessError {
     )
 }
 
+/// One fixed owner-planned caller-unit write statement. Unlike a guard
+/// condition, the statement itself is returned; the caller prepares and runs
+/// it on its own open unit, so execution stays deferred until the caller's
+/// batch boundary.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct NativeStatement {
+    pub kind: &'static str,
+    pub sql: &'static str,
+    pub bind_count: usize,
+}
+
+pub const STATEMENT_ATTACHMENT_ASSET_VERSION_STEP: &str =
+    "marketing_attachment_asset_version_step";
+
+const STATEMENT_ATTACHMENT_ASSET_VERSION_STEP_SQL: &str =
+    "UPDATE marketing_assets SET version=version+1,updated_at=? WHERE id=? AND version=?";
+
+pub const STATEMENT_ATTACHMENT_CAMPAIGN_VERSION_STEP: &str =
+    "marketing_attachment_campaign_version_step";
+
+const STATEMENT_ATTACHMENT_CAMPAIGN_VERSION_STEP_SQL: &str =
+    "UPDATE marketing_campaigns SET version=version+1 WHERE id=? AND version=?";
+
+const STATEMENTS: &[NativeStatement] = &[
+    NativeStatement {
+        kind: STATEMENT_ATTACHMENT_ASSET_VERSION_STEP,
+        sql: STATEMENT_ATTACHMENT_ASSET_VERSION_STEP_SQL,
+        bind_count: 3,
+    },
+    NativeStatement {
+        kind: STATEMENT_ATTACHMENT_CAMPAIGN_VERSION_STEP,
+        sql: STATEMENT_ATTACHMENT_CAMPAIGN_VERSION_STEP_SQL,
+        bind_count: 2,
+    },
+];
+
+pub fn statement(kind: &str) -> Option<&'static NativeStatement> {
+    STATEMENTS.iter().find(|entry| entry.kind == kind)
+}
+
+pub fn is_statement(kind: &str) -> bool {
+    statement(kind).is_some()
+}
+
+pub fn statement_plan(kind: &str) -> Result<&'static NativeStatement, BusinessError> {
+    statement(kind).ok_or_else(|| {
+        BusinessError::invalid(
+            "MARKETING_STATEMENT_PLAN_INVALID",
+            "Review the Marketing owner statement plan.",
+        )
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -145,5 +198,50 @@ mod tests {
             "MARKETING_GUARD_PLAN_INVALID"
         );
         assert!(!is_guard("marketing_guard_unknown"));
+    }
+
+    #[test]
+    fn attachment_asset_version_step_is_the_exact_cas_update() {
+        assert_eq!(STATEMENTS.len(), 2);
+        let entry = statement_plan(STATEMENT_ATTACHMENT_ASSET_VERSION_STEP).unwrap();
+        assert_eq!(entry.kind, "marketing_attachment_asset_version_step");
+        assert_eq!(
+            entry.sql,
+            "UPDATE marketing_assets SET version=version+1,updated_at=? WHERE id=? AND version=?"
+        );
+        assert_eq!(entry.bind_count, 3);
+        assert_eq!(entry.sql.matches('?').count(), 3);
+        assert_eq!(entry.sql.matches('?').count(), entry.bind_count);
+        assert!(entry.sql.starts_with("UPDATE marketing_assets SET version=version+1,updated_at=?"));
+        assert!(entry.sql.ends_with(" WHERE id=? AND version=?"));
+        assert_eq!(statement(STATEMENT_ATTACHMENT_ASSET_VERSION_STEP), Some(entry));
+        assert!(is_statement(STATEMENT_ATTACHMENT_ASSET_VERSION_STEP));
+        assert!(!is_statement(GUARD_ATTACHMENT_ASSET_VERSION));
+        assert!(!is_guard(STATEMENT_ATTACHMENT_ASSET_VERSION_STEP));
+        assert_eq!(
+            statement_plan("marketing_statement_unknown").unwrap_err().code,
+            "MARKETING_STATEMENT_PLAN_INVALID"
+        );
+        assert!(!is_statement("marketing_statement_unknown"));
+    }
+
+    #[test]
+    fn attachment_campaign_version_step_is_the_exact_cas_update() {
+        let entry = statement_plan(STATEMENT_ATTACHMENT_CAMPAIGN_VERSION_STEP).unwrap();
+        assert_eq!(entry.kind, "marketing_attachment_campaign_version_step");
+        assert_eq!(
+            entry.sql,
+            "UPDATE marketing_campaigns SET version=version+1 WHERE id=? AND version=?"
+        );
+        assert_eq!(entry.bind_count, 2);
+        assert_eq!(entry.sql.matches('?').count(), 2);
+        assert_eq!(entry.sql.matches('?').count(), entry.bind_count);
+        assert!(entry.sql.starts_with("UPDATE marketing_campaigns SET version=version+1"));
+        assert!(entry.sql.ends_with(" WHERE id=? AND version=?"));
+        assert!(!entry.sql.contains("updated_at=?"));
+        assert_eq!(statement(STATEMENT_ATTACHMENT_CAMPAIGN_VERSION_STEP), Some(entry));
+        assert!(is_statement(STATEMENT_ATTACHMENT_CAMPAIGN_VERSION_STEP));
+        assert!(!is_statement(GUARD_ATTACHMENT_CAMPAIGN_VERSION));
+        assert!(!is_guard(STATEMENT_ATTACHMENT_CAMPAIGN_VERSION_STEP));
     }
 }

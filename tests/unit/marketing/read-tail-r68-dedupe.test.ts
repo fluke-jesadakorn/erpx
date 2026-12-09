@@ -14,6 +14,7 @@ describe('marketing read-tail r68 fixed SELECT/guard/lock retirement', () => {
       'purchases.ts': 'MARKETING_LK_PURCHASE',
       'public-form.ts': 'MARKETING_LK_FORM_CONTENT',
       'public-submission.ts': 'MARKETING_LK_FORM_VERSIONED',
+      'crm-purchase-sources.ts': 'MARKETING_LK_CRM_PURCHASE_SOURCE_READ',
     };
     for (const [name, kind] of Object.entries(locks)) {
       const source = await src(name);
@@ -47,6 +48,7 @@ describe('marketing read-tail r68 fixed SELECT/guard/lock retirement', () => {
       'marketing-lock-purchase',
       'marketing-lock-form-content',
       'marketing-lock-form-versioned',
+      'marketing-lock-crm-purchase-source-read',
     ])
       expect(rust, kind).toContain(`"${kind}"`);
     for (const sql of [
@@ -56,6 +58,7 @@ describe('marketing read-tail r68 fixed SELECT/guard/lock retirement', () => {
       'LOCK TABLE marketing_campaign_costs,marketing_public_limits,marketing_public_receipts IN SHARE ROW EXCLUSIVE MODE',
       'SELECT id FROM marketing_assets WHERE id=? AND company_id=? FOR SHARE',
       "SELECT id FROM marketing_assets WHERE id=? AND company_id=? AND version=? AND status='active' FOR SHARE",
+      'LOCK TABLE marketing_assets,marketing_asset_events,marketing_lead_candidates,marketing_engagement_events,marketing_campaigns,marketing_touches IN SHARE ROW EXCLUSIVE MODE',
     ])
       expect(rust).toContain(sql);
 
@@ -67,6 +70,7 @@ describe('marketing read-tail r68 fixed SELECT/guard/lock retirement', () => {
       'MARKETING_LK_PURCHASE',
       'MARKETING_LK_FORM_CONTENT',
       'MARKETING_LK_FORM_VERSIONED',
+      'MARKETING_LK_CRM_PURCHASE_SOURCE_READ',
       'MARKETING_RD_BRANCHES',
       'MARKETING_RD_PURCHASE_SOURCE_ASSET',
       'MARKETING_RD_PURCHASE_SOURCE_CANDIDATE',
@@ -80,11 +84,8 @@ describe('marketing read-tail r68 fixed SELECT/guard/lock retirement', () => {
     expect(transport).toContain('export async function nativeMarketingLock(');
   });
 
-  it('keeps the 10 residual dynamic cross-owner, filter and version-write sites', async () => {
+  it('keeps the 7 residual dynamic cross-owner, filter and version-write sites', async () => {
     const residual: ReadonlyArray<readonly [string, string]> = [
-      ['attachments-operational-facts.ts', 'UPDATE ${table} SET version=version+1'],
-      ['attachments-service-facts.ts', 'UPDATE ${descriptor.table} SET version=version+1'],
-      ['crm-purchase-sources.ts', 'LOCK TABLE marketing_assets,marketing_asset_events'],
       ['executive-evidence-sources.ts', 'marketingEvidenceCandidateRows(candidateSource)'],
       ['executive-evidence-sources.ts', 'marketingEvidenceEventRows(candidateSource)'],
       ['executive-metric-projections.ts', 'sourceDb.prepare(sql)'],
@@ -93,8 +94,37 @@ describe('marketing read-tail r68 fixed SELECT/guard/lock retirement', () => {
       ['marketing.ts', "marketingEvidenceEventRows('marketing_lead_candidates')"],
       ['record-purchases.ts', 'database.prepare(marketingSelectHeadSql('],
     ];
-    expect(residual).toHaveLength(10);
+    expect(residual).toHaveLength(7);
     for (const [name, marker] of residual) expect(await src(name), `${name}:${marker}`).toContain(marker);
+
+    // The marketing_asset operational version step left this family: the caller
+    // returns the deferred native statement descriptor for the exact
+    // owner-registered CAS update instead of interpolating a table name.
+    const operational = await src('attachments-operational-facts.ts');
+    expect(operational).toContain('MARKETING_ATTACHMENT_ASSET_VERSION_STEP');
+    expect(operational).toContain('nativeMarketingStatement(db, MARKETING_ATTACHMENT_ASSET_VERSION_STEP, [now, targetId, expectedVersion])');
+    expect(operational).not.toContain('UPDATE ${table} SET version=version+1');
+    const statementRegistry = await readFile(
+      new URL('../../../modules/marketing/server/src/adapters/native_guard.rs', import.meta.url),
+      'utf8',
+    );
+    expect(statementRegistry).toContain('"marketing_attachment_asset_version_step"');
+    expect(statementRegistry).toContain(
+      'UPDATE marketing_assets SET version=version+1,updated_at=? WHERE id=? AND version=?',
+    );
+    expect(await src('native-marketing-read.ts')).toContain('export function nativeMarketingStatement(');
+
+    // The marketing_campaign service version step left this family: the caller
+    // returns the deferred native statement descriptor for the exact
+    // owner-registered CAS update (no updated_at bind; `now` stays unbound).
+    const service = await src('attachments-service-facts.ts');
+    expect(service).toContain('MARKETING_ATTACHMENT_CAMPAIGN_VERSION_STEP');
+    expect(service).toContain('nativeMarketingStatement(db, MARKETING_ATTACHMENT_CAMPAIGN_VERSION_STEP, [targetId, expectedVersion])');
+    expect(service).not.toContain('UPDATE ${descriptor.table} SET version=version+1');
+    expect(statementRegistry).toContain('"marketing_attachment_campaign_version_step"');
+    expect(statementRegistry).toContain(
+      'UPDATE marketing_campaigns SET version=version+1 WHERE id=? AND version=?',
+    );
 
     // The retired workforce-actor-scope point-existence site left this family:
     // the private attachment reader now plans the witness on the identity owner

@@ -3,12 +3,8 @@ import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/t
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { nativeMarketingGuard } from "./native-marketing-guard";
-import { MARKETING_GUARD_ATTACHMENT_CAMPAIGN_VERSION } from "./native-marketing-read";
+import { MARKETING_ATTACHMENT_CAMPAIGN_VERSION_STEP, MARKETING_GUARD_ATTACHMENT_CAMPAIGN_VERSION, nativeMarketingStatement } from "./native-marketing-read";
 const allowedTargets = new Set<string>(["marketing_campaign"]);
-const recordVersionTables: Record<string, {
-    table: string;
-    extra?: string;
-}> = { "marketing_campaign": { "table": "marketing_campaigns" } };
 function ownerVersionGuard(db: SqlDatabase, commandId: string, targetType: string, targetId: string, actor: WorkContext, version: number, index: number) {
     if (!allowedTargets.has(targetType))
         return null;
@@ -25,11 +21,8 @@ function ownerVersionGuard(db: SqlDatabase, commandId: string, targetType: strin
 function ownerVersionStep(db: SqlDatabase, targetType: string, targetId: string, expectedVersion: number, now: number) {
     if (!allowedTargets.has(targetType))
         return null;
-    const descriptor = recordVersionTables[targetType];
-    if (!descriptor)
-        throw new ApiError(422, "RECORD_ATTACHMENT_BIND_UNSUPPORTED", "This record does not support standalone document binding.");
-    return db.prepare(`UPDATE ${descriptor.table} SET version=version+1${["inventory_lots", "commerce_products", "marketing_campaigns"].includes(descriptor.table) ? "" : ",updated_at=?"} WHERE id=? AND version=?${descriptor.extra ? ` AND ${descriptor.extra}` : ""}`)
-        .bind(...(["inventory_lots", "commerce_products", "marketing_campaigns"].includes(descriptor.table) ? [targetId, expectedVersion] : [now, targetId, expectedVersion]));
+    void now;
+    return nativeMarketingStatement(db, MARKETING_ATTACHMENT_CAMPAIGN_VERSION_STEP, [targetId, expectedVersion]);
 }
 export function attachmentServiceMarketingFacts(db: SqlDatabase) {
     return { versionGuard: (...args: Parameters<typeof ownerVersionGuard> extends [

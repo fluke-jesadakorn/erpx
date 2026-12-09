@@ -117,7 +117,7 @@ export async function crmNativeReadFilter(kind:CRMPurchaseTarget['kind'],alias:'
 /** Writer source leases avoid SHARE→write upgrades across distinct Companies.
  * Shared customer, quote and Hotel sources remain owned by their own modules. */
 export async function crmPurchaseSourceReadLocks(database:SqlDatabase){return [
- ...crmFinanceSourceReadLocks(database),...crmCommerceSourceReadLocks(database),...crmHotelSourceReadLocks(database),...crmMarketingSourceReadLocks(database),
+ ...crmFinanceSourceReadLocks(database),...crmCommerceSourceReadLocks(database),...crmHotelSourceReadLocks(database),...await crmMarketingSourceReadLocks(database),
  ...await nativeCrmLock(CRM_LOCK_PURCHASE_SOURCES,[],database)];}
 
 async function source(database:SqlDatabase,actor:WorkContext,target:CRMPurchaseTarget):Promise<Source>{

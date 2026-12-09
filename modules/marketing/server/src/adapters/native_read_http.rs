@@ -314,6 +314,15 @@ async fn read_plan(
         if envelope.kind.is_empty() || envelope.kind.len() > 120 {
             return Err(invalid());
         }
+        if native_guard::is_statement(&envelope.kind) {
+            let stmt = native_guard::statement_plan(&envelope.kind)?;
+            return Ok(serde_json::json!({
+                "kind": stmt.kind,
+                "caller": "marketing.owner-statement",
+                "sql": stmt.sql,
+                "binds": stmt.bind_count,
+            }));
+        }
         if native_guard::is_guard(&envelope.kind) {
             let guard = native_guard::plan(&envelope.kind)?;
             return Ok(serde_json::json!({
