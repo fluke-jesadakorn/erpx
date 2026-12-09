@@ -552,6 +552,7 @@ export const PEOPLE_PAYROLL_RD_READY_PREVIEWS_OPEN = 'people_payroll_rd_ready_pr
 export const PEOPLE_PAYROLL_RD_READY_PREVIEWS_ENFORCED = 'people_payroll_rd_ready_previews_enforced';
 export const PEOPLE_PAYROLL_RD_RECOVERY_EVENTS = 'people_payroll_rd_recovery_events';
 export const PEOPLE_PAYROLL_RD_RECOVERY_REPAYMENTS = 'people_payroll_rd_recovery_repayments';
+export const PEOPLE_PAYROLL_RD_LEAVE_ACCRUAL_COMPANIES = 'people_payroll_rd_leave_accrual_companies';
 export const PEOPLE_PAYROLL_RD_EXPENSE_VISIBLE_LIST = 'people_payroll_rd_expense_visible_list';
 export const PEOPLE_PAYROLL_RD_EXPENSE_VISIBLE_ROW = 'people_payroll_rd_expense_visible_row';
 export const PEOPLE_PAYROLL_RD_EXPENSE_VISIBLE_IDS = 'people_payroll_rd_expense_visible_ids';

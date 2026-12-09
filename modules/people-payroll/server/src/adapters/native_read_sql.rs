@@ -3962,7 +3962,13 @@ pub const RD_RECOVERY_REPAYMENTS: &str = "people_payroll_rd_recovery_repayments"
 const SQL_RD_RECOVERY_REPAYMENTS: &str = r#"SELECT r.id,r.amount_minor,c.policy_json,c.consent_sha256,c.status,c.source_ref FROM hr_payroll_advance_repayments r JOIN hr_payroll_advances a ON a.id=r.advance_id JOIN hr_payroll_recoveries c ON c.id=a.recovery_id WHERE r.id = ANY(string_to_array(?::text,',')) AND c.company_id=?"#;
 const READ_RD_RECOVERY_REPAYMENTS: NativeReadStatement = NativeReadStatement { kind: RD_RECOVERY_REPAYMENTS, sql: SQL_RD_RECOVERY_REPAYMENTS, bind_count: 2 };
 
+/// Native successor of the leave accrual company list.
+pub const RD_LEAVE_ACCRUAL_COMPANIES: &str = "people_payroll_rd_leave_accrual_companies";
+const SQL_RD_LEAVE_ACCRUAL_COMPANIES: &str = "SELECT DISTINCT company_id FROM leave_policy_assignments ORDER BY company_id";
+const READ_RD_LEAVE_ACCRUAL_COMPANIES: NativeReadStatement = NativeReadStatement { kind: RD_LEAVE_ACCRUAL_COMPANIES, sql: SQL_RD_LEAVE_ACCRUAL_COMPANIES, bind_count: 0 };
+
 const READS: &[NativeReadStatement] = &[
+    READ_RD_LEAVE_ACCRUAL_COMPANIES,
     READ_RD_RECOVERY_EVENTS,
     READ_RD_RECOVERY_REPAYMENTS,
     READ_RD_READY_GROUPS_OPEN,
@@ -4879,7 +4885,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 577);
+        assert_eq!(READS.len(), 578);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -4904,7 +4910,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 577);
+        assert_eq!(READS.len(), 578);
     }
 
     #[test]
