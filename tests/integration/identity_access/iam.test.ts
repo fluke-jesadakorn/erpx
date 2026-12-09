@@ -1,6 +1,6 @@
 import { beforeAll, expect, it, vi } from "vitest";
 import { env, applyMigrations } from "../../support/runtime-env";
-import { iamDb } from "@erpx/identity-access-server/public/iam-db";
+import { iamJsonField } from "../../support/iam-json";
 import { accessComparison, accessDetail, accessEntries, peopleAccessData } from "@erpx/people-payroll-server/public/people-access";
 import { emptyDirectoryHierarchy, validateDirectoryHierarchy } from "@erpx/organization-ui/lib/hierarchy";
 import { loadIamAuthority, iamRole, iamRoles } from "@erpx/identity-access-server/public/iam-store";
@@ -70,7 +70,7 @@ vi.mock("@erpx/work-projection-server/public/work-role-store", () => {
     },
   };
 });
-const db = iamDb(env.H001_DB),
+const db = env.H001_DB,
   key = () => crypto.randomUUID(),
   now = () => Date.now();
 it("rejects duplicate, dangling, cyclic and excessive directory topology", () => {
@@ -114,7 +114,7 @@ it("stores topology only with a complete sync, backfills without reseed, and ret
   await db.prepare("UPDATE iam_connections SET status='active' WHERE id=?").bind(saved.id).run();
   const c = await connectionById(db,f.companyId,saved.id), snapshot = { complete:true as const,users:[{externalId:"u",username:"staff",name:"Staff",email:null,enabled:true,groupIds:["g"]}],groups:[{externalId:"g",name:"Staff group"}] };
   await applyDirectorySnapshot(db,c,snapshot);
-  const read = () => db.prepare("SELECT hierarchy_json FROM iam_directory_hierarchies WHERE connection_id=?").bind(saved.id).first<{hierarchy_json:ReturnType<typeof emptyDirectoryHierarchy>}>();
+  const read = async () => { const row = await db.prepare("SELECT hierarchy_json FROM iam_directory_hierarchies WHERE connection_id=?").bind(saved.id).first<{hierarchy_json:string}>(); return row ? iamJsonField(row, 'hierarchy_json') as unknown as {hierarchy_json:ReturnType<typeof emptyDirectoryHierarchy>} : null; };
   expect((await read())?.hierarchy_json).toEqual(emptyDirectoryHierarchy());
   const hierarchy = { ...emptyDirectoryHierarchy(),containers:[{externalId:"ou",name:"People",kind:"ou" as const,parentId:null}],placements:[{kind:"identity" as const,externalId:"u",containerId:"ou"}] };
   await applyDirectorySnapshot(db,c,{...snapshot,hierarchy});

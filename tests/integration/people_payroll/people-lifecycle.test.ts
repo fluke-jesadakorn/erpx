@@ -27,7 +27,6 @@ import {
   lifecycleInput,
   peopleIamDestination,
 } from "@erpx/people-payroll-ui/lib/people-lifecycle";
-import { iamDb } from "@erpx/identity-access-server/public/iam-db";
 import {PostgresDatabase} from '@erpx/platform-runtime-server/public/runtime/postgres';
 import { iamActorFromWork } from "@erpx/identity-access-server/public/iam-context";
 import { loadIamAuthority } from "@erpx/identity-access-server/public/iam-store";
@@ -94,7 +93,7 @@ vi.mock("@erpx/platform-runtime-server/adapters/runtime", () => ({
   runtimeEnv: async () => env,
 }));
 vi.mock("@erpx/identity-access-server/public/iam-mfa", () => ({ requireFreshMfa: async () => {} }));
-const db = iamDb(raw);
+const db = raw;
 beforeAll(async () => {
   await applyMigrations(raw, env.STAFF_TEST_MIGRATIONS);
   await applyMigrations(env.CONTROL_DB, env.CONTROL_TEST_MIGRATIONS);

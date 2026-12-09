@@ -1,6 +1,5 @@
 import {beforeAll,beforeEach,expect,it,vi} from 'vitest';
 import {env,applyMigrations} from "../../support/runtime-env";
-import {iamDb} from "@erpx/identity-access-server/public/iam-db";
 import {loadIamAuthority} from "@erpx/identity-access-server/public/iam-store";
 import {sealSecret} from "@erpx/identity-access-server/public/iam-mfa";
 import type {IamActor} from "@erpx/identity-access-server/public/iam-context";
@@ -14,7 +13,7 @@ import {initializeWorkSelection} from "@erpx/work-projection-server/public/work-
 const adapter=vi.hoisted(()=>({test:vi.fn()}));
 vi.mock("@erpx/identity-access-server/public/iam-providers",async()=>({...await vi.importActual<typeof import("@erpx/identity-access-server/public/iam-providers")>("@erpx/identity-access-server/public/iam-providers"),testDirectory:adapter.test}));
 vi.mock("@erpx/platform-runtime-server/adapters/runtime",()=>({runtimeEnv:async()=>env}));
-const db=iamDb(env.CONTROL_DB),key=()=>crypto.randomUUID();
+const db=env.CONTROL_DB,key=()=>crypto.randomUUID();
 beforeAll(async()=>{await applyMigrations(db,env.CONTROL_TEST_MIGRATIONS);});
 beforeEach(()=>{adapter.test.mockReset();adapter.test.mockResolvedValue({userCount:1,groupCount:0,snapshot:{complete:true,users:[{externalId:'fixture-user',username:'fixture',name:'Declared directory fixture',enabled:true,groupIds:[]}],groups:[]}});});
 async function account(role='platform_admin',withAssignment=true):Promise<IamActor>{

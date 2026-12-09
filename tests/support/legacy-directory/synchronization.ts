@@ -4,14 +4,13 @@ import type {ConnectionRow} from '@erpx/identity-access-server/domain/directorie
 import type {ProviderSnapshot} from '@erpx/identity-access-server/domain/providers';
 import type {DirectoryTransaction} from './directories';
 import type {PostgresDatabase} from '@erpx/platform-runtime-server/public/runtime/postgres';
-import {iamDb} from '@erpx/identity-access-server/public/iam-db';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {readDirectory} from '@erpx/identity-access-server/public/iam-providers';
 import {validateIamGrant,insertIamGrant} from '@erpx/identity-access-server/public/iam-grants';
 import {directoryTx} from './directory-transaction';
 import {createDirectorySynchronization} from './directory-synchronization';
 function synchronization(raw: PostgresDatabase) {
-const db=iamDb(raw),clients=new WeakMap<DirectoryTransaction,PoolClient>();
+const db=raw,clients=new WeakMap<DirectoryTransaction,PoolClient>();
 const client=(tx:DirectoryTransaction)=>{const c=clients.get(tx);if(!c)throw Error('DIRECTORY_TRANSACTION_CLOSED');return c;};
 return createDirectorySynchronization({error: (...args) => new ApiError(...args),
 now: Date.now,

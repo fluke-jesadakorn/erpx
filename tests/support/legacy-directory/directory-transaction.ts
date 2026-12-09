@@ -2,12 +2,14 @@ import 'server-only';
 import type {PoolClient} from 'pg';
 import type {IamActor} from '@erpx/identity-access-server/domain/iam-actor';
 import type {DirectoryTransaction} from './directories';
+import {iamJsonField} from '../iam-json';
 export function directoryTx(c: PoolClient, actor?: IamActor): DirectoryTransaction {
     const tx: DirectoryTransaction = { lockTrustConnection: async (facts) => {
             if (!actor)
                 throw new Error("IAM actor required for command transaction");
             const { id } = facts;
-            return (await c.query("SELECT * FROM iam_connections WHERE id=$1 AND company_id=$2 FOR UPDATE", [id, actor.companyId])).rows[0] ?? null;
+            const row = (await c.query("SELECT * FROM iam_connections WHERE id=$1 AND company_id=$2 FOR UPDATE", [id, actor.companyId])).rows[0];
+            return row ? iamJsonField(row, 'config') as never : null;
         },
         replaceTrustConnection: async (facts) => {
             const { input, id } = facts;
@@ -41,7 +43,8 @@ export function directoryTx(c: PoolClient, actor?: IamActor): DirectoryTransacti
             if (!actor)
                 throw new Error("IAM actor required for command transaction");
             const { id } = facts;
-            return (await c.query("SELECT * FROM iam_connections WHERE id=$1 AND company_id=$2", [id, actor.companyId])).rows[0] ?? null;
+            const row = (await c.query("SELECT * FROM iam_connections WHERE id=$1 AND company_id=$2", [id, actor.companyId])).rows[0];
+            return row ? iamJsonField(row, 'config') as never : null;
         },
         disableTrustConnection: async (facts) => {
             if (!actor)
@@ -63,9 +66,10 @@ export function directoryTx(c: PoolClient, actor?: IamActor): DirectoryTransacti
         },
         lockSnapshotConnection: async (facts) => {
             const { connection } = facts;
-            return (await c.query("SELECT * FROM iam_connections WHERE id=$1 FOR UPDATE", [
+            const row = (await c.query("SELECT * FROM iam_connections WHERE id=$1 FOR UPDATE", [
                 connection.id,
-            ])).rows[0] ?? null;
+            ])).rows[0];
+            return row ? iamJsonField(row, 'config') as never : null;
         },
         storeDirectoryHierarchy: async (facts) => { const { connection, hierarchy, now } = facts; return void await c.query("INSERT INTO iam_directory_hierarchies(connection_id,hierarchy_json,observed_at) VALUES($1,$2,$3) ON CONFLICT(connection_id) DO UPDATE SET hierarchy_json=excluded.hierarchy_json,observed_at=excluded.observed_at", [connection.id, JSON.stringify(hierarchy), now]); },
         observeDirectoryGroup: async (facts) => {
@@ -110,7 +114,8 @@ export function directoryTx(c: PoolClient, actor?: IamActor): DirectoryTransacti
         mappingParent: async (facts) => { const { connection, m } = facts; return (await c.query(`SELECT * FROM ${connection.company_id === "platform" ? "platform_assignments" : "assignments"} WHERE id=$1`, [m.parent_id])).rows[0] ?? null; },
         mappingParentPolicy: async (facts) => {
             const { parent, connection } = facts;
-            return (await c.query("SELECT v.grantable_json FROM iam_roles r JOIN iam_role_revisions v ON v.company_id=r.company_id AND v.role_id=r.id AND v.revision=r.published_revision WHERE r.id=$1 AND r.company_id IN ('*',$2)", [parent.role, connection.company_id])).rows[0] ?? null;
+            const row = (await c.query("SELECT v.grantable_json FROM iam_roles r JOIN iam_role_revisions v ON v.company_id=r.company_id AND v.role_id=r.id AND v.revision=r.published_revision WHERE r.id=$1 AND r.company_id IN ('*',$2)", [parent.role, connection.company_id])).rows[0];
+            return row ? iamJsonField(row, 'grantable_json') as never : null;
         },
         recordHealthySync: async (facts) => {
             const { now, connection } = facts;
@@ -143,7 +148,8 @@ export function directoryTx(c: PoolClient, actor?: IamActor): DirectoryTransacti
             if (!actor)
                 throw new Error("IAM actor required for command transaction");
             const { input } = facts;
-            return (await c.query("SELECT p.snapshot_json FROM iam_connection_previews p JOIN iam_connections c ON c.id=p.connection_id AND c.version=p.version WHERE c.id=$1 AND c.company_id=$2", [input.connectionId, actor.companyId])).rows[0] ?? null;
+            const row = (await c.query("SELECT p.snapshot_json FROM iam_connection_previews p JOIN iam_connections c ON c.id=p.connection_id AND c.version=p.version WHERE c.id=$1 AND c.company_id=$2", [input.connectionId, actor.companyId])).rows[0];
+            return row ? iamJsonField(row, 'snapshot_json') as never : null;
         },
         activateTestedConnection: async (facts) => {
             if (!actor)
