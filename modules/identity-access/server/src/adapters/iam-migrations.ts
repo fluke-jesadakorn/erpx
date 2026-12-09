@@ -9,7 +9,6 @@ import { createMigrationService, type MigrationTransaction } from '@erpx/identit
 import type { ConnectionRow } from '@erpx/identity-access-server/domain/directories';
 import type { MigrationIdentity, MigrationPerson } from '@erpx/identity-access-server/domain/migrations';
 const clients = new WeakMap<MigrationTransaction, PoolClient>();
-import { iamDb } from "@erpx/identity-access-server/public/iam-db";
 import "server-only";
 import { createHash } from "node:crypto";
 import { z } from "zod";
@@ -181,7 +180,6 @@ function migrationTx(c: PoolClient, actor: IamActor): MigrationTransaction {
     return tx;
 }
 function migrationService(raw?: PostgresDatabase) {
-    const db = raw ? iamDb(raw) : undefined;
     let environment: Awaited<ReturnType<typeof runtimeEnv>>;
     const control = async () => environment ??= await runtimeEnv();
     return createMigrationService({ error: (...args) => new ApiError(...args), now: Date.now, id: () => crypto.randomUUID(), digest: (value) => createHash('sha256').update(value).digest('hex'), companyScope: assertCompanyScope, fresh: requireFreshMfa, platformIdentity: async (userId) => { const plan = await planIdentityControlRead(PC_PLATFORM_IDENTITY_PROBE, [userId]); return !!await executeNativeFirst((await control()).CONTROL_DB, plan); }, readyControl: async () => { await control(); }, localRecoveryReady, controlIdentity: async (connection, identity, userId, email, now) => {
@@ -196,5 +194,5 @@ function migrationService(raw?: PostgresDatabase) {
                 await nativePrepare("w_3b27f567191b")
                     .bind(`directory-${connection.id}-${userId}`, identity.external_id, `directory-${connection.id}`, userId, now, now, connection.config.issuer)
                     .run();
-        }, command: async (actor, key, operation, payload, permission, run) => iamCommand(db!, actor, key, operation, payload, permission, async (c) => run(migrationTx(c, actor))), validateGrant: (tx, actor, input, parentId) => validateIamGrant(clients.get(tx)!, actor, input, parentId), insertGrant: (tx, actor, input, parentId) => insertIamGrant(clients.get(tx)!, actor, input, parentId), review: (tx, actor, kind, payload, reason) => proposeIamReview(clients.get(tx)!, actor, kind, payload, reason) });
+        }, command: async (actor, key, operation, payload, permission, run) => iamCommand(raw!, actor, key, operation, payload, permission, async (c) => run(migrationTx(c, actor))), validateGrant: (tx, actor, input, parentId) => validateIamGrant(clients.get(tx)!, actor, input, parentId), insertGrant: (tx, actor, input, parentId) => insertIamGrant(clients.get(tx)!, actor, input, parentId), review: (tx, actor, kind, payload, reason) => proposeIamReview(clients.get(tx)!, actor, kind, payload, reason) });
 }

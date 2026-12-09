@@ -91,7 +91,7 @@ describe('Identity access read-tail r41 wiring', () => {
   test('authority evaluation, terminal locks, native routes and public contracts stay untouched', () => {
     const pins: [string, string][] = [
       ['adapters/read-tail-family-r41.ts', '37addf1163c7188edda85df22f73a018acae972133c15e6dc6d62c44ee060d4d'],
-      ['adapters/iam-inspector.ts', '3410192542ec1a56e278076768e0a0c6ca1ea20aff1d795c21d828836f33ad42'],
+      ['adapters/iam-inspector.ts', '87eded7f302e785d693bbbe5d0ca0c3d9edaf86745af190dbbbb495802c36d04'],
       ['adapters/people-lifecycle-facts.ts', '911fa5b359af098707b891f26b1d610be028872a7cc65e34b8b9900515a6e6a5'],
       ['adapters/read-tail-family-r40.ts', 'c11d55c10680737237eaff32c11b3eddf074384046a5cdf66becad330a811690'],
       ['adapters/read-tail-family-r39.ts', '47f1dcbc1b807f6f2871e2eb1ade3be5997b3f43793a71c2f2532f71aef01397'],

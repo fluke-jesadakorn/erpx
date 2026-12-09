@@ -12,17 +12,17 @@ import "server-only";
 import type { PermissionActor, RoleRevision } from "@erpx/identity-access-ui/lib/iam";
 import type { SqlDatabase, SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
+const iamJsonList = (value: string[] | string): string[] => typeof value === "string" ? JSON.parse(value) : value;
 export async function iamRole(db: SqlDatabase, companyId: string, id: string): Promise<RoleRevision | null> {
-    db = iamDb(db);
     const r = await executeNativeFirst<{
         id: string;
         name: string;
         company_id: string;
         published_revision: number;
         built_in: boolean;
-        permissions_json: string[];
-        grantable_json: string[];
-        scopes_json: string[];
+        permissions_json: string[] | string;
+        grantable_json: string[] | string;
+        scopes_json: string[] | string;
         status: string;
     }>(db, await planIdentityControlRead(PC_IAM_PUBLISHED_ROLE, [companyId, id]));
     return r
@@ -32,9 +32,9 @@ export async function iamRole(db: SqlDatabase, companyId: string, id: string): P
             companyId: r.company_id,
             revision: r.published_revision,
             builtIn: r.built_in,
-            permissions: r.permissions_json,
-            grantablePermissions: r.grantable_json,
-            scopes: r.scopes_json,
+            permissions: iamJsonList(r.permissions_json),
+            grantablePermissions: iamJsonList(r.grantable_json),
+            scopes: iamJsonList(r.scopes_json),
             status: r.status,
         }
         : null;
@@ -51,21 +51,20 @@ export async function iamRoles(db: SqlDatabase, companyId: string, ids: readonly
         published_revision: number;
         built_in: boolean;
         status: string;
-        permissions_json: string[];
-        grantable_json: string[];
-        scopes_json: string[];
-    }>(iamDb(db), await planIdentityControlRead(PC_IAM_ROLES_JSON, [companyId, JSON.stringify(unique)]))).results;
+        permissions_json: string[] | string;
+        grantable_json: string[] | string;
+        scopes_json: string[] | string;
+    }>(db, await planIdentityControlRead(PC_IAM_ROLES_JSON, [companyId, JSON.stringify(unique)]))).results;
     const roles = new Map<string, RoleRevision>();
     for (const r of rows)
         if (!roles.has(r.id))
             roles.set(r.id, {
                 id: r.id, name: r.name, companyId: r.company_id, revision: r.published_revision, builtIn: r.built_in,
-                permissions: r.permissions_json, grantablePermissions: r.grantable_json, scopes: r.scopes_json, status: r.status,
+                permissions: iamJsonList(r.permissions_json), grantablePermissions: iamJsonList(r.grantable_json), scopes: iamJsonList(r.scopes_json), status: r.status,
             });
     return roles;
 }
 export async function readIamAuthorityFacts(db: SqlDatabase, companyId: string, userId: string, roleId: string, sessionId?: string) {
-    db = iamDb(db);
     // One authoritative snapshot per invocation, never reused across requests or transactions.
     // Keep policy decisions in the application service and mutation guards in the write transaction.
     // PostgreSQL resolves every referenced relation before evaluating CASE.

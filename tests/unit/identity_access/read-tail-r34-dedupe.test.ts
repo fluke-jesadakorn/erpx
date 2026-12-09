@@ -169,7 +169,7 @@ describe('Identity access read-tail r34 wiring', () => {
       ['adapters/read-tail-family-r34.ts', '95e25ead2dac0a1832535f73794691036025e14748f1c17ac342c9620b3750be'],
       ['adapters/workflow-role-facts.ts', 'e5a885b0baaf234d8c8904cad00bff1a8487da20e30bca2e4a5e6979ecde7719'],
       ['adapters/iam-service-reads.ts', 'cfa462d64e8a62ba311c2b486d0fb3e86338a859aea74a090cbae7e76bbd93f5'],
-      ['adapters/iam-store.ts', 'dedc7812363985f51bc0133e1d8d86e3ca974691266053ea28bbb0650c95598a'],
+      ['adapters/iam-store.ts', '850c4fe2e1a72931bdd689f1eeec3acb2bd2746e4bf71c4789737d4353770302'],
       ['adapters/queued-social-source-authority.ts', '5a4ec01bbb31d17bfb17e0b326abbc8b11ede05c866d1faea13f1000b68bee36'],
       ['adapters/executive-authority-source.ts', '7fcfa18847161504767ae7de32083d62d4aac803ac6c8f46395049a4bd867488'],
       ['adapters/record-source-authority.ts', '8edfe335c74407c48a69f846add67bee54f16f871e21a4597c62db17f3cd78f9'],

@@ -12,7 +12,6 @@ import { decodeJwt } from "jose";
 import { createAuthEndpoint, APIError } from "better-auth/api";
 import { setSessionCookie } from "better-auth/cookies";
 import type { GenericOAuthConfig } from "better-auth/plugins/generic-oauth";
-import { iamDb } from "@erpx/identity-access-server/public/iam-db";
 import { runtimeEnv } from "../../../../../platform/runtime/server/src/public/runtime";
 async function directoryUser(connectionId: string, externalId: string) {
     const {routedConnection}=await import('@erpx/identity-access-server/public/directory-lookup');
@@ -70,7 +69,7 @@ export async function directoryOidcConfig(id: string): Promise<GenericOAuthConfi
         disableSignUp: true,
         disableImplicitSignUp: true,
         accountSubject: ({ profile }) => directorySubject(connection.provider, profile),
-        getUserInfo: async (tokens) => createDirectoryOidcUserInfo({ decode: decodeJwt, bind: async (subject, externalId) => { const { db } = await routedConnection(id), bindings = iamDb(db); return !!await nativePrepare("w_cfbe146d6f66").bind(id, issuer, subject, externalId).first(); }, approved: (externalId) => directoryUser(id, externalId), user: async (userId) => {
+        getUserInfo: async (tokens) => createDirectoryOidcUserInfo({ decode: decodeJwt, bind: async (subject, externalId) => { await routedConnection(id); return !!await nativePrepare("w_cfbe146d6f66").bind(id, issuer, subject, externalId).first(); }, approved: (externalId) => directoryUser(id, externalId), user: async (userId) => {
                 const env = await runtimeEnv();
                 return planIdentityStatement(env.CONTROL_DB,PC_DIRECTORY_USER_NAME_EMAIL,[userId]).first<{
                     name: string;

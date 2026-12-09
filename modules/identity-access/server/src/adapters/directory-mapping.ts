@@ -5,7 +5,6 @@ import { z } from 'zod';
 import type { PoolClient, QueryResult } from 'pg';
 import type { PostgresDatabase } from '@erpx/platform-runtime-server/public/runtime/postgres';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
-import { iamDb } from '@erpx/identity-access-server/public/iam-db';
 import { iamCommand } from '@erpx/identity-access-server/public/iam-transactions';
 import type { IamActor } from '@erpx/identity-access-server/public/iam-context';
 import { proposeIamReview } from '@erpx/identity-access-server/public/iam-service';
@@ -31,8 +30,7 @@ export async function proposeMapping(
   input: z.infer<typeof mappingInput>,
   key: string,
 ) {
-  const database = iamDb(db);
-  return iamCommand(database, actor, key, 'mapping.propose', input, 'iam.manage', async (c) => {
+  return iamCommand(db, actor, key, 'mapping.propose', input, 'iam.manage', async (c) => {
     if (!(await knownGroup(c, actor, input))) {
       const preview = await previewGroups(c, actor, input);
       const groups = (preview?.snapshot_json as { groups?: { externalId?: string }[] } | undefined)?.groups ?? [];
