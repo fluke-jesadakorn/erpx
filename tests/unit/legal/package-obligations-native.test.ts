@@ -97,6 +97,14 @@ import {
   LEGAL_RD_INTAKE_FORM_APPROVED,
   LEGAL_RD_AUTHORITY,
   LEGAL_RD_ITEM_KIND,
+  LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENF_PROD,
+  LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_ENF_PROD,
+  LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_MGR_PROD,
+  LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_MGR_PROD,
+  LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_ENF_PROD,
+  LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_ENF_PROD,
+  LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_MGR_PROD,
+  LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_MGR_PROD,
   LEGAL_RD_SETTINGS_ENABLED_FLAG,
   LEGAL_RD_RETENTION_EXECUTION_SOURCE,
   LEGAL_RD_DESTRUCTION_DRAIN,
@@ -455,6 +463,14 @@ const fixedKinds = [
   LEGAL_RD_INTAKE_FORM_APPROVED,
   LEGAL_RD_AUTHORITY,
   LEGAL_RD_ITEM_KIND,
+  LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENF_PROD,
+  LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_ENF_PROD,
+  LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_MGR_PROD,
+  LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_MGR_PROD,
+  LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_ENF_PROD,
+  LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_ENF_PROD,
+  LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_MGR_PROD,
+  LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_MGR_PROD,
   LEGAL_RD_SETTINGS_ENABLED_FLAG,
   LEGAL_RD_RETENTION_EXECUTION_SOURCE,
   LEGAL_RD_DESTRUCTION_DRAIN,
@@ -1127,6 +1143,20 @@ describe('native Legal fixed read cutover', () => {
       'SELECT * FROM legal_authorities WHERE id=? AND item_id=?',
     );
     expect(reads[LEGAL_RD_ITEM_KIND]).toBe('SELECT kind FROM legal_items WHERE id=?');
+    for (const [kind,digest] of [
+      [LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENF_PROD,'16ea7f25f10fb531ca8b801ae34d0ad177fb3c2c146915780bf2382dc5751051'],
+      [LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_MGR_PROD,'aebf846b47007a92ddb453dceafb0242b111a1d5efdf83ef8b9aa779e3b2f229'],
+      [LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_ENF_PROD,'38fff66e6bde72c9f594cb9d48fb643fded48c877e15846775cb0aa5567ff263'],
+      [LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_MGR_PROD,'93f57b9d725a9cbb7f82d454b361e694e43166a3fe3cf25d3a0f77eea7976b76'],
+      [LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_ENF_PROD,'f492f55cedbc5fb3942e78921c58e424c09946b4645abdb73325d86f46ed4c2d'],
+      [LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_MGR_PROD,'b3d7f132ccb0a1d473a4c628f97e60d5825a3ebea4e8ab238740e7f5738ec0c1'],
+      [LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_ENF_PROD,'d1f1d9c8a5ee2fcafc31eb121c3109718a8da8a35f9bed841bd2e2af5cb87268'],
+      [LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_MGR_PROD,'163c6eae802d993b97785d1f352882bd19cd0e0a48f994eef33847845f70695e'],
+    ] as const) {
+      expect(createHash('sha256').update(reads[kind]).digest('hex')).toBe(digest);
+      expect(reads[kind]).toContain("FROM company_feature_rollouts f WHERE f.company_id=legal_native.company_id AND f.module_id='legal'");
+      expect(reads[kind]).toContain('AND FALSE ELSE');
+    }
     expect(reads[LEGAL_RD_SETTINGS_ENABLED_FLAG]).toBe(
       'SELECT 1 FROM legal_settings WHERE company_id=? AND enabled',
     );
@@ -1477,6 +1507,8 @@ describe('native Legal fixed read cutover', () => {
     expect(executed).toContain('LEGAL_GUARD_MEMBER_PRESENT');
     expect(executed).toContain('LEGAL_GUARD_EXECUTED_CURRENT');
     expect(record).toContain('LEGAL_RD_ITEM_KIND');
+    for (const kind of [LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENF_PROD,LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_ENF_PROD,LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_MGR_PROD,LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_MGR_PROD,LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_ENF_PROD,LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_ENF_PROD,LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_MGR_PROD,LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_MGR_PROD])
+      expect(record).toContain(kind.toUpperCase());
     expect(rollout).toContain('LEGAL_RD_SETTINGS_ENABLED_FLAG');
     expect(execution).toContain('LEGAL_RD_RETENTION_EXECUTION_SOURCE');
     for (const kind of Object.values(reads))
@@ -1506,7 +1538,7 @@ describe('native Legal fixed read cutover', () => {
     expect(plan).toContain('include_str!("legal-read-plan-sources.json")');
     expect(plan).toContain('include_str!("legal-write-plan-sources.json")');
     expect(plan).toContain('pub fn plan_legal_write');
-    expect(plan).toContain('pub const LEGAL_RD_KINDS: [&str; 520]');
+    expect(plan).toContain('pub const LEGAL_RD_KINDS: [&str; 528]');
     expect(plan).toContain('pub fn legal_read_plan_sql');
     expect(publicRead).toContain('LEGAL_RD_PORTAL_DOCUMENT_SUMMARY');
     expect(publicRead).toContain('legal_read_plan_sql');

@@ -606,6 +606,14 @@ pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_ENF: &str = "legal_rd_record_w
 pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_ENF: &str = "legal_rd_record_workspace_guard_r_false_enf";
 pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_MGR: &str = "legal_rd_record_workspace_guard_n_false_mgr";
 pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_MGR: &str = "legal_rd_record_workspace_guard_r_false_mgr";
+pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENF_PROD: &str = "legal_rd_record_workspace_guard_n_true_enf_prod";
+pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_ENF_PROD: &str = "legal_rd_record_workspace_guard_r_true_enf_prod";
+pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_MGR_PROD: &str = "legal_rd_record_workspace_guard_n_true_mgr_prod";
+pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_MGR_PROD: &str = "legal_rd_record_workspace_guard_r_true_mgr_prod";
+pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_ENF_PROD: &str = "legal_rd_record_workspace_guard_n_false_enf_prod";
+pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_ENF_PROD: &str = "legal_rd_record_workspace_guard_r_false_enf_prod";
+pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_MGR_PROD: &str = "legal_rd_record_workspace_guard_n_false_mgr_prod";
+pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_MGR_PROD: &str = "legal_rd_record_workspace_guard_r_false_mgr_prod";
 pub const LEGAL_RD_INTEGRATIONS_RECORDS_N_ENF_PROD: &str = "legal_rd_integrations_records_n_enf_prod";
 pub const LEGAL_RD_INTEGRATIONS_RECORDS_N_MGR_PROD: &str = "legal_rd_integrations_records_n_mgr_prod";
 pub const LEGAL_RD_INTEGRATIONS_RECORDS_R_ENF_PROD: &str = "legal_rd_integrations_records_r_enf_prod";
@@ -620,7 +628,7 @@ pub const LEGAL_RD_INTEGRATIONS_CALENDAR_R_ENF_PROD: &str = "legal_rd_integratio
 pub const LEGAL_RD_INTEGRATIONS_CALENDAR_R_MGR_PROD: &str = "legal_rd_integrations_calendar_r_mgr_prod";
 
 /// Every fixed read kind in contract order.
-pub const LEGAL_RD_KINDS: [&str; 520] = [
+pub const LEGAL_RD_KINDS: [&str; 528] = [
     LEGAL_RD_PORTAL_DOCUMENT_SUMMARY,
     LEGAL_RD_PORTAL_COMMENTS,
     LEGAL_RD_PORTAL_ENVELOPES,
@@ -1124,6 +1132,14 @@ pub const LEGAL_RD_KINDS: [&str; 520] = [
     LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_ENF,
     LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_MGR,
     LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_MGR,
+    LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENF_PROD,
+    LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_ENF_PROD,
+    LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_MGR_PROD,
+    LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_MGR_PROD,
+    LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_ENF_PROD,
+    LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_ENF_PROD,
+    LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_MGR_PROD,
+    LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_MGR_PROD,
     LEGAL_RD_DESTRUCTION_HELD,
     LEGAL_RD_ENROLLMENT_SHARE_OPEN,
     LEGAL_RD_ENROLLMENT_SHARE_ENF,
@@ -1760,7 +1776,7 @@ mod tests {
     fn fixed_read_contract_is_complete_bounded_and_read_only() {
         assert_eq!(
             digest(LEGAL_READ_PLAN_SOURCES_JSON),
-            "a1106e9ff890a905e00a015c9d795bd7a5a811008ddeceaa2c67ed17011902a1"
+            "afae102e5a4cc4042d1025a994beacf6684a6ae36de4f11d4f7f7e09aa666c69"
         );
         let reads = legal_reads();
         assert_eq!(reads.len(), LEGAL_RD_KINDS.len());
@@ -2231,6 +2247,10 @@ mod tests {
                 LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_MGR,
                 LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_ENF,
                 LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_MGR,
+                LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENF_PROD,
+                LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_MGR_PROD,
+                LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_ENF_PROD,
+                LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_MGR_PROD,
             ]
             .contains(&kind)
             {
@@ -2240,6 +2260,10 @@ mod tests {
                 LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_MGR,
                 LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_ENF,
                 LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_MGR,
+                LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_ENF_PROD,
+                LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_MGR_PROD,
+                LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_ENF_PROD,
+                LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_MGR_PROD,
             ]
             .contains(&kind)
             {
