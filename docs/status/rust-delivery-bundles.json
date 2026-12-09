@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32401,
+    "revision": 32406,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T08:17:20.884Z",
-      "expiresAt": "2026-12-09T08:47:20.884Z",
+      "heartbeatAt": "2026-12-09T08:18:24.143Z",
+      "expiresAt": "2026-12-09T08:48:24.143Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -349240,7 +349240,7 @@
         "owner": "operations",
         "title": "Operations metric fragment-port collapse",
         "kind": "migration",
-        "status": "pending",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -349254,13 +349254,42 @@
           "owner:operations"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "341e263cfe950421aaa230ee4451e2346c6a3740",
+        "implementedCommit": "dbe58ea07fce7ead5b4e890bcf4fcb07bba57529",
+        "lastPushedSha": "dbe58ea07fce7ead5b4e890bcf4fcb07bba57529",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "dbe58ea07fce7ead5b4e890bcf4fcb07bba57529",
+            "before": 360,
+            "after": 1,
+            "residual": [
+              {
+                "path": "modules/operations/server/src/adapters/executive-metric-projections.ts",
+                "writes": 1,
+                "removalTaskId": "retire.operations.exec-metric-fallback-shapes",
+                "removalCondition": "Widen fragment gates or register remaining shapes (age-band parameterization decision, base/HR/unselected/handover/prod), then remove retained TS builder at line 259."
+              }
+            ],
+            "note": "20 fragment kinds native (exception 4 + open 8 + escalations 8 templates; READS 208 -> 252... incl. subset slice 232). Purchase fragment spliced with collab-style guards (non-empty, no ';', single marker); 360 assembly checks byte-identical to census. Counting: 360 enforced variants -> 1 retained fallback site."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "dbe58ea07fce7ead5b4e890bcf4fcb07bba57529",
+            "note": "132 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "dbe58ea07fce7ead5b4e890bcf4fcb07bba57529",
+            "note": "worker exit 0; lead re-run no operations error lines."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Exception/open/escalations enforced shapes explode to 72/144/144 variants; collapse via purchase/routine fragment port (Rust-owned site bytes + validated fragment splice) or Rust-side composition protocol. Age-band Date.now() parameterization decision also required. Census .scratch/dev/render/exec-metric-fallback-census.json.",
+        "nextAction": "Closed with remaining shapes tracked.",
         "handoff": null,
         "scopeRefinementRequired": false
       }
@@ -349272,20 +349301,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 3128,
-      "migratedPackets": 2664,
+      "migratedPackets": 2665,
       "statusCounts": {
-        "pending": 34,
+        "pending": 33,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2664,
+        "migrated": 2665,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T08:17:37.465Z",
+    "updatedAt": "2026-12-09T08:18:40.317Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
