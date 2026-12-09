@@ -79,11 +79,9 @@ describe('crm read-tail r41 byte-identical head reuse', () => {
     expect(l).not.toContain('`SELECT f.id,f.status,f.due_date,f.order_id');
 
     const a = src('analytics.ts');
-    expect(a.match(/crmScopedDescListSql\(/g)).toHaveLength(2);
-    expect(a).toContain('crmScopedDescListSql(`candidate.id,candidate.crm_lead_id');
-    expect(a).toContain("'candidate.created_at,candidate.id')");
-    expect(a).toContain('crmScopedDescListSql(`touch.lead_id,touch.campaign_id');
-    expect(a).toContain("'touch.occurred_at,touch.id')");
+    expect(a.match(/crmScopedDescListSql\(/g) ?? []).toHaveLength(0);
+    expect(a).toContain('CRM_RD_ANALYTICS_CANDIDATES_ENFORCED');
+    expect(a).toContain('CRM_RD_ANALYTICS_TOUCHES_ENFORCED');
     expect(a).not.toContain('`SELECT candidate.id,candidate.crm_lead_id');
     expect(a).not.toContain('`SELECT touch.lead_id,touch.campaign_id');
 
@@ -97,8 +95,8 @@ describe('crm read-tail r41 byte-identical head reuse', () => {
   test('keeps every caller bind order unchanged', () => {
     const l = src('leads.ts'), a = src('analytics.ts'), r = src('record-purchases.ts');
     expect(l).toContain('nativeCrmReadAll<Row>(CRM_RD_LEAD_SOURCE_FOLLOWUPS,[a.companyId,row.account_customer_id,a.branchId,a.branchId,a.departmentId,a.departmentId],write)');
-    expect(a).toContain("'candidate.created_at,candidate.id')).bind(...marketing.args,a.companyId,a.branchId,a.branchId,a.departmentId,a.departmentId,f.branchId??null,f.branchId??null,start,end)");
-    expect(a).toContain("'touch.occurred_at,touch.id')).bind(...marketing.args,a.companyId,...crm.args)");
+    expect(a).toContain('[...marketing.args,a.companyId,a.branchId,a.branchId,a.departmentId,a.departmentId,f.branchId??null,f.branchId??null,start,end]');
+    expect(a).toContain('[...marketing.args,a.companyId,...crm.args]');
     expect(r).toContain('.bind(actor.assignmentId,actor.userId,actor.role,actor.userId,actor.userId,actor.companyId,...ids,...visible.args)');
   });
 
@@ -128,7 +126,7 @@ describe('crm read-tail r41 byte-identical head reuse', () => {
   });
 
   test('retirement:ts-statements drops from the r40 AFTER=95 to 91', () => {
-    expect(totalSelects()).toBe(16);
+    expect(totalSelects()).toBe(15);
     expect(totalSelects()).toBeLessThan(95);
   });
 });

@@ -42,8 +42,9 @@ describe('crm read-tail r31 byte-identical SELECT-head family', () => {
     expect((helper.match(/SELECT /g) ?? []).length).toBe(0);
 
     const analytics = src('analytics.ts');
-    expect(analytics).toContain("crmRevenueJournalHeadSql(' lead_id',crmAnalyticsSalesPostingSources)");
-    expect(analytics).toContain("crmRevenueJournalHeadSql('',crmHotelAnalyticsPostingSources)");
+    expect(analytics).not.toContain("crmRevenueJournalHeadSql(' lead_id',crmAnalyticsSalesPostingSources)");
+    expect(analytics).not.toContain("crmRevenueJournalHeadSql('',crmHotelAnalyticsPostingSources)");
+    expect(analytics).toContain('CRM_RD_ANALYTICS_REVENUE_SHADOW');
 
     expect(analytics).not.toContain('SELECT l.id lead_id,journal.primary_journal_id,journal.revenue_minor FROM crm_leads l');
     expect(analytics).not.toContain('UNION SELECT l.id,journal.primary_journal_id,journal.revenue_minor FROM crm_leads l');
@@ -57,7 +58,7 @@ describe('crm read-tail r31 byte-identical SELECT-head family', () => {
     expect(purchases).toContain('CRM_RD_COMMAND_RECEIPT_EXISTS');
     expect(purchases).toContain('CRM_RD_MARKETING_ASSIGNMENT_ALLOWED');
     expect(purchases).toContain('export const crmAssignmentModuleExists=');
-    expect(analytics).toContain('crmAssignmentScopeExistsSql');
+    expect(purchases).toContain('crmAssignmentScopeExistsSql');
     for (const kind of ['crm_stmt_1', 'crm_stmt_4', 'crm_stmt_17']) expect(ledger).toContain(kind);
     for (const [file, token] of [
       ['read-tail-r24-sql.ts', 'export const crmCreatorLeadScopeSql'],
@@ -80,7 +81,7 @@ describe('crm read-tail r31 byte-identical SELECT-head family', () => {
   });
 
   test('retirement:ts-statements folds the revenue-journal head (28 -> 27)', () => {
-    expect(totalSelects()).toBe(16);
+    expect(totalSelects()).toBe(15);
     expect(totalSelects()).toBeLessThan(123);
   });
 });

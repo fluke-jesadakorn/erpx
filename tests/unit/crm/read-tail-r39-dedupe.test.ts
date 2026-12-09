@@ -90,13 +90,14 @@ describe('crm read-tail r39 byte-identical head composition', () => {
     expect(p).not.toContain('`SELECT id,display_name${nameAlias} FROM (');
 
     const a = src('analytics.ts');
-    expect(a.match(/crmClockedReadSql\(/g)).toHaveLength(2);
+    expect(a.match(/crmClockedReadSql\(/g)).toHaveLength(1);
     expect(a).toContain("import {crmClockedReadSql} from './read-tail-r39-sql';");
     expect(a).not.toContain('`WITH ${clock} SELECT ');
-    expect(a.split('`WITH ${clock},source_journals AS(')).toHaveLength(2);
+    expect(a.split('`WITH ${clock},source_journals AS(')).toHaveLength(1);
+    expect(a).toContain('CRM_RD_ANALYTICS_REVENUE_SCOPED');
     expect(a).toContain("nativeCrmReadAll<Row>(access?CRM_RD_ANALYTICS_PROPERTY_OPTIONS_SCOPED:CRM_RD_ANALYTICS_PROPERTY_OPTIONS,[a.companyId,a.branchId,a.branchId,...(access?[a.departmentId,a.assignmentId,a.userId,a.role]:[])],write)");
     expect(a).toContain('crmClockedReadSql(clock,`l.id,l.account_id,l.contact_id,l.created_at,l.owner_id,l.status,l.due_date,v.id opportunity_id,');
-    expect(a).toContain('crmClockedReadSql(clock,`cost.campaign_id,COALESCE(SUM(line.debit_minor-line.credit_minor),0) amount');
+    expect(a).toContain('CRM_RD_ANALYTICS_COSTS_ENFORCED');
     expect(a).toContain('(SELECT MIN(stay.checked_in_at) FROM (${crmHotelAnalyticsStays}) stay');
     expect(a).toContain('EXISTS(${crmSelectOneSql(`(${touch.sql}) touch');
   });
@@ -108,10 +109,10 @@ describe('crm read-tail r39 byte-identical head composition', () => {
     expect(l).toContain('nativeCrmReadAll<Row>(CRM_RD_ACTIVE_CUSTOMER_PARTIES,[a.companyId],write)');
     expect(src('identities.ts')).toContain('nativeCrmReadAll<Row>(CRM_RD_ACTIVE_CUSTOMER_PARTIES,[a.companyId],write)');
     expect(a).toContain('nativeCrmReadAll<Row>(CRM_RD_ANALYTICS_BRANCH_OPTIONS,[a.companyId,a.branchId,a.branchId],write)');
-    expect(a).toContain("crmCampaignOptionsSql(marketing.sql,'campaign',true)).bind(...marketing.args,a.companyId)");
+    expect(a).toContain('CRM_RD_ANALYTICS_CAMPAIGN_OPTIONS_ENFORCED,[...marketing.args,a.companyId],write)');
     expect(a).toContain('[a.companyId,a.branchId,a.branchId,...(access?[a.departmentId,a.assignmentId,a.userId,a.role]:[])');
     expect(a).toContain('.bind(...sales.args,...hotel.args,a.companyId,');
-    expect(a).toContain('.bind(...marketing.args,a.companyId,f.from,f.to,');
+    expect(a).toContain('[...marketing.args,a.companyId,f.from,f.to,...(access?[a.branchId,a.departmentId,a.assignmentId,a.userId,a.role]:[])]');
   });
 
   test('leaves locks, command receipts, native kinds and r8-r38 helpers untouched', () => {
@@ -146,7 +147,7 @@ describe('crm read-tail r39 byte-identical head composition', () => {
   });
 
   test('retirement:ts-statements folds the clocked CTE head (32 -> 31)', () => {
-    expect(totalSelects()).toBe(16);
+    expect(totalSelects()).toBe(15);
     expect(totalSelects()).toBeLessThan(32);
   });
 });

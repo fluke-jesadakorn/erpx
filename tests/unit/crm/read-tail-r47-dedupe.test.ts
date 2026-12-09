@@ -123,7 +123,7 @@ describe('crm read-tail r47 byte-identical MATERIALIZED and owned-source heads',
   });
 
   test('retirement:ts-statements folds the MATERIALIZED head (37 -> 36)', () => {
-    expect(totalSelects()).toBe(16);
+    expect(totalSelects()).toBe(15);
     expect(totalSelects()).toBeLessThan(37);
   });
 });

@@ -137,7 +137,8 @@ describe('crm read-tail r40 byte-identical tail composition', () => {
 
     const a = src('analytics.ts');
     expect(a.match(/crmDistinctOwnerSql\(/g) ?? []).toHaveLength(0);
-    expect(a).toContain("import {crmScopedDescListSql} from './read-tail-r40-sql';");
+    expect(a).not.toContain("import {crmScopedDescListSql} from './read-tail-r40-sql';");
+    expect(a).toContain('CRM_RD_ANALYTICS_CANDIDATES_ENFORCED');
     expect(a).toContain('CRM_RD_ANALYTICS_OWNER_OPTIONS');
     expect(a).not.toContain('`SELECT DISTINCT l.owner_id');
 
@@ -188,7 +189,7 @@ describe('crm read-tail r40 byte-identical tail composition', () => {
   });
 
   test('retirement:ts-statements drops from the r39 AFTER=99 to 91 after r41 reuse', () => {
-    expect(totalSelects()).toBe(16);
+    expect(totalSelects()).toBe(15);
     expect(totalSelects()).toBeLessThan(95);
   });
 });

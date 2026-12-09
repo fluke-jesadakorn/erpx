@@ -533,10 +533,11 @@ describe('crm read-tail r22 assignment-scope EXISTS family', () => {
 
   it('owns the scope-guard SELECT tokens once and composes them at all three readers', () => {
     const purchases = src('purchases.ts'), analytics = src('analytics.ts'), record = src('record-purchases.ts');
-    expect(analytics.match(/crmAssignmentScopeExistsSql\(/g)).toHaveLength(1);
+    expect(analytics.match(/crmAssignmentScopeExistsSql\(/g) ?? []).toHaveLength(0);
     expect(record.match(/crmAssignmentScopeExistsSql\(/g)).toHaveLength(1);
     expect(analytics).not.toContain("crmAssignmentScopeExistsSql('property.company_id,property.branch_id,?::text department_id','hotel_scope','pms.read')");
-    expect(analytics).toContain("crmAssignmentScopeExistsSql('cost.company_id,?::text branch_id,?::text department_id','cost_scope','finance.read')");
+    expect(analytics).not.toContain("crmAssignmentScopeExistsSql('cost.company_id,?::text branch_id,?::text department_id','cost_scope','finance.read')");
+    expect(analytics).toContain('CRM_RD_ANALYTICS_COSTS_ENFORCED');
     expect(record).toContain("crmAssignmentScopeExistsSql('crm_source.company_id,COALESCE(crm_source.branch_id,?::text) branch_id,COALESCE(crm_source.department_id,?::text) department_id','crm_authority','commerce.read')");
     for (const text of [analytics, record]) {
       expect(text).not.toMatch(/EXISTS\(SELECT 1 FROM \(SELECT property\.company_id/);

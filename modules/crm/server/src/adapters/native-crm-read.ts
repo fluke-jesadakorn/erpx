@@ -104,6 +104,23 @@ export const CRM_RD_CALENDAR_LEAD_FACTS_SCOPED = 'crm_rd_calendar_lead_facts_sco
 export const CRM_RD_CALENDAR_LEAD_FACTS_DENIED = 'crm_rd_calendar_lead_facts_denied';
 export const CRM_RD_MARKETING_PACKAGE_OBLIGATIONS = 'crm_rd_marketing_package_obligations';
 export const CRM_RD_SALES_PACKAGE_OBLIGATIONS = 'crm_rd_sales_package_obligations';
+export const CRM_RD_ANALYTICS_CAMPAIGN_OPTIONS = 'crm_rd_analytics_campaign_options';
+export const CRM_RD_ANALYTICS_CAMPAIGN_OPTIONS_ENFORCED = 'crm_rd_analytics_campaign_options_enforced';
+export const CRM_RD_ANALYTICS_REVENUE = 'crm_rd_analytics_revenue';
+export const CRM_RD_ANALYTICS_REVENUE_SHADOW_HOTEL_DENIED = 'crm_rd_analytics_revenue_shadow_hotel_denied';
+export const CRM_RD_ANALYTICS_REVENUE_SHADOW = 'crm_rd_analytics_revenue_shadow';
+export const CRM_RD_ANALYTICS_REVENUE_SCOPED_SALES_DENIED_HOTEL_DENIED = 'crm_rd_analytics_revenue_scoped_sales_denied_hotel_denied';
+export const CRM_RD_ANALYTICS_REVENUE_SCOPED_HOTEL_DENIED = 'crm_rd_analytics_revenue_scoped_hotel_denied';
+export const CRM_RD_ANALYTICS_REVENUE_SCOPED_SALES_DENIED = 'crm_rd_analytics_revenue_scoped_sales_denied';
+export const CRM_RD_ANALYTICS_REVENUE_SCOPED = 'crm_rd_analytics_revenue_scoped';
+export const CRM_RD_ANALYTICS_CANDIDATES = 'crm_rd_analytics_candidates';
+export const CRM_RD_ANALYTICS_CANDIDATES_ENFORCED = 'crm_rd_analytics_candidates_enforced';
+export const CRM_RD_ANALYTICS_TOUCHES = 'crm_rd_analytics_touches';
+export const CRM_RD_ANALYTICS_TOUCHES_ENFORCED = 'crm_rd_analytics_touches_enforced';
+export const CRM_RD_ANALYTICS_TOUCHES_ENFORCED_PMS_DENIED = 'crm_rd_analytics_touches_enforced_pms_denied';
+export const CRM_RD_ANALYTICS_COSTS = 'crm_rd_analytics_costs';
+export const CRM_RD_ANALYTICS_COSTS_SHADOW = 'crm_rd_analytics_costs_shadow';
+export const CRM_RD_ANALYTICS_COSTS_ENFORCED = 'crm_rd_analytics_costs_enforced';
 
 /** Lock-kind ids shared with the Rust lock registry in `native_lock_sql.rs`. */
 export const CRM_LOCK_PURCHASE_SOURCES = 'crm_lock_purchase_sources';

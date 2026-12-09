@@ -58,7 +58,8 @@ describe('crm read-tail r27 byte-identical read families', () => {
     expect(src('attachments-service-facts.ts')).toContain('CRM_GUARD_ATTACHMENT_OPPORTUNITY_VERSION');
     expect(src('leads.ts')).toContain('CRM_RD_LEAD_CAMPAIGN_OPTIONS');
     expect(src('leads.ts')).not.toContain("crmCampaignOptionsSql(marketingProjectionSources.marketing_campaigns,'marketing_campaigns')");
-    expect(src('analytics.ts')).toContain("crmCampaignOptionsSql(marketing.sql,'campaign',true)");
+    expect(src('analytics.ts')).toContain('CRM_RD_ANALYTICS_CAMPAIGN_OPTIONS_ENFORCED');
+    expect(src('analytics.ts')).not.toContain("crmCampaignOptionsSql(marketing.sql,'campaign',true)");
     expect(src('attachments-policy-facts.ts')).not.toContain('SELECT l.company_id,l.branch_id,l.department_id,l.owner_id,o.version,');
     expect(src('attachments-service-facts.ts')).not.toContain('EXISTS(SELECT 1 FROM crm_opportunities');
     expect(src('leads.ts')).not.toContain('SELECT id,code,name FROM (');
@@ -79,9 +80,10 @@ describe('crm read-tail r27 byte-identical read families', () => {
     expect(purchases).toContain('crmCreatorLeadScopeSql');
     expect(policy).toContain('CRM_RD_ATTACHMENT_OPPORTUNITY_POLICY');
     expect(service).toContain('nativeCrmGuard(');
-    for (const token of ['crmLeadProjectionScope', 'crmClockCteSql', 'crmAssignmentScopeExistsSql']) {
+    for (const token of ['crmLeadProjectionScope', 'crmClockCteSql']) {
       expect(analytics).toContain(token);
     }
+    expect(purchases).toContain('crmAssignmentScopeExistsSql');
     expect(src('read-tail-r24-sql.ts')).toContain('export const crmCreatorLeadScopeSql');
     expect(src('read-tail-r25-sql.ts')).toContain('export const crmPurchaseRowProjection');
     expect(src('read-tail-r26-sql.ts')).toContain('export const crmGuestLinkReservationSourceSql');

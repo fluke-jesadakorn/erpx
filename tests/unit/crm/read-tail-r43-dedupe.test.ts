@@ -63,7 +63,7 @@ describe('crm read-tail r43 byte-identical scalar-subquery reuse', () => {
   test('every retired site uses the renderer and keeps its wrapper', () => {
     for (const file of [
       'lead-owner-name.ts', 'executive-metric-projections.ts',
-      'record-purchases.ts', 'analytics.ts',
+      'record-purchases.ts',
     ]) {
       const text = src(file);
       expect(text).toContain("read-tail-r43-sql");
@@ -73,7 +73,8 @@ describe('crm read-tail r43 byte-identical scalar-subquery reuse', () => {
     expect(src('executive-metric-projections.ts')).toContain('`COALESCE(${crmScalarSubquerySql(');
     expect(src('purchases.ts')).toContain('CRM_RD_PURCHASE_SOURCE_ACCOUNT');
     expect(src('record-purchases.ts')).toContain('lead.id=${crmScalarSubquerySql(');
-    expect(src('analytics.ts')).toContain('journal.id=${crmScalarSubquerySql(');
+    expect(src('analytics.ts')).toContain('CRM_RD_ANALYTICS_COSTS_ENFORCED');
+    expect(src('analytics.ts')).not.toContain('journal.id=${crmScalarSubquerySql(');
     expect(src('attachment-purchases.ts')).toContain('CRM_GUARD_ATTACHMENT_FILE_AUTHORITY');
     /** Only the six retired literals are gone; the excluded families remain. */
     const retiredSites: Array<[string, string[]]> = [
@@ -94,7 +95,7 @@ describe('crm read-tail r43 byte-identical scalar-subquery reuse', () => {
     expect(src('executive-metric-projections.ts')).toContain('values = [...purchased.args,...scopeArgs, f.from, f.to];');
     expect(src('purchases.ts')).toContain('nativeCrmReadFirst<Source>(sourceReads[target.kind],[target.id,actor.companyId,...args],database)');
     expect(src('record-purchases.ts')).toContain('.bind(actor.assignmentId,actor.userId,actor.role,actor.userId,actor.userId,actor.companyId,...ids,...visible.args)');
-    expect(src('analytics.ts')).toContain('.bind(...marketing.args,a.companyId,f.from,f.to,...(access?[a.branchId,a.departmentId,a.assignmentId,a.userId,a.role]:[]))');
+    expect(src('analytics.ts')).toContain('[...marketing.args,a.companyId,f.from,f.to,...(access?[a.branchId,a.departmentId,a.assignmentId,a.userId,a.role]:[])]');
     const a = src('attachment-purchases.ts');
     expect(a).toContain('[actor.assignmentId,actor.userId,actor.role,actor.companyId,actor.branchId,actor.departmentId]');
     expect(a).toContain('[...sourceArgs(actor,scope.target),scope.witness]');
@@ -103,8 +104,9 @@ describe('crm read-tail r43 byte-identical scalar-subquery reuse', () => {
   test('keeps cross-owner source and authority interpolations intact', () => {
     expect(src('lead-owner-name.ts')).toContain('(${people_payrollProjectionSources.hr_people})');
     expect(src('executive-metric-projections.ts')).toContain('(${organizationProjectionSources.organization_nodes}) n WHERE n.id=${alias}.${column}');
-    expect(src('analytics.ts')).toContain('JOIN (${crmAnalyticsPostedJournals}) journal ON journal.id=');
-    expect(src('analytics.ts')).toContain('FROM (${marketing.sql}) cost');
+    expect(src('analytics.ts')).not.toContain('JOIN (${crmAnalyticsPostedJournals}) journal ON journal.id=');
+    expect(src('analytics.ts')).not.toContain('FROM (${marketing.sql}) cost');
+    expect(src('analytics.ts')).toContain('CRM_RD_ANALYTICS_COSTS_ENFORCED');
     const a = src('attachment-purchases.ts');
     expect(a).toContain('CRM_GUARD_ATTACHMENT_FILE_AUTHORITY');
     expect(a).not.toContain('import {actorScopeSql,');
@@ -153,7 +155,7 @@ describe('crm read-tail r43 byte-identical scalar-subquery reuse', () => {
   });
 
   test('retirement:ts-statements folds the scalar-subquery head (33 -> 32)', () => {
-    expect(totalSelects()).toBe(16);
+    expect(totalSelects()).toBe(15);
     expect(totalSelects()).toBeLessThan(33);
   });
 });

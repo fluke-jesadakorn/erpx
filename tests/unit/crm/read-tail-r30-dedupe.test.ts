@@ -83,7 +83,7 @@ describe('crm read-tail r30 byte-identical read family', () => {
   });
 
   test('retirement:ts-statements folds the current-scope head (30 -> 29)', () => {
-    expect(totalSelects()).toBe(16);
+    expect(totalSelects()).toBe(15);
     expect(totalSelects()).toBeLessThan(30);
   });
 });

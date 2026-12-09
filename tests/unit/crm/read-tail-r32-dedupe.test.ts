@@ -62,7 +62,7 @@ describe('crm read-tail r32 byte-identical commerce-order read-head family', () 
     expect(purchases).toContain('CRM_RD_COMMAND_RECEIPT_EXISTS');
     expect(purchases).toContain('CRM_RD_MARKETING_ASSIGNMENT_ALLOWED');
     expect(purchases).toContain('export const crmAssignmentModuleExists=');
-    expect(analytics).toContain('crmAssignmentScopeExistsSql');
+    expect(purchases).toContain('crmAssignmentScopeExistsSql');
     for (const kind of ['crm_stmt_1', 'crm_stmt_4', 'crm_stmt_17']) expect(ledger).toContain(kind);
     for (const [file, token] of [
       ['read-tail-r24-sql.ts', 'export const crmCreatorLeadScopeSql'],
@@ -77,7 +77,7 @@ describe('crm read-tail r32 byte-identical commerce-order read-head family', () 
   });
 
   test('retirement:ts-statements stays strictly below the recorded BEFORE=122', () => {
-    expect(totalSelects()).toBe(16);
+    expect(totalSelects()).toBe(15);
     expect(totalSelects()).toBeLessThan(122);
   });
 });
