@@ -300,6 +300,26 @@ export const LEGAL_RD_EVIDENCE_HOLD_POINT_N_MGR = 'legal_rd_evidence_hold_point_
 export const LEGAL_RD_EVIDENCE_HOLD_POINT_R_OPEN = 'legal_rd_evidence_hold_point_r_open';
 export const LEGAL_RD_EVIDENCE_HOLD_POINT_R_ENF = 'legal_rd_evidence_hold_point_r_enf';
 export const LEGAL_RD_EVIDENCE_HOLD_POINT_R_MGR = 'legal_rd_evidence_hold_point_r_mgr';
+export const LEGAL_RD_INTEGRATIONS_TASKS_CASE_EVENT_N_OPEN = 'legal_rd_integrations_tasks_case_event_n_open';
+export const LEGAL_RD_INTEGRATIONS_TASKS_CASE_EVENT_R_OPEN = 'legal_rd_integrations_tasks_case_event_r_open';
+export const LEGAL_RD_INTEGRATIONS_TASKS_COMPLIANCE_ACTION_N_OPEN = 'legal_rd_integrations_tasks_compliance_action_n_open';
+export const LEGAL_RD_INTEGRATIONS_TASKS_COMPLIANCE_ACTION_R_OPEN = 'legal_rd_integrations_tasks_compliance_action_r_open';
+export const LEGAL_RD_INTEGRATIONS_TASKS_PRIVACY_CASE_N_OPEN = 'legal_rd_integrations_tasks_privacy_case_n_open';
+export const LEGAL_RD_INTEGRATIONS_TASKS_PRIVACY_CASE_R_OPEN = 'legal_rd_integrations_tasks_privacy_case_r_open';
+export const LEGAL_RD_INTEGRATIONS_TASKS_CORPORATE_ACTION_N_OPEN = 'legal_rd_integrations_tasks_corporate_action_n_open';
+export const LEGAL_RD_INTEGRATIONS_TASKS_CORPORATE_ACTION_R_OPEN = 'legal_rd_integrations_tasks_corporate_action_r_open';
+export const LEGAL_RD_INTEGRATIONS_TASKS_IP_ACTION_N_OPEN = 'legal_rd_integrations_tasks_ip_action_n_open';
+export const LEGAL_RD_INTEGRATIONS_TASKS_IP_ACTION_R_OPEN = 'legal_rd_integrations_tasks_ip_action_r_open';
+export const LEGAL_RD_INTEGRATIONS_TASKS_COUNSEL_ENTRY_N_OPEN = 'legal_rd_integrations_tasks_counsel_entry_n_open';
+export const LEGAL_RD_INTEGRATIONS_TASKS_COUNSEL_ENTRY_R_OPEN = 'legal_rd_integrations_tasks_counsel_entry_r_open';
+export const LEGAL_RD_INTEGRATIONS_TASKS_SCHEDULE_N_OPEN = 'legal_rd_integrations_tasks_schedule_n_open';
+export const LEGAL_RD_INTEGRATIONS_TASKS_SCHEDULE_R_OPEN = 'legal_rd_integrations_tasks_schedule_r_open';
+export const LEGAL_RD_INTEGRATIONS_TASKS_CUSTODY_N_OPEN = 'legal_rd_integrations_tasks_custody_n_open';
+export const LEGAL_RD_INTEGRATIONS_TASKS_CUSTODY_R_OPEN = 'legal_rd_integrations_tasks_custody_r_open';
+export const LEGAL_RD_INTEGRATIONS_TASKS_POLICY_ACK_N_OPEN = 'legal_rd_integrations_tasks_policy_ack_n_open';
+export const LEGAL_RD_INTEGRATIONS_TASKS_POLICY_ACK_R_OPEN = 'legal_rd_integrations_tasks_policy_ack_r_open';
+export const LEGAL_RD_INTEGRATIONS_TASKS_INTAKE_N_OPEN = 'legal_rd_integrations_tasks_intake_n_open';
+export const LEGAL_RD_INTEGRATIONS_TASKS_INTAKE_R_OPEN = 'legal_rd_integrations_tasks_intake_r_open';
 
 /** Caller-unit guard kinds. Each value is the exact assertion condition the
  * retired TypeScript built; the Workflow assertion writer keeps the audit row
