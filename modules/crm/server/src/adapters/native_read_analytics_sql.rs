@@ -1372,6 +1372,257 @@ const READ_ANALYTICS_BASE_ROWS_SCOPED: NativeReadStatement = NativeReadStatement
     bind_count: 36,
 };
 
+/// Legacy opportunity-pipeline metric (stage label, legacy lead source).
+const SQL_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE: &str = r#"SELECT v.stage label,sum(v.expected_minor)::text value FROM crm_opportunities v JOIN (SELECT * FROM crm_leads) l ON l.id=v.lead_id WHERE l.company_id=? AND (?::text IS NULL OR l.branch_id=?) AND (?::text IS NULL OR l.department_id=?) AND v.currency=? AND v.close_date BETWEEN ? AND ? AND v.stage IN ('discovery','proposal','negotiation') GROUP BY 1 ORDER BY 1"#;
+/// Native successor of the executive metric projection read.
+pub const CRM_RD_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE: &str = "crm_rd_analytics_metric_opportunity_pipeline";
+const READ_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE: NativeReadStatement = NativeReadStatement {
+    kind: CRM_RD_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE,
+    sql: SQL_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE,
+    bind_count: 8,
+};
+
+/// Legacy opportunity-pipeline metric (month label, legacy lead source).
+const SQL_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE_MONTH: &str = r#"SELECT substring(v.close_date,1,7) label,sum(v.expected_minor)::text value FROM crm_opportunities v JOIN (SELECT * FROM crm_leads) l ON l.id=v.lead_id WHERE l.company_id=? AND (?::text IS NULL OR l.branch_id=?) AND (?::text IS NULL OR l.department_id=?) AND v.currency=? AND v.close_date BETWEEN ? AND ? AND v.stage IN ('discovery','proposal','negotiation') GROUP BY 1 ORDER BY 1"#;
+/// Native successor of the executive metric projection read.
+pub const CRM_RD_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE_MONTH: &str = "crm_rd_analytics_metric_opportunity_pipeline_month";
+const READ_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE_MONTH: NativeReadStatement = NativeReadStatement {
+    kind: CRM_RD_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE_MONTH,
+    sql: SQL_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE_MONTH,
+    bind_count: 8,
+};
+
+/// Legacy opportunity-pipeline metric (branch org label, legacy lead source).
+const SQL_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE_BRANCH: &str = r#"SELECT COALESCE((SELECT n.display_name FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) n WHERE n.id=l.branch_id AND n.company_id=l.company_id),'Company-wide') label,sum(v.expected_minor)::text value FROM crm_opportunities v JOIN (SELECT * FROM crm_leads) l ON l.id=v.lead_id WHERE l.company_id=? AND (?::text IS NULL OR l.branch_id=?) AND (?::text IS NULL OR l.department_id=?) AND v.currency=? AND v.close_date BETWEEN ? AND ? AND v.stage IN ('discovery','proposal','negotiation') GROUP BY 1 ORDER BY 1"#;
+/// Native successor of the executive metric projection read.
+pub const CRM_RD_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE_BRANCH: &str = "crm_rd_analytics_metric_opportunity_pipeline_branch";
+const READ_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE_BRANCH: NativeReadStatement = NativeReadStatement {
+    kind: CRM_RD_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE_BRANCH,
+    sql: SQL_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE_BRANCH,
+    bind_count: 8,
+};
+
+/// Enforced opportunity-pipeline metric (stage label, scoped lead source).
+const SQL_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE_ENFORCED: &str = r#"SELECT v.stage label,sum(v.expected_minor)::text value FROM crm_opportunities v JOIN (WITH crm_metric_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT crm_metric_owned.* FROM (SELECT lead.* FROM crm_leads lead JOIN (SELECT lead.id,lead.company_id,lead.branch_id,lead.department_id,jsonb_build_object('lead',lead.witness,'opportunity',jsonb_build_array(opportunity.id,opportunity.lead_id,opportunity.customer_id,opportunity.currency,opportunity.quote_id,opportunity.sales_id,opportunity.reservation_id),'quote',to_jsonb(quote),'sale',to_jsonb(sale),'reservation',to_jsonb(reservation)) witness
+ FROM (SELECT lead.id,lead.company_id,lead.branch_id,lead.department_id,
+ jsonb_build_object('lead',jsonb_build_array(lead.id,lead.company_id,lead.branch_id,lead.department_id,lead.account_id,lead.contact_id,lead.created_by),'account',jsonb_build_array(account.id,account.company_id,account.kind,account.created_by),'contact',jsonb_build_array(contact.id,contact.company_id,contact.account_id,contact.created_by),'customer',jsonb_build_array(customer.id,customer.company_id,customer.kind)) witness
+ FROM crm_leads lead JOIN crm_accounts account ON account.id=lead.account_id AND account.company_id=lead.company_id
+ JOIN crm_contacts contact ON contact.id=lead.contact_id AND contact.account_id=account.id AND contact.company_id=lead.company_id
+ LEFT JOIN (SELECT id,company_id,kind,status FROM finance_parties) customer ON customer.id=account.finance_party_id AND customer.company_id=lead.company_id AND customer.kind='customer'
+ WHERE account.finance_party_id IS NULL OR customer.id IS NOT NULL) lead JOIN crm_leads native ON native.id=lead.id JOIN crm_accounts account ON account.id=native.account_id
+ JOIN crm_opportunities opportunity ON opportunity.lead_id=lead.id JOIN (SELECT id,company_id,kind,status FROM finance_parties) customer ON customer.id=opportunity.customer_id AND customer.company_id=lead.company_id AND customer.kind='customer' AND account.finance_party_id=customer.id AND account.reviewed_by IS NOT NULL
+ LEFT JOIN (SELECT id,company_id,branch_id,department_id,kind,party_id,currency,source_id FROM commerce_orders) quote ON quote.id=opportunity.quote_id AND quote.company_id=lead.company_id AND quote.branch_id=lead.branch_id AND quote.department_id IS NOT DISTINCT FROM lead.department_id AND quote.party_id=customer.id AND quote.currency=opportunity.currency AND quote.kind='quote'
+ LEFT JOIN (SELECT id,company_id,branch_id,department_id,kind,party_id,currency,source_id FROM commerce_orders) sale ON sale.id=opportunity.sales_id AND sale.company_id=lead.company_id AND sale.branch_id=lead.branch_id AND sale.department_id IS NOT DISTINCT FROM lead.department_id AND sale.party_id=customer.id AND sale.currency=opportunity.currency AND sale.kind='sales' AND sale.source_id=quote.id
+ LEFT JOIN (SELECT reservation.id,property.company_id,property.branch_id,property.id property_id,reservation.data_json::jsonb->>'guestId' guest_id FROM pms_records reservation JOIN pms_properties property ON property.id=reservation.property_id WHERE reservation.kind='reservation') reservation ON reservation.id=opportunity.reservation_id AND reservation.company_id=lead.company_id AND reservation.branch_id=lead.branch_id AND EXISTS(SELECT 1 FROM crm_guest_links guest_link WHERE guest_link.contact_id=native.contact_id AND guest_link.company_id=lead.company_id AND guest_link.guest_id=reservation.guest_id AND guest_link.property_id=reservation.property_id)
+ WHERE (opportunity.quote_id IS NULL OR quote.id IS NOT NULL) AND (opportunity.sales_id IS NULL OR sale.id IS NOT NULL) AND (opportunity.reservation_id IS NULL OR reservation.id IS NOT NULL)) actual ON actual.id=lead.id AND actual.company_id=lead.company_id) crm_metric_owned CROSS JOIN crm_metric_clock WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=crm_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'commerce.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=crm_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=crm_metric_owned.department_id)) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=crm_metric_owned.company_id AND starts_at<=crm_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=crm_metric_owned.company_id AND retained_at<=crm_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='sales' AND purchase.package_version=1))) AND EXISTS(SELECT 1 FROM assignments selected WHERE selected.id=? AND (jsonb_array_length(selected.modules_json::jsonb)=0 OR selected.modules_json::jsonb @> jsonb_build_array('crm'::text)))) l ON l.id=v.lead_id WHERE l.company_id=? AND (?::text IS NULL OR l.branch_id=?) AND (?::text IS NULL OR l.department_id=?) AND v.currency=? AND v.close_date BETWEEN ? AND ? AND v.stage IN ('discovery','proposal','negotiation') GROUP BY 1 ORDER BY 1"#;
+/// Native successor of the executive metric projection read.
+pub const CRM_RD_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE_ENFORCED: &str = "crm_rd_analytics_metric_opportunity_pipeline_enforced";
+const READ_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE_ENFORCED: NativeReadStatement = NativeReadStatement {
+    kind: CRM_RD_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE_ENFORCED,
+    sql: SQL_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE_ENFORCED,
+    bind_count: 12,
+};
+
+/// Enforced opportunity-pipeline metric (month label, scoped lead source).
+const SQL_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE_ENFORCED_MONTH: &str = r#"SELECT substring(v.close_date,1,7) label,sum(v.expected_minor)::text value FROM crm_opportunities v JOIN (WITH crm_metric_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT crm_metric_owned.* FROM (SELECT lead.* FROM crm_leads lead JOIN (SELECT lead.id,lead.company_id,lead.branch_id,lead.department_id,jsonb_build_object('lead',lead.witness,'opportunity',jsonb_build_array(opportunity.id,opportunity.lead_id,opportunity.customer_id,opportunity.currency,opportunity.quote_id,opportunity.sales_id,opportunity.reservation_id),'quote',to_jsonb(quote),'sale',to_jsonb(sale),'reservation',to_jsonb(reservation)) witness
+ FROM (SELECT lead.id,lead.company_id,lead.branch_id,lead.department_id,
+ jsonb_build_object('lead',jsonb_build_array(lead.id,lead.company_id,lead.branch_id,lead.department_id,lead.account_id,lead.contact_id,lead.created_by),'account',jsonb_build_array(account.id,account.company_id,account.kind,account.created_by),'contact',jsonb_build_array(contact.id,contact.company_id,contact.account_id,contact.created_by),'customer',jsonb_build_array(customer.id,customer.company_id,customer.kind)) witness
+ FROM crm_leads lead JOIN crm_accounts account ON account.id=lead.account_id AND account.company_id=lead.company_id
+ JOIN crm_contacts contact ON contact.id=lead.contact_id AND contact.account_id=account.id AND contact.company_id=lead.company_id
+ LEFT JOIN (SELECT id,company_id,kind,status FROM finance_parties) customer ON customer.id=account.finance_party_id AND customer.company_id=lead.company_id AND customer.kind='customer'
+ WHERE account.finance_party_id IS NULL OR customer.id IS NOT NULL) lead JOIN crm_leads native ON native.id=lead.id JOIN crm_accounts account ON account.id=native.account_id
+ JOIN crm_opportunities opportunity ON opportunity.lead_id=lead.id JOIN (SELECT id,company_id,kind,status FROM finance_parties) customer ON customer.id=opportunity.customer_id AND customer.company_id=lead.company_id AND customer.kind='customer' AND account.finance_party_id=customer.id AND account.reviewed_by IS NOT NULL
+ LEFT JOIN (SELECT id,company_id,branch_id,department_id,kind,party_id,currency,source_id FROM commerce_orders) quote ON quote.id=opportunity.quote_id AND quote.company_id=lead.company_id AND quote.branch_id=lead.branch_id AND quote.department_id IS NOT DISTINCT FROM lead.department_id AND quote.party_id=customer.id AND quote.currency=opportunity.currency AND quote.kind='quote'
+ LEFT JOIN (SELECT id,company_id,branch_id,department_id,kind,party_id,currency,source_id FROM commerce_orders) sale ON sale.id=opportunity.sales_id AND sale.company_id=lead.company_id AND sale.branch_id=lead.branch_id AND sale.department_id IS NOT DISTINCT FROM lead.department_id AND sale.party_id=customer.id AND sale.currency=opportunity.currency AND sale.kind='sales' AND sale.source_id=quote.id
+ LEFT JOIN (SELECT reservation.id,property.company_id,property.branch_id,property.id property_id,reservation.data_json::jsonb->>'guestId' guest_id FROM pms_records reservation JOIN pms_properties property ON property.id=reservation.property_id WHERE reservation.kind='reservation') reservation ON reservation.id=opportunity.reservation_id AND reservation.company_id=lead.company_id AND reservation.branch_id=lead.branch_id AND EXISTS(SELECT 1 FROM crm_guest_links guest_link WHERE guest_link.contact_id=native.contact_id AND guest_link.company_id=lead.company_id AND guest_link.guest_id=reservation.guest_id AND guest_link.property_id=reservation.property_id)
+ WHERE (opportunity.quote_id IS NULL OR quote.id IS NOT NULL) AND (opportunity.sales_id IS NULL OR sale.id IS NOT NULL) AND (opportunity.reservation_id IS NULL OR reservation.id IS NOT NULL)) actual ON actual.id=lead.id AND actual.company_id=lead.company_id) crm_metric_owned CROSS JOIN crm_metric_clock WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=crm_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'commerce.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=crm_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=crm_metric_owned.department_id)) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=crm_metric_owned.company_id AND starts_at<=crm_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=crm_metric_owned.company_id AND retained_at<=crm_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='sales' AND purchase.package_version=1))) AND EXISTS(SELECT 1 FROM assignments selected WHERE selected.id=? AND (jsonb_array_length(selected.modules_json::jsonb)=0 OR selected.modules_json::jsonb @> jsonb_build_array('crm'::text)))) l ON l.id=v.lead_id WHERE l.company_id=? AND (?::text IS NULL OR l.branch_id=?) AND (?::text IS NULL OR l.department_id=?) AND v.currency=? AND v.close_date BETWEEN ? AND ? AND v.stage IN ('discovery','proposal','negotiation') GROUP BY 1 ORDER BY 1"#;
+/// Native successor of the executive metric projection read.
+pub const CRM_RD_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE_ENFORCED_MONTH: &str = "crm_rd_analytics_metric_opportunity_pipeline_enforced_month";
+const READ_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE_ENFORCED_MONTH: NativeReadStatement = NativeReadStatement {
+    kind: CRM_RD_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE_ENFORCED_MONTH,
+    sql: SQL_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE_ENFORCED_MONTH,
+    bind_count: 12,
+};
+
+/// Enforced opportunity-pipeline metric (branch org label, scoped lead source).
+const SQL_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE_ENFORCED_BRANCH: &str = r#"SELECT COALESCE((SELECT n.display_name FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) n WHERE n.id=l.branch_id AND n.company_id=l.company_id),'Company-wide') label,sum(v.expected_minor)::text value FROM crm_opportunities v JOIN (WITH crm_metric_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT crm_metric_owned.* FROM (SELECT lead.* FROM crm_leads lead JOIN (SELECT lead.id,lead.company_id,lead.branch_id,lead.department_id,jsonb_build_object('lead',lead.witness,'opportunity',jsonb_build_array(opportunity.id,opportunity.lead_id,opportunity.customer_id,opportunity.currency,opportunity.quote_id,opportunity.sales_id,opportunity.reservation_id),'quote',to_jsonb(quote),'sale',to_jsonb(sale),'reservation',to_jsonb(reservation)) witness
+ FROM (SELECT lead.id,lead.company_id,lead.branch_id,lead.department_id,
+ jsonb_build_object('lead',jsonb_build_array(lead.id,lead.company_id,lead.branch_id,lead.department_id,lead.account_id,lead.contact_id,lead.created_by),'account',jsonb_build_array(account.id,account.company_id,account.kind,account.created_by),'contact',jsonb_build_array(contact.id,contact.company_id,contact.account_id,contact.created_by),'customer',jsonb_build_array(customer.id,customer.company_id,customer.kind)) witness
+ FROM crm_leads lead JOIN crm_accounts account ON account.id=lead.account_id AND account.company_id=lead.company_id
+ JOIN crm_contacts contact ON contact.id=lead.contact_id AND contact.account_id=account.id AND contact.company_id=lead.company_id
+ LEFT JOIN (SELECT id,company_id,kind,status FROM finance_parties) customer ON customer.id=account.finance_party_id AND customer.company_id=lead.company_id AND customer.kind='customer'
+ WHERE account.finance_party_id IS NULL OR customer.id IS NOT NULL) lead JOIN crm_leads native ON native.id=lead.id JOIN crm_accounts account ON account.id=native.account_id
+ JOIN crm_opportunities opportunity ON opportunity.lead_id=lead.id JOIN (SELECT id,company_id,kind,status FROM finance_parties) customer ON customer.id=opportunity.customer_id AND customer.company_id=lead.company_id AND customer.kind='customer' AND account.finance_party_id=customer.id AND account.reviewed_by IS NOT NULL
+ LEFT JOIN (SELECT id,company_id,branch_id,department_id,kind,party_id,currency,source_id FROM commerce_orders) quote ON quote.id=opportunity.quote_id AND quote.company_id=lead.company_id AND quote.branch_id=lead.branch_id AND quote.department_id IS NOT DISTINCT FROM lead.department_id AND quote.party_id=customer.id AND quote.currency=opportunity.currency AND quote.kind='quote'
+ LEFT JOIN (SELECT id,company_id,branch_id,department_id,kind,party_id,currency,source_id FROM commerce_orders) sale ON sale.id=opportunity.sales_id AND sale.company_id=lead.company_id AND sale.branch_id=lead.branch_id AND sale.department_id IS NOT DISTINCT FROM lead.department_id AND sale.party_id=customer.id AND sale.currency=opportunity.currency AND sale.kind='sales' AND sale.source_id=quote.id
+ LEFT JOIN (SELECT reservation.id,property.company_id,property.branch_id,property.id property_id,reservation.data_json::jsonb->>'guestId' guest_id FROM pms_records reservation JOIN pms_properties property ON property.id=reservation.property_id WHERE reservation.kind='reservation') reservation ON reservation.id=opportunity.reservation_id AND reservation.company_id=lead.company_id AND reservation.branch_id=lead.branch_id AND EXISTS(SELECT 1 FROM crm_guest_links guest_link WHERE guest_link.contact_id=native.contact_id AND guest_link.company_id=lead.company_id AND guest_link.guest_id=reservation.guest_id AND guest_link.property_id=reservation.property_id)
+ WHERE (opportunity.quote_id IS NULL OR quote.id IS NOT NULL) AND (opportunity.sales_id IS NULL OR sale.id IS NOT NULL) AND (opportunity.reservation_id IS NULL OR reservation.id IS NOT NULL)) actual ON actual.id=lead.id AND actual.company_id=lead.company_id) crm_metric_owned CROSS JOIN crm_metric_clock WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=crm_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'commerce.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=crm_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=crm_metric_owned.department_id)) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=crm_metric_owned.company_id AND starts_at<=crm_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=crm_metric_owned.company_id AND retained_at<=crm_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='sales' AND purchase.package_version=1))) AND EXISTS(SELECT 1 FROM assignments selected WHERE selected.id=? AND (jsonb_array_length(selected.modules_json::jsonb)=0 OR selected.modules_json::jsonb @> jsonb_build_array('crm'::text)))) l ON l.id=v.lead_id WHERE l.company_id=? AND (?::text IS NULL OR l.branch_id=?) AND (?::text IS NULL OR l.department_id=?) AND v.currency=? AND v.close_date BETWEEN ? AND ? AND v.stage IN ('discovery','proposal','negotiation') GROUP BY 1 ORDER BY 1"#;
+/// Native successor of the executive metric projection read.
+pub const CRM_RD_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE_ENFORCED_BRANCH: &str = "crm_rd_analytics_metric_opportunity_pipeline_enforced_branch";
+const READ_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE_ENFORCED_BRANCH: NativeReadStatement = NativeReadStatement {
+    kind: CRM_RD_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE_ENFORCED_BRANCH,
+    sql: SQL_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE_ENFORCED_BRANCH,
+    bind_count: 12,
+};
+
+/// Legacy overdue-followups metric (default label, legacy followup source).
+const SQL_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS: &str = r#"SELECT 'Overdue follow-ups' label,count(*)::text value FROM (SELECT followup.*,actual.branch_id,actual.department_id,actual.kind order_kind FROM customer_followups followup JOIN (SELECT id,company_id,branch_id,department_id,kind,party_id,currency,source_id FROM commerce_orders) actual ON actual.id=followup.order_id AND actual.company_id=followup.company_id) c JOIN (SELECT "id","company_id","branch_id","department_id","kind","number","party_id","warehouse_id","currency","order_date","due_date","note","state","subtotal_minor","tax_minor","source_id","version","created_by","approved_by","created_at","updated_at","price_list_id","price_list_version","discount_reason","discount_approval_required","discount_approved_by","discount_approved_at" FROM commerce_orders) o ON o.id=c.order_id AND o.company_id=c.company_id WHERE o.company_id=? AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?) AND o.kind IN ('sales','quote') AND c.status='open' AND c.due_date BETWEEN ? AND ? AND c.due_date<to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') GROUP BY 1 ORDER BY 1"#;
+/// Native successor of the executive metric projection read.
+pub const CRM_RD_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS: &str = "crm_rd_analytics_metric_overdue_followups";
+const READ_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS: NativeReadStatement = NativeReadStatement {
+    kind: CRM_RD_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS,
+    sql: SQL_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS,
+    bind_count: 7,
+};
+
+/// Legacy overdue-followups metric (month label, legacy followup source).
+const SQL_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_MONTH: &str = r#"SELECT substring(c.due_date,1,7) label,count(*)::text value FROM (SELECT followup.*,actual.branch_id,actual.department_id,actual.kind order_kind FROM customer_followups followup JOIN (SELECT id,company_id,branch_id,department_id,kind,party_id,currency,source_id FROM commerce_orders) actual ON actual.id=followup.order_id AND actual.company_id=followup.company_id) c JOIN (SELECT "id","company_id","branch_id","department_id","kind","number","party_id","warehouse_id","currency","order_date","due_date","note","state","subtotal_minor","tax_minor","source_id","version","created_by","approved_by","created_at","updated_at","price_list_id","price_list_version","discount_reason","discount_approval_required","discount_approved_by","discount_approved_at" FROM commerce_orders) o ON o.id=c.order_id AND o.company_id=c.company_id WHERE o.company_id=? AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?) AND o.kind IN ('sales','quote') AND c.status='open' AND c.due_date BETWEEN ? AND ? AND c.due_date<to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') GROUP BY 1 ORDER BY 1"#;
+/// Native successor of the executive metric projection read.
+pub const CRM_RD_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_MONTH: &str = "crm_rd_analytics_metric_overdue_followups_month";
+const READ_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_MONTH: NativeReadStatement = NativeReadStatement {
+    kind: CRM_RD_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_MONTH,
+    sql: SQL_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_MONTH,
+    bind_count: 7,
+};
+
+/// Legacy overdue-followups metric (status label, legacy followup source).
+const SQL_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_STATUS: &str = r#"SELECT c.status label,count(*)::text value FROM (SELECT followup.*,actual.branch_id,actual.department_id,actual.kind order_kind FROM customer_followups followup JOIN (SELECT id,company_id,branch_id,department_id,kind,party_id,currency,source_id FROM commerce_orders) actual ON actual.id=followup.order_id AND actual.company_id=followup.company_id) c JOIN (SELECT "id","company_id","branch_id","department_id","kind","number","party_id","warehouse_id","currency","order_date","due_date","note","state","subtotal_minor","tax_minor","source_id","version","created_by","approved_by","created_at","updated_at","price_list_id","price_list_version","discount_reason","discount_approval_required","discount_approved_by","discount_approved_at" FROM commerce_orders) o ON o.id=c.order_id AND o.company_id=c.company_id WHERE o.company_id=? AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?) AND o.kind IN ('sales','quote') AND c.status='open' AND c.due_date BETWEEN ? AND ? AND c.due_date<to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') GROUP BY 1 ORDER BY 1"#;
+/// Native successor of the executive metric projection read.
+pub const CRM_RD_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_STATUS: &str = "crm_rd_analytics_metric_overdue_followups_status";
+const READ_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_STATUS: NativeReadStatement = NativeReadStatement {
+    kind: CRM_RD_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_STATUS,
+    sql: SQL_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_STATUS,
+    bind_count: 7,
+};
+
+/// Legacy overdue-followups metric (branch org label, legacy followup source).
+const SQL_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_BRANCH: &str = r#"SELECT COALESCE((SELECT n.display_name FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) n WHERE n.id=o.branch_id AND n.company_id=o.company_id),'Company-wide') label,count(*)::text value FROM (SELECT followup.*,actual.branch_id,actual.department_id,actual.kind order_kind FROM customer_followups followup JOIN (SELECT id,company_id,branch_id,department_id,kind,party_id,currency,source_id FROM commerce_orders) actual ON actual.id=followup.order_id AND actual.company_id=followup.company_id) c JOIN (SELECT "id","company_id","branch_id","department_id","kind","number","party_id","warehouse_id","currency","order_date","due_date","note","state","subtotal_minor","tax_minor","source_id","version","created_by","approved_by","created_at","updated_at","price_list_id","price_list_version","discount_reason","discount_approval_required","discount_approved_by","discount_approved_at" FROM commerce_orders) o ON o.id=c.order_id AND o.company_id=c.company_id WHERE o.company_id=? AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?) AND o.kind IN ('sales','quote') AND c.status='open' AND c.due_date BETWEEN ? AND ? AND c.due_date<to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') GROUP BY 1 ORDER BY 1"#;
+/// Native successor of the executive metric projection read.
+pub const CRM_RD_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_BRANCH: &str = "crm_rd_analytics_metric_overdue_followups_branch";
+const READ_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_BRANCH: NativeReadStatement = NativeReadStatement {
+    kind: CRM_RD_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_BRANCH,
+    sql: SQL_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_BRANCH,
+    bind_count: 7,
+};
+
+/// Legacy overdue-followups metric (department org label, legacy followup source).
+const SQL_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_DEPARTMENT: &str = r#"SELECT COALESCE((SELECT n.display_name FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) n WHERE n.id=o.department_id AND n.company_id=o.company_id),'Unassigned') label,count(*)::text value FROM (SELECT followup.*,actual.branch_id,actual.department_id,actual.kind order_kind FROM customer_followups followup JOIN (SELECT id,company_id,branch_id,department_id,kind,party_id,currency,source_id FROM commerce_orders) actual ON actual.id=followup.order_id AND actual.company_id=followup.company_id) c JOIN (SELECT "id","company_id","branch_id","department_id","kind","number","party_id","warehouse_id","currency","order_date","due_date","note","state","subtotal_minor","tax_minor","source_id","version","created_by","approved_by","created_at","updated_at","price_list_id","price_list_version","discount_reason","discount_approval_required","discount_approved_by","discount_approved_at" FROM commerce_orders) o ON o.id=c.order_id AND o.company_id=c.company_id WHERE o.company_id=? AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?) AND o.kind IN ('sales','quote') AND c.status='open' AND c.due_date BETWEEN ? AND ? AND c.due_date<to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') GROUP BY 1 ORDER BY 1"#;
+/// Native successor of the executive metric projection read.
+pub const CRM_RD_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_DEPARTMENT: &str = "crm_rd_analytics_metric_overdue_followups_department";
+const READ_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_DEPARTMENT: NativeReadStatement = NativeReadStatement {
+    kind: CRM_RD_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_DEPARTMENT,
+    sql: SQL_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_DEPARTMENT,
+    bind_count: 7,
+};
+
+/// Enforced overdue-followups metric (default label, scoped followup source).
+const SQL_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_ENFORCED: &str = r#"SELECT 'Overdue follow-ups' label,count(*)::text value FROM (WITH sales_metric_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT sales_metric_owned.* FROM (SELECT followup.*,actual.branch_id,actual.department_id,actual.kind order_kind FROM customer_followups followup JOIN (SELECT id,company_id,branch_id,department_id,kind,party_id,currency,source_id FROM commerce_orders) actual ON actual.id=followup.order_id AND actual.company_id=followup.company_id JOIN (SELECT id,company_id,kind,status FROM finance_parties) customer ON customer.id=actual.party_id AND customer.company_id=actual.company_id WHERE actual.kind IN ('sales','quote')) sales_metric_owned CROSS JOIN sales_metric_clock WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=sales_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'commerce.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=sales_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=sales_metric_owned.department_id)) AND ((sales_metric_owned.order_kind='quote' AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=sales_metric_owned.company_id AND starts_at<=sales_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=sales_metric_owned.company_id AND retained_at<=sales_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='sales' AND purchase.package_version=1)))) OR (sales_metric_owned.order_kind='sales' AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=sales_metric_owned.company_id AND starts_at<=sales_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=sales_metric_owned.company_id AND retained_at<=sales_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='sales' AND purchase.package_version=1))))) AND EXISTS(SELECT 1 FROM assignments selected WHERE selected.id=? AND (jsonb_array_length(selected.modules_json::jsonb)=0 OR selected.modules_json::jsonb @> jsonb_build_array('crm'::text)))) c JOIN (SELECT "id","company_id","branch_id","department_id","kind","number","party_id","warehouse_id","currency","order_date","due_date","note","state","subtotal_minor","tax_minor","source_id","version","created_by","approved_by","created_at","updated_at","price_list_id","price_list_version","discount_reason","discount_approval_required","discount_approved_by","discount_approved_at" FROM commerce_orders) o ON o.id=c.order_id AND o.company_id=c.company_id WHERE o.company_id=? AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?) AND o.kind IN ('sales','quote') AND c.status='open' AND c.due_date BETWEEN ? AND ? AND c.due_date<to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') GROUP BY 1 ORDER BY 1"#;
+/// Native successor of the executive metric projection read.
+pub const CRM_RD_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_ENFORCED: &str = "crm_rd_analytics_metric_overdue_followups_enforced";
+const READ_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_ENFORCED: NativeReadStatement = NativeReadStatement {
+    kind: CRM_RD_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_ENFORCED,
+    sql: SQL_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_ENFORCED,
+    bind_count: 11,
+};
+
+/// Enforced overdue-followups metric (month label, scoped followup source).
+const SQL_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_ENFORCED_MONTH: &str = r#"SELECT substring(c.due_date,1,7) label,count(*)::text value FROM (WITH sales_metric_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT sales_metric_owned.* FROM (SELECT followup.*,actual.branch_id,actual.department_id,actual.kind order_kind FROM customer_followups followup JOIN (SELECT id,company_id,branch_id,department_id,kind,party_id,currency,source_id FROM commerce_orders) actual ON actual.id=followup.order_id AND actual.company_id=followup.company_id JOIN (SELECT id,company_id,kind,status FROM finance_parties) customer ON customer.id=actual.party_id AND customer.company_id=actual.company_id WHERE actual.kind IN ('sales','quote')) sales_metric_owned CROSS JOIN sales_metric_clock WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=sales_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'commerce.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=sales_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=sales_metric_owned.department_id)) AND ((sales_metric_owned.order_kind='quote' AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=sales_metric_owned.company_id AND starts_at<=sales_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=sales_metric_owned.company_id AND retained_at<=sales_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='sales' AND purchase.package_version=1)))) OR (sales_metric_owned.order_kind='sales' AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=sales_metric_owned.company_id AND starts_at<=sales_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=sales_metric_owned.company_id AND retained_at<=sales_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='sales' AND purchase.package_version=1))))) AND EXISTS(SELECT 1 FROM assignments selected WHERE selected.id=? AND (jsonb_array_length(selected.modules_json::jsonb)=0 OR selected.modules_json::jsonb @> jsonb_build_array('crm'::text)))) c JOIN (SELECT "id","company_id","branch_id","department_id","kind","number","party_id","warehouse_id","currency","order_date","due_date","note","state","subtotal_minor","tax_minor","source_id","version","created_by","approved_by","created_at","updated_at","price_list_id","price_list_version","discount_reason","discount_approval_required","discount_approved_by","discount_approved_at" FROM commerce_orders) o ON o.id=c.order_id AND o.company_id=c.company_id WHERE o.company_id=? AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?) AND o.kind IN ('sales','quote') AND c.status='open' AND c.due_date BETWEEN ? AND ? AND c.due_date<to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') GROUP BY 1 ORDER BY 1"#;
+/// Native successor of the executive metric projection read.
+pub const CRM_RD_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_ENFORCED_MONTH: &str = "crm_rd_analytics_metric_overdue_followups_enforced_month";
+const READ_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_ENFORCED_MONTH: NativeReadStatement = NativeReadStatement {
+    kind: CRM_RD_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_ENFORCED_MONTH,
+    sql: SQL_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_ENFORCED_MONTH,
+    bind_count: 11,
+};
+
+/// Enforced overdue-followups metric (status label, scoped followup source).
+const SQL_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_ENFORCED_STATUS: &str = r#"SELECT c.status label,count(*)::text value FROM (WITH sales_metric_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT sales_metric_owned.* FROM (SELECT followup.*,actual.branch_id,actual.department_id,actual.kind order_kind FROM customer_followups followup JOIN (SELECT id,company_id,branch_id,department_id,kind,party_id,currency,source_id FROM commerce_orders) actual ON actual.id=followup.order_id AND actual.company_id=followup.company_id JOIN (SELECT id,company_id,kind,status FROM finance_parties) customer ON customer.id=actual.party_id AND customer.company_id=actual.company_id WHERE actual.kind IN ('sales','quote')) sales_metric_owned CROSS JOIN sales_metric_clock WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=sales_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'commerce.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=sales_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=sales_metric_owned.department_id)) AND ((sales_metric_owned.order_kind='quote' AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=sales_metric_owned.company_id AND starts_at<=sales_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=sales_metric_owned.company_id AND retained_at<=sales_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='sales' AND purchase.package_version=1)))) OR (sales_metric_owned.order_kind='sales' AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=sales_metric_owned.company_id AND starts_at<=sales_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=sales_metric_owned.company_id AND retained_at<=sales_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='sales' AND purchase.package_version=1))))) AND EXISTS(SELECT 1 FROM assignments selected WHERE selected.id=? AND (jsonb_array_length(selected.modules_json::jsonb)=0 OR selected.modules_json::jsonb @> jsonb_build_array('crm'::text)))) c JOIN (SELECT "id","company_id","branch_id","department_id","kind","number","party_id","warehouse_id","currency","order_date","due_date","note","state","subtotal_minor","tax_minor","source_id","version","created_by","approved_by","created_at","updated_at","price_list_id","price_list_version","discount_reason","discount_approval_required","discount_approved_by","discount_approved_at" FROM commerce_orders) o ON o.id=c.order_id AND o.company_id=c.company_id WHERE o.company_id=? AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?) AND o.kind IN ('sales','quote') AND c.status='open' AND c.due_date BETWEEN ? AND ? AND c.due_date<to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') GROUP BY 1 ORDER BY 1"#;
+/// Native successor of the executive metric projection read.
+pub const CRM_RD_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_ENFORCED_STATUS: &str = "crm_rd_analytics_metric_overdue_followups_enforced_status";
+const READ_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_ENFORCED_STATUS: NativeReadStatement = NativeReadStatement {
+    kind: CRM_RD_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_ENFORCED_STATUS,
+    sql: SQL_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_ENFORCED_STATUS,
+    bind_count: 11,
+};
+
+/// Enforced overdue-followups metric (branch org label, scoped followup source).
+const SQL_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_ENFORCED_BRANCH: &str = r#"SELECT COALESCE((SELECT n.display_name FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) n WHERE n.id=o.branch_id AND n.company_id=o.company_id),'Company-wide') label,count(*)::text value FROM (WITH sales_metric_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT sales_metric_owned.* FROM (SELECT followup.*,actual.branch_id,actual.department_id,actual.kind order_kind FROM customer_followups followup JOIN (SELECT id,company_id,branch_id,department_id,kind,party_id,currency,source_id FROM commerce_orders) actual ON actual.id=followup.order_id AND actual.company_id=followup.company_id JOIN (SELECT id,company_id,kind,status FROM finance_parties) customer ON customer.id=actual.party_id AND customer.company_id=actual.company_id WHERE actual.kind IN ('sales','quote')) sales_metric_owned CROSS JOIN sales_metric_clock WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=sales_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'commerce.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=sales_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=sales_metric_owned.department_id)) AND ((sales_metric_owned.order_kind='quote' AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=sales_metric_owned.company_id AND starts_at<=sales_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=sales_metric_owned.company_id AND retained_at<=sales_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='sales' AND purchase.package_version=1)))) OR (sales_metric_owned.order_kind='sales' AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=sales_metric_owned.company_id AND starts_at<=sales_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=sales_metric_owned.company_id AND retained_at<=sales_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='sales' AND purchase.package_version=1))))) AND EXISTS(SELECT 1 FROM assignments selected WHERE selected.id=? AND (jsonb_array_length(selected.modules_json::jsonb)=0 OR selected.modules_json::jsonb @> jsonb_build_array('crm'::text)))) c JOIN (SELECT "id","company_id","branch_id","department_id","kind","number","party_id","warehouse_id","currency","order_date","due_date","note","state","subtotal_minor","tax_minor","source_id","version","created_by","approved_by","created_at","updated_at","price_list_id","price_list_version","discount_reason","discount_approval_required","discount_approved_by","discount_approved_at" FROM commerce_orders) o ON o.id=c.order_id AND o.company_id=c.company_id WHERE o.company_id=? AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?) AND o.kind IN ('sales','quote') AND c.status='open' AND c.due_date BETWEEN ? AND ? AND c.due_date<to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') GROUP BY 1 ORDER BY 1"#;
+/// Native successor of the executive metric projection read.
+pub const CRM_RD_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_ENFORCED_BRANCH: &str = "crm_rd_analytics_metric_overdue_followups_enforced_branch";
+const READ_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_ENFORCED_BRANCH: NativeReadStatement = NativeReadStatement {
+    kind: CRM_RD_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_ENFORCED_BRANCH,
+    sql: SQL_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_ENFORCED_BRANCH,
+    bind_count: 11,
+};
+
+/// Enforced overdue-followups metric (department org label, scoped followup source).
+const SQL_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_ENFORCED_DEPARTMENT: &str = r#"SELECT COALESCE((SELECT n.display_name FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) n WHERE n.id=o.department_id AND n.company_id=o.company_id),'Unassigned') label,count(*)::text value FROM (WITH sales_metric_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT sales_metric_owned.* FROM (SELECT followup.*,actual.branch_id,actual.department_id,actual.kind order_kind FROM customer_followups followup JOIN (SELECT id,company_id,branch_id,department_id,kind,party_id,currency,source_id FROM commerce_orders) actual ON actual.id=followup.order_id AND actual.company_id=followup.company_id JOIN (SELECT id,company_id,kind,status FROM finance_parties) customer ON customer.id=actual.party_id AND customer.company_id=actual.company_id WHERE actual.kind IN ('sales','quote')) sales_metric_owned CROSS JOIN sales_metric_clock WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=sales_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'commerce.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=sales_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=sales_metric_owned.department_id)) AND ((sales_metric_owned.order_kind='quote' AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=sales_metric_owned.company_id AND starts_at<=sales_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=sales_metric_owned.company_id AND retained_at<=sales_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='sales' AND purchase.package_version=1)))) OR (sales_metric_owned.order_kind='sales' AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=sales_metric_owned.company_id AND starts_at<=sales_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=sales_metric_owned.company_id AND retained_at<=sales_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='sales' AND purchase.package_version=1))))) AND EXISTS(SELECT 1 FROM assignments selected WHERE selected.id=? AND (jsonb_array_length(selected.modules_json::jsonb)=0 OR selected.modules_json::jsonb @> jsonb_build_array('crm'::text)))) c JOIN (SELECT "id","company_id","branch_id","department_id","kind","number","party_id","warehouse_id","currency","order_date","due_date","note","state","subtotal_minor","tax_minor","source_id","version","created_by","approved_by","created_at","updated_at","price_list_id","price_list_version","discount_reason","discount_approval_required","discount_approved_by","discount_approved_at" FROM commerce_orders) o ON o.id=c.order_id AND o.company_id=c.company_id WHERE o.company_id=? AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?) AND o.kind IN ('sales','quote') AND c.status='open' AND c.due_date BETWEEN ? AND ? AND c.due_date<to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') GROUP BY 1 ORDER BY 1"#;
+/// Native successor of the executive metric projection read.
+pub const CRM_RD_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_ENFORCED_DEPARTMENT: &str = "crm_rd_analytics_metric_overdue_followups_enforced_department";
+const READ_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_ENFORCED_DEPARTMENT: NativeReadStatement = NativeReadStatement {
+    kind: CRM_RD_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_ENFORCED_DEPARTMENT,
+    sql: SQL_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_ENFORCED_DEPARTMENT,
+    bind_count: 11,
+};
+
 /// Allow-listed fixed CRM analytics reads. The package-enforcement mode and
 /// current report permission select the closed legacy/scoped variant.
 pub const READS: &[NativeReadStatement] = &[
@@ -1409,6 +1660,22 @@ pub const READS: &[NativeReadStatement] = &[
     READ_ANALYTICS_BASE_ROWS_SCOPED_HOTEL_DENIED,
     READ_ANALYTICS_BASE_ROWS_SCOPED_RECORDS_DENIED,
     READ_ANALYTICS_BASE_ROWS_SCOPED,
+    READ_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE,
+    READ_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE_MONTH,
+    READ_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE_BRANCH,
+    READ_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE_ENFORCED,
+    READ_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE_ENFORCED_MONTH,
+    READ_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE_ENFORCED_BRANCH,
+    READ_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS,
+    READ_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_MONTH,
+    READ_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_STATUS,
+    READ_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_BRANCH,
+    READ_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_DEPARTMENT,
+    READ_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_ENFORCED,
+    READ_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_ENFORCED_MONTH,
+    READ_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_ENFORCED_STATUS,
+    READ_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_ENFORCED_BRANCH,
+    READ_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_ENFORCED_DEPARTMENT,
 ];
 
 #[cfg(test)]

@@ -62,7 +62,7 @@ describe('crm read-tail r43 byte-identical scalar-subquery reuse', () => {
 
   test('every retired site uses the renderer and keeps its wrapper', () => {
     for (const file of [
-      'lead-owner-name.ts', 'executive-metric-projections.ts',
+      'lead-owner-name.ts',
       'record-purchases.ts',
     ]) {
       const text = src(file);
@@ -70,7 +70,8 @@ describe('crm read-tail r43 byte-identical scalar-subquery reuse', () => {
       expect((text.match(/crmScalarSubquerySql\(/g) ?? []).length).toBe(1);
     }
     expect(src('lead-owner-name.ts')).toContain('export const leadOwnerNameSql = crmScalarSubquerySql(');
-    expect(src('executive-metric-projections.ts')).toContain('`COALESCE(${crmScalarSubquerySql(');
+    expect(src('executive-metric-projections.ts')).not.toContain('`COALESCE(${crmScalarSubquerySql(');
+    expect(src('executive-metric-projections.ts')).toContain('CRM_RD_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE_BRANCH');
     expect(src('purchases.ts')).toContain('CRM_RD_PURCHASE_SOURCE_ACCOUNT');
     expect(src('record-purchases.ts')).toContain('lead.id=${crmScalarSubquerySql(');
     expect(src('analytics.ts')).toContain('CRM_RD_ANALYTICS_COSTS_ENFORCED');
@@ -103,7 +104,8 @@ describe('crm read-tail r43 byte-identical scalar-subquery reuse', () => {
 
   test('keeps cross-owner source and authority interpolations intact', () => {
     expect(src('lead-owner-name.ts')).toContain('(${people_payrollProjectionSources.hr_people})');
-    expect(src('executive-metric-projections.ts')).toContain('(${organizationProjectionSources.organization_nodes}) n WHERE n.id=${alias}.${column}');
+    expect(src('executive-metric-projections.ts')).not.toContain('(${organizationProjectionSources.organization_nodes}) n WHERE n.id=${alias}.${column}');
+    expect(src('executive-metric-projections.ts')).toContain('CRM_RD_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_BRANCH');
     expect(src('analytics.ts')).not.toContain('JOIN (${crmAnalyticsPostedJournals}) journal ON journal.id=');
     expect(src('analytics.ts')).not.toContain('FROM (${marketing.sql}) cost');
     expect(src('analytics.ts')).toContain('CRM_RD_ANALYTICS_COSTS_ENFORCED');

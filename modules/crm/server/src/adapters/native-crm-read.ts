@@ -130,6 +130,22 @@ export const CRM_RD_ANALYTICS_BASE_ROWS_SCOPED_RECORDS_DENIED_HOTEL_DENIED = 'cr
 export const CRM_RD_ANALYTICS_BASE_ROWS_SCOPED_HOTEL_DENIED = 'crm_rd_analytics_base_rows_scoped_hotel_denied';
 export const CRM_RD_ANALYTICS_BASE_ROWS_SCOPED_RECORDS_DENIED = 'crm_rd_analytics_base_rows_scoped_records_denied';
 export const CRM_RD_ANALYTICS_BASE_ROWS_SCOPED = 'crm_rd_analytics_base_rows_scoped';
+export const CRM_RD_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE = 'crm_rd_analytics_metric_opportunity_pipeline';
+export const CRM_RD_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE_MONTH = 'crm_rd_analytics_metric_opportunity_pipeline_month';
+export const CRM_RD_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE_BRANCH = 'crm_rd_analytics_metric_opportunity_pipeline_branch';
+export const CRM_RD_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE_ENFORCED = 'crm_rd_analytics_metric_opportunity_pipeline_enforced';
+export const CRM_RD_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE_ENFORCED_MONTH = 'crm_rd_analytics_metric_opportunity_pipeline_enforced_month';
+export const CRM_RD_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE_ENFORCED_BRANCH = 'crm_rd_analytics_metric_opportunity_pipeline_enforced_branch';
+export const CRM_RD_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS = 'crm_rd_analytics_metric_overdue_followups';
+export const CRM_RD_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_MONTH = 'crm_rd_analytics_metric_overdue_followups_month';
+export const CRM_RD_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_STATUS = 'crm_rd_analytics_metric_overdue_followups_status';
+export const CRM_RD_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_BRANCH = 'crm_rd_analytics_metric_overdue_followups_branch';
+export const CRM_RD_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_DEPARTMENT = 'crm_rd_analytics_metric_overdue_followups_department';
+export const CRM_RD_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_ENFORCED = 'crm_rd_analytics_metric_overdue_followups_enforced';
+export const CRM_RD_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_ENFORCED_MONTH = 'crm_rd_analytics_metric_overdue_followups_enforced_month';
+export const CRM_RD_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_ENFORCED_STATUS = 'crm_rd_analytics_metric_overdue_followups_enforced_status';
+export const CRM_RD_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_ENFORCED_BRANCH = 'crm_rd_analytics_metric_overdue_followups_enforced_branch';
+export const CRM_RD_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_ENFORCED_DEPARTMENT = 'crm_rd_analytics_metric_overdue_followups_enforced_department';
 
 /** Lock-kind ids shared with the Rust lock registry in `native_lock_sql.rs`. */
 export const CRM_LOCK_PURCHASE_SOURCES = 'crm_lock_purchase_sources';
@@ -295,4 +311,15 @@ export function nativeCrmGuard(
     async raw<T = unknown[]>(): Promise<T[]> { return [] as T[]; },
   };
   return descriptor as unknown as SqlStatement;
+}
+
+/** Plan an owner read in Rust without executing it. The caller runs the
+ * planned statement on its own open unit and may hand the planned SQL text
+ * and values to a contract that re-derives a drilldown from the same text
+ * (executive metric sources); no caller SQL is accepted. */
+export async function nativeCrmReadPlan(
+  kind: string,
+  values: readonly unknown[],
+): Promise<Readonly<{ sql: string; values: readonly unknown[] }>> {
+  return plan(kind, values);
 }

@@ -68,9 +68,11 @@ describe('crm read-tail r37 byte-identical read heads', () => {
     expect(leads).not.toContain('SELECT DISTINCT user_id owner_id FROM (');
 
     const metrics = src('executive-metric-projections.ts');
-    expect(metrics.match(/crmMetricBreakdownSql\(/g)).toHaveLength(2);
-    expect(metrics).toContain("crmMetricBreakdownSql(label,'sum(v.expected_minor)::text',");
-    expect(metrics).toContain("crmMetricBreakdownSql(label,'count(*)::text',");
+    expect(metrics.match(/crmMetricBreakdownSql\(/g) ?? []).toHaveLength(0);
+    expect(metrics).not.toContain("crmMetricBreakdownSql(label,'sum(v.expected_minor)::text',");
+    expect(metrics).not.toContain("crmMetricBreakdownSql(label,'count(*)::text',");
+    expect(metrics).toContain('CRM_RD_ANALYTICS_METRIC_OPPORTUNITY_PIPELINE_ENFORCED');
+    expect(metrics).toContain('CRM_RD_ANALYTICS_METRIC_OVERDUE_FOLLOWUPS_ENFORCED_DEPARTMENT');
     expect(metrics).not.toContain('`SELECT ${label} label,');
 
     const sales = src('sales-projection.ts');
@@ -86,7 +88,8 @@ describe('crm read-tail r37 byte-identical read heads', () => {
     const leads = src('leads.ts'), metrics = src('executive-metric-projections.ts'), sales = src('sales-projection.ts');
     expect(leads).toContain('nativeCrmReadFirst<Row>(CRM_RD_LEAD_CURRENCY,[a.companyId],write)');
     expect(leads).toContain('nativeCrmReadAll<{id:string;name:string}>(CRM_RD_LEAD_RECIPIENT_OWNERS,[a.companyId,a.companyId,id],write)');
-    expect(metrics).toContain('sourceDb.prepare(sql).bind(...values)');
+    expect(metrics).toContain('nativeCrmReadPlan(kind, values)');
+    expect(metrics).toContain('executeNativeAll<RawMetricRow>(sourceDb, planned)');
     expect(sales).toContain('.bind(...lead.args,...purchase.args, ...ids)');
     expect(sales).toContain('nativeCrmReadAll<Row>(kind,[...lead.args,...purchase.args,id],write)');
   });
