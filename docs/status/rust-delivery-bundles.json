@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32860,
+    "revision": 32867,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T10:59:07.463Z",
-      "expiresAt": "2026-12-09T11:29:07.463Z",
+      "heartbeatAt": "2026-12-09T11:01:55.828Z",
+      "expiresAt": "2026-12-09T11:31:55.828Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -353985,6 +353985,87 @@
         "nextAction": "package-obligations needs honest BindField::Full (bool, [CompanyId,Full], 5094B sha c1842b7c80cd); attachment-read needs SessionId/RoleRevision/IdentityVersion/EmergencyUntil/Revision/HrAppointmentVersion + nullable Version semantics (4 shapes censused in .scratch/dev/render/mfg-five-*); posting eng-context shape needs parameterized plan; metric unrecognized-id fallback needs fail-closed or remaining-id census.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.benefits.sensitive-version-step-writes",
+        "goalId": "G4",
+        "owner": "benefits",
+        "title": "Benefits sensitive version-step writes",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/benefits/server/src/adapters/attachments-sensitive-facts.ts",
+          "modules/benefits/server/src/adapters/native_owner_read_sql.rs",
+          "modules/benefits/server/src/adapters/native-benefit-read.ts",
+          "tests/unit/benefits/**"
+        ],
+        "resources": [
+          "owner:benefits"
+        ],
+        "claim": null,
+        "baseSha": "26f6f40e154eb9ebc69487db9de217b4be11dcaa",
+        "implementedCommit": "319f322ff7bb0b5601336c0e0b51d4f5e9949c17",
+        "lastPushedSha": "319f322ff7bb0b5601336c0e0b51d4f5e9949c17",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "319f322ff7bb0b5601336c0e0b51d4f5e9949c17",
+            "before": 1,
+            "after": 0,
+            "note": "3 write kinds in separate WRITES section (plan/dependents/elections; 9 non-benefit targets still null). Read STATEMENTS unchanged 109 (writes excluded, asserted). Descriptor executes on caller tx via files resolveNativeEffects chain (projects precedent); atomicity/ordering analysed vs batch+executeCommand paths."
+          },
+          {
+            "command": "cargo test -p erpx-benefits-server --lib",
+            "result": "passed",
+            "sourceSha": "319f322ff7bb0b5601336c0e0b51d4f5e9949c17",
+            "note": "46 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "319f322ff7bb0b5601336c0e0b51d4f5e9949c17",
+            "note": "worker: exit 1 only from operations worker in-flight record-purchases.ts (zero benefits errors); lead re-run grep benefits = no error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead; route purity follow-up tracked.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.benefits.write-route-purity",
+        "goalId": "G4",
+        "owner": "benefits",
+        "title": "Benefits write route purity",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/benefits/server/src/adapters/attachments-sensitive-facts.ts",
+          "modules/benefits/server/src/adapters/native_owner_read_sql.rs",
+          "modules/benefits/server/src/adapters/native-benefit-read.ts",
+          "tests/unit/benefits/**"
+        ],
+        "resources": [
+          "owner:benefits"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "command_http.rs (benefits crate) currently resolves only read/lock statements; worker added read_statement->WRITES fallback (behaviour identical, writes excluded from STATEMENTS=109). Purity follow-up: add write arm in command_http.rs resolving write_statement() directly (projects precedent), remove read_statement fallback, keep tests green. Remaining benefits TS fallbacks (exec-metric engineering, record engineering shapes) stay in retire.benefits.remaining-sites.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -353993,21 +354074,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3207,
-      "migratedPackets": 2736,
+      "totalPackets": 3209,
+      "migratedPackets": 2737,
       "statusCounts": {
-        "pending": 41,
+        "pending": 42,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2736,
+        "migrated": 2737,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T10:59:30.390Z",
+    "updatedAt": "2026-12-09T11:02:18.075Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
