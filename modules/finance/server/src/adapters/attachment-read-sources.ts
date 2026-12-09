@@ -5,7 +5,7 @@ import {posFinanceRecordSourceImages,posFinanceRecordSourceReadLocks} from '@erp
 import {pmsFinanceRecordSourceImages,pmsFinanceRecordSourceReadLocks} from '@erpx/pms-server/public/finance-record-sources';
 import {payrollFinanceRecordSourceImages,payrollFinanceRecordSourceReadLocks} from '@erpx/people-payroll-server/public/finance-record-sources';
 import {financeSourceDocumentReadLeases} from '@erpx/finance-server/adapters/document-purchases';
-import {nativeFinanceLock,FINANCE_LOCK_COMPANY_PACKAGE_GRANTS_SRE,FINANCE_LOCK_RECEIPTS_INVENTORY_SRE} from './native-finance-lock';
+import {nativeFinanceLock,nativeFinanceLockEffect,FINANCE_LOCK_COMPANY_PACKAGE_GRANTS_SRE,FINANCE_LOCK_RECEIPTS_INVENTORY_SRE,FINANCE_LOCK_ATTACHMENT_READ_SOURCES_SRE} from './native-finance-lock';
 /** Closed actual Finance File owners. Tax identity uses its separately
  * registered original approval/payment/certificate reader. */
 export const financeAttachmentReadTables={
@@ -13,10 +13,9 @@ export const financeAttachmentReadTables={
 } as const;
 export type FinanceAttachmentReadTarget=keyof typeof financeAttachmentReadTables;
 export function isFinanceAttachmentReadTarget(target:string):target is FinanceAttachmentReadTarget{return Object.hasOwn(financeAttachmentReadTables,target);}
-const relatedTables=['finance_invoices','finance_journal_lines','finance_book_postings','finance_allocations','finance_payment_reversals','finance_supplier_instructions','finance_bank_match_allocations','finance_close_checks','finance_close_reconciliations','finance_accrual_schedule_runs','finance_asset_depreciations','finance_asset_disposals','finance_revenue_obligations','finance_book_account_mappings','finance_group_entities','finance_intercompany_pair_claims','finance_refund_instructions','finance_collection_deliveries'];
 export function financeAttachmentReadSourceLocks(database:SqlDatabase,companyId:string){return [
  ...financeSourceDocumentReadLeases(database,companyId),posFinanceRecordSourceReadLocks(database),pmsFinanceRecordSourceReadLocks(database),payrollFinanceRecordSourceReadLocks(database),
- database.prepare(`LOCK TABLE ${[...new Set([...Object.values(financeAttachmentReadTables),...relatedTables])].join(',')} IN SHARE ROW EXCLUSIVE MODE`),
+ nativeFinanceLockEffect(FINANCE_LOCK_ATTACHMENT_READ_SOURCES_SRE,[],database),
 ];}
 
 /** Closed Manufacturing journal readers only. A pool marker selects this lease

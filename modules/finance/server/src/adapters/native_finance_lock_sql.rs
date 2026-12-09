@@ -142,6 +142,12 @@ const READ_LCK_BOOK_PROJECTION_DEFERRED: NativeLockStatement = NativeLockStateme
 pub const FINANCE_LOCK_ALL_CONSTRAINTS_IMMEDIATE: &str = "finance_lock_all_constraints_immediate";
 const SQL_READ_LCK_ALL_CONSTRAINTS_IMMEDIATE: &str = "SET CONSTRAINTS ALL IMMEDIATE";
 const READ_LCK_ALL_CONSTRAINTS_IMMEDIATE: NativeLockStatement = NativeLockStatement { kind: FINANCE_LOCK_ALL_CONSTRAINTS_IMMEDIATE, sql: SQL_READ_LCK_ALL_CONSTRAINTS_IMMEDIATE, bind_count: 0 };
+
+/// Native successor of the retired `attachment-read-sources` closed Finance
+/// File owner LOCK TABLE. The table list is the fixed deduped union of the
+/// 29 `financeAttachmentReadTables` values and the 18 related tables in that
+/// exact order; no binds.
+pub const FINANCE_LOCK_ATTACHMENT_READ_SOURCES_SRE: &str = "finance_lock_attachment_read_sources_sre";
 const LOCKS: &[NativeLockStatement] = &[
     NativeLockStatement {
         kind: FINANCE_LOCK_CHARTS_DIMENSIONS_SHARE,
@@ -708,6 +714,11 @@ const LOCKS: &[NativeLockStatement] = &[
     READ_LCK_BOOK_PROJECTION_IMMEDIATE,
     READ_LCK_BOOK_PROJECTION_DEFERRED,
     READ_LCK_ALL_CONSTRAINTS_IMMEDIATE,
+    NativeLockStatement {
+        kind: FINANCE_LOCK_ATTACHMENT_READ_SOURCES_SRE,
+        sql: r#"LOCK TABLE finance_billing_corrections,finance_business_billing_runs,finance_plan_editions,finance_book_rules,finance_book_adjustments,finance_bank_match_groups,finance_collection_cases,finance_business_contracts,finance_recognition_runs,finance_instrument_editions,finance_instrument_runs,finance_asset_policy_editions,finance_asset_policy_runs,finance_group_report_editions,finance_ownership_interests,finance_acquisitions,finance_intercompany_document_pairs,finance_journals,finance_bank_statements,finance_bank_transactions,finance_periods,finance_accrual_schedules,finance_assets,finance_leases,finance_loans,finance_revenue_contracts,finance_payments,finance_refund_obligations,finance_supplier_batches,finance_invoices,finance_journal_lines,finance_book_postings,finance_allocations,finance_payment_reversals,finance_supplier_instructions,finance_bank_match_allocations,finance_close_checks,finance_close_reconciliations,finance_accrual_schedule_runs,finance_asset_depreciations,finance_asset_disposals,finance_revenue_obligations,finance_book_account_mappings,finance_group_entities,finance_intercompany_pair_claims,finance_refund_instructions,finance_collection_deliveries IN SHARE ROW EXCLUSIVE MODE"#,
+        bind_count: 0,
+    },
 ];
 
 pub fn lock_statement(kind: &str) -> Option<&'static NativeLockStatement> {
@@ -720,7 +731,7 @@ mod tests {
 
     #[test]
     fn lock_registry_is_closed_and_unique() {
-        assert_eq!(LOCKS.len(), 115);
+        assert_eq!(LOCKS.len(), 116);
         let mut kinds = std::collections::BTreeSet::new();
         for lock in LOCKS {
             assert!(lock.kind.starts_with("finance_lock_"), "{}", lock.kind);

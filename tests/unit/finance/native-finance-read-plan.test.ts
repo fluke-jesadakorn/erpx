@@ -2979,9 +2979,9 @@ describe('finance native caller-unit lock plan', () => {
     const http = await readFile(new URL('../../../modules/finance/server/src/adapters/finance_owner_write_http.rs', import.meta.url), 'utf8');
     const bridge = await readFile(new URL('../../../modules/finance/server/src/adapters/native-finance-read.ts', import.meta.url), 'utf8');
     const kinds = lockKinds(rust);
-    expect(rust).toContain('assert_eq!(LOCKS.len(), 115);');
-    expect(kinds).toHaveLength(115);
-    expect(new Set(kinds.map(row => row.kind)).size).toBe(115);
+    expect(rust).toContain('assert_eq!(LOCKS.len(), 116);');
+    expect(kinds).toHaveLength(116);
+    expect(new Set(kinds.map(row => row.kind)).size).toBe(116);
     for (const { name, kind } of kinds) {
       expect(kind.startsWith('finance_lock_')).toBe(true);
       expect(name).toBe(kind.toUpperCase());
@@ -3539,6 +3539,18 @@ describe('finance commerce attachment sources', () => {
     expect(adapter).toContain('nativeFinanceReadFirst<{image:string;journal_ids:string[]}>(FINANCE_RD_COMMERCE_ATTACHMENT_IMAGE');
     expect(adapter).toContain('nativeFinanceLockEffect(FINANCE_LOCK_COMMERCE_ATTACHMENT_SRE');
     expect(adapter).not.toContain('database.prepare(');
+  });
+});
+
+describe('finance attachment read sources lock', () => {
+  it('registers the exact closed SHARE ROW EXCLUSIVE lock over the fixed table union', async () => {
+    const lock = await readFile(new URL('../../../modules/finance/server/src/adapters/native_finance_lock_sql.rs', import.meta.url), 'utf8');
+    expect(lock).toContain('pub const FINANCE_LOCK_ATTACHMENT_READ_SOURCES_SRE: &str = "finance_lock_attachment_read_sources_sre"');
+    expect(lock).toContain('LOCK TABLE finance_billing_corrections,finance_business_billing_runs,finance_plan_editions,finance_book_rules,finance_book_adjustments,finance_bank_match_groups,finance_collection_cases,finance_business_contracts,finance_recognition_runs,finance_instrument_editions,finance_instrument_runs,finance_asset_policy_editions,finance_asset_policy_runs,finance_group_report_editions,finance_ownership_interests,finance_acquisitions,finance_intercompany_document_pairs,finance_journals,finance_bank_statements,finance_bank_transactions,finance_periods,finance_accrual_schedules,finance_assets,finance_leases,finance_loans,finance_revenue_contracts,finance_payments,finance_refund_obligations,finance_supplier_batches,finance_invoices,finance_journal_lines,finance_book_postings,finance_allocations,finance_payment_reversals,finance_supplier_instructions,finance_bank_match_allocations,finance_close_checks,finance_close_reconciliations,finance_accrual_schedule_runs,finance_asset_depreciations,finance_asset_disposals,finance_revenue_obligations,finance_book_account_mappings,finance_group_entities,finance_intercompany_pair_claims,finance_refund_instructions,finance_collection_deliveries IN SHARE ROW EXCLUSIVE MODE');
+    const adapter = await readFile(new URL('../../../modules/finance/server/src/adapters/attachment-read-sources.ts', import.meta.url), 'utf8');
+    expect(adapter).toContain('nativeFinanceLockEffect(FINANCE_LOCK_ATTACHMENT_READ_SOURCES_SRE');
+    expect(adapter).not.toContain('LOCK TABLE ${');
+    expect(adapter).not.toContain('relatedTables');
   });
 });
 

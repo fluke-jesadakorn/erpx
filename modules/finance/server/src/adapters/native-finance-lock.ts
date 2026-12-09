@@ -116,5 +116,6 @@ export const FINANCE_LOCK_PAYROLL_OTHER_EVIDENCE_SRE = 'finance_lock_payroll_oth
 export const FINANCE_LOCK_PAYROLL_OTHER_SETTINGS_SHARE = 'finance_lock_payroll_other_settings_share';
 export const FINANCE_LOCK_SOURCE_SUPPLIER_CORRECTION_JOURNALS_SRE = 'finance_lock_source_supplier_correction_journals_sre';
 export const FINANCE_LOCK_SOURCE_SUPPLIER_CORRECTION_CHARTS_SHARE = 'finance_lock_source_supplier_correction_charts_share';
+export const FINANCE_LOCK_ATTACHMENT_READ_SOURCES_SRE = 'finance_lock_attachment_read_sources_sre';
 
 export { nativeFinanceLock, nativeFinanceLockEffect } from './native-finance-read';
