@@ -18,7 +18,8 @@ import {accountWorkModuleAccess} from '@erpx/identity-access-server/adapters/wor
 import {betaAccess} from '@erpx/identity-access-server/adapters/beta-access';
 import {loadIamAuthority} from '@erpx/identity-access-server/adapters/iam-store';
 import {currentAssignmentReadScope} from '@erpx/identity-access-server/adapters/record-source-authority';
-import {workforceActorScopeSql} from './read-tail-family-r31';
+import {executeNativeFirst} from '@erpx/platform-runtime-server/public/native-plan';
+import {PC_ADMIN_WORKSPACE_ACTOR_SCOPE,PC_ADMIN_WORKSPACE_ACTOR_SCOPE_HR,planIdentityControlRead} from './native-control-read-plan';
 import {effectiveWorkModules} from '@erpx/identity-access-server/domain/work-modules';
 import {assignmentApplies} from '@erpx/identity-access-server/domain/workspace-access';
 import type {AccountAccessContext,WorkAssignment,WorkContext} from '@erpx/identity-access-server/domain/authorization';
@@ -39,7 +40,7 @@ async function roleActor(access:AccountAccessContext,assignment:WorkAssignment,r
  const {write}=await holdingResources(access.scope.holdingId),source=await readRole(access,assignment);if(!source)return null;
  const {iam,beta}=source,scope=access.scope;
  const actor:WorkContext={userId:access.userId,name:access.name,email:access.email,assignmentId:assignment.id,role:assignment.role,companyId:scope.companyId,branchId:'branchId'in scope?scope.branchId:null,departmentId:scope.kind==='department'?scope.departmentId:null,holdingId:scope.holdingId,holdingSlug:scope.holdingSlug,holdingName:scope.holdingName,scope,assignmentScope:assignment.scopeKind,inherited:assignment.scopeKind!==scope.kind,modules:effectiveWorkModules(assignment.role,assignment.modules,iam.permissions,beta),assignments:access.assignments,workspaces:[],iam,beta};
- const current=currentAssignmentReadScope(actor,'workforce_actor_scope');return await write.prepare(`${workforceActorScopeSql(current.where)} AND EXISTS(SELECT 1 FROM assignments WHERE id=? AND company_id=? AND version=?)`).bind(actor.companyId,actor.branchId,actor.departmentId,...current.args,assignment.id,actor.companyId,assignment.version!).first()?actor:null;
+ const current=currentAssignmentReadScope(actor,'workforce_actor_scope'),kind=iam.hrAppointmentVersion!==undefined?PC_ADMIN_WORKSPACE_ACTOR_SCOPE_HR:PC_ADMIN_WORKSPACE_ACTOR_SCOPE;return await executeNativeFirst(write,await planIdentityControlRead(kind,[actor.companyId,actor.branchId,actor.departmentId,...current.args,assignment.id,actor.companyId,assignment.version!]))?actor:null;
 }
 function ownerModule(source:string,section:string|undefined,iam:boolean){return source==='technology'?iam?'identity_access':'organization':source==='agents'?'agent':section==='brand'?'brand':section==='approvals'?'operations':section==='usage'||section==='ai'?'identity_access':source==='settings/notifications'?'collaboration':'identity_access';}
 /** Read-only prospective discovery repeats the same current assignment and
