@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32770,
+    "revision": 32776,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -352706,6 +352706,115 @@
         "nextAction": "attachments-service-facts 5 reachable UPDATE shapes (sync SqlStatement contract) + attachments-operational-facts dead code path; needs sync statement-plan descriptor (marketing precedent) or delete dead operational path, then remove TS literals.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.organization.eight-sites",
+        "goalId": "G4",
+        "owner": "organization",
+        "title": "Organization eight one-site reads and guards",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/organization/server/src/adapters/workspace-choices.ts",
+          "modules/organization/server/src/adapters/workflow-approvals-facts.ts",
+          "modules/organization/server/src/adapters/people-roster-facts.ts",
+          "modules/organization/server/src/adapters/front-company-facts.ts",
+          "modules/organization/server/src/adapters/executive-metric-projections.ts",
+          "modules/organization/server/src/adapters/executive-generation-workspace-guard.ts",
+          "modules/organization/server/src/adapters/collaboration-reply-rollout.ts",
+          "modules/organization/server/src/adapters/attachment-read.ts",
+          "modules/organization/server/src/adapters/organization_owner_write.rs",
+          "tests/unit/organization/**",
+          "tests/unit/identity_access/workspace-choices.test.ts"
+        ],
+        "resources": [
+          "owner:organization"
+        ],
+        "claim": null,
+        "baseSha": "fedaeb38b5bd3e44aebcc6afbe9fd205bd8d122d",
+        "implementedCommit": "f5f717077fd2e5b6b934b6391e48f07e99277ebe",
+        "lastPushedSha": "f5f717077fd2e5b6b934b6391e48f07e99277ebe",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "f5f717077fd2e5b6b934b6391e48f07e99277ebe",
+            "before": 8,
+            "after": 2,
+            "residual": [
+              {
+                "path": "modules/organization/server/src/adapters/executive-generation-workspace-guard.ts",
+                "writes": 1,
+                "removalTaskId": "retire.organization.rollout-guard-fallbacks",
+                "removalCondition": "Parameterized deployment-context guard plan for built/engineering shapes, then remove retained assertions."
+              },
+              {
+                "path": "modules/organization/server/src/adapters/collaboration-reply-rollout.ts",
+                "writes": 1,
+                "removalTaskId": "retire.organization.rollout-guard-fallbacks",
+                "removalCondition": "Same parameterized plan, then remove retained assertion."
+              }
+            ],
+            "note": "17 kinds native across 8 sites (workspace unbound x2, approvals guard, roster, front brand unbound, metric 4, rollout guards open+prod x2 files, attachment scope 4). Lead re-pinned identity workspace-choices mock (nativeOrgUnboundAll per-db rows)."
+          },
+          {
+            "command": "cargo test -p erpx-organization-server --lib",
+            "result": "passed",
+            "sourceSha": "f5f717077fd2e5b6b934b6391e48f07e99277ebe",
+            "note": "120 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "f5f717077fd2e5b6b934b6391e48f07e99277ebe",
+            "note": "worker exit 0; lead re-run no org/identity error lines; identity workspace-choices suite 7/7 after mock fix."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.organization.rollout-guard-fallbacks",
+        "goalId": "G4",
+        "owner": "organization",
+        "title": "Organization rollout guard built/engineering shapes",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/organization/server/src/adapters/workspace-choices.ts",
+          "modules/organization/server/src/adapters/workflow-approvals-facts.ts",
+          "modules/organization/server/src/adapters/people-roster-facts.ts",
+          "modules/organization/server/src/adapters/front-company-facts.ts",
+          "modules/organization/server/src/adapters/executive-metric-projections.ts",
+          "modules/organization/server/src/adapters/executive-generation-workspace-guard.ts",
+          "modules/organization/server/src/adapters/collaboration-reply-rollout.ts",
+          "modules/organization/server/src/adapters/attachment-read.ts",
+          "modules/organization/server/src/adapters/organization_owner_write.rs",
+          "tests/unit/organization/**",
+          "tests/unit/identity_access/workspace-choices.test.ts"
+        ],
+        "resources": [
+          "owner:organization"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "executive-generation + collaboration-reply rollout guards retain TS assertion for built-artifact/engineering shapes (prod-unbuilt + open kinds registered); parameterized context plan needed, then remove fallbacks.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -352714,21 +352823,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3186,
-      "migratedPackets": 2723,
+      "totalPackets": 3188,
+      "migratedPackets": 2724,
       "statusCounts": {
-        "pending": 33,
+        "pending": 34,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2723,
+        "migrated": 2724,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T10:18:32.779Z",
+    "updatedAt": "2026-12-09T10:20:06.865Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
