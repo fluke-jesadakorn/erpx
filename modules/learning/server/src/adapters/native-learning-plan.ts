@@ -49,6 +49,12 @@ export const LEARNING_LOCK_PURCHASE_SOURCES = 'learning_lock_purchase_sources';
 export const LEARNING_RD_PURCHASE_READ_WITNESS = 'learning_rd_purchase_read_witness';
 export const LEARNING_RD_COMMAND_RECEIPT_OPERATION = 'learning_rd_command_receipt_operation';
 export const LEARNING_RD_NATIVE_SOURCE_IDENTITY = 'learning_rd_native_source_identity';
+export const LEARNING_RD_PEOPLE_EVALUATION_IMAGE_OPEN = 'learning_rd_people_evaluation_image_open';
+export const LEARNING_RD_PEOPLE_EVALUATION_IMAGE_ENFORCED_PERMITTED = 'learning_rd_people_evaluation_image_enforced_permitted';
+export const LEARNING_RD_PEOPLE_EVALUATION_IMAGE_ENFORCED_DENIED = 'learning_rd_people_evaluation_image_enforced_denied';
+export const LEARNING_RD_PEOPLE_EVALUATION_ROWS_OPEN = 'learning_rd_people_evaluation_rows_open';
+export const LEARNING_RD_PEOPLE_EVALUATION_ROWS_ENFORCED_PERMITTED = 'learning_rd_people_evaluation_rows_enforced_permitted';
+export const LEARNING_RD_PEOPLE_EVALUATION_ROWS_ENFORCED_DENIED = 'learning_rd_people_evaluation_rows_enforced_denied';
 
 export type LearningPlanValue = string | number | null;
 const SOURCES: Readonly<Record<string, string>> = contract;

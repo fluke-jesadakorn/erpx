@@ -96,6 +96,12 @@ pub const LEARNING_RD_COMMAND_RECEIPT_OPERATION: &str = "learning_rd_command_rec
 pub const LEARNING_RD_NATIVE_SOURCE_IDENTITY: &str = "learning_rd_native_source_identity";
 pub const LEARNING_LOCK_ATTACHMENT_PURCHASE_SOURCES: &str = "learning_lock_attachment_purchase_sources";
 pub const LEARNING_LOCK_ATTACHMENT_READ_SOURCES: &str = "learning_lock_attachment_read_sources";
+pub const LEARNING_RD_PEOPLE_EVALUATION_IMAGE_OPEN: &str = "learning_rd_people_evaluation_image_open";
+pub const LEARNING_RD_PEOPLE_EVALUATION_IMAGE_ENFORCED_PERMITTED: &str = "learning_rd_people_evaluation_image_enforced_permitted";
+pub const LEARNING_RD_PEOPLE_EVALUATION_IMAGE_ENFORCED_DENIED: &str = "learning_rd_people_evaluation_image_enforced_denied";
+pub const LEARNING_RD_PEOPLE_EVALUATION_ROWS_OPEN: &str = "learning_rd_people_evaluation_rows_open";
+pub const LEARNING_RD_PEOPLE_EVALUATION_ROWS_ENFORCED_PERMITTED: &str = "learning_rd_people_evaluation_rows_enforced_permitted";
+pub const LEARNING_RD_PEOPLE_EVALUATION_ROWS_ENFORCED_DENIED: &str = "learning_rd_people_evaluation_rows_enforced_denied";
 
 const KINDS: &[&str] = &[
     LEARNING_RD_ATTACHMENT_PURCHASE_COURSE_SOURCE,
@@ -132,6 +138,12 @@ const KINDS: &[&str] = &[
     LEARNING_RD_NATIVE_SOURCE_IDENTITY,
     LEARNING_LOCK_ATTACHMENT_PURCHASE_SOURCES,
     LEARNING_LOCK_ATTACHMENT_READ_SOURCES,
+    LEARNING_RD_PEOPLE_EVALUATION_IMAGE_OPEN,
+    LEARNING_RD_PEOPLE_EVALUATION_IMAGE_ENFORCED_PERMITTED,
+    LEARNING_RD_PEOPLE_EVALUATION_IMAGE_ENFORCED_DENIED,
+    LEARNING_RD_PEOPLE_EVALUATION_ROWS_OPEN,
+    LEARNING_RD_PEOPLE_EVALUATION_ROWS_ENFORCED_PERMITTED,
+    LEARNING_RD_PEOPLE_EVALUATION_ROWS_ENFORCED_DENIED,
 ];
 
 /// Every allow-listed owner plan kind in registry order.
@@ -150,7 +162,7 @@ mod tests {
 
     #[test]
     fn registry_has_exactly_the_retired_owner_kinds() {
-        assert_eq!(kinds().len(), 34);
+        assert_eq!(kinds().len(), 40);
         assert_eq!(sources().statements.len(), kinds().len());
         for kind in kinds() {
             assert!(statement(kind).is_some(), "{kind}");
@@ -282,6 +294,12 @@ mod tests {
             (LEARNING_RD_NATIVE_SOURCE_IDENTITY, 1340usize, 1usize, "8c205cc87b7840330ac9af08de5afc102c53c33cd11fa6d876f32c29e30deb2e"),
             (LEARNING_LOCK_ATTACHMENT_PURCHASE_SOURCES, 76usize, 0usize, "366acc225578de6fad0346f3f90b48dcb0da7078c70b92b639f577520782c907"),
             (LEARNING_LOCK_ATTACHMENT_READ_SOURCES, 161usize, 0usize, "adef00484edbd55ee6525cbcffa464cbb92974ff696fc67ba842c3fd39ec639c"),
+            (LEARNING_RD_PEOPLE_EVALUATION_IMAGE_OPEN, 284usize, 2usize, "22d45ecb87bcbd965d74bc2bacc0f884ecf93cbaaf3b4ba68f1e0a0f4a086cde"),
+            (LEARNING_RD_PEOPLE_EVALUATION_IMAGE_ENFORCED_PERMITTED, 2103usize, 12usize, "895009c012fd788cd671524b64f5a1223a4b9fdc88414a437d76b303b0a207bf"),
+            (LEARNING_RD_PEOPLE_EVALUATION_IMAGE_ENFORCED_DENIED, 2104usize, 12usize, "74e5bdb21445c99b4102ef02a0b3ed58462fd19f2605888a5acab1c33de12fd8"),
+            (LEARNING_RD_PEOPLE_EVALUATION_ROWS_OPEN, 378usize, 8usize, "b561ceb590cded2a2ed477a317331a82f2baf74cf898335394e15faa512f3197"),
+            (LEARNING_RD_PEOPLE_EVALUATION_ROWS_ENFORCED_PERMITTED, 2197usize, 18usize, "db136055faa2e32a4f55cc6a6d8ff157efce7ec52888d98e2f3d5ee7f104122d"),
+            (LEARNING_RD_PEOPLE_EVALUATION_ROWS_ENFORCED_DENIED, 2198usize, 18usize, "be19c2f29e3c503fb7b3837bdfc01945a75a9f622aa1f2ec4f1bedb564c3aff1"),
         ] {
             let sql = statement(kind).expect("kind");
             assert_eq!(sql.len(), bytes, "{kind}");
@@ -322,7 +340,7 @@ mod tests {
         // purchase read witness carried one. Every kind now balances.
         assert_eq!(
             digest(LEARNING_PLAN_SOURCES_JSON),
-            "6e901c9d3ca0bbccba6cc268bc600cf8906878e368c7b576c3cbe96612cb6b08"
+            "9768a1def06a460f308e69e4c0ddfa3ea12e7481dbc4f8c7c73d66b03e06242d"
         );
     }
 }
