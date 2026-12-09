@@ -109,6 +109,8 @@ export const OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_PROJECT_BASE = 'operatio
 export const OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_PROJECT_HR = 'operations_rd_metric_routine_project_probe_project_hr';
 export const OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_WORK_PROJECT_BASE = 'operations_rd_metric_routine_project_probe_work_project_base';
 export const OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_WORK_PROJECT_HR = 'operations_rd_metric_routine_project_probe_work_project_hr';
+export const OPERATIONS_RD_WORK_TASK_ALERT_RECIPIENT = 'operations_rd_work_task_alert_recipient';
+export const OPERATIONS_RD_WORK_TASK_ALERT_RECIPIENT_PROJECT = 'operations_rd_work_task_alert_recipient_project';
 
 const unavailable = (): never => {
   throw new ApiError(503, 'OPERATIONS_NATIVE_READ_UNAVAILABLE', 'The native Operations read service is unavailable.');
