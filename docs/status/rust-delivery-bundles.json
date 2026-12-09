@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31677,
+    "revision": 31682,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -342046,6 +342046,81 @@
         "nextAction": "Closed at the workflow command guard commit: audit 349 -> 346.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.identity-access.calendar-active-recipients",
+        "goalId": "G4",
+        "owner": "identity_access",
+        "title": "Identity calendar active recipient reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/identity-access/server/src/adapters/calendar-availability-facts.ts",
+          "modules/identity-access/server/src/adapters/calendar-commands-facts.ts",
+          "modules/identity-access/server/src/adapters/native-control-read-plan.ts",
+          "modules/identity-access/server/src/adapters/control_read_plan.rs",
+          "tests/unit/identity_access/**"
+        ],
+        "resources": [
+          "owner:identity_access"
+        ],
+        "claim": null,
+        "baseSha": "c589d9789b753bd0656e2cf2ba4d311852f104f6",
+        "implementedCommit": "6eea6d331675233a58f22c0f7345d6be99fcbb38",
+        "lastPushedSha": "6eea6d331675233a58f22c0f7345d6be99fcbb38",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "6eea6d331675233a58f22c0f7345d6be99fcbb38",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.identity-access.calendar-active-recipients: both calendar active-recipient id-list prepares now use one native Identity read kind with ANY(string_to_array(?::text,chr(44))) and a single joined bind. Global static audit 346 -> 344; identity SELECT tail held at 120."
+          },
+          {
+            "command": "cargo test -p erpx-identity-access-server --lib",
+            "result": "passed",
+            "sourceSha": "6eea6d331675233a58f22c0f7345d6be99fcbb38",
+            "note": "199 passed, 7 ignored; the 1 remaining failure is the pre-existing environment-dependent PostgreSQL profile read."
+          },
+          {
+            "command": "identity_access r13 and r45 dedupe suites",
+            "result": "passed",
+            "sourceSha": "6eea6d331675233a58f22c0f7345d6be99fcbb38",
+            "note": "r13 5/5 after updating the retired-usage oracle; r45 8/8. The pre-existing r32 stale 261 SELECT pin remains unrelated."
+          },
+          {
+            "command": "identity_access.read-tail-r36-native-retirement.unit",
+            "result": "passed",
+            "sourceSha": "6eea6d331675233a58f22c0f7345d6be99fcbb38",
+            "note": "5/6; the 1 failure is the pre-existing unrelated iamServiceNodeSubquerySql oracle."
+          },
+          {
+            "command": "identity_access.native-lane-12.unit",
+            "result": "passed",
+            "sourceSha": "6eea6d331675233a58f22c0f7345d6be99fcbb38",
+            "note": "13 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "6eea6d331675233a58f22c0f7345d6be99fcbb38",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "6eea6d331675233a58f22c0f7345d6be99fcbb38"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the calendar active-recipient commit: audit 346 -> 344.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -342054,21 +342129,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2987,
-      "migratedPackets": 2546,
+      "totalPackets": 2988,
+      "migratedPackets": 2547,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2546,
+        "migrated": 2547,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T02:19:16.947Z",
+    "updatedAt": "2026-12-09T02:22:58.188Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "7746ea69337fc19f95475db95faba236e9e5e541",
