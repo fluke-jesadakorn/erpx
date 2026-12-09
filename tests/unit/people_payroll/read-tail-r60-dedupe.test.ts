@@ -119,7 +119,7 @@ describe('People Payroll read-tail r60 dedupe', () => {
     expect(src('people-payroll.ts')).toContain('nativePpStatement');
     // Native and differently-projected pay-group reads are excluded from the fold.
     expect(src('native_read_sql.rs')).toContain('SQL_PAYROLL_OPTIONS_GROUPS: &str = "SELECT id,name,currency,frequency FROM hr_pay_groups WHERE company_id=? AND status=\'active\' ORDER BY name"');
-    expect(src('hire-handoff-pay-group.ts')).toContain('"SELECT id FROM hr_pay_groups WHERE company_id=? AND currency=? AND status=\'active\' ORDER BY id"');
+    expect(src('hire-handoff-pay-group.ts')).toContain('nativePeoplePayrollReadAll<{id:string}>(PEOPLE_PAYROLL_RD_HIRE_PAY_GROUPS,[actor.companyId,currency],database)');
   });
 
   test('retirement:ts-statements pins the owner TypeScript SELECT KPI at 1199 (before 1200)', () => {
@@ -135,6 +135,6 @@ describe('People Payroll read-tail r60 dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1200);
-    expect(total).toBe(834);
+    expect(total).toBe(278);
   });
 });

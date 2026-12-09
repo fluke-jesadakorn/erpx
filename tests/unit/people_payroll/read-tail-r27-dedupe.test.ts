@@ -56,7 +56,7 @@ describe('People Payroll read-tail r27 parameterized family dedupe', () => {
     expect(src('leave-self-service.ts')).not.toContain('WHERE ${clauses.join(" AND ")} ORDER BY r.created_at');
     expect(uses('leave-self-service.ts', 'ppRd27LeaveRequestListSql')).toBe(1);
     expect(src('leave-self-service.ts')).not.toContain('SELECT id FROM leave_policy_versions');
-    expect(uses('leave-self-service.ts', 'ppRd27IdByIdCompanySql')).toBe(2);
+    expect(uses('leave-self-service.ts', 'ppRd27IdByIdCompanySql')).toBe(1);
 
     expect(src('expense-payments.ts')).not.toContain("EXISTS(SELECT 1 FROM expense_payment_drafts WHERE id=? AND company_id=? AND version=? AND status='draft')");
     expect(uses('expense-payments.ts', 'ppRd27IdCompanyVersionStatusLiteralGuard')).toBe(0);
@@ -119,6 +119,6 @@ describe('People Payroll read-tail r27 parameterized family dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1443);
-    expect(total).toBe(834);
+    expect(total).toBe(278);
   });
 });

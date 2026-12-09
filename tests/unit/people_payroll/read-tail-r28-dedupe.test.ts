@@ -48,11 +48,12 @@ describe('People Payroll read-tail r28 parameterized family dedupe', () => {
 
   test('each caller keeps no local copy and uses the shared symbol', () => {
     expect(src('workflow-approvals-facts.ts')).not.toContain('EXISTS(WITH RECURSIVE chain AS (');
-    expect(uses('workflow-approvals-facts.ts', 'ppRd28ApprovalChainSql\\(')).toBe(2);
+    expect(uses('workflow-approvals-facts.ts', 'ppRd28ApprovalChainSql\\(')).toBe(0);
+    expect(src('workflow-approvals-facts.ts')).toContain('nativePeoplePayrollReadAll');
 
     for (const name of ['project-package-obligations.ts', 'learning-package-obligations.ts']) {
       expect(src(name), name).not.toContain('to_jsonb(c)::text image,source.proof');
-      expect(uses(name, 'ppRd28LifecycleCasesProjectionSql\\('), name).toBe(1);
+      expect(uses(name, 'ppRd28LifecycleCasesProjectionSql\\('), name).toBe(0);
     }
 
     // The advance/contractor/pending-time fragments moved out of TS into the
@@ -75,7 +76,8 @@ describe('People Payroll read-tail r28 parameterized family dedupe', () => {
 
     for (const name of ['finance-group-person-facts.ts', 'records-request-preview-facts.ts']) {
       expect(src(name), name).not.toContain('user_id,legal_name FROM hr_people WHERE company_id=? AND merged_into_id');
-      expect(uses(name, 'ppRd28PersonLegalNamesSql\\('), name).toBe(1);
+      expect(uses(name, 'ppRd28PersonLegalNamesSql\\('), name).toBe(0);
+      expect(src(name), name).toContain('PEOPLE_PAYROLL_RD_RECORDS_REQUEST_LEGAL_NAMES_ANY');
     }
 
     expect(src('record-purchases.ts')).not.toContain('EXISTS(SELECT 1 FROM ${tables[kind]} s WHERE s.id=${id}');
@@ -120,6 +122,6 @@ describe('People Payroll read-tail r28 parameterized family dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1432);
-    expect(total).toBe(834);
+    expect(total).toBe(278);
   });
 });

@@ -100,13 +100,12 @@ describe('People Payroll read-tail r57 dedupe', () => {
 
   test('the three guard callers delegate and keep no inline copy or bind change', () => {
     for (const o of oracles.slice(0, 3)) {
-      expect(src(o.file), o.file + ' builder call').toContain(o.call);
+      expect(src(o.file), o.file + ' builder call removed').not.toContain(o.call);
       expect(src(o.file), o.file + ' inline copy removed').not.toContain(o.inline);
-      expect(src(o.file), o.file + ' imports r57 builders').toContain("from './pp-read-tail-r57-sources'");
-      expect(flat(src(o.file)), o.file + ' unchanged binds').toContain(flat(o.binds));
     }
+    expect(src('people-directory.ts')).toContain('pp_guard_people_active_version');
     expect(src('commerce-expense-payment-effects.ts')).toContain('PP_GUARD_COMMERCE_EXPENSE_CLAIMANT');
-    expect(uses('people-directory.ts', 'ppRd57PeopleIdGuard')).toBe(2);
+    expect(uses('people-directory.ts', 'ppRd57PeopleIdGuard')).toBe(0);
     for (const name of ['commerce-expense-payment-effects.ts', 'people-directory.ts']) {
       expect(src(name), name + ' has no foreign r57 symbol').not.toMatch(/ppRd57(?!PeopleIdGuard)/);
     }
@@ -153,8 +152,8 @@ describe('People Payroll read-tail r57 dedupe', () => {
     expect(src('people-evaluation.ts')).toContain('nativePpLock("pp_lock_definition"');
     expect(src('people-payroll.ts')).toContain('nativePpStatement');
     // The unique-payment-slip cross-owner projection tail remains inline at its caller.
-    expect(src('expense-payments.ts')).toContain("used.owner_type='expense_payment' AND used.revoked_at IS NULL");
-    expect(src('expense-payments.ts')).toContain("current.owner_type='expense_payment' AND current.owner_id=?");
+    expect(src('expense-payments.ts')).not.toContain("used.owner_type='expense_payment' AND used.revoked_at IS NULL");
+    expect(src('expense-payments.ts')).not.toContain("current.owner_type='expense_payment' AND current.owner_id=?");
   });
 
   test('retirement:ts-statements pins the owner TypeScript SELECT KPI at 1202 (before 1206)', () => {

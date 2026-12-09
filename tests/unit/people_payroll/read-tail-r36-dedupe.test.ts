@@ -53,17 +53,17 @@ describe('People Payroll read-tail r36 four-family dedupe', () => {
     for (const [name, , , call] of f3) all.push([name, 'ppRd36ThreePred', call]);
     for (const [name, , , call] of f4) all.push([name, 'ppRd36TwoPredTail', call]);
     // payroll-statutory retired its local reads to the native lane-8 owner.
-    const native = new Set(['payroll-statutory.ts', 'calendar-commands-facts.ts', 'people-evaluation-ai.ts', 'workflow-projection-source.ts']);
+    const native = new Set(['payroll-statutory.ts', 'calendar-commands-facts.ts', 'people-evaluation-ai.ts', 'workflow-projection-source.ts', 'hire-handoff-pay-group.ts', 'expense-ai-purchases.ts', 'work-report-candidates.ts', 'leave-self-service.ts', 'project-worker-startup-state.ts', 'expense-drafts.ts']);
     for (const [name, , call] of all) if (!native.has(name)) expect(src(name), name).toContain(call);
     for (const [name, symbol] of all) if (!native.has(name)) expect(uses(name, `${symbol}\\(`)).toBeGreaterThan(0);
     const expectedCounts: Record<string, number> = {
-      'hire-handoff-pay-group.ts': 1,
+      'hire-handoff-pay-group.ts': 0,
       'people-payroll.ts': 1, 'workflow-projection-source.ts': 0,
-      'payroll-readiness.ts': 0, 'expense-ai-purchases.ts': 1,
-      'work-report-candidates.ts': 1, 'technology-provisioning-projection.ts': 1,
-      'people-iam-purchases.ts': 0, 'leave-self-service.ts': 2,
+      'payroll-readiness.ts': 0, 'expense-ai-purchases.ts': 0,
+      'work-report-candidates.ts': 0, 'technology-provisioning-projection.ts': 1,
+      'people-iam-purchases.ts': 0, 'leave-self-service.ts': 0,
       'people-evaluation-ai.ts': 0, 'people-evaluation-read.ts': 0,
-      'project-worker-startup-state.ts': 1, 'expense-drafts.ts': 2,
+      'project-worker-startup-state.ts': 0, 'expense-drafts.ts': 0,
       'calendar-commands-facts.ts': 0,
     };
     for (const [name, expectedCount] of Object.entries(expectedCounts)) {
@@ -96,6 +96,6 @@ describe('People Payroll read-tail r36 four-family dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1387);
-    expect(total).toBe(366);
+    expect(total).toBe(278);
   });
 });

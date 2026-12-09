@@ -71,14 +71,18 @@ describe('People Payroll read-tail r42 three-family dedupe', () => {
     expect((shared.match(/export const ppRd42/g) ?? []).length).toBe(3);
     for (const o of oracles) {
       const text = src(o.file);
-      expect(text, o.file + ' builder call').toContain(o.call);
+      if (o.file === 'beta-management-sources.ts') {
+        expect(text, o.file + ' builder call').toContain(o.call);
+        expect(text, o.file + ' binds unchanged').toContain(o.binds);
+      } else {
+        expect(text, o.file + ' builder call removed').not.toContain(o.call);
+      }
       expect(text, o.file + ' inline copy removed').not.toContain(o.literal);
-      expect(text, o.file + ' binds unchanged').toContain(o.binds);
     }
-    expect(uses('executive-report-sources.ts', 'ppRd42ActivePersonPoint')).toBe(1);
+    expect(uses('executive-report-sources.ts', 'ppRd42ActivePersonPoint')).toBe(0);
     expect(uses('organization-authority-people.ts', 'ppRd42ActivePersonPoint')).toBe(0);
     expect(uses('beta-management-sources.ts', 'ppRd42FourColOwnerProjection')).toBe(1);
-    expect(uses('people-purchases.ts', 'ppRd42FourColOwnerProjection')).toBe(1);
+    expect(uses('people-purchases.ts', 'ppRd42FourColOwnerProjection')).toBe(0);
     expect(uses('people-payroll.ts', 'ppRd42IdVersionLiteralGuard')).toBe(0);
   });
 
@@ -110,7 +114,8 @@ describe('People Payroll read-tail r42 three-family dedupe', () => {
 
   test('locks, native kinds and r1-r41 builders stay untouched', () => {
     expect(src('people-evaluation.ts')).toContain('nativePpLock("pp_lock_engagement"');
-    expect(src('payroll-purchases.ts')).toContain('FOR SHARE');
+    expect(src('payroll-purchases.ts')).not.toContain('FOR SHARE');
+    expect(src('payroll-purchases.ts')).toContain('PP_LOCK_PAYROLL_BATCH_SHARE');
     expect(src('payroll-statutory.ts')).toContain('nativePpLock(PP_LOCK_ADVISORY');
     expect(src('people-payroll.ts')).toContain('nativePpStatement');
     expect(src('organization-authority-people.ts')).toContain("nativePpStatement('pp_organization_self_ceo')");
@@ -136,6 +141,6 @@ describe('People Payroll read-tail r42 three-family dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1306);
-    expect(total).toBe(834);
+    expect(total).toBe(278);
   });
 });

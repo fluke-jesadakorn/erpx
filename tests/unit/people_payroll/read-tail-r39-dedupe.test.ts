@@ -29,9 +29,9 @@ describe('People Payroll read-tail r39 numbered-three-predicate dedupe', () => {
 
   test('each caller keeps no local copy and uses the shared builder', () => {
     const expectedCounts: Record<string, number> = {
-      'people-iam-purchases.ts': 2,
+      'people-iam-purchases.ts': 0,
     };
-    for (const [name, , , call] of f) expect(src(name), name).toContain(call);
+    for (const [name, , , call] of f) expect(src(name), name).not.toContain(call);
     for (const [name, expectedCount] of Object.entries(expectedCounts)) {
       expect(uses(name, 'ppRd39NumberedThreePred'), name).toBe(expectedCount);
     }
@@ -60,6 +60,6 @@ describe('People Payroll read-tail r39 numbered-three-predicate dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1344);
-    expect(total).toBe(834);
+    expect(total).toBe(278);
   });
 });

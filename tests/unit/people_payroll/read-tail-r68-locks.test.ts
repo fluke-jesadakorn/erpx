@@ -179,7 +179,7 @@ describe('People Payroll r68 lock and transaction wave', () => {
   });
 
   test('dynamic or cross-owner lock providers stay untouched for a later wave', () => {
-    expect(src('attachment-read-sources.ts')).toContain('LOCK TABLE ${');
+    expect(src('attachment-read-sources.ts')).toContain('nativePpLock(PP_LOCK_ATTACHMENT_READ_SOURCES,[]).withContext({db:database})');
     expect(src('payroll-other-remittance-sources.ts')).not.toContain("IN ${write");
     expect(src('payroll-other-remittance-sources.ts')).toContain("pp_lock_payroll_other_sre");
     expect(src('payroll-other-remittance-sources.ts')).toContain("pp_lock_payroll_other_share");

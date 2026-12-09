@@ -62,11 +62,11 @@ describe('People Payroll read-tail r48 three-family dedupe', () => {
     expect((src('pp-read-tail-r48-sources.ts').match(/export const ppRd48/g) ?? []).length).toBe(3);
     const expectedCounts: Record<string, [Sym, number][]> = {
       
-      'expense-payments.ts': [['ppRd48ExpenseClaimInvoice', 1]],
-      'expenses.ts': [['ppRd48ExpenseClaimInvoice', 1]],
+      'expense-payments.ts': [['ppRd48ExpenseClaimInvoice', 0]],
+      'expenses.ts': [['ppRd48ExpenseClaimInvoice', 0]],
     };
     for (const o of oracles) {
-      expect(src(o.file), o.file + ' builder call').toContain(o.call);
+      expect(src(o.file), o.file + ' builder call removed').not.toContain(o.call);
       expect(src(o.file), o.file + ' inline copy removed').not.toContain(o.literal);
       expect(src(o.file), o.file + ' imports r48 builders').toContain("from './pp-read-tail-r48-sources'");
     }
@@ -80,9 +80,9 @@ describe('People Payroll read-tail r48 three-family dedupe', () => {
     expect(wf).toContain('nativePpGuard(PP_GUARD_EXPENSE_DECISION_VERSION');
     const pay = src('expense-payments.ts');
     expect(pay).toContain('nativePpGuard(PP_GUARD_EXPENSE_PAYMENT_CLAIM_VERSION');
-    expect(pay).toContain('write.prepare(ppRd48ExpenseClaimInvoice()).bind(expense.invoice_id, actor.companyId, expense.id)');
+    expect(pay).not.toContain('write.prepare(ppRd48ExpenseClaimInvoice()).bind(expense.invoice_id, actor.companyId, expense.id)');
     expect(src('payroll-statutory.ts')).toContain('nativePpGuard(PP_GUARD_THAI_ENGAGEMENT_VERSION');
-    expect(src('expenses.ts')).toContain('write.prepare(ppRd48ExpenseClaimInvoice()).bind(claim.invoice_id, actor.companyId, id)');
+    expect(src('expenses.ts')).not.toContain('write.prepare(ppRd48ExpenseClaimInvoice()).bind(claim.invoice_id, actor.companyId, id)');
   });
 
   test('locks, advisory, native kinds, cross-owner projections and r1-r47 builders stay untouched', () => {
@@ -93,7 +93,7 @@ describe('People Payroll read-tail r48 three-family dedupe', () => {
     expect(src('payroll-statutory.ts')).toContain('nativePpGuard(PP_GUARD_THAI_RETAINED_YTD_ITEM, key, value, [id, run_id, run_version, input_digest, result_json])');
     expect(src('people-payroll.ts')).toContain('nativePpStatement');
     expect(src('pp-read-tail-r51-sources.ts')).toContain('financeProjectionSources.finance_accounts');
-    expect(src('expenses.ts')).toContain("financeProjectionSources.finance_journals}) finance_journals WHERE id=? AND company_id=? AND source_type='expense_claim' AND source_id=? AND status='posted'");
+    expect(src('expenses.ts')).not.toContain("financeProjectionSources.finance_journals}) finance_journals WHERE id=? AND company_id=? AND source_type='expense_claim' AND source_id=? AND status='posted'");
     // The expense-claim status guard head now delegates to the r56 renderer; the
     // The expense-version guards now route through the native guard plan.
     expect(src('expenses.ts')).toContain('nativePpGuard(kind, key, "expense-version", [id, actor.companyId, version])');
@@ -120,6 +120,6 @@ describe('People Payroll read-tail r48 three-family dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1245);
-    expect(total).toBe(834);
+    expect(total).toBe(278);
   });
 });

@@ -412,7 +412,7 @@ describe('People Payroll r66 native point reads and guards', () => {
 
     const overtime = src('overtime.ts');
     for (const literal of [OT_ELIGIBLE, OT_PREVIEW, OT_OVERLAP, OT_ROSTER, OT_REVIEWER, OT_RECORD, OT_CONFLICT]) expect(overtime).not.toContain(literal);
-    expect(overtime).toContain("import {ppRd32TwoColProjection} from './pp-read-tail-r32-sources';");
+    expect(overtime).toContain("import {PP_LOCK_OVERTIME_ENGAGEMENT_ROW, PP_LOCK_OVERTIME_REQUEST_ROW, ppLockFirst} from './pp-lock-tail-r68-native';");
     expect(overtime).toContain('overtimeEligibility<{');
     expect(overtime).toContain('overtimePreviewTime<{');
     expect(overtime).toContain('overtimeOverlap<Record<string, unknown>>(database');
@@ -420,7 +420,7 @@ describe('People Payroll r66 native point reads and guards', () => {
     expect(overtime).toContain('overtimeReviewer<{');
     expect(overtime).toContain('overtimeRecord<OvertimeRow>(database, id, companyId)');
     expect(overtime).toContain('overtimeTimeConflict<Record<string, unknown>>(database');
-    expect(overtime).toContain('participantSql');
+    expect(overtime).not.toContain('participantSql');
     expect(overtime).toContain('PP_LOCK_OVERTIME_REQUEST_ROW');
 
     const readiness = src('payroll-readiness.ts');
@@ -679,7 +679,7 @@ describe('People Payroll r67 native point reads and guards', () => {
     expect(readiness).toContain('PP_LOCK_PAY_GROUP_IMAGE_SCHEDULE');
     expect(readiness).toContain('PP_LOCK_PAY_GROUP_IMAGE_RUN');
     expect(readiness).toContain('PP_LOCK_PAYROLL_PREVIEW_RUN');
-    expect(readiness).toContain('ppRd44PurchaseClockProbe');
+    expect(readiness).not.toContain('ppRd44PurchaseClockProbe');
   });
 
   test('the lifecycle callers keep no retired SQL while package locks stay', () => {

@@ -31,7 +31,7 @@ describe('People Payroll read-tail r19 byte-identical dedupe', () => {
 
   test('each duplicate family has one shared literal and composed callers with wrappers/binds kept', () => {
     const families = [
-      { constant: 'PP_RD19_HR_ENGAGEMENT_VERSION_EXISTS_SQL', literal: PP_RD19_HR_ENGAGEMENT_VERSION_EXISTS_SQL, callers: [['leave.ts', 1], ['people-directory.ts', 1]] as [string, number][] },
+      { constant: 'PP_RD19_HR_ENGAGEMENT_VERSION_EXISTS_SQL', literal: PP_RD19_HR_ENGAGEMENT_VERSION_EXISTS_SQL, callers: [['leave.ts', 0], ['people-directory.ts', 0]] as [string, number][] },
       { constant: 'PP_RD19_HR_PEOPLE_P_FROM_SQL', literal: PP_RD19_HR_PEOPLE_P_FROM_SQL, callers: [['identity-snapshot-sources.ts', 3], ['learning-talent-snapshot-sources.ts', 1]] as [string, number][] },
       { constant: 'PP_RD19_EVAL_DEF_OPEN_EXISTS_SQL', literal: PP_RD19_EVAL_DEF_OPEN_EXISTS_SQL, callers: [] as [string, number][] },
       { constant: 'PP_RD19_ACTIVE_ENGAGEMENT_EXISTS_SQL', literal: PP_RD19_ACTIVE_ENGAGEMENT_EXISTS_SQL, callers: [['expense-routing.ts', 1]] as [string, number][] },
@@ -43,8 +43,8 @@ describe('People Payroll read-tail r19 byte-identical dedupe', () => {
         expect(s.match(new RegExp(f.constant, 'g')) ?? [], name).toHaveLength(count + 1);
       }
     }
-    expect(src('leave.ts')).toContain('PP_RD19_HR_ENGAGEMENT_VERSION_EXISTS_SQL, [engagement_id, engagement_version]');
-    expect(src('people-directory.ts')).toContain('PP_RD19_HR_ENGAGEMENT_VERSION_EXISTS_SQL, [engagement, value2]');
+    expect(src('leave.ts')).not.toContain('PP_RD19_HR_ENGAGEMENT_VERSION_EXISTS_SQL, [engagement_id, engagement_version]');
+    expect(src('people-directory.ts')).not.toContain('PP_RD19_HR_ENGAGEMENT_VERSION_EXISTS_SQL, [engagement, value2]');
     expect(src('expense-routing.ts')).toContain('query: PP_RD19_ACTIVE_ENGAGEMENT_EXISTS_SQL, args: [staff.engagement_id, staff.engagement_version]');
     expect(src('identity-snapshot-sources.ts')).toContain('"account_access_hr_people_p_from": PP_RD19_HR_PEOPLE_P_FROM_SQL');
   });
@@ -85,9 +85,10 @@ describe('People Payroll read-tail r19 byte-identical dedupe', () => {
     ];
     for (const name of builders) {
       const s = src(name);
-      expect(s, name).toMatch(/import \{ ppRd19InList(?: as inList)? \} from '\.\/pp-read-tail-r19-sources';/);
+      expect(s, name).not.toMatch(/import \{ ppRd19InList(?: as inList)? \} from '\.\/pp-read-tail-r19-sources';/);
       expect(s, name).not.toContain('const inList = (expression: string) =>');
-      expect(s, name).toContain('inList(');
+      expect(s, name).not.toContain('ppRd19InList');
+      expect(s, name).toContain('nativePeoplePayrollReadAll');
     }
     // calendar-appointments-facts.ts now plans the native calendar absence witness.
     const appointments = src('calendar-appointments-facts.ts');

@@ -17,8 +17,8 @@ describe('People Payroll read-tail r25 parameterized family dedupe', () => {
 
   test('each caller keeps no local copy and uses one shared symbol', () => {
     const callers: [string, number, string][] = [
-      ['leave.ts', 1, 'leave_requests'],
-      ['expenses.ts', 1, 'finance_expenses'],
+      ['leave.ts', 0, 'leave_requests'],
+      ['expenses.ts', 0, 'finance_expenses'],
     ];
     for (const [name, count, calledTable] of callers) {
       const s = src(name);
@@ -27,7 +27,8 @@ describe('People Payroll read-tail r25 parameterized family dedupe', () => {
     }
     expect(src('expense-payment-read.ts')).not.toContain('ppRd25ByIdCompany');
     expect(src('expense-payment-read.ts')).toContain('PEOPLE_PAYROLL_RD_EXPENSE_PAYMENT_DRAFT_BY_ID_COMPANY');
-    expect(src('expenses.ts')).toContain("ppRd25ByIdCompany('finance_expenses')");
+    expect(src('expenses.ts')).not.toContain("ppRd25ByIdCompany('finance_expenses')");
+    expect(src('expenses.ts')).toContain('PEOPLE_PAYROLL_RD_EXPENSE_BY_ID');
   });
 
   test('callers that moved to the native read transport keep their kinds, not the r25 builder', () => {

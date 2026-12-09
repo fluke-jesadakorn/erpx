@@ -109,9 +109,10 @@ describe('People Payroll read-tail r58 dedupe', () => {
     expect(src('people-evaluation.ts')).toContain('nativePpLock("pp_lock_engagement"');
     expect(src('people-evaluation.ts')).toContain('nativePpLock("pp_lock_definition"');
     expect(src('people-payroll.ts')).toContain('nativePpStatement');
-    // The unique-payment-slip cross-owner projection tail remains inline at its caller.
-    expect(src('expense-payments.ts')).toContain("used.owner_type='expense_payment' AND used.revoked_at IS NULL");
-    expect(src('expense-payments.ts')).toContain("current.owner_type='expense_payment' AND current.owner_id=?");
+    // The unique-payment-slip projection tail retired to the native slip-owner guard.
+    expect(src('expense-payments.ts')).not.toContain("used.owner_type='expense_payment' AND used.revoked_at IS NULL");
+    expect(src('expense-payments.ts')).not.toContain("current.owner_type='expense_payment' AND current.owner_id=?");
+    expect(src('expense-payments.ts')).toContain('nativePpGuard("pp_guard_expense_payment_slip_owner", key, "slip-owner", [attachmentId, id])');
   });
 
   test('retirement:ts-statements pins the owner TypeScript SELECT KPI at 1201 (before 1202)', () => {

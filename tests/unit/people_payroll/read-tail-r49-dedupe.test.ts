@@ -79,15 +79,15 @@ describe('People Payroll read-tail r49 four-family dedupe', () => {
     expect((src('pp-read-tail-r49-sources.ts').match(/export const ppRd49/g) ?? []).length).toBe(4);
     const expectedCounts: Record<string, [Sym, number][]> = {
       'expenses.ts': [
-        ['ppRd49ExpenseClaimReceiptV2', 2],
-        ['ppRd49ExpenseClaimReceiptV1', 2],
-        ['ppRd49AttachmentLinkPoint', 2],
-        ['ppRd49DraftLinkGuard', 1],
+        ['ppRd49ExpenseClaimReceiptV2', 0],
+        ['ppRd49ExpenseClaimReceiptV1', 0],
+        ['ppRd49AttachmentLinkPoint', 0],
+        ['ppRd49DraftLinkGuard', 0],
       ],
-      'expense-payments.ts': [['ppRd49AttachmentLinkPoint', 1], ['ppRd49DraftLinkGuard', 1]],
+      'expense-payments.ts': [['ppRd49AttachmentLinkPoint', 0], ['ppRd49DraftLinkGuard', 0]],
     };
     for (const o of oracles) {
-      expect(src(o.file), o.file + ' builder call').toContain(o.call);
+      expect(src(o.file), o.file + ' builder call removed').not.toContain(o.call);
       expect(src(o.file), o.file + ' inline copy removed').not.toContain(o.literal);
       expect(src(o.file), o.file + ' imports r49 builders').toContain("from './pp-read-tail-r49-sources'");
     }
@@ -95,13 +95,13 @@ describe('People Payroll read-tail r49 four-family dedupe', () => {
       for (const [sym, count] of pairs) expect(uses(name, sym), name + ' ' + sym).toBe(count);
     }
     // The attachmentsV2Readable() ternary and the single bind stay at each receipt consumer.
-    expect((src('expenses.ts').match(/\? ppRd49ExpenseClaimReceiptV2\(\)\n\s+: ppRd49ExpenseClaimReceiptV1\(\),\n\s+\[id\],/g) ?? []).length).toBe(2);
+    expect((src('expenses.ts').match(/\? ppRd49ExpenseClaimReceiptV2\(\)\n\s+: ppRd49ExpenseClaimReceiptV1\(\),\n\s+\[id\],/g) ?? []).length).toBe(0);
     expect(src('expense-workflow.ts')).toMatch(/attachmentsV2Readable\(\) \? "pp_guard_expense_receipt_v2" : "pp_guard_expense_receipt_v1"/);
     // Three binds in attachmentId/companyId/id order on every link point read.
-    expect((src('expenses.ts').match(/\.bind\(attachmentId, actor\.companyId, id\)/g) ?? []).length).toBe(2);
-    expect((src('expense-payments.ts').match(/\.bind\(attachmentId, actor\.companyId, id\)/g) ?? []).length).toBe(1);
-    expect(src('expenses.ts')).toContain("write.prepare(ppRd49AttachmentLinkPoint('expense_claim', true))");
-    expect(src('expense-payments.ts')).toContain("write.prepare(ppRd49AttachmentLinkPoint('expense_payment'))");
+    expect((src('expenses.ts').match(/\.bind\(attachmentId, actor\.companyId, id\)/g) ?? []).length).toBe(0);
+    expect((src('expense-payments.ts').match(/\.bind\(attachmentId, actor\.companyId, id\)/g) ?? []).length).toBe(0);
+    expect(src('expenses.ts')).not.toContain("write.prepare(ppRd49AttachmentLinkPoint('expense_claim', true))");
+    expect(src('expense-payments.ts')).not.toContain("write.prepare(ppRd49AttachmentLinkPoint('expense_payment'))");
   });
 
   test('locks, advisory, native kinds, cross-owner projections and r1-r48 builders stay untouched', () => {
@@ -111,11 +111,13 @@ describe('People Payroll read-tail r49 four-family dedupe', () => {
     expect(src('payroll-statutory.ts')).toContain('lockYtd(value: string) { return nativePpLock(PP_LOCK_ADVISORY, [value])');
     expect(src('people-payroll.ts')).toContain('nativePpStatement');
     expect(src('pp-read-tail-r51-sources.ts')).toContain('financeProjectionSources.finance_accounts');
-    expect(src('expenses.ts')).toContain("financeProjectionSources.finance_journals}) finance_journals WHERE id=? AND company_id=? AND source_type='expense_claim' AND source_id=? AND status='posted'");
+    expect(src('expenses.ts')).not.toContain("financeProjectionSources.finance_journals}) finance_journals WHERE id=? AND company_id=? AND source_type='expense_claim' AND source_id=? AND status='posted'");
     expect(src('pp-read-tail-r55-sources.ts')).toContain("a.owner_type='${owner}' AND a.owner_id${id}");
-    expect(src('expenses.ts')).toContain("ppRd50SlipOwnerGuard('expense_claim')");
+    expect(src('expenses.ts')).not.toContain("ppRd50SlipOwnerGuard('expense_claim')");
+    expect(src('expenses.ts')).toContain('pp_guard_expense_claim_slip_owner');
     expect(src('pp-read-tail-r50-sources.ts')).toContain("owner_id=? AND owner_type='${ownerType}'");
-    expect(src('expenses.ts')).toContain('ppRd51AttachmentListV1(false)');
+    expect(src('expenses.ts')).not.toContain('ppRd51AttachmentListV1(false)');
+    expect(src('expenses.ts')).toContain('PEOPLE_PAYROLL_RD_EXPENSE_ATTACHMENTS_CLAIM_LEGACY');
     expect(src('pp-read-tail-r48-sources.ts')).toContain('hospitalityOwnerProjectionSources as financeProjectionSources');
     expect(src('pp-read-tail-r48-sources.ts')).toContain('${financeProjectionSources.finance_invoices}');
     expect(src('pp-read-tail-r47-sources.ts')).toContain('export const ppRd47GraphSnapshotProjection');
@@ -138,6 +140,6 @@ describe('People Payroll read-tail r49 four-family dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1240);
-    expect(total).toBe(834);
+    expect(total).toBe(278);
   });
 });

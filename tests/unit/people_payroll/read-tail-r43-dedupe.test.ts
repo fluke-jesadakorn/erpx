@@ -131,15 +131,19 @@ describe('People Payroll read-tail r43 five-family dedupe', () => {
     expect((shared.match(/export const ppRd43/g) ?? []).length).toBe(5);
     const expectedCounts: Record<string, [Sym, number]> = {
       'finance-ai-quota-sources.ts': ['ppRd43AiReservationProjection', 3],
-      'expense-ai.ts': ['ppRd43AiReservationProjection', 2],
-      'expense-ai-source.ts': ['ppRd43DraftPaymentProjection', 2],
-      'flow-settings-facts.ts': ['ppRd43ActiveLeavePolicyProjection', 1],
+      'expense-ai.ts': ['ppRd43AiReservationProjection', 0],
+      'expense-ai-source.ts': ['ppRd43DraftPaymentProjection', 0],
+      'flow-settings-facts.ts': ['ppRd43ActiveLeavePolicyProjection', 0],
     };
     for (const o of oracles) {
       const text = src(o.file);
-      expect(text, o.file + ' builder call').toContain(o.call);
+      if (o.file === 'finance-ai-quota-sources.ts') {
+        expect(text, o.file + ' builder call').toContain(o.call);
+        expect(text, o.file + ' binds unchanged').toContain(o.binds);
+      } else {
+        expect(text, o.file + ' builder call removed').not.toContain(o.call);
+      }
       expect(text, o.file + ' inline copy removed').not.toContain(o.absent);
-      expect(text, o.file + ' binds unchanged').toContain(o.binds);
     }
     for (const [name, [sym, count]] of Object.entries(expectedCounts)) {
       expect(uses(name, sym), name).toBe(count);
@@ -177,11 +181,13 @@ describe('People Payroll read-tail r43 five-family dedupe', () => {
 
   test('locks, native kinds, cross-owner projections and r1-r42 builders stay untouched', () => {
     expect(src('people-evaluation.ts')).toContain('nativePpLock("pp_lock_engagement"');
-    expect(src('payroll-purchases.ts')).toContain('FOR SHARE');
+    expect(src('payroll-purchases.ts')).not.toContain('FOR SHARE');
+    expect(src('payroll-purchases.ts')).toContain('PP_LOCK_PAYROLL_BATCH_SHARE');
     expect(src('payroll-statutory.ts')).toContain('nativePpLock(PP_LOCK_ADVISORY');
     expect(src('people-payroll.ts')).toContain('nativePpStatement');
-    expect(src('expense-ai.ts')).toContain('financeProjectionSources.finance_ai_usage');
-    expect(src('expense-ai.ts')).toContain('financeProjectionSources.finance_ai_policies');
+    expect(src('expense-ai.ts')).not.toContain('financeProjectionSources.finance_ai_usage');
+    expect(src('expense-ai.ts')).toContain("nativePpStatement('pp_expense_ai_stmt_1')");
+    expect(src('expense-ai.ts')).not.toContain('financeProjectionSources.finance_ai_policies');
     expect(src('pp-read-tail-r42-sources.ts')).toContain('export const ppRd42FourColOwnerProjection');
     expect(src('pp-read-tail-r42-sources.ts')).toContain('export const ppRd42IdVersionLiteralGuard');
     expect(src('pp-read-tail-r40-sources.ts')).toContain('export const ppRd40UnlinkedUserByCompany');
@@ -203,6 +209,6 @@ describe('People Payroll read-tail r43 five-family dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1303);
-    expect(total).toBe(834);
+    expect(total).toBe(278);
   });
 });

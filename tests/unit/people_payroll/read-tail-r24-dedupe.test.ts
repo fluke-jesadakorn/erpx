@@ -44,7 +44,7 @@ describe('People Payroll read-tail r24 byte-identical / parameterized family ded
   test('each family has one shared symbol and composed callers keep no local copy', () => {
     const families = [
       { name: 'PP_RD24_UNCLAIMED_EXPENSE_GUARD', literal: PP_RD24_UNCLAIMED_EXPENSE_GUARD, callers: [] as [string, number][] },
-      { name: 'PP_RD24_EXPENSE_AI_JOB_LEASE_GUARD', literal: PP_RD24_EXPENSE_AI_JOB_LEASE_GUARD, callers: [['expense-ai.ts', 2]] as [string, number][] },
+      { name: 'PP_RD24_EXPENSE_AI_JOB_LEASE_GUARD', literal: PP_RD24_EXPENSE_AI_JOB_LEASE_GUARD, callers: [['expense-ai.ts', 0]] as [string, number][] },
       { name: 'PP_RD24_PEOPLE_PERSON_USER_SAME_SQL', literal: PP_RD24_PEOPLE_PERSON_USER_SAME_SQL, callers: [] as [string, number][] },
       { name: 'PP_RD24_PEOPLE_PERSON_USER_OK_SQL', literal: PP_RD24_PEOPLE_PERSON_USER_OK_SQL, callers: [] as [string, number][] },
       { name: 'PP_RD24_TIME_ENTRY_REVIEWABLE_GUARD', literal: PP_RD24_TIME_ENTRY_REVIEWABLE_GUARD, callers: [] as [string, number][] },
@@ -81,6 +81,6 @@ describe('People Payroll read-tail r24 byte-identical / parameterized family ded
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1467);
-    expect(total).toBe(834);
+    expect(total).toBe(278);
   });
 });

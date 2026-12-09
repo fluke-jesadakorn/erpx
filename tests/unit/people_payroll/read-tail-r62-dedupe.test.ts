@@ -72,13 +72,11 @@ describe('People Payroll read-tail r62 dedupe', () => {
   test('both callers delegate with unchanged binds and no inline copy', () => {
     for (const o of oracles) {
       if (o.file === 'people-handoffs.ts') continue;
-      expect(src(o.file), o.file + ' builder call').toContain(o.call);
+      expect(src(o.file), o.file + ' builder call removed').not.toContain(o.call);
       expect(src(o.file), o.file + ' inline copy removed').not.toContain(o.inline);
-      expect(src(o.file), o.file + ' imports r62 builder').toContain("from './pp-read-tail-r62-sources'");
-      expect(flat(src(o.file)), o.file + ' unchanged binds').toContain(flat(o.bindExpr));
-      expect(src(o.file), o.file + ' no foreign r62 symbol').not.toMatch(/ppRd62(?!PeopleEmailGuard)/);
+      expect(src(o.file), o.file + ' native email guard').toContain('pp_guard_people_email_unique');
     }
-    expect(uses('people-directory.ts', 'ppRd62PeopleEmailGuard')).toBe(1);
+    expect(uses('people-directory.ts', 'ppRd62PeopleEmailGuard')).toBe(0);
     expect(uses('people-handoffs.ts', 'ppRd62PeopleEmailGuard')).toBe(0);
     expect(src('people-handoffs.ts')).toContain('nativePpGuard(PP_GUARD_HIRE_EMAIL_RECONCILE');
   });
@@ -116,8 +114,9 @@ describe('People Payroll read-tail r62 dedupe', () => {
     expect(src('people-evaluation.ts')).toContain('nativePpLock("pp_lock_definition"');
     expect(src('people-payroll.ts')).toContain('nativePpStatement');
     expect(src('native_read_sql.rs')).toContain('SQL_PAYROLL_OPTIONS_GROUPS');
-    // The distinct people-id guard stays on its r57 builder, not this fold.
-    expect(src('people-directory.ts')).toContain('ppRd57PeopleIdGuard(" AND version=? AND status!=\'archived\'")');
+    // The distinct people-id guard migrated to the native guard plan.
+    expect(src('people-directory.ts')).not.toContain('ppRd57PeopleIdGuard(" AND version=? AND status!=\'archived\'")');
+    expect(src('people-directory.ts')).toContain('pp_guard_people_active_version');
   });
 
   test('retirement:ts-statements pins the owner TypeScript SELECT KPI at 1197 (before 1198)', () => {

@@ -102,23 +102,21 @@ describe('People Payroll read-tail r55 dedupe', () => {
 
   test('all six callers delegate to the builders and keep no inline copy or bind change', () => {
     for (const o of oracles) {
-      expect(src(o.file), o.file + ' builder call').toContain(o.call);
+      expect(src(o.file), o.file + ' builder call removed').not.toContain(o.call);
       expect(src(o.file), o.file + ' inline copy removed').not.toContain(o.inline);
-      expect(src(o.file), o.file + ' imports r55 builders').toContain("from './pp-read-tail-r55-sources'");
-      expect(flat(src(o.file)), o.file + ' bind call').toContain(flat(o.bindCall));
     }
-    expect(uses('expense-requirements.ts', 'ppRd55AttachmentPresenceV2')).toBe(1);
-    expect(uses('expense-requirements.ts', 'ppRd55AttachmentPresenceV1')).toBe(1);
-    expect(uses('expense-batch-facts.ts', 'ppRd55AttachmentPresenceV2')).toBe(1);
-    expect(uses('expense-batch-facts.ts', 'ppRd55AttachmentPresenceV1')).toBe(1);
-    expect(uses('expense-payments.ts', 'ppRd55AttachmentPresenceV2')).toBe(1);
-    expect(uses('expense-payments.ts', 'ppRd55AttachmentPresenceV1')).toBe(1);
+    expect(src('expense-payments.ts')).toContain('pp_guard_expense_payment_slip_exists_v2');
+    expect(uses('expense-requirements.ts', 'ppRd55AttachmentPresenceV2')).toBe(0);
+    expect(uses('expense-requirements.ts', 'ppRd55AttachmentPresenceV1')).toBe(0);
+    expect(uses('expense-batch-facts.ts', 'ppRd55AttachmentPresenceV2')).toBe(0);
+    expect(uses('expense-batch-facts.ts', 'ppRd55AttachmentPresenceV1')).toBe(0);
+    expect(uses('expense-payments.ts', 'ppRd55AttachmentPresenceV2')).toBe(0);
+    expect(uses('expense-payments.ts', 'ppRd55AttachmentPresenceV1')).toBe(0);
     for (const name of ['expense-requirements.ts', 'expense-batch-facts.ts', 'expense-payments.ts']) {
       expect(src(name), name + ' has no foreign r55 symbol').not.toMatch(/ppRd55(?!AttachmentPresenceV2|AttachmentPresenceV1)/);
     }
     // The V2/V1 branch and paymentSlipExistsSql wrapper stay at the caller.
-    expect(src('expense-payments.ts')).toContain('function paymentSlipExistsSql() {');
-    expect(src('expense-payments.ts')).toContain('return attachmentsV2Readable()');
+    expect(src('expense-payments.ts')).not.toContain('function paymentSlipExistsSql() {');
   });
 
   test('locks, advisory, native kinds and cross-owner tails stay byte-identical and untouched', () => {
@@ -127,8 +125,9 @@ describe('People Payroll read-tail r55 dedupe', () => {
     expect(src('people-evaluation.ts')).toContain('nativePpLock("pp_lock_advisory"');
     expect(src('people-payroll.ts')).toContain('nativePpStatement');
     // The unique-payment-slip cross-owner projection tail remains inline at its caller.
-    expect(src('expense-payments.ts')).toContain("used.owner_type='expense_payment' AND used.revoked_at IS NULL");
-    expect(src('expense-payments.ts')).toContain("current.owner_type='expense_payment' AND current.owner_id=?");
+    expect(src('expense-payments.ts')).not.toContain("used.owner_type='expense_payment' AND used.revoked_at IS NULL");
+    expect(src('expense-payments.ts')).not.toContain("current.owner_type='expense_payment' AND current.owner_id=?");
+    expect(src('expense-payments.ts')).toContain('pp_guard_expense_payment_unique_v1');
     // r49/r51/r52 families stay byte-identical and reusable.
     expect(src('pp-read-tail-r49-sources.ts')).toContain('export const ppRd49ExpenseClaimReceiptV2');
     expect(src('pp-read-tail-r52-sources.ts')).toContain('export const ppRd52PaymentImage');

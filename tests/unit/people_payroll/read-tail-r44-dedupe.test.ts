@@ -102,13 +102,14 @@ describe('People Payroll read-tail r44 three-family dedupe', () => {
       'identity-snapshot-sources.ts': ['ppRd44NamedSourceProjection', 11],
       'finance-owned-snapshot-sources.ts': ['ppRd44NamedSourceProjection', 3],
       'workflow-final-owner-projections.ts': ['ppRd44NamedSourceProjection', 3],
-      'expense-ai.ts': ['ppRd44AuthorityProbe', 1],
-      'expenses.ts': ['ppRd44AuthorityProbe', 1],
-      'payroll-readiness.ts': ['ppRd44PurchaseClockProbe', 1],
+      'expense-ai.ts': ['ppRd44AuthorityProbe', 0],
+      'expenses.ts': ['ppRd44AuthorityProbe', 0],
+      'payroll-readiness.ts': ['ppRd44PurchaseClockProbe', 0],
       'workforce-purchases.ts': ['ppRd44PurchaseClockProbe', 1],
     };
     for (const o of oracles) {
-      expect(src(o.file), o.file + ' builder call').toContain(o.call);
+      if (['expense-ai.ts', 'expenses.ts', 'payroll-readiness.ts'].includes(o.file)) expect(src(o.file), o.file + ' builder call removed').not.toContain(o.call);
+      else expect(src(o.file), o.file + ' builder call').toContain(o.call);
     }
     for (const name of ['collaboration-notification-snapshot-sources.ts', 'identity-snapshot-sources.ts', 'finance-owned-snapshot-sources.ts', 'workflow-final-owner-projections.ts']) {
       expect(src(name), name + ' inline named projection removed').not.toMatch(/FROM \(SELECT "/);
@@ -118,10 +119,10 @@ describe('People Payroll read-tail r44 three-family dedupe', () => {
     expect(src('expenses.ts')).not.toContain("SELECT ${ppRd29FinanceExpenseTreasurySql(expensePaymentTreasurySql('e'))} ok");
     expect(src('payroll-readiness.ts')).not.toContain('now_ms) payroll_purchase_clock)`');
     expect(src('workforce-purchases.ts')).not.toContain('now_ms) workforce_history_clock)`');
-    expect(src('expense-ai.ts')).toContain('.bind(...authority.args)');
+    expect(src('expense-ai.ts')).not.toContain('.bind(...authority.args)');
     expect(src('expense-record-purchases.ts')).toContain('PEOPLE_PAYROLL_RD_EXPENSE_RECORD_AUTHORITY_PROBE');
-    expect(src('expenses.ts')).toContain('.bind(expense.id,actor.companyId,actor.assignmentId,actor.userId)');
-    expect(src('payroll-readiness.ts')).toContain('purchasedCapabilityPredicate(company,"people.payroll",purpose,"payroll_purchase_clock.now_ms")');
+    expect(src('expenses.ts')).not.toContain('.bind(expense.id,actor.companyId,actor.assignmentId,actor.userId)');
+    expect(src('payroll-readiness.ts')).not.toContain('purchasedCapabilityPredicate(company,"people.payroll",purpose,"payroll_purchase_clock.now_ms")');
     expect(src('workforce-purchases.ts')).toContain('purchasedCapabilityPredicate(companySql,"people.workforce","history","workforce_history_clock.now_ms")');
     for (const [name, [sym, count]] of Object.entries(expectedCounts)) {
       expect(uses(name, sym), name).toBe(count);
@@ -130,7 +131,8 @@ describe('People Payroll read-tail r44 three-family dedupe', () => {
 
   test('locks, native kinds, cross-owner projections and r1-r43 builders stay untouched', () => {
     expect(src('people-evaluation.ts')).toContain('nativePpLock("pp_lock_engagement"');
-    expect(src('payroll-purchases.ts')).toContain('FOR SHARE');
+    expect(src('payroll-purchases.ts')).not.toContain('FOR SHARE');
+    expect(src('payroll-purchases.ts')).toContain('PP_LOCK_PAYROLL_BATCH_SHARE');
     expect(src('payroll-statutory.ts')).toContain('nativePpLock(PP_LOCK_ADVISORY');
     expect(src('people-payroll.ts')).toContain('nativePpStatement');
     expect(src('pp-read-tail-r49-sources.ts')).toContain('filesProjectionSources.attachments');
@@ -157,6 +159,6 @@ describe('People Payroll read-tail r44 three-family dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1295);
-    expect(total).toBe(834);
+    expect(total).toBe(278);
   });
 });

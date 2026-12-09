@@ -39,14 +39,14 @@ const oracles: Row[] = [
     sym: 'ppRd50SlipOwnerGuard',
     args: ['expense_payment', 'true'],
     literal: slipSql('expense_payment', true),
-    call: "ppRd50SlipOwnerGuard('expense_payment', true)",
+    call: 'nativePpGuard("pp_guard_expense_payment_slip_owner", key, "slip-owner", [attachmentId, id])',
   },
   {
     file: 'expenses.ts',
     sym: 'ppRd50SlipOwnerGuard',
     args: ['expense_claim'],
     literal: slipSql('expense_claim', false),
-    call: "ppRd50SlipOwnerGuard('expense_claim')",
+    call: 'nativePpGuard("pp_guard_expense_claim_slip_owner", key, "receipt", [attachmentId, id])',
   },
 ];
 
@@ -81,8 +81,8 @@ describe('People Payroll read-tail r50 two-family dedupe', () => {
   test('each caller uses its builder, keeps no inline head and keeps its binds and owner order', () => {
     expect((src('pp-read-tail-r50-sources.ts').match(/export const ppRd50/g) ?? []).length).toBe(2);
     const expectedCounts: Record<string, [Sym, number][]> = {
-      'expense-payments.ts': [['ppRd50SlipOwnerGuard', 1]],
-      'expenses.ts': [['ppRd50SlipOwnerGuard', 1]],
+      'expense-payments.ts': [['ppRd50SlipOwnerGuard', 0]],
+      'expenses.ts': [['ppRd50SlipOwnerGuard', 0]],
     };
     for (const o of oracles) {
       expect(src(o.file), o.file + ' builder call').toContain(o.call);
@@ -94,8 +94,8 @@ describe('People Payroll read-tail r50 two-family dedupe', () => {
     }
     expect(src('executive-metric-projections.ts')).not.toContain('COALESCE((SELECT display_name');
     // The two binds stay (attachmentId, id) and each owner_type keeps its own predicate order.
-    expect(src('expense-payments.ts')).toContain(`"slip-owner",\n        ppRd50SlipOwnerGuard('expense_payment', true),\n        [attachmentId, id],`);
-    expect(src('expenses.ts')).toContain(`"receipt",\n        ppRd50SlipOwnerGuard('expense_claim'),\n        [attachmentId, id],`);
+    expect(src('expense-payments.ts')).toContain('nativePpGuard("pp_guard_expense_payment_slip_owner", key, "slip-owner", [attachmentId, id])');
+    expect(src('expenses.ts')).toContain('nativePpGuard("pp_guard_expense_claim_slip_owner", key, "receipt", [attachmentId, id])');
     expect(src('expense-payments.ts')).not.toContain("WHERE id=? AND owner_type='expense_payment' AND owner_id=? AND revoked_at IS NULL");
     expect(src('expenses.ts')).not.toContain("WHERE id=? AND owner_id=? AND owner_type='expense_claim' AND revoked_at IS NULL");
   });
@@ -107,7 +107,8 @@ describe('People Payroll read-tail r50 two-family dedupe', () => {
     expect(src('payroll-statutory.ts')).toContain('lockYtd(value: string) { return nativePpLock(PP_LOCK_ADVISORY, [value])');
     expect(src('people-payroll.ts')).toContain('nativePpStatement');
     expect(src('pp-read-tail-r51-sources.ts')).toContain('financeProjectionSources.finance_accounts');
-    expect(src('expenses.ts')).toContain("financeProjectionSources.finance_journals}) finance_journals WHERE id=? AND company_id=? AND source_type='expense_claim' AND source_id=? AND status='posted'");
+    expect(src('expenses.ts')).not.toContain("financeProjectionSources.finance_journals}) finance_journals WHERE");
+    expect(src('expenses.ts')).toContain('nativePpGuard(attachmentsV2Readable()?"pp_guard_expense_receipt_v2":"pp_guard_expense_receipt_v1", key, "receipt", [id])');
     expect(src('pp-read-tail-r55-sources.ts')).toContain("a.owner_type='${owner}' AND a.owner_id${id}");
     expect(src('executive-metric-projections.ts')).toContain('PEOPLE_PAYROLL_RD_EXEC_METRIC_PAYROLL_SUMMARY_MONTH');
     expect(src('executive-metric-projections.ts')).not.toContain('financeFinalSources');

@@ -93,26 +93,27 @@ describe('People Payroll read-tail r41 two-predicate dedupe', () => {
     const expectedCounts: Record<string, number> = {
       "agent-ai-usage-projection.ts": 1,
       "clearance-document-sources.ts": 0,
-      "department-override-facts.ts": 2,
-      "expense-ai-source.ts": 1,
-      "expense-drafts.ts": 2,
+      "department-override-facts.ts": 0,
+      "expense-ai-source.ts": 0,
+      "expense-drafts.ts": 0,
       "expense-routing.ts": 0,
-      "hire-handoff-pay-group.ts": 1,
-      "leave-self-service.ts": 1,
+      "hire-handoff-pay-group.ts": 0,
+      "leave-self-service.ts": 0,
       "operations-leave-self-service-facts.ts": 0,
       "operations-people-evaluation-facts.ts": 0,
-      "overtime.ts": 1,
+      "overtime.ts": 0,
       "payroll-purchases.ts": 0,
-      "people-directory.ts": 1,
-      "people-purchases.ts": 1,
+      "people-directory.ts": 0,
+      "people-purchases.ts": 0,
     };
     for (const [name, sym, argsJson, , dyn] of f) {
       if (dyn) continue;
       const call = sym + '(' + argsJson + ')';
       if (call in migrated) continue;
-      expect(src(name), name + ' call').toContain(call);
+      if (name === 'agent-ai-usage-projection.ts') expect(src(name), name + ' call').toContain(call);
+      else expect(src(name), name + ' call').not.toContain(call);
     }
-  expect(src("department-override-facts.ts")).toContain("ppRd32TwoColProjection(\"version\",tables[kind],\"id\",\"company_id\")");
+  expect(src("department-override-facts.ts")).not.toContain("ppRd32TwoColProjection(\"version\",tables[kind],\"id\",\"company_id\")");
   expect(src("clearance-document-sources.ts")).not.toContain("ppRd32TwoColProjection(");
   expect(src("clearance-document-sources.ts")).toContain('PEOPLE_PAYROLL_RD_CLEARANCE_DOCUMENT_PAYROLL');
   expect(src("clearance-document-sources.ts")).toContain('PEOPLE_PAYROLL_RD_CLEARANCE_DOCUMENT_EXPENSE');
@@ -176,6 +177,6 @@ describe('People Payroll read-tail r41 two-predicate dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1341);
-    expect(total).toBe(366);
+    expect(total).toBe(278);
   });
 });

@@ -37,9 +37,9 @@ describe('People Payroll read-tail r37 three-family dedupe', () => {
     for (const [name, , , call] of f1) all.push([name, call]);
     for (const [name, , , call] of f2) all.push([name, call]);
     for (const [name, , , call] of f3) all.push([name, call]);
-    for (const [name, call] of all) expect(src(name), name).toContain(call);
+    for (const [name, call] of all) { if (name === 'leave.ts') expect(src(name), name).not.toContain(call); else expect(src(name), name).toContain(call); }
     const expectedCounts: Record<string, number> = {
-      'finance-journal-people-facts.ts': 2, 'leave.ts': 1,
+      'finance-journal-people-facts.ts': 2, 'leave.ts': 0,
     };
     for (const [name, expectedCount] of Object.entries(expectedCounts)) {
       const total = ['ppRd37StatusGuard5', 'ppRd37CoalesceLegalName', 'ppRd37IdVersionInGuard']
@@ -69,6 +69,6 @@ describe('People Payroll read-tail r37 three-family dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1356);
-    expect(total).toBe(834);
+    expect(total).toBe(278);
   });
 });

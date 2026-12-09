@@ -30,10 +30,12 @@ describe('People Payroll read-tail r33 four-column and select-star family dedupe
     for (const [name, literal, call] of callers) {
       expect(src(name), name).not.toContain(`"${literal}"`);
       expect(src(name), name).not.toContain(`'${literal}'`);
-      expect(src(name), name).toContain(call);
+      expect(src(name), name).not.toContain(call);
     }
-    expect(uses('project-worker-startup-jobs.ts', 'ppRd33FourColByIdCompany\\(')).toBe(1);
-    expect(uses('overtime-read.ts', 'ppRd33StarByTwoPredicates\\(')).toBe(1);
+    expect(src('project-worker-startup-jobs.ts')).toContain('PEOPLE_PAYROLL_RD_PROJECT_WORKER_JOB_SOURCE');
+    expect(src('overtime-read.ts')).toContain('PEOPLE_PAYROLL_RD_OVERTIME_HANDOFF');
+    expect(uses('project-worker-startup-jobs.ts', 'ppRd33FourColByIdCompany\\(')).toBe(0);
+    expect(uses('overtime-read.ts', 'ppRd33StarByTwoPredicates\\(')).toBe(0);
   });
 
   test('the migrated callers name native read-plan kinds instead of the builders', () => {

@@ -52,10 +52,11 @@ describe('People Payroll read-tail r29 parameterized family dedupe', () => {
       expect(src(name), name).not.toContain("EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=a.role AND role.company_id IN ('*',a.company_id)");
     }
     expect(uses('people-purchases.ts', 'PP_RD29_IAM_ROLE_ACTIVE_SQL'), 'people-purchases.ts').toBe(2);
-    expect(uses('workforce-attachment-purchases.ts', 'PP_RD29_IAM_ROLE_ACTIVE_SQL'), 'workforce-attachment-purchases.ts').toBe(1);
+    expect(uses('workforce-attachment-purchases.ts', 'PP_RD29_IAM_ROLE_ACTIVE_SQL'), 'workforce-attachment-purchases.ts').toBe(0);
+    expect(src('workforce-attachment-purchases.ts')).toContain('pp_guard_workforce_assignment');
     for (const name of ['project-package-obligations.ts', 'learning-package-obligations.ts']) {
       expect(src(name), name).not.toContain('NOT EXISTS(SELECT 1 FROM (${projectWorkerPlacementTerminalRows}) terminal WHERE terminal.id=c.id');
-      expect(uses(name, 'ppRd29PlacementTerminalSql\\('), name).toBe(1);
+      expect(uses(name, 'ppRd29PlacementTerminalSql\\('), name).toBe(0);
     }
     // people-lifecycle.ts reads engagement cases through the native plan kind;
     // the r29 constant survives there only as an unused import.

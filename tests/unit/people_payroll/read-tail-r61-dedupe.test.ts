@@ -77,13 +77,11 @@ describe('People Payroll read-tail r61 dedupe', () => {
   test('both callers delegate with unchanged binds and no inline copy', () => {
     for (const o of oracles) {
       if (o.file === 'people-hr-settings.ts') continue;
-      expect(src(o.file), o.file + ' builder call').toContain(o.call);
+      expect(src(o.file), o.file + ' builder call removed').not.toContain(o.call);
       expect(src(o.file), o.file + ' inline copy removed').not.toContain(o.inline);
-      expect(src(o.file), o.file + ' imports r61 builder').toContain("from './pp-read-tail-r61-sources'");
-      expect(flat(src(o.file)), o.file + ' unchanged binds').toContain(flat(o.bindExpr));
-      expect(src(o.file), o.file + ' no foreign r61 symbol').not.toMatch(/ppRd61(?!HolidayCalendarsByCompanySql)/);
+      expect(src(o.file), o.file + ' native calendar kind').toContain('PEOPLE_PAYROLL_RD_LEAVE_CALENDAR_EXISTS');
     }
-    expect(uses('leave-self-service.ts', 'ppRd61HolidayCalendarsByCompanySql')).toBe(1);
+    expect(uses('leave-self-service.ts', 'ppRd61HolidayCalendarsByCompanySql')).toBe(0);
     expect(uses('people-hr-settings.ts', 'ppRd61HolidayCalendarsByCompanySql')).toBe(0);
     expect(src('people-hr-settings.ts')).toContain('hrActiveCalendars');
   });
@@ -119,8 +117,9 @@ describe('People Payroll read-tail r61 dedupe', () => {
     expect(src('people-evaluation.ts')).toContain('nativePpLock("pp_lock_definition"');
     expect(src('people-payroll.ts')).toContain('nativePpStatement');
     expect(src('native_read_sql.rs')).toContain('SQL_PAYROLL_OPTIONS_GROUPS');
-    // The distinct id+company calendar guard stays on its r36 builder, not this fold.
-    expect(src('leave-self-service.ts')).toContain('ppRd36TwoPredTail("1","leave_holiday_calendars","id","company_id"," AND active=true")');
+    // The distinct id+company calendar guard migrated to the native plan kind.
+    expect(src('leave-self-service.ts')).not.toContain('ppRd36TwoPredTail("1","leave_holiday_calendars","id","company_id"," AND active=true")');
+    expect(src('leave-self-service.ts')).toContain('PEOPLE_PAYROLL_RD_LEAVE_CALENDAR_EXISTS');
   });
 
   test('retirement:ts-statements pins the owner TypeScript SELECT KPI at 1198 (before 1199)', () => {
@@ -136,6 +135,6 @@ describe('People Payroll read-tail r61 dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1199);
-    expect(total).toBe(834);
+    expect(total).toBe(278);
   });
 });

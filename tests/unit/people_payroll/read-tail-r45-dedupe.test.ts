@@ -136,11 +136,11 @@ describe('People Payroll read-tail r45 five-family dedupe', () => {
       'benefits-owner-facts.ts': [['ppRd45EngagementProjection', 1]],
       'calendar-people-projection-sources.ts': [['ppRd45PeopleProjection', 1], ['ppRd45EngagementProjection', 1]],
       'package-obligations.ts': [['ppRd45EngagementProjection', 1], ['ppRd45CompRevisionProjection', 1]],
-      'people-purchases.ts': [['ppRd45PeopleProjection', 1], ['ppRd45EngagementProjection', 1]],
+      'people-purchases.ts': [['ppRd45PeopleProjection', 0], ['ppRd45EngagementProjection', 0]],
       'platform-owner-projection-sources.ts': [['ppRd45CompRevisionProjection', 1]],
       'project-worker-startup-source-sql.ts': [['ppRd45ReceiptMarkerProjection', 2]],
     };
-    for (const o of oracles) expect(src(o.file), o.file + ' builder call').toContain(o.call);
+    for (const o of oracles) { if (o.file === 'people-purchases.ts') expect(src(o.file), o.file + ' builder call removed').not.toContain(o.call); else expect(src(o.file), o.file + ' builder call').toContain(o.call); }
     for (const name of ['benefits-owner-facts.ts', 'calendar-people-projection-sources.ts', 'package-obligations.ts', 'people-purchases.ts', 'platform-owner-projection-sources.ts', 'project-worker-startup-source-sql.ts']) {
       expect(src(name), name + ' imports r45 builders').toContain("from './pp-read-tail-r45-sources'");
     }
@@ -156,7 +156,8 @@ describe('People Payroll read-tail r45 five-family dedupe', () => {
     expect(src('platform-owner-projection-sources.ts')).not.toContain('hr_compensation_revisions: "SELECT');
     expect(src('project-worker-startup-source-sql.ts')).not.toContain('projectWorkerMarkedRows=`SELECT');
     expect(src('project-worker-startup-source-sql.ts')).not.toContain('projectWorkerPlacementMarkedRows=`SELECT');
-    expect(src('people-purchases.ts')).toContain('.bind(target.id).first<Source>()');
+    expect(src('people-purchases.ts')).not.toContain('.bind(target.id).first<Source>()');
+    expect(src('people-purchases.ts')).toContain('PEOPLE_PAYROLL_RD_PEOPLE_SOURCE_PERSON');
     expect(src('project-worker-startup-source-sql.ts')).toContain("ppRd45ReceiptMarkerProjection('record_id person_id',projectWorkerMarker)");
     expect(src('project-worker-startup-source-sql.ts')).toContain("ppRd45ReceiptMarkerProjection('record_id id',projectWorkerPlacementMarker)");
     for (const [name, pairs] of Object.entries(expectedCounts)) {
@@ -188,7 +189,8 @@ describe('People Payroll read-tail r45 five-family dedupe', () => {
     expect(src('people-evaluation.ts')).toContain('nativePpLock("pp_lock_engagement"');
     expect(src('payroll-other-remittance.ts')).toContain('PP_LOCK_PAYROLL_RUN_COMPANY_ROW');
     expect(src('payroll-remittance.ts')).toContain('PP_LOCK_PAYROLL_RUN_COMPANY_ROW');
-    expect(src('payroll-purchases.ts')).toContain('FOR SHARE');
+    expect(src('payroll-purchases.ts')).not.toContain('FOR SHARE');
+    expect(src('payroll-purchases.ts')).toContain('PP_LOCK_PAYROLL_BATCH_SHARE');
     expect(src('payroll-statutory.ts')).toContain('nativePpLock(PP_LOCK_ADVISORY');
     expect(src('people-payroll.ts')).toContain('nativePpStatement');
     expect(src('pp-read-tail-r49-sources.ts')).toContain('filesProjectionSources.attachments');
@@ -219,6 +221,6 @@ describe('People Payroll read-tail r45 five-family dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1272);
-    expect(total).toBe(834);
+    expect(total).toBe(278);
   });
 });

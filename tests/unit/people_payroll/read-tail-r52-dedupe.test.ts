@@ -50,12 +50,12 @@ const oracles: Row[] = [
   {
     file: 'expense-payment-cancellation.ts', sym: 'ppRd52PaymentImage', args: ['terminal'], literal: imageTerminal,
     binds: ['id', 'expenseId', 'actor.companyId', 'actor.assignmentId', 'actor.userId'],
-    call: 'ppRd52PaymentImage(true)', bindCall: '.bind(id,expenseId,actor.companyId,actor.assignmentId,actor.userId)',
+    call: 'nativePeoplePayrollReadAll<{draft:string;expense:string}>(PEOPLE_PAYROLL_RD_EXPENSE_PAYMENT_CANCEL_IMAGE_TERMINAL,[id,expenseId,actor.companyId,actor.assignmentId,actor.userId],database)', bindCall: '[id,expenseId,actor.companyId,actor.assignmentId,actor.userId]',
   },
   {
     file: 'expense-payment-cancellation.ts', sym: 'ppRd52PaymentImage', args: ['plain'], literal: imagePlain,
     binds: ['id', 'expenseId', 'actor.companyId'],
-    call: 'ppRd52PaymentImage(false)', bindCall: '.bind(id,expenseId,actor.companyId)',
+    call: 'nativePeoplePayrollReadAll<{draft:string;expense:string}>(PEOPLE_PAYROLL_RD_EXPENSE_PAYMENT_CANCEL_IMAGE_CURRENT,[id,expenseId,actor.companyId],database)', bindCall: '[id,expenseId,actor.companyId]',
   },
 ];
 
@@ -82,7 +82,7 @@ describe('People Payroll read-tail r52 dedupe', () => {
       expect(src(o.file), o.file + ' imports r52 builders').toContain("from './pp-read-tail-r52-sources'");
       expect(flat(src(o.file)), o.file + ' bind array').toContain(flat(o.bindCall));
     }
-    expect(uses('expense-payment-cancellation.ts', 'ppRd52PaymentImage')).toBe(2);
+    expect(uses('expense-payment-cancellation.ts', 'ppRd52PaymentImage')).toBe(0);
     expect(src('expense-payment-cancellation.ts')).toContain('PEOPLE_PAYROLL_RD_EXPENSE_PAYMENT_CANCEL_VALIDITY_HISTORY');
     expect(src('expense-payment-cancellation.ts')).toContain('PEOPLE_PAYROLL_RD_EXPENSE_PAYMENT_CANCEL_VALIDITY_FINAL');
     // The independent guard and native source stay at the consumer; the authority
@@ -121,6 +121,6 @@ describe('People Payroll read-tail r52 dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1224);
-    expect(total).toBe(834);
+    expect(total).toBe(278);
   });
 });
