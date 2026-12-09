@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31710,
+    "revision": 31717,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T02:33:26.430Z",
-      "expiresAt": "2026-12-09T03:03:26.430Z",
+      "heartbeatAt": "2026-12-09T02:38:06.550Z",
+      "expiresAt": "2026-12-09T03:08:06.550Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -342461,6 +342461,112 @@
         "nextAction": "Closed at the worker startup subject option commit: audit 338 -> 337.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "migrate.identity-access.attachment-version-writes",
+        "goalId": "G4",
+        "owner": "identity_access",
+        "title": "Identity attachment target version writes",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/identity-access/server/src/adapters/attachments-finance-facts.ts",
+          "modules/identity-access/server/src/adapters/identity_write_generated.rs",
+          "modules/identity-access/server/src/public/native-identity-write.ts"
+        ],
+        "resources": [
+          "owner:identity_access"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Register the iam_reviews and iam_migrations version-bump updates in the native Identity write registry and switch the attachment version step to nativeIdentityWrite.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.identity-access.attachment-people-guards",
+        "goalId": "G4",
+        "owner": "identity_access",
+        "title": "Identity attachment and people-directory guards",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/identity-access/server/src/adapters/attachments-finance-facts.ts",
+          "modules/identity-access/server/src/adapters/people-directory-facts.ts",
+          "modules/identity-access/server/src/adapters/native-control-read-plan.ts",
+          "modules/identity-access/server/src/adapters/control_read_plan.rs",
+          "tests/unit/identity_access/**"
+        ],
+        "resources": [
+          "owner:identity_access"
+        ],
+        "claim": null,
+        "baseSha": "bdfbf665192e8b2d49ee81fe81a85d61a89d2c3d",
+        "implementedCommit": "631e1505c6ec49d7040110a52cb5ca8526d01f51",
+        "lastPushedSha": "631e1505c6ec49d7040110a52cb5ca8526d01f51",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "631e1505c6ec49d7040110a52cb5ca8526d01f51",
+            "before": 2,
+            "after": 1,
+            "residual": [
+              {
+                "path": "modules/identity-access/server/src/adapters/attachments-finance-facts.ts",
+                "writes": 1,
+                "removalTaskId": "migrate.identity-access.attachment-version-writes",
+                "removalCondition": "Register the iam_reviews and iam_migrations version-bump updates in the native Identity write registry and execute them through nativeIdentityWrite."
+              }
+            ],
+            "note": "Scoped to retire.identity-access.attachment-people-guards: the iam attachment version guard and people-directory member-link guard are now native Identity guard kinds. The attachment version update remains as one explicitly surfaced residual write to be moved to the native Identity write registry. Global static audit 337 -> 336; identity module SELECT tail 113 -> 111."
+          },
+          {
+            "command": "cargo test -p erpx-identity-access-server --lib",
+            "result": "passed",
+            "sourceSha": "631e1505c6ec49d7040110a52cb5ca8526d01f51",
+            "note": "199 passed, 7 ignored; the 1 remaining failure is the pre-existing environment-dependent PostgreSQL profile read."
+          },
+          {
+            "command": "identity_access r36 native-retirement and r45 dedupe suites",
+            "result": "passed",
+            "sourceSha": "631e1505c6ec49d7040110a52cb5ca8526d01f51",
+            "note": "r45 8/8; r36 native-retirement retains its 1 pre-existing unrelated iamServiceNodeSubquerySql failure."
+          },
+          {
+            "command": "identity_access.native-lane-12.unit and identity_access.people-access.unit",
+            "result": "passed",
+            "sourceSha": "631e1505c6ec49d7040110a52cb5ca8526d01f51",
+            "note": "13/13 and 3/3."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "631e1505c6ec49d7040110a52cb5ca8526d01f51",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "631e1505c6ec49d7040110a52cb5ca8526d01f51"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the guard commit with one tracked attachment version-write residual: audit 337 -> 336.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -342469,21 +342575,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2993,
-      "migratedPackets": 2552,
+      "totalPackets": 2995,
+      "migratedPackets": 2553,
       "statusCounts": {
-        "pending": 11,
+        "pending": 12,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2552,
+        "migrated": 2553,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T02:37:10.407Z",
+    "updatedAt": "2026-12-09T02:43:53.011Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "754d39bd98804467755e7048113c1aa1a3ccebf6",
