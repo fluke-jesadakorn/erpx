@@ -1028,6 +1028,16 @@ const GUARD_TICKET_VERSION_ACCESS: NativeSupportGuard = NativeSupportGuard {
 };
 
 
+/// Native successor of the portal attachment incident version guard retired
+/// from `support-server/adapters/attachments-portal-facts.ts`. The caller binds
+/// `[incidentId, companyId, version]` on its own open unit.
+pub const GD_ATTACHMENT_INCIDENT_VERSION: &str = "support_gd_attachment_incident_version";
+const GUARD_ATTACHMENT_INCIDENT_VERSION: NativeSupportGuard = NativeSupportGuard {
+    kind: GD_ATTACHMENT_INCIDENT_VERSION,
+    condition: "EXISTS(SELECT 1 FROM support_incidents WHERE id=? AND company_id=? AND version=?)",
+    bind_count: 3,
+};
+
 /// Native successor of the service-team authority snapshot read retired from
 /// `service-access.ts`. The caller binds four Company scalars; the closed team
 /// sets, handbook-editor projection and JSON aggregate stay fixed native SQL.
@@ -1261,6 +1271,7 @@ const GUARDS: &[NativeSupportGuard] = &[
     GUARD_EVIDENCE_MANAGER,
     GUARD_EVIDENCE_OWNER,
     GUARD_TICKET_VERSION_ACCESS,
+    GUARD_ATTACHMENT_INCIDENT_VERSION,
 ];
 
 /// Resolve an allow-listed caller-unit guard. Any unregistered kind fails closed.

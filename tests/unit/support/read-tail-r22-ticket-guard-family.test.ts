@@ -70,7 +70,7 @@ describe('Support read-tail r22 ticket guard family', () => {
             }
         };
         walk(srcRoot);
-        expect(total).toBe(11);
+        expect(total).toBe(10);
         expect(total).toBeLessThan(57);
     });
 });

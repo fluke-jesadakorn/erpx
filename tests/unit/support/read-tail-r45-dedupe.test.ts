@@ -99,7 +99,7 @@ describe('support read-tail r45 byte-identical active-assignment EXISTS head', (
   test('retirement:ts-statements is 19 with the retained r43/r45 renderers', () => {
     // readTailR43ColumnsFromSql and readTailR45AssignmentExistsSql stay
     // retained under retire.support.read-tail-r43-r45-renderers (2 tokens).
-    expect(totalSelects()).toBe(10);
+    expect(totalSelects()).toBe(9);
     expect(totalSelects()).toBeLessThan(32);
   });
 });

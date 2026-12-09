@@ -90,6 +90,7 @@ export const SUPPORT_LOCK_TICKET_SOURCE_ROW = 'support_lock_ticket_source_row';
 export const SUPPORT_GD_EVIDENCE_MANAGER = 'support_gd_evidence_manager';
 export const SUPPORT_GD_EVIDENCE_OWNER = 'support_gd_evidence_owner';
 export const SUPPORT_GD_TICKET_VERSION_ACCESS = 'support_gd_ticket_version_access';
+export const SUPPORT_GD_ATTACHMENT_INCIDENT_VERSION = 'support_gd_attachment_incident_version';
 
 /** Fragment kinds are planned but never executed by this bridge: the caller
  * appends one closed tail shape and executes the composed statement on its own
@@ -201,6 +202,7 @@ const GUARD_BIND_COUNTS: Readonly<Record<string, number>> = {
   [SUPPORT_GD_EVIDENCE_MANAGER]: 8,
   [SUPPORT_GD_EVIDENCE_OWNER]: 8,
   [SUPPORT_GD_TICKET_VERSION_ACCESS]: 6,
+  [SUPPORT_GD_ATTACHMENT_INCIDENT_VERSION]: 3,
 };
 
 const unavailable = (): never => {
@@ -391,6 +393,36 @@ export async function nativeSupportGuard(
 ): Promise<SqlStatement> {
   const { plan: planned } = await plan(kind, values, false, true);
   return assertionPlan(db, key, step, planned);
+}
+
+/** Synchronous caller-unit guard descriptor for command builders that must
+ * return fixed statement arrays. The owner guard is planned on first execution
+ * on the caller's open unit; no SQL is composed in TypeScript. */
+export function nativeSupportGuardEffect(
+  kind: string,
+  key: string,
+  step: string,
+  values: readonly unknown[],
+  db: SqlDatabase,
+): SqlStatement {
+  let context: { db?: SqlDatabase; key?: string } | undefined;
+  const bound = [...values];
+  const execute = async (): Promise<SqlResult> => {
+    const { plan: planned } = await plan(kind, bound, false, true);
+    return assertionPlan(context?.db ?? db, context?.key ?? key, step, planned).run();
+  };
+  const descriptor = {
+    __nativeWrite: true as const,
+    kind,
+    values: bound,
+    bind(...extra: unknown[]) { bound.push(...extra); return descriptor; },
+    withContext(next: { db?: SqlDatabase; key?: string }) { context = { ...context, ...next }; return descriptor; },
+    run() { return execute(); },
+    async first() { await execute(); return null; },
+    async all() { return execute() as unknown as SqlResult; },
+    async raw() { return [] as unknown[]; },
+  };
+  return descriptor as unknown as SqlStatement;
 }
 
 /** Fetch an owner-planned guard condition without binding a caller key. The

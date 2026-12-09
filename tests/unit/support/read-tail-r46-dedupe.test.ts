@@ -79,7 +79,7 @@ describe('support read-tail r46 selected-bindings retirement', () => {
   });
 
   test('retirement:ts-statements is 18 with the retained r43/r45 renderers', () => {
-    expect(totalSelects()).toBe(10);
+    expect(totalSelects()).toBe(9);
     expect(totalSelects()).toBeLessThan(24);
   });
 });

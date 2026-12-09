@@ -113,7 +113,7 @@ describe('Support read-tail r23 active-assignment family', () => {
         walk(srcRoot);
         // readTailR43ColumnsFromSql and readTailR45AssignmentExistsSql stay
         // retained under retire.support.read-tail-r43-r45-renderers (2 tokens).
-        expect(total).toBe(10);
+        expect(total).toBe(9);
         expect(total).toBeLessThan(30);
     });
 });
