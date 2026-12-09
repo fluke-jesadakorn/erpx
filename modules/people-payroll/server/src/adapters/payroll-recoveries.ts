@@ -1,5 +1,6 @@
 import { PP_GUARD_RECOVERY_CURRENT_MAPPING, PP_GUARD_RECOVERY_OWN_CONSENT, PP_GUARD_RECOVERY_RECOGNITION_VERSION, PP_GUARD_RECOVERY_REVIEW_VERSION, PP_GUARD_RECOVERY_SOURCE_BOUND, PP_LOCK_ADVISORY, PP_LOCK_RECOVERY_ROW, recoveryConsentName, recoveryPageAll, recoveryPageOwn, recoveryRecognizeMapping, recoveryRequestEmployee, recoveryRequestPaid, recoveryRow } from './pp-read-tail-r67-native';
 import { nativePpLock, nativePpStatement, nativePpGuard } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
+import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_RECOVERY_EVENTS,PEOPLE_PAYROLL_RD_RECOVERY_REPAYMENTS} from './native-people-payroll-read';
 import { withPayrollPurchasedCommand, withPayrollPurchasedRead } from "@erpx/people-payroll-server/adapters/payroll-purchases";
 import "server-only";
 import { z } from "zod";
@@ -60,11 +61,11 @@ function application(provided?: SqlDatabase) {
         stageRecognizePayrollRecoverySteps4(id: string, advanceId: string, userId: string, now: number, id2: string) { return nativePpStatement('pp_payroll_recoveries_stmt_6').bind(id, advanceId, userId, now, id2); },
         stageRecognizePayrollRecoveryEffect(value: string, advanceId: string, companyId: string, value2: number, value3: string, value4: string, value5: number, now: number) { return nativePpStatement('pp_payroll_recoveries_stmt_7').bind(value, advanceId, companyId, value2, value3, value4, value5, now); },
         readPayrollRecoveryPageItems(companyId: string, value: string[], broad: boolean) { return broad ? recoveryPageAll<Row>(database, companyId) : recoveryPageOwn<Row>(database, companyId, value[0], value[1]); },
-        readPayrollRecoveryPageEvents(companyId: string, value: unknown[], items: Row[]) { return database.prepare(`SELECT * FROM hr_payroll_recovery_events WHERE company_id=? AND recovery_id IN (${items.map(() => '?').join(',')}) ORDER BY created_at,id`).bind(companyId, ...value).all<Row>(); },
+        readPayrollRecoveryPageEvents(companyId: string, value: unknown[], items: Row[]) { return nativePeoplePayrollReadAll<Row>(PEOPLE_PAYROLL_RD_RECOVERY_EVENTS,[companyId,value.map(String).join(',')],database); },
         readAssertPayrollRecoveryDeductionLimitsRows(value: string[], company_id: string, repayments: {
             id: string;
             amount_minor: number;
-        }[]) { return database.prepare(`SELECT r.id,r.amount_minor,c.policy_json,c.consent_sha256,c.status,c.source_ref FROM hr_payroll_advance_repayments r JOIN hr_payroll_advances a ON a.id=r.advance_id JOIN hr_payroll_recoveries c ON c.id=a.recovery_id WHERE r.id IN (${repayments.map(() => '?').join(',')}) AND c.company_id=?`).bind(...value, company_id).all<Row>(); } };
+        }[]) { return nativePeoplePayrollReadAll<Row>(PEOPLE_PAYROLL_RD_RECOVERY_REPAYMENTS,[value.join(','),company_id],database); } };
     return createPayrollRecoveryApplication({ repository, clock: { now: Date.now }, hash: sha256, authorize: requirePermission, prepare: async (holding) => { database = provided ?? (await holdingResources(holding)).write; }, commands: { replay: (...args) => replayCommand(database, ...args), commit: (...args) => nativePpCommit(database, ...args) }, money: (actor, input) => snapshotMoney(database, actor, input), original: (...args) => originalSource(database, ...args), journal: (...args) => prepareJournal(database, ...args), moduleEnabled: (company, module) => assertProductionModuleEnabled(database, company, module), featureGuards: (...args) => productionFeatureGuard(database, ...args) });
 }
 async function invoke<Result>(run: () => Promise<Result>) {

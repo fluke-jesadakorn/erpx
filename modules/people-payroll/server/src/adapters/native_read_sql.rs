@@ -3954,7 +3954,17 @@ const SQL_RD_READY_PREVIEWS_ENFORCED: &str = r#"SELECT r.id,g.timezone FROM hr_p
     ORDER BY r.period_end,r.id LIMIT 25"#;
 const READ_RD_READY_PREVIEWS_ENFORCED: NativeReadStatement = NativeReadStatement { kind: RD_READY_PREVIEWS_ENFORCED, sql: SQL_RD_READY_PREVIEWS_ENFORCED, bind_count: 1 };
 
+/// Native successors of the recovery id-list reads.
+pub const RD_RECOVERY_EVENTS: &str = "people_payroll_rd_recovery_events";
+const SQL_RD_RECOVERY_EVENTS: &str = r#"SELECT * FROM hr_payroll_recovery_events WHERE company_id=? AND recovery_id = ANY(string_to_array(?::text,',')) ORDER BY created_at,id"#;
+const READ_RD_RECOVERY_EVENTS: NativeReadStatement = NativeReadStatement { kind: RD_RECOVERY_EVENTS, sql: SQL_RD_RECOVERY_EVENTS, bind_count: 2 };
+pub const RD_RECOVERY_REPAYMENTS: &str = "people_payroll_rd_recovery_repayments";
+const SQL_RD_RECOVERY_REPAYMENTS: &str = r#"SELECT r.id,r.amount_minor,c.policy_json,c.consent_sha256,c.status,c.source_ref FROM hr_payroll_advance_repayments r JOIN hr_payroll_advances a ON a.id=r.advance_id JOIN hr_payroll_recoveries c ON c.id=a.recovery_id WHERE r.id = ANY(string_to_array(?::text,',')) AND c.company_id=?"#;
+const READ_RD_RECOVERY_REPAYMENTS: NativeReadStatement = NativeReadStatement { kind: RD_RECOVERY_REPAYMENTS, sql: SQL_RD_RECOVERY_REPAYMENTS, bind_count: 2 };
+
 const READS: &[NativeReadStatement] = &[
+    READ_RD_RECOVERY_EVENTS,
+    READ_RD_RECOVERY_REPAYMENTS,
     READ_RD_READY_GROUPS_OPEN,
     READ_RD_READY_GROUPS_ENFORCED,
     READ_RD_READY_PREVIEWS_OPEN,
@@ -4869,7 +4879,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 575);
+        assert_eq!(READS.len(), 577);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -4894,7 +4904,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 575);
+        assert_eq!(READS.len(), 577);
     }
 
     #[test]
