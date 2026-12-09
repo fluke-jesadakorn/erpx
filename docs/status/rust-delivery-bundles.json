@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32796,
+    "revision": 32802,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -353045,6 +353045,125 @@
         "nextAction": "legal-setup: 511 subsets -> 383 distinct SQL (8 capability fragments, asset-recognition=disposal); needs package-level fragment port or per-package kinds with permission-subset dispatch design.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.commerce.ten-sites",
+        "goalId": "G4",
+        "owner": "commerce",
+        "title": "Commerce ten one-site reads and guards",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/commerce/server/src/adapters/service-parts-posting-setup.ts",
+          "modules/commerce/server/src/adapters/sales-goods-posting-setup.ts",
+          "modules/commerce/server/src/adapters/record-purchases.ts",
+          "modules/commerce/server/src/adapters/posting-setup.ts",
+          "modules/commerce/server/src/adapters/executive-metric-projections.ts",
+          "modules/commerce/server/src/adapters/attachment-read.ts",
+          "modules/commerce/server/src/adapters/attachment-read-sources.ts",
+          "modules/commerce/server/src/adapters/attachment-purchases.ts",
+          "modules/commerce/server/src/adapters/billing-test-finance.ts",
+          "modules/commerce/server/src/adapters/attachments-service-facts.ts",
+          "modules/commerce/server/src/adapters/native_commerce_read_sql.rs",
+          "modules/commerce/server/src/adapters/native-commerce-read.ts",
+          "tests/unit/commerce/**"
+        ],
+        "resources": [
+          "owner:commerce"
+        ],
+        "claim": null,
+        "baseSha": "397ed0502e9cd60e4326433de0c2752833fdb374",
+        "implementedCommit": "c9bcb04924700a66d567173fdcf3e9d5fd74f10d",
+        "lastPushedSha": "c9bcb04924700a66d567173fdcf3e9d5fd74f10d",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "c9bcb04924700a66d567173fdcf3e9d5fd74f10d",
+            "before": 10,
+            "after": 5,
+            "residual": [
+              {
+                "path": "modules/commerce/server/src/adapters/executive-metric-projections.ts",
+                "writes": 3,
+                "removalTaskId": "retire.commerce.writes-metric-rest",
+                "removalCondition": "Register remaining metric branches (cancellations/value/open-PO/recent dynamic source) and prod scheduled shapes; writes need owner-write kind_sql additions."
+              },
+              {
+                "path": "modules/commerce/server/src/adapters/billing-test-finance.ts",
+                "writes": 1,
+                "removalTaskId": "retire.commerce.writes-metric-rest",
+                "removalCondition": "Owner-write kind_sql for fixed UPDATE (outside read registry scope)."
+              },
+              {
+                "path": "modules/commerce/server/src/adapters/attachments-service-facts.ts",
+                "writes": 1,
+                "removalTaskId": "retire.commerce.writes-metric-rest",
+                "removalCondition": "Sync write kinds for 4 UPDATE shapes (owner_write_postgres.rs + union), then switch."
+              }
+            ],
+            "note": "24 kinds native (posting entries TRUE-gated x2, document-state, work-order ANY, metric fulfillment+orders 7, attachment scope 4, source images 5, guards 4). STATEMENTS 201 -> 225. Counting: 10 sites -> 5 retained (2 writes + metric fallback + 2 TRUE-gated prod fallbacks)."
+          },
+          {
+            "command": "cargo test -p erpx-commerce-server --lib",
+            "result": "passed",
+            "sourceSha": "c9bcb04924700a66d567173fdcf3e9d5fd74f10d",
+            "note": "123 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "c9bcb04924700a66d567173fdcf3e9d5fd74f10d",
+            "note": "worker exit 0 x2; lead re-run no commerce error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead; writes/metric tracked.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.commerce.writes-metric-rest",
+        "goalId": "G4",
+        "owner": "commerce",
+        "title": "Commerce writes and remaining metric branches",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/commerce/server/src/adapters/service-parts-posting-setup.ts",
+          "modules/commerce/server/src/adapters/sales-goods-posting-setup.ts",
+          "modules/commerce/server/src/adapters/record-purchases.ts",
+          "modules/commerce/server/src/adapters/posting-setup.ts",
+          "modules/commerce/server/src/adapters/executive-metric-projections.ts",
+          "modules/commerce/server/src/adapters/attachment-read.ts",
+          "modules/commerce/server/src/adapters/attachment-read-sources.ts",
+          "modules/commerce/server/src/adapters/attachment-purchases.ts",
+          "modules/commerce/server/src/adapters/billing-test-finance.ts",
+          "modules/commerce/server/src/adapters/attachments-service-facts.ts",
+          "modules/commerce/server/src/adapters/native_commerce_read_sql.rs",
+          "modules/commerce/server/src/adapters/native-commerce-read.ts",
+          "tests/unit/commerce/**"
+        ],
+        "resources": [
+          "owner:commerce"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "billing-test-finance UPDATE + attachments-service-facts 4 UPDATE shapes need owner-write kind_sql additions (owner_write_postgres.rs, outside read scope); metric remaining branches (10) + prod scheduled shapes + dynamic recent-customer source need follow-up census/slices.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -353053,21 +353172,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3192,
-      "migratedPackets": 2727,
+      "totalPackets": 3194,
+      "migratedPackets": 2728,
       "statusCounts": {
-        "pending": 35,
+        "pending": 36,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2727,
+        "migrated": 2728,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T10:33:46.830Z",
+    "updatedAt": "2026-12-09T10:34:02.280Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
