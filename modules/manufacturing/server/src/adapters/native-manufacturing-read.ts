@@ -88,6 +88,7 @@ export const MANUFACTURING_GUARD_COMPLETED_ROUTING = 'guard-completed-routing';
 export const MANUFACTURING_GUARD_ROUTING_SEQUENCE = 'guard-routing-sequence';
 export const MANUFACTURING_GUARD_ATTACHMENT_ORDER_VERSION = 'guard-attachment-order-version';
 export const MANUFACTURING_GUARD_ATTACHMENT_SPECIFICATION_VERSION = 'guard-attachment-specification-version';
+export const MANUFACTURING_GUARD_ATTACHMENT_PURCHASE_SOURCE = 'guard-attachment-purchase-source';
 
 /** Closed caller-unit lock kinds planned by the owner lock route. */
 export const MANUFACTURING_LOCK_SOURCES = 'manufacturing_lock_sources';
@@ -216,6 +217,7 @@ const GUARDS = new Set<string>([
   MANUFACTURING_GUARD_ROUTING_SEQUENCE,
   MANUFACTURING_GUARD_ATTACHMENT_ORDER_VERSION,
   MANUFACTURING_GUARD_ATTACHMENT_SPECIFICATION_VERSION,
+  MANUFACTURING_GUARD_ATTACHMENT_PURCHASE_SOURCE,
 ]);
 
 const unavailable = (): never => {
@@ -270,10 +272,16 @@ function validateScope(scope: NativeManufacturingReadScope, invalidScope: () => 
   if (scope.modulesJson !== undefined && (scope.modulesJson.length === 0 || scope.modulesJson.length > 512)) invalidScope();
 }
 
+const MAX_READ_SQL = 16 * 1024;
+/** Guard conditions may freeze the two-predicate attachment purchase witness
+ * (22578 chars); reads keep the tighter bound. */
+const MAX_GUARD_SQL = 24576;
+
 /** Plan one statement through the owner route without accepting caller SQL. */
 async function transportPlan(
   kind: string,
   scope: NativeManufacturingReadScope,
+  maxSql: number = MAX_READ_SQL,
 ): Promise<NativeManufacturingPlan> {
   const config = configuration();
   const holding = config.holdings[0]!;
@@ -315,7 +323,7 @@ async function transportPlan(
   const data = record(payload) && record(payload.data) ? payload.data : undefined;
   if (!data || typeof data.kind !== 'string' || typeof data.caller !== 'string') return unavailable();
   const statement = record(data.statement) ? data.statement : undefined;
-  if (!statement || typeof statement.sql !== 'string' || statement.sql.length > 16 * 1024) return unavailable();
+  if (!statement || typeof statement.sql !== 'string' || statement.sql.length > maxSql) return unavailable();
   const values = statement.values;
   if (!Array.isArray(values) || values.length !== statement.sql.split('?').length - 1) return unavailable();
   if (!values.every((v) => v === null || typeof v === 'string')) return unavailable();
@@ -351,7 +359,7 @@ export async function nativeManufacturingGuardPlan(
 ): Promise<NativeManufacturingPlan> {
   if (!GUARDS.has(kind)) invalidGuard();
   validateScope(scope, invalidGuard);
-  const planned = await transportPlan(kind, scope);
+  const planned = await transportPlan(kind, scope, MAX_GUARD_SQL);
   // Guards are read-only assertion conditions; anything else fails closed.
   if (!/^\s*(?:NOT\s+)?EXISTS\s*\(/i.test(planned.sql)) return unavailable();
   return planned;

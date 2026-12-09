@@ -313,7 +313,7 @@ describe('Manufacturing read-tail text-only fragment dedupe', () => {
     for (const [name, old, helper] of [
       ['attachment-read-sources.ts', [opSpec, opEvents, lineSpec, prodSpec.replaceAll(src, '${manufacturingProductSources}')], 'MANUFACTURING_RD_ATTACHMENT_ORDER_IMAGE'],
       ['purchases.ts', [opProd, lineS, prodS.replaceAll(src, '${manufacturingProductSources}')], 'manufacturingOperationAggSql'],
-      ['attachment-purchases.ts', [asFile], 'manufacturingSelectedAssignmentExists'],
+      ['attachment-purchases.ts', [asFile], 'MANUFACTURING_GUARD_ATTACHMENT_PURCHASE_SOURCE'],
       ['record-purchases.ts', [asSource], 'manufacturingSelectedAssignmentExists'],
       ['purchases.ts', [actorScope], 'MANUFACTURING_RD_PURCHASE_ASSIGNMENT_READ'],
       ['attachment-read.ts', [actorScope], 'manufacturingActorScopeRows'],

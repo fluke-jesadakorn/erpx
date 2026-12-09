@@ -82,7 +82,8 @@ describe('manufacturing read-tail r20 EXISTS-guard family', () => {
     // The r26 exclusions stay inline and untouched.
     expect(src('purchases.ts')).toContain('MANUFACTURING_RD_COMMAND_RECEIPT');
     expect(probe).toContain('export const manufacturingNativeProductionProbe');
-    expect(src('attachment-purchases.ts')).toContain('function sourcePredicate(');
+    expect(src('attachment-purchases.ts')).not.toContain('function sourcePredicate('); // retired to the native guard-attachment-purchase-source plan
+    expect(src('attachment-purchases.ts')).toContain('MANUFACTURING_GUARD_ATTACHMENT_PURCHASE_SOURCE');
   });
 
   it('leaves r11/r4/r15-r19 helpers and every Manufacturing source lock untouched', () => {

@@ -62,8 +62,16 @@ describe('manufacturing read-tail r24 purchased-scope select family', () => {
     expect(helper).not.toMatch(/prepare\(|\.run\(|\.all\(|\.first\(/);
     for (const { file } of FAMILY) {
       const caller = src(file);
-      expect(caller.split('from "./manufacturing-read-tail-r24-sql"').length - 1).toBe(1);
-      expect(caller.split('manufacturingPurchaseScopedSelect(').length - 1).toBe(1);
+      if (file === 'attachment-purchases.ts') {
+        // Retired to the native attachment-purchase guard/allowed plans; the
+        // shared helper remains for the metric/record family callers.
+        expect(caller.split('from "./manufacturing-read-tail-r24-sql"').length - 1).toBe(0);
+        expect(caller.split('manufacturingPurchaseScopedSelect(').length - 1).toBe(0);
+        expect(caller).toContain('MANUFACTURING_GUARD_ATTACHMENT_PURCHASE_SOURCE');
+      } else {
+        expect(caller.split('from "./manufacturing-read-tail-r24-sql"').length - 1).toBe(1);
+        expect(caller.split('manufacturingPurchaseScopedSelect(').length - 1).toBe(1);
+      }
       expect(caller).not.toContain('manufacturingPurchaseScopedRows(');
     }
   });

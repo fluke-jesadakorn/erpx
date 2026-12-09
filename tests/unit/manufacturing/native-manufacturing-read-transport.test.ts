@@ -7,6 +7,7 @@ import {
   nativeManufacturingGuardPlan,
   nativeManufacturingReadAll,
   MANUFACTURING_GUARD_APPROVED_SPECIFICATION,
+  MANUFACTURING_GUARD_ATTACHMENT_PURCHASE_SOURCE,
   MANUFACTURING_RD_SPECIFICATIONS,
   MANUFACTURING_RD_ORDERS,
   MANUFACTURING_RD_SPECIFICATION,
@@ -224,6 +225,23 @@ describe('native Manufacturing read-plan transport', () => {
       data: { kind: MANUFACTURING_RD_SPECIFICATIONS, caller: 'manufacturing.workspace', statement },
     })));
     await expect(nativeManufacturingGuardPlan(MANUFACTURING_GUARD_APPROVED_SPECIFICATION))
+      .rejects.toMatchObject({ code: 'MANUFACTURING_NATIVE_READ_UNAVAILABLE' });
+    // The two-predicate attachment purchase witness exceeds the read cap
+    // (22578 chars) but fits the scoped guard cap; anything larger fails closed.
+    let largeGuardSql = `EXISTS(SELECT 1 FROM t WHERE ${Array.from({ length: 24 }, () => 'a=?').join(' AND ')}`;
+    while (largeGuardSql.length < 22578) largeGuardSql += ' AND TRUE';
+    largeGuardSql += ')';
+    const largeValues = Array.from({ length: 24 }, () => 'v');
+    vi.stubGlobal('fetch', vi.fn(async () => ok({
+      data: { kind: MANUFACTURING_GUARD_ATTACHMENT_PURCHASE_SOURCE, caller: 'files.attachments|manufacturing.files', statement: { sql: largeGuardSql, values: largeValues } },
+    })));
+    const largePlanned = await nativeManufacturingGuardPlan(MANUFACTURING_GUARD_ATTACHMENT_PURCHASE_SOURCE, { witness: 'w', modulesJson: '[]' });
+    expect(largePlanned.sql).toBe(largeGuardSql);
+    expect(largePlanned.sql.length).toBeGreaterThan(16 * 1024);
+    vi.stubGlobal('fetch', vi.fn(async () => ok({
+      data: { kind: MANUFACTURING_GUARD_ATTACHMENT_PURCHASE_SOURCE, caller: 'files.attachments|manufacturing.files', statement: { sql: `${largeGuardSql.slice(0, -1)}${' '.repeat(3000)})`, values: largeValues } },
+    })));
+    await expect(nativeManufacturingGuardPlan(MANUFACTURING_GUARD_ATTACHMENT_PURCHASE_SOURCE, { witness: 'w', modulesJson: '[]' }))
       .rejects.toMatchObject({ code: 'MANUFACTURING_NATIVE_READ_UNAVAILABLE' });
   });
 
