@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32957,
+    "revision": 32964,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T11:17:11.427Z",
-      "expiresAt": "2026-12-09T11:47:11.427Z",
+      "heartbeatAt": "2026-12-09T11:17:35.932Z",
+      "expiresAt": "2026-12-09T11:47:35.932Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -355129,6 +355129,105 @@
         "nextAction": "Eng-attested fragments (run-varying literals) admitted via legal ENG dim-flag validated scheduled bind per fragment site; work-task-alert needs fragment-ization (prefix+where two-marker splice) + prod rollout templates are build-varying (stamp literals) so alert prod stays fallback until scheduled-fragment validation channel covers it.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.commerce.posting-builteng-recent",
+        "goalId": "G4",
+        "owner": "commerce",
+        "title": "Commerce posting built-eng and recent-customer planner",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/commerce/server/src/adapters/posting-setup.ts",
+          "modules/commerce/server/src/adapters/service-parts-posting-setup.ts",
+          "modules/commerce/server/src/adapters/executive-metric-projections.ts",
+          "modules/commerce/server/src/adapters/native_commerce_read_sql.rs",
+          "modules/commerce/server/src/adapters/native-commerce-read.ts",
+          "tests/unit/commerce/**"
+        ],
+        "resources": [
+          "owner:commerce"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Posting built/eng forms need release-substitution + validated scheduled fragment channel (PMS/legal precedent; commerce SOURCE_FRAGMENTS not route-resolvable from TS today). Recent-customer metric: 64 flat kinds (32 source shapes x2 labels), support axis DB-dependent inside customer-360 - needs customer-360-owned dynamic planner or route-exposed validated fragment channel.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.commerce.posting-prod-kinds",
+        "goalId": "G4",
+        "owner": "commerce",
+        "title": "Commerce prod-unbuilt posting entry kinds",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/commerce/server/src/adapters/posting-setup.ts",
+          "modules/commerce/server/src/adapters/service-parts-posting-setup.ts",
+          "modules/commerce/server/src/adapters/executive-metric-projections.ts",
+          "modules/commerce/server/src/adapters/native-commerce-read.ts",
+          "modules/commerce/server/src/adapters/native_commerce_read_sql.rs",
+          "tests/unit/commerce/**"
+        ],
+        "resources": [
+          "owner:commerce"
+        ],
+        "claim": null,
+        "baseSha": "d2da5a8b541e7d53278b7b191f0f5509d5fa812c",
+        "implementedCommit": "28cf20f097abd3658797c5d256eeedc250634f11",
+        "lastPushedSha": "28cf20f097abd3658797c5d256eeedc250634f11",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "28cf20f097abd3658797c5d256eeedc250634f11",
+            "before": 6,
+            "after": 4,
+            "residual": [
+              {
+                "path": "modules/commerce/server/src/adapters/posting-setup.ts",
+                "writes": 2,
+                "removalTaskId": "retire.commerce.posting-builteng-recent",
+                "removalCondition": "Built/eng scheduled forms via release-substitution + validated fragment channel (PMS/legal precedent)."
+              },
+              {
+                "path": "modules/commerce/server/src/adapters/service-parts-posting-setup.ts",
+                "writes": 2,
+                "removalTaskId": "retire.commerce.posting-builteng-recent",
+                "removalCondition": "Same channel."
+              }
+            ],
+            "note": "2 prod-unbuilt kinds native (STATEMENTS 235 -> 237). Freezability proof: prod text fixed iff artifact unbuilt + no eng attestation (acceptedReleasePredicate renders AND FALSE)) END)) segment; gate strengthened vs manufacturing (exact EXISTS form + FALSE segment + exclusion of company_release_acceptances/engineering_verification_contexts + history purchases) so built renders fail closed to fallback. Counting: 3 TS-executed prod subforms x2 files -> built+eng subforms remain (4). Recent-customer census-only (64 flat kinds, DB support axis in customer-360)."
+          },
+          {
+            "command": "cargo test -p erpx-commerce-server --lib",
+            "result": "passed",
+            "sourceSha": "28cf20f097abd3658797c5d256eeedc250634f11",
+            "note": "124 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "28cf20f097abd3658797c5d256eeedc250634f11",
+            "note": "worker zero commerce errors; lead re-run grep commerce = no error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead; built-eng/recent tracked.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -355137,21 +355236,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3228,
-      "migratedPackets": 2751,
+      "totalPackets": 3230,
+      "migratedPackets": 2752,
       "statusCounts": {
-        "pending": 47,
+        "pending": 48,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2751,
+        "migrated": 2752,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T11:17:21.211Z",
+    "updatedAt": "2026-12-09T11:18:26.380Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
