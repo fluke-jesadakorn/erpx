@@ -1,7 +1,6 @@
 import 'server-only';
 import {isQualityAttachmentReadTarget,qualityAttachmentReadSourceLocks,qualityAttachmentReadSourceImage} from '@erpx/quality-server/adapters/attachment-read-sources';
-import {qualityWorkScopeTuple} from '@erpx/quality-server/adapters/quality-work-scope-sql';
-import {evidenceHead} from './inspection-evidence-source-sql';
+import {nativeQualityPlanFirst,RD_ATTACHMENT_READ_CURRENT_SCOPE_AUTHORITY,RD_ATTACHMENT_READ_CURRENT_SCOPE_AUTHORITY_HRSEAT,RD_ATTACHMENT_READ_CURRENT_SCOPE_HRSEAT,RD_ATTACHMENT_READ_CURRENT_SCOPE_PLAIN} from './native-quality-read';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import {currentAssignmentReadScope} from '@erpx/identity-access-server/public/record-source-authority';
 import {privateFileDenialAuthorityWitness,privateFileDenialAuthoritySourceLocks} from '@erpx/identity-access-server/public/private-file-denial-authority';
@@ -29,7 +28,7 @@ export async function withQualityAttachmentContentRead<Result extends {object:St
   await database.batch([...(await qualityAttachmentReadSourceLocks(database)),attachmentPrivateReadSourceLocks(database),...privateFileDenialAuthoritySourceLocks(database)]);
   await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);await database.batch(purchase.slice(1));
   const source=await attachmentReadSource(database,actor.companyId,linkId);assertAttachmentReadRoute(selected,source);if(!source)throw changed();
-  const before=await qualityAttachmentReadSourceImage(database,actor.companyId,source.targetType,source.targetId),currentScope=currentAssignmentReadScope(actor,'workforce_actor_scope'),initiallyCurrent=!!await database.prepare(evidenceHead('1',` FROM${qualityWorkScopeTuple("?::text company_id,?::text branch_id,?::text department_id","workforce_actor_scope","")}`,` WHERE ${currentScope.where}`)).bind(actor.companyId,actor.branchId,actor.departmentId,...currentScope.args).first();
+  const before=await qualityAttachmentReadSourceImage(database,actor.companyId,source.targetType,source.targetId),currentScope=currentAssignmentReadScope(actor,'workforce_actor_scope'),scopeKind=actor.authority?actor.iam?.hrAppointmentVersion!==undefined?RD_ATTACHMENT_READ_CURRENT_SCOPE_AUTHORITY_HRSEAT:RD_ATTACHMENT_READ_CURRENT_SCOPE_AUTHORITY:actor.iam?.hrAppointmentVersion!==undefined?RD_ATTACHMENT_READ_CURRENT_SCOPE_HRSEAT:RD_ATTACHMENT_READ_CURRENT_SCOPE_PLAIN,initiallyCurrent=!!await nativeQualityPlanFirst(scopeKind,[actor.companyId,actor.branchId,actor.departmentId,...currentScope.args],database);
   const deniedAuthority=initiallyCurrent?null:await privateFileDenialAuthorityWitness(database,actor),checkpoint=new Set((await attachmentDeniedReadAudits(database,actor,linkId)).map(event=>event.id));
   const check=async(authorizeSource:boolean,denial=false)=>{
    if(identity(actor)!==context)throw changed();

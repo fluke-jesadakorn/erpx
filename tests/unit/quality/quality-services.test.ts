@@ -207,8 +207,10 @@ describe('quality package-obligation scope and clock CTE dedupe',()=>{
   const supply='modules/quality/server/src/adapters/supply-package-obligations.ts';
   const manuf='modules/quality/server/src/adapters/manufacturing-package-obligations.ts';
   const supplyText=readFileSync(source(supply),'utf8');
-  expect(supplyText).toContain('WITH scope AS${qualityPackageScopeCte}');
-  expect(supplyText).not.toContain('WITH scope AS(SELECT');
+  expect(supplyText).not.toContain('qualityPackageScopeCte');
+  expect(supplyText).not.toContain('.prepare(');
+  expect(supplyText).toContain('nativeQualityPlanAll<{kind:string;id:string;fact:unknown;pending:boolean}>(RD_SUPPLY_PACKAGE_OBLIGATIONS,[input.companyId,input.packageId==="supply"],database)');
+  expect(readFileSync(source('modules/quality/server/src/adapters/native_quality_read_sql.rs'),'utf8')).toContain('WITH scope AS(SELECT ?::text company_id,?::boolean full),holds AS MATERIALIZED(');
   const manufText=readFileSync(source(manuf),'utf8');
   expect(manufText).toContain('nativeQualityPlanAll(RD_MANUFACTURING_OBLIGATIONS');
   expect(manufText).not.toContain('qualityPackageScopeCte');
@@ -250,7 +252,8 @@ describe('quality command-receipt guard dedupe',()=>{
    expect(sql.match(/SELECT /g)).toHaveLength(1);
   }
   const adapter=readFileSync(source('modules/quality/server/src/adapters/supply-package-obligations.ts'),'utf8');
-  expect(adapter.match(/qualityReceiptGuardSql\(/g)).toHaveLength(4);
+  expect(adapter.match(/qualityReceiptGuardSql\(/g)).toBeNull();
+  expect(adapter).toContain('RD_SUPPLY_PACKAGE_OBLIGATIONS');
   expect(adapter).not.toContain('SELECT 1 FROM command_receipts receipt');
   const guardHelper=readFileSync(source('modules/quality/server/src/adapters/quality-receipt-guard-sql.ts'),'utf8');
   expect(guardHelper.match(/SELECT /g) ?? []).toHaveLength(0);
@@ -276,7 +279,8 @@ describe('quality hold child aggregate dedupe',()=>{
    expect(sql.match(/SELECT /g)).toHaveLength(1);
   }
   const supply=readFileSync(source('modules/quality/server/src/adapters/supply-package-obligations.ts'),'utf8');
-  expect(supply).toContain('qualityChildAggSql(');
+  expect(supply).not.toContain('qualityChildAggSql(');
+  expect(supply).toContain('RD_SUPPLY_PACKAGE_OBLIGATIONS');
   expect(supply).not.toMatch(/jsonb_agg\(to_jsonb\((i|c|d|inspection|event)\) ORDER BY \1\.id\) FROM inventory_quality_/);
   const attach=readFileSync(source('modules/quality/server/src/adapters/attachment-read-sources.ts'),'utf8');
   expect(attach).not.toContain('qualityChildAggSql(');
@@ -309,7 +313,7 @@ describe('quality r15 child aggregate family dedupe',()=>{
   const supply=readFileSync(source('modules/quality/server/src/adapters/supply-package-obligations.ts'),'utf8');
   expect(attach.match(/qualityChildAggSql\(/g)).toBeNull();
   expect(attach.match(/qualityJoinedChildAggSql\(/g)).toBeNull();
-  expect(supply.match(/qualityChildAggSql\(/g)).toHaveLength(4);
+  expect(supply.match(/qualityChildAggSql\(/g)).toBeNull();
   expect(attach).not.toContain('jsonb_agg(to_jsonb(m) ORDER BY m.id) FROM inventory_quality_spec_metrics');
   expect(supply).not.toContain('jsonb_agg(to_jsonb(metric) ORDER BY metric.id) FROM inventory_quality_spec_metrics');
   expect(attach).not.toContain('jsonb_agg(to_jsonb(m) ORDER BY m.id) FROM inventory_quality_measurements');

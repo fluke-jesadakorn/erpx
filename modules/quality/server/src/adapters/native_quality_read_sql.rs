@@ -517,6 +517,98 @@ const SQL_CALENDAR_QUALITY_FACTS_ENFORCED: &str = r#"WITH quality_calendar_clock
     AND iam_role_allows(g.role,g.company_id,'quality.read')
     AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=quality_calendar_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=quality_calendar_scope.department_id))) ORDER BY h.id LIMIT ?"#;
 
+/// Supply package obligations read retired from supply-package-obligations.
+pub const RD_SUPPLY_PACKAGE_OBLIGATIONS: &str = "quality_rd_supply_package_obligations";
+const SQL_SUPPLY_PACKAGE_OBLIGATIONS: &str = r#"WITH scope AS(SELECT ?::text company_id,?::boolean full),holds AS MATERIALIZED(
+  SELECT hold.*,source.kind source_kind,source.witness FROM inventory_quality_holds hold CROSS JOIN scope
+  LEFT JOIN (WITH RECURSIVE lineage AS (
+ SELECT id hold_id,id root_id,0 depth FROM inventory_quality_holds
+ UNION ALL SELECT walk.hold_id,parent.id,walk.depth+1 FROM lineage walk JOIN inventory_quality_holds child ON child.id=walk.root_id JOIN inventory_quality_holds parent ON parent.company_id=child.company_id AND parent.branch_id=child.branch_id AND parent.warehouse_id=child.warehouse_id AND parent.product_id=child.product_id AND parent.lot_id IS NOT DISTINCT FROM child.lot_id AND parent.created_by=child.created_by AND parent.spec_id IS NOT DISTINCT FROM child.spec_id AND parent.spec_version IS NOT DISTINCT FROM child.spec_version AND parent.source_type IS NOT DISTINCT FROM child.source_type AND parent.status='disposed'
+ JOIN inventory_counts c ON c.id=parent.disposition_count_id AND c.quality_hold_id=parent.id AND c.company_id=parent.company_id AND c.branch_id=parent.branch_id AND c.warehouse_id=parent.warehouse_id AND c.status='posted'
+ JOIN inventory_quality_disposition_events e ON e.hold_id=parent.id AND e.count_id=c.id AND e.action='post'
+ WHERE walk.depth<64 AND child.id=parent.id||'-remaining-'||c.id AND child.source_id=parent.source_id||':remaining:'||c.id AND child.held_quantity_milli=parent.held_quantity_milli-parent.disposition_quantity_milli AND child.held_quantity_milli>0
+ ), roots AS (SELECT DISTINCT ON(hold_id) hold_id,root_id FROM lineage ORDER BY hold_id,depth DESC)
+ SELECT h.id,h.company_id,h.branch_id,h.warehouse_id,h.product_id,h.lot_id,root.id root_id,
+ COALESCE(origin.kind,'advanced') kind,CASE WHEN origin.kind='customer-return' THEN 'inventory.stock-core' ELSE 'supply.stock' END stock_capability,
+ CASE WHEN origin.kind='customer-return' THEN 'finance.sales-posting' ELSE 'finance.inventory-valuation' END finance_capability,
+ jsonb_build_array(jsonb_build_object('id',h.id,'company',h.company_id,'branch',h.branch_id,'warehouse',h.warehouse_id,'product',h.product_id,'lot',h.lot_id,'sourceType',h.source_type,'sourceId',h.source_id,'spec',h.spec_id,'specVersion',h.spec_version,'creator',h.created_by,'quantity',h.held_quantity_milli),jsonb_build_object('id',root.id,'company',root.company_id,'branch',root.branch_id,'warehouse',root.warehouse_id,'product',root.product_id,'lot',root.lot_id,'sourceType',root.source_type,'sourceId',root.source_id,'spec',root.spec_id,'specVersion',root.spec_version,'creator',root.created_by,'quantity',root.held_quantity_milli),to_jsonb(origin)) witness
+ FROM roots JOIN inventory_quality_holds h ON h.id=roots.hold_id JOIN inventory_quality_holds root ON root.id=roots.root_id
+ LEFT JOIN (SELECT 'receipt'::text kind,a.quality_hold_id hold_id,o.company_id,o.branch_id,o.warehouse_id,ol.product_id,a.lot_id,a.id source_id,o.id owner_id,a.quantity_milli,a.value_minor,NULL::text created_by
+ FROM inventory_fulfillment_lot_allocations a JOIN commerce_fulfillment_lines line ON line.id=a.fulfillment_line_id
+ JOIN commerce_order_lines ol ON ol.id=line.order_line_id AND ol.item_type<>'service'
+ JOIN commerce_fulfillments f ON f.id=line.fulfillment_id JOIN commerce_orders o ON o.id=f.order_id AND o.id=ol.order_id AND o.kind='purchase'
+ WHERE a.quality_hold_id IS NOT NULL AND a.disposition='quarantine' UNION ALL SELECT 'customer-return'::text kind,'quality-return-'||receipt.command_id||'-'||line.ordinal::text hold_id,r.company_id,r.branch_id,o.warehouse_id,line.product_id,NULL::text lot_id,line.id source_id,r.id owner_id,line.quantity_milli,line.value_minor,r.approved_by created_by FROM commerce_returns r JOIN commerce_orders o ON o.id=r.order_id AND o.company_id=r.company_id AND o.kind='sales'
+ JOIN commerce_fulfillments f ON f.id=r.fulfillment_id AND f.order_id=o.id AND f.invoice_id=r.invoice_id
+ JOIN commerce_return_lines line ON line.return_id=r.id JOIN commerce_fulfillment_lines fl ON fl.id=line.fulfillment_line_id AND fl.fulfillment_id=f.id
+ JOIN commerce_order_lines ol ON ol.id=fl.order_line_id AND ol.order_id=o.id AND ol.product_id=line.product_id AND ol.item_type<>'service'
+ JOIN command_receipts receipt ON receipt.record_id=r.id AND receipt.operation='commerce.return.approve' AND receipt.actor_id=r.approved_by AND receipt.authority_json::jsonb->>'companyId'=r.company_id
+ WHERE r.kind='customer_return' AND r.status IN ('approved','posted') AND NOT EXISTS(SELECT 1 FROM commerce_return_lot_allocations allocation WHERE allocation.return_line_id=line.id) UNION ALL SELECT 'customer-return'::text kind,'quality-return-'||receipt.command_id||'-'||line.ordinal::text||'-'||allocation.lot_ordinal::text hold_id,r.company_id,r.branch_id,o.warehouse_id,line.product_id,allocation.lot_id,allocation.id source_id,r.id owner_id,allocation.quantity_milli,allocation.value_minor,r.approved_by created_by FROM commerce_returns r JOIN commerce_orders o ON o.id=r.order_id AND o.company_id=r.company_id AND o.kind='sales'
+ JOIN commerce_fulfillments f ON f.id=r.fulfillment_id AND f.order_id=o.id AND f.invoice_id=r.invoice_id
+ JOIN commerce_return_lines line ON line.return_id=r.id JOIN commerce_fulfillment_lines fl ON fl.id=line.fulfillment_line_id AND fl.fulfillment_id=f.id
+ JOIN commerce_order_lines ol ON ol.id=fl.order_line_id AND ol.order_id=o.id AND ol.product_id=line.product_id AND ol.item_type<>'service'
+ JOIN command_receipts receipt ON receipt.record_id=r.id AND receipt.operation='commerce.return.approve' AND receipt.actor_id=r.approved_by AND receipt.authority_json::jsonb->>'companyId'=r.company_id
+ JOIN (SELECT *,row_number() OVER (PARTITION BY return_line_id ORDER BY id)-1 lot_ordinal FROM commerce_return_lot_allocations) allocation ON allocation.return_line_id=line.id
+ JOIN inventory_fulfillment_lot_allocations original ON original.id=allocation.fulfillment_allocation_id AND original.fulfillment_line_id=fl.id AND original.lot_id=allocation.lot_id
+ WHERE r.kind='customer_return' AND r.status IN ('approved','posted')) origin ON root.spec_id IS NULL AND origin.hold_id=root.id AND origin.company_id=root.company_id AND origin.branch_id=root.branch_id AND origin.warehouse_id=root.warehouse_id AND origin.product_id=root.product_id AND origin.lot_id IS NOT DISTINCT FROM root.lot_id AND origin.quantity_milli=root.held_quantity_milli
+ AND ((origin.kind='receipt' AND root.source_type='goods_receipt') OR (origin.kind='customer-return' AND root.source_type='customer_return' AND origin.source_id=root.source_id AND origin.created_by=root.created_by))) source ON source.id=hold.id AND source.company_id=hold.company_id
+  WHERE hold.company_id=scope.company_id AND source.kind IS DISTINCT FROM 'customer-return' AND (scope.full OR source.kind IS DISTINCT FROM 'receipt')
+  SELECT 'hold' kind,hold.id,jsonb_build_array(to_jsonb(hold),
+  (SELECT jsonb_agg(to_jsonb(inspection) ORDER BY inspection.id) FROM inventory_quality_inspections inspection WHERE inspection.hold_id=hold.id),
+  (SELECT jsonb_agg(to_jsonb(event) ORDER BY event.id) FROM inventory_quality_cancellations event WHERE event.hold_id=hold.id),
+  (SELECT jsonb_agg(to_jsonb(event) ORDER BY event.id) FROM inventory_quality_disposition_events event WHERE event.hold_id=hold.id)) fact,
+  NOT COALESCE((hold.status='released' AND hold.last_result='pass' AND hold.released_at IS NOT NULL AND hold.released_by IS NOT NULL
+  AND EXISTS(SELECT 1 FROM inventory_quality_inspections inspection WHERE inspection.hold_id=hold.id AND inspection.result='pass' AND inspection.inspected_by=hold.last_inspector)
+  AND EXISTS(SELECT 1 FROM command_receipts receipt WHERE receipt.record_id=hold.id AND receipt.operation='quality.hold.release' AND receipt.actor_id=hold.released_by AND receipt.authority_json::jsonb->>'companyId'=hold.company_id AND receipt.result_json::jsonb->>'version'=hold.version::text))
+  OR(hold.status='cancelled' AND EXISTS(SELECT 1 FROM inventory_quality_cancellations event JOIN command_receipts receipt
+  ON event.id='quality-cancel-'||receipt.command_id AND receipt.record_id=hold.id AND receipt.actor_id=event.actor_id AND receipt.operation='quality.hold.cancel.approve'
+  AND receipt.authority_json::jsonb->>'companyId'=hold.company_id AND receipt.result_json::jsonb->>'version'=hold.version::text
+  WHERE event.hold_id=hold.id AND event.version=hold.version AND event.action='approve' AND event.actor_id=hold.cancelled_by))
+  OR(hold.status='disposed' AND EXISTS(SELECT 1 FROM (SELECT * FROM inventory_counts) count JOIN inventory_quality_disposition_events event
+  ON event.count_id=count.id AND event.hold_id=hold.id AND event.action='post'
+  JOIN command_receipts receipt ON event.id='quality-disposition-'||receipt.command_id AND receipt.record_id=count.id AND receipt.operation='inventory.count.post'
+  AND receipt.actor_id=event.actor_id AND receipt.authority_json::jsonb->>'companyId'=hold.company_id
+  WHERE count.id=hold.disposition_count_id AND count.quality_hold_id=hold.id AND count.company_id=hold.company_id AND count.warehouse_id=hold.warehouse_id
+  AND count.status='posted' AND count.approved_by=hold.disposed_by)),false) pending FROM holds hold
+  UNION ALL SELECT 'alert',alert.id,to_jsonb(alert),hold.status NOT IN ('released','cancelled','disposed') AND
+  (alert.acknowledged_by IS NULL OR alert.acknowledged_at IS NULL OR NOT EXISTS(SELECT 1 FROM command_receipts receipt WHERE receipt.record_id=alert.id AND receipt.operation='quality.alert.acknowledge' AND receipt.actor_id=alert.acknowledged_by AND receipt.authority_json::jsonb->>'companyId'=hold.company_id AND receipt.result_json::jsonb->>'version'=alert.version::text))
+ FROM inventory_quality_alerts alert JOIN holds hold ON hold.id=alert.hold_id
+  UNION ALL SELECT 'specification',spec.id,jsonb_build_array(to_jsonb(spec),(SELECT jsonb_agg(to_jsonb(metric) ORDER BY metric.id) FROM inventory_quality_spec_metrics metric WHERE metric.spec_id=spec.id)),
+  NOT COALESCE((spec.status IN ('active','superseded') AND spec.approved_by IS NOT NULL AND spec.activated_at IS NOT NULL AND EXISTS(SELECT 1 FROM command_receipts receipt WHERE receipt.record_id=spec.id AND receipt.operation='quality.spec.activate' AND receipt.actor_id=spec.approved_by AND receipt.authority_json::jsonb->>'companyId'=spec.company_id AND receipt.result_json::jsonb->>'status'='active'))
+  OR(spec.status='cancelled' AND EXISTS(SELECT 1 FROM command_receipts receipt WHERE receipt.record_id=spec.id AND receipt.operation='quality.spec.cancel' AND receipt.authority_json::jsonb->>'companyId'=spec.company_id AND receipt.result_json::jsonb->>'status'='cancelled')),false)
+ FROM inventory_quality_specs spec,scope WHERE spec.company_id=scope.company_id ORDER BY kind,id"#;
+
+/// Attachment-read current-scope probe retired from attachment-read (plain assignment).
+pub const RD_ATTACHMENT_READ_CURRENT_SCOPE_PLAIN: &str = "quality_rd_attachment_read_current_scope_plain";
+const SQL_ATTACHMENT_READ_CURRENT_SCOPE_PLAIN: &str = r#"SELECT 1 FROM(SELECT ?::text company_id,?::text branch_id,?::text department_id)workforce_actor_scope WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)"#;
+
+/// Attachment-read current-scope probe retired from attachment-read (work-context authority).
+pub const RD_ATTACHMENT_READ_CURRENT_SCOPE_AUTHORITY: &str = "quality_rd_attachment_read_current_scope_authority";
+const SQL_ATTACHMENT_READ_CURRENT_SCOPE_AUTHORITY: &str = r#"SELECT 1 FROM(SELECT ?::text company_id,?::text branch_id,?::text department_id)workforce_actor_scope WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM active_work_contexts c WHERE c.session_id=? AND c.company_id=? AND c.user_id=? AND c.assignment_id=? AND c.revision=? AND c.assignment_version=? AND c.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)"#;
+
+/// Attachment-read current-scope probe retired from attachment-read (HR seat version).
+pub const RD_ATTACHMENT_READ_CURRENT_SCOPE_HRSEAT: &str = "quality_rd_attachment_read_current_scope_hrseat";
+const SQL_ATTACHMENT_READ_CURRENT_SCOPE_HRSEAT: &str = r#"SELECT 1 FROM(SELECT ?::text company_id,?::text branch_id,?::text department_id)workforce_actor_scope WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM (SELECT "company_id","kind","scope_id","version","position_id","person_id","effective_at" FROM authority_seats) s JOIN (SELECT "id", "user_id", "company_id", "legal_name", "preferred_name", "email", "phone", "country_code", "status", "version", "created_by", "created_at", "updated_at", "merged_into_id", "work_email", "work_phone" FROM hr_people) p ON p.id=s.person_id AND p.company_id=s.company_id AND p.status='active' AND p.merged_into_id IS NULL JOIN (SELECT "id", "person_id", "company_id", "branch_id", "department_id", "worker_type", "employment_type", "status", "start_date", "end_date", "manager_person_id", "job_title", "currency", "version", "created_by", "created_at", "updated_at", "pay_group_id", "level_id", "position_id", "self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id AND e.status='active' WHERE s.company_id=? AND s.kind='hr' AND s.scope_id=? AND s.version=? AND s.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND iam_same_person(p.user_id,?,s.company_id))"#;
+
+/// Attachment-read current-scope probe retired from attachment-read (authority + HR seat).
+pub const RD_ATTACHMENT_READ_CURRENT_SCOPE_AUTHORITY_HRSEAT: &str = "quality_rd_attachment_read_current_scope_authority_hrseat";
+const SQL_ATTACHMENT_READ_CURRENT_SCOPE_AUTHORITY_HRSEAT: &str = r#"SELECT 1 FROM(SELECT ?::text company_id,?::text branch_id,?::text department_id)workforce_actor_scope WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM active_work_contexts c WHERE c.session_id=? AND c.company_id=? AND c.user_id=? AND c.assignment_id=? AND c.revision=? AND c.assignment_version=? AND c.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM (SELECT "company_id","kind","scope_id","version","position_id","person_id","effective_at" FROM authority_seats) s JOIN (SELECT "id", "user_id", "company_id", "legal_name", "preferred_name", "email", "phone", "country_code", "status", "version", "created_by", "created_at", "updated_at", "merged_into_id", "work_email", "work_phone" FROM hr_people) p ON p.id=s.person_id AND p.company_id=s.company_id AND p.status='active' AND p.merged_into_id IS NULL JOIN (SELECT "id", "person_id", "company_id", "branch_id", "department_id", "worker_type", "employment_type", "status", "start_date", "end_date", "manager_person_id", "job_title", "currency", "version", "created_by", "created_at", "updated_at", "pay_group_id", "level_id", "position_id", "self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id AND e.status='active' WHERE s.company_id=? AND s.kind='hr' AND s.scope_id=? AND s.version=? AND s.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND iam_same_person(p.user_id,?,s.company_id))"#;
+
+/// Spec attachment version-step write retired from attachments-operational-facts (sync deferred descriptor via nativeQualityWriteStatement).
+pub const RD_ATTACHMENT_SPEC_VERSION_STEP: &str = "quality_rd_attachment_spec_version_step";
+const SQL_ATTACHMENT_SPEC_VERSION_STEP: &str = r#"UPDATE inventory_quality_specs SET version=version+1,updated_at=? WHERE id=? AND version=?"#;
+
 pub struct QualityReadStatement {
     pub kind: &'static str,
     pub sql: &'static str,
@@ -757,6 +849,42 @@ const READ_CALENDAR_QUALITY_FACTS_ENFORCED: QualityReadStatement = QualityReadSt
     bind_count: 17,
 };
 
+const READ_SUPPLY_PACKAGE_OBLIGATIONS: QualityReadStatement = QualityReadStatement {
+    kind: RD_SUPPLY_PACKAGE_OBLIGATIONS,
+    sql: SQL_SUPPLY_PACKAGE_OBLIGATIONS,
+    bind_count: 2,
+};
+
+const READ_ATTACHMENT_READ_CURRENT_SCOPE_PLAIN: QualityReadStatement = QualityReadStatement {
+    kind: RD_ATTACHMENT_READ_CURRENT_SCOPE_PLAIN,
+    sql: SQL_ATTACHMENT_READ_CURRENT_SCOPE_PLAIN,
+    bind_count: 19,
+};
+
+const READ_ATTACHMENT_READ_CURRENT_SCOPE_AUTHORITY: QualityReadStatement = QualityReadStatement {
+    kind: RD_ATTACHMENT_READ_CURRENT_SCOPE_AUTHORITY,
+    sql: SQL_ATTACHMENT_READ_CURRENT_SCOPE_AUTHORITY,
+    bind_count: 25,
+};
+
+const READ_ATTACHMENT_READ_CURRENT_SCOPE_HRSEAT: QualityReadStatement = QualityReadStatement {
+    kind: RD_ATTACHMENT_READ_CURRENT_SCOPE_HRSEAT,
+    sql: SQL_ATTACHMENT_READ_CURRENT_SCOPE_HRSEAT,
+    bind_count: 23,
+};
+
+const READ_ATTACHMENT_READ_CURRENT_SCOPE_AUTHORITY_HRSEAT: QualityReadStatement = QualityReadStatement {
+    kind: RD_ATTACHMENT_READ_CURRENT_SCOPE_AUTHORITY_HRSEAT,
+    sql: SQL_ATTACHMENT_READ_CURRENT_SCOPE_AUTHORITY_HRSEAT,
+    bind_count: 29,
+};
+
+const READ_ATTACHMENT_SPEC_VERSION_STEP: QualityReadStatement = QualityReadStatement {
+    kind: RD_ATTACHMENT_SPEC_VERSION_STEP,
+    sql: SQL_ATTACHMENT_SPEC_VERSION_STEP,
+    bind_count: 3,
+};
+
 /// Resolve one transaction-bound plan kind. The caller executes the returned
 /// statement on its own already-open unit, so the caller's uncommitted state
 /// and locks stay visible. No SQL is accepted from the wire.
@@ -798,6 +926,12 @@ pub fn plan_statement(kind: &str) -> Option<&'static QualityReadStatement> {
         RD_EXEC_EVIDENCE_QUALITY_RELEASES_QUERY_CURSOR => Some(&READ_EXEC_EVIDENCE_QUALITY_RELEASES_QUERY_CURSOR),
         RD_CALENDAR_QUALITY_FACTS_OPEN => Some(&READ_CALENDAR_QUALITY_FACTS_OPEN),
         RD_CALENDAR_QUALITY_FACTS_ENFORCED => Some(&READ_CALENDAR_QUALITY_FACTS_ENFORCED),
+        RD_SUPPLY_PACKAGE_OBLIGATIONS => Some(&READ_SUPPLY_PACKAGE_OBLIGATIONS),
+        RD_ATTACHMENT_READ_CURRENT_SCOPE_PLAIN => Some(&READ_ATTACHMENT_READ_CURRENT_SCOPE_PLAIN),
+        RD_ATTACHMENT_READ_CURRENT_SCOPE_AUTHORITY => Some(&READ_ATTACHMENT_READ_CURRENT_SCOPE_AUTHORITY),
+        RD_ATTACHMENT_READ_CURRENT_SCOPE_HRSEAT => Some(&READ_ATTACHMENT_READ_CURRENT_SCOPE_HRSEAT),
+        RD_ATTACHMENT_READ_CURRENT_SCOPE_AUTHORITY_HRSEAT => Some(&READ_ATTACHMENT_READ_CURRENT_SCOPE_AUTHORITY_HRSEAT),
+        RD_ATTACHMENT_SPEC_VERSION_STEP => Some(&READ_ATTACHMENT_SPEC_VERSION_STEP),
         _ => None,
     }
 }
@@ -1030,6 +1164,50 @@ mod tests {
         assert!(SQL_CALENDAR_QUALITY_FACTS_ENFORCED.contains("(SELECT h.company_id,h.branch_id,NULL::text department_id) quality_calendar_scope"));
         assert!(!SQL_CALENDAR_QUALITY_FACTS_OPEN.contains("quality_calendar_clock"));
         assert!(plan_statement("quality_rd_calendar_quality_facts_missing").is_none());
+    }
+
+
+    #[test]
+    fn supply_obligations_and_attachment_read_scope_reads_are_exact() {
+        use sha2::{Digest, Sha256};
+        let cases = [
+            (RD_SUPPLY_PACKAGE_OBLIGATIONS, 2, "64542736679ae3e82a214d67cf3154e369808fae4ad1724e316719351a6ea53f"),
+            (RD_ATTACHMENT_READ_CURRENT_SCOPE_PLAIN, 19, "16f054a1c0db37ea50c4c715ba46a251787b26e2117013213363c2b56bb3fedb"),
+            (RD_ATTACHMENT_READ_CURRENT_SCOPE_AUTHORITY, 25, "044ee8ff82d257d4f002404f5109ea827d842747a4b5b41dcee1d14423097291"),
+            (RD_ATTACHMENT_READ_CURRENT_SCOPE_HRSEAT, 23, "0c383ccf8c99b7d313f8d825d52b1e3eadf52122ead5f488a7cabd366a03dfb8"),
+            (RD_ATTACHMENT_READ_CURRENT_SCOPE_AUTHORITY_HRSEAT, 29, "5eb5a14399822e0f2639ff17ed809b9265852538abc01d3dd9dc2dc0ec478149"),
+        ];
+        for (kind, binds, hash) in cases {
+            let plan = plan_statement(kind).expect("registered plan kind");
+            assert_eq!(plan.kind, kind);
+            assert_eq!(plan.bind_count, binds, "{kind}");
+            assert_eq!(plan.sql.matches('?').count(), binds, "{kind}");
+            assert!(!plan.sql.contains("FOR UPDATE"), "{kind}");
+            assert!(!plan.sql.contains("LOCK "), "{kind}");
+            assert!(!plan.sql.contains(';'), "{kind}");
+            assert!(data_statement(kind).is_none(), "{kind}");
+            assert_eq!(format!("{:x}", Sha256::digest(plan.sql.as_bytes())), hash, "{kind}");
+        }
+        assert!(SQL_SUPPLY_PACKAGE_OBLIGATIONS.starts_with("WITH scope AS(SELECT ?::text company_id,?::boolean full),holds AS MATERIALIZED("));
+        assert!(SQL_SUPPLY_PACKAGE_OBLIGATIONS.ends_with("WHERE spec.company_id=scope.company_id ORDER BY kind,id"));
+        assert!(SQL_ATTACHMENT_READ_CURRENT_SCOPE_PLAIN.starts_with("SELECT 1 FROM(SELECT ?::text company_id,?::text branch_id,?::text department_id)workforce_actor_scope WHERE EXISTS(SELECT 1 FROM assignments g"));
+        assert!(SQL_ATTACHMENT_READ_CURRENT_SCOPE_AUTHORITY.contains("FROM active_work_contexts c WHERE c.session_id=?"));
+        assert!(SQL_ATTACHMENT_READ_CURRENT_SCOPE_HRSEAT.contains("iam_same_person(p.user_id,?,s.company_id)"));
+        assert!(!SQL_ATTACHMENT_READ_CURRENT_SCOPE_PLAIN.contains("active_work_contexts"));
+        assert!(!SQL_ATTACHMENT_READ_CURRENT_SCOPE_PLAIN.contains("iam_same_person(p.user_id"));
+        assert!(plan_statement("quality_rd_supply_package_obligations_missing").is_none());
+    }
+
+    #[test]
+    fn attachment_spec_version_step_write_is_exact() {
+        use sha2::{Digest, Sha256};
+        let plan = plan_statement(RD_ATTACHMENT_SPEC_VERSION_STEP).expect("registered write kind");
+        assert_eq!(plan.kind, RD_ATTACHMENT_SPEC_VERSION_STEP);
+        assert_eq!(plan.bind_count, 3);
+        assert_eq!(plan.sql.matches('?').count(), 3);
+        assert_eq!(plan.sql, "UPDATE inventory_quality_specs SET version=version+1,updated_at=? WHERE id=? AND version=?");
+        assert_eq!(format!("{:x}", Sha256::digest(plan.sql.as_bytes())), "ac2a7beb4f0aea64f72079d633dfefef6b69aeb1e7860647b043053f1c0b8063");
+        assert!(data_statement(RD_ATTACHMENT_SPEC_VERSION_STEP).is_none());
     }
 
     #[test]

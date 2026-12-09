@@ -119,17 +119,19 @@ describe('quality hold-source pair head dedupe (r25)', () => {
     const manuf = read('adapters/manufacturing-package-obligations.ts');
     expect(sales.match(/qualityReturnAnchorSql\(/g)).toHaveLength(2);
     expect(ecommerce.match(/qualityReturnAnchorSql\(/g)).toHaveLength(2);
-    expect(supply.match(/qualityObligationFactArm\(/g)).toHaveLength(3);
+    expect(supply.match(/qualityObligationFactArm\(/g)).toBeNull();
     expect(manuf.match(/qualityObligationFactArm\(/g)).toBeNull();
     expect(manuf).toContain('nativeQualityPlanAll(RD_MANUFACTURING_OBLIGATIONS');
     expect(sales).toContain("import {qualityReturnAnchorSql} from './quality-return-anchor-sql';");
     expect(ecommerce).toContain("import {qualityReturnAnchorSql} from './quality-return-anchor-sql';");
-    expect(supply).toContain("import {qualityObligationFactArm} from './quality-obligation-fact-arm-sql';");
+    expect(supply).not.toContain('quality-obligation-fact-arm-sql');
+    expect(supply).toContain('RD_SUPPLY_PACKAGE_OBLIGATIONS');
     expect(manuf).not.toContain('quality-obligation-fact-arm-sql');
     for (const { before } of [...anchorFamilies, ...armFamilies]) {
       for (const text of [sales, ecommerce, supply, manuf]) expect(text).not.toContain(before);
     }
-    expect(supply).toContain('.bind(input.companyId,input.packageId==="supply")');
+    expect(supply).toContain('[input.companyId,input.packageId==="supply"],database');
+    expect(supply).not.toContain('.prepare(');
     expect(manuf).toContain('[input.companyId,input.packageId==="manufacturing"],database');
   });
   test('locks, native and r1-r23 helpers stay untouched', () => {

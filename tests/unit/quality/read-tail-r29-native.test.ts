@@ -28,7 +28,7 @@ const kinds = [
 
 describe('quality read-tail r29 native hold/spec probes and CAS guards', () => {
   it('registers seven closed kinds with exact SQL and bind counts', () => {
-    expect(plans.match(/pub const RD_[A-Z_]+: &str = /g)).toHaveLength(39);
+    expect(plans.match(/pub const RD_[A-Z_]+: &str = /g)).toHaveLength(45);
     for (const { kind, const: k, sql, binds } of kinds) {
       expect(plans).toContain(`pub const ${k}: &str = "${kind}";`);
       expect(plans).toContain(`"${sql}"`);
@@ -73,6 +73,9 @@ describe('quality read-tail r29 native hold/spec probes and CAS guards', () => {
     expect(records).toContain('nativeQualityReadFirst(RD_SPEC_EXISTS,[id],holding)');
     expect(operational).toContain('RD_ATTACH_SPEC_CAS');
     expect(operational.match(/nativeQualityGuardAssertion\(/g)).toHaveLength(1);
+    expect(operational).toContain('nativeQualityWriteStatement(db,RD_ATTACHMENT_SPEC_VERSION_STEP,[now,targetId,expectedVersion])');
+    expect(operational).not.toContain('.prepare(');
+    expect(operational).not.toContain('UPDATE ');
     for (const text of [records, operational, client]) {
       expect(text).not.toContain('quality-record-source-sql');
       expect(text).not.toContain('qualitySourceIdExistsSql');

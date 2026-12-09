@@ -24,9 +24,9 @@ describe('quality work-scope tuple family dedupe (r16)', () => {
     expect(qualityWorkScopeTuple(columns, alias, separator).match(/SELECT /g)).toHaveLength(1);
   });
   test('the retained current-scope reader shares the tuple with no inline copies', () => {
-    for (const path of ['adapters/attachment-read.ts']) {
-      expect(read(path)).toContain('qualityWorkScopeTuple(');
-    }
+    expect(read('adapters/attachment-read.ts')).not.toContain('qualityWorkScopeTuple(');
+    expect(read('adapters/attachment-read.ts')).toContain('RD_ATTACHMENT_READ_CURRENT_SCOPE_PLAIN');
+    expect(read('adapters/native_quality_read_sql.rs')).toContain('(SELECT ?::text company_id,?::text branch_id,?::text department_id)workforce_actor_scope');
     expect(read('adapters/calendar-quality-facts.ts')).not.toContain('qualityWorkScopeTuple(');
     expect(read('adapters/calendar-quality-facts.ts')).toContain('RD_CALENDAR_QUALITY_FACTS_ENFORCED');
     const purchases=read('adapters/purchases.ts');

@@ -69,30 +69,31 @@ describe('quality read-tail r31 package-scope head dedupe', () => {
 
   test('call sites keep the same CTE, scope-tuple and guard compositions', () => {
     const supplyScope=read('adapters/supply-package-obligations.ts');
-    expect(supplyScope).toContain('WITH scope AS${qualityPackageScopeCte}');
-    expect(supplyScope).not.toContain('WITH scope AS(SELECT');
+    expect(supplyScope).not.toContain('qualityPackageScopeCte');
+    expect(supplyScope).not.toContain('.prepare(');
+    expect(supplyScope).toContain('RD_SUPPLY_PACKAGE_OBLIGATIONS,[input.companyId,input.packageId==="supply"],database');
+    expect(read('adapters/native_quality_read_sql.rs')).toContain('WITH scope AS(SELECT ?::text company_id,?::boolean full),holds AS MATERIALIZED(');
     const manufScope=read('adapters/manufacturing-package-obligations.ts');
     expect(manufScope).toContain('nativeQualityPlanAll(RD_MANUFACTURING_OBLIGATIONS');
     expect(manufScope).not.toContain('qualityPackageScopeCte');
     expect(manufScope).not.toContain('scopeSql');
-    // Guard order in the Supply package obligation reader is unchanged.
-    const supply = read('adapters/supply-package-obligations.ts');
-    const pass = supply.indexOf('EXISTS${scopeSql(`1 FROM inventory_quality_inspections inspection');
-    const cancel = supply.indexOf('EXISTS${scopeSql(`1 FROM inventory_quality_cancellations event');
-    const dispose = supply.indexOf('EXISTS${scopeSql(`1 FROM (${inventory.counts}) count');
+    // Guard order in the Supply package obligation statement is unchanged.
+    const supply = read('adapters/native_quality_read_sql.rs');
+    const pass = supply.indexOf('inventory_quality_inspections inspection WHERE inspection.hold_id=hold.id');
+    const cancel = supply.indexOf('inventory_quality_cancellations event JOIN command_receipts receipt');
+    const dispose = supply.indexOf("event.id='quality-disposition-'||receipt.command_id");
     expect(pass).toBeGreaterThan(-1);
     expect(cancel).toBeGreaterThan(pass);
     expect(dispose).toBeGreaterThan(cancel);
-    expect(supply).not.toContain('EXISTS(SELECT 1 FROM inventory_quality_inspections inspection');
-    expect(supply).not.toContain('EXISTS(SELECT 1 FROM inventory_quality_cancellations event');
-    expect(supply).not.toContain('EXISTS(SELECT 1 FROM (${inventory.counts}) count');
+    expect(read('adapters/supply-package-obligations.ts')).not.toContain('.prepare(');
 
     // The scope-tuple heads carried by purchases/attachment-read remain the
     // exact strings pinned before this pass; calendar's tuple now lives in
     // the registered enforced calendar-facts kind.
     expect(read('adapters/purchases.ts')).toContain('nativeQualityPlanFirst<{allowed:boolean}>(RD_CURRENT_SCOPE');
     expect(read('adapters/purchases.ts')).not.toContain('qualityWorkScopeTuple(');
-    expect(read('adapters/attachment-read.ts')).toContain('qualityWorkScopeTuple("?::text company_id,?::text branch_id,?::text department_id","workforce_actor_scope","")');
+    expect(read('adapters/attachment-read.ts')).not.toContain('qualityWorkScopeTuple(');
+    expect(read('adapters/native_quality_read_sql.rs')).toContain('(SELECT ?::text company_id,?::text branch_id,?::text department_id)workforce_actor_scope');
     expect(read('adapters/calendar-quality-facts.ts')).not.toContain('qualityWorkScopeTuple(');
     expect(read('adapters/native_quality_read_sql.rs')).toContain('(SELECT h.company_id,h.branch_id,NULL::text department_id) quality_calendar_scope');
     const tuple = read('adapters/quality-work-scope-sql.ts');

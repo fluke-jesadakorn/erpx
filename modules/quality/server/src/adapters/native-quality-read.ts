@@ -1,7 +1,7 @@
 import "server-only";
 import {Agent, request as httpRequest} from "node:http";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
-import {executeNativeAll,executeNativeFirst,nativeStatement} from "@erpx/platform-runtime-server/public/native-plan";
+import {executeNativeAll,executeNativeFirst,executeNativeRun,nativeStatement} from "@erpx/platform-runtime-server/public/native-plan";
 import type {SqlDatabase,SqlResult,SqlStatement} from "@erpx/platform-runtime-server/public/runtime/types";
 import {assertionPlan} from "@erpx/workflow-server/public/command-assertions";
 
@@ -45,6 +45,12 @@ export const RD_EXEC_EVIDENCE_QUALITY_RELEASES_QUERY = "quality_rd_exec_evidence
 export const RD_EXEC_EVIDENCE_QUALITY_RELEASES_QUERY_CURSOR = "quality_rd_exec_evidence_quality_releases_query_cursor";
 export const RD_CALENDAR_QUALITY_FACTS_OPEN = "quality_rd_calendar_quality_facts_open";
 export const RD_CALENDAR_QUALITY_FACTS_ENFORCED = "quality_rd_calendar_quality_facts_enforced";
+export const RD_SUPPLY_PACKAGE_OBLIGATIONS = "quality_rd_supply_package_obligations";
+export const RD_ATTACHMENT_READ_CURRENT_SCOPE_PLAIN = "quality_rd_attachment_read_current_scope_plain";
+export const RD_ATTACHMENT_READ_CURRENT_SCOPE_AUTHORITY = "quality_rd_attachment_read_current_scope_authority";
+export const RD_ATTACHMENT_READ_CURRENT_SCOPE_HRSEAT = "quality_rd_attachment_read_current_scope_hrseat";
+export const RD_ATTACHMENT_READ_CURRENT_SCOPE_AUTHORITY_HRSEAT = "quality_rd_attachment_read_current_scope_authority_hrseat";
+export const RD_ATTACHMENT_SPEC_VERSION_STEP = "quality_rd_attachment_spec_version_step";
 
 /**
  * The registered Holding a committed read runs on. The owner route is keyed
@@ -243,6 +249,35 @@ export function nativeQualityGuardAssertion(
    run(){return execute();},
    async first<T>(){await execute();return null as T|null;},
    async all<T>(){await execute();return {results:[] as T[],success:true,meta:{changes:0,duration:0}} as SqlResult<T>;},
+   async raw<T>(){return [] as T[];},
+  };
+  return descriptor as unknown as SqlStatement;
+}
+
+/** One closed owner write as a native write descriptor, mirroring the guard
+ * descriptor above: planning is deferred to run() time through the same
+ * owner plan route, then the planned statement executes with run semantics
+ * on the caller's already-open unit. Values are complete at construction,
+ * so bind() is a no-op self-return exactly as on the guard descriptor. */
+export function nativeQualityWriteStatement(
+  db:SqlDatabase,
+  kind:string,
+  values:readonly unknown[],
+):SqlStatement{
+  let context:GuardContext|undefined;
+  const execute=async():Promise<SqlResult<Record<string,unknown>>>=>{
+   const statement=await nativeQualityReadSql(kind,values);
+   return executeNativeRun<Record<string,unknown>>(context?.db ?? db,{sql:statement.sql,values:statement.values});
+  };
+  const descriptor={
+   __nativeWrite:true,
+   kind,
+   values,
+   withContext(next:GuardContext){context=next;return descriptor;},
+   bind(){return descriptor;},
+   run(){return execute();},
+   async first<T>(){return ((await execute()).results[0] as T|undefined) ?? null as T|null;},
+   async all<T>(){return (await execute()) as unknown as SqlResult<T>;},
    async raw<T>(){return [] as T[];},
   };
   return descriptor as unknown as SqlStatement;

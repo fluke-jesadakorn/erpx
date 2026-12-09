@@ -113,7 +113,9 @@ describe('quality read-tail r26 point-read family (Q)', () => {
       .toBe('SELECT 1 FROM(SELECT ?::text company_id,?::text branch_id,?::text department_id)workforce_actor_scope WHERE ${currentScope.where}');
     // Exact call-text oracles: a duplicated relation or predicate would still
     // typecheck and would only surface as a changed prepared statement.
-    expect(read('adapters/attachment-read.ts')).toContain("evidenceHead('1',` FROM${qualityWorkScopeTuple(\"?::text company_id,?::text branch_id,?::text department_id\",\"workforce_actor_scope\",\"\")}`,` WHERE ${currentScope.where}`)");
+    expect(read('adapters/attachment-read.ts')).not.toContain('evidenceHead(');
+    expect(read('adapters/attachment-read.ts')).toContain('RD_ATTACHMENT_READ_CURRENT_SCOPE_PLAIN');
+    expect(read('adapters/native_quality_read_sql.rs')).toContain('(SELECT ?::text company_id,?::text branch_id,?::text department_id)workforce_actor_scope WHERE EXISTS(SELECT 1 FROM assignments g');
     expect(read('adapters/purchases.ts')).toContain('nativeQualityPlanFirst<{allowed:boolean}>(RD_CURRENT_SCOPE');
     expect(read('adapters/attachment-read.ts')).not.toContain('`SELECT 1 FROM${qualityWorkScopeTuple(');
     expect(read('adapters/purchases.ts')).not.toContain('"SELECT id,company_id,product_id,created_by FROM inventory_quality_specs');
@@ -129,10 +131,7 @@ describe('quality read-tail r26 evidence-head family (R)', () => {
       .toBe('SELECT i.hold_id\n    FROM inventory_quality_inspections i\n    JOIN inventory_quality_holds h ON h.id=i.hold_id\n    WHERE i.id=? AND h.company_id=? AND (?::text IS NULL OR h.branch_id=?)\n      AND i.created_at>=? AND i.created_at<?');
     expect(read('adapters/inspection-evidence-source-sql.ts')).toContain('export const evidenceHead =');
     expect(read('adapters/inspection-evidence-source-sql.ts').match(/SELECT /g)).toHaveLength(1);
-    for (const file of ['supply-package-obligations']) {
-      expect(read(`adapters/${file}.ts`)).toContain('evidenceHead(');
-    }
-    for (const file of ['alerts', 'calendar-quality-facts', 'executive-main-evidence-sources', 'executive-metric-projections', 'attachment-read-sources', 'product-entry']) {
+    for (const file of ['alerts', 'calendar-quality-facts', 'executive-main-evidence-sources', 'executive-metric-projections', 'attachment-read-sources', 'product-entry', 'supply-package-obligations', 'attachment-read']) {
       expect(read(`adapters/${file}.ts`)).not.toContain('evidenceHead(');
     }
     // Exact call-text oracles for the heads whose enclosing readers need a live
@@ -140,7 +139,9 @@ describe('quality read-tail r26 evidence-head family (R)', () => {
     // through a bare prepare recorder.
     expect(read('adapters/alerts.ts')).toContain('nativeQualityPlanAll<Alert>(RD_ALERTS');
     expect(read('adapters/native_quality_read_sql.rs')).toContain('a.*,h.company_id,h.branch_id,h.status,h.version hold_version');
-    expect(read('adapters/supply-package-obligations.ts')).toContain('${evidenceHead(`hold.*,source.kind source_kind,source.witness`,` FROM inventory_quality_holds hold CROSS JOIN scope');
+    expect(read('adapters/supply-package-obligations.ts')).not.toContain('evidenceHead(');
+    expect(read('adapters/native_quality_read_sql.rs')).toContain('WITH scope AS(SELECT ?::text company_id,?::boolean full),holds AS MATERIALIZED(');
+    expect(read('adapters/native_quality_read_sql.rs')).toContain("hold.*,source.kind source_kind,source.witness FROM inventory_quality_holds hold CROSS JOIN scope");
     expect(read('adapters/attachment-read-sources.ts')).toContain('RD_ATTACHMENT_IMAGE_HOLD');
   });
   test('composed reader SQL stays byte-identical to the pre-dedupe captured statements', async () => {

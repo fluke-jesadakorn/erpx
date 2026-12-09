@@ -145,20 +145,20 @@ describe('quality final canonical head audit', () => {
 
   test('the head is irreducible: many synchronous builders delegate, none owns a SELECT', () => {
     const consumers = [
-      'adapters/supply-package-obligations.ts', 'adapters/quality-alert-recipient-sql.ts',
+      'adapters/quality-alert-recipient-sql.ts',
       'adapters/quality-attachment-source-select-sql.ts',
       'adapters/quality-lineage-recursion-sql.ts', 'adapters/quality-lineage-terminal-sql.ts',
       'adapters/quality-receipt-guard-sql.ts', 'adapters/quality-scope-sql.ts',
       'adapters/quality-source-arm-head.ts', 'adapters/quality-source-rows-sql.ts',
-      'adapters/record-purchases.ts', 'adapters/quality-id-source-sql.ts', 'adapters/attachment-read.ts'];
-    expect(consumers.length).toBeGreaterThanOrEqual(12);
+      'adapters/record-purchases.ts', 'adapters/quality-id-source-sql.ts'];
+    expect(consumers.length).toBeGreaterThanOrEqual(10);
     expect(read('adapters/quality-child-agg-sql.ts')).toContain('scopeSql(');
     expect(read('adapters/quality-scope-sql.ts')).toContain('evidenceHead(columns');
     for (const path of consumers) {
       expect(read(path)).toContain('evidenceHead(');
       expect(read(path).match(/SELECT /g) ?? []).toHaveLength(0);
     }
-    for (const path of ['adapters/alerts.ts', 'adapters/attachment-read-sources.ts', 'adapters/calendar-quality-facts.ts', 'adapters/executive-main-evidence-sources.ts', 'adapters/executive-metric-projections.ts', 'adapters/product-entry.ts', 'adapters/purchases.ts']) {
+    for (const path of ['adapters/alerts.ts', 'adapters/attachment-read-sources.ts', 'adapters/attachment-read.ts', 'adapters/calendar-quality-facts.ts', 'adapters/executive-main-evidence-sources.ts', 'adapters/executive-metric-projections.ts', 'adapters/product-entry.ts', 'adapters/purchases.ts', 'adapters/supply-package-obligations.ts']) {
       expect(read(path)).not.toContain('evidenceHead(');
       expect(read(path).match(/SELECT /g) ?? []).toHaveLength(0);
     }
@@ -211,6 +211,12 @@ const kinds = [
   { kind: 'quality_rd_exec_evidence_quality_releases_query_cursor', const: 'RD_EXEC_EVIDENCE_QUALITY_RELEASES_QUERY_CURSOR', binds: 10, digest: 'eadc44f409a738d162e82158e9ee8fccb39a1524676a6aa55534042ed39edc9d' },
   { kind: 'quality_rd_calendar_quality_facts_open', const: 'RD_CALENDAR_QUALITY_FACTS_OPEN', binds: 14, digest: 'a9f68806a94d73bd8346040be758e06c707f16533d2d0f1c14b2466b8e30d479' },
   { kind: 'quality_rd_calendar_quality_facts_enforced', const: 'RD_CALENDAR_QUALITY_FACTS_ENFORCED', binds: 17, digest: '2d7b85d4db77cbcd32bb978f0442306ce4aa094c46354c2cac0dbb270873a86f' },
+  { kind: 'quality_rd_supply_package_obligations', const: 'RD_SUPPLY_PACKAGE_OBLIGATIONS', binds: 2, digest: '64542736679ae3e82a214d67cf3154e369808fae4ad1724e316719351a6ea53f' },
+  { kind: 'quality_rd_attachment_read_current_scope_plain', const: 'RD_ATTACHMENT_READ_CURRENT_SCOPE_PLAIN', binds: 19, digest: '16f054a1c0db37ea50c4c715ba46a251787b26e2117013213363c2b56bb3fedb' },
+  { kind: 'quality_rd_attachment_read_current_scope_authority', const: 'RD_ATTACHMENT_READ_CURRENT_SCOPE_AUTHORITY', binds: 25, digest: '044ee8ff82d257d4f002404f5109ea827d842747a4b5b41dcee1d14423097291' },
+  { kind: 'quality_rd_attachment_read_current_scope_hrseat', const: 'RD_ATTACHMENT_READ_CURRENT_SCOPE_HRSEAT', binds: 23, digest: '0c383ccf8c99b7d313f8d825d52b1e3eadf52122ead5f488a7cabd366a03dfb8' },
+  { kind: 'quality_rd_attachment_read_current_scope_authority_hrseat', const: 'RD_ATTACHMENT_READ_CURRENT_SCOPE_AUTHORITY_HRSEAT', binds: 29, digest: '5eb5a14399822e0f2639ff17ed809b9265852538abc01d3dd9dc2dc0ec478149' },
+  { kind: 'quality_rd_attachment_spec_version_step', const: 'RD_ATTACHMENT_SPEC_VERSION_STEP', binds: 3, digest: 'ac2a7beb4f0aea64f72079d633dfefef6b69aeb1e7860647b043053f1c0b8063' },
 ] as const;
 
 const rootPath = resolve(__dirname, '../../..');
@@ -278,7 +284,13 @@ describe('quality read-tail r9 native plan cutover', () => {
     expect(repoRead('modules/quality/server/src/adapters/purchase-sources.ts')).toContain('qualityPurchaseSourceReadLocks');
     expect(repoRead('modules/quality/server/src/adapters/attachment-read-sources.ts')).toContain('nativeQualityLock(QUALITY_LOCK_ATTACHMENT_READ_SOURCES');
     expect(repoRead('modules/quality/server/src/adapters/sales-package-sources.ts')).toContain('salesQualitySettlementSourceReadLocks');
-    expect(repoRead('modules/quality/server/src/adapters/supply-package-obligations.ts')).toContain('qualityPurchaseSourceRows');
+    expect(repoRead('modules/quality/server/src/adapters/supply-package-obligations.ts')).not.toContain('qualityPurchaseSourceRows');
+    expect(repoRead('modules/quality/server/src/adapters/supply-package-obligations.ts')).toContain('RD_SUPPLY_PACKAGE_OBLIGATIONS,[input.companyId,input.packageId==="supply"],database');
+    expect(repoRead('modules/quality/server/src/adapters/supply-package-obligations.ts')).not.toContain('.prepare(');
+    expect(repoRead('modules/quality/server/src/adapters/attachment-read.ts')).not.toContain('.prepare(');
+    expect(repoRead('modules/quality/server/src/adapters/attachment-read.ts')).toContain('nativeQualityPlanFirst(scopeKind,[actor.companyId,actor.branchId,actor.departmentId,...currentScope.args],database)');
+    expect(repoRead('modules/quality/server/src/adapters/attachments-operational-facts.ts')).not.toContain('.prepare(');
+    expect(repoRead('modules/quality/server/src/adapters/attachments-operational-facts.ts')).toContain('nativeQualityWriteStatement(db,RD_ATTACHMENT_SPEC_VERSION_STEP,[now,targetId,expectedVersion])');
     expect(repoRead('modules/quality/server/src/adapters/calendar-quality-facts.ts')).not.toContain('qualityPurchaseSourceRows');
     expect(repoRead('modules/quality/server/src/adapters/calendar-quality-facts.ts')).toContain('RD_CALENDAR_QUALITY_FACTS_ENFORCED');
     expect(repoRead('modules/quality/server/src/adapters/native_quality_read_sql.rs')).toContain('quality_calendar_source CROSS JOIN quality_calendar_clock');
