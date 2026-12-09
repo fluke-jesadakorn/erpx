@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33014,
+    "revision": 33020,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T11:25:46.983Z",
-      "expiresAt": "2026-12-09T11:55:46.983Z",
+      "heartbeatAt": "2026-12-09T11:26:08.375Z",
+      "expiresAt": "2026-12-09T11:56:08.375Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -355780,6 +355780,91 @@
         "nextAction": "Enforced eng/built dynamic shapes retained builder (rollout EXISTS built / engineering wrapper) need validated scheduled-fragment planner branch (legal/PMS precedent in learning JSON planner). Also modules/learning people-evaluation-facts.ts (2 sites) un-sliced - census/register next (ops people-evaluation fragment precedent).",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.operations.eng-fragment-admission",
+        "goalId": "G4",
+        "owner": "operations",
+        "title": "Operations eng fragment admission",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/operations/server/src/adapters/record-purchases.ts",
+          "modules/operations/server/src/adapters/people-evaluation-work-facts.ts",
+          "modules/operations/server/src/adapters/work-task-purchases.ts",
+          "modules/operations/server/src/adapters/staff-task-read.ts",
+          "modules/operations/server/src/adapters/executive-main-evidence-sources.ts",
+          "tests/unit/operations/**"
+        ],
+        "resources": [
+          "owner:operations"
+        ],
+        "claim": null,
+        "baseSha": "c7b15f1d96a7154aacbce9cfcf74908714490ae4",
+        "implementedCommit": "aa76e6c5b447fbcdb8949e115c6a7be6489580b0",
+        "lastPushedSha": "aa76e6c5b447fbcdb8949e115c6a7be6489580b0",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "aa76e6c5b447fbcdb8949e115c6a7be6489580b0",
+            "before": 112,
+            "after": 9,
+            "residual": [
+              {
+                "path": "modules/operations/server/src/adapters/record-purchases.ts",
+                "writes": 3,
+                "removalTaskId": "retire.operations.eng-alert-dimflag",
+                "removalCondition": "Retained prepares now only for marker-without-context (fail-closed), empty/semicolon/mismatch fragments; delete after planner-side scheduled validation replaces verbatim fragment trust (dim-flag precedent) if pursued."
+              },
+              {
+                "path": "modules/operations/server/src/adapters/people-evaluation-work-facts.ts",
+                "writes": 2,
+                "removalTaskId": "retire.operations.eng-alert-dimflag",
+                "removalCondition": "Same fail-closed classes."
+              },
+              {
+                "path": "modules/operations/server/src/adapters/work-task-purchases.ts",
+                "writes": 1,
+                "removalTaskId": "retire.operations.eng-alert-dimflag",
+                "removalCondition": "Same."
+              },
+              {
+                "path": "modules/operations/server/src/adapters/staff-task-read.ts",
+                "writes": 1,
+                "removalTaskId": "retire.operations.eng-alert-dimflag",
+                "removalCondition": "Same."
+              },
+              {
+                "path": "modules/operations/server/src/adapters/executive-main-evidence-sources.ts",
+                "writes": 2,
+                "removalTaskId": "retire.operations.eng-alert-dimflag",
+                "removalCondition": "Same; alert two-marker fragmentization in same task."
+              }
+            ],
+            "note": "Gate widening only, 0 new kinds (READS 519). All eng templates byte-identical to registry (assembly==direct, both identity forms, all sites). Gate: engineering_subject marker admitted only prod+engineeringVerificationContext present (legal ENG gate form); marker-absent dev/prod rules unchanged; empty/semicolon/mismatch unchanged. Dead-in-tree proof (unbuilt artifact => context null). Counting: 112 eng census renders (56 shapes x2 identity forms approx per worker tables) -> 9 retained gated prepares. Alert census-only (two-marker design)."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "aa76e6c5b447fbcdb8949e115c6a7be6489580b0",
+            "note": "149 passed (lead re-verified; no Rust change)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "aa76e6c5b447fbcdb8949e115c6a7be6489580b0",
+            "note": "worker exit 0; lead re-run no operations error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead; alert tracked.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -355788,21 +355873,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3240,
-      "migratedPackets": 2760,
+      "totalPackets": 3241,
+      "migratedPackets": 2761,
       "statusCounts": {
         "pending": 50,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2760,
+        "migrated": 2761,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T11:25:54.051Z",
+    "updatedAt": "2026-12-09T11:26:19.593Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
