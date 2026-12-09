@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33132,
+    "revision": 33137,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T11:42:55.893Z",
-      "expiresAt": "2026-12-09T12:12:55.893Z",
+      "heartbeatAt": "2026-12-09T11:43:18.631Z",
+      "expiresAt": "2026-12-09T12:13:18.631Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -356450,7 +356450,7 @@
         "owner": "learning",
         "title": "Learning people-evaluation eng rollout shapes",
         "kind": "migration",
-        "status": "pending",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -356465,13 +356465,34 @@
           "owner:learning"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "cfb38709fdbc357c1710c83ec846c8ebea7079d3",
+        "implementedCommit": "7c57dd4b4f47147e4daf9d1488650521987b1c6f",
+        "lastPushedSha": "7c57dd4b4f47147e4daf9d1488650521987b1c6f",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "7c57dd4b4f47147e4daf9d1488650521987b1c6f",
+            "before": 2,
+            "after": 0,
+            "note": "8 scheduled kinds (KINDS 76 -> 84 + 1 non-kind segment entry; templates 4 site x perm/denied shared built/eng). Learning planner gained scheduled branch both paths (JSON lookup + Rust plan_people_evaluation_scheduled): ENG trailing scheduled strict reconstruction accepted=FALSE (non-release, producer single-paren form verified), version==release-fp==compiled artifact both bridges; BUILT segment constructed planner-side from artifact stamp fail-closed unbuilt (unreachable today, learning not pilot - dispatch byte-equal only). Retained prepares deleted; people-eval audit = 0."
+          },
+          {
+            "command": "cargo test -p erpx-learning-server --lib",
+            "result": "passed",
+            "sourceSha": "7c57dd4b4f47147e4daf9d1488650521987b1c6f",
+            "note": "26 passed incl eng/built assembly+rejection tests (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "7c57dd4b4f47147e4daf9d1488650521987b1c6f",
+            "note": "worker exit 0; lead re-run no learning error lines."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Prod eng-context (attestation literals) and rollout EXISTS forms need validated scheduled-fragment planner branch in learning JSON planner (legal/PMS precedent; learning planner currently JSON-kind lookup only, no fragment assembly).",
+        "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
       },
@@ -356928,20 +356949,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 3260,
-      "migratedPackets": 2779,
+      "migratedPackets": 2780,
       "statusCounts": {
-        "pending": 51,
+        "pending": 50,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2779,
+        "migrated": 2780,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T11:43:05.696Z",
+    "updatedAt": "2026-12-09T11:43:35.816Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
