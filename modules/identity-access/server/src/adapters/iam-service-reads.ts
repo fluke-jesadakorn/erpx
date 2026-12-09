@@ -2,7 +2,6 @@ import 'server-only';
 import {headers} from 'next/headers';
 import {createIamServiceReads} from '@erpx/identity-access-server/application/iam-service-reads';
 import {identityServicePeopleScope} from '@erpx/people-payroll-server/public/iam-subject-facts';
-import {iamDb} from '@erpx/identity-access-server/public/iam-db';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {runtimeEnv} from '@erpx/platform-runtime-server/public/runtime';
 import type {PostgresDatabase} from '@erpx/platform-runtime-server/public/runtime/postgres';
@@ -21,7 +20,6 @@ export async function iamAuditHistory(db: PostgresDatabase, actor: IamActor, sea
 export async function listIamRoles(db: PostgresDatabase, companyId: string): Promise<RoleRevision[]> { return readService(db).listIamRoles(companyId); }
 export async function iamOverview(db: PostgresDatabase, actor: IamActor, self = false) { return readService(db).iamOverview(actor, self); }
 function readService(database: PostgresDatabase) {
-    const db = iamDb(database);
     let environment: Awaited<ReturnType<typeof runtimeEnv>>;
     const control = async () => environment ??= await runtimeEnv();
     // Published role catalog reads are owned by the native lane 11 axum
@@ -40,7 +38,7 @@ function readService(database: PostgresDatabase) {
                 id: string;
                 user_id: string | null;
                 legal_name: string;
-            }>(db, actor.companyId, actor.scopeKind === "holding", actor.scopeNodeId as string)).results,
+            }>(database, actor.companyId, actor.scopeKind === "holding", actor.scopeNodeId as string)).results,
         nodes: async (actor) => (await executeNativeAll(database, await planIdentityControlRead(PC_IAM_SERVICE_NODES, [actor.companyId, actor.scopeKind === "holding" ? 1 : 0, actor.scopeNodeId, actor.scopeNodeId]))).results,
         migrations: async (actor) => {
             const plan = await planIdentityControlRead(PC_IAM_MIGRATIONS_PAGE, [actor.companyId]);
