@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33394,
+    "revision": 33400,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T12:49:43.453Z",
-      "expiresAt": "2026-12-09T13:19:43.453Z",
+      "heartbeatAt": "2026-12-09T12:50:10.964Z",
+      "expiresAt": "2026-12-09T13:20:10.964Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -359218,6 +359218,63 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.boundary-consumers-singles",
+        "goalId": "G4",
+        "owner": "misc",
+        "title": "Boundary consumers singles crm ecommerce marketing pos talent",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/crm/server/src/adapters/purchases.ts",
+          "modules/ecommerce/server/src/adapters/purchase-boundary.ts",
+          "modules/marketing/server/src/adapters/purchases.ts",
+          "modules/pos/server/src/adapters/purchase-boundary.ts",
+          "modules/talent/server/src/adapters/purchases.ts",
+          "tests/unit/crm/**",
+          "tests/unit/ecommerce/**",
+          "tests/unit/marketing/**",
+          "tests/unit/pos/**",
+          "tests/unit/talent/**"
+        ],
+        "resources": [
+          "owner:misc"
+        ],
+        "claim": null,
+        "baseSha": "d6e01f576965e6e39e10f959e2b3e29bc43a6a05",
+        "implementedCommit": "6b5124c97abcd68eeb63deac7393118c5ee501db",
+        "lastPushedSha": "6b5124c97abcd68eeb63deac7393118c5ee501db",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "6b5124c97abcd68eeb63deac7393118c5ee501db",
+            "before": 14,
+            "after": 0,
+            "note": "Form R swaps at 14 sites/5 files (multi-flow handles verified per flow: crm/marketing database both flows, pos transaction both flows; observe sites unchanged consume runner results). Retained plain batches lock/guard-only per worker list. Learning consumer excluded (concurrent owner slice)."
+          },
+          {
+            "command": "bunx vitest run --config tests/config/vitest.unit.config.mts tests/unit/crm/native-crm-read-plan.test.ts",
+            "result": "passed",
+            "sourceSha": "6b5124c97abcd68eeb63deac7393118c5ee501db",
+            "note": "Worker targeted suites 124 passed across 5 owners (lead TC re-run clean; no Rust touched)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "6b5124c97abcd68eeb63deac7393118c5ee501db",
+            "note": "worker exit 0; lead re-run no error lines in touched owners."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -359226,21 +359283,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3300,
-      "migratedPackets": 2823,
+      "totalPackets": 3301,
+      "migratedPackets": 2824,
       "statusCounts": {
         "pending": 47,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2823,
+        "migrated": 2824,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T12:49:52.496Z",
+    "updatedAt": "2026-12-09T12:50:19.779Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
