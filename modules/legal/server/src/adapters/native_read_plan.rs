@@ -269,9 +269,27 @@ pub const LEGAL_RD_PURCHASE_SOURCE_WITNESS_COUNSEL: &str =
 pub const LEGAL_RD_PURCHASE_SOURCE_WITNESS_TEMPLATE: &str =
     "legal_rd_purchase_source_witness_template";
 pub const LEGAL_RD_PURCHASE_SOURCE_WITNESS_RULE: &str = "legal_rd_purchase_source_witness_rule";
+pub const LEGAL_RD_INTEGRATIONS_RECORDS_N_OPEN: &str = "legal_rd_integrations_records_n_open";
+pub const LEGAL_RD_INTEGRATIONS_RECORDS_N_ENF: &str = "legal_rd_integrations_records_n_enf";
+pub const LEGAL_RD_INTEGRATIONS_RECORDS_N_MGR: &str = "legal_rd_integrations_records_n_mgr";
+pub const LEGAL_RD_INTEGRATIONS_RECORDS_R_OPEN: &str = "legal_rd_integrations_records_r_open";
+pub const LEGAL_RD_INTEGRATIONS_RECORDS_R_ENF: &str = "legal_rd_integrations_records_r_enf";
+pub const LEGAL_RD_INTEGRATIONS_RECORDS_R_MGR: &str = "legal_rd_integrations_records_r_mgr";
+pub const LEGAL_RD_INTEGRATIONS_APPROVALS_N_OPEN: &str = "legal_rd_integrations_approvals_n_open";
+pub const LEGAL_RD_INTEGRATIONS_APPROVALS_N_ENF: &str = "legal_rd_integrations_approvals_n_enf";
+pub const LEGAL_RD_INTEGRATIONS_APPROVALS_N_MGR: &str = "legal_rd_integrations_approvals_n_mgr";
+pub const LEGAL_RD_INTEGRATIONS_APPROVALS_R_OPEN: &str = "legal_rd_integrations_approvals_r_open";
+pub const LEGAL_RD_INTEGRATIONS_APPROVALS_R_ENF: &str = "legal_rd_integrations_approvals_r_enf";
+pub const LEGAL_RD_INTEGRATIONS_APPROVALS_R_MGR: &str = "legal_rd_integrations_approvals_r_mgr";
+pub const LEGAL_RD_INTEGRATIONS_CALENDAR_N_OPEN: &str = "legal_rd_integrations_calendar_n_open";
+pub const LEGAL_RD_INTEGRATIONS_CALENDAR_N_ENF: &str = "legal_rd_integrations_calendar_n_enf";
+pub const LEGAL_RD_INTEGRATIONS_CALENDAR_N_MGR: &str = "legal_rd_integrations_calendar_n_mgr";
+pub const LEGAL_RD_INTEGRATIONS_CALENDAR_R_OPEN: &str = "legal_rd_integrations_calendar_r_open";
+pub const LEGAL_RD_INTEGRATIONS_CALENDAR_R_ENF: &str = "legal_rd_integrations_calendar_r_enf";
+pub const LEGAL_RD_INTEGRATIONS_CALENDAR_R_MGR: &str = "legal_rd_integrations_calendar_r_mgr";
 
 /// Every fixed read kind in contract order.
-pub const LEGAL_RD_KINDS: [&str; 207] = [
+pub const LEGAL_RD_KINDS: [&str; 225] = [
     LEGAL_RD_PORTAL_DOCUMENT_SUMMARY,
     LEGAL_RD_PORTAL_COMMENTS,
     LEGAL_RD_PORTAL_ENVELOPES,
@@ -479,6 +497,24 @@ pub const LEGAL_RD_KINDS: [&str; 207] = [
     LEGAL_RD_PURCHASE_SOURCE_WITNESS_COUNSEL,
     LEGAL_RD_PURCHASE_SOURCE_WITNESS_TEMPLATE,
     LEGAL_RD_PURCHASE_SOURCE_WITNESS_RULE,
+    LEGAL_RD_INTEGRATIONS_RECORDS_N_OPEN,
+    LEGAL_RD_INTEGRATIONS_RECORDS_N_ENF,
+    LEGAL_RD_INTEGRATIONS_RECORDS_N_MGR,
+    LEGAL_RD_INTEGRATIONS_RECORDS_R_OPEN,
+    LEGAL_RD_INTEGRATIONS_RECORDS_R_ENF,
+    LEGAL_RD_INTEGRATIONS_RECORDS_R_MGR,
+    LEGAL_RD_INTEGRATIONS_APPROVALS_N_OPEN,
+    LEGAL_RD_INTEGRATIONS_APPROVALS_N_ENF,
+    LEGAL_RD_INTEGRATIONS_APPROVALS_N_MGR,
+    LEGAL_RD_INTEGRATIONS_APPROVALS_R_OPEN,
+    LEGAL_RD_INTEGRATIONS_APPROVALS_R_ENF,
+    LEGAL_RD_INTEGRATIONS_APPROVALS_R_MGR,
+    LEGAL_RD_INTEGRATIONS_CALENDAR_N_OPEN,
+    LEGAL_RD_INTEGRATIONS_CALENDAR_N_ENF,
+    LEGAL_RD_INTEGRATIONS_CALENDAR_N_MGR,
+    LEGAL_RD_INTEGRATIONS_CALENDAR_R_OPEN,
+    LEGAL_RD_INTEGRATIONS_CALENDAR_R_ENF,
+    LEGAL_RD_INTEGRATIONS_CALENDAR_R_MGR,
 ];
 
 static LEGAL_READS: OnceLock<BTreeMap<String, String>> = OnceLock::new();
@@ -758,7 +794,7 @@ mod tests {
     fn fixed_read_contract_is_complete_bounded_and_read_only() {
         assert_eq!(
             digest(LEGAL_READ_PLAN_SOURCES_JSON),
-            "12becf0cd2fe4e4cdca8328dcc16bd77f45f26d8e7fea970fb05f9e3ade1984a"
+            "9a643c2a5f3a2b16777d493bf7baa345e687f74830598761b6c4127870110a51"
         );
         let reads = legal_reads();
         assert_eq!(reads.len(), LEGAL_RD_KINDS.len());
@@ -856,6 +892,54 @@ mod tests {
             .contains(&kind)
             {
                 assert_eq!(binds, 8, "{kind}");
+            } else if [
+                LEGAL_RD_INTEGRATIONS_RECORDS_N_OPEN,
+                LEGAL_RD_INTEGRATIONS_RECORDS_N_ENF,
+                LEGAL_RD_INTEGRATIONS_RECORDS_N_MGR,
+            ]
+            .contains(&kind)
+            {
+                assert_eq!(binds, 10, "{kind}");
+            } else if [
+                LEGAL_RD_INTEGRATIONS_RECORDS_R_OPEN,
+                LEGAL_RD_INTEGRATIONS_RECORDS_R_ENF,
+                LEGAL_RD_INTEGRATIONS_RECORDS_R_MGR,
+            ]
+            .contains(&kind)
+            {
+                assert_eq!(binds, 11, "{kind}");
+            } else if [
+                LEGAL_RD_INTEGRATIONS_APPROVALS_N_OPEN,
+                LEGAL_RD_INTEGRATIONS_APPROVALS_N_ENF,
+                LEGAL_RD_INTEGRATIONS_APPROVALS_N_MGR,
+            ]
+            .contains(&kind)
+            {
+                assert_eq!(binds, 7, "{kind}");
+            } else if [
+                LEGAL_RD_INTEGRATIONS_APPROVALS_R_OPEN,
+                LEGAL_RD_INTEGRATIONS_APPROVALS_R_ENF,
+                LEGAL_RD_INTEGRATIONS_APPROVALS_R_MGR,
+            ]
+            .contains(&kind)
+            {
+                assert_eq!(binds, 8, "{kind}");
+            } else if [
+                LEGAL_RD_INTEGRATIONS_CALENDAR_N_OPEN,
+                LEGAL_RD_INTEGRATIONS_CALENDAR_N_ENF,
+                LEGAL_RD_INTEGRATIONS_CALENDAR_N_MGR,
+            ]
+            .contains(&kind)
+            {
+                assert_eq!(binds, 13, "{kind}");
+            } else if [
+                LEGAL_RD_INTEGRATIONS_CALENDAR_R_OPEN,
+                LEGAL_RD_INTEGRATIONS_CALENDAR_R_ENF,
+                LEGAL_RD_INTEGRATIONS_CALENDAR_R_MGR,
+            ]
+            .contains(&kind)
+            {
+                assert_eq!(binds, 14, "{kind}");
             } else if [
                 LEGAL_RD_PURCHASE_AUTHORITY_AI,
                 LEGAL_RD_PURCHASE_AUTHORITY_APPROVE,

@@ -222,6 +222,24 @@ export const LEGAL_RD_PURCHASE_SOURCE_WITNESS_PRIVACY = 'legal_rd_purchase_sourc
 export const LEGAL_RD_PURCHASE_SOURCE_WITNESS_COUNSEL = 'legal_rd_purchase_source_witness_counsel';
 export const LEGAL_RD_PURCHASE_SOURCE_WITNESS_TEMPLATE = 'legal_rd_purchase_source_witness_template';
 export const LEGAL_RD_PURCHASE_SOURCE_WITNESS_RULE = 'legal_rd_purchase_source_witness_rule';
+export const LEGAL_RD_INTEGRATIONS_RECORDS_N_OPEN = 'legal_rd_integrations_records_n_open';
+export const LEGAL_RD_INTEGRATIONS_RECORDS_N_ENF = 'legal_rd_integrations_records_n_enf';
+export const LEGAL_RD_INTEGRATIONS_RECORDS_N_MGR = 'legal_rd_integrations_records_n_mgr';
+export const LEGAL_RD_INTEGRATIONS_RECORDS_R_OPEN = 'legal_rd_integrations_records_r_open';
+export const LEGAL_RD_INTEGRATIONS_RECORDS_R_ENF = 'legal_rd_integrations_records_r_enf';
+export const LEGAL_RD_INTEGRATIONS_RECORDS_R_MGR = 'legal_rd_integrations_records_r_mgr';
+export const LEGAL_RD_INTEGRATIONS_APPROVALS_N_OPEN = 'legal_rd_integrations_approvals_n_open';
+export const LEGAL_RD_INTEGRATIONS_APPROVALS_N_ENF = 'legal_rd_integrations_approvals_n_enf';
+export const LEGAL_RD_INTEGRATIONS_APPROVALS_N_MGR = 'legal_rd_integrations_approvals_n_mgr';
+export const LEGAL_RD_INTEGRATIONS_APPROVALS_R_OPEN = 'legal_rd_integrations_approvals_r_open';
+export const LEGAL_RD_INTEGRATIONS_APPROVALS_R_ENF = 'legal_rd_integrations_approvals_r_enf';
+export const LEGAL_RD_INTEGRATIONS_APPROVALS_R_MGR = 'legal_rd_integrations_approvals_r_mgr';
+export const LEGAL_RD_INTEGRATIONS_CALENDAR_N_OPEN = 'legal_rd_integrations_calendar_n_open';
+export const LEGAL_RD_INTEGRATIONS_CALENDAR_N_ENF = 'legal_rd_integrations_calendar_n_enf';
+export const LEGAL_RD_INTEGRATIONS_CALENDAR_N_MGR = 'legal_rd_integrations_calendar_n_mgr';
+export const LEGAL_RD_INTEGRATIONS_CALENDAR_R_OPEN = 'legal_rd_integrations_calendar_r_open';
+export const LEGAL_RD_INTEGRATIONS_CALENDAR_R_ENF = 'legal_rd_integrations_calendar_r_enf';
+export const LEGAL_RD_INTEGRATIONS_CALENDAR_R_MGR = 'legal_rd_integrations_calendar_r_mgr';
 
 /** Caller-unit guard kinds. Each value is the exact assertion condition the
  * retired TypeScript built; the Workflow assertion writer keeps the audit row

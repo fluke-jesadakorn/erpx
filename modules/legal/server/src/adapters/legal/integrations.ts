@@ -2,6 +2,8 @@ import {legalReadScope} from '@erpx/legal-server/adapters/purchases';
 import {legalItemSelectSql} from '../legal-read-tail-r16-sources';
 import { legalEnvelopeSignerReadHead } from '../legal-read-tail-r43-sources';
 import contract from '../legal-integrations-sources.json' with {type:'json'};
+import {nativeLegalReadAll,LEGAL_RD_INTEGRATIONS_RECORDS_N_OPEN,LEGAL_RD_INTEGRATIONS_RECORDS_N_ENF,LEGAL_RD_INTEGRATIONS_RECORDS_N_MGR,LEGAL_RD_INTEGRATIONS_RECORDS_R_OPEN,LEGAL_RD_INTEGRATIONS_RECORDS_R_ENF,LEGAL_RD_INTEGRATIONS_RECORDS_R_MGR,LEGAL_RD_INTEGRATIONS_APPROVALS_N_OPEN,LEGAL_RD_INTEGRATIONS_APPROVALS_N_ENF,LEGAL_RD_INTEGRATIONS_APPROVALS_N_MGR,LEGAL_RD_INTEGRATIONS_APPROVALS_R_OPEN,LEGAL_RD_INTEGRATIONS_APPROVALS_R_ENF,LEGAL_RD_INTEGRATIONS_APPROVALS_R_MGR,LEGAL_RD_INTEGRATIONS_CALENDAR_N_OPEN,LEGAL_RD_INTEGRATIONS_CALENDAR_N_ENF,LEGAL_RD_INTEGRATIONS_CALENDAR_N_MGR,LEGAL_RD_INTEGRATIONS_CALENDAR_R_OPEN,LEGAL_RD_INTEGRATIONS_CALENDAR_R_ENF,LEGAL_RD_INTEGRATIONS_CALENDAR_R_MGR} from '../native-legal-read';
+import {scheduledFeaturePredicate} from "@erpx/pms-server/public/feature-availability";
 const fill = (template: string, values: Record<string, string>) => {
   let rendered = template;
   for (const [name, value] of Object.entries(values)) {
@@ -22,7 +24,24 @@ import type {CalendarQuery} from "@erpx/work-projection-ui/lib/calendar";
 import type {LegalItem} from "@erpx/legal-server/domain/model";
 import {visibility} from "@erpx/legal-server/adapters/legal/access";
 import {createLegalIntegrations} from "@erpx/legal-server/application/integrations";
-function application(db:SqlDatabase,a:WorkContext){const v=visibility(a);let purchase:ReturnType<typeof legalReadScope>|undefined;const readScope=()=>purchase??=legalReadScope(db,a);return createLegalIntegrations({canRead:()=>hasPermission(a,"legal.read"),canEdit:()=>hasPermission(a,"legal.edit"),canApprove:()=>hasPermission(a,"legal.approve"),clock:{now:()=>Date.now()},featureCategories:Object.keys(featureSpecs),repository:{records:async(now)=>{const purchase=await readScope();return db
+const INTEGRATION_KINDS={
+  records:{n:{open:LEGAL_RD_INTEGRATIONS_RECORDS_N_OPEN,enf:LEGAL_RD_INTEGRATIONS_RECORDS_N_ENF,mgr:LEGAL_RD_INTEGRATIONS_RECORDS_N_MGR},r:{open:LEGAL_RD_INTEGRATIONS_RECORDS_R_OPEN,enf:LEGAL_RD_INTEGRATIONS_RECORDS_R_ENF,mgr:LEGAL_RD_INTEGRATIONS_RECORDS_R_MGR}},
+  approvals:{n:{open:LEGAL_RD_INTEGRATIONS_APPROVALS_N_OPEN,enf:LEGAL_RD_INTEGRATIONS_APPROVALS_N_ENF,mgr:LEGAL_RD_INTEGRATIONS_APPROVALS_N_MGR},r:{open:LEGAL_RD_INTEGRATIONS_APPROVALS_R_OPEN,enf:LEGAL_RD_INTEGRATIONS_APPROVALS_R_ENF,mgr:LEGAL_RD_INTEGRATIONS_APPROVALS_R_MGR}},
+  calendar:{n:{open:LEGAL_RD_INTEGRATIONS_CALENDAR_N_OPEN,enf:LEGAL_RD_INTEGRATIONS_CALENDAR_N_ENF,mgr:LEGAL_RD_INTEGRATIONS_CALENDAR_N_MGR},r:{open:LEGAL_RD_INTEGRATIONS_CALENDAR_R_OPEN,enf:LEGAL_RD_INTEGRATIONS_CALENDAR_R_ENF,mgr:LEGAL_RD_INTEGRATIONS_CALENDAR_R_MGR}},
+} as const;
+// Exact gated dispatch (Legal precedent: kinds freeze the non-production
+// scheduled render). Any other purchase/scheduled shape keeps the retained
+// TypeScript builders below verbatim.
+function integrationsKind(family:keyof typeof INTEGRATION_KINDS,a:WorkContext,purchase:{where:string}){
+  const requester=a.role==='legal_requester'?'r':'n';
+  if(purchase.where==='TRUE')return INTEGRATION_KINDS[family][requester].open;
+  if(scheduledFeaturePredicate('i.company_id','legal')!=='TRUE')return null;
+  const manager=!a.branchId&&!a.departmentId&&hasPermission(a,'legal.manage');
+  if(manager&&purchase.where.endsWith("OR i.kind IN ('rule','template'))"))return INTEGRATION_KINDS[family][requester].mgr;
+  if(!manager&&purchase.where.endsWith('AND TRUE'))return INTEGRATION_KINDS[family][requester].enf;
+  return null;
+}
+function application(db:SqlDatabase,a:WorkContext){const v=visibility(a);let purchase:ReturnType<typeof legalReadScope>|undefined;const readScope=()=>purchase??=legalReadScope(db,a);return createLegalIntegrations({canRead:()=>hasPermission(a,"legal.read"),canEdit:()=>hasPermission(a,"legal.edit"),canApprove:()=>hasPermission(a,"legal.approve"),clock:{now:()=>Date.now()},featureCategories:Object.keys(featureSpecs),repository:{records:async(now)=>{const purchase=await readScope();const kind=integrationsKind('records',a,purchase);if(kind)return nativeLegalReadAll<LegalItem>(kind,[...v.values,a.userId,a.userId,now,a.userId],db);return db
       .prepare(
         `${legalItemSelectSql}${v.sql} AND ${purchase.where} AND i.state NOT IN ('archived','closed','cancelled','terminated','expired','completed') AND (i.owner_id=? OR i.created_by=? OR EXISTS(${legalEnvelopeSignerReadHead('1')}e.item_id=i.id AND e.state='sent' AND e.expires_at>? AND s.user_id=? AND s.state='pending')) ORDER BY i.updated_at DESC LIMIT 200`,
       )
@@ -39,12 +58,12 @@ function application(db:SqlDatabase,a:WorkContext){const v=visibility(a);let pur
           record_title: string;
           state: string;
           updated_at: number;
-        }>();},approvals:async()=>{const purchase=await readScope();return db
+        }>();},approvals:async()=>{const purchase=await readScope();const kind=integrationsKind('approvals',a,purchase);if(kind)return nativeLegalReadAll<LegalItem>(kind,[...v.values,a.userId],db);return db
       .prepare(
         fill(contract.approvals,{approvalInstances:workflowProjectionSources.approval_instances,approvalSteps:workflowProjectionSources.approval_steps,visibility:v.sql,purchase:purchase.where}),
       )
       .bind(...v.values, a.userId)
-      .all<LegalItem>();},calendar:async(q,from,to,take)=>{const purchase=await readScope();return db
+      .all<LegalItem>();},calendar:async(q,from,to,take)=>{const purchase=await readScope();const kind=integrationsKind('calendar',a,purchase);if(kind)return nativeLegalReadAll<LegalItem & { item_id: string }>(kind,[...v.values,from,to,q.mode ?? "mine",a.userId,q.search,q.search,take],db);return db
       .prepare(
         fill(contract.calendarRows,{sources:[contract.calendarBase,...Object.values(featureSpecs).map(spec=>fill(contract.calendarFeature,{table:spec.table}))].join(" UNION ALL "),visibility:v.sql.replace("lm.item_id=i.id", "lm.item_id=i.item_id"),purchase:purchase.where}),
       )
