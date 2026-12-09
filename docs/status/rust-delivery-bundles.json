@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32547,
+    "revision": 32552,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -350599,6 +350599,69 @@
         "nextAction": "Retained TS compositions at records.ts:71 (list) and :98 (search) trigger only on guard/parity failure or missing native config; prove unreachable or accept, then delete fallbacks to clear audit findings.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.attachment-facts-bugfix",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance attachment facts interpolation bugfix",
+        "kind": "migration",
+        "status": "integrating",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/attachments-finance-facts.ts",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": {
+          "runId": "run-20261209-g5-lead-r2",
+          "agentId": "g5-lead",
+          "claimedAt": "2026-12-09T09:08:00.504Z",
+          "heartbeatAt": "2026-12-09T09:08:00.504Z",
+          "expiresAt": "2026-12-09T09:38:00.504Z",
+          "generation": 334
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Lead integrates.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.attachment-facts-fragment",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance attachment facts fragment port",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/attachments-finance-facts.ts",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "30 reachable kinds via concat! fragment consts (HEAD/version/status fragments + closed table identifiers), batches B1 14 support / B2 14 / B3 2 plain; pin full literal SQL per kind in Rust tests. Census .scratch/dev/render/finance-attach-facts-r2-census.json (post-fix oracle).",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -350607,13 +350670,13 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3151,
+      "totalPackets": 3153,
       "migratedPackets": 2687,
       "statusCounts": {
-        "pending": 34,
+        "pending": 35,
         "in_progress": 0,
         "ready_for_integration": 9,
-        "integrating": 0,
+        "integrating": 1,
         "migrated": 2687,
         "blocked": 421,
         "deferred": 0,
@@ -350621,7 +350684,7 @@
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T09:07:46.759Z",
+    "updatedAt": "2026-12-09T09:08:01.570Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
