@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33430,
+    "revision": 33436,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T13:14:09.633Z",
-      "expiresAt": "2026-12-09T13:44:09.633Z",
+      "heartbeatAt": "2026-12-09T13:18:24.528Z",
+      "expiresAt": "2026-12-09T13:48:24.528Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -359509,6 +359509,79 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.runtime.ready-routes-deletion",
+        "goalId": "G4",
+        "owner": "shared.integration",
+        "title": "Runtime legacy ready routes deletion",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "apps/account/src/app/api/ready/route.ts",
+          "apps/admin/src/app/api/ready/route.ts",
+          "apps/assets/src/app/api/ready/route.ts",
+          "apps/booking/src/app/api/ready/route.ts",
+          "apps/finance/src/app/api/ready/route.ts",
+          "apps/forms/src/app/api/ready/route.ts",
+          "apps/launcher/src/app/api/ready/route.ts",
+          "apps/learn/src/app/api/ready/route.ts",
+          "apps/legal-portal/src/app/api/ready/route.ts",
+          "apps/legal/src/app/api/ready/route.ts",
+          "apps/manufacturing/src/app/api/ready/route.ts",
+          "apps/people/src/app/api/ready/route.ts",
+          "apps/pms/src/app/api/ready/route.ts",
+          "apps/portal/src/app/api/ready/route.ts",
+          "apps/pos/src/app/api/ready/route.ts",
+          "apps/projects/src/app/api/ready/route.ts",
+          "apps/recruit/src/app/api/ready/route.ts",
+          "apps/sales/src/app/api/ready/route.ts",
+          "apps/service/src/app/api/ready/route.ts",
+          "apps/supply/src/app/api/ready/route.ts",
+          "apps/support/src/app/api/ready/route.ts",
+          "platform/workplace/src/routes/api/ready/route.ts",
+          "scripts/architecture/workspace-app-routes.json",
+          "docs/status/next-api-route-retirement.json",
+          "tests/unit/identity_access/**"
+        ],
+        "resources": [
+          "owner:shared.integration"
+        ],
+        "claim": null,
+        "baseSha": "a5ff25ec27a4b0b21278a8ec7ad3d8309f91a57c",
+        "implementedCommit": "c79d9b89d461de9060ac04da0c85afaad353b592",
+        "lastPushedSha": "c79d9b89d461de9060ac04da0c85afaad353b592",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "c79d9b89d461de9060ac04da0c85afaad353b592",
+            "before": 22,
+            "after": 0,
+            "note": "22 legacy ready routes deleted one milestone (21 app wrappers + workplace handler) after preconditions: leased-PG operator block PASS, compiled-release supervisor/simulation suites 51 passed, mount landed ce70d34ea. Inventories minimally updated (workspace-app-routes -21 lines; next-api-route-retirement handler object + 3 counts). Docs citations reviewed accurate unchanged (endpoint semantics preserved natively). Live /api/ready 404 until gateway/backend restart with new binary (expected restart boundary, integration step)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "c79d9b89d461de9060ac04da0c85afaad353b592",
+            "note": "0 errors post-deletion (worker + lead re-run clean)."
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts",
+            "result": "passed",
+            "sourceSha": "c79d9b89d461de9060ac04da0c85afaad353b592",
+            "after": 0,
+            "note": "Audit 0 unchanged."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -359517,21 +359590,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3306,
-      "migratedPackets": 2829,
+      "totalPackets": 3307,
+      "migratedPackets": 2830,
       "statusCounts": {
         "pending": 47,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2829,
+        "migrated": 2830,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T13:14:12.725Z",
+    "updatedAt": "2026-12-09T13:18:35.716Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
