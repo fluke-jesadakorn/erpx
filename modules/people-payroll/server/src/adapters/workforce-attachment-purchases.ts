@@ -1,14 +1,12 @@
 import "server-only";
 import {nativePpLock,nativePpGuard} from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
 import {PP_LOCK_WORKFORCE_EMPLOYEES_SHARE} from './pp-lock-tail-r68-native';
-import {PP_RD29_IAM_ROLE_ACTIVE_SQL} from './pp-read-tail-r29-sources';
 import {randomUUID} from "node:crypto";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import type {AttachmentOperation,AttachmentPolicy} from "@erpx/files-server/public/attachments/types";
 import type {CapabilityPurpose} from "@erpx/commercial-server/public/rules/packages";
 import {companyPurchaseReadLocks,peoplePackageEnforcementMode,checkPurchasedCapability,purchaseCommandBoundary,observePurchaseResults} from "@erpx/commercial-server/public/purchase-command-boundary";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {workContextGuards} from '@erpx/workflow-server/public/command-guards';
 import {iamMutationGuards} from "@erpx/identity-access-server/public/iam-store";
 import {financeDeferredEffectStatements} from "@erpx/finance-server/public/finance-transactions";
@@ -16,25 +14,17 @@ import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {requirePeopleCurrentAuthority} from "@erpx/people-payroll-server/adapters/people-purchases";
 import {workforceSourceReadLocks} from "@erpx/people-payroll-server/adapters/workforce-purchases";
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
+import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_WORKFORCE_ATTACHMENT_LEAVE,PEOPLE_PAYROLL_RD_WORKFORCE_ATTACHMENT_OVERTIME,PEOPLE_PAYROLL_RD_WORKFORCE_ATTACHMENT_TIME} from './native-people-payroll-read';
 const tables={leave_request:"leave_requests",overtime_request:"overtime_requests",time_entry:"hr_time_entries"} as const;
 type Target=keyof typeof tables;
 export type WorkforceAttachmentPurchase={companyId:string;capability:"people.workforce";purpose:CapabilityPurpose;actor:WorkContext;targetType:Target;targetId:string;sourceImage:string};
 const target=(type:string):type is Target=>Object.hasOwn(tables,type);
-/** Actual existing registry targets only. The original Files Leave policy
- * authorizes requester/current reviewer/recorded decision maker; this witness
- * adds no role, module or document permission to employee self-service. */
-function source(type:Target){
- const leave=type==='leave_request',state=type==='time_entry'?'r.status':'r.state',placement=type==='time_entry'?'e':'r';
- return `SELECT r.company_id,${placement}.branch_id,${placement}.department_id,${state} state,jsonb_build_object('source',to_jsonb(r)-'version'-'updated_at'${leave?"-'evidence_version'":""},'engagement',to_jsonb(e),'person',jsonb_build_object('id',p.id,'companyId',p.company_id,'userId',p.user_id,'status',p.status,'mergedIntoId',p.merged_into_id)${leave?",'legacyEmployee',to_jsonb(legacy)":""})::text image
- FROM ${tables[type]} r ${leave?'LEFT JOIN employees legacy ON legacy.id=r.employee_id AND legacy.company_id=r.company_id':''}
- LEFT JOIN hr_engagements e ON e.id=r.engagement_id AND e.company_id=r.company_id
- LEFT JOIN hr_people p ON p.id=${leave?'COALESCE(r.person_id,e.person_id,legacy.person_id)':'e.person_id'} AND p.company_id=r.company_id
- WHERE r.id=? AND r.company_id=? AND (r.engagement_id IS NULL OR e.id IS NOT NULL) AND ${leave?'(p.id IS NOT NULL OR legacy.id IS NOT NULL)':'e.id IS NOT NULL AND p.id IS NOT NULL'}`;
-}
+const readKinds={leave_request:PEOPLE_PAYROLL_RD_WORKFORCE_ATTACHMENT_LEAVE,overtime_request:PEOPLE_PAYROLL_RD_WORKFORCE_ATTACHMENT_OVERTIME,time_entry:PEOPLE_PAYROLL_RD_WORKFORCE_ATTACHMENT_TIME} as const;
+const guardKinds={leave_request:'pp_guard_workforce_attachment_leave',overtime_request:'pp_guard_workforce_attachment_overtime',time_entry:'pp_guard_workforce_attachment_time'} as const;
 function purposeFor(state:string):CapabilityPurpose{return ['draft','rejected'].includes(state)?'new-work':'settle-existing';}
 export async function workforceAttachmentPurchaseScope(database:SqlDatabase,actor:WorkContext,policy:Pick<AttachmentPolicy,'targetType'|'purposeKey'>,targetId:string):Promise<WorkforceAttachmentPurchase|null>{
  if(!target(policy.targetType)||await peoplePackageEnforcementMode()==='disabled')return null;
- const row=await database.prepare(source(policy.targetType)).bind(targetId,actor.companyId).first<{image:string;state:string}>();
+ const row=(await nativePeoplePayrollReadAll<{image:string;state:string}>(readKinds[policy.targetType],[targetId,actor.companyId],database)).results[0];
  if(!row)throw new ApiError(404,'WORKFORCE_ATTACHMENT_SOURCE_CHANGED','The original Workforce evidence source is unavailable in this Company.');
  return {companyId:actor.companyId,capability:'people.workforce',purpose:purposeFor(row.state),actor,targetType:policy.targetType,targetId,sourceImage:row.image};
 }
@@ -53,7 +43,7 @@ export async function workforceAttachmentSourceReadLocks(database:SqlDatabase,sc
 export async function workforceAttachmentCommandBoundary(database:SqlDatabase,scopes:readonly WorkforceAttachmentPurchase[]){
  const mode=await peoplePackageEnforcementMode();if(!scopes.length||mode==='disabled')return undefined;
  const unique=[...new Map(scopes.map(scope=>[`${scope.companyId}:${scope.targetType}:${scope.targetId}:${scope.purpose}`,scope])).values()],boundaries=unique.map(scope=>{const key=`workforce-file-purchase:${randomUUID()}`;return {key,boundary:purchaseCommandBoundary(database,mode,key,scope)!};});
- const guards=(phase:string)=>unique.flatMap(scope=>{const actor=scope.actor,key=`workforce-file-${phase}:${randomUUID()}`;return [...workContextGuards(database,actor,key),...iamMutationGuards(database,actor,key),nativePpGuard('pp_guard_workforce_assignment',key,'workforce-file-authority',[actor.assignmentId,actor.userId,actor.role,actor.companyId]),assertion(database,key,'workforce-file-source',`EXISTS(SELECT 1 FROM (${source(scope.targetType)}) workforce_file WHERE image=? AND (?::text IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id=?))`,[scope.targetId,scope.companyId,scope.sourceImage,actor.branchId,actor.branchId,actor.departmentId,actor.departmentId]),clearWorkflowCommandAssertions(database, key)];});
+ const guards=(phase:string)=>unique.flatMap(scope=>{const actor=scope.actor,key=`workforce-file-${phase}:${randomUUID()}`;return [...workContextGuards(database,actor,key),...iamMutationGuards(database,actor,key),nativePpGuard('pp_guard_workforce_assignment',key,'workforce-file-authority',[actor.assignmentId,actor.userId,actor.role,actor.companyId]),nativePpGuard(guardKinds[scope.targetType],key,'workforce-file-source',[scope.targetId,scope.companyId,scope.sourceImage,actor.branchId,actor.branchId,actor.departmentId,actor.departmentId]),clearWorkflowCommandAssertions(database, key)];});
  return {before:[...boundaries.flatMap(item=>item.boundary.before),...guards('before')],after:[...financeDeferredEffectStatements(database),...guards('after'),...boundaries.flatMap(item=>item.boundary.after),...boundaries.map(item=>clearWorkflowCommandAssertions(database, item.key))],observe:mode==='shadow'?observePurchaseResults:undefined};
 }
 export function workforceAttachmentFailure(error:unknown){let cause=error;for(let depth=0;depth<5&&cause&&typeof cause==='object';depth++){const value=cause as {code?:string;detail?:string;cause?:unknown};if(value.code==='23514'&&value.detail?.includes('workforce-file-')){const failure=new ApiError(409,'WORKFORCE_ATTACHMENT_CHANGED','The original Workforce evidence source or selected role changed. Refresh before retrying.');failure.cause=cause;return failure;}cause=value.cause;}return null;}

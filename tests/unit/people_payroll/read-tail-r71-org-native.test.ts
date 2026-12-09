@@ -132,7 +132,7 @@ describe('People Payroll r71 Organization and IA producer ports', () => {
       const placeholders = sql.includes('$1') ? (sql.match(/\$\d/g) ?? []).length : (sql.match(/\?/g) ?? []).length;
       expect(placeholders, constant).toBe(binds.get(kind)!.length);
     }
-    expect(registry).toContain('assert_eq!(READS.len(), 536);');
+    expect(registry).toContain('assert_eq!(READS.len(), 539);');
   });
 
   test('every guard kind is allow-listed with its exact condition and bind arity', () => {
@@ -141,7 +141,7 @@ describe('People Payroll r71 Organization and IA producer ports', () => {
       expect(guardSql(registry, constant), constant).toBe(sql);
       expect(sql.match(/\?/g) ?? [], constant).toHaveLength(constant === 'PP_GUARD_ORG_FLOW_PUBLISHER' ? 4 : constant === 'PP_GUARD_ORG_HR_SEAT_PERSON' ? 3 : 1);
     }
-    expect(registry).toContain('assert_eq!(GUARDS.len(), 201);');
+    expect(registry).toContain('assert_eq!(GUARDS.len(), 204);');
   });
 
   test('public entries export every new wrapper', () => {

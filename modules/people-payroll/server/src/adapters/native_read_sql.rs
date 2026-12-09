@@ -3670,7 +3670,33 @@ const SQL_RD_PROJECT_PACKAGE_SOURCES: &str = r#"SELECT c.id,c.version,c.status,t
  AND c.definition->>'acceptRecommendedPay'='false' AND c.definition->>'acceptRecommendedLeave'='false') source ON source.id=c.id AND source.company_id=c.company_id WHERE c.company_id=? ORDER BY c.id"#;
 const READ_RD_PROJECT_PACKAGE_SOURCES: NativeReadStatement = NativeReadStatement { kind: RD_PROJECT_PACKAGE_SOURCES, sql: SQL_RD_PROJECT_PACKAGE_SOURCES, bind_count: 1 };
 
+/// Native successors of the workforce attachment source reads.
+pub const RD_WORKFORCE_ATTACHMENT_LEAVE: &str = "people_payroll_rd_workforce_attachment_leave";
+const SQL_RD_WORKFORCE_ATTACHMENT_LEAVE: &str = r#"SELECT r.company_id,r.branch_id,r.department_id,r.state state,jsonb_build_object('source',to_jsonb(r)-'version'-'updated_at'-'evidence_version','engagement',to_jsonb(e),'person',jsonb_build_object('id',p.id,'companyId',p.company_id,'userId',p.user_id,'status',p.status,'mergedIntoId',p.merged_into_id),'legacyEmployee',to_jsonb(legacy))::text image
+ FROM leave_requests r LEFT JOIN employees legacy ON legacy.id=r.employee_id AND legacy.company_id=r.company_id
+ LEFT JOIN hr_engagements e ON e.id=r.engagement_id AND e.company_id=r.company_id
+ LEFT JOIN hr_people p ON p.id=COALESCE(r.person_id,e.person_id,legacy.person_id) AND p.company_id=r.company_id
+ WHERE r.id=? AND r.company_id=? AND (r.engagement_id IS NULL OR e.id IS NOT NULL) AND (p.id IS NOT NULL OR legacy.id IS NOT NULL)"#;
+const READ_RD_WORKFORCE_ATTACHMENT_LEAVE: NativeReadStatement = NativeReadStatement { kind: RD_WORKFORCE_ATTACHMENT_LEAVE, sql: SQL_RD_WORKFORCE_ATTACHMENT_LEAVE, bind_count: 2 };
+pub const RD_WORKFORCE_ATTACHMENT_OVERTIME: &str = "people_payroll_rd_workforce_attachment_overtime";
+const SQL_RD_WORKFORCE_ATTACHMENT_OVERTIME: &str = r#"SELECT r.company_id,r.branch_id,r.department_id,r.state state,jsonb_build_object('source',to_jsonb(r)-'version'-'updated_at','engagement',to_jsonb(e),'person',jsonb_build_object('id',p.id,'companyId',p.company_id,'userId',p.user_id,'status',p.status,'mergedIntoId',p.merged_into_id))::text image
+ FROM overtime_requests r 
+ LEFT JOIN hr_engagements e ON e.id=r.engagement_id AND e.company_id=r.company_id
+ LEFT JOIN hr_people p ON p.id=e.person_id AND p.company_id=r.company_id
+ WHERE r.id=? AND r.company_id=? AND (r.engagement_id IS NULL OR e.id IS NOT NULL) AND e.id IS NOT NULL AND p.id IS NOT NULL"#;
+const READ_RD_WORKFORCE_ATTACHMENT_OVERTIME: NativeReadStatement = NativeReadStatement { kind: RD_WORKFORCE_ATTACHMENT_OVERTIME, sql: SQL_RD_WORKFORCE_ATTACHMENT_OVERTIME, bind_count: 2 };
+pub const RD_WORKFORCE_ATTACHMENT_TIME: &str = "people_payroll_rd_workforce_attachment_time";
+const SQL_RD_WORKFORCE_ATTACHMENT_TIME: &str = r#"SELECT r.company_id,e.branch_id,e.department_id,r.status state,jsonb_build_object('source',to_jsonb(r)-'version'-'updated_at','engagement',to_jsonb(e),'person',jsonb_build_object('id',p.id,'companyId',p.company_id,'userId',p.user_id,'status',p.status,'mergedIntoId',p.merged_into_id))::text image
+ FROM hr_time_entries r 
+ LEFT JOIN hr_engagements e ON e.id=r.engagement_id AND e.company_id=r.company_id
+ LEFT JOIN hr_people p ON p.id=e.person_id AND p.company_id=r.company_id
+ WHERE r.id=? AND r.company_id=? AND (r.engagement_id IS NULL OR e.id IS NOT NULL) AND e.id IS NOT NULL AND p.id IS NOT NULL"#;
+const READ_RD_WORKFORCE_ATTACHMENT_TIME: NativeReadStatement = NativeReadStatement { kind: RD_WORKFORCE_ATTACHMENT_TIME, sql: SQL_RD_WORKFORCE_ATTACHMENT_TIME, bind_count: 2 };
+
 const READS: &[NativeReadStatement] = &[
+    READ_RD_WORKFORCE_ATTACHMENT_LEAVE,
+    READ_RD_WORKFORCE_ATTACHMENT_OVERTIME,
+    READ_RD_WORKFORCE_ATTACHMENT_TIME,
     READ_RD_PROJECT_PACKAGE_FACTS,
     READ_RD_PROJECT_PACKAGE_SOURCES,
     READ_RD_PERFORMANCE_OBLIGATIONS,
@@ -4546,7 +4572,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 536);
+        assert_eq!(READS.len(), 539);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -4571,7 +4597,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 536);
+        assert_eq!(READS.len(), 539);
     }
 
     #[test]

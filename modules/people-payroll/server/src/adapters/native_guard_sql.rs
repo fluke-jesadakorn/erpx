@@ -245,7 +245,39 @@ pub const PP_GUARD_PAYROLL_RUN_POSTED: &str = "pp_guard_payroll_run_posted";
 /// Native successor of the final-pay cancellation source guard.
 pub const PP_GUARD_FINAL_PAY_CANCELLATION_SOURCE: &str = "pp_guard_final_pay_cancellation_source";
 
+/// Native successors of the workforce attachment source guards.
+pub const PP_GUARD_WORKFORCE_ATTACHMENT_LEAVE: &str = "pp_guard_workforce_attachment_leave";
+pub const PP_GUARD_WORKFORCE_ATTACHMENT_OVERTIME: &str = "pp_guard_workforce_attachment_overtime";
+pub const PP_GUARD_WORKFORCE_ATTACHMENT_TIME: &str = "pp_guard_workforce_attachment_time";
+
 const GUARDS: &[NativeGuardStatement] = &[
+    NativeGuardStatement {
+        kind: PP_GUARD_WORKFORCE_ATTACHMENT_LEAVE,
+        condition: r#"EXISTS(SELECT 1 FROM (SELECT r.company_id,r.branch_id,r.department_id,r.state state,jsonb_build_object('source',to_jsonb(r)-'version'-'updated_at'-'evidence_version','engagement',to_jsonb(e),'person',jsonb_build_object('id',p.id,'companyId',p.company_id,'userId',p.user_id,'status',p.status,'mergedIntoId',p.merged_into_id),'legacyEmployee',to_jsonb(legacy))::text image
+ FROM leave_requests r LEFT JOIN employees legacy ON legacy.id=r.employee_id AND legacy.company_id=r.company_id
+ LEFT JOIN hr_engagements e ON e.id=r.engagement_id AND e.company_id=r.company_id
+ LEFT JOIN hr_people p ON p.id=COALESCE(r.person_id,e.person_id,legacy.person_id) AND p.company_id=r.company_id
+ WHERE r.id=? AND r.company_id=? AND (r.engagement_id IS NULL OR e.id IS NOT NULL) AND (p.id IS NOT NULL OR legacy.id IS NOT NULL)) workforce_file WHERE image=? AND (?::text IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id=?))"#,
+        bind_count: 7,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_WORKFORCE_ATTACHMENT_OVERTIME,
+        condition: r#"EXISTS(SELECT 1 FROM (SELECT r.company_id,r.branch_id,r.department_id,r.state state,jsonb_build_object('source',to_jsonb(r)-'version'-'updated_at','engagement',to_jsonb(e),'person',jsonb_build_object('id',p.id,'companyId',p.company_id,'userId',p.user_id,'status',p.status,'mergedIntoId',p.merged_into_id))::text image
+ FROM overtime_requests r 
+ LEFT JOIN hr_engagements e ON e.id=r.engagement_id AND e.company_id=r.company_id
+ LEFT JOIN hr_people p ON p.id=e.person_id AND p.company_id=r.company_id
+ WHERE r.id=? AND r.company_id=? AND (r.engagement_id IS NULL OR e.id IS NOT NULL) AND e.id IS NOT NULL AND p.id IS NOT NULL) workforce_file WHERE image=? AND (?::text IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id=?))"#,
+        bind_count: 7,
+    },
+    NativeGuardStatement {
+        kind: PP_GUARD_WORKFORCE_ATTACHMENT_TIME,
+        condition: r#"EXISTS(SELECT 1 FROM (SELECT r.company_id,e.branch_id,e.department_id,r.status state,jsonb_build_object('source',to_jsonb(r)-'version'-'updated_at','engagement',to_jsonb(e),'person',jsonb_build_object('id',p.id,'companyId',p.company_id,'userId',p.user_id,'status',p.status,'mergedIntoId',p.merged_into_id))::text image
+ FROM hr_time_entries r 
+ LEFT JOIN hr_engagements e ON e.id=r.engagement_id AND e.company_id=r.company_id
+ LEFT JOIN hr_people p ON p.id=e.person_id AND p.company_id=r.company_id
+ WHERE r.id=? AND r.company_id=? AND (r.engagement_id IS NULL OR e.id IS NOT NULL) AND e.id IS NOT NULL AND p.id IS NOT NULL) workforce_file WHERE image=? AND (?::text IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id=?))"#,
+        bind_count: 7,
+    },
     NativeGuardStatement {
         kind: PP_GUARD_FINAL_PAY_CANCELLATION_SOURCE,
         condition: "EXISTS(SELECT 1 FROM hr_payroll_final_pay_preparations p JOIN hr_payroll_runs r ON r.id=p.run_id AND r.company_id=p.company_id JOIN people_preparation_tasks t ON t.id=p.task_id AND t.company_id=p.company_id JOIN people_lifecycle_cases c ON c.id=p.case_id AND c.company_id=p.company_id WHERE p.id=? AND p.company_id=? AND to_jsonb(p)=?::jsonb AND to_jsonb(r)=?::jsonb AND to_jsonb(t)=?::jsonb AND to_jsonb(c)=?::jsonb)",
@@ -1335,7 +1367,7 @@ mod tests {
 
     #[test]
     fn guards_are_bounded_select_conditions_only() {
-        assert_eq!(GUARDS.len(), 201);
+        assert_eq!(GUARDS.len(), 204);
         for guard in GUARDS {
             let upper = guard.condition.to_ascii_uppercase();
             assert!(upper.contains("SELECT") || upper == "?=0");
