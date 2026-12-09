@@ -598,6 +598,46 @@ pub const DEPT_AUTH_GUARD_OWNER_POWER: &str = "dept_auth_guard_owner_power";
 pub const ORG_GUARD_APPOINTED_POLICY_PERSON: &str = "org_guard_appointed_policy_person";
 pub const ORG_GUARD_APPOINTED_POLICY_AUTHORITY: &str = "org_guard_appointed_policy_authority";
 
+// -- org8 one-site slice (run-20261209-g5-lead-r2) -----------------------------
+/// Workspace-choice assignment reads retired from `workspace-choices.ts`.
+/// SELECT-only unbound reads (no Company bind; the caller selects the Holding
+/// unit and keeps its session authority). The by-id variant adds `AND a.id=?`.
+pub const WORKSPACE_CHOICE_ASSIGNMENTS: &str = "workspace_choice_assignments";
+pub const WORKSPACE_CHOICE_ASSIGNMENT_BY_ID: &str = "workspace_choice_assignment_by_id";
+/// Caller-unit appointed HR authority-seat guard retired from
+/// `workflow-approvals-facts.ts` guard12. SELECT-only EXISTS predicate over
+/// `authority_seats` joined to the people_payroll hr_people projection.
+pub const ORG_GUARD_APPOINTED_HR_SEAT: &str = "org_guard_appointed_hr_seat";
+/// Roster manager notification read retired from `people-roster-facts.ts`.
+/// SELECT-only; recursive ancestors CTE binds precede the assignment binds.
+pub const ROSTER_READ_NOTIFY_MANAGERS: &str = "roster_read_notify_managers";
+/// Front-company brand by slug retired from `front-company-facts.ts`.
+/// SELECT-only unbound read (slug bind only; caller keeps storefront scope).
+pub const FRONT_COMPANY_BRAND_BY_SLUG: &str = "front_company_brand_by_slug";
+/// Executive metric count reads retired from `executive-metric-projections.ts`.
+/// Breakdown collapses: every non-branch breakdown uses the kind label; branch
+/// uses the COALESCE branch label. SELECT-only, Company bound.
+pub const EXEC_METRIC_ACTIVE_ORGANIZATION_NODES_KIND: &str = "exec_metric_active_organization_nodes_kind";
+pub const EXEC_METRIC_ACTIVE_ORGANIZATION_NODES_BRANCH: &str = "exec_metric_active_organization_nodes_branch";
+pub const EXEC_METRIC_PENDING_STRUCTURE_CHANGES_KIND: &str = "exec_metric_pending_structure_changes_kind";
+pub const EXEC_METRIC_PENDING_STRUCTURE_CHANGES_BRANCH: &str = "exec_metric_pending_structure_changes_branch";
+/// Worker-company rollout guards retired from the executive-generation and
+/// collaboration-reply rollout files. Open = non-production TRUE predicates;
+/// prod = production, no-engineering, unbuilt-artifact rollout EXISTS with
+/// the agent predicate FALSE. Built-artifact and engineering shapes keep the
+/// retained TypeScript rendering behind the exact gate in the callers.
+pub const ORG_GUARD_EXECUTIVE_WORKSPACE_ROLLOUT_OPEN: &str = "org_guard_executive_workspace_rollout_open";
+pub const ORG_GUARD_EXECUTIVE_WORKSPACE_ROLLOUT_PROD: &str = "org_guard_executive_workspace_rollout_prod";
+pub const ORG_GUARD_CONVERSATION_ROLLOUT_OPEN: &str = "org_guard_conversation_rollout_open";
+pub const ORG_GUARD_CONVERSATION_ROLLOUT_PROD: &str = "org_guard_conversation_rollout_prod";
+/// Attachment actor-scope reads retired from `attachment-read.ts`. SELECT-only
+/// first-row probes over the bound workforce_actor_scope row; the four
+/// variants are the authority-context and HR-appointment combinations.
+pub const ATTACHMENT_ACTOR_SCOPE_PLAIN: &str = "attachment_actor_scope_plain";
+pub const ATTACHMENT_ACTOR_SCOPE_HR: &str = "attachment_actor_scope_hr";
+pub const ATTACHMENT_ACTOR_SCOPE_AUTHORITY: &str = "attachment_actor_scope_authority";
+pub const ATTACHMENT_ACTOR_SCOPE_AUTHORITY_HR: &str = "attachment_actor_scope_authority_hr";
+
 /// Ledger-only kind. Business effects are already owner-native statements on
 /// the caller's unit; this kind writes the caller's workflow-compatible
 /// receipt/audit/outbox under the caller Idempotency-Key. No business SQL runs.
@@ -846,6 +886,23 @@ pub const KINDS: &[&str] = &[
     ORG_GUARD_APPOINTED_POLICY_PERSON,
     ORG_GUARD_APPOINTED_POLICY_AUTHORITY,
     DRAFT_SET_PAYROLL_DATE,
+    WORKSPACE_CHOICE_ASSIGNMENTS,
+    WORKSPACE_CHOICE_ASSIGNMENT_BY_ID,
+    ORG_GUARD_APPOINTED_HR_SEAT,
+    ROSTER_READ_NOTIFY_MANAGERS,
+    FRONT_COMPANY_BRAND_BY_SLUG,
+    EXEC_METRIC_ACTIVE_ORGANIZATION_NODES_KIND,
+    EXEC_METRIC_ACTIVE_ORGANIZATION_NODES_BRANCH,
+    EXEC_METRIC_PENDING_STRUCTURE_CHANGES_KIND,
+    EXEC_METRIC_PENDING_STRUCTURE_CHANGES_BRANCH,
+    ORG_GUARD_EXECUTIVE_WORKSPACE_ROLLOUT_OPEN,
+    ORG_GUARD_EXECUTIVE_WORKSPACE_ROLLOUT_PROD,
+    ORG_GUARD_CONVERSATION_ROLLOUT_OPEN,
+    ORG_GUARD_CONVERSATION_ROLLOUT_PROD,
+    ATTACHMENT_ACTOR_SCOPE_PLAIN,
+    ATTACHMENT_ACTOR_SCOPE_HR,
+    ATTACHMENT_ACTOR_SCOPE_AUTHORITY,
+    ATTACHMENT_ACTOR_SCOPE_AUTHORITY_HR,
 ];
 
 /// One fixed caller-unit lock statement. The SQL and bind order live here;
@@ -965,6 +1022,9 @@ const UNBOUND_READS: &[&str] = &[
     ORG_READ_SYSTEM_DIRECTORY_NODE_COMPANY,
     ORG_READ_SYSTEM_BRANCH_COMPANY,
     ORG_READ_SYSTEM_PERSON_LEVEL_HISTORY,
+    WORKSPACE_CHOICE_ASSIGNMENTS,
+    WORKSPACE_CHOICE_ASSIGNMENT_BY_ID,
+    FRONT_COMPANY_BRAND_BY_SLUG,
 ];
 
 /// Whether an owner-local read can be planned without a Company context.
@@ -1737,6 +1797,124 @@ fn sql(kind: &str) -> Option<&'static str> {
         }
         ORG_GUARD_APPOINTED_POLICY_AUTHORITY => {
             r#"EXISTS(SELECT 1 FROM authority_seats s JOIN (SELECT "id","user_id","company_id","legal_name","preferred_name","email","phone","country_code","status","version","created_by","created_at","updated_at","merged_into_id","work_email","work_phone" FROM hr_people) p ON p.id=s.person_id AND p.company_id=s.company_id WHERE s.company_id=? AND s.kind='hr' AND s.scope_id=s.company_id AND s.person_id=? AND iam_same_person(p.user_id,?,p.company_id) AND s.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint)"#
+        }
+        WORKSPACE_CHOICE_ASSIGNMENTS => {
+            r#"SELECT a.role,a.company_id,c.display_name AS company_name,a.scope_kind,a.scope_node_id
+         FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) a
+         JOIN organization_nodes c ON c.id=a.company_id AND c.kind='company' AND c.status='active'
+         LEFT JOIN organization_nodes n ON n.id=a.scope_node_id
+         WHERE a.user_id=? AND a.revoked_at IS NULL
+           
+           AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+           AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+           AND a.valid_from<=? AND a.valid_until>?
+           AND (
+             a.scope_kind='holding'
+             OR (
+               n.company_id=a.company_id AND n.status='active'
+               AND n.kind=a.scope_kind
+               AND (
+                 n.branch_id IS NULL
+                 OR n.kind='branch'
+                 OR EXISTS(
+                   SELECT 1 FROM organization_nodes b
+                   WHERE b.id=n.branch_id AND b.kind='branch'
+                     AND b.company_id=a.company_id AND b.status='active'
+                 )
+               )
+             )
+           )
+         ORDER BY c.display_name,c.id,a.scope_kind,a.scope_node_id,a.id"#
+        }
+        WORKSPACE_CHOICE_ASSIGNMENT_BY_ID => {
+            r#"SELECT a.role,a.company_id,c.display_name AS company_name,a.scope_kind,a.scope_node_id
+         FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) a
+         JOIN organization_nodes c ON c.id=a.company_id AND c.kind='company' AND c.status='active'
+         LEFT JOIN organization_nodes n ON n.id=a.scope_node_id
+         WHERE a.user_id=? AND a.revoked_at IS NULL
+           AND a.id=?
+           AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+           AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+           AND a.valid_from<=? AND a.valid_until>?
+           AND (
+             a.scope_kind='holding'
+             OR (
+               n.company_id=a.company_id AND n.status='active'
+               AND n.kind=a.scope_kind
+               AND (
+                 n.branch_id IS NULL
+                 OR n.kind='branch'
+                 OR EXISTS(
+                   SELECT 1 FROM organization_nodes b
+                   WHERE b.id=n.branch_id AND b.kind='branch'
+                     AND b.company_id=a.company_id AND b.status='active'
+                 )
+               )
+             )
+           )
+         ORDER BY c.display_name,c.id,a.scope_kind,a.scope_node_id,a.id"#
+        }
+        ORG_GUARD_APPOINTED_HR_SEAT => {
+            r#"EXISTS(SELECT 1 FROM authority_seats seat JOIN (SELECT "id","user_id","company_id","legal_name","preferred_name","email","phone","country_code","status","version","created_by","created_at","updated_at","merged_into_id","work_email","work_phone" FROM hr_people) person ON person.id=seat.person_id AND person.company_id=seat.company_id WHERE seat.company_id=? AND seat.kind='hr' AND seat.scope_id=seat.company_id AND seat.person_id=? AND iam_same_person(person.user_id,?,person.company_id) AND person.status='active' AND seat.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint)"#
+        }
+        ROSTER_READ_NOTIFY_MANAGERS => {
+            r#"WITH RECURSIVE ancestors AS (
+    SELECT id,parent_id FROM organization_nodes WHERE id=? AND company_id=?
+    UNION ALL SELECT n.id,n.parent_id FROM organization_nodes n JOIN ancestors c ON n.id=c.parent_id WHERE n.company_id=? AND n.status='active')
+    SELECT DISTINCT a.user_id FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) a WHERE a.company_id=? AND iam_assignment_active(a.id,?) AND iam_principal_active(a.user_id,a.company_id,?) AND iam_role_allows(a.role,a.company_id,'roster.approve')
+    AND (a.scope_kind='holding' OR a.scope_kind='branch' AND a.scope_node_id=? OR a.scope_kind='department' AND a.scope_node_id IN (SELECT id FROM ancestors))
+    AND NOT EXISTS(SELECT 1 FROM (SELECT "id","user_id","company_id","legal_name","preferred_name","email","phone","country_code","status","version","created_by","created_at","updated_at","merged_into_id","work_email","work_phone" FROM hr_people) p WHERE p.id=ANY(?::text[]) AND iam_same_person(p.user_id,a.user_id,p.company_id))"#
+        }
+        FRONT_COMPANY_BRAND_BY_SLUG => {
+            r#"SELECT c.id,c.slug,c.display_name,b.short_name,b.accent_color,b.logo_attachment_id,b.logo_publication_id FROM organization_nodes c LEFT JOIN storefront_app_brands b ON b.company_id=c.id WHERE c.kind='company' AND c.slug=? AND c.status='active'"#
+        }
+        EXEC_METRIC_ACTIVE_ORGANIZATION_NODES_KIND => {
+            r#"SELECT n.kind label,count(*)::text value FROM organization_nodes n WHERE n.company_id=? AND n.kind IN ('branch','department') AND n.status='active' AND (?::text IS NULL OR n.id=? OR n.branch_id=?) AND (?::text IS NULL OR n.id=?) GROUP BY 1 ORDER BY 1"#
+        }
+        EXEC_METRIC_ACTIVE_ORGANIZATION_NODES_BRANCH => {
+            r#"SELECT COALESCE((SELECT b.display_name FROM organization_nodes b WHERE b.id=CASE WHEN n.kind='branch' THEN n.id ELSE n.branch_id END AND b.company_id=n.company_id),'Branch') label,count(*)::text value FROM organization_nodes n WHERE n.company_id=? AND n.kind IN ('branch','department') AND n.status='active' AND (?::text IS NULL OR n.id=? OR n.branch_id=?) AND (?::text IS NULL OR n.id=?) GROUP BY 1 ORDER BY 1"#
+        }
+        EXEC_METRIC_PENDING_STRUCTURE_CHANGES_KIND => {
+            r#"SELECT c.node_kind label,count(*)::text value FROM organization_node_changes c WHERE c.company_id=? AND c.state='submitted' AND (?::text IS NULL OR c.branch_id=?) GROUP BY 1 ORDER BY 1"#
+        }
+        EXEC_METRIC_PENDING_STRUCTURE_CHANGES_BRANCH => {
+            r#"SELECT COALESCE((SELECT display_name FROM organization_nodes WHERE id=c.branch_id AND company_id=c.company_id),'Company-wide') label,count(*)::text value FROM organization_node_changes c WHERE c.company_id=? AND c.state='submitted' AND (?::text IS NULL OR c.branch_id=?) GROUP BY 1 ORDER BY 1"#
+        }
+        ORG_GUARD_EXECUTIVE_WORKSPACE_ROLLOUT_OPEN => {
+            r#"EXISTS(SELECT 1 FROM organization_nodes worker_company WHERE worker_company.id=? AND (TRUE AND TRUE))"#
+        }
+        ORG_GUARD_EXECUTIVE_WORKSPACE_ROLLOUT_PROD => {
+            r#"EXISTS(SELECT 1 FROM organization_nodes worker_company WHERE worker_company.id=? AND (EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=worker_company.id AND f.module_id='operations' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END)) AND FALSE))"#
+        }
+        ORG_GUARD_CONVERSATION_ROLLOUT_OPEN => {
+            r#"EXISTS(SELECT 1 FROM organization_nodes worker_company WHERE worker_company.id=? AND (TRUE AND TRUE))"#
+        }
+        ORG_GUARD_CONVERSATION_ROLLOUT_PROD => {
+            r#"EXISTS(SELECT 1 FROM organization_nodes worker_company WHERE worker_company.id=? AND (EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=worker_company.id AND f.module_id='collaboration' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END)) AND FALSE))"#
+        }
+        ATTACHMENT_ACTOR_SCOPE_PLAIN => {
+            r#"SELECT 1 FROM(SELECT ?::text company_id,?::text branch_id,?::text department_id)workforce_actor_scope WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)"#
+        }
+        ATTACHMENT_ACTOR_SCOPE_HR => {
+            r#"SELECT 1 FROM(SELECT ?::text company_id,?::text branch_id,?::text department_id)workforce_actor_scope WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM (SELECT "company_id","kind","scope_id","version","position_id","person_id","effective_at" FROM authority_seats) s JOIN (SELECT "id", "user_id", "company_id", "legal_name", "preferred_name", "email", "phone", "country_code", "status", "version", "created_by", "created_at", "updated_at", "merged_into_id", "work_email", "work_phone" FROM hr_people) p ON p.id=s.person_id AND p.company_id=s.company_id AND p.status='active' AND p.merged_into_id IS NULL JOIN (SELECT "id", "person_id", "company_id", "branch_id", "department_id", "worker_type", "employment_type", "status", "start_date", "end_date", "manager_person_id", "job_title", "currency", "version", "created_by", "created_at", "updated_at", "pay_group_id", "level_id", "position_id", "self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id AND e.status='active' WHERE s.company_id=? AND s.kind='hr' AND s.scope_id=? AND s.version=? AND s.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND iam_same_person(p.user_id,?,s.company_id))"#
+        }
+        ATTACHMENT_ACTOR_SCOPE_AUTHORITY => {
+            r#"SELECT 1 FROM(SELECT ?::text company_id,?::text branch_id,?::text department_id)workforce_actor_scope WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM active_work_contexts c WHERE c.session_id=? AND c.company_id=? AND c.user_id=? AND c.assignment_id=? AND c.revision=? AND c.assignment_version=? AND c.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)"#
+        }
+        ATTACHMENT_ACTOR_SCOPE_AUTHORITY_HR => {
+            r#"SELECT 1 FROM(SELECT ?::text company_id,?::text branch_id,?::text department_id)workforce_actor_scope WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM active_work_contexts c WHERE c.session_id=? AND c.company_id=? AND c.user_id=? AND c.assignment_id=? AND c.revision=? AND c.assignment_version=? AND c.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM (SELECT "company_id","kind","scope_id","version","position_id","person_id","effective_at" FROM authority_seats) s JOIN (SELECT "id", "user_id", "company_id", "legal_name", "preferred_name", "email", "phone", "country_code", "status", "version", "created_by", "created_at", "updated_at", "merged_into_id", "work_email", "work_phone" FROM hr_people) p ON p.id=s.person_id AND p.company_id=s.company_id AND p.status='active' AND p.merged_into_id IS NULL JOIN (SELECT "id", "person_id", "company_id", "branch_id", "department_id", "worker_type", "employment_type", "status", "start_date", "end_date", "manager_person_id", "job_title", "currency", "version", "created_by", "created_at", "updated_at", "pay_group_id", "level_id", "position_id", "self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id AND e.status='active' WHERE s.company_id=? AND s.kind='hr' AND s.scope_id=? AND s.version=? AND s.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND iam_same_person(p.user_id,?,s.company_id))"#
         }
         _ => return None,
     })
@@ -4217,4 +4395,45 @@ mod tests {
         }
         assert!(lock_statement("not_a_lock").is_none());
     }
+
+    #[test]
+    fn org8_one_site_kinds_match_census_sha256_and_arity() {
+        use sha2::{Digest, Sha256};
+        const CASES: &[(&str, &str, usize, bool)] = &[
+            (WORKSPACE_CHOICE_ASSIGNMENTS, "370d2d00e6503abdb74576b3a085b70639703aebf471c19929c3c81115df0a51", 3, true),
+            (WORKSPACE_CHOICE_ASSIGNMENT_BY_ID, "aecef8f8b54ee9536a005e4e6e4b4bdbdbb5ee946de989c6a4230911372de08a", 4, true),
+            (ORG_GUARD_APPOINTED_HR_SEAT, "51bae8de4e340e435e831e877e1404939f507b314582dfac8713a7f3ada4f1c0", 3, false),
+            (ROSTER_READ_NOTIFY_MANAGERS, "05e79aed3df9c8fd5dde6f2b878bf0c2ba50b414e63f8253bac49c288a15b79f", 8, false),
+            (FRONT_COMPANY_BRAND_BY_SLUG, "f9edff6a987e8c5ce06f0f24aeea04c262ed241db35dcdbd68f443478ebcf550", 1, true),
+            (EXEC_METRIC_ACTIVE_ORGANIZATION_NODES_KIND, "7a39305fee290c9e8c66f5ea5b534c6fd40d39652a7c755af662942df84d4ccc", 6, false),
+            (EXEC_METRIC_ACTIVE_ORGANIZATION_NODES_BRANCH, "c5d7e64c41e00871bc0383c5003d89181553e22c0712d1db61a760d8ab5d4cfb", 6, false),
+            (EXEC_METRIC_PENDING_STRUCTURE_CHANGES_KIND, "3ff317a5d08873dfe87c50066f47b95088a98935206f28b3abf45493286f3601", 3, false),
+            (EXEC_METRIC_PENDING_STRUCTURE_CHANGES_BRANCH, "ef64c25c56aadabe82693acc88d1f68df012bfcde8b554f8a445b05cd30246ab", 3, false),
+            (ORG_GUARD_EXECUTIVE_WORKSPACE_ROLLOUT_OPEN, "303dd57f05978aaeaa3582052dee3b7e4255505601ed2588bc4419804183c530", 1, false),
+            (ORG_GUARD_EXECUTIVE_WORKSPACE_ROLLOUT_PROD, "2a3cadddc3ecfe77b8e5963541618ace0861b172b2690f7d0813e74354fb3334", 1, false),
+            (ORG_GUARD_CONVERSATION_ROLLOUT_OPEN, "303dd57f05978aaeaa3582052dee3b7e4255505601ed2588bc4419804183c530", 1, false),
+            (ORG_GUARD_CONVERSATION_ROLLOUT_PROD, "d74293e7a7efff0cb576f31fe08bb898fec1033ca512162ab53642edf6529e5e", 1, false),
+            (ATTACHMENT_ACTOR_SCOPE_PLAIN, "16f054a1c0db37ea50c4c715ba46a251787b26e2117013213363c2b56bb3fedb", 19, false),
+            (ATTACHMENT_ACTOR_SCOPE_HR, "0c383ccf8c99b7d313f8d825d52b1e3eadf52122ead5f488a7cabd366a03dfb8", 23, false),
+            (ATTACHMENT_ACTOR_SCOPE_AUTHORITY, "044ee8ff82d257d4f002404f5109ea827d842747a4b5b41dcee1d14423097291", 25, false),
+            (ATTACHMENT_ACTOR_SCOPE_AUTHORITY_HR, "5eb5a14399822e0f2639ff17ed809b9265852538abc01d3dd9dc2dc0ec478149", 29, false),
+        ];
+        assert_eq!(CASES.len(), 17);
+        for (kind, expected_sha, binds, unbound) in CASES {
+            assert!(supported(kind), "kind must be allow listed: {kind}");
+            assert!(statement_supported(kind), "kind must be statement reachable: {kind}");
+            assert_eq!(unbound_read_supported(kind), *unbound, "unbound flag: {kind}");
+            let statement = sql(kind).unwrap_or_else(|| panic!("missing SQL for {kind}"));
+            let digest = Sha256::digest(statement.as_bytes());
+            let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
+            assert_eq!(hex, *expected_sha, "SQL must match census: {kind}");
+            assert_eq!(statement.matches('?').count(), *binds, "kind parameter count: {kind}");
+            let values = vec![Value::from("value"); *binds];
+            assert_eq!(owner_statement(kind, &values).expect("org8 plan").0, statement, "{kind}");
+            if *binds > 0 {
+                assert!(owner_statement(kind, &values[..*binds - 1]).is_err(), "{kind}");
+            }
+        }
+    }
+
 }

@@ -126,12 +126,13 @@ describe('Organization read-tail r49 dedupe', () => {
     // r59+ retires the guard33 policy/authority branches to closed native kinds.
     const approvals = read('workflow-approvals-facts.ts');
     expect(createHash('sha256').update(approvals).digest('hex')).toBe(
-      '05810c5c1cc36bbc3373ed39e775653a66287e2b3f93ae504a964d5283080de1',
+      'c389094662b5911c74c66f0aee386907595a586e9910f6abd5c723df72ba9f09',
     );
     expect(approvals.split('EXISTS(SELECT 1 FROM authority_seats').length - 1).toBe(0);
-    expect(approvals.split('authoritySeatExistsSql(').length - 1).toBe(1);
-    expect(approvals).toContain('authoritySeatExistsSql(`seat JOIN');
+    expect(approvals.split('authoritySeatExistsSql(').length - 1).toBe(0);
+    expect(approvals).not.toContain('authoritySeatExistsSql(`seat JOIN');
     expect(approvals).not.toContain('authoritySeatExistsSql(`s JOIN');
+    expect(approvals).toContain("'org_guard_appointed_hr_seat'");
     expect(approvals).toContain("'org_guard_appointed_policy_person'");
     expect(approvals).toContain("'org_guard_appointed_policy_authority'");
   });
@@ -152,7 +153,7 @@ describe('Organization read-tail r49 dedupe', () => {
     // r59 folds two executive-metric count heads (-2 literals, +1 renderer): 209 - 1 = 208.
     // r60 folds two level-history head literals (-2 literals, +1 renderer): 208 - 1 = 207.
     // r61 folds two position-package projection heads (-2 literals, +1 renderer): 207 - 1 = 206.
-    expect(space).toBe(108);
+    expect(space).toBe(100);
     expect(space).toBeLessThan(237);
   });
 });

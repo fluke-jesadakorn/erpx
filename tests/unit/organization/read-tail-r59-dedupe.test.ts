@@ -85,10 +85,15 @@ describe('Organization read-tail r59 dedupe', () => {
 
   test('both call sites delegate with unchanged bodies and binds', () => {
     const caller = read('executive-metric-projections.ts');
-    expect(count(caller, "import { executiveMetricCountSql } from './organization-read-tail-sources-r59';")).toBe(1);
-    expect(count(caller, 'executiveMetricCountSql(')).toBe(2);
+    // The count head and branch labels are now owned by the Rust registry;
+    // the caller dispatches one of the four kinds (breakdown collapses to
+    // kind vs branch) and keeps the planned SQL for the source drilldown.
+    expect(count(caller, "import { executiveMetricCountSql } from './organization-read-tail-sources-r59';")).toBe(0);
+    expect(count(caller, 'executiveMetricCountSql(')).toBe(0);
+    for (const kind of ['exec_metric_active_organization_nodes_kind', 'exec_metric_active_organization_nodes_branch', 'exec_metric_pending_structure_changes_kind', 'exec_metric_pending_structure_changes_branch']) {
+      expect(caller).toContain(kind);
+    }
     for (const body of [NODES_BODY, CHANGES_BODY]) {
-      expect(caller).toContain(`executiveMetricCountSql(label, \`${body}\`)`);
       expect(caller).not.toContain(`label,count(*)::text value FROM ${body.slice(0, 24)}`);
     }
     expect(caller).not.toContain('label,count(*)::text value FROM organization_nodes n WHERE');
@@ -96,9 +101,9 @@ describe('Organization read-tail r59 dedupe', () => {
     // Bind arrays stay at the call sites, in original order and arity.
     expect(caller).toContain('values = [a.companyId, a.branchId, a.branchId, a.branchId, a.departmentId, a.departmentId];');
     expect(caller).toContain('values = [a.companyId, a.branchId, a.branchId];');
-    // The branch-label subqueries remain inline at the call sites.
-    expect(caller).toContain('COALESCE((SELECT b.display_name FROM organization_nodes b');
-    expect(caller).toContain('COALESCE((SELECT display_name FROM organization_nodes WHERE id=c.branch_id');
+    // The branch-label subqueries moved to the Rust registry with the bodies.
+    expect(caller).not.toContain('COALESCE((SELECT b.display_name FROM organization_nodes b');
+    expect(caller).not.toContain('COALESCE((SELECT display_name FROM organization_nodes WHERE id=c.branch_id');
     expect(caller).not.toMatch(/FOR (UPDATE|SHARE)/);
   });
 
@@ -135,7 +140,7 @@ describe('Organization read-tail r59 dedupe', () => {
     // r60 folds two level-history heads (-2 literals, +1 renderer): 208 - 1 = 207.
     // r61 folds two position-package projection heads (-2 literals, +1 renderer): 207 - 1 = 206.
     expect(CASES).toHaveLength(4);
-    expect(total).toBe(108);
+    expect(total).toBe(100);
     expect(total).toBeLessThan(209);
   });
 });

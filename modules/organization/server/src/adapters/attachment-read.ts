@@ -13,6 +13,7 @@ import {attachmentDeniedReadAudits} from '@erpx/files-server/public/attachment-d
 import {attachmentReadSource,attachmentPrivateReadSourceLocks,assertAttachmentReadRoute,requirePrivateAttachmentReaderCurrent,bufferedAttachmentRead,type AttachmentReadRoute,type AttachmentReadSource} from '@erpx/files-server/public/private-attachment-reads';
 
 import {isOrganizationAttachmentReadTarget,organizationAttachmentReadSourceImage,organizationAttachmentReadSourceLocks} from '@erpx/organization-server/adapters/attachment-read-sources';
+import {nativeOrgOne} from './native-organization-owner-write';
 const identity=(actor:WorkContext)=>JSON.stringify(actor);
 function changed(){return new ApiError(409,'ORGANIZATION_FILE_READ_CHANGED','The original Organization evidence, native source or current account changed during its private read.');}
 /** Foundation evidence keeps its original Company policy. Package leases only
@@ -27,7 +28,7 @@ export async function withOrganizationAttachmentContentRead<Result extends {obje
   await database.batch([...(await organizationAttachmentReadSourceLocks(database,actor.companyId)),attachmentPrivateReadSourceLocks(database),...privateFileDenialAuthoritySourceLocks(database)]);
   await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);await database.batch(purchase.slice(1));
   const source=await attachmentReadSource(database,actor.companyId,linkId);assertAttachmentReadRoute(selected,source);if(!source)throw changed();
-  const before=await organizationAttachmentReadSourceImage(database,actor,source.targetType,source.targetId),currentScope=currentAssignmentReadScope(actor,'workforce_actor_scope'),initiallyCurrent=!!await database.prepare(`SELECT 1 FROM(SELECT ?::text company_id,?::text branch_id,?::text department_id)workforce_actor_scope WHERE ${currentScope.where}`).bind(actor.companyId,actor.branchId,actor.departmentId,...currentScope.args).first();
+  const before=await organizationAttachmentReadSourceImage(database,actor,source.targetType,source.targetId),currentScope=currentAssignmentReadScope(actor,'workforce_actor_scope'),initiallyCurrent=!!await nativeOrgOne(database,actor.companyId,actor.authority?(actor.iam?.hrAppointmentVersion!==undefined?'attachment_actor_scope_authority_hr':'attachment_actor_scope_authority'):(actor.iam?.hrAppointmentVersion!==undefined?'attachment_actor_scope_hr':'attachment_actor_scope_plain'),[actor.companyId,actor.branchId,actor.departmentId,...currentScope.args]);
   const deniedAuthority=initiallyCurrent?null:await privateFileDenialAuthorityWitness(database,actor),checkpoint=new Set((await attachmentDeniedReadAudits(database,actor,linkId)).map(event=>event.id));
   const check=async(authorizeSource:boolean,denial=false)=>{
    if(identity(actor)!==context)throw changed();

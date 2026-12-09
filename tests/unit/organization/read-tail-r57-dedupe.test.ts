@@ -104,7 +104,8 @@ describe('Organization read-tail r57 dedupe', () => {
     expect(count(approvals, 'EXISTS(SELECT 1 FROM authority_seats ')).toBe(0);
     expect(approvals).toContain("import {nativeOrgGuard, nativeOrgOne} from './native-organization-owner-write';");
     expect(approvals).not.toContain("import {personEngagementJoin}");
-    expect(count(approvals, 'authoritySeatExistsSql(')).toBe(1);
+    expect(count(approvals, 'authoritySeatExistsSql(')).toBe(0);
+    expect(approvals).toContain("'org_guard_appointed_hr_seat'");
     expect(approvals).toContain("'org_guard_appointed_policy_person'");
     expect(approvals).toContain("'org_guard_appointed_policy_authority'");
   });
@@ -157,7 +158,7 @@ describe('Organization read-tail r57 dedupe', () => {
     // r60 folds two level-history head literals (-2 literals, +1 renderer): 208 - 1 = 207.
     // r61 folds two position-package projection heads (-2 literals, +1 renderer): 207 - 1 = 206.
     expect(CASES).toHaveLength(4);
-    expect(total).toBe(108);
+    expect(total).toBe(100);
     expect(total).toBeLessThan(214);
   });
 });

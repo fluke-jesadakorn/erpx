@@ -10,12 +10,14 @@ const mocks = vi.hoisted(() => ({
   resources: vi.fn(),
   role: vi.fn(),
   nodes: vi.fn(),
+  assignments: vi.fn(),
 }));
 
 // The workspace-choice node read is a native Organization owner read by typed
 // kind; the adapter builds no local SELECT for it any more.
 vi.mock("../../../modules/organization/server/src/adapters/native-organization-owner-write", () => ({
   nativeOrgAll: mocks.nodes,
+  nativeOrgUnboundAll: mocks.assignments,
 }));
 
 vi.mock("@erpx/identity-access-server/public/authorization", () => ({
@@ -44,6 +46,7 @@ import {
 
 function database(assignments: unknown[]) {
   return {
+    __assignments: assignments,
     prepare: (sql: string) => ({
       bind: () => ({
         all: async () => ({
@@ -62,6 +65,7 @@ beforeEach(() => {
   mocks.bindings.mockReset().mockResolvedValue([]);
   mocks.resources.mockReset();
   mocks.nodes.mockReset().mockResolvedValue([]);
+  mocks.assignments.mockReset().mockImplementation(async (db: { __assignments?: unknown[] }) => db.__assignments ?? []);
   mocks.role.mockReset().mockImplementation(
     async (_db: unknown, _companyId: string, role: string) => ({
       scopes:

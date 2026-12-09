@@ -1,4 +1,3 @@
-import { platformOwnerProjectionSources as identity_accessPlatformSources } from "@erpx/identity-access-server/public/platform-owner-projection-sources";
 import "server-only";
 import {cache} from "react";
 import {measureReadPhase} from "@erpx/platform-runtime-server/public/runtime/read-metrics";
@@ -9,43 +8,10 @@ import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/typ
 import {workspaceChoiceBrands} from "@erpx/brand-server/public/workspace-choice-brand";
 import {createWorkspaceChoiceApplication} from "@erpx/organization-server/application/workspace-choices";
 import type {AssignmentRow,NodeRow} from "@erpx/organization-server/domain/workspace-choices";
-import {nativeOrgAll} from './native-organization-owner-write';
+import {nativeOrgAll,nativeOrgUnboundAll} from './native-organization-owner-write';
 function application(){const databases=new Map<string,Promise<SqlDatabase>>(),database=(id:string)=>{let value=databases.get(id);if(!value){value=holdingResources(id).then(x=>x.write);databases.set(id,value);}return value;};return createWorkspaceChoiceApplication({clock:{now:()=>Date.now()},userId:async()=>(await currentSession()).session.user.id,holdings:activeHoldingBindings,
  assignments:async(holdingId,userId,assignmentId,now)=>{const write=await database(holdingId);
-  return (
-    await write
-      .prepare(
-        `SELECT a.role,a.company_id,c.display_name AS company_name,a.scope_kind,a.scope_node_id
-         FROM (${identity_accessPlatformSources.assignments}) a
-         JOIN organization_nodes c ON c.id=a.company_id AND c.kind='company' AND c.status='active'
-         LEFT JOIN organization_nodes n ON n.id=a.scope_node_id
-         WHERE a.user_id=? AND a.revoked_at IS NULL
-           ${assignmentId ? "AND a.id=?" : ""}
-           AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
-           AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
-           AND a.valid_from<=? AND a.valid_until>?
-           AND (
-             a.scope_kind='holding'
-             OR (
-               n.company_id=a.company_id AND n.status='active'
-               AND n.kind=a.scope_kind
-               AND (
-                 n.branch_id IS NULL
-                 OR n.kind='branch'
-                 OR EXISTS(
-                   SELECT 1 FROM organization_nodes b
-                   WHERE b.id=n.branch_id AND b.kind='branch'
-                     AND b.company_id=a.company_id AND b.status='active'
-                 )
-               )
-             )
-           )
-         ORDER BY c.display_name,c.id,a.scope_kind,a.scope_node_id,a.id`,
-      )
-      .bind(userId, ...(assignmentId ? [assignmentId] : []), now, now)
-      .all<AssignmentRow>()
-  ).results;
-
+  return nativeOrgUnboundAll<AssignmentRow>(write,assignmentId?'workspace_choice_assignment_by_id':'workspace_choice_assignments',[userId,...(assignmentId?[assignmentId]:[]),now,now]);
 },roleScopes:async(holdingId,companyId,roles)=>new Map([...(await iamRoles(await database(holdingId),companyId,roles))].map(([id,role])=>[id,role.scopes])),nodes:async(holdingId,companyIds)=>{if(!companyIds.length)return [];const write=await database(holdingId);return nativeOrgAll<NodeRow>(write,companyIds[0],'workspace_choice_nodes',companyIds);},brands:async(holdingId,companyIds)=>{const binding=(await activeHoldingBindings()).find(h=>h.id===holdingId);return workspaceChoiceBrands(await database(holdingId),companyIds,binding?{holdingId,holdingSlug:binding.slug}:undefined)}});}
 export const workspaceChoices=cache(()=>measureReadPhase('workspace_choices',()=>application().all()));
 export const workspaceChoicesForAssignment=(holdingId:string,assignmentId:string)=>application().forAssignment(holdingId,assignmentId);

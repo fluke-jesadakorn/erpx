@@ -77,12 +77,16 @@ describe('Organization read-tail r58 dedupe', () => {
   });
 
   test('runtime SQL matches the pre-r58 literals byte for byte and keeps binds', () => {
+    // The retired guard12 literal is now owned by the Rust registry under
+    // org_guard_appointed_hr_seat; the r57 helper oracle above still pins its
+    // exact bytes, and the caller dispatches the native kind with same binds.
+    expect(authoritySeatExistsSql(runtimeTail(CASES[0].tail))).toBe(EXPECTED12);
     const repo = createApprovalsSourceRepository({} as never);
     const g12 = repo.guard12('k12', 'v12', 'c', 'p', 'u') as unknown as Captured;
-    expect(g12.query).toBe(EXPECTED12);
-    expect(g12.query).toBe(oracle(runtimeTail(CASES[0].tail)));
-    expect(g12.args).toEqual(['c', 'p', 'u']);
-    expect(g12.commandId).toBe('k12');
+    expect(g12.kind).toBe('org_guard_appointed_hr_seat');
+    expect(g12.values).toEqual(['c', 'p', 'u']);
+    expect(g12.companyId).toBe('c');
+    expect(g12.commandId ?? g12.key).toBe('k12');
     expect(g12.step).toBe('v12');
 
     const g33 = repo.guard33('k33', 'appointed-approval-current', ['c', 'p', 'u'], false) as unknown as Captured;
@@ -102,10 +106,11 @@ describe('Organization read-tail r58 dedupe', () => {
 
   test('both sites delegate with unchanged tails; retired heads are gone', () => {
     const approvals = read('workflow-approvals-facts.ts');
-    expect(count(approvals, "import {authoritySeatExistsSql} from './organization-read-tail-sources-r57';")).toBe(1);
-    expect(count(approvals, 'authoritySeatExistsSql(')).toBe(1);
+    expect(count(approvals, "import {authoritySeatExistsSql} from './organization-read-tail-sources-r57';")).toBe(0);
+    expect(count(approvals, 'authoritySeatExistsSql(')).toBe(0);
     expect(count(approvals, 'EXISTS(SELECT 1 FROM authority_seats ')).toBe(0);
-    expect(approvals).toContain('authoritySeatExistsSql(`' + CASES[0].tail + '`)');
+    expect(approvals).not.toContain('authoritySeatExistsSql(`' + CASES[0].tail + '`)');
+    expect(approvals).toContain("'org_guard_appointed_hr_seat'");
     expect(approvals).not.toContain('authoritySeatExistsSql(`' + CASES[1].tail + '`)');
     expect(approvals).not.toContain(oracle(CASES[0].tail));
     expect(approvals).toContain("import {nativeOrgGuard, nativeOrgOne} from './native-organization-owner-write';");
@@ -115,7 +120,7 @@ describe('Organization read-tail r58 dedupe', () => {
     expect(approvals).toContain("'org_guard_appointed_policy_authority'");
     expect(approvals).toContain('value2,database,value2[1]!');
     expect(approvals).not.toMatch(/FOR (UPDATE|SHARE)/);
-    expect(sha(approvals)).toBe('05810c5c1cc36bbc3373ed39e775653a66287e2b3f93ae504a964d5283080de1');
+    expect(sha(approvals)).toBe('c389094662b5911c74c66f0aee386907595a586e9910f6abd5c723df72ba9f09');
   });
 
   test('r48 holder guard, other helpers, locks and spaced joins stay untouched', () => {
@@ -163,7 +168,7 @@ describe('Organization read-tail r58 dedupe', () => {
     // r60 folds two level-history head literals (-2 literals, +1 renderer): 208 - 1 = 207.
     // r61 folds two position-package projection heads (-2 literals, +1 renderer): 207 - 1 = 206.
     expect(CASES).toHaveLength(2);
-    expect(total).toBe(108);
+    expect(total).toBe(100);
     expect(total).toBeLessThan(211);
   });
 });

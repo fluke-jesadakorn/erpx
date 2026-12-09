@@ -60,16 +60,21 @@ describe('Organization read-tail r47 parameterized head', () => {
   });
 
   test('inline literals are gone, call sites delegate with one bind, locks and native stay untouched', () => {
-    for (const [file, call, predicate] of SITES) {
+    const dispatched: [string, string, string, string][] = [
+      ['collaboration-reply-rollout.ts', 'org_guard_conversation_rollout_open', 'org_guard_conversation_rollout_prod', 'workerCompanyRolloutGuard(`(${collab} AND ${agent})`)'],
+      ['executive-generation-workspace-guard.ts', 'org_guard_executive_workspace_rollout_open', 'org_guard_executive_workspace_rollout_prod', 'workerCompanyRolloutGuard(`(${ops} AND ${agent})`)'],
+    ];
+    for (const [file, openKind, prodKind, fallback] of dispatched) {
       const src = read(file);
-      // Inline worker_company head is gone; only the helper still renders it.
+      // Inline worker_company head is gone from the native dispatch; only the
+      // retained fallback (built-artifact / engineering shapes) still calls
+      // the helper, behind the exact TRUE / prod-unbuilt gates.
       expect(src).not.toContain(INLINE);
-      // Exact delegated call expression is present exactly once.
-      expect(src.split(call).length - 1).toBe(1);
-      // The original predicate expression is preserved verbatim in source.
-      expect(src).toContain(predicate);
-      // Exactly one bind [company] remains at the assertion call site.
-      expect((src.match(/\[company\]/g) ?? []).length).toBe(1);
+      expect(src.split(openKind).length - 1).toBe(1);
+      expect(src.split(prodKind).length - 1).toBe(1);
+      expect(src).toContain(fallback);
+      // One [company] bind per branch: open, prod and fallback assertion.
+      expect((src.match(/\[company\]/g) ?? []).length).toBe(3);
     }
     expect((helper.match(/SELECT 1 FROM organization_nodes worker_company/g) ?? []).length).toBe(1);
 
@@ -95,7 +100,7 @@ describe('Organization read-tail r47 parameterized head', () => {
     };
     walk(srcRoot);
     // r47 collapses two worker-company rollout guards into one shared source (-1).
-    expect(space).toBe(108);
+    expect(space).toBe(100);
     expect(space).toBeLessThan(239);
   });
 });
