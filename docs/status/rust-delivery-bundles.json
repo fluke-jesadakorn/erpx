@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33505,
+    "revision": 33511,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T14:12:58.337Z",
-      "expiresAt": "2026-12-09T14:42:58.337Z",
+      "heartbeatAt": "2026-12-09T14:19:10.248Z",
+      "expiresAt": "2026-12-09T14:49:10.248Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -360046,6 +360046,59 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.commercial.legacy-lease-defect-fixes",
+        "goalId": "G4",
+        "owner": "commercial",
+        "title": "Commercial legacy lease defect fixes",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "platform/composition/src/commercial.rs",
+          "modules/identity-access/server/src/adapters/control_read_plan.rs",
+          "modules/identity-access/server/src/adapters/native-control-read-plan.ts",
+          "modules/identity-access/server/src/adapters/iam-store.ts",
+          "tests/unit/commercial/**",
+          "tests/unit/identity_access/**"
+        ],
+        "resources": [
+          "owner:commercial"
+        ],
+        "claim": null,
+        "baseSha": "9db81fa0d157ff08f20533b1c0972e8e0e78c7ed",
+        "implementedCommit": "6834c5db4fa7397fd1484bc08f6ea21333cd424b",
+        "lastPushedSha": "6834c5db4fa7397fd1484bc08f6ea21333cd424b",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "6834c5db4fa7397fd1484bc08f6ea21333cd424b",
+            "before": 3,
+            "after": 0,
+            "note": "Three production defects fixed: (1) Rust ?-> placeholder conversion (records_preview precedent) at all lease sqlx sites - PG 42601 gone, snapshot passes on PG; (2) witness-valid bind Text->Json both registries (SQL ?::jsonb shape exact; >~70 witnesses needs chunking future slice noted); (3) TS bridge: PC_BETA_ACCESS_POLICY BINDS/PLAN_SHAS added (sha 89bce931), verified() regex plain-WITH for 5 kinds, session bind Text->TextOrNull both registries + iam-store ?? null (NULL semantics identical: WHERE session_id=q.session_id yields no row). Preview parity proven both sides incl STALE negative; apply parity blocked on stale native dev services (lead restart scope) - forward not done, TS service retained."
+          },
+          {
+            "command": "cargo test -p erpx-identity-access-server --lib control_read_plan",
+            "result": "passed",
+            "sourceSha": "6834c5db4fa7397fd1484bc08f6ea21333cd424b",
+            "note": "22 passed (lead re-verified). Commercial legacy 3 passed; composition legacy_lease PG lane passed per worker (real clock)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "6834c5db4fa7397fd1484bc08f6ea21333cd424b",
+            "note": "worker exit 0; lead re-run clean."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -360054,21 +360107,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3316,
-      "migratedPackets": 2840,
+      "totalPackets": 3317,
+      "migratedPackets": 2841,
       "statusCounts": {
         "pending": 46,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2840,
+        "migrated": 2841,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T14:13:01.465Z",
+    "updatedAt": "2026-12-09T14:19:21.448Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
