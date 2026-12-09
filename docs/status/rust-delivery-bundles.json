@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32978,
+    "revision": 32985,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T11:19:43.513Z",
-      "expiresAt": "2026-12-09T11:49:43.513Z",
+      "heartbeatAt": "2026-12-09T11:20:23.045Z",
+      "expiresAt": "2026-12-09T11:50:23.045Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -355443,6 +355443,105 @@
         "nextAction": "Retained prepare in legal-setup.ts now unreachable under current renderer+build (A/B/C/D-list/D-roster all native; planner authoritative fail-closed). Delete only if artifact-stamp format made hard build invariant enforced at TS gate (artifact import) - lead decision; otherwise keep as drift guard.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.legal.work-inlist-eng",
+        "goalId": "G4",
+        "owner": "legal",
+        "title": "Legal work IN-list and record eng forms",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/legal/server/src/adapters/work-purchases.ts",
+          "modules/legal/server/src/adapters/record-purchases.ts",
+          "modules/legal/server/src/adapters/legal-read-plan-sources.json",
+          "modules/legal/server/src/adapters/native_read_plan.rs",
+          "modules/legal/server/src/adapters/native-legal-read.ts",
+          "tests/unit/legal/**"
+        ],
+        "resources": [
+          "owner:legal"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "work-purchases: unbounded IN list needs lead-sanctioned ANY single-bind template (finance/CRM precedent: idsText ANY(string_to_array) with empty-guard proof + DB-id comma caveat) x vis/scheduled/enf-mgr forms, or caller-side bound. record-purchases eng/built forms: ENG dim-flag templates per enrollment precedent.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.legal.record-work-purchases",
+        "goalId": "G4",
+        "owner": "legal",
+        "title": "Legal record workspace guard prod kinds",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/legal/server/src/adapters/record-purchases.ts",
+          "modules/legal/server/src/adapters/work-purchases.ts",
+          "modules/legal/server/src/adapters/legal-read-plan-sources.json",
+          "modules/legal/server/src/adapters/native_read_plan.rs",
+          "modules/legal/server/src/adapters/native-legal-read.ts",
+          "tests/unit/legal/**"
+        ],
+        "resources": [
+          "owner:legal"
+        ],
+        "claim": null,
+        "baseSha": "a7bc2fa684a2119861726d31e2d8eb01db335eac",
+        "implementedCommit": "f1552b4aa936d96661d007690ba3617002eef08d",
+        "lastPushedSha": "f1552b4aa936d96661d007690ba3617002eef08d",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "f1552b4aa936d96661d007690ba3617002eef08d",
+            "before": 9,
+            "after": 2,
+            "residual": [
+              {
+                "path": "modules/legal/server/src/adapters/record-purchases.ts",
+                "writes": 1,
+                "removalTaskId": "retire.legal.work-inlist-eng",
+                "removalCondition": "Eng/built forms via ENG dim-flag templates (enrollment precedent)."
+              },
+              {
+                "path": "modules/legal/server/src/adapters/work-purchases.ts",
+                "writes": 1,
+                "removalTaskId": "retire.legal.work-inlist-eng",
+                "removalCondition": "ANY single-bind template (sanctioned precedent) or caller bound, then register forms."
+              }
+            ],
+            "note": "8 record prod kinds native (kinds 520 -> 528, digest afae102e; binds 10n/11r, FALSE-segment confirmed, gate includes AND FALSE ELSE tail so built forms fall through). Work-purchases census-only unchanged (unbounded IN list, no legal variable-IN precedent). Counting: 8 prod shapes + work site -> record eng fallback + work dynamic site."
+          },
+          {
+            "command": "cargo test -p erpx-legal-server --lib",
+            "result": "passed",
+            "sourceSha": "f1552b4aa936d96661d007690ba3617002eef08d",
+            "note": "181 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "f1552b4aa936d96661d007690ba3617002eef08d",
+            "note": "worker PASS both projects; lead re-run no legal error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead; work IN-list decision tracked.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -355451,21 +355550,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3234,
-      "migratedPackets": 2754,
+      "totalPackets": 3236,
+      "migratedPackets": 2755,
       "statusCounts": {
-        "pending": 50,
+        "pending": 51,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2754,
+        "migrated": 2755,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T11:20:09.919Z",
+    "updatedAt": "2026-12-09T11:20:44.844Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
