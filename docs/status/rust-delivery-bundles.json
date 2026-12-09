@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32235,
+    "revision": 32242,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T06:43:36.689Z",
-      "expiresAt": "2026-12-09T07:13:36.689Z",
+      "heartbeatAt": "2026-12-09T06:47:05.080Z",
+      "expiresAt": "2026-12-09T07:17:05.080Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -347501,6 +347501,97 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.legal.integrations-reads",
+        "goalId": "G4",
+        "owner": "legal",
+        "title": "Legal integrations records/approvals/calendar reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/legal/server/src/adapters/legal/integrations.ts",
+          "modules/legal/server/src/adapters/legal-read-plan-sources.json",
+          "modules/legal/server/src/adapters/native-legal-read.ts",
+          "modules/legal/server/src/adapters/native_read_plan.rs",
+          "tests/unit/legal/**"
+        ],
+        "resources": [
+          "owner:legal"
+        ],
+        "claim": null,
+        "baseSha": "843451e80eb0d92d658032e46d83bccede24ef09",
+        "implementedCommit": "95c7e2485c9e69c2f66e23dcacd32141dcd8a7e9",
+        "lastPushedSha": "95c7e2485c9e69c2f66e23dcacd32141dcd8a7e9",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "95c7e2485c9e69c2f66e23dcacd32141dcd8a7e9",
+            "before": 18,
+            "after": 3,
+            "residual": [
+              {
+                "path": "modules/legal/server/src/adapters/legal/integrations.ts",
+                "writes": 3,
+                "removalTaskId": "retire.legal.integrations-fallback",
+                "removalCondition": "Register production scheduled variants and tasks per-category kinds, then remove retained TS builders (records/approvals/calendar fallbacks + tasks)."
+              }
+            ],
+            "note": "18 kinds native (records/approvals/calendar x visibility n/r x open/enf/mgr; kinds 207 -> 225). Lead completed caller switch with exact gated dispatch after worker model-limit stop; 18/18 JSON sha256 verified vs worker census. Counting basis: 18 distinct variants -> 3 retained fallback sites for switched families (tasks site tracked in same residual)."
+          },
+          {
+            "command": "cargo test -p erpx-legal-server --lib",
+            "result": "passed",
+            "sourceSha": "95c7e2485c9e69c2f66e23dcacd32141dcd8a7e9",
+            "note": "176 passed (lead)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "95c7e2485c9e69c2f66e23dcacd32141dcd8a7e9",
+            "note": "exit 0 (lead)."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed with fallback tracked.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.legal.integrations-fallback",
+        "goalId": "G4",
+        "owner": "legal",
+        "title": "Legal integrations fallback sites",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/legal/server/src/adapters/legal/integrations.ts",
+          "modules/legal/server/src/adapters/legal-read-plan-sources.json",
+          "modules/legal/server/src/adapters/native-legal-read.ts",
+          "modules/legal/server/src/adapters/native_read_plan.rs",
+          "tests/unit/legal/**"
+        ],
+        "resources": [
+          "owner:legal"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Retained TS builders for production scheduled shapes at records/approvals/calendar + tasks site (per-category tables); register prod variants or decompose tasks, then remove fallbacks.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -347509,21 +347600,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3090,
-      "migratedPackets": 2639,
+      "totalPackets": 3092,
+      "migratedPackets": 2640,
       "statusCounts": {
-        "pending": 21,
+        "pending": 22,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2639,
+        "migrated": 2640,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T06:45:05.478Z",
+    "updatedAt": "2026-12-09T06:47:12.818Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
