@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32419,
+    "revision": 32427,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T08:20:02.019Z",
-      "expiresAt": "2026-12-09T08:50:02.019Z",
+      "heartbeatAt": "2026-12-09T08:25:13.219Z",
+      "expiresAt": "2026-12-09T08:55:13.219Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -349443,6 +349443,109 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.procurement.remaining-sites",
+        "goalId": "G4",
+        "owner": "procurement",
+        "title": "Procurement remaining evidence and purchase reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/procurement/server/src/adapters/executive-metric-projections.ts",
+          "modules/procurement/server/src/adapters/executive-main-evidence-sources.ts",
+          "modules/procurement/server/src/adapters/bill-purchases.ts",
+          "modules/procurement/server/src/adapters/attachment-read.ts",
+          "modules/procurement/server/src/adapters/attachment-purchases.ts",
+          "modules/procurement/server/src/adapters/native_read_sql.rs",
+          "modules/procurement/server/src/adapters/native-procurement-read.ts",
+          "modules/procurement/server/src/adapters/attachments-service-facts.ts",
+          "modules/procurement/server/src/adapters/attachments-operational-facts.ts",
+          "modules/procurement/server/src/adapters/native_command_sql.rs",
+          "tests/unit/procurement/**"
+        ],
+        "resources": [
+          "owner:procurement"
+        ],
+        "claim": null,
+        "baseSha": "e549bd78b4acc376059e77041cdf51069dee8160",
+        "implementedCommit": "abdc270f964ea209481460c41207a1f7ef5af519",
+        "lastPushedSha": "abdc270f964ea209481460c41207a1f7ef5af519",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "abdc270f964ea209481460c41207a1f7ef5af519",
+            "before": 5,
+            "after": 1,
+            "residual": [
+              {
+                "path": "modules/procurement/server/src/adapters/executive-metric-projections.ts",
+                "writes": 1,
+                "removalTaskId": "retire.procurement.attachment-version-steps",
+                "removalCondition": "Metric unregistered-id fallback prepare('') retained by design (unreachable via routing); version-step writes in attachments-service/operational facts need write bridge — see linked task condition."
+              }
+            ],
+            "note": "17 kinds native across 5 sites (metric 4 + evidence 5 + bill-scope 4 + attachment-current 4; attachment-purchases reuses existing record kinds, 0 new). READS 111 -> 128, SELECT total 47 -> 43. Counting: 5 sites -> 1 retained fallback (metric unregistered-id arm). Version-step writes tracked separately."
+          },
+          {
+            "command": "cargo test -p erpx-procurement-server --lib",
+            "result": "passed",
+            "sourceSha": "abdc270f964ea209481460c41207a1f7ef5af519",
+            "note": "77 passed (lead re-verified); 5 pre-existing supplier-bills sha pin failures untouched."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "abdc270f964ea209481460c41207a1f7ef5af519",
+            "note": "worker exit 0; lead re-run no procurement error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead; version-step writes tracked.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.procurement.attachment-version-steps",
+        "goalId": "G4",
+        "owner": "procurement",
+        "title": "Procurement attachment version-step writes",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/procurement/server/src/adapters/executive-metric-projections.ts",
+          "modules/procurement/server/src/adapters/executive-main-evidence-sources.ts",
+          "modules/procurement/server/src/adapters/bill-purchases.ts",
+          "modules/procurement/server/src/adapters/attachment-read.ts",
+          "modules/procurement/server/src/adapters/attachment-purchases.ts",
+          "modules/procurement/server/src/adapters/native_read_sql.rs",
+          "modules/procurement/server/src/adapters/native-procurement-read.ts",
+          "modules/procurement/server/src/adapters/attachments-service-facts.ts",
+          "modules/procurement/server/src/adapters/attachments-operational-facts.ts",
+          "modules/procurement/server/src/adapters/native_command_sql.rs",
+          "tests/unit/procurement/**"
+        ],
+        "resources": [
+          "owner:procurement"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Two versionStep UPDATEs (rfqs + bill_matches, 3 binds each) need sync deferred write descriptor + write kinds in native_command_sql.rs registry (talent/projects precedent); files operational sync chain preserved.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -349451,21 +349554,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3131,
-      "migratedPackets": 2667,
+      "totalPackets": 3133,
+      "migratedPackets": 2668,
       "statusCounts": {
-        "pending": 34,
+        "pending": 35,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2667,
+        "migrated": 2668,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T08:20:24.230Z",
+    "updatedAt": "2026-12-09T08:25:39.057Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
