@@ -1,7 +1,7 @@
 import "server-only";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
-import { activeRecipientsSql } from "./iam-probe-sql";
-import { planIdentityStatement, PC_CALENDAR_COMMAND_AUTHORITY, PC_CALENDAR_SAME_PERSON } from "./native-control-read-plan";
+import { executeNativeAll } from "@erpx/platform-runtime-server/public/native-plan";
+import { planIdentityStatement, PC_CALENDAR_ACTIVE_RECIPIENTS, PC_CALENDAR_COMMAND_AUTHORITY, PC_CALENDAR_SAME_PERSON, planIdentityControlRead } from "./native-control-read-plan";
 export function calendarCommandsIdentityAccessFacts(db: SqlDatabase) {
     return { read6: (facts: {
             value1: string;
@@ -13,11 +13,11 @@ export function calendarCommandsIdentityAccessFacts(db: SqlDatabase) {
             value2: string;
             value3: string;
         }) => planIdentityStatement(db, PC_CALENDAR_SAME_PERSON, [facts.value1, facts.value2, facts.value3]).first<Record<string, unknown>>(),
-        read28: (facts: {
+        read28: async (facts: {
             value1: string;
             value2: string[];
             value3: number;
-        }) => db.prepare(activeRecipientsSql(facts.value2, "\n        ")).bind(facts.value1, ...facts.value2, facts.value3, facts.value3).all<{
+        }) => executeNativeAll<{
             user_id: string;
-        }>() };
+        }>(db, await planIdentityControlRead(PC_CALENDAR_ACTIVE_RECIPIENTS, [facts.value1, facts.value2.join(','), facts.value3, facts.value3])) };
 }

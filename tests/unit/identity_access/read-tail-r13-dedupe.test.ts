@@ -18,7 +18,7 @@ describe('Identity access read-tail r13 active-recipient family', () => {
     expect(activeRecipientsSql(['u1', 'u2'], gap)).toBe(pre(gap));
   });
 
-  test('the family is one owner literal with three callers and no write or lock', () => {
+  test('the family is one owner literal with no remaining TypeScript SQL callers and no write or lock', () => {
     expect(srcRoot).toBeTruthy();
     const family = sqlSrc.slice(sqlSrc.indexOf('export const activeRecipientsSql'));
     expect(family).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
@@ -27,8 +27,12 @@ describe('Identity access read-tail r13 active-recipient family', () => {
       'adapters/calendar-commands-facts.ts',
       'adapters/collaboration-inbox-sources.ts',
     ].map(f => readFileSync(resolve(srcRoot, f), 'utf8'));
-    expect(usages.reduce((n, s) => n + (s.match(/activeRecipientsSql\(/g) ?? []).length, 0)).toBe(2);
+    expect(usages.reduce((n, s) => n + (s.match(/activeRecipientsSql\(/g) ?? []).length, 0)).toBe(0);
     expect((sqlSrc.match(/export const activeRecipientsSql =/g) ?? []).length).toBe(1);
+    expect(usages[0]).toContain('PC_CALENDAR_ACTIVE_RECIPIENTS');
+    expect(usages[1]).toContain('PC_CALENDAR_ACTIVE_RECIPIENTS');
+    expect(usages[0]).not.toContain('db.prepare');
+    expect(usages[1]).not.toContain('db.prepare');
   });
 });
 
