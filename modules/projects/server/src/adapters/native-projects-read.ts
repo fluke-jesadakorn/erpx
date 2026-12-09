@@ -366,3 +366,9 @@ export function nativeProjectWriteStatement(
   };
   return descriptor as unknown as SqlStatement;
 }
+export const PROJECTS_RD_EXEC_METRIC_POSTED_COST_OPEN_DEFAULT = 'projects_rd_exec_metric_posted_cost_open_default';
+export const PROJECTS_RD_EXEC_METRIC_POSTED_COST_OPEN_MONTH = 'projects_rd_exec_metric_posted_cost_open_month';
+export const PROJECTS_RD_EXEC_METRIC_POSTED_COST_OPEN_PROJECT = 'projects_rd_exec_metric_posted_cost_open_project';
+export const PROJECTS_RD_EXEC_METRIC_POSTED_COST_ENFORCED_DEFAULT = 'projects_rd_exec_metric_posted_cost_enforced_default';
+export const PROJECTS_RD_EXEC_METRIC_POSTED_COST_ENFORCED_MONTH = 'projects_rd_exec_metric_posted_cost_enforced_month';
+export const PROJECTS_RD_EXEC_METRIC_POSTED_COST_ENFORCED_PROJECT = 'projects_rd_exec_metric_posted_cost_enforced_project';
