@@ -331,7 +331,7 @@ describe('native Legal package-obligation cutover', () => {
     expect(sources).toContain(' ORDER BY kind,id,fact');
   });
 
-  it('retirement:ts-statements is BEFORE=41 -> AFTER=22', async () => {
+  it('retirement:ts-statements is BEFORE=41 -> AFTER=21', async () => {
     const [adapter, client] = await Promise.all([
       readFile(
         new URL('../../../modules/legal/server/src/adapters/package-obligations.ts', import.meta.url),
@@ -358,7 +358,7 @@ describe('native Legal package-obligation cutover', () => {
     };
     await walk(resolve(__dirname, '../../../modules/legal/server/src'));
     expect(total).toBeLessThan(41);
-    expect(total).toBe(22);
+    expect(total).toBe(21);
   });
 });
 
@@ -521,6 +521,8 @@ const fixedKinds = [
   'legal_rd_canonical_current_scope_auth',
   'legal_rd_canonical_current_scope_hr',
   'legal_rd_canonical_current_scope_both',
+  'legal_rd_invitation_share',
+  'legal_rd_invitation_share_enforced',
 ];
 
 describe('native Legal fixed read cutover', () => {
@@ -984,7 +986,7 @@ describe('native Legal fixed read cutover', () => {
       ),
     ]);
     expect(plan).toContain('include_str!("legal-read-plan-sources.json")');
-    expect(plan).toContain('pub const LEGAL_RD_KINDS: [&str; 158]');
+    expect(plan).toContain('pub const LEGAL_RD_KINDS: [&str; 160]');
     expect(plan).toContain('pub fn legal_read_plan_sql');
     expect(publicRead).toContain('LEGAL_RD_PORTAL_DOCUMENT_SUMMARY');
     expect(publicRead).toContain('legal_read_plan_sql');

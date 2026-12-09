@@ -208,9 +208,11 @@ pub const LEGAL_RD_CANONICAL_CURRENT_SCOPE_BASE: &str = "legal_rd_canonical_curr
 pub const LEGAL_RD_CANONICAL_CURRENT_SCOPE_AUTH: &str = "legal_rd_canonical_current_scope_auth";
 pub const LEGAL_RD_CANONICAL_CURRENT_SCOPE_HR: &str = "legal_rd_canonical_current_scope_hr";
 pub const LEGAL_RD_CANONICAL_CURRENT_SCOPE_BOTH: &str = "legal_rd_canonical_current_scope_both";
+pub const LEGAL_RD_INVITATION_SHARE: &str = "legal_rd_invitation_share";
+pub const LEGAL_RD_INVITATION_SHARE_ENFORCED: &str = "legal_rd_invitation_share_enforced";
 
 /// Every fixed read kind in contract order.
-pub const LEGAL_RD_KINDS: [&str; 158] = [
+pub const LEGAL_RD_KINDS: [&str; 160] = [
     LEGAL_RD_PORTAL_DOCUMENT_SUMMARY,
     LEGAL_RD_PORTAL_COMMENTS,
     LEGAL_RD_PORTAL_ENVELOPES,
@@ -369,6 +371,8 @@ pub const LEGAL_RD_KINDS: [&str; 158] = [
     LEGAL_RD_CANONICAL_CURRENT_SCOPE_AUTH,
     LEGAL_RD_CANONICAL_CURRENT_SCOPE_HR,
     LEGAL_RD_CANONICAL_CURRENT_SCOPE_BOTH,
+    LEGAL_RD_INVITATION_SHARE,
+    LEGAL_RD_INVITATION_SHARE_ENFORCED,
 ];
 
 static LEGAL_READS: OnceLock<BTreeMap<String, String>> = OnceLock::new();
@@ -648,7 +652,7 @@ mod tests {
     fn fixed_read_contract_is_complete_bounded_and_read_only() {
         assert_eq!(
             digest(LEGAL_READ_PLAN_SOURCES_JSON),
-            "9e3ca055a8a7ff7ec58879bcf7d6e5ba932431bd36677dc5600b72b3cbdf1460"
+            "dcab64acf484dd0b3ea8febeec601d28e4ccf2ad277458aee23c467416ae8c0e"
         );
         let reads = legal_reads();
         assert_eq!(reads.len(), LEGAL_RD_KINDS.len());
