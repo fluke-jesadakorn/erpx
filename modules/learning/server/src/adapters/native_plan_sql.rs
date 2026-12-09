@@ -115,6 +115,30 @@ pub const LEARNING_RD_ATTACHMENT_CURRENT_HR: &str = "learning_rd_attachment_curr
 pub const LEARNING_RD_ATTACHMENT_CURRENT_AUTHORITY: &str = "learning_rd_attachment_current_authority";
 pub const LEARNING_RD_ATTACHMENT_CURRENT_AUTHORITY_HR: &str = "learning_rd_attachment_current_authority_hr";
 
+// Executive metric breakdown reads (misc9 census: metric x source mode x
+// collapsed label; enforced-prod is the fixed FALSE scheduled render).
+pub const LEARNING_RD_EXEC_METRIC_COMPLETIONS_OPEN_BRANCH: &str = "learning_rd_exec_metric_completions_open_branch";
+pub const LEARNING_RD_EXEC_METRIC_COMPLETIONS_OPEN_DEPARTMENT: &str = "learning_rd_exec_metric_completions_open_department";
+pub const LEARNING_RD_EXEC_METRIC_COMPLETIONS_OPEN_MONTH: &str = "learning_rd_exec_metric_completions_open_month";
+pub const LEARNING_RD_EXEC_METRIC_COMPLETIONS_ENFORCED_BRANCH: &str = "learning_rd_exec_metric_completions_enforced_branch";
+pub const LEARNING_RD_EXEC_METRIC_COMPLETIONS_ENFORCED_DEPARTMENT: &str = "learning_rd_exec_metric_completions_enforced_department";
+pub const LEARNING_RD_EXEC_METRIC_COMPLETIONS_ENFORCED_MONTH: &str = "learning_rd_exec_metric_completions_enforced_month";
+pub const LEARNING_RD_EXEC_METRIC_COMPLETIONS_ENFORCED_PROD_BRANCH: &str = "learning_rd_exec_metric_completions_enforced_prod_branch";
+pub const LEARNING_RD_EXEC_METRIC_COMPLETIONS_ENFORCED_PROD_DEPARTMENT: &str = "learning_rd_exec_metric_completions_enforced_prod_department";
+pub const LEARNING_RD_EXEC_METRIC_COMPLETIONS_ENFORCED_PROD_MONTH: &str = "learning_rd_exec_metric_completions_enforced_prod_month";
+pub const LEARNING_RD_EXEC_METRIC_OVERDUE_OPEN_STATUS: &str = "learning_rd_exec_metric_overdue_open_status";
+pub const LEARNING_RD_EXEC_METRIC_OVERDUE_OPEN_BRANCH: &str = "learning_rd_exec_metric_overdue_open_branch";
+pub const LEARNING_RD_EXEC_METRIC_OVERDUE_OPEN_DEPARTMENT: &str = "learning_rd_exec_metric_overdue_open_department";
+pub const LEARNING_RD_EXEC_METRIC_OVERDUE_OPEN_TITLE: &str = "learning_rd_exec_metric_overdue_open_title";
+pub const LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_STATUS: &str = "learning_rd_exec_metric_overdue_enforced_status";
+pub const LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_BRANCH: &str = "learning_rd_exec_metric_overdue_enforced_branch";
+pub const LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_DEPARTMENT: &str = "learning_rd_exec_metric_overdue_enforced_department";
+pub const LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_TITLE: &str = "learning_rd_exec_metric_overdue_enforced_title";
+pub const LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_PROD_STATUS: &str = "learning_rd_exec_metric_overdue_enforced_prod_status";
+pub const LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_PROD_BRANCH: &str = "learning_rd_exec_metric_overdue_enforced_prod_branch";
+pub const LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_PROD_DEPARTMENT: &str = "learning_rd_exec_metric_overdue_enforced_prod_department";
+pub const LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_PROD_TITLE: &str = "learning_rd_exec_metric_overdue_enforced_prod_title";
+
 const KINDS: &[&str] = &[
     LEARNING_RD_ATTACHMENT_PURCHASE_COURSE_SOURCE,
     LEARNING_RD_ATTACHMENT_PURCHASE_ASSIGNMENT_SOURCE,
@@ -167,6 +191,27 @@ const KINDS: &[&str] = &[
     LEARNING_RD_ATTACHMENT_CURRENT_HR,
     LEARNING_RD_ATTACHMENT_CURRENT_AUTHORITY,
     LEARNING_RD_ATTACHMENT_CURRENT_AUTHORITY_HR,
+    LEARNING_RD_EXEC_METRIC_COMPLETIONS_OPEN_BRANCH,
+    LEARNING_RD_EXEC_METRIC_COMPLETIONS_OPEN_DEPARTMENT,
+    LEARNING_RD_EXEC_METRIC_COMPLETIONS_OPEN_MONTH,
+    LEARNING_RD_EXEC_METRIC_COMPLETIONS_ENFORCED_BRANCH,
+    LEARNING_RD_EXEC_METRIC_COMPLETIONS_ENFORCED_DEPARTMENT,
+    LEARNING_RD_EXEC_METRIC_COMPLETIONS_ENFORCED_MONTH,
+    LEARNING_RD_EXEC_METRIC_COMPLETIONS_ENFORCED_PROD_BRANCH,
+    LEARNING_RD_EXEC_METRIC_COMPLETIONS_ENFORCED_PROD_DEPARTMENT,
+    LEARNING_RD_EXEC_METRIC_COMPLETIONS_ENFORCED_PROD_MONTH,
+    LEARNING_RD_EXEC_METRIC_OVERDUE_OPEN_STATUS,
+    LEARNING_RD_EXEC_METRIC_OVERDUE_OPEN_BRANCH,
+    LEARNING_RD_EXEC_METRIC_OVERDUE_OPEN_DEPARTMENT,
+    LEARNING_RD_EXEC_METRIC_OVERDUE_OPEN_TITLE,
+    LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_STATUS,
+    LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_BRANCH,
+    LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_DEPARTMENT,
+    LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_TITLE,
+    LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_PROD_STATUS,
+    LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_PROD_BRANCH,
+    LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_PROD_DEPARTMENT,
+    LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_PROD_TITLE,
 ];
 
 /// Every allow-listed owner plan kind in registry order.
@@ -185,7 +230,7 @@ mod tests {
 
     #[test]
     fn registry_has_exactly_the_retired_owner_kinds() {
-        assert_eq!(kinds().len(), 51);
+        assert_eq!(kinds().len(), 72);
         assert_eq!(sources().statements.len(), kinds().len());
         for kind in kinds() {
             assert!(statement(kind).is_some(), "{kind}");
@@ -334,6 +379,27 @@ mod tests {
             (LEARNING_RD_ATTACHMENT_CURRENT_HR, 2233usize, 23usize, "0c383ccf8c99b7d313f8d825d52b1e3eadf52122ead5f488a7cabd366a03dfb8"),
             (LEARNING_RD_ATTACHMENT_CURRENT_AUTHORITY, 1400usize, 25usize, "044ee8ff82d257d4f002404f5109ea827d842747a4b5b41dcee1d14423097291"),
             (LEARNING_RD_ATTACHMENT_CURRENT_AUTHORITY_HR, 2479usize, 29usize, "5eb5a14399822e0f2639ff17ed809b9265852538abc01d3dd9dc2dc0ec478149"),
+            (LEARNING_RD_EXEC_METRIC_COMPLETIONS_OPEN_BRANCH, 667usize, 7usize, "a232648a8f0e05ee146ce8306103298e8fc16753ce6507854003ad64bd9db9d6"),
+            (LEARNING_RD_EXEC_METRIC_COMPLETIONS_OPEN_DEPARTMENT, 675usize, 7usize, "61fd0b3c0f9c441bbf02c804bbdac304d96aa7f0505791be5686188736c16732"),
+            (LEARNING_RD_EXEC_METRIC_COMPLETIONS_OPEN_MONTH, 494usize, 7usize, "4a76a0a7be13b9993ae5001dc78ea4353c960dd58ccb0720524a90243d2fb2c9"),
+            (LEARNING_RD_EXEC_METRIC_COMPLETIONS_ENFORCED_BRANCH, 2612usize, 10usize, "83ffa3f1e8947cb8ea5864dcd03d5d304b9a5df545b0301f2a7b6804dbca74d4"),
+            (LEARNING_RD_EXEC_METRIC_COMPLETIONS_ENFORCED_DEPARTMENT, 2620usize, 10usize, "346fdfc6328192e800013542c662b81bb4e506c062928da3fcbf614d2235297b"),
+            (LEARNING_RD_EXEC_METRIC_COMPLETIONS_ENFORCED_MONTH, 2439usize, 10usize, "45b14a5854d072513c23e0f88df1efb299e23119bd05570d4e16d2bf47b9f58f"),
+            (LEARNING_RD_EXEC_METRIC_COMPLETIONS_ENFORCED_PROD_BRANCH, 2613usize, 10usize, "7c308b320773725a58403554a60489a2083cf0660b71d83bd5ec877b0d435ebd"),
+            (LEARNING_RD_EXEC_METRIC_COMPLETIONS_ENFORCED_PROD_DEPARTMENT, 2621usize, 10usize, "73ea405d537f385d0b7fc36aca4c00c38ed93f096b461fa2b7cc96c0e170b220"),
+            (LEARNING_RD_EXEC_METRIC_COMPLETIONS_ENFORCED_PROD_MONTH, 2440usize, 10usize, "6f30f077e49200cb73d89c4521b47620d4de52ff45800cdff80aa066a5294724"),
+            (LEARNING_RD_EXEC_METRIC_OVERDUE_OPEN_STATUS, 433usize, 5usize, "d1effc60a31dcf20705d57a7881b21bd5b413ca06707aad091853e54f7676de4"),
+            (LEARNING_RD_EXEC_METRIC_OVERDUE_OPEN_BRANCH, 669usize, 5usize, "c8251189cc42f855c384b86547c70570b5c0fba54548c50bc1a0175cf92584ef"),
+            (LEARNING_RD_EXEC_METRIC_OVERDUE_OPEN_DEPARTMENT, 677usize, 5usize, "cae051a09aa5ebd915e2e14c0b4f4a02901dee65c333e32e7e49661df97f1953"),
+            (LEARNING_RD_EXEC_METRIC_OVERDUE_OPEN_TITLE, 432usize, 5usize, "25c155f72698f1ed0b6c36b1c23945a6733043341195f578cb63daf04fa6e175"),
+            (LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_STATUS, 2378usize, 8usize, "6cad33189600334c759003e8c597d1705897d131a2f8388797310d1cdac6239a"),
+            (LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_BRANCH, 2614usize, 8usize, "3b3cf05ba8d48984f83bc5dbec32ecd1dfff50c9d4fd045edee0e114d1ef0c60"),
+            (LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_DEPARTMENT, 2622usize, 8usize, "384dd2e8a5919e4e9b01c657b31cbebd25c7cd9eb5b1c311c282e0bf8b86edfb"),
+            (LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_TITLE, 2377usize, 8usize, "3de99dc958cdce4c576149b98344e65201aff96d54e2ec03d1e34bd0350bc0c7"),
+            (LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_PROD_STATUS, 2379usize, 8usize, "e72a1426f5c0379c6eef532b0eec8134918d5f3a4cc483091851cbae7b50c134"),
+            (LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_PROD_BRANCH, 2615usize, 8usize, "1fd216db3421dfde78181242dd8ee44306c05c8347ebe9cbad6644aa50081f66"),
+            (LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_PROD_DEPARTMENT, 2623usize, 8usize, "e6d445563766aecf774f9714014385580e861107b4a04012291e44c98fab38ed"),
+            (LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_PROD_TITLE, 2378usize, 8usize, "62e2f3a3cde889a26b92ca288cd6249d9a94bc3aeb805e6df232388af5736524"),
         ] {
             let sql = statement(kind).expect("kind");
             assert_eq!(sql.len(), bytes, "{kind}");
@@ -374,7 +440,7 @@ mod tests {
         // purchase read witness carried one. Every kind now balances.
         assert_eq!(
             digest(LEARNING_PLAN_SOURCES_JSON),
-            "d5e6763a920ae30765aef4d5bbb66dac9e00d899193160631ed2022ce85085d9"
+            "a66bbde66f3d285bda6e728d0f30215ee3e9b91047a2706555edcf1894530363"
         );
     }
 }

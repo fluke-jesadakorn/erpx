@@ -66,6 +66,32 @@ export const LEARNING_RD_ATTACHMENT_CURRENT_PLAIN = 'learning_rd_attachment_curr
 export const LEARNING_RD_ATTACHMENT_CURRENT_HR = 'learning_rd_attachment_current_hr';
 export const LEARNING_RD_ATTACHMENT_CURRENT_AUTHORITY = 'learning_rd_attachment_current_authority';
 export const LEARNING_RD_ATTACHMENT_CURRENT_AUTHORITY_HR = 'learning_rd_attachment_current_authority_hr';
+/** Executive metric breakdown kinds shared with the Rust registry in
+ * `native_plan_sql.rs` (metric x source mode x collapsed label). Enforced
+ * variants serve the purchased-history wrapped source; enforced-prod variants
+ * serve the fixed FALSE scheduled render. Values stay caller-built in bind
+ * order; numeric range binds must be non-negative safe integers. */
+export const LEARNING_RD_EXEC_METRIC_COMPLETIONS_OPEN_BRANCH = 'learning_rd_exec_metric_completions_open_branch';
+export const LEARNING_RD_EXEC_METRIC_COMPLETIONS_OPEN_DEPARTMENT = 'learning_rd_exec_metric_completions_open_department';
+export const LEARNING_RD_EXEC_METRIC_COMPLETIONS_OPEN_MONTH = 'learning_rd_exec_metric_completions_open_month';
+export const LEARNING_RD_EXEC_METRIC_COMPLETIONS_ENFORCED_BRANCH = 'learning_rd_exec_metric_completions_enforced_branch';
+export const LEARNING_RD_EXEC_METRIC_COMPLETIONS_ENFORCED_DEPARTMENT = 'learning_rd_exec_metric_completions_enforced_department';
+export const LEARNING_RD_EXEC_METRIC_COMPLETIONS_ENFORCED_MONTH = 'learning_rd_exec_metric_completions_enforced_month';
+export const LEARNING_RD_EXEC_METRIC_COMPLETIONS_ENFORCED_PROD_BRANCH = 'learning_rd_exec_metric_completions_enforced_prod_branch';
+export const LEARNING_RD_EXEC_METRIC_COMPLETIONS_ENFORCED_PROD_DEPARTMENT = 'learning_rd_exec_metric_completions_enforced_prod_department';
+export const LEARNING_RD_EXEC_METRIC_COMPLETIONS_ENFORCED_PROD_MONTH = 'learning_rd_exec_metric_completions_enforced_prod_month';
+export const LEARNING_RD_EXEC_METRIC_OVERDUE_OPEN_STATUS = 'learning_rd_exec_metric_overdue_open_status';
+export const LEARNING_RD_EXEC_METRIC_OVERDUE_OPEN_BRANCH = 'learning_rd_exec_metric_overdue_open_branch';
+export const LEARNING_RD_EXEC_METRIC_OVERDUE_OPEN_DEPARTMENT = 'learning_rd_exec_metric_overdue_open_department';
+export const LEARNING_RD_EXEC_METRIC_OVERDUE_OPEN_TITLE = 'learning_rd_exec_metric_overdue_open_title';
+export const LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_STATUS = 'learning_rd_exec_metric_overdue_enforced_status';
+export const LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_BRANCH = 'learning_rd_exec_metric_overdue_enforced_branch';
+export const LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_DEPARTMENT = 'learning_rd_exec_metric_overdue_enforced_department';
+export const LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_TITLE = 'learning_rd_exec_metric_overdue_enforced_title';
+export const LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_PROD_STATUS = 'learning_rd_exec_metric_overdue_enforced_prod_status';
+export const LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_PROD_BRANCH = 'learning_rd_exec_metric_overdue_enforced_prod_branch';
+export const LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_PROD_DEPARTMENT = 'learning_rd_exec_metric_overdue_enforced_prod_department';
+export const LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_PROD_TITLE = 'learning_rd_exec_metric_overdue_enforced_prod_title';
 
 export type LearningPlanValue = string | number | null;
 const SOURCES: Readonly<Record<string, string>> = contract;
@@ -98,6 +124,22 @@ export async function nativeLearningReadAll<T>(
   db: SqlDatabase,
 ): Promise<SqlResult<T>> {
   return executeNativeAll<T>(db, { sql: planned(kind, values, 'read'), values });
+}
+
+export type NativeLearningPlan = Readonly<{
+  kind: string;
+  sql: string;
+  values: readonly LearningPlanValue[];
+}>;
+
+/** Plan one allow-listed fixed Learning read without executing it, so the
+ * caller can run the exact statement on its own unit and reuse the planned
+ * SQL/values for its retained source snapshot (executive-metric precedent). */
+export function nativeLearningPlan(
+  kind: string,
+  values: readonly LearningPlanValue[],
+): NativeLearningPlan {
+  return { kind, sql: planned(kind, values, 'read'), values };
 }
 
 /** Execute one allow-listed fixed Learning read and return its first row, or null. */
