@@ -45,6 +45,13 @@ export const WP_LOCK_PAGE_LAYOUT = 'wp_lock_page_layout';
 export const WP_RD_CALENDAR_REMINDER_CANDIDATES = 'wp_rd_calendar_reminder_candidates';
 export const WP_RD_CALENDAR_REMINDER_CANDIDATES_ENFORCED = 'wp_rd_calendar_reminder_candidates_enforced';
 export const WP_RD_CALENDAR_REMINDER_CANDIDATES_ENFORCED_PROD = 'wp_rd_calendar_reminder_candidates_enforced_prod';
+export const WP_RD_LIST_PAGE_NO_CURSOR_ASC = 'wp_rd_list_page_no_cursor_asc';
+export const WP_RD_LIST_PAGE_NO_CURSOR_DESC = 'wp_rd_list_page_no_cursor_desc';
+export const WP_RD_LIST_PAGE_CURSOR_ASC = 'wp_rd_list_page_cursor_asc';
+export const WP_RD_LIST_PAGE_CURSOR_DESC = 'wp_rd_list_page_cursor_desc';
+/** Marker spliced by the Rust list-page planner; mirrors
+ * `LIST_PAGE_FRAGMENT_MARKER` in `domain/native_read_registry.rs`. */
+export const WP_LIST_PAGE_FRAGMENT_MARKER = '__ERPX_LIST_PAGE_FRAGMENT__';
 
 export type NativeWorkPlan = Readonly<{ sql: string; values: unknown[] }>;
 
@@ -84,6 +91,53 @@ export async function nativeWorkAll<T = Record<string, unknown>>(
   companyId?: string,
 ): Promise<SqlResult<T>> {
   return executeNativeAll<T>(db, await plan(kind, values, companyId));
+}
+
+/** Byte bound for a list-page inner fragment; mirrors
+ * `LIST_PAGE_FRAGMENT_MAX_BYTES` in the Rust registry. The bound keeps the
+ * assembled statement inside the 16 KiB reply limit enforced by `plan()`. */
+export const WP_LIST_PAGE_FRAGMENT_MAX_BYTES = 16_000;
+
+/** Validate a server-composed inner fragment for the list-page planner.
+ * Guards mirror the Rust planner exactly (non-empty, bounded, no `;`, `--`
+ * or `/*`, no marker text); callers that need a retained fallback — instead
+ * of this bridge's fail-closed error — pre-check with this predicate. */
+export function validListPageFragment(fragment: string): boolean {
+  return (
+    fragment.trim().length > 0 &&
+    new TextEncoder().encode(fragment).length <= WP_LIST_PAGE_FRAGMENT_MAX_BYTES &&
+    !fragment.includes(';') &&
+    !fragment.includes('--') &&
+    !fragment.includes('/*') &&
+    !fragment.includes(WP_LIST_PAGE_FRAGMENT_MARKER)
+  );
+}
+
+async function fragmentPlan(
+  kind: string,
+  values: readonly unknown[],
+  fragment: string,
+  companyId?: string,
+): Promise<NativeWorkPlan> {
+  if (!validListPageFragment(fragment)) return unavailable();
+  // The fragment rides in the established values channel as values[0]; the
+  // Rust planner strips and revalidates it before splicing, so no transport,
+  // http-resolver or composition change is needed. Returned values exclude it.
+  return plan(kind, [fragment, ...values], companyId);
+}
+
+/** Plan one fragment read and execute it on the caller's open unit. The Rust
+ * owner splices the validated fragment into its fixed template at the
+ * registered marker; binds stay in caller order (inner binds, cursor binds,
+ * limit). Follows the Operations `nativeOperationsFragmentReadAll` shape. */
+export async function nativeWorkFragmentAll<T = Record<string, unknown>>(
+  kind: string,
+  values: readonly unknown[],
+  fragment: string,
+  db: SqlDatabase,
+  companyId?: string,
+): Promise<SqlResult<T>> {
+  return executeNativeAll<T>(db, await fragmentPlan(kind, values, fragment, companyId));
 }
 
 /** Plan one fixed owner read and take the first row on the caller's open unit. */

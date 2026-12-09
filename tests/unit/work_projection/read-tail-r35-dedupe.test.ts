@@ -118,6 +118,44 @@ describe('work_projection read-tail r35 fixed caller-unit reads', () => {
     expect(listPage).toContain('WITH list AS (${options.sql})');
   });
 
+  it('keeps the four list-page outer templates byte-identical and the dispatch guarded', async () => {
+    const registry = await readFile(
+      new URL('../../../modules/work-projection/server/src/domain/native_read_registry.rs', import.meta.url),
+      'utf8',
+    );
+    const expected = [
+      ['LIST_PAGE_NO_CURSOR_ASC', 'wp_rd_list_page_no_cursor_asc', 99, 1, '98e1cba25be4f936fa34ea21ee9ee34fac8e586eb4e64eed4fe902e7c28a56ac'],
+      ['LIST_PAGE_NO_CURSOR_DESC', 'wp_rd_list_page_no_cursor_desc', 101, 1, '0297074a3b6f294f016cd64eae4474268970fa42f19f40b5136cbbb485ce0de3'],
+      ['LIST_PAGE_CURSOR_ASC', 'wp_rd_list_page_cursor_asc', 126, 3, 'ba6b617ebe59e1ea475f0d2d7a63e7b6c0076683070c893103ee0a52ee2523a3'],
+      ['LIST_PAGE_CURSOR_DESC', 'wp_rd_list_page_cursor_desc', 128, 3, '3279a815a26e9164010b18e01696c5fc9d16f79ccf8eb5a4c08b1513b9572323'],
+    ] as const;
+    for (const [name, kind, len, qs, sha] of expected) {
+      const match = registry.match(new RegExp(`const ${name}: &str = r#"([\\s\\S]*?)"#;`));
+      if (!match) throw new Error(`missing ${name}`);
+      const template = match[1];
+      expect(template.length).toBe(len);
+      expect(template.match(/\?/g)).toHaveLength(qs);
+      expect(template.split('__ERPX_LIST_PAGE_FRAGMENT__')).toHaveLength(2);
+      expect(createHash('sha256').update(template).digest('hex')).toBe(sha);
+      expect(registry).toContain(kind);
+      expect(await readFile(src('native-work-plan.ts'), 'utf8')).toContain(kind);
+    }
+    expect(registry).toContain('fn assembled_list_page_plan');
+    expect(registry).toContain("fragment.contains(';')");
+    const plan = await readFile(src('native-work-plan.ts'), 'utf8');
+    expect(plan).toContain('WP_LIST_PAGE_FRAGMENT_MARKER');
+    expect(plan).toContain('WP_LIST_PAGE_FRAGMENT_MAX_BYTES = 16_000');
+    expect(plan).toContain('export async function nativeWorkFragmentAll');
+    expect(plan).toContain('[fragment, ...values]');
+    const listPage = await readFile(src('list-page.ts'), 'utf8');
+    expect(listPage).toContain('nativeWorkFragmentAll');
+    expect(listPage).toContain('WP_RD_LIST_PAGE_CURSOR_DESC:WP_RD_LIST_PAGE_CURSOR_ASC');
+    expect(listPage).toContain('listPageNativeValid');
+    expect(listPage).toContain('validListPageFragment');
+    // Retained verbatim fallback for guard failures.
+    expect(listPage).toContain('WITH list AS (${options.sql}) SELECT * FROM list ${cursor?`WHERE (page_key,id) ${descending?"<":">"} (?,?)`:""} ORDER BY page_key ${descending?"DESC":"ASC"},id ${descending?"DESC":"ASC"} LIMIT ?');
+  });
+
   it('keeps the owner SELECT statement count unchanged at 17', () => {
     const count = Number(
       execFileSync(
