@@ -128,6 +128,7 @@ pub const RD_ATTACHMENT_ACTOR_CURRENT_BASE: &str = "attachment-actor-current-bas
 pub const RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY: &str = "attachment-actor-current-authority";
 pub const RD_ATTACHMENT_ACTOR_CURRENT_HR: &str = "attachment-actor-current-hr";
 pub const RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY_HR: &str = "attachment-actor-current-authority-hr";
+pub const RD_POSTING_SETUP_ENTRY_ENG: &str = "posting-setup-entry-eng";
 
 // Closed caller-unit guard kinds. A guard plans one exact read-only condition
 // that the Workflow assertion writer records and executes on the caller's unit.
@@ -1987,6 +1988,18 @@ pub const PLAN_ATTACHMENT_ACTOR_CURRENT_AUTHORITY_HR: ReadPlan = ReadPlan {
     cross_owner: &["FROM assignments g WHERE g.id=?", "FROM active_work_contexts c", "iam_same_person"],
 };
 
+/// Census-frozen eng template for `posting-setup-entry-eng`: the prod scheduled
+/// segment is replaced once by the validated `__ENG_SCHEDULED__` slot.
+pub const PLAN_POSTING_SETUP_ENTRY_ENG: ReadPlan = ReadPlan {
+    kind: RD_POSTING_SETUP_ENTRY_ENG,
+    caller: "posting.setup-entry",
+    sql: "WITH manufacturing_setup_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT a.id FROM (SELECT \"id\",\"user_id\",\"role\",\"modules_json\",\"company_id\",\"branch_id\",\"valid_from\",\"valid_until\",\"revoked_at\",\"version\",\"scope_kind\",\"scope_node_id\",\"parent_id\",\"source\",\"source_id\" FROM assignments) a CROSS JOIN (SELECT ?::text company_id,NULL::text branch_id,NULL::text department_id) manufacturing_setup_scope CROSS JOIN manufacturing_setup_clock\n WHERE a.id=? AND a.user_id=? AND a.company_id=manufacturing_setup_scope.company_id AND a.role=? AND a.version=? AND a.scope_kind='holding'\n AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=manufacturing_setup_scope.company_id\n    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_role_allows(g.role,g.company_id,'finance.read')\n    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=manufacturing_setup_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=manufacturing_setup_scope.department_id)) AND (EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=manufacturing_setup_scope.company_id\n    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_role_allows(g.role,g.company_id,'finance.write')\n    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=manufacturing_setup_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=manufacturing_setup_scope.department_id)) OR EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=manufacturing_setup_scope.company_id\n    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_role_allows(g.role,g.company_id,'finance.approve')\n    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=manufacturing_setup_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=manufacturing_setup_scope.department_id)))\n AND __ENG_SCHEDULED__\n AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=manufacturing_setup_scope.company_id AND starts_at<=manufacturing_setup_clock.now_ms AND state<>'inactive'\n      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=manufacturing_setup_scope.company_id AND retained_at<=manufacturing_setup_clock.now_ms\n        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='manufacturing' AND purchase.package_version=1))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=manufacturing_setup_scope.company_id AND starts_at<=manufacturing_setup_clock.now_ms AND state<>'inactive'\n      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=manufacturing_setup_scope.company_id AND retained_at<=manufacturing_setup_clock.now_ms\n        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='manufacturing' AND purchase.package_version=1))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=manufacturing_setup_scope.company_id AND starts_at<=manufacturing_setup_clock.now_ms AND state<>'inactive'\n      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=manufacturing_setup_scope.company_id AND retained_at<=manufacturing_setup_clock.now_ms\n        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='pos' AND purchase.package_version=1)) OR (EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=manufacturing_setup_scope.company_id AND starts_at<=manufacturing_setup_clock.now_ms AND state<>'inactive'\n      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=manufacturing_setup_scope.company_id AND retained_at<=manufacturing_setup_clock.now_ms\n        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='pms' AND purchase.package_version=1)) OR (EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=manufacturing_setup_scope.company_id AND starts_at<=manufacturing_setup_clock.now_ms AND state<>'inactive'\n      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=manufacturing_setup_scope.company_id AND retained_at<=manufacturing_setup_clock.now_ms\n        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='sales' AND purchase.package_version=1)) OR (EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=manufacturing_setup_scope.company_id AND starts_at<=manufacturing_setup_clock.now_ms AND state<>'inactive'\n      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=manufacturing_setup_scope.company_id AND retained_at<=manufacturing_setup_clock.now_ms\n        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='manufacturing' AND purchase.package_version=1))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=manufacturing_setup_scope.company_id AND starts_at<=manufacturing_setup_clock.now_ms AND state<>'inactive'\n      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=manufacturing_setup_scope.company_id AND retained_at<=manufacturing_setup_clock.now_ms\n        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='manufacturing' AND purchase.package_version=1)))",
+    binds: &[BindField::CompanyId, BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::Version, BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::AssignmentId, BindField::UserId, BindField::Role],
+    scope: ScopeRequirement { company: true, branch: false, order: false, specification: false, version: true },
+    authority: Authority { permission: "finance.read+finance.write+finance.approve", module: "manufacturing", source: "posting.setup" },
+    cross_owner: &["FROM assignments g WHERE g.id=?", "company_package_grants", "company_package_history_rights"],
+};
+
 pub const PLANS: &[ReadPlan] = &[
     PLAN_SPECIFICATION,
     PLAN_SPECIFICATION_VERSION,
@@ -2072,6 +2085,7 @@ pub const PLANS: &[ReadPlan] = &[
     PLAN_ATTACHMENT_ACTOR_CURRENT_AUTHORITY,
     PLAN_ATTACHMENT_ACTOR_CURRENT_HR,
     PLAN_ATTACHMENT_ACTOR_CURRENT_AUTHORITY_HR,
+    PLAN_POSTING_SETUP_ENTRY_ENG,
 ];
 
 /// Exact assertion condition for the attachment order version witness.
@@ -2277,8 +2291,8 @@ mod tests {
 
     #[test]
     fn closed_registry_of_caller_unit_reads_and_guards() {
-        assert_eq!(PLANS.len(), 84);
-        assert_eq!(kinds().count(), 84);
+        assert_eq!(PLANS.len(), 85);
+        assert_eq!(kinds().count(), 85);
         assert_eq!(GUARDS.len(), 10);
         assert_eq!(guard_kinds().count(), 10);
         assert_eq!(LOCKS.len(), 8);
@@ -2297,7 +2311,7 @@ mod tests {
         }
         assert_eq!(
             kinds().collect::<std::collections::BTreeSet<_>>().len(),
-            84,
+            85,
             "read kinds must be unique"
         );
         assert_eq!(
@@ -2844,5 +2858,19 @@ mod tests {
         let hr = plan(RD_ATTACHMENT_ACTOR_CURRENT_HR).unwrap();
         assert_eq!(hr.binds[21], BindField::HrAppointmentVersion);
         assert_eq!(hr.binds[22], BindField::UserId);
+    }
+
+    #[test]
+    fn posting_eng_template_keeps_one_slot_and_frozen_purchases() {
+        let entry = plan(RD_POSTING_SETUP_ENTRY_ENG).unwrap();
+        assert_eq!(entry.sql.len(), 6618);
+        assert_eq!(entry.binds.len(), 14);
+        assert_eq!(entry.sql.matches('?').count(), 14);
+        assert_eq!(entry.sql.matches("__ENG_SCHEDULED__").count(), 1);
+        assert!(entry.sql.starts_with("WITH manufacturing_setup_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT a.id FROM ("));
+        assert!(entry.sql.contains("AND __ENG_SCHEDULED__\n AND (("));
+        assert_eq!(entry.binds[0], BindField::CompanyId);
+        assert_eq!(entry.binds[4], BindField::Version);
+        assert_eq!(entry.binds[13], BindField::Role);
     }
 }

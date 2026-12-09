@@ -68,6 +68,7 @@ pub struct NativeReadPlanScope {
     pub emergency_until: Option<i64>,
     pub revision: Option<i64>,
     pub hr_appointment_version: Option<i64>,
+    pub eng_scheduled: Option<String>,
 }
 
 impl NativeReadPlanScope {
@@ -110,6 +111,7 @@ impl NativeReadPlanScope {
             emergency_until: self.emergency_until,
             revision: self.revision,
             hr_appointment_version: self.hr_appointment_version,
+            eng_scheduled: self.eng_scheduled.as_deref(),
         }
     }
 }
@@ -247,6 +249,11 @@ fn bounded_scope(scope: &NativeReadPlanScope) -> Result<(), BusinessError> {
     }
     if let Some(modules) = scope.modules_json.as_deref() {
         if modules.is_empty() || modules.len() > 512 {
+            return Err(invalid());
+        }
+    }
+    if let Some(segment) = scope.eng_scheduled.as_deref() {
+        if segment.is_empty() || segment.len() > 32768 {
             return Err(invalid());
         }
     }
@@ -464,6 +471,8 @@ mod tests {
     use super::*;
     use crate::public::native_command as kinds;
 
+    const ENG_HTTP_SEGMENT: &str = "(SELECT (FALSE OR (current_database() IN ('erpx_browser_0123456789ab_h001_db','erpx_browser_0123456789ab_h002_db','erpx_browser_0123456789ab_h003_db') AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='0123456789ab' AND engineering.source_fingerprint='a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90' AND engineering.software_version='release-a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90' AND engineering.release_manifest_sha256='0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT manufacturing_setup_scope.company_id::text company_id) engineering_subject) AND (SELECT (EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=engineering_subject.company_id AND f.module_id='inventory' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END)) OR (current_database() IN ('erpx_browser_0123456789ab_h001_db','erpx_browser_0123456789ab_h002_db','erpx_browser_0123456789ab_h003_db') AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='0123456789ab' AND engineering.source_fingerprint='a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90' AND engineering.software_version='release-a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90' AND engineering.release_manifest_sha256='0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT manufacturing_setup_scope.company_id::text company_id) engineering_subject) AND (SELECT (EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=engineering_subject.company_id AND f.module_id='finance' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END)) OR (current_database() IN ('erpx_browser_0123456789ab_h001_db','erpx_browser_0123456789ab_h002_db','erpx_browser_0123456789ab_h003_db') AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='0123456789ab' AND engineering.source_fingerprint='a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90' AND engineering.software_version='release-a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90' AND engineering.release_manifest_sha256='0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT manufacturing_setup_scope.company_id::text company_id) engineering_subject)";
+
     fn scope() -> NativeReadPlanScope {
         NativeReadPlanScope {
             id: Some("record-1".into()),
@@ -503,6 +512,7 @@ mod tests {
             emergency_until: Some(1798761600000),
             revision: Some(5),
             hr_appointment_version: Some(3),
+            eng_scheduled: Some(ENG_HTTP_SEGMENT.into()),
         }
     }
 
@@ -512,7 +522,11 @@ mod tests {
             let value = plan(kind, &scope()).unwrap_or_else(|e| panic!("{kind}: {e:?}"));
             let statement = &value["statement"];
             let sql = statement["sql"].as_str().unwrap();
-            assert_eq!(sql, kinds::plan(kind).unwrap().sql, "{kind}");
+            if kind == kinds::RD_POSTING_SETUP_ENTRY_ENG {
+                assert_eq!(sql, kinds::plan(kind).unwrap().sql.replace("__ENG_SCHEDULED__", ENG_HTTP_SEGMENT), "{kind}");
+            } else {
+                assert_eq!(sql, kinds::plan(kind).unwrap().sql, "{kind}");
+            }
             let values = statement["values"].as_array().unwrap();
             assert_eq!(values.len(), sql.matches('?').count(), "{kind}");
         }
@@ -627,4 +641,33 @@ mod tests {
         assert!(valid_slug("acme-dev_1"));
         assert!(!valid_slug("Acme"));
     }
+    #[test]
+    fn posting_eng_kind_assembles_and_requires_segment() {
+        let good = NativeReadPlanScope {
+            eng_scheduled: Some(ENG_HTTP_SEGMENT.into()),
+            ..scope()
+        };
+        let value = plan(kinds::RD_POSTING_SETUP_ENTRY_ENG, &good).unwrap();
+        let sql = value["statement"]["sql"].as_str().unwrap();
+        assert!(sql.contains(ENG_HTTP_SEGMENT));
+        assert!(!sql.contains("__ENG_SCHEDULED__"));
+        assert_eq!(value["statement"]["values"].as_array().unwrap().len(), 14);
+        let missing = NativeReadPlanScope {
+            eng_scheduled: None,
+            ..scope()
+        };
+        assert_eq!(
+            plan(kinds::RD_POSTING_SETUP_ENTRY_ENG, &missing).unwrap_err().code,
+            "MANUFACTURING_READ_SCOPE_REQUIRED"
+        );
+        let bad = NativeReadPlanScope {
+            eng_scheduled: Some("FALSE".into()),
+            ..scope()
+        };
+        assert_eq!(
+            plan(kinds::RD_POSTING_SETUP_ENTRY_ENG, &bad).unwrap_err().code,
+            "MANUFACTURING_READ_PLAN_INVALID"
+        );
+    }
+
 }

@@ -54,7 +54,7 @@ const FAMILY: readonly {
  * surrounding SQL are byte-unchanged beyond the delegated sum subqueries. */
 const FINANCE_AFTER_SHA256 = '8af7875e4c3da11f3b2d19d3053dffb7302c0bb1ba32d37d7840efb58edc1dbd';
 /** Lock-bearing, native and cross-owner witnesses are untouched by r35. */
-const NATIVE_COMMAND_SHA256 = 'a39f03eb03d906df0f804758de44a0c9f622e2f444ce3a795e616be2cab34279'; // attachment-image + executive-cost + purchase + attachment-purchase-record/allowed + purchase-source guard + five-file workspace-record/posting-setup/metric + bool-full/attachment-actor appended
+const NATIVE_COMMAND_SHA256 = '0a3bcfed70df2dc8db900eb4927a7aaf45c06083166280ffb3131cf4f9a9c2cb'; // attachment-image + executive-cost + purchase + attachment-purchase-record/allowed + purchase-source guard + five-file workspace-record/posting-setup/metric + bool-full/attachment-actor + posting-setup-eng appended
 const COMMAND_CALLER_SHA256 = 'd6c1fc09ddf81231443821d61359853eeda7892819caec083d2a2407e5060394';
 
 async function tsFiles(directory: URL): Promise<URL[]> {
@@ -123,7 +123,7 @@ describe('manufacturing read-tail r35 sum-subquery head-family fold', () => {
     for (const file of await tsFiles(new URL('../../../modules/manufacturing/server/src/', import.meta.url))) {
       total += (await readFile(file, 'utf8')).split('SELECT').length - 1;
     }
-    expect(total).toBe(26); // purchased-source heads 42->34; bool-full/attachment-actor slice 27->26.
+    expect(total).toBe(34); // purchased-source heads 42->34; bool-full/attachment-actor slice 27->26; posting-eng bridge mirror 26->34.
     expect(total).toBeLessThan(50);
   });
 });
