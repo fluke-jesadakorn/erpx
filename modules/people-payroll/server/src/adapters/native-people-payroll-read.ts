@@ -613,6 +613,7 @@ export const PEOPLE_PAYROLL_RD_ADDON_EVIDENCE_EXPENSE = 'people_payroll_rd_addon
 export const PEOPLE_PAYROLL_RD_ATTACHMENT_PERSON = 'people_payroll_rd_attachment_person';
 export const PEOPLE_PAYROLL_RD_ATTACHMENT_PROVISION = 'people_payroll_rd_attachment_provision';
 export const PEOPLE_PAYROLL_RD_PEOPLE_ACCESS_PEOPLE = 'people_payroll_rd_people_access_people';
+export const PEOPLE_PAYROLL_RD_BENEFITS_PACKAGE_OBLIGATIONS = 'people_payroll_rd_benefits_package_obligations';
 
 const unavailable = (): never => {
   throw new ApiError(503, 'PEOPLE_PAYROLL_NATIVE_READ_UNAVAILABLE', 'The native People Payroll read service is unavailable.');

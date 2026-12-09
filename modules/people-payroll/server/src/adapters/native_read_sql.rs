@@ -4024,6 +4024,34 @@ pub const RD_LEAVE_REPORT_15: &str = "people_payroll_rd_leave_report_15";
 const SQL_RD_LEAVE_REPORT_15: &str = r#"SELECT o.engagement_id,o.eligible,o.version,e.self_service_top_level top_level FROM overtime_eligibility o JOIN hr_engagements e ON e.id=o.engagement_id AND e.company_id=o.company_id WHERE o.company_id=?"#;
 const READ_RD_LEAVE_REPORT_15: NativeReadStatement = NativeReadStatement { kind: RD_LEAVE_REPORT_15, sql: SQL_RD_LEAVE_REPORT_15, bind_count: 1 };
 
+/// Native successor of the Benefits package-obligations people-payroll facts read.
+pub const RD_BENEFITS_PACKAGE_OBLIGATIONS: &str = "people_payroll_rd_benefits_package_obligations";
+const SQL_RD_BENEFITS_PACKAGE_OBLIGATIONS: &str = r#"WITH scope AS(SELECT ?::text company_id),elections AS MATERIALIZED(SELECT e.* FROM (SELECT e.*,EXISTS(SELECT 1 FROM benefit_election_events event JOIN command_receipts command ON command.record_id=e.id
+ AND command.operation='benefits.election.'||CASE WHEN event.action IN ('create','elect') THEN 'create' ELSE event.action END
+ AND command.actor_id=event.actor_id AND command.authority_json::jsonb->>'companyId'=e.company_id
+ AND command.result_json::jsonb->>'id'=e.id AND command.result_json::jsonb->>'status'=event.status
+ AND command.result_json::jsonb->>'version'=event.version::text
+ WHERE event.election_id=e.id AND event.status=e.status AND event.version<=e.version) terminal_proven FROM benefit_elections e) e,scope WHERE e.company_id=scope.company_id)
+ SELECT 'worker' kind,e.id,e.version,e.status state,jsonb_build_object('election',to_jsonb(e),'person',jsonb_build_object('id',p.id,'companyId',p.company_id,'status',p.status,'version',p.version,'userId',p.user_id),'engagement',to_jsonb(engagement)) image,
+ p.id IS NULL OR engagement.id IS NULL OR engagement.person_id IS DISTINCT FROM e.person_id OR NOT e.terminal_proven pending
+ FROM elections e LEFT JOIN hr_people p ON p.id=e.person_id AND p.company_id=e.company_id LEFT JOIN hr_engagements engagement ON engagement.id=e.engagement_id AND engagement.company_id=e.company_id
+ UNION ALL SELECT 'dependent-worker',d.id,d.version,d.status,to_jsonb(d)||jsonb_build_object('personId',p.id,'personCompanyId',p.company_id,'personVersion',p.version),p.id IS NULL
+ FROM (SELECT d.*,EXISTS(SELECT 1 FROM benefit_dependent_events event JOIN command_receipts command ON command.record_id=d.id
+ AND command.operation='benefits.dependent.'||CASE WHEN event.action IN ('create','elect') THEN 'create' ELSE event.action END
+ AND command.actor_id=event.actor_id AND command.authority_json::jsonb->>'companyId'=d.company_id
+ AND command.result_json::jsonb->>'id'=d.id AND command.result_json::jsonb->>'status'=event.status
+ AND command.result_json::jsonb->>'version'=event.version::text
+ WHERE event.dependent_id=d.id AND event.status=d.status AND event.version<=d.version) terminal_proven FROM benefit_dependents d) d CROSS JOIN scope LEFT JOIN hr_people p ON p.id=d.person_id AND p.company_id=d.company_id WHERE d.company_id=scope.company_id
+ UNION ALL SELECT 'payroll-capture',capture.id,capture.run_version,capture.run_status,to_jsonb(capture),capture.input_company_id IS DISTINCT FROM capture.company_id OR capture.engagement_id IS DISTINCT FROM capture.input_engagement_id OR capture.run_currency IS DISTINCT FROM capture.input_currency
+ OR capture.source->>'election_id' IS DISTINCT FROM capture.election_id OR capture.source->>'person_id' IS DISTINCT FROM capture.person_id OR capture.source->>'engagement_id' IS DISTINCT FROM capture.input_engagement_id OR capture.source->>'currency' IS DISTINCT FROM capture.input_currency OR capture.source->>'source_election_version' IS DISTINCT FROM capture.source_election_version::text OR capture.source->>'employee_deduction_minor' IS DISTINCT FROM capture.employee_deduction_minor::text OR capture.source->>'employer_cost_minor' IS DISTINCT FROM capture.employer_cost_minor::text
+ FROM (SELECT item.id,item.run_id,item.engagement_id,item.status,item.input_snapshot_json,run.company_id,run.version run_version,run.status run_status,run.currency run_currency,benefit.value source,
+ input.id input_id,input.election_id,input.company_id input_company_id,input.person_id,input.engagement_id input_engagement_id,input.currency input_currency,input.source_election_version,input.employee_deduction_minor,input.employer_cost_minor
+ FROM hr_payroll_items item JOIN hr_payroll_runs run ON run.id=item.run_id
+ CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(item.input_snapshot_json::jsonb->'benefitInputs')='array' THEN item.input_snapshot_json::jsonb->'benefitInputs' ELSE '[]'::jsonb END) benefit(value)
+ JOIN (SELECT * FROM benefit_payroll_inputs) input ON input.id=benefit.value->>'id' AND input.company_id=run.company_id) capture,scope WHERE capture.company_id=scope.company_id
+ ORDER BY kind,id"#;
+const READ_RD_BENEFITS_PACKAGE_OBLIGATIONS: NativeReadStatement = NativeReadStatement { kind: RD_BENEFITS_PACKAGE_OBLIGATIONS, sql: SQL_RD_BENEFITS_PACKAGE_OBLIGATIONS, bind_count: 1 };
+
 const READS: &[NativeReadStatement] = &[
     READ_RD_LEAVE_REPORT_1,
     READ_RD_LEAVE_REPORT_2,
@@ -4618,6 +4646,7 @@ const READS: &[NativeReadStatement] = &[
     READ_EXPENSE_BATCH_RECEIPT_LEGACY,
     READ_EXPENSE_BATCH_RECEIPT_CURRENT,
     READ_PEOPLE_ACCESS_PEOPLE,
+    READ_RD_BENEFITS_PACKAGE_OBLIGATIONS,
 ];
 
 /// Whether a kind is an allow-listed owner read (never a write command).
@@ -4957,7 +4986,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 593);
+        assert_eq!(READS.len(), 594);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -4982,7 +5011,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 593);
+        assert_eq!(READS.len(), 594);
     }
 
     #[test]
@@ -5156,5 +5185,24 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
+    }
+
+    #[test]
+    fn benefits_package_obligations_read_plan_is_ledger_free_and_bounded() {
+        let read = read_statement(RD_BENEFITS_PACKAGE_OBLIGATIONS).expect("read kind");
+        assert_eq!(read.kind, RD_BENEFITS_PACKAGE_OBLIGATIONS);
+        assert!(read.sql.to_ascii_uppercase().starts_with("WITH SCOPE AS(SELECT"));
+        assert_eq!(read.bind_count, 1);
+        assert_eq!(read.sql.matches('?').count(), 1);
+        assert!(read.sql.contains("benefit_elections"));
+        assert!(read.sql.contains("benefit_dependents"));
+        assert!(read.sql.contains("benefit_payroll_inputs"));
+        let upper = read.sql.to_ascii_uppercase();
+        assert!(!upper.contains("INSERT"));
+        assert!(!upper.contains("UPDATE"));
+        assert!(!upper.contains("DELETE"));
+        assert!(!upper.contains("FOR UPDATE"));
+        assert!(!upper.contains("FOR SHARE"));
+        assert!(is_read(RD_BENEFITS_PACKAGE_OBLIGATIONS));
     }
 }
