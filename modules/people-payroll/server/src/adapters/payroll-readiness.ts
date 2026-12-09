@@ -1,8 +1,7 @@
-import {ppRd44PurchaseClockProbe} from './pp-read-tail-r44-sources';
 import { payrollContractorCount, payrollPendingTimeCount } from './pp-read-tail-r26-native';
 import { PP_GUARD_READINESS_ADVANCE_REPAYMENT, PP_GUARD_READINESS_ENGAGEMENT_VERSION, PP_GUARD_READINESS_PAY_GROUP_VERSION, PP_GUARD_READINESS_RUN_PREVIEW, PP_GUARD_READINESS_TIME_ENTRY_ROW, PP_LOCK_PAY_GROUP_IMAGE_RUN, PP_LOCK_PAY_GROUP_IMAGE_SCHEDULE, PP_LOCK_PAYROLL_PREVIEW_RUN, drainScheduledEngagements, drainScheduledIncomplete, ppLockFirst } from './pp-read-tail-r67-native';
 import { nativePpGuard, nativePpStatement, nativePpCommand, nativePpWriteOf } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
-import { nativePeoplePayrollReadAll, PEOPLE_PAYROLL_RD_PAYROLL_COST_EVIDENCE_ASSIGNMENTS, PEOPLE_PAYROLL_RD_PAYROLL_COST_EVIDENCE_TIME, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_COMPENSATION, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_ENTRIES, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_COST_ASSIGNMENTS, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_HANDOFFS, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_ADVANCES, PEOPLE_PAYROLL_RD_PAYROLL_READINESS_MISSING, PEOPLE_PAYROLL_RD_PAYROLL_READINESS_MISSING_OVERTIME, PEOPLE_PAYROLL_RD_PAYROLL_COST_EVIDENCE_ENGAGEMENTS, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_CURRENT, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_GROUP, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_ENGAGEMENT, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_FRESH_RUN, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_GUARDS_RUN, PEOPLE_PAYROLL_RD_PAYROLL_READINESS_RUN, PEOPLE_PAYROLL_RD_PAYROLL_READINESS_TODAY, PEOPLE_PAYROLL_RD_PAYROLL_SUBMIT_REVIEW_RUN, PEOPLE_PAYROLL_RD_PAYROLL_SCHEDULE_GROUP, PEOPLE_PAYROLL_RD_PAYROLL_SCHEDULE_EXISTING, PEOPLE_PAYROLL_RD_PAYROLL_READINESS_EMPLOYEES, PEOPLE_PAYROLL_RD_PAYROLL_READINESS_CONTRACTORS, PEOPLE_PAYROLL_RD_PAYROLL_READINESS_PENDING_TIME, PEOPLE_PAYROLL_RD_PAY_GROUP_IMAGE } from './native-people-payroll-read';
+import { nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_READY_GROUPS_OPEN,PEOPLE_PAYROLL_RD_READY_GROUPS_ENFORCED,PEOPLE_PAYROLL_RD_READY_PREVIEWS_OPEN,PEOPLE_PAYROLL_RD_READY_PREVIEWS_ENFORCED, PEOPLE_PAYROLL_RD_PAYROLL_COST_EVIDENCE_ASSIGNMENTS, PEOPLE_PAYROLL_RD_PAYROLL_COST_EVIDENCE_TIME, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_COMPENSATION, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_ENTRIES, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_COST_ASSIGNMENTS, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_HANDOFFS, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_ADVANCES, PEOPLE_PAYROLL_RD_PAYROLL_READINESS_MISSING, PEOPLE_PAYROLL_RD_PAYROLL_READINESS_MISSING_OVERTIME, PEOPLE_PAYROLL_RD_PAYROLL_COST_EVIDENCE_ENGAGEMENTS, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_CURRENT, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_GROUP, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_ENGAGEMENT, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_FRESH_RUN, PEOPLE_PAYROLL_RD_PAYROLL_SOURCE_GUARDS_RUN, PEOPLE_PAYROLL_RD_PAYROLL_READINESS_RUN, PEOPLE_PAYROLL_RD_PAYROLL_READINESS_TODAY, PEOPLE_PAYROLL_RD_PAYROLL_SUBMIT_REVIEW_RUN, PEOPLE_PAYROLL_RD_PAYROLL_SCHEDULE_GROUP, PEOPLE_PAYROLL_RD_PAYROLL_SCHEDULE_EXISTING, PEOPLE_PAYROLL_RD_PAYROLL_READINESS_EMPLOYEES, PEOPLE_PAYROLL_RD_PAYROLL_READINESS_CONTRACTORS, PEOPLE_PAYROLL_RD_PAYROLL_READINESS_PENDING_TIME, PEOPLE_PAYROLL_RD_PAY_GROUP_IMAGE } from './native-people-payroll-read';
 import {activePayee} from './pp-read-tail-r53-native';
 import { payrollItemSourceRows } from './payroll-item-source-read';
 import { withPayrollPurchasedCommand, withPayrollPurchasedRead, withPayrollJobsPurchasedTransaction } from "@erpx/people-payroll-server/adapters/payroll-purchases";
@@ -95,7 +94,6 @@ function context(provided?: SqlDatabase, mode: PackageEnforcementMode = "disable
     let database = provided!;
     const one = async <T>(kind: string, values: readonly unknown[]): Promise<T | null> =>
         (await nativePeoplePayrollReadAll<T>(kind, values, database)).results[0] ?? null;
-    const purchase = (company: string, purpose: CapabilityPurpose) => mode === "enforced" ? ppRd44PurchaseClockProbe(purchasedCapabilityPredicate(company,"people.payroll",purpose,"payroll_purchase_clock.now_ms"), packageClockSql, 'payroll_purchase_clock') : "TRUE";
     const repository: PayrollReadinessRepository<SqlStatement> = { readCostEvidenceBlockersEngagements(company_id: string, pay_group_id: string, currency: string, period_end: string, period_start: string, scope_engagement_id: string | null, scope_engagement_id2: string | null) {
             return nativePeoplePayrollReadAll<{ id: string; start_date: string; end_date: string | null; person_id: string; legal_name: string }>(PEOPLE_PAYROLL_RD_PAYROLL_COST_EVIDENCE_ENGAGEMENTS, [company_id, pay_group_id, currency, period_end, period_start, scope_engagement_id, scope_engagement_id2], database);
         },
@@ -181,7 +179,7 @@ function context(provided?: SqlDatabase, mode: PackageEnforcementMode = "disable
         guard41(key: string, value: "preview", runId: string, companyId: string, expectedVersion: number, inputDigest: string) { return nativePpGuard(PP_GUARD_READINESS_RUN_PREVIEW, key, value, [runId, companyId, expectedVersion, inputDigest]); },
         stageSubmitPayrollReviewEffect(userId: string, inputDigest: string, now: number, now2: number, runId: string, companyId: string, expectedVersion: number) { return nativePpStatement('pp_payroll_readiness_stmt_1').bind(userId, inputDigest, now, now2, runId, companyId, expectedVersion); },
         readGetPayrollScheduleGroup(groupId: string, companyId: string) { return one<Schedule>(PEOPLE_PAYROLL_RD_PAYROLL_SCHEDULE_GROUP, [groupId, companyId]); },
-        readDrainPayrollSchedulesGroups() { return database.prepare(`SELECT id,company_id,currency,country_code,frequency,timezone,schedule_enabled,pay_delay_days,schedule_anchor_date,schedule_version FROM hr_pay_groups WHERE status='active' AND schedule_enabled=TRUE AND ${purchase("hr_pay_groups.company_id","new-work")} ORDER BY id`).all<Schedule>(); },
+        readDrainPayrollSchedulesGroups() { return nativePeoplePayrollReadAll<Schedule>(mode==='enforced'?PEOPLE_PAYROLL_RD_READY_GROUPS_ENFORCED:PEOPLE_PAYROLL_RD_READY_GROUPS_OPEN,[],database); },
         readDrainPayrollSchedulesExisting(company_id: string, id: string, periodStart: string, periodEnd: string) { return one(PEOPLE_PAYROLL_RD_PAYROLL_SCHEDULE_EXISTING, [company_id, id, periodStart, periodEnd]); },
         async stageDrainPayrollSchedulesResult(id: string, company_id: string, id2: string, periodStart: string, periodEnd: string, payDate: string, currency: string, timestamp: number, timestamp2: number, company_id2: string, id3: string, periodStart2: string, periodEnd2: string, scheduleVersion: number) {
             const insert = (tx: SqlDatabase) => nativePpStatement('pp_payroll_readiness_stmt_3').bind(id, company_id, id2, periodStart, periodEnd, payDate, currency, timestamp, timestamp2, company_id2, id3, periodStart2, periodEnd2).run();
@@ -198,13 +196,10 @@ function context(provided?: SqlDatabase, mode: PackageEnforcementMode = "disable
             }));
         },
         readDrainPayrollScheduledPreviewsDue(value: number) {
-            return database.prepare(`SELECT r.id,g.timezone FROM hr_payroll_runs r JOIN hr_pay_groups g ON g.id=r.pay_group_id
-    WHERE r.created_by='system:payroll-schedule' AND r.mode='preview' AND r.status IN ('draft','failed')
-      AND g.status='active' AND g.schedule_enabled=TRUE AND (r.status='draft' OR r.updated_at<?) AND ${purchase('r.company_id','settle-existing')}
-    ORDER BY r.period_end,r.id LIMIT 25`).bind(value).all<{
+            return nativePeoplePayrollReadAll<{
                 id: string;
                 timezone: string;
-            }>();
+            }>(mode==='enforced'?PEOPLE_PAYROLL_RD_READY_PREVIEWS_ENFORCED:PEOPLE_PAYROLL_RD_READY_PREVIEWS_OPEN,[value],database);
         },
         async readDrainPayrollScheduledPreviewsRun(id: string) {
             const run = await ppLockFirst<{

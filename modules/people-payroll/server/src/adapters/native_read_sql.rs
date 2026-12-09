@@ -3934,7 +3934,31 @@ const SQL_RD_CAL_HOLIDAYS_ENFORCED: &str = r#"SELECT h.id,h.name,h.holiday_date,
  GROUP BY h.id,h.name,h.holiday_date,c.timezone,c.name,e.department_id,e.branch_id ORDER BY h.id,e.department_id,e.branch_id LIMIT ?"#;
 const READ_RD_CAL_HOLIDAYS_ENFORCED: NativeReadStatement = NativeReadStatement { kind: RD_CAL_HOLIDAYS_ENFORCED, sql: SQL_RD_CAL_HOLIDAYS_ENFORCED, bind_count: 12 };
 
+/// Native successors of the payroll readiness schedule reads.
+pub const RD_READY_GROUPS_OPEN: &str = "people_payroll_rd_ready_groups_open";
+const SQL_RD_READY_GROUPS_OPEN: &str = r#"SELECT id,company_id,currency,country_code,frequency,timezone,schedule_enabled,pay_delay_days,schedule_anchor_date,schedule_version FROM hr_pay_groups WHERE status='active' AND schedule_enabled=TRUE AND TRUE ORDER BY id"#;
+const READ_RD_READY_GROUPS_OPEN: NativeReadStatement = NativeReadStatement { kind: RD_READY_GROUPS_OPEN, sql: SQL_RD_READY_GROUPS_OPEN, bind_count: 0 };
+pub const RD_READY_GROUPS_ENFORCED: &str = "people_payroll_rd_ready_groups_enforced";
+const SQL_RD_READY_GROUPS_ENFORCED: &str = r#"SELECT id,company_id,currency,country_code,frequency,timezone,schedule_enabled,pay_delay_days,schedule_anchor_date,schedule_version FROM hr_pay_groups WHERE status='active' AND schedule_enabled=TRUE AND (SELECT ((EXISTS(SELECT 1 FROM company_package_grants purchase WHERE purchase.company_id=hr_pay_groups.company_id AND purchase.package_id='people-payroll' AND purchase.package_version=1 AND purchase.starts_at<=payroll_purchase_clock.now_ms AND purchase.state='active' AND (purchase.ends_at IS NULL OR purchase.ends_at>payroll_purchase_clock.now_ms)) AND EXISTS(SELECT 1 FROM company_package_grants parent WHERE parent.company_id=hr_pay_groups.company_id AND parent.package_id='people' AND parent.package_version IN (1) AND parent.starts_at<=payroll_purchase_clock.now_ms AND parent.state='active' AND (parent.ends_at IS NULL OR parent.ends_at>payroll_purchase_clock.now_ms)))) FROM (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) payroll_purchase_clock) ORDER BY id"#;
+const READ_RD_READY_GROUPS_ENFORCED: NativeReadStatement = NativeReadStatement { kind: RD_READY_GROUPS_ENFORCED, sql: SQL_RD_READY_GROUPS_ENFORCED, bind_count: 0 };
+pub const RD_READY_PREVIEWS_OPEN: &str = "people_payroll_rd_ready_previews_open";
+const SQL_RD_READY_PREVIEWS_OPEN: &str = r#"SELECT r.id,g.timezone FROM hr_payroll_runs r JOIN hr_pay_groups g ON g.id=r.pay_group_id
+    WHERE r.created_by='system:payroll-schedule' AND r.mode='preview' AND r.status IN ('draft','failed')
+      AND g.status='active' AND g.schedule_enabled=TRUE AND (r.status='draft' OR r.updated_at<?) AND TRUE
+    ORDER BY r.period_end,r.id LIMIT 25"#;
+const READ_RD_READY_PREVIEWS_OPEN: NativeReadStatement = NativeReadStatement { kind: RD_READY_PREVIEWS_OPEN, sql: SQL_RD_READY_PREVIEWS_OPEN, bind_count: 1 };
+pub const RD_READY_PREVIEWS_ENFORCED: &str = "people_payroll_rd_ready_previews_enforced";
+const SQL_RD_READY_PREVIEWS_ENFORCED: &str = r#"SELECT r.id,g.timezone FROM hr_payroll_runs r JOIN hr_pay_groups g ON g.id=r.pay_group_id
+    WHERE r.created_by='system:payroll-schedule' AND r.mode='preview' AND r.status IN ('draft','failed')
+      AND g.status='active' AND g.schedule_enabled=TRUE AND (r.status='draft' OR r.updated_at<?) AND (SELECT ((EXISTS(SELECT 1 FROM company_package_grants purchase WHERE purchase.company_id=r.company_id AND purchase.package_id='people-payroll' AND purchase.package_version=1 AND purchase.starts_at<=payroll_purchase_clock.now_ms AND purchase.state<>'inactive') AND EXISTS(SELECT 1 FROM company_package_grants parent WHERE parent.company_id=r.company_id AND parent.package_id='people' AND parent.package_version IN (1) AND parent.starts_at<=payroll_purchase_clock.now_ms AND parent.state<>'inactive'))) FROM (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) payroll_purchase_clock)
+    ORDER BY r.period_end,r.id LIMIT 25"#;
+const READ_RD_READY_PREVIEWS_ENFORCED: NativeReadStatement = NativeReadStatement { kind: RD_READY_PREVIEWS_ENFORCED, sql: SQL_RD_READY_PREVIEWS_ENFORCED, bind_count: 1 };
+
 const READS: &[NativeReadStatement] = &[
+    READ_RD_READY_GROUPS_OPEN,
+    READ_RD_READY_GROUPS_ENFORCED,
+    READ_RD_READY_PREVIEWS_OPEN,
+    READ_RD_READY_PREVIEWS_ENFORCED,
     READ_RD_CAL_LEAVE_ROWS_OPEN,
     READ_RD_CAL_LEAVE_ROWS_ENFORCED,
     READ_RD_CAL_HOLIDAYS_OPEN,
@@ -4845,7 +4869,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 571);
+        assert_eq!(READS.len(), 575);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -4870,7 +4894,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 571);
+        assert_eq!(READS.len(), 575);
     }
 
     #[test]
