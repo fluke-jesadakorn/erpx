@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32728,
+    "revision": 32730,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T10:01:53.875Z",
-      "expiresAt": "2026-12-09T10:31:53.875Z",
+      "heartbeatAt": "2026-12-09T10:02:27.257Z",
+      "expiresAt": "2026-12-09T10:32:27.257Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -352188,7 +352188,7 @@
         "owner": "legal",
         "title": "Legal evidence engineering dim-flag reads",
         "kind": "migration",
-        "status": "integrating",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -352202,21 +352202,43 @@
         "resources": [
           "owner:legal"
         ],
-        "claim": {
-          "runId": "run-20261209-g5-lead-r2",
-          "agentId": "g5-lead",
-          "claimedAt": "2026-12-09T10:02:03.263Z",
-          "heartbeatAt": "2026-12-09T10:02:03.263Z",
-          "expiresAt": "2026-12-09T10:32:03.263Z",
-          "generation": 334
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "claim": null,
+        "baseSha": "f5941838dc73400cf1264f2713e38c1d26392f2e",
+        "implementedCommit": "773f2c46e123bcad940a2e63f37e2bcb6063c062",
+        "lastPushedSha": "773f2c46e123bcad940a2e63f37e2bcb6063c062",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "773f2c46e123bcad940a2e63f37e2bcb6063c062",
+            "before": 20,
+            "after": 4,
+            "residual": [
+              {
+                "path": "modules/legal/server/src/adapters/executive-main-evidence-sources.ts",
+                "writes": 4,
+                "removalTaskId": "retire.legal.exec-evidence-fallback",
+                "removalCondition": "Delete retained builders with native-only fail-closed dispatch (integrations precedent), then evidence file audit clears."
+              }
+            ],
+            "note": "20 kinds native (point 4 + search 16 dim-flag templates covering 80 assembled shapes both identity forms; kinds 463 -> 483, ENG_KINDS 26 -> 46). Counting: 20 kinds -> 4 retained fallback sites (mismatch only)."
+          },
+          {
+            "command": "cargo test -p erpx-legal-server --lib",
+            "result": "passed",
+            "sourceSha": "773f2c46e123bcad940a2e63f37e2bcb6063c062",
+            "note": "180 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "773f2c46e123bcad940a2e63f37e2bcb6063c062",
+            "note": "worker exit 0; lead re-run no legal error lines."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Lead integrates.",
+        "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
       }
@@ -352228,20 +352250,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 3178,
-      "migratedPackets": 2716,
+      "migratedPackets": 2717,
       "statusCounts": {
         "pending": 31,
         "in_progress": 0,
         "ready_for_integration": 9,
-        "integrating": 1,
-        "migrated": 2716,
+        "integrating": 0,
+        "migrated": 2717,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T10:02:04.350Z",
+    "updatedAt": "2026-12-09T10:02:27.801Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
