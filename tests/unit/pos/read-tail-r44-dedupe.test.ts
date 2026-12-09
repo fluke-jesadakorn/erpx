@@ -91,7 +91,7 @@ describe('POS read-tail r44 catalog aggregate head dedupe', () => {
     expect(read('read-tail-r43-scope-sql.ts')).toContain("const posScopeHeadSql = (): string => '(SELECT ?::text company_id,?::text branch_id,';");
     expect(read('native-pos-day-report.ts')).toContain("'pos_day_report_");
     expect(read('native-pos-stripe-reads.ts')).toContain("'pos_stripe_");
-    expect(read('owner_writes.rs')).toContain('assert_eq!(KINDS.len(), 237)');
+    expect(read('owner_writes.rs')).toContain('assert_eq!(KINDS.len(), 239)');
     expect(read('owner_writes.rs')).toContain('assert_eq!(crate::adapters::sale_child_reads::KINDS.len(), 13)');
     expect(read('addon-package-obligations.ts')).toContain('UNION SELECT s.package_id,s.company_id,');
   });
@@ -106,7 +106,7 @@ describe('POS read-tail r44 catalog aggregate head dedupe', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(111);
+    expect(total).toBe(107);
     expect(total).toBeLessThan(172);
   });
 });

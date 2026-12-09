@@ -53,6 +53,12 @@ pub const EXEC_NET_POS_SALES_MONTH: &str = "pos_read_exec_metric_net_pos_sales_m
 pub const EXEC_POS_PAYMENT_MIX_BRANCH: &str = "pos_read_exec_metric_pos_payment_mix_branch";
 pub const EXEC_POS_PAYMENT_MIX_MONTH: &str = "pos_read_exec_metric_pos_payment_mix_month";
 pub const EXEC_POS_PAYMENT_MIX_DEFAULT: &str = "pos_read_exec_metric_pos_payment_mix_default";
+/// POS attachment policy product probe retired from `attachments-policy-facts.ts`:
+/// the fixed product/catalog/assignment/register scope read. Binds stay retired.
+pub const ATTACHMENT_POLICY_PRODUCT: &str = "pos_read_attachment_policy_product";
+/// POS attachment backfill image scan retired from `attachment-migration-facts.ts`:
+/// the fixed company-free specialized-attachment image read. No binds.
+pub const ATTACHMENT_BACKFILL_IMAGES: &str = "pos_read_attachment_backfill_images";
 
 pub const KINDS: &[&str] = &[
     ATTACH_OWNER_SALE,
@@ -84,6 +90,8 @@ pub const KINDS: &[&str] = &[
     EXEC_POS_PAYMENT_MIX_BRANCH,
     EXEC_POS_PAYMENT_MIX_MONTH,
     EXEC_POS_PAYMENT_MIX_DEFAULT,
+    ATTACHMENT_POLICY_PRODUCT,
+    ATTACHMENT_BACKFILL_IMAGES,
 ];
 
 pub fn supported(kind: &str) -> bool {
@@ -266,6 +274,21 @@ pub fn sql(kind: &str) -> Option<&'static str> {
       FROM pos_payments p JOIN pos_sales s ON s.id=p.sale_id AND s.company_id=p.company_id
       WHERE p.company_id=? AND (?::text IS NULL OR s.branch_id=?) AND s.currency=? AND s.business_date BETWEEN ? AND ?
         AND s.state='completed' AND p.state='succeeded' GROUP BY 1 ORDER BY 1"#,
+        ATTACHMENT_POLICY_PRODUCT => r#"SELECT product.company_id,product.version FROM (SELECT "id","company_id","sku","name","unit","price_minor","tax_bps","status","version","tracking_mode" FROM commerce_products) product
+    JOIN pos_catalog catalog ON catalog.product_id=product.id AND catalog.company_id=product.company_id
+    WHERE product.id=? AND product.company_id=? AND ?::text IS NULL
+      AND EXISTS(SELECT 1 FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) grant_row WHERE grant_row.id=? AND grant_row.user_id=?
+        AND grant_row.role=? AND grant_row.company_id=product.company_id
+        AND iam_assignment_active(grant_row.id,?) AND iam_principal_active(grant_row.user_id,grant_row.company_id,?)
+        AND iam_role_allows(grant_row.role,grant_row.company_id,?)
+        AND (grant_row.scope_kind='holding' OR grant_row.scope_kind='branch' AND grant_row.scope_node_id=?))
+      AND (?::text IS NULL OR EXISTS(SELECT 1 FROM pos_register_catalog selected
+        JOIN pos_registers register_row ON register_row.id=selected.register_id
+        WHERE selected.product_id=product.id AND register_row.company_id=product.company_id
+          AND register_row.branch_id=? AND selected.enabled=true))"#,
+        ATTACHMENT_BACKFILL_IMAGES => r#"SELECT image.*,product.version product_version FROM pos_product_images image
+    JOIN (SELECT "id","company_id","sku","name","unit","price_minor","tax_bps","status","version","tracking_mode" FROM commerce_products) product ON product.id=image.product_id AND product.company_id=image.company_id
+    WHERE image.attachment_source_id IS NULL ORDER BY image.created_at,image.id"#,
         _ => return None,
     })
 }
@@ -401,12 +424,27 @@ mod tests {
       FROM pos_payments p JOIN pos_sales s ON s.id=p.sale_id AND s.company_id=p.company_id
       WHERE p.company_id=? AND (?::text IS NULL OR s.branch_id=?) AND s.currency=? AND s.business_date BETWEEN ? AND ?
         AND s.state='completed' AND p.state='succeeded' GROUP BY 1 ORDER BY 1"#, 6),
+        (ATTACHMENT_POLICY_PRODUCT, r#"SELECT product.company_id,product.version FROM (SELECT "id","company_id","sku","name","unit","price_minor","tax_bps","status","version","tracking_mode" FROM commerce_products) product
+    JOIN pos_catalog catalog ON catalog.product_id=product.id AND catalog.company_id=product.company_id
+    WHERE product.id=? AND product.company_id=? AND ?::text IS NULL
+      AND EXISTS(SELECT 1 FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) grant_row WHERE grant_row.id=? AND grant_row.user_id=?
+        AND grant_row.role=? AND grant_row.company_id=product.company_id
+        AND iam_assignment_active(grant_row.id,?) AND iam_principal_active(grant_row.user_id,grant_row.company_id,?)
+        AND iam_role_allows(grant_row.role,grant_row.company_id,?)
+        AND (grant_row.scope_kind='holding' OR grant_row.scope_kind='branch' AND grant_row.scope_node_id=?))
+      AND (?::text IS NULL OR EXISTS(SELECT 1 FROM pos_register_catalog selected
+        JOIN pos_registers register_row ON register_row.id=selected.register_id
+        WHERE selected.product_id=product.id AND register_row.company_id=product.company_id
+          AND register_row.branch_id=? AND selected.enabled=true))"#, 12),
+        (ATTACHMENT_BACKFILL_IMAGES, r#"SELECT image.*,product.version product_version FROM pos_product_images image
+    JOIN (SELECT "id","company_id","sku","name","unit","price_minor","tax_bps","status","version","tracking_mode" FROM commerce_products) product ON product.id=image.product_id AND product.company_id=image.company_id
+    WHERE image.attachment_source_id IS NULL ORDER BY image.created_at,image.id"#, 0),
     ];
 
     #[test]
     fn r34_sql_is_byte_identical_with_expected_binds() {
-        assert_eq!(KINDS.len(), 29);
-        assert_eq!(EXPECTED.len(), 29);
+        assert_eq!(KINDS.len(), 31);
+        assert_eq!(EXPECTED.len(), 31);
         for (kind, expected, binds) in EXPECTED {
             assert!(supported(kind), "r34 kind must be allow listed: {kind}");
             let stmt = sql(kind).unwrap_or_else(|| panic!("missing SQL for {kind}"));
@@ -436,6 +474,8 @@ mod tests {
             EXEC_POS_PAYMENT_MIX_BRANCH,
             EXEC_POS_PAYMENT_MIX_MONTH,
             EXEC_POS_PAYMENT_MIX_DEFAULT,
+            ATTACHMENT_POLICY_PRODUCT,
+            ATTACHMENT_BACKFILL_IMAGES,
         ] {
             let stmt = sql(kind).expect("read kind");
             assert!(

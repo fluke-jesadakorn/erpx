@@ -1,9 +1,7 @@
-import { hospitalityOwnerProjectionSources as commerceProjectionSources } from "@erpx/commerce-server/public/hospitality-owner-projection-sources";
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {nativePosWrite} from './native-owner-write';
+import {nativePosAttachmentBackfillImagesStatement} from './native-pos-core-statement';
 export function attachmentMigrationpos(database:SqlDatabase){return {
-readBackfillSpecializedAttachmentsImages(){return database.prepare(`SELECT image.*,product.version product_version FROM pos_product_images image
-    JOIN (${commerceProjectionSources.commerce_products}) product ON product.id=image.product_id AND product.company_id=image.company_id
-    WHERE image.attachment_source_id IS NULL ORDER BY image.created_at,image.id`).all<Record<string,unknown>>();},
+readBackfillSpecializedAttachmentsImages(){return nativePosAttachmentBackfillImagesStatement(database);},
 stageBackfillSpecializedAttachmentsEffect13(setId:string,linkId:string,attachmentId:string,checksum:string,id:string){return nativePosWrite('attach_stagebackfillspecializedattachmentseffect13_5',[setId,linkId,attachmentId,checksum,id]);}
 };}

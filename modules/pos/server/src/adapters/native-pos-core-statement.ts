@@ -905,3 +905,44 @@ export const POS_EXEC_NET_POS_SALES_MONTH_KIND = 'pos_read_exec_metric_net_pos_s
 export const POS_EXEC_POS_PAYMENT_MIX_BRANCH_KIND = 'pos_read_exec_metric_pos_payment_mix_branch';
 export const POS_EXEC_POS_PAYMENT_MIX_MONTH_KIND = 'pos_read_exec_metric_pos_payment_mix_month';
 export const POS_EXEC_POS_PAYMENT_MIX_DEFAULT_KIND = 'pos_read_exec_metric_pos_payment_mix_default';
+
+export type PosAttachmentPolicyProductFacts = {
+  targetId: string;
+  companyId: string;
+  departmentId: string | null;
+  assignmentId: string;
+  userId: string;
+  role: string;
+  now: number;
+  permission: "pos.read" | "pos.configure";
+  branchId: string | null;
+};
+
+/**
+ * Owner-issued POS attachment policy product probe. The SQL lives in the
+ * native POS owner registry (`read_tail_r34_reads`, kind
+ * `pos_read_attachment_policy_product`) and is byte-identical to the retired
+ * `attachments-policy-facts.ts` literal. Caller-transaction read; binds stay
+ * in the retired order (the permission travels as a bound value, as before).
+ */
+export async function nativePosAttachmentPolicyProductStatement<T = SqlValueRow>(
+  db: SqlDatabase,
+  facts: PosAttachmentPolicyProductFacts,
+): Promise<T | null> {
+  return nativePosOne<T>(db, facts.companyId, 'pos_read_attachment_policy_product', [
+    facts.targetId, facts.companyId, facts.departmentId, facts.assignmentId, facts.userId,
+    facts.role, facts.now, facts.now, facts.permission, facts.branchId, facts.branchId, facts.branchId,
+  ]);
+}
+
+/**
+ * Owner-issued POS attachment backfill image scan. The SQL lives in the
+ * native POS owner registry (`read_tail_r34_reads`, kind
+ * `pos_read_attachment_backfill_images`) and is byte-identical to the retired
+ * `attachment-migration-facts.ts` literal. Company-free scan: the empty
+ * company selects the same owner plan under the `system` transport scope (as
+ * in nativePosPlan). The full result shape is returned unchanged.
+ */
+export async function nativePosAttachmentBackfillImagesStatement(db: SqlDatabase) {
+  return (await nativePosStatement(db, '', 'pos_read_attachment_backfill_images', [])).all<Record<string, unknown>>();
+}

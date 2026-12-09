@@ -528,6 +528,11 @@ pub const KINDS: &[&str] = &[
     crate::adapters::read_tail_r34_reads::EXEC_POS_PAYMENT_MIX_BRANCH,
     crate::adapters::read_tail_r34_reads::EXEC_POS_PAYMENT_MIX_MONTH,
     crate::adapters::read_tail_r34_reads::EXEC_POS_PAYMENT_MIX_DEFAULT,
+    // POS attachment facts (read-tail r34 registry, appended): closed owner
+    // statements for the retired attachments-policy product probe and the
+    // company-free attachment backfill image scan.
+    crate::adapters::read_tail_r34_reads::ATTACHMENT_POLICY_PRODUCT,
+    crate::adapters::read_tail_r34_reads::ATTACHMENT_BACKFILL_IMAGES,
 ];
 
 pub fn supported(kind: &str) -> bool { KINDS.contains(&kind) }
@@ -755,14 +760,16 @@ mod tests {
     use super::*;
     #[test]
     fn every_kind_is_allow_listed_with_parameterized_owner_sql() {
-        assert_eq!(KINDS.len(), 237);
+        assert_eq!(KINDS.len(), 239);
         for kind in KINDS {
             assert!(supported(kind), "kind must be allow listed: {kind}");
             let stmt = sql(kind).unwrap_or_else(|| panic!("missing SQL for {kind}"));
             // Round-34 source leases are fixed statements without binds; every
             // other kind carries positional parameters.
             assert!(
-                stmt.contains('?') || stmt.starts_with("LOCK TABLE "),
+                stmt.contains('?')
+                    || stmt.starts_with("LOCK TABLE ")
+                    || *kind == crate::adapters::read_tail_r34_reads::ATTACHMENT_BACKFILL_IMAGES,
                 "write must be parameterized: {kind}",
             );
         }
@@ -1266,7 +1273,7 @@ mod tests {
             assert!(supported(kind), "r34 kind must be mounted: {kind}");
             assert!(sql(kind).is_some(), "r34 kind must carry SQL: {kind}");
         }
-        assert_eq!(crate::adapters::read_tail_r34_reads::KINDS.len(), 29);
+        assert_eq!(crate::adapters::read_tail_r34_reads::KINDS.len(), 31);
     }
 
     /// The five synchronous POS lock plans are mounted through the same owner
