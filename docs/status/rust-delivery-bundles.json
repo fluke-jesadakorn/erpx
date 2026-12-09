@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32256,
+    "revision": 32263,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T06:58:27.255Z",
-      "expiresAt": "2026-12-09T07:28:27.255Z",
+      "heartbeatAt": "2026-12-09T07:01:51.722Z",
+      "expiresAt": "2026-12-09T07:31:51.722Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -347764,6 +347764,91 @@
         "nextAction": "Retained TS builders for production scheduled shapes at 4 sites (lines 108/109/121/123); register prod variants or parameterize scheduled predicate, then remove fallbacks. r46 stale pins (queued assertion + SELECT 25->21) also tracked here as pin-refresh.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.manufacturing.attachment-purchase-record",
+        "goalId": "G4",
+        "owner": "manufacturing",
+        "title": "Manufacturing attachment purchase record read",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/manufacturing/server/src/adapters/attachment-purchases.ts",
+          "modules/manufacturing/server/src/adapters/native-manufacturing-read.ts",
+          "modules/manufacturing/server/src/adapters/native_command_http.rs",
+          "modules/manufacturing/server/src/adapters/native_command_sql.rs",
+          "modules/manufacturing/server/src/public/native_command.rs",
+          "tests/unit/manufacturing/**"
+        ],
+        "resources": [
+          "owner:manufacturing"
+        ],
+        "claim": null,
+        "baseSha": "c920d28c9f41c47d2cc548ca51b0176b7a7ffca2",
+        "implementedCommit": "d90d7e69405cbe40ab7b9dd313086670743b49be",
+        "lastPushedSha": "d90d7e69405cbe40ab7b9dd313086670743b49be",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "d90d7e69405cbe40ab7b9dd313086670743b49be",
+            "before": 1,
+            "after": 0,
+            "note": "1 kind native (attachment-purchase-record, PLANS 55 -> 56, new BindField::Kind bounded 200). Sites 2-3 tracked in retire.manufacturing.attachment-purchases-rest."
+          },
+          {
+            "command": "cargo test -p erpx-manufacturing-server --lib",
+            "result": "passed",
+            "sourceSha": "d90d7e69405cbe40ab7b9dd313086670743b49be",
+            "note": "67 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "d90d7e69405cbe40ab7b9dd313086670743b49be",
+            "note": "worker exit 0; lead re-run no manufacturing error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.manufacturing.attachment-purchases-rest",
+        "goalId": "G4",
+        "owner": "manufacturing",
+        "title": "Manufacturing attachment purchases remaining sites",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/manufacturing/server/src/adapters/attachment-purchases.ts",
+          "modules/manufacturing/server/src/adapters/native-manufacturing-read.ts",
+          "modules/manufacturing/server/src/adapters/native_command_http.rs",
+          "modules/manufacturing/server/src/adapters/native_command_sql.rs",
+          "modules/manufacturing/server/src/public/native_command.rs",
+          "tests/unit/manufacturing/**"
+        ],
+        "resources": [
+          "owner:manufacturing"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Sites 2-3: need Witness/ModulesJson BindFields + witness bound/body-limit decisions; Site-3 guard 22578 bytes exceeds 16384 transport cap (raise or split). Census .scratch/dev/render/mfg-attach-purch-census.*.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -347772,21 +347857,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3096,
-      "migratedPackets": 2642,
+      "totalPackets": 3098,
+      "migratedPackets": 2643,
       "statusCounts": {
-        "pending": 24,
+        "pending": 25,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2642,
+        "migrated": 2643,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T07:00:16.855Z",
+    "updatedAt": "2026-12-09T07:02:59.675Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
