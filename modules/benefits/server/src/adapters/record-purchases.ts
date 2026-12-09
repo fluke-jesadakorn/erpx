@@ -12,7 +12,7 @@ import {benefitAttachmentPeopleSources as people} from "@erpx/people-payroll-ser
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {benefitPurchaseControls,benefitAssignmentSelectSql} from "@erpx/benefits-server/adapters/purchases";
 import {benefitSourceProbe,workforceActorScopeProbe} from "@erpx/benefits-server/adapters/benefits-read-sql";
-import {nativeBenefitReadFirst,RD_NATIVE_SOURCE_PROBE} from "@erpx/benefits-server/adapters/native-benefit-read";
+import {nativeBenefitReadFirst,RD_NATIVE_SOURCE_PROBE,RD_WORKSPACE_RECORD_KINDS} from "@erpx/benefits-server/adapters/native-benefit-read";
 /** Byte-identical owner-local source clock projection shared by the generic
  * records read scope and the private employee/reviewer read scope; generated
  * SQL is unchanged. */
@@ -50,12 +50,28 @@ export async function benefitSourceReadScope(database:SqlDatabase,actor:WorkCont
  // not a bypass around purchasing their actual Benefits module.
  return {where:`(NOT EXISTS(${benefitActualProbe} benefit_actual.id=${id}) OR ${source.sql}) AND (module_id<>'benefits' OR EXISTS(SELECT 1 FROM${benefitSourceClock}benefit_generic_clock WHERE ${purchasedCapabilityPredicate(company,'people.benefits','history','benefit_generic_clock.now_ms')}))`,args:source.args};
 }
+/** Exact dispatch for the native workspace-record kinds: a kind is selected
+ * only when the rendered visible() scope ends with the fixed non-production
+ * scheduled segment (`AND TRUE)`) and its read segment, review segment and
+ * visible-args length (22/26/28/32 without review binds, +2 with) match one
+ * census shape. Production engineering shapes, whose attestation literals
+ * are deployment state owned outside Benefits, keep the retained builder
+ * below (the benefits executive-metric engineering fallback precedent). */
+const workspaceRecordKind=(where:string,argsLength:number)=>{
+ if(!where.endsWith('AND TRUE)'))return '';
+ const perm=where.includes('AND TRUE AND EXISTS(')?'perm':where.includes('AND FALSE AND EXISTS(')?'noperm':'';
+ const review=where.includes("benefit_source.kind='election' AND iam_role_allows(?,?,'benefits.review')")?'rev':where.includes("benefit_source.kind='election' AND FALSE")?'norev':'';
+ if(!perm||!review)return '';
+ const current=(review==='rev'?{24:'noauth_nohr',28:'noauth_hr',30:'auth_nohr',34:'auth_hr'}:{22:'noauth_nohr',26:'noauth_hr',28:'auth_nohr',32:'auth_hr'} as Record<number,string>)[argsLength]??'';
+ if(!current)return '';
+ return RD_WORKSPACE_RECORD_KINDS[`${perm}_${review}_${current}` as keyof typeof RD_WORKSPACE_RECORD_KINDS]??'';
+};
 export async function requireBenefitWorkspaceRecordRead(database:SqlDatabase,actor:WorkContext,moduleId:string,id:string){
  const mode=await peoplePackageEnforcementMode();if(mode==="disabled")return;
  const actual=await nativeBenefitReadFirst(RD_NATIVE_SOURCE_PROBE,[id],database);if(moduleId!=="benefits"&&!actual)return;
  if(mode==="shadow"){await readPurchasedAccess(database,mode,{companyId:actor.companyId,capability:"people.benefits"});return;}
  await checkPurchasedCapability(database,mode,{companyId:actor.companyId,capability:"people.benefits",purpose:"history"});
- if(actual){const source=visible(actor,"benefit_input.id","benefit_input.company_id",false);if(!await database.prepare(`SELECT ${source.sql} allowed FROM(SELECT ?::text id,?::text company_id)benefit_input`).bind(...source.args,id,actor.companyId).first("allowed"))throw new ApiError(404,"BENEFIT_SOURCE_NOT_FOUND","The actual Benefits source is unavailable in this current role.");}
+ if(actual){const source=visible(actor,"benefit_input.id","benefit_input.company_id",false);const kind=workspaceRecordKind(source.sql,source.args.length);if(kind){const row=await nativeBenefitReadFirst<{allowed:boolean}>(kind,[...source.args,id,actor.companyId],database);if(!row?.allowed)throw new ApiError(404,"BENEFIT_SOURCE_NOT_FOUND","The actual Benefits source is unavailable in this current role.");}else if(!await database.prepare(`SELECT ${source.sql} allowed FROM(SELECT ?::text id,?::text company_id)benefit_input`).bind(...source.args,id,actor.companyId).first("allowed"))throw new ApiError(404,"BENEFIT_SOURCE_NOT_FOUND","The actual Benefits source is unavailable in this current role.");}
 }
 /** Repeat after generic Flow enrichment so stale private sources or action
  * flags cannot be reintroduced into a later shared Work presentation. */

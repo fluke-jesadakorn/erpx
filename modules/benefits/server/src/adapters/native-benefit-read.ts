@@ -361,3 +361,38 @@ export const RD_EXEC_METRIC_ACTIVE_ELECTIONS_SOURCE_ENFORCED_KINDS = {
   noperm_auth_nohr_norev: 'benefits_rd_exec_metric_active_elections_source_enforced_noperm_auth_nohr_norev',
   noperm_auth_nohr_rev: 'benefits_rd_exec_metric_active_elections_source_enforced_noperm_auth_nohr_rev',
 } as const;
+
+/** Native successors of the actual-Benefits workspace-record read.
+ * Binds are `[...visible_args, id, company_id]` in the retired order. */
+export const RD_WORKSPACE_RECORD_KINDS = {
+  perm_rev_noauth_nohr: 'benefits_rd_workspace_record_read_perm_rev_noauth_nohr',
+  perm_rev_noauth_hr: 'benefits_rd_workspace_record_read_perm_rev_noauth_hr',
+  perm_rev_auth_nohr: 'benefits_rd_workspace_record_read_perm_rev_auth_nohr',
+  perm_rev_auth_hr: 'benefits_rd_workspace_record_read_perm_rev_auth_hr',
+  perm_norev_noauth_nohr: 'benefits_rd_workspace_record_read_perm_norev_noauth_nohr',
+  perm_norev_noauth_hr: 'benefits_rd_workspace_record_read_perm_norev_noauth_hr',
+  perm_norev_auth_nohr: 'benefits_rd_workspace_record_read_perm_norev_auth_nohr',
+  perm_norev_auth_hr: 'benefits_rd_workspace_record_read_perm_norev_auth_hr',
+  noperm_rev_noauth_nohr: 'benefits_rd_workspace_record_read_noperm_rev_noauth_nohr',
+  noperm_rev_noauth_hr: 'benefits_rd_workspace_record_read_noperm_rev_noauth_hr',
+  noperm_rev_auth_nohr: 'benefits_rd_workspace_record_read_noperm_rev_auth_nohr',
+  noperm_rev_auth_hr: 'benefits_rd_workspace_record_read_noperm_rev_auth_hr',
+  noperm_norev_noauth_nohr: 'benefits_rd_workspace_record_read_noperm_norev_noauth_nohr',
+  noperm_norev_noauth_hr: 'benefits_rd_workspace_record_read_noperm_norev_noauth_hr',
+  noperm_norev_auth_nohr: 'benefits_rd_workspace_record_read_noperm_norev_auth_nohr',
+  noperm_norev_auth_hr: 'benefits_rd_workspace_record_read_noperm_norev_auth_hr',
+} as const;
+export type BenefitWorkspaceRecordKindKey = keyof typeof RD_WORKSPACE_RECORD_KINDS;
+/** Native successors of the plan-manage attachment file-source command
+ * guard. Binds are `[target_id, company_id, witness, ...manager_args,
+ * company_id, branch_id, department_id, ...current_assignment_args]`. */
+export const GUARD_FILE_SOURCE_PLAN_MANAGE_KINDS = {
+  manager_noauth_nohr: 'benefits_guard_file_source_plan_manage_manager_noauth_nohr',
+  manager_noauth_hr: 'benefits_guard_file_source_plan_manage_manager_noauth_hr',
+  manager_auth_nohr: 'benefits_guard_file_source_plan_manage_manager_auth_nohr',
+  manager_auth_hr: 'benefits_guard_file_source_plan_manage_manager_auth_hr',
+  self_noauth_nohr: 'benefits_guard_file_source_plan_manage_self_noauth_nohr',
+  self_noauth_hr: 'benefits_guard_file_source_plan_manage_self_noauth_hr',
+  self_auth_nohr: 'benefits_guard_file_source_plan_manage_self_auth_nohr',
+  self_auth_hr: 'benefits_guard_file_source_plan_manage_self_auth_hr',
+} as const;
