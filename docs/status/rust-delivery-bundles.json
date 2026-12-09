@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33259,
+    "revision": 33265,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T12:03:45.727Z",
-      "expiresAt": "2026-12-09T12:33:45.727Z",
+      "heartbeatAt": "2026-12-09T12:04:13.658Z",
+      "expiresAt": "2026-12-09T12:34:13.658Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -357991,6 +357991,64 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.identity.pool-unwraps",
+        "goalId": "G4",
+        "owner": "identity_access",
+        "title": "Identity technology and field-mapping pool unwraps",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/identity-access/server/src/adapters/technology.ts",
+          "modules/identity-access/server/src/adapters/directory-field-mapping.ts",
+          "tests/unit/identity_access/**"
+        ],
+        "resources": [
+          "owner:identity_access"
+        ],
+        "claim": null,
+        "baseSha": "bf024ac6b5e677821fe9d8c50ac3d58ea537b071",
+        "implementedCommit": "f901ccaf794c91d48750c9944c59a6928a33025d",
+        "lastPushedSha": "f901ccaf794c91d48750c9944c59a6928a33025d",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "f901ccaf794c91d48750c9944c59a6928a33025d",
+            "before": 2,
+            "after": 1,
+            "residual": [
+              {
+                "path": "modules/identity-access/server/src/adapters/iam-db.ts",
+                "writes": 1,
+                "removalTaskId": "retire.identity.proxy-remaining-callers",
+                "removalCondition": "Core action(client) surface: PP lifecycle actions + prepareOwner callbacks disposition; people port (PP-owned); then unwrap core and delete proxy."
+              }
+            ],
+            "note": "Both pool binds unwrapped: technology (identity PC scalars + PP provisioning facts rows parsed identity-side for relied JSONB cols: inventory, definition/scope, steps/evidence) and directory-field-mapping (state inventory/definition parsed; identities groups_json not read identity-side; PP person port returns legal_name only - prior blocker superseded by actual impl). Parses string-guarded idempotent on proxied clients too. Command paths via core unchanged."
+          },
+          {
+            "command": "cargo test -p erpx-identity-access-server --lib",
+            "result": "passed",
+            "sourceSha": "f901ccaf794c91d48750c9944c59a6928a33025d",
+            "note": "200 passed / 1 pre-existing env-clock failure / 7 ignored = baseline (lead re-verified, no Rust touched)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "f901ccaf794c91d48750c9944c59a6928a33025d",
+            "note": "identity-scoped clean (full run commerce posting WIP other worker); lead re-run grep identity = no lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -357999,21 +358057,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3278,
-      "migratedPackets": 2801,
+      "totalPackets": 3279,
+      "migratedPackets": 2802,
       "statusCounts": {
         "pending": 47,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2801,
+        "migrated": 2802,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T12:03:58.388Z",
+    "updatedAt": "2026-12-09T12:04:23.792Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
