@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32388,
+    "revision": 32395,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T08:11:10.441Z",
-      "expiresAt": "2026-12-09T08:41:10.441Z",
+      "heartbeatAt": "2026-12-09T08:11:35.180Z",
+      "expiresAt": "2026-12-09T08:41:35.180Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -349153,6 +349153,95 @@
         "nextAction": "PMS projection: 296 executable variants (74 permission strings x assignment x enforced). Redesign readablePmsSourceIds SQL to fixed statement(s) with permission-flag scalar binds (open/scoped modes per kind group), register 2 kinds, switch ids() PMS path, then remove TS prepare at line 144.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.operations.exec-metric-enforced-subset",
+        "goalId": "G4",
+        "owner": "operations",
+        "title": "Operations enforced my-tasks and routines metric reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/operations/server/src/adapters/executive-metric-projections.ts",
+          "modules/operations/server/src/adapters/native_operations_read_sql.rs",
+          "modules/operations/server/src/adapters/native-operations-read.ts",
+          "tests/unit/operations/**"
+        ],
+        "resources": [
+          "owner:operations"
+        ],
+        "claim": null,
+        "baseSha": "4d640394c0d621ba6ecbffc00e4a1d268236300f",
+        "implementedCommit": "917cdc1f52ee108e23c61247931742105be6243b",
+        "lastPushedSha": "917cdc1f52ee108e23c61247931742105be6243b",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "917cdc1f52ee108e23c61247931742105be6243b",
+            "before": 24,
+            "after": 1,
+            "residual": [
+              {
+                "path": "modules/operations/server/src/adapters/executive-metric-projections.ts",
+                "writes": 1,
+                "removalTaskId": "retire.operations.exec-metric-fragment-port",
+                "removalCondition": "Fragment-port or composition-protocol collapse for exception/open/escalations enforced shapes (72/144/144) + age-band parameterization decision, then remove retained builder."
+              }
+            ],
+            "note": "24 kinds native (my-tasks enforced 18 + routines non-TRUE 6; READS 208 -> 232). Counting: 24 distinct variants -> 1 retained fallback site (exception/open/esc/age-band/base/hr/handover/prod)."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "917cdc1f52ee108e23c61247931742105be6243b",
+            "note": "130 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "917cdc1f52ee108e23c61247931742105be6243b",
+            "note": "worker exit 0; lead re-run no operations error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed with fragment-port residual tracked.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.operations.exec-metric-fragment-port",
+        "goalId": "G4",
+        "owner": "operations",
+        "title": "Operations metric fragment-port collapse",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/operations/server/src/adapters/executive-metric-projections.ts",
+          "modules/operations/server/src/adapters/native_operations_read_sql.rs",
+          "modules/operations/server/src/adapters/native-operations-read.ts",
+          "tests/unit/operations/**"
+        ],
+        "resources": [
+          "owner:operations"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Exception/open/escalations enforced shapes explode to 72/144/144 variants; collapse via purchase/routine fragment port (Rust-owned site bytes + validated fragment splice) or Rust-side composition protocol. Age-band Date.now() parameterization decision also required. Census .scratch/dev/render/exec-metric-fallback-census.json.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -349161,21 +349250,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3126,
-      "migratedPackets": 2662,
+      "totalPackets": 3128,
+      "migratedPackets": 2663,
       "statusCounts": {
-        "pending": 34,
+        "pending": 35,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2662,
+        "migrated": 2663,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T08:11:21.687Z",
+    "updatedAt": "2026-12-09T08:11:46.548Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
