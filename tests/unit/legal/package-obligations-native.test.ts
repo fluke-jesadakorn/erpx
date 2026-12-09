@@ -762,6 +762,12 @@ const fixedKinds = [
   'legal_rd_integrations_tasks_policy_ack_r_mgr_prod',
   'legal_rd_integrations_tasks_intake_n_mgr_prod',
   'legal_rd_integrations_tasks_intake_r_mgr_prod',
+  'legal_rd_integrations_records_n_eng',
+  'legal_rd_integrations_records_r_eng',
+  'legal_rd_integrations_approvals_n_eng',
+  'legal_rd_integrations_approvals_r_eng',
+  'legal_rd_integrations_calendar_n_eng',
+  'legal_rd_integrations_calendar_r_eng',
 ];
 
 describe('native Legal fixed read cutover', () => {
@@ -1266,7 +1272,7 @@ describe('native Legal fixed read cutover', () => {
       ),
     ]);
     expect(plan).toContain('include_str!("legal-read-plan-sources.json")');
-    expect(plan).toContain('pub const LEGAL_RD_KINDS: [&str; 397]');
+    expect(plan).toContain('pub const LEGAL_RD_KINDS: [&str; 403]');
     expect(plan).toContain('pub fn legal_read_plan_sql');
     expect(publicRead).toContain('LEGAL_RD_PORTAL_DOCUMENT_SUMMARY');
     expect(publicRead).toContain('legal_read_plan_sql');

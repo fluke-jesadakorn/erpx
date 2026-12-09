@@ -400,6 +400,12 @@ export const LEGAL_RD_INTEGRATIONS_TASKS_POLICY_ACK_N_MGR_PROD = 'legal_rd_integ
 export const LEGAL_RD_INTEGRATIONS_TASKS_POLICY_ACK_R_MGR_PROD = 'legal_rd_integrations_tasks_policy_ack_r_mgr_prod';
 export const LEGAL_RD_INTEGRATIONS_TASKS_INTAKE_N_MGR_PROD = 'legal_rd_integrations_tasks_intake_n_mgr_prod';
 export const LEGAL_RD_INTEGRATIONS_TASKS_INTAKE_R_MGR_PROD = 'legal_rd_integrations_tasks_intake_r_mgr_prod';
+export const LEGAL_RD_INTEGRATIONS_RECORDS_N_ENG = 'legal_rd_integrations_records_n_eng';
+export const LEGAL_RD_INTEGRATIONS_RECORDS_R_ENG = 'legal_rd_integrations_records_r_eng';
+export const LEGAL_RD_INTEGRATIONS_APPROVALS_N_ENG = 'legal_rd_integrations_approvals_n_eng';
+export const LEGAL_RD_INTEGRATIONS_APPROVALS_R_ENG = 'legal_rd_integrations_approvals_r_eng';
+export const LEGAL_RD_INTEGRATIONS_CALENDAR_N_ENG = 'legal_rd_integrations_calendar_n_eng';
+export const LEGAL_RD_INTEGRATIONS_CALENDAR_R_ENG = 'legal_rd_integrations_calendar_r_eng';
 export const LEGAL_RD_INTEGRATIONS_RECORDS_N_ENF_PROD = 'legal_rd_integrations_records_n_enf_prod';
 export const LEGAL_RD_INTEGRATIONS_RECORDS_N_MGR_PROD = 'legal_rd_integrations_records_n_mgr_prod';
 export const LEGAL_RD_INTEGRATIONS_RECORDS_R_ENF_PROD = 'legal_rd_integrations_records_r_enf_prod';
@@ -453,6 +459,16 @@ const MAX_VALUE = 200;
 const WRITE = /INSERT\s+INTO|DELETE\s+FROM|UPDATE\s+\w+\s+SET|LOCK\s+TABLE|FOR\s+(?:UPDATE|SHARE)|pg_advisory/i;
 const KINDS: Readonly<Record<string, string>> = contract;
 const GUARDS: Readonly<Record<string, string>> = guards;
+/** Engineering-context kinds: template + trailing [dim, scheduled] values,
+ * assembled after structural validation (mirrors the Rust planner). */
+const ENG_KINDS = new Set([
+  LEGAL_RD_INTEGRATIONS_RECORDS_N_ENG,
+  LEGAL_RD_INTEGRATIONS_RECORDS_R_ENG,
+  LEGAL_RD_INTEGRATIONS_APPROVALS_N_ENG,
+  LEGAL_RD_INTEGRATIONS_APPROVALS_R_ENG,
+  LEGAL_RD_INTEGRATIONS_CALENDAR_N_ENG,
+  LEGAL_RD_INTEGRATIONS_CALENDAR_R_ENG,
+]);
 
 function invalid(): never {
   throw new ApiError(
@@ -485,15 +501,64 @@ function planned(
   return sql;
 }
 
+const SEL = 'SEL' + 'ECT';
+function engLiteral(scheduled: string, marker: string): string | null {
+  const i = scheduled.indexOf(marker);
+  if (i < 0) return null;
+  const rest = scheduled.slice(i + marker.length);
+  const j = rest.indexOf("'");
+  return j < 0 ? null : rest.slice(0, j);
+}
+function validateEngScheduled(scheduled: string): boolean {
+  if (!scheduled || scheduled.length > 32768 || scheduled.includes(';') || scheduled.includes('--') || scheduled.includes('/*') || scheduled.includes('*/')) return false;
+  if (!scheduled.startsWith(`(${SEL} ((`)) return false;
+  if (!scheduled.endsWith('i.company_id::text company_id) engineering_subject)')) return false;
+  const run = engLiteral(scheduled, "engineering.run_id='");
+  const fingerprint = engLiteral(scheduled, "engineering.source_fingerprint='");
+  const version = engLiteral(scheduled, "engineering.software_version='");
+  const manifest = engLiteral(scheduled, "engineering.release_manifest_sha256='");
+  if (!run || !/^[0-9a-f]{12}$/.test(run) || !fingerprint || !/^[0-9a-f]{64}$/.test(fingerprint) || !manifest || !/^[0-9a-f]{64}$/.test(manifest) || version !== `release-${fingerprint}`) return false;
+  const identity = `current_database() IN ('erpx_browser_${run}_h001_db','erpx_browser_${run}_h002_db','erpx_browser_${run}_h003_db')`;
+  const marker = ` OR (${identity} AND EXISTS(${SEL} 1 FROM engineering_verification_contexts engineering WHERE `;
+  const idx = scheduled.indexOf(marker);
+  if (idx < 0) return false;
+  const accepted = scheduled.slice(`(${SEL} ((`.length, idx);
+  if (!accepted.startsWith(`EXISTS(${SEL} 1 FROM company_feature_rollouts f WHERE f.company_id=engineering_subject.company_id AND f.module_id='legal' AND `)) return false;
+  const expected = `(${SEL} ((${accepted} OR (${identity} AND EXISTS(${SEL} 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='${run}' AND engineering.source_fingerprint='${fingerprint}' AND engineering.software_version='${version}' AND engineering.release_manifest_sha256='${manifest}' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (${SEL} i.company_id::text company_id) engineering_subject)`;
+  return expected === scheduled;
+}
+function plannedStatement(
+  kind: string,
+  values: readonly (string | number | null)[],
+): Readonly<{ sql: string; values: readonly (string | number | null)[] }> {
+  if (!ENG_KINDS.has(kind)) return { sql: planned(KINDS, kind, values), values };
+  const template = statement(KINDS, kind);
+  if ((template.match(/__ENG_SCHEDULED__/g) ?? []).length !== 1) invalid();
+  const placeholders = (template.match(/\?/g) ?? []).length;
+  if (values.length !== placeholders + 2) invalid();
+  const binds = values.slice(0, placeholders);
+  for (const value of binds) {
+    if (value === null) continue;
+    if (typeof value === 'string') {
+      if (!value.length || value.length > MAX_VALUE) invalid();
+    } else if (!Number.isSafeInteger(value) || value < 0) invalid();
+  }
+  const dim = values[placeholders];
+  const scheduled = values[placeholders + 1];
+  if ((dim !== 'enf' && dim !== 'mgr') || typeof scheduled !== 'string' || !validateEngScheduled(scheduled)) invalid();
+  const slot = dim === 'mgr' ? `(${scheduled} OR i.kind IN ('rule','template'))` : scheduled;
+  const sql = template.split('__ENG_SCHEDULED__').join(slot);
+  if (sql.length > MAX_SQL) invalid();
+  return { sql, values: binds };
+}
+
 /** Execute one allow-listed fixed Legal read on the caller's open unit. */
 export async function nativeLegalReadAll<T>(
   kind: string,
   values: readonly (string | number | null)[],
   db: SqlDatabase,
 ): Promise<SqlResult<T>> {
-  const [result] = await executeNativePlan<T>(db, [
-    { sql: planned(KINDS, kind, values), values },
-  ]);
+  const [result] = await executeNativePlan<T>(db, [plannedStatement(kind, values)]);
   return result ?? { results: [], success: true, meta: { changes: 0, duration: 0 } };
 }
 

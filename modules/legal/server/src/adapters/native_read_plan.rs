@@ -483,6 +483,12 @@ pub const LEGAL_RD_INTEGRATIONS_TASKS_POLICY_ACK_N_MGR_PROD: &str = "legal_rd_in
 pub const LEGAL_RD_INTEGRATIONS_TASKS_POLICY_ACK_R_MGR_PROD: &str = "legal_rd_integrations_tasks_policy_ack_r_mgr_prod";
 pub const LEGAL_RD_INTEGRATIONS_TASKS_INTAKE_N_MGR_PROD: &str = "legal_rd_integrations_tasks_intake_n_mgr_prod";
 pub const LEGAL_RD_INTEGRATIONS_TASKS_INTAKE_R_MGR_PROD: &str = "legal_rd_integrations_tasks_intake_r_mgr_prod";
+pub const LEGAL_RD_INTEGRATIONS_RECORDS_N_ENG: &str = "legal_rd_integrations_records_n_eng";
+pub const LEGAL_RD_INTEGRATIONS_RECORDS_R_ENG: &str = "legal_rd_integrations_records_r_eng";
+pub const LEGAL_RD_INTEGRATIONS_APPROVALS_N_ENG: &str = "legal_rd_integrations_approvals_n_eng";
+pub const LEGAL_RD_INTEGRATIONS_APPROVALS_R_ENG: &str = "legal_rd_integrations_approvals_r_eng";
+pub const LEGAL_RD_INTEGRATIONS_CALENDAR_N_ENG: &str = "legal_rd_integrations_calendar_n_eng";
+pub const LEGAL_RD_INTEGRATIONS_CALENDAR_R_ENG: &str = "legal_rd_integrations_calendar_r_eng";
 pub const LEGAL_RD_INTEGRATIONS_RECORDS_N_ENF_PROD: &str = "legal_rd_integrations_records_n_enf_prod";
 pub const LEGAL_RD_INTEGRATIONS_RECORDS_N_MGR_PROD: &str = "legal_rd_integrations_records_n_mgr_prod";
 pub const LEGAL_RD_INTEGRATIONS_RECORDS_R_ENF_PROD: &str = "legal_rd_integrations_records_r_enf_prod";
@@ -497,7 +503,7 @@ pub const LEGAL_RD_INTEGRATIONS_CALENDAR_R_ENF_PROD: &str = "legal_rd_integratio
 pub const LEGAL_RD_INTEGRATIONS_CALENDAR_R_MGR_PROD: &str = "legal_rd_integrations_calendar_r_mgr_prod";
 
 /// Every fixed read kind in contract order.
-pub const LEGAL_RD_KINDS: [&str; 397] = [
+pub const LEGAL_RD_KINDS: [&str; 403] = [
     LEGAL_RD_PORTAL_DOCUMENT_SUMMARY,
     LEGAL_RD_PORTAL_COMMENTS,
     LEGAL_RD_PORTAL_ENVELOPES,
@@ -895,6 +901,12 @@ pub const LEGAL_RD_KINDS: [&str; 397] = [
     LEGAL_RD_INTEGRATIONS_TASKS_POLICY_ACK_R_MGR_PROD,
     LEGAL_RD_INTEGRATIONS_TASKS_INTAKE_N_MGR_PROD,
     LEGAL_RD_INTEGRATIONS_TASKS_INTAKE_R_MGR_PROD,
+    LEGAL_RD_INTEGRATIONS_RECORDS_N_ENG,
+    LEGAL_RD_INTEGRATIONS_RECORDS_R_ENG,
+    LEGAL_RD_INTEGRATIONS_APPROVALS_N_ENG,
+    LEGAL_RD_INTEGRATIONS_APPROVALS_R_ENG,
+    LEGAL_RD_INTEGRATIONS_CALENDAR_N_ENG,
+    LEGAL_RD_INTEGRATIONS_CALENDAR_R_ENG,
 ];
 
 static LEGAL_READS: OnceLock<BTreeMap<String, String>> = OnceLock::new();
@@ -1026,6 +1038,128 @@ fn invalid() -> BusinessError {
     )
 }
 
+
+/// Engineering-context kinds planned from a validated scheduled fragment
+/// supplied as the trailing value (Stage 1: records/approvals/calendar,
+/// no-roster identity only). The fragment is produced by the renderer's own
+/// `engineeringVerificationPredicate` in the caller, never by caller SQL;
+/// this planner re-validates its fixed segments and literal formats and
+/// reconstructs it before substitution (fail-closed on any mismatch).
+const ENG_KINDS: [&str; 6] = [
+    LEGAL_RD_INTEGRATIONS_RECORDS_N_ENG,
+    LEGAL_RD_INTEGRATIONS_RECORDS_R_ENG,
+    LEGAL_RD_INTEGRATIONS_APPROVALS_N_ENG,
+    LEGAL_RD_INTEGRATIONS_APPROVALS_R_ENG,
+    LEGAL_RD_INTEGRATIONS_CALENDAR_N_ENG,
+    LEGAL_RD_INTEGRATIONS_CALENDAR_R_ENG,
+];
+
+fn artifact_version() -> &'static str {
+    static VERSION: OnceLock<String> = OnceLock::new();
+    VERSION
+        .get_or_init(|| {
+            serde_json::from_str::<Value>(include_str!(
+                "../../../../../platform/catalogue/src/release-artifact.json"
+            ))
+            .ok()
+            .and_then(|value| value.get("softwareVersion")?.as_str().map(str::to_owned))
+            .unwrap_or_else(|| "unbuilt".to_owned())
+        })
+        .as_str()
+}
+
+fn is_lower_hex(s: &str, len: usize) -> bool {
+    s.len() == len && s.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+fn extract_literal<'a>(s: &'a str, marker: &str) -> Option<&'a str> {
+    let start = s.find(marker)? + marker.len();
+    let rest = &s[start..];
+    let stop = rest.find('\'')?;
+    Some(&rest[..stop])
+}
+
+fn validate_eng_scheduled(scheduled: &str, artifact: &str) -> bool {
+    if scheduled.is_empty()
+        || scheduled.len() > 32768
+        || scheduled.contains(';')
+        || scheduled.contains("--")
+        || scheduled.contains("/*")
+        || scheduled.contains("*/")
+    {
+        return false;
+    }
+    const PREFIX: &str = "(SELECT ((";
+    if !scheduled.starts_with(PREFIX)
+        || !scheduled.ends_with("FROM (SELECT i.company_id::text company_id) engineering_subject)")
+    {
+        return false;
+    }
+    let (Some(run), Some(fingerprint), Some(version), Some(manifest)) = (
+        extract_literal(scheduled, "engineering.run_id='"),
+        extract_literal(scheduled, "engineering.source_fingerprint='"),
+        extract_literal(scheduled, "engineering.software_version='"),
+        extract_literal(scheduled, "engineering.release_manifest_sha256='"),
+    ) else {
+        return false;
+    };
+    if !is_lower_hex(run, 12) || !is_lower_hex(fingerprint, 64) || !is_lower_hex(manifest, 64) {
+        return false;
+    }
+    if version != format!("release-{fingerprint}") || version != artifact {
+        return false;
+    }
+    let identity = format!(
+        "current_database() IN ('erpx_browser_{run}_h001_db','erpx_browser_{run}_h002_db','erpx_browser_{run}_h003_db')"
+    );
+    let marker = format!(
+        " OR ({identity} AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE "
+    );
+    let Some(idx) = scheduled.find(&marker) else {
+        return false;
+    };
+    let accepted = &scheduled[PREFIX.len()..idx];
+    if !accepted.starts_with(
+        "EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=engineering_subject.company_id AND f.module_id='legal' AND ",
+    ) {
+        return false;
+    }
+    let expected = format!("(SELECT (({accepted} OR ({identity} AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='{run}' AND engineering.source_fingerprint='{fingerprint}' AND engineering.software_version='{version}' AND engineering.release_manifest_sha256='{manifest}' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT i.company_id::text company_id) engineering_subject)");
+    expected == scheduled
+}
+
+fn plan_eng(
+    kind: &str,
+    values: &[Value],
+    artifact: &str,
+) -> Result<LegalReadStatement, BusinessError> {
+    let template = legal_read_plan_sql(kind).ok_or_else(invalid)?;
+    if template.matches("__ENG_SCHEDULED__").count() != 1 {
+        return Err(invalid());
+    }
+    let binds = template.matches('?').count();
+    if values.len() != binds + 2 {
+        return Err(invalid());
+    }
+    let dim = values[binds].as_str().ok_or_else(invalid)?;
+    if dim != "enf" && dim != "mgr" {
+        return Err(invalid());
+    }
+    let scheduled = values[binds + 1].as_str().ok_or_else(invalid)?;
+    if !validate_eng_scheduled(scheduled, artifact) || !values[..binds].iter().all(valid_read_value) {
+        return Err(invalid());
+    }
+    let slot = if dim == "mgr" {
+        format!("({scheduled} OR i.kind IN ('rule','template'))")
+    } else {
+        scheduled.to_owned()
+    };
+    Ok(LegalReadStatement {
+        sql: template.replace("__ENG_SCHEDULED__", &slot),
+        values: values[..binds].to_vec(),
+    })
+}
+
 /// Plan one registered Legal read. Only the allow-listed kind and its exact
 /// positional payload are accepted; every statement is read-only.
 pub fn plan_legal_read(kind: &str, values: &[Value]) -> Result<LegalReadStatement, BusinessError> {
@@ -1047,6 +1181,7 @@ pub fn plan_legal_read(kind: &str, values: &[Value]) -> Result<LegalReadStatemen
                 values: values.to_vec(),
             })
         }
+        kind if ENG_KINDS.contains(&kind) => plan_eng(kind, values, artifact_version()),
         _ => {
             let sql = legal_read_plan_sql(kind).ok_or_else(invalid)?;
             if values.len() != sql.matches('?').count() || !values.iter().all(valid_read_value) {
@@ -1174,7 +1309,7 @@ mod tests {
     fn fixed_read_contract_is_complete_bounded_and_read_only() {
         assert_eq!(
             digest(LEGAL_READ_PLAN_SOURCES_JSON),
-            "098d69bb93692cfe22606f9685c5868213758f7e8dd81c69b358d27cd6a76ca5"
+            "eb0b6d149d7fb980caf5e402611f3b1e9d2c80fb1dd55611ab3799fa555c2281"
         );
         let reads = legal_reads();
         assert_eq!(reads.len(), LEGAL_RD_KINDS.len());
@@ -1278,6 +1413,7 @@ mod tests {
                 LEGAL_RD_INTEGRATIONS_RECORDS_N_MGR,
                 LEGAL_RD_INTEGRATIONS_RECORDS_N_ENF_PROD,
                 LEGAL_RD_INTEGRATIONS_RECORDS_N_MGR_PROD,
+                LEGAL_RD_INTEGRATIONS_RECORDS_N_ENG,
             ]
             .contains(&kind)
             {
@@ -1288,6 +1424,7 @@ mod tests {
                 LEGAL_RD_INTEGRATIONS_RECORDS_R_MGR,
                 LEGAL_RD_INTEGRATIONS_RECORDS_R_ENF_PROD,
                 LEGAL_RD_INTEGRATIONS_RECORDS_R_MGR_PROD,
+                LEGAL_RD_INTEGRATIONS_RECORDS_R_ENG,
             ]
             .contains(&kind)
             {
@@ -1298,6 +1435,7 @@ mod tests {
                 LEGAL_RD_INTEGRATIONS_APPROVALS_N_MGR,
                 LEGAL_RD_INTEGRATIONS_APPROVALS_N_ENF_PROD,
                 LEGAL_RD_INTEGRATIONS_APPROVALS_N_MGR_PROD,
+                LEGAL_RD_INTEGRATIONS_APPROVALS_N_ENG,
             ]
             .contains(&kind)
             {
@@ -1308,6 +1446,7 @@ mod tests {
                 LEGAL_RD_INTEGRATIONS_APPROVALS_R_MGR,
                 LEGAL_RD_INTEGRATIONS_APPROVALS_R_ENF_PROD,
                 LEGAL_RD_INTEGRATIONS_APPROVALS_R_MGR_PROD,
+                LEGAL_RD_INTEGRATIONS_APPROVALS_R_ENG,
             ]
             .contains(&kind)
             {
@@ -1318,6 +1457,7 @@ mod tests {
                 LEGAL_RD_INTEGRATIONS_CALENDAR_N_MGR,
                 LEGAL_RD_INTEGRATIONS_CALENDAR_N_ENF_PROD,
                 LEGAL_RD_INTEGRATIONS_CALENDAR_N_MGR_PROD,
+                LEGAL_RD_INTEGRATIONS_CALENDAR_N_ENG,
             ]
             .contains(&kind)
             {
@@ -1328,6 +1468,7 @@ mod tests {
                 LEGAL_RD_INTEGRATIONS_CALENDAR_R_MGR,
                 LEGAL_RD_INTEGRATIONS_CALENDAR_R_ENF_PROD,
                 LEGAL_RD_INTEGRATIONS_CALENDAR_R_MGR_PROD,
+                LEGAL_RD_INTEGRATIONS_CALENDAR_R_ENG,
             ]
             .contains(&kind)
             {
@@ -1650,6 +1791,12 @@ mod tests {
             let planned = (0..count)
                 .map(|index| if index == 0 { json!("scope") } else { json!(1) })
                 .collect::<Vec<_>>();
+            if ENG_KINDS.contains(&kind) {
+                // Engineering kinds additionally require [dim, scheduled]
+                // trailing values; covered by the dedicated planner test.
+                assert!(plan_legal_read(kind, &planned).is_err(), "{kind}");
+                continue;
+            }
             let statement = plan_legal_read(kind, &planned).unwrap();
             assert_eq!(statement.sql, legal_read_plan_sql(kind).unwrap(), "{kind}");
             assert_eq!(statement.values, planned, "{kind}");
@@ -1678,5 +1825,44 @@ mod tests {
         assert!(plan_legal_read(LEGAL_RD_PORTAL_ITEM, &values(json!([""]))).is_err());
         assert!(plan_legal_read(LEGAL_RD_PORTAL_ITEM, &values(json!([-1]))).is_err());
         assert!(plan_legal_read(LEGAL_RD_PORTAL_ITEM, &values(json!([{"x":1}]))).is_err());
+    }
+
+    #[test]
+    fn engineering_planner_assembles_the_census_statements() {
+        const SCHEDULED: &str = "(SELECT ((EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=engineering_subject.company_id AND f.module_id='legal' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END)) OR (current_database() IN ('erpx_browser_0123456789ab_h001_db','erpx_browser_0123456789ab_h002_db','erpx_browser_0123456789ab_h003_db') AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='0123456789ab' AND engineering.source_fingerprint='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' AND engineering.software_version='release-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' AND engineering.release_manifest_sha256='bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT i.company_id::text company_id) engineering_subject)";
+        let binds: Vec<Value> = (0..10).map(|i| json!(format!("b{i}"))).collect();
+        let artifact = "release-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        let mut enf_values = binds.clone();
+        enf_values.push(json!("enf"));
+        enf_values.push(json!(SCHEDULED));
+        let enf = plan_eng(LEGAL_RD_INTEGRATIONS_RECORDS_N_ENG, &enf_values, artifact).unwrap();
+        assert_eq!(enf.values, binds);
+        assert_eq!(digest(&enf.sql), "751ffd9fa9b13eb1a2471091e645b46f47155151df077feb181216ad97f13018");
+        let mut mgr_values = binds.clone();
+        mgr_values.push(json!("mgr"));
+        mgr_values.push(json!(SCHEDULED));
+        let mgr = plan_eng(LEGAL_RD_INTEGRATIONS_RECORDS_N_ENG, &mgr_values, artifact).unwrap();
+        assert_eq!(digest(&mgr.sql), "48fd8bf9c599c879472c5c0657d83c5790a398d3f89672678d7c4a36f257a704");
+        // Fail-closed rejections: bad run hex, version/fingerprint mismatch,
+        // artifact mismatch, injected separator, bogus dim, short arity.
+        let bad_run = SCHEDULED.replace("run_id='0123456789ab'", "run_id='ZZZZZZZZZZZZ'");
+        let bad_version = SCHEDULED.replace("release-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "release-cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc");
+        let with_semi = format!("{SCHEDULED};");
+        for (dim, scheduled) in [
+            ("enf", bad_run.as_str()),
+            ("enf", bad_version.as_str()),
+            ("bogus", SCHEDULED),
+            ("enf", with_semi.as_str()),
+        ] {
+            let mut v = binds.clone();
+            v.push(json!(dim));
+            v.push(json!(scheduled));
+            assert!(plan_eng(LEGAL_RD_INTEGRATIONS_RECORDS_N_ENG, &v, artifact).is_err(), "{dim}");
+        }
+        let mut v = binds.clone();
+        v.push(json!("enf"));
+        v.push(json!(SCHEDULED));
+        assert!(plan_eng(LEGAL_RD_INTEGRATIONS_RECORDS_N_ENG, &v, "release-dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd").is_err());
+        assert!(plan_eng(LEGAL_RD_INTEGRATIONS_RECORDS_N_ENG, &v[..v.len() - 1], artifact).is_err());
     }
 }
