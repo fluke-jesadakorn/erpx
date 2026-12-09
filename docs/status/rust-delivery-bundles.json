@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31990,
+    "revision": 31995,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T05:36:49.230Z",
-      "expiresAt": "2026-12-09T06:06:49.230Z",
+      "heartbeatAt": "2026-12-09T05:38:45.936Z",
+      "expiresAt": "2026-12-09T06:08:45.936Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -345154,6 +345154,42 @@
         "nextAction": "Closed at finance metric commit.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.operations.exec-metric-projections",
+        "goalId": "G4",
+        "owner": "operations",
+        "title": "Operations executive metric projection reads",
+        "kind": "migration",
+        "status": "integrating",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/operations/server/src/adapters/executive-metric-projections.ts",
+          "modules/operations/server/src/adapters/native_operations_read_sql.rs",
+          "tests/unit/operations/**"
+        ],
+        "resources": [
+          "owner:operations"
+        ],
+        "claim": {
+          "runId": "run-20261209-g5-lead-r2",
+          "agentId": "g5-lead",
+          "claimedAt": "2026-12-09T05:38:47.280Z",
+          "heartbeatAt": "2026-12-09T05:38:47.280Z",
+          "expiresAt": "2026-12-09T06:08:47.280Z",
+          "generation": 334
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Lead integrates.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -345162,13 +345198,13 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3042,
+      "totalPackets": 3043,
       "migratedPackets": 2599,
       "statusCounts": {
         "pending": 13,
         "in_progress": 0,
         "ready_for_integration": 9,
-        "integrating": 0,
+        "integrating": 1,
         "migrated": 2599,
         "blocked": 421,
         "deferred": 0,
@@ -345176,7 +345212,7 @@
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T05:36:52.017Z",
+    "updatedAt": "2026-12-09T05:38:48.392Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
