@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33412,
+    "revision": 33418,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T13:06:22.866Z",
-      "expiresAt": "2026-12-09T13:36:22.866Z",
+      "heartbeatAt": "2026-12-09T13:09:03.986Z",
+      "expiresAt": "2026-12-09T13:39:03.986Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -359375,6 +359375,50 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.commercial.legacy-lease-pure-fns",
+        "goalId": "G4",
+        "owner": "commercial",
+        "title": "Commercial legacy lease pure functions port",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/commercial/server/src/domain/legacy_lease.rs",
+          "modules/commercial/server/src/domain/mod.rs",
+          "tests/unit/commercial/**"
+        ],
+        "resources": [
+          "owner:commercial"
+        ],
+        "claim": null,
+        "baseSha": "ce70d34ea1c33703366257cdff9a9a4841a67e0d",
+        "implementedCommit": "4a0d621e71026c3f3554175bf53ee0cfee730f04",
+        "lastPushedSha": "4a0d621e71026c3f3554175bf53ee0cfee730f04",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "4a0d621e71026c3f3554175bf53ee0cfee730f04",
+            "before": 1,
+            "after": 0,
+            "note": "Pure fns ported byte-identical vs TS oracle (effectiveAuthorityPermissions, effectiveWorkModules incl custom_* extraction + business-role table from generated catalog, legacyModuleCompatibility + hasPermission over lease actor shape): fabricated oracle cases all pass in Rust test. Lease snapshot composition deferred to routes slice (all sources EXISTS-KIND per census except people transition deadline in-tx variant + readIamAuthorityFacts composition logic ~60 lines)."
+          },
+          {
+            "command": "cargo test -p erpx-commercial-server --lib",
+            "result": "passed",
+            "sourceSha": "4a0d621e71026c3f3554175bf53ee0cfee730f04",
+            "note": "48 passed (47 prior + pure-fns oracle test; lead re-verified)."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -359383,21 +359427,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3303,
-      "migratedPackets": 2826,
+      "totalPackets": 3304,
+      "migratedPackets": 2827,
       "statusCounts": {
         "pending": 47,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2826,
+        "migrated": 2827,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T13:06:32.102Z",
+    "updatedAt": "2026-12-09T13:09:07.229Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
