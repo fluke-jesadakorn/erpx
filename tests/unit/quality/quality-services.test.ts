@@ -212,8 +212,11 @@ describe('quality package-obligation scope and clock CTE dedupe',()=>{
   const manufText=readFileSync(source(manuf),'utf8');
   expect(manufText).toContain('nativeQualityPlanAll(RD_MANUFACTURING_OBLIGATIONS');
   expect(manufText).not.toContain('qualityPackageScopeCte');
-  const clockSites=[['modules/quality/server/src/adapters/record-purchases.ts','quality_source_clock'],['modules/quality/server/src/adapters/calendar-quality-facts.ts','quality_calendar_clock']] as const;
+  const clockSites=[['modules/quality/server/src/adapters/record-purchases.ts','quality_source_clock']] as const;
   for(const [path,name] of clockSites){const text=readFileSync(source(path),'utf8');expect(text).toContain(`qualityClockCte("${name}")`);expect(text).not.toContain(`WITH ${name} AS MATERIALIZED (SELECT`);}
+  const calendarText=readFileSync(source('modules/quality/server/src/adapters/calendar-quality-facts.ts'),'utf8');
+  expect(calendarText).not.toContain('qualityClockCte');
+  expect(readFileSync(source('modules/quality/server/src/adapters/native_quality_read_sql.rs'),'utf8')).toContain('WITH quality_calendar_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms)');
   const entry=readFileSync(source('modules/quality/server/src/adapters/product-entry.ts'),'utf8');
   expect(entry).toContain('nativeQualityPlanFirst<{kind:string}>(RD_PRODUCT_ENTRY_SOURCE');
   expect(entry).not.toContain('qualityClockCte');

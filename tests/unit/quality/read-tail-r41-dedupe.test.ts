@@ -144,21 +144,21 @@ describe('quality final canonical head audit', () => {
   });
 
   test('the head is irreducible: many synchronous builders delegate, none owns a SELECT', () => {
-    const consumers = ['adapters/calendar-quality-facts.ts',
+    const consumers = [
       'adapters/supply-package-obligations.ts', 'adapters/quality-alert-recipient-sql.ts',
       'adapters/quality-attachment-source-select-sql.ts',
       'adapters/quality-lineage-recursion-sql.ts', 'adapters/quality-lineage-terminal-sql.ts',
       'adapters/quality-receipt-guard-sql.ts', 'adapters/quality-scope-sql.ts',
       'adapters/quality-source-arm-head.ts', 'adapters/quality-source-rows-sql.ts',
       'adapters/record-purchases.ts', 'adapters/quality-id-source-sql.ts', 'adapters/attachment-read.ts'];
-    expect(consumers.length).toBeGreaterThanOrEqual(13);
+    expect(consumers.length).toBeGreaterThanOrEqual(12);
     expect(read('adapters/quality-child-agg-sql.ts')).toContain('scopeSql(');
     expect(read('adapters/quality-scope-sql.ts')).toContain('evidenceHead(columns');
     for (const path of consumers) {
       expect(read(path)).toContain('evidenceHead(');
       expect(read(path).match(/SELECT /g) ?? []).toHaveLength(0);
     }
-    for (const path of ['adapters/alerts.ts', 'adapters/attachment-read-sources.ts', 'adapters/executive-main-evidence-sources.ts', 'adapters/executive-metric-projections.ts', 'adapters/product-entry.ts', 'adapters/purchases.ts']) {
+    for (const path of ['adapters/alerts.ts', 'adapters/attachment-read-sources.ts', 'adapters/calendar-quality-facts.ts', 'adapters/executive-main-evidence-sources.ts', 'adapters/executive-metric-projections.ts', 'adapters/product-entry.ts', 'adapters/purchases.ts']) {
       expect(read(path)).not.toContain('evidenceHead(');
       expect(read(path).match(/SELECT /g) ?? []).toHaveLength(0);
     }
@@ -209,6 +209,8 @@ const kinds = [
   { kind: 'quality_rd_exec_evidence_quality_releases_cursor', const: 'RD_EXEC_EVIDENCE_QUALITY_RELEASES_CURSOR', binds: 8, digest: '129df5b6468d71e6f4ee22b6cbe073a7d1b912be34194b4b7ec2dffe43bfa1ef' },
   { kind: 'quality_rd_exec_evidence_quality_releases_query', const: 'RD_EXEC_EVIDENCE_QUALITY_RELEASES_QUERY', binds: 8, digest: 'fd9c011c05c86888725de17b29683fbe4163c47da8befca58d060bb3e3747f9c' },
   { kind: 'quality_rd_exec_evidence_quality_releases_query_cursor', const: 'RD_EXEC_EVIDENCE_QUALITY_RELEASES_QUERY_CURSOR', binds: 10, digest: 'eadc44f409a738d162e82158e9ee8fccb39a1524676a6aa55534042ed39edc9d' },
+  { kind: 'quality_rd_calendar_quality_facts_open', const: 'RD_CALENDAR_QUALITY_FACTS_OPEN', binds: 14, digest: 'a9f68806a94d73bd8346040be758e06c707f16533d2d0f1c14b2466b8e30d479' },
+  { kind: 'quality_rd_calendar_quality_facts_enforced', const: 'RD_CALENDAR_QUALITY_FACTS_ENFORCED', binds: 17, digest: '2d7b85d4db77cbcd32bb978f0442306ce4aa094c46354c2cac0dbb270873a86f' },
 ] as const;
 
 const rootPath = resolve(__dirname, '../../..');
@@ -277,7 +279,9 @@ describe('quality read-tail r9 native plan cutover', () => {
     expect(repoRead('modules/quality/server/src/adapters/attachment-read-sources.ts')).toContain('nativeQualityLock(QUALITY_LOCK_ATTACHMENT_READ_SOURCES');
     expect(repoRead('modules/quality/server/src/adapters/sales-package-sources.ts')).toContain('salesQualitySettlementSourceReadLocks');
     expect(repoRead('modules/quality/server/src/adapters/supply-package-obligations.ts')).toContain('qualityPurchaseSourceRows');
-    expect(repoRead('modules/quality/server/src/adapters/calendar-quality-facts.ts')).toContain('qualityPurchaseSourceRows');
+    expect(repoRead('modules/quality/server/src/adapters/calendar-quality-facts.ts')).not.toContain('qualityPurchaseSourceRows');
+    expect(repoRead('modules/quality/server/src/adapters/calendar-quality-facts.ts')).toContain('RD_CALENDAR_QUALITY_FACTS_ENFORCED');
+    expect(repoRead('modules/quality/server/src/adapters/native_quality_read_sql.rs')).toContain('quality_calendar_source CROSS JOIN quality_calendar_clock');
     expect(repoRead('modules/quality/server/src/adapters/executive-metric-projections.ts')).toContain('RD_EXEC_METRIC_QUALITY_HOLDS_BRANCH');
     expect(repoRead('modules/quality/server/src/adapters/executive-metric-projections.ts')).not.toContain('qualityBranchDisplayLabelSql');
   });

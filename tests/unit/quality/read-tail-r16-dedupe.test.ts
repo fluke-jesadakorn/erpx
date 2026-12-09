@@ -23,10 +23,12 @@ describe('quality work-scope tuple family dedupe (r16)', () => {
     expect(qualityWorkScopeTuple(columns, alias, separator)).toBe(before);
     expect(qualityWorkScopeTuple(columns, alias, separator).match(/SELECT /g)).toHaveLength(1);
   });
-  test('the two retained current-scope readers share the tuple with no inline copies', () => {
-    for (const path of ['adapters/calendar-quality-facts.ts', 'adapters/attachment-read.ts']) {
+  test('the retained current-scope reader shares the tuple with no inline copies', () => {
+    for (const path of ['adapters/attachment-read.ts']) {
       expect(read(path)).toContain('qualityWorkScopeTuple(');
     }
+    expect(read('adapters/calendar-quality-facts.ts')).not.toContain('qualityWorkScopeTuple(');
+    expect(read('adapters/calendar-quality-facts.ts')).toContain('RD_CALENDAR_QUALITY_FACTS_ENFORCED');
     const purchases=read('adapters/purchases.ts');
     expect(purchases).toContain('nativeQualityPlanFirst<{allowed:boolean}>(RD_CURRENT_SCOPE');
     expect(purchases).not.toContain('qualityWorkScopeTuple(');

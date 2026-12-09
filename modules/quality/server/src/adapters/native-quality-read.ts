@@ -43,6 +43,8 @@ export const RD_EXEC_EVIDENCE_QUALITY_RELEASES_DEFAULT = "quality_rd_exec_eviden
 export const RD_EXEC_EVIDENCE_QUALITY_RELEASES_CURSOR = "quality_rd_exec_evidence_quality_releases_cursor";
 export const RD_EXEC_EVIDENCE_QUALITY_RELEASES_QUERY = "quality_rd_exec_evidence_quality_releases_query";
 export const RD_EXEC_EVIDENCE_QUALITY_RELEASES_QUERY_CURSOR = "quality_rd_exec_evidence_quality_releases_query_cursor";
+export const RD_CALENDAR_QUALITY_FACTS_OPEN = "quality_rd_calendar_quality_facts_open";
+export const RD_CALENDAR_QUALITY_FACTS_ENFORCED = "quality_rd_calendar_quality_facts_enforced";
 
 /**
  * The registered Holding a committed read runs on. The owner route is keyed

@@ -87,12 +87,14 @@ describe('quality read-tail r31 package-scope head dedupe', () => {
     expect(supply).not.toContain('EXISTS(SELECT 1 FROM inventory_quality_cancellations event');
     expect(supply).not.toContain('EXISTS(SELECT 1 FROM (${inventory.counts}) count');
 
-    // The scope-tuple heads carried by purchases/attachment-read/calendar are
-    // unaffected; they remain the exact strings pinned before this pass.
+    // The scope-tuple heads carried by purchases/attachment-read remain the
+    // exact strings pinned before this pass; calendar's tuple now lives in
+    // the registered enforced calendar-facts kind.
     expect(read('adapters/purchases.ts')).toContain('nativeQualityPlanFirst<{allowed:boolean}>(RD_CURRENT_SCOPE');
     expect(read('adapters/purchases.ts')).not.toContain('qualityWorkScopeTuple(');
     expect(read('adapters/attachment-read.ts')).toContain('qualityWorkScopeTuple("?::text company_id,?::text branch_id,?::text department_id","workforce_actor_scope","")');
-    expect(read('adapters/calendar-quality-facts.ts')).toContain('qualityWorkScopeTuple("h.company_id,h.branch_id,NULL::text department_id","quality_calendar_scope")');
+    expect(read('adapters/calendar-quality-facts.ts')).not.toContain('qualityWorkScopeTuple(');
+    expect(read('adapters/native_quality_read_sql.rs')).toContain('(SELECT h.company_id,h.branch_id,NULL::text department_id) quality_calendar_scope');
     const tuple = read('adapters/quality-work-scope-sql.ts');
     expect(tuple).toContain('import {scopeSql} from "./quality-scope-sql";');
     expect(tuple).toContain('`${scopeSql(columns)}${separator}${alias}`');
@@ -100,12 +102,13 @@ describe('quality read-tail r31 package-scope head dedupe', () => {
 
     const clockSites = [
       ['adapters/record-purchases.ts', 'quality_source_clock'],
-      ['adapters/calendar-quality-facts.ts', 'quality_calendar_clock'],
     ] as const;
     for (const [path, name] of clockSites) {
       expect(read(path)).toContain(`qualityClockCte("${name}")`);
       expect(read(path)).not.toContain(`WITH ${name} AS MATERIALIZED (SELECT`);
     }
+    expect(read('adapters/calendar-quality-facts.ts')).not.toContain('qualityClockCte');
+    expect(read('adapters/native_quality_read_sql.rs')).toContain('WITH quality_calendar_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms)');
     const entry = read('adapters/product-entry.ts');
     expect(entry).not.toContain('qualityClockCte');
     expect(entry).toContain('RD_PRODUCT_ENTRY_SOURCE');

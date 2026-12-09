@@ -458,6 +458,65 @@ const SQL_EXEC_EVIDENCE_QUALITY_RELEASES_QUERY_CURSOR: &str = r#"SELECT h.id,h.i
     WHERE h.company_id=? AND (?::text IS NULL OR h.branch_id=?) AND h.status='released' AND h.released_at>=? AND h.released_at<? AND (position(lower(?) in lower(p.name))>0 OR position(lower(?) in lower(h.status))>0) AND (h.released_at,h.id)<(?,?)
     ORDER BY h.released_at DESC,h.id DESC LIMIT ?"#;
 
+/// Calendar quality facts read retired from calendar-quality-facts (open (purchase enforcement not applied)).
+pub const RD_CALENDAR_QUALITY_FACTS_OPEN: &str = "quality_rd_calendar_quality_facts_open";
+const SQL_CALENDAR_QUALITY_FACTS_OPEN: &str = r#"SELECT h.id,h.due_date,h.status,h.version,h.branch_id,p.name product_name FROM inventory_quality_holds h JOIN (SELECT "id","company_id","sku","name","unit","price_minor","tax_bps","status","version","tracking_mode" FROM commerce_products) p ON p.id=h.product_id WHERE h.company_id=? AND (?::text IS NULL OR h.branch_id=?) AND h.branch_id IN (SELECT jsonb_array_elements_text(?::jsonb)) AND h.due_date>=? AND h.due_date<? AND h.status NOT IN ('released','cancelled','disposed') AND (?='team' OR h.created_by=? OR h.last_inspector=?) AND (?::text IS NULL OR h.created_by IN (SELECT user_id FROM (SELECT "id","user_id","company_id","legal_name","preferred_name","email","phone","country_code","status","version","created_by","created_at","updated_at","merged_into_id","work_email","work_phone" FROM hr_people) hr_people WHERE id=? AND company_id=h.company_id)) AND (?='' OR p.name ILIKE '%'||?||'%')  ORDER BY h.id LIMIT ?"#;
+
+/// Calendar quality facts read retired from calendar-quality-facts (enforced (calendar clock + purchase/scope EXISTS)).
+pub const RD_CALENDAR_QUALITY_FACTS_ENFORCED: &str = "quality_rd_calendar_quality_facts_enforced";
+const SQL_CALENDAR_QUALITY_FACTS_ENFORCED: &str = r#"WITH quality_calendar_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT h.id,h.due_date,h.status,h.version,h.branch_id,p.name product_name FROM inventory_quality_holds h JOIN (SELECT "id","company_id","sku","name","unit","price_minor","tax_bps","status","version","tracking_mode" FROM commerce_products) p ON p.id=h.product_id WHERE h.company_id=? AND (?::text IS NULL OR h.branch_id=?) AND h.branch_id IN (SELECT jsonb_array_elements_text(?::jsonb)) AND h.due_date>=? AND h.due_date<? AND h.status NOT IN ('released','cancelled','disposed') AND (?='team' OR h.created_by=? OR h.last_inspector=?) AND (?::text IS NULL OR h.created_by IN (SELECT user_id FROM (SELECT "id","user_id","company_id","legal_name","preferred_name","email","phone","country_code","status","version","created_by","created_at","updated_at","merged_into_id","work_email","work_phone" FROM hr_people) hr_people WHERE id=? AND company_id=h.company_id)) AND (?='' OR p.name ILIKE '%'||?||'%')  AND EXISTS(SELECT 1 FROM (WITH RECURSIVE lineage AS (
+ SELECT id hold_id,id root_id,0 depth FROM inventory_quality_holds
+ UNION ALL SELECT walk.hold_id,parent.id,walk.depth+1 FROM lineage walk JOIN inventory_quality_holds child ON child.id=walk.root_id JOIN inventory_quality_holds parent ON parent.company_id=child.company_id AND parent.branch_id=child.branch_id AND parent.warehouse_id=child.warehouse_id AND parent.product_id=child.product_id AND parent.lot_id IS NOT DISTINCT FROM child.lot_id AND parent.created_by=child.created_by AND parent.spec_id IS NOT DISTINCT FROM child.spec_id AND parent.spec_version IS NOT DISTINCT FROM child.spec_version AND parent.source_type IS NOT DISTINCT FROM child.source_type AND parent.status='disposed'
+ JOIN inventory_counts c ON c.id=parent.disposition_count_id AND c.quality_hold_id=parent.id AND c.company_id=parent.company_id AND c.branch_id=parent.branch_id AND c.warehouse_id=parent.warehouse_id AND c.status='posted'
+ JOIN inventory_quality_disposition_events e ON e.hold_id=parent.id AND e.count_id=c.id AND e.action='post'
+ WHERE walk.depth<64 AND child.id=parent.id||'-remaining-'||c.id AND child.source_id=parent.source_id||':remaining:'||c.id AND child.held_quantity_milli=parent.held_quantity_milli-parent.disposition_quantity_milli AND child.held_quantity_milli>0
+ ), roots AS (SELECT DISTINCT ON(hold_id) hold_id,root_id FROM lineage ORDER BY hold_id,depth DESC)
+ SELECT h.id,h.company_id,h.branch_id,h.warehouse_id,h.product_id,h.lot_id,root.id root_id,
+ COALESCE(origin.kind,'advanced') kind,CASE WHEN origin.kind='customer-return' THEN 'inventory.stock-core' ELSE 'supply.stock' END stock_capability,
+ CASE WHEN origin.kind='customer-return' THEN 'finance.sales-posting' ELSE 'finance.inventory-valuation' END finance_capability,
+ jsonb_build_array(jsonb_build_object('id',h.id,'company',h.company_id,'branch',h.branch_id,'warehouse',h.warehouse_id,'product',h.product_id,'lot',h.lot_id,'sourceType',h.source_type,'sourceId',h.source_id,'spec',h.spec_id,'specVersion',h.spec_version,'creator',h.created_by,'quantity',h.held_quantity_milli),jsonb_build_object('id',root.id,'company',root.company_id,'branch',root.branch_id,'warehouse',root.warehouse_id,'product',root.product_id,'lot',root.lot_id,'sourceType',root.source_type,'sourceId',root.source_id,'spec',root.spec_id,'specVersion',root.spec_version,'creator',root.created_by,'quantity',root.held_quantity_milli),to_jsonb(origin)) witness
+ FROM roots JOIN inventory_quality_holds h ON h.id=roots.hold_id JOIN inventory_quality_holds root ON root.id=roots.root_id
+ LEFT JOIN (SELECT 'receipt'::text kind,a.quality_hold_id hold_id,o.company_id,o.branch_id,o.warehouse_id,ol.product_id,a.lot_id,a.id source_id,o.id owner_id,a.quantity_milli,a.value_minor,NULL::text created_by
+ FROM inventory_fulfillment_lot_allocations a JOIN commerce_fulfillment_lines line ON line.id=a.fulfillment_line_id
+ JOIN commerce_order_lines ol ON ol.id=line.order_line_id AND ol.item_type<>'service'
+ JOIN commerce_fulfillments f ON f.id=line.fulfillment_id JOIN commerce_orders o ON o.id=f.order_id AND o.id=ol.order_id AND o.kind='purchase'
+ WHERE a.quality_hold_id IS NOT NULL AND a.disposition='quarantine' UNION ALL SELECT 'customer-return'::text kind,'quality-return-'||receipt.command_id||'-'||line.ordinal::text hold_id,r.company_id,r.branch_id,o.warehouse_id,line.product_id,NULL::text lot_id,line.id source_id,r.id owner_id,line.quantity_milli,line.value_minor,r.approved_by created_by FROM commerce_returns r JOIN commerce_orders o ON o.id=r.order_id AND o.company_id=r.company_id AND o.kind='sales'
+ JOIN commerce_fulfillments f ON f.id=r.fulfillment_id AND f.order_id=o.id AND f.invoice_id=r.invoice_id
+ JOIN commerce_return_lines line ON line.return_id=r.id JOIN commerce_fulfillment_lines fl ON fl.id=line.fulfillment_line_id AND fl.fulfillment_id=f.id
+ JOIN commerce_order_lines ol ON ol.id=fl.order_line_id AND ol.order_id=o.id AND ol.product_id=line.product_id AND ol.item_type<>'service'
+ JOIN command_receipts receipt ON receipt.record_id=r.id AND receipt.operation='commerce.return.approve' AND receipt.actor_id=r.approved_by AND receipt.authority_json::jsonb->>'companyId'=r.company_id
+ WHERE r.kind='customer_return' AND r.status IN ('approved','posted') AND NOT EXISTS(SELECT 1 FROM commerce_return_lot_allocations allocation WHERE allocation.return_line_id=line.id) UNION ALL SELECT 'customer-return'::text kind,'quality-return-'||receipt.command_id||'-'||line.ordinal::text||'-'||allocation.lot_ordinal::text hold_id,r.company_id,r.branch_id,o.warehouse_id,line.product_id,allocation.lot_id,allocation.id source_id,r.id owner_id,allocation.quantity_milli,allocation.value_minor,r.approved_by created_by FROM commerce_returns r JOIN commerce_orders o ON o.id=r.order_id AND o.company_id=r.company_id AND o.kind='sales'
+ JOIN commerce_fulfillments f ON f.id=r.fulfillment_id AND f.order_id=o.id AND f.invoice_id=r.invoice_id
+ JOIN commerce_return_lines line ON line.return_id=r.id JOIN commerce_fulfillment_lines fl ON fl.id=line.fulfillment_line_id AND fl.fulfillment_id=f.id
+ JOIN commerce_order_lines ol ON ol.id=fl.order_line_id AND ol.order_id=o.id AND ol.product_id=line.product_id AND ol.item_type<>'service'
+ JOIN command_receipts receipt ON receipt.record_id=r.id AND receipt.operation='commerce.return.approve' AND receipt.actor_id=r.approved_by AND receipt.authority_json::jsonb->>'companyId'=r.company_id
+ JOIN (SELECT *,row_number() OVER (PARTITION BY return_line_id ORDER BY id)-1 lot_ordinal FROM commerce_return_lot_allocations) allocation ON allocation.return_line_id=line.id
+ JOIN inventory_fulfillment_lot_allocations original ON original.id=allocation.fulfillment_allocation_id AND original.fulfillment_line_id=fl.id AND original.lot_id=allocation.lot_id
+ WHERE r.kind='customer_return' AND r.status IN ('approved','posted')) origin ON root.spec_id IS NULL AND origin.hold_id=root.id AND origin.company_id=root.company_id AND origin.branch_id=root.branch_id AND origin.warehouse_id=root.warehouse_id AND origin.product_id=root.product_id AND origin.lot_id IS NOT DISTINCT FROM root.lot_id AND origin.quantity_milli=root.held_quantity_milli
+ AND ((origin.kind='receipt' AND root.source_type='goods_receipt') OR (origin.kind='customer-return' AND root.source_type='customer_return' AND origin.source_id=root.source_id AND origin.created_by=root.created_by))) quality_calendar_source CROSS JOIN quality_calendar_clock WHERE quality_calendar_source.id=h.id AND quality_calendar_source.company_id=h.company_id AND ((quality_calendar_source.kind='advanced' AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=quality_calendar_source.company_id AND starts_at<=quality_calendar_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=quality_calendar_source.company_id AND retained_at<=quality_calendar_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='supply-quality' AND purchase.package_version=1) AND EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=quality_calendar_source.company_id AND starts_at<=quality_calendar_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=quality_calendar_source.company_id AND retained_at<=quality_calendar_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') parent WHERE parent.package_id='supply' AND parent.package_version IN (1))))) OR (quality_calendar_source.kind='receipt' AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=quality_calendar_source.company_id AND starts_at<=quality_calendar_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=quality_calendar_source.company_id AND retained_at<=quality_calendar_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='supply' AND purchase.package_version=1))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=quality_calendar_source.company_id AND starts_at<=quality_calendar_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=quality_calendar_source.company_id AND retained_at<=quality_calendar_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='supply' AND purchase.package_version=1)))) OR (quality_calendar_source.kind='customer-return' AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=quality_calendar_source.company_id AND starts_at<=quality_calendar_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=quality_calendar_source.company_id AND retained_at<=quality_calendar_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='sales' AND purchase.package_version=1))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=quality_calendar_source.company_id AND starts_at<=quality_calendar_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=quality_calendar_source.company_id AND retained_at<=quality_calendar_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='pos' AND purchase.package_version=1)) OR (EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=quality_calendar_source.company_id AND starts_at<=quality_calendar_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=quality_calendar_source.company_id AND retained_at<=quality_calendar_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='pms' AND purchase.package_version=1)) OR (EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=quality_calendar_source.company_id AND starts_at<=quality_calendar_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=quality_calendar_source.company_id AND retained_at<=quality_calendar_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='sales' AND purchase.package_version=1)) OR (EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=quality_calendar_source.company_id AND starts_at<=quality_calendar_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=quality_calendar_source.company_id AND retained_at<=quality_calendar_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='manufacturing' AND purchase.package_version=1)))))) AND EXISTS(SELECT 1 FROM (SELECT h.company_id,h.branch_id,NULL::text department_id) quality_calendar_scope WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=quality_calendar_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'quality.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=quality_calendar_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=quality_calendar_scope.department_id))) ORDER BY h.id LIMIT ?"#;
+
 pub struct QualityReadStatement {
     pub kind: &'static str,
     pub sql: &'static str,
@@ -686,6 +745,18 @@ const READ_EXEC_EVIDENCE_QUALITY_RELEASES_QUERY_CURSOR: QualityReadStatement = Q
     bind_count: 10,
 };
 
+const READ_CALENDAR_QUALITY_FACTS_OPEN: QualityReadStatement = QualityReadStatement {
+    kind: RD_CALENDAR_QUALITY_FACTS_OPEN,
+    sql: SQL_CALENDAR_QUALITY_FACTS_OPEN,
+    bind_count: 14,
+};
+
+const READ_CALENDAR_QUALITY_FACTS_ENFORCED: QualityReadStatement = QualityReadStatement {
+    kind: RD_CALENDAR_QUALITY_FACTS_ENFORCED,
+    sql: SQL_CALENDAR_QUALITY_FACTS_ENFORCED,
+    bind_count: 17,
+};
+
 /// Resolve one transaction-bound plan kind. The caller executes the returned
 /// statement on its own already-open unit, so the caller's uncommitted state
 /// and locks stay visible. No SQL is accepted from the wire.
@@ -725,6 +796,8 @@ pub fn plan_statement(kind: &str) -> Option<&'static QualityReadStatement> {
         RD_EXEC_EVIDENCE_QUALITY_RELEASES_CURSOR => Some(&READ_EXEC_EVIDENCE_QUALITY_RELEASES_CURSOR),
         RD_EXEC_EVIDENCE_QUALITY_RELEASES_QUERY => Some(&READ_EXEC_EVIDENCE_QUALITY_RELEASES_QUERY),
         RD_EXEC_EVIDENCE_QUALITY_RELEASES_QUERY_CURSOR => Some(&READ_EXEC_EVIDENCE_QUALITY_RELEASES_QUERY_CURSOR),
+        RD_CALENDAR_QUALITY_FACTS_OPEN => Some(&READ_CALENDAR_QUALITY_FACTS_OPEN),
+        RD_CALENDAR_QUALITY_FACTS_ENFORCED => Some(&READ_CALENDAR_QUALITY_FACTS_ENFORCED),
         _ => None,
     }
 }
@@ -929,6 +1002,34 @@ mod tests {
             assert_eq!(format!("{:x}", Sha256::digest(plan.sql.as_bytes())), hash, "{kind}");
         }
         assert!(plan_statement("quality_rd_exec_evidence_quality_holds_missing").is_none());
+    }
+
+
+    #[test]
+    fn calendar_quality_facts_reads_are_exact() {
+        use sha2::{Digest, Sha256};
+        let cases = [
+            (RD_CALENDAR_QUALITY_FACTS_OPEN, 14, "a9f68806a94d73bd8346040be758e06c707f16533d2d0f1c14b2466b8e30d479"),
+            (RD_CALENDAR_QUALITY_FACTS_ENFORCED, 17, "2d7b85d4db77cbcd32bb978f0442306ce4aa094c46354c2cac0dbb270873a86f"),
+        ];
+        for (kind, binds, hash) in cases {
+            let plan = plan_statement(kind).expect("registered calendar facts plan kind");
+            assert_eq!(plan.kind, kind);
+            assert_eq!(plan.bind_count, binds, "{kind}");
+            assert_eq!(plan.sql.matches('?').count(), binds, "{kind}");
+            assert!(plan.sql.contains("FROM inventory_quality_holds h JOIN ("), "{kind}");
+            assert!(plan.sql.ends_with("ORDER BY h.id LIMIT ?"), "{kind}");
+            assert!(!plan.sql.contains("FOR UPDATE"), "{kind}");
+            assert!(!plan.sql.contains("LOCK "), "{kind}");
+            assert!(!plan.sql.contains(';'), "{kind}");
+            assert!(data_statement(kind).is_none(), "{kind}");
+            assert_eq!(format!("{:x}", Sha256::digest(plan.sql.as_bytes())), hash, "{kind}");
+        }
+        assert!(SQL_CALENDAR_QUALITY_FACTS_ENFORCED.starts_with("WITH quality_calendar_clock AS MATERIALIZED "));
+        assert!(SQL_CALENDAR_QUALITY_FACTS_ENFORCED.contains("quality_calendar_source CROSS JOIN quality_calendar_clock"));
+        assert!(SQL_CALENDAR_QUALITY_FACTS_ENFORCED.contains("(SELECT h.company_id,h.branch_id,NULL::text department_id) quality_calendar_scope"));
+        assert!(!SQL_CALENDAR_QUALITY_FACTS_OPEN.contains("quality_calendar_clock"));
+        assert!(plan_statement("quality_rd_calendar_quality_facts_missing").is_none());
     }
 
     #[test]
