@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32763,
+    "revision": 32770,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T10:14:49.656Z",
-      "expiresAt": "2026-12-09T10:44:49.656Z",
+      "heartbeatAt": "2026-12-09T10:17:56.082Z",
+      "expiresAt": "2026-12-09T10:47:56.082Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -352595,6 +352595,117 @@
         "nextAction": "financial-product-entry prod engineering/built shapes remain TS fallback (attestation/version literals); parameterized deployment-context plan needed, then remove builder.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.inventory.nine-sites",
+        "goalId": "G4",
+        "owner": "inventory",
+        "title": "Inventory nine one-site reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/inventory/server/src/adapters/executive-metric-projections.ts",
+          "modules/inventory/server/src/adapters/calendar-transit-facts.ts",
+          "modules/inventory/server/src/adapters/attachment-read.ts",
+          "modules/inventory/server/src/adapters/supply-package-obligations.ts",
+          "modules/inventory/server/src/adapters/sales-package-obligations.ts",
+          "modules/inventory/server/src/adapters/pms-package-obligations.ts",
+          "modules/inventory/server/src/adapters/manufacturing-package-obligations.ts",
+          "modules/inventory/server/src/adapters/native_command_sql.rs",
+          "modules/inventory/server/src/adapters/native-inventory-read.ts",
+          "modules/inventory/server/src/adapters/attachments-service-facts.ts",
+          "modules/inventory/server/src/adapters/attachments-operational-facts.ts",
+          "tests/unit/inventory/**"
+        ],
+        "resources": [
+          "owner:inventory"
+        ],
+        "claim": null,
+        "baseSha": "ef173336fe9ab9552b5b234596ad079591c4abf8",
+        "implementedCommit": "20d156a7be0b6a80d5e8a701757b8310430f74f0",
+        "lastPushedSha": "20d156a7be0b6a80d5e8a701757b8310430f74f0",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "20d156a7be0b6a80d5e8a701757b8310430f74f0",
+            "before": 9,
+            "after": 2,
+            "residual": [
+              {
+                "path": "modules/inventory/server/src/adapters/attachments-service-facts.ts",
+                "writes": 1,
+                "removalTaskId": "retire.inventory.attachment-version-steps",
+                "removalCondition": "Sync statement-plan descriptor (marketing precedent) + register 5 service shapes; operational dead path deleted or registered when targets enabled."
+              },
+              {
+                "path": "modules/inventory/server/src/adapters/attachments-operational-facts.ts",
+                "writes": 1,
+                "removalTaskId": "retire.inventory.attachment-version-steps",
+                "removalCondition": "Same descriptor decision; operational site currently unreachable (empty allowedTargets)."
+              }
+            ],
+            "note": "22 kinds native across 7 read sites (obligations x4 sites 5 kinds + metric 11 + calendar transit 2 + attachment current scope 4). KPI 191 -> 134 in lane pins."
+          },
+          {
+            "command": "cargo test -p erpx-inventory-server --lib",
+            "result": "passed",
+            "sourceSha": "20d156a7be0b6a80d5e8a701757b8310430f74f0",
+            "note": "119 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "20d156a7be0b6a80d5e8a701757b8310430f74f0",
+            "note": "worker exit 0 x2; lead re-run no inventory error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead; version-step writes tracked.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.inventory.attachment-version-steps",
+        "goalId": "G4",
+        "owner": "inventory",
+        "title": "Inventory attachment version-step writes",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/inventory/server/src/adapters/executive-metric-projections.ts",
+          "modules/inventory/server/src/adapters/calendar-transit-facts.ts",
+          "modules/inventory/server/src/adapters/attachment-read.ts",
+          "modules/inventory/server/src/adapters/supply-package-obligations.ts",
+          "modules/inventory/server/src/adapters/sales-package-obligations.ts",
+          "modules/inventory/server/src/adapters/pms-package-obligations.ts",
+          "modules/inventory/server/src/adapters/manufacturing-package-obligations.ts",
+          "modules/inventory/server/src/adapters/native_command_sql.rs",
+          "modules/inventory/server/src/adapters/native-inventory-read.ts",
+          "modules/inventory/server/src/adapters/attachments-service-facts.ts",
+          "modules/inventory/server/src/adapters/attachments-operational-facts.ts",
+          "tests/unit/inventory/**"
+        ],
+        "resources": [
+          "owner:inventory"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "attachments-service-facts 5 reachable UPDATE shapes (sync SqlStatement contract) + attachments-operational-facts dead code path; needs sync statement-plan descriptor (marketing precedent) or delete dead operational path, then remove TS literals.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -352603,21 +352714,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3184,
-      "migratedPackets": 2722,
+      "totalPackets": 3186,
+      "migratedPackets": 2723,
       "statusCounts": {
-        "pending": 32,
+        "pending": 33,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2722,
+        "migrated": 2723,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T10:15:08.518Z",
+    "updatedAt": "2026-12-09T10:18:32.779Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
