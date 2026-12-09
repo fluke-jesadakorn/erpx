@@ -1,4 +1,3 @@
-import { iamDb } from "@erpx/identity-access-server/public/iam-db";
 import { iamCommand } from "@erpx/identity-access-server/public/iam-transactions";
 import { grantInput, proposeIamReview } from "@erpx/identity-access-server/public/iam-service";
 import {validateIamGrant} from '@erpx/identity-access-server/public/iam-grants';
@@ -34,6 +33,11 @@ import {betaInvitationSources as owner1} from '@erpx/people-payroll-server/publi
 import {betaInvitationSources as owner2} from '@erpx/identity-access-server/public/beta-invitation-sources';
 import {betaInvitationSources as owner3} from '@erpx/workflow-server/public/beta-invitation-sources';
 async function inward<T>(action:()=>Promise<T>){try{return await action();}catch(error){if(error instanceof ApiError)throw new BusinessRuleError(error.status,error.code,error.message);throw error;}}
+// Local mirror of the identity iam-store JSON-field parse (iam-service-reads):
+// on the raw application db the reviewed-invitation `payload` arrives as a
+// JSON string; every other accept-flow execution is a native kind whose
+// relied columns are scalars, so no iamDb proxy decode is needed.
+const iamJsonField = (row: Record<string, unknown>, key: string): Record<string, unknown> => typeof row[key] === "string" ? { ...row, [key]: JSON.parse(row[key] as string) } : row;
 async function exposed<T>(action:()=>Promise<T>){try{return await action();}catch(error){if(error instanceof BusinessRuleError)throw new ApiError(error.status,error.code,error.message);throw error;}}
 function invitation(db:SqlDatabase,c:PoolClient):BetaInvitationRepository{return {async capacity(companyId:string,now:number){return nativeManageOwnerReadRow<{ok:boolean}>(ME_RD_BETA_TEAM_CAPACITY,[companyId,now],c);},
 // Native axum owner write executes the invitation insert in Rust.
@@ -67,9 +71,9 @@ guardBranchCapacity(key:string,value:"branch-capacity",companyId:string,companyI
         value,
         ME_GD_BETA_BRANCH_CAPACITY,
         [companyId, companyId2],
-      );},...owner0(db),...owner1(db),...owner2(db),...owner3(db),prepareAcceptanceAudit(value:string,key:string,id:string,value2:string,id2:string,now:number){return nativeWorkflowWrite('wf_native_beta_invitation_sources_2',[value,key,id,value2,id2,now]);},async batch(effects){await executeWithNativeEffects(db,effects,{db,now:Date.now()});},commit:(...args)=>nativeManageCommit(db,...args),authorityGuard:(...args)=>authorityGuard(db,...args),memberStatements:(...args)=>memberStatements(db,...args),branchStatements:(...args)=>branchStatements(db,...args)};}
+      );},...owner0(db),...owner1(db),...owner2(db),reviewedInvitation:async(company_id:string,id:string)=>{const row=await owner2(db).reviewedInvitation(company_id,id);return row?iamJsonField(row as unknown as Record<string,unknown>,'payload') as typeof row:null;},...owner3(db),prepareAcceptanceAudit(value:string,key:string,id:string,value2:string,id2:string,now:number){return nativeWorkflowWrite('wf_native_beta_invitation_sources_2',[value,key,id,value2,id2,now]);},async batch(effects){await executeWithNativeEffects(db,effects,{db,now:Date.now()});},commit:(...args)=>nativeManageCommit(db,...args),authorityGuard:(...args)=>authorityGuard(db,...args),memberStatements:(...args)=>memberStatements(db,...args),branchStatements:(...args)=>branchStatements(db,...args)};}
 function application(db:SqlDatabase){return createBetaTeamApplication({parseGrant:input=>grantInput.parse(input),repository:repository(db),clock:{now:()=>Date.now()},identifiers:{next:()=>crypto.randomUUID()},hash:sha256,requireCompanyAuthority:(...args)=>inward(()=>requireCompanyAuthority(db,...args)),requireFreshMfa:(...args)=>inward(()=>requireFreshMfa(...args)),invitationCommand:(actor,key,operation,input,permission,action)=>inward(()=>iamCommand(db as PostgresDatabase,actor,key,operation,input,permission,c=>action(invitation(db,c))))});}
 export async function inviteMember(db: SqlDatabase,actor: StaffActor,rawInput: z.input<typeof invitationSchema>,key: string,token: string){return exposed(()=>application(db).inviteMember(actor,rawInput,key,token));}
-export async function acceptMember(db: SqlDatabase,user: BetaUser,token: string){db=iamDb(db);return exposed(()=>application(db).acceptMember(user,token));}
+export async function acceptMember(db: SqlDatabase,user: BetaUser,token: string){return exposed(()=>application(db).acceptMember(user,token));}
 export async function addBetaBranch(db: SqlDatabase,actor: StaffActor,name: string,key: string){return exposed(()=>application(db).addBetaBranch(actor,name,key));}
 
