@@ -13318,6 +13318,67 @@ const SQL_FINANCE_RD_DOCUMENT_PRODUCT_JOURNAL_SALES_INITIAL: &str = r#"WITH fina
         AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='manufacturing' AND purchase.package_version=1))) AND TRUE AND TRUE"#;
 const READ_FINANCE_RD_DOCUMENT_PRODUCT_JOURNAL_SALES_INITIAL: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_DOCUMENT_PRODUCT_JOURNAL_SALES_INITIAL, sql: SQL_FINANCE_RD_DOCUMENT_PRODUCT_JOURNAL_SALES_INITIAL, bind_count: 9, scope: "holding" };
 
+pub const FINANCE_RD_SUPPLIER_MONEY_REF_COMPANY_MONEY_SETTINGS: &str = "finance_rd_supplier_money_ref_company_money_settings";
+const SQL_FINANCE_RD_SUPPLIER_MONEY_REF_COMPANY_MONEY_SETTINGS: &str = r#"SELECT to_jsonb(r)::text source FROM company_money_settings r WHERE r.company_id=? ORDER BY to_jsonb(r)::text"#;
+const READ_FINANCE_RD_SUPPLIER_MONEY_REF_COMPANY_MONEY_SETTINGS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_SUPPLIER_MONEY_REF_COMPANY_MONEY_SETTINGS, sql: SQL_FINANCE_RD_SUPPLIER_MONEY_REF_COMPANY_MONEY_SETTINGS, bind_count: 1, scope: "holding" };
+pub const FINANCE_RD_SUPPLIER_MONEY_REF_COMPANY_CURRENCY_SCALES: &str = "finance_rd_supplier_money_ref_company_currency_scales";
+const SQL_FINANCE_RD_SUPPLIER_MONEY_REF_COMPANY_CURRENCY_SCALES: &str = r#"SELECT to_jsonb(r)::text source FROM company_currency_scales r WHERE r.company_id=? ORDER BY to_jsonb(r)::text"#;
+const READ_FINANCE_RD_SUPPLIER_MONEY_REF_COMPANY_CURRENCY_SCALES: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_SUPPLIER_MONEY_REF_COMPANY_CURRENCY_SCALES, sql: SQL_FINANCE_RD_SUPPLIER_MONEY_REF_COMPANY_CURRENCY_SCALES, bind_count: 1, scope: "holding" };
+pub const FINANCE_RD_SUPPLIER_MONEY_REF_COMPANY_FX_RATES: &str = "finance_rd_supplier_money_ref_company_fx_rates";
+const SQL_FINANCE_RD_SUPPLIER_MONEY_REF_COMPANY_FX_RATES: &str = r#"SELECT to_jsonb(r)::text source FROM company_fx_rates r WHERE r.company_id=? ORDER BY to_jsonb(r)::text"#;
+const READ_FINANCE_RD_SUPPLIER_MONEY_REF_COMPANY_FX_RATES: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_SUPPLIER_MONEY_REF_COMPANY_FX_RATES, sql: SQL_FINANCE_RD_SUPPLIER_MONEY_REF_COMPANY_FX_RATES, bind_count: 1, scope: "holding" };
+pub const FINANCE_RD_SUPPLIER_MONEY_REF_FINANCE_CHARTS: &str = "finance_rd_supplier_money_ref_finance_charts";
+const SQL_FINANCE_RD_SUPPLIER_MONEY_REF_FINANCE_CHARTS: &str = r#"SELECT to_jsonb(r)::text source FROM finance_charts r WHERE r.company_id=? ORDER BY to_jsonb(r)::text"#;
+const READ_FINANCE_RD_SUPPLIER_MONEY_REF_FINANCE_CHARTS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_SUPPLIER_MONEY_REF_FINANCE_CHARTS, sql: SQL_FINANCE_RD_SUPPLIER_MONEY_REF_FINANCE_CHARTS, bind_count: 1, scope: "holding" };
+pub const FINANCE_RD_SUPPLIER_MONEY_REF_FINANCE_ACCOUNTS: &str = "finance_rd_supplier_money_ref_finance_accounts";
+const SQL_FINANCE_RD_SUPPLIER_MONEY_REF_FINANCE_ACCOUNTS: &str = r#"SELECT to_jsonb(r)::text source FROM finance_accounts r WHERE r.company_id=? ORDER BY to_jsonb(r)::text"#;
+const READ_FINANCE_RD_SUPPLIER_MONEY_REF_FINANCE_ACCOUNTS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_SUPPLIER_MONEY_REF_FINANCE_ACCOUNTS, sql: SQL_FINANCE_RD_SUPPLIER_MONEY_REF_FINANCE_ACCOUNTS, bind_count: 1, scope: "holding" };
+pub const FINANCE_RD_SUPPLIER_MONEY_REF_FINANCE_PERIODS: &str = "finance_rd_supplier_money_ref_finance_periods";
+const SQL_FINANCE_RD_SUPPLIER_MONEY_REF_FINANCE_PERIODS: &str = r#"SELECT to_jsonb(r)::text source FROM finance_periods r WHERE r.company_id=? ORDER BY to_jsonb(r)::text"#;
+const READ_FINANCE_RD_SUPPLIER_MONEY_REF_FINANCE_PERIODS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_SUPPLIER_MONEY_REF_FINANCE_PERIODS, sql: SQL_FINANCE_RD_SUPPLIER_MONEY_REF_FINANCE_PERIODS, bind_count: 1, scope: "holding" };
+pub const FINANCE_RD_SUPPLIER_MONEY_REF_FINANCE_BOOK_RULES: &str = "finance_rd_supplier_money_ref_finance_book_rules";
+const SQL_FINANCE_RD_SUPPLIER_MONEY_REF_FINANCE_BOOK_RULES: &str = r#"SELECT to_jsonb(r)::text source FROM finance_book_rules r WHERE r.company_id=? ORDER BY to_jsonb(r)::text"#;
+const READ_FINANCE_RD_SUPPLIER_MONEY_REF_FINANCE_BOOK_RULES: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_SUPPLIER_MONEY_REF_FINANCE_BOOK_RULES, sql: SQL_FINANCE_RD_SUPPLIER_MONEY_REF_FINANCE_BOOK_RULES, bind_count: 1, scope: "holding" };
+pub const FINANCE_RD_SUPPLIER_MONEY_REF_BOOK_ACCOUNT_MAPPINGS: &str = "finance_rd_supplier_money_ref_book_account_mappings";
+const SQL_FINANCE_RD_SUPPLIER_MONEY_REF_BOOK_ACCOUNT_MAPPINGS: &str = r#"SELECT to_jsonb(m)::text source FROM finance_book_account_mappings m JOIN finance_book_rules r ON r.id=m.rule_id WHERE r.company_id=? ORDER BY m.rule_id,m.primary_account_id"#;
+const READ_FINANCE_RD_SUPPLIER_MONEY_REF_BOOK_ACCOUNT_MAPPINGS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_SUPPLIER_MONEY_REF_BOOK_ACCOUNT_MAPPINGS, sql: SQL_FINANCE_RD_SUPPLIER_MONEY_REF_BOOK_ACCOUNT_MAPPINGS, bind_count: 1, scope: "holding" };
+pub const FINANCE_RD_SUPPLIER_MONEY_SOURCE_BATCH: &str = "finance_rd_supplier_money_source_batch";
+const SQL_FINANCE_RD_SUPPLIER_MONEY_SOURCE_BATCH: &str = r#"SELECT to_jsonb(b)::text source FROM finance_supplier_batches b WHERE b.id=? AND b.company_id=?"#;
+const READ_FINANCE_RD_SUPPLIER_MONEY_SOURCE_BATCH: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_SUPPLIER_MONEY_SOURCE_BATCH, sql: SQL_FINANCE_RD_SUPPLIER_MONEY_SOURCE_BATCH, bind_count: 2, scope: "holding" };
+pub const FINANCE_RD_SUPPLIER_MONEY_SOURCE_INVOICE: &str = "finance_rd_supplier_money_source_invoice";
+const SQL_FINANCE_RD_SUPPLIER_MONEY_SOURCE_INVOICE: &str = r#"SELECT to_jsonb(i)::text source FROM finance_invoices i WHERE i.id=? AND i.company_id=?"#;
+const READ_FINANCE_RD_SUPPLIER_MONEY_SOURCE_INVOICE: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_SUPPLIER_MONEY_SOURCE_INVOICE, sql: SQL_FINANCE_RD_SUPPLIER_MONEY_SOURCE_INVOICE, bind_count: 2, scope: "holding" };
+pub const FINANCE_RD_SUPPLIER_MONEY_SOURCE_PAYMENT: &str = "finance_rd_supplier_money_source_payment";
+const SQL_FINANCE_RD_SUPPLIER_MONEY_SOURCE_PAYMENT: &str = r#"SELECT to_jsonb(p)::text source FROM finance_payments p WHERE p.id=? AND p.company_id=?"#;
+const READ_FINANCE_RD_SUPPLIER_MONEY_SOURCE_PAYMENT: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_SUPPLIER_MONEY_SOURCE_PAYMENT, sql: SQL_FINANCE_RD_SUPPLIER_MONEY_SOURCE_PAYMENT, bind_count: 2, scope: "holding" };
+pub const FINANCE_RD_SUPPLIER_MONEY_SOURCE_BANK: &str = "finance_rd_supplier_money_source_bank";
+const SQL_FINANCE_RD_SUPPLIER_MONEY_SOURCE_BANK: &str = r#"SELECT to_jsonb(b)::text source FROM finance_bank_transactions b WHERE b.id=? AND b.company_id=?"#;
+const READ_FINANCE_RD_SUPPLIER_MONEY_SOURCE_BANK: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_SUPPLIER_MONEY_SOURCE_BANK, sql: SQL_FINANCE_RD_SUPPLIER_MONEY_SOURCE_BANK, bind_count: 2, scope: "holding" };
+pub const FINANCE_RD_SUPPLIER_MONEY_SOURCE_STATEMENT: &str = "finance_rd_supplier_money_source_statement";
+const SQL_FINANCE_RD_SUPPLIER_MONEY_SOURCE_STATEMENT: &str = r#"SELECT to_jsonb(s)::text source FROM finance_bank_statements s WHERE s.id=? AND s.company_id=?"#;
+const READ_FINANCE_RD_SUPPLIER_MONEY_SOURCE_STATEMENT: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_SUPPLIER_MONEY_SOURCE_STATEMENT, sql: SQL_FINANCE_RD_SUPPLIER_MONEY_SOURCE_STATEMENT, bind_count: 2, scope: "holding" };
+pub const FINANCE_RD_SUPPLIER_MONEY_RECEIPT: &str = "finance_rd_supplier_money_receipt";
+const SQL_FINANCE_RD_SUPPLIER_MONEY_RECEIPT: &str = r#"SELECT to_jsonb(r)::text source FROM command_receipts r WHERE r.command_id=?"#;
+const READ_FINANCE_RD_SUPPLIER_MONEY_RECEIPT: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_SUPPLIER_MONEY_RECEIPT, sql: SQL_FINANCE_RD_SUPPLIER_MONEY_RECEIPT, bind_count: 1, scope: "holding" };
+pub const FINANCE_RD_SUPPLIER_MONEY_SNAPSHOTS: &str = "finance_rd_supplier_money_snapshots";
+const SQL_FINANCE_RD_SUPPLIER_MONEY_SNAPSHOTS: &str = r#"SELECT (to_jsonb(m)||jsonb_build_object('amount_units',m.amount_units::text,'usd_units',m.usd_units::text,'transaction_date',m.transaction_date::text))::text source FROM money_transaction_snapshots m WHERE m.company_id=? AND ((m.source_type='finance_supplier_instruction' AND m.source_id=?) OR (m.source_type='finance_payment' AND m.source_id=?) OR (m.source_type='finance_payment_reversal' AND m.source_id=?)) ORDER BY m.source_type,m.source_id,m.amount_kind"#;
+const READ_FINANCE_RD_SUPPLIER_MONEY_SNAPSHOTS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_SUPPLIER_MONEY_SNAPSHOTS, sql: SQL_FINANCE_RD_SUPPLIER_MONEY_SNAPSHOTS, bind_count: 4, scope: "holding" };
+pub const FINANCE_RD_SUPPLIER_MONEY_JOURNALS: &str = "finance_rd_supplier_money_journals";
+const SQL_FINANCE_RD_SUPPLIER_MONEY_JOURNALS: &str = r#"SELECT to_jsonb(j)::text source FROM finance_journals j WHERE j.id IN (SELECT j.id FROM finance_journals j WHERE j.company_id=? AND (j.id = ANY(string_to_array(?::text,',')) OR EXISTS(SELECT 1 FROM finance_book_postings b WHERE b.secondary_journal_id=j.id AND b.primary_journal_id = ANY(string_to_array(?::text,','))))) ORDER BY j.id"#;
+const READ_FINANCE_RD_SUPPLIER_MONEY_JOURNALS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_SUPPLIER_MONEY_JOURNALS, sql: SQL_FINANCE_RD_SUPPLIER_MONEY_JOURNALS, bind_count: 3, scope: "holding" };
+pub const FINANCE_RD_SUPPLIER_MONEY_JOURNAL_LINES: &str = "finance_rd_supplier_money_journal_lines";
+const SQL_FINANCE_RD_SUPPLIER_MONEY_JOURNAL_LINES: &str = r#"SELECT to_jsonb(l)::text source FROM finance_journal_lines l WHERE l.journal_id IN (SELECT j.id FROM finance_journals j WHERE j.company_id=? AND (j.id = ANY(string_to_array(?::text,',')) OR EXISTS(SELECT 1 FROM finance_book_postings b WHERE b.secondary_journal_id=j.id AND b.primary_journal_id = ANY(string_to_array(?::text,','))))) ORDER BY l.journal_id,l.ordinal,l.id"#;
+const READ_FINANCE_RD_SUPPLIER_MONEY_JOURNAL_LINES: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_SUPPLIER_MONEY_JOURNAL_LINES, sql: SQL_FINANCE_RD_SUPPLIER_MONEY_JOURNAL_LINES, bind_count: 3, scope: "holding" };
+pub const FINANCE_RD_SUPPLIER_MONEY_EVENTS: &str = "finance_rd_supplier_money_events";
+const SQL_FINANCE_RD_SUPPLIER_MONEY_EVENTS: &str = r#"SELECT to_jsonb(e)::text source FROM finance_financial_events e WHERE e.journal_id IN (SELECT j.id FROM finance_journals j WHERE j.company_id=? AND (j.id = ANY(string_to_array(?::text,',')) OR EXISTS(SELECT 1 FROM finance_book_postings b WHERE b.secondary_journal_id=j.id AND b.primary_journal_id = ANY(string_to_array(?::text,','))))) ORDER BY e.journal_id"#;
+const READ_FINANCE_RD_SUPPLIER_MONEY_EVENTS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_SUPPLIER_MONEY_EVENTS, sql: SQL_FINANCE_RD_SUPPLIER_MONEY_EVENTS, bind_count: 3, scope: "holding" };
+pub const FINANCE_RD_SUPPLIER_MONEY_BOOKS: &str = "finance_rd_supplier_money_books";
+const SQL_FINANCE_RD_SUPPLIER_MONEY_BOOKS: &str = r#"SELECT to_jsonb(b)::text source FROM finance_book_postings b WHERE b.company_id=? AND b.primary_journal_id = ANY(string_to_array(?::text,',')) ORDER BY b.primary_journal_id,b.rule_id"#;
+const READ_FINANCE_RD_SUPPLIER_MONEY_BOOKS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_SUPPLIER_MONEY_BOOKS, sql: SQL_FINANCE_RD_SUPPLIER_MONEY_BOOKS, bind_count: 2, scope: "holding" };
+pub const FINANCE_RD_SUPPLIER_MONEY_RECEIPTS: &str = "finance_rd_supplier_money_receipts";
+const SQL_FINANCE_RD_SUPPLIER_MONEY_RECEIPTS: &str = r#"SELECT to_jsonb(r)::text source FROM command_receipts r WHERE r.command_id<>? AND r.record_id = ANY(string_to_array(?::text,',')) AND r.authority_json::jsonb->>'companyId'=? ORDER BY r.command_id"#;
+const READ_FINANCE_RD_SUPPLIER_MONEY_RECEIPTS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_SUPPLIER_MONEY_RECEIPTS, sql: SQL_FINANCE_RD_SUPPLIER_MONEY_RECEIPTS, bind_count: 3, scope: "holding" };
+
 const READS: &[NativeReadStatement] = &[
     READ_PAYROLL_OTHER_CHARTS,
     READ_PAYROLL_OTHER_ACCOUNTS,
@@ -14310,6 +14371,26 @@ const READS: &[NativeReadStatement] = &[
     READ_FINANCE_RD_DOCUMENT_PRODUCT_JOURNAL_POS_INITIAL,
     READ_FINANCE_RD_DOCUMENT_PRODUCT_JOURNAL_PRODUCTION_COSTING_INITIAL,
     READ_FINANCE_RD_DOCUMENT_PRODUCT_JOURNAL_SALES_INITIAL,
+    READ_FINANCE_RD_SUPPLIER_MONEY_REF_COMPANY_MONEY_SETTINGS,
+    READ_FINANCE_RD_SUPPLIER_MONEY_REF_COMPANY_CURRENCY_SCALES,
+    READ_FINANCE_RD_SUPPLIER_MONEY_REF_COMPANY_FX_RATES,
+    READ_FINANCE_RD_SUPPLIER_MONEY_REF_FINANCE_CHARTS,
+    READ_FINANCE_RD_SUPPLIER_MONEY_REF_FINANCE_ACCOUNTS,
+    READ_FINANCE_RD_SUPPLIER_MONEY_REF_FINANCE_PERIODS,
+    READ_FINANCE_RD_SUPPLIER_MONEY_REF_FINANCE_BOOK_RULES,
+    READ_FINANCE_RD_SUPPLIER_MONEY_REF_BOOK_ACCOUNT_MAPPINGS,
+    READ_FINANCE_RD_SUPPLIER_MONEY_SOURCE_BATCH,
+    READ_FINANCE_RD_SUPPLIER_MONEY_SOURCE_INVOICE,
+    READ_FINANCE_RD_SUPPLIER_MONEY_SOURCE_PAYMENT,
+    READ_FINANCE_RD_SUPPLIER_MONEY_SOURCE_BANK,
+    READ_FINANCE_RD_SUPPLIER_MONEY_SOURCE_STATEMENT,
+    READ_FINANCE_RD_SUPPLIER_MONEY_RECEIPT,
+    READ_FINANCE_RD_SUPPLIER_MONEY_SNAPSHOTS,
+    READ_FINANCE_RD_SUPPLIER_MONEY_JOURNALS,
+    READ_FINANCE_RD_SUPPLIER_MONEY_JOURNAL_LINES,
+    READ_FINANCE_RD_SUPPLIER_MONEY_EVENTS,
+    READ_FINANCE_RD_SUPPLIER_MONEY_BOOKS,
+    READ_FINANCE_RD_SUPPLIER_MONEY_RECEIPTS,
 ];
 
 /// Whether a discriminator is an owner read kind (never a write kind).
@@ -15453,7 +15534,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 991);
+        assert_eq!(READS.len(), 1011);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
