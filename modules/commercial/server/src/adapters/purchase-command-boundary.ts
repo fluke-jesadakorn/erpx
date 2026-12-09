@@ -1,8 +1,8 @@
 import "server-only";
 import type { SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";
-import { executeNativeFirst, nativeStatement } from "@erpx/platform-runtime-server/public/native-plan";
+import { executeNativeAll, executeNativeFirst } from "@erpx/platform-runtime-server/public/native-plan";
 import { nativeOwnerStatement } from "@erpx/commercial-server/adapters/native-owner-write";
-import { COMMERCIAL_RD_PURCHASE_ASSERTION_EVAL, nativeCommercialOwnerDynamic } from "@erpx/commercial-server/adapters/native-owner-read";
+import { COMMERCIAL_RD_PURCHASE_ASSERTION_EVAL, COMMERCIAL_RD_PURCHASE_OBSERVATION_EVAL, nativeCommercialOwnerDynamic } from "@erpx/commercial-server/adapters/native-owner-read";
 import { createHash } from "node:crypto";
 import type { SqlDatabase, SqlResult } from "@erpx/platform-runtime-server/public/runtime/types";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
@@ -10,9 +10,7 @@ import { capabilityRevisionSource } from "@erpx/commercial-server/domain/capabil
 import { purchasedCapability, type CompanyPackageGrant, type CompanyPackageHistoryRight, type CapabilityPurpose } from "@erpx/commercial-server/domain/packages";
 import { readCompanyPurchaseFacts } from "@erpx/commercial-server/adapters/package-grants";
 import { COMMERCIAL_LOCK_COMPANY_FENCE, COMMERCIAL_LOCK_COMPANY_GRANT_IDS, COMMERCIAL_LOCK_HOLDING_GRANT_PAIRS, COMMERCIAL_LOCK_HOLDING_SWEEP, nativeCommercialLockStatement, packageWriterFence } from "@erpx/commercial-server/adapters/package-locks";
-import { purchasedCapabilityPredicate } from "@erpx/commercial-server/adapters/purchased-capability-sql";
 import type { PackageEnforcementMode } from "@erpx/commercial-server/adapters/development-package-enforcement";
-import plans from "./commercial-native-plans.json" with { type: "json" };
 
 /** Execute a purchase boundary in order. Owner-authored executable guards run
  * on the caller unit; real SQL statements batch on the same unit in order. */
@@ -80,12 +78,11 @@ export async function readPurchasedAccesses(database: SqlDatabase | (() => Promi
  * after receipts/audit/outbox. The last clock is sampled after all owner writes. */
 export function purchaseCommandBoundary(database: SqlDatabase, mode: PackageEnforcementMode, key: string, input: Scope) {
   if (mode === "disabled") return undefined;
-  const predicate = purchasedCapabilityPredicate("purchase_scope.company_id", input.capability, input.purpose, "purchase_scope.now");
   // The capability predicate is evaluated as a read on the caller's owned
   // snapshot; the resulting typed boolean is written by the native Commercial
-  // axum command. The evaluation statement (shell + predicate) is planned by
-  // the native dynamic planner at run() time from compact values; the
-  // observation shell below still renders its predicate in TypeScript.
+  // axum command. Both evaluation statements (assertion and shadow
+  // observation) are planned by the native dynamic planner at run() time
+  // from compact values; no shell or predicate is rendered in TypeScript.
   const guard = (phase: string) => {
     const step = `commercial-purchase-${phase}`;
     const statement: SqlStatement = {
@@ -108,10 +105,18 @@ export function purchaseCommandBoundary(database: SqlDatabase, mode: PackageEnfo
   };
   const before = [...companyPurchaseReadLocks(database, input.companyId),
     ...(mode === "enforced" ? [guard("before")] : [])];
-  const observation = plans.fragments.purchaseObservation.replace("${predicate}", predicate);
-  const after = mode === "enforced" ? [guard("after")] : [nativeStatement(database, {
-    sql: observation, values: [input.companyId, input.capability, input.purpose],
-  })];
+  const observation = (): SqlStatement => {
+    const plan = () => nativeCommercialOwnerDynamic(COMMERCIAL_RD_PURCHASE_OBSERVATION_EVAL, [input.companyId, input.capability, input.purpose]);
+    const statement: SqlStatement = {
+      bind() { return statement; },
+      async run<T>(): Promise<SqlResult<T>> { return executeNativeAll<T>(database, await plan()); },
+      async first<T>(): Promise<T | null> { return executeNativeFirst<T>(database, await plan()); },
+      async all<T>(): Promise<SqlResult<T>> { return executeNativeAll<T>(database, await plan()); },
+      async raw<T>(): Promise<T[]> { return (await executeNativeAll<T>(database, await plan())).results; },
+    };
+    return statement;
+  };
+  const after = mode === "enforced" ? [guard("after")] : [observation()];
   return { before, after, observe: mode === "shadow" ? observePurchaseResults : undefined };
 }
 
