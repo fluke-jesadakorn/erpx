@@ -60,6 +60,14 @@ pub struct NativeReadPlanScope {
     pub kind: Option<String>,
     pub witness: Option<String>,
     pub modules_json: Option<String>,
+    pub full: Option<bool>,
+    pub assignment_version: Option<i64>,
+    pub role_revision: Option<i64>,
+    pub session_id: Option<String>,
+    pub identity_version: Option<i64>,
+    pub emergency_until: Option<i64>,
+    pub revision: Option<i64>,
+    pub hr_appointment_version: Option<i64>,
 }
 
 impl NativeReadPlanScope {
@@ -94,6 +102,14 @@ impl NativeReadPlanScope {
             kind: self.kind.as_deref(),
             witness: self.witness.as_deref(),
             modules_json: self.modules_json.as_deref(),
+            full: self.full,
+            assignment_version: self.assignment_version,
+            role_revision: self.role_revision,
+            session_id: self.session_id.as_deref(),
+            identity_version: self.identity_version,
+            emergency_until: self.emergency_until,
+            revision: self.revision,
+            hr_appointment_version: self.hr_appointment_version,
         }
     }
 }
@@ -215,6 +231,7 @@ fn bounded_scope(scope: &NativeReadPlanScope) -> Result<(), BusinessError> {
         scope.department_id.as_deref(),
         scope.role.as_deref(),
         scope.kind.as_deref(),
+        scope.session_id.as_deref(),
     ]
     .into_iter()
     .flatten()
@@ -478,6 +495,14 @@ mod tests {
             kind: Some("specification".into()),
             witness: Some("witness-1".into()),
             modules_json: Some("[\"manufacturing\"]".into()),
+            full: Some(true),
+            assignment_version: Some(7),
+            role_revision: Some(11),
+            session_id: Some("session-1".into()),
+            identity_version: Some(13),
+            emergency_until: Some(1798761600000),
+            revision: Some(5),
+            hr_appointment_version: Some(3),
         }
     }
 

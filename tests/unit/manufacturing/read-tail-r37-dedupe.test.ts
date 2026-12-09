@@ -121,10 +121,10 @@ const PURCHASED: readonly {
 const SETTLEMENT_HELPER_SHA256 = '6148599099b4f976ed67ce0b00159ace964e446d550ad4bc2d4ee3c2a8b7a846';
 const SCOPED_HELPER_SHA256 = 'adff1bbe57ae0038ac67e0fef8cd0bfcf3d43fd00f256828c0e01e57318b2baa';
 /** Lock-bearing, native and cross-owner witnesses are untouched by r37. */
-const NATIVE_COMMAND_SHA256 = 'a904d5ddc3621c53893ce9c26b0f78d466cc4e111c411bc32bae77784e0e0b71'; // attachment-image + executive-cost + purchase + attachment-purchase-record/allowed + purchase-source guard + five-file workspace-record/posting-setup/metric appended
+const NATIVE_COMMAND_SHA256 = 'a39f03eb03d906df0f804758de44a0c9f622e2f444ce3a795e616be2cab34279'; // attachment-image + executive-cost + purchase + attachment-purchase-record/allowed + purchase-source guard + five-file workspace-record/posting-setup/metric + bool-full/attachment-actor appended
 const FINANCE_RECORD_SHA256 = '8af7875e4c3da11f3b2d19d3053dffb7302c0bb1ba32d37d7840efb58edc1dbd';
 const COMMAND_CALLER_SHA256 = 'd6c1fc09ddf81231443821d61359853eeda7892819caec083d2a2407e5060394';
-const OBLIGATIONS_CALLER_SHA256 = '079ed0689cd226efaa5d78bc1f0e2464cf6b59dc27e96247496277063d4f42a2';
+const OBLIGATIONS_CALLER_SHA256 = '9f4dcbc95b19e1e73664025b0ab953e236a47f7177c13e9bc206847054f74e5c';
 
 async function tsFiles(directory: URL): Promise<URL[]> {
   const found: URL[] = [];
@@ -168,7 +168,7 @@ describe('manufacturing read-tail r37 projection-from-source head-family fold', 
     expect(obligations).not.toContain('SELECT o.* FROM (');
     expect(obligations.split('SELECT').length - 1).toBe(0);
     expect(obligations).toContain('export const manufacturingPackageSettlementOrdersCte');
-    expect(obligations.split('manufacturingPackageSettlementOrdersCte()').length - 1).toBe(1);
+    expect(obligations.split('manufacturingPackageSettlementOrdersCte()').length - 1).toBe(0); // retired to the native RD_PACKAGE_OBLIGATIONS_FACTS plan
   });
 
   it('renders all six pre-fold head renderings byte-identically to their oracles', () => {
@@ -218,7 +218,7 @@ describe('manufacturing read-tail r37 projection-from-source head-family fold', 
     expect(sha256(await readFile(adapter('manufacturing-read-tail-r17-sql.ts'), 'utf8'))).toBe(SETTLEMENT_HELPER_SHA256);
     expect(sha256(await readFile(adapter('manufacturing-read-tail-r24-sql.ts'), 'utf8'))).toBe(SCOPED_HELPER_SHA256);
     // Every caller keeps its own prepared statement and binds; r37 never prepares.
-    expect((await readFile(adapter('package-obligations.ts'), 'utf8')).split('manufacturingSettlementFactSelect(').length - 1).toBe(6);
+    expect((await readFile(adapter('package-obligations.ts'), 'utf8')).split('manufacturingSettlementFactSelect(').length - 1).toBe(0); // retired to the native RD_PACKAGE_OBLIGATIONS_FACTS plan
     expect((await readFile(adapter('metric-purchases.ts'), 'utf8')).split('manufacturingPurchaseScopedSelect(').length - 1).toBe(1);
     expect((await readFile(adapter('record-purchases.ts'), 'utf8')).split('manufacturingPurchaseScopedSelect(').length - 1).toBe(1);
     expect((await readFile(adapter('attachment-purchases.ts'), 'utf8')).split('manufacturingPurchaseScopedSelect(').length - 1).toBe(0); // retired to native attachment-purchase plans
@@ -243,7 +243,7 @@ describe('manufacturing read-tail r37 projection-from-source head-family fold', 
     for (const file of await tsFiles(new URL('../../../modules/manufacturing/server/src/', import.meta.url))) {
       total += (await readFile(file, 'utf8')).split('SELECT').length - 1;
     }
-    expect(total).toBe(27); // purchased-production source heads 42->34.
+    expect(total).toBe(26); // purchased-production source heads 42->34; bool-full/attachment-actor slice 27->26.
     expect(total).toBeLessThan(42);
   });
 });

@@ -67,7 +67,7 @@ describe('manufacturing read-tail r34 r15/r23 head-fold retirement', () => {
     for (const file of await tsFiles(new URL('../../../modules/manufacturing/server/src/', import.meta.url))) {
       total += (await readFile(file, 'utf8')).split('SELECT').length - 1;
     }
-    expect(total).toBe(27);
+    expect(total).toBe(26);
     expect(total).toBeLessThan(50);
   });
 });

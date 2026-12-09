@@ -103,7 +103,7 @@ const SETTLEMENT: readonly {
 const PROFILE_HELPER_SHA256 = '2510a8a0c83112502c07211a7069b7451095438fa3e4de26d333997a968836e7';
 const FOOTPRINT_HELPER_SHA256 = '6050531a7afd11b1a4b53e4c6a724821800da447a198548763f74ca8b73098da';
 /** Lock-bearing, native and cross-owner witnesses are untouched by r36. */
-const NATIVE_COMMAND_SHA256 = 'a904d5ddc3621c53893ce9c26b0f78d466cc4e111c411bc32bae77784e0e0b71'; // attachment-image + executive-cost + purchase + attachment-purchase-record/allowed + purchase-source guard + five-file workspace-record/posting-setup/metric appended
+const NATIVE_COMMAND_SHA256 = 'a39f03eb03d906df0f804758de44a0c9f622e2f444ce3a795e616be2cab34279'; // attachment-image + executive-cost + purchase + attachment-purchase-record/allowed + purchase-source guard + five-file workspace-record/posting-setup/metric + bool-full/attachment-actor appended
 
 async function tsFiles(directory: URL): Promise<URL[]> {
   const found: URL[] = [];
@@ -201,7 +201,7 @@ describe('manufacturing read-tail r36 owner-table head-family fold', () => {
     for (const file of await tsFiles(new URL('../../../modules/manufacturing/server/src/', import.meta.url))) {
       total += (await readFile(file, 'utf8')).split('SELECT').length - 1;
     }
-    expect(total).toBe(27); // purchased-source heads 42->34.
+    expect(total).toBe(26); // purchased-source heads 42->34; bool-full/attachment-actor slice 27->26.
     expect(total).toBeLessThan(50);
   });
 });

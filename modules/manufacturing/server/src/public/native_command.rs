@@ -123,6 +123,11 @@ pub const RD_METRIC_PRODUCTION_COST_WAREHOUSE: &str = "metric-production-cost-wa
 pub const RD_METRIC_PRODUCTION_COST_WAREHOUSE_ENFORCED: &str = "metric-production-cost-warehouse-enforced";
 pub const RD_METRIC_PRODUCTION_COST_TOTAL: &str = "metric-production-cost-total";
 pub const RD_METRIC_PRODUCTION_COST_TOTAL_ENFORCED: &str = "metric-production-cost-total-enforced";
+pub const RD_PACKAGE_OBLIGATIONS_FACTS: &str = "package-obligations-facts";
+pub const RD_ATTACHMENT_ACTOR_CURRENT_BASE: &str = "attachment-actor-current-base";
+pub const RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY: &str = "attachment-actor-current-authority";
+pub const RD_ATTACHMENT_ACTOR_CURRENT_HR: &str = "attachment-actor-current-hr";
+pub const RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY_HR: &str = "attachment-actor-current-authority-hr";
 
 // Closed caller-unit guard kinds. A guard plans one exact read-only condition
 // that the Workflow assertion writer records and executes on the caller's unit.
@@ -238,6 +243,22 @@ pub enum BindField {
     Witness,
     /// Selected-module list of the current assignment, as JSON text.
     ModulesJson,
+    /// Typed boolean package-scope fact (`?::boolean full` bind).
+    Full,
+    /// Optional: a `None` scope binds SQL NULL behind the assignment-version guard.
+    AssignmentVersion,
+    /// Optional: a `None` scope binds SQL NULL behind the role-revision guard.
+    RoleRevision,
+    /// Optional: a `None` scope binds SQL NULL in the revoked-session probe.
+    SessionId,
+    /// Optional: a `None` scope binds SQL NULL behind the identity-version guard.
+    IdentityVersion,
+    /// Optional: a `None` scope binds SQL NULL behind the emergency-expiry guard.
+    EmergencyUntil,
+    /// Current work-context revision (required when bound).
+    Revision,
+    /// Optional: a `None` scope binds SQL NULL in the HR-seat probe.
+    HrAppointmentVersion,
 }
 
 /// Fields a kind needs from the caller unit before its plan can be bound.
@@ -1915,6 +1936,57 @@ pub const PLAN_METRIC_PRODUCTION_COST_TOTAL_ENFORCED: ReadPlan = ReadPlan {
     cross_owner: &["FROM assignments g WHERE g.id=?", "FROM planning_scenarios s", "company_package_grants", "FROM commerce_products) p", "FROM finance_journals) j"],
 };
 
+/// Census-frozen statement for `package-obligations-facts` (bool/actor BindField slice).
+pub const PLAN_PACKAGE_OBLIGATIONS_FACTS: ReadPlan = ReadPlan {
+    kind: RD_PACKAGE_OBLIGATIONS_FACTS,
+    caller: "package.obligations",
+    sql: "WITH scope AS(SELECT ?::text company_id,?::boolean full),orders AS MATERIALIZED(SELECT o.* FROM (SELECT o.*,COALESCE(valid.advanced,false) advanced,valid.id IS NOT NULL source_valid FROM manufacturing_orders o LEFT JOIN (SELECT o.id,o.company_id,o.branch_id,o.warehouse_id,recommendation.advanced,\n jsonb_build_object('order',jsonb_build_array(o.id,o.company_id,o.branch_id,o.warehouse_id,o.recommendation_id,o.specification_id,o.specification_version,o.planned_quantity_milli,o.created_by,o.created_at),'recommendation',recommendation.witness,'specification',specification.witness,'warehouse',jsonb_build_array(warehouse.id,warehouse.company_id,warehouse.branch_id)) witness\n FROM manufacturing_orders o JOIN (SELECT r.id,s.company_id,s.branch_id,s.warehouse_id,s.specification_id,s.specification_version,s.advanced,\n jsonb_build_object('recommendation',to_jsonb(r)-'status'-'version'-'updated_at'-'reviewed_by','scenario',s.witness) witness\n FROM planning_recommendations r JOIN (SELECT s.id,s.company_id,s.branch_id,s.warehouse_id,s.specification_id,s.specification_version,\n (COALESCE(s.context_json::jsonb->>'comparisonScenarioId','')<>'' OR jsonb_exists(s.context_json::jsonb,'comparison')) advanced,\n jsonb_build_object('scenario',to_jsonb(s)-'status'-'version'-'updated_at','comparison',CASE WHEN comparison.id IS NULL THEN NULL ELSE jsonb_build_array(comparison.id,comparison.company_id,comparison.branch_id,comparison.specification_id,comparison.version) END) witness\n FROM planning_scenarios s LEFT JOIN planning_scenarios comparison ON comparison.id=s.context_json::jsonb->>'comparisonScenarioId'\n AND comparison.id=s.context_json::jsonb->'comparison'->>'scenarioId' AND comparison.company_id=s.company_id AND comparison.branch_id=s.branch_id AND comparison.specification_id=s.specification_id\n AND comparison.version>=(s.context_json::jsonb->'comparison'->>'sourceVersion')::bigint\n WHERE (COALESCE(s.context_json::jsonb->>'comparisonScenarioId','')='' AND NOT(jsonb_exists(s.context_json::jsonb,'comparison'))) OR comparison.id IS NOT NULL) s ON s.id=r.scenario_id) recommendation ON recommendation.id=o.recommendation_id AND recommendation.company_id=o.company_id AND recommendation.branch_id=o.branch_id AND recommendation.warehouse_id=o.warehouse_id AND recommendation.specification_id=o.specification_id AND recommendation.specification_version=o.specification_version\n JOIN (SELECT s.id,s.company_id,NULL::text branch_id,false advanced,\n jsonb_build_object('specification',to_jsonb(s)-'status'-'version'-'updated_at'-'reviewed_by','lines',COALESCE((SELECT jsonb_agg(to_jsonb(line) ORDER BY line.id) FROM manufacturing_specification_lines line WHERE line.specification_id=s.id),'[]'::jsonb),'products',COALESCE((SELECT jsonb_agg(to_jsonb(product) ORDER BY product.id) FROM (SELECT id,company_id,status,item_type FROM commerce_products) product WHERE product.company_id=s.company_id AND (product.id=s.output_product_id OR product.id IN(SELECT product_id FROM manufacturing_specification_lines WHERE specification_id=s.id))),'[]'::jsonb),'operations',COALESCE((SELECT jsonb_agg(to_jsonb(operation) ORDER BY operation.id) FROM manufacturing_specification_operations operation WHERE operation.specification_id=s.id),'[]'::jsonb)) witness\n FROM manufacturing_specifications s) specification ON specification.id=o.specification_id AND specification.company_id=o.company_id\n JOIN (SELECT id,company_id,branch_id,status FROM commerce_warehouses) warehouse ON warehouse.id=o.warehouse_id AND warehouse.company_id=o.company_id AND warehouse.branch_id=o.branch_id) valid ON valid.id=o.id AND valid.company_id=o.company_id) o,scope WHERE o.company_id=scope.company_id AND (scope.full OR o.advanced OR NOT o.source_valid))\n SELECT 'order' kind,o.id,to_jsonb(o)::text fact FROM orders o WHERE o.status NOT IN ('completed','cancelled') OR NOT o.source_valid\n UNION ALL SELECT 'specification',s.id,to_jsonb(s)::text FROM manufacturing_specifications s,scope WHERE scope.full AND s.company_id=scope.company_id AND s.status NOT IN ('approved','rejected','retired')\n UNION ALL SELECT 'accounting-profile',p.id,to_jsonb(p)::text FROM manufacturing_accounting_profiles p,scope WHERE scope.full AND p.company_id=scope.company_id AND p.status NOT IN ('approved','rejected','retired')\n UNION ALL SELECT 'material-reservation',r.id,to_jsonb(r)::text FROM manufacturing_material_reservations r JOIN orders o ON o.id=r.order_id WHERE r.quantity_milli>r.consumed_milli+r.released_milli\n UNION ALL SELECT 'cost-pool',pool.id,to_jsonb(pool)::text FROM manufacturing_cost_pools pool,scope WHERE pool.company_id=scope.company_id AND pool.status NOT IN ('allocated','reversed') AND (scope.full OR EXISTS(${probeJoined}) OR NOT EXISTS(${probePlain}))\n UNION ALL SELECT 'completed-cost',o.id,to_jsonb(o)::text FROM orders o LEFT JOIN manufacturing_cost_snapshots cost ON cost.order_id=o.id WHERE o.status='completed' AND (cost.id IS NULL OR cost.total_minor<>o.material_cost_minor+o.labor_cost_minor+o.overhead_cost_minor OR cost.output_quantity_milli IS DISTINCT FROM o.reported_output_milli)\n ORDER BY kind,id",
+    binds: &[BindField::CompanyId, BindField::Full],
+    scope: ScopeRequirement { company: true, branch: false, order: false, specification: false, version: false },
+    authority: Authority { permission: "package.settlement", module: "manufacturing", source: "package.obligations" },
+    cross_owner: &["FROM planning_recommendations r", "(SELECT id,company_id,branch_id,status FROM commerce_warehouses) warehouse"],
+};
+/// Census-frozen statement for `attachment-actor-current-base` (bool/actor BindField slice).
+pub const PLAN_ATTACHMENT_ACTOR_CURRENT_BASE: ReadPlan = ReadPlan {
+    kind: RD_ATTACHMENT_ACTOR_CURRENT_BASE,
+    caller: "manufacturing.attachment-read",
+    sql: "SELECT 1 FROM(SELECT ?::text company_id,?::text branch_id,?::text department_id)workforce_actor_scope WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))\n AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)\n AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)\n AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)",
+    binds: &[BindField::CompanyId, BindField::BranchId, BindField::DepartmentId, BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::AssignmentVersion, BindField::AssignmentVersion, BindField::RoleRevision, BindField::RoleRevision, BindField::SessionId, BindField::CompanyId, BindField::UserId, BindField::IdentityVersion, BindField::CompanyId, BindField::UserId, BindField::IdentityVersion, BindField::EmergencyUntil, BindField::EmergencyUntil],
+    scope: ScopeRequirement { company: true, branch: true, order: false, specification: false, version: false },
+    authority: READ,
+    cross_owner: &["FROM assignments g WHERE g.id=?", "FROM iam_roles role", "FROM iam_revoked_sessions"],
+};
+/// Census-frozen statement for `attachment-actor-current-authority` (bool/actor BindField slice).
+pub const PLAN_ATTACHMENT_ACTOR_CURRENT_AUTHORITY: ReadPlan = ReadPlan {
+    kind: RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY,
+    caller: "manufacturing.attachment-read",
+    sql: "SELECT 1 FROM(SELECT ?::text company_id,?::text branch_id,?::text department_id)workforce_actor_scope WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))\n AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)\n AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)\n AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM active_work_contexts c WHERE c.session_id=? AND c.company_id=? AND c.user_id=? AND c.assignment_id=? AND c.revision=? AND c.assignment_version=? AND c.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)",
+    binds: &[BindField::CompanyId, BindField::BranchId, BindField::DepartmentId, BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::AssignmentVersion, BindField::AssignmentVersion, BindField::RoleRevision, BindField::RoleRevision, BindField::SessionId, BindField::CompanyId, BindField::UserId, BindField::IdentityVersion, BindField::CompanyId, BindField::UserId, BindField::IdentityVersion, BindField::EmergencyUntil, BindField::EmergencyUntil, BindField::SessionId, BindField::CompanyId, BindField::UserId, BindField::AssignmentId, BindField::Revision, BindField::AssignmentVersion],
+    scope: ScopeRequirement { company: true, branch: true, order: false, specification: false, version: false },
+    authority: READ,
+    cross_owner: &["FROM assignments g WHERE g.id=?", "FROM active_work_contexts c"],
+};
+/// Census-frozen statement for `attachment-actor-current-hr` (bool/actor BindField slice).
+pub const PLAN_ATTACHMENT_ACTOR_CURRENT_HR: ReadPlan = ReadPlan {
+    kind: RD_ATTACHMENT_ACTOR_CURRENT_HR,
+    caller: "manufacturing.attachment-read",
+    sql: "SELECT 1 FROM(SELECT ?::text company_id,?::text branch_id,?::text department_id)workforce_actor_scope WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))\n AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)\n AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)\n AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM (SELECT \"company_id\",\"kind\",\"scope_id\",\"version\",\"position_id\",\"person_id\",\"effective_at\" FROM authority_seats) s JOIN (SELECT \"id\", \"user_id\", \"company_id\", \"legal_name\", \"preferred_name\", \"email\", \"phone\", \"country_code\", \"status\", \"version\", \"created_by\", \"created_at\", \"updated_at\", \"merged_into_id\", \"work_email\", \"work_phone\" FROM hr_people) p ON p.id=s.person_id AND p.company_id=s.company_id AND p.status='active' AND p.merged_into_id IS NULL JOIN (SELECT \"id\", \"person_id\", \"company_id\", \"branch_id\", \"department_id\", \"worker_type\", \"employment_type\", \"status\", \"start_date\", \"end_date\", \"manager_person_id\", \"job_title\", \"currency\", \"version\", \"created_by\", \"created_at\", \"updated_at\", \"pay_group_id\", \"level_id\", \"position_id\", \"self_service_top_level\" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id AND e.status='active' WHERE s.company_id=? AND s.kind='hr' AND s.scope_id=? AND s.version=? AND s.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND iam_same_person(p.user_id,?,s.company_id))",
+    binds: &[BindField::CompanyId, BindField::BranchId, BindField::DepartmentId, BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::AssignmentVersion, BindField::AssignmentVersion, BindField::RoleRevision, BindField::RoleRevision, BindField::SessionId, BindField::CompanyId, BindField::UserId, BindField::IdentityVersion, BindField::CompanyId, BindField::UserId, BindField::IdentityVersion, BindField::EmergencyUntil, BindField::EmergencyUntil, BindField::CompanyId, BindField::CompanyId, BindField::HrAppointmentVersion, BindField::UserId],
+    scope: ScopeRequirement { company: true, branch: true, order: false, specification: false, version: false },
+    authority: READ,
+    cross_owner: &["FROM assignments g WHERE g.id=?", "iam_same_person"],
+};
+/// Census-frozen statement for `attachment-actor-current-authority-hr` (bool/actor BindField slice).
+pub const PLAN_ATTACHMENT_ACTOR_CURRENT_AUTHORITY_HR: ReadPlan = ReadPlan {
+    kind: RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY_HR,
+    caller: "manufacturing.attachment-read",
+    sql: "SELECT 1 FROM(SELECT ?::text company_id,?::text branch_id,?::text department_id)workforce_actor_scope WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))\n AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)\n AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)\n AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM active_work_contexts c WHERE c.session_id=? AND c.company_id=? AND c.user_id=? AND c.assignment_id=? AND c.revision=? AND c.assignment_version=? AND c.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM (SELECT \"company_id\",\"kind\",\"scope_id\",\"version\",\"position_id\",\"person_id\",\"effective_at\" FROM authority_seats) s JOIN (SELECT \"id\", \"user_id\", \"company_id\", \"legal_name\", \"preferred_name\", \"email\", \"phone\", \"country_code\", \"status\", \"version\", \"created_by\", \"created_at\", \"updated_at\", \"merged_into_id\", \"work_email\", \"work_phone\" FROM hr_people) p ON p.id=s.person_id AND p.company_id=s.company_id AND p.status='active' AND p.merged_into_id IS NULL JOIN (SELECT \"id\", \"person_id\", \"company_id\", \"branch_id\", \"department_id\", \"worker_type\", \"employment_type\", \"status\", \"start_date\", \"end_date\", \"manager_person_id\", \"job_title\", \"currency\", \"version\", \"created_by\", \"created_at\", \"updated_at\", \"pay_group_id\", \"level_id\", \"position_id\", \"self_service_top_level\" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id AND e.status='active' WHERE s.company_id=? AND s.kind='hr' AND s.scope_id=? AND s.version=? AND s.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND iam_same_person(p.user_id,?,s.company_id))",
+    binds: &[BindField::CompanyId, BindField::BranchId, BindField::DepartmentId, BindField::AssignmentId, BindField::UserId, BindField::Role, BindField::AssignmentVersion, BindField::AssignmentVersion, BindField::RoleRevision, BindField::RoleRevision, BindField::SessionId, BindField::CompanyId, BindField::UserId, BindField::IdentityVersion, BindField::CompanyId, BindField::UserId, BindField::IdentityVersion, BindField::EmergencyUntil, BindField::EmergencyUntil, BindField::SessionId, BindField::CompanyId, BindField::UserId, BindField::AssignmentId, BindField::Revision, BindField::AssignmentVersion, BindField::CompanyId, BindField::CompanyId, BindField::HrAppointmentVersion, BindField::UserId],
+    scope: ScopeRequirement { company: true, branch: true, order: false, specification: false, version: false },
+    authority: READ,
+    cross_owner: &["FROM assignments g WHERE g.id=?", "FROM active_work_contexts c", "iam_same_person"],
+};
+
 pub const PLANS: &[ReadPlan] = &[
     PLAN_SPECIFICATION,
     PLAN_SPECIFICATION_VERSION,
@@ -1995,6 +2067,11 @@ pub const PLANS: &[ReadPlan] = &[
     PLAN_METRIC_PRODUCTION_COST_WAREHOUSE_ENFORCED,
     PLAN_METRIC_PRODUCTION_COST_TOTAL,
     PLAN_METRIC_PRODUCTION_COST_TOTAL_ENFORCED,
+    PLAN_PACKAGE_OBLIGATIONS_FACTS,
+    PLAN_ATTACHMENT_ACTOR_CURRENT_BASE,
+    PLAN_ATTACHMENT_ACTOR_CURRENT_AUTHORITY,
+    PLAN_ATTACHMENT_ACTOR_CURRENT_HR,
+    PLAN_ATTACHMENT_ACTOR_CURRENT_AUTHORITY_HR,
 ];
 
 /// Exact assertion condition for the attachment order version witness.
@@ -2200,8 +2277,8 @@ mod tests {
 
     #[test]
     fn closed_registry_of_caller_unit_reads_and_guards() {
-        assert_eq!(PLANS.len(), 79);
-        assert_eq!(kinds().count(), 79);
+        assert_eq!(PLANS.len(), 84);
+        assert_eq!(kinds().count(), 84);
         assert_eq!(GUARDS.len(), 10);
         assert_eq!(guard_kinds().count(), 10);
         assert_eq!(LOCKS.len(), 8);
@@ -2220,7 +2297,7 @@ mod tests {
         }
         assert_eq!(
             kinds().collect::<std::collections::BTreeSet<_>>().len(),
-            79,
+            84,
             "read kinds must be unique"
         );
         assert_eq!(
@@ -2729,5 +2806,43 @@ mod tests {
             .unwrap()
             .sql
             .starts_with("SELECT kind,module_id FROM ("));
+    }
+
+    #[test]
+    fn package_and_attachment_actor_plans_keep_the_census_statements() {
+        let cases: &[(&str, usize, usize)] = &[
+            (RD_PACKAGE_OBLIGATIONS_FACTS, 5094, 2),
+            (RD_ATTACHMENT_ACTOR_CURRENT_BASE, 1154, 19),
+            (RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY, 1400, 25),
+            (RD_ATTACHMENT_ACTOR_CURRENT_HR, 2233, 23),
+            (RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY_HR, 2479, 29),
+        ];
+        for &(kind, len, binds) in cases {
+            let entry = plan(kind).unwrap();
+            assert_eq!(entry.sql.len(), len, "{kind}");
+            assert_eq!(entry.binds.len(), binds, "{kind}");
+            assert_eq!(entry.sql.matches('?').count(), binds, "{kind}");
+        }
+        let facts = plan(RD_PACKAGE_OBLIGATIONS_FACTS).unwrap();
+        assert_eq!(facts.binds[0], BindField::CompanyId);
+        assert_eq!(facts.binds[1], BindField::Full);
+        assert!(facts.sql.starts_with("WITH scope AS(SELECT ?::text company_id,?::boolean full),"));
+        let base = plan(RD_ATTACHMENT_ACTOR_CURRENT_BASE).unwrap();
+        assert_eq!(base.binds[0], BindField::CompanyId);
+        assert_eq!(base.binds[1], BindField::BranchId);
+        assert_eq!(base.binds[3], BindField::AssignmentId);
+        assert_eq!(base.binds[6], BindField::AssignmentVersion);
+        assert_eq!(base.binds[8], BindField::RoleRevision);
+        assert_eq!(base.binds[10], BindField::SessionId);
+        assert_eq!(base.binds[13], BindField::IdentityVersion);
+        assert_eq!(base.binds[17], BindField::EmergencyUntil);
+        assert_eq!(base.binds[18], BindField::EmergencyUntil);
+        let authority = plan(RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY).unwrap();
+        assert_eq!(authority.binds[19], BindField::SessionId);
+        assert_eq!(authority.binds[23], BindField::Revision);
+        assert_eq!(authority.binds[24], BindField::AssignmentVersion);
+        let hr = plan(RD_ATTACHMENT_ACTOR_CURRENT_HR).unwrap();
+        assert_eq!(hr.binds[21], BindField::HrAppointmentVersion);
+        assert_eq!(hr.binds[22], BindField::UserId);
     }
 }

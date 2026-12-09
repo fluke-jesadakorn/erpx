@@ -97,6 +97,11 @@ export const MANUFACTURING_RD_METRIC_PRODUCTION_COST_WAREHOUSE = 'metric-product
 export const MANUFACTURING_RD_METRIC_PRODUCTION_COST_WAREHOUSE_ENFORCED = 'metric-production-cost-warehouse-enforced';
 export const MANUFACTURING_RD_METRIC_PRODUCTION_COST_TOTAL = 'metric-production-cost-total';
 export const MANUFACTURING_RD_METRIC_PRODUCTION_COST_TOTAL_ENFORCED = 'metric-production-cost-total-enforced';
+export const MANUFACTURING_RD_PACKAGE_OBLIGATIONS_FACTS = 'package-obligations-facts';
+export const MANUFACTURING_RD_ATTACHMENT_ACTOR_CURRENT_BASE = 'attachment-actor-current-base';
+export const MANUFACTURING_RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY = 'attachment-actor-current-authority';
+export const MANUFACTURING_RD_ATTACHMENT_ACTOR_CURRENT_HR = 'attachment-actor-current-hr';
+export const MANUFACTURING_RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY_HR = 'attachment-actor-current-authority-hr';
 
 /** Caller-unit guard kinds. Each plans one exact read-only assertion condition
  * through the owner registry and hands it to the Workflow assertion writer. */
@@ -158,6 +163,21 @@ export type NativeManufacturingReadScope = Readonly<{
   kind?: string;
   witness?: string;
   modulesJson?: string;
+  /** Typed boolean package-scope fact for the `?::boolean full` bind. */
+  full?: boolean;
+  /** Omitted binds SQL NULL behind the assignment-version guard. */
+  assignmentVersion?: number;
+  /** Omitted binds SQL NULL behind the role-revision guard. */
+  roleRevision?: number;
+  /** Omitted binds SQL NULL in the revoked-session probe. */
+  sessionId?: string;
+  /** Omitted binds SQL NULL behind the identity-version guard. */
+  identityVersion?: number;
+  /** Omitted binds SQL NULL behind the emergency-expiry guard. */
+  emergencyUntil?: number;
+  revision?: number;
+  /** Omitted binds SQL NULL in the HR-seat probe. */
+  hrAppointmentVersion?: number;
 }>;
 
 export type NativeManufacturingPlan = Readonly<{
@@ -247,6 +267,11 @@ const KINDS = new Set<string>([
   MANUFACTURING_RD_METRIC_PRODUCTION_COST_WAREHOUSE_ENFORCED,
   MANUFACTURING_RD_METRIC_PRODUCTION_COST_TOTAL,
   MANUFACTURING_RD_METRIC_PRODUCTION_COST_TOTAL_ENFORCED,
+  MANUFACTURING_RD_PACKAGE_OBLIGATIONS_FACTS,
+  MANUFACTURING_RD_ATTACHMENT_ACTOR_CURRENT_BASE,
+  MANUFACTURING_RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY,
+  MANUFACTURING_RD_ATTACHMENT_ACTOR_CURRENT_HR,
+  MANUFACTURING_RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY_HR,
 ]);
 
 const GUARDS = new Set<string>([
@@ -304,10 +329,11 @@ const invalidGuard = (): never => {
 };
 
 function validateScope(scope: NativeManufacturingReadScope, invalidScope: () => never): void {
-  for (const value of [scope.version, scope.now, scope.ordinal, scope.fromMs, scope.toMs, scope.cursorPostedAt, scope.limit]) {
+  for (const value of [scope.version, scope.now, scope.ordinal, scope.fromMs, scope.toMs, scope.cursorPostedAt, scope.limit, scope.assignmentVersion, scope.roleRevision, scope.identityVersion, scope.emergencyUntil, scope.revision, scope.hrAppointmentVersion]) {
     if (value !== undefined && !Number.isSafeInteger(value)) invalidScope();
   }
-  for (const value of [scope.id, scope.companyId, scope.branchId, scope.specificationId, scope.orderId, scope.productId, scope.status, scope.userId, scope.assignmentId, scope.module, scope.commandId, scope.operation, scope.recordId, scope.actorId, scope.currency, scope.query, scope.cursorId, scope.departmentId, scope.role, scope.kind]) {
+  if (scope.full !== undefined && typeof scope.full !== 'boolean') invalidScope();
+  for (const value of [scope.id, scope.companyId, scope.branchId, scope.specificationId, scope.orderId, scope.productId, scope.status, scope.userId, scope.assignmentId, scope.module, scope.commandId, scope.operation, scope.recordId, scope.actorId, scope.currency, scope.query, scope.cursorId, scope.departmentId, scope.role, scope.kind, scope.sessionId]) {
     if (value !== undefined && (value.length === 0 || value.length > 200)) invalidScope();
   }
   if (scope.witness !== undefined && (scope.witness.length === 0 || scope.witness.length > 16384)) invalidScope();

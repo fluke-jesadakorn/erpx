@@ -1,7 +1,6 @@
 import 'server-only';
 import {isManufacturingAttachmentReadTarget,manufacturingAttachmentReadSourceLocks,manufacturingAttachmentReadSourceImage} from '@erpx/manufacturing-server/adapters/attachment-read-sources';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
-import {currentAssignmentReadScope} from '@erpx/identity-access-server/public/record-source-authority';
 import {privateFileDenialAuthorityWitness,privateFileDenialAuthoritySourceLocks} from '@erpx/identity-access-server/public/private-file-denial-authority';
 import {lockQueuedCommandAuthority} from '@erpx/identity-access-server/public/queued-command-authority';
 import {lockScheduledFeatureSources} from '@erpx/pms-server/public/scheduled-feature-source-locks';
@@ -12,7 +11,7 @@ import {isTransactionalSqlDatabase,type SqlDatabase,type StoredFile} from '@erpx
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {attachmentDeniedReadAudits} from '@erpx/files-server/public/attachment-denied-read-audits';
 import {attachmentReadSource,attachmentPrivateReadSourceLocks,assertAttachmentReadRoute,requirePrivateAttachmentReaderCurrent,bufferedAttachmentRead,type AttachmentReadRoute,type AttachmentReadSource} from '@erpx/files-server/public/private-attachment-reads';
-import {manufacturingActorScopeRows} from './manufacturing-read-sql-fragments';
+import {nativeManufacturingReadFirst,MANUFACTURING_RD_ATTACHMENT_ACTOR_CURRENT_BASE,MANUFACTURING_RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY,MANUFACTURING_RD_ATTACHMENT_ACTOR_CURRENT_HR,MANUFACTURING_RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY_HR} from './native-manufacturing-read';
 
 const identity=(actor:WorkContext)=>JSON.stringify(actor);
 function changed(){return new ApiError(409,'MANUFACTURING_FILE_READ_CHANGED','The original production evidence, planning lineage or current account changed during its private read.');}
@@ -28,7 +27,9 @@ export async function withManufacturingAttachmentContentRead<Result extends {obj
   await database.batch([...await manufacturingAttachmentReadSourceLocks(database),attachmentPrivateReadSourceLocks(database),...privateFileDenialAuthoritySourceLocks(database)]);
   await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);await database.batch(purchase.slice(1));
   const source=await attachmentReadSource(database,actor.companyId,linkId);assertAttachmentReadRoute(selected,source);if(!source)throw changed();
-  const before=await manufacturingAttachmentReadSourceImage(database,actor.companyId,source.targetType,source.targetId),currentScope=currentAssignmentReadScope(actor,'workforce_actor_scope'),initiallyCurrent=!!await database.prepare(`SELECT 1 FROM${manufacturingActorScopeRows()}workforce_actor_scope WHERE ${currentScope.where}`).bind(actor.companyId,actor.branchId,actor.departmentId,...currentScope.args).first();
+   const before=await manufacturingAttachmentReadSourceImage(database,actor.companyId,source.targetType,source.targetId),iam=actor.iam,authority=actor.authority,hasHr=iam?.hrAppointmentVersion!==undefined;
+   const actorKind=authority?(hasHr?MANUFACTURING_RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY_HR:MANUFACTURING_RD_ATTACHMENT_ACTOR_CURRENT_AUTHORITY):(hasHr?MANUFACTURING_RD_ATTACHMENT_ACTOR_CURRENT_HR:MANUFACTURING_RD_ATTACHMENT_ACTOR_CURRENT_BASE);
+   const initiallyCurrent=!!await nativeManufacturingReadFirst(actorKind,{companyId:actor.companyId,branchId:actor.branchId??undefined,departmentId:actor.departmentId??undefined,assignmentId:actor.assignmentId,userId:actor.userId,role:actor.role,assignmentVersion:authority?.assignmentVersion??iam?.queuedAssignmentVersion??undefined,roleRevision:iam?.roleRevision??undefined,sessionId:authority?.sessionId??undefined,identityVersion:iam?.identityVersion??undefined,emergencyUntil:iam?.emergencyUntil??undefined,...(authority?{revision:authority.revision}:{}),...(hasHr?{hrAppointmentVersion:iam?.hrAppointmentVersion}:{})},database);
   const deniedAuthority=initiallyCurrent?null:await privateFileDenialAuthorityWitness(database,actor),checkpoint=new Set((await attachmentDeniedReadAudits(database,actor,linkId)).map(event=>event.id));
   const check=async(authorizeSource:boolean,denial=false)=>{
    if(identity(actor)!==context)throw changed();

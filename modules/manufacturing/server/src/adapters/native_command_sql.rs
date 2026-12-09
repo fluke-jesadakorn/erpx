@@ -44,6 +44,22 @@ pub struct ReadScope<'a> {
     pub kind: Option<&'a str>,
     pub witness: Option<&'a str>,
     pub modules_json: Option<&'a str>,
+    /// Typed boolean scope fact (`?::boolean full` package-obligation bind).
+    pub full: Option<bool>,
+    /// Nullable current-assignment version (`(?::integer IS NULL OR g.version=?)`).
+    pub assignment_version: Option<i64>,
+    /// Nullable published-role revision (`(?::integer IS NULL OR role.published_revision=?)`).
+    pub role_revision: Option<i64>,
+    /// Nullable current session id (revoked-session probe bind).
+    pub session_id: Option<&'a str>,
+    /// Nullable IAM identity version (member-version probe binds).
+    pub identity_version: Option<i64>,
+    /// Nullable emergency-access expiry (`(?::bigint IS NULL OR ?::bigint>?now)` binds).
+    pub emergency_until: Option<i64>,
+    /// Current work-context revision (authority-shape bind, required when present).
+    pub revision: Option<i64>,
+    /// Nullable HR appointment version (hr-seat probe bind).
+    pub hr_appointment_version: Option<i64>,
 }
 
 /// A plan ready for the caller to run on its existing SQL snapshot.
@@ -87,6 +103,14 @@ fn scope_required(_kind: &str, field: BindField) -> BusinessError {
         BindField::Kind => "The Manufacturing read needs a record kind.",
         BindField::Witness => "The Manufacturing read needs a source witness.",
         BindField::ModulesJson => "The Manufacturing read needs selected modules.",
+        BindField::Full => "The Manufacturing read needs the package scope fact.",
+        BindField::AssignmentVersion => "The Manufacturing read needs an assignment version.",
+        BindField::RoleRevision => "The Manufacturing read needs a role revision.",
+        BindField::SessionId => "The Manufacturing read needs a session id.",
+        BindField::IdentityVersion => "The Manufacturing read needs an identity version.",
+        BindField::EmergencyUntil => "The Manufacturing read needs an emergency expiry.",
+        BindField::Revision => "The Manufacturing read needs a work-context revision.",
+        BindField::HrAppointmentVersion => "The Manufacturing read needs an HR appointment version.",
     };
     BusinessError::invalid("MANUFACTURING_READ_SCOPE_REQUIRED", message)
 }
@@ -124,6 +148,16 @@ fn bind_fields(plan: &'static ReadPlan, scope: &ReadScope<'_>) -> Result<BoundPl
             BindField::Kind => scope.kind.map(str::to_owned),
             BindField::Witness => scope.witness.map(str::to_owned),
             BindField::ModulesJson => scope.modules_json.map(str::to_owned),
+            BindField::Full => scope.full.map(|value| value.to_string()),
+            BindField::AssignmentVersion => scope.assignment_version.map(|value| value.to_string()),
+            BindField::RoleRevision => scope.role_revision.map(|value| value.to_string()),
+            BindField::SessionId => scope.session_id.map(str::to_owned),
+            BindField::IdentityVersion => scope.identity_version.map(|value| value.to_string()),
+            BindField::EmergencyUntil => scope.emergency_until.map(|value| value.to_string()),
+            BindField::Revision => scope.revision.map(|value| value.to_string()),
+            BindField::HrAppointmentVersion => {
+                scope.hr_appointment_version.map(|value| value.to_string())
+            }
         };
         match value {
             Some(value) => binds.push(Some(value)),
@@ -133,6 +167,12 @@ fn bind_fields(plan: &'static ReadPlan, scope: &ReadScope<'_>) -> Result<BoundPl
                     | BindField::ProductId
                     | BindField::Status
                     | BindField::DepartmentId
+                    | BindField::AssignmentVersion
+                    | BindField::RoleRevision
+                    | BindField::SessionId
+                    | BindField::IdentityVersion
+                    | BindField::EmergencyUntil
+                    | BindField::HrAppointmentVersion
             ) =>
             {
                 binds.push(None)
@@ -197,6 +237,14 @@ mod tests {
             kind: Some("specification"),
             witness: Some("witness-1"),
             modules_json: Some("[\"manufacturing\"]"),
+            full: Some(true),
+            assignment_version: Some(7),
+            role_revision: Some(11),
+            session_id: Some("session-1"),
+            identity_version: Some(13),
+            emergency_until: Some(1798761600000),
+            revision: Some(5),
+            hr_appointment_version: Some(3),
         }
     }
 

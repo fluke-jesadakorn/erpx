@@ -58,8 +58,9 @@ describe('manufacturing read-tail r17 parameterized family dedupe', () => {
 
   it('routes every family call site through the shared helper with no residual inline SQL', async () => {
     const target = await src('package-obligations.ts');
-    expect(target.split('from "./manufacturing-read-tail-r17-sql"').length - 1).toBe(1);
-    expect(target.split('manufacturingSettlementFactSelect(').length - 1).toBe(6);
+    expect(target.split('from "./manufacturing-read-tail-r17-sql"').length - 1).toBe(0); // retired to the native RD_PACKAGE_OBLIGATIONS_FACTS plan
+    expect(target).toContain('MANUFACTURING_RD_PACKAGE_OBLIGATIONS_FACTS');
+    expect(target.split('manufacturingSettlementFactSelect(').length - 1).toBe(0);
     for (const [, , original] of BRANCHES) expect(target).not.toContain(original);
     expect(target).not.toContain("UNION ALL SELECT 'specification'");
     expect(target).not.toContain("UNION ALL SELECT 'completed-cost'");
