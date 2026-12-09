@@ -9,7 +9,7 @@ import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { capabilityRevisionSource } from "@erpx/commercial-server/domain/capability-decision";
 import { purchasedCapability, type CompanyPackageGrant, type CompanyPackageHistoryRight, type CapabilityPurpose } from "@erpx/commercial-server/domain/packages";
 import { readCompanyPurchaseFacts } from "@erpx/commercial-server/adapters/package-grants";
-import { packageWriterFence } from "@erpx/commercial-server/adapters/package-locks";
+import { COMMERCIAL_LOCK_COMPANY_FENCE, COMMERCIAL_LOCK_COMPANY_GRANT_IDS, COMMERCIAL_LOCK_HOLDING_GRANT_PAIRS, COMMERCIAL_LOCK_HOLDING_SWEEP, nativeCommercialLockStatement, packageWriterFence } from "@erpx/commercial-server/adapters/package-locks";
 import { purchasedCapabilityPredicate } from "@erpx/commercial-server/adapters/purchased-capability-sql";
 import type { PackageEnforcementMode } from "@erpx/commercial-server/adapters/development-package-enforcement";
 import plans from "./commercial-native-plans.json" with { type: "json" };
@@ -119,8 +119,8 @@ export function purchaseCommandBoundary(database: SqlDatabase, mode: PackageEnfo
  * when deciding whether a receipt is a replay under retained history. */
 export function companyPurchaseReadLocks(database: SqlDatabase, companyId: string) {
   return [packageWriterFence(database),
-    nativeStatement(database, { sql: plans.locks.companyFence, values: [`commercial.package:company:${companyId}`] }),
-    nativeStatement(database, { sql: plans.locks.companyGrantIds, values: [companyId] })];
+    nativeCommercialLockStatement(database, COMMERCIAL_LOCK_COMPANY_FENCE, [`commercial.package:company:${companyId}`]),
+    nativeCommercialLockStatement(database, COMMERCIAL_LOCK_COMPANY_GRANT_IDS, [companyId])];
 }
 
 /** Observational only: may run after a pool batch has committed. */
@@ -141,8 +141,8 @@ export function observePurchaseResults(results: SqlResult[]): undefined {
  * Follow with locks on the owner's source rows before evaluating effects. */
 export function holdingPurchaseReadLocks(database: SqlDatabase) {
   return [packageWriterFence(database),
-    nativeStatement(database, { sql: plans.locks.holdingSweep, values: [] }),
-    nativeStatement(database, { sql: plans.locks.holdingGrantPairs, values: [] })];
+    nativeCommercialLockStatement(database, COMMERCIAL_LOCK_HOLDING_SWEEP, []),
+    nativeCommercialLockStatement(database, COMMERCIAL_LOCK_HOLDING_GRANT_PAIRS, [])];
 }
 
 export function purchaseCommandFailure(error: unknown) {

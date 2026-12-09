@@ -95,10 +95,11 @@ describe('native Commercial package-grant lock plans', () => {
     expect(boundary).not.toContain('SELECT pg_advisory_xact_lock');
     expect(boundary).not.toContain('SELECT package_id FROM company_package_grants');
     expect(boundary).not.toContain('SELECT company_id,package_id FROM company_package_grants');
-    expect(boundary).toContain('plans.locks.companyFence');
-    expect(boundary).toContain('plans.locks.holdingSweep');
-    expect(boundary).toContain('plans.locks.companyGrantIds');
-    expect(boundary).toContain('plans.locks.holdingGrantPairs');
+    expect(boundary).toContain('nativeCommercialLockStatement(database, COMMERCIAL_LOCK_COMPANY_FENCE');
+    expect(boundary).toContain('nativeCommercialLockStatement(database, COMMERCIAL_LOCK_HOLDING_SWEEP');
+    expect(boundary).toContain('nativeCommercialLockStatement(database, COMMERCIAL_LOCK_COMPANY_GRANT_IDS');
+    expect(boundary).toContain('nativeCommercialLockStatement(database, COMMERCIAL_LOCK_HOLDING_GRANT_PAIRS');
+    expect(boundary).not.toContain('plans.locks.');
     const plans = JSON.parse(src('adapters/commercial-native-plans.json')) as { locks: Record<string, string> };
     expect(plans.locks.companyFence).toBe(PACKAGE_KEY);
     expect(plans.locks.companyGrantIds).toBe('SELECT package_id FROM company_package_grants WHERE company_id=? ORDER BY package_id FOR SHARE');
