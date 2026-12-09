@@ -35,13 +35,12 @@ describe('People Payroll read-tail r22 byte-identical / parameterized family ded
   test('each family has one shared symbol and composed callers keep no local copy', () => {
     const families = [
       { name: 'PP_RD22_ENGAGEMENT_JSONB_AGG_SQL', literal: PP_RD22_ENGAGEMENT_JSONB_AGG_SQL, callers: [
-        ['project-worker-references.ts', 1],
       ] as [string, number][] },
       { name: 'PP_RD22_LEAVE_REQUESTS_PROJECTION_SQL', literal: PP_RD22_LEAVE_REQUESTS_PROJECTION_SQL, callers: [
         ['last-audit-owner-projection-sources.ts', 1], ['platform-owner-projection-sources.ts', 1],
       ] as [string, number][] },
       { name: 'PP_RD22_WORKFORCE_SCOPE_SQL', literal: PP_RD22_WORKFORCE_SCOPE_SQL, callers: [
-        ['attachment-read.ts', 1], ['self-service-product-entry.ts', 1],
+        ['self-service-product-entry.ts', 1],
       ] as [string, number][] },
       { name: 'PP_RD22_ACTIVE_PERSON_VERSION_GUARD', literal: PP_RD22_ACTIVE_PERSON_VERSION_GUARD, callers: [] as [string, number][] },
       { name: 'PP_RD22_ENGAGEMENT_VERSION_GUARD', literal: PP_RD22_ENGAGEMENT_VERSION_GUARD, callers: [
@@ -55,8 +54,10 @@ describe('People Payroll read-tail r22 byte-identical / parameterized family ded
       }
     }
     expect(src('learning-worker-references.ts')).toContain('PEOPLE_PAYROLL_RD_LEARNING_WORKER_WITNESS');
+    expect(src('project-worker-references.ts')).toContain('PEOPLE_PAYROLL_RD_PROJECT_WORKER_REFERENCE');
     expect(src('last-audit-owner-projection-sources.ts')).toContain('leave_requests: PP_RD22_LEAVE_REQUESTS_PROJECTION_SQL');
-    expect(src('attachment-read.ts')).toContain('`${PP_RD22_WORKFORCE_SCOPE_SQL}${current.where}`');
+    expect(src('attachment-read.ts')).toContain('identityAccessWorkforceActorScope(database,actor)');
+    expect(src('attachment-read.ts')).not.toContain('PP_RD22_WORKFORCE_SCOPE_SQL');
     expect(src('self-service-product-entry.ts')).toContain('`${PP_RD22_WORKFORCE_SCOPE_SQL}(${current.where}) AND EXISTS');
     expect(src('operations-staff-settings-facts.ts')).toContain('PP_GUARD_EVAL_ENGAGEMENT_COMPANY_VERSION');
   });
