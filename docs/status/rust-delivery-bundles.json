@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31984,
+    "revision": 31990,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T05:33:35.908Z",
-      "expiresAt": "2026-12-09T06:03:35.908Z",
+      "heartbeatAt": "2026-12-09T05:36:49.230Z",
+      "expiresAt": "2026-12-09T06:06:49.230Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -345103,6 +345103,57 @@
         "nextAction": "Closed at executive cost evidence commit.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.exec-metric-projections",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance executive metric projection reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/executive-metric-projections.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "84e73e1d2709984da219d69682e07b40074d5578",
+        "implementedCommit": "780c478c0aabfa4199ffcd4b6caa35c359773f69",
+        "lastPushedSha": "780c478c0aabfa4199ffcd4b6caa35c359773f69",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "780c478c0aabfa4199ffcd4b6caa35c359773f69",
+            "before": 1,
+            "after": 0,
+            "note": "10 executive metric kinds native (scope-invariant census 456 combos). READS 812 -> 822, SELECT pin 616 -> 610."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "780c478c0aabfa4199ffcd4b6caa35c359773f69",
+            "note": "230 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "780c478c0aabfa4199ffcd4b6caa35c359773f69",
+            "note": "exit 0 (lead re-verified)."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at finance metric commit.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -345111,21 +345162,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3041,
-      "migratedPackets": 2598,
+      "totalPackets": 3042,
+      "migratedPackets": 2599,
       "statusCounts": {
         "pending": 13,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2598,
+        "migrated": 2599,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T05:33:38.798Z",
+    "updatedAt": "2026-12-09T05:36:52.017Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
