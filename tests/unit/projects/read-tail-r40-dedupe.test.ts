@@ -331,9 +331,13 @@ describe('Projects r46 native evaluation read family', () => {
   test('the retired adapters carry no statement token and import the native contract', () => {
     const facts = src('people-evaluation-facts.ts');
     expect(facts.match(/SELECT /g) ?? []).toHaveLength(0);
-    expect(facts).toContain("from './evaluation-read-sources.json'");
-    expect(facts).toContain('fill(contract.peopleSourceImage,{scope:scope.where})');
-    expect(facts).toContain('fill(contract.peopleSourceRows,{scope:scope.where})');
+    expect(facts).not.toContain("from './evaluation-read-sources.json'");
+    expect(facts).not.toContain('fill(contract.peopleSourceImage');
+    expect(facts).not.toContain('fill(contract.peopleSourceRows');
+    expect(facts).toContain('PROJECTS_RD_PEOPLE_EVALUATION_PROJECT_IMAGE_OPEN');
+    expect(facts).toContain('PROJECTS_RD_PEOPLE_EVALUATION_PROJECT_ROWS_OPEN');
+    expect(facts).toContain('nativeProjectReadFirst');
+    expect(facts).toContain('nativeProjectReadAll');
     const policy = src('evaluation-source-policy.ts');
     expect(policy).not.toContain('nativeSourceColumns');
     expect(policy).not.toContain("capability,NULL::text source_user_id FROM staff_projects");

@@ -118,9 +118,10 @@ mod tests {
 
         let facts = include_str!("people-evaluation-facts.ts");
         assert!(!facts.contains("SELECT "));
-        assert!(facts.contains("evaluation-read-sources.json"));
-        assert!(facts.contains("fill(contract.peopleSourceImage"));
-        assert!(facts.contains("fill(contract.peopleSourceRows"));
+        assert!(facts.contains("PROJECTS_RD_PEOPLE_EVALUATION_PROJECT_IMAGE_OPEN"));
+        assert!(facts.contains("PROJECTS_RD_PEOPLE_EVALUATION_PROJECT_ROWS_OPEN"));
+        assert!(facts.contains("nativeProjectReadFirst"));
+        assert!(facts.contains("nativeProjectReadAll"));
     }
 
     #[test]
