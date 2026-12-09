@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32730,
+    "revision": 32735,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T10:02:27.257Z",
-      "expiresAt": "2026-12-09T10:32:27.257Z",
+      "heartbeatAt": "2026-12-09T10:04:12.053Z",
+      "expiresAt": "2026-12-09T10:34:12.053Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -347824,7 +347824,7 @@
         "owner": "legal",
         "title": "Legal executive evidence production fallback",
         "kind": "migration",
-        "status": "pending",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -347839,13 +347839,34 @@
           "owner:legal"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "0e49db940bfdc03d29dd081641128104ec17cce9",
+        "implementedCommit": "be49a85bb61f24c019ae8e80a8989fdd01cbd2ef",
+        "lastPushedSha": "be49a85bb61f24c019ae8e80a8989fdd01cbd2ef",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "be49a85bb61f24c019ae8e80a8989fdd01cbd2ef",
+            "before": 4,
+            "after": 0,
+            "note": "All 4 retained builders deleted (search+point x obligation/hold); dispatch unconditional native, mismatch throws bridge-identical ApiError 500 NATIVE_LEGAL_READ_PLAN_INVALID with prepareCalls=0 proven. File audit 4 -> 0."
+          },
+          {
+            "command": "cargo test -p erpx-legal-server --lib",
+            "result": "passed",
+            "sourceSha": "be49a85bb61f24c019ae8e80a8989fdd01cbd2ef",
+            "note": "180 passed (lead re-verified; registry unchanged)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "be49a85bb61f24c019ae8e80a8989fdd01cbd2ef",
+            "note": "worker exit 0; lead re-run no legal error lines."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Retained TS builders for production scheduled shapes at 4 sites (lines 108/109/121/123); register prod variants or parameterize scheduled predicate, then remove fallbacks. r46 stale pins (queued assertion + SELECT 25->21) also tracked here as pin-refresh.",
+        "nextAction": "Closed by lead; evidence file fully native.",
         "handoff": null,
         "scopeRefinementRequired": false
       },
@@ -352250,20 +352271,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 3178,
-      "migratedPackets": 2717,
+      "migratedPackets": 2718,
       "statusCounts": {
-        "pending": 31,
+        "pending": 30,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2717,
+        "migrated": 2718,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T10:02:27.801Z",
+    "updatedAt": "2026-12-09T10:04:56.054Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
