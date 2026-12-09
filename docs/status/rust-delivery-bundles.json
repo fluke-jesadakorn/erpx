@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33375,
+    "revision": 33382,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T12:45:30.841Z",
-      "expiresAt": "2026-12-09T13:15:30.841Z",
+      "heartbeatAt": "2026-12-09T12:48:11.929Z",
+      "expiresAt": "2026-12-09T13:18:11.929Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -359043,6 +359043,65 @@
         "nextAction": "Closed by lead (corrective).",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.commerce.boundary-consumers-runner",
+        "goalId": "G4",
+        "owner": "commerce",
+        "title": "Commerce purchase boundary consumer runner cutover",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/commerce/server/src/adapters/expense-posting-setup.ts",
+          "modules/commerce/server/src/adapters/manufacturing-existing-posting-setup.ts",
+          "modules/commerce/server/src/adapters/manufacturing-initial-physical-stock-masters.ts",
+          "modules/commerce/server/src/adapters/manufacturing-posting-setup.ts",
+          "modules/commerce/server/src/adapters/pos-posting-setup.ts",
+          "modules/commerce/server/src/adapters/pos-startup-masters.ts",
+          "modules/commerce/server/src/adapters/posting-setup.ts",
+          "modules/commerce/server/src/adapters/purchase-boundary.ts",
+          "modules/commerce/server/src/adapters/sales-goods-posting-setup.ts",
+          "modules/commerce/server/src/adapters/sales-service-products.ts",
+          "modules/commerce/server/src/adapters/workflow-purchases.ts",
+          "tests/unit/commerce/**"
+        ],
+        "resources": [
+          "owner:commerce"
+        ],
+        "claim": null,
+        "baseSha": "700002679f0381c8910e9b2a1c0a2f1fb3797de4",
+        "implementedCommit": "d8bb5bcd32d2dd5f4912993be1478eae409c9ad2",
+        "lastPushedSha": "d8bb5bcd32d2dd5f4912993be1478eae409c9ad2",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "d8bb5bcd32d2dd5f4912993be1478eae409c9ad2",
+            "before": 22,
+            "after": 0,
+            "note": "Form R swaps at 22 sites/11 files (byte-identical exprs incl wrapper check() closure re-batch on same tx handle; conversion-guard batch at wrapper:167 untouched not boundary expr). Retained batches plain locks only. No SQL text changes."
+          },
+          {
+            "command": "cargo test -p erpx-commerce-server --lib",
+            "result": "passed",
+            "sourceSha": "d8bb5bcd32d2dd5f4912993be1478eae409c9ad2",
+            "note": "127 passed (lead re-verified pre-commit on identical tree content)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "d8bb5bcd32d2dd5f4912993be1478eae409c9ad2",
+            "note": "worker exit 0; lead re-run no commerce error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -359051,21 +359110,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3297,
-      "migratedPackets": 2820,
+      "totalPackets": 3298,
+      "migratedPackets": 2821,
       "statusCounts": {
         "pending": 47,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2820,
+        "migrated": 2821,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T12:46:16.978Z",
+    "updatedAt": "2026-12-09T12:48:14.935Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
