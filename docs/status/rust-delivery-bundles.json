@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31997,
+    "revision": 32004,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T05:38:45.936Z",
-      "expiresAt": "2026-12-09T06:08:45.936Z",
+      "heartbeatAt": "2026-12-09T05:44:28.600Z",
+      "expiresAt": "2026-12-09T06:14:28.600Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -345241,6 +345241,95 @@
         "nextAction": "Census enforced/shadow purchase and routine scope shapes and age-band bind parameterization, register remaining variants, remove TS builder fallback.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.benefits.exec-metric-published",
+        "goalId": "G4",
+        "owner": "benefits",
+        "title": "Benefits published plans metric reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/benefits/server/src/adapters/executive-metric-projections.ts",
+          "modules/benefits/server/src/adapters/native-benefit-read.ts",
+          "modules/benefits/server/src/adapters/native_owner_read_sql.rs",
+          "tests/unit/benefits/**"
+        ],
+        "resources": [
+          "owner:benefits"
+        ],
+        "claim": null,
+        "baseSha": "6970fdc76fd81f78fdea0d75b3639f9b44b461c6",
+        "implementedCommit": "acb1b646e08d9b9efc4893485ac06fcaf832d7bf",
+        "lastPushedSha": "acb1b646e08d9b9efc4893485ac06fcaf832d7bf",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "acb1b646e08d9b9efc4893485ac06fcaf832d7bf",
+            "before": 10,
+            "after": 1,
+            "residual": [
+              {
+                "path": "modules/benefits/server/src/adapters/executive-metric-projections.ts",
+                "writes": 1,
+                "removalTaskId": "retire.benefits.exec-metric-active",
+                "removalCondition": "Register active-elections main and source variants (25) and engineering scheduled shapes, then remove TS builder fallback."
+              }
+            ],
+            "note": "9 published-plans kinds native (counting basis: 10 distinct TS-composed statements -> 1 retained fallback site). Registry 31 -> 40."
+          },
+          {
+            "command": "cargo test -p erpx-benefits-server --lib",
+            "result": "passed",
+            "sourceSha": "acb1b646e08d9b9efc4893485ac06fcaf832d7bf",
+            "note": "39 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "acb1b646e08d9b9efc4893485ac06fcaf832d7bf",
+            "note": "exit 0 (lead re-verified)."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed with active residual tracked.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.benefits.exec-metric-active",
+        "goalId": "G4",
+        "owner": "benefits",
+        "title": "Benefits active elections metric reads",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/benefits/server/src/adapters/executive-metric-projections.ts",
+          "modules/benefits/server/src/adapters/native-benefit-read.ts",
+          "modules/benefits/server/src/adapters/native_owner_read_sql.rs",
+          "tests/unit/benefits/**"
+        ],
+        "resources": [
+          "owner:benefits"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Follow-up slice by same worker.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -345249,21 +345338,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3044,
-      "migratedPackets": 2600,
+      "totalPackets": 3046,
+      "migratedPackets": 2601,
       "statusCounts": {
-        "pending": 14,
+        "pending": 15,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2600,
+        "migrated": 2601,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T05:39:22.086Z",
+    "updatedAt": "2026-12-09T05:44:31.966Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
