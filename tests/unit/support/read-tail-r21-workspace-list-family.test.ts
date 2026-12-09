@@ -72,7 +72,7 @@ describe('Support read-tail r21 workspace list family', () => {
             }
         };
         walk(srcRoot);
-        expect(total).toBe(9);
+        expect(total).toBe(8);
         expect(total).toBeLessThan(58);
     });
 });

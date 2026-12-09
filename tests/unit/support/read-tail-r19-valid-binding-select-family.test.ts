@@ -61,7 +61,7 @@ describe('Support read-tail r19 valid-binding outer read family', () => {
         walk(srcRoot);
         // readTailR43ColumnsFromSql and readTailR45AssignmentExistsSql stay
         // retained under retire.support.read-tail-r43-r45-renderers (2 tokens).
-        expect(total).toBe(8);
+        expect(total).toBe(7);
         expect(total).toBeLessThan(24);
     });
 });

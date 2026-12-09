@@ -142,7 +142,7 @@ describe('Support read-tail r24 evidence projection family', () => {
             if (!String(rel).endsWith('.ts')) continue;
             total += readFileSync(resolve(srcRoot, String(rel)), 'utf8').match(/SELECT /g)?.length ?? 0;
         }
-        expect(total).toBe(8);
+        expect(total).toBe(7);
         expect(total).toBeLessThan(55);
     });
 });

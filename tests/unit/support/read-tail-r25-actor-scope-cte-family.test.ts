@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
 
@@ -21,22 +21,18 @@ vi.mock('@erpx/pms-server/public/feature-availability', () => ({
     },
 }));
 
-import { actorScopeCteSql } from '../../../modules/support/server/src/adapters/actor-scope-read-sql';
 import { workforceActorScopeCurrent } from '../../../modules/support/server/src/adapters/workforce-actor-scope-read';
 import { ticketPortalCapability } from '../../../modules/support/server/src/adapters/ticket-portal-unit';
 
 const srcRoot = resolve(__dirname, '../../../modules/support/server/src');
 const src = (p: string) => readFileSync(resolve(srcRoot, p), 'utf8');
-const shared = src('adapters/actor-scope-read-sql.ts');
 const portal = src('adapters/ticket-portal-unit.ts');
 const workforce = src('adapters/workforce-actor-scope-read.ts');
 
-/** Exact pre-dedupe (r25 BEFORE=54) actor-scope CTE text from HEAD. Only the CTE
- * fragment moved into the helper; outer projection, binds and WHERE are unchanged.
- * The workforce probe itself now delegates to identityAccessWorkforceActorScope,
- * whose IA_WORKFORCE_ACTOR_SCOPE_* kinds render this same statement natively
- * (19/25/23/29 binds); see identity_access read-tail-r31-dedupe pins. */
-const beforeWorkforceCte = 'SELECT ?::text company_id,?::text branch_id,?::text department_id';
+/** The workforce probe delegates to identityAccessWorkforceActorScope, whose
+ * IA_WORKFORCE_ACTOR_SCOPE_* native kinds render the former actor-scope CTE
+ * statement (19/25/23/29 binds); see identity_access read-tail-r31-dedupe pins.
+ * The TS actorScopeCteSql helper that used to share that fragment is gone. */
 
 type Call = { sql: string; values: unknown[] };
 function capture() {
@@ -57,10 +53,10 @@ function capture() {
 const actor = { companyId: 'company', branchId: 'branch', departmentId: 'department' } as never;
 
 describe('Support read-tail r25 actor-scope CTE family', () => {
-    test('one parameterized actor-scope CTE helper renders byte-identically', () => {
-        expect(shared.match(/export const actorScopeCteSql\s*=/g) ?? []).toHaveLength(1);
-        expect(actorScopeCteSql('')).toBe('SELECT ?::text company_id');
-        expect(actorScopeCteSql(',?::text branch_id,?::text department_id')).toBe(beforeWorkforceCte);
+    test('the TS actor-scope CTE helper is gone; the workforce read delegates to the native IA helper', () => {
+        expect(existsSync(resolve(srcRoot, 'adapters/actor-scope-read-sql.ts'))).toBe(false);
+        expect(workforce).toContain("import {identityAccessWorkforceActorScope} from '@erpx/identity-access-server/public/record-source-authority';");
+        expect(workforce).toContain('!!await (await identityAccessWorkforceActorScope(database,actor)).first()');
     });
 
     test('the workforce call site routes through the helper with no inline CTE literal', () => {
@@ -117,8 +113,9 @@ describe('Support read-tail r25 actor-scope CTE family', () => {
         // readTailR43ColumnsFromSql and readTailR45AssignmentExistsSql stay
         // retained under retire.support.read-tail-r43-r45-renderers (2 tokens).
         // The workforce probe's inline SELECT retired into the IA_WORKFORCE_*
-        // native kinds via identityAccessWorkforceActorScope (10 -> 9).
-        expect(total).toBe(9);
+        // native kinds via identityAccessWorkforceActorScope (10 -> 9), and the
+        // now-unused TS actorScopeCteSql helper is deleted (9 -> 8).
+        expect(total).toBe(8);
         expect(total).toBeLessThan(50);
     });
 });

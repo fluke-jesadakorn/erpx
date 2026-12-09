@@ -4,7 +4,6 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./adapters/actor-scope-read-sql": "./src/adapters/actor-scope-read-sql.ts",
     "./adapters/attachment-migration-owner": "./src/adapters/attachment-migration-owner.ts",
     "./adapters/attachments-portal-facts": "./src/adapters/attachments-portal-facts.ts",
     "./adapters/calendar-support-facts": "./src/adapters/calendar-support-facts.ts",

@@ -64,7 +64,7 @@ describe('Support SLA policy native read port (r28)', () => {
         expect(src('adapters/support-ticket-read.ts')).not.toContain('ticketEligibilitySelect');
         expect(src('adapters/support-evidence.ts')).toContain('SUPPORT_RD_EVIDENCE_ELIGIBILITY');
         expect(src('adapters/executive-main-evidence-sources.ts')).toContain('SUPPORT_RD_EXEC_INCIDENT_EVIDENCE_SEARCH');
-        expect(src('adapters/actor-scope-read-sql.ts')).toContain('export const actorScopeCteSql = (extraColumns: string) =>');
+        expect(() => src('adapters/actor-scope-read-sql.ts')).toThrow();
     });
 
     test('bridge still plans the retained approved policy read on the caller unit', async () => {
@@ -98,8 +98,9 @@ describe('Support SLA policy native read port (r28)', () => {
         };
         walk(srcRoot);
         // The two shared SQL renderers are residual under
-        // retire.support.read-tail-r43-r45-renderers.
-        expect(total).toBe(9);
+        // retire.support.read-tail-r43-r45-renderers. The unused TS
+        // actorScopeCteSql helper is deleted (9 -> 8).
+        expect(total).toBe(8);
         expect(total).toBeLessThanOrEqual(20);
         expect(total).toBeLessThan(50);
     });
