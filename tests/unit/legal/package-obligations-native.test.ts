@@ -549,6 +549,29 @@ const fixedKinds = [
   'legal_rd_ops_signer_access',
   'legal_rd_purchase_released_item',
   'legal_rd_purchase_released_item_holding_manager',
+  'legal_rd_purchase_authority_ai',
+  'legal_rd_purchase_authority_approve',
+  'legal_rd_purchase_authority_create',
+  'legal_rd_purchase_authority_destroy',
+  'legal_rd_purchase_authority_edit',
+  'legal_rd_purchase_authority_hold',
+  'legal_rd_purchase_authority_hold_release',
+  'legal_rd_purchase_authority_manage',
+  'legal_rd_purchase_authority_read',
+  'legal_rd_purchase_authority_review',
+  'legal_rd_purchase_authority_share',
+  'legal_rd_purchase_source_witness_request',
+  'legal_rd_purchase_source_witness_matter',
+  'legal_rd_purchase_source_witness_contract',
+  'legal_rd_purchase_source_witness_obligation',
+  'legal_rd_purchase_source_witness_compliance',
+  'legal_rd_purchase_source_witness_license',
+  'legal_rd_purchase_source_witness_corporate',
+  'legal_rd_purchase_source_witness_ip',
+  'legal_rd_purchase_source_witness_privacy',
+  'legal_rd_purchase_source_witness_counsel',
+  'legal_rd_purchase_source_witness_template',
+  'legal_rd_purchase_source_witness_rule',
 ];
 
 describe('native Legal fixed read cutover', () => {
@@ -587,7 +610,7 @@ describe('native Legal fixed read cutover', () => {
       else if (kind === 'legal_rd_service_links_r') expect(binds).toBe(8);
       else if (kind === 'legal_rd_ops_hold_preview_n_open' || kind === 'legal_rd_ops_hold_preview_n_enf') expect(binds).toBe(7);
       else if (kind === 'legal_rd_ops_hold_preview_r_open' || kind === 'legal_rd_ops_hold_preview_r_enf') expect(binds).toBe(8);
-
+      else if (kind.startsWith('legal_rd_purchase_authority_')) expect(binds).toBe(6);
       else expect(binds).toBeLessThanOrEqual(5);
       expect(sql).not.toContain(';');
     }
@@ -961,6 +984,8 @@ describe('native Legal fixed read cutover', () => {
     expect(purchases).toContain('LEGAL_RD_ITEM_IMAGE');
     expect(purchases).toContain('LEGAL_RD_PURCHASE_RELEASED_ITEM');
     expect(purchases).toContain('LEGAL_RD_PURCHASE_RELEASED_ITEM_HOLDING_MANAGER');
+    for (const kind of fixedKinds.filter(kind => kind.startsWith('legal_rd_purchase_authority_') || kind.startsWith('legal_rd_purchase_source_witness_')))
+      expect(purchases).toContain(kind.toUpperCase());
     expect(access).toContain('LEGAL_RD_SETTINGS_ENABLED');
     const [retention, signing, jobs, sourceWorker, preservation, minio, destruction] = await Promise.all([
       readFile(new URL('../../../modules/legal/server/src/adapters/legal/retention.ts', import.meta.url), 'utf8'),
@@ -1027,7 +1052,7 @@ describe('native Legal fixed read cutover', () => {
       ),
     ]);
     expect(plan).toContain('include_str!("legal-read-plan-sources.json")');
-    expect(plan).toContain('pub const LEGAL_RD_KINDS: [&str; 184]');
+    expect(plan).toContain('pub const LEGAL_RD_KINDS: [&str; 207]');
     expect(plan).toContain('pub fn legal_read_plan_sql');
     expect(publicRead).toContain('LEGAL_RD_PORTAL_DOCUMENT_SUMMARY');
     expect(publicRead).toContain('legal_read_plan_sql');

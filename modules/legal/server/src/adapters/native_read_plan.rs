@@ -235,9 +235,43 @@ pub const LEGAL_RD_OPS_SIGNER_ACCESS: &str = "legal_rd_ops_signer_access";
 pub const LEGAL_RD_PURCHASE_RELEASED_ITEM: &str = "legal_rd_purchase_released_item";
 pub const LEGAL_RD_PURCHASE_RELEASED_ITEM_HOLDING_MANAGER: &str =
     "legal_rd_purchase_released_item_holding_manager";
+pub const LEGAL_RD_PURCHASE_AUTHORITY_AI: &str = "legal_rd_purchase_authority_ai";
+pub const LEGAL_RD_PURCHASE_AUTHORITY_APPROVE: &str = "legal_rd_purchase_authority_approve";
+pub const LEGAL_RD_PURCHASE_AUTHORITY_CREATE: &str = "legal_rd_purchase_authority_create";
+pub const LEGAL_RD_PURCHASE_AUTHORITY_DESTROY: &str = "legal_rd_purchase_authority_destroy";
+pub const LEGAL_RD_PURCHASE_AUTHORITY_EDIT: &str = "legal_rd_purchase_authority_edit";
+pub const LEGAL_RD_PURCHASE_AUTHORITY_HOLD: &str = "legal_rd_purchase_authority_hold";
+pub const LEGAL_RD_PURCHASE_AUTHORITY_HOLD_RELEASE: &str =
+    "legal_rd_purchase_authority_hold_release";
+pub const LEGAL_RD_PURCHASE_AUTHORITY_MANAGE: &str = "legal_rd_purchase_authority_manage";
+pub const LEGAL_RD_PURCHASE_AUTHORITY_READ: &str = "legal_rd_purchase_authority_read";
+pub const LEGAL_RD_PURCHASE_AUTHORITY_REVIEW: &str = "legal_rd_purchase_authority_review";
+pub const LEGAL_RD_PURCHASE_AUTHORITY_SHARE: &str = "legal_rd_purchase_authority_share";
+pub const LEGAL_RD_PURCHASE_SOURCE_WITNESS_REQUEST: &str =
+    "legal_rd_purchase_source_witness_request";
+pub const LEGAL_RD_PURCHASE_SOURCE_WITNESS_MATTER: &str =
+    "legal_rd_purchase_source_witness_matter";
+pub const LEGAL_RD_PURCHASE_SOURCE_WITNESS_CONTRACT: &str =
+    "legal_rd_purchase_source_witness_contract";
+pub const LEGAL_RD_PURCHASE_SOURCE_WITNESS_OBLIGATION: &str =
+    "legal_rd_purchase_source_witness_obligation";
+pub const LEGAL_RD_PURCHASE_SOURCE_WITNESS_COMPLIANCE: &str =
+    "legal_rd_purchase_source_witness_compliance";
+pub const LEGAL_RD_PURCHASE_SOURCE_WITNESS_LICENSE: &str =
+    "legal_rd_purchase_source_witness_license";
+pub const LEGAL_RD_PURCHASE_SOURCE_WITNESS_CORPORATE: &str =
+    "legal_rd_purchase_source_witness_corporate";
+pub const LEGAL_RD_PURCHASE_SOURCE_WITNESS_IP: &str = "legal_rd_purchase_source_witness_ip";
+pub const LEGAL_RD_PURCHASE_SOURCE_WITNESS_PRIVACY: &str =
+    "legal_rd_purchase_source_witness_privacy";
+pub const LEGAL_RD_PURCHASE_SOURCE_WITNESS_COUNSEL: &str =
+    "legal_rd_purchase_source_witness_counsel";
+pub const LEGAL_RD_PURCHASE_SOURCE_WITNESS_TEMPLATE: &str =
+    "legal_rd_purchase_source_witness_template";
+pub const LEGAL_RD_PURCHASE_SOURCE_WITNESS_RULE: &str = "legal_rd_purchase_source_witness_rule";
 
 /// Every fixed read kind in contract order.
-pub const LEGAL_RD_KINDS: [&str; 184] = [
+pub const LEGAL_RD_KINDS: [&str; 207] = [
     LEGAL_RD_PORTAL_DOCUMENT_SUMMARY,
     LEGAL_RD_PORTAL_COMMENTS,
     LEGAL_RD_PORTAL_ENVELOPES,
@@ -422,6 +456,29 @@ pub const LEGAL_RD_KINDS: [&str; 184] = [
     LEGAL_RD_OPS_SIGNER_ACCESS,
     LEGAL_RD_PURCHASE_RELEASED_ITEM,
     LEGAL_RD_PURCHASE_RELEASED_ITEM_HOLDING_MANAGER,
+    LEGAL_RD_PURCHASE_AUTHORITY_AI,
+    LEGAL_RD_PURCHASE_AUTHORITY_APPROVE,
+    LEGAL_RD_PURCHASE_AUTHORITY_CREATE,
+    LEGAL_RD_PURCHASE_AUTHORITY_DESTROY,
+    LEGAL_RD_PURCHASE_AUTHORITY_EDIT,
+    LEGAL_RD_PURCHASE_AUTHORITY_HOLD,
+    LEGAL_RD_PURCHASE_AUTHORITY_HOLD_RELEASE,
+    LEGAL_RD_PURCHASE_AUTHORITY_MANAGE,
+    LEGAL_RD_PURCHASE_AUTHORITY_READ,
+    LEGAL_RD_PURCHASE_AUTHORITY_REVIEW,
+    LEGAL_RD_PURCHASE_AUTHORITY_SHARE,
+    LEGAL_RD_PURCHASE_SOURCE_WITNESS_REQUEST,
+    LEGAL_RD_PURCHASE_SOURCE_WITNESS_MATTER,
+    LEGAL_RD_PURCHASE_SOURCE_WITNESS_CONTRACT,
+    LEGAL_RD_PURCHASE_SOURCE_WITNESS_OBLIGATION,
+    LEGAL_RD_PURCHASE_SOURCE_WITNESS_COMPLIANCE,
+    LEGAL_RD_PURCHASE_SOURCE_WITNESS_LICENSE,
+    LEGAL_RD_PURCHASE_SOURCE_WITNESS_CORPORATE,
+    LEGAL_RD_PURCHASE_SOURCE_WITNESS_IP,
+    LEGAL_RD_PURCHASE_SOURCE_WITNESS_PRIVACY,
+    LEGAL_RD_PURCHASE_SOURCE_WITNESS_COUNSEL,
+    LEGAL_RD_PURCHASE_SOURCE_WITNESS_TEMPLATE,
+    LEGAL_RD_PURCHASE_SOURCE_WITNESS_RULE,
 ];
 
 static LEGAL_READS: OnceLock<BTreeMap<String, String>> = OnceLock::new();
@@ -701,7 +758,7 @@ mod tests {
     fn fixed_read_contract_is_complete_bounded_and_read_only() {
         assert_eq!(
             digest(LEGAL_READ_PLAN_SOURCES_JSON),
-            "5c38514510fb52d1f2fde9dfa93ec844e066552b3501095eb010acc7bd19646b"
+            "12becf0cd2fe4e4cdca8328dcc16bd77f45f26d8e7fea970fb05f9e3ade1984a"
         );
         let reads = legal_reads();
         assert_eq!(reads.len(), LEGAL_RD_KINDS.len());
@@ -799,6 +856,22 @@ mod tests {
             .contains(&kind)
             {
                 assert_eq!(binds, 8, "{kind}");
+            } else if [
+                LEGAL_RD_PURCHASE_AUTHORITY_AI,
+                LEGAL_RD_PURCHASE_AUTHORITY_APPROVE,
+                LEGAL_RD_PURCHASE_AUTHORITY_CREATE,
+                LEGAL_RD_PURCHASE_AUTHORITY_DESTROY,
+                LEGAL_RD_PURCHASE_AUTHORITY_EDIT,
+                LEGAL_RD_PURCHASE_AUTHORITY_HOLD,
+                LEGAL_RD_PURCHASE_AUTHORITY_HOLD_RELEASE,
+                LEGAL_RD_PURCHASE_AUTHORITY_MANAGE,
+                LEGAL_RD_PURCHASE_AUTHORITY_READ,
+                LEGAL_RD_PURCHASE_AUTHORITY_REVIEW,
+                LEGAL_RD_PURCHASE_AUTHORITY_SHARE,
+            ]
+            .contains(&kind)
+            {
+                assert_eq!(binds, 6, "{kind}");
             } else {
                 assert!((1..=5).contains(&binds), "{kind}:{binds}");
             }

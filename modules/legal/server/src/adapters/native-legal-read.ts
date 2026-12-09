@@ -199,6 +199,29 @@ export const LEGAL_RD_EVIDENCE_DOCUMENT_AVAILABLE = 'legal_rd_evidence_document_
 export const LEGAL_RD_OPS_SIGNER_ACCESS = 'legal_rd_ops_signer_access';
 export const LEGAL_RD_PURCHASE_RELEASED_ITEM = 'legal_rd_purchase_released_item';
 export const LEGAL_RD_PURCHASE_RELEASED_ITEM_HOLDING_MANAGER = 'legal_rd_purchase_released_item_holding_manager';
+export const LEGAL_RD_PURCHASE_AUTHORITY_AI = 'legal_rd_purchase_authority_ai';
+export const LEGAL_RD_PURCHASE_AUTHORITY_APPROVE = 'legal_rd_purchase_authority_approve';
+export const LEGAL_RD_PURCHASE_AUTHORITY_CREATE = 'legal_rd_purchase_authority_create';
+export const LEGAL_RD_PURCHASE_AUTHORITY_DESTROY = 'legal_rd_purchase_authority_destroy';
+export const LEGAL_RD_PURCHASE_AUTHORITY_EDIT = 'legal_rd_purchase_authority_edit';
+export const LEGAL_RD_PURCHASE_AUTHORITY_HOLD = 'legal_rd_purchase_authority_hold';
+export const LEGAL_RD_PURCHASE_AUTHORITY_HOLD_RELEASE = 'legal_rd_purchase_authority_hold_release';
+export const LEGAL_RD_PURCHASE_AUTHORITY_MANAGE = 'legal_rd_purchase_authority_manage';
+export const LEGAL_RD_PURCHASE_AUTHORITY_READ = 'legal_rd_purchase_authority_read';
+export const LEGAL_RD_PURCHASE_AUTHORITY_REVIEW = 'legal_rd_purchase_authority_review';
+export const LEGAL_RD_PURCHASE_AUTHORITY_SHARE = 'legal_rd_purchase_authority_share';
+export const LEGAL_RD_PURCHASE_SOURCE_WITNESS_REQUEST = 'legal_rd_purchase_source_witness_request';
+export const LEGAL_RD_PURCHASE_SOURCE_WITNESS_MATTER = 'legal_rd_purchase_source_witness_matter';
+export const LEGAL_RD_PURCHASE_SOURCE_WITNESS_CONTRACT = 'legal_rd_purchase_source_witness_contract';
+export const LEGAL_RD_PURCHASE_SOURCE_WITNESS_OBLIGATION = 'legal_rd_purchase_source_witness_obligation';
+export const LEGAL_RD_PURCHASE_SOURCE_WITNESS_COMPLIANCE = 'legal_rd_purchase_source_witness_compliance';
+export const LEGAL_RD_PURCHASE_SOURCE_WITNESS_LICENSE = 'legal_rd_purchase_source_witness_license';
+export const LEGAL_RD_PURCHASE_SOURCE_WITNESS_CORPORATE = 'legal_rd_purchase_source_witness_corporate';
+export const LEGAL_RD_PURCHASE_SOURCE_WITNESS_IP = 'legal_rd_purchase_source_witness_ip';
+export const LEGAL_RD_PURCHASE_SOURCE_WITNESS_PRIVACY = 'legal_rd_purchase_source_witness_privacy';
+export const LEGAL_RD_PURCHASE_SOURCE_WITNESS_COUNSEL = 'legal_rd_purchase_source_witness_counsel';
+export const LEGAL_RD_PURCHASE_SOURCE_WITNESS_TEMPLATE = 'legal_rd_purchase_source_witness_template';
+export const LEGAL_RD_PURCHASE_SOURCE_WITNESS_RULE = 'legal_rd_purchase_source_witness_rule';
 
 /** Caller-unit guard kinds. Each value is the exact assertion condition the
  * retired TypeScript built; the Workflow assertion writer keeps the audit row
