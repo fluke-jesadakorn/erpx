@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32520,
+    "revision": 32527,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T09:00:09.654Z",
-      "expiresAt": "2026-12-09T09:30:09.654Z",
+      "heartbeatAt": "2026-12-09T09:01:49.614Z",
+      "expiresAt": "2026-12-09T09:31:49.614Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -350369,6 +350369,95 @@
         "nextAction": "Site 2: 6 clock/noclock templates + validated moduleCount IN-list marker via existing fragment channel; then remove TS compositions at both sites.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.operations.exec-evidence-fragment",
+        "goalId": "G4",
+        "owner": "operations",
+        "title": "Operations executive evidence purchase fragments",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/operations/server/src/adapters/executive-main-evidence-sources.ts",
+          "modules/operations/server/src/adapters/native_operations_read_sql.rs",
+          "modules/operations/server/src/adapters/native-operations-read.ts",
+          "tests/unit/operations/**"
+        ],
+        "resources": [
+          "owner:operations"
+        ],
+        "claim": null,
+        "baseSha": "abfd36c60192cd406d92903fb14b4945c362ee28",
+        "implementedCommit": "9138c517d760935c3103cfe668a19a8519bb3b34",
+        "lastPushedSha": "9138c517d760935c3103cfe668a19a8519bb3b34",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "9138c517d760935c3103cfe668a19a8519bb3b34",
+            "before": 780,
+            "after": 2,
+            "residual": [
+              {
+                "path": "modules/operations/server/src/adapters/executive-main-evidence-sources.ts",
+                "writes": 2,
+                "removalTaskId": "retire.operations.exec-evidence-na-shapes",
+                "removalCondition": "Register 30 assignment-absent fragment templates (budget waiver) and resolve prod/unsafe shapes, then remove retained TS prepares."
+              }
+            ],
+            "note": "30 fragment kinds native (search 24 + read 6 templates reusing exec-metric fragment channel; READS 332 -> 362). 1560 assembly checks byte-identical. Counting: 780 assign-present non-TRUE assembled combos -> 2 retained fallback sites."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "9138c517d760935c3103cfe668a19a8519bb3b34",
+            "note": "137 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "9138c517d760935c3103cfe668a19a8519bb3b34",
+            "note": "worker exit 0; lead re-run no operations error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead; NA shapes tracked.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.operations.exec-evidence-na-shapes",
+        "goalId": "G4",
+        "owner": "operations",
+        "title": "Operations evidence assignment-absent shapes",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/operations/server/src/adapters/executive-main-evidence-sources.ts",
+          "modules/operations/server/src/adapters/native_operations_read_sql.rs",
+          "modules/operations/server/src/adapters/native-operations-read.ts",
+          "tests/unit/operations/**"
+        ],
+        "resources": [
+          "owner:operations"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Assignment-absent evidence shapes need 30 NA fragment templates (census-only this slice; total would be 60 > cap) plus prod/unsafe fragment fallbacks; register under waived budget or widen templates, then remove retained prepares.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -350377,21 +350466,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3147,
-      "migratedPackets": 2683,
+      "totalPackets": 3149,
+      "migratedPackets": 2684,
       "statusCounts": {
-        "pending": 34,
+        "pending": 35,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2683,
+        "migrated": 2684,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T09:00:22.808Z",
+    "updatedAt": "2026-12-09T09:02:02.229Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
