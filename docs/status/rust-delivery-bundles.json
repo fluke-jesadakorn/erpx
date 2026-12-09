@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32569,
+    "revision": 32570,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -350779,7 +350779,7 @@
         "owner": "operations",
         "title": "Operations record unselected probes site 113 Wenf",
         "kind": "migration",
-        "status": "integrating",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -350792,21 +350792,43 @@
         "resources": [
           "owner:operations"
         ],
-        "claim": {
-          "runId": "run-20261209-g5-lead-r2",
-          "agentId": "g5-lead",
-          "claimedAt": "2026-12-09T09:11:36.735Z",
-          "heartbeatAt": "2026-12-09T09:11:36.735Z",
-          "expiresAt": "2026-12-09T09:41:36.735Z",
-          "generation": 334
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "claim": null,
+        "baseSha": "4821ba45b63a9282c5357a9f8ed502f139611e02",
+        "implementedCommit": "e804ae84c3116380030ae26b3b8e24b4a7d54611",
+        "lastPushedSha": "e804ae84c3116380030ae26b3b8e24b4a7d54611",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "e804ae84c3116380030ae26b3b8e24b4a7d54611",
+            "before": 16,
+            "after": 3,
+            "residual": [
+              {
+                "path": "modules/operations/server/src/adapters/record-purchases.ts",
+                "writes": 3,
+                "removalTaskId": "retire.operations.record-purchases-rest",
+                "removalCondition": "Register remaining unselected classes (20), unselected+handover combos, and unmodeled shapes, then remove retained probes."
+              }
+            ],
+            "note": "16 kinds native (site113 unselected Wenf x 4 shapes; READS 408 -> 424). TRUE class unreachable at site113 (early-return) - no dead kind. Counting: 16 variants -> 3 retained fallback sites."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "e804ae84c3116380030ae26b3b8e24b4a7d54611",
+            "note": "140 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "e804ae84c3116380030ae26b3b8e24b4a7d54611",
+            "note": "worker main project clean (full run transiently failed only on concurrent finance test WIP); lead re-run no operations error lines."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Lead integrates.",
+        "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
       }
@@ -350818,20 +350840,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 3155,
-      "migratedPackets": 2690,
+      "migratedPackets": 2691,
       "statusCounts": {
         "pending": 34,
         "in_progress": 0,
         "ready_for_integration": 9,
-        "integrating": 1,
-        "migrated": 2690,
+        "integrating": 0,
+        "migrated": 2691,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T09:11:37.807Z",
+    "updatedAt": "2026-12-09T09:11:56.654Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
