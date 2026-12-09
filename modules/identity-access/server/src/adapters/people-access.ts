@@ -15,7 +15,6 @@ import { stageInvitationPersonLinks } from "@erpx/people-payroll-server/public/i
 import type { IamActor } from "@erpx/identity-access-server/domain/iam-actor";
 import { assertCompanyScope } from "@erpx/identity-access-server/public/iam-context";
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
-import { iamDb } from "@erpx/identity-access-server/public/iam-db";
 
 /**
  * People access reads plus the direct-invitation acceptance guard.
@@ -89,7 +88,6 @@ export async function peopleAccessSnapshot(db: PostgresDatabase, actor: IamActor
   return readSnapshot(db, actor);
 }
 async function readSnapshot(db: PostgresDatabase, actor: IamActor) {
-  db = iamDb(db);
   const client = await db.pool.connect();
   const control = async (kind: string) => executeNativeQuery(client, await planIdentityControlRead(kind, []));
   try { await control(PC_BEGIN_REPEATABLE_READ_ONLY); const result = await snapshot(client, actor); await control(PC_COMMIT); return result; }

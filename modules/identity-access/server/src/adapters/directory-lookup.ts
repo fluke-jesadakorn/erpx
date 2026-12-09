@@ -1,5 +1,4 @@
 import 'server-only';
-import {iamDb} from '@erpx/identity-access-server/public/iam-db';
 import {createConnectionLookup} from '@erpx/identity-access-server/application/directory-lookup';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {holdingResources,runtimeEnv} from '@erpx/platform-runtime-server/public/runtime';
@@ -213,4 +212,4 @@ export async function routedConnection(id: string) {
     };
 }
 
-export async function connectionById(db: PostgresDatabase, companyId: string, id: string) { db = iamDb(db); return createConnectionLookup({ error: (...args) => new ApiError(...args), lookup: async (companyId, id) => { const plan = await planIdentityControlRead(PC_CONNECTION_LOOKUP, [companyId, id]); return executeNativeFirst<ConnectionRow>(db, plan); } })(companyId, id); }
+export async function connectionById(db: PostgresDatabase, companyId: string, id: string) { return createConnectionLookup({ error: (...args) => new ApiError(...args), lookup: async (companyId, id) => { const plan = await planIdentityControlRead(PC_CONNECTION_LOOKUP, [companyId, id]); const row = await executeNativeFirst<ConnectionRow>(db, plan); const config: unknown = row?.config; return row && typeof config === "string" ? { ...row, config: JSON.parse(config) } : row; } })(companyId, id); }

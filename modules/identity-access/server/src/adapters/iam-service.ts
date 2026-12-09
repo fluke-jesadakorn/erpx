@@ -5,7 +5,6 @@ import { grantTransaction } from '@erpx/identity-access-server/adapters/iam-gran
 import {preparePeopleLifecycleIamReview} from "@erpx/people-payroll-server/public/iam-purchases";
 import { createIamServiceCommands, type IamServiceTransaction } from '@erpx/identity-access-server/application/iam-service-commands';
 const extensionClients = new WeakMap<IamServiceTransaction, PoolClient>();
-import { iamDb } from "@erpx/identity-access-server/public/iam-db";
 import "server-only";
 import { z } from "zod";
 import type { PoolClient, QueryResult } from "pg";
@@ -161,7 +160,7 @@ recordIndependentDecision: async (facts) => {
         }};
 }
 function serviceCommands(db?: PostgresDatabase,prepareOwner?:import("@erpx/identity-access-server/public/iam-transactions").IamOwnerPreparation) {
-    return createIamServiceCommands({ error: (...args) => new ApiError(...args), now: Date.now, id: () => crypto.randomUUID(), companyScope: assertCompanyScope, authorize: requirePermission, fresh: requireFreshMfa, userExists: async (userId) => { const env = await runtimeEnv(); const plan = await planIdentityControlRead(PC_USER_ID_ATTRIBUTE, [userId]); return !!await nativeStatement(env.CONTROL_DB, plan).first(); }, command: async (actor, key, operation, payload, permission, run) => iamCommand(iamDb(db!), actor, key, operation, payload, permission, async (c) => {
+    return createIamServiceCommands({ error: (...args) => new ApiError(...args), now: Date.now, id: () => crypto.randomUUID(), companyScope: assertCompanyScope, authorize: requirePermission, fresh: requireFreshMfa, userExists: async (userId) => { const env = await runtimeEnv(); const plan = await planIdentityControlRead(PC_USER_ID_ATTRIBUTE, [userId]); return !!await nativeStatement(env.CONTROL_DB, plan).first(); }, command: async (actor, key, operation, payload, permission, run) => iamCommand(db!, actor, key, operation, payload, permission, async (c) => {
             const tx = serviceTransaction(c, actor);
             extensionClients.set(tx, c);
             try {

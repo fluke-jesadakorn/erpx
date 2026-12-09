@@ -13,6 +13,7 @@ import type {RoleRevision} from '@erpx/identity-access-ui/lib/iam';
 import {type IamActor,iamPermission} from '@erpx/identity-access-server/domain/iam-actor';
 import {createAssertCompanyScope} from '@erpx/identity-access-server/application/iam-context';
 const assertCompanyScope=createAssertCompanyScope({error:(...args)=>new ApiError(...args)});
+const iamJsonField = (row: Record<string, unknown>, key: string): Record<string, unknown> => typeof row[key] === "string" ? { ...row, [key]: JSON.parse(row[key] as string) } : row;
 import {requirePermission} from '@erpx/identity-access-server/public/iam-permissions';
 import {nativeDirectoryConfig,nativeRole,nativeRoleIds} from './native-lane-11/client';
 import {nativeSessionList} from '@erpx/identity-access-server/public/native-session-list';
@@ -25,14 +26,14 @@ function readService(database: PostgresDatabase) {
     const control = async () => environment ??= await runtimeEnv();
     // Published role catalog reads are owned by the native lane 11 axum
     // service. These ports are strict transports: no SQL and no fallback.
-    return createIamServiceReads({ error: (...args) => new ApiError(...args), now: Date.now, companyScope: assertCompanyScope, authorize: requirePermission, readyControl: async () => { await control(); }, roleIds: async (companyId) => (await nativeRoleIds(undefined, companyId)).map(id => ({id})), role: async (companyId, id) => nativeRole(undefined, id, companyId), auditPage: async (actor, needle, after) => (await executeNativeAll<Record<string, unknown>>(db, await planIdentityControlRead(PC_IAM_AUDIT_FEED, [actor.companyId, needle, needle, needle, after?.createdAt ?? null, after?.createdAt ?? null, after?.createdAt ?? null, after?.id ?? null]))).results, assignments: async (actor, self) => {
+    return createIamServiceReads({ error: (...args) => new ApiError(...args), now: Date.now, companyScope: assertCompanyScope, authorize: requirePermission, readyControl: async () => { await control(); }, roleIds: async (companyId) => (await nativeRoleIds(undefined, companyId)).map(id => ({id})), role: async (companyId, id) => nativeRole(undefined, id, companyId), auditPage: async (actor, needle, after) => (await executeNativeAll<Record<string, unknown>>(database, await planIdentityControlRead(PC_IAM_AUDIT_FEED, [actor.companyId, needle, needle, needle, after?.createdAt ?? null, after?.createdAt ?? null, after?.createdAt ?? null, after?.id ?? null]))).results.map(r => iamJsonField(r, "evidence")), assignments: async (actor, self) => {
             const kind = actor.platform ? PC_IAM_ASSIGNMENTS_PLATFORM : actor.scopeKind === "holding" ? PC_IAM_ASSIGNMENTS_COMPANY : PC_IAM_ASSIGNMENTS_SCOPED;
             const values = actor.platform
                 ? [actor.companyId, self ? actor.userId : null, self ? actor.userId : null]
                 : actor.scopeKind === "holding"
                     ? [actor.companyId, actor.companyId, self ? actor.userId : null, self ? actor.userId : null]
                     : [actor.companyId, actor.companyId, self ? actor.userId : null, self ? actor.userId : null, actor.scopeNodeId, actor.scopeNodeId, actor.companyId];
-            return (await executeNativeAll(db, await planIdentityControlRead(kind, values))).results;
+            return (await executeNativeAll(database, await planIdentityControlRead(kind, values))).results;
         },
         people: async (actor) =>
             (await identityServicePeopleScope<{
@@ -40,10 +41,10 @@ function readService(database: PostgresDatabase) {
                 user_id: string | null;
                 legal_name: string;
             }>(db, actor.companyId, actor.scopeKind === "holding", actor.scopeNodeId as string)).results,
-        nodes: async (actor) => (await executeNativeAll(db, await planIdentityControlRead(PC_IAM_SERVICE_NODES, [actor.companyId, actor.scopeKind === "holding" ? 1 : 0, actor.scopeNodeId, actor.scopeNodeId]))).results,
+        nodes: async (actor) => (await executeNativeAll(database, await planIdentityControlRead(PC_IAM_SERVICE_NODES, [actor.companyId, actor.scopeKind === "holding" ? 1 : 0, actor.scopeNodeId, actor.scopeNodeId]))).results,
         migrations: async (actor) => {
             const plan = await planIdentityControlRead(PC_IAM_MIGRATIONS_PAGE, [actor.companyId]);
-            return (await executeNativeAll(db, plan)).results;
+            return (await executeNativeAll(database, plan)).results.map(r => iamJsonField(r, "users_json"));
         },
         users: async (ids) => {
             const env = await control();
@@ -60,8 +61,8 @@ function readService(database: PostgresDatabase) {
                 enabled: boolean;
             }>(env.CONTROL_DB, plan);
         },
-        campaigns: async (actor) => { return (await executeNativeAll<Record<string, unknown>>(db, await planIdentityControlRead(PC_REVIEW_CAMPAIGN_PAGE, [actor.companyId]))).results; },
-        campaignItems: async (actor, accessReviewCampaigns) => { return (await executeNativeAll<Record<string, unknown>>(db, await planIdentityControlRead(PC_CAMPAIGN_ITEMS_JSON, [actor.companyId, JSON.stringify(accessReviewCampaigns.map(c => String(c.id)))]))).results; },
+        campaigns: async (actor) => { return (await executeNativeAll<Record<string, unknown>>(database, await planIdentityControlRead(PC_REVIEW_CAMPAIGN_PAGE, [actor.companyId]))).results; },
+        campaignItems: async (actor, accessReviewCampaigns) => { return (await executeNativeAll<Record<string, unknown>>(database, await planIdentityControlRead(PC_CAMPAIGN_ITEMS_JSON, [actor.companyId, JSON.stringify(accessReviewCampaigns.map(c => String(c.id)))]))).results; },
         // Owned by the native lane 45 axum service. Strict transport only:
         // no SQL, no TypeScript fallback; a missing or failed native read throws.
         sessions: async (actor) => {
@@ -79,24 +80,24 @@ function readService(database: PostgresDatabase) {
         previews: async (actor) =>
             nativeDirectoryConfig(undefined, "previews", false, actor.companyId),
         mappings: async (actor) => ["holding", "platform"].includes(actor.scopeKind)
-            ? (await executeNativeAll(db, await planIdentityControlRead(PC_IAM_MAPPINGS_ALL, [actor.companyId]))).results
-            : (await executeNativeAll(db, await planIdentityControlRead(PC_IAM_MAPPINGS_SCOPED, [actor.companyId, actor.scopeNodeId, actor.scopeNodeId, actor.companyId]))).results,
+            ? (await executeNativeAll(database, await planIdentityControlRead(PC_IAM_MAPPINGS_ALL, [actor.companyId]))).results
+            : (await executeNativeAll(database, await planIdentityControlRead(PC_IAM_MAPPINGS_SCOPED, [actor.companyId, actor.scopeNodeId, actor.scopeNodeId, actor.companyId]))).results,
         identities: async (actor) =>
             nativeDirectoryConfig(undefined, "identities", false, actor.companyId),
         reviews: async (actor) => {
             const mayReview = hasPermission(actor, iamPermission(actor, "iam.review"));
             const scopeFlag = mayReview && ["holding", "platform"].includes(actor.scopeKind) ? 1 : 0;
             const kind = actor.platform ? PC_IAM_REVIEWS_PLATFORM : PC_IAM_REVIEWS_SCOPED;
-            return (await executeNativeAll(db, await planIdentityControlRead(kind, [actor.companyId, scopeFlag, actor.userId, mayReview ? 1 : 0, actor.scopeNodeId, actor.companyId, actor.scopeNodeId]))).results;
+            return (await executeNativeAll(database, await planIdentityControlRead(kind, [actor.companyId, scopeFlag, actor.userId, mayReview ? 1 : 0, actor.scopeNodeId, actor.companyId, actor.scopeNodeId]))).results.map(r => iamJsonField(r, "payload"));
         },
         recentAudit: async (actor) => {
             const plan = await planIdentityControlRead(PC_IAM_RECENT_AUDIT, [actor.companyId]);
-            return (await executeNativeAll(db, plan)).results;
+            return (await executeNativeAll(database, plan)).results.map(r => iamJsonField(r, "evidence"));
         },
         active: async (r, now) => {
             const plan = await planIdentityControlRead(PC_ASSIGNMENT_ACTIVE_PROBE, [r.id, now]);
             return await executeNativeFirst<{
                 active: boolean;
-            }>(db, plan);
+            }>(database, plan);
         } });
 }
