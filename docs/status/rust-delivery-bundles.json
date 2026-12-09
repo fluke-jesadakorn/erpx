@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33054,
+    "revision": 33061,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T11:31:23.625Z",
-      "expiresAt": "2026-12-09T12:01:23.625Z",
+      "heartbeatAt": "2026-12-09T11:32:03.665Z",
+      "expiresAt": "2026-12-09T12:02:03.665Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -356257,6 +356257,97 @@
         "nextAction": "Closed by lead; helper extraction tracked.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.learning.peopleeval-eng-rollout",
+        "goalId": "G4",
+        "owner": "learning",
+        "title": "Learning people-evaluation eng rollout shapes",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/learning/server/src/adapters/people-evaluation-facts.ts",
+          "modules/learning/server/src/adapters/native_plan_sql.rs",
+          "modules/learning/server/src/adapters/native-learning-plan.ts",
+          "modules/learning/server/src/adapters/learning-plan-sources.json",
+          "tests/unit/learning/**"
+        ],
+        "resources": [
+          "owner:learning"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Prod eng-context (attestation literals) and rollout EXISTS forms need validated scheduled-fragment planner branch in learning JSON planner (legal/PMS precedent; learning planner currently JSON-kind lookup only, no fragment assembly).",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.learning.peopleeval-prod-kinds",
+        "goalId": "G4",
+        "owner": "learning",
+        "title": "Learning people-evaluation prod kinds",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/learning/server/src/adapters/people-evaluation-facts.ts",
+          "modules/learning/server/src/adapters/native_plan_sql.rs",
+          "modules/learning/server/src/adapters/native-learning-plan.ts",
+          "modules/learning/server/src/adapters/learning-plan-sources.json",
+          "tests/unit/learning/**"
+        ],
+        "resources": [
+          "owner:learning"
+        ],
+        "claim": null,
+        "baseSha": "8c34b6a660b562053a5ae9584745c31fa0c1abbc",
+        "implementedCommit": "dac1c2f6f3676c29662f7c76b842bdec1d11e624",
+        "lastPushedSha": "dac1c2f6f3676c29662f7c76b842bdec1d11e624",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "dac1c2f6f3676c29662f7c76b842bdec1d11e624",
+            "before": 10,
+            "after": 2,
+            "residual": [
+              {
+                "path": "modules/learning/server/src/adapters/people-evaluation-facts.ts",
+                "writes": 2,
+                "removalTaskId": "retire.learning.peopleeval-eng-rollout",
+                "removalCondition": "Validated scheduled-fragment branch for eng/rollout forms in learning planner."
+              }
+            ],
+            "note": "4 prod kinds native (kinds 72 -> 76, digest 7358a22b): image/rows enforced-prod permitted/denied fixed FALSE segment (learning non-release scope). Open/dev-enforced kinds pre-existing. Channel verdict: learning planner JSON-kind lookup only, no fragment assembly - fixed kinds fit census. Counting: 10 distinct fixed statements across both sites (open + dev/prod enforced perm/denied) -> 2 retained eng/rollout fallback sites."
+          },
+          {
+            "command": "cargo test -p erpx-learning-server --lib",
+            "result": "passed",
+            "sourceSha": "dac1c2f6f3676c29662f7c76b842bdec1d11e624",
+            "note": "24 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "dac1c2f6f3676c29662f7c76b842bdec1d11e624",
+            "note": "worker exit 0 (twice); lead re-run no learning error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead; eng/rollout tracked.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -356265,21 +356356,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3249,
-      "migratedPackets": 2766,
+      "totalPackets": 3251,
+      "migratedPackets": 2767,
       "statusCounts": {
-        "pending": 53,
+        "pending": 54,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2766,
+        "migrated": 2767,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T11:31:52.568Z",
+    "updatedAt": "2026-12-09T11:32:15.034Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
