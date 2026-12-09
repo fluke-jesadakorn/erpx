@@ -31,45 +31,31 @@ it("rejects stale resource eligibility and unavailable capacity; an unconfigured
   await expect(planner([])("company", input)).resolves.toBeNull();
 });
 
-describe("planning metric branch-label dedupe", () => {
+describe("planning metric native registry cutover", () => {
   const source = (path: string) => resolve(process.cwd(), path);
-  it("one fixed Organization node label fragment guards both metric breakdowns", async () => {
-    const { planningBranchDisplayLabelSql, readExecutiveMetricProjection } = await import("@erpx/planning-server/adapters/executive-metric-projections");
+  it("dispatches the census kinds with the exact source-args gate and no TS SQL", async () => {
+    const { readExecutiveMetricProjection } = await import("@erpx/planning-server/adapters/executive-metric-projections");
     expect(typeof readExecutiveMetricProjection).toBe("function");
-    expect(planningBranchDisplayLabelSql.match(/SELECT n\.display_name/g)).toHaveLength(1);
-    expect(planningBranchDisplayLabelSql).toContain("organization_nodes");
     const text = readFileSync(source("modules/planning/server/src/adapters/executive-metric-projections.ts"), "utf8");
-    expect(text.match(/SELECT n\.display_name/g) ?? []).toHaveLength(1);
-    expect(text.match(/planningBranchDisplayLabelSql/g) ?? []).toHaveLength(3);
-    const sql: string[] = [];
-    const db = { prepare(statement: string) { sql.push(statement); return { bind() { return { all: () => ({ results: [] }) }; } }; } };
-    const actor = { companyId: "company", branchId: "branch" } as never;
-    const filters = { from: "2026-01-01", to: "2026-01-31" } as never;
-    await readExecutiveMetricProjection(db as never, actor, "planning-shortage-scenarios", filters, "branch");
-    await readExecutiveMetricProjection(db as never, actor, "proposed-planning-recommendations", filters, "branch");
-    const labeled = sql.filter(statement => statement.includes(planningBranchDisplayLabelSql));
-    expect(labeled).toHaveLength(2);
-    for (const statement of labeled) expect(statement.match(/SELECT n\.display_name/g)).toHaveLength(1);
+    expect(text.match(/\.prepare\(/g) ?? []).toHaveLength(0);
+    expect(text).not.toContain("planningBranchDisplayLabelSql");
+    expect(text).not.toContain("metricLabelCountProjection");
+    expect(text).toContain("execMetricKind(id, breakdown, source.args.length > 0)");
+    expect(text).toContain("[...source.args, a.companyId, a.branchId, a.branchId, f.from, f.to]");
+    expect(text).toContain("nativePlanningPlan(kind, values)");
+    for (const kind of [
+      "PLANNING_RD_EXEC_METRIC_SHORTAGE_OPEN_MONTH", "PLANNING_RD_EXEC_METRIC_SHORTAGE_OPEN_STATUS", "PLANNING_RD_EXEC_METRIC_SHORTAGE_OPEN_BRANCH",
+      "PLANNING_RD_EXEC_METRIC_PROPOSED_RECOMMENDATIONS_OPEN_MONTH", "PLANNING_RD_EXEC_METRIC_PROPOSED_RECOMMENDATIONS_OPEN_STATUS", "PLANNING_RD_EXEC_METRIC_PROPOSED_RECOMMENDATIONS_OPEN_BRANCH",
+      "PLANNING_RD_EXEC_METRIC_CAPACITY_FEASIBLE_RECOMMENDATIONS_OPEN_MONTH", "PLANNING_RD_EXEC_METRIC_CAPACITY_FEASIBLE_RECOMMENDATIONS_OPEN_STATUS", "PLANNING_RD_EXEC_METRIC_CAPACITY_FEASIBLE_RECOMMENDATIONS_OPEN_BRANCH",
+      "PLANNING_RD_EXEC_METRIC_SHORTAGE_ENFORCED_MONTH", "PLANNING_RD_EXEC_METRIC_SHORTAGE_ENFORCED_STATUS", "PLANNING_RD_EXEC_METRIC_SHORTAGE_ENFORCED_BRANCH",
+      "PLANNING_RD_EXEC_METRIC_PROPOSED_RECOMMENDATIONS_ENFORCED_MONTH", "PLANNING_RD_EXEC_METRIC_PROPOSED_RECOMMENDATIONS_ENFORCED_STATUS", "PLANNING_RD_EXEC_METRIC_PROPOSED_RECOMMENDATIONS_ENFORCED_BRANCH",
+      "PLANNING_RD_EXEC_METRIC_CAPACITY_FEASIBLE_RECOMMENDATIONS_ENFORCED_MONTH", "PLANNING_RD_EXEC_METRIC_CAPACITY_FEASIBLE_RECOMMENDATIONS_ENFORCED_STATUS", "PLANNING_RD_EXEC_METRIC_CAPACITY_FEASIBLE_RECOMMENDATIONS_ENFORCED_BRANCH",
+    ]) expect(text).toContain(kind);
   });
-});
-
-describe("planning metric label/count projection dedupe", () => {
-  const source = (path: string) => resolve(process.cwd(), path);
-  it("one byte-identical SELECT label/count prefix serves both metric breakdowns", async () => {
-    const { metricLabelCountProjection, readExecutiveMetricProjection } = await import("@erpx/planning-server/adapters/executive-metric-projections");
-    expect(metricLabelCountProjection("s.status")).toBe("SELECT s.status label,count(*)::text value FROM ");
-    expect(metricLabelCountProjection("r.status")).toBe("SELECT r.status label,count(*)::text value FROM ");
-    const text = readFileSync(source("modules/planning/server/src/adapters/executive-metric-projections.ts"), "utf8");
-    expect(text.match(/SELECT \$\{label\} label,count\(\*\)::text value FROM /g) ?? []).toHaveLength(1);
-    const sql: string[] = [];
-    const db = { prepare(statement: string) { sql.push(statement); return { bind() { return { all: () => ({ results: [] }) }; } }; } };
-    const actor = { companyId: "company", branchId: "branch" } as never;
-    const filters = { from: "2026-01-01", to: "2026-01-31" } as never;
-    await readExecutiveMetricProjection(db as never, actor, "planning-shortage-scenarios", filters, "status");
-    await readExecutiveMetricProjection(db as never, actor, "proposed-planning-recommendations", filters, "status");
-    expect(sql).toHaveLength(2);
-    expect(sql[0].startsWith("SELECT s.status label,count(*)::text value FROM ")).toBe(true);
-    expect(sql[1].startsWith("SELECT r.status label,count(*)::text value FROM ")).toBe(true);
-    for (const statement of sql) expect(statement.match(/label,count\(\*\)::text value FROM/g)).toHaveLength(1);
+  it("registers the branch label in exactly the six branch variants of the Rust tail registry", () => {
+    const registry = readFileSync(source("modules/planning/server/src/public/read_source.rs"), "utf8");
+    expect(registry.match(/executive-metrics\./g) ?? []).toHaveLength(18);
+    expect(registry.match(/SELECT n\.display_name FROM/g) ?? []).toHaveLength(6);
+    expect(registry).toContain("assert_eq!(TAIL_PLANS.len(), 24);");
   });
 });

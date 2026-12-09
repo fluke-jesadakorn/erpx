@@ -85,8 +85,9 @@ describe('Planning read-tail r14 parameterized ordered jsonb_agg family', () => 
     expect(src('planning-resource-allocation-sql.ts')).toContain('planningResourceAllocationRows');
     expect(src('planning-jsonb-row-sql.ts')).toContain('planningJsonbRowByKey');
     expect(src('planning-package-fact-sql.ts')).toContain('planningPackageFactRows');
-    expect(src('executive-metric-projections.ts')).toContain('planningBranchDisplayLabelSql');
-    expect(src('executive-metric-projections.ts')).toContain('metricLabelCountProjection');
+    expect(src('executive-metric-projections.ts')).not.toContain('planningBranchDisplayLabelSql');
+    expect(src('executive-metric-projections.ts')).not.toContain('metricLabelCountProjection');
+    expect(src('executive-metric-projections.ts')).toContain('execMetricKind');
     expect(src('purchase-sources.ts')).toContain('planningReadTailSources.tableLockShare');
     expect(src('package-obligations.ts')).toContain('planningPurchaseSourceReadLocks(database)');
 
@@ -118,7 +119,7 @@ describe('Planning read-tail r14 parameterized ordered jsonb_agg family', () => 
     // r23 folded the resource-calendar point lookup into the single-line projection/FROM builder (16 -> 15).
     // r24 folded the scoped single-row family into that same builder (15 -> 14).
     // r25 folded the scoped branch-list family into the single-line projection/FROM builder (14 -> 13).
-    expect(total).toBe(3);
+    expect(total).toBe(1);
     expect(total).toBeLessThan(27);
   });
 });

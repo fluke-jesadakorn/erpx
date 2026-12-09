@@ -49,7 +49,8 @@ describe('Planning read-tail r8 parameterized branch-scoped list family', () => 
     expect(guard).not.toMatch(/LOCK TABLE|FOR UPDATE|FOR SHARE|pg_advisory/i);
     expect(src('planning-command-guard-sql.ts')).toContain('planningCommandExistsGuard');
     expect(src('planning-attachment-target-sql.ts')).toContain('planningAttachmentTargetRow');
-    expect(src('executive-metric-projections.ts')).toContain('planningBranchDisplayLabelSql');
+    expect(src('executive-metric-projections.ts')).not.toContain('planningBranchDisplayLabelSql');
+    expect(src('executive-metric-projections.ts')).toContain('execMetricKind');
     expect(src('resources-read.ts')).toContain('PLANNING_GUARD_CALENDAR_VERSION');
     expect(src('scenarios.ts')).toContain("from './production-command-sources-read'");
     expect(src('purchase-sources.ts')).toContain('planningReadTailSources.tableLockShare');

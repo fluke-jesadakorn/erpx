@@ -492,7 +492,7 @@ describe('Planning r3 fixed tail native retirement', () => {
     expect(service).not.toMatch(/allowedTargets|recordVersionTables|planningAttachmentTarget|\.prepare\(|assertion\(/);
   });
 
-  it('leaves only the dynamic cross-owner executive projection', () => {
+  it('leaves no TS prepare in the planning adapters', () => {
     let prepares = 0;
     let assertions = 0;
     const walk = (dir: string) => {
@@ -507,9 +507,11 @@ describe('Planning r3 fixed tail native retirement', () => {
       }
     };
     walk(srcRoot);
-    expect(prepares).toBe(1);
+    expect(prepares).toBe(0);
     expect(assertions).toBe(0);
-    expect(src('executive-metric-projections.ts')).toContain('sourceDb.prepare(sql)');
+    expect(src('executive-metric-projections.ts')).not.toContain('.prepare(');
+    expect(src('executive-metric-projections.ts')).toContain('execMetricKind');
+    expect(src('executive-metric-projections.ts')).toContain('nativePlanningPlan(kind, values)');
   });
 
   it('fails closed on unknown kinds before any owner call', async () => {

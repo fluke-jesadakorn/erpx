@@ -53,6 +53,9 @@ fn scope_required(field: BindField) -> BusinessError {
         BindField::AvailableMinutes => "The Planning read needs the available minutes.",
         BindField::Full => "The Planning package read needs its full-obligation selector.",
         BindField::Now => "The Planning version step needs its caller clock.",
+        BindField::DepartmentId => "The Planning metric read needs the acting department.",
+        BindField::AssignmentId => "The Planning metric read needs the acting assignment.",
+        BindField::Role => "The Planning metric read needs the acting role.",
     };
     BusinessError::invalid("PLANNING_READ_SCOPE_REQUIRED", message)
 }
@@ -76,6 +79,12 @@ fn bind_value<'a>(field: BindField, scope: &'a ReadScope<'_>) -> Option<String> 
         // fact is its boolean oracle and the integer version slot its clock.
         BindField::Full => scope.minutes.map(|value| (value != 0).to_string()),
         BindField::Now => scope.version.map(|value| value.to_string()),
+        // Metric tail plans carry the purchase-source scope binds on the owner
+        // route; the local binder only exercises the original 22 kinds, so the
+        // acting user fact is their string oracle (Full/Now precedent above).
+        BindField::DepartmentId => scope.user_id.map(str::to_owned),
+        BindField::AssignmentId => scope.user_id.map(str::to_owned),
+        BindField::Role => scope.user_id.map(str::to_owned),
     }
 }
 

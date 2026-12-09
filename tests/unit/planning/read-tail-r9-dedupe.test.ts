@@ -42,8 +42,9 @@ describe('Planning read-tail r9 parameterized branch-scoped single-row family', 
     expect(src('planning-attachment-target-sql.ts')).toContain('planningAttachmentTargetRow');
     expect(src('planning-attachment-target-sql.ts')).toContain('planningAttachmentTargetVersionExists');
     expect(src('planning-scoped-list-sql.ts')).toContain('planningScopedBranchList');
-    expect(src('executive-metric-projections.ts')).toContain('planningBranchDisplayLabelSql');
-    expect(src('executive-metric-projections.ts')).toContain('metricLabelCountProjection');
+    expect(src('executive-metric-projections.ts')).not.toContain('planningBranchDisplayLabelSql');
+    expect(src('executive-metric-projections.ts')).not.toContain('metricLabelCountProjection');
+    expect(src('executive-metric-projections.ts')).toContain('execMetricKind');
     expect(src('resources-read.ts')).toContain('PLANNING_GUARD_CALENDAR_VERSION');
     expect(src('scenarios.ts')).toContain("from './production-command-sources-read'");
     expect(src('purchase-sources.ts')).toContain('planningReadTailSources.tableLockShare');

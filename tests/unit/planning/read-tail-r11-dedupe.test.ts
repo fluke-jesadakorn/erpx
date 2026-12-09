@@ -55,8 +55,9 @@ describe('Planning read-tail r11 parameterized resource-allocation point-lookup 
     expect(src('planning-scoped-list-sql.ts')).toContain('planningScopedBranchList');
     expect(existsSync(resolve(srcRoot, 'adapters/planning-scoped-row-sql.ts'))).toBe(false);
     expect(src('planning-calendar-source-sql.ts')).toContain('resourceCalendarByKey');
-    expect(src('executive-metric-projections.ts')).toContain('planningBranchDisplayLabelSql');
-    expect(src('executive-metric-projections.ts')).toContain('metricLabelCountProjection');
+    expect(src('executive-metric-projections.ts')).not.toContain('planningBranchDisplayLabelSql');
+    expect(src('executive-metric-projections.ts')).not.toContain('metricLabelCountProjection');
+    expect(src('executive-metric-projections.ts')).toContain('execMetricKind');
     expect(src('purchase-sources.ts')).toContain('planningReadTailSources.tableLockShare');
     expect(src('capacity.ts')).not.toMatch(/LOCK TABLE|FOR UPDATE|FOR SHARE|pg_advisory/i);
     expect(src('planning-guard-sql.ts')).not.toMatch(/LOCK TABLE|FOR UPDATE|FOR SHARE|pg_advisory/i);

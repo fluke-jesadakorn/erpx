@@ -64,8 +64,9 @@ describe('Planning read-tail r18 parameterized single-line projection/FROM head'
     expect(src('planning-package-fact-sql.ts')).toContain('planningPackageFactRows');
     expect(src('planning-image-source-sql.ts')).toContain('planningSourceRows');
     expect(readdirSync(resolve(srcRoot, 'adapters'))).not.toContain('planning-select-from-sql.ts');
-    expect(src('executive-metric-projections.ts')).toContain('planningBranchDisplayLabelSql');
-    expect(src('executive-metric-projections.ts')).toContain('metricLabelCountProjection');
+    expect(src('executive-metric-projections.ts')).not.toContain('planningBranchDisplayLabelSql');
+    expect(src('executive-metric-projections.ts')).not.toContain('metricLabelCountProjection');
+    expect(src('executive-metric-projections.ts')).toContain('execMetricKind');
     expect(src('purchase-sources.ts')).toContain('planningReadTailSources.tableLockShare');
     expect(src('package-obligations.ts')).toContain('planningPurchaseSourceReadLocks(database)');
     const read = src('production-command-sources-read.ts');
@@ -102,7 +103,7 @@ describe('Planning read-tail r18 parameterized single-line projection/FROM head'
     // r23 folded the resource-calendar point lookup into the single-line projection/FROM builder (16 -> 15).
     // r24 folded the scoped single-row family into that same builder (15 -> 14).
     // r25 folded the scoped branch-list family into the single-line projection/FROM builder (14 -> 13).
-    expect(total).toBe(3);
+    expect(total).toBe(1);
     expect(total).toBeLessThan(21);
   });
 });

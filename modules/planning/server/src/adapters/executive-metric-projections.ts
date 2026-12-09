@@ -1,43 +1,60 @@
 import {manufacturingMetricSource} from "@erpx/manufacturing-server/public/metric-purchases";
-import { inventoryExecutiveOwnerProjections as organizationProjectionSources } from "@erpx/organization-server/public/inventory-executive-owner-projections";
 import { readMetricSources } from '@erpx/platform-runtime-server/public/executive/metric-sources';
+import { executeNativeAll } from '@erpx/platform-runtime-server/public/native-plan';
+import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import "server-only";
 import { type Breakdown, type Filters, type MetricId } from "@erpx/platform-shared-ui/lib/executive/canvas";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 import { specs } from '@erpx/platform-runtime-server/public/executive/metric-projection-contract';
 import type { MetricSnapshot, RawMetricRow } from '@erpx/platform-runtime-server/public/executive/metric-projection-contract';
-/** One fixed Organization node label fragment owned by Planning metric projections.
- * Both the shortage and recommendation breakdowns compose this statement; no
- * branch keeps its own duplicate literal. Text only: each caller still prepares
- * and binds its own independent statement. */
-export const planningBranchDisplayLabelSql = `COALESCE((SELECT n.display_name FROM (${organizationProjectionSources.organization_nodes}) n WHERE n.id=s.branch_id AND n.company_id=s.company_id),'Branch')`;
-/** One fixed label/count projection prefix owned by Planning metric projections.
- * Both the shortage and recommendation breakdowns compose this byte-identical
- * fragment; the single literal lives here while each caller still prepares and
- * binds its own independent statement with its own source, join and tail. */
-export const metricLabelCountProjection = (label: string) => `SELECT ${label} label,count(*)::text value FROM `;
+import { nativePlanningPlan } from "./native-lane-36/client";
+import {
+  PLANNING_RD_EXEC_METRIC_CAPACITY_FEASIBLE_RECOMMENDATIONS_ENFORCED_BRANCH,
+  PLANNING_RD_EXEC_METRIC_CAPACITY_FEASIBLE_RECOMMENDATIONS_ENFORCED_MONTH,
+  PLANNING_RD_EXEC_METRIC_CAPACITY_FEASIBLE_RECOMMENDATIONS_ENFORCED_STATUS,
+  PLANNING_RD_EXEC_METRIC_CAPACITY_FEASIBLE_RECOMMENDATIONS_OPEN_BRANCH,
+  PLANNING_RD_EXEC_METRIC_CAPACITY_FEASIBLE_RECOMMENDATIONS_OPEN_MONTH,
+  PLANNING_RD_EXEC_METRIC_CAPACITY_FEASIBLE_RECOMMENDATIONS_OPEN_STATUS,
+  PLANNING_RD_EXEC_METRIC_PROPOSED_RECOMMENDATIONS_ENFORCED_BRANCH,
+  PLANNING_RD_EXEC_METRIC_PROPOSED_RECOMMENDATIONS_ENFORCED_MONTH,
+  PLANNING_RD_EXEC_METRIC_PROPOSED_RECOMMENDATIONS_ENFORCED_STATUS,
+  PLANNING_RD_EXEC_METRIC_PROPOSED_RECOMMENDATIONS_OPEN_BRANCH,
+  PLANNING_RD_EXEC_METRIC_PROPOSED_RECOMMENDATIONS_OPEN_MONTH,
+  PLANNING_RD_EXEC_METRIC_PROPOSED_RECOMMENDATIONS_OPEN_STATUS,
+  PLANNING_RD_EXEC_METRIC_SHORTAGE_ENFORCED_BRANCH,
+  PLANNING_RD_EXEC_METRIC_SHORTAGE_ENFORCED_MONTH,
+  PLANNING_RD_EXEC_METRIC_SHORTAGE_ENFORCED_STATUS,
+  PLANNING_RD_EXEC_METRIC_SHORTAGE_OPEN_BRANCH,
+  PLANNING_RD_EXEC_METRIC_SHORTAGE_OPEN_MONTH,
+  PLANNING_RD_EXEC_METRIC_SHORTAGE_OPEN_STATUS,
+} from "./native-planning-read";
+/** Census dispatch for the native executive metric reads: breakdown collapses
+ * to status/branch/month exactly as the retired label branches did, and the
+ * enforced arm is the purchase-source args arm (`manufacturingMetricSource`
+ * returns the enforced source with its four scope binds, the open source with
+ * none). Ids outside the three Planning metrics fail closed; the composition
+ * only routes those three ids here. */
+function execMetricKind(id: MetricId, breakdown: Breakdown, enforced: boolean): string | null {
+    const shape = breakdown === "status" ? "STATUS" : breakdown === "branch" ? "BRANCH" : "MONTH";
+    if (id === "planning-shortage-scenarios") return enforced
+        ? shape === "STATUS" ? PLANNING_RD_EXEC_METRIC_SHORTAGE_ENFORCED_STATUS : shape === "BRANCH" ? PLANNING_RD_EXEC_METRIC_SHORTAGE_ENFORCED_BRANCH : PLANNING_RD_EXEC_METRIC_SHORTAGE_ENFORCED_MONTH
+        : shape === "STATUS" ? PLANNING_RD_EXEC_METRIC_SHORTAGE_OPEN_STATUS : shape === "BRANCH" ? PLANNING_RD_EXEC_METRIC_SHORTAGE_OPEN_BRANCH : PLANNING_RD_EXEC_METRIC_SHORTAGE_OPEN_MONTH;
+    if (id === "proposed-planning-recommendations") return enforced
+        ? shape === "STATUS" ? PLANNING_RD_EXEC_METRIC_PROPOSED_RECOMMENDATIONS_ENFORCED_STATUS : shape === "BRANCH" ? PLANNING_RD_EXEC_METRIC_PROPOSED_RECOMMENDATIONS_ENFORCED_BRANCH : PLANNING_RD_EXEC_METRIC_PROPOSED_RECOMMENDATIONS_ENFORCED_MONTH
+        : shape === "STATUS" ? PLANNING_RD_EXEC_METRIC_PROPOSED_RECOMMENDATIONS_OPEN_STATUS : shape === "BRANCH" ? PLANNING_RD_EXEC_METRIC_PROPOSED_RECOMMENDATIONS_OPEN_BRANCH : PLANNING_RD_EXEC_METRIC_PROPOSED_RECOMMENDATIONS_OPEN_MONTH;
+    if (id === "capacity-feasible-recommendations") return enforced
+        ? shape === "STATUS" ? PLANNING_RD_EXEC_METRIC_CAPACITY_FEASIBLE_RECOMMENDATIONS_ENFORCED_STATUS : shape === "BRANCH" ? PLANNING_RD_EXEC_METRIC_CAPACITY_FEASIBLE_RECOMMENDATIONS_ENFORCED_BRANCH : PLANNING_RD_EXEC_METRIC_CAPACITY_FEASIBLE_RECOMMENDATIONS_ENFORCED_MONTH
+        : shape === "STATUS" ? PLANNING_RD_EXEC_METRIC_CAPACITY_FEASIBLE_RECOMMENDATIONS_OPEN_STATUS : shape === "BRANCH" ? PLANNING_RD_EXEC_METRIC_CAPACITY_FEASIBLE_RECOMMENDATIONS_OPEN_BRANCH : PLANNING_RD_EXEC_METRIC_CAPACITY_FEASIBLE_RECOMMENDATIONS_OPEN_MONTH;
+    return null;
+}
 export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: WorkContext, id: MetricId, f: Filters, breakdown: Breakdown): Promise<MetricSnapshot> {
     const source=await manufacturingMetricSource(sourceDb,a,id);
     const spec = specs[id];
-    let sql = '', values: unknown[] = [];
-    const referenceAtOverride: number | null = null;
-    if (id === "planning-shortage-scenarios") {
-        const label = breakdown === "status" ? "s.status"
-            : breakdown === "branch" ? planningBranchDisplayLabelSql
-                : "substring(s.due_date,1,7)";
-        sql = `${metricLabelCountProjection(label)}planning_scenarios s JOIN (${source.sql}) purchased_production ON purchased_production.id=s.id WHERE s.company_id=? AND (?::text IS NULL OR s.branch_id=?) AND s.due_date BETWEEN ? AND ? AND jsonb_path_exists(COALESCE(s.shortages_json::jsonb,'[]'::jsonb),'$[*] ? (@.shortageMilli > 0)') GROUP BY 1 ORDER BY 1`;
-        values = [a.companyId, a.branchId, a.branchId, f.from, f.to];
-    }
-    if (["proposed-planning-recommendations", "capacity-feasible-recommendations"].includes(id)) {
-        const feasible = id === "capacity-feasible-recommendations";
-        const label = breakdown === "status" ? "r.status"
-            : breakdown === "branch" ? planningBranchDisplayLabelSql
-                : "substring(r.feasible_date,1,7)";
-        sql = `${metricLabelCountProjection(label)}planning_recommendations r JOIN planning_scenarios s ON s.id=r.scenario_id JOIN (${source.sql}) purchased_production ON purchased_production.id=s.id WHERE s.company_id=? AND (?::text IS NULL OR s.branch_id=?) AND ${feasible ? "r.status IN ('proposed','approved') AND r.required_minutes<=s.capacity_minutes" : "r.status='proposed'"} AND r.feasible_date BETWEEN ? AND ? GROUP BY 1 ORDER BY 1`;
-        values = [a.companyId, a.branchId, a.branchId, f.from, f.to];
-    }
-    values=[...source.args,...values];
-    const raw = (await sourceDb.prepare(sql).bind(...values).all<RawMetricRow>()).results;
-    return { raw, referenceAtOverride, source: async (group, reported) => {await manufacturingMetricSource(sourceDb,a,id);return readMetricSources(sourceDb, id, sql, values, group, raw, `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported);}, watermarks: async () => [] };
+    const kind = execMetricKind(id, breakdown, source.args.length > 0);
+    if (!kind) throw new ApiError(422, 'PLANNING_READ_PLAN_INVALID', 'Review the Planning owner read plan.');
+    const values: unknown[] = [...source.args, a.companyId, a.branchId, a.branchId, f.from, f.to];
+    const plan = await nativePlanningPlan(kind, values);
+    const raw = (await executeNativeAll<RawMetricRow>(sourceDb, plan)).results;
+    return { raw, referenceAtOverride: null, source: async (group, reported) => {await manufacturingMetricSource(sourceDb,a,id);return readMetricSources(sourceDb, id, plan.sql, [...plan.values], group, raw, `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported);}, watermarks: async () => [] };
 }

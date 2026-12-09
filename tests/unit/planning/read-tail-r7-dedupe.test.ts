@@ -48,8 +48,9 @@ describe('Planning read-tail r7 parameterized command-source guard family', () =
     expect(guard).toContain('export const planningAllocatedMinutes =');
     expect(guard).not.toMatch(/LOCK TABLE|FOR UPDATE|FOR SHARE|pg_advisory/i);
     expect(src('resources-read.ts')).toContain('PLANNING_GUARD_CALENDAR_VERSION');
-    expect(src('executive-metric-projections.ts')).toContain('planningBranchDisplayLabelSql');
-    expect(src('executive-metric-projections.ts')).toContain('metricLabelCountProjection');
+    expect(src('executive-metric-projections.ts')).not.toContain('planningBranchDisplayLabelSql');
+    expect(src('executive-metric-projections.ts')).not.toContain('metricLabelCountProjection');
+    expect(src('executive-metric-projections.ts')).toContain('execMetricKind');
     expect(src('planning-attachment-target-sql.ts')).toContain('planningAttachmentTargetRow');
     expect(src('planning-attachment-target-sql.ts')).toContain('planningAttachmentTargetVersionExists');
     expect(src('purchase-sources.ts')).toContain('planningReadTailSources.tableLockShare');

@@ -73,7 +73,8 @@ describe('People Payroll read-tail r27 parameterized family dedupe', () => {
 
     expect(src('workflow-projection-source.ts')).not.toContain('SELECT state,version,company_id,branch_id,department_id FROM overtime_requests WHERE id=?');
     expect(src('workflow-projection-source.ts')).not.toContain('SELECT state,version,company_id,branch_id,department_id FROM leave_requests WHERE id=?');
-    expect(uses('workflow-projection-source.ts', 'ppRd27StateVersionScopeByIdSql')).toBe(3);
+    expect(uses('workflow-projection-source.ts', 'ppRd27StateVersionScopeByIdSql')).toBe(0);
+    expect(src('workflow-projection-source.ts')).toContain('PEOPLE_PAYROLL_RD_WORKFLOW_PROJECTION_OVERTIME');
 
     expect(src('people-payroll.ts')).not.toContain('SELECT id FROM hr_engagements WHERE id=? AND company_id=?');
     expect(uses('people-payroll.ts', 'ppRd27IdByIdCompanySql')).toBe(0);

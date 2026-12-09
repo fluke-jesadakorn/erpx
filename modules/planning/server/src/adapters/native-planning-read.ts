@@ -28,6 +28,26 @@ export const PLANNING_RD_CAPACITY_OPERATIONS = 'capacity.operations';
 export const PLANNING_RD_CAPACITY_CALENDAR = 'capacity.calendar';
 export const PLANNING_RD_CAPACITY_ALLOCATED_MINUTES = 'capacity.allocated-minutes';
 export const PLANNING_RD_PACKAGE_OBLIGATIONS = 'package.obligations';
+/** Executive metric projections: fixed variants census-registered in the
+ * Planning read registry (id x breakdown shape x source mode). */
+export const PLANNING_RD_EXEC_METRIC_SHORTAGE_OPEN_MONTH = 'executive-metrics.planning-shortage-scenarios.open.month';
+export const PLANNING_RD_EXEC_METRIC_SHORTAGE_OPEN_STATUS = 'executive-metrics.planning-shortage-scenarios.open.status';
+export const PLANNING_RD_EXEC_METRIC_SHORTAGE_OPEN_BRANCH = 'executive-metrics.planning-shortage-scenarios.open.branch';
+export const PLANNING_RD_EXEC_METRIC_PROPOSED_RECOMMENDATIONS_OPEN_MONTH = 'executive-metrics.proposed-planning-recommendations.open.month';
+export const PLANNING_RD_EXEC_METRIC_PROPOSED_RECOMMENDATIONS_OPEN_STATUS = 'executive-metrics.proposed-planning-recommendations.open.status';
+export const PLANNING_RD_EXEC_METRIC_PROPOSED_RECOMMENDATIONS_OPEN_BRANCH = 'executive-metrics.proposed-planning-recommendations.open.branch';
+export const PLANNING_RD_EXEC_METRIC_CAPACITY_FEASIBLE_RECOMMENDATIONS_OPEN_MONTH = 'executive-metrics.capacity-feasible-recommendations.open.month';
+export const PLANNING_RD_EXEC_METRIC_CAPACITY_FEASIBLE_RECOMMENDATIONS_OPEN_STATUS = 'executive-metrics.capacity-feasible-recommendations.open.status';
+export const PLANNING_RD_EXEC_METRIC_CAPACITY_FEASIBLE_RECOMMENDATIONS_OPEN_BRANCH = 'executive-metrics.capacity-feasible-recommendations.open.branch';
+export const PLANNING_RD_EXEC_METRIC_SHORTAGE_ENFORCED_MONTH = 'executive-metrics.planning-shortage-scenarios.enforced.month';
+export const PLANNING_RD_EXEC_METRIC_SHORTAGE_ENFORCED_STATUS = 'executive-metrics.planning-shortage-scenarios.enforced.status';
+export const PLANNING_RD_EXEC_METRIC_SHORTAGE_ENFORCED_BRANCH = 'executive-metrics.planning-shortage-scenarios.enforced.branch';
+export const PLANNING_RD_EXEC_METRIC_PROPOSED_RECOMMENDATIONS_ENFORCED_MONTH = 'executive-metrics.proposed-planning-recommendations.enforced.month';
+export const PLANNING_RD_EXEC_METRIC_PROPOSED_RECOMMENDATIONS_ENFORCED_STATUS = 'executive-metrics.proposed-planning-recommendations.enforced.status';
+export const PLANNING_RD_EXEC_METRIC_PROPOSED_RECOMMENDATIONS_ENFORCED_BRANCH = 'executive-metrics.proposed-planning-recommendations.enforced.branch';
+export const PLANNING_RD_EXEC_METRIC_CAPACITY_FEASIBLE_RECOMMENDATIONS_ENFORCED_MONTH = 'executive-metrics.capacity-feasible-recommendations.enforced.month';
+export const PLANNING_RD_EXEC_METRIC_CAPACITY_FEASIBLE_RECOMMENDATIONS_ENFORCED_STATUS = 'executive-metrics.capacity-feasible-recommendations.enforced.status';
+export const PLANNING_RD_EXEC_METRIC_CAPACITY_FEASIBLE_RECOMMENDATIONS_ENFORCED_BRANCH = 'executive-metrics.capacity-feasible-recommendations.enforced.branch';
 export const PLANNING_GUARD_ATTACHMENT_SCENARIO_VERSION = 'attachments.planning-scenario-version-guard';
 export const PLANNING_WRITE_ATTACHMENT_SCENARIO_VERSION_STEP = 'attachments.planning-scenario-version-step';
 
@@ -38,6 +58,24 @@ const READS = new Set<string>([
   PLANNING_RD_CAPACITY_CALENDAR,
   PLANNING_RD_CAPACITY_ALLOCATED_MINUTES,
   PLANNING_RD_PACKAGE_OBLIGATIONS,
+  PLANNING_RD_EXEC_METRIC_SHORTAGE_OPEN_MONTH,
+  PLANNING_RD_EXEC_METRIC_SHORTAGE_OPEN_STATUS,
+  PLANNING_RD_EXEC_METRIC_SHORTAGE_OPEN_BRANCH,
+  PLANNING_RD_EXEC_METRIC_PROPOSED_RECOMMENDATIONS_OPEN_MONTH,
+  PLANNING_RD_EXEC_METRIC_PROPOSED_RECOMMENDATIONS_OPEN_STATUS,
+  PLANNING_RD_EXEC_METRIC_PROPOSED_RECOMMENDATIONS_OPEN_BRANCH,
+  PLANNING_RD_EXEC_METRIC_CAPACITY_FEASIBLE_RECOMMENDATIONS_OPEN_MONTH,
+  PLANNING_RD_EXEC_METRIC_CAPACITY_FEASIBLE_RECOMMENDATIONS_OPEN_STATUS,
+  PLANNING_RD_EXEC_METRIC_CAPACITY_FEASIBLE_RECOMMENDATIONS_OPEN_BRANCH,
+  PLANNING_RD_EXEC_METRIC_SHORTAGE_ENFORCED_MONTH,
+  PLANNING_RD_EXEC_METRIC_SHORTAGE_ENFORCED_STATUS,
+  PLANNING_RD_EXEC_METRIC_SHORTAGE_ENFORCED_BRANCH,
+  PLANNING_RD_EXEC_METRIC_PROPOSED_RECOMMENDATIONS_ENFORCED_MONTH,
+  PLANNING_RD_EXEC_METRIC_PROPOSED_RECOMMENDATIONS_ENFORCED_STATUS,
+  PLANNING_RD_EXEC_METRIC_PROPOSED_RECOMMENDATIONS_ENFORCED_BRANCH,
+  PLANNING_RD_EXEC_METRIC_CAPACITY_FEASIBLE_RECOMMENDATIONS_ENFORCED_MONTH,
+  PLANNING_RD_EXEC_METRIC_CAPACITY_FEASIBLE_RECOMMENDATIONS_ENFORCED_STATUS,
+  PLANNING_RD_EXEC_METRIC_CAPACITY_FEASIBLE_RECOMMENDATIONS_ENFORCED_BRANCH,
 ]);
 
 const WRITES = new Set<string>([

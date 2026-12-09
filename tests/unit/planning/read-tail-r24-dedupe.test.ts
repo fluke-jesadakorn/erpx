@@ -48,8 +48,9 @@ describe('Planning read-tail r24 scoped single-row head fold', () => {
     expect(src('planning-attachment-target-sql.ts')).toContain('planningAttachmentTargetRow');
     expect(src('planning-attachment-target-sql.ts')).toContain('planningAttachmentTargetVersionExists');
     expect(src('planning-image-source-sql.ts')).toContain('planningSourceRows');
-    expect(src('executive-metric-projections.ts')).toContain('planningBranchDisplayLabelSql');
-    expect(src('executive-metric-projections.ts')).toContain('metricLabelCountProjection');
+    expect(src('executive-metric-projections.ts')).not.toContain('planningBranchDisplayLabelSql');
+    expect(src('executive-metric-projections.ts')).not.toContain('metricLabelCountProjection');
+    expect(src('executive-metric-projections.ts')).toContain('execMetricKind');
     expect(src('purchase-sources.ts')).toContain('planningReadTailSources.tableLockShare');
     let locks = 0;
     const walk = (dir: string) => {
@@ -84,7 +85,7 @@ describe('Planning read-tail r24 scoped single-row head fold', () => {
     };
     walk(srcRoot);
     // r25 folded the scoped branch-list family into the single-line projection/FROM builder (14 -> 13).
-    expect(total).toBe(3);
+    expect(total).toBe(1);
     expect(total).toBeLessThan(14);
   });
 });

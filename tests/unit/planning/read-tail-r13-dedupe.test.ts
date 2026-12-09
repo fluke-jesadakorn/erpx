@@ -62,8 +62,9 @@ describe('Planning read-tail r13 parameterized package-fact branch family', () =
     expect(src('planning-calendar-source-sql.ts')).toContain('resourceCalendarByKey');
     expect(src('planning-resource-allocation-sql.ts')).toContain('planningResourceAllocationRows');
     expect(src('planning-jsonb-row-sql.ts')).toContain('planningJsonbRowByKey');
-    expect(src('executive-metric-projections.ts')).toContain('planningBranchDisplayLabelSql');
-    expect(src('executive-metric-projections.ts')).toContain('metricLabelCountProjection');
+    expect(src('executive-metric-projections.ts')).not.toContain('planningBranchDisplayLabelSql');
+    expect(src('executive-metric-projections.ts')).not.toContain('metricLabelCountProjection');
+    expect(src('executive-metric-projections.ts')).toContain('execMetricKind');
     expect(src('purchase-sources.ts')).toContain('planningReadTailSources.tableLockShare');
     expect(src('package-obligations.ts')).toContain('planningPurchaseSourceReadLocks(database)');
 

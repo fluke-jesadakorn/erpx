@@ -4366,6 +4366,23 @@ const SQL_WORKFORCE_RECORD_OVERTIME_UNPURCHASED_FRAG: &str = r#"SELECT visible.*
  AND (?::text IS NULL OR workforce_native.branch_id=?) AND (?::text IS NULL OR workforce_native.department_id=?) AND (__ERPX_PURCHASE_FRAGMENT__) AND TRUE) visible"#;
 const READ_WORKFORCE_RECORD_OVERTIME_UNPURCHASED_FRAG: NativeReadStatement = NativeReadStatement { kind: RD_WORKFORCE_RECORD_OVERTIME_UNPURCHASED_FRAG, sql: SQL_WORKFORCE_RECORD_OVERTIME_UNPURCHASED_FRAG, bind_count: 6 };
 
+pub const RD_WORKFLOW_PROJECTION_OVERTIME: &str = "people_payroll_rd_workflow_projection_overtime";
+const SQL_WORKFLOW_PROJECTION_OVERTIME: &str = "SELECT state,version,company_id,branch_id,department_id FROM overtime_requests WHERE id=?";
+const READ_WORKFLOW_PROJECTION_OVERTIME: NativeReadStatement = NativeReadStatement { kind: RD_WORKFLOW_PROJECTION_OVERTIME, sql: SQL_WORKFLOW_PROJECTION_OVERTIME, bind_count: 1 };
+
+pub const RD_WORKFLOW_PROJECTION_LEAVE: &str = "people_payroll_rd_workflow_projection_leave";
+const SQL_WORKFLOW_PROJECTION_LEAVE: &str = "SELECT state,version,company_id,branch_id,department_id FROM leave_requests WHERE id=?";
+const READ_WORKFLOW_PROJECTION_LEAVE: NativeReadStatement = NativeReadStatement { kind: RD_WORKFLOW_PROJECTION_LEAVE, sql: SQL_WORKFLOW_PROJECTION_LEAVE, bind_count: 1 };
+
+pub const RD_WORKFLOW_PROJECTION_PAYROLL: &str = "people_payroll_rd_workflow_projection_payroll";
+const SQL_WORKFLOW_PROJECTION_PAYROLL: &str = "SELECT status state,version,company_id,NULL branch_id,NULL department_id FROM hr_payroll_runs WHERE id=?";
+const READ_WORKFLOW_PROJECTION_PAYROLL: NativeReadStatement = NativeReadStatement { kind: RD_WORKFLOW_PROJECTION_PAYROLL, sql: SQL_WORKFLOW_PROJECTION_PAYROLL, bind_count: 1 };
+
+pub const RD_WORKFLOW_FLOW_ROUTING_PEOPLE: &str = "people_payroll_rd_workflow_flow_routing_people";
+const SQL_WORKFLOW_FLOW_ROUTING_PEOPLE: &str = "SELECT s.user_id,s.legal_name,s.department_id,n.display_name team_name FROM (SELECT p.id person_id,p.user_id,p.legal_name,e.id engagement_id,e.version engagement_version,\n  e.company_id,e.branch_id,e.department_id,e.worker_type,e.start_date,e.end_date,e.manager_person_id,e.level_id,l.name level_name,l.rank level_rank,l.level_number,e.position_id,pos.is_ceo,pos.roster_required,e.self_service_top_level\n  FROM (SELECT \"id\",\"user_id\",\"company_id\",\"legal_name\",\"preferred_name\",\"email\",\"phone\",\"country_code\",\"status\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"merged_into_id\",\"work_email\",\"work_phone\" FROM hr_people) p JOIN (SELECT \"id\",\"person_id\",\"company_id\",\"branch_id\",\"department_id\",\"worker_type\",\"employment_type\",\"status\",\"start_date\",\"end_date\",\"manager_person_id\",\"job_title\",\"currency\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"pay_group_id\",\"level_id\",\"position_id\",\"self_service_top_level\" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id\n  LEFT JOIN (SELECT \"id\",\"company_id\",\"code\",\"name\",\"rank\",\"active\",\"version\",\"created_at\",\"updated_at\",\"level_number\" FROM staff_levels) l ON l.id=e.level_id AND l.company_id=e.company_id\n  LEFT JOIN (SELECT \"id\",\"company_id\",\"branch_id\",\"department_id\",\"title\",\"level_id\",\"reports_to_position_id\",\"is_ceo\",\"active\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"requirements\",\"roster_required\" FROM organization_positions) pos ON pos.id=e.position_id AND pos.company_id=e.company_id AND pos.active=1\n  WHERE p.company_id=? AND p.status='active' AND p.merged_into_id IS NULL AND p.user_id IS NOT NULL\n  AND e.status='active' AND e.start_date<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') AND (e.end_date IS NULL OR e.end_date>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD'))\n  AND EXISTS(SELECT 1 FROM (SELECT \"id\",\"user_id\",\"role\",\"modules_json\",\"company_id\",\"branch_id\",\"valid_from\",\"valid_until\",\"revoked_at\",\"version\",\"scope_kind\",\"scope_node_id\",\"parent_id\",\"source\",\"source_id\" FROM assignments) a WHERE a.user_id=p.user_id AND a.company_id=p.company_id\n    AND a.revoked_at IS NULL AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND a.valid_from<=? AND a.valid_until>?)) s LEFT JOIN (SELECT \"id\",\"kind\",\"slug\",\"display_name\",\"parent_id\",\"company_id\",\"branch_id\",\"status\",\"hierarchy_revision\" FROM organization_nodes) n ON n.company_id=s.company_id AND n.id=s.department_id AND n.status='active'";
+const READ_WORKFLOW_FLOW_ROUTING_PEOPLE: NativeReadStatement = NativeReadStatement { kind: RD_WORKFLOW_FLOW_ROUTING_PEOPLE, sql: SQL_WORKFLOW_FLOW_ROUTING_PEOPLE, bind_count: 3 };
+
+
 const READS: &[NativeReadStatement] = &[
     READ_RD_LEAVE_REPORT_1,
     READ_RD_LEAVE_REPORT_2,
@@ -4993,6 +5010,10 @@ const READS: &[NativeReadStatement] = &[
     READ_WORKFORCE_RECORD_LEAVE_UNPURCHASED_FRAG,
     READ_WORKFORCE_RECORD_OVERTIME_PURCHASED_FRAG,
     READ_WORKFORCE_RECORD_OVERTIME_UNPURCHASED_FRAG,
+    READ_WORKFLOW_PROJECTION_OVERTIME,
+    READ_WORKFLOW_PROJECTION_LEAVE,
+    READ_WORKFLOW_PROJECTION_PAYROLL,
+    READ_WORKFLOW_FLOW_ROUTING_PEOPLE,
 ];
 
 /// Whether a kind is an allow-listed owner read (never a write command).
@@ -5432,7 +5453,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 626);
+        assert_eq!(READS.len(), 630);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -5457,7 +5478,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 626);
+        assert_eq!(READS.len(), 630);
     }
 
     #[test]

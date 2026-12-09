@@ -60,7 +60,7 @@ describe('Planning r29 attachment-target SELECT head retirement', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(3);
+    expect(total).toBe(1);
     expect(total).toBeLessThan(11);
   });
 });

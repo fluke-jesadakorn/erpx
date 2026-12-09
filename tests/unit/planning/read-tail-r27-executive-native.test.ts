@@ -60,7 +60,7 @@ describe('Planning r27 executive projection native cutover', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(3);
+    expect(total).toBe(1);
     expect(total).toBeLessThan(13);
   });
 });
