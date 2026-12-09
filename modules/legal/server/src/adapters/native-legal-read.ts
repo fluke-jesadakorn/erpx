@@ -549,8 +549,57 @@ function engLiteral(scheduled: string, marker: string): string | null {
   const j = rest.indexOf("'");
   return j < 0 ? null : rest.slice(0, j);
 }
+const FENCE_MARKER = '/*erpx-native-engineering-fence*/';
+function validateRosterIdentity(identity: string): boolean {
+  const prefix = `${FENCE_MARKER} (current_user='erpx_test_admin' AND session_user='erpx_test_admin' AND floor(extract(epoch FROM pg_postmaster_start_time())*1000)::bigint=`;
+  if (!identity.startsWith(prefix)) return false;
+  const rest = identity.slice(prefix.length);
+  const msEndMarker = ` AND EXISTS(${SEL} 1 FROM pg_database d JOIN pg_roles role ON role.rolname=current_user WHERE d.datname=current_database() AND pg_get_userbyid(d.datdba)='erpx_test_admin' AND NOT role.rolsuper AND NOT role.rolcreaterole AND NOT role.rolreplication AND NOT role.rolbypassrls AND role.rolcanlogin AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','UPDATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','UPDATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','DELETE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','DELETE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','INSERT') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','INSERT') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','TRUNCATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','TRUNCATE') AND NOT EXISTS(${SEL} 1 FROM aclexplode(COALESCE(d.datacl,acldefault('d',d.datdba))) acl WHERE acl.grantee=0 AND acl.privilege_type='CONNECT') AND (`;
+  const mi = rest.indexOf(msEndMarker);
+  if (mi < 0) return false;
+  const msStr = rest.slice(0, mi);
+  if (!/^[0-9]+$/.test(msStr)) return false;
+  const ms = Number(msStr);
+  if (!Number.isSafeInteger(ms) || ms <= 0 || String(ms) !== msStr) return false;
+  const seg = rest.slice(mi + msEndMarker.length);
+  if (!seg.endsWith(')))')) return false;
+  let entries = seg.slice(0, -3);
+  const tokens = new Set<string>();
+  const oids = new Set<number>();
+  let count = 0;
+  for (;;) {
+    if (!entries.startsWith("(d.datname='erpx_dev_rust_")) return false;
+    let r = entries.slice("(d.datname='erpx_dev_rust_".length);
+    const te = r.indexOf("' AND d.oid=");
+    if (te < 0) return false;
+    const token = r.slice(0, te);
+    if (!/^[0-9a-f]{32}$/.test(token) || tokens.has(token)) return false;
+    r = r.slice(te + "' AND d.oid=".length);
+    const oidMarker = "::oid AND shobj_description(d.oid,'pg_database')='erpx-rust-test:";
+    const oe = r.indexOf(oidMarker);
+    if (oe < 0) return false;
+    const oidStr = r.slice(0, oe);
+    if (!/^[0-9]+$/.test(oidStr)) return false;
+    const oid = Number(oidStr);
+    if (!Number.isSafeInteger(oid) || oid <= 0 || oid > 4294967295 || String(oid) !== oidStr || oids.has(oid)) return false;
+    r = r.slice(oe + oidMarker.length);
+    const tok2End = r.indexOf("')");
+    if (tok2End < 0 || r.slice(0, tok2End) !== token) return false;
+    tokens.add(token);
+    oids.add(oid);
+    count += 1;
+    const after = r.slice(tok2End + 2);
+    if (after === '') break;
+    if (!after.startsWith(' OR ')) return false;
+    entries = after.slice(4);
+  }
+  return count === 3;
+}
 function validateEngScheduled(scheduled: string): boolean {
-  if (!scheduled || scheduled.length > 32768 || scheduled.includes(';') || scheduled.includes('--') || scheduled.includes('/*') || scheduled.includes('*/')) return false;
+  if (!scheduled || scheduled.length > 32768) return false;
+  if (scheduled.split(FENCE_MARKER).length - 1 > 1) return false;
+  const banChecked = scheduled.split(FENCE_MARKER).join('');
+  if (banChecked.includes(';') || banChecked.includes('--') || banChecked.includes('/*') || banChecked.includes('*/')) return false;
   if (!scheduled.startsWith(`(${SEL} ((`)) return false;
   if (!scheduled.endsWith('i.company_id::text company_id) engineering_subject)')) return false;
   const run = engLiteral(scheduled, "engineering.run_id='");
@@ -558,11 +607,25 @@ function validateEngScheduled(scheduled: string): boolean {
   const version = engLiteral(scheduled, "engineering.software_version='");
   const manifest = engLiteral(scheduled, "engineering.release_manifest_sha256='");
   if (!run || !/^[0-9a-f]{12}$/.test(run) || !fingerprint || !/^[0-9a-f]{64}$/.test(fingerprint) || !manifest || !/^[0-9a-f]{64}$/.test(manifest) || version !== `release-${fingerprint}`) return false;
-  const identity = `current_database() IN ('erpx_browser_${run}_h001_db','erpx_browser_${run}_h002_db','erpx_browser_${run}_h003_db')`;
-  const marker = ` OR (${identity} AND EXISTS(${SEL} 1 FROM engineering_verification_contexts engineering WHERE `;
-  const idx = scheduled.indexOf(marker);
-  if (idx < 0) return false;
-  const accepted = scheduled.slice(`(${SEL} ((`.length, idx);
+  const engMarker = ` AND EXISTS(${SEL} 1 FROM engineering_verification_contexts engineering WHERE `;
+  const engIdx = scheduled.indexOf(engMarker);
+  if (engIdx < 0) return false;
+  const dbMarker = ' OR (current_database() IN (';
+  const fenceMarker = ` OR (${FENCE_MARKER} (`;
+  const dbIdx = scheduled.indexOf(dbMarker);
+  const fenceIdx = scheduled.indexOf(fenceMarker);
+  let identity: string;
+  let orIdx: number;
+  if (dbIdx >= 0 && fenceIdx < 0 && dbIdx < engIdx) {
+    orIdx = dbIdx;
+    identity = scheduled.slice(dbIdx + ' OR ('.length, engIdx);
+    if (identity !== `current_database() IN ('erpx_browser_${run}_h001_db','erpx_browser_${run}_h002_db','erpx_browser_${run}_h003_db')`) return false;
+  } else if (fenceIdx >= 0 && dbIdx < 0 && fenceIdx < engIdx) {
+    orIdx = fenceIdx;
+    identity = scheduled.slice(fenceIdx + ' OR ('.length, engIdx);
+    if (!validateRosterIdentity(identity)) return false;
+  } else return false;
+  const accepted = scheduled.slice(`(${SEL} ((`.length, orIdx);
   if (!accepted.startsWith(`EXISTS(${SEL} 1 FROM company_feature_rollouts f WHERE f.company_id=engineering_subject.company_id AND f.module_id='legal' AND `)) return false;
   const expected = `(${SEL} ((${accepted} OR (${identity} AND EXISTS(${SEL} 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='${run}' AND engineering.source_fingerprint='${fingerprint}' AND engineering.software_version='${version}' AND engineering.release_manifest_sha256='${manifest}' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (${SEL} i.company_id::text company_id) engineering_subject)`;
   return expected === scheduled;

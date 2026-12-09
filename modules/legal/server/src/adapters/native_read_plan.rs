@@ -1139,13 +1139,89 @@ fn extract_literal<'a>(s: &'a str, marker: &str) -> Option<&'a str> {
     Some(&rest[..stop])
 }
 
+fn validate_roster_identity(identity: &str) -> bool {
+    let Some(rest) = identity.strip_prefix(
+        "/*erpx-native-engineering-fence*/ (current_user='erpx_test_admin' AND session_user='erpx_test_admin' AND floor(extract(epoch FROM pg_postmaster_start_time())*1000)::bigint=",
+    ) else {
+        return false;
+    };
+    const MS_END: &str = " AND EXISTS(SELECT 1 FROM pg_database d JOIN pg_roles role ON role.rolname=current_user WHERE d.datname=current_database() AND pg_get_userbyid(d.datdba)='erpx_test_admin' AND NOT role.rolsuper AND NOT role.rolcreaterole AND NOT role.rolreplication AND NOT role.rolbypassrls AND role.rolcanlogin AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','UPDATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','UPDATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','DELETE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','DELETE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','INSERT') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','INSERT') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','TRUNCATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','TRUNCATE') AND NOT EXISTS(SELECT 1 FROM aclexplode(COALESCE(d.datacl,acldefault('d',d.datdba))) acl WHERE acl.grantee=0 AND acl.privilege_type='CONNECT') AND (";
+    let Some(ms_end) = rest.find(MS_END) else {
+        return false;
+    };
+    let ms_str = &rest[..ms_end];
+    let Ok(ms) = ms_str.parse::<u64>() else {
+        return false;
+    };
+    if ms == 0 || ms > 9007199254740991 || ms.to_string() != ms_str {
+        return false;
+    }
+    let Some(entries_str) = rest[ms_end + MS_END.len()..].strip_suffix(")))") else {
+        return false;
+    };
+    let mut rest_entries = entries_str;
+    let mut count = 0;
+    let mut tokens: Vec<&str> = Vec::new();
+    let mut oids: Vec<u64> = Vec::new();
+    loop {
+        let Some(r1) = rest_entries.strip_prefix("(d.datname='erpx_dev_rust_") else {
+            return false;
+        };
+        let Some(tok_end) = r1.find("' AND d.oid=") else {
+            return false;
+        };
+        let token = &r1[..tok_end];
+        if !is_lower_hex(token, 32) || tokens.contains(&token) {
+            return false;
+        }
+        let r2 = &r1[tok_end + "' AND d.oid=".len()..];
+        const OID_END: &str =
+            "::oid AND shobj_description(d.oid,'pg_database')='erpx-rust-test:";
+        let Some(oid_end) = r2.find(OID_END) else {
+            return false;
+        };
+        let oid_str = &r2[..oid_end];
+        let Ok(oid) = oid_str.parse::<u64>() else {
+            return false;
+        };
+        if oid == 0 || oid > 4294967295 || oid.to_string() != oid_str || oids.contains(&oid) {
+            return false;
+        }
+        let r3 = &r2[oid_end + OID_END.len()..];
+        let Some(tok2_end) = r3.find("')") else {
+            return false;
+        };
+        if &r3[..tok2_end] != token {
+            return false;
+        }
+        tokens.push(token);
+        oids.push(oid);
+        count += 1;
+        let after = &r3[tok2_end + 2..];
+        if after.is_empty() {
+            break;
+        }
+        let Some(next) = after.strip_prefix(" OR ") else {
+            return false;
+        };
+        rest_entries = next;
+    }
+    count == 3
+}
+
 fn validate_eng_scheduled(scheduled: &str, artifact: &str) -> bool {
-    if scheduled.is_empty()
-        || scheduled.len() > 32768
-        || scheduled.contains(';')
-        || scheduled.contains("--")
-        || scheduled.contains("/*")
-        || scheduled.contains("*/")
+    if scheduled.is_empty() || scheduled.len() > 32768 {
+        return false;
+    }
+    const FENCE: &str = "/*erpx-native-engineering-fence*/";
+    if scheduled.matches(FENCE).count() > 1 {
+        return false;
+    }
+    let ban_checked = scheduled.replace(FENCE, "");
+    if ban_checked.contains(';')
+        || ban_checked.contains("--")
+        || ban_checked.contains("/*")
+        || ban_checked.contains("*/")
     {
         return false;
     }
@@ -1169,16 +1245,33 @@ fn validate_eng_scheduled(scheduled: &str, artifact: &str) -> bool {
     if version != format!("release-{fingerprint}") || version != artifact {
         return false;
     }
-    let identity = format!(
-        "current_database() IN ('erpx_browser_{run}_h001_db','erpx_browser_{run}_h002_db','erpx_browser_{run}_h003_db')"
-    );
-    let marker = format!(
-        " OR ({identity} AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE "
-    );
-    let Some(idx) = scheduled.find(&marker) else {
+    const ENG_MARKER: &str =
+        " AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE ";
+    let Some(eng_idx) = scheduled.find(ENG_MARKER) else {
         return false;
     };
-    let accepted = &scheduled[PREFIX.len()..idx];
+    let db_marker = " OR (current_database() IN (";
+    let fence_marker = " OR (/*erpx-native-engineering-fence*/ (";
+    let (identity, or_idx) = match (scheduled.find(db_marker), scheduled.find(fence_marker)) {
+        (Some(idx), None) if idx < eng_idx => {
+            (&scheduled[idx + " OR (".len()..eng_idx], idx)
+        }
+        (None, Some(idx)) if idx < eng_idx => {
+            (&scheduled[idx + " OR (".len()..eng_idx], idx)
+        }
+        _ => return false,
+    };
+    if identity.starts_with("current_database() IN (") {
+        let expected_identity = format!(
+            "current_database() IN ('erpx_browser_{run}_h001_db','erpx_browser_{run}_h002_db','erpx_browser_{run}_h003_db')"
+        );
+        if identity != expected_identity {
+            return false;
+        }
+    } else if !validate_roster_identity(identity) {
+        return false;
+    }
+    let accepted = &scheduled[PREFIX.len()..or_idx];
     if !accepted.starts_with(
         "EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=engineering_subject.company_id AND f.module_id='legal' AND ",
     ) {
@@ -1967,5 +2060,49 @@ mod tests {
         v.push(json!("enf"));
         v.push(json!(bad));
         assert!(plan_eng(LEGAL_RD_INTEGRATIONS_TASKS_CASE_EVENT_N_ENG, &v, artifact).is_err());
+    }
+
+    #[test]
+    fn roster_engineering_planner_assembles_the_census_statements() {
+        const SCHEDULED: &str = "(SELECT ((EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=engineering_subject.company_id AND f.module_id='legal' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END)) OR (/*erpx-native-engineering-fence*/ (current_user='erpx_test_admin' AND session_user='erpx_test_admin' AND floor(extract(epoch FROM pg_postmaster_start_time())*1000)::bigint=1750000000000 AND EXISTS(SELECT 1 FROM pg_database d JOIN pg_roles role ON role.rolname=current_user WHERE d.datname=current_database() AND pg_get_userbyid(d.datdba)='erpx_test_admin' AND NOT role.rolsuper AND NOT role.rolcreaterole AND NOT role.rolreplication AND NOT role.rolbypassrls AND role.rolcanlogin AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','UPDATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','UPDATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','DELETE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','DELETE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','INSERT') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','INSERT') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','TRUNCATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','TRUNCATE') AND NOT EXISTS(SELECT 1 FROM aclexplode(COALESCE(d.datacl,acldefault('d',d.datdba))) acl WHERE acl.grantee=0 AND acl.privilege_type='CONNECT') AND ((d.datname='erpx_dev_rust_11111111111111111111111111111111' AND d.oid=16384::oid AND shobj_description(d.oid,'pg_database')='erpx-rust-test:11111111111111111111111111111111') OR (d.datname='erpx_dev_rust_22222222222222222222222222222222' AND d.oid=16385::oid AND shobj_description(d.oid,'pg_database')='erpx-rust-test:22222222222222222222222222222222') OR (d.datname='erpx_dev_rust_33333333333333333333333333333333' AND d.oid=16386::oid AND shobj_description(d.oid,'pg_database')='erpx-rust-test:33333333333333333333333333333333')))) AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='0123456789ab' AND engineering.source_fingerprint='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' AND engineering.software_version='release-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' AND engineering.release_manifest_sha256='bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT i.company_id::text company_id) engineering_subject)";
+        let artifact = "release-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        let binds: Vec<Value> = (0..10).map(|i| json!(format!("b{i}"))).collect();
+        let mut enf_values = binds.clone();
+        enf_values.push(json!("enf"));
+        enf_values.push(json!(SCHEDULED));
+        let enf = plan_eng(LEGAL_RD_INTEGRATIONS_RECORDS_N_ENG, &enf_values, artifact).unwrap();
+        assert_eq!(enf.values, binds);
+        assert_eq!(digest(&enf.sql), "061c2157565645ccdbecf5cf8b634bfac466f65ba943b8eff93289a4821c21e6");
+        let mut mgr_values = binds.clone();
+        mgr_values.push(json!("mgr"));
+        mgr_values.push(json!(SCHEDULED));
+        let mgr = plan_eng(LEGAL_RD_INTEGRATIONS_RECORDS_N_ENG, &mgr_values, artifact).unwrap();
+        assert_eq!(digest(&mgr.sql), "a7d3cadbb93a395c137eccc35752abf74816f4f09bec1e4958720411fbf73164");
+        let binds14: Vec<Value> = (0..14).map(|i| json!(format!("b{i}"))).collect();
+        let mut cal_values = binds14.clone();
+        cal_values.push(json!("mgr"));
+        cal_values.push(json!(SCHEDULED));
+        let cal = plan_eng(LEGAL_RD_INTEGRATIONS_CALENDAR_R_ENG, &cal_values, artifact).unwrap();
+        assert_eq!(digest(&cal.sql), "3a43258902eaa083f2bb50b5e9945e8030b58ce46200239f6c1f1a4c9c5d4670");
+        // Fail-closed rejections: bad token hex, oid leading zero, non-digit ms,
+        // two-entry fence, duplicate token.
+        let bad_token = SCHEDULED.replace("11111111111111111111111111111111", "gggggggggggggggggggggggggggggggg");
+        let bad_oid = SCHEDULED.replace("d.oid=16384::oid", "d.oid=016384::oid");
+        let bad_ms = SCHEDULED.replace("::bigint=1750000000000", "::bigint=175000000000x");
+        let dup_token = SCHEDULED.replace("22222222222222222222222222222222", "11111111111111111111111111111111");
+        for bad in [bad_token.as_str(), bad_oid.as_str(), bad_ms.as_str(), dup_token.as_str()] {
+            let mut v = binds.clone();
+            v.push(json!("enf"));
+            v.push(json!(bad));
+            assert!(plan_eng(LEGAL_RD_INTEGRATIONS_RECORDS_N_ENG, &v, artifact).is_err());
+        }
+        let two_entries = SCHEDULED.replace(
+            " OR (d.datname='erpx_dev_rust_33333333333333333333333333333333' AND d.oid=16386::oid AND shobj_description(d.oid,'pg_database')='erpx-rust-test:33333333333333333333333333333333')",
+            "",
+        );
+        let mut v = binds.clone();
+        v.push(json!("enf"));
+        v.push(json!(two_entries));
+        assert!(plan_eng(LEGAL_RD_INTEGRATIONS_RECORDS_N_ENG, &v, artifact).is_err());
     }
 }
