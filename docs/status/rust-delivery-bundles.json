@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31623,
+    "revision": 31629,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T01:22:21.986Z",
-      "expiresAt": "2026-12-09T01:52:21.986Z",
+      "heartbeatAt": "2026-12-09T01:25:53.819Z",
+      "expiresAt": "2026-12-09T01:55:53.819Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -341330,6 +341330,72 @@
         "nextAction": "Closed at the operations exceptions guard commit: audit 374 -> 372.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.procurement.supplier-bill-receipt-lines",
+        "goalId": "G3",
+        "owner": "procurement",
+        "title": "Procurement supplier bill receipt line reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/procurement/server/src/adapters/supplier-bills.ts",
+          "modules/procurement/server/src/adapters/native-procurement-read.ts",
+          "modules/procurement/server/src/adapters/native_read_sql.rs",
+          "tests/unit/procurement/**"
+        ],
+        "resources": [
+          "owner:procurement"
+        ],
+        "claim": null,
+        "baseSha": "ace0323666faf737e9ceddf85dd78cbc0aaa5fc0",
+        "implementedCommit": "82fa78a3c0de076d3ed5c5c3e0e8d2b8d9d9b87f",
+        "lastPushedSha": "82fa78a3c0de076d3ed5c5c3e0e8d2b8d9d9b87f",
+        "nextAction": "Closed at the supplier bill receipt line commit: audit 372 -> 370.",
+        "handoff": null,
+        "scopeRefinementRequired": false,
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "82fa78a3c0de076d3ed5c5c3e0e8d2b8d9d9b87f",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.procurement.supplier-bill-receipt-lines: both fulfillment line callers now use one native Procurement kind with ANY(string_to_array(?::text,',')) and a single comma-joined bind. Global static audit 372 -> 370; Procurement SELECT pin held at 55."
+          },
+          {
+            "command": "cargo check -p erpx-procurement-server",
+            "result": "passed",
+            "sourceSha": "82fa78a3c0de076d3ed5c5c3e0e8d2b8d9d9b87f"
+          },
+          {
+            "command": "cargo test -p erpx-procurement-server --lib",
+            "result": "passed",
+            "sourceSha": "82fa78a3c0de076d3ed5c5c3e0e8d2b8d9d9b87f",
+            "note": "74 passed; the new read is allow-listed."
+          },
+          {
+            "command": "procurement.native-procurement-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "82fa78a3c0de076d3ed5c5c3e0e8d2b8d9d9b87f"
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "82fa78a3c0de076d3ed5c5c3e0e8d2b8d9d9b87f",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "82fa78a3c0de076d3ed5c5c3e0e8d2b8d9d9b87f"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null
       }
     ],
     "migrationProgress": {
@@ -341338,21 +341404,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2977,
-      "migratedPackets": 2536,
+      "totalPackets": 2978,
+      "migratedPackets": 2537,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2536,
+        "migrated": 2537,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T01:24:40.515Z",
+    "updatedAt": "2026-12-09T01:33:05.602Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "99377c1e8cfdd339bc5e7b0b5e85d16e42b91b2e",
