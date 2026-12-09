@@ -59,14 +59,16 @@ describe('POS read-tail r46 existence-guard head dedupe', () => {
     expect(HEAD.endsWith('\n')).toBe(false);
   });
 
-  test('the record and attachment sites delegate; rendered SQL stays byte-identical with 1/7 and 1/4 SELECT/binds', () => {
+  test('the record site delegates to the native guard; rendered SQL stays byte-identical with 1/7 and 1/4 SELECT/binds', () => {
     const record = read('records-source-facts.ts');
     const attach = read('attachments-finance-facts.ts');
-    expect(occurrences(record, CALL)).toBe(1);
+    expect(occurrences(record, CALL)).toBe(0);
     expect(occurrences(attach, CALL)).toBe(0);
     expect(occurrences(record, HEAD)).toBe(0);
     expect(occurrences(attach, HEAD)).toBe(0);
-    expect(record).toContain('`' + NEW_RECORD + '`');
+    expect(record).not.toContain('`' + NEW_RECORD + '`');
+    expect(record).toContain('nativePosRecordSourceSaleGuard');
+    expect(record).toContain('nativePosRecordSourceSaleReadStatement');
     const guardRecord = rendered(NEW_RECORD);
     expect(guardRecord.length).toBe(ORACLE_RECORD.len);
     expect(sha(guardRecord)).toBe(ORACLE_RECORD.sha);
@@ -85,11 +87,11 @@ describe('POS read-tail r46 existence-guard head dedupe', () => {
     const registry = read('read_tail_r34_reads.rs');
     for (const table of ['pos_sales', 'pos_refunds', 'pos_shifts'])
       expect(registry).toContain(`"EXISTS(SELECT 1 FROM ${table} WHERE id=? AND company_id=? AND version=?)"`);
-    // The record-source row lease moved to the native lock kind; the
-    // cross-owner authority assertion stays inline.
+    // The record-source row lease, read and cross-owner authority assertion
+    // all moved to native POS kinds; no assignment fragment stays inline.
     expect(record).toContain('nativePosRecordSourceSaleLock(database, a.companyId, source.id)');
     expect(record).not.toContain('FOR SHARE');
-    expect(record).toContain('${assignmentReadSql("s", d.permission).replaceAll("s.department_id", department)}');
+    expect(record).not.toContain('${assignmentReadSql("s", d.permission).replaceAll("s.department_id", department)}');
     expect(attach).toContain('nativePosAttachmentGuard');
     expect(attach).toContain('nativePosAttachmentOwnerStatement');
     expect(attach).toContain('nativePosAttachmentVersionStep');
@@ -119,12 +121,12 @@ describe('POS read-tail r46 existence-guard head dedupe', () => {
     expect(read('read-tail-r45-finance-record-payment-head-sql.ts')).toContain("export const posFinanceRecordPaymentHeadSql = (): string => 'SELECT company_id,finance_payment_id id';");
     expect(read('native-pos-day-report.ts')).toContain("'pos_day_report_");
     expect(read('native-pos-stripe-reads.ts')).toContain("'pos_stripe_");
-    expect(read('owner_writes.rs')).toContain('assert_eq!(KINDS.len(), 222)');
+    expect(read('owner_writes.rs')).toContain('assert_eq!(KINDS.len(), 224)');
     expect(read('owner_writes.rs')).toContain('assert_eq!(crate::adapters::sale_child_reads::KINDS.len(), 13)');
     expect(read('addon-package-obligations.ts')).toContain('UNION SELECT s.package_id,s.company_id,');
   });
 
-  test('retirement:ts-statements decreased 170 -> 169 (strictly lower than the r46 BEFORE=170 baseline)', () => {
+  test('retirement:ts-statements decreased to 127 (strictly lower than the r46 BEFORE=170 baseline)', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -134,7 +136,7 @@ describe('POS read-tail r46 existence-guard head dedupe', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(128);
+    expect(total).toBe(127);
     expect(total).toBeLessThan(170);
   });
 });

@@ -22,6 +22,8 @@ pub const PRODUCT_IMAGE_READ: &str = "pos_read_product_image";
 pub const PRODUCT_IMAGE_LOCK: &str = "pos_lock_product_image_read";
 pub const STARTUP_SOURCE_STATE: &str = "pos_read_startup_source_state";
 pub const RECORD_SOURCE_SALE_LOCK: &str = "pos_lock_record_source_sale";
+pub const RECORD_SOURCE_SALE_READ: &str = "pos_read_record_source_sale";
+pub const RECORD_SOURCE_SALE_GUARD: &str = "pos_record_source_sale_guard";
 
 pub const KINDS: &[&str] = &[
     ATTACH_OWNER_SALE,
@@ -38,6 +40,8 @@ pub const KINDS: &[&str] = &[
     PRODUCT_IMAGE_LOCK,
     STARTUP_SOURCE_STATE,
     RECORD_SOURCE_SALE_LOCK,
+    RECORD_SOURCE_SALE_READ,
+    RECORD_SOURCE_SALE_GUARD,
 ];
 
 pub fn supported(kind: &str) -> bool {
@@ -91,6 +95,12 @@ pub fn sql(kind: &str) -> Option<&'static str> {
         RECORD_SOURCE_SALE_LOCK => {
             "SELECT id FROM pos_sales WHERE id=? AND company_id=? FOR SHARE"
         }
+        RECORD_SOURCE_SALE_READ => {
+            "SELECT s.id,s.company_id,s.branch_id,NULL::text department_id,s.version,s.number title,s.state status FROM pos_sales s WHERE s.id=? AND s.company_id=? AND (?::text IS NULL OR s.branch_id=?) AND (?::text IS NULL OR NULL::text=?) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=s.company_id\n    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_role_allows(g.role,g.company_id,'pos.read')\n    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=s.branch_id OR g.scope_kind='department' AND g.scope_node_id=NULL::text))"
+        }
+        RECORD_SOURCE_SALE_GUARD => {
+            "EXISTS(SELECT 1 FROM pos_sales s WHERE s.id=? AND s.company_id=? AND s.version=? AND (?::text IS NULL OR s.branch_id=?) AND (?::text IS NULL OR NULL::text=?) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=s.company_id\n    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_role_allows(g.role,g.company_id,'pos.read')\n    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=s.branch_id OR g.scope_kind='department' AND g.scope_node_id=NULL::text)))"
+        }
         _ => return None,
     })
 }
@@ -114,12 +124,14 @@ mod tests {
         (PRODUCT_IMAGE_LOCK, "LOCK TABLE pos_product_images,pos_catalog,pos_register_catalog,pos_registers IN SHARE ROW EXCLUSIVE MODE", 0),
         (STARTUP_SOURCE_STATE, "SELECT\n EXISTS(SELECT 1 FROM pos_settings WHERE company_id=?) OR EXISTS(SELECT 1 FROM pos_sales WHERE company_id=?) OR EXISTS(SELECT 1 FROM pos_shifts WHERE company_id=?) OR EXISTS(SELECT 1 FROM pos_postings WHERE company_id=?) economics,\n jsonb_build_object('settings',(SELECT to_jsonb(s) FROM pos_settings s WHERE s.company_id=?),'registers',(SELECT jsonb_agg(to_jsonb(r) ORDER BY r.id) FROM pos_registers r WHERE r.company_id=?),'catalog',(SELECT jsonb_agg(to_jsonb(c) ORDER BY c.product_id) FROM pos_catalog c WHERE c.company_id=?),'registerCatalog',(SELECT jsonb_agg(to_jsonb(c) ORDER BY c.register_id,c.product_id) FROM pos_register_catalog c JOIN pos_registers r ON r.id=c.register_id WHERE r.company_id=?),'sales',(SELECT jsonb_agg(to_jsonb(s) ORDER BY s.id) FROM pos_sales s WHERE s.company_id=?),'shifts',(SELECT jsonb_agg(to_jsonb(s) ORDER BY s.id) FROM pos_shifts s WHERE s.company_id=?),'payments',(SELECT jsonb_agg(to_jsonb(p) ORDER BY p.id) FROM pos_payments p WHERE p.company_id=?),'refunds',(SELECT jsonb_agg(to_jsonb(r) ORDER BY r.id) FROM pos_refunds r WHERE r.company_id=?),'postings',(SELECT jsonb_agg(to_jsonb(p) ORDER BY p.source_key) FROM pos_postings p WHERE p.company_id=?))::text image", 13),
         (RECORD_SOURCE_SALE_LOCK, "SELECT id FROM pos_sales WHERE id=? AND company_id=? FOR SHARE", 2),
+        (RECORD_SOURCE_SALE_READ, "SELECT s.id,s.company_id,s.branch_id,NULL::text department_id,s.version,s.number title,s.state status FROM pos_sales s WHERE s.id=? AND s.company_id=? AND (?::text IS NULL OR s.branch_id=?) AND (?::text IS NULL OR NULL::text=?) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=s.company_id\n    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_role_allows(g.role,g.company_id,'pos.read')\n    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=s.branch_id OR g.scope_kind='department' AND g.scope_node_id=NULL::text))", 9),
+        (RECORD_SOURCE_SALE_GUARD, "EXISTS(SELECT 1 FROM pos_sales s WHERE s.id=? AND s.company_id=? AND s.version=? AND (?::text IS NULL OR s.branch_id=?) AND (?::text IS NULL OR NULL::text=?) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=s.company_id\n    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_role_allows(g.role,g.company_id,'pos.read')\n    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=s.branch_id OR g.scope_kind='department' AND g.scope_node_id=NULL::text)))", 10),
     ];
 
     #[test]
     fn r34_sql_is_byte_identical_with_expected_binds() {
-        assert_eq!(KINDS.len(), 14);
-        assert_eq!(EXPECTED.len(), 14);
+        assert_eq!(KINDS.len(), 16);
+        assert_eq!(EXPECTED.len(), 16);
         for (kind, expected, binds) in EXPECTED {
             assert!(supported(kind), "r34 kind must be allow listed: {kind}");
             let stmt = sql(kind).unwrap_or_else(|| panic!("missing SQL for {kind}"));
@@ -140,6 +152,7 @@ mod tests {
             ATTACH_OWNER_SHIFT,
             PRODUCT_IMAGE_READ,
             STARTUP_SOURCE_STATE,
+            RECORD_SOURCE_SALE_READ,
         ] {
             let stmt = sql(kind).expect("read kind");
             assert!(
@@ -184,7 +197,7 @@ mod tests {
 
     #[test]
     fn r34_guard_and_step_kinds_keep_their_original_shape() {
-        for kind in [ATTACH_GUARD_SALE, ATTACH_GUARD_REFUND, ATTACH_GUARD_SHIFT] {
+        for kind in [ATTACH_GUARD_SALE, ATTACH_GUARD_REFUND, ATTACH_GUARD_SHIFT, RECORD_SOURCE_SALE_GUARD] {
             assert!(
                 sql(kind).unwrap().starts_with("EXISTS(SELECT 1 FROM "),
                 "guard must stay an EXISTS: {kind}"

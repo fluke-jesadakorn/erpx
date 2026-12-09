@@ -746,3 +746,51 @@ export async function nativePosRecordSourceSaleLock(
 ): Promise<SqlStatement> {
   return nativePosLock(db, company, 'pos_lock_record_source_sale', [saleId, company]);
 }
+
+export type PosRecordSourceSaleFacts = {
+  id: string;
+  company: string;
+  branch: string | null;
+  branch2: string | null;
+  department: string | null;
+  department2: string | null;
+  assignmentId: string;
+  userId: string;
+  role: string;
+};
+
+/**
+ * Owner-issued POS record-source sale read. The SQL lives in the native POS
+ * owner registry (`read_tail_r34_reads`, kind `pos_read_record_source_sale`)
+ * and is byte-identical to the retired literal in `records-source-facts.ts`.
+ * Caller-transaction read; binds stay in the retired order.
+ */
+export async function nativePosRecordSourceSaleReadStatement<T = SqlValueRow>(
+  db: SqlDatabase,
+  company: string,
+  facts: PosRecordSourceSaleFacts,
+): Promise<T | null> {
+  return nativePosOne<T>(db, company, 'pos_read_record_source_sale', [
+    facts.id, facts.company, facts.branch, facts.branch2, facts.department, facts.department2,
+    facts.assignmentId, facts.userId, facts.role,
+  ]);
+}
+
+/**
+ * Owner-issued POS record-source sale guard. The condition lives in the native
+ * POS owner registry (`read_tail_r34_reads`, kind
+ * `pos_record_source_sale_guard`) and is wrapped by the unchanged Workflow
+ * assertion writer on the caller's command key. Binds stay in the retired order.
+ */
+export function nativePosRecordSourceSaleGuard(
+  db: SqlDatabase,
+  company: string,
+  key: string,
+  step: string,
+  facts: PosRecordSourceSaleFacts & { version: number },
+): SqlStatement {
+  return nativePosGuard(db, company, 'pos_record_source_sale_guard', key, step, [
+    facts.id, facts.company, facts.version, facts.branch, facts.branch2, facts.department,
+    facts.department2, facts.assignmentId, facts.userId, facts.role,
+  ]);
+}

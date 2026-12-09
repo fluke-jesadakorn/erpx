@@ -505,6 +505,10 @@ pub const KINDS: &[&str] = &[
     crate::adapters::attachment_read_sources::POS_SALE,
     crate::adapters::attachment_read_sources::POS_REFUND,
     crate::adapters::attachment_read_sources::POS_SHIFT,
+    // POS record-source sale read/guard (read-tail r34 registry, appended):
+    // closed owner statements for the retired records-source-facts literals.
+    crate::adapters::read_tail_r34_reads::RECORD_SOURCE_SALE_READ,
+    crate::adapters::read_tail_r34_reads::RECORD_SOURCE_SALE_GUARD,
 ];
 
 pub fn supported(kind: &str) -> bool { KINDS.contains(&kind) }
@@ -732,7 +736,7 @@ mod tests {
     use super::*;
     #[test]
     fn every_kind_is_allow_listed_with_parameterized_owner_sql() {
-        assert_eq!(KINDS.len(), 222);
+        assert_eq!(KINDS.len(), 224);
         for kind in KINDS {
             assert!(supported(kind), "kind must be allow listed: {kind}");
             let stmt = sql(kind).unwrap_or_else(|| panic!("missing SQL for {kind}"));
@@ -1243,7 +1247,7 @@ mod tests {
             assert!(supported(kind), "r34 kind must be mounted: {kind}");
             assert!(sql(kind).is_some(), "r34 kind must carry SQL: {kind}");
         }
-        assert_eq!(crate::adapters::read_tail_r34_reads::KINDS.len(), 14);
+        assert_eq!(crate::adapters::read_tail_r34_reads::KINDS.len(), 16);
     }
 
     /// The five synchronous POS lock plans are mounted through the same owner
