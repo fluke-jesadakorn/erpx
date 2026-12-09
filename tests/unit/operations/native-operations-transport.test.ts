@@ -404,7 +404,10 @@ describe('native Operations caller-unit plans',()=>{
     expect(facts).toContain('EXEC_METRIC_ESCALATIONS_FRAGMENT_NA_KINDS');
     const recordPurchases=adapter('record-purchases.ts');
     expect(source.split('operations_rd_record_work_probe_notask_').length-1).toBe(4);
-    expect(source.split('operations_rd_record_work_probe_task_').length-1).toBe(16);
+    expect(source.split('operations_rd_record_work_probe_task_').length-1).toBe(32);
+    expect(source.split('operations_rd_record_work_probe_task_base_handover_').length-1).toBe(4);
+    expect(recordPurchases).toContain('OPERATIONS_RD_RECORD_WORK_PROBE_TASK_AUTH_HR_HANDOVER_P1M1');
+    expect(recordPurchases).toContain('units.get(database)?.handover');
     expect(source.split('operations_rd_metric_task_project_probe_').length-1).toBe(36);
     expect(recordPurchases).toContain('OPERATIONS_RD_RECORD_WORK_PROBE_NOTASK_BASE');
     expect(recordPurchases).toContain('OPERATIONS_RD_RECORD_WORK_PROBE_TASK_HR_P1M1');
