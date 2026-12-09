@@ -423,9 +423,29 @@ pub const LEGAL_RD_INTEGRATIONS_TASKS_POLICY_ACK_N_ENF: &str = "legal_rd_integra
 pub const LEGAL_RD_INTEGRATIONS_TASKS_POLICY_ACK_R_ENF: &str = "legal_rd_integrations_tasks_policy_ack_r_enf";
 pub const LEGAL_RD_INTEGRATIONS_TASKS_INTAKE_N_ENF: &str = "legal_rd_integrations_tasks_intake_n_enf";
 pub const LEGAL_RD_INTEGRATIONS_TASKS_INTAKE_R_ENF: &str = "legal_rd_integrations_tasks_intake_r_enf";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_CASE_EVENT_N_MGR: &str = "legal_rd_integrations_tasks_case_event_n_mgr";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_CASE_EVENT_R_MGR: &str = "legal_rd_integrations_tasks_case_event_r_mgr";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_COMPLIANCE_ACTION_N_MGR: &str = "legal_rd_integrations_tasks_compliance_action_n_mgr";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_COMPLIANCE_ACTION_R_MGR: &str = "legal_rd_integrations_tasks_compliance_action_r_mgr";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_PRIVACY_CASE_N_MGR: &str = "legal_rd_integrations_tasks_privacy_case_n_mgr";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_PRIVACY_CASE_R_MGR: &str = "legal_rd_integrations_tasks_privacy_case_r_mgr";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_CORPORATE_ACTION_N_MGR: &str = "legal_rd_integrations_tasks_corporate_action_n_mgr";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_CORPORATE_ACTION_R_MGR: &str = "legal_rd_integrations_tasks_corporate_action_r_mgr";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_IP_ACTION_N_MGR: &str = "legal_rd_integrations_tasks_ip_action_n_mgr";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_IP_ACTION_R_MGR: &str = "legal_rd_integrations_tasks_ip_action_r_mgr";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_COUNSEL_ENTRY_N_MGR: &str = "legal_rd_integrations_tasks_counsel_entry_n_mgr";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_COUNSEL_ENTRY_R_MGR: &str = "legal_rd_integrations_tasks_counsel_entry_r_mgr";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_SCHEDULE_N_MGR: &str = "legal_rd_integrations_tasks_schedule_n_mgr";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_SCHEDULE_R_MGR: &str = "legal_rd_integrations_tasks_schedule_r_mgr";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_CUSTODY_N_MGR: &str = "legal_rd_integrations_tasks_custody_n_mgr";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_CUSTODY_R_MGR: &str = "legal_rd_integrations_tasks_custody_r_mgr";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_POLICY_ACK_N_MGR: &str = "legal_rd_integrations_tasks_policy_ack_n_mgr";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_POLICY_ACK_R_MGR: &str = "legal_rd_integrations_tasks_policy_ack_r_mgr";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_INTAKE_N_MGR: &str = "legal_rd_integrations_tasks_intake_n_mgr";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_INTAKE_R_MGR: &str = "legal_rd_integrations_tasks_intake_r_mgr";
 
 /// Every fixed read kind in contract order.
-pub const LEGAL_RD_KINDS: [&str; 325] = [
+pub const LEGAL_RD_KINDS: [&str; 345] = [
     LEGAL_RD_PORTAL_DOCUMENT_SUMMARY,
     LEGAL_RD_PORTAL_COMMENTS,
     LEGAL_RD_PORTAL_ENVELOPES,
@@ -751,6 +771,26 @@ pub const LEGAL_RD_KINDS: [&str; 325] = [
     LEGAL_RD_INTEGRATIONS_TASKS_POLICY_ACK_R_ENF,
     LEGAL_RD_INTEGRATIONS_TASKS_INTAKE_N_ENF,
     LEGAL_RD_INTEGRATIONS_TASKS_INTAKE_R_ENF,
+    LEGAL_RD_INTEGRATIONS_TASKS_CASE_EVENT_N_MGR,
+    LEGAL_RD_INTEGRATIONS_TASKS_CASE_EVENT_R_MGR,
+    LEGAL_RD_INTEGRATIONS_TASKS_COMPLIANCE_ACTION_N_MGR,
+    LEGAL_RD_INTEGRATIONS_TASKS_COMPLIANCE_ACTION_R_MGR,
+    LEGAL_RD_INTEGRATIONS_TASKS_PRIVACY_CASE_N_MGR,
+    LEGAL_RD_INTEGRATIONS_TASKS_PRIVACY_CASE_R_MGR,
+    LEGAL_RD_INTEGRATIONS_TASKS_CORPORATE_ACTION_N_MGR,
+    LEGAL_RD_INTEGRATIONS_TASKS_CORPORATE_ACTION_R_MGR,
+    LEGAL_RD_INTEGRATIONS_TASKS_IP_ACTION_N_MGR,
+    LEGAL_RD_INTEGRATIONS_TASKS_IP_ACTION_R_MGR,
+    LEGAL_RD_INTEGRATIONS_TASKS_COUNSEL_ENTRY_N_MGR,
+    LEGAL_RD_INTEGRATIONS_TASKS_COUNSEL_ENTRY_R_MGR,
+    LEGAL_RD_INTEGRATIONS_TASKS_SCHEDULE_N_MGR,
+    LEGAL_RD_INTEGRATIONS_TASKS_SCHEDULE_R_MGR,
+    LEGAL_RD_INTEGRATIONS_TASKS_CUSTODY_N_MGR,
+    LEGAL_RD_INTEGRATIONS_TASKS_CUSTODY_R_MGR,
+    LEGAL_RD_INTEGRATIONS_TASKS_POLICY_ACK_N_MGR,
+    LEGAL_RD_INTEGRATIONS_TASKS_POLICY_ACK_R_MGR,
+    LEGAL_RD_INTEGRATIONS_TASKS_INTAKE_N_MGR,
+    LEGAL_RD_INTEGRATIONS_TASKS_INTAKE_R_MGR,
 ];
 
 static LEGAL_READS: OnceLock<BTreeMap<String, String>> = OnceLock::new();
@@ -1030,7 +1070,7 @@ mod tests {
     fn fixed_read_contract_is_complete_bounded_and_read_only() {
         assert_eq!(
             digest(LEGAL_READ_PLAN_SOURCES_JSON),
-            "629da4925d3c23126de20562c0f7d1dda7bb37c2f5804d57dd34a731cc890146"
+            "934b837c9212be060ff509506db567347ebbe00d21e79157447711af3549f58a"
         );
         let reads = legal_reads();
         assert_eq!(reads.len(), LEGAL_RD_KINDS.len());
@@ -1197,6 +1237,16 @@ mod tests {
                 LEGAL_RD_INTEGRATIONS_TASKS_CUSTODY_N_ENF,
                 LEGAL_RD_INTEGRATIONS_TASKS_POLICY_ACK_N_ENF,
                 LEGAL_RD_INTEGRATIONS_TASKS_INTAKE_N_ENF,
+                LEGAL_RD_INTEGRATIONS_TASKS_CASE_EVENT_N_MGR,
+                LEGAL_RD_INTEGRATIONS_TASKS_COMPLIANCE_ACTION_N_MGR,
+                LEGAL_RD_INTEGRATIONS_TASKS_PRIVACY_CASE_N_MGR,
+                LEGAL_RD_INTEGRATIONS_TASKS_CORPORATE_ACTION_N_MGR,
+                LEGAL_RD_INTEGRATIONS_TASKS_IP_ACTION_N_MGR,
+                LEGAL_RD_INTEGRATIONS_TASKS_COUNSEL_ENTRY_N_MGR,
+                LEGAL_RD_INTEGRATIONS_TASKS_SCHEDULE_N_MGR,
+                LEGAL_RD_INTEGRATIONS_TASKS_CUSTODY_N_MGR,
+                LEGAL_RD_INTEGRATIONS_TASKS_POLICY_ACK_N_MGR,
+                LEGAL_RD_INTEGRATIONS_TASKS_INTAKE_N_MGR,
             ]
             .contains(&kind)
             {
@@ -1222,6 +1272,16 @@ mod tests {
                 LEGAL_RD_INTEGRATIONS_TASKS_CUSTODY_R_ENF,
                 LEGAL_RD_INTEGRATIONS_TASKS_POLICY_ACK_R_ENF,
                 LEGAL_RD_INTEGRATIONS_TASKS_INTAKE_R_ENF,
+                LEGAL_RD_INTEGRATIONS_TASKS_CASE_EVENT_R_MGR,
+                LEGAL_RD_INTEGRATIONS_TASKS_COMPLIANCE_ACTION_R_MGR,
+                LEGAL_RD_INTEGRATIONS_TASKS_PRIVACY_CASE_R_MGR,
+                LEGAL_RD_INTEGRATIONS_TASKS_CORPORATE_ACTION_R_MGR,
+                LEGAL_RD_INTEGRATIONS_TASKS_IP_ACTION_R_MGR,
+                LEGAL_RD_INTEGRATIONS_TASKS_COUNSEL_ENTRY_R_MGR,
+                LEGAL_RD_INTEGRATIONS_TASKS_SCHEDULE_R_MGR,
+                LEGAL_RD_INTEGRATIONS_TASKS_CUSTODY_R_MGR,
+                LEGAL_RD_INTEGRATIONS_TASKS_POLICY_ACK_R_MGR,
+                LEGAL_RD_INTEGRATIONS_TASKS_INTAKE_R_MGR,
             ]
             .contains(&kind)
             {
