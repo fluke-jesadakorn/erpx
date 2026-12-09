@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32469,
+    "revision": 32476,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T08:42:18.733Z",
-      "expiresAt": "2026-12-09T09:12:18.733Z",
+      "heartbeatAt": "2026-12-09T08:46:34.614Z",
+      "expiresAt": "2026-12-09T09:16:34.614Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -349879,6 +349879,95 @@
         "nextAction": "Closed by lead; S3 taint remains tracked.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.pms.feature-rollout-guard",
+        "goalId": "G4",
+        "owner": "pms",
+        "title": "PMS feature rollout guard condition",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/pms/server/src/adapters/feature-availability.ts",
+          "modules/pms/server/src/adapters/native-pms-read.ts",
+          "modules/pms/server/src/adapters/native_read_sql.rs",
+          "tests/unit/pms/**"
+        ],
+        "resources": [
+          "owner:pms"
+        ],
+        "claim": null,
+        "baseSha": "47ddb427293de08d236f7fdd52544ee48573368c",
+        "implementedCommit": "008b085211af4f73e8f4fe8df9d7a0c7dcf6d858",
+        "lastPushedSha": "008b085211af4f73e8f4fe8df9d7a0c7dcf6d858",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "008b085211af4f73e8f4fe8df9d7a0c7dcf6d858",
+            "before": 3,
+            "after": 2,
+            "residual": [
+              {
+                "path": "modules/pms/server/src/adapters/feature-availability.ts",
+                "writes": 2,
+                "removalTaskId": "retire.pms.feature-availability-contract",
+                "removalCondition": "Parameterized guard plan with typed deployment context (artifactVersion + engineering attestation) or sync bundled fragment contract; then remove retained TS templates/builders."
+              }
+            ],
+            "note": "1 guard kind native (unbuilt fixed condition, binds [companyId,moduleId]); dispatch gated on artifact unbuilt + engineering FALSE exactly as renderer computes. Counting: 3 shape classes -> 2 retained (built/engineering parameterized)."
+          },
+          {
+            "command": "cargo test -p erpx-pms-server --lib",
+            "result": "passed",
+            "sourceSha": "008b085211af4f73e8f4fe8df9d7a0c7dcf6d858",
+            "note": "166 passed + 2 pre-existing Postgres env failures (lead re-verified; new guard test passes)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "008b085211af4f73e8f4fe8df9d7a0c7dcf6d858",
+            "note": "worker exit 0; lead re-run no pms error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed with parameterized contract tracked.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.pms.feature-availability-contract",
+        "goalId": "G4",
+        "owner": "pms",
+        "title": "PMS scheduled predicate parameterized contract",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/pms/server/src/adapters/feature-availability.ts",
+          "modules/pms/server/src/adapters/native-pms-read.ts",
+          "modules/pms/server/src/adapters/native_read_sql.rs",
+          "tests/unit/pms/**"
+        ],
+        "resources": [
+          "owner:pms"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Built-artifact and engineering-context shapes embed attestation literals owned by Platform Administration; scheduledFeaturePredicate sync fragment needs parameterized guard plan (typed deployment context) or sync bundled fragment contract with caller-expression allow-list. Then remove retained TS templates.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -349887,21 +349976,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3138,
-      "migratedPackets": 2675,
+      "totalPackets": 3140,
+      "migratedPackets": 2676,
       "statusCounts": {
-        "pending": 33,
+        "pending": 34,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2675,
+        "migrated": 2676,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T08:42:30.154Z",
+    "updatedAt": "2026-12-09T08:46:53.327Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
