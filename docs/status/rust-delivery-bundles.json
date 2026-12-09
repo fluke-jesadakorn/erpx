@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31500,
+    "revision": 31506,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T00:02:49.844Z",
-      "expiresAt": "2026-12-09T00:32:49.845Z",
+      "heartbeatAt": "2026-12-09T00:05:05.820Z",
+      "expiresAt": "2026-12-09T00:35:05.820Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -339971,6 +339971,74 @@
         "nextAction": "Closed at the project obligations commit: audit 412 -> 410.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.people-payroll.workforce-attachment-purchases",
+        "goalId": "G4",
+        "owner": "people_payroll",
+        "title": "People Payroll workforce attachment source and guard variants",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/workforce-attachment-purchases.ts",
+          "modules/people-payroll/server/src/adapters/native-people-payroll-read.ts",
+          "modules/people-payroll/server/src/adapters/native_read_sql.rs",
+          "modules/people-payroll/server/src/adapters/native_guard_sql.rs",
+          "tests/unit/people_payroll/**"
+        ],
+        "resources": [
+          "owner:people_payroll"
+        ],
+        "claim": null,
+        "baseSha": "b32fc3ad4ad0e05c93fdf8400b93809364c83278",
+        "implementedCommit": "e44291188b232e98f6c9826714541b7784b8a57a",
+        "lastPushedSha": "e44291188b232e98f6c9826714541b7784b8a57a",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "e44291188b232e98f6c9826714541b7784b8a57a",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.people-payroll.workforce-attachment-purchases: the leave/overtime/time-entry source reads (2 binds) and source guards (7 binds) are native People Payroll kinds selected from the target type. Global static audit 410 -> 408; People Payroll SELECT pin 448 -> 446; read registry 536 -> 539; guard registry 201 -> 204."
+          },
+          {
+            "command": "cargo check -p erpx-people-payroll-server",
+            "result": "passed",
+            "sourceSha": "e44291188b232e98f6c9826714541b7784b8a57a"
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "e44291188b232e98f6c9826714541b7784b8a57a",
+            "note": "287 passed; all six kinds are registered with pinned binds."
+          },
+          {
+            "command": "people_payroll read-plan and r21 dedupe suites",
+            "result": "passed",
+            "sourceSha": "e44291188b232e98f6c9826714541b7784b8a57a",
+            "note": "read-plan 30/30; r21 dedupe 4/4 with SELECT pin 446."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "e44291188b232e98f6c9826714541b7784b8a57a",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "e44291188b232e98f6c9826714541b7784b8a57a"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the workforce attachment commit: audit 410 -> 408.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -339979,21 +340047,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2957,
-      "migratedPackets": 2516,
+      "totalPackets": 2958,
+      "migratedPackets": 2517,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2516,
+        "migrated": 2517,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T00:04:17.487Z",
+    "updatedAt": "2026-12-09T00:06:24.125Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "ecf283e886fb892960fb56f69f0055835fe906cd",
