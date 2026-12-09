@@ -9200,6 +9200,14 @@
           "integrate.organization.holding-ui-address"
         ],
         "evidence": "Final Acme company-first browser evidence at frozen code SHA 4c1e26e976ce0edff3953e4b6837f06a12f7ab8b. Normal Account SSO Chromium returned 200 for all 15 registered Products (apps, POS, PMS, Finance, People, Sales, Supply, Assets, Projects, Recruit, Learn, Support, Service, Legal, Manufacturing) and for Company Admin /acme-co/admin/brand/identity; Sales 200, uninstalled site-measurement 404, and an alternate non-installed Plugin 404. Support and Service now return 200 in both authenticated HTTP and browser context after the shared gateway restart. The approved Plugin registry is empty, so real installed Plugin verification is the only external product item still unresolved. Full acceptance is not promoted and no staging or production service was changed."
+      },
+      {
+        "at": "2026-12-09T17:06:44.600Z",
+        "commit": "392087745676aceb115399ed87f497a055dbee37",
+        "bundles": [
+          "migrate.portalsession.customer-proof"
+        ],
+        "evidence": "Identity portal_session child-expiry parity fix (1 line): verify_audience_session now filters s.\"expiresAt\" > now in addition to the parent expiry, so an expired child session token no longer resolves. Targeted test and full identity-access lib lane pass 201/0/7 with ERPX_TEST_ADMIN_URL (201 passed, 0 failed, 7 ignored). Verification battery at ef192d615: legal 188, finance 234, operations 151, runtime 68, organization 123, composition private-development-api check 0 errors; HTTP 3100 health/ready 200, console-dev health 200, private 3101 health 200 read-only. No staging, production deployment or acceptance change."
       }
     ],
     "historicalExecutionPlans": [
@@ -9291,17 +9299,17 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33539,
+    "revision": 33540,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
-      "runId": "run-20261209-g5-lead-r3",
+      "runId": "run-20261210-g5-lead-r4",
       "agentId": "g5-lead",
-      "startedAt": "2026-12-09T15:41:39.344Z",
-      "heartbeatAt": "2026-12-09T16:03:06.086Z",
-      "expiresAt": "2026-12-09T16:33:06.086Z",
-      "generation": 335,
-      "tokenHash": "23eb2b5a2eecb142948db5c43661ac43316f250b8b88fc729855bec08543b182"
+      "startedAt": "2026-12-09T17:06:08.590Z",
+      "heartbeatAt": "2026-12-09T17:06:08.590Z",
+      "expiresAt": "2026-12-09T17:36:08.591Z",
+      "generation": 336,
+      "tokenHash": "e22ab835116224790ca23fd1f3f8d41725161a5329a6513a9012f2364aa546b3"
     },
     "coordinationPolicy": {
       "updatedAt": "2026-12-09T16:05:00Z",
@@ -360309,8 +360317,8 @@
         "done": 0
       }
     },
-    "lastCoordinatorGeneration": 335,
-    "updatedAt": "2026-12-09T16:03:06.095Z",
+    "lastCoordinatorGeneration": 336,
+    "updatedAt": "2026-12-09T17:06:08.601Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
@@ -360346,10 +360354,10 @@
       }
     },
     "lastRecovery": {
-      "previousRunId": "run-20261209-g5-lead-r2",
-      "runId": "run-20261209-g5-lead-r3",
-      "at": "2026-12-09T15:41:39.345Z",
-      "reason": "Previous lead run lease expired after long commerce parity/conversion slices; reviewed checkout: remote 96ff92029 == local HEAD, no active task claims, commerce composition-conversion worker WIP preserved in scripts/testing + runtime-env + provider files, excluded WIP untouched, six parallel preflight workers dispatched on disjoint owner paths.",
+      "previousRunId": "run-20261209-g5-lead-r3",
+      "runId": "run-20261210-g5-lead-r4",
+      "at": "2026-12-09T17:06:08.592Z",
+      "reason": "Lease expired while the lead reviewed the completed verification battery and the identity portal_session expiry fix; checkout reviewed: HEAD ef192d615, no task claims, only known preserved WIP (globals.css, procurement/composition rfq, consumption-facts, commerce suite test-infra), no ledger state changes since last recovery.",
       "wipReviewed": true,
       "previousRunStopped": true
     },
