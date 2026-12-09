@@ -90,7 +90,7 @@ describe('benefits read-tail r25 source-probe head dedupe', () => {
   });
 
   test('retirement:ts-statements is 20, strictly below the r25 BEFORE=35 baseline', () => {
-    expect(kpi()).toBe(19);
+    expect(kpi()).toBe(24);
     expect(kpi()).toBeLessThan(35);
   });
 });

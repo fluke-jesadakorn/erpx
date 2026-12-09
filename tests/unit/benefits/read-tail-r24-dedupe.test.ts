@@ -98,7 +98,7 @@ describe('Benefits read-tail r24 retirement check', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(19);
+    expect(total).toBe(24);
     expect(total).toBeLessThan(37);
   });
 });

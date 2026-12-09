@@ -10,7 +10,7 @@ use erpx_platform_runtime_server::public::http_support::{
     StatusCode, body::to_bytes, header, routing::post, serde_json,
 };
 use crate::adapters::native_benefit_lock_sql::lock_statement;
-use crate::adapters::native_owner_read_sql::{read_statement, write_statement};
+use crate::adapters::native_owner_read_sql::{is_eng, plan_eng_statement, read_statement, write_statement};
 use erpx_platform_shared_server::public::{BusinessError, CommandKey, FailureKind};
 use std::collections::BTreeMap;
 use std::{future::Future, pin::Pin, sync::Arc};
@@ -196,9 +196,9 @@ pub fn benefits_command_http_router(
         })))
 }
 
-/// Resolve one allow-listed read, lock or write kind. Only the typed kind and its
-/// positional values cross the wire; the caller executes the planned statement
-/// on its own open unit.
+/// Resolve one allow-listed read, lock, write or engineering-template
+/// kind. Only the typed kind and its positional values cross the wire; the
+/// caller executes the planned statement on its own open unit.
 fn plan_read_body(body: &[u8]) -> Result<serde_json::Value, BusinessError> {
     let value: serde_json::Value = serde_json::from_slice(body).map_err(|_| malformed())?;
     let kind = value
@@ -211,6 +211,17 @@ fn plan_read_body(body: &[u8]) -> Result<serde_json::Value, BusinessError> {
         .ok_or_else(malformed)?;
     if values.len() > 64 {
         return Err(malformed());
+    }
+    if is_eng(kind) {
+        // Engineering template kinds carry one trailing scheduled value;
+        // the planner strictly validates and splices it (see registry).
+        return plan_eng_statement(kind, values.clone())
+            .map(|(sql, binds)| {
+                serde_json::json!({
+                    "statements": [{ "sql": sql, "values": binds }]
+                })
+            })
+            .ok_or_else(malformed);
     }
     let (sql, bind_count) = match read_statement(kind) {
         Some(statement) => (statement.sql, statement.bind_count),
@@ -311,6 +322,8 @@ mod tests {
     };
     use crate::adapters::native_owner_read_sql::{
         RD_ATTACHMENT_BENEFIT_DEPENDENTS, RD_ATTACHMENT_BENEFIT_ELECTIONS,
+        RD_WORKSPACE_RECORD_ENG_PERM_REV_NOAUTH_NOHR,
+        RD_WORKSPACE_RECORD_READ_PERM_REV_NOAUTH_NOHR,
         WRITE_ATTACHMENT_VERSION_STEP_DEPENDENT, WRITE_ATTACHMENT_VERSION_STEP_ELECTION,
         WRITE_ATTACHMENT_VERSION_STEP_PLAN,
     };
@@ -385,6 +398,30 @@ mod tests {
             &[serde_json::json!(1)],
         ))
         .is_err());
+    }
+
+    #[test]
+    fn plans_the_registered_eng_kinds() {
+        let binds: Vec<serde_json::Value> = (0..26).map(|_| serde_json::json!("x")).collect();
+        let mut with_false = binds.clone();
+        with_false.push(serde_json::json!("FALSE"));
+        let reply = plan_read_body(&body(RD_WORKSPACE_RECORD_ENG_PERM_REV_NOAUTH_NOHR, &with_false))
+            .expect("allowed eng plan");
+        let statements = reply["statements"].as_array().expect("one statement");
+        assert_eq!(statements.len(), 1);
+        let statement = &statements[0];
+        let dev = read_statement(RD_WORKSPACE_RECORD_READ_PERM_REV_NOAUTH_NOHR)
+            .expect("registered dev kind")
+            .sql;
+        assert_eq!(
+            statement["sql"],
+            dev.replace("AND TRUE) allowed", "AND FALSE) allowed")
+        );
+        assert_eq!(statement["values"], serde_json::json!(binds));
+        assert!(plan_read_body(&body(RD_WORKSPACE_RECORD_ENG_PERM_REV_NOAUTH_NOHR, &binds)).is_err());
+        let mut bad = binds.clone();
+        bad.push(serde_json::json!("FALSE; DROP"));
+        assert!(plan_read_body(&body(RD_WORKSPACE_RECORD_ENG_PERM_REV_NOAUTH_NOHR, &bad)).is_err());
     }
 
     #[test]
