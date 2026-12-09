@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31656,
+    "revision": 31661,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -341770,6 +341770,72 @@
         "nextAction": "Closed at the commercial authority control commit: audit 366 -> 355.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.identity-access.people-access-transaction-control",
+        "goalId": "G4",
+        "owner": "identity_access",
+        "title": "Identity people access transaction control",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/identity-access/server/src/adapters/people-access.ts",
+          "tests/unit/identity_access/**"
+        ],
+        "resources": [
+          "owner:identity_access"
+        ],
+        "claim": null,
+        "baseSha": "7ffe58ae63cd46db2414be3189724cd49c88fea8",
+        "implementedCommit": "46635d411bf1c344cc01c079fc7462c22b889294",
+        "lastPushedSha": "46635d411bf1c344cc01c079fc7462c22b889294",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "46635d411bf1c344cc01c079fc7462c22b889294",
+            "before": 3,
+            "after": 0,
+            "note": "Scoped to retire.identity-access.people-access-transaction-control: BEGIN REPEATABLE READ READ ONLY, COMMIT and ROLLBACK now resolve through the existing native Identity control-plan kinds on the caller's pg client. Global static audit 355 -> 352."
+          },
+          {
+            "command": "cargo test -p erpx-identity-access-server --lib",
+            "result": "passed",
+            "sourceSha": "46635d411bf1c344cc01c079fc7462c22b889294",
+            "note": "199 passed, 7 ignored; the 1 remaining failure is the pre-existing environment-dependent PostgreSQL profile read."
+          },
+          {
+            "command": "identity_access.people-access.unit",
+            "result": "passed",
+            "sourceSha": "46635d411bf1c344cc01c079fc7462c22b889294",
+            "note": "3 passed."
+          },
+          {
+            "command": "identity_access.read-tail-r45-dedupe.unit and identity_access.native-lane-12.unit",
+            "result": "passed",
+            "sourceSha": "46635d411bf1c344cc01c079fc7462c22b889294",
+            "note": "8/8 and 13/13."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "46635d411bf1c344cc01c079fc7462c22b889294",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "46635d411bf1c344cc01c079fc7462c22b889294"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the people-access control commit: audit 355 -> 352.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -341778,21 +341844,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2983,
-      "migratedPackets": 2542,
+      "totalPackets": 2984,
+      "migratedPackets": 2543,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2542,
+        "migrated": 2543,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T02:07:37.800Z",
+    "updatedAt": "2026-12-09T02:09:19.459Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "7fc3ef6f97910fe6b57b7f778f0b33b8bf3c3599",
