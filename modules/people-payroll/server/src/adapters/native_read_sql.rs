@@ -3766,7 +3766,41 @@ const SQL_RD_PERSON_TIME_ENFORCED: &str = r#"SELECT t.id,t.version,t.submitted_b
         AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') parent WHERE parent.package_id='people' AND parent.package_version IN (1)))) FROM (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) workforce_history_clock) ORDER BY t.work_date DESC LIMIT 24"#;
 const READ_RD_PERSON_TIME_ENFORCED: NativeReadStatement = NativeReadStatement { kind: RD_PERSON_TIME_ENFORCED, sql: SQL_RD_PERSON_TIME_ENFORCED, bind_count: 1 };
 
+/// Native successors of the calendar roster shift/assignment reads.
+pub const RD_ROSTER_SHIFTS_OPEN: &str = "people_payroll_rd_roster_shifts_open";
+const SQL_RD_ROSTER_SHIFTS_OPEN: &str = r#"SELECT s.id,s.name,s.local_date,s.starts_at,s.ends_at,s.capacity,s.version,s.week_id,w.week_start,w.timezone,w.state,w.department_id,w.branch_id,coalesce(p.legal_name,'Roster manager') owner_name
+ FROM people_roster_shifts s JOIN people_roster_weeks w ON w.id=s.week_id LEFT JOIN hr_people p ON p.user_id=w.created_by AND p.company_id=w.company_id AND p.merged_into_id IS NULL
+ WHERE w.company_id=? AND w.department_id IN (SELECT jsonb_array_elements_text(?::jsonb)) AND (? OR w.state='published') AND s.state='active' AND s.starts_at<? AND s.ends_at>?
+ AND (?::text IS NULL OR EXISTS(SELECT 1 FROM people_roster_assignments ra WHERE ra.shift_id=s.id AND ra.state='assigned' AND ra.person_id=?))
+ AND (?='' OR s.name ILIKE '%'||?||'%' OR EXISTS(SELECT 1 FROM people_roster_assignments ra JOIN hr_people hp ON hp.id=ra.person_id WHERE ra.shift_id=s.id AND ra.state='assigned' AND hp.legal_name ILIKE '%'||?||'%')) ORDER BY s.id LIMIT ?"#;
+const READ_RD_ROSTER_SHIFTS_OPEN: NativeReadStatement = NativeReadStatement { kind: RD_ROSTER_SHIFTS_OPEN, sql: SQL_RD_ROSTER_SHIFTS_OPEN, bind_count: 11 };
+pub const RD_ROSTER_SHIFTS_ENFORCED: &str = "people_payroll_rd_roster_shifts_enforced";
+const SQL_RD_ROSTER_SHIFTS_ENFORCED: &str = r#"WITH roster_purchase_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT s.id,s.name,s.local_date,s.starts_at,s.ends_at,s.capacity,s.version,s.week_id,w.week_start,w.timezone,w.state,w.department_id,w.branch_id,coalesce(p.legal_name,'Roster manager') owner_name
+ FROM people_roster_shifts s JOIN people_roster_weeks w ON w.id=s.week_id LEFT JOIN hr_people p ON p.user_id=w.created_by AND p.company_id=w.company_id AND p.merged_into_id IS NULL
+ WHERE w.company_id=? AND w.department_id IN (SELECT jsonb_array_elements_text(?::jsonb)) AND (? OR w.state='published') AND s.state='active' AND s.starts_at<? AND s.ends_at>?
+ AND (?::text IS NULL OR EXISTS(SELECT 1 FROM people_roster_assignments ra WHERE ra.shift_id=s.id AND ra.state='assigned' AND ra.person_id=?))
+ AND (?='' OR s.name ILIKE '%'||?||'%' OR EXISTS(SELECT 1 FROM people_roster_assignments ra JOIN hr_people hp ON hp.id=ra.person_id WHERE ra.shift_id=s.id AND ra.state='assigned' AND hp.legal_name ILIKE '%'||?||'%')) AND (SELECT ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=w.company_id AND starts_at<=roster_purchase_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=w.company_id AND retained_at<=roster_purchase_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='people-workforce' AND purchase.package_version=1) AND EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=w.company_id AND starts_at<=roster_purchase_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=w.company_id AND retained_at<=roster_purchase_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') parent WHERE parent.package_id='people' AND parent.package_version IN (1)))) FROM roster_purchase_clock) ORDER BY s.id LIMIT ?"#;
+const READ_RD_ROSTER_SHIFTS_ENFORCED: NativeReadStatement = NativeReadStatement { kind: RD_ROSTER_SHIFTS_ENFORCED, sql: SQL_RD_ROSTER_SHIFTS_ENFORCED, bind_count: 11 };
+pub const RD_ROSTER_ASSIGNMENTS_OPEN: &str = "people_payroll_rd_roster_assignments_open";
+const SQL_RD_ROSTER_ASSIGNMENTS_OPEN: &str = r#"SELECT ra.shift_id,p.id,p.legal_name name FROM people_roster_assignments ra JOIN people_roster_shifts s ON s.id=ra.shift_id JOIN people_roster_weeks w ON w.id=s.week_id JOIN hr_people p ON p.id=ra.person_id AND p.company_id=w.company_id WHERE ra.state='assigned' AND ra.shift_id IN (SELECT jsonb_array_elements_text(?::jsonb)) ORDER BY p.legal_name"#;
+const READ_RD_ROSTER_ASSIGNMENTS_OPEN: NativeReadStatement = NativeReadStatement { kind: RD_ROSTER_ASSIGNMENTS_OPEN, sql: SQL_RD_ROSTER_ASSIGNMENTS_OPEN, bind_count: 1 };
+pub const RD_ROSTER_ASSIGNMENTS_ENFORCED: &str = "people_payroll_rd_roster_assignments_enforced";
+const SQL_RD_ROSTER_ASSIGNMENTS_ENFORCED: &str = r#"WITH roster_purchase_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT ra.shift_id,p.id,p.legal_name name FROM people_roster_assignments ra JOIN people_roster_shifts s ON s.id=ra.shift_id JOIN people_roster_weeks w ON w.id=s.week_id JOIN hr_people p ON p.id=ra.person_id AND p.company_id=w.company_id WHERE ra.state='assigned' AND ra.shift_id IN (SELECT jsonb_array_elements_text(?::jsonb)) AND (SELECT ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=w.company_id AND starts_at<=roster_purchase_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=w.company_id AND retained_at<=roster_purchase_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='people-workforce' AND purchase.package_version=1) AND EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=w.company_id AND starts_at<=roster_purchase_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=w.company_id AND retained_at<=roster_purchase_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') parent WHERE parent.package_id='people' AND parent.package_version IN (1)))) FROM roster_purchase_clock) ORDER BY p.legal_name"#;
+const READ_RD_ROSTER_ASSIGNMENTS_ENFORCED: NativeReadStatement = NativeReadStatement { kind: RD_ROSTER_ASSIGNMENTS_ENFORCED, sql: SQL_RD_ROSTER_ASSIGNMENTS_ENFORCED, bind_count: 1 };
+
 const READS: &[NativeReadStatement] = &[
+    READ_RD_ROSTER_SHIFTS_OPEN,
+    READ_RD_ROSTER_SHIFTS_ENFORCED,
+    READ_RD_ROSTER_ASSIGNMENTS_OPEN,
+    READ_RD_ROSTER_ASSIGNMENTS_ENFORCED,
     READ_RD_PERSON_LEAVE_OPEN,
     READ_RD_PERSON_LEAVE_ENFORCED,
     READ_RD_PERSON_TIME_OPEN,
@@ -4664,7 +4698,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 558);
+        assert_eq!(READS.len(), 562);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -4689,7 +4723,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 558);
+        assert_eq!(READS.len(), 562);
     }
 
     #[test]

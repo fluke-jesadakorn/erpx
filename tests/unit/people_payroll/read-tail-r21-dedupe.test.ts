@@ -35,7 +35,7 @@ describe('People Payroll read-tail r21 byte-identical dedupe', () => {
   test('each family has one shared symbol and composed callers keep no local copy', () => {
     const families = [
       { name: 'PP_RD21_CLOCK_NOW_MS_SQL', literal: PP_RD21_CLOCK_NOW_MS_SQL, callers: [
-        ['calendar-roster-facts.ts', 1], ['expense-company-history-scope.ts', 1], ['expense-record-purchases.ts', 1],
+        ['expense-company-history-scope.ts', 1], ['expense-record-purchases.ts', 1],
         ['financial-product-entry.ts', 1], ['people-lifecycle-jobs.ts', 1], ['project-worker-startup-entry.ts', 1],
         ['record-purchases.ts', 3], ['roster-notification-purchases.ts', 1], ['workforce-record-purchases.ts', 1],
       ] as [string, number][] },
@@ -83,6 +83,6 @@ describe('People Payroll read-tail r21 byte-identical dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1523);
-    expect(total).toBe(437);
+    expect(total).toBe(432);
   });
 });

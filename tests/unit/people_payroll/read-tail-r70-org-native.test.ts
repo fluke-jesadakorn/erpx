@@ -74,7 +74,7 @@ describe('People Payroll r70 Organization producer ports', () => {
       expect(registry.slice(start, start + 6000), constant).toContain(`bind_count: ${binds},`);
       expect(registry).toContain(`READ_${constant.slice(3)},`);
     }
-    expect(registry).toContain('assert_eq!(READS.len(), 558);');
+    expect(registry).toContain('assert_eq!(READS.len(), 562);');
   });
 
   test('every new guard kind is allow-listed with its exact bind arity', () => {
