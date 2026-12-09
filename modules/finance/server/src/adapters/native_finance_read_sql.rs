@@ -1271,6 +1271,9 @@ pub const FINANCE_RD_BENEFITS_PACKAGE_OBLIGATIONS: &str = "finance_rd_benefits_p
 pub const FINANCE_RD_REPORT_TOTALS: &str = "finance_rd_report_totals";
 pub const RD_PLAN_SOURCE_JOURNALS: &str = "finance_rd_plan_source_journals";
 pub const RD_AI_DUE_PERIODS: &str = "finance_rd_ai_due_periods";
+pub const FINANCE_RD_CALENDAR_SUPPLIER_BATCHES_DISABLED: &str = "finance_rd_calendar_supplier_batches_disabled";
+pub const FINANCE_RD_CALENDAR_SUPPLIER_BATCHES_SHADOW: &str = "finance_rd_calendar_supplier_batches_shadow";
+pub const FINANCE_RD_CALENDAR_SUPPLIER_BATCHES_ENFORCED: &str = "finance_rd_calendar_supplier_batches_enforced";
 const SQL_FINANCE_RD_PMS_DAY_STOCK_LEDGER: &str = "SELECT COALESCE(SUM(l.debit_minor-l.credit_minor),0) n FROM finance_journal_lines l\n    JOIN finance_journals j ON j.id=l.journal_id\n    WHERE j.company_id=? AND j.entry_date=? AND j.source_type='pos' AND j.status='posted'\n      AND l.dimension_json::jsonb->>'branchId'=?\n      AND l.account_id IN (SELECT DISTINCT s.accounts_json::jsonb->>'inventory' FROM pos_sales s WHERE s.company_id=j.company_id AND s.branch_id=?) AND EXISTS(SELECT 1 FROM pos_registers r WHERE r.property_id=? AND (EXISTS(SELECT 1 FROM pos_sales s WHERE s.register_id=r.id AND s.company_id=j.company_id AND (s.id=j.source_id OR EXISTS(SELECT 1 FROM pos_lines li WHERE li.sale_id=s.id AND li.fulfillment_id=j.source_id) OR EXISTS(SELECT 1 FROM pos_refunds rf WHERE rf.sale_id=s.id AND rf.id=j.source_id))) OR EXISTS(SELECT 1 FROM pos_shifts sh WHERE sh.register_id=r.id AND sh.id=j.source_id AND sh.company_id=j.company_id)))";
 const SQL_FINANCE_RD_PMS_DAY_UNBALANCED_JOURNALS: &str = r#"SELECT count(*) n FROM (
       SELECT j.id FROM finance_journals j JOIN finance_journal_lines l ON l.journal_id=j.id
@@ -1397,6 +1400,39 @@ const SQL_FINANCE_RD_REPORT_TOTALS: &str = r#"WITH dates AS (SELECT ?::text star
   WHERE a.company_id=? AND a.chart_id=? GROUP BY a.id,a.code,a.name,a.category,a.currency,a.status ORDER BY a.code,a.id"#;
 const SQL_RD_PLAN_SOURCE_JOURNALS: &str = "SELECT id journal_id,journal_number,entry_date,currency,status,(SELECT SUM(l.base_debit_minor) FROM finance_journal_lines l WHERE l.journal_id=finance_journals.id) base_debit_minor,(SELECT SUM(l.base_credit_minor) FROM finance_journal_lines l WHERE l.journal_id=finance_journals.id) base_credit_minor FROM finance_journals WHERE company_id=? AND id = ANY(string_to_array(?::text,',')) ORDER BY entry_date,id";
 const SQL_RD_AI_DUE_PERIODS: &str = "SELECT id FROM finance_periods WHERE company_id=? AND (state='closing' OR (state='open' AND end_date<?)) AND NOT EXISTS(SELECT 1 FROM finance_ai_proposals p WHERE p.company_id=finance_periods.company_id AND p.source_id=finance_periods.id AND p.kind=? AND p.policy_version=? AND p.source_version=finance_periods.version) ORDER BY end_date,id LIMIT 3";
+const SQL_FINANCE_RD_CALENDAR_SUPPLIER_BATCHES_DISABLED: &str = r#"
+ SELECT b.id,b.planned_date,b.status,b.version,(SELECT count(*) FROM finance_supplier_instructions i WHERE i.batch_id=b.id AND i.status='unknown') unknown_count
+ FROM finance_supplier_batches b WHERE b.company_id=? AND b.planned_date>=? AND b.planned_date<? AND b.status<>'cancelled'
+ AND (?='team' OR b.created_by=? OR b.approved_by=? OR b.exported_by=?)
+ AND (?::text IS NULL OR b.created_by IN (SELECT user_id FROM hr_people WHERE id=? AND company_id=b.company_id))
+ AND (?='' OR b.id ILIKE '%'||?||'%') AND TRUE ORDER BY b.id LIMIT ?"#;
+const READ_FINANCE_RD_CALENDAR_SUPPLIER_BATCHES_DISABLED: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_CALENDAR_SUPPLIER_BATCHES_DISABLED, sql: SQL_FINANCE_RD_CALENDAR_SUPPLIER_BATCHES_DISABLED, bind_count: 12, scope: "holding" };
+const SQL_FINANCE_RD_CALENDAR_SUPPLIER_BATCHES_SHADOW: &str = r#"WITH finance_calendar_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) 
+ SELECT b.id,b.planned_date,b.status,b.version,(SELECT count(*) FROM finance_supplier_instructions i WHERE i.batch_id=b.id AND i.status='unknown') unknown_count
+ FROM finance_supplier_batches b WHERE b.company_id=? AND b.planned_date>=? AND b.planned_date<? AND b.status<>'cancelled'
+ AND (?='team' OR b.created_by=? OR b.approved_by=? OR b.exported_by=?)
+ AND (?::text IS NULL OR b.created_by IN (SELECT user_id FROM hr_people WHERE id=? AND company_id=b.company_id))
+ AND (?='' OR b.id ILIKE '%'||?||'%') AND TRUE AND b.company_id=? AND (?::text IS NULL OR NULL::text=?) AND (?::text IS NULL OR NULL::text=?) AND (SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=finance_calendar_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'finance.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=finance_calendar_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=finance_calendar_scope.department_id)) FROM (SELECT b.company_id,NULL::text branch_id,NULL::text department_id) finance_calendar_scope) ORDER BY b.id LIMIT ?"#;
+const READ_FINANCE_RD_CALENDAR_SUPPLIER_BATCHES_SHADOW: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_CALENDAR_SUPPLIER_BATCHES_SHADOW, sql: SQL_FINANCE_RD_CALENDAR_SUPPLIER_BATCHES_SHADOW, bind_count: 20, scope: "holding" };
+const SQL_FINANCE_RD_CALENDAR_SUPPLIER_BATCHES_ENFORCED: &str = r#"WITH finance_calendar_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) 
+ SELECT b.id,b.planned_date,b.status,b.version,(SELECT count(*) FROM finance_supplier_instructions i WHERE i.batch_id=b.id AND i.status='unknown') unknown_count
+ FROM finance_supplier_batches b WHERE b.company_id=? AND b.planned_date>=? AND b.planned_date<? AND b.status<>'cancelled'
+ AND (?='team' OR b.created_by=? OR b.approved_by=? OR b.exported_by=?)
+ AND (?::text IS NULL OR b.created_by IN (SELECT user_id FROM hr_people WHERE id=? AND company_id=b.company_id))
+ AND (?='' OR b.id ILIKE '%'||?||'%') AND (SELECT (((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=b.company_id AND starts_at<=finance_calendar_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=b.company_id AND retained_at<=finance_calendar_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='finance' AND purchase.package_version=1))) OR (((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=b.company_id AND starts_at<=finance_calendar_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=b.company_id AND retained_at<=finance_calendar_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='supply' AND purchase.package_version=1))) AND EXISTS(SELECT 1 FROM finance_supplier_instructions owned_item WHERE owned_item.batch_id=b.id) AND NOT EXISTS(SELECT 1 FROM finance_supplier_instructions owned_item WHERE owned_item.batch_id=b.id AND NOT EXISTS(SELECT 1 FROM (SELECT o.company_id,f.invoice_id id FROM commerce_orders o JOIN commerce_fulfillments f ON f.order_id=o.id JOIN finance_invoices i ON i.id=f.invoice_id AND i.company_id=o.company_id AND i.kind='payable' WHERE o.kind='purchase') owned_source WHERE owned_source.id=owned_item.invoice_id AND owned_source.company_id=b.company_id)))) FROM finance_calendar_clock) AND b.company_id=? AND (?::text IS NULL OR NULL::text=?) AND (?::text IS NULL OR NULL::text=?) AND (SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=finance_calendar_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'finance.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=finance_calendar_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=finance_calendar_scope.department_id)) FROM (SELECT b.company_id,NULL::text branch_id,NULL::text department_id) finance_calendar_scope) ORDER BY b.id LIMIT ?"#;
+const READ_FINANCE_RD_CALENDAR_SUPPLIER_BATCHES_ENFORCED: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_CALENDAR_SUPPLIER_BATCHES_ENFORCED, sql: SQL_FINANCE_RD_CALENDAR_SUPPLIER_BATCHES_ENFORCED, bind_count: 20, scope: "holding" };
 const READ_AI_DUE_PERIODS: NativeReadStatement = NativeReadStatement { kind: RD_AI_DUE_PERIODS, sql: SQL_RD_AI_DUE_PERIODS, bind_count: 4, scope: "holding" };
 const READ_PLAN_SOURCE_JOURNALS: NativeReadStatement = NativeReadStatement { kind: RD_PLAN_SOURCE_JOURNALS, sql: SQL_RD_PLAN_SOURCE_JOURNALS, bind_count: 2, scope: "holding" };
 const READ_FINANCE_RD_REPORT_TOTALS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_REPORT_TOTALS, sql: SQL_FINANCE_RD_REPORT_TOTALS, bind_count: 4, scope: "holding" };
@@ -8221,6 +8257,9 @@ const READS: &[NativeReadStatement] = &[
     READ_FINANCE_RD_REPORT_TOTALS,
     READ_PLAN_SOURCE_JOURNALS,
     READ_AI_DUE_PERIODS,
+    READ_FINANCE_RD_CALENDAR_SUPPLIER_BATCHES_DISABLED,
+    READ_FINANCE_RD_CALENDAR_SUPPLIER_BATCHES_SHADOW,
+    READ_FINANCE_RD_CALENDAR_SUPPLIER_BATCHES_ENFORCED,
     READ_FINANCE_RD_DOCUMENT_SERVICE_STOCK_GUARD,
     READ_FINANCE_RD_DOCUMENT_POS_STOCK_GUARD,
     READ_FINANCE_RD_DOCUMENT_MANUFACTURING_STOCK_GUARD,
@@ -9367,7 +9406,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 801);
+        assert_eq!(READS.len(), 804);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
