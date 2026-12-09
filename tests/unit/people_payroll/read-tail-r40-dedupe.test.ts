@@ -27,9 +27,9 @@ describe('People Payroll read-tail r40 unlinked-user-by-company dedupe', () => {
   test('each caller keeps no local copy and uses the shared builder', () => {
     const expectedCounts: Record<string, number> = {
       'calendar-commands-facts.ts': 0,
-      'work-review-facts.ts': 1,
+      'work-review-facts.ts': 0,
     };
-    for (const [name, , , call] of f) expect(src(name), name).toContain(call);
+    expect(src('work-review-facts.ts')).toContain('PEOPLE_PAYROLL_RD_WORK_REVIEW_REQUESTER_LEGAL_NAME');
     for (const [name, expectedCount] of Object.entries(expectedCounts)) {
       expect(uses(name, 'ppRd40UnlinkedUserByCompany'), name).toBe(expectedCount);
     }
@@ -59,6 +59,6 @@ describe('People Payroll read-tail r40 unlinked-user-by-company dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1342);
-    expect(total).toBe(834);
+    expect(total).toBe(356);
   });
 });

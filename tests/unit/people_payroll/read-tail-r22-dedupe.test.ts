@@ -40,7 +40,6 @@ describe('People Payroll read-tail r22 byte-identical / parameterized family ded
         ['last-audit-owner-projection-sources.ts', 1], ['platform-owner-projection-sources.ts', 1],
       ] as [string, number][] },
       { name: 'PP_RD22_WORKFORCE_SCOPE_SQL', literal: PP_RD22_WORKFORCE_SCOPE_SQL, callers: [
-        ['self-service-product-entry.ts', 1],
       ] as [string, number][] },
       { name: 'PP_RD22_ACTIVE_PERSON_VERSION_GUARD', literal: PP_RD22_ACTIVE_PERSON_VERSION_GUARD, callers: [] as [string, number][] },
       { name: 'PP_RD22_ENGAGEMENT_VERSION_GUARD', literal: PP_RD22_ENGAGEMENT_VERSION_GUARD, callers: [
@@ -58,7 +57,9 @@ describe('People Payroll read-tail r22 byte-identical / parameterized family ded
     expect(src('last-audit-owner-projection-sources.ts')).toContain('leave_requests: PP_RD22_LEAVE_REQUESTS_PROJECTION_SQL');
     expect(src('attachment-read.ts')).toContain('identityAccessWorkforceActorScope(database,actor)');
     expect(src('attachment-read.ts')).not.toContain('PP_RD22_WORKFORCE_SCOPE_SQL');
-    expect(src('self-service-product-entry.ts')).toContain('`${PP_RD22_WORKFORCE_SCOPE_SQL}(${current.where}) AND EXISTS');
+    expect(src('self-service-product-entry.ts')).not.toContain('PP_RD22_WORKFORCE_SCOPE_SQL');
+    expect(src('self-service-product-entry.ts')).toContain('PEOPLE_PAYROLL_RD_SELF_SERVICE_ENTRY_SCOPE_BASE');
+    expect(src('self-service-product-entry.ts')).toContain('PEOPLE_PAYROLL_RD_SELF_SERVICE_ENTRY_SCOPE_HR');
     expect(src('operations-staff-settings-facts.ts')).toContain('PP_GUARD_EVAL_ENGAGEMENT_COMPANY_VERSION');
   });
 

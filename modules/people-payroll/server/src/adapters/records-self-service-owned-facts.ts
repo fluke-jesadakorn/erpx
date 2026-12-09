@@ -1,9 +1,10 @@
-import {workforcePurchasedHistorySql} from "@erpx/people-payroll-server/adapters/workforce-purchases";
+import { peoplePackageEnforcementMode } from "@erpx/commercial-server/public/purchase-command-boundary";
+import { nativePeoplePayrollReadAll, PEOPLE_PAYROLL_RD_RECORDS_SELF_SERVICE_SUMMARY_OPEN, PEOPLE_PAYROLL_RD_RECORDS_SELF_SERVICE_SUMMARY_ENFORCED } from "./native-people-payroll-read";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import "server-only";
 export function SelfServicePeoplePayrollOwnedFacts(database: SqlDatabase) {
     return { async readSelfServiceSummarySources(companyId: string, engagement_id: string, now: number) {
-            return database.prepare(`SELECT s.id,s.name,s.local_date,s.start_time,s.end_time,s.starts_at,s.ends_at,w.timezone FROM people_roster_assignments a JOIN people_roster_shifts s ON s.id=a.shift_id JOIN people_roster_weeks w ON w.id=s.week_id WHERE w.company_id=? AND ${await workforcePurchasedHistorySql("w.company_id")} AND a.engagement_id=? AND w.state='published' AND a.state='assigned' AND s.state='active' AND s.ends_at>? ORDER BY s.starts_at LIMIT 1`).bind(companyId, engagement_id, now).first<{
+            return (await nativePeoplePayrollReadAll<{
                 id: string;
                 name: string;
                 local_date: string;
@@ -12,6 +13,6 @@ export function SelfServicePeoplePayrollOwnedFacts(database: SqlDatabase) {
                 starts_at: number;
                 ends_at: number;
                 timezone: string;
-            }>();
+            }>(await peoplePackageEnforcementMode() === 'enforced' ? PEOPLE_PAYROLL_RD_RECORDS_SELF_SERVICE_SUMMARY_ENFORCED : PEOPLE_PAYROLL_RD_RECORDS_SELF_SERVICE_SUMMARY_OPEN, [companyId, engagement_id, now], database)).results[0] ?? null;
         } };
 }

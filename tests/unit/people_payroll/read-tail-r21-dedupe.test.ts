@@ -41,7 +41,6 @@ describe('People Payroll read-tail r21 byte-identical dedupe', () => {
       ] as [string, number][] },
       { name: 'PP_RD21_SCOPE_COMPANY_SQL', literal: PP_RD21_SCOPE_COMPANY_SQL, callers: [
         ['final-pay-cancellation-terminal-sources.ts', 1],
-        ['talent-package-obligations.ts', 1],
       ] as [string, number][] },
       { name: 'ppRd21IdCompanyStatusVersionGuard', literal: ppRd21IdCompanyStatusVersionGuard('hr_payroll_runs', 'posted'), callers: [] as [string, number][] },
       { name: 'ppRd21IdVersionStatusGuard', literal: ppRd21IdVersionStatusGuard('expense_payment_drafts', 'draft'), callers: [
@@ -59,6 +58,8 @@ describe('People Payroll read-tail r21 byte-identical dedupe', () => {
     expect(src('package-obligations.ts')).toContain('PEOPLE_PAYROLL_RD_PACKAGE_OBLIGATION_FACTS');
     expect(src('benefits-package-obligations.ts')).not.toContain('PP_RD21_SCOPE_COMPANY_SQL');
     expect(src('benefits-package-obligations.ts')).toContain('PEOPLE_PAYROLL_RD_BENEFITS_PACKAGE_OBLIGATIONS');
+    expect(src('talent-package-obligations.ts')).not.toContain('PP_RD21_SCOPE_COMPANY_SQL');
+    expect(src('talent-package-obligations.ts')).toContain('PEOPLE_PAYROLL_RD_TALENT_PACKAGE_OBLIGATIONS');
     expect(src('payroll-payslips.ts')).toContain("pp_guard_payslip_source_run");
     expect(src('expense-ai-source.ts')).toContain('PP_GUARD_EXPENSE_AI_EXISTS');
   });
@@ -84,6 +85,6 @@ describe('People Payroll read-tail r21 byte-identical dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1523);
-    expect(total).toBe(366);
+    expect(total).toBe(356);
   });
 });

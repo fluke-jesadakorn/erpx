@@ -658,6 +658,15 @@ export const PEOPLE_PAYROLL_GUARD_WORKFORCE_FLOW_SOURCE_EVIDENCE_NOAUTH_NOHR = '
 export const PEOPLE_PAYROLL_GUARD_WORKFORCE_FLOW_SOURCE_EVIDENCE_NOAUTH_HR = 'pp_guard_workforce_flow_source_evidence_noauth_hr';
 export const PEOPLE_PAYROLL_GUARD_WORKFORCE_FLOW_SOURCE_EVIDENCE_AUTH_NOHR = 'pp_guard_workforce_flow_source_evidence_auth_nohr';
 export const PEOPLE_PAYROLL_GUARD_WORKFORCE_FLOW_SOURCE_EVIDENCE_AUTH_HR = 'pp_guard_workforce_flow_source_evidence_auth_hr';
+export const PEOPLE_PAYROLL_RD_LEGACY_APPROVAL_LEAVE_VERSION = 'people_payroll_rd_legacy_approval_leave_version';
+export const PEOPLE_PAYROLL_RD_LEGACY_APPROVAL_EXPENSE_VERSION = 'people_payroll_rd_legacy_approval_expense_version';
+export const PEOPLE_PAYROLL_RD_WORK_REVIEW_REQUESTER_LEGAL_NAME = 'people_payroll_rd_work_review_requester_legal_name';
+export const PEOPLE_PAYROLL_RD_TECH_OPERATIONS = 'people_payroll_rd_tech_operations';
+export const PEOPLE_PAYROLL_RD_TALENT_PACKAGE_OBLIGATIONS = 'people_payroll_rd_talent_package_obligations';
+export const PEOPLE_PAYROLL_RD_SELF_SERVICE_ENTRY_SCOPE_BASE = 'people_payroll_rd_self_service_entry_scope_base';
+export const PEOPLE_PAYROLL_RD_SELF_SERVICE_ENTRY_SCOPE_HR = 'people_payroll_rd_self_service_entry_scope_hr';
+export const PEOPLE_PAYROLL_RD_RECORDS_SELF_SERVICE_SUMMARY_OPEN = 'people_payroll_rd_records_self_service_summary_open';
+export const PEOPLE_PAYROLL_RD_RECORDS_SELF_SERVICE_SUMMARY_ENFORCED = 'people_payroll_rd_records_self_service_summary_enforced';
 
 const unavailable = (): never => {
   throw new ApiError(503, 'PEOPLE_PAYROLL_NATIVE_READ_UNAVAILABLE', 'The native People Payroll read service is unavailable.');

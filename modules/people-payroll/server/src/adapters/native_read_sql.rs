@@ -4383,6 +4383,57 @@ const SQL_WORKFLOW_FLOW_ROUTING_PEOPLE: &str = "SELECT s.user_id,s.legal_name,s.
 const READ_WORKFLOW_FLOW_ROUTING_PEOPLE: NativeReadStatement = NativeReadStatement { kind: RD_WORKFLOW_FLOW_ROUTING_PEOPLE, sql: SQL_WORKFLOW_FLOW_ROUTING_PEOPLE, bind_count: 3 };
 
 
+pub const RD_LEGACY_APPROVAL_LEAVE_VERSION: &str = "people_payroll_rd_legacy_approval_leave_version";
+const SQL_LEGACY_APPROVAL_LEAVE_VERSION: &str = r#"SELECT version FROM leave_requests WHERE id=? AND company_id=? AND state=?"#;
+const READ_LEGACY_APPROVAL_LEAVE_VERSION: NativeReadStatement = NativeReadStatement { kind: RD_LEGACY_APPROVAL_LEAVE_VERSION, sql: SQL_LEGACY_APPROVAL_LEAVE_VERSION, bind_count: 3 };
+
+pub const RD_LEGACY_APPROVAL_EXPENSE_VERSION: &str = "people_payroll_rd_legacy_approval_expense_version";
+const SQL_LEGACY_APPROVAL_EXPENSE_VERSION: &str = r#"SELECT version FROM finance_expenses WHERE id=? AND company_id=? AND status=?"#;
+const READ_LEGACY_APPROVAL_EXPENSE_VERSION: NativeReadStatement = NativeReadStatement { kind: RD_LEGACY_APPROVAL_EXPENSE_VERSION, sql: SQL_LEGACY_APPROVAL_EXPENSE_VERSION, bind_count: 3 };
+
+pub const RD_WORK_REVIEW_REQUESTER_LEGAL_NAME: &str = "people_payroll_rd_work_review_requester_legal_name";
+const SQL_WORK_REVIEW_REQUESTER_LEGAL_NAME: &str = r#"SELECT legal_name FROM hr_people WHERE company_id=? AND user_id=? AND merged_into_id IS NULL LIMIT 1"#;
+const READ_WORK_REVIEW_REQUESTER_LEGAL_NAME: NativeReadStatement = NativeReadStatement { kind: RD_WORK_REVIEW_REQUESTER_LEGAL_NAME, sql: SQL_WORK_REVIEW_REQUESTER_LEGAL_NAME, bind_count: 2 };
+
+pub const RD_TECH_OPERATIONS: &str = "people_payroll_rd_tech_operations";
+const SQL_TECH_OPERATIONS: &str = r#"SELECT op.id,op.status,op.version,op.last_error,op.steps,op.created_at,(SELECT count(*)::int FROM people_provision_grants g JOIN iam_reviews r ON r.id=g.review_id WHERE g.operation_id=op.id AND r.status='pending') AS "reviewsPending" FROM people_provision_operations op WHERE company_id=? ORDER BY created_at DESC LIMIT 200"#;
+const READ_TECH_OPERATIONS: NativeReadStatement = NativeReadStatement { kind: RD_TECH_OPERATIONS, sql: SQL_TECH_OPERATIONS, bind_count: 1 };
+
+pub const RD_TALENT_PACKAGE_OBLIGATIONS: &str = "people_payroll_rd_talent_package_obligations";
+const SQL_TALENT_PACKAGE_OBLIGATIONS: &str = r#"WITH scope AS(SELECT ?::text company_id),handoffs AS MATERIALIZED(SELECT h.* FROM (SELECT h.*,o.status offer_status,o.version offer_version,o.currency,o.base_amount_minor,o.start_date,c.version candidate_version,COALESCE(o.source_valid AND o.status='accepted' AND a.status='accepted' AND h.candidate_id=a.candidate_id AND h.branch_id=r.branch_id AND h.department_id IS NOT DISTINCT FROM r.department_id AND h.source_offer_version<=o.version AND EXISTS(SELECT 1 FROM talent_offer_events event WHERE event.offer_id=o.id AND event.version=h.source_offer_version AND event.action='accept-offer' AND event.status='accepted'),false) source_valid FROM talent_hire_handoffs h LEFT JOIN (SELECT o.*,COALESCE(a.source_valid AND o.application_version<=a.version,false) source_valid,EXISTS(SELECT 1 FROM talent_offer_events event WHERE event.offer_id=o.id AND event.version<=o.version AND event.status=o.status AND event.action=CASE o.status WHEN 'declined' THEN 'decline' WHEN 'withdrawn' THEN 'withdraw' WHEN 'accepted' THEN 'accept-offer' ELSE '' END) terminal_evidence FROM talent_offers o LEFT JOIN (SELECT a.*,COALESCE(r.source_valid AND a.requisition_version<=r.version AND c.id IS NOT NULL,false) source_valid FROM talent_applications a LEFT JOIN (SELECT r.*,EXISTS(SELECT 1 FROM (SELECT id,company_id,branch_id,kind,status FROM organization_nodes) branch WHERE branch.id=r.branch_id AND branch.company_id=r.company_id AND branch.kind IN ('branch','headquarters')) AND (r.department_id IS NULL OR EXISTS(SELECT 1 FROM (SELECT id,company_id,branch_id,kind,status FROM organization_nodes) department WHERE department.id=r.department_id AND department.company_id=r.company_id AND department.branch_id=r.branch_id AND department.kind='department')) source_valid FROM talent_requisitions r) r ON r.id=a.requisition_id AND r.company_id=a.company_id LEFT JOIN talent_candidates c ON c.id=a.candidate_id AND c.company_id=a.company_id) a ON a.id=o.application_id AND a.company_id=o.company_id) o ON o.id=h.offer_id AND o.company_id=h.company_id LEFT JOIN talent_applications a ON a.id=o.application_id AND a.company_id=h.company_id LEFT JOIN talent_requisitions r ON r.id=a.requisition_id AND r.company_id=h.company_id LEFT JOIN talent_candidates c ON c.id=h.candidate_id AND c.company_id=h.company_id) h,scope WHERE h.company_id=scope.company_id),receipts AS MATERIALIZED(SELECT receipt.*,COALESCE(h.source_valid AND receipt.source_offer_version=h.source_offer_version AND receipt.source_candidate_version<=h.candidate_version AND person.id IS NOT NULL AND engagement.id IS NOT NULL AND compensation.id IS NOT NULL AND pay_group.id IS NOT NULL AND command.command_id IS NOT NULL AND command.operation='people.hire-handoff.consume' AND command.actor_id=receipt.actor_id AND command.record_id=receipt.id AND command.authority_json::jsonb->>'companyId'=receipt.company_id AND command.result_json::jsonb->>'id'=receipt.id AND command.result_json::jsonb->>'handoffId'=h.id AND command.result_json::jsonb->>'personId'=person.id AND command.result_json::jsonb->>'engagementId'=engagement.id AND command.result_json::jsonb->>'compensationId'=compensation.id AND command.result_json::jsonb->>'status'='consumed' AND command.result_json::jsonb->>'version'='1' AND money.source_id IS NOT NULL,false) source_valid
+ FROM (SELECT * FROM talent_hire_consumption_receipts) receipt CROSS JOIN scope LEFT JOIN handoffs h ON h.id=receipt.handoff_id AND h.company_id=receipt.company_id LEFT JOIN hr_people person ON person.id=receipt.person_id AND person.company_id=receipt.company_id LEFT JOIN hr_engagements engagement ON engagement.id=receipt.engagement_id AND engagement.company_id=receipt.company_id AND engagement.person_id=person.id LEFT JOIN hr_compensation_revisions compensation ON compensation.id=receipt.compensation_id AND compensation.engagement_id=engagement.id LEFT JOIN hr_pay_groups pay_group ON pay_group.id=engagement.pay_group_id AND pay_group.company_id=receipt.company_id LEFT JOIN command_receipts command ON command.command_id=receipt.command_id LEFT JOIN (SELECT company_id,source_id,transaction_date,currency,currency_scale,amount_units FROM money_transaction_snapshots WHERE source_type='talent_hire_compensation' AND amount_kind='base') money ON money.source_id=receipt.compensation_id AND money.company_id=receipt.company_id AND money.currency=h.currency AND money.currency_scale=2 AND money.amount_units=h.base_amount_minor AND money.transaction_date=h.start_date::date WHERE receipt.company_id=scope.company_id)
+ SELECT 'hire-handoff' kind,h.id,h.source_offer_version version,CASE WHEN NOT h.source_valid THEN 'ambiguous-source' WHEN receipt.id IS NULL THEN 'unconsumed' ELSE 'delivered' END state,NOT h.source_valid OR receipt.id IS NULL pending FROM handoffs h LEFT JOIN receipts receipt ON receipt.handoff_id=h.id
+ UNION ALL SELECT 'hire-consumption',receipt.id,receipt.source_offer_version,CASE WHEN receipt.source_valid THEN 'consumed' ELSE 'ambiguous-receipt' END,NOT receipt.source_valid FROM receipts receipt
+ ORDER BY kind,id"#;
+const READ_TALENT_PACKAGE_OBLIGATIONS: NativeReadStatement = NativeReadStatement { kind: RD_TALENT_PACKAGE_OBLIGATIONS, sql: SQL_TALENT_PACKAGE_OBLIGATIONS, bind_count: 1 };
+
+pub const RD_SELF_SERVICE_ENTRY_SCOPE_BASE: &str = "people_payroll_rd_self_service_entry_scope_base";
+const SQL_SELF_SERVICE_ENTRY_SCOPE_BASE: &str = r#"SELECT 1 FROM(SELECT ?::text company_id,?::text branch_id,?::text department_id)workforce_actor_scope WHERE (EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)) AND EXISTS(SELECT 1 FROM assignments WHERE id=? AND version=?) AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)"#;
+const READ_SELF_SERVICE_ENTRY_SCOPE_BASE: NativeReadStatement = NativeReadStatement { kind: RD_SELF_SERVICE_ENTRY_SCOPE_BASE, sql: SQL_SELF_SERVICE_ENTRY_SCOPE_BASE, bind_count: 24 };
+
+pub const RD_SELF_SERVICE_ENTRY_SCOPE_HR: &str = "people_payroll_rd_self_service_entry_scope_hr";
+const SQL_SELF_SERVICE_ENTRY_SCOPE_HR: &str = r#"SELECT 1 FROM(SELECT ?::text company_id,?::text branch_id,?::text department_id)workforce_actor_scope WHERE (EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM (SELECT "company_id","kind","scope_id","version","position_id","person_id","effective_at" FROM authority_seats) s JOIN (SELECT "id", "user_id", "company_id", "legal_name", "preferred_name", "email", "phone", "country_code", "status", "version", "created_by", "created_at", "updated_at", "merged_into_id", "work_email", "work_phone" FROM hr_people) p ON p.id=s.person_id AND p.company_id=s.company_id AND p.status='active' AND p.merged_into_id IS NULL JOIN (SELECT "id", "person_id", "company_id", "branch_id", "department_id", "worker_type", "employment_type", "status", "start_date", "end_date", "manager_person_id", "job_title", "currency", "version", "created_by", "created_at", "updated_at", "pay_group_id", "level_id", "position_id", "self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id AND e.status='active' WHERE s.company_id=? AND s.kind='hr' AND s.scope_id=? AND s.version=? AND s.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND iam_same_person(p.user_id,?,s.company_id))) AND EXISTS(SELECT 1 FROM assignments WHERE id=? AND version=?) AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)"#;
+const READ_SELF_SERVICE_ENTRY_SCOPE_HR: NativeReadStatement = NativeReadStatement { kind: RD_SELF_SERVICE_ENTRY_SCOPE_HR, sql: SQL_SELF_SERVICE_ENTRY_SCOPE_HR, bind_count: 28 };
+
+pub const RD_RECORDS_SELF_SERVICE_SUMMARY_OPEN: &str = "people_payroll_rd_records_self_service_summary_open";
+const SQL_RECORDS_SELF_SERVICE_SUMMARY_OPEN: &str = r#"SELECT s.id,s.name,s.local_date,s.start_time,s.end_time,s.starts_at,s.ends_at,w.timezone FROM people_roster_assignments a JOIN people_roster_shifts s ON s.id=a.shift_id JOIN people_roster_weeks w ON w.id=s.week_id WHERE w.company_id=? AND TRUE AND a.engagement_id=? AND w.state='published' AND a.state='assigned' AND s.state='active' AND s.ends_at>? ORDER BY s.starts_at LIMIT 1"#;
+const READ_RECORDS_SELF_SERVICE_SUMMARY_OPEN: NativeReadStatement = NativeReadStatement { kind: RD_RECORDS_SELF_SERVICE_SUMMARY_OPEN, sql: SQL_RECORDS_SELF_SERVICE_SUMMARY_OPEN, bind_count: 3 };
+
+pub const RD_RECORDS_SELF_SERVICE_SUMMARY_ENFORCED: &str = "people_payroll_rd_records_self_service_summary_enforced";
+const SQL_RECORDS_SELF_SERVICE_SUMMARY_ENFORCED: &str = r#"SELECT s.id,s.name,s.local_date,s.start_time,s.end_time,s.starts_at,s.ends_at,w.timezone FROM people_roster_assignments a JOIN people_roster_shifts s ON s.id=a.shift_id JOIN people_roster_weeks w ON w.id=s.week_id WHERE w.company_id=? AND (SELECT ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=w.company_id AND starts_at<=workforce_history_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=w.company_id AND retained_at<=workforce_history_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='people-workforce' AND purchase.package_version=1) AND EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=w.company_id AND starts_at<=workforce_history_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=w.company_id AND retained_at<=workforce_history_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') parent WHERE parent.package_id='people' AND parent.package_version IN (1)))) FROM (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) workforce_history_clock) AND a.engagement_id=? AND w.state='published' AND a.state='assigned' AND s.state='active' AND s.ends_at>? ORDER BY s.starts_at LIMIT 1"#;
+const READ_RECORDS_SELF_SERVICE_SUMMARY_ENFORCED: NativeReadStatement = NativeReadStatement { kind: RD_RECORDS_SELF_SERVICE_SUMMARY_ENFORCED, sql: SQL_RECORDS_SELF_SERVICE_SUMMARY_ENFORCED, bind_count: 3 };
+
+
 const READS: &[NativeReadStatement] = &[
     READ_RD_LEAVE_REPORT_1,
     READ_RD_LEAVE_REPORT_2,
@@ -5014,6 +5065,15 @@ const READS: &[NativeReadStatement] = &[
     READ_WORKFLOW_PROJECTION_LEAVE,
     READ_WORKFLOW_PROJECTION_PAYROLL,
     READ_WORKFLOW_FLOW_ROUTING_PEOPLE,
+    READ_LEGACY_APPROVAL_LEAVE_VERSION,
+    READ_LEGACY_APPROVAL_EXPENSE_VERSION,
+    READ_WORK_REVIEW_REQUESTER_LEGAL_NAME,
+    READ_TECH_OPERATIONS,
+    READ_TALENT_PACKAGE_OBLIGATIONS,
+    READ_SELF_SERVICE_ENTRY_SCOPE_BASE,
+    READ_SELF_SERVICE_ENTRY_SCOPE_HR,
+    READ_RECORDS_SELF_SERVICE_SUMMARY_OPEN,
+    READ_RECORDS_SELF_SERVICE_SUMMARY_ENFORCED,
 ];
 
 /// Whether a kind is an allow-listed owner read (never a write command).
@@ -5453,7 +5513,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 630);
+        assert_eq!(READS.len(), 639);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -5478,7 +5538,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 630);
+        assert_eq!(READS.len(), 639);
     }
 
     #[test]
@@ -5840,6 +5900,39 @@ mod tests {
             assert!(is_read(read_kind));
         }
         assert!(flow_source_guard_statement("pp_guard_unknown_kind").is_none());
+    }
+
+    #[test]
+    fn pp_six_slice_read_plans_are_ledger_free_and_bounded() {
+        for (kind, binds, needle) in [
+            (RD_LEGACY_APPROVAL_LEAVE_VERSION, 3usize, "leave_requests"),
+            (RD_LEGACY_APPROVAL_EXPENSE_VERSION, 3usize, "finance_expenses"),
+            (RD_WORK_REVIEW_REQUESTER_LEGAL_NAME, 2usize, "merged_into_id IS NULL"),
+            (RD_TECH_OPERATIONS, 1usize, "people_provision_operations"),
+            (RD_TALENT_PACKAGE_OBLIGATIONS, 1usize, "talent_hire_handoffs"),
+            (RD_SELF_SERVICE_ENTRY_SCOPE_BASE, 24usize, "workforce_actor_scope"),
+            (RD_SELF_SERVICE_ENTRY_SCOPE_HR, 28usize, "authority_seats"),
+            (RD_RECORDS_SELF_SERVICE_SUMMARY_OPEN, 3usize, "people_roster_assignments"),
+            (RD_RECORDS_SELF_SERVICE_SUMMARY_ENFORCED, 3usize, "company_package_grants"),
+        ] {
+            let read = read_statement(kind).expect("read kind");
+            let upper = read.sql.to_ascii_uppercase();
+            assert!(
+                upper.starts_with("SELECT") || upper.starts_with("WITH SCOPE AS"),
+                "{}",
+                read.kind
+            );
+            assert!(!upper.contains("INSERT"), "{}", read.kind);
+            assert!(!upper.contains("UPDATE "), "{}", read.kind);
+            assert!(!upper.contains("DELETE"), "{}", read.kind);
+            assert!(!upper.contains("FOR UPDATE"), "{}", read.kind);
+            assert!(!upper.contains("FOR SHARE"), "{}", read.kind);
+            assert_eq!(read.bind_count, binds, "{}", read.kind);
+            assert_eq!(read.sql.matches('?').count(), binds, "{}", read.kind);
+            assert!(read.sql.contains(needle), "{}", read.kind);
+            assert!(is_read(kind), "{}", read.kind);
+        }
+        assert_eq!(READS.len(), 639);
     }
 
 }
