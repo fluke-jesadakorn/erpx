@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33155,
+    "revision": 33160,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -356671,7 +356671,7 @@
         "owner": "legal",
         "title": "Legal built-artifact scheduled forms",
         "kind": "migration",
-        "status": "pending",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -356687,13 +356687,42 @@
           "owner:legal"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "c3ed00964fded5e77240d8c5c969c66df5ddd6e2",
+        "implementedCommit": "8896024584d857ca8515719632ce07a0ae7998d4",
+        "lastPushedSha": "8896024584d857ca8515719632ce07a0ae7998d4",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "8896024584d857ca8515719632ce07a0ae7998d4",
+            "before": 2,
+            "after": 1,
+            "residual": [
+              {
+                "path": "modules/legal/server/src/adapters/work-purchases.ts",
+                "writes": 1,
+                "removalTaskId": "retire.legal.work-eng-templates",
+                "removalCondition": "ENG templates for work ANY kinds; delete retained fallback once covered."
+              }
+            ],
+            "note": "Completion of built-forms slice (split across merges due concurrent file overlap): 12 built kinds (work ANY built x4 binds 8/9 idsText preserved + record built x8 binds 10/11), built validation reconstruction from compiled artifact stamp fail-closed unbuilt. Record fallback deleted (audit 0); work eng forms remain. This commit lands the TS dispatch + JSON (digest c8c8081f, 552 kinds) matching Rust planner committed in paren slice - HEAD coherence restored (cargo green on committed tree)."
+          },
+          {
+            "command": "cargo test -p erpx-legal-server --lib",
+            "result": "passed",
+            "sourceSha": "8896024584d857ca8515719632ce07a0ae7998d4",
+            "note": "185 passed on committed tree (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "8896024584d857ca8515719632ce07a0ae7998d4",
+            "note": "lead re-run no legal error lines."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Built-artifact prod forms (accepted segment with stamp literals, non-FALSE) for work + record: neither prod FALSE kinds nor ENG templates cover; census requires building release artifact (platform/catalogue) or PMS-style release substitution from compiled artifact in legal planner (artifact_version precedent exists in ENG validation). Retained prepares byte-unchanged until then.",
+        "nextAction": "Closed by lead; work ENG tracked.",
         "handoff": null,
         "scopeRefinementRequired": false
       },
@@ -357099,6 +357128,37 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.legal.work-eng-templates",
+        "goalId": "G4",
+        "owner": "legal",
+        "title": "Legal work-purchases ENG templates",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/legal/server/src/adapters/work-purchases.ts",
+          "modules/legal/server/src/adapters/legal-read-plan-sources.json",
+          "modules/legal/server/src/adapters/native_read_plan.rs",
+          "modules/legal/server/src/adapters/native-legal-read.ts",
+          "tests/unit/legal/**"
+        ],
+        "resources": [
+          "owner:legal"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Work ENG templates (dim-flag, subject i.company_id already supported by generalized ENG validator) derived from ANY prod kinds slot replacement; delete work retained fallback (eng last uncovered form).",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -357107,21 +357167,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3263,
-      "migratedPackets": 2783,
+      "totalPackets": 3264,
+      "migratedPackets": 2784,
       "statusCounts": {
         "pending": 50,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2783,
+        "migrated": 2784,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T11:45:27.284Z",
+    "updatedAt": "2026-12-09T11:46:01.846Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
