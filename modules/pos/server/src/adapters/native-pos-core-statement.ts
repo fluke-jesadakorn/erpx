@@ -794,3 +794,30 @@ export function nativePosRecordSourceSaleGuard(
     facts.department2, facts.assignmentId, facts.userId, facts.role,
   ]);
 }
+
+export type PosMetricHistoryScopeFacts = {
+  assignmentId: string;
+  userId: string;
+  role: string;
+  companyId: string;
+  branchId: string | null;
+  departmentId: string | null;
+};
+
+/**
+ * Owner-issued POS metric-history scope probe. The SQL lives in the native
+ * POS owner registry (`read_tail_r34_reads`, kind
+ * `pos_read_metric_history_scope`) and is byte-identical to the retired
+ * `metric-purchases.ts` literal (fixed reports-permission assignment probe
+ * over the closed company/branch/department scope head).
+ * Caller-transaction read; binds stay in the retired order. The caller keeps
+ * its disabled-mode short-circuit, so the probe never runs in that mode.
+ */
+export async function nativePosMetricHistoryScopeStatement<T = SqlValueRow>(
+  db: SqlDatabase,
+  facts: PosMetricHistoryScopeFacts,
+): Promise<T | null> {
+  return nativePosOne<T>(db, facts.companyId, 'pos_read_metric_history_scope', [
+    facts.assignmentId, facts.userId, facts.role, facts.companyId, facts.branchId, facts.departmentId,
+  ]);
+}

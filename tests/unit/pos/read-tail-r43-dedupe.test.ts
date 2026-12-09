@@ -26,10 +26,11 @@ const HEAD = '(SELECT ?::text company_id,?::text branch_id,';
 const HEAD_SHA = '7f1faec18397474e35c7066df3ab3c37bae81969cf3d79cabf959fe68d01df75';
 const TAIL_METRIC = "?::text department_id) metric_scope";
 const TAIL_STARTUP = "NULL::text department_id) pos_startup_scope CROSS JOIN pos_startup_clock\n WHERE a.id=? AND a.user_id=? AND a.company_id=pos_startup_scope.company_id AND a.role=? AND a.version=? AND a.scope_kind IN ('holding','branch')\n AND (${finance} OR ${stock})\n AND ${['pos','inventory','finance'].map(module=>scheduledFeaturePredicate('pos_startup_scope.company_id',module)).join(' AND ')}\n AND ${capabilities.map(capability=>purchasedCapabilityPredicate('pos_startup_scope.company_id',capability,'history','pos_startup_clock.now_ms')).join(' AND ')}";
-const PREFIX_METRIC = "SELECT ${assignmentReadSql(\"metric_scope\", \"pos.reports\")} allowed\n    FROM ";
 const PREFIX_STARTUP = "WITH pos_startup_clock AS MATERIALIZED(SELECT ${packageClockSql} now_ms) SELECT a.id FROM (${identitySources.assignments}) a CROSS JOIN ";
-const FULL_METRIC = PREFIX_METRIC + HEAD + TAIL_METRIC;
-const FULL_METRIC_SHA = '3f99fd7e1a8353e579294ec52d112a4356683c0db2c7d7e2381753cc11831419';
+// The metric-history site has since been retired to the native r34 registry
+// (kind pos_read_metric_history_scope); its fully rendered SQL (assignment
+// probe expanded over the same head+tail) is pinned by hash below.
+const METRIC_SQL_SHA = '9091b808ebc55f5874363637c1676d12678c79bcaad5811f98f2b90d6e882142';
 const FULL_STARTUP = PREFIX_STARTUP + HEAD + TAIL_STARTUP;
 const FULL_STARTUP_SHA = '6b5221a0cb221ad43a441e138429fb5bbb8c8358788e650433c8e79ded841734';
 const RENDERER_FILE = 'read-tail-r43-scope-sql.ts';
@@ -61,24 +62,28 @@ describe('POS read-tail r43 scope head dedupe', () => {
     expect(HEAD.endsWith('\n')).toBe(false);
   });
 
-  test('both sites delegate; rendered scope SQL stays byte-identical with 2/3 and 3/6 SELECT/binds', () => {
+  test('startup delegates via the shared head; metric delegates to the native registry with byte-identical rendered SQL (3/6 SELECT/binds)', () => {
     const metric = read('metric-purchases.ts');
     const startup = read('startup-entry.ts');
-    expect(occurrences(metric, CALL)).toBe(1);
+    expect(occurrences(metric, CALL)).toBe(0);
     expect(occurrences(startup, CALL)).toBe(1);
-    expect(metric).toContain('FROM ' + CALL + TAIL_METRIC);
+    expect(metric).not.toContain('assignmentReadSql');
+    expect(metric).not.toMatch(/\bSELECT\b/);
+    expect(metric).toContain('mode === "disabled" || !!(await nativePosMetricHistoryScopeStatement<{ allowed: boolean }>(database, actor))?.allowed');
     expect(startup).toContain('CROSS JOIN ' + CALL + TAIL_STARTUP);
-    const renderedMetric = renderedFrom(metric, '`SELECT ${assignmentReadSql("metric_scope"');
-    expect(renderedMetric).toBe(FULL_METRIC);
-    expect(sha(renderedMetric)).toBe(FULL_METRIC_SHA);
-    expect(selects(renderedMetric)).toBe(2);
-    expect(binds(renderedMetric)).toBe(3);
+    const registry = read('read_tail_r34_reads.rs');
+    const metricSql = registry.match(/METRIC_HISTORY_SCOPE => \{\n            "(.*)"\n        \}/)![1]!.replaceAll('\\n', '\n');
+    expect(metricSql.endsWith(HEAD + TAIL_METRIC)).toBe(true);
+    expect(metricSql).toContain("iam_role_allows(g.role,g.company_id,'pos.reports')");
+    expect(sha(metricSql)).toBe(METRIC_SQL_SHA);
+    expect(selects(metricSql)).toBe(3);
+    expect(binds(metricSql)).toBe(6);
     const renderedStartup = renderedFrom(startup, '`WITH pos_startup_clock AS MATERIALIZED');
     expect(renderedStartup).toBe(FULL_STARTUP);
     expect(sha(renderedStartup)).toBe(FULL_STARTUP_SHA);
     expect(selects(renderedStartup)).toBe(3);
     expect(binds(renderedStartup)).toBe(6);
-    expect(metric).toContain('.bind(actor.assignmentId, actor.userId, actor.role, actor.companyId, actor.branchId, actor.departmentId)');
+    expect(read('native-pos-core-statement.ts')).toContain('facts.assignmentId, facts.userId, facts.role, facts.companyId, facts.branchId, facts.departmentId');
     expect(startup).toContain('.bind(scope.companyId,scope.branchId,scope.assignmentId,scope.userId,scope.role,scope.assignmentVersion,...permissionArgs)');
     expect(read('startup-sources.ts')).toContain('nativePosLockContract(POS_LOCK_STARTUP_SOURCES,database)');
     expect(read('startup-sources.ts')).not.toContain('LOCK TABLE');
@@ -105,7 +110,7 @@ describe('POS read-tail r43 scope head dedupe', () => {
     expect(read('native-pos-day-report.ts')).toContain("'pos_day_report_");
     expect(read('native-pos-stripe-reads.ts')).toContain("'pos_stripe_");
     expect(read('pos-stripe.ts')).not.toContain('SELECT * FROM pos_sales WHERE id=? AND company_id=? FOR UPDATE');
-    expect(read('owner_writes.rs')).toContain('assert_eq!(KINDS.len(), 224)');
+    expect(read('owner_writes.rs')).toContain('assert_eq!(KINDS.len(), 225)');
     expect(read('owner_writes.rs')).toContain('assert_eq!(crate::adapters::sale_child_reads::KINDS.len(), 13)');
     expect(read('addon-package-obligations.ts')).toContain('UNION SELECT s.package_id,s.company_id,');
   });
@@ -120,7 +125,7 @@ describe('POS read-tail r43 scope head dedupe', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(126);
+    expect(total).toBe(125);
     expect(total).toBeLessThan(173);
   });
 });

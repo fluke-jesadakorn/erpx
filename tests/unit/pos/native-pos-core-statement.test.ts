@@ -51,6 +51,7 @@ import {
   nativePosRecordSourceSaleLock,
   nativePosRecordSourceSaleReadStatement,
   nativePosRecordSourceSaleGuard,
+  nativePosMetricHistoryScopeStatement,
 } from '../../../modules/pos/server/src/adapters/native-pos-core-statement';
 import { pmsHospitalitySetupPosFacts } from '../../../modules/pos/server/src/adapters/pms-hospitality-setup-facts';
 import { pmsPosFacts } from '../../../modules/pos/server/src/adapters/pms-command-facts';
@@ -1610,12 +1611,42 @@ describe('native POS read-tail r34 attachment, image, startup and record stateme
     expect(sql.match(/\?/g)?.length).toBe(10);
   });
 
+  it('reads the POS metric-history scope probe with byte parity and retired bind order', async () => {
+    process.env.ERPX_NATIVE_POS_OWNER_CONFIG = posOwnerConfig(server);
+    const { readFileSync } = await import('node:fs');
+    const { createHash } = await import('node:crypto');
+    const registry = readFileSync(new URL('../../../modules/pos/server/src/adapters/read_tail_r34_reads.rs', import.meta.url), 'utf8');
+    const sql = registry.match(/METRIC_HISTORY_SCOPE => \{\n            "(.*)"\n        \}/)![1]!.replaceAll('\\n', '\n');
+    const values = ['assignment-1', 'user-1', 'role-1', 'company', 'branch-1', 'dept-1'];
+    plan(sql, values);
+    const seen: Seen = {};
+    const result = await nativePosMetricHistoryScopeStatement(r34Db(seen, [{ allowed: true }]) as never, {
+      assignmentId: 'assignment-1', userId: 'user-1', role: 'role-1',
+      companyId: 'company', branchId: 'branch-1', departmentId: 'dept-1',
+    });
+    expect(result).toEqual({ allowed: true });
+    expect(sent().body).toEqual({ company: 'company', kind: 'pos_read_metric_history_scope', values });
+    expect(seen.sql).toBe(sql);
+    expect(seen.values).toEqual(values);
+    expect(seen.sql!.match(/\?/g)?.length).toBe(6);
+    expect(createHash('sha256').update(sql).digest('hex')).toBe('9091b808ebc55f5874363637c1676d12678c79bcaad5811f98f2b90d6e882142');
+    const metric = readFileSync(new URL('../../../modules/pos/server/src/adapters/metric-purchases.ts', import.meta.url), 'utf8');
+    expect(metric).not.toContain('assignmentReadSql');
+    expect(metric).not.toContain('posScopeHeadSql');
+    expect(metric).toContain('nativePosMetricHistoryScopeStatement<{ allowed: boolean }>(database, actor)');
+    expect(metric).toContain('mode === "disabled" ||');
+  });
+
   it('fails closed when the native owner service is unconfigured', async () => {
     delete process.env.ERPX_NATIVE_POS_OWNER_CONFIG;
     await expect(nativePosAttachmentOwnerStatement(r34Db({}) as never, 'company', 'pos_attachment_owner_sale', 'target'))
       .rejects.toMatchObject({ code: 'NATIVE_POS_OWNER_UNAVAILABLE', status: 503 });
     await expect(nativePosStartupSourceStateStatement(r34Db({}) as never, 'company'))
       .rejects.toMatchObject({ code: 'NATIVE_POS_OWNER_UNAVAILABLE', status: 503 });
+    await expect(nativePosMetricHistoryScopeStatement({} as never, {
+      assignmentId: 'assignment-1', userId: 'user-1', role: 'role-1',
+      companyId: 'company', branchId: 'branch-1', departmentId: 'dept-1',
+    })).rejects.toMatchObject({ code: 'NATIVE_POS_OWNER_UNAVAILABLE', status: 503 });
     expect(server.requests).toHaveLength(0);
   });
 
@@ -1650,15 +1681,15 @@ describe('native POS read-tail r34 attachment, image, startup and record stateme
     expect(records).not.toContain('${assignmentReadSql("s", d.permission)');
   });
 
-  it('mounts all 16 kinds in the Rust registry and the owner allow-list', async () => {
+  it('mounts all 17 kinds in the Rust registry and the owner allow-list', async () => {
     const { readFileSync } = await import('node:fs');
     const registry = readFileSync(new URL('../../../modules/pos/server/src/adapters/read_tail_r34_reads.rs', import.meta.url), 'utf8');
     const owner = readFileSync(new URL('../../../modules/pos/server/src/adapters/owner_writes.rs', import.meta.url), 'utf8');
     for (const item of [...ownerCases, ...guardCases, ...stepCases])
       expect(registry).toContain(`"${item.sql}"`);
     expect(registry).toContain('pub const KINDS: &[&str] = &[');
-    expect(owner).toContain('assert_eq!(KINDS.len(), 224)');
-    expect(owner).toContain('assert_eq!(crate::adapters::read_tail_r34_reads::KINDS.len(), 16)');
+    expect(owner).toContain('assert_eq!(KINDS.len(), 225)');
+    expect(owner).toContain('assert_eq!(crate::adapters::read_tail_r34_reads::KINDS.len(), 17)');
     expect(owner).toContain('crate::adapters::read_tail_r34_reads::supported(kind)');
     expect(registry).toContain('LOCK TABLE pos_sales,pos_registers');
     expect(registry).toContain('FOR SHARE');

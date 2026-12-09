@@ -24,6 +24,10 @@ pub const STARTUP_SOURCE_STATE: &str = "pos_read_startup_source_state";
 pub const RECORD_SOURCE_SALE_LOCK: &str = "pos_lock_record_source_sale";
 pub const RECORD_SOURCE_SALE_READ: &str = "pos_read_record_source_sale";
 pub const RECORD_SOURCE_SALE_GUARD: &str = "pos_record_source_sale_guard";
+/// Metric-history assignment scope probe retired from `metric-purchases.ts`:
+/// the fixed `assignmentReadSql("metric_scope", "pos.reports")` EXISTS probe
+/// over the closed three-column scope head. Binds stay in the retired order.
+pub const METRIC_HISTORY_SCOPE: &str = "pos_read_metric_history_scope";
 
 pub const KINDS: &[&str] = &[
     ATTACH_OWNER_SALE,
@@ -42,6 +46,7 @@ pub const KINDS: &[&str] = &[
     RECORD_SOURCE_SALE_LOCK,
     RECORD_SOURCE_SALE_READ,
     RECORD_SOURCE_SALE_GUARD,
+    METRIC_HISTORY_SCOPE,
 ];
 
 pub fn supported(kind: &str) -> bool {
@@ -101,6 +106,9 @@ pub fn sql(kind: &str) -> Option<&'static str> {
         RECORD_SOURCE_SALE_GUARD => {
             "EXISTS(SELECT 1 FROM pos_sales s WHERE s.id=? AND s.company_id=? AND s.version=? AND (?::text IS NULL OR s.branch_id=?) AND (?::text IS NULL OR NULL::text=?) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=s.company_id\n    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_role_allows(g.role,g.company_id,'pos.read')\n    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=s.branch_id OR g.scope_kind='department' AND g.scope_node_id=NULL::text)))"
         }
+        METRIC_HISTORY_SCOPE => {
+            "SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=metric_scope.company_id\n    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_role_allows(g.role,g.company_id,'pos.reports')\n    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=metric_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=metric_scope.department_id)) allowed\n    FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) metric_scope"
+        }
         _ => return None,
     })
 }
@@ -126,12 +134,13 @@ mod tests {
         (RECORD_SOURCE_SALE_LOCK, "SELECT id FROM pos_sales WHERE id=? AND company_id=? FOR SHARE", 2),
         (RECORD_SOURCE_SALE_READ, "SELECT s.id,s.company_id,s.branch_id,NULL::text department_id,s.version,s.number title,s.state status FROM pos_sales s WHERE s.id=? AND s.company_id=? AND (?::text IS NULL OR s.branch_id=?) AND (?::text IS NULL OR NULL::text=?) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=s.company_id\n    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_role_allows(g.role,g.company_id,'pos.read')\n    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=s.branch_id OR g.scope_kind='department' AND g.scope_node_id=NULL::text))", 9),
         (RECORD_SOURCE_SALE_GUARD, "EXISTS(SELECT 1 FROM pos_sales s WHERE s.id=? AND s.company_id=? AND s.version=? AND (?::text IS NULL OR s.branch_id=?) AND (?::text IS NULL OR NULL::text=?) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=s.company_id\n    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_role_allows(g.role,g.company_id,'pos.read')\n    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=s.branch_id OR g.scope_kind='department' AND g.scope_node_id=NULL::text)))", 10),
+        (METRIC_HISTORY_SCOPE, "SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=metric_scope.company_id\n    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_role_allows(g.role,g.company_id,'pos.reports')\n    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=metric_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=metric_scope.department_id)) allowed\n    FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) metric_scope", 6),
     ];
 
     #[test]
     fn r34_sql_is_byte_identical_with_expected_binds() {
-        assert_eq!(KINDS.len(), 16);
-        assert_eq!(EXPECTED.len(), 16);
+        assert_eq!(KINDS.len(), 17);
+        assert_eq!(EXPECTED.len(), 17);
         for (kind, expected, binds) in EXPECTED {
             assert!(supported(kind), "r34 kind must be allow listed: {kind}");
             let stmt = sql(kind).unwrap_or_else(|| panic!("missing SQL for {kind}"));
@@ -153,6 +162,7 @@ mod tests {
             PRODUCT_IMAGE_READ,
             STARTUP_SOURCE_STATE,
             RECORD_SOURCE_SALE_READ,
+            METRIC_HISTORY_SCOPE,
         ] {
             let stmt = sql(kind).expect("read kind");
             assert!(
