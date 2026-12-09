@@ -1,4 +1,3 @@
-import { sourceAccessSql } from '@erpx/collaboration-server/public/social-source-policy';
 import type { SqlDatabase, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import { sha256 } from '@erpx/platform-runtime-server/public/crypto';
@@ -10,12 +9,11 @@ import { createSocialSourceApplication, type SocialSourceRepository } from '@erp
 import { BusinessRuleError } from '@erpx/platform-shared-server/index';
 
 import {workSocialReadScope} from '@erpx/collaboration-server/public/work-social-read-policy';
-import {readablePostHead} from './read-tail-sql';
-import {nativeCollaborationGuard,nativeOwnerReadAll} from './native-owner-read';
+import {nativeCollaborationGuard,nativeOwnerReadAll,nativeOwnerReadFirst} from './native-owner-read';
 
 function application(db: SqlDatabase,purchase:Awaited<ReturnType<typeof workSocialReadScope>>={prefix:'',where:'TRUE',args:[]}) {
     const repository: SocialSourceRepository<SqlStatement> = { async publishedPost(id: string, companyId: string, userId: string, now: number, now2: number, value: string[]) {
-            return db.prepare(`${purchase.prefix}${readablePostHead('*', `p.state='published' AND ${sourceAccessSql("p", value.length ? "?::text" : undefined)} AND ${purchase.where}`)}`).bind(...purchase.args,id, companyId, userId, now, now2, ...value).first<PostRow>();
+            return nativeOwnerReadFirst<PostRow>(db, companyId, value.length ? 'social_source_published_post_with_assignment' : 'social_source_published_post', [...purchase.args, id, companyId, userId, now, now2, ...value], undefined, { ctePrefix: purchase.prefix, runtimePredicate: purchase.where });
         },
         guardPublishedSource(key: string, step: string, id: string, company_id: string, version: number, user: string, now: number, now2: number) {
             return nativeCollaborationGuard(db, 'system', 'social_source_published_guard', key, step, [id, company_id, version, user, now, now2]);

@@ -69,12 +69,14 @@ describe('Collaboration read-tail r38 call sites and binds', () => {
     expect(socialTask).not.toContain("'SELECT provider_json FROM social_ai_drafts");
   });
 
-  test('Rank3 both sites use the helper and keep their binds at the call sites', () => {
-    expect(socialSource).toContain(`\${purchase.prefix}\${readablePostHead('*', \`p.state='published' AND \${sourceAccessSql("p", value.length ? "?::text" : undefined)} AND \${purchase.where}\`)}`);
+  test('Rank3 the source site plans in Rust and the home site keeps its binds at the call site', () => {
+    expect(socialSource).toContain("value.length ? 'social_source_published_post_with_assignment' : 'social_source_published_post'");
     expect(socialHome).toContain(`\${purchase.prefix}\${readablePostHead('author_id', \`\${sourceAccessSql()} AND \${purchase.where}\`)}`);
     expect(socialSource).not.toContain('SELECT p.* FROM social_posts p WHERE');
+    expect(socialSource).not.toContain('readablePostHead');
     expect(socialHome).not.toContain('SELECT p.author_id FROM social_posts p WHERE');
-    expect(socialSource).toContain('.bind(...purchase.args,id, companyId, userId, now, now2, ...value)');
+    expect(socialSource).toContain('[...purchase.args, id, companyId, userId, now, now2, ...value]');
+    expect(socialSource).toContain('{ ctePrefix: purchase.prefix, runtimePredicate: purchase.where }');
     expect(socialHome).toContain('.bind(...purchase.args,id, companyId, userId, now, now2)');
   });
 });

@@ -6,15 +6,21 @@ import { nativeSystemNotificationPlan, type NativeOwnerPlan } from './native-sys
 
 export type { NativeOwnerPlan };
 
+/** Already-computed owner-policy fragments a registered kind splices around
+ * its fixed spans (the Work Social purchase CTE prefix and where clause).
+ * The native owner validates the shape before splicing; binds stay ordered. */
+export type NativeOwnerReadFragments = Readonly<{ ctePrefix?: string; runtimePredicate?: string }>;
+
 /** Fetch the fixed statement the native Collaboration owner registered for one
  * closed read kind. No SQL crosses the wire from the caller. */
 export function nativeOwnerReadPlan(
   companyId: string,
   kind: string,
   values: readonly unknown[] = [],
+  fragments?: NativeOwnerReadFragments,
 ): Promise<NativeOwnerPlan> {
   return nativeSystemNotificationPlan(companyId,
-    { userId: '', recordType: '', recordId: '', recordVersion: 0, message: '', kind, values_json: JSON.stringify(values) }, '', 0);
+    { userId: '', recordType: '', recordId: '', recordVersion: 0, message: '', kind, values_json: JSON.stringify(values), ...(fragments?.ctePrefix !== undefined ? { cte_prefix: fragments.ctePrefix } : {}), ...(fragments?.runtimePredicate !== undefined ? { runtime_predicate: fragments.runtimePredicate } : {}) }, '', 0);
 }
 
 /** Execute one owner-planned `all` read on the caller's open unit. */
@@ -23,8 +29,9 @@ export async function nativeOwnerReadAll<T = Record<string, unknown>>(
   companyId: string,
   kind: string,
   values: readonly unknown[] = [],
+  fragments?: NativeOwnerReadFragments,
 ): Promise<SqlResult<T>> {
-  return executeNativeAll<T>(db, await nativeOwnerReadPlan(companyId, kind, values));
+  return executeNativeAll<T>(db, await nativeOwnerReadPlan(companyId, kind, values, fragments));
 }
 
 /** Execute one owner-planned `first` read on the caller's open unit. */
@@ -34,8 +41,9 @@ export async function nativeOwnerReadFirst<T = Record<string, unknown>>(
   kind: string,
   values: readonly unknown[] = [],
   column?: string,
+  fragments?: NativeOwnerReadFragments,
 ): Promise<T | null> {
-  return executeNativeFirst<T>(db, await nativeOwnerReadPlan(companyId, kind, values), column);
+  return executeNativeFirst<T>(db, await nativeOwnerReadPlan(companyId, kind, values, fragments), column);
 }
 
 type GuardContext = Readonly<{ companyId?: string; db?: SqlDatabase; key?: string; now?: number }>;
