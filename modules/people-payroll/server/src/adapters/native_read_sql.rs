@@ -4299,6 +4299,73 @@ const SQL_PEOPLE_WORK_SOURCE_MANAGE_AUTH_IAM_AUTH_FRAG: &str = r#"WITH people_so
         AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='people' AND purchase.package_version=1))) UNION ALL __ERPX_PURCHASE_FRAGMENT__)permitted ON TRUE GROUP BY permitted.target_id"#;
 const READ_PEOPLE_WORK_SOURCE_MANAGE_AUTH_IAM_AUTH_FRAG: NativeReadStatement = NativeReadStatement { kind: RD_PEOPLE_WORK_SOURCE_MANAGE_AUTH_IAM_AUTH_FRAG, sql: SQL_PEOPLE_WORK_SOURCE_MANAGE_AUTH_IAM_AUTH_FRAG, bind_count: 16 };
 
+pub const RD_WORKFORCE_RECORD_TIME_PURCHASED_FRAG: &str = "people_payroll_rd_workforce_record_time_purchased_frag";
+const SQL_WORKFORCE_RECORD_TIME_PURCHASED_FRAG: &str = r#"SELECT visible.* FROM(SELECT ?::text id,?::text company_id)workforce_input CROSS JOIN LATERAL(WITH workforce_source_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT workforce_native.id,workforce_native.company_id,workforce_engagement.branch_id,workforce_engagement.department_id,workforce_native.status state,CASE WHEN workforce_native.status='submitted' AND workforce_native.submitted_by<>? AND workforce_person.user_id<>? THEN ((EXISTS(SELECT 1 FROM company_package_grants purchase WHERE purchase.company_id=workforce_native.company_id AND purchase.package_id='people-workforce' AND purchase.package_version=1 AND purchase.starts_at<=workforce_source_clock.now_ms AND purchase.state<>'inactive') AND EXISTS(SELECT 1 FROM company_package_grants parent WHERE parent.company_id=workforce_native.company_id AND parent.package_id='people' AND parent.package_version IN (1) AND parent.starts_at<=workforce_source_clock.now_ms AND parent.state<>'inactive'))) ELSE ((EXISTS(SELECT 1 FROM company_package_grants purchase WHERE purchase.company_id=workforce_native.company_id AND purchase.package_id='people-workforce' AND purchase.package_version=1 AND purchase.starts_at<=workforce_source_clock.now_ms AND purchase.state='active' AND (purchase.ends_at IS NULL OR purchase.ends_at>workforce_source_clock.now_ms)) AND EXISTS(SELECT 1 FROM company_package_grants parent WHERE parent.company_id=workforce_native.company_id AND parent.package_id='people' AND parent.package_version IN (1) AND parent.starts_at<=workforce_source_clock.now_ms AND parent.state='active' AND (parent.ends_at IS NULL OR parent.ends_at>workforce_source_clock.now_ms)))) END can_act,jsonb_build_object('source',to_jsonb(workforce_native),'engagement',to_jsonb(workforce_engagement),'person',jsonb_build_object('id',workforce_person.id,'companyId',workforce_person.company_id,'userId',workforce_person.user_id,'status',workforce_person.status,'mergedIntoId',workforce_person.merged_into_id))::text image
+ FROM hr_time_entries workforce_native 
+ LEFT JOIN hr_engagements workforce_engagement ON workforce_engagement.id=workforce_native.engagement_id AND workforce_engagement.company_id=workforce_native.company_id
+ LEFT JOIN hr_people workforce_person ON workforce_person.id=workforce_engagement.person_id AND workforce_person.company_id=workforce_native.company_id
+ CROSS JOIN workforce_source_clock CROSS JOIN LATERAL(SELECT workforce_native.company_id,workforce_engagement.branch_id,workforce_engagement.department_id)workforce_actor_scope
+ WHERE workforce_native.id=workforce_input.id AND workforce_native.company_id=workforce_input.company_id AND workforce_engagement.id IS NOT NULL AND workforce_person.id IS NOT NULL
+ AND (?::text IS NULL OR workforce_engagement.branch_id=?) AND (?::text IS NULL OR workforce_engagement.department_id=?) AND (__ERPX_PURCHASE_FRAGMENT__) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=workforce_native.company_id AND starts_at<=workforce_source_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=workforce_native.company_id AND retained_at<=workforce_source_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='people-workforce' AND purchase.package_version=1) AND EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=workforce_native.company_id AND starts_at<=workforce_source_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=workforce_native.company_id AND retained_at<=workforce_source_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') parent WHERE parent.package_id='people' AND parent.package_version IN (1))))) visible"#;
+const READ_WORKFORCE_RECORD_TIME_PURCHASED_FRAG: NativeReadStatement = NativeReadStatement { kind: RD_WORKFORCE_RECORD_TIME_PURCHASED_FRAG, sql: SQL_WORKFORCE_RECORD_TIME_PURCHASED_FRAG, bind_count: 8 };
+pub const RD_WORKFORCE_RECORD_TIME_UNPURCHASED_FRAG: &str = "people_payroll_rd_workforce_record_time_unpurchased_frag";
+const SQL_WORKFORCE_RECORD_TIME_UNPURCHASED_FRAG: &str = r#"SELECT visible.* FROM(SELECT ?::text id,?::text company_id)workforce_input CROSS JOIN LATERAL(WITH workforce_source_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT workforce_native.id,workforce_native.company_id,workforce_engagement.branch_id,workforce_engagement.department_id,workforce_native.status state,CASE WHEN workforce_native.status='submitted' AND workforce_native.submitted_by<>? AND workforce_person.user_id<>? THEN TRUE ELSE TRUE END can_act,jsonb_build_object('source',to_jsonb(workforce_native),'engagement',to_jsonb(workforce_engagement),'person',jsonb_build_object('id',workforce_person.id,'companyId',workforce_person.company_id,'userId',workforce_person.user_id,'status',workforce_person.status,'mergedIntoId',workforce_person.merged_into_id))::text image
+ FROM hr_time_entries workforce_native 
+ LEFT JOIN hr_engagements workforce_engagement ON workforce_engagement.id=workforce_native.engagement_id AND workforce_engagement.company_id=workforce_native.company_id
+ LEFT JOIN hr_people workforce_person ON workforce_person.id=workforce_engagement.person_id AND workforce_person.company_id=workforce_native.company_id
+ CROSS JOIN workforce_source_clock CROSS JOIN LATERAL(SELECT workforce_native.company_id,workforce_engagement.branch_id,workforce_engagement.department_id)workforce_actor_scope
+ WHERE workforce_native.id=workforce_input.id AND workforce_native.company_id=workforce_input.company_id AND workforce_engagement.id IS NOT NULL AND workforce_person.id IS NOT NULL
+ AND (?::text IS NULL OR workforce_engagement.branch_id=?) AND (?::text IS NULL OR workforce_engagement.department_id=?) AND (__ERPX_PURCHASE_FRAGMENT__) AND TRUE) visible"#;
+const READ_WORKFORCE_RECORD_TIME_UNPURCHASED_FRAG: NativeReadStatement = NativeReadStatement { kind: RD_WORKFORCE_RECORD_TIME_UNPURCHASED_FRAG, sql: SQL_WORKFORCE_RECORD_TIME_UNPURCHASED_FRAG, bind_count: 8 };
+pub const RD_WORKFORCE_RECORD_LEAVE_PURCHASED_FRAG: &str = "people_payroll_rd_workforce_record_leave_purchased_frag";
+const SQL_WORKFORCE_RECORD_LEAVE_PURCHASED_FRAG: &str = r#"SELECT visible.* FROM(SELECT ?::text id,?::text company_id)workforce_input CROSS JOIN LATERAL(WITH workforce_source_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT workforce_native.id,workforce_native.company_id,workforce_native.branch_id,workforce_native.department_id,workforce_native.state state,CASE WHEN workforce_native.state IN ('draft','rejected') THEN ((EXISTS(SELECT 1 FROM company_package_grants purchase WHERE purchase.company_id=workforce_native.company_id AND purchase.package_id='people-workforce' AND purchase.package_version=1 AND purchase.starts_at<=workforce_source_clock.now_ms AND purchase.state='active' AND (purchase.ends_at IS NULL OR purchase.ends_at>workforce_source_clock.now_ms)) AND EXISTS(SELECT 1 FROM company_package_grants parent WHERE parent.company_id=workforce_native.company_id AND parent.package_id='people' AND parent.package_version IN (1) AND parent.starts_at<=workforce_source_clock.now_ms AND parent.state='active' AND (parent.ends_at IS NULL OR parent.ends_at>workforce_source_clock.now_ms)))) ELSE ((EXISTS(SELECT 1 FROM company_package_grants purchase WHERE purchase.company_id=workforce_native.company_id AND purchase.package_id='people-workforce' AND purchase.package_version=1 AND purchase.starts_at<=workforce_source_clock.now_ms AND purchase.state<>'inactive') AND EXISTS(SELECT 1 FROM company_package_grants parent WHERE parent.company_id=workforce_native.company_id AND parent.package_id='people' AND parent.package_version IN (1) AND parent.starts_at<=workforce_source_clock.now_ms AND parent.state<>'inactive'))) END can_act,jsonb_build_object('source',to_jsonb(workforce_native),'engagement',to_jsonb(workforce_engagement),'person',jsonb_build_object('id',workforce_person.id,'companyId',workforce_person.company_id,'userId',workforce_person.user_id,'status',workforce_person.status,'mergedIntoId',workforce_person.merged_into_id))::text image
+ FROM leave_requests workforce_native LEFT JOIN employees legacy ON legacy.id=workforce_native.employee_id AND legacy.company_id=workforce_native.company_id
+ LEFT JOIN hr_engagements workforce_engagement ON workforce_engagement.id=workforce_native.engagement_id AND workforce_engagement.company_id=workforce_native.company_id
+ LEFT JOIN hr_people workforce_person ON workforce_person.id=COALESCE(workforce_native.person_id,workforce_engagement.person_id,legacy.person_id) AND workforce_person.company_id=workforce_native.company_id
+ CROSS JOIN workforce_source_clock CROSS JOIN LATERAL(SELECT workforce_native.company_id,workforce_native.branch_id,workforce_native.department_id)workforce_actor_scope
+ WHERE workforce_native.id=workforce_input.id AND workforce_native.company_id=workforce_input.company_id AND (workforce_native.engagement_id IS NULL OR workforce_engagement.id IS NOT NULL) AND (workforce_person.id IS NOT NULL OR legacy.id IS NOT NULL)
+ AND (?::text IS NULL OR workforce_native.branch_id=?) AND (?::text IS NULL OR workforce_native.department_id=?) AND (__ERPX_PURCHASE_FRAGMENT__) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=workforce_native.company_id AND starts_at<=workforce_source_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=workforce_native.company_id AND retained_at<=workforce_source_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='people-workforce' AND purchase.package_version=1) AND EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=workforce_native.company_id AND starts_at<=workforce_source_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=workforce_native.company_id AND retained_at<=workforce_source_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') parent WHERE parent.package_id='people' AND parent.package_version IN (1))))) visible"#;
+const READ_WORKFORCE_RECORD_LEAVE_PURCHASED_FRAG: NativeReadStatement = NativeReadStatement { kind: RD_WORKFORCE_RECORD_LEAVE_PURCHASED_FRAG, sql: SQL_WORKFORCE_RECORD_LEAVE_PURCHASED_FRAG, bind_count: 6 };
+pub const RD_WORKFORCE_RECORD_LEAVE_UNPURCHASED_FRAG: &str = "people_payroll_rd_workforce_record_leave_unpurchased_frag";
+const SQL_WORKFORCE_RECORD_LEAVE_UNPURCHASED_FRAG: &str = r#"SELECT visible.* FROM(SELECT ?::text id,?::text company_id)workforce_input CROSS JOIN LATERAL(WITH workforce_source_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT workforce_native.id,workforce_native.company_id,workforce_native.branch_id,workforce_native.department_id,workforce_native.state state,CASE WHEN workforce_native.state IN ('draft','rejected') THEN TRUE ELSE TRUE END can_act,jsonb_build_object('source',to_jsonb(workforce_native),'engagement',to_jsonb(workforce_engagement),'person',jsonb_build_object('id',workforce_person.id,'companyId',workforce_person.company_id,'userId',workforce_person.user_id,'status',workforce_person.status,'mergedIntoId',workforce_person.merged_into_id))::text image
+ FROM leave_requests workforce_native LEFT JOIN employees legacy ON legacy.id=workforce_native.employee_id AND legacy.company_id=workforce_native.company_id
+ LEFT JOIN hr_engagements workforce_engagement ON workforce_engagement.id=workforce_native.engagement_id AND workforce_engagement.company_id=workforce_native.company_id
+ LEFT JOIN hr_people workforce_person ON workforce_person.id=COALESCE(workforce_native.person_id,workforce_engagement.person_id,legacy.person_id) AND workforce_person.company_id=workforce_native.company_id
+ CROSS JOIN workforce_source_clock CROSS JOIN LATERAL(SELECT workforce_native.company_id,workforce_native.branch_id,workforce_native.department_id)workforce_actor_scope
+ WHERE workforce_native.id=workforce_input.id AND workforce_native.company_id=workforce_input.company_id AND (workforce_native.engagement_id IS NULL OR workforce_engagement.id IS NOT NULL) AND (workforce_person.id IS NOT NULL OR legacy.id IS NOT NULL)
+ AND (?::text IS NULL OR workforce_native.branch_id=?) AND (?::text IS NULL OR workforce_native.department_id=?) AND (__ERPX_PURCHASE_FRAGMENT__) AND TRUE) visible"#;
+const READ_WORKFORCE_RECORD_LEAVE_UNPURCHASED_FRAG: NativeReadStatement = NativeReadStatement { kind: RD_WORKFORCE_RECORD_LEAVE_UNPURCHASED_FRAG, sql: SQL_WORKFORCE_RECORD_LEAVE_UNPURCHASED_FRAG, bind_count: 6 };
+pub const RD_WORKFORCE_RECORD_OVERTIME_PURCHASED_FRAG: &str = "people_payroll_rd_workforce_record_overtime_purchased_frag";
+const SQL_WORKFORCE_RECORD_OVERTIME_PURCHASED_FRAG: &str = r#"SELECT visible.* FROM(SELECT ?::text id,?::text company_id)workforce_input CROSS JOIN LATERAL(WITH workforce_source_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT workforce_native.id,workforce_native.company_id,workforce_native.branch_id,workforce_native.department_id,workforce_native.state state,CASE WHEN workforce_native.state IN ('draft','rejected') THEN ((EXISTS(SELECT 1 FROM company_package_grants purchase WHERE purchase.company_id=workforce_native.company_id AND purchase.package_id='people-workforce' AND purchase.package_version=1 AND purchase.starts_at<=workforce_source_clock.now_ms AND purchase.state='active' AND (purchase.ends_at IS NULL OR purchase.ends_at>workforce_source_clock.now_ms)) AND EXISTS(SELECT 1 FROM company_package_grants parent WHERE parent.company_id=workforce_native.company_id AND parent.package_id='people' AND parent.package_version IN (1) AND parent.starts_at<=workforce_source_clock.now_ms AND parent.state='active' AND (parent.ends_at IS NULL OR parent.ends_at>workforce_source_clock.now_ms)))) ELSE ((EXISTS(SELECT 1 FROM company_package_grants purchase WHERE purchase.company_id=workforce_native.company_id AND purchase.package_id='people-workforce' AND purchase.package_version=1 AND purchase.starts_at<=workforce_source_clock.now_ms AND purchase.state<>'inactive') AND EXISTS(SELECT 1 FROM company_package_grants parent WHERE parent.company_id=workforce_native.company_id AND parent.package_id='people' AND parent.package_version IN (1) AND parent.starts_at<=workforce_source_clock.now_ms AND parent.state<>'inactive'))) END can_act,jsonb_build_object('source',to_jsonb(workforce_native),'engagement',to_jsonb(workforce_engagement),'person',jsonb_build_object('id',workforce_person.id,'companyId',workforce_person.company_id,'userId',workforce_person.user_id,'status',workforce_person.status,'mergedIntoId',workforce_person.merged_into_id))::text image
+ FROM overtime_requests workforce_native 
+ LEFT JOIN hr_engagements workforce_engagement ON workforce_engagement.id=workforce_native.engagement_id AND workforce_engagement.company_id=workforce_native.company_id
+ LEFT JOIN hr_people workforce_person ON workforce_person.id=workforce_engagement.person_id AND workforce_person.company_id=workforce_native.company_id
+ CROSS JOIN workforce_source_clock CROSS JOIN LATERAL(SELECT workforce_native.company_id,workforce_native.branch_id,workforce_native.department_id)workforce_actor_scope
+ WHERE workforce_native.id=workforce_input.id AND workforce_native.company_id=workforce_input.company_id AND workforce_engagement.id IS NOT NULL AND workforce_person.id IS NOT NULL
+ AND (?::text IS NULL OR workforce_native.branch_id=?) AND (?::text IS NULL OR workforce_native.department_id=?) AND (__ERPX_PURCHASE_FRAGMENT__) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=workforce_native.company_id AND starts_at<=workforce_source_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=workforce_native.company_id AND retained_at<=workforce_source_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='people-workforce' AND purchase.package_version=1) AND EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=workforce_native.company_id AND starts_at<=workforce_source_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=workforce_native.company_id AND retained_at<=workforce_source_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') parent WHERE parent.package_id='people' AND parent.package_version IN (1))))) visible"#;
+const READ_WORKFORCE_RECORD_OVERTIME_PURCHASED_FRAG: NativeReadStatement = NativeReadStatement { kind: RD_WORKFORCE_RECORD_OVERTIME_PURCHASED_FRAG, sql: SQL_WORKFORCE_RECORD_OVERTIME_PURCHASED_FRAG, bind_count: 6 };
+pub const RD_WORKFORCE_RECORD_OVERTIME_UNPURCHASED_FRAG: &str = "people_payroll_rd_workforce_record_overtime_unpurchased_frag";
+const SQL_WORKFORCE_RECORD_OVERTIME_UNPURCHASED_FRAG: &str = r#"SELECT visible.* FROM(SELECT ?::text id,?::text company_id)workforce_input CROSS JOIN LATERAL(WITH workforce_source_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT workforce_native.id,workforce_native.company_id,workforce_native.branch_id,workforce_native.department_id,workforce_native.state state,CASE WHEN workforce_native.state IN ('draft','rejected') THEN TRUE ELSE TRUE END can_act,jsonb_build_object('source',to_jsonb(workforce_native),'engagement',to_jsonb(workforce_engagement),'person',jsonb_build_object('id',workforce_person.id,'companyId',workforce_person.company_id,'userId',workforce_person.user_id,'status',workforce_person.status,'mergedIntoId',workforce_person.merged_into_id))::text image
+ FROM overtime_requests workforce_native 
+ LEFT JOIN hr_engagements workforce_engagement ON workforce_engagement.id=workforce_native.engagement_id AND workforce_engagement.company_id=workforce_native.company_id
+ LEFT JOIN hr_people workforce_person ON workforce_person.id=workforce_engagement.person_id AND workforce_person.company_id=workforce_native.company_id
+ CROSS JOIN workforce_source_clock CROSS JOIN LATERAL(SELECT workforce_native.company_id,workforce_native.branch_id,workforce_native.department_id)workforce_actor_scope
+ WHERE workforce_native.id=workforce_input.id AND workforce_native.company_id=workforce_input.company_id AND workforce_engagement.id IS NOT NULL AND workforce_person.id IS NOT NULL
+ AND (?::text IS NULL OR workforce_native.branch_id=?) AND (?::text IS NULL OR workforce_native.department_id=?) AND (__ERPX_PURCHASE_FRAGMENT__) AND TRUE) visible"#;
+const READ_WORKFORCE_RECORD_OVERTIME_UNPURCHASED_FRAG: NativeReadStatement = NativeReadStatement { kind: RD_WORKFORCE_RECORD_OVERTIME_UNPURCHASED_FRAG, sql: SQL_WORKFORCE_RECORD_OVERTIME_UNPURCHASED_FRAG, bind_count: 6 };
+
 const READS: &[NativeReadStatement] = &[
     READ_RD_LEAVE_REPORT_1,
     READ_RD_LEAVE_REPORT_2,
@@ -4920,6 +4987,12 @@ const READS: &[NativeReadStatement] = &[
     READ_PEOPLE_WORK_SOURCE_MANAGE_AUTH_IAM_DENIED_FRAG,
     READ_PEOPLE_WORK_SOURCE_MANAGE_DENIED_IAM_AUTH_FRAG,
     READ_PEOPLE_WORK_SOURCE_MANAGE_AUTH_IAM_AUTH_FRAG,
+    READ_WORKFORCE_RECORD_TIME_PURCHASED_FRAG,
+    READ_WORKFORCE_RECORD_TIME_UNPURCHASED_FRAG,
+    READ_WORKFORCE_RECORD_LEAVE_PURCHASED_FRAG,
+    READ_WORKFORCE_RECORD_LEAVE_UNPURCHASED_FRAG,
+    READ_WORKFORCE_RECORD_OVERTIME_PURCHASED_FRAG,
+    READ_WORKFORCE_RECORD_OVERTIME_UNPURCHASED_FRAG,
 ];
 
 /// Whether a kind is an allow-listed owner read (never a write command).
@@ -5290,7 +5363,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 620);
+        assert_eq!(READS.len(), 626);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -5315,7 +5388,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 620);
+        assert_eq!(READS.len(), 626);
     }
 
     #[test]
@@ -5614,6 +5687,44 @@ mod tests {
         );
         assert!(!is_fragment_read(RD_PEOPLE_RECORD_ACTUAL));
         assert!(is_fragment_read(RD_PEOPLE_CLEARANCE_NOTIFICATION_FRAG));
+    }
+
+    #[test]
+    fn workforce_record_fragment_templates_are_bounded_and_splice_under_guards() {
+        for (kind, binds) in [
+            (RD_WORKFORCE_RECORD_TIME_PURCHASED_FRAG, 8usize),
+            (RD_WORKFORCE_RECORD_TIME_UNPURCHASED_FRAG, 8usize),
+            (RD_WORKFORCE_RECORD_LEAVE_PURCHASED_FRAG, 6usize),
+            (RD_WORKFORCE_RECORD_LEAVE_UNPURCHASED_FRAG, 6usize),
+            (RD_WORKFORCE_RECORD_OVERTIME_PURCHASED_FRAG, 6usize),
+            (RD_WORKFORCE_RECORD_OVERTIME_UNPURCHASED_FRAG, 6usize),
+        ] {
+            let read = read_statement(kind).expect("read kind");
+            let upper = read.sql.to_ascii_uppercase();
+            assert!(upper.starts_with("SELECT"), "{}", read.kind);
+            assert!(!upper.contains("INSERT"), "{}", read.kind);
+            assert!(!upper.contains("UPDATE "), "{}", read.kind);
+            assert!(!upper.contains("DELETE"), "{}", read.kind);
+            assert!(!upper.contains("FOR UPDATE"), "{}", read.kind);
+            assert!(!upper.contains("FOR SHARE"), "{}", read.kind);
+            assert_eq!(read.bind_count, binds, "{}", read.kind);
+            assert_eq!(read.sql.matches('?').count(), binds, "{}", read.kind);
+            assert!(is_fragment_read(kind), "{}", read.kind);
+            assert!(is_read(kind), "{}", read.kind);
+            let assembled = assembled_fragment_read(kind, "TRUE")
+                .expect("fragment kind")
+                .expect("safe fragment");
+            assert!(!assembled.contains(FRAGMENT_MARKER), "{}", read.kind);
+        }
+        assert_eq!(
+            assembled_fragment_read(RD_WORKFORCE_RECORD_TIME_PURCHASED_FRAG, ""),
+            Some(Err(()))
+        );
+        assert_eq!(
+            assembled_fragment_read(RD_WORKFORCE_RECORD_LEAVE_PURCHASED_FRAG, "TRUE; DROP TABLE t"),
+            Some(Err(()))
+        );
+        assert!(!is_fragment_read(RD_WORKFORCE_RECORD_ACTUAL));
     }
 
 }
