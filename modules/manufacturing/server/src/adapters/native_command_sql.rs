@@ -42,6 +42,8 @@ pub struct ReadScope<'a> {
     pub role: Option<&'a str>,
     pub limit: Option<i64>,
     pub kind: Option<&'a str>,
+    pub witness: Option<&'a str>,
+    pub modules_json: Option<&'a str>,
 }
 
 /// A plan ready for the caller to run on its existing SQL snapshot.
@@ -83,6 +85,8 @@ fn scope_required(_kind: &str, field: BindField) -> BusinessError {
         BindField::Role => "The Manufacturing read needs a role.",
         BindField::Limit => "The Manufacturing read needs a limit.",
         BindField::Kind => "The Manufacturing read needs a record kind.",
+        BindField::Witness => "The Manufacturing read needs a source witness.",
+        BindField::ModulesJson => "The Manufacturing read needs selected modules.",
     };
     BusinessError::invalid("MANUFACTURING_READ_SCOPE_REQUIRED", message)
 }
@@ -118,6 +122,8 @@ fn bind_fields(plan: &'static ReadPlan, scope: &ReadScope<'_>) -> Result<BoundPl
             BindField::Role => scope.role.map(str::to_owned),
             BindField::Limit => scope.limit.map(|value| value.to_string()),
             BindField::Kind => scope.kind.map(str::to_owned),
+            BindField::Witness => scope.witness.map(str::to_owned),
+            BindField::ModulesJson => scope.modules_json.map(str::to_owned),
         };
         match value {
             Some(value) => binds.push(Some(value)),
@@ -189,6 +195,8 @@ mod tests {
             role: Some("role-1"),
             limit: Some(26),
             kind: Some("specification"),
+            witness: Some("witness-1"),
+            modules_json: Some("[\"manufacturing\"]"),
         }
     }
 

@@ -121,7 +121,7 @@ const PURCHASED: readonly {
 const SETTLEMENT_HELPER_SHA256 = '6148599099b4f976ed67ce0b00159ace964e446d550ad4bc2d4ee3c2a8b7a846';
 const SCOPED_HELPER_SHA256 = 'adff1bbe57ae0038ac67e0fef8cd0bfcf3d43fd00f256828c0e01e57318b2baa';
 /** Lock-bearing, native and cross-owner witnesses are untouched by r37. */
-const NATIVE_COMMAND_SHA256 = '22c66b0f96a29e1116d1aafe400c3b26e68cb0b72393660f348b09134b549ca9'; // attachment-image + executive-cost + purchase + attachment-purchase-record plans appended
+const NATIVE_COMMAND_SHA256 = '5b46ccac7574878f6070d505931bda5f75d7ec269ce481cfbbf3dee25422501b'; // attachment-image + executive-cost + purchase + attachment-purchase-record/allowed plans appended
 const FINANCE_RECORD_SHA256 = '8af7875e4c3da11f3b2d19d3053dffb7302c0bb1ba32d37d7840efb58edc1dbd';
 const COMMAND_CALLER_SHA256 = 'd6c1fc09ddf81231443821d61359853eeda7892819caec083d2a2407e5060394';
 const OBLIGATIONS_CALLER_SHA256 = '079ed0689cd226efaa5d78bc1f0e2464cf6b59dc27e96247496277063d4f42a2';

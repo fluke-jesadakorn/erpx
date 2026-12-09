@@ -18,6 +18,9 @@ use std::collections::BTreeMap;
 use std::{future::Future, pin::Pin, sync::Arc};
 
 const BODY_LIMIT: usize = 8 * 1024;
+/// Read-plan envelopes may carry one explicit source-witness bind (≤16384
+/// chars, JSON-escaped in the body); the lock route keeps the 8 KiB limit.
+const PLAN_BODY_LIMIT: usize = 64 * 1024;
 const ORIGIN_HEADER: HeaderName = HeaderName::from_static("origin");
 
 /// The owner-planned statement for one closed read kind.
@@ -55,6 +58,8 @@ pub struct NativeReadPlanScope {
     pub role: Option<String>,
     pub limit: Option<i64>,
     pub kind: Option<String>,
+    pub witness: Option<String>,
+    pub modules_json: Option<String>,
 }
 
 impl NativeReadPlanScope {
@@ -87,6 +92,8 @@ impl NativeReadPlanScope {
             role: self.role.as_deref(),
             limit: self.limit,
             kind: self.kind.as_deref(),
+            witness: self.witness.as_deref(),
+            modules_json: self.modules_json.as_deref(),
         }
     }
 }
@@ -216,6 +223,16 @@ fn bounded_scope(scope: &NativeReadPlanScope) -> Result<(), BusinessError> {
             return Err(invalid());
         }
     }
+    if let Some(witness) = scope.witness.as_deref() {
+        if witness.is_empty() || witness.len() > 16384 {
+            return Err(invalid());
+        }
+    }
+    if let Some(modules) = scope.modules_json.as_deref() {
+        if modules.is_empty() || modules.len() > 512 {
+            return Err(invalid());
+        }
+    }
     Ok(())
 }
 
@@ -338,7 +355,7 @@ async fn read_plan(
         if request.uri().query().is_some() {
             return Err(invalid());
         }
-        let bytes = to_bytes(request.into_body(), BODY_LIMIT)
+        let bytes = to_bytes(request.into_body(), PLAN_BODY_LIMIT)
             .await
             .map_err(|_| invalid())?;
         let envelope: PlanEnvelope = serde_json::from_slice(&bytes).map_err(|_| invalid())?;
@@ -459,6 +476,8 @@ mod tests {
             role: Some("role-1".into()),
             limit: Some(26),
             kind: Some("specification".into()),
+            witness: Some("witness-1".into()),
+            modules_json: Some("[\"manufacturing\"]".into()),
         }
     }
 

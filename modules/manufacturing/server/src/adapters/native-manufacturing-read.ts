@@ -74,6 +74,8 @@ export const MANUFACTURING_RD_PURCHASE_APPROVED_SCENARIO = 'purchase-approved-sc
 export const MANUFACTURING_RD_PURCHASE_APPROVED_RECOMMENDATION = 'purchase-approved-recommendation';
 export const MANUFACTURING_RD_PURCHASE_WORKSPACE_RECORDS = 'purchase-workspace-records';
 export const MANUFACTURING_RD_ATTACHMENT_PURCHASE_RECORD = 'attachment-purchase-record';
+export const MANUFACTURING_RD_ATTACHMENT_PURCHASE_ALLOWED_READ = 'attachment-purchase-allowed-read';
+export const MANUFACTURING_RD_ATTACHMENT_PURCHASE_ALLOWED_WRITE = 'attachment-purchase-allowed-write';
 
 /** Caller-unit guard kinds. Each plans one exact read-only assertion condition
  * through the owner registry and hands it to the Workflow assertion writer. */
@@ -132,6 +134,8 @@ export type NativeManufacturingReadScope = Readonly<{
   role?: string;
   limit?: number;
   kind?: string;
+  witness?: string;
+  modulesJson?: string;
 }>;
 
 export type NativeManufacturingPlan = Readonly<{
@@ -198,6 +202,8 @@ const KINDS = new Set<string>([
   MANUFACTURING_RD_PURCHASE_APPROVED_RECOMMENDATION,
   MANUFACTURING_RD_PURCHASE_WORKSPACE_RECORDS,
   MANUFACTURING_RD_ATTACHMENT_PURCHASE_RECORD,
+  MANUFACTURING_RD_ATTACHMENT_PURCHASE_ALLOWED_READ,
+  MANUFACTURING_RD_ATTACHMENT_PURCHASE_ALLOWED_WRITE,
 ]);
 
 const GUARDS = new Set<string>([
@@ -260,6 +266,8 @@ function validateScope(scope: NativeManufacturingReadScope, invalidScope: () => 
   for (const value of [scope.id, scope.companyId, scope.branchId, scope.specificationId, scope.orderId, scope.productId, scope.status, scope.userId, scope.assignmentId, scope.module, scope.commandId, scope.operation, scope.recordId, scope.actorId, scope.currency, scope.query, scope.cursorId, scope.departmentId, scope.role, scope.kind]) {
     if (value !== undefined && (value.length === 0 || value.length > 200)) invalidScope();
   }
+  if (scope.witness !== undefined && (scope.witness.length === 0 || scope.witness.length > 16384)) invalidScope();
+  if (scope.modulesJson !== undefined && (scope.modulesJson.length === 0 || scope.modulesJson.length > 512)) invalidScope();
 }
 
 /** Plan one statement through the owner route without accepting caller SQL. */
