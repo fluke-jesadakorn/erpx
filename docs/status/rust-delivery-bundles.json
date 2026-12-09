@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32886,
+    "revision": 32891,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T11:03:50.286Z",
-      "expiresAt": "2026-12-09T11:33:50.286Z",
+      "heartbeatAt": "2026-12-09T11:05:08.245Z",
+      "expiresAt": "2026-12-09T11:35:08.245Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -354064,7 +354064,7 @@
         "owner": "benefits",
         "title": "Benefits write route purity",
         "kind": "migration",
-        "status": "pending",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -354078,13 +354078,34 @@
           "owner:benefits"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "6337a88d06b876d3d9fa539f5d913fb30a3de317",
+        "implementedCommit": "da3b75e291cb4b45ede0bb8a4669aecdc9344ef9",
+        "lastPushedSha": "da3b75e291cb4b45ede0bb8a4669aecdc9344ef9",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "da3b75e291cb4b45ede0bb8a4669aecdc9344ef9",
+            "before": 3,
+            "after": 0,
+            "note": "Route purity: 3 write kinds previously resolved via read_statement->WRITES fallback now resolve via command_http.rs write arm (write_statement direct, same bind validation); fallback removed, read_statement is reads-only again. No TS change; wire behaviour byte-identical."
+          },
+          {
+            "command": "cargo test -p erpx-benefits-server --lib",
+            "result": "passed",
+            "sourceSha": "da3b75e291cb4b45ede0bb8a4669aecdc9344ef9",
+            "note": "47 passed incl. new route write-arm test (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "da3b75e291cb4b45ede0bb8a4669aecdc9344ef9",
+            "note": "worker exit 0; lead re-run no benefits error lines."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "command_http.rs (benefits crate) currently resolves only read/lock statements; worker added read_statement->WRITES fallback (behaviour identical, writes excluded from STATEMENTS=109). Purity follow-up: add write arm in command_http.rs resolving write_statement() directly (projects precedent), remove read_statement fallback, keep tests green. Remaining benefits TS fallbacks (exec-metric engineering, record engineering shapes) stay in retire.benefits.remaining-sites.",
+        "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
       },
@@ -354345,20 +354366,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 3214,
-      "migratedPackets": 2740,
+      "migratedPackets": 2741,
       "statusCounts": {
-        "pending": 44,
+        "pending": 43,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2740,
+        "migrated": 2741,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T11:04:56.541Z",
+    "updatedAt": "2026-12-09T11:05:18.315Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
