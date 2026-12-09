@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32912,
+    "revision": 32918,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T11:07:30.426Z",
-      "expiresAt": "2026-12-09T11:37:30.426Z",
+      "heartbeatAt": "2026-12-09T11:08:09.202Z",
+      "expiresAt": "2026-12-09T11:38:09.202Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -353311,7 +353311,7 @@
         "owner": "legal",
         "title": "Legal guard and law-corpus write sites",
         "kind": "migration",
-        "status": "pending",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -353329,13 +353329,34 @@
           "owner:legal"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "7973efdcdab37b8c342df714e9fc96ec9800d393",
+        "implementedCommit": "891af9b40dbea93adb135bf202e872f40d7303d1",
+        "lastPushedSha": "891af9b40dbea93adb135bf202e872f40d7303d1",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "891af9b40dbea93adb135bf202e872f40d7303d1",
+            "before": 6,
+            "after": 0,
+            "note": "5 guard kinds via legal-guard-plan-sources.json (digest 7b2d6d0f, 36 guard kinds total) + 2 law-review write kinds in NEW separate legal-write-plan-sources.json (digest d38f15b0) with plan_legal_write branch disjoint from reads/guards (tested). Descriptor ordering analysed (following steps do not read revision state; projects precedent). All 6 files audit = 0."
+          },
+          {
+            "command": "cargo test -p erpx-legal-server --lib",
+            "result": "passed",
+            "sourceSha": "891af9b40dbea93adb135bf202e872f40d7303d1",
+            "note": "181 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "891af9b40dbea93adb135bf202e872f40d7303d1",
+            "note": "worker PASS both projects; lead re-run no legal error lines."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "5 guard assertion sites need legal-guard-plan-sources.json claim (1 kind each censused); law-corpus 2 write shapes need write registry claim; operations (168) + metric (112) exploding spaces census-only; knowledge prod/eng purchase shapes (8) fallback.",
+        "nextAction": "Closed by lead; remaining legal misc tracked.",
         "handoff": null,
         "scopeRefinementRequired": false
       },
@@ -354632,6 +354653,42 @@
         "nextAction": "Closed by lead; collab2/eng tracked.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.legal.remaining-misc-sites",
+        "goalId": "G4",
+        "owner": "legal",
+        "title": "Legal remaining misc sites and write re-export",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/legal/server/src/adapters/legal/operations.ts",
+          "modules/legal/server/src/adapters/legal/knowledge.ts",
+          "modules/legal/server/src/adapters/executive-metric-projections.ts",
+          "modules/legal/server/src/adapters/record-purchases.ts",
+          "modules/legal/server/src/adapters/work-purchases.ts",
+          "modules/legal/server/src/adapters/native_read_plan.rs",
+          "modules/legal/server/src/adapters/native-legal-read.ts",
+          "modules/legal/server/src/adapters/legal-read-plan-sources.json",
+          "modules/legal/server/src/public/legal_read_plan.rs",
+          "tests/unit/legal/**"
+        ],
+        "resources": [
+          "owner:legal"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "operations (168 shapes) + metric (112) exploding spaces need fragment/composition design; knowledge prod/eng purchase shapes (8); record-purchases + work-purchases unclaimed adapters census; write kinds public/legal_read_plan.rs re-export follow-up (crate-visible only today, consumer is in-crate bridge).",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -354640,21 +354697,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3219,
-      "migratedPackets": 2744,
+      "totalPackets": 3220,
+      "migratedPackets": 2745,
       "statusCounts": {
         "pending": 45,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2744,
+        "migrated": 2745,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T11:07:59.434Z",
+    "updatedAt": "2026-12-09T11:08:49.812Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
