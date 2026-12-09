@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32698,
+    "revision": 32704,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T09:50:50.062Z",
-      "expiresAt": "2026-12-09T10:20:50.062Z",
+      "heartbeatAt": "2026-12-09T09:53:29.944Z",
+      "expiresAt": "2026-12-09T10:23:29.944Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -351904,6 +351904,66 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.legal.evidence-point-prod",
+        "goalId": "G4",
+        "owner": "legal",
+        "title": "Legal evidence point prod reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/legal/server/src/adapters/executive-main-evidence-sources.ts",
+          "modules/legal/server/src/adapters/legal-read-plan-sources.json",
+          "modules/legal/server/src/adapters/native-legal-read.ts",
+          "modules/legal/server/src/adapters/native_read_plan.rs",
+          "tests/unit/legal/**"
+        ],
+        "resources": [
+          "owner:legal"
+        ],
+        "claim": null,
+        "baseSha": "23de30636f0fe2c368f7d3ce500bd05f2431d2db",
+        "implementedCommit": "048b2ea18f46c9db0e6b70fda662e83954bed522",
+        "lastPushedSha": "048b2ea18f46c9db0e6b70fda662e83954bed522",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "048b2ea18f46c9db0e6b70fda662e83954bed522",
+            "before": 8,
+            "after": 4,
+            "residual": [
+              {
+                "path": "modules/legal/server/src/adapters/executive-main-evidence-sources.ts",
+                "writes": 4,
+                "removalTaskId": "retire.legal.exec-evidence-fallback",
+                "removalCondition": "Register evidence search prod kinds (32, staged by family) and dim-flag engineering kinds (point 4 + search), then remove retained TS builders."
+              }
+            ],
+            "note": "8 kinds native (obligation/hold point x n/r x enf/mgr prod; kinds 423 -> 431). Point prod fully native for accepted shapes."
+          },
+          {
+            "command": "cargo test -p erpx-legal-server --lib",
+            "result": "passed",
+            "sourceSha": "048b2ea18f46c9db0e6b70fda662e83954bed522",
+            "note": "179 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "048b2ea18f46c9db0e6b70fda662e83954bed522",
+            "note": "worker exit 0; lead re-run no legal error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -351912,21 +351972,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3172,
-      "migratedPackets": 2712,
+      "totalPackets": 3173,
+      "migratedPackets": 2713,
       "statusCounts": {
         "pending": 30,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2712,
+        "migrated": 2713,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T09:51:00.583Z",
+    "updatedAt": "2026-12-09T09:53:41.198Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
