@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33137,
+    "revision": 33143,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T11:43:18.631Z",
-      "expiresAt": "2026-12-09T12:13:18.631Z",
+      "heartbeatAt": "2026-12-09T11:43:49.604Z",
+      "expiresAt": "2026-12-09T12:13:49.604Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -356358,7 +356358,7 @@
         "owner": "customer-360",
         "title": "Customer360 timeline shared helper and portal eng",
         "kind": "migration",
-        "status": "pending",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -356373,13 +356373,34 @@
           "owner:customer_360"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "53ad3a98a5812d91f4bdc67681549699f090c185",
+        "implementedCommit": "8e5ea45c7ddb97690f222ebeb59a6292841b3af4",
+        "lastPushedSha": "8e5ea45c7ddb97690f222ebeb59a6292841b3af4",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "8e5ea45c7ddb97690f222ebeb59a6292841b3af4",
+            "before": 1,
+            "after": 0,
+            "note": "Portal eng template native (1 kind sha d800f422, binds [company], scheduled trailing consumed by planner; strict reconstruction run12/fp64/manifest64 + version==release-fp==compiled artifact via include_str depth-verified, db-list XOR roster-3). Non-release module: no built-rollout form exists. Unbuilt+attestation residual fails closed (supported built-eng carrier covered). Timeline helper extracted verbatim to customer-read-sources.ts (timelineScope/timelineSupportVisible/timelinePurchasedSupport) - planner oracle 32x2 unchanged green, binds/order unchanged. Customer-360 audit = 0."
+          },
+          {
+            "command": "cargo test -p erpx-customer-360-server --lib",
+            "result": "passed",
+            "sourceSha": "8e5ea45c7ddb97690f222ebeb59a6292841b3af4",
+            "note": "17 passed incl portal-eng test; commerce 124 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "8e5ea45c7ddb97690f222ebeb59a6292841b3af4",
+            "note": "worker exit 0; lead re-run no customer-360 error lines."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Bridge duplicates timeline.ts visible()/axis logic (timeline.ts outside prior claim) - extract shared axis helper into timeline.ts and delete bridge duplicate. Portal.ts eng shape (scheduledFeaturePredicate customer_authority inline attestation literals) different family - validated scheduled-fragment template per legal/PMS precedent. Commerce exec defensive prepare(sql) shared line disposition after recent branch deletion.",
+        "nextAction": "Closed by lead; commerce defensive tracked.",
         "handoff": null,
         "scopeRefinementRequired": false
       },
@@ -356940,6 +356961,34 @@
         "nextAction": "Closed by lead; core/cross-owner tracked.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.commerce.exec-defensive-prepare",
+        "goalId": "G4",
+        "owner": "commerce",
+        "title": "Commerce exec shared defensive prepare disposition",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/commerce/server/src/adapters/executive-metric-projections.ts",
+          "tests/unit/commerce/**"
+        ],
+        "resources": [
+          "owner:commerce"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Shared defensive prepare(sql) line in commerce executive-metric-projections remains for foreign metric ids (unreachable for commerce-owned ids after recent-customer planner). Census remaining arms; fail-closed kind '' or delete if unreachable proven (talent/precedent).",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -356948,21 +356997,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3260,
-      "migratedPackets": 2780,
+      "totalPackets": 3261,
+      "migratedPackets": 2781,
       "statusCounts": {
         "pending": 50,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2780,
+        "migrated": 2781,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T11:43:35.816Z",
+    "updatedAt": "2026-12-09T11:44:14.999Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
