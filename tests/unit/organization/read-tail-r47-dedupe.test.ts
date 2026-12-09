@@ -1,39 +1,36 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { workerCompanyRolloutGuard } from '../../../modules/organization/server/src/adapters/organization-read-tail-sources-r47';
 
 const srcRoot = resolve(__dirname, '../../../modules/organization/server/src');
 const adapters = resolve(srcRoot, 'adapters');
 const read = (name: string) => readFileSync(resolve(adapters, name), 'utf8');
-const helper = read('organization-read-tail-sources-r47.ts');
 
-// The pre-r47 (BEFORE=239) inline literal. Only the scheduled-feature predicate
-// tail varies; the wrapper is rendered verbatim by the shared helper.
+// The pre-r47 (BEFORE=239) inline literal head. Both guard sites now
+// dispatch every scheduled form to nativeOrgGuard kinds; the exact
+// open/prod SQL bytes are pinned in the Rust registry tests.
 const INLINE = 'EXISTS(SELECT 1 FROM organization_nodes worker_company WHERE worker_company.id=? AND ';
-const ORACLE = (predicate: string) => `${INLINE}${predicate})`;
-
-// Predicate expressions passed verbatim at each call site (from pre-r47 source).
-const SITES: [string, string, string][] = [
-  ['collaboration-reply-rollout.ts',
-    "workerCompanyRolloutGuard(`(${scheduledFeaturePredicate('worker_company.id','collaboration')} AND ${scheduledFeaturePredicate('worker_company.id','agent')})`)",
-    "(${scheduledFeaturePredicate('worker_company.id','collaboration')} AND ${scheduledFeaturePredicate('worker_company.id','agent')})"],
-  ['executive-generation-workspace-guard.ts',
-    "workerCompanyRolloutGuard(scheduledGeneration('worker_company.id'))",
-    "scheduledGeneration('worker_company.id')"],
-];
 
 describe('Organization read-tail r47 parameterized head', () => {
-  test('r47 helper renders byte-identical SQL to every replaced literal', () => {
-    expect(workerCompanyRolloutGuard('<P>')).toBe(ORACLE('<P>'));
-    expect(workerCompanyRolloutGuard('A AND B')).toBe(ORACLE('A AND B'));
-    for (const [, , predicate] of SITES) {
-      expect(workerCompanyRolloutGuard(predicate)).toBe(ORACLE(predicate));
+  test('both guard sites dispatch every scheduled form to native guard kinds', () => {
+    const sites: [string, string][] = [
+      ['collaboration-reply-rollout.ts', 'collaboration'],
+      ['executive-generation-workspace-guard.ts', 'operations'],
+    ];
+    for (const [file, moduleId] of sites) {
+      const src = read(file);
+      expect(src).toContain(`scheduledFeaturePredicate('worker_company.id','${moduleId}')`);
+      expect(src).toContain(`scheduledFeaturePredicate('worker_company.id','agent')`);
+      expect(src).toContain('nativeOrgGuard(');
+      // Exact dispatch gates per scheduled form (see dispatched table below).
+      expect(src).toContain(`${moduleId === 'operations' ? 'ops' : 'collab'}==='TRUE'&&agent==='TRUE'`);
+      expect(src).toContain("startsWith('(SELECT (EXISTS(SELECT 1 FROM company_feature_rollouts')");
+      expect(src).toContain("startsWith('(SELECT (FALSE OR (')");
+      expect(src).toContain("includes('company_release_acceptances')");
     }
   });
 
-  test('r47 defines one new helper and every r17-r46 helper is untouched', () => {
-    expect(helper.match(/export const workerCompanyRolloutGuard =/g) ?? []).toHaveLength(1);
+  test('every r17-r46 helper is untouched', () => {
     for (const [file, names] of [
       ['organization-column-alias-families.ts', ['companyIdProjection', 'nodeTreeCte', 'nodeActiveScope', 'maxVersionSource', 'denialAggregateClause', 'staffLevelNumberSource', 'snapshotProjection']],
       ['organization-column-alias-families-r27.ts', ['activeNodeByKind', 'twoColumnLookup', 'nodeKindByIdCompany', 'versionedNodeActiveGuard']],
@@ -83,8 +80,6 @@ describe('Organization read-tail r47 parameterized head', () => {
       expect((src.match(/\[company\]/g) ?? []).length).toBe(3);
       expect((src.match(/\[company,`\(/g) ?? []).length).toBe(2);
     }
-    expect((helper.match(/SELECT 1 FROM organization_nodes worker_company/g) ?? []).length).toBe(1);
-
     // LOCK TABLE, FOR SHARE/FOR UPDATE and spaced JOIN constants stay byte-identical.
     expect(read('project-worker-startup-sources.ts')).toContain("'org_lock_project_worker_sources'");
     expect(read('pms-command-facts.ts')).toContain("'org_lock_pms_branch_active'");
@@ -106,8 +101,9 @@ describe('Organization read-tail r47 parameterized head', () => {
       }
     };
     walk(srcRoot);
-    // r47 collapses two worker-company rollout guards into one shared source (-1).
-    expect(space).toBe(108);
+    // r47 collapses two worker-company rollout guards into one shared source (-1);
+    // the shared helper was later deleted when both sites went fully native (-1).
+    expect(space).toBe(107);
     expect(space).toBeLessThan(239);
   });
 });

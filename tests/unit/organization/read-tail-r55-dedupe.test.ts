@@ -50,7 +50,7 @@ const fakeDb = (log: Fetch[]) => ({
 }) as never;
 type Query = { sql: string; params: unknown[] };
 const fakeClient = (log: Query[]) => ({
-  query: (sql: string, params: unknown[]) => { log.push({ sql, params }); return {}; },
+  query: (sql: string, params: unknown[]) => { log.push({ sql, params }); return { rows: [{ id: 'e1' }] }; },
 }) as never;
 
 describe('Organization read-tail r55 dedupe', () => {
@@ -70,11 +70,34 @@ describe('Organization read-tail r55 dedupe', () => {
     }
   });
 
-  test('the remaining r55 call site renders the same bytes and keeps its binds', () => {
+  test('the former r55 call site now plans the native engagement read with its binds', async () => {
+    // Landed cutover (d9a8c25f3): applyEffect6 plans
+    // 'lifecycle_read_rehire_engagement' via nativeOrgAll instead of composing
+    // personEngagementJoin(TAIL_EFFECT6) locally; binds travel in the plan
+    // payload in [level_id, manager, company_id] order and execute on the
+    // caller's unit through the transaction client.
     const queries: Query[] = [];
-    lifecycleOrganizationFacts(fakeClient(queries)).applyEffect6('m', 'c', 7);
-    expect(queries[0].sql).toBe(joinOracle(TAIL_EFFECT6));
-    expect(queries[0].params).toEqual(['m', 'c', 7]);
+    const bodies: { kind: string; values: unknown[] }[] = [];
+    const previous = process.env.ERPX_NATIVE_ORGANIZATION_CONFIG;
+    process.env.ERPX_NATIVE_ORGANIZATION_CONFIG = JSON.stringify({
+      privateBaseUrl: 'http://127.0.0.1:44992', timeoutMs: 1000,
+      holdings: [{ origin: 'https://acme.example.com', holdingSlug: 'acme', holdingId: 'h001' }],
+    });
+    vi.stubGlobal('fetch', vi.fn(async (_url: URL, init: RequestInit) => {
+      const body = JSON.parse(String(init.body)) as { kind: string; values: unknown[] };
+      bodies.push(body);
+      return new Response(JSON.stringify({ data: { sql: 'SELECT ?,?,?', values: body.values } }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }));
+    try {
+      const result = await lifecycleOrganizationFacts(fakeClient(queries)).applyEffect6('m', 'c', 7);
+      expect(bodies.map(b => b.kind)).toEqual(['lifecycle_read_rehire_engagement']);
+      expect(bodies.map(b => b.values)).toEqual([[7, 'm', 'c']]);
+      expect(queries[0].params).toEqual([7, 'm', 'c']);
+      expect(result).toEqual({ rows: [{ id: 'e1' }], rowCount: 1 });
+    } finally {
+      if (previous === undefined) delete process.env.ERPX_NATIVE_ORGANIZATION_CONFIG; else process.env.ERPX_NATIVE_ORGANIZATION_CONFIG = previous;
+      vi.unstubAllGlobals();
+    }
   });
 
   test('inline heads are gone, call sites delegate, and r50/r53/r54 helpers, locks and spaced JOINs stay untouched', () => {
@@ -92,17 +115,17 @@ describe('Organization read-tail r55 dedupe', () => {
     expect(helper.match(/export const personEngagementJoin =/g) ?? []).toHaveLength(1);
     expect(payroll.split('latestEmployeeEngagementId(').length - 1).toBe(0);
     expect(directory.split('latestEmployeeEngagementId(').length - 1).toBe(0);
-    expect(lifecycle.split('personEngagementJoin(').length - 1).toBe(1);
+    expect(lifecycle.split('personEngagementJoin(').length - 1).toBe(0);
     expect(approvals.split('personEngagementJoin(').length - 1).toBe(0);
 
     // The two former r55 consumers now use the published People Payroll
-    // producer reads; the local renderer remains for effect6 only.
+    // producer reads; effect6 now plans the native engagement read (d9a8c25f3).
     expect(payroll).toContain('organizationPayrollPeopleRows(database, companyId, branchId, branchId2, departmentId, departmentId2, value, value2, value3, value4, value5)');
     expect(directory).toContain('organizationDirectoryPerson(database, value, value2, personId, companyId, value3, value4, branchId, branchId2, departmentId, departmentId2)');
-    expect(lifecycle).toContain('personEngagementJoin("JOIN staff_levels l ON l.id=e.level_id');
+    expect(lifecycle).toContain("'lifecycle_read_rehire_engagement'");
     expect(approvals).toContain("'org_guard_appointed_policy_person'");
     expect(approvals).toContain("'org_guard_appointed_policy_authority'");
-    expect(lifecycle).toContain('[manager, company_id, level_id]');
+    expect(lifecycle).toContain('[level_id, manager, company_id]');
     expect(approvals).toContain('value2,database,value2[1]!');
 
     // Protected helpers (r50 nodeExistsGuard, r54 activeNodeByKind) are defined
@@ -149,7 +172,7 @@ describe('Organization read-tail r55 dedupe', () => {
     // r60 folds two level-history head literals (-2 literals, +1 renderer): 208 - 1 = 207.
     // r61 folds two position-package projection heads (-2 literals, +1 renderer): 207 - 1 = 206.
     // No other owner path is touched.
-    expect(space).toBe(108);
+    expect(space).toBe(107);
     expect(space).toBeLessThan(218);
   });
 });

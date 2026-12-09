@@ -54,8 +54,12 @@ describe('Organization read-tail r37 leave-policy version family', () => {
   test('inline family literals are gone, sources delegate, locks and spaced JOIN constants are retained', async () => {
     expect(worker).not.toContain(WORKER_LITERAL);
     expect(staff).not.toContain(STAFF_LITERAL);
-    expect(worker.split('leavePolicyVersionLookup(').length - 1).toBeGreaterThanOrEqual(1);
-    expect(staff.split('leavePolicyVersionLookup(').length - 1).toBeGreaterThanOrEqual(1);
+    // Landed cutovers (d9a8c25f3 lifecycle worker reads, 305950cf7 staff
+    // default leave reads): both readers now plan through native kinds.
+    expect(worker.split('leavePolicyVersionLookup(').length - 1).toBe(0);
+    expect(staff.split('leavePolicyVersionLookup(').length - 1).toBe(0);
+    expect(worker).toContain("'lifecycle_read_leave_default'");
+    expect(staff).toContain("'staff_default_leave_version'");
     // No locks were added to this family; the PMS branch lock is a different
     // statement planned by the native lock registry.
     expect(worker).not.toContain('FOR SHARE');

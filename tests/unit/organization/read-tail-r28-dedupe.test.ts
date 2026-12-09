@@ -56,12 +56,16 @@ describe('Organization read-tail r28 relation/alias-parameterized families', () 
     }
   });
 
-  test('inline literals are gone and every fact reader calls its r28 helper', () => {
+  test('inline literals are gone, graph guard is native-planned, and remaining fact readers call native kinds', () => {
     for (const table of ['organization_positions', 'staff_levels', 'organization_nodes']) {
       expect(graphGuard).not.toContain(`jsonb_agg(to_jsonb(${table === 'organization_positions' ? 'p' : table === 'staff_levels' ? 'l' : 'n'})`);
       expect(projectWorker).not.toContain(`jsonb_agg(to_jsonb(${table === 'organization_positions' ? 'p' : table === 'staff_levels' ? 'l' : 'n'})`);
     }
-    expect(graphGuard.split('companySnapshotAggregate(').length - 1).toBe(3);
+    // Landed cutover (7045a15e4): the graph guard snapshot read + guard are
+    // planned by the native Organization owner; the r28 helper has no caller here.
+    expect(graphGuard.split('companySnapshotAggregate(').length - 1).toBe(0);
+    expect(graphGuard).toContain("'org_read_organization_graph'");
+    expect(graphGuard).toContain("'org_guard_organization_graph'");
     expect(projectWorker.split('companySnapshotAggregate(').length - 1).toBe(0);
     expect(projectWorker).toContain("'project_worker_source_image'");
     expect(attachmentRead).not.toContain('(SELECT to_jsonb(branch) FROM organization_nodes branch WHERE branch.id=node.branch_id');
