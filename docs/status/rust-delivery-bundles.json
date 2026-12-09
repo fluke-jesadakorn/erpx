@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32038,
+    "revision": 32049,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T05:51:48.867Z",
-      "expiresAt": "2026-12-09T06:21:48.867Z",
+      "heartbeatAt": "2026-12-09T05:53:30.024Z",
+      "expiresAt": "2026-12-09T06:23:30.024Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -345619,6 +345619,93 @@
         "nextAction": "Closed by lead after parallel slice review.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.attachment-read-image",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance attachment read source images",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/attachment-read-sources.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "fb7872ba1936363e80ca5b3894fa1dd703d4805e",
+        "implementedCommit": "7588c044dc525a4424a5d767397a3bacd8a14392",
+        "lastPushedSha": "7588c044dc525a4424a5d767397a3bacd8a14392",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "7588c044dc525a4424a5d767397a3bacd8a14392",
+            "before": 1,
+            "after": 0,
+            "note": "29 attachment image kinds native (READS 822 -> 851, SELECT pin 610 -> 600); ScalarFirst preserves string witness; finance lib 230 passed lead re-verified"
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "7588c044dc525a4424a5d767397a3bacd8a14392"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.collaboration.inbox-candidates",
+        "goalId": "G4",
+        "owner": "collaboration",
+        "title": "Collaboration inbox candidates read",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/collaboration/server/src/adapters/inbox.ts",
+          "modules/collaboration/server/src/adapters/notification_statement.rs",
+          "tests/unit/collaboration/**"
+        ],
+        "resources": [
+          "owner:collaboration"
+        ],
+        "claim": null,
+        "baseSha": "7588c044dc525a4424a5d767397a3bacd8a14392",
+        "implementedCommit": "a74501ae5dfb578040e8860f26d0ca7372c0e3e0",
+        "lastPushedSha": "a74501ae5dfb578040e8860f26d0ca7372c0e3e0",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "a74501ae5dfb578040e8860f26d0ca7372c0e3e0",
+            "before": 1,
+            "after": 0,
+            "note": "16 inbox_candidates kinds native (Rust half in 271e8f7cc; TS switch + pins here); clock exact-match + predicate guards; collaboration lib 288 passed lead re-verified"
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "a74501ae5dfb578040e8860f26d0ca7372c0e3e0"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -345627,21 +345714,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3052,
-      "migratedPackets": 2607,
+      "totalPackets": 3054,
+      "migratedPackets": 2609,
       "statusCounts": {
         "pending": 15,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2607,
+        "migrated": 2609,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T05:52:17.575Z",
+    "updatedAt": "2026-12-09T05:53:47.369Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
