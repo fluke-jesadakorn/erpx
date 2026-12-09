@@ -873,6 +873,50 @@ export async function nativePosStartupEntryProdUnbuiltStatement<T = SqlValueRow>
 }
 
 /**
+ * Owner-issued POS startup-entry scope probe, production built-artifact
+ * shape. The SQL lives in the native POS owner registry (`read_tail_r34_reads`,
+ * prod-built branch/non-branch dynamic kinds): the release literal is
+ * stamped from the same compiled artifact and the planner fails closed
+ * while unbuilt. The caller dispatches only under the exact built gate
+ * (production, engineering FALSE for every scheduled module, built
+ * artifact). Caller-transaction read; binds stay in retired order.
+ */
+export async function nativePosStartupEntryProdBuiltStatement<T = SqlValueRow>(
+  db: SqlDatabase,
+  facts: PosStartupEntryFacts,
+): Promise<T | null> {
+  const kind = facts.branchId ? 'pos_read_startup_entry_prod_built_branch' : 'pos_read_startup_entry_prod_built_nonbranch';
+  return nativePosOne<T>(db, facts.companyId, kind, [
+    facts.companyId, facts.branchId, facts.assignmentId, facts.userId, facts.role,
+    facts.assignmentVersion, ...facts.permissionArgs,
+  ]);
+}
+
+export type PosStartupEntryEngFacts = PosStartupEntryFacts & { engineering: string };
+
+/**
+ * Owner-issued POS startup-entry scope probe, production
+ * engineering-attestation shape. The SQL lives in the native POS owner
+ * registry (`read_tail_r34_reads`, prod-eng branch/non-branch dynamic
+ * kinds): the scheduled segment is built in Rust from the trailing
+ * renderer-computed attestation predicate, which the planner re-validates
+ * and reconstructs identity-exact before use (the fragment is consumed by
+ * the planner, never executed as a bind). The caller dispatches only under
+ * the exact eng gate (production, identical non-FALSE predicate for every
+ * scheduled module). Caller-transaction read; binds stay in retired order.
+ */
+export async function nativePosStartupEntryProdEngStatement<T = SqlValueRow>(
+  db: SqlDatabase,
+  facts: PosStartupEntryEngFacts,
+): Promise<T | null> {
+  const kind = facts.branchId ? 'pos_read_startup_entry_prod_eng_branch' : 'pos_read_startup_entry_prod_eng_nonbranch';
+  return nativePosOne<T>(db, facts.companyId, kind, [
+    facts.companyId, facts.branchId, facts.assignmentId, facts.userId, facts.role,
+    facts.assignmentVersion, ...facts.permissionArgs, facts.engineering,
+  ]);
+}
+
+/**
  * Owner-issued POS product-image source lock read. The SQL lives in the
  * native POS owner registry (`read_tail_r34_reads`, kind
  * `pos_lock_product_image_source`) and is byte-identical to the retired

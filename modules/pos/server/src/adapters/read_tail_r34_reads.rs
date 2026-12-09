@@ -8,6 +8,9 @@
 //! TypeScript SQL, mirror or fallback remains for this family. Genuine
 //! cross-owner projection builders stay in their POS adapters.
 
+use serde_json::Value;
+use std::sync::OnceLock;
+
 pub const ATTACH_OWNER_SALE: &str = "pos_attachment_owner_sale";
 pub const ATTACH_OWNER_REFUND: &str = "pos_attachment_owner_refund";
 pub const ATTACH_OWNER_SHIFT: &str = "pos_attachment_owner_shift";
@@ -43,6 +46,16 @@ pub const STARTUP_ENTRY_NONBRANCH: &str = "pos_read_startup_entry_nonbranch";
 /// TypeScript builder. Binds stay retired.
 pub const STARTUP_ENTRY_PROD_UNBUILT_BRANCH: &str = "pos_read_startup_entry_prod_unbuilt_branch";
 pub const STARTUP_ENTRY_PROD_UNBUILT_NONBRANCH: &str = "pos_read_startup_entry_prod_unbuilt_nonbranch";
+/// POS startup-entry production dynamic kinds retired from
+/// `startup-entry.ts`: built-artifact and engineering-attestation shapes
+/// planned by `dynamic_statement` below (release stamped from the same
+/// compiled artifact; attestation predicate validated identity-exact).
+/// Binds stay retired (12 branch / 21 non-branch; eng kinds carry the
+/// validated predicate as a trailing planner-only value).
+pub const STARTUP_ENTRY_PROD_BUILT_BRANCH: &str = "pos_read_startup_entry_prod_built_branch";
+pub const STARTUP_ENTRY_PROD_BUILT_NONBRANCH: &str = "pos_read_startup_entry_prod_built_nonbranch";
+pub const STARTUP_ENTRY_PROD_ENG_BRANCH: &str = "pos_read_startup_entry_prod_eng_branch";
+pub const STARTUP_ENTRY_PROD_ENG_NONBRANCH: &str = "pos_read_startup_entry_prod_eng_nonbranch";
 /// POS product-image source lock retired from `pos-image-source.ts`: the
 /// `FOR SHARE OF image,source,link,set_row` lease with its file-owner
 /// projection joins rendered byte-identical. Binds stay retired.
@@ -90,6 +103,10 @@ pub const KINDS: &[&str] = &[
     STARTUP_ENTRY_NONBRANCH,
     STARTUP_ENTRY_PROD_UNBUILT_BRANCH,
     STARTUP_ENTRY_PROD_UNBUILT_NONBRANCH,
+    STARTUP_ENTRY_PROD_BUILT_BRANCH,
+    STARTUP_ENTRY_PROD_BUILT_NONBRANCH,
+    STARTUP_ENTRY_PROD_ENG_BRANCH,
+    STARTUP_ENTRY_PROD_ENG_NONBRANCH,
     PRODUCT_IMAGE_SOURCE_LOCK,
     PMS_ROLLOUT_FACTS,
     EXEC_POS_SALES_STATUS,
@@ -365,6 +382,328 @@ pub fn sql(kind: &str) -> Option<&'static str> {
     })
 }
 
+/// POS startup-entry production templates retired from `startup-entry.ts`:
+/// the fixed branch/non-branch statements with one scheduled-segment slot.
+/// The built segment and the engineering segment (built from the validated
+/// attestation predicate) carry no `?` placeholders, so bind counts stay
+/// 12/21 in retired order. Release literals are stamped from the same
+/// compiled release artifact; built/eng kinds fail closed while unbuilt.
+const SQL_STARTUP_ENTRY_PROD_BRANCH_TEMPLATE: &str = r#"WITH pos_startup_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT a.id FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) a CROSS JOIN (SELECT ?::text company_id,?::text branch_id,NULL::text department_id) pos_startup_scope CROSS JOIN pos_startup_clock
+  WHERE a.id=? AND a.user_id=? AND a.company_id=pos_startup_scope.company_id AND a.role=? AND a.version=? AND a.scope_kind IN ('holding','branch')
+  AND (FALSE OR (EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=pos_startup_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'inventory.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=pos_startup_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=pos_startup_scope.department_id)) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=pos_startup_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'inventory.prepare')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=pos_startup_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=pos_startup_scope.department_id))))
+  AND __POS_SCHEDULED__
+  AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=pos_startup_scope.company_id AND starts_at<=pos_startup_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=pos_startup_scope.company_id AND retained_at<=pos_startup_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='pos' AND purchase.package_version=1))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=pos_startup_scope.company_id AND starts_at<=pos_startup_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=pos_startup_scope.company_id AND retained_at<=pos_startup_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='pos' AND purchase.package_version=1)) OR (EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=pos_startup_scope.company_id AND starts_at<=pos_startup_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=pos_startup_scope.company_id AND retained_at<=pos_startup_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='pms' AND purchase.package_version=1)) OR (EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=pos_startup_scope.company_id AND starts_at<=pos_startup_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=pos_startup_scope.company_id AND retained_at<=pos_startup_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='sales' AND purchase.package_version=1)) OR (EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=pos_startup_scope.company_id AND starts_at<=pos_startup_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=pos_startup_scope.company_id AND retained_at<=pos_startup_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='manufacturing' AND purchase.package_version=1))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=pos_startup_scope.company_id AND starts_at<=pos_startup_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=pos_startup_scope.company_id AND retained_at<=pos_startup_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='pos' AND purchase.package_version=1)))"#;
+const SQL_STARTUP_ENTRY_PROD_NONBRANCH_TEMPLATE: &str = r#"WITH pos_startup_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT a.id FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) a CROSS JOIN (SELECT ?::text company_id,?::text branch_id,NULL::text department_id) pos_startup_scope CROSS JOIN pos_startup_clock
+  WHERE a.id=? AND a.user_id=? AND a.company_id=pos_startup_scope.company_id AND a.role=? AND a.version=? AND a.scope_kind IN ('holding','branch')
+  AND ((EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=pos_startup_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'finance.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=pos_startup_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=pos_startup_scope.department_id)) AND (EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=pos_startup_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'finance.write')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=pos_startup_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=pos_startup_scope.department_id)) OR EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=pos_startup_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'finance.approve')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=pos_startup_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=pos_startup_scope.department_id)))) OR (EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=pos_startup_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'inventory.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=pos_startup_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=pos_startup_scope.department_id)) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=pos_startup_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'inventory.prepare')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=pos_startup_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=pos_startup_scope.department_id))))
+  AND __POS_SCHEDULED__
+  AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=pos_startup_scope.company_id AND starts_at<=pos_startup_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=pos_startup_scope.company_id AND retained_at<=pos_startup_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='pos' AND purchase.package_version=1))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=pos_startup_scope.company_id AND starts_at<=pos_startup_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=pos_startup_scope.company_id AND retained_at<=pos_startup_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='pos' AND purchase.package_version=1)) OR (EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=pos_startup_scope.company_id AND starts_at<=pos_startup_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=pos_startup_scope.company_id AND retained_at<=pos_startup_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='pms' AND purchase.package_version=1)) OR (EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=pos_startup_scope.company_id AND starts_at<=pos_startup_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=pos_startup_scope.company_id AND retained_at<=pos_startup_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='sales' AND purchase.package_version=1)) OR (EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=pos_startup_scope.company_id AND starts_at<=pos_startup_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=pos_startup_scope.company_id AND retained_at<=pos_startup_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='manufacturing' AND purchase.package_version=1))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=pos_startup_scope.company_id AND starts_at<=pos_startup_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=pos_startup_scope.company_id AND retained_at<=pos_startup_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='pos' AND purchase.package_version=1)))"#;
+/// Rollout-active predicate template (built accepted-release shape), shared
+/// by the built and engineering scheduled segments. The release literal is
+/// stamped from the same compiled artifact at plan time.
+const SQL_ROLLOUT_ACTIVE_BUILT: &str = r#"(CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND EXISTS(SELECT 1 FROM company_release_acceptances release
+    JOIN company_legal_release_revisions revision ON revision.company_id=release.company_id
+    JOIN (SELECT "company_id","status","version" FROM company_business_acceptance) setup ON setup.company_id=release.company_id
+    WHERE release.company_id=f.company_id AND release.revoked_at IS NULL
+    AND release.scope_version='legal-th-operations-v1' AND release.software_version='__POS_RELEASE__'
+    AND release.configuration_revision=revision.revision AND setup.status='accepted' AND setup.version=release.setup_version
+    AND release.id=(SELECT latest.id FROM company_release_acceptances latest WHERE latest.company_id=release.company_id AND latest.scope_version=release.scope_version ORDER BY latest.created_at DESC,latest.id DESC LIMIT 1)
+    
+    AND NOT EXISTS(SELECT 1 FROM (VALUES ('legal_workflows','legal.manage'),('legal_content','legal.manage'),('legal_access','organization.manage'),('legal_documents','legal.manage'),('legal_ai','legal.manage'),('legal_release','organization.manage'),('legal_operations','organization.manage')) AS required(id,permission) WHERE NOT EXISTS(
+      SELECT 1 FROM company_release_gate_reviews gate JOIN (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) reviewer ON reviewer.id=gate.assignment_id
+      WHERE gate.company_id=release.company_id AND gate.release_id=release.id AND gate.criterion_id=required.id
+      AND gate.state='passed' AND gate.permission=required.permission AND reviewer.user_id=gate.reviewer_id
+      AND reviewer.company_id=release.company_id AND reviewer.scope_kind='holding'
+      AND iam_assignment_active(reviewer.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+      AND iam_principal_active(reviewer.user_id,reviewer.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+      AND iam_role_allows(reviewer.role,reviewer.company_id,required.permission)
+      AND NOT iam_same_person(gate.reviewer_id,release.requested_by,release.company_id)))) ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND EXISTS(SELECT 1 FROM company_release_acceptances release
+    JOIN company_release_revisions revision ON revision.company_id=release.company_id
+    JOIN (SELECT "company_id","status","version" FROM company_business_acceptance) setup ON setup.company_id=release.company_id
+    WHERE release.company_id=f.company_id AND release.revoked_at IS NULL
+    AND release.scope_version='thai-hotel-v1-crm-analytics' AND release.software_version='__POS_RELEASE__'
+    AND release.configuration_revision=revision.revision AND setup.status='accepted' AND setup.version=release.setup_version
+    AND release.id=(SELECT latest.id FROM company_release_acceptances latest WHERE latest.company_id=release.company_id AND latest.scope_version=release.scope_version ORDER BY latest.created_at DESC,latest.id DESC LIMIT 1)
+    AND (SELECT count(*) FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) branch WHERE branch.company_id=release.company_id AND branch.kind='branch' AND branch.status='active')=1 AND (SELECT NOT EXISTS(SELECT 1 FROM (SELECT "id","company_id","name","base_currency","accounting_basis","status","version","created_by","created_at","updated_at" FROM finance_charts) c WHERE c.company_id=scope_company.id AND c.base_currency<>'THB')
+    AND NOT EXISTS(SELECT 1 FROM (SELECT "company_id","chart_id","currency","receivable_account_id","payable_account_id","revenue_account_id","inventory_account_id","clearing_account_id","cogs_account_id","input_tax_account_id","output_tax_account_id","cash_account_id" FROM commerce_settings) c WHERE c.company_id=scope_company.id AND c.currency<>'THB')
+    AND NOT EXISTS(SELECT 1 FROM (SELECT "company_id","currency" FROM pos_settings) c WHERE c.company_id=scope_company.id AND c.currency<>'THB')
+    AND NOT EXISTS(SELECT 1 FROM (SELECT "id","company_id","branch_id","name","business_date","state","config_json","version","created_by","updated_at" FROM pms_properties) c WHERE c.company_id=scope_company.id AND c.config_json::jsonb->>'currency' IS DISTINCT FROM 'THB')
+    AND NOT EXISTS(SELECT 1 FROM (SELECT "id","company_id","name","country_code","currency","frequency","timezone","calendar_json","status","created_by","created_at","updated_at","overtime_multiplier_bps","proration_method","schedule_enabled","pay_delay_days","schedule_anchor_date","schedule_version" FROM hr_pay_groups) c WHERE c.company_id=scope_company.id AND c.status='active' AND (c.country_code<>'TH' OR c.currency<>'THB'))
+    FROM (SELECT release.company_id::text AS id) scope_company)
+    AND NOT EXISTS(SELECT 1 FROM (VALUES ('documentation','organization.manage'),('hotel','pms.approve'),('crm_analytics','commerce.approve'),('marketing_analytics','records.write'),('restaurant','pos.approve'),('procurement','organization.manage'),('hr','people.manage'),('thai_payroll','payroll.approve'),('ai','organization.manage'),('money_access','finance.approve'),('release','organization.manage'),('operations','organization.manage'),('hotel_signoff','pms.approve'),('payroll_signoff','payroll.approve'),('finance_signoff','finance.approve')) AS required(id,permission) WHERE NOT EXISTS(
+      SELECT 1 FROM company_release_gate_reviews gate JOIN (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) reviewer ON reviewer.id=gate.assignment_id
+      WHERE gate.company_id=release.company_id AND gate.release_id=release.id AND gate.criterion_id=required.id
+      AND gate.state='passed' AND gate.permission=required.permission AND reviewer.user_id=gate.reviewer_id
+      AND reviewer.company_id=release.company_id AND reviewer.scope_kind='holding'
+      AND iam_assignment_active(reviewer.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+      AND iam_principal_active(reviewer.user_id,reviewer.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+      AND iam_role_allows(reviewer.role,reviewer.company_id,required.permission)
+      AND NOT iam_same_person(gate.reviewer_id,release.requested_by,release.company_id)))))) END)"#;
+
+fn release_version() -> &'static str {
+    static VERSION: OnceLock<String> = OnceLock::new();
+    VERSION
+        .get_or_init(|| {
+            serde_json::from_str::<Value>(include_str!(
+                "../../../../../platform/catalogue/src/release-artifact.json"
+            ))
+            .ok()
+            .and_then(|value| value.get("softwareVersion")?.as_str().map(str::to_owned))
+            .unwrap_or_else(|| "unbuilt".to_owned())
+        })
+        .as_str()
+}
+
+fn is_lower_hex(s: &str, len: usize) -> bool {
+    s.len() == len && s.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+fn extract_literal<'a>(s: &'a str, marker: &str) -> Option<&'a str> {
+    let start = s.find(marker)? + marker.len();
+    let rest = &s[start..];
+    let stop = rest.find('\'')?;
+    Some(&rest[..stop])
+}
+
+fn validate_roster_identity(identity: &str) -> bool {
+    let Some(rest) = identity.strip_prefix(
+        "/*erpx-native-engineering-fence*/ (current_user='erpx_test_admin' AND session_user='erpx_test_admin' AND floor(extract(epoch FROM pg_postmaster_start_time())*1000)::bigint=",
+    ) else {
+        return false;
+    };
+    const MS_END: &str = " AND EXISTS(SELECT 1 FROM pg_database d JOIN pg_roles role ON role.rolname=current_user WHERE d.datname=current_database() AND pg_get_userbyid(d.datdba)='erpx_test_admin' AND NOT role.rolsuper AND NOT role.rolcreaterole AND NOT role.rolreplication AND NOT role.rolbypassrls AND role.rolcanlogin AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','UPDATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','UPDATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','DELETE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','DELETE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','INSERT') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','INSERT') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','TRUNCATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','TRUNCATE') AND NOT EXISTS(SELECT 1 FROM aclexplode(COALESCE(d.datacl,acldefault('d',d.datdba))) acl WHERE acl.grantee=0 AND acl.privilege_type='CONNECT') AND (";
+    let Some(ms_end) = rest.find(MS_END) else {
+        return false;
+    };
+    let ms_str = &rest[..ms_end];
+    let Ok(ms) = ms_str.parse::<u64>() else {
+        return false;
+    };
+    if ms == 0 || ms > 9007199254740991 || ms.to_string() != ms_str {
+        return false;
+    }
+    let Some(entries_str) = rest[ms_end + MS_END.len()..].strip_suffix(")))") else {
+        return false;
+    };
+    let mut rest_entries = entries_str;
+    let mut count = 0;
+    let mut tokens: Vec<&str> = Vec::new();
+    let mut oids: Vec<u64> = Vec::new();
+    loop {
+        let Some(r1) = rest_entries.strip_prefix("(d.datname='erpx_dev_rust_") else {
+            return false;
+        };
+        let Some(tok_end) = r1.find("' AND d.oid=") else {
+            return false;
+        };
+        let token = &r1[..tok_end];
+        if !is_lower_hex(token, 32) || tokens.contains(&token) {
+            return false;
+        }
+        let r2 = &r1[tok_end + "' AND d.oid=".len()..];
+        const OID_END: &str =
+            "::oid AND shobj_description(d.oid,'pg_database')='erpx-rust-test:";
+        let Some(oid_end) = r2.find(OID_END) else {
+            return false;
+        };
+        let oid_str = &r2[..oid_end];
+        let Ok(oid) = oid_str.parse::<u64>() else {
+            return false;
+        };
+        if oid == 0 || oid > 4294967295 || oid.to_string() != oid_str || oids.contains(&oid) {
+            return false;
+        }
+        let r3 = &r2[oid_end + OID_END.len()..];
+        let Some(tok2_end) = r3.find("')") else {
+            return false;
+        };
+        if &r3[..tok2_end] != token {
+            return false;
+        }
+        tokens.push(token);
+        oids.push(oid);
+        count += 1;
+        let after = &r3[tok2_end + 2..];
+        if after.is_empty() {
+            break;
+        }
+        let Some(next) = after.strip_prefix(" OR ") else {
+            return false;
+        };
+        rest_entries = next;
+    }
+    count == 3
+}
+
+/// Validate the renderer-computed engineering predicate for the
+/// `engineering_subject.company_id` expression (the only form the startup
+/// scheduled segment computes). Mirrors the PMS feature-guard validation:
+/// fixed segments and literal formats are re-validated and the fragment is
+/// reconstructed identity-exact before substitution (fail-closed).
+fn validate_eng_predicate(fragment: &str, artifact: &str) -> bool {
+    if fragment.is_empty() || fragment.len() > 32768 {
+        return false;
+    }
+    const FENCE: &str = "/*erpx-native-engineering-fence*/";
+    if fragment.matches(FENCE).count() > 1 {
+        return false;
+    }
+    let ban_checked = fragment.replace(FENCE, "");
+    if ban_checked.contains(';')
+        || ban_checked.contains("--")
+        || ban_checked.contains("/*")
+        || ban_checked.contains("*/")
+    {
+        return false;
+    }
+    let (Some(run), Some(fingerprint), Some(version), Some(manifest)) = (
+        extract_literal(fragment, "engineering.run_id='"),
+        extract_literal(fragment, "engineering.source_fingerprint='"),
+        extract_literal(fragment, "engineering.software_version='"),
+        extract_literal(fragment, "engineering.release_manifest_sha256='"),
+    ) else {
+        return false;
+    };
+    if !is_lower_hex(run, 12) || !is_lower_hex(fingerprint, 64) || !is_lower_hex(manifest, 64) {
+        return false;
+    }
+    if version != format!("release-{fingerprint}") || version != artifact {
+        return false;
+    }
+    const ENG_MARKER: &str =
+        " AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE ";
+    let Some(eng_idx) = fragment.find(ENG_MARKER) else {
+        return false;
+    };
+    let Some(identity) = fragment.strip_prefix('(') else {
+        return false;
+    };
+    let identity = &identity[..eng_idx - 1];
+    if identity.starts_with("current_database() IN (") {
+        let expected_identity = format!(
+            "current_database() IN ('erpx_browser_{run}_h001_db','erpx_browser_{run}_h002_db','erpx_browser_{run}_h003_db')"
+        );
+        if identity != expected_identity {
+            return false;
+        }
+    } else if !validate_roster_identity(identity) {
+        return false;
+    }
+    let expected = format!("({identity} AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='{run}' AND engineering.source_fingerprint='{fingerprint}' AND engineering.software_version='{version}' AND engineering.release_manifest_sha256='{manifest}' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))");
+    expected == fragment
+}
+
+const STARTUP_SCHEDULED_MODULES: [&str; 3] = ["pos", "inventory", "finance"];
+
+fn built_segment() -> String {
+    STARTUP_SCHEDULED_MODULES
+        .iter()
+        .map(|module| {
+            format!("EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=pos_startup_scope.company_id AND f.module_id='{module}' AND {SQL_ROLLOUT_ACTIVE_BUILT})")
+        })
+        .collect::<Vec<_>>()
+        .join(" AND ")
+}
+
+fn eng_segment(fragment: &str) -> String {
+    STARTUP_SCHEDULED_MODULES
+        .iter()
+        .map(|module| {
+            format!("(SELECT (EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=engineering_subject.company_id AND f.module_id='{module}' AND {SQL_ROLLOUT_ACTIVE_BUILT}) OR {fragment}) FROM (SELECT pos_startup_scope.company_id::text company_id) engineering_subject)")
+        })
+        .collect::<Vec<_>>()
+        .join(" AND ")
+}
+
+/// Plan one dynamic startup-entry statement. Built kinds carry the retired
+/// 12/21 binds; eng kinds carry the same binds plus the validated
+/// attestation predicate as the trailing value (consumed by the planner,
+/// never executed as a bind). Fails closed (None) while the compiled
+/// artifact is unbuilt or the fragment does not reconstruct identity-exact.
+pub fn dynamic_statement(kind: &str, values: &[Value]) -> Option<(String, Vec<Value>)> {
+    if release_version() == "unbuilt" {
+        return None;
+    }
+    let (template, binds, eng) = match kind {
+        STARTUP_ENTRY_PROD_BUILT_BRANCH => (SQL_STARTUP_ENTRY_PROD_BRANCH_TEMPLATE, 12usize, false),
+        STARTUP_ENTRY_PROD_BUILT_NONBRANCH => (SQL_STARTUP_ENTRY_PROD_NONBRANCH_TEMPLATE, 21usize, false),
+        STARTUP_ENTRY_PROD_ENG_BRANCH => (SQL_STARTUP_ENTRY_PROD_BRANCH_TEMPLATE, 12usize, true),
+        STARTUP_ENTRY_PROD_ENG_NONBRANCH => (SQL_STARTUP_ENTRY_PROD_NONBRANCH_TEMPLATE, 21usize, true),
+        _ => return None,
+    };
+    if values.len() != binds + usize::from(eng) {
+        return None;
+    }
+    let segment = if eng {
+        let fragment = values[binds].as_str()?;
+        if !validate_eng_predicate(fragment, release_version()) {
+            return None;
+        }
+        eng_segment(fragment)
+    } else {
+        built_segment()
+    };
+    let sql = template
+        .replace("__POS_SCHEDULED__", &segment)
+        .replace("__POS_RELEASE__", release_version());
+    if sql.matches('?').count() != binds || sql.contains("__POS_") {
+        return None;
+    }
+    Some((sql, values[..binds].to_vec()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -577,7 +916,7 @@ mod tests {
 
     #[test]
     fn r34_sql_is_byte_identical_with_expected_binds() {
-        assert_eq!(KINDS.len(), 33);
+        assert_eq!(KINDS.len(), 37);
         assert_eq!(EXPECTED.len(), 33);
         for (kind, expected, binds) in EXPECTED {
             assert!(supported(kind), "r34 kind must be allow listed: {kind}");
@@ -675,5 +1014,109 @@ mod tests {
     fn unknown_r34_kind_fails_closed() {
         assert!(!supported("pos_r34_unlisted"));
         assert!(sql("pos_r34_unlisted").is_none());
+    }
+
+    fn eng_fragment(identity: &str, run: &str, fp: &str, version: &str, manifest: &str) -> String {
+        format!("({identity} AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='{run}' AND engineering.source_fingerprint='{fp}' AND engineering.software_version='{version}' AND engineering.release_manifest_sha256='{manifest}' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))")
+    }
+
+    fn roster_identity() -> String {
+        let allowed = [
+            ("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", 16384u64),
+            ("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", 16385u64),
+            ("cccccccccccccccccccccccccccccccc", 16386u64),
+        ]
+        .iter()
+        .map(|(token, oid)| {
+            format!("(d.datname='erpx_dev_rust_{token}' AND d.oid={oid}::oid AND shobj_description(d.oid,'pg_database')='erpx-rust-test:{token}')")
+        })
+        .collect::<Vec<_>>()
+        .join(" OR ");
+        format!("/*erpx-native-engineering-fence*/ (current_user='erpx_test_admin' AND session_user='erpx_test_admin' AND floor(extract(epoch FROM pg_postmaster_start_time())*1000)::bigint=1700000000000 AND EXISTS(SELECT 1 FROM pg_database d JOIN pg_roles role ON role.rolname=current_user WHERE d.datname=current_database() AND pg_get_userbyid(d.datdba)='erpx_test_admin' AND NOT role.rolsuper AND NOT role.rolcreaterole AND NOT role.rolreplication AND NOT role.rolbypassrls AND role.rolcanlogin AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','UPDATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','UPDATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','DELETE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','DELETE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','INSERT') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','INSERT') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','TRUNCATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','TRUNCATE') AND NOT EXISTS(SELECT 1 FROM aclexplode(COALESCE(d.datacl,acldefault('d',d.datdba))) acl WHERE acl.grantee=0 AND acl.privilege_type='CONNECT') AND ({allowed})))")
+    }
+
+    #[test]
+    fn startup_eng_fragments_validate_identity_exact() {
+        let run = "0123456789ab";
+        let fp = "f".repeat(64);
+        let manifest = "e".repeat(64);
+        let artifact = format!("release-{fp}");
+        let noroster = format!(
+            "current_database() IN ('erpx_browser_{run}_h001_db','erpx_browser_{run}_h002_db','erpx_browser_{run}_h003_db')"
+        );
+        assert!(validate_eng_predicate(
+            &eng_fragment(&noroster, run, &fp, &artifact, &manifest),
+            &artifact
+        ));
+        assert!(validate_eng_predicate(
+            &eng_fragment(&roster_identity(), run, &fp, &artifact, &manifest),
+            &artifact
+        ));
+        assert!(!validate_eng_predicate(
+            &eng_fragment(&noroster, run, &fp, &artifact, &manifest),
+            "unbuilt"
+        ));
+        assert!(!validate_eng_predicate(
+            &eng_fragment(&noroster, "0123456789", &fp, &artifact, &manifest),
+            &artifact
+        ));
+        let wrong_db = format!(
+            "current_database() IN ('erpx_browser_{run}_h001_db','erpx_browser_{run}_h002_db','erpx_browser_{run}_h004_db')"
+        );
+        assert!(!validate_eng_predicate(
+            &eng_fragment(&wrong_db, run, &fp, &artifact, &manifest),
+            &artifact
+        ));
+        assert!(!validate_eng_predicate(
+            &format!("{}; DROP TABLE x", eng_fragment(&noroster, run, &fp, &artifact, &manifest)),
+            &artifact
+        ));
+        // The PMS `?` company-expression form must not validate here: this
+        // planner only accepts the engineering_subject form it stamps.
+        let wrong_expr = eng_fragment(&noroster, run, &fp, &artifact, &manifest)
+            .replace("engineering_subject.company_id", "?");
+        assert!(!validate_eng_predicate(&wrong_expr, &artifact));
+    }
+
+    #[test]
+    fn startup_dynamic_kinds_fail_closed_while_unbuilt() {
+        for kind in [
+            STARTUP_ENTRY_PROD_BUILT_BRANCH,
+            STARTUP_ENTRY_PROD_BUILT_NONBRANCH,
+            STARTUP_ENTRY_PROD_ENG_BRANCH,
+            STARTUP_ENTRY_PROD_ENG_NONBRANCH,
+        ] {
+            assert!(supported(kind), "{kind}");
+            assert!(sql(kind).is_none(), "{kind} must plan dynamically, not statically");
+        }
+        assert_eq!(release_version(), "unbuilt");
+        let binds12: Vec<Value> = (0..12).map(|_| Value::String("value".to_string())).collect();
+        let binds21: Vec<Value> = (0..21).map(|_| Value::String("value".to_string())).collect();
+        assert!(dynamic_statement(STARTUP_ENTRY_PROD_BUILT_BRANCH, &binds12).is_none());
+        assert!(dynamic_statement(STARTUP_ENTRY_PROD_BUILT_NONBRANCH, &binds21).is_none());
+        let fp = "f".repeat(64);
+        let fragment = eng_fragment(
+            "current_database() IN ('erpx_browser_0123456789ab_h001_db','erpx_browser_0123456789ab_h002_db','erpx_browser_0123456789ab_h003_db')",
+            "0123456789ab",
+            &fp,
+            &format!("release-{fp}"),
+            &"e".repeat(64),
+        );
+        let mut eng12 = binds12.clone();
+        eng12.push(Value::String(fragment.clone()));
+        let mut eng21 = binds21.clone();
+        eng21.push(Value::String(fragment));
+        assert!(dynamic_statement(STARTUP_ENTRY_PROD_ENG_BRANCH, &eng12).is_none());
+        assert!(dynamic_statement(STARTUP_ENTRY_PROD_ENG_NONBRANCH, &eng21).is_none());
+        // Templates carry exactly one scheduled slot and no static release stamp.
+        for template in [
+            SQL_STARTUP_ENTRY_PROD_BRANCH_TEMPLATE,
+            SQL_STARTUP_ENTRY_PROD_NONBRANCH_TEMPLATE,
+        ] {
+            assert_eq!(template.matches("__POS_SCHEDULED__").count(), 1);
+            assert_eq!(template.matches("__POS_RELEASE__").count(), 0);
+            assert!(template.starts_with("WITH pos_startup_clock AS MATERIALIZED"));
+        }
+        assert_eq!(SQL_ROLLOUT_ACTIVE_BUILT.matches("__POS_RELEASE__").count(), 2);
     }
 }

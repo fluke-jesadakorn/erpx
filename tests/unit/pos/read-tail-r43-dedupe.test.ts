@@ -25,25 +25,17 @@ const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 const HEAD = '(SELECT ?::text company_id,?::text branch_id,';
 const HEAD_SHA = '7f1faec18397474e35c7066df3ab3c37bae81969cf3d79cabf959fe68d01df75';
 const TAIL_METRIC = "?::text department_id) metric_scope";
-const TAIL_STARTUP = "NULL::text department_id) pos_startup_scope CROSS JOIN pos_startup_clock\n WHERE a.id=? AND a.user_id=? AND a.company_id=pos_startup_scope.company_id AND a.role=? AND a.version=? AND a.scope_kind IN ('holding','branch')\n AND (${finance} OR ${stock})\n AND ${['pos','inventory','finance'].map(module=>scheduledFeaturePredicate('pos_startup_scope.company_id',module)).join(' AND ')}\n AND ${capabilities.map(capability=>purchasedCapabilityPredicate('pos_startup_scope.company_id',capability,'history','pos_startup_clock.now_ms')).join(' AND ')}";
-const PREFIX_STARTUP = "WITH pos_startup_clock AS MATERIALIZED(SELECT ${packageClockSql} now_ms) SELECT a.id FROM (${identitySources.assignments}) a CROSS JOIN ";
 // The metric-history site has since been retired to the native r34 registry
 // (kind pos_read_metric_history_scope); its fully rendered SQL (assignment
-// probe expanded over the same head+tail) is pinned by hash below.
+// probe expanded over the same head+tail) is pinned by hash below. The
+// startup-entry site has since retired every shape (dev, prod-unbuilt,
+// prod-built, prod-eng) to the native r34 registry kinds; its rendered SQL
+// lives in read_tail_r34_reads.rs (static dev/prod-unbuilt arms plus the
+// dynamic prod templates) and is pinned there byte-for-byte.
 const METRIC_SQL_SHA = '9091b808ebc55f5874363637c1676d12678c79bcaad5811f98f2b90d6e882142';
-const FULL_STARTUP = PREFIX_STARTUP + HEAD + TAIL_STARTUP;
-const FULL_STARTUP_SHA = '6b5221a0cb221ad43a441e138429fb5bbb8c8358788e650433c8e79ded841734';
 const RENDERER_FILE = 'read-tail-r43-scope-sql.ts';
 const RENDERER = "const posScopeHeadSql = (): string => '(SELECT ?::text company_id,?::text branch_id,';";
 const CALL = '${posScopeHeadSql()}';
-
-const renderedFrom = (text: string, needle: string): string => {
-  const start = text.indexOf(needle);
-  expect(start).toBeGreaterThanOrEqual(0);
-  const bodyStart = text.indexOf('`', start) + 1;
-  const bodyEnd = text.indexOf('`', bodyStart);
-  return text.slice(bodyStart, bodyEnd).split(CALL).join(HEAD);
-};
 
 describe('POS read-tail r43 scope head dedupe', () => {
   test('fold: byte-identical head is authored once in a zero-arg owner-local renderer', () => {
@@ -62,15 +54,21 @@ describe('POS read-tail r43 scope head dedupe', () => {
     expect(HEAD.endsWith('\n')).toBe(false);
   });
 
-  test('startup delegates via the shared head; metric delegates to the native registry with byte-identical rendered SQL (3/6 SELECT/binds)', () => {
+  test('startup delegates to the native r34 kinds for every shape; metric delegates to the native registry with byte-identical rendered SQL (3/6 SELECT/binds)', () => {
     const metric = read('metric-purchases.ts');
     const startup = read('startup-entry.ts');
     expect(occurrences(metric, CALL)).toBe(0);
-    expect(occurrences(startup, CALL)).toBe(1);
+    expect(occurrences(startup, CALL)).toBe(0);
     expect(metric).not.toContain('assignmentReadSql');
     expect(metric).not.toMatch(/\bSELECT\b/);
     expect(metric).toContain('mode === "disabled" || !!(await nativePosMetricHistoryScopeStatement<{ allowed: boolean }>(database, actor))?.allowed');
-    expect(startup).toContain('CROSS JOIN ' + CALL + TAIL_STARTUP);
+    expect(startup).not.toContain('posScopeHeadSql');
+    expect(startup).not.toMatch(/\bSELECT\b/);
+    expect(startup).not.toContain('database.prepare(');
+    expect(startup).toContain('nativePosStartupEntryStatement(database,startupFacts)');
+    expect(startup).toContain('nativePosStartupEntryProdUnbuiltStatement(database,startupFacts)');
+    expect(startup).toContain('nativePosStartupEntryProdEngStatement(database,{...startupFacts,engineering:engPredicates[0]})');
+    expect(startup).toContain('nativePosStartupEntryProdBuiltStatement(database,startupFacts)');
     const registry = read('read_tail_r34_reads.rs');
     const metricSql = registry.match(/METRIC_HISTORY_SCOPE => \{\n            "(.*)"\n        \}/)![1]!.replaceAll('\\n', '\n');
     expect(metricSql.endsWith(HEAD + TAIL_METRIC)).toBe(true);
@@ -78,13 +76,10 @@ describe('POS read-tail r43 scope head dedupe', () => {
     expect(sha(metricSql)).toBe(METRIC_SQL_SHA);
     expect(selects(metricSql)).toBe(3);
     expect(binds(metricSql)).toBe(6);
-    const renderedStartup = renderedFrom(startup, '`WITH pos_startup_clock AS MATERIALIZED');
-    expect(renderedStartup).toBe(FULL_STARTUP);
-    expect(sha(renderedStartup)).toBe(FULL_STARTUP_SHA);
-    expect(selects(renderedStartup)).toBe(3);
-    expect(binds(renderedStartup)).toBe(6);
+    expect(registry).toContain('SQL_STARTUP_ENTRY_PROD_BRANCH_TEMPLATE');
+    expect(registry).toContain('pub fn dynamic_statement(kind: &str, values: &[Value])');
     expect(read('native-pos-core-statement.ts')).toContain('facts.assignmentId, facts.userId, facts.role, facts.companyId, facts.branchId, facts.departmentId');
-    expect(startup).toContain('.bind(scope.companyId,scope.branchId,scope.assignmentId,scope.userId,scope.role,scope.assignmentVersion,...permissionArgs)');
+    expect(startup).toContain("const startupFacts={companyId:scope.companyId,branchId:scope.branchId,assignmentId:scope.assignmentId,userId:scope.userId,role:scope.role,assignmentVersion:scope.assignmentVersion,permissionArgs};");
     expect(read('startup-sources.ts')).toContain('nativePosLockContract(POS_LOCK_STARTUP_SOURCES,database)');
     expect(read('startup-sources.ts')).not.toContain('LOCK TABLE');
     expect(read('pos-lock-plans.json')).toContain('"pos_lock_startup_sources": "LOCK TABLE pos_settings,pos_registers,pos_catalog,pos_register_catalog,pos_sales,pos_shifts,pos_payments,pos_refunds,pos_postings IN SHARE MODE"');
@@ -110,7 +105,7 @@ describe('POS read-tail r43 scope head dedupe', () => {
     expect(read('native-pos-day-report.ts')).toContain("'pos_day_report_");
     expect(read('native-pos-stripe-reads.ts')).toContain("'pos_stripe_");
     expect(read('pos-stripe.ts')).not.toContain('SELECT * FROM pos_sales WHERE id=? AND company_id=? FOR UPDATE');
-    expect(read('owner_writes.rs')).toContain('assert_eq!(KINDS.len(), 241)');
+    expect(read('owner_writes.rs')).toContain('assert_eq!(KINDS.len(), 245)');
     expect(read('owner_writes.rs')).toContain('assert_eq!(crate::adapters::sale_child_reads::KINDS.len(), 13)');
     expect(read('addon-package-obligations.ts')).toContain('UNION SELECT s.package_id,s.company_id,');
   });
@@ -125,7 +120,7 @@ describe('POS read-tail r43 scope head dedupe', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(107);
+    expect(total).toBe(105);
     expect(total).toBeLessThan(173);
   });
 });
