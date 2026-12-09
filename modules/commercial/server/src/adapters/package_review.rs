@@ -45,7 +45,10 @@ pub struct PackageReview {
 }
 pub struct PackageLifecycleReviewSigner {
     key: hmac::Key,
+    domain: &'static str,
 }
+
+const LEGACY_DOMAIN: &str = "erpx-development-commercial-review-v1";
 fn invalid() -> BusinessError {
     BusinessError::new(
         FailureKind::Conflict,
@@ -96,6 +99,15 @@ fn request_hash(
 }
 impl PackageLifecycleReviewSigner {
     pub fn new(secret: &str) -> Result<Self, BusinessError> {
+        Self::with_domain(secret, DOMAIN)
+    }
+    /// Legacy-migration purpose signer (TS `packageReviewSigner` default
+    /// purpose): same claims schema and HMAC construction under the legacy
+    /// domain string, so tokens are interoperable with the TS signer.
+    pub fn new_legacy_migration(secret: &str) -> Result<Self, BusinessError> {
+        Self::with_domain(secret, LEGACY_DOMAIN)
+    }
+    fn with_domain(secret: &str, domain: &'static str) -> Result<Self, BusinessError> {
         if secret.chars().map(char::len_utf16).sum::<usize>() < 32 {
             return Err(BusinessError::invalid(
                 "PACKAGE_REVIEW_SECRET_REQUIRED",
@@ -104,7 +116,19 @@ impl PackageLifecycleReviewSigner {
         }
         Ok(Self {
             key: hmac::Key::new(hmac::HMAC_SHA256, secret.as_bytes()),
+            domain,
         })
+    }
+    fn invalid(&self) -> BusinessError {
+        if self.domain == LEGACY_DOMAIN {
+            BusinessError::new(
+                FailureKind::Conflict,
+                "PACKAGE_REVIEW_INVALID",
+                "Preview this Company migration again.",
+            )
+        } else {
+            invalid()
+        }
     }
     pub fn issue(
         &self,
@@ -139,7 +163,7 @@ impl PackageLifecycleReviewSigner {
             expires_at,
         };
         let body = URL_SAFE_NO_PAD.encode(json(&claims)?);
-        let signature = hmac::sign(&self.key, format!("{DOMAIN}:{body}").as_bytes());
+        let signature = hmac::sign(&self.key, format!("{}:{body}", self.domain).as_bytes());
         Ok(PackageReview {
             token: format!("{body}.{}", URL_SAFE_NO_PAD.encode(signature.as_ref())),
             expires_at,
@@ -155,23 +179,23 @@ impl PackageLifecycleReviewSigner {
         now: i64,
     ) -> Result<PackageReviewClaims, BusinessError> {
         if token.len() > 8192 || !safe(now) {
-            return Err(invalid());
+            return Err(self.invalid());
         }
-        let (body, mac) = token.split_once('.').ok_or_else(invalid)?;
+        let (body, mac) = token.split_once('.').ok_or_else(|| self.invalid())?;
         let alphabet = |s: &str| {
             !s.is_empty()
                 && s.bytes()
                     .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
         };
         if !alphabet(body) || mac.len() != 43 || !alphabet(mac) {
-            return Err(invalid());
+            return Err(self.invalid());
         }
-        let signature = URL_SAFE_NO_PAD.decode(mac).map_err(|_| invalid())?;
-        hmac::verify(&self.key, format!("{DOMAIN}:{body}").as_bytes(), &signature)
-            .map_err(|_| invalid())?;
+        let signature = URL_SAFE_NO_PAD.decode(mac).map_err(|_| self.invalid())?;
+        hmac::verify(&self.key, format!("{}:{body}", self.domain).as_bytes(), &signature)
+            .map_err(|_| self.invalid())?;
         let claims: PackageReviewClaims =
-            serde_json::from_slice(&URL_SAFE_NO_PAD.decode(body).map_err(|_| invalid())?)
-                .map_err(|_| invalid())?;
+            serde_json::from_slice(&URL_SAFE_NO_PAD.decode(body).map_err(|_| self.invalid())?)
+                .map_err(|_| self.invalid())?;
         if claims.version != 1
             || claims.actor != *actor
             || claims.actor.role_revision < 1
@@ -180,14 +204,14 @@ impl PackageLifecycleReviewSigner {
             || holding.is_empty()
             || claims.company_id != input.company_id
             || !is_hash(&claims.authority_revision)
-            || claims.request_hash != request_hash(catalogue, input)?
+            || claims.request_hash != request_hash(catalogue, input).map_err(|_| self.invalid())?
             || claims.catalogue_hash != digest(&json(catalogue.definitions())?)
             || !safe(claims.issued_at)
             || !safe(claims.expires_at)
             || claims.issued_at > now
             || claims.issued_at.checked_add(LIFETIME) != Some(claims.expires_at)
         {
-            return Err(invalid());
+            return Err(self.invalid());
         }
         // Current authority is mandatory even for receipt recovery. Expiry is
         // checked only inside the new-write callback, as in the original path.
@@ -321,5 +345,67 @@ impl<C: erpx_platform_shared_server::public::Clock + Sync>
         }
         self.comparison(preview)?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::adapters::package_catalogue::current_package_catalogue;
+    use crate::application::grant_batches::BatchChange;
+
+    /// TS oracle: packageCatalogueSnapshot hash over the TS catalogue must
+    /// equal the Rust definitions digest for the checked-in catalogue.
+    #[test]
+    fn catalogue_hash_matches_typescript_snapshot() {
+        let catalogue = current_package_catalogue().expect("catalogue");
+        assert_eq!(digest(&json(catalogue.definitions()).unwrap()), "2033ac93b28021d52a6dd1dea5ddbfb3f9a895645ace500a194ec113439865f7");
+    }
+
+    /// TS-issued legacy token verifies under the Rust legacy signer, and
+    /// Rust issue() reproduces the TS token byte-for-byte (same secret,
+    /// actor, request and instant from the bun oracle harness).
+    #[test]
+    fn legacy_signer_interoperates_with_typescript_tokens() {
+        let catalogue = current_package_catalogue().expect("catalogue");
+        let signer = PackageLifecycleReviewSigner::new_legacy_migration("g5-legacy-test-secret-0123456789abcdef").unwrap();
+        let actor = PackageReviewActor {
+            user_id: "user-1".into(),
+            session_id: "sess-1".into(),
+            assignment_id: "asg-9".into(),
+            role: "platform-commercial".into(),
+            role_revision: 4,
+        };
+        let grant = crate::domain::packages::CompanyPackageGrant {
+            company_id: "company-1".into(),
+            package_id: "sales".into(),
+            package_version: 1,
+            state: "active".into(),
+            starts_at: 1735689500000,
+            ends_at: None,
+            version: 1,
+            reason: "seed".into(),
+            evidence: "seed-ev".into(),
+        };
+        let _ = grant;
+        let batch = GrantBatch {
+            company_id: "company-1".into(),
+            expected_revision: "b".repeat(64),
+            idempotency_key: "idem-1234567890ab".into(),
+            changes: vec![BatchChange { expected_version: 0, grant: crate::domain::packages::CompanyPackageGrant {
+                company_id: "company-1".into(), package_id: "sales".into(), package_version: 1,
+                state: "active".into(), starts_at: 1735689600000 - 10000, ends_at: None, version: 1,
+                reason: "seed".into(), evidence: "seed-ev".into(),
+            } }],
+        };
+        let claims = signer.read("eyJ2ZXJzaW9uIjoxLCJob2xkaW5nSWQiOiJoMDAzIiwiY29tcGFueUlkIjoiY29tcGFueS0xIiwiYWN0b3IiOnsidXNlcklkIjoidXNlci0xIiwic2Vzc2lvbklkIjoic2Vzcy0xIiwiYXNzaWdubWVudElkIjoiYXNnLTkiLCJyb2xlIjoicGxhdGZvcm0tY29tbWVyY2lhbCIsInJvbGVSZXZpc2lvbiI6NH0sInJlcXVlc3RIYXNoIjoiZWE4MzhjY2JlMjE4NjkwNzA5NDc4NTg2NWNlNTc5NmJhYzk4MzBhYzE1N2U1ZDk5MTYyY2ZjMjlkN2I1NDRjYyIsImF1dGhvcml0eVJldmlzaW9uIjoiYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYSIsImNhdGFsb2d1ZUhhc2giOiIyMDMzYWM5M2IyODAyMWQ1MmE2ZGQxZGVhNWRkYmZiM2Y5YTg5NTY0NWFjZTUwMGExOTRlYzExMzQzOTg2NWY3IiwiaXNzdWVkQXQiOjE3MzU2ODk2MDAwMDAsImV4cGlyZXNBdCI6MTczNTY4OTkwMDAwMH0.gBwutnRDR7tKqt21sRwtYV_BIuoMS5vXTyfqFomXEPE", &catalogue, &actor, "h003", &batch, 1735689600000).expect("ts token verifies");
+        assert_eq!(claims.request_hash, "ea838ccbe2186907094785865ce5796bac9830ac157e5d99162cfc29d7b544cc");
+        assert_eq!(claims.authority_revision, "a".repeat(64));
+        let issued = signer.issue(&catalogue, actor.clone(), "h003", &batch, &"a".repeat(64), 1735689600000).expect("issue");
+        assert_eq!(issued.token, "eyJ2ZXJzaW9uIjoxLCJob2xkaW5nSWQiOiJoMDAzIiwiY29tcGFueUlkIjoiY29tcGFueS0xIiwiYWN0b3IiOnsidXNlcklkIjoidXNlci0xIiwic2Vzc2lvbklkIjoic2Vzcy0xIiwiYXNzaWdubWVudElkIjoiYXNnLTkiLCJyb2xlIjoicGxhdGZvcm0tY29tbWVyY2lhbCIsInJvbGVSZXZpc2lvbiI6NH0sInJlcXVlc3RIYXNoIjoiZWE4MzhjY2JlMjE4NjkwNzA5NDc4NTg2NWNlNTc5NmJhYzk4MzBhYzE1N2U1ZDk5MTYyY2ZjMjlkN2I1NDRjYyIsImF1dGhvcml0eVJldmlzaW9uIjoiYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYSIsImNhdGFsb2d1ZUhhc2giOiIyMDMzYWM5M2IyODAyMWQ1MmE2ZGQxZGVhNWRkYmZiM2Y5YTg5NTY0NWFjZTUwMGExOTRlYzExMzQzOTg2NWY3IiwiaXNzdWVkQXQiOjE3MzU2ODk2MDAwMDAsImV4cGlyZXNBdCI6MTczNTY4OTkwMDAwMH0.gBwutnRDR7tKqt21sRwtYV_BIuoMS5vXTyfqFomXEPE");
+        assert_eq!(issued.expires_at, 1735689900000);
+        // Lifecycle signer must reject the legacy-domain token, and vice versa.
+        let lifecycle = PackageLifecycleReviewSigner::new("g5-legacy-test-secret-0123456789abcdef").unwrap();
+        assert!(lifecycle.read("eyJ2ZXJzaW9uIjoxLCJob2xkaW5nSWQiOiJoMDAzIiwiY29tcGFueUlkIjoiY29tcGFueS0xIiwiYWN0b3IiOnsidXNlcklkIjoidXNlci0xIiwic2Vzc2lvbklkIjoic2Vzcy0xIiwiYXNzaWdubWVudElkIjoiYXNnLTkiLCJyb2xlIjoicGxhdGZvcm0tY29tbWVyY2lhbCIsInJvbGVSZXZpc2lvbiI6NH0sInJlcXVlc3RIYXNoIjoiZWE4MzhjY2JlMjE4NjkwNzA5NDc4NTg2NWNlNTc5NmJhYzk4MzBhYzE1N2U1ZDk5MTYyY2ZjMjlkN2I1NDRjYyIsImF1dGhvcml0eVJldmlzaW9uIjoiYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYSIsImNhdGFsb2d1ZUhhc2giOiIyMDMzYWM5M2IyODAyMWQ1MmE2ZGQxZGVhNWRkYmZiM2Y5YTg5NTY0NWFjZTUwMGExOTRlYzExMzQzOTg2NWY3IiwiaXNzdWVkQXQiOjE3MzU2ODk2MDAwMDAsImV4cGlyZXNBdCI6MTczNTY4OTkwMDAwMH0.gBwutnRDR7tKqt21sRwtYV_BIuoMS5vXTyfqFomXEPE", &catalogue, &actor, "h003", &batch, 1735689600000).is_err());
     }
 }
