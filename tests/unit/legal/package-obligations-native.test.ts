@@ -547,6 +547,8 @@ const fixedKinds = [
   'legal_rd_ops_hold_preview_r_enf',
   'legal_rd_evidence_document_available',
   'legal_rd_ops_signer_access',
+  'legal_rd_purchase_released_item',
+  'legal_rd_purchase_released_item_holding_manager',
 ];
 
 describe('native Legal fixed read cutover', () => {
@@ -957,6 +959,8 @@ describe('native Legal fixed read cutover', () => {
     for (const kind of [LEGAL_RD_APPROVED_VERSION, LEGAL_RD_NEXT_DOCUMENT_VERSION, LEGAL_RD_DOCUMENT, LEGAL_RD_DOCUMENT_DISPOSED, LEGAL_RD_DOCUMENT_DESTROYING])
       expect(documents).toContain(kind.toUpperCase());
     expect(purchases).toContain('LEGAL_RD_ITEM_IMAGE');
+    expect(purchases).toContain('LEGAL_RD_PURCHASE_RELEASED_ITEM');
+    expect(purchases).toContain('LEGAL_RD_PURCHASE_RELEASED_ITEM_HOLDING_MANAGER');
     expect(access).toContain('LEGAL_RD_SETTINGS_ENABLED');
     const [retention, signing, jobs, sourceWorker, preservation, minio, destruction] = await Promise.all([
       readFile(new URL('../../../modules/legal/server/src/adapters/legal/retention.ts', import.meta.url), 'utf8'),
@@ -1023,7 +1027,7 @@ describe('native Legal fixed read cutover', () => {
       ),
     ]);
     expect(plan).toContain('include_str!("legal-read-plan-sources.json")');
-    expect(plan).toContain('pub const LEGAL_RD_KINDS: [&str; 182]');
+    expect(plan).toContain('pub const LEGAL_RD_KINDS: [&str; 184]');
     expect(plan).toContain('pub fn legal_read_plan_sql');
     expect(publicRead).toContain('LEGAL_RD_PORTAL_DOCUMENT_SUMMARY');
     expect(publicRead).toContain('legal_read_plan_sql');

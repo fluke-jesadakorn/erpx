@@ -63,15 +63,17 @@ describe('legal read-tail r38 fragment families', () => {
     expect(rust).toContain('render_legal_fact_data');
     expect(rust).toContain('render_legal_metric_count_prefix');
     expect(rust).toContain('538df0300bdb6b8e92b9db02530fe0effa6a5ce97f1951468862f55489199b1e');
-    expect(purchases).toContain("legalReleasedItemGuardSql('company_id')");
+    expect(purchases).toContain('LEGAL_RD_PURCHASE_RELEASED_ITEM');
+    expect(purchases).not.toContain("legalReleasedItemGuardSql('company_id')");
     expect(purchases).toContain("legalFactDataSql(table,'i.id')");
-    expect(access).toContain("legalReleasedItemGuardSql('version')");
+    expect(access).not.toContain("legalReleasedItemGuardSql('version')");
     expect(access).toContain('LEGAL_RD_MEMBER_EDIT_POINT');
     expect(access).not.toContain('legalMemberEditPointSql');
     expect(access).toContain('factReads[kind]');
     expect(access).toContain('LEGAL_RD_FACT_REQUEST');
     expect(access).not.toContain('legalFactDataSql');
-    expect(attachmentPurchases).toContain("legalMemberEditPointSql('legal_file_source.id')");
+    expect(attachmentPurchases).toContain('LEGAL_GUARD_ATTACHMENT_PURCHASE_SOURCE');
+    expect(attachmentPurchases).not.toContain('legalMemberEditPointSql');
     expect(metric).toContain("legalMetricCountPrefix(label,'s.id')");
     expect(metric).toContain("legalMetricCountPrefix(label,'h.id')");
     expect(purchases).not.toContain('i.company_id=? AND ${legalReleasePredicate(actor)}');
@@ -173,6 +175,6 @@ describe('legal read-tail r38 fragment families', () => {
     };
     await walk(srcRoot);
     expect(total).toBeLessThan(105);
-    expect(total).toBe(25);
+    expect(total).toBe(21);
   });
 });

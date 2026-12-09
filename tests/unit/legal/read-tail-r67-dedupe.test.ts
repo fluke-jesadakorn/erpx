@@ -69,8 +69,9 @@ describe('legal read-tail r67 released-item point-guard head reuse', () => {
       src('legal-read-tail-r9-sources.ts'), src('legal-read-tail-r24-sources.ts'),
       src('legal/destruction-worker.ts'),
     ]);
-    expect(purchases).toContain("legalReleasedItemGuardSql('company_id')");
-    expect(access).toContain("legalReleasedItemGuardSql('version')");
+    expect(purchases).toContain('LEGAL_RD_PURCHASE_RELEASED_ITEM');
+    expect(purchases).not.toContain("legalReleasedItemGuardSql('company_id')");
+    expect(access).not.toContain("legalReleasedItemGuardSql('version')");
     expect(purchases).not.toContain('SELECT 1 FROM legal_items i WHERE i.id=?');
     expect(access).not.toContain('SELECT 1 FROM legal_items i WHERE i.id=?');
     expect(r9).toContain('legalFilesAdvisoryLockSql');
@@ -92,6 +93,6 @@ describe('legal read-tail r67 released-item point-guard head reuse', () => {
     await walk(srcRoot);
     expect(total).toBeLessThan(132);
     expect(total).toBeLessThanOrEqual(131);
-    expect(total).toBe(25);
+    expect(total).toBe(21);
   });
 });
