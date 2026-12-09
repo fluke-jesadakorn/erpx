@@ -7,7 +7,7 @@ import {assignmentReadSql} from "@erpx/identity-access-server/public/record-sour
 import {iamMutationGuards} from "@erpx/identity-access-server/public/iam-store";
 import {workContextGuards,financialConstraintError} from '@erpx/workflow-server/public/command-guards';
 import {replayCommand} from '@erpx/workflow-server/public/commands';
-import {commercePackageEnforcementMode,readPurchasedAccesses,checkPurchasedCapability,companyPurchaseReadLocks,purchaseCommandBoundary,purchaseCommandFailure,type PackageEnforcementMode} from "@erpx/commercial-server/public/purchase-command-boundary";
+import {commercePackageEnforcementMode,readPurchasedAccesses,checkPurchasedCapability,companyPurchaseReadLocks,purchaseCommandBoundary,runPurchaseBoundary,purchaseCommandFailure,type PackageEnforcementMode} from "@erpx/commercial-server/public/purchase-command-boundary";
 import {packageClockSql} from "@erpx/commercial-server/public/purchased-capability-sql";
 import type {CapabilityPurpose} from "@erpx/commercial-server/public/rules/packages";
 import {flushFinanceDeferredEffects} from "@erpx/finance-server/public/finance-transactions";
@@ -176,14 +176,14 @@ export async function withCRMPurchasedCommand<Result>(actor:WorkContext,command:
   const permissions=["commerce.read","commerce.sales",...(command.permissions??[])],capabilities=[...new Set(["sales.crm",...(command.capabilities??[])])];
   await requireCRMCurrentAuthority(database,actor,permissions,key,before);
   const scopes=capabilities.map(capability=>({companyId:actor.companyId,capability,purpose})),boundaries=scopes.map((scope,index)=>({key:`${key}:${index}`,boundary:purchaseCommandBoundary(database,mode,`${key}:${index}`,scope)!}));
-  for(const scope of scopes)await checkPurchasedCapability(database,mode,scope);await database.batch(boundaries.flatMap(item=>item.boundary.before));const result=await run(database),after=await source(database,actor,command.target);
+  for(const scope of scopes)await checkPurchasedCapability(database,mode,scope);await runPurchaseBoundary(database,boundaries.flatMap(item=>item.boundary.before));const result=await run(database),after=await source(database,actor,command.target);
   if(before&&after.witness!==before.witness)throw new ApiError(409,"CRM_SOURCE_CHANGED","The original CRM source changed.");
   const opportunity=command.opportunity?await nativeCrmReadFirst<{witness:string}>(CRM_RD_PURCHASE_OPPORTUNITY_WITNESS,[command.target.id,actor.companyId],database):null;if(command.opportunity&&!opportunity)throw new ApiError(409,'CRM_SOURCE_CHANGED','The actual linked opportunity source is unavailable.');
   const check=async()=>{const current=await source(database,actor,command.target);if(current.witness!==after.witness)throw new ApiError(409,"CRM_SOURCE_CHANGED","The original CRM source changed before commit.");for(const item of sources)if((await source(database,actor,item.target)).witness!==item.source.witness)throw new ApiError(409,"CRM_SOURCE_CHANGED","The captured CRM identity changed before commit.");
    if(opportunity&&(await nativeCrmReadFirst<{witness:string}>(CRM_RD_PURCHASE_OPPORTUNITY_WITNESS,[command.target.id,actor.companyId],database))?.witness!==opportunity.witness)throw new ApiError(409,'CRM_SOURCE_CHANGED','The actual linked opportunity source changed before commit.');
    await requireCRMCurrentAuthority(database,actor,permissions,key,current);
    if(command.eligibleOwner&&!receipt){const valid=await nativeCrmReadFirst(command.target.kind==='activity'?CRM_RD_LEAD_ACTIVITY_ELIGIBLE_OWNER:CRM_RD_LEAD_ELIGIBLE_OWNER,[command.target.id,actor.companyId],database);if(!valid)throw new ApiError(409,'CRM_OWNER_CHANGED','The assigned original salesperson is no longer eligible.');}
-   const observed=await database.batch((await Promise.all(boundaries.map(async item=>[...item.boundary.after, await nativeClearCommandAssertions(database, actor.companyId, item.key)]))).flat());boundaries[0]?.boundary.observe?.(observed);};
+   const observed=await runPurchaseBoundary(database,(await Promise.all(boundaries.map(async item=>[...item.boundary.after, await nativeClearCommandAssertions(database, actor.companyId, item.key)]))).flat());boundaries[0]?.boundary.observe?.(observed);};
   await check();composition.checks.push(check);return result;
  };
  if(provided){const ownedRuntime=owner as SqlDatabase&{assertActiveTransaction?:(database:SqlDatabase)=>void};if(!ownedRuntime.assertActiveTransaction)throw new ApiError(503,"CRM_TRANSACTION_OWNERSHIP_REQUIRED","CRM requires an active owned Holding transaction.");ownedRuntime.assertActiveTransaction(provided);return execute(provided);}
@@ -207,14 +207,14 @@ export async function crmMarketingCandidateTransaction<Result>(actor:WorkContext
   const now=Date.now(),captured=prior?await nativeCrmReadFirst<{snapshot_json:string}>(CRM_RD_CASE_EVENT_CREATE_SNAPSHOT,[`crm-event-${key}-crm-lead`,`lead-${key}-crm`,actor.userId],database):null;
   const capturedInput=captured?crmLeadSchema.parse(JSON.parse(captured.snapshot_json)):null,dueDate=input.dueDate??capturedInput?.dueDate??new Date(now+7*86400000).toISOString().slice(0,10),leadInput=crmLeadSchema.parse(marketingCandidateLeadInput(candidate,dueDate));composition.handoff={id,key,raw:input,input:leadInput};
   const scopes=["sales.crm","sales.marketing"].map(capability=>({companyId:actor.companyId,capability,purpose})),boundaryKey=`marketing-handoff-purchase:${randomUUID()}`,boundaries=scopes.map((scope,index)=>({key:`${boundaryKey}:${index}`,boundary:purchaseCommandBoundary(database,mode,`${boundaryKey}:${index}`,scope)!}));
-  for(const scope of scopes)await checkPurchasedCapability(database,mode,scope);await database.batch(boundaries.flatMap(item=>item.boundary.before));
+  for(const scope of scopes)await checkPurchasedCapability(database,mode,scope);await runPurchaseBoundary(database,boundaries.flatMap(item=>item.boundary.before));
   const result=await run(database,now);
   composition.checks.push(async()=>{
    await current(boundaryKey);
    const final=await nativeCrmReadFirst<Row>(CRM_RD_MARKETING_CANDIDATE,[id,actor.companyId],database),receipt=await replayCommand<Record<string,unknown>>(database,actor,key,"marketing.candidate.handoff",id,input),childId=`lead-${key}-crm`;
    if(!final||final.status!=="handed_off"||final.crm_lead_id!==childId||final.reviewed_by!==actor.userId||Number(final.version)!==input.expectedVersion+1||!receipt||receipt.crmLeadId!==childId||["form_id","form_version","contact_name","contact_detail","consent_evidence","attribution_json","brief","branch_id","department_id","created_by"].some(field=>final[field]!==candidate[field]))throw new ApiError(409,"CRM_HANDOFF_SOURCE_CHANGED","The original candidate handoff changed before commit.");
    const child=await replayCommand<Record<string,unknown>>(database,actor,`${key}-crm`,"crm.lead.create",childId,leadInput);if(!child||child.id!==childId)throw new ApiError(409,"CRM_HANDOFF_SOURCE_CHANGED","The exact child lead receipt is required.");
-   const observed=await database.batch((await Promise.all(boundaries.map(async item=>[...item.boundary.after, await nativeClearCommandAssertions(database, actor.companyId, item.key)]))).flat());boundaries[0]?.boundary.observe?.(observed);
+   const observed=await runPurchaseBoundary(database,(await Promise.all(boundaries.map(async item=>[...item.boundary.after, await nativeClearCommandAssertions(database, actor.companyId, item.key)]))).flat());boundaries[0]?.boundary.observe?.(observed);
   });return result;
  });
 }

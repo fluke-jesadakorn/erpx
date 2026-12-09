@@ -6,7 +6,7 @@ import type {EcommercePurchaseControls} from '@erpx/ecommerce-ui/lib/purchase-co
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import {requireQueuedCommandAuthority} from '@erpx/identity-access-server/public/queued-command-authority';
 import {commerceOwnerTransaction,deferCommerceOwnerCheck} from '@erpx/commerce-server/public/purchase-boundary';
-import {commercePackageEnforcementMode,checkPurchasedCapability,readPurchasedAccesses,purchaseCommandBoundary} from '@erpx/commercial-server/public/purchase-command-boundary';
+import {commercePackageEnforcementMode,checkPurchasedCapability,readPurchasedAccesses,purchaseCommandBoundary,runPurchaseBoundary} from '@erpx/commercial-server/public/purchase-command-boundary';
 import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-availability";
 import {holdingResources} from '../../../../../platform/runtime/server/src/public/runtime';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
@@ -53,14 +53,14 @@ export async function withEcommercePurchasedCommand<Result extends Record<string
   const bound=await current(database,actor,command.review),prior=await database.prepare(ecommerceRowProbe('command_receipts',"command_id=? AND operation=? AND record_id=? AND actor_id=? AND authority_json::jsonb->>'companyId'=?")).bind(command.key,command.operation,command.id,actor.userId,actor.companyId).first(),before=command.before?await source(database,actor,command.before):null;
   if(prior&&!command.before)await source(database,actor,command.after);
   const scope={companyId:actor.companyId,capability:'sales.ecommerce',purpose:prior?'history' as const:command.purpose},key=`ecommerce-purchase:${randomUUID()}`,boundary=purchaseCommandBoundary(database,mode,key,scope)!;
-  await checkPurchasedCapability(database,mode,scope);await database.batch(boundary.before);
+  await checkPurchasedCapability(database,mode,scope);await runPurchaseBoundary(database,boundary.before);
   const result=await run(database),after=await source(database,actor,command.after);
   if(before&&command.before?.kind===command.after.kind&&before.identity!==after.identity||!prior&&(typeof result.version!=='number'||Number(after.version)!==result.version))throw new ApiError(409,'ECOMMERCE_SOURCE_CHANGED','The original Ecommerce handoff changed before commit.');
   deferCommerceOwnerCheck(database,actor,async()=>{
    await current(database,bound,command.review);
    const final=await source(database,actor,command.after);
    if(final.image!==after.image)throw new ApiError(409,'ECOMMERCE_SOURCE_CHANGED','The original Ecommerce source changed after its owner effects.');
-   const observed=await database.batch([...boundary.after,await nativeClearCommandAssertions(database, actor.companyId, key)]);boundary.observe?.(observed);
+   const observed=await runPurchaseBoundary(database,[...boundary.after,await nativeClearCommandAssertions(database, actor.companyId, key)]);boundary.observe?.(observed);
   });
   return result;
  });

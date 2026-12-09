@@ -5,7 +5,7 @@ import type {WorkContext} from "@erpx/identity-access-server/public/authorizatio
 import {iamMutationGuards} from "@erpx/identity-access-server/public/iam-store";
 import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
 import {workContextGuards,financialConstraintError} from '@erpx/workflow-server/public/command-guards';
-import {commercePackageEnforcementMode,readPurchasedAccesses,checkPurchasedCapability,companyPurchaseReadLocks,purchaseCommandBoundary,purchaseCommandFailure} from "@erpx/commercial-server/public/purchase-command-boundary";
+import {commercePackageEnforcementMode,readPurchasedAccesses,checkPurchasedCapability,companyPurchaseReadLocks,purchaseCommandBoundary,runPurchaseBoundary,purchaseCommandFailure} from "@erpx/commercial-server/public/purchase-command-boundary";
 import type {CapabilityPurpose} from "@erpx/commercial-server/public/rules/packages";
 import {flushFinanceDeferredEffects} from "@erpx/finance-server/public/finance-transactions";
 import {marketingExpenseSourceReadLocks} from "@erpx/finance-server/public/marketing-expenses";
@@ -54,9 +54,9 @@ export async function withMarketingPurchasedCommand<Result>(actor:WorkContext,co
   const key=`marketing-purchase:${randomUUID()}`,prior=await nativeMarketingReadFirst<Record<string,unknown>>(MARKETING_RD_COMMAND_RECEIPT_PRIOR,{commandId:command.key,operation:command.operation,recordId:command.target.id,actorId:actor.userId,companyId:actor.companyId},database),purpose=prior?'history' as const:command.purpose;
   await requireMarketingCurrentAuthority(database,actor,['records.read','records.write',...(command.finance?['finance.read']:[])],key);
   const before=command.existing||prior?await source(database,actor,command.target):undefined,sources=await Promise.all((command.sources??[]).map(async target=>({target,source:await source(database,actor,target)}))),scopes=[{companyId:actor.companyId,capability:'sales.marketing',purpose},...(command.finance?[{companyId:actor.companyId,capability:'finance.accounting',purpose:'history' as const}]:[])],boundaries=scopes.map((scope,index)=>({key:`${key}:${index}`,boundary:purchaseCommandBoundary(database,mode,`${key}:${index}`,scope)!}));
-  for(const scope of scopes)await checkPurchasedCapability(database,mode,scope);await database.batch(boundaries.flatMap(item=>item.boundary.before));const result=await run(database);await flushFinanceDeferredEffects(database);const after=await source(database,actor,command.target);
+  for(const scope of scopes)await checkPurchasedCapability(database,mode,scope);await runPurchaseBoundary(database,boundaries.flatMap(item=>item.boundary.before));const result=await run(database);await flushFinanceDeferredEffects(database);const after=await source(database,actor,command.target);
   if(before&&before.witness!==after.witness)throw new ApiError(409,'MARKETING_SOURCE_CHANGED','The original Marketing source changed before commit.');for(const item of sources)if((await source(database,actor,item.target)).witness!==item.source.witness)throw new ApiError(409,'MARKETING_SOURCE_CHANGED','The captured Marketing source changed before commit.');
-  await requireMarketingCurrentAuthority(database,actor,['records.read','records.write',...(command.finance?['finance.read']:[])],key);const observed=await database.batch([...(await Promise.all(boundaries.map(async item=>[...item.boundary.after, await nativeClearCommandAssertions(database, actor.companyId, item.key)]))).flat()]);boundaries[0]?.boundary.observe?.(observed);return result;
+  await requireMarketingCurrentAuthority(database,actor,['records.read','records.write',...(command.finance?['finance.read']:[])],key);const observed=await runPurchaseBoundary(database,[...(await Promise.all(boundaries.map(async item=>[...item.boundary.after, await nativeClearCommandAssertions(database, actor.companyId, item.key)]))).flat()]);boundaries[0]?.boundary.observe?.(observed);return result;
  });}catch(error){throw purchaseCommandFailure(error)??financialConstraintError(error)??error;}
 }
 /** Public visitors retain the original tenant, version, consent, publication,
@@ -67,9 +67,9 @@ export async function withMarketingPublicSubmission<Result>(owner:SqlDatabase,fo
   const locks=companyPurchaseReadLocks(database,form.company_id);await database.batch([locks[0],...await marketingPurchaseSourceReadLocks(database),...locks.slice(1)]);
   const actual=await nativeMarketingReadFirst<FormAssetRow>(MARKETING_RD_FORM_ASSET_ROW,{assetId:form.id,companyId:form.company_id},database);if(!actual)throw new ApiError(404,'FORM_NOT_FOUND','Form not found.');
   const receipt=await database.prepare(publicSubmissionReceiptWitness).bind(key,actual.company_id,actual.id,form.version).first(),purpose=receipt?'history' as const:'new-work' as const,scope={companyId:actual.company_id,capability:'sales.marketing',purpose},boundaryKey=`marketing-public:${randomUUID()}`,boundary=purchaseCommandBoundary(database,mode,boundaryKey,scope)!;
-  await checkPurchasedCapability(database,mode,scope);await database.batch(boundary.before);const result=await run(database,!!receipt);
+  await checkPurchasedCapability(database,mode,scope);await runPurchaseBoundary(database,boundary.before);const result=await run(database,!!receipt);
   const after=await nativeMarketingReadFirst<FormAssetRow>(MARKETING_RD_FORM_ASSET_ROW,{assetId:actual.id,companyId:actual.company_id},database);if(!after||!receipt&&(after.status!=='active'||Number(after.version)!==Number(form.version)||after.configuration_json!==form.configuration_json))throw new ApiError(409,'FORM_CHANGED','The original approved form changed before submission completed.');
   const committed=await database.prepare(publicSubmissionReceiptWitness).bind(key,actual.company_id,actual.id,form.version).first();if(!committed)throw new ApiError(409,'FORM_CHANGED','The exact original consented submission receipt is required.');
-  const observed=await database.batch([...boundary.after,await nativeClearCommandAssertions(database, form.company_id, boundaryKey)]);boundary.observe?.(observed);return result;
+  const observed=await runPurchaseBoundary(database,[...boundary.after,await nativeClearCommandAssertions(database, form.company_id, boundaryKey)]);boundary.observe?.(observed);return result;
  });}catch(error){throw purchaseCommandFailure(error)??financialConstraintError(error)??error;}
 }
