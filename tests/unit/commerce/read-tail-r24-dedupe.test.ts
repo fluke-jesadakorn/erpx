@@ -132,19 +132,21 @@ describe('Commerce read-tail r24 fulfillment guard-head retirement', () => {
     expect(fulfillmentParentGuardSql('id', 'fulfillment_id')).not.toBe(fulfillmentParentGuardSql('invoice_id', 'invoice_id'));
   });
 
-  test('every re-scoped parent-guard call site delegates with unchanged fragments', () => {
+  test('every re-scoped parent-guard call site delegates to the native source-image kinds', () => {
     const text = read('attachment-read-sources.ts');
-    expect(norm(text)).toContain(norm("const FULFILLMENT_LINE_PARENT_GUARD=fulfillmentParentGuardSql('id','fulfillment_id');"));
-    expect(text.split("fulfillmentParentGuardSql('id','fulfillment_id')").length - 1).toBe(2);
-    expect(text.split("fulfillmentParentGuardSql('invoice_id','invoice_id')").length - 1).toBe(1);
+    // The parent-guard fragments are now owned byte-exactly by the five
+    // RD_ATTACHMENT_SOURCE_IMAGE_* registry kinds (commerce ten-site batch);
+    // the caller delegates once per target with unchanged [id, company_id] binds.
+    expect(text).not.toContain('FULFILLMENT_LINE_PARENT_GUARD');
+    expect(text).not.toContain('RETURN_LINE_PARENT_GUARD');
+    expect(text.split("fulfillmentParentGuardSql('id','fulfillment_id')").length - 1).toBe(0);
+    expect(text.split("fulfillmentParentGuardSql('invoice_id','invoice_id')").length - 1).toBe(0);
     expect(text).not.toContain(LINE_GUARD);
     expect(text).not.toContain(INVOICE_GUARD);
-    // The single outer prepare/execute and its row fragments are unchanged.
-    expect(norm(text)).toContain(norm("rows('commerce_fulfillment_lines',FULFILLMENT_LINE_PARENT_GUARD)"));
-    expect(norm(text)).toContain(norm("rows('commerce_fulfillment_evidence',FULFILLMENT_LINE_PARENT_GUARD)"));
-    expect(norm(text)).toContain(norm("rows('commerce_goods_valuations','child.company_id=o.company_id AND '+fulfillmentParentGuardSql('id','fulfillment_id'))"));
-    expect(norm(text)).toContain(norm("rows('commerce_invoice_goods_carrying','child.company_id=o.company_id AND '+fulfillmentParentGuardSql('invoice_id','invoice_id'))"));
-    expect(norm(text)).toContain(norm('.bind(id,companyId).first<Native>()'));
+    expect(norm(text)).toContain(norm('nativeCommerceReadFirst<Native>(kind,[id,companyId],database)'));
+    for (const kind of ['RD_ATTACHMENT_SOURCE_IMAGE_PURCHASE', 'RD_ATTACHMENT_SOURCE_IMAGE_ORDER', 'RD_ATTACHMENT_SOURCE_IMAGE_DELIVERY', 'RD_ATTACHMENT_SOURCE_IMAGE_FULFILLMENT', 'RD_ATTACHMENT_SOURCE_IMAGE_RETURN']) {
+      expect(text).toContain(kind);
+    }
   });
 
   test('the optional JOIN variant is now owned by its native guard kind', () => {
@@ -182,7 +184,7 @@ describe('Commerce read-tail r24 fulfillment guard-head retirement', () => {
     expect(read('commerce-goods-accounting.ts')).toContain('COMMERCE_LOCK_FULFILLMENT_UPDATE');
     expect(read('commerce.ts')).toContain("COMMERCE_LOCK_RETURN_UPDATE");
     // r18-r22 native kinds, order renderer and noop constant are unchanged.
-    expect(read('native_commerce_read_sql.rs')).toContain('assert_eq!(STATEMENTS.len(), 201);');
+    expect(read('native_commerce_read_sql.rs')).toContain('assert_eq!(STATEMENTS.len(), 225);');
     expect(read('read-tail-r21-dedupe-sql.ts')).toContain('`SELECT ${columns} FROM commerce_orders WHERE ${tail}`');
     expect(noop()).toBe('SELECT 1');
     expect(sha(noop())).toBe('e004ebd5b5532a4b85984a62f8ad48a81aa3460c1ca07701f386135d72cdecf5');
@@ -199,10 +201,10 @@ describe('Commerce read-tail r24 fulfillment guard-head retirement', () => {
       }
     };
     walk(src);
-    expect(total).toBe(195);
+    expect(total).toBe(153);
     expect((read('commerce.ts').match(/SELECT /g) ?? []).length).toBe(3);
     expect((read('ecommerce-sources.ts').match(/SELECT /g) ?? []).length).toBe(0);
     expect((read('workflow-flow-routing-facts.ts').match(/SELECT /g) ?? []).length).toBe(0);
-    expect((read('attachment-read-sources.ts').match(/SELECT /g) ?? []).length).toBe(15);
+    expect((read('attachment-read-sources.ts').match(/SELECT /g) ?? []).length).toBe(0);
   });
 });

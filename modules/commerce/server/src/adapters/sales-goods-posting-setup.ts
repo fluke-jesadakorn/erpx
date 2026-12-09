@@ -1,5 +1,5 @@
 import{salesGoodsPostingFulfillmentSources}from '@erpx/commerce-server/public/sales-goods-posting-sources';
-import { nativeCommerceGuard, nativeCommerceReadFirst, RD_GUARD_POSTING_ABSENT, RD_POSTING_MAPPING_STATE, RD_POSTING_RECEIPT } from './native-commerce-read';
+import { nativeCommerceGuard, nativeCommerceReadFirst, RD_GUARD_POSTING_ABSENT, RD_POSTING_MAPPING_STATE, RD_POSTING_RECEIPT, RD_SALES_GOODS_POSTING_DOCUMENT_STATE } from './native-commerce-read';
 import { COMMERCE_LOCK_SETTINGS_WRITER, nativeCommerceLockContract } from './native-commerce-lock';
 
 import { nativePostingCommit } from '@erpx/commerce-server/adapters/native-owner-write';
@@ -18,7 +18,6 @@ import {replayCommand} from '@erpx/workflow-server/public/commands';
 import {financialConstraintError} from '@erpx/workflow-server/public/command-guards';
 import {flushFinanceDeferredEffects} from '@erpx/finance-server/public/finance-transactions';
 import {requireSalesGoodsPostingFinanceAuthority,salesGoodsPostingFinanceSourceLocks,salesGoodsPostingFinanceState,validateSalesGoodsPostingFinanceState,salesGoodsPostingEffectiveService} from '@erpx/finance-server/public/sales-goods-posting-setup';
-import {commercialOwnerProjectionSources as inventorySources} from '@erpx/inventory-server/public/commercial-owner-projection-sources';
 import {commerceCompleteOwnerSourceReadLocks} from '@erpx/commerce-server/adapters/owner-source-locks';
 import {salesGoodsPostingSetupSchema,type SalesGoodsPostingSetupInput,type SalesGoodsPostingSetupResult,type SalesGoodsPostingSetupView} from '@erpx/commerce-server/domain/sales-goods-posting-setup';
 import type {CommercePostingSetupConfiguration} from '@erpx/commerce-server/domain/posting-setup';
@@ -35,24 +34,7 @@ function sameMapping(a:CommercePostingSetupConfiguration|null,b:CommercePostingS
  * does not invent prior goods valuation. Original Supply's ANY-history rule
  * is unchanged; this is a distinct Sales owner decision. */
 async function documentState(database:SqlDatabase,companyId:string){
- const row=await database.prepare(`WITH scope AS(SELECT ?::text company_id),warehouses AS MATERIALIZED(SELECT w.id FROM commerce_warehouses w,scope WHERE w.company_id=scope.company_id),orders AS MATERIALIZED(SELECT o.* FROM commerce_orders o,scope WHERE o.company_id=scope.company_id),fulfillments AS MATERIALIZED(SELECT f.* FROM commerce_fulfillments f JOIN orders o ON o.id=f.order_id),lines AS MATERIALIZED(SELECT l.* FROM commerce_order_lines l JOIN orders o ON o.id=l.order_id)
- SELECT EXISTS(SELECT 1 FROM orders) history,
- (EXISTS(SELECT 1 FROM commerce_fulfillment_lines fl JOIN fulfillments f ON f.id=fl.fulfillment_id JOIN lines l ON l.id=fl.order_line_id WHERE l.item_type='stock')
- OR EXISTS(SELECT 1 FROM commerce_goods_valuations v,scope WHERE v.company_id=scope.company_id)
- OR EXISTS(SELECT 1 FROM commerce_stock_moves m JOIN warehouses w ON w.id=m.warehouse_id)
- OR EXISTS(SELECT 1 FROM (${inventorySources.commerce_stock}) s JOIN warehouses w ON w.id=s.warehouse_id WHERE s.quantity_milli<>0 OR s.value_minor<>0)
- OR EXISTS(SELECT 1 FROM (${inventorySources.inventory_ledger}) l JOIN warehouses w ON w.id=l.warehouse_id)
- OR EXISTS(SELECT 1 FROM (${inventorySources.inventory_lot_balances}) b JOIN warehouses w ON w.id=b.warehouse_id WHERE b.quantity_milli<>0 OR b.value_minor<>0)) goods,
- jsonb_build_array(
- (SELECT jsonb_agg(to_jsonb(o) ORDER BY o.id) FROM orders o),
- (SELECT jsonb_agg(to_jsonb(l) ORDER BY l.id) FROM lines l),
- (SELECT jsonb_agg(to_jsonb(f) ORDER BY f.id) FROM fulfillments f),
- (SELECT jsonb_agg(to_jsonb(fl) ORDER BY fl.id) FROM commerce_fulfillment_lines fl JOIN fulfillments f ON f.id=fl.fulfillment_id),
- (SELECT jsonb_agg(to_jsonb(v) ORDER BY v.fulfillment_id) FROM commerce_goods_valuations v,scope WHERE v.company_id=scope.company_id),
- (SELECT jsonb_agg(to_jsonb(m) ORDER BY m.id) FROM commerce_stock_moves m JOIN warehouses w ON w.id=m.warehouse_id),
- (SELECT jsonb_agg(to_jsonb(s) ORDER BY s.warehouse_id,s.product_id) FROM (${inventorySources.commerce_stock}) s JOIN warehouses w ON w.id=s.warehouse_id),
- (SELECT jsonb_agg(to_jsonb(l) ORDER BY l.id) FROM (${inventorySources.inventory_ledger}) l JOIN warehouses w ON w.id=l.warehouse_id),
- (SELECT jsonb_agg(to_jsonb(b) ORDER BY b.warehouse_id,b.lot_id) FROM (${inventorySources.inventory_lot_balances}) b JOIN warehouses w ON w.id=b.warehouse_id))::text image`).bind(companyId).first<{history:boolean;goods:boolean;image:string}>();
+ const row=await nativeCommerceReadFirst<{history:boolean;goods:boolean;image:string}>(RD_SALES_GOODS_POSTING_DOCUMENT_STATE,[companyId],database);
  if(!row)throw new ApiError(503,'SALES_GOODS_POSTING_SOURCE_UNAVAILABLE','The original Sales posting source is unavailable.');return row;
 }
 function authorityImage(actor:WorkContext){return JSON.stringify([actor.holdingId,actor.companyId,actor.branchId,actor.departmentId,actor.userId,actor.assignmentId,actor.role,actor.authority??null,actor.iam]);}

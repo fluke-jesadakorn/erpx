@@ -1,5 +1,5 @@
 import 'server-only';
-import { nativeCommerceGuard, nativeCommerceReadFirst, RD_GUARD_POSTING_ABSENT, RD_POSTING_HISTORY_STATE, RD_POSTING_MAPPING_STATE, RD_POSTING_RECEIPT } from './native-commerce-read';
+import { nativeCommerceGuard, nativeCommerceReadFirst, RD_GUARD_POSTING_ABSENT, RD_POSTING_HISTORY_STATE, RD_POSTING_MAPPING_STATE, RD_POSTING_RECEIPT, RD_POSTING_SETUP_PRODUCT_ENTRY } from './native-commerce-read';
 import { COMMERCE_LOCK_SETTINGS_WRITER, nativeCommerceLockContract } from './native-commerce-lock';
 
 import { nativePostingCommit } from '@erpx/commerce-server/adapters/native-owner-write';
@@ -99,7 +99,7 @@ export async function commercePostingSetupProductEntry(database:SqlDatabase,scop
  try{iam=await loadIamAuthority(database,scope.companyId,scope.userId,scope.role,scope.sessionId);}catch(error){if(error instanceof ApiError&&(error.status===401||error.status===403))return null;throw error;}
  const access=await readPurchasedAccesses(database,'enforced',scope.companyId,capabilities);
  if(!capabilities.every(capability=>access[capability].history))return null;
- const current=await database.prepare(`WITH posting_entry_clock AS MATERIALIZED(SELECT ${packageClockSql} now_ms)
+ const scheduledTrue=scheduledFeaturePredicate('posting_entry_scope.company_id','procurement')==='TRUE'&&scheduledFeaturePredicate('posting_entry_scope.company_id','finance')==='TRUE';const current=scheduledTrue?await nativeCommerceReadFirst<Record<string,unknown>>(RD_POSTING_SETUP_PRODUCT_ENTRY,[scope.companyId,scope.assignmentId,scope.userId,scope.role,scope.assignmentVersion,scope.assignmentId,scope.userId,scope.role,scope.assignmentId,scope.userId,scope.role,scope.assignmentId,scope.userId,scope.role],database):await database.prepare(`WITH posting_entry_clock AS MATERIALIZED(SELECT ${packageClockSql} now_ms)
   SELECT a.id FROM (${identitySources.assignments}) a CROSS JOIN (SELECT ?::text company_id,NULL::text branch_id,NULL::text department_id) posting_entry_scope CROSS JOIN posting_entry_clock
   WHERE a.id=? AND a.user_id=? AND a.company_id=posting_entry_scope.company_id AND a.role=? AND a.version=? AND a.scope_kind='holding'
    AND ${assignmentReadSql('posting_entry_scope','finance.read')} AND (${assignmentReadSql('posting_entry_scope','finance.write')} OR ${assignmentReadSql('posting_entry_scope','finance.approve')})

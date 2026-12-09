@@ -5,16 +5,14 @@ import type {WorkContext} from "@erpx/identity-access-server/public/authorizatio
 import type {AttachmentOperation,AttachmentPolicy} from "@erpx/files-server/public/attachments/types";
 import type {CapabilityPurpose} from "@erpx/commercial-server/public/rules/packages";
 import {commercePackageEnforcementMode,checkPurchasedCapability,purchaseCommandBoundary,observePurchaseResults} from "@erpx/commercial-server/public/purchase-command-boundary";
-import {assignmentReadSql} from "@erpx/identity-access-server/public/record-source-authority";
 import {iamMutationGuards} from "@erpx/identity-access-server/public/iam-store";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {workContextGuards} from '@erpx/workflow-server/public/command-guards';
 import {financeDeferredEffectStatements} from "@erpx/finance-server/public/finance-transactions";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {commerceKindCapability,commercePurchaseSource,requireCommerceCurrentAuthority} from "@erpx/commerce-server/adapters/purchase-boundary";
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
 import {COMMERCE_LOCK_ASSIGNMENT_SHARE,COMMERCE_LOCK_FULFILLMENT_SHARE,COMMERCE_LOCK_ORDER_SHARE,COMMERCE_LOCK_ORDER_SOURCE_SHARE,COMMERCE_LOCK_RETURN_SHARE,nativeCommerceLock} from "./native-commerce-lock";
-import {nativeCommerceGuard,nativeCommerceReadFirst,RD_ATTACHMENT_WITNESS_FULFILLMENT,RD_ATTACHMENT_WITNESS_ORDER,RD_ATTACHMENT_WITNESS_RETURN,RD_GUARD_ATTACHMENT_SOURCE_FULFILLMENT,RD_GUARD_ATTACHMENT_SOURCE_ORDER,RD_GUARD_ATTACHMENT_SOURCE_RETURN} from "./native-commerce-read";
+import {nativeCommerceGuard,nativeCommerceReadFirst,RD_ATTACHMENT_WITNESS_FULFILLMENT,RD_ATTACHMENT_WITNESS_ORDER,RD_ATTACHMENT_WITNESS_RETURN,RD_GUARD_ATTACHMENT_SOURCE_FULFILLMENT,RD_GUARD_ATTACHMENT_SOURCE_ORDER,RD_GUARD_ATTACHMENT_SOURCE_RETURN,RD_GUARD_ATTACHMENT_FILE_SCOPE_INVENTORY_PREPARE,RD_GUARD_ATTACHMENT_FILE_SCOPE_INVENTORY_PREPARE_PURCHASE,RD_GUARD_ATTACHMENT_FILE_SCOPE_PURCHASE,RD_GUARD_ATTACHMENT_FILE_SCOPE_SALES} from "./native-commerce-read";
 
 type Target={type:"order"|"fulfillment"|"return";id:string};
 export type CommerceAttachmentPurchase={companyId:string;capability:string;purpose:CapabilityPurpose;actor:WorkContext;target:Target;source:{id:string;company_id:string;branch_id:string|null;department_id:string|null;kind:"quote"|"sales"|"purchase"};witness:string;permissions:readonly string[]};
@@ -60,9 +58,10 @@ export async function commerceAttachmentCommandBoundary(database:SqlDatabase,sco
  const boundaries=unique.map(scope=>{const key=`commerce-file-purchase:${randomUUID()}`;return {key,boundary:purchaseCommandBoundary(database,mode,key,scope)!};});
  const guards=(phase:string)=>unique.flatMap(scope=>{
   const key=`commerce-file-${phase}:${randomUUID()}`,actor=scope.actor,record=scope.source;
-  const allowed=scope.permissions.map(permission=>assignmentReadSql("commerce_file_scope",permission)).join(" OR ");
+  const guardKind=scope.permissions.length===1&&scope.permissions[0]==="inventory.prepare"?RD_GUARD_ATTACHMENT_FILE_SCOPE_INVENTORY_PREPARE:scope.permissions.length===2&&scope.permissions[0]==="inventory.prepare"&&scope.permissions[1]==="commerce.purchase"?RD_GUARD_ATTACHMENT_FILE_SCOPE_INVENTORY_PREPARE_PURCHASE:scope.permissions.length===1&&scope.permissions[0]==="commerce.purchase"?RD_GUARD_ATTACHMENT_FILE_SCOPE_PURCHASE:scope.permissions.length===1&&scope.permissions[0]==="commerce.sales"?RD_GUARD_ATTACHMENT_FILE_SCOPE_SALES:null;
+  if(!guardKind)throw new ApiError(503,"COMMERCE_ATTACHMENT_GUARD_PLAN_INVALID","The native Commerce attachment guard plan is invalid.");
   return [nativeCommerceLock(COMMERCE_LOCK_ORDER_SHARE,database,[record.id,record.company_id]),targetLock(database,scope.target),nativeCommerceLock(COMMERCE_LOCK_ASSIGNMENT_SHARE,database,[actor.assignmentId,actor.companyId]),...workContextGuards(database,actor,key),...iamMutationGuards(database,actor,key),
-   assertion(database,key,"commerce-file-assignment",`(SELECT (${allowed}) FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) commerce_file_scope)`,[...scope.permissions.flatMap(()=>[actor.assignmentId,actor.userId,actor.role]),record.company_id,record.branch_id,record.department_id]),
+   nativeCommerceGuard(database,key,"commerce-file-assignment",guardKind,[...scope.permissions.flatMap(()=>[actor.assignmentId,actor.userId,actor.role]),record.company_id,record.branch_id,record.department_id]),
    sourceGuard(database,key,scope.target,record,scope.witness),
    clearWorkflowCommandAssertions(database, key)];
  });

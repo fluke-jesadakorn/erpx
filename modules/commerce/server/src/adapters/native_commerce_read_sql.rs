@@ -2376,6 +2376,302 @@ const READ_PURCHASE_SCOPE_ALLOWED: NativeCommerceReadStatement = NativeCommerceR
 pub const RD_PURCHASE_STOCK_LINES: &str = "commerce_rd_purchase_stock_lines";
 const SQL_READ_PURCHASE_STOCK_LINES: &str = r#"SELECT 1 FROM commerce_order_lines WHERE order_id=? AND item_type!='service' AND id = ANY(string_to_array(?::text,',')) LIMIT 1"#;
 const READ_PURCHASE_STOCK_LINES: NativeCommerceReadStatement = NativeCommerceReadStatement { kind: RD_PURCHASE_STOCK_LINES, sql: SQL_READ_PURCHASE_STOCK_LINES, bind_count: 2 };
+/// Native successors of the commerce ten one-site audit batch
+/// (run-20261209-g5-lead-r2). Census
+/// `.scratch/dev/render/commerce-ten-census-r2.ts` (real helpers,
+/// `--conditions=react-server`, dev + prod renders): service-parts
+/// entry and posting-setup entry each collapse to one fixed shape
+/// when every scheduledFeaturePredicate renders TRUE (non-prod); prod
+/// FALSE/EXISTS rollout and engineering-attestation shapes stay on
+/// the retained TypeScript fallback behind exact TRUE gates in the
+/// callers. Sales-goods documentState, record-purchases work access
+/// (lead-approved ANY rewrite of the variable IN list; the caller
+/// ternary `ids.length ? ... : []` is the empty guard), attachment
+/// current-scope (authority x hrAppointmentVersion), attachment
+/// source images (5 target shapes) and attachment-purchase guard
+/// (4 permission lists) are fixed in every environment. Executive
+/// metrics register the sales-fulfillment-rate (4 breakdown shapes)
+/// and sales/purchase-orders (3 shapes; kind stays a bind serving
+/// both metric ids) groups; cancellations, cancellation-value,
+/// open-po-receipts and recent-customer-activity (dynamic
+/// customerTimelineEvents source) stay on the retained fallback.
+/// The two WRITE sites (billing-test stripe-status update; attachment
+/// owner-version steps) are census-only in this slice: no existing
+/// owner-write kind carries their exact UPDATE texts.
+
+/// Native successor for `commerce_rd_service_parts_posting_entry`. The caller binds `[company_id, branch_id, assignment_id, user_id, role, assignment_version, then (assignment_id, user_id, role) x5]`.
+pub const RD_SERVICE_PARTS_POSTING_ENTRY: &str = "commerce_rd_service_parts_posting_entry";
+const SQL_SERVICE_PARTS_POSTING_ENTRY: &str = r#"WITH entry_scope AS(SELECT ?::text company_id,?::text branch_id,NULL::text department_id),entry_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT true FROM entry_scope CROSS JOIN entry_clock WHERE EXISTS(SELECT 1 FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) assignment WHERE id=? AND user_id=? AND company_id=entry_scope.company_id AND role=? AND version=?) AND ((EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=entry_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'inventory.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=entry_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=entry_scope.department_id)) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=entry_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'inventory.prepare')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=entry_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=entry_scope.department_id))) OR entry_scope.branch_id IS NULL AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=entry_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'finance.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=entry_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=entry_scope.department_id)) AND (EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=entry_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'finance.write')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=entry_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=entry_scope.department_id)) OR EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=entry_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'finance.approve')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=entry_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=entry_scope.department_id)))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=entry_scope.company_id AND starts_at<=entry_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=entry_scope.company_id AND retained_at<=entry_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='service' AND purchase.package_version=1))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=entry_scope.company_id AND starts_at<=entry_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=entry_scope.company_id AND retained_at<=entry_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='service-parts-assets' AND purchase.package_version=1) AND EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=entry_scope.company_id AND starts_at<=entry_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=entry_scope.company_id AND retained_at<=entry_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') parent WHERE parent.package_id='service' AND parent.package_version IN (1)))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=entry_scope.company_id AND starts_at<=entry_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=entry_scope.company_id AND retained_at<=entry_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='service' AND purchase.package_version=1))) AND TRUE AND TRUE AND TRUE"#;
+const READ_SERVICE_PARTS_POSTING_ENTRY: NativeCommerceReadStatement = NativeCommerceReadStatement { kind: RD_SERVICE_PARTS_POSTING_ENTRY, sql: SQL_SERVICE_PARTS_POSTING_ENTRY, bind_count: 21 };
+
+/// Native successor for `commerce_rd_sales_goods_posting_document_state`. The caller binds `[company_id]`.
+pub const RD_SALES_GOODS_POSTING_DOCUMENT_STATE: &str = "commerce_rd_sales_goods_posting_document_state";
+const SQL_SALES_GOODS_POSTING_DOCUMENT_STATE: &str = r#"WITH scope AS(SELECT ?::text company_id),warehouses AS MATERIALIZED(SELECT w.id FROM commerce_warehouses w,scope WHERE w.company_id=scope.company_id),orders AS MATERIALIZED(SELECT o.* FROM commerce_orders o,scope WHERE o.company_id=scope.company_id),fulfillments AS MATERIALIZED(SELECT f.* FROM commerce_fulfillments f JOIN orders o ON o.id=f.order_id),lines AS MATERIALIZED(SELECT l.* FROM commerce_order_lines l JOIN orders o ON o.id=l.order_id)
+  SELECT EXISTS(SELECT 1 FROM orders) history,
+  (EXISTS(SELECT 1 FROM commerce_fulfillment_lines fl JOIN fulfillments f ON f.id=fl.fulfillment_id JOIN lines l ON l.id=fl.order_line_id WHERE l.item_type='stock')
+  OR EXISTS(SELECT 1 FROM commerce_goods_valuations v,scope WHERE v.company_id=scope.company_id)
+  OR EXISTS(SELECT 1 FROM commerce_stock_moves m JOIN warehouses w ON w.id=m.warehouse_id)
+  OR EXISTS(SELECT 1 FROM (SELECT "warehouse_id","product_id","quantity_milli","value_minor","version" FROM commerce_stock) s JOIN warehouses w ON w.id=s.warehouse_id WHERE s.quantity_milli<>0 OR s.value_minor<>0)
+  OR EXISTS(SELECT 1 FROM (SELECT "id","warehouse_id","product_id","quantity_milli","value_minor","created_at","movement_date","source_type","source_id","source_number" FROM inventory_ledger) l JOIN warehouses w ON w.id=l.warehouse_id)
+  OR EXISTS(SELECT 1 FROM (SELECT "lot_id","warehouse_id","quantity_milli","value_minor","version" FROM inventory_lot_balances) b JOIN warehouses w ON w.id=b.warehouse_id WHERE b.quantity_milli<>0 OR b.value_minor<>0)) goods,
+  jsonb_build_array(
+  (SELECT jsonb_agg(to_jsonb(o) ORDER BY o.id) FROM orders o),
+  (SELECT jsonb_agg(to_jsonb(l) ORDER BY l.id) FROM lines l),
+  (SELECT jsonb_agg(to_jsonb(f) ORDER BY f.id) FROM fulfillments f),
+  (SELECT jsonb_agg(to_jsonb(fl) ORDER BY fl.id) FROM commerce_fulfillment_lines fl JOIN fulfillments f ON f.id=fl.fulfillment_id),
+  (SELECT jsonb_agg(to_jsonb(v) ORDER BY v.fulfillment_id) FROM commerce_goods_valuations v,scope WHERE v.company_id=scope.company_id),
+  (SELECT jsonb_agg(to_jsonb(m) ORDER BY m.id) FROM commerce_stock_moves m JOIN warehouses w ON w.id=m.warehouse_id),
+  (SELECT jsonb_agg(to_jsonb(s) ORDER BY s.warehouse_id,s.product_id) FROM (SELECT "warehouse_id","product_id","quantity_milli","value_minor","version" FROM commerce_stock) s JOIN warehouses w ON w.id=s.warehouse_id),
+  (SELECT jsonb_agg(to_jsonb(l) ORDER BY l.id) FROM (SELECT "id","warehouse_id","product_id","quantity_milli","value_minor","created_at","movement_date","source_type","source_id","source_number" FROM inventory_ledger) l JOIN warehouses w ON w.id=l.warehouse_id),
+  (SELECT jsonb_agg(to_jsonb(b) ORDER BY b.warehouse_id,b.lot_id) FROM (SELECT "lot_id","warehouse_id","quantity_milli","value_minor","version" FROM inventory_lot_balances) b JOIN warehouses w ON w.id=b.warehouse_id))::text image"#;
+const READ_SALES_GOODS_POSTING_DOCUMENT_STATE: NativeCommerceReadStatement = NativeCommerceReadStatement { kind: RD_SALES_GOODS_POSTING_DOCUMENT_STATE, sql: SQL_SALES_GOODS_POSTING_DOCUMENT_STATE, bind_count: 1 };
+
+/// Native successor for `commerce_rd_work_order_access_any`. The caller binds `[company_id, ids_csv, branch_id, branch_id, department_id, department_id, assignment_id, user_id, role] (ANY rewrite; empty guarded by caller ternary)`.
+pub const RD_WORK_ORDER_ACCESS_ANY: &str = "commerce_rd_work_order_access_any";
+const SQL_WORK_ORDER_ACCESS_ANY: &str = r#"SELECT o.id,o.kind,o.state FROM commerce_orders o WHERE o.company_id=? AND o.id = ANY(string_to_array(?::text,',')) AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=o.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'commerce.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=o.branch_id OR g.scope_kind='department' AND g.scope_node_id=o.department_id))"#;
+const READ_WORK_ORDER_ACCESS_ANY: NativeCommerceReadStatement = NativeCommerceReadStatement { kind: RD_WORK_ORDER_ACCESS_ANY, sql: SQL_WORK_ORDER_ACCESS_ANY, bind_count: 9 };
+
+/// Native successor for `commerce_rd_posting_setup_product_entry`. The caller binds `[company_id, assignment_id, user_id, role, assignment_version, then (assignment_id, user_id, role) x3]`.
+pub const RD_POSTING_SETUP_PRODUCT_ENTRY: &str = "commerce_rd_posting_setup_product_entry";
+const SQL_POSTING_SETUP_PRODUCT_ENTRY: &str = r#"WITH posting_entry_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms)
+   SELECT a.id FROM (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) a CROSS JOIN (SELECT ?::text company_id,NULL::text branch_id,NULL::text department_id) posting_entry_scope CROSS JOIN posting_entry_clock
+   WHERE a.id=? AND a.user_id=? AND a.company_id=posting_entry_scope.company_id AND a.role=? AND a.version=? AND a.scope_kind='holding'
+    AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=posting_entry_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'finance.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=posting_entry_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=posting_entry_scope.department_id)) AND (EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=posting_entry_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'finance.write')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=posting_entry_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=posting_entry_scope.department_id)) OR EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=posting_entry_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'finance.approve')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=posting_entry_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=posting_entry_scope.department_id)))
+    AND TRUE AND TRUE
+    AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=posting_entry_scope.company_id AND starts_at<=posting_entry_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=posting_entry_scope.company_id AND retained_at<=posting_entry_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='supply' AND purchase.package_version=1))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=posting_entry_scope.company_id AND starts_at<=posting_entry_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=posting_entry_scope.company_id AND retained_at<=posting_entry_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='supply' AND purchase.package_version=1)))"#;
+const READ_POSTING_SETUP_PRODUCT_ENTRY: NativeCommerceReadStatement = NativeCommerceReadStatement { kind: RD_POSTING_SETUP_PRODUCT_ENTRY, sql: SQL_POSTING_SETUP_PRODUCT_ENTRY, bind_count: 14 };
+
+/// Native successor for `commerce_rd_exec_metric_sales_fulfillment_rate_default`. The caller binds `scope x5, from, to`.
+pub const RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_DEFAULT: &str = "commerce_rd_exec_metric_sales_fulfillment_rate_default";
+const SQL_EXEC_METRIC_SALES_FULFILLMENT_RATE_DEFAULT: &str = r#"SELECT 'Eligible sales orders' label,count(*) FILTER (WHERE o.state='fulfilled')::text numerator,count(*)::text denominator
+      FROM commerce_orders o WHERE o.company_id=? AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?) AND o.kind='sales'
+        AND o.state IN ('confirmed','partially_fulfilled','fulfilled') AND o.order_date BETWEEN ? AND ?
+        AND EXISTS(SELECT 1 FROM commerce_order_lines l WHERE l.order_id=o.id)
+      GROUP BY 1 ORDER BY 1"#;
+const READ_EXEC_METRIC_SALES_FULFILLMENT_RATE_DEFAULT: NativeCommerceReadStatement = NativeCommerceReadStatement { kind: RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_DEFAULT, sql: SQL_EXEC_METRIC_SALES_FULFILLMENT_RATE_DEFAULT, bind_count: 7 };
+
+/// Native successor for `commerce_rd_exec_metric_sales_fulfillment_rate_month`. The caller binds `scope x5, from, to`.
+pub const RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_MONTH: &str = "commerce_rd_exec_metric_sales_fulfillment_rate_month";
+const SQL_EXEC_METRIC_SALES_FULFILLMENT_RATE_MONTH: &str = r#"SELECT substring(o.order_date,1,7) label,count(*) FILTER (WHERE o.state='fulfilled')::text numerator,count(*)::text denominator
+      FROM commerce_orders o WHERE o.company_id=? AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?) AND o.kind='sales'
+        AND o.state IN ('confirmed','partially_fulfilled','fulfilled') AND o.order_date BETWEEN ? AND ?
+        AND EXISTS(SELECT 1 FROM commerce_order_lines l WHERE l.order_id=o.id)
+      GROUP BY 1 ORDER BY 1"#;
+const READ_EXEC_METRIC_SALES_FULFILLMENT_RATE_MONTH: NativeCommerceReadStatement = NativeCommerceReadStatement { kind: RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_MONTH, sql: SQL_EXEC_METRIC_SALES_FULFILLMENT_RATE_MONTH, bind_count: 7 };
+
+/// Native successor for `commerce_rd_exec_metric_sales_fulfillment_rate_status`. The caller binds `scope x5, from, to`.
+pub const RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_STATUS: &str = "commerce_rd_exec_metric_sales_fulfillment_rate_status";
+const SQL_EXEC_METRIC_SALES_FULFILLMENT_RATE_STATUS: &str = r#"SELECT o.state label,count(*) FILTER (WHERE o.state='fulfilled')::text numerator,count(*)::text denominator
+      FROM commerce_orders o WHERE o.company_id=? AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?) AND o.kind='sales'
+        AND o.state IN ('confirmed','partially_fulfilled','fulfilled') AND o.order_date BETWEEN ? AND ?
+        AND EXISTS(SELECT 1 FROM commerce_order_lines l WHERE l.order_id=o.id)
+      GROUP BY 1 ORDER BY 1"#;
+const READ_EXEC_METRIC_SALES_FULFILLMENT_RATE_STATUS: NativeCommerceReadStatement = NativeCommerceReadStatement { kind: RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_STATUS, sql: SQL_EXEC_METRIC_SALES_FULFILLMENT_RATE_STATUS, bind_count: 7 };
+
+/// Native successor for `commerce_rd_exec_metric_sales_fulfillment_rate_branch`. The caller binds `scope x5, from, to`.
+pub const RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_BRANCH: &str = "commerce_rd_exec_metric_sales_fulfillment_rate_branch";
+const SQL_EXEC_METRIC_SALES_FULFILLMENT_RATE_BRANCH: &str = r#"SELECT COALESCE((SELECT n.display_name FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) n WHERE n.id=o.branch_id AND n.company_id=o.company_id),'Company-wide') label,count(*) FILTER (WHERE o.state='fulfilled')::text numerator,count(*)::text denominator
+      FROM commerce_orders o WHERE o.company_id=? AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?) AND o.kind='sales'
+        AND o.state IN ('confirmed','partially_fulfilled','fulfilled') AND o.order_date BETWEEN ? AND ?
+        AND EXISTS(SELECT 1 FROM commerce_order_lines l WHERE l.order_id=o.id)
+      GROUP BY 1 ORDER BY 1"#;
+const READ_EXEC_METRIC_SALES_FULFILLMENT_RATE_BRANCH: NativeCommerceReadStatement = NativeCommerceReadStatement { kind: RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_BRANCH, sql: SQL_EXEC_METRIC_SALES_FULFILLMENT_RATE_BRANCH, bind_count: 7 };
+
+/// Native successor for `commerce_rd_exec_metric_sales_purchase_orders_default`. The caller binds `scope x5, kind, currency, from, to`.
+pub const RD_EXEC_METRIC_SALES_PURCHASE_ORDERS_DEFAULT: &str = "commerce_rd_exec_metric_sales_purchase_orders_default";
+const SQL_EXEC_METRIC_SALES_PURCHASE_ORDERS_DEFAULT: &str = r#"SELECT substring(o.order_date,1,7) label,sum(o.subtotal_minor+o.tax_minor)::text value FROM commerce_orders o WHERE o.company_id=? AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?) AND o.kind=? AND o.currency=? AND o.order_date BETWEEN ? AND ? AND o.state IN ('confirmed','partially_fulfilled','fulfilled') GROUP BY 1 ORDER BY 1"#;
+const READ_EXEC_METRIC_SALES_PURCHASE_ORDERS_DEFAULT: NativeCommerceReadStatement = NativeCommerceReadStatement { kind: RD_EXEC_METRIC_SALES_PURCHASE_ORDERS_DEFAULT, sql: SQL_EXEC_METRIC_SALES_PURCHASE_ORDERS_DEFAULT, bind_count: 9 };
+
+/// Native successor for `commerce_rd_exec_metric_sales_purchase_orders_status`. The caller binds `scope x5, kind, currency, from, to`.
+pub const RD_EXEC_METRIC_SALES_PURCHASE_ORDERS_STATUS: &str = "commerce_rd_exec_metric_sales_purchase_orders_status";
+const SQL_EXEC_METRIC_SALES_PURCHASE_ORDERS_STATUS: &str = r#"SELECT o.state label,sum(o.subtotal_minor+o.tax_minor)::text value FROM commerce_orders o WHERE o.company_id=? AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?) AND o.kind=? AND o.currency=? AND o.order_date BETWEEN ? AND ? AND o.state IN ('confirmed','partially_fulfilled','fulfilled') GROUP BY 1 ORDER BY 1"#;
+const READ_EXEC_METRIC_SALES_PURCHASE_ORDERS_STATUS: NativeCommerceReadStatement = NativeCommerceReadStatement { kind: RD_EXEC_METRIC_SALES_PURCHASE_ORDERS_STATUS, sql: SQL_EXEC_METRIC_SALES_PURCHASE_ORDERS_STATUS, bind_count: 9 };
+
+/// Native successor for `commerce_rd_exec_metric_sales_purchase_orders_branch`. The caller binds `scope x5, kind, currency, from, to`.
+pub const RD_EXEC_METRIC_SALES_PURCHASE_ORDERS_BRANCH: &str = "commerce_rd_exec_metric_sales_purchase_orders_branch";
+const SQL_EXEC_METRIC_SALES_PURCHASE_ORDERS_BRANCH: &str = r#"SELECT COALESCE((SELECT display_name FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) organization_nodes WHERE id=o.branch_id AND company_id=o.company_id),'Company-wide') label,sum(o.subtotal_minor+o.tax_minor)::text value FROM commerce_orders o WHERE o.company_id=? AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?) AND o.kind=? AND o.currency=? AND o.order_date BETWEEN ? AND ? AND o.state IN ('confirmed','partially_fulfilled','fulfilled') GROUP BY 1 ORDER BY 1"#;
+const READ_EXEC_METRIC_SALES_PURCHASE_ORDERS_BRANCH: NativeCommerceReadStatement = NativeCommerceReadStatement { kind: RD_EXEC_METRIC_SALES_PURCHASE_ORDERS_BRANCH, sql: SQL_EXEC_METRIC_SALES_PURCHASE_ORDERS_BRANCH, bind_count: 9 };
+
+/// Native successor for `commerce_rd_attachment_current_scope_base`. The caller binds `[company_id, branch_id, department_id, ...current.args (16)] no authority, no hrAppointmentVersion`.
+pub const RD_ATTACHMENT_CURRENT_SCOPE_BASE: &str = "commerce_rd_attachment_current_scope_base";
+const SQL_ATTACHMENT_CURRENT_SCOPE_BASE: &str = r#"SELECT 1 FROM(SELECT ?::text company_id,?::text branch_id,?::text department_id)workforce_actor_scope WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)"#;
+const READ_ATTACHMENT_CURRENT_SCOPE_BASE: NativeCommerceReadStatement = NativeCommerceReadStatement { kind: RD_ATTACHMENT_CURRENT_SCOPE_BASE, sql: SQL_ATTACHMENT_CURRENT_SCOPE_BASE, bind_count: 19 };
+
+/// Native successor for `commerce_rd_attachment_current_scope_authority`. The caller binds `[company_id, branch_id, department_id, ...current.args (22)] authority, no hr`.
+pub const RD_ATTACHMENT_CURRENT_SCOPE_AUTHORITY: &str = "commerce_rd_attachment_current_scope_authority";
+const SQL_ATTACHMENT_CURRENT_SCOPE_AUTHORITY: &str = r#"SELECT 1 FROM(SELECT ?::text company_id,?::text branch_id,?::text department_id)workforce_actor_scope WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM active_work_contexts c WHERE c.session_id=? AND c.company_id=? AND c.user_id=? AND c.assignment_id=? AND c.revision=? AND c.assignment_version=? AND c.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)"#;
+const READ_ATTACHMENT_CURRENT_SCOPE_AUTHORITY: NativeCommerceReadStatement = NativeCommerceReadStatement { kind: RD_ATTACHMENT_CURRENT_SCOPE_AUTHORITY, sql: SQL_ATTACHMENT_CURRENT_SCOPE_AUTHORITY, bind_count: 25 };
+
+/// Native successor for `commerce_rd_attachment_current_scope_hr`. The caller binds `[company_id, branch_id, department_id, ...current.args (20)] no authority, hrAppointmentVersion set`.
+pub const RD_ATTACHMENT_CURRENT_SCOPE_HR: &str = "commerce_rd_attachment_current_scope_hr";
+const SQL_ATTACHMENT_CURRENT_SCOPE_HR: &str = r#"SELECT 1 FROM(SELECT ?::text company_id,?::text branch_id,?::text department_id)workforce_actor_scope WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM (SELECT "company_id","kind","scope_id","version","position_id","person_id","effective_at" FROM authority_seats) s JOIN (SELECT "id", "user_id", "company_id", "legal_name", "preferred_name", "email", "phone", "country_code", "status", "version", "created_by", "created_at", "updated_at", "merged_into_id", "work_email", "work_phone" FROM hr_people) p ON p.id=s.person_id AND p.company_id=s.company_id AND p.status='active' AND p.merged_into_id IS NULL JOIN (SELECT "id", "person_id", "company_id", "branch_id", "department_id", "worker_type", "employment_type", "status", "start_date", "end_date", "manager_person_id", "job_title", "currency", "version", "created_by", "created_at", "updated_at", "pay_group_id", "level_id", "position_id", "self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id AND e.status='active' WHERE s.company_id=? AND s.kind='hr' AND s.scope_id=? AND s.version=? AND s.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND iam_same_person(p.user_id,?,s.company_id))"#;
+const READ_ATTACHMENT_CURRENT_SCOPE_HR: NativeCommerceReadStatement = NativeCommerceReadStatement { kind: RD_ATTACHMENT_CURRENT_SCOPE_HR, sql: SQL_ATTACHMENT_CURRENT_SCOPE_HR, bind_count: 23 };
+
+/// Native successor for `commerce_rd_attachment_current_scope_authority_hr`. The caller binds `[company_id, branch_id, department_id, ...current.args (26)] authority + hr`.
+pub const RD_ATTACHMENT_CURRENT_SCOPE_AUTHORITY_HR: &str = "commerce_rd_attachment_current_scope_authority_hr";
+const SQL_ATTACHMENT_CURRENT_SCOPE_AUTHORITY_HR: &str = r#"SELECT 1 FROM(SELECT ?::text company_id,?::text branch_id,?::text department_id)workforce_actor_scope WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM active_work_contexts c WHERE c.session_id=? AND c.company_id=? AND c.user_id=? AND c.assignment_id=? AND c.revision=? AND c.assignment_version=? AND c.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM (SELECT "company_id","kind","scope_id","version","position_id","person_id","effective_at" FROM authority_seats) s JOIN (SELECT "id", "user_id", "company_id", "legal_name", "preferred_name", "email", "phone", "country_code", "status", "version", "created_by", "created_at", "updated_at", "merged_into_id", "work_email", "work_phone" FROM hr_people) p ON p.id=s.person_id AND p.company_id=s.company_id AND p.status='active' AND p.merged_into_id IS NULL JOIN (SELECT "id", "person_id", "company_id", "branch_id", "department_id", "worker_type", "employment_type", "status", "start_date", "end_date", "manager_person_id", "job_title", "currency", "version", "created_by", "created_at", "updated_at", "pay_group_id", "level_id", "position_id", "self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id AND e.status='active' WHERE s.company_id=? AND s.kind='hr' AND s.scope_id=? AND s.version=? AND s.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND iam_same_person(p.user_id,?,s.company_id))"#;
+const READ_ATTACHMENT_CURRENT_SCOPE_AUTHORITY_HR: NativeCommerceReadStatement = NativeCommerceReadStatement { kind: RD_ATTACHMENT_CURRENT_SCOPE_AUTHORITY_HR, sql: SQL_ATTACHMENT_CURRENT_SCOPE_AUTHORITY_HR, bind_count: 29 };
+
+/// Native successor for `commerce_rd_attachment_source_image_purchase`. The caller binds `[id, company_id] purchase_order/purchase_receipt`.
+pub const RD_ATTACHMENT_SOURCE_IMAGE_PURCHASE: &str = "commerce_rd_attachment_source_image_purchase";
+const SQL_ATTACHMENT_SOURCE_IMAGE_PURCHASE: &str = r#"SELECT jsonb_build_object('order',to_jsonb(o),'warehouse',to_jsonb(w),'lines',(SELECT jsonb_agg(jsonb_build_object('line',to_jsonb(l),'product',to_jsonb(p)) ORDER BY l.id) FROM commerce_order_lines l LEFT JOIN commerce_products p ON p.id=l.product_id AND p.company_id=o.company_id WHERE l.order_id=o.id),
+  'fulfillments',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM commerce_fulfillments child WHERE child.order_id=o.id),'fulfillmentLines',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM commerce_fulfillment_lines child WHERE EXISTS(SELECT 1 FROM commerce_fulfillments f WHERE f.id=child.fulfillment_id AND f.order_id=o.id)),'evidence',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM commerce_fulfillment_evidence child WHERE EXISTS(SELECT 1 FROM commerce_fulfillments f WHERE f.id=child.fulfillment_id AND f.order_id=o.id)),'valuations',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM commerce_goods_valuations child WHERE child.company_id=o.company_id AND EXISTS(SELECT 1 FROM commerce_fulfillments f WHERE f.id=child.fulfillment_id AND f.order_id=o.id)),
+  'returns',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM commerce_returns child WHERE child.order_id=o.id AND child.company_id=o.company_id),'returnLines',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM commerce_return_lines child WHERE EXISTS(SELECT 1 FROM commerce_returns r WHERE r.id=child.return_id AND r.order_id=o.id AND r.company_id=o.company_id)),'returnLots',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM commerce_return_lot_allocations child WHERE EXISTS(SELECT 1 FROM commerce_return_lines l JOIN commerce_returns r ON r.id=l.return_id AND r.order_id=o.id AND r.company_id=o.company_id WHERE l.id=child.return_line_id)),'returnMoves',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM commerce_return_stock_moves child WHERE EXISTS(SELECT 1 FROM commerce_returns r WHERE r.id=child.return_id AND r.order_id=o.id AND r.company_id=o.company_id)),
+  'invoiceCarrying',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM commerce_invoice_goods_carrying child WHERE child.company_id=o.company_id AND EXISTS(SELECT 1 FROM commerce_fulfillments f WHERE f.invoice_id=child.invoice_id AND f.order_id=o.id)),'stock',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM commerce_stock child WHERE child.warehouse_id=o.warehouse_id AND EXISTS(SELECT 1 FROM commerce_order_lines l WHERE l.order_id=o.id AND l.product_id=child.product_id)))::text image,
+  o.id order_id,o.party_id,ARRAY(SELECT invoice_id FROM commerce_fulfillments WHERE order_id=o.id AND invoice_id IS NOT NULL UNION SELECT invoice_id FROM commerce_returns WHERE order_id=o.id AND company_id=o.company_id) invoice_ids,
+  ARRAY(SELECT journal_id FROM commerce_fulfillments WHERE order_id=o.id AND journal_id IS NOT NULL UNION SELECT stock_journal_id FROM commerce_returns WHERE order_id=o.id AND company_id=o.company_id UNION SELECT credit_journal_id FROM commerce_returns WHERE order_id=o.id AND company_id=o.company_id UNION SELECT goods_fx_journal_id FROM commerce_returns WHERE order_id=o.id AND company_id=o.company_id) journal_ids,
+  ARRAY(SELECT id FROM commerce_order_lines WHERE order_id=o.id) order_line_ids,ARRAY(SELECT l.id FROM commerce_fulfillment_lines l JOIN commerce_fulfillments f ON f.id=l.fulfillment_id WHERE f.order_id=o.id) fulfillment_line_ids,ARRAY(SELECT a.lot_id FROM commerce_return_lot_allocations a JOIN commerce_return_lines l ON l.id=a.return_line_id JOIN commerce_returns r ON r.id=l.return_id AND r.order_id=o.id AND r.company_id=o.company_id) lot_ids
+  FROM commerce_orders o  LEFT JOIN commerce_warehouses w ON w.id=o.warehouse_id AND w.company_id=o.company_id WHERE o.id=? AND o.company_id=? AND o.kind='purchase'"#;
+const READ_ATTACHMENT_SOURCE_IMAGE_PURCHASE: NativeCommerceReadStatement = NativeCommerceReadStatement { kind: RD_ATTACHMENT_SOURCE_IMAGE_PURCHASE, sql: SQL_ATTACHMENT_SOURCE_IMAGE_PURCHASE, bind_count: 2 };
+
+/// Native successor for `commerce_rd_attachment_source_image_order`. The caller binds `[id, company_id] commerce_order`.
+pub const RD_ATTACHMENT_SOURCE_IMAGE_ORDER: &str = "commerce_rd_attachment_source_image_order";
+const SQL_ATTACHMENT_SOURCE_IMAGE_ORDER: &str = r#"SELECT jsonb_build_object('order',to_jsonb(o),'warehouse',to_jsonb(w),'lines',(SELECT jsonb_agg(jsonb_build_object('line',to_jsonb(l),'product',to_jsonb(p)) ORDER BY l.id) FROM commerce_order_lines l LEFT JOIN commerce_products p ON p.id=l.product_id AND p.company_id=o.company_id WHERE l.order_id=o.id),
+  'fulfillments',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM commerce_fulfillments child WHERE child.order_id=o.id),'fulfillmentLines',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM commerce_fulfillment_lines child WHERE EXISTS(SELECT 1 FROM commerce_fulfillments f WHERE f.id=child.fulfillment_id AND f.order_id=o.id)),'evidence',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM commerce_fulfillment_evidence child WHERE EXISTS(SELECT 1 FROM commerce_fulfillments f WHERE f.id=child.fulfillment_id AND f.order_id=o.id)),'valuations',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM commerce_goods_valuations child WHERE child.company_id=o.company_id AND EXISTS(SELECT 1 FROM commerce_fulfillments f WHERE f.id=child.fulfillment_id AND f.order_id=o.id)),
+  'returns',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM commerce_returns child WHERE child.order_id=o.id AND child.company_id=o.company_id),'returnLines',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM commerce_return_lines child WHERE EXISTS(SELECT 1 FROM commerce_returns r WHERE r.id=child.return_id AND r.order_id=o.id AND r.company_id=o.company_id)),'returnLots',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM commerce_return_lot_allocations child WHERE EXISTS(SELECT 1 FROM commerce_return_lines l JOIN commerce_returns r ON r.id=l.return_id AND r.order_id=o.id AND r.company_id=o.company_id WHERE l.id=child.return_line_id)),'returnMoves',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM commerce_return_stock_moves child WHERE EXISTS(SELECT 1 FROM commerce_returns r WHERE r.id=child.return_id AND r.order_id=o.id AND r.company_id=o.company_id)),
+  'invoiceCarrying',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM commerce_invoice_goods_carrying child WHERE child.company_id=o.company_id AND EXISTS(SELECT 1 FROM commerce_fulfillments f WHERE f.invoice_id=child.invoice_id AND f.order_id=o.id)),'stock',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM commerce_stock child WHERE child.warehouse_id=o.warehouse_id AND EXISTS(SELECT 1 FROM commerce_order_lines l WHERE l.order_id=o.id AND l.product_id=child.product_id)))::text image,
+  o.id order_id,o.party_id,ARRAY(SELECT invoice_id FROM commerce_fulfillments WHERE order_id=o.id AND invoice_id IS NOT NULL UNION SELECT invoice_id FROM commerce_returns WHERE order_id=o.id AND company_id=o.company_id) invoice_ids,
+  ARRAY(SELECT journal_id FROM commerce_fulfillments WHERE order_id=o.id AND journal_id IS NOT NULL UNION SELECT stock_journal_id FROM commerce_returns WHERE order_id=o.id AND company_id=o.company_id UNION SELECT credit_journal_id FROM commerce_returns WHERE order_id=o.id AND company_id=o.company_id UNION SELECT goods_fx_journal_id FROM commerce_returns WHERE order_id=o.id AND company_id=o.company_id) journal_ids,
+  ARRAY(SELECT id FROM commerce_order_lines WHERE order_id=o.id) order_line_ids,ARRAY(SELECT l.id FROM commerce_fulfillment_lines l JOIN commerce_fulfillments f ON f.id=l.fulfillment_id WHERE f.order_id=o.id) fulfillment_line_ids,ARRAY(SELECT a.lot_id FROM commerce_return_lot_allocations a JOIN commerce_return_lines l ON l.id=a.return_line_id JOIN commerce_returns r ON r.id=l.return_id AND r.order_id=o.id AND r.company_id=o.company_id) lot_ids
+  FROM commerce_orders o  LEFT JOIN commerce_warehouses w ON w.id=o.warehouse_id AND w.company_id=o.company_id WHERE o.id=? AND o.company_id=?"#;
+const READ_ATTACHMENT_SOURCE_IMAGE_ORDER: NativeCommerceReadStatement = NativeCommerceReadStatement { kind: RD_ATTACHMENT_SOURCE_IMAGE_ORDER, sql: SQL_ATTACHMENT_SOURCE_IMAGE_ORDER, bind_count: 2 };
+
+/// Native successor for `commerce_rd_attachment_source_image_delivery`. The caller binds `[id, company_id] commerce_order_delivery`.
+pub const RD_ATTACHMENT_SOURCE_IMAGE_DELIVERY: &str = "commerce_rd_attachment_source_image_delivery";
+const SQL_ATTACHMENT_SOURCE_IMAGE_DELIVERY: &str = r#"SELECT jsonb_build_object('order',to_jsonb(o),'warehouse',to_jsonb(w),'lines',(SELECT jsonb_agg(jsonb_build_object('line',to_jsonb(l),'product',to_jsonb(p)) ORDER BY l.id) FROM commerce_order_lines l LEFT JOIN commerce_products p ON p.id=l.product_id AND p.company_id=o.company_id WHERE l.order_id=o.id),
+  'fulfillments',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM commerce_fulfillments child WHERE child.order_id=o.id),'fulfillmentLines',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM commerce_fulfillment_lines child WHERE EXISTS(SELECT 1 FROM commerce_fulfillments f WHERE f.id=child.fulfillment_id AND f.order_id=o.id)),'evidence',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM commerce_fulfillment_evidence child WHERE EXISTS(SELECT 1 FROM commerce_fulfillments f WHERE f.id=child.fulfillment_id AND f.order_id=o.id)),'valuations',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM commerce_goods_valuations child WHERE child.company_id=o.company_id AND EXISTS(SELECT 1 FROM commerce_fulfillments f WHERE f.id=child.fulfillment_id AND f.order_id=o.id)),
+  'returns',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM commerce_returns child WHERE child.order_id=o.id AND child.company_id=o.company_id),'returnLines',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM commerce_return_lines child WHERE EXISTS(SELECT 1 FROM commerce_returns r WHERE r.id=child.return_id AND r.order_id=o.id AND r.company_id=o.company_id)),'returnLots',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM commerce_return_lot_allocations child WHERE EXISTS(SELECT 1 FROM commerce_return_lines l JOIN commerce_returns r ON r.id=l.return_id AND r.order_id=o.id AND r.company_id=o.company_id WHERE l.id=child.return_line_id)),'returnMoves',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM commerce_return_stock_moves child WHERE EXISTS(SELECT 1 FROM commerce_returns r WHERE r.id=child.return_id AND r.order_id=o.id AND r.company_id=o.company_id)),
+  'invoiceCarrying',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM commerce_invoice_goods_carrying child WHERE child.company_id=o.company_id AND EXISTS(SELECT 1 FROM commerce_fulfillments f WHERE f.invoice_id=child.invoice_id AND f.order_id=o.id)),'stock',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM commerce_stock child WHERE child.warehouse_id=o.warehouse_id AND EXISTS(SELECT 1 FROM commerce_order_lines l WHERE l.order_id=o.id AND l.product_id=child.product_id)))::text image,
+  o.id order_id,o.party_id,ARRAY(SELECT invoice_id FROM commerce_fulfillments WHERE order_id=o.id AND invoice_id IS NOT NULL UNION SELECT invoice_id FROM commerce_returns WHERE order_id=o.id AND company_id=o.company_id) invoice_ids,
+  ARRAY(SELECT journal_id FROM commerce_fulfillments WHERE order_id=o.id AND journal_id IS NOT NULL UNION SELECT stock_journal_id FROM commerce_returns WHERE order_id=o.id AND company_id=o.company_id UNION SELECT credit_journal_id FROM commerce_returns WHERE order_id=o.id AND company_id=o.company_id UNION SELECT goods_fx_journal_id FROM commerce_returns WHERE order_id=o.id AND company_id=o.company_id) journal_ids,
+  ARRAY(SELECT id FROM commerce_order_lines WHERE order_id=o.id) order_line_ids,ARRAY(SELECT l.id FROM commerce_fulfillment_lines l JOIN commerce_fulfillments f ON f.id=l.fulfillment_id WHERE f.order_id=o.id) fulfillment_line_ids,ARRAY(SELECT a.lot_id FROM commerce_return_lot_allocations a JOIN commerce_return_lines l ON l.id=a.return_line_id JOIN commerce_returns r ON r.id=l.return_id AND r.order_id=o.id AND r.company_id=o.company_id) lot_ids
+  FROM commerce_orders o  LEFT JOIN commerce_warehouses w ON w.id=o.warehouse_id AND w.company_id=o.company_id WHERE o.id=? AND o.company_id=? AND o.kind='sales'"#;
+const READ_ATTACHMENT_SOURCE_IMAGE_DELIVERY: NativeCommerceReadStatement = NativeCommerceReadStatement { kind: RD_ATTACHMENT_SOURCE_IMAGE_DELIVERY, sql: SQL_ATTACHMENT_SOURCE_IMAGE_DELIVERY, bind_count: 2 };
+
+/// Native successor for `commerce_rd_attachment_source_image_fulfillment`. The caller binds `[id, company_id] commerce_fulfillment`.
+pub const RD_ATTACHMENT_SOURCE_IMAGE_FULFILLMENT: &str = "commerce_rd_attachment_source_image_fulfillment";
+const SQL_ATTACHMENT_SOURCE_IMAGE_FULFILLMENT: &str = r#"SELECT jsonb_build_object('order',to_jsonb(o),'warehouse',to_jsonb(w),'lines',(SELECT jsonb_agg(jsonb_build_object('line',to_jsonb(l),'product',to_jsonb(p)) ORDER BY l.id) FROM commerce_order_lines l LEFT JOIN commerce_products p ON p.id=l.product_id AND p.company_id=o.company_id WHERE l.order_id=o.id),
+  'fulfillments',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM commerce_fulfillments child WHERE child.order_id=o.id),'fulfillmentLines',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM commerce_fulfillment_lines child WHERE EXISTS(SELECT 1 FROM commerce_fulfillments f WHERE f.id=child.fulfillment_id AND f.order_id=o.id)),'evidence',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM commerce_fulfillment_evidence child WHERE EXISTS(SELECT 1 FROM commerce_fulfillments f WHERE f.id=child.fulfillment_id AND f.order_id=o.id)),'valuations',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM commerce_goods_valuations child WHERE child.company_id=o.company_id AND EXISTS(SELECT 1 FROM commerce_fulfillments f WHERE f.id=child.fulfillment_id AND f.order_id=o.id)),
+  'returns',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM commerce_returns child WHERE child.order_id=o.id AND child.company_id=o.company_id),'returnLines',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM commerce_return_lines child WHERE EXISTS(SELECT 1 FROM commerce_returns r WHERE r.id=child.return_id AND r.order_id=o.id AND r.company_id=o.company_id)),'returnLots',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM commerce_return_lot_allocations child WHERE EXISTS(SELECT 1 FROM commerce_return_lines l JOIN commerce_returns r ON r.id=l.return_id AND r.order_id=o.id AND r.company_id=o.company_id WHERE l.id=child.return_line_id)),'returnMoves',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM commerce_return_stock_moves child WHERE EXISTS(SELECT 1 FROM commerce_returns r WHERE r.id=child.return_id AND r.order_id=o.id AND r.company_id=o.company_id)),
+  'invoiceCarrying',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM commerce_invoice_goods_carrying child WHERE child.company_id=o.company_id AND EXISTS(SELECT 1 FROM commerce_fulfillments f WHERE f.invoice_id=child.invoice_id AND f.order_id=o.id)),'stock',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM commerce_stock child WHERE child.warehouse_id=o.warehouse_id AND EXISTS(SELECT 1 FROM commerce_order_lines l WHERE l.order_id=o.id AND l.product_id=child.product_id)))::text image,
+  o.id order_id,o.party_id,ARRAY(SELECT invoice_id FROM commerce_fulfillments WHERE order_id=o.id AND invoice_id IS NOT NULL UNION SELECT invoice_id FROM commerce_returns WHERE order_id=o.id AND company_id=o.company_id) invoice_ids,
+  ARRAY(SELECT journal_id FROM commerce_fulfillments WHERE order_id=o.id AND journal_id IS NOT NULL UNION SELECT stock_journal_id FROM commerce_returns WHERE order_id=o.id AND company_id=o.company_id UNION SELECT credit_journal_id FROM commerce_returns WHERE order_id=o.id AND company_id=o.company_id UNION SELECT goods_fx_journal_id FROM commerce_returns WHERE order_id=o.id AND company_id=o.company_id) journal_ids,
+  ARRAY(SELECT id FROM commerce_order_lines WHERE order_id=o.id) order_line_ids,ARRAY(SELECT l.id FROM commerce_fulfillment_lines l JOIN commerce_fulfillments f ON f.id=l.fulfillment_id WHERE f.order_id=o.id) fulfillment_line_ids,ARRAY(SELECT a.lot_id FROM commerce_return_lot_allocations a JOIN commerce_return_lines l ON l.id=a.return_line_id JOIN commerce_returns r ON r.id=l.return_id AND r.order_id=o.id AND r.company_id=o.company_id) lot_ids
+  FROM commerce_orders o JOIN commerce_fulfillments selected ON selected.order_id=o.id LEFT JOIN commerce_warehouses w ON w.id=o.warehouse_id AND w.company_id=o.company_id WHERE selected.id=? AND o.company_id=?"#;
+const READ_ATTACHMENT_SOURCE_IMAGE_FULFILLMENT: NativeCommerceReadStatement = NativeCommerceReadStatement { kind: RD_ATTACHMENT_SOURCE_IMAGE_FULFILLMENT, sql: SQL_ATTACHMENT_SOURCE_IMAGE_FULFILLMENT, bind_count: 2 };
+
+/// Native successor for `commerce_rd_attachment_source_image_return`. The caller binds `[id, company_id] commerce_return`.
+pub const RD_ATTACHMENT_SOURCE_IMAGE_RETURN: &str = "commerce_rd_attachment_source_image_return";
+const SQL_ATTACHMENT_SOURCE_IMAGE_RETURN: &str = r#"SELECT jsonb_build_object('order',to_jsonb(o),'warehouse',to_jsonb(w),'lines',(SELECT jsonb_agg(jsonb_build_object('line',to_jsonb(l),'product',to_jsonb(p)) ORDER BY l.id) FROM commerce_order_lines l LEFT JOIN commerce_products p ON p.id=l.product_id AND p.company_id=o.company_id WHERE l.order_id=o.id),
+  'fulfillments',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM commerce_fulfillments child WHERE child.order_id=o.id),'fulfillmentLines',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM commerce_fulfillment_lines child WHERE EXISTS(SELECT 1 FROM commerce_fulfillments f WHERE f.id=child.fulfillment_id AND f.order_id=o.id)),'evidence',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM commerce_fulfillment_evidence child WHERE EXISTS(SELECT 1 FROM commerce_fulfillments f WHERE f.id=child.fulfillment_id AND f.order_id=o.id)),'valuations',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM commerce_goods_valuations child WHERE child.company_id=o.company_id AND EXISTS(SELECT 1 FROM commerce_fulfillments f WHERE f.id=child.fulfillment_id AND f.order_id=o.id)),
+  'returns',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM commerce_returns child WHERE child.order_id=o.id AND child.company_id=o.company_id),'returnLines',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM commerce_return_lines child WHERE EXISTS(SELECT 1 FROM commerce_returns r WHERE r.id=child.return_id AND r.order_id=o.id AND r.company_id=o.company_id)),'returnLots',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM commerce_return_lot_allocations child WHERE EXISTS(SELECT 1 FROM commerce_return_lines l JOIN commerce_returns r ON r.id=l.return_id AND r.order_id=o.id AND r.company_id=o.company_id WHERE l.id=child.return_line_id)),'returnMoves',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM commerce_return_stock_moves child WHERE EXISTS(SELECT 1 FROM commerce_returns r WHERE r.id=child.return_id AND r.order_id=o.id AND r.company_id=o.company_id)),
+  'invoiceCarrying',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM commerce_invoice_goods_carrying child WHERE child.company_id=o.company_id AND EXISTS(SELECT 1 FROM commerce_fulfillments f WHERE f.invoice_id=child.invoice_id AND f.order_id=o.id)),'stock',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM commerce_stock child WHERE child.warehouse_id=o.warehouse_id AND EXISTS(SELECT 1 FROM commerce_order_lines l WHERE l.order_id=o.id AND l.product_id=child.product_id)))::text image,
+  o.id order_id,o.party_id,ARRAY(SELECT invoice_id FROM commerce_fulfillments WHERE order_id=o.id AND invoice_id IS NOT NULL UNION SELECT invoice_id FROM commerce_returns WHERE order_id=o.id AND company_id=o.company_id) invoice_ids,
+  ARRAY(SELECT journal_id FROM commerce_fulfillments WHERE order_id=o.id AND journal_id IS NOT NULL UNION SELECT stock_journal_id FROM commerce_returns WHERE order_id=o.id AND company_id=o.company_id UNION SELECT credit_journal_id FROM commerce_returns WHERE order_id=o.id AND company_id=o.company_id UNION SELECT goods_fx_journal_id FROM commerce_returns WHERE order_id=o.id AND company_id=o.company_id) journal_ids,
+  ARRAY(SELECT id FROM commerce_order_lines WHERE order_id=o.id) order_line_ids,ARRAY(SELECT l.id FROM commerce_fulfillment_lines l JOIN commerce_fulfillments f ON f.id=l.fulfillment_id WHERE f.order_id=o.id) fulfillment_line_ids,ARRAY(SELECT a.lot_id FROM commerce_return_lot_allocations a JOIN commerce_return_lines l ON l.id=a.return_line_id JOIN commerce_returns r ON r.id=l.return_id AND r.order_id=o.id AND r.company_id=o.company_id) lot_ids
+  FROM commerce_orders o JOIN commerce_returns selected ON selected.order_id=o.id AND selected.company_id=o.company_id LEFT JOIN commerce_warehouses w ON w.id=o.warehouse_id AND w.company_id=o.company_id WHERE selected.id=? AND o.company_id=?"#;
+const READ_ATTACHMENT_SOURCE_IMAGE_RETURN: NativeCommerceReadStatement = NativeCommerceReadStatement { kind: RD_ATTACHMENT_SOURCE_IMAGE_RETURN, sql: SQL_ATTACHMENT_SOURCE_IMAGE_RETURN, bind_count: 2 };
+
+/// Native successor for `commerce_rd_guard_attachment_file_scope_inventory_prepare`. The caller binds `[(assignment_id,user_id,role) x1, company_id, branch_id, department_id] permissions=[inventory.prepare]`.
+pub const RD_GUARD_ATTACHMENT_FILE_SCOPE_INVENTORY_PREPARE: &str = "commerce_rd_guard_attachment_file_scope_inventory_prepare";
+const SQL_GUARD_ATTACHMENT_FILE_SCOPE_INVENTORY_PREPARE: &str = r#"(SELECT (EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=commerce_file_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'inventory.prepare')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=commerce_file_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=commerce_file_scope.department_id))) FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) commerce_file_scope)"#;
+const READ_GUARD_ATTACHMENT_FILE_SCOPE_INVENTORY_PREPARE: NativeCommerceReadStatement = NativeCommerceReadStatement { kind: RD_GUARD_ATTACHMENT_FILE_SCOPE_INVENTORY_PREPARE, sql: SQL_GUARD_ATTACHMENT_FILE_SCOPE_INVENTORY_PREPARE, bind_count: 6 };
+
+/// Native successor for `commerce_rd_guard_attachment_file_scope_inventory_prepare_purchase`. The caller binds `[(assignment_id,user_id,role) x2, company_id, branch_id, department_id] permissions=[inventory.prepare,commerce.purchase]`.
+pub const RD_GUARD_ATTACHMENT_FILE_SCOPE_INVENTORY_PREPARE_PURCHASE: &str = "commerce_rd_guard_attachment_file_scope_inventory_prepare_purchase";
+const SQL_GUARD_ATTACHMENT_FILE_SCOPE_INVENTORY_PREPARE_PURCHASE: &str = r#"(SELECT (EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=commerce_file_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'inventory.prepare')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=commerce_file_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=commerce_file_scope.department_id)) OR EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=commerce_file_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'commerce.purchase')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=commerce_file_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=commerce_file_scope.department_id))) FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) commerce_file_scope)"#;
+const READ_GUARD_ATTACHMENT_FILE_SCOPE_INVENTORY_PREPARE_PURCHASE: NativeCommerceReadStatement = NativeCommerceReadStatement { kind: RD_GUARD_ATTACHMENT_FILE_SCOPE_INVENTORY_PREPARE_PURCHASE, sql: SQL_GUARD_ATTACHMENT_FILE_SCOPE_INVENTORY_PREPARE_PURCHASE, bind_count: 9 };
+
+/// Native successor for `commerce_rd_guard_attachment_file_scope_purchase`. The caller binds `[(assignment_id,user_id,role) x1, company_id, branch_id, department_id] permissions=[commerce.purchase]`.
+pub const RD_GUARD_ATTACHMENT_FILE_SCOPE_PURCHASE: &str = "commerce_rd_guard_attachment_file_scope_purchase";
+const SQL_GUARD_ATTACHMENT_FILE_SCOPE_PURCHASE: &str = r#"(SELECT (EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=commerce_file_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'commerce.purchase')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=commerce_file_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=commerce_file_scope.department_id))) FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) commerce_file_scope)"#;
+const READ_GUARD_ATTACHMENT_FILE_SCOPE_PURCHASE: NativeCommerceReadStatement = NativeCommerceReadStatement { kind: RD_GUARD_ATTACHMENT_FILE_SCOPE_PURCHASE, sql: SQL_GUARD_ATTACHMENT_FILE_SCOPE_PURCHASE, bind_count: 6 };
+
+/// Native successor for `commerce_rd_guard_attachment_file_scope_sales`. The caller binds `[(assignment_id,user_id,role) x1, company_id, branch_id, department_id] permissions=[commerce.sales]`.
+pub const RD_GUARD_ATTACHMENT_FILE_SCOPE_SALES: &str = "commerce_rd_guard_attachment_file_scope_sales";
+const SQL_GUARD_ATTACHMENT_FILE_SCOPE_SALES: &str = r#"(SELECT (EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=commerce_file_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'commerce.sales')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=commerce_file_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=commerce_file_scope.department_id))) FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) commerce_file_scope)"#;
+const READ_GUARD_ATTACHMENT_FILE_SCOPE_SALES: NativeCommerceReadStatement = NativeCommerceReadStatement { kind: RD_GUARD_ATTACHMENT_FILE_SCOPE_SALES, sql: SQL_GUARD_ATTACHMENT_FILE_SCOPE_SALES, bind_count: 6 };
+
 const STATEMENTS: &[NativeCommerceReadStatement] = &[
     READ_PMS_WAREHOUSE_ACTIVE,
     READ_PMS_SETTINGS_EXISTS,
@@ -2578,6 +2874,30 @@ const STATEMENTS: &[NativeCommerceReadStatement] = &[
     READ_SALES_DELIVERY_NOTIFICATION_FACTS,
     READ_COMMERCE_ORDERS_PAGE,
     READ_EMPLOYEE_REQUEST_ORDER,
+    READ_SERVICE_PARTS_POSTING_ENTRY,
+    READ_SALES_GOODS_POSTING_DOCUMENT_STATE,
+    READ_WORK_ORDER_ACCESS_ANY,
+    READ_POSTING_SETUP_PRODUCT_ENTRY,
+    READ_EXEC_METRIC_SALES_FULFILLMENT_RATE_DEFAULT,
+    READ_EXEC_METRIC_SALES_FULFILLMENT_RATE_MONTH,
+    READ_EXEC_METRIC_SALES_FULFILLMENT_RATE_STATUS,
+    READ_EXEC_METRIC_SALES_FULFILLMENT_RATE_BRANCH,
+    READ_EXEC_METRIC_SALES_PURCHASE_ORDERS_DEFAULT,
+    READ_EXEC_METRIC_SALES_PURCHASE_ORDERS_STATUS,
+    READ_EXEC_METRIC_SALES_PURCHASE_ORDERS_BRANCH,
+    READ_ATTACHMENT_CURRENT_SCOPE_BASE,
+    READ_ATTACHMENT_CURRENT_SCOPE_AUTHORITY,
+    READ_ATTACHMENT_CURRENT_SCOPE_HR,
+    READ_ATTACHMENT_CURRENT_SCOPE_AUTHORITY_HR,
+    READ_ATTACHMENT_SOURCE_IMAGE_PURCHASE,
+    READ_ATTACHMENT_SOURCE_IMAGE_ORDER,
+    READ_ATTACHMENT_SOURCE_IMAGE_DELIVERY,
+    READ_ATTACHMENT_SOURCE_IMAGE_FULFILLMENT,
+    READ_ATTACHMENT_SOURCE_IMAGE_RETURN,
+    READ_GUARD_ATTACHMENT_FILE_SCOPE_INVENTORY_PREPARE,
+    READ_GUARD_ATTACHMENT_FILE_SCOPE_INVENTORY_PREPARE_PURCHASE,
+    READ_GUARD_ATTACHMENT_FILE_SCOPE_PURCHASE,
+    READ_GUARD_ATTACHMENT_FILE_SCOPE_SALES,
 ];
 
 /// Resolve an allow-listed owner read kind. Any unregistered kind fails closed.
@@ -3015,7 +3335,7 @@ mod tests {
             );
             assert_eq!(sql.matches('?').count(), bind_count);
         }
-        assert_eq!(STATEMENTS.len(), 201);
+        assert_eq!(STATEMENTS.len(), 225);
     }
 
     /// The posting and flow replay receipts and the posting-absence guard keep
@@ -3942,5 +4262,46 @@ mod tests {
                 .bind_count,
             2
         );
+    }
+
+    /// The commerce ten-site batch keeps every registered statement
+    /// byte-exact (census `.scratch/dev/render/commerce-ten-census-r2.ts`)
+    /// with its exact bind count and no statement terminator.
+    #[test]
+    fn commerce_ten_site_reads_keep_their_exact_literals() {
+        for (kind, len, binds) in [
+            (RD_SERVICE_PARTS_POSTING_ENTRY, 5607, 21usize),
+            (RD_SALES_GOODS_POSTING_DOCUMENT_STATE, 2835, 1usize),
+            (RD_WORK_ORDER_ACCESS_ANY, 730, 9usize),
+            (RD_POSTING_SETUP_PRODUCT_ENTRY, 3534, 14usize),
+            (RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_DEFAULT, 485, 7usize),
+            (RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_MONTH, 489, 7usize),
+            (RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_STATUS, 469, 7usize),
+            (RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_BRANCH, 704, 7usize),
+            (RD_EXEC_METRIC_SALES_PURCHASE_ORDERS_DEFAULT, 360, 9usize),
+            (RD_EXEC_METRIC_SALES_PURCHASE_ORDERS_STATUS, 340, 9usize),
+            (RD_EXEC_METRIC_SALES_PURCHASE_ORDERS_BRANCH, 586, 9usize),
+            (RD_ATTACHMENT_CURRENT_SCOPE_BASE, 1154, 19usize),
+            (RD_ATTACHMENT_CURRENT_SCOPE_AUTHORITY, 1400, 25usize),
+            (RD_ATTACHMENT_CURRENT_SCOPE_HR, 2233, 23usize),
+            (RD_ATTACHMENT_CURRENT_SCOPE_AUTHORITY_HR, 2479, 29usize),
+            (RD_ATTACHMENT_SOURCE_IMAGE_PURCHASE, 3901, 2usize),
+            (RD_ATTACHMENT_SOURCE_IMAGE_ORDER, 3879, 2usize),
+            (RD_ATTACHMENT_SOURCE_IMAGE_DELIVERY, 3898, 2usize),
+            (RD_ATTACHMENT_SOURCE_IMAGE_FULFILLMENT, 3947, 2usize),
+            (RD_ATTACHMENT_SOURCE_IMAGE_RETURN, 3979, 2usize),
+            (RD_GUARD_ATTACHMENT_FILE_SCOPE_INVENTORY_PREPARE, 690, 6usize),
+            (RD_GUARD_ATTACHMENT_FILE_SCOPE_INVENTORY_PREPARE_PURCHASE, 1280, 9usize),
+            (RD_GUARD_ATTACHMENT_FILE_SCOPE_PURCHASE, 690, 6usize),
+            (RD_GUARD_ATTACHMENT_FILE_SCOPE_SALES, 687, 6usize),
+        ] {
+            let statement = read_statement(kind).expect("commerce ten-site read");
+            assert_eq!(statement.kind, kind);
+            assert_eq!(statement.sql.len(), len, "{kind}");
+            assert_eq!(statement.bind_count, binds, "{kind}");
+            assert_eq!(statement.sql.matches('?').count(), binds, "{kind}");
+            assert!(!statement.sql.contains(';'), "{kind}");
+        }
+        assert_eq!(STATEMENTS.len(), 225);
     }
 }

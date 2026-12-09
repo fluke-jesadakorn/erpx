@@ -8,6 +8,18 @@ import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/t
 import { customerTimelineEvents } from "@erpx/customer-360-server/public/customer-timeline";
 import { specs } from '@erpx/platform-runtime-server/public/executive/metric-projection-contract';
 import type { MetricSnapshot, RawMetricRow } from '@erpx/platform-runtime-server/public/executive/metric-projection-contract';
+import { executeNativeAll } from '@erpx/platform-runtime-server/public/native-plan';
+import { nativeCommerceReadPlan, RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_DEFAULT, RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_MONTH, RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_STATUS, RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_BRANCH, RD_EXEC_METRIC_SALES_PURCHASE_ORDERS_DEFAULT, RD_EXEC_METRIC_SALES_PURCHASE_ORDERS_STATUS, RD_EXEC_METRIC_SALES_PURCHASE_ORDERS_BRANCH } from './native-commerce-read';
+/** Census dispatch (commerce-ten-census-r2): breakdown collapses exactly as
+ * the branches below. Only sales-fulfillment-rate and sales/purchase-orders
+ * are registered in this slice; cancellations, cancellation-value, open-po
+ * and recent-customer-activity (dynamic customerTimelineEvents source) return
+ * null so the retained statement below runs verbatim. */
+function execMetricKind(id: MetricId, breakdown: Breakdown) {
+    if (id === "sales-fulfillment-rate") return breakdown === "month" ? RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_MONTH : breakdown === "status" ? RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_STATUS : breakdown === "branch" ? RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_BRANCH : RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_DEFAULT;
+    if (id === "sales-orders" || id === "purchase-orders") return breakdown === "status" ? RD_EXEC_METRIC_SALES_PURCHASE_ORDERS_STATUS : breakdown === "branch" ? RD_EXEC_METRIC_SALES_PURCHASE_ORDERS_BRANCH : RD_EXEC_METRIC_SALES_PURCHASE_ORDERS_DEFAULT;
+    return null;
+}
 export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: WorkContext, id: MetricId, f: Filters, breakdown: Breakdown): Promise<MetricSnapshot> {
     const spec = specs[id], scopedAlias = (alias: string) => `${alias}.company_id=? AND (?::text IS NULL OR ${alias}.branch_id=?) AND (?::text IS NULL OR ${alias}.department_id=?)`, scopeArgs = [a.companyId, a.branchId, a.branchId, a.departmentId, a.departmentId];
     let sql = '', values: unknown[] = [];
@@ -60,6 +72,8 @@ export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: Wo
         sql = `SELECT ${label} label,count(*)::text value FROM (${source.sql}) e WHERE e.at>=? AND e.at<? GROUP BY 1 ORDER BY 1`;
         values = [...source.values, Date.parse(f.from), Date.parse(f.to) + 86400000];
     }
-    const raw = (await sourceDb.prepare(sql).bind(...values).all<RawMetricRow>()).results;
-    return { raw, referenceAtOverride, source: (group, reported) => readMetricSources(sourceDb, id, sql, values, group, raw, `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported), watermarks: async () => [] };
+    const kind = execMetricKind(id, breakdown);
+    const planned = kind ? await nativeCommerceReadPlan(kind, values) : null;
+    const raw = planned ? (await executeNativeAll<RawMetricRow>(sourceDb, planned)).results : (await sourceDb.prepare(sql).bind(...values).all<RawMetricRow>()).results;
+    return { raw, referenceAtOverride, source: (group, reported) => readMetricSources(sourceDb, id, planned ? planned.sql : sql, planned ? [...planned.values] : values, group, raw, `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported), watermarks: async () => [] };
 }

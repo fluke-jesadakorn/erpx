@@ -421,7 +421,7 @@ describe('commerce read-tail r13 posting receipt native cutover', () => {
     expect(plans).toContain("pub const RD_GUARD_POSTING_ABSENT: &str = \"commerce_rd_guard_posting_absent\";");
     expect(plans).toContain('"NOT EXISTS(SELECT 1 FROM commerce_settings WHERE company_id=?)"');
     expect(bridge).toContain("export const RD_GUARD_POSTING_ABSENT = 'commerce_rd_guard_posting_absent';");
-    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 201);');
+    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 225);');
     expect(plans).toContain("pub const RD_POSTING_HISTORY_STATE: &str = \"commerce_rd_posting_history_state\";");
     expect(bridge).toContain("export const RD_POSTING_HISTORY_STATE = 'commerce_rd_posting_history_state';");
   });
@@ -520,9 +520,11 @@ describe('commerce read-tail r14 projection guard / adapter pair dedupe', () => 
 
     const attachment = await readFile(adapters('attachment-read-sources.ts'), 'utf8');
     expect(attachment.split('EXISTS(SELECT 1 FROM commerce_fulfillments f WHERE f.id=child.fulfillment_id AND f.order_id=o.id)').length - 1).toBe(0); // both fragments now rendered by fulfillmentParentGuardSql
-    expect(attachment.split('EXISTS(SELECT 1 FROM commerce_returns r WHERE r.id=child.return_id AND r.order_id=o.id AND r.company_id=o.company_id)').length - 1).toBe(1); // shared const only
-    expect(attachment.split('FULFILLMENT_LINE_PARENT_GUARD').length - 1).toBe(3); // const + 2 rows() calls
-    expect(attachment.split('RETURN_LINE_PARENT_GUARD').length - 1).toBe(3); // const + 2 rows() calls
+    expect(attachment.split('EXISTS(SELECT 1 FROM commerce_returns r WHERE r.id=child.return_id AND r.order_id=o.id AND r.company_id=o.company_id)').length - 1).toBe(0); // parent guards now owned by the native source-image kinds
+    expect(attachment.split('FULFILLMENT_LINE_PARENT_GUARD').length - 1).toBe(0);
+    expect(attachment.split('RETURN_LINE_PARENT_GUARD').length - 1).toBe(0);
+    expect(attachment).toContain('RD_ATTACHMENT_SOURCE_IMAGE_PURCHASE');
+    expect(attachment).toContain('nativeCommerceReadFirst<Native>(kind,[id,companyId],database)');
   });
 });
 
@@ -558,7 +560,7 @@ describe('commerce read-tail r15 settlement / schema-ready dedupe', () => {
         `export const ${kind} = '${wire}';`,
       );
     }
-    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 201);');
+    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 225);');
     expect(plans).toContain('fn schema_ready_probes_keep_their_exact_literals()');
     expect(readFileSync(adapters('read-tail-r15-dedupe-sql.ts'), 'utf8')).not.toContain('to_regclass');
   });
@@ -595,7 +597,7 @@ describe('commerce read-tail r15 settlement / schema-ready dedupe', () => {
     expect(plans).toContain(`"${sql}"`);
     expect(plans).toContain('kind: RD_LEGACY_ATTACHMENT_SCOPE,');
     expect(plans).toContain('fn legacy_attachment_scope_keeps_its_exact_literal()');
-    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 201);');
+    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 225);');
     expect(readFileSync(adapters('native-commerce-read.ts'), 'utf8')).toContain(
       "export const RD_LEGACY_ATTACHMENT_SCOPE = 'commerce_rd_legacy_attachment_scope';",
     );
@@ -1061,7 +1063,7 @@ describe('Commerce guards and probes are native command-plan kinds', () => {
       expect(plans).toContain(`kind: ${kind},`);
       expect(bridge).toContain(`export const ${kind} = '${wire}';`);
     }
-    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 201);');
+    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 225);');
     expect(plans).not.toContain('assert_eq!(STATEMENTS.len(), 83);');
     expect(bridge).toContain('export function nativeCommerceGuard(');
     expect(bridge).toContain('assertionPlan(db, key, step, { sql: statement.sql, values: statement.values })');
@@ -1195,7 +1197,7 @@ describe('Commerce r32 source witnesses are native command-plan kinds', () => {
       expect(bridge).toContain(`export const ${kind} = '${wire}';`);
     }
     expect(plans).toContain('fn order_attachment_return_and_service_sources_keep_their_exact_literals()');
-    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 201);');
+    expect(plans).toContain('assert_eq!(STATEMENTS.len(), 225);');
   });
 
   it('rewires every caller and deletes the owner SQL literal', () => {

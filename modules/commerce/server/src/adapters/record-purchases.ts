@@ -6,7 +6,7 @@ import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
 import {commercePackageEnforcementMode,readPurchasedAccesses} from "@erpx/commercial-server/public/purchase-command-boundary";
 import {packageClockSql,purchasedCapabilityPredicate} from "@erpx/commercial-server/public/purchased-capability-sql";
 import {commerceKindCapability,requireCommerceOrderRead,type CommercePurchaseActor} from "@erpx/commerce-server/adapters/purchase-boundary";
-import {nativeCommerceReadAll,nativeCommerceReadFirst,RD_WORK_REFERENCE_ORDERS,RD_WORKSPACE_ORDER_EXISTS} from './native-commerce-read';
+import {nativeCommerceReadAll,nativeCommerceReadFirst,RD_WORK_REFERENCE_ORDERS,RD_WORKSPACE_ORDER_EXISTS,RD_WORK_ORDER_ACCESS_ANY} from './native-commerce-read';
 
 type Order={id:string;kind:"quote"|"sales"|"purchase";state:string};
 /** Work's flow enrichment must not restore actions removed by a purchase or
@@ -16,8 +16,7 @@ export async function commerceWorkAccess(database:SqlDatabase,actor:CommercePurc
  const mode=await commercePackageEnforcementMode();if(mode==="disabled")return null;
  if(!hasPermission(actor,"commerce.read"))return new Map<string,{history:boolean;canAct:boolean}>();
  const access=await readPurchasedAccesses(database,mode,actor.companyId,["sales.quotes","sales.orders","supply.purchasing"]);
- const rows=ids.length?(await database.prepare(`SELECT o.id,o.kind,o.state FROM commerce_orders o WHERE o.company_id=? AND o.id IN (${ids.map(()=>"?").join(",")}) AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?) AND ${assignmentReadSql("o","commerce.read")}`)
-  .bind(actor.companyId,...ids,actor.branchId,actor.branchId,actor.departmentId,actor.departmentId,actor.assignmentId,actor.userId,actor.role).all<Order>()).results:[];
+ const rows=ids.length?await nativeCommerceReadAll<Order>(RD_WORK_ORDER_ACCESS_ANY,[actor.companyId,ids.join(','),actor.branchId,actor.branchId,actor.departmentId,actor.departmentId,actor.assignmentId,actor.userId,actor.role],database):[];
  return new Map(rows.map(row=>{const allowed=access[commerceKindCapability(row.kind)],newWork=["draft","submitted"].includes(row.state)||row.kind==="quote"&&row.state==="confirmed";return [row.id,{history:allowed.history,canAct:newWork?allowed.newWork:allowed.settleExisting}];}));
 }
 /** Reference mode uses the same pre-enrichment owner gates as normal Work. */

@@ -216,7 +216,7 @@ describe('native Commerce lane 14 workflow order reads', () => {
     for (const file of files) {
       count += fs.readFileSync(path.join(dir, file), 'utf8').split('SELECT ').length - 1;
     }
-    expect(count).toBe(195);
+    expect(count).toBe(153);
   });
 });
 

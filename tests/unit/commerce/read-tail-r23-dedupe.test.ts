@@ -165,7 +165,7 @@ describe('Commerce read-tail r23 head-dedupe retirement', () => {
     walk(src);
     expect(receipts).toBe(0);
     expect(fulfillments).toBe(1);
-    expect(returns).toBe(6);
+    expect(returns).toBe(2);
     const guards = read('guarded-source-dedupe-sql.ts');
     expect(guards.split('`SELECT 1 FROM commerce_fulfillments WHERE ${tail}`').length - 1).toBe(1);
     expect(guards.split('`SELECT ${columns} FROM commerce_returns WHERE ${tail}`').length - 1).toBe(1);
