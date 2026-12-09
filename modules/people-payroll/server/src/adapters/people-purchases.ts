@@ -15,7 +15,7 @@ import {holdingResources} from "../../../../../platform/runtime/server/src/publi
 import {isTransactionalSqlDatabase,type SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {flushFinanceDeferredEffects} from "@erpx/finance-server/public/finance-transactions";
-import {peoplePackageEnforcementMode,checkPurchasedCapability,purchaseCommandBoundary,purchaseCommandFailure,companyPurchaseReadLocks,holdingPurchaseReadLocks,readPurchasedAccesses,type PackageEnforcementMode} from "@erpx/commercial-server/public/purchase-command-boundary";
+import {peoplePackageEnforcementMode,checkPurchasedCapability,purchaseCommandBoundary,runPurchaseBoundary,purchaseCommandFailure,companyPurchaseReadLocks,holdingPurchaseReadLocks,readPurchasedAccesses,type PackageEnforcementMode} from "@erpx/commercial-server/public/purchase-command-boundary";
 import type {CapabilityPurpose} from "@erpx/commercial-server/public/rules/packages";
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
 import {runPpEffects} from "./native-people-payroll-commit";
@@ -60,7 +60,7 @@ export async function withPeoplePurchasedCommand<Result>(actor:WorkContext,comma
   const scope={companyId:actor.companyId,capability:command.capability,purpose:replay?"history" as const:command.purpose},key=`people-purchase:${randomUUID()}`,boundary=purchaseCommandBoundary(database,mode,key,scope)!;
   const before=command.target?await source(database,command.target):null;
   if(command.target&&(!before||before.company_id!==actor.companyId))throw new ApiError(404,"PEOPLE_SOURCE_NOT_FOUND","The People source was not found in this Company.");
-  await checkPurchasedCapability(database,mode,scope);await database.batch(boundary.before);await current(database,actor,key,command.permission);
+  await checkPurchasedCapability(database,mode,scope);await runPurchaseBoundary(database, boundary.before);await current(database,actor,key,command.permission);
   const result=await withPpCallerUnit(database,true,()=>run(database)),created=command.resultKind&&result&&typeof result==="object"&&"id" in result?{kind:command.resultKind,id:String(result.id)}:null,target=command.target??created,expected=before??(target?await source(database,target):null),createdSource=created?await source(database,created):null;
   if(target&&(!expected||expected.company_id!==actor.companyId)||created&&(!createdSource||createdSource.company_id!==actor.companyId||before?.person_id&&createdSource.person_id!==before.person_id||before?.engagement_id&&createdSource.engagement_id!==before.engagement_id))throw new ApiError(409,"PEOPLE_SOURCE_CHANGED","The People source or Company changed.");
   const check=async()=>{

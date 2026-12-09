@@ -10,7 +10,7 @@ import {assertIamOwnerTransaction,deferIamOwnerCheck} from "@erpx/identity-acces
 import {transactionDatabase} from "@erpx/platform-runtime-server/public/runtime/postgres";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {flushFinanceDeferredEffects} from "@erpx/finance-server/public/finance-transactions";
-import {peoplePackageEnforcementMode,companyPurchaseReadLocks,checkPurchasedCapability,purchaseCommandBoundary,purchaseCommandFailure} from "@erpx/commercial-server/public/purchase-command-boundary";
+import {peoplePackageEnforcementMode,companyPurchaseReadLocks,checkPurchasedCapability,purchaseCommandBoundary,runPurchaseBoundary,purchaseCommandFailure} from "@erpx/commercial-server/public/purchase-command-boundary";
 import type {CapabilityPurpose} from "@erpx/commercial-server/public/rules/packages";
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
 
@@ -35,14 +35,14 @@ async function prepare(client:PoolClient,actor:IamActor,key:string,capability:st
   return JSON.stringify(row);
  };
  const originalAuthority=await authority(),originalIdentity=identity?JSON.stringify(await identity()):undefined;
- await checkPurchasedCapability(database,mode,scope);await database.batch(boundary.before);
+ await checkPurchasedCapability(database,mode,scope);await runPurchaseBoundary(database, boundary.before);
  let expected=JSON.stringify(await source());
  deferIamOwnerCheck(client,async()=>{
   try{await flushFinanceDeferredEffects(database);
    if(!replay)await finalAuthority?.();
    if(await authority()!==originalAuthority)throw new ApiError(403,"PEOPLE_IAM_AUTHORITY_CHANGED","Your selected authority changed before completion.");
    if(identity&&JSON.stringify(await identity())!==originalIdentity||JSON.stringify(await source())!==expected)throw new ApiError(409,"PEOPLE_IAM_SOURCE_CHANGED","The original People or identity source changed before completion.");
-   const observed=await database.batch([...boundary.after,clearWorkflowCommandAssertions(database, checkKey)]);boundary.observe?.(observed);
+   const observed=await runPurchaseBoundary(database, [...boundary.after,clearWorkflowCommandAssertions(database, checkKey)]);boundary.observe?.(observed);
   }catch(error){throw purchaseCommandFailure(error)??error;}
  });
  return async()=>{if(identity&&JSON.stringify(await identity())!==originalIdentity)throw new ApiError(409,"PEOPLE_IAM_SOURCE_CHANGED","The original People source changed.");expected=JSON.stringify(await source());};

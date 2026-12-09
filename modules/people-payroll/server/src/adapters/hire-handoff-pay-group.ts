@@ -10,7 +10,7 @@ import {holdingResources} from '../../../../../platform/runtime/server/src/publi
 import {isTransactionalSqlDatabase,type SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {lockPackageSettlementSources} from '@erpx/commercial-server/public/package-locks';
-import {companyPurchaseReadLocks,checkPurchasedCapability,readPurchasedAccesses,purchaseCommandBoundary,purchaseCommandFailure} from '@erpx/commercial-server/public/purchase-command-boundary';
+import {companyPurchaseReadLocks,checkPurchasedCapability,readPurchasedAccesses,purchaseCommandBoundary,runPurchaseBoundary,purchaseCommandFailure} from '@erpx/commercial-server/public/purchase-command-boundary';
 import {hireHandoffPayGroupSourceLocks,hireHandoffPayGroupSourceImage} from '@erpx/talent-server/public/purchases';
 import {peopleHireHandoffFacts} from '@erpx/talent-server/public/people-hire-handoff-facts';
 import type {Source} from '@erpx/people-payroll-server/domain/people-handoffs';
@@ -45,7 +45,7 @@ export async function withHireHandoffPayGroupCommand<Result extends {id:string}>
  originalCompanyAuthority(actor);const database=await owner(actor);
  try{return await database.transaction(async tx=>{
   await leases(tx,actor.companyId);const authorized=await authority(tx,actor),before=await source(tx,actor,handoffId),receipt=(await nativePeoplePayrollReadAll<{record_id:string}>(PEOPLE_PAYROLL_RD_HIRE_COMMAND_RECEIPT,[key],tx)).results[0],purchase={companyId:actor.companyId,capability,purpose:receipt?'history' as const:'settle-existing' as const},fence=`hire-pay-group:${randomUUID()}`,boundary=purchaseCommandBoundary(tx,'enforced',fence,purchase)!;
-  await checkPurchasedCapability(tx,'enforced',purchase);await tx.batch(boundary.before);let result:Result;
+  await checkPurchasedCapability(tx,'enforced',purchase);await runPurchaseBoundary(tx, boundary.before);let result:Result;
   if(receipt){const replay=await replayCommand<Result>(tx,actor,key,operation,receipt.record_id,hireHandoffPayGroupEnvelope(handoffId,input));if(!replay)throw new ApiError(409,'IDEMPOTENCY_CONFLICT','Review the original pay-group request.');result=replay;}
   else{
    if(!eligible(before.row)||before.row.offer_version!==input.expectedOfferVersion||before.row.candidate_version!==input.expectedCandidateVersion)throw new ApiError(409,'HIRE_HANDOFF_SOURCE_CHANGED','Review the current accepted offer and candidate before pay-group preparation.');
@@ -54,7 +54,7 @@ export async function withHireHandoffPayGroupCommand<Result extends {id:string}>
    if((await groups(tx,actor,before.row.currency)).results.length)throw new ApiError(409,'HIRE_PAY_GROUP_ALREADY_AVAILABLE','Choose the existing active same-currency Company pay group.');
    result=await run(tx);
   }
-  const observed=await tx.batch([...boundary.after,clearWorkflowCommandAssertions(tx, fence)]);boundary.observe?.(observed);
+  const observed=await runPurchaseBoundary(tx, [...boundary.after,clearWorkflowCommandAssertions(tx, fence)]);boundary.observe?.(observed);
   await flushFinanceDeferredEffects(tx);const final=await authority(tx,actor);if(authorityImage(authorized)!==authorityImage(final))throw new ApiError(403,'QUEUED_AUTHORITY_CHANGED','The original HR preparation authority changed.');if((await source(tx,actor,handoffId)).image!==before.image)throw new ApiError(409,'HIRE_PAY_GROUP_SOURCE_CHANGED','The accepted hire changed before pay-group creation committed.');
   const actual=(await nativePeoplePayrollReadAll<{image:string}>(PEOPLE_PAYROLL_RD_HIRE_PAY_GROUP_IMAGE,[result.id,actor.companyId],tx)).results[0]?.image;if(!actual)throw new ApiError(409,'HIRE_PAY_GROUP_SOURCE_CHANGED','The original Company pay group is unavailable.');
   if(!receipt){const row=JSON.parse(actual) as Record<string,unknown>,expected=input.input;if(row.name!==expected.name||row.country_code!==expected.countryCode||row.currency!==expected.currency||row.frequency!==expected.frequency||row.timezone!==expected.timezone||Number(row.overtime_multiplier_bps)!==expected.overtimeMultiplierBps||row.proration_method!==expected.prorationMethod||row.status!=='active'||row.created_by!==actor.userId||(await groups(tx,actor,before.row.currency)).results.some(group=>group.id!==result.id))throw new ApiError(409,'HIRE_PAY_GROUP_SOURCE_CHANGED','The actual created Company pay group changed before commit.');}

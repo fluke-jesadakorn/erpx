@@ -9,7 +9,7 @@ import {workContextGuards} from '@erpx/workflow-server/public/command-guards';
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import { isTransactionalSqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
-import { checkPurchasedCapability, companyPurchaseReadLocks, holdingPurchaseReadLocks, peoplePackageEnforcementMode, purchaseCommandBoundary, purchaseCommandFailure, readPurchasedAccess } from "@erpx/commercial-server/public/purchase-command-boundary";
+import { checkPurchasedCapability, companyPurchaseReadLocks, holdingPurchaseReadLocks, peoplePackageEnforcementMode, purchaseCommandBoundary,runPurchaseBoundary, purchaseCommandFailure, readPurchasedAccess } from "@erpx/commercial-server/public/purchase-command-boundary";
 import type { CapabilityPurpose } from "@erpx/commercial-server/public/rules/packages";
 import type { RosterCommand, RosterData } from "@erpx/people-payroll-server/domain/roster";
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
@@ -61,12 +61,12 @@ export async function withRosterPurchasedTransaction<Result>(owner: SqlDatabase,
       const scope = {companyId: actor.companyId, capability: "people.workforce", purpose: replay ? "history" as const : command.purpose};
       await checkPurchasedCapability(transaction, mode, scope);
       const key = `roster-purchase:${randomUUID()}`, boundary = purchaseCommandBoundary(transaction, mode, key, scope)!;
-      await transaction.batch(boundary.before);
+      await runPurchaseBoundary(transaction, boundary.before);
       await requireCurrentRosterAuthority(transaction, actor, key);
       const result = await run(transaction);
       await ppLockRows(PP_TX_CONSTRAINTS_IMMEDIATE, [], transaction, actor.companyId);
       await requireCurrentRosterAuthority(transaction, actor, key);
-      const observations = await transaction.batch([...boundary.after, clearWorkflowCommandAssertions(transaction, key)]);
+      const observations = await runPurchaseBoundary(transaction, [...boundary.after, clearWorkflowCommandAssertions(transaction, key)]);
       boundary.observe?.(observations);
       return result;
     });
@@ -93,13 +93,13 @@ export async function withRosterCoveragePurchasedTransaction<Result>(owner: SqlD
         decisions.set(companyId, access.settleExisting);
         if (access.settleExisting) {
           const key = `roster-coverage:${randomUUID()}`, boundary = purchaseCommandBoundary(transaction, mode, key, scope)!;
-          await transaction.batch(boundary.before);
+          await runPurchaseBoundary(transaction, boundary.before);
           boundaries.push({key, boundary});
         }
         return access.settleExisting;
       });
       await ppLockRows(PP_TX_CONSTRAINTS_IMMEDIATE, [], transaction);
-      const observations = await transaction.batch(boundaries.flatMap(({key, boundary}) => [...boundary.after, clearWorkflowCommandAssertions(transaction, key)]));
+      const observations = await runPurchaseBoundary(transaction, boundaries.flatMap(({key, boundary}) => [...boundary.after, clearWorkflowCommandAssertions(transaction, key)]));
       boundaries[0]?.boundary.observe?.(observations);
       return result;
     });

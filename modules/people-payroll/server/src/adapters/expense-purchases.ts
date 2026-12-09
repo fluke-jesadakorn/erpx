@@ -14,7 +14,7 @@ import {holdingResources} from '../../../../../platform/runtime/server/src/publi
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {financialConstraintError} from '@erpx/workflow-server/public/command-guards';
 import {flushFinanceDeferredEffects} from '@erpx/finance-server/public/finance-transactions';
-import {peoplePackageEnforcementMode,companyPurchaseReadLocks,checkPurchasedCapability,readPurchasedAccess,purchaseCommandBoundary,purchaseCommandFailure} from '@erpx/commercial-server/public/purchase-command-boundary';
+import {peoplePackageEnforcementMode,companyPurchaseReadLocks,checkPurchasedCapability,readPurchasedAccess,purchaseCommandBoundary,runPurchaseBoundary,purchaseCommandFailure} from '@erpx/commercial-server/public/purchase-command-boundary';
 import {lockPackageSettlementSources} from '@erpx/commercial-server/public/package-locks';
 import type {CapabilityPurpose} from '@erpx/commercial-server/public/rules/packages';
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
@@ -71,12 +71,12 @@ async function owned<Result>(database:SqlDatabase,actor:Actor,command:Command,ru
   const purchase={companyId:actor.companyId,capability:'people.expenses',purpose:prior?'history' as const:typeof command.purpose==='function'?await command.purpose(transaction):command.purpose};
   await checkPurchasedCapability(transaction,mode,purchase);
   const before=await authority(transaction,actor),actorImage=identity(actor),key=`expense-purchase:${randomUUID()}`,boundary=purchaseCommandBoundary(transaction,mode,key,purchase)!;
-  if(!read)await transaction.batch(boundary?.before??[]);const unit:Unit={actor:actorImage,companyId:actor.companyId,key:command.key,read,replay:!!prior,purposes:new Set([purchase.purpose]),capturedActors:new Set(),finalGuards:[]};units.set(transaction,unit);
+  if(!read)await runPurchaseBoundary(transaction, boundary?.before??[]);const unit:Unit={actor:actorImage,companyId:actor.companyId,key:command.key,read,replay:!!prior,purposes:new Set([purchase.purpose]),capturedActors:new Set(),finalGuards:[]};units.set(transaction,unit);
   try{
    const result=await run(transaction);
    // Run assertion/observation cleanup BEFORE flushing. Deferred owner work
    // cannot become an unverified baseline after the last read-only fence.
-   if(!read){const observed=await transaction.batch([...(boundary?.after??[]),clearWorkflowCommandAssertions(transaction, key)]);boundary?.observe?.(observed);}
+   if(!read){const observed=await runPurchaseBoundary(transaction, [...(boundary?.after??[]),clearWorkflowCommandAssertions(transaction, key)]);boundary?.observe?.(observed);}
    if(!parentRead)await flushFinanceDeferredEffects(transaction);
    if(identity(actor)!==actorImage||await authority(transaction,actor)!==before)throw new ApiError(403,'EXPENSE_ACCESS_CHANGED','The original Expense authority changed before commit.');
    for(const finalGuard of unit.finalGuards)await finalGuard();

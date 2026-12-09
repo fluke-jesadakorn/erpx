@@ -8,7 +8,7 @@ import {holdingResources} from '../../../../../platform/runtime/server/src/publi
 import {isTransactionalSqlDatabase,type SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {lockPackageSettlementSources} from '@erpx/commercial-server/public/package-locks';
-import {companyPurchaseReadLocks,checkPurchasedCapability,purchaseCommandBoundary,purchaseCommandFailure} from '@erpx/commercial-server/public/purchase-command-boundary';
+import {companyPurchaseReadLocks,checkPurchasedCapability,purchaseCommandBoundary,runPurchaseBoundary,purchaseCommandFailure} from '@erpx/commercial-server/public/purchase-command-boundary';
 import {lockScheduledFeatureSources} from '@erpx/pms-server/public/scheduled-feature-source-locks';
 import { assertProductionModuleEnabled } from "@erpx/pms-server/public/feature-availability";
 import {flushFinanceDeferredEffects} from '@erpx/finance-server/public/finance-transactions';
@@ -46,11 +46,11 @@ export async function withPayrollOtherRemittanceUnit<Result>(actor:WorkContext,r
   const prior=command.key?await commandReceiptPrior(database,command.key,operation,actor.userId,actor.companyId):null,purpose=command.kind==='read'||prior?'history' as const:'settle-existing' as const;
   await checkPurchasedCapability(database,'enforced',{companyId:actor.companyId,capability:'people.payroll',purpose});
   const boundaryKey=`payroll-other:${randomUUID()}`,boundary=command.kind==='read'?null:purchaseCommandBoundary(database,'enforced',boundaryKey,{companyId:actor.companyId,capability:'people.payroll',purpose})!;
-  if(boundary)await database.batch(boundary.before);
+  if(boundary)await runPurchaseBoundary(database, boundary.before);
   const source=await payrollOtherSource(database,actor.companyId,runId),before=await payrollOtherFinanceState(database,actor.companyId,source),unit:Unit={actor,current,runId,kind:command.kind,source,guards:[]};units.set(database,unit);
   try{
    const result=await run(database,unit);
-   if(boundary)await database.batch([...boundary.after,clearWorkflowCommandAssertions(database, boundaryKey)]);
+   if(boundary)await runPurchaseBoundary(database, [...boundary.after,clearWorkflowCommandAssertions(database, boundaryKey)]);
    if(command.kind!=='read')await flushFinanceDeferredEffects(database);
    if((await payrollOtherSource(database,actor.companyId,runId)).image!==source.image||(await payrollOtherFinanceState(database,actor.companyId,source)).accrualImage!==before.accrualImage)throw new ApiError(409,'PAYROLL_REMITTANCE_SOURCE_CHANGED','The original approved Payroll accrual changed before completion.');
    for(const guard of unit.guards)await guard();

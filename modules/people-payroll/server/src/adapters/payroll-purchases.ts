@@ -9,7 +9,7 @@ import {workContextGuards,financialConstraintError} from '@erpx/workflow-server/
 import { holdingResources } from "../../../../../platform/runtime/server/src/public/runtime";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { isTransactionalSqlDatabase, type SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
-import { checkPurchasedCapability, companyPurchaseReadLocks, holdingPurchaseReadLocks, peoplePackageEnforcementMode, purchaseCommandBoundary, purchaseCommandFailure, readPurchasedAccess } from "@erpx/commercial-server/public/purchase-command-boundary";
+import { checkPurchasedCapability, companyPurchaseReadLocks, holdingPurchaseReadLocks, peoplePackageEnforcementMode, purchaseCommandBoundary,runPurchaseBoundary, purchaseCommandFailure, readPurchasedAccess } from "@erpx/commercial-server/public/purchase-command-boundary";
 import type { CapabilityPurpose } from "@erpx/commercial-server/public/rules/packages";
 import { flushFinanceDeferredEffects } from "@erpx/finance-server/public/finance-transactions";
 import type { FlowView } from "@erpx/platform-shared-ui/lib/flow";
@@ -64,12 +64,12 @@ export async function withPayrollPurchasedCommand<Result>(actor: PayrollActor & 
       const scope = { companyId: actor.companyId, capability: "people.payroll", purpose: replay ? "history" as const : command.purpose };
       await checkPurchasedCapability(transaction, mode, scope);
       const key = `payroll-purchase:${randomUUID()}`, boundary = purchaseCommandBoundary(transaction, mode, key, scope)!;
-      await transaction.batch(boundary.before);
+      await runPurchaseBoundary(transaction, boundary.before);
       await requirePayrollCurrentAuthority(transaction, actor, key);
       const result = await run(transaction);
       await flushFinanceDeferredEffects(transaction);
       await requirePayrollCurrentAuthority(transaction, actor, key);
-      const observations = await transaction.batch([...boundary.after, clearWorkflowCommandAssertions(transaction, key)]);
+      const observations = await runPurchaseBoundary(transaction, [...boundary.after, clearWorkflowCommandAssertions(transaction, key)]);
       boundary.observe?.(observations);
       return result;
     };
@@ -127,13 +127,13 @@ export async function withPayrollJobsPurchasedTransaction<Result>(owner: SqlData
         checked.set(decisionKey, allowed);
         if (allowed) {
           const key = `payroll-job:${randomUUID()}`, boundary = purchaseCommandBoundary(transaction, mode, key, scope)!;
-          await transaction.batch(boundary.before); boundaries.push({ key, boundary });
+          await runPurchaseBoundary(transaction, boundary.before); boundaries.push({ key, boundary });
         }
         return allowed;
       });
       await flushFinanceDeferredEffects(transaction);
       await finalize?.(transaction);
-      const observations = await transaction.batch(boundaries.flatMap(({ key, boundary }) => [...boundary.after, clearWorkflowCommandAssertions(transaction, key)]));
+      const observations = await runPurchaseBoundary(transaction, boundaries.flatMap(({ key, boundary }) => [...boundary.after, clearWorkflowCommandAssertions(transaction, key)]));
       boundaries[0]?.boundary.observe?.(observations);
       return result;
     });

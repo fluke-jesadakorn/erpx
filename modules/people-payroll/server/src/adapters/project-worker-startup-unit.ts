@@ -9,7 +9,7 @@ import {holdingResources} from '../../../../../platform/runtime/server/src/publi
 import {isTransactionalSqlDatabase,type SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {lockPackageSettlementSources,packageWriterFence} from '@erpx/commercial-server/public/package-locks';
-import {companyPurchaseReadLocks,checkPurchasedCapability,purchaseCommandBoundary,purchaseCommandFailure} from '@erpx/commercial-server/public/purchase-command-boundary';
+import {companyPurchaseReadLocks,checkPurchasedCapability,purchaseCommandBoundary,runPurchaseBoundary,purchaseCommandFailure} from '@erpx/commercial-server/public/purchase-command-boundary';
 import type {CapabilityPurpose} from '@erpx/commercial-server/public/rules/packages';
 import {lockScheduledFeatureSources} from '@erpx/pms-server/public/scheduled-feature-source-locks';
 import { assertProductionModuleEnabled } from "@erpx/pms-server/public/feature-availability";
@@ -67,11 +67,11 @@ export async function withWorkerStartupUnit<Result>(consumer:WorkerStartupConsum
   const actualPurpose=typeof purpose==='function'?await purpose(database):purpose;
   for(const capability of projectWorkerCapabilities)await checkPurchasedCapability(database,'enforced',{companyId:actor.companyId,capability,purpose:actualPurpose});
   const key=`project-worker:${randomUUID()}`,boundaries=write?projectWorkerCapabilities.map((capability,index)=>({key:`${key}:${index}`,boundary:purchaseCommandBoundary(database,'enforced',`${key}:${index}`,{companyId:actor.companyId,capability,purpose:actualPurpose})!})):[];
-  if(boundaries.length)await database.batch(boundaries.flatMap(item=>item.boundary.before));
+  if(boundaries.length)await runPurchaseBoundary(database, boundaries.flatMap(item=>item.boundary.before));
   const release=registerProjectWorkerUnit(database,current,consumer),checks:(()=>Promise<void>)[]=[];
   try{
    const result=await run({database,actor:current,schemaAvailable,guard:check=>checks.push(check)});
-   if(boundaries.length)await database.batch(boundaries.flatMap(item=>[...item.boundary.after,clearWorkflowCommandAssertions(database, item.key)]));
+   if(boundaries.length)await runPurchaseBoundary(database, boundaries.flatMap(item=>[...item.boundary.after,clearWorkflowCommandAssertions(database, item.key)]));
    if(write)await flushFinanceDeferredEffects(database);
    const final=await requireProjectWorkerAuthority(database,current,consumer);if(projectWorkerAuthorityImage(current)!==projectWorkerAuthorityImage(final)&&!await authorityRetainsOwnedDirectoryEffect(database,current,final,consumer))throw projectWorkerContextChanged(consumer);
    for(const check of checks)await check();

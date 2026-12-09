@@ -11,7 +11,7 @@ import {holdingResources} from '../../../../../platform/runtime/server/src/publi
 import {isTransactionalSqlDatabase,type SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {lockPackageSettlementSources} from '@erpx/commercial-server/public/package-locks';
-import {companyPurchaseReadLocks,peoplePackageEnforcementMode,readPurchasedAccess,checkPurchasedCapability,purchaseCommandBoundary,purchaseCommandFailure} from '@erpx/commercial-server/public/purchase-command-boundary';
+import {companyPurchaseReadLocks,peoplePackageEnforcementMode,readPurchasedAccess,checkPurchasedCapability,purchaseCommandBoundary,runPurchaseBoundary,purchaseCommandFailure} from '@erpx/commercial-server/public/purchase-command-boundary';
 import {payrollFinalPayCancellationFinanceSourceLocks} from '@erpx/finance-server/public/payroll-final-pay-cancellation-sources';
 import {flushFinanceDeferredEffects} from '@erpx/finance-server/public/finance-transactions';
 import {replayCommand} from '@erpx/workflow-server/public/commands';
@@ -55,11 +55,11 @@ async function owned<Result>(actor:WorkContext,runId:string,key:string|undefined
   const prior=key?await nativePeoplePayrollReadAll<Record<string,unknown>>(PEOPLE_PAYROLL_RD_CANCELLATION_RECEIPT_PRIOR,[key],database).then(result=>result.results[0]??null):null,purchase={companyId:actor.companyId,capability:'people.payroll',purpose:key&&!prior?'settle-existing' as const:'history' as const},fence=`final-pay-cancel:${randomUUID()}`;
   if(mode!=='disabled')await checkPurchasedCapability(database,mode,purchase);
   if(key&&!schemaAvailable)throw new ApiError(503,'FINAL_PAY_CANCELLATION_SCHEMA_REQUIRED','The reviewed final-pay cancellation schema is required.');
-  const boundary=key?purchaseCommandBoundary(database,mode,fence,purchase):null;if(boundary)await database.batch(boundary.before);
+  const boundary=key?purchaseCommandBoundary(database,mode,fence,purchase):null;if(boundary)await runPurchaseBoundary(database, boundary.before);
   let captured:FinalPayCancellationSource|null|undefined,expected:string|undefined;
   const source=async()=>{if(captured===undefined){captured=await readFinalPayCancellationSource(database,actor,runId);expected=captured?.image;}return captured;};
   const result=await run(database,schemaAvailable,source,image=>{expected=image;});
-  if(boundary){const observed=await database.batch([...boundary.after,clearWorkflowCommandAssertions(database, fence)]);boundary.observe?.(observed);}
+  if(boundary){const observed=await runPurchaseBoundary(database, [...boundary.after,clearWorkflowCommandAssertions(database, fence)]);boundary.observe?.(observed);}
   if(key)await flushFinanceDeferredEffects(database);
   const final=await currentAuthority(database,actor);if(authorityImage(authorized)!==authorityImage(final))throw new ApiError(403,'QUEUED_AUTHORITY_CHANGED','The original Payroll preparation authority changed.');
   if(captured!==undefined&&(await readFinalPayCancellationSource(database,actor,runId))?.image!==expected)throw changed();
