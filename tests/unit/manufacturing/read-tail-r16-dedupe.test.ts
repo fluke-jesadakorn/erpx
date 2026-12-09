@@ -38,8 +38,16 @@ describe('manufacturing read-tail r16 parameterized family dedupe', () => {
     ];
     for (const [name, inline] of targets) {
       const text = await src(name);
-      expect(text.split('from "./manufacturing-read-tail-r16-sql"').length - 1).toBe(1);
-      expect(text.split('manufacturingPurchaseRecordSelect(').length - 1).toBe(1);
+      if (name === 'purchases.ts') {
+        // Retired to the native RD_PURCHASE_WORKSPACE_RECORDS plan; the shared
+        // helper remains for the attachment/record family callers.
+        expect(text.split('from "./manufacturing-read-tail-r16-sql"').length - 1).toBe(0);
+        expect(text.split('manufacturingPurchaseRecordSelect(').length - 1).toBe(0);
+        expect(text).toContain('MANUFACTURING_RD_PURCHASE_WORKSPACE_RECORDS');
+      } else {
+        expect(text.split('from "./manufacturing-read-tail-r16-sql"').length - 1).toBe(1);
+        expect(text.split('manufacturingPurchaseRecordSelect(').length - 1).toBe(1);
+      }
       expect(text).not.toContain(inline);
     }
   });

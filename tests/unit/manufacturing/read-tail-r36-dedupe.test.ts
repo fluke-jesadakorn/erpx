@@ -103,7 +103,7 @@ const SETTLEMENT: readonly {
 const PROFILE_HELPER_SHA256 = '2510a8a0c83112502c07211a7069b7451095438fa3e4de26d333997a968836e7';
 const FOOTPRINT_HELPER_SHA256 = '6050531a7afd11b1a4b53e4c6a724821800da447a198548763f74ca8b73098da';
 /** Lock-bearing, native and cross-owner witnesses are untouched by r36. */
-const NATIVE_COMMAND_SHA256 = 'ac6ef6b687eaff7cdb268e48a42f58b6a70ec1ccee234d832396eacdac4462bf'; // attachment-image + executive-cost plans appended
+const NATIVE_COMMAND_SHA256 = '3769acee070f97abbcf0939a217e7c0f569d7d9b0f420ded02df105edd24a479'; // attachment-image + executive-cost + purchase plans appended
 
 async function tsFiles(directory: URL): Promise<URL[]> {
   const found: URL[] = [];

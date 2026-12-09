@@ -38,7 +38,7 @@ describe('manufacturing read-tail r31 allowed-select head family', () => {
     const attachment = src('attachment-purchases.ts');
     const purchases = src('purchases.ts');
     expect(attachment.split('manufacturingAllowedSelect(').length - 1).toBe(1); // one call site
-    expect(purchases.split('manufacturingAllowedSelect(').length - 1).toBe(1); // assignment scope call site remains
+    expect(purchases.split('manufacturingAllowedSelect(').length - 1).toBe(0); // assignment scope call site retired to the native RD_PURCHASE_ASSIGNMENT_* plans
     expect(attachment).not.toContain('`SELECT ${sourcePredicate(');
     expect(purchases).not.toContain('`SELECT ${assignmentReadSql(');
     expect(purchases).not.toContain('"SELECT (jsonb_array_length(');

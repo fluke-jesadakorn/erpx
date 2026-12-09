@@ -315,7 +315,7 @@ describe('Manufacturing read-tail text-only fragment dedupe', () => {
       ['purchases.ts', [opProd, lineS, prodS.replaceAll(src, '${manufacturingProductSources}')], 'manufacturingOperationAggSql'],
       ['attachment-purchases.ts', [asFile], 'manufacturingSelectedAssignmentExists'],
       ['record-purchases.ts', [asSource], 'manufacturingSelectedAssignmentExists'],
-      ['purchases.ts', [actorScope], 'manufacturingActorScopeRows'],
+      ['purchases.ts', [actorScope], 'MANUFACTURING_RD_PURCHASE_ASSIGNMENT_READ'],
       ['attachment-read.ts', [actorScope], 'manufacturingActorScopeRows'],
       ['production-command-sources.ts', ['SELECT * FROM manufacturing_specifications WHERE company_id=? ORDER BY updated_at DESC', 'SELECT * FROM manufacturing_cost_snapshots WHERE order_id=?'], 'MANUFACTURING_RD_SPECIFICATIONS'],
       ['package-obligations.ts', ['SELECT * FROM manufacturing_cost_movements'], 'manufacturingRowsSelect'],
