@@ -3744,7 +3744,33 @@ pub const RD_ATTACHMENT_READ_PEOPLE_PROVISION_OPERATION: &str = "people_payroll_
 const SQL_RD_ATTACHMENT_READ_PEOPLE_PROVISION_OPERATION: &str = r#"SELECT jsonb_build_object('operation',to_jsonb(d),'applications',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM people_applied_packages child WHERE child.operation_id=d.id AND child.company_id=d.company_id),'grants',(SELECT jsonb_agg(to_jsonb(child) ORDER BY to_jsonb(child)::text) FROM people_provision_grants child WHERE child.operation_id=d.id))::text image FROM people_provision_operations d WHERE d.id=? AND d.company_id=?"#;
 const READ_RD_ATTACHMENT_READ_PEOPLE_PROVISION_OPERATION: NativeReadStatement = NativeReadStatement { kind: RD_ATTACHMENT_READ_PEOPLE_PROVISION_OPERATION, sql: SQL_RD_ATTACHMENT_READ_PEOPLE_PROVISION_OPERATION, bind_count: 2 };
 
+/// Native successors of the person leave/time history reads.
+pub const RD_PERSON_LEAVE_OPEN: &str = "people_payroll_rd_person_leave_open";
+const SQL_RD_PERSON_LEAVE_OPEN: &str = r#"SELECT l.id,l.number,l.start_date,l.days,l.state,l.decision_note FROM leave_requests l JOIN employees e ON e.id=l.employee_id WHERE e.person_id=? AND l.company_id=? AND (?::text IS NULL OR l.branch_id=?) AND TRUE ORDER BY l.start_date DESC LIMIT 24"#;
+const READ_RD_PERSON_LEAVE_OPEN: NativeReadStatement = NativeReadStatement { kind: RD_PERSON_LEAVE_OPEN, sql: SQL_RD_PERSON_LEAVE_OPEN, bind_count: 4 };
+pub const RD_PERSON_LEAVE_ENFORCED: &str = "people_payroll_rd_person_leave_enforced";
+const SQL_RD_PERSON_LEAVE_ENFORCED: &str = r#"SELECT l.id,l.number,l.start_date,l.days,l.state,l.decision_note FROM leave_requests l JOIN employees e ON e.id=l.employee_id WHERE e.person_id=? AND l.company_id=? AND (?::text IS NULL OR l.branch_id=?) AND (SELECT ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=l.company_id AND starts_at<=workforce_history_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=l.company_id AND retained_at<=workforce_history_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='people-workforce' AND purchase.package_version=1) AND EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=l.company_id AND starts_at<=workforce_history_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=l.company_id AND retained_at<=workforce_history_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') parent WHERE parent.package_id='people' AND parent.package_version IN (1)))) FROM (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) workforce_history_clock) ORDER BY l.start_date DESC LIMIT 24"#;
+const READ_RD_PERSON_LEAVE_ENFORCED: NativeReadStatement = NativeReadStatement { kind: RD_PERSON_LEAVE_ENFORCED, sql: SQL_RD_PERSON_LEAVE_ENFORCED, bind_count: 4 };
+pub const RD_PERSON_TIME_OPEN: &str = "people_payroll_rd_person_time_open";
+const SQL_RD_PERSON_TIME_OPEN: &str = r#"SELECT t.id,t.version,t.submitted_by,t.approved_by,t.work_date,t.regular_hours,t.overtime_hours,t.status,t.note,t.rejection_reason FROM hr_time_entries t JOIN hr_engagements e ON e.id=t.engagement_id AND e.company_id=t.company_id WHERE t.engagement_id=? AND TRUE ORDER BY t.work_date DESC LIMIT 24"#;
+const READ_RD_PERSON_TIME_OPEN: NativeReadStatement = NativeReadStatement { kind: RD_PERSON_TIME_OPEN, sql: SQL_RD_PERSON_TIME_OPEN, bind_count: 1 };
+pub const RD_PERSON_TIME_ENFORCED: &str = "people_payroll_rd_person_time_enforced";
+const SQL_RD_PERSON_TIME_ENFORCED: &str = r#"SELECT t.id,t.version,t.submitted_by,t.approved_by,t.work_date,t.regular_hours,t.overtime_hours,t.status,t.note,t.rejection_reason FROM hr_time_entries t JOIN hr_engagements e ON e.id=t.engagement_id AND e.company_id=t.company_id WHERE t.engagement_id=? AND (SELECT ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=t.company_id AND starts_at<=workforce_history_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=t.company_id AND retained_at<=workforce_history_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='people-workforce' AND purchase.package_version=1) AND EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=t.company_id AND starts_at<=workforce_history_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=t.company_id AND retained_at<=workforce_history_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') parent WHERE parent.package_id='people' AND parent.package_version IN (1)))) FROM (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) workforce_history_clock) ORDER BY t.work_date DESC LIMIT 24"#;
+const READ_RD_PERSON_TIME_ENFORCED: NativeReadStatement = NativeReadStatement { kind: RD_PERSON_TIME_ENFORCED, sql: SQL_RD_PERSON_TIME_ENFORCED, bind_count: 1 };
+
 const READS: &[NativeReadStatement] = &[
+    READ_RD_PERSON_LEAVE_OPEN,
+    READ_RD_PERSON_LEAVE_ENFORCED,
+    READ_RD_PERSON_TIME_OPEN,
+    READ_RD_PERSON_TIME_ENFORCED,
     READ_RD_ATTACHMENT_READ_HR_PERSON,
     READ_RD_ATTACHMENT_READ_HR_EVALUATION_ASSESSMENT,
     READ_RD_ATTACHMENT_READ_PEOPLE_LIFECYCLE_CASE,
@@ -4638,7 +4664,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 554);
+        assert_eq!(READS.len(), 558);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -4663,7 +4689,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 554);
+        assert_eq!(READS.len(), 558);
     }
 
     #[test]
