@@ -1,6 +1,7 @@
 import 'server-only';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import { nativeRequest } from '@erpx/platform-runtime-server/public/native-http';
+import { nativeStatement } from '@erpx/platform-runtime-server/public/native-plan';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
 import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 
@@ -156,7 +157,7 @@ function parseStatement(db: SqlDatabase, payload: unknown): SqlStatement {
     sequencing.values.length !== 0
   )
     return fail();
-  return db.prepare(sequencing.sql).bind();
+  return nativeStatement(db, { sql: sequencing.sql, values: sequencing.values });
 }
 
 async function readJson(db: SqlDatabase, response: Response): Promise<SqlStatement> {

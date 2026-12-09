@@ -1,8 +1,6 @@
-import { FINANCE_SCOPE_NULL_BIND_SQL } from './finance-read-tail-r44-sql';
 import 'server-only';
-import {FINANCE_RD_SALES_POSTING_DEFAULTS,FINANCE_RD_SALES_POSTING_PARTIES,FINANCE_RD_POSTING_PREREQ_PERIODS,FINANCE_RD_POSTING_PREREQ_FX_RATES,FINANCE_RD_POSTING_PREREQ_MONEY_IMAGE,FINANCE_RD_POSTING_RECEIPT_RECORD,nativeFinanceReadAll,nativeFinanceReadFirst} from './native-finance-read';
+import {FINANCE_RD_SALES_POSTING_DEFAULTS,FINANCE_RD_SALES_POSTING_PARTIES,FINANCE_RD_POSTING_PREREQ_PERIODS,FINANCE_RD_POSTING_PREREQ_FX_RATES,FINANCE_RD_POSTING_PREREQ_MONEY_IMAGE,FINANCE_RD_POSTING_RECEIPT_RECORD,FINANCE_RD_SALES_POSTING_SETUP_PRODUCT_ENTRY,nativeFinanceReadAll,nativeFinanceReadFirst} from './native-finance-read';
 import {nativeFinanceLock,FINANCE_LOCK_WRITER_CHART_ROWX,FINANCE_LOCK_WRITER_ACCOUNT_ROWX,FINANCE_LOCK_WRITER_PERIOD_ROWX,FINANCE_LOCK_WRITER_RATE_ROWX,FINANCE_LOCK_SALES_DEFAULTS_ROWX,FINANCE_LOCK_SALES_DEFAULTS_SRE} from './native-finance-lock';
-import {materializedClockCteSql} from './finance-read-tail-r19-sql';
 import {createHash,randomUUID} from 'node:crypto';
 import {hasPermission} from '@erpx/identity-access-ui/lib/permissions';
 import {samePerson} from '@erpx/identity-access-ui/lib/iam';
@@ -11,16 +9,13 @@ import type {WorkContext} from '@erpx/identity-access-server/public/authorizatio
 import {requirePermission} from '@erpx/identity-access-server/public/iam-permissions';
 import {lockQueuedCommandAuthority,requireQueuedCommandAuthority} from '@erpx/identity-access-server/public/queued-command-authority';
 import {loadIamAuthority} from '@erpx/identity-access-server/public/iam-store';
-import {assignmentReadSql} from '@erpx/identity-access-server/public/record-source-authority';
-import {platformOwnerProjectionSources as identitySources} from '@erpx/identity-access-server/public/platform-owner-projection-sources';
 import {holdingResources} from '../../../../../platform/runtime/server/src/public/runtime';
 import {isTransactionalSqlDatabase,type SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {companyPurchaseReadLocks,readPurchasedAccesses,checkPurchasedCapability,purchaseCommandBoundary,purchaseCommandFailure,financePackageEnforcementMode,commercePackageEnforcementMode,type PackageEnforcementMode} from '@erpx/commercial-server/public/purchase-command-boundary';
-import {packageClockSql,purchasedCapabilityPredicate} from '@erpx/commercial-server/public/purchased-capability-sql';
 import {commerceCompleteOwnerSourceReadLocks} from '@erpx/commerce-server/public/owner-source-locks';
 import {lockScheduledFeatureSources} from '@erpx/pms-server/public/scheduled-feature-source-locks';
-import { assertProductionModuleEnabled, scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-availability";
+import { assertProductionModuleEnabled } from "@erpx/pms-server/public/feature-availability";
 import {financialConstraintError} from '@erpx/workflow-server/public/command-guards';
 import {replayCommand} from '@erpx/workflow-server/public/commands';
 import {flushFinanceDeferredEffects} from '@erpx/finance-server/adapters/finance-transactions';
@@ -160,13 +155,7 @@ export async function salesPostingSetupProductEntry(database:SqlDatabase,scope:S
  if(scope.branchId||scope.departmentId||!scope.sessionId||!Number.isSafeInteger(scope.assignmentVersion)||scope.assignmentVersion<1)return null;
  let iam:Awaited<ReturnType<typeof loadIamAuthority>>;try{iam=await loadIamAuthority(database,scope.companyId,scope.userId,scope.role,scope.sessionId);}catch(error){if(error instanceof ApiError&&(error.status===401||error.status===403))return null;throw error;}
  const access=(await readPurchasedAccesses(database,'enforced',scope.companyId,[capability]))[capability];if(!access.history)return null;
- const current=await database.prepare(`${materializedClockCteSql('sales_setup_clock', packageClockSql)}
- SELECT a.id FROM (${identitySources.assignments}) a CROSS JOIN (${FINANCE_SCOPE_NULL_BIND_SQL}) sales_setup_scope CROSS JOIN sales_setup_clock
- WHERE a.id=? AND a.user_id=? AND a.company_id=sales_setup_scope.company_id AND a.role=? AND a.version=? AND a.scope_kind='holding'
- AND ${assignmentReadSql('sales_setup_scope','finance.read')} AND (${assignmentReadSql('sales_setup_scope','finance.write')} OR ${assignmentReadSql('sales_setup_scope','finance.approve')})
- AND ${scheduledFeaturePredicate('sales_setup_scope.company_id','sales')} AND ${scheduledFeaturePredicate('sales_setup_scope.company_id','finance')}
- AND ${purchasedCapabilityPredicate('sales_setup_scope.company_id',capability,'history','sales_setup_clock.now_ms')}`)
- .bind(scope.companyId,scope.assignmentId,scope.userId,scope.role,scope.assignmentVersion,scope.assignmentId,scope.userId,scope.role,scope.assignmentId,scope.userId,scope.role,scope.assignmentId,scope.userId,scope.role).first();
+ const current=await nativeFinanceReadFirst<{id:string}>(FINANCE_RD_SALES_POSTING_SETUP_PRODUCT_ENTRY,[scope.companyId,scope.assignmentId,scope.userId,scope.role,scope.assignmentVersion,scope.assignmentId,scope.userId,scope.role,scope.assignmentId,scope.userId,scope.role,scope.assignmentId,scope.userId,scope.role],database);
  return current?{revision:createHash('sha256').update(JSON.stringify([scope.companyId,scope.assignmentId,scope.assignmentVersion,scope.role,iam.identityVersion,iam.roleRevision,iam.hrAppointmentVersion,access.revision])).digest('hex'),purchasePurpose:'history' as const}:null;
 }
 /** Ordinary Sales discovery gets no Finance reference or edition identities. */

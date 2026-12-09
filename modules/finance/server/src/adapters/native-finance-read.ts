@@ -1471,3 +1471,18 @@ export const FINANCE_RD_ATTACHMENT_FACT_FINANCE_REVENUE_CONTRACT = 'finance_rd_a
 export const FINANCE_RD_ATTACHMENT_FACT_FINANCE_PAYMENT = 'finance_rd_attachment_fact_finance_payment';
 export const FINANCE_RD_ATTACHMENT_FACT_FINANCE_REFUND_OBLIGATION = 'finance_rd_attachment_fact_finance_refund_obligation';
 export const FINANCE_RD_ATTACHMENT_FACT_FINANCE_SUPPLIER_BATCH = 'finance_rd_attachment_fact_finance_supplier_batch';
+
+/** Finance one-site slice (run-20261209-g5-lead-r2) read kinds. */
+export const FINANCE_RD_SERVICE_INITIAL_STOCK_JOURNAL_MARKED = 'finance_rd_service_initial_stock_journal_marked';
+export const FINANCE_RD_POS_INITIAL_STOCK_JOURNAL_MARKED = 'finance_rd_pos_initial_stock_journal_marked';
+export const FINANCE_RD_MANUFACTURING_INITIAL_STOCK_JOURNAL_MARKED = 'finance_rd_manufacturing_initial_stock_journal_marked';
+export const FINANCE_RD_SALES_POSTING_SETUP_PRODUCT_ENTRY = 'finance_rd_sales_posting_setup_product_entry';
+export const FINANCE_RD_PAYROLL_POSTING_PREREQUISITES_PRODUCT_ENTRY = 'finance_rd_payroll_posting_prerequisites_product_entry';
+export const FINANCE_RD_SUPPLY_PACKAGE_OBLIGATIONS = 'finance_rd_supply_package_obligations';
+export const FINANCE_RD_SALES_PACKAGE_OBLIGATIONS = 'finance_rd_sales_package_obligations';
+export const FINANCE_RD_SALES_ECOMMERCE_PACKAGE_OBLIGATIONS = 'finance_rd_sales_ecommerce_package_obligations';
+export const FINANCE_RD_PEOPLE_PACKAGE_OBLIGATIONS = 'finance_rd_people_package_obligations';
+export const FINANCE_RD_MANUFACTURING_PACKAGE_OBLIGATIONS = 'finance_rd_manufacturing_package_obligations';
+export const FINANCE_RD_PACKAGE_OBLIGATIONS_FULL_WITH_SERVICE_NO_CHARGE = 'finance_rd_package_obligations_full_with_service_no_charge';
+export const FINANCE_RD_PACKAGE_OBLIGATIONS_FULL_WITHOUT_SERVICE_NO_CHARGE = 'finance_rd_package_obligations_full_without_service_no_charge';
+export const FINANCE_RD_PACKAGE_OBLIGATIONS_ADVANCED = 'finance_rd_package_obligations_advanced';

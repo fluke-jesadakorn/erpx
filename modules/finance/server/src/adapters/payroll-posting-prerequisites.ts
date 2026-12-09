@@ -1,9 +1,7 @@
-import { FINANCE_SCOPE_NULL_BIND_SQL } from './finance-read-tail-r44-sql';
-import {materializedClockCteSql} from './finance-read-tail-r19-sql';
 import {effectiveWorkModules} from '@erpx/identity-access-server/public/rules/work-modules';
 import {payrollPostingPrerequisitesPresentationAllowed} from '@erpx/finance-server/domain/payroll-posting-prerequisites-entry';
 import 'server-only';
-import {nativeFinanceReadAll,nativeFinanceReadFirst,FINANCE_RD_COMMAND_RECEIPT_RECORD_IMAGE,FINANCE_RD_POSTING_PREREQ_PERIODS,FINANCE_RD_POSTING_PREREQ_FX_RATES,FINANCE_RD_POSTING_PREREQ_MONEY_IMAGE,FINANCE_RD_POSTING_RECEIPT_IMAGE,FINANCE_RD_FINANCE_RECEIPT_IMAGE} from './native-finance-read';
+import {nativeFinanceReadAll,nativeFinanceReadFirst,FINANCE_RD_COMMAND_RECEIPT_RECORD_IMAGE,FINANCE_RD_POSTING_PREREQ_PERIODS,FINANCE_RD_POSTING_PREREQ_FX_RATES,FINANCE_RD_POSTING_PREREQ_MONEY_IMAGE,FINANCE_RD_POSTING_RECEIPT_IMAGE,FINANCE_RD_FINANCE_RECEIPT_IMAGE,FINANCE_RD_PAYROLL_POSTING_PREREQUISITES_PRODUCT_ENTRY} from './native-finance-read';
 import {FINANCE_LOCK_CHARTS_SETTINGS_SHARE,FINANCE_LOCK_COMMAND_RECEIPTS_SRE,FINANCE_LOCK_WRITER_ACCOUNT_SRE,FINANCE_LOCK_WRITER_CHART_SRE,FINANCE_LOCK_WRITER_PERIOD_SRE,FINANCE_LOCK_WRITER_RATE_SRE,nativeFinanceLock} from './native-finance-lock';
 import {createHash,randomUUID} from 'node:crypto';
 import {hasPermission} from '@erpx/identity-access-ui/lib/permissions';
@@ -12,12 +10,10 @@ import type {WorkContext} from '@erpx/identity-access-server/public/authorizatio
 import {requirePermission} from '@erpx/identity-access-server/public/iam-permissions';
 import {lockQueuedCommandAuthority,requireQueuedCommandAuthority} from '@erpx/identity-access-server/public/queued-command-authority';
 import {loadIamAuthority} from '@erpx/identity-access-server/public/iam-store';
-import {assignmentReadSql} from '@erpx/identity-access-server/public/record-source-authority';
 import {lockPackageSettlementSources} from '@erpx/commercial-server/public/package-locks';
 import {companyPurchaseReadLocks,checkPurchasedCapability,readPurchasedAccesses,purchaseCommandBoundary,purchaseCommandFailure} from '@erpx/commercial-server/public/purchase-command-boundary';
-import {packageClockSql,purchasedCapabilityPredicate} from '@erpx/commercial-server/public/purchased-capability-sql';
 import {lockScheduledFeatureSources} from '@erpx/pms-server/public/scheduled-feature-source-locks';
-import { assertProductionModuleEnabled, scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-availability";
+import { assertProductionModuleEnabled } from "@erpx/pms-server/public/feature-availability";
 import {payrollPostingPrerequisiteSourceLocks,payrollPostingPrerequisiteSources} from '@erpx/people-payroll-server/public/payroll-posting-prerequisite-sources';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {isTransactionalSqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
@@ -142,18 +138,14 @@ export async function payrollPostingPrerequisitesProductEntry(database:SqlDataba
  if(scope.beta||scope.branchId||scope.departmentId||!scope.sessionId||!Number.isSafeInteger(scope.assignmentVersion)||scope.assignmentVersion<1)return null;
  let iam:Awaited<ReturnType<typeof loadIamAuthority>>;try{iam=await loadIamAuthority(database,scope.companyId,scope.userId,scope.role,scope.sessionId);}catch(error){if(error instanceof ApiError&&[401,403].includes(error.status))return null;throw error;}
  const access=await readPurchasedAccesses(database,'enforced',scope.companyId,capabilities);if(!capabilities.every(capability=>access[capability].history))return null;
- const query=`${materializedClockCteSql('payroll_setup_clock', packageClockSql)} SELECT a.id,a.modules_json FROM assignments a CROSS JOIN(${FINANCE_SCOPE_NULL_BIND_SQL})payroll_setup_scope CROSS JOIN payroll_setup_clock
- WHERE a.id=? AND a.user_id=? AND a.company_id=payroll_setup_scope.company_id AND a.role=? AND a.version=? AND a.scope_kind='holding' AND ${assignmentReadSql('payroll_setup_scope','finance.approve')}
- AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions r WHERE r.company_id=payroll_setup_scope.company_id AND r.user_id=a.user_id AND r.session_id=?)
- AND ${['people_payroll','finance'].map(feature=>scheduledFeaturePredicate('payroll_setup_scope.company_id',feature)).join(' AND ')} AND ${capabilities.map(capability=>purchasedCapabilityPredicate('payroll_setup_scope.company_id',capability,'history','payroll_setup_clock.now_ms')).join(' AND ')}`;
- const bind=()=>database.prepare(query).bind(scope.companyId,scope.assignmentId,scope.userId,scope.role,scope.assignmentVersion,scope.assignmentId,scope.userId,scope.role,scope.sessionId);
- const row=await bind().first<{id:string;modules_json:string|string[]}>();if(!row)return null;
+ const values=[scope.companyId,scope.assignmentId,scope.userId,scope.role,scope.assignmentVersion,scope.assignmentId,scope.userId,scope.role,scope.sessionId];
+ const row=await nativeFinanceReadFirst<{id:string;modules_json:string|string[]}>(FINANCE_RD_PAYROLL_POSTING_PREREQUISITES_PRODUCT_ENTRY,values,database);if(!row)return null;
  const assigned=typeof row.modules_json==='string'?JSON.parse(row.modules_json) as string[]:row.modules_json,modules=effectiveWorkModules(scope.role,assigned,iam.permissions,!!scope.beta);
  if(!payrollPostingPrerequisitesPresentationAllowed({scopeKind:'holding',beta:!!scope.beta,modules,permissions:iam.permissions}))return null;
  let finalIam:typeof iam;try{finalIam=await loadIamAuthority(database,scope.companyId,scope.userId,scope.role,scope.sessionId);}catch(error){if(error instanceof ApiError&&[401,403].includes(error.status))return null;throw error;}
  const finalAccess=await readPurchasedAccesses(database,'enforced',scope.companyId,capabilities);
  if(JSON.stringify([iam.identityVersion,iam.roleRevision,iam.hrAppointmentVersion,iam.emergencyUntil])!==JSON.stringify([finalIam.identityVersion,finalIam.roleRevision,finalIam.hrAppointmentVersion,finalIam.emergencyUntil])||!capabilities.every(capability=>finalAccess[capability].history&&finalAccess[capability].revision===access[capability].revision))return null;
- const finalRow=await bind().first<{id:string;modules_json:string|string[]}>();if(!finalRow||JSON.stringify(finalRow.modules_json)!==JSON.stringify(row.modules_json))return null;
+ const finalRow=await nativeFinanceReadFirst<{id:string;modules_json:string|string[]}>(FINANCE_RD_PAYROLL_POSTING_PREREQUISITES_PRODUCT_ENTRY,values,database);if(!finalRow||JSON.stringify(finalRow.modules_json)!==JSON.stringify(row.modules_json))return null;
  return {revision:createHash('sha256').update(JSON.stringify([scope,modules,iam.identityVersion,iam.roleRevision,iam.hrAppointmentVersion,capabilities.map(capability=>access[capability].revision)])).digest('hex'),purchasePurpose:'history' as const};
 }
 
