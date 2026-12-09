@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32122,
+    "revision": 32128,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T06:05:57.926Z",
-      "expiresAt": "2026-12-09T06:35:57.926Z",
+      "heartbeatAt": "2026-12-09T06:06:36.304Z",
+      "expiresAt": "2026-12-09T06:36:36.304Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -346505,6 +346505,57 @@
         "nextAction": "Line 72 fallback covers NODE_ENV=production + engineering-attestation shapes; register when production rendering becomes fixed/context-free, then remove.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.talent.exec-metric-projections",
+        "goalId": "G4",
+        "owner": "talent",
+        "title": "Talent executive metric projection reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/talent/server/src/adapters/executive-metric-projections.ts",
+          "modules/talent/server/src/adapters/native_talent_read_sql.rs",
+          "modules/talent/server/src/adapters/native-talent-read.ts",
+          "tests/unit/talent/**"
+        ],
+        "resources": [
+          "owner:talent"
+        ],
+        "claim": null,
+        "baseSha": "b005810b1a5c483a9b207cbe1e0af4cb5640917e",
+        "implementedCommit": "1959f06007caaf246ad72da1d6410e4cb179f15a",
+        "lastPushedSha": "1959f06007caaf246ad72da1d6410e4cb179f15a",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "1959f06007caaf246ad72da1d6410e4cb179f15a",
+            "before": 1,
+            "after": 0,
+            "note": "14 kinds native (2 metrics x open/enforced x label groups, scope-invariant census 456 combos); STATEMENTS 57 -> 71."
+          },
+          {
+            "command": "cargo test -p erpx-talent-server --lib",
+            "result": "passed",
+            "sourceSha": "1959f06007caaf246ad72da1d6410e4cb179f15a",
+            "note": "34 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "1959f06007caaf246ad72da1d6410e4cb179f15a",
+            "note": "exit 0 worker; lead re-run no talent error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -346513,21 +346564,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3071,
-      "migratedPackets": 2620,
+      "totalPackets": 3072,
+      "migratedPackets": 2621,
       "statusCounts": {
         "pending": 21,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2620,
+        "migrated": 2621,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T06:06:01.478Z",
+    "updatedAt": "2026-12-09T06:06:39.963Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
