@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32931,
+    "revision": 32937,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T11:12:02.665Z",
-      "expiresAt": "2026-12-09T11:42:02.665Z",
+      "heartbeatAt": "2026-12-09T11:13:40.099Z",
+      "expiresAt": "2026-12-09T11:43:40.099Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -354554,7 +354554,7 @@
         "owner": "projects",
         "title": "Projects collab site2 eng planner and procurement dead arm",
         "kind": "migration",
-        "status": "pending",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -354572,13 +354572,42 @@
           "owner:projects"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "ed988bac8868ec48b59bccd841d73d07d2a2c9ae",
+        "implementedCommit": "4df6d178d53dd3c390a534804412c3c680b789dd",
+        "lastPushedSha": "4df6d178d53dd3c390a534804412c3c680b789dd",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "4df6d178d53dd3c390a534804412c3c680b789dd",
+            "before": 10,
+            "after": 2,
+            "residual": [
+              {
+                "path": "modules/projects/server/src/adapters/collaboration-home-sources.ts",
+                "writes": 2,
+                "removalTaskId": "retire.projects.eng-dynamic-planner",
+                "removalCondition": "Dynamic ENG planner (expanded claim: projects native_read_plan.rs + native_lane_27 http branch) for exec + collab eng arms, then delete retained fallbacks."
+              }
+            ],
+            "note": "8 collab site2 FALSE kinds native (READS 148 -> 156; byte-verified vs census, single-slot TRUE->FALSE generation asserted). Procurement dead empty-SQL arm replaced by explicit fail-closed ApiError 503 PROCUREMENT_NATIVE_READ_UNAVAILABLE after caller census (metricOwner routes only invoice-match-exceptions; sole importer dispatcher). Counting: 8 shapes + procurement site + pre-existing site1 eng prepare in same file = 10 -> 2 eng-only prepares remain in collab file (exec eng prepare tracked in same removal task)."
+          },
+          {
+            "command": "cargo test -p erpx-projects-server --lib",
+            "result": "passed",
+            "sourceSha": "4df6d178d53dd3c390a534804412c3c680b789dd",
+            "note": "74 passed, procurement 79 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "4df6d178d53dd3c390a534804412c3c680b789dd",
+            "note": "worker exit 0 both projects; lead re-run no projects/procurement error lines."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "collab site2 FALSE kinds (8) census-ready in .scratch/dev/render/projprod-r2/census-prod.json - register next slice exact scheduled=FALSE gate; eng-context arms (exec14+collab16/fixture) need legal-style dynamic planner (new native_read_plan.rs + native_lane_27/http.rs planned_statement branch - expanded claim needed, strict scheduled reconstruction validation); procurement id!=invoice-match-exceptions empty-SQL arm unreachable via metricOwner - census callers then explicit fail-closed throw decision.",
+        "nextAction": "Closed by lead; eng planner tracked separately.",
         "handoff": null,
         "scopeRefinementRequired": false
       },
@@ -354824,6 +354853,37 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.projects.eng-dynamic-planner",
+        "goalId": "G4",
+        "owner": "projects",
+        "title": "Projects eng dynamic planner",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/projects/server/src/adapters/native_read_sql.rs",
+          "modules/projects/server/src/adapters/native-projects-read.ts",
+          "modules/projects/server/src/adapters/executive-metric-projections.ts",
+          "modules/projects/server/src/adapters/collaboration-home-sources.ts",
+          "tests/unit/projects/**"
+        ],
+        "resources": [
+          "owner:projects"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Eng-context arms (exec 14 + collab1 8 + collab2 8 per fixture x2 identity forms) need legal-style dynamic planner: new projects native_read_plan.rs + route branch in native_lane_27/http.rs planned_statement (expanded claim), strict scheduled reconstruction (run 12hex, fp/manifest 64hex, version=release-fp, db-list/roster identity), __ENG_SCHEDULED__ slot in 30 base templates. All TRUE/FALSE arms native now.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -354832,21 +354892,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3223,
-      "migratedPackets": 2747,
+      "totalPackets": 3224,
+      "migratedPackets": 2748,
       "statusCounts": {
         "pending": 46,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2747,
+        "migrated": 2748,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T11:12:15.839Z",
+    "updatedAt": "2026-12-09T11:13:53.829Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
