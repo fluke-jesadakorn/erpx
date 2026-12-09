@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33087,
+    "revision": 33093,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T11:33:49.679Z",
-      "expiresAt": "2026-12-09T12:03:49.679Z",
+      "heartbeatAt": "2026-12-09T11:34:12.889Z",
+      "expiresAt": "2026-12-09T12:04:12.889Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -355382,7 +355382,7 @@
         "owner": "organization",
         "title": "Organization eng guard shapes",
         "kind": "migration",
-        "status": "pending",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -355405,13 +355405,34 @@
           "owner:organization"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "9f946f7d1b85b95065d5f5e1a0e0589b571ee8f1",
+        "implementedCommit": "48ff6fc49db6a6883c0e9ed8ef3404c77cabf12f",
+        "lastPushedSha": "48ff6fc49db6a6883c0e9ed8ef3404c77cabf12f",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "48ff6fc49db6a6883c0e9ed8ef3404c77cabf12f",
+            "before": 2,
+            "after": 0,
+            "note": "4 kinds native (2 ENG pair templates + 2 BUILT release-substituted; dev open + prod-unbuilt pre-existing unchanged). Planner owner-local in organization_owner_write.rs only (dynamic consumed-value branch precedent; scheduled spliced into assertion condition SQL, trailing value stripped so returned binds stay [company]). BUILT segment byte-copied from PMS ROLLOUT_ACTIVE with __ORG_RELEASE__ substituted from compiled artifact include_str, fail-closed unbuilt. Fallbacks deleted; both guard files audit = 0."
+          },
+          {
+            "command": "cargo test -p erpx-organization-server --lib",
+            "result": "passed",
+            "sourceSha": "48ff6fc49db6a6883c0e9ed8ef3404c77cabf12f",
+            "note": "122 passed incl eng pair + built fail-closed tests (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "48ff6fc49db6a6883c0e9ed8ef3404c77cabf12f",
+            "note": "worker exit 0; lead re-run no organization error lines."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Both guard fallbacks reachable only with engineering/built deployment literals (dev/prod-unbuilt already native kinds byte-equal census) - needs validated scheduled-fragment planner branch (legal/PMS precedent) in organization guard planner.",
+        "nextAction": "Closed by lead; orphan helper tracked.",
         "handoff": null,
         "scopeRefinementRequired": false
       },
@@ -356613,6 +356634,34 @@
         "nextAction": "Closed by lead; remaining proxy callers tracked.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.organization.orphan-helper-cleanup",
+        "goalId": "G4",
+        "owner": "organization",
+        "title": "Organization orphan rollout guard helper cleanup",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/organization/server/src/adapters/organization-read-tail-sources-r47.ts",
+          "tests/unit/organization/**"
+        ],
+        "resources": [
+          "owner:organization"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "workerCompanyRolloutGuard helper now has no production callers (only r47 test oracle) after eng/built guard slice - delete helper + re-pin r47 oracle to native dispatch, or document retention. Pre-existing org pin debt r28/r37/r55 also separate.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -356621,21 +356670,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3256,
-      "migratedPackets": 2771,
+      "totalPackets": 3257,
+      "migratedPackets": 2772,
       "statusCounts": {
         "pending": 55,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2771,
+        "migrated": 2772,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T11:34:01.314Z",
+    "updatedAt": "2026-12-09T11:34:25.700Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
