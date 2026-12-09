@@ -25,14 +25,12 @@ const ORACLES: Array<[string, RegExp, unknown[]]> = [
   ['talent-read-tail-r32-sources.ts', /export const talentSourceRows = [\s\S]*?;\n/, ['a.*,r.branch_id,r.department_id', 'talent_applications a JOIN talent_requisitions r ON r.id=a.requisition_id']],
   ['talent-scope-sql.ts', /export const talentActorScopeSelect = [\s\S]*?;\n/, ['s', 'allowed']],
   ['executive-evidence-sources.ts', /const evidenceSelect = [\s\S]*?LIMIT \?`;\n/, ['r.id,r.status', 'r WHERE x', 'r.id']],
-  ['executive-metric-projections.ts', /const metricSelect = [\s\S]*?;\n/, ['r.status', '(SRC)']],
 ];
 const EXPECTED = [
   'SELECT * FROM talent_requisitions',
   'SELECT a.*,r.branch_id,r.department_id FROM talent_applications a JOIN talent_requisitions r ON r.id=a.requisition_id',
   'SELECT allowed FROM (SELECT ?::text company_id,NULL branch_id,NULL department_id) s',
   'SELECT r.id,r.status\n      FROM ((SRC)) r WHERE x\n      ORDER BY r.id LIMIT ?',
-  'SELECT r.status label,count(*)::text value FROM ((SRC)) ',
 ];
 
 const readOnly = (sql: string) => {
@@ -50,7 +48,7 @@ describe('Talent read-tail r37 universal projection head family', () => {
     });
   });
 
-  test('one universal head and four delegating named helpers', () => {
+  test('one universal head and three delegating named helpers', () => {
     const head = src('talent-read-tail-r37-sources.ts');
     expect(head.match(/\bSELECT\b/g) ?? []).toHaveLength(1);
     expect(head.match(/export const selectProjection/g) ?? []).toHaveLength(1);
@@ -62,7 +60,6 @@ describe('Talent read-tail r37 universal projection head family', () => {
       ['talent-read-tail-r32-sources.ts', /export const talentSourceRows/g],
       ['talent-scope-sql.ts', /export const talentActorScopeSelect/g],
       ['executive-evidence-sources.ts', /const evidenceSelect =/g],
-      ['executive-metric-projections.ts', /const metricSelect =/g],
     ];
     for (const [name, re] of delegations) {
       const text = src(name);

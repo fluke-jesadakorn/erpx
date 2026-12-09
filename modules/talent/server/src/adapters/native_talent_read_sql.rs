@@ -674,6 +674,141 @@ const SQL_RD_PRODUCT_CANDIDATE_PRIVACY: &str = r#"WITH candidate_privacy_clock A
         AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='recruit' AND purchase.package_version=1)))"#;
 const READ_PRODUCT_CANDIDATE_PRIVACY: NativeTalentReadStatement = NativeTalentReadStatement { kind: RD_PRODUCT_CANDIDATE_PRIVACY, sql: SQL_RD_PRODUCT_CANDIDATE_PRIVACY, bind_count: 16 };
 
+/// Native successors of the TypeScript `readExecutiveMetricProjection`
+/// statements in `adapters/executive-metric-projections.ts`. The open
+/// variants are the disabled/shadow source (`talentMetricSource` returns
+/// the bare owner rows); the enforced variants wrap those rows in the
+/// metric clock CTE with the records.read/review assignment witnesses and
+/// the purchased-capability history predicate. The caller binds the six
+/// assignment values in enforced mode, then `[company_id, branch_id,
+/// branch_id, department_id, department_id]` scope (plus the from/to
+/// millisecond bounds for application-stage-counts) on its open unit.
+pub const RD_EXEC_METRIC_OPEN_REQUISITIONS_OPEN_DEFAULT: &str = "talent_rd_exec_metric_open_requisitions_open_default";
+const SQL_RD_EXEC_METRIC_OPEN_REQUISITIONS_OPEN_DEFAULT: &str = r#"SELECT r.job_title label,count(*)::text value FROM (SELECT * FROM talent_requisitions) r WHERE r.company_id=? AND (?::text IS NULL OR r.branch_id=?) AND (?::text IS NULL OR r.department_id=?) AND r.status='open' GROUP BY 1 ORDER BY 1"#;
+const READ_RD_EXEC_METRIC_OPEN_REQUISITIONS_OPEN_DEFAULT: NativeTalentReadStatement = NativeTalentReadStatement { kind: RD_EXEC_METRIC_OPEN_REQUISITIONS_OPEN_DEFAULT, sql: SQL_RD_EXEC_METRIC_OPEN_REQUISITIONS_OPEN_DEFAULT, bind_count: 5 };
+
+pub const RD_EXEC_METRIC_OPEN_REQUISITIONS_OPEN_STATUS: &str = "talent_rd_exec_metric_open_requisitions_open_status";
+const SQL_RD_EXEC_METRIC_OPEN_REQUISITIONS_OPEN_STATUS: &str = r#"SELECT r.status label,count(*)::text value FROM (SELECT * FROM talent_requisitions) r WHERE r.company_id=? AND (?::text IS NULL OR r.branch_id=?) AND (?::text IS NULL OR r.department_id=?) AND r.status='open' GROUP BY 1 ORDER BY 1"#;
+const READ_RD_EXEC_METRIC_OPEN_REQUISITIONS_OPEN_STATUS: NativeTalentReadStatement = NativeTalentReadStatement { kind: RD_EXEC_METRIC_OPEN_REQUISITIONS_OPEN_STATUS, sql: SQL_RD_EXEC_METRIC_OPEN_REQUISITIONS_OPEN_STATUS, bind_count: 5 };
+
+pub const RD_EXEC_METRIC_OPEN_REQUISITIONS_OPEN_BRANCH: &str = "talent_rd_exec_metric_open_requisitions_open_branch";
+const SQL_RD_EXEC_METRIC_OPEN_REQUISITIONS_OPEN_BRANCH: &str = r#"SELECT COALESCE((SELECT n.display_name FROM (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) n WHERE n.id=r.branch_id AND n.company_id=r.company_id),'Branch') label,count(*)::text value FROM (SELECT * FROM talent_requisitions) r WHERE r.company_id=? AND (?::text IS NULL OR r.branch_id=?) AND (?::text IS NULL OR r.department_id=?) AND r.status='open' GROUP BY 1 ORDER BY 1"#;
+const READ_RD_EXEC_METRIC_OPEN_REQUISITIONS_OPEN_BRANCH: NativeTalentReadStatement = NativeTalentReadStatement { kind: RD_EXEC_METRIC_OPEN_REQUISITIONS_OPEN_BRANCH, sql: SQL_RD_EXEC_METRIC_OPEN_REQUISITIONS_OPEN_BRANCH, bind_count: 5 };
+
+pub const RD_EXEC_METRIC_OPEN_REQUISITIONS_OPEN_DEPARTMENT: &str = "talent_rd_exec_metric_open_requisitions_open_department";
+const SQL_RD_EXEC_METRIC_OPEN_REQUISITIONS_OPEN_DEPARTMENT: &str = r#"SELECT COALESCE((SELECT n.display_name FROM (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) n WHERE n.id=r.department_id AND n.company_id=r.company_id),'Unassigned') label,count(*)::text value FROM (SELECT * FROM talent_requisitions) r WHERE r.company_id=? AND (?::text IS NULL OR r.branch_id=?) AND (?::text IS NULL OR r.department_id=?) AND r.status='open' GROUP BY 1 ORDER BY 1"#;
+const READ_RD_EXEC_METRIC_OPEN_REQUISITIONS_OPEN_DEPARTMENT: NativeTalentReadStatement = NativeTalentReadStatement { kind: RD_EXEC_METRIC_OPEN_REQUISITIONS_OPEN_DEPARTMENT, sql: SQL_RD_EXEC_METRIC_OPEN_REQUISITIONS_OPEN_DEPARTMENT, bind_count: 5 };
+
+pub const RD_EXEC_METRIC_OPEN_REQUISITIONS_ENFORCED_DEFAULT: &str = "talent_rd_exec_metric_open_requisitions_enforced_default";
+const SQL_RD_EXEC_METRIC_OPEN_REQUISITIONS_ENFORCED_DEFAULT: &str = r#"SELECT r.job_title label,count(*)::text value FROM (WITH talent_metric_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT talent_metric_owned.* FROM (SELECT * FROM talent_requisitions) talent_metric_owned CROSS JOIN talent_metric_clock WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=talent_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=talent_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=talent_metric_owned.department_id)) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=talent_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.review')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=talent_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=talent_metric_owned.department_id)) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=talent_metric_owned.company_id AND starts_at<=talent_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=talent_metric_owned.company_id AND retained_at<=talent_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='recruit' AND purchase.package_version=1)))) r WHERE r.company_id=? AND (?::text IS NULL OR r.branch_id=?) AND (?::text IS NULL OR r.department_id=?) AND r.status='open' GROUP BY 1 ORDER BY 1"#;
+const READ_RD_EXEC_METRIC_OPEN_REQUISITIONS_ENFORCED_DEFAULT: NativeTalentReadStatement = NativeTalentReadStatement { kind: RD_EXEC_METRIC_OPEN_REQUISITIONS_ENFORCED_DEFAULT, sql: SQL_RD_EXEC_METRIC_OPEN_REQUISITIONS_ENFORCED_DEFAULT, bind_count: 11 };
+
+pub const RD_EXEC_METRIC_OPEN_REQUISITIONS_ENFORCED_STATUS: &str = "talent_rd_exec_metric_open_requisitions_enforced_status";
+const SQL_RD_EXEC_METRIC_OPEN_REQUISITIONS_ENFORCED_STATUS: &str = r#"SELECT r.status label,count(*)::text value FROM (WITH talent_metric_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT talent_metric_owned.* FROM (SELECT * FROM talent_requisitions) talent_metric_owned CROSS JOIN talent_metric_clock WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=talent_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=talent_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=talent_metric_owned.department_id)) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=talent_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.review')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=talent_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=talent_metric_owned.department_id)) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=talent_metric_owned.company_id AND starts_at<=talent_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=talent_metric_owned.company_id AND retained_at<=talent_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='recruit' AND purchase.package_version=1)))) r WHERE r.company_id=? AND (?::text IS NULL OR r.branch_id=?) AND (?::text IS NULL OR r.department_id=?) AND r.status='open' GROUP BY 1 ORDER BY 1"#;
+const READ_RD_EXEC_METRIC_OPEN_REQUISITIONS_ENFORCED_STATUS: NativeTalentReadStatement = NativeTalentReadStatement { kind: RD_EXEC_METRIC_OPEN_REQUISITIONS_ENFORCED_STATUS, sql: SQL_RD_EXEC_METRIC_OPEN_REQUISITIONS_ENFORCED_STATUS, bind_count: 11 };
+
+pub const RD_EXEC_METRIC_OPEN_REQUISITIONS_ENFORCED_BRANCH: &str = "talent_rd_exec_metric_open_requisitions_enforced_branch";
+const SQL_RD_EXEC_METRIC_OPEN_REQUISITIONS_ENFORCED_BRANCH: &str = r#"SELECT COALESCE((SELECT n.display_name FROM (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) n WHERE n.id=r.branch_id AND n.company_id=r.company_id),'Branch') label,count(*)::text value FROM (WITH talent_metric_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT talent_metric_owned.* FROM (SELECT * FROM talent_requisitions) talent_metric_owned CROSS JOIN talent_metric_clock WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=talent_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=talent_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=talent_metric_owned.department_id)) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=talent_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.review')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=talent_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=talent_metric_owned.department_id)) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=talent_metric_owned.company_id AND starts_at<=talent_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=talent_metric_owned.company_id AND retained_at<=talent_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='recruit' AND purchase.package_version=1)))) r WHERE r.company_id=? AND (?::text IS NULL OR r.branch_id=?) AND (?::text IS NULL OR r.department_id=?) AND r.status='open' GROUP BY 1 ORDER BY 1"#;
+const READ_RD_EXEC_METRIC_OPEN_REQUISITIONS_ENFORCED_BRANCH: NativeTalentReadStatement = NativeTalentReadStatement { kind: RD_EXEC_METRIC_OPEN_REQUISITIONS_ENFORCED_BRANCH, sql: SQL_RD_EXEC_METRIC_OPEN_REQUISITIONS_ENFORCED_BRANCH, bind_count: 11 };
+
+pub const RD_EXEC_METRIC_OPEN_REQUISITIONS_ENFORCED_DEPARTMENT: &str = "talent_rd_exec_metric_open_requisitions_enforced_department";
+const SQL_RD_EXEC_METRIC_OPEN_REQUISITIONS_ENFORCED_DEPARTMENT: &str = r#"SELECT COALESCE((SELECT n.display_name FROM (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) n WHERE n.id=r.department_id AND n.company_id=r.company_id),'Unassigned') label,count(*)::text value FROM (WITH talent_metric_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT talent_metric_owned.* FROM (SELECT * FROM talent_requisitions) talent_metric_owned CROSS JOIN talent_metric_clock WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=talent_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=talent_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=talent_metric_owned.department_id)) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=talent_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.review')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=talent_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=talent_metric_owned.department_id)) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=talent_metric_owned.company_id AND starts_at<=talent_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=talent_metric_owned.company_id AND retained_at<=talent_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='recruit' AND purchase.package_version=1)))) r WHERE r.company_id=? AND (?::text IS NULL OR r.branch_id=?) AND (?::text IS NULL OR r.department_id=?) AND r.status='open' GROUP BY 1 ORDER BY 1"#;
+const READ_RD_EXEC_METRIC_OPEN_REQUISITIONS_ENFORCED_DEPARTMENT: NativeTalentReadStatement = NativeTalentReadStatement { kind: RD_EXEC_METRIC_OPEN_REQUISITIONS_ENFORCED_DEPARTMENT, sql: SQL_RD_EXEC_METRIC_OPEN_REQUISITIONS_ENFORCED_DEPARTMENT, bind_count: 11 };
+
+pub const RD_EXEC_METRIC_APPLICATION_STAGE_COUNTS_OPEN_DEFAULT: &str = "talent_rd_exec_metric_application_stage_counts_open_default";
+const SQL_RD_EXEC_METRIC_APPLICATION_STAGE_COUNTS_OPEN_DEFAULT: &str = r#"SELECT a.status label,count(*)::text value FROM (SELECT a.*,r.branch_id,r.department_id FROM talent_applications a JOIN talent_requisitions r ON r.id=a.requisition_id AND r.company_id=a.company_id JOIN talent_candidates c ON c.id=a.candidate_id AND c.company_id=a.company_id) a JOIN talent_requisitions r ON r.id=a.requisition_id AND r.company_id=a.company_id WHERE r.company_id=? AND (?::text IS NULL OR r.branch_id=?) AND (?::text IS NULL OR r.department_id=?) AND a.updated_at>=? AND a.updated_at<? GROUP BY 1 ORDER BY 1"#;
+const READ_RD_EXEC_METRIC_APPLICATION_STAGE_COUNTS_OPEN_DEFAULT: NativeTalentReadStatement = NativeTalentReadStatement { kind: RD_EXEC_METRIC_APPLICATION_STAGE_COUNTS_OPEN_DEFAULT, sql: SQL_RD_EXEC_METRIC_APPLICATION_STAGE_COUNTS_OPEN_DEFAULT, bind_count: 7 };
+
+pub const RD_EXEC_METRIC_APPLICATION_STAGE_COUNTS_OPEN_BRANCH: &str = "talent_rd_exec_metric_application_stage_counts_open_branch";
+const SQL_RD_EXEC_METRIC_APPLICATION_STAGE_COUNTS_OPEN_BRANCH: &str = r#"SELECT COALESCE((SELECT n.display_name FROM (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) n WHERE n.id=r.branch_id AND n.company_id=r.company_id),'Branch') label,count(*)::text value FROM (SELECT a.*,r.branch_id,r.department_id FROM talent_applications a JOIN talent_requisitions r ON r.id=a.requisition_id AND r.company_id=a.company_id JOIN talent_candidates c ON c.id=a.candidate_id AND c.company_id=a.company_id) a JOIN talent_requisitions r ON r.id=a.requisition_id AND r.company_id=a.company_id WHERE r.company_id=? AND (?::text IS NULL OR r.branch_id=?) AND (?::text IS NULL OR r.department_id=?) AND a.updated_at>=? AND a.updated_at<? GROUP BY 1 ORDER BY 1"#;
+const READ_RD_EXEC_METRIC_APPLICATION_STAGE_COUNTS_OPEN_BRANCH: NativeTalentReadStatement = NativeTalentReadStatement { kind: RD_EXEC_METRIC_APPLICATION_STAGE_COUNTS_OPEN_BRANCH, sql: SQL_RD_EXEC_METRIC_APPLICATION_STAGE_COUNTS_OPEN_BRANCH, bind_count: 7 };
+
+pub const RD_EXEC_METRIC_APPLICATION_STAGE_COUNTS_OPEN_DEPARTMENT: &str = "talent_rd_exec_metric_application_stage_counts_open_department";
+const SQL_RD_EXEC_METRIC_APPLICATION_STAGE_COUNTS_OPEN_DEPARTMENT: &str = r#"SELECT COALESCE((SELECT n.display_name FROM (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) n WHERE n.id=r.department_id AND n.company_id=r.company_id),'Unassigned') label,count(*)::text value FROM (SELECT a.*,r.branch_id,r.department_id FROM talent_applications a JOIN talent_requisitions r ON r.id=a.requisition_id AND r.company_id=a.company_id JOIN talent_candidates c ON c.id=a.candidate_id AND c.company_id=a.company_id) a JOIN talent_requisitions r ON r.id=a.requisition_id AND r.company_id=a.company_id WHERE r.company_id=? AND (?::text IS NULL OR r.branch_id=?) AND (?::text IS NULL OR r.department_id=?) AND a.updated_at>=? AND a.updated_at<? GROUP BY 1 ORDER BY 1"#;
+const READ_RD_EXEC_METRIC_APPLICATION_STAGE_COUNTS_OPEN_DEPARTMENT: NativeTalentReadStatement = NativeTalentReadStatement { kind: RD_EXEC_METRIC_APPLICATION_STAGE_COUNTS_OPEN_DEPARTMENT, sql: SQL_RD_EXEC_METRIC_APPLICATION_STAGE_COUNTS_OPEN_DEPARTMENT, bind_count: 7 };
+
+pub const RD_EXEC_METRIC_APPLICATION_STAGE_COUNTS_ENFORCED_DEFAULT: &str = "talent_rd_exec_metric_application_stage_counts_enforced_default";
+const SQL_RD_EXEC_METRIC_APPLICATION_STAGE_COUNTS_ENFORCED_DEFAULT: &str = r#"SELECT a.status label,count(*)::text value FROM (WITH talent_metric_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT talent_metric_owned.* FROM (SELECT a.*,r.branch_id,r.department_id FROM talent_applications a JOIN talent_requisitions r ON r.id=a.requisition_id AND r.company_id=a.company_id JOIN talent_candidates c ON c.id=a.candidate_id AND c.company_id=a.company_id) talent_metric_owned CROSS JOIN talent_metric_clock WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=talent_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=talent_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=talent_metric_owned.department_id)) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=talent_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.review')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=talent_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=talent_metric_owned.department_id)) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=talent_metric_owned.company_id AND starts_at<=talent_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=talent_metric_owned.company_id AND retained_at<=talent_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='recruit' AND purchase.package_version=1)))) a JOIN talent_requisitions r ON r.id=a.requisition_id AND r.company_id=a.company_id WHERE r.company_id=? AND (?::text IS NULL OR r.branch_id=?) AND (?::text IS NULL OR r.department_id=?) AND a.updated_at>=? AND a.updated_at<? GROUP BY 1 ORDER BY 1"#;
+const READ_RD_EXEC_METRIC_APPLICATION_STAGE_COUNTS_ENFORCED_DEFAULT: NativeTalentReadStatement = NativeTalentReadStatement { kind: RD_EXEC_METRIC_APPLICATION_STAGE_COUNTS_ENFORCED_DEFAULT, sql: SQL_RD_EXEC_METRIC_APPLICATION_STAGE_COUNTS_ENFORCED_DEFAULT, bind_count: 13 };
+
+pub const RD_EXEC_METRIC_APPLICATION_STAGE_COUNTS_ENFORCED_BRANCH: &str = "talent_rd_exec_metric_application_stage_counts_enforced_branch";
+const SQL_RD_EXEC_METRIC_APPLICATION_STAGE_COUNTS_ENFORCED_BRANCH: &str = r#"SELECT COALESCE((SELECT n.display_name FROM (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) n WHERE n.id=r.branch_id AND n.company_id=r.company_id),'Branch') label,count(*)::text value FROM (WITH talent_metric_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT talent_metric_owned.* FROM (SELECT a.*,r.branch_id,r.department_id FROM talent_applications a JOIN talent_requisitions r ON r.id=a.requisition_id AND r.company_id=a.company_id JOIN talent_candidates c ON c.id=a.candidate_id AND c.company_id=a.company_id) talent_metric_owned CROSS JOIN talent_metric_clock WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=talent_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=talent_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=talent_metric_owned.department_id)) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=talent_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.review')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=talent_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=talent_metric_owned.department_id)) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=talent_metric_owned.company_id AND starts_at<=talent_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=talent_metric_owned.company_id AND retained_at<=talent_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='recruit' AND purchase.package_version=1)))) a JOIN talent_requisitions r ON r.id=a.requisition_id AND r.company_id=a.company_id WHERE r.company_id=? AND (?::text IS NULL OR r.branch_id=?) AND (?::text IS NULL OR r.department_id=?) AND a.updated_at>=? AND a.updated_at<? GROUP BY 1 ORDER BY 1"#;
+const READ_RD_EXEC_METRIC_APPLICATION_STAGE_COUNTS_ENFORCED_BRANCH: NativeTalentReadStatement = NativeTalentReadStatement { kind: RD_EXEC_METRIC_APPLICATION_STAGE_COUNTS_ENFORCED_BRANCH, sql: SQL_RD_EXEC_METRIC_APPLICATION_STAGE_COUNTS_ENFORCED_BRANCH, bind_count: 13 };
+
+pub const RD_EXEC_METRIC_APPLICATION_STAGE_COUNTS_ENFORCED_DEPARTMENT: &str = "talent_rd_exec_metric_application_stage_counts_enforced_department";
+const SQL_RD_EXEC_METRIC_APPLICATION_STAGE_COUNTS_ENFORCED_DEPARTMENT: &str = r#"SELECT COALESCE((SELECT n.display_name FROM (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) n WHERE n.id=r.department_id AND n.company_id=r.company_id),'Unassigned') label,count(*)::text value FROM (WITH talent_metric_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT talent_metric_owned.* FROM (SELECT a.*,r.branch_id,r.department_id FROM talent_applications a JOIN talent_requisitions r ON r.id=a.requisition_id AND r.company_id=a.company_id JOIN talent_candidates c ON c.id=a.candidate_id AND c.company_id=a.company_id) talent_metric_owned CROSS JOIN talent_metric_clock WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=talent_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=talent_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=talent_metric_owned.department_id)) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=talent_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.review')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=talent_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=talent_metric_owned.department_id)) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=talent_metric_owned.company_id AND starts_at<=talent_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=talent_metric_owned.company_id AND retained_at<=talent_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='recruit' AND purchase.package_version=1)))) a JOIN talent_requisitions r ON r.id=a.requisition_id AND r.company_id=a.company_id WHERE r.company_id=? AND (?::text IS NULL OR r.branch_id=?) AND (?::text IS NULL OR r.department_id=?) AND a.updated_at>=? AND a.updated_at<? GROUP BY 1 ORDER BY 1"#;
+const READ_RD_EXEC_METRIC_APPLICATION_STAGE_COUNTS_ENFORCED_DEPARTMENT: NativeTalentReadStatement = NativeTalentReadStatement { kind: RD_EXEC_METRIC_APPLICATION_STAGE_COUNTS_ENFORCED_DEPARTMENT, sql: SQL_RD_EXEC_METRIC_APPLICATION_STAGE_COUNTS_ENFORCED_DEPARTMENT, bind_count: 13 };
+
 const STATEMENTS: &[NativeTalentReadStatement] = &[
     READ_PRODUCT_HIRE_ENTRY,
     READ_PRODUCT_CANDIDATE_PRIVACY,
@@ -732,6 +867,20 @@ const STATEMENTS: &[NativeTalentReadStatement] = &[
     READ_WORKFORCE_ACTOR_SCOPE_AUTHORITY,
     READ_WORKFORCE_ACTOR_SCOPE_HR,
     READ_WORKFORCE_ACTOR_SCOPE_AUTHORITY_HR,
+READ_RD_EXEC_METRIC_OPEN_REQUISITIONS_OPEN_DEFAULT,
+    READ_RD_EXEC_METRIC_OPEN_REQUISITIONS_OPEN_STATUS,
+    READ_RD_EXEC_METRIC_OPEN_REQUISITIONS_OPEN_BRANCH,
+    READ_RD_EXEC_METRIC_OPEN_REQUISITIONS_OPEN_DEPARTMENT,
+    READ_RD_EXEC_METRIC_OPEN_REQUISITIONS_ENFORCED_DEFAULT,
+    READ_RD_EXEC_METRIC_OPEN_REQUISITIONS_ENFORCED_STATUS,
+    READ_RD_EXEC_METRIC_OPEN_REQUISITIONS_ENFORCED_BRANCH,
+    READ_RD_EXEC_METRIC_OPEN_REQUISITIONS_ENFORCED_DEPARTMENT,
+    READ_RD_EXEC_METRIC_APPLICATION_STAGE_COUNTS_OPEN_DEFAULT,
+    READ_RD_EXEC_METRIC_APPLICATION_STAGE_COUNTS_OPEN_BRANCH,
+    READ_RD_EXEC_METRIC_APPLICATION_STAGE_COUNTS_OPEN_DEPARTMENT,
+    READ_RD_EXEC_METRIC_APPLICATION_STAGE_COUNTS_ENFORCED_DEFAULT,
+    READ_RD_EXEC_METRIC_APPLICATION_STAGE_COUNTS_ENFORCED_BRANCH,
+    READ_RD_EXEC_METRIC_APPLICATION_STAGE_COUNTS_ENFORCED_DEPARTMENT,
 ];
 
 /// Resolve an allow-listed owner read kind. Any unregistered kind fails closed.
@@ -832,7 +981,7 @@ mod tests {
             );
             assert_eq!(sql.matches('?').count(), 1);
         }
-        assert_eq!(STATEMENTS.len(), 57);
+        assert_eq!(STATEMENTS.len(), 71);
     }
 
     #[test]
@@ -1391,7 +1540,7 @@ mod tests {
                 "cutover kind must resolve to exactly one statement: {kind}"
             );
         }
-        assert_eq!(STATEMENTS.len(), 57);
+        assert_eq!(STATEMENTS.len(), 71);
         // A SQL literal, a case variant and a truncated kind never resolve.
         for forged in [
             "SELECT * FROM talent_offers",
@@ -1488,6 +1637,54 @@ mod tests {
         for kind in [RD_WORKFORCE_ACTOR_SCOPE_BASE, RD_WORKFORCE_ACTOR_SCOPE_AUTHORITY, RD_WORKFORCE_ACTOR_SCOPE_HR, RD_WORKFORCE_ACTOR_SCOPE_AUTHORITY_HR] {
             assert!(read_statement(kind).expect("actor scope read").sql.contains("workforce_actor_scope"));
         }
+    }
+
+    #[test]
+    fn executive_metric_reads_are_owner_authored_select_only() {
+        let expected = [
+            (RD_EXEC_METRIC_OPEN_REQUISITIONS_OPEN_DEFAULT, SQL_RD_EXEC_METRIC_OPEN_REQUISITIONS_OPEN_DEFAULT, 5usize),
+            (RD_EXEC_METRIC_OPEN_REQUISITIONS_OPEN_STATUS, SQL_RD_EXEC_METRIC_OPEN_REQUISITIONS_OPEN_STATUS, 5usize),
+            (RD_EXEC_METRIC_OPEN_REQUISITIONS_OPEN_BRANCH, SQL_RD_EXEC_METRIC_OPEN_REQUISITIONS_OPEN_BRANCH, 5usize),
+            (RD_EXEC_METRIC_OPEN_REQUISITIONS_OPEN_DEPARTMENT, SQL_RD_EXEC_METRIC_OPEN_REQUISITIONS_OPEN_DEPARTMENT, 5usize),
+            (RD_EXEC_METRIC_OPEN_REQUISITIONS_ENFORCED_DEFAULT, SQL_RD_EXEC_METRIC_OPEN_REQUISITIONS_ENFORCED_DEFAULT, 11usize),
+            (RD_EXEC_METRIC_OPEN_REQUISITIONS_ENFORCED_STATUS, SQL_RD_EXEC_METRIC_OPEN_REQUISITIONS_ENFORCED_STATUS, 11usize),
+            (RD_EXEC_METRIC_OPEN_REQUISITIONS_ENFORCED_BRANCH, SQL_RD_EXEC_METRIC_OPEN_REQUISITIONS_ENFORCED_BRANCH, 11usize),
+            (RD_EXEC_METRIC_OPEN_REQUISITIONS_ENFORCED_DEPARTMENT, SQL_RD_EXEC_METRIC_OPEN_REQUISITIONS_ENFORCED_DEPARTMENT, 11usize),
+            (RD_EXEC_METRIC_APPLICATION_STAGE_COUNTS_OPEN_DEFAULT, SQL_RD_EXEC_METRIC_APPLICATION_STAGE_COUNTS_OPEN_DEFAULT, 7usize),
+            (RD_EXEC_METRIC_APPLICATION_STAGE_COUNTS_OPEN_BRANCH, SQL_RD_EXEC_METRIC_APPLICATION_STAGE_COUNTS_OPEN_BRANCH, 7usize),
+            (RD_EXEC_METRIC_APPLICATION_STAGE_COUNTS_OPEN_DEPARTMENT, SQL_RD_EXEC_METRIC_APPLICATION_STAGE_COUNTS_OPEN_DEPARTMENT, 7usize),
+            (RD_EXEC_METRIC_APPLICATION_STAGE_COUNTS_ENFORCED_DEFAULT, SQL_RD_EXEC_METRIC_APPLICATION_STAGE_COUNTS_ENFORCED_DEFAULT, 13usize),
+            (RD_EXEC_METRIC_APPLICATION_STAGE_COUNTS_ENFORCED_BRANCH, SQL_RD_EXEC_METRIC_APPLICATION_STAGE_COUNTS_ENFORCED_BRANCH, 13usize),
+            (RD_EXEC_METRIC_APPLICATION_STAGE_COUNTS_ENFORCED_DEPARTMENT, SQL_RD_EXEC_METRIC_APPLICATION_STAGE_COUNTS_ENFORCED_DEPARTMENT, 13usize),
+        ];
+        for (kind, sql, binds) in expected {
+            let statement = read_statement(kind).expect("registered executive metric kind");
+            assert_eq!(statement.kind, kind);
+            assert_eq!(statement.sql, sql);
+            assert_eq!(statement.bind_count, binds);
+            assert_eq!(sql.matches('?').count(), binds);
+            assert!(sql.starts_with("SELECT "), "executive metric read must be SELECT-only: {kind}");
+            for forbidden in ["INSERT", "UPDATE ", "DELETE", "RETURNING", ";", "FOR UPDATE", "FOR SHARE", "LOCK TABLE"] {
+                assert!(!sql.contains(forbidden), "executive metric read must not mutate or lock: {forbidden}");
+            }
+            assert_eq!(
+                STATEMENTS.iter().filter(|entry| entry.kind == kind).count(),
+                1,
+                "executive metric kind must resolve once: {kind}"
+            );
+        }
+        for sql in [
+            SQL_RD_EXEC_METRIC_OPEN_REQUISITIONS_ENFORCED_DEFAULT,
+            SQL_RD_EXEC_METRIC_APPLICATION_STAGE_COUNTS_ENFORCED_DEFAULT,
+        ] {
+            assert!(sql.contains("talent_metric_owned"));
+            assert!(sql.contains("iam_role_allows(g.role,g.company_id,'records.read')"));
+            assert!(sql.contains("iam_role_allows(g.role,g.company_id,'records.review')"));
+            assert!(sql.contains("company_package_grants"));
+        }
+        assert!(SQL_RD_EXEC_METRIC_OPEN_REQUISITIONS_OPEN_DEFAULT.contains("FROM (SELECT * FROM talent_requisitions) r WHERE r.company_id=? AND (?::text IS NULL OR r.branch_id=?) AND (?::text IS NULL OR r.department_id=?) AND r.status='open' GROUP BY 1 ORDER BY 1"));
+        assert!(SQL_RD_EXEC_METRIC_APPLICATION_STAGE_COUNTS_OPEN_DEFAULT.contains("a.updated_at>=? AND a.updated_at<? GROUP BY 1 ORDER BY 1"));
+        assert!(read_statement("talent_rd_exec_metric_open_requisitions_open_missing").is_none());
     }
 
     #[test]

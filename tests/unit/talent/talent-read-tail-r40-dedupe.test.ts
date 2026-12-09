@@ -21,19 +21,16 @@ function renderFn(file: string, re: RegExp, stubDecl = ''): (...args: unknown[])
 // every value below was captured from the former literal heads.
 const GOLDEN: Record<string, string> = {
   assignmentVersionGuard: 'EXISTS(SELECT 1 FROM assignments WHERE id=? AND version=?)',
-  orgNameLabel: "COALESCE((SELECT n.display_name __NODES__ WHERE n.id=r.branch_id AND n.company_id=r.company_id),'Branch')",
   scopeCte: '(SELECT ?::text company_id,?::text branch_id,?::text department_id)',
   talentClockCte: 'WITH c AS MATERIALIZED (SELECT __CLOCK__ now_ms)',
 };
 
 function render(): Record<string, string> {
   const assignmentVersionGuard = renderFn('product-entry.ts', /const assignmentVersionGuard = [\s\S]*?;\n/) as unknown as string;
-  const orgNameLabel = renderFn('executive-metric-projections.ts', /const orgNameLabel = [\s\S]*?;\n/, "const organizationSources={talent_adapters_executive_metric_projections_organization_nodes_n_from:'__NODES__'};\n");
   const scopeCte = renderFn('talent-scope-sql.ts', /const scopeCte = [\s\S]*?;\n/);
   const talentClockCte = renderFn('talent-scope-sql.ts', /export const talentClockCte = [\s\S]*?;\n/, "const packageClockSql='__CLOCK__';\n");
   return {
     assignmentVersionGuard,
-    orgNameLabel: orgNameLabel('r.branch_id', 'Branch'),
     scopeCte: scopeCte('?::text', '?::text'),
     talentClockCte: talentClockCte('c'),
   };
@@ -57,7 +54,6 @@ describe('Talent read-tail r40 straggler projection-head family', () => {
   test('the retained stragglers delegate to the r37 head', () => {
     const targets: Array<[string, number, number]> = [
       ['product-entry.ts', 1, 0],
-      ['executive-metric-projections.ts', 2, 0],
       ['talent-scope-sql.ts', 3, 0],
     ];
     for (const [name, delegations, literals] of targets) {

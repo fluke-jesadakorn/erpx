@@ -187,3 +187,21 @@ export function nativeTalentGuard(
   };
   return descriptor as unknown as NativeTalentGuard;
 }
+
+/** Executive-metric read kinds shared with the Rust read registry in
+ * `native_talent_read_sql.rs`. The open variants serve the disabled/shadow
+ * source; the enforced variants serve the wrapped purchased-history source. */
+export const TALENT_RD_EXEC_METRIC_OPEN_REQUISITIONS_OPEN_DEFAULT = 'talent_rd_exec_metric_open_requisitions_open_default';
+export const TALENT_RD_EXEC_METRIC_OPEN_REQUISITIONS_OPEN_STATUS = 'talent_rd_exec_metric_open_requisitions_open_status';
+export const TALENT_RD_EXEC_METRIC_OPEN_REQUISITIONS_OPEN_BRANCH = 'talent_rd_exec_metric_open_requisitions_open_branch';
+export const TALENT_RD_EXEC_METRIC_OPEN_REQUISITIONS_OPEN_DEPARTMENT = 'talent_rd_exec_metric_open_requisitions_open_department';
+export const TALENT_RD_EXEC_METRIC_OPEN_REQUISITIONS_ENFORCED_DEFAULT = 'talent_rd_exec_metric_open_requisitions_enforced_default';
+export const TALENT_RD_EXEC_METRIC_OPEN_REQUISITIONS_ENFORCED_STATUS = 'talent_rd_exec_metric_open_requisitions_enforced_status';
+export const TALENT_RD_EXEC_METRIC_OPEN_REQUISITIONS_ENFORCED_BRANCH = 'talent_rd_exec_metric_open_requisitions_enforced_branch';
+export const TALENT_RD_EXEC_METRIC_OPEN_REQUISITIONS_ENFORCED_DEPARTMENT = 'talent_rd_exec_metric_open_requisitions_enforced_department';
+export const TALENT_RD_EXEC_METRIC_APPLICATION_STAGE_COUNTS_OPEN_DEFAULT = 'talent_rd_exec_metric_application_stage_counts_open_default';
+export const TALENT_RD_EXEC_METRIC_APPLICATION_STAGE_COUNTS_OPEN_BRANCH = 'talent_rd_exec_metric_application_stage_counts_open_branch';
+export const TALENT_RD_EXEC_METRIC_APPLICATION_STAGE_COUNTS_OPEN_DEPARTMENT = 'talent_rd_exec_metric_application_stage_counts_open_department';
+export const TALENT_RD_EXEC_METRIC_APPLICATION_STAGE_COUNTS_ENFORCED_DEFAULT = 'talent_rd_exec_metric_application_stage_counts_enforced_default';
+export const TALENT_RD_EXEC_METRIC_APPLICATION_STAGE_COUNTS_ENFORCED_BRANCH = 'talent_rd_exec_metric_application_stage_counts_enforced_branch';
+export const TALENT_RD_EXEC_METRIC_APPLICATION_STAGE_COUNTS_ENFORCED_DEPARTMENT = 'talent_rd_exec_metric_application_stage_counts_enforced_department';
