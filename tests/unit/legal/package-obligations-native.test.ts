@@ -114,6 +114,7 @@ import {
   LEGAL_RD_PORTAL_RECEIPT_OWNER,
   LEGAL_RD_PORTAL_RELEASE_PROBE,
   LEGAL_RD_EVIDENCE_DOCUMENT_AVAILABLE,
+  LEGAL_RD_OPS_SIGNER_ACCESS,
   LEGAL_GUARD_LAW_SOURCE_CURRENT,
   LEGAL_GUARD_SETTINGS_ENABLED,
   LEGAL_GUARD_SETTINGS_ENABLED_TRUE,
@@ -545,6 +546,7 @@ const fixedKinds = [
   'legal_rd_ops_hold_preview_r_open',
   'legal_rd_ops_hold_preview_r_enf',
   'legal_rd_evidence_document_available',
+  'legal_rd_ops_signer_access',
 ];
 
 describe('native Legal fixed read cutover', () => {
@@ -950,7 +952,7 @@ describe('native Legal fixed read cutover', () => {
       LEGAL_RD_LAW_TEXT_REVIEW,
     ].includes(kind)))
       expect(corpus).toContain(kind.toUpperCase());
-    for (const kind of fixedKinds.filter(kind => kind.startsWith('legal_rd_ops_')))
+    for (const kind of fixedKinds.filter(kind => kind.startsWith('legal_rd_ops_') && kind !== 'legal_rd_ops_signer_access'))
       expect(operations).toContain(kind.toUpperCase());
     for (const kind of [LEGAL_RD_APPROVED_VERSION, LEGAL_RD_NEXT_DOCUMENT_VERSION, LEGAL_RD_DOCUMENT, LEGAL_RD_DOCUMENT_DISPOSED, LEGAL_RD_DOCUMENT_DESTROYING])
       expect(documents).toContain(kind.toUpperCase());
@@ -989,7 +991,7 @@ describe('native Legal fixed read cutover', () => {
     ]);
     for (const kind of [LEGAL_RD_MEMBER_PRESENT, LEGAL_RD_DOCUMENT_ITEM_PAIR, LEGAL_RD_COUNSEL_CONFLICT, LEGAL_RD_COUNSEL_FEES])
       expect(features).toContain(kind.toUpperCase());
-    for (const kind of [LEGAL_RD_INTAKE_FORM, LEGAL_RD_INTAKE_FORM_APPROVED, LEGAL_RD_MEMBER_PRESENT, LEGAL_RD_DOCUMENT_ITEM_PAIR, LEGAL_RD_AUTHORITY, LEGAL_GUARD_FORM_DRAFT, LEGAL_GUARD_AUTHORITY_VERSION])
+    for (const kind of [LEGAL_RD_INTAKE_FORM, LEGAL_RD_INTAKE_FORM_APPROVED, LEGAL_RD_MEMBER_PRESENT, LEGAL_RD_DOCUMENT_ITEM_PAIR, LEGAL_RD_AUTHORITY, LEGAL_GUARD_FORM_DRAFT, LEGAL_GUARD_AUTHORITY_VERSION, LEGAL_RD_OPS_SIGNER_ACCESS])
       expect(governance).toContain(kind.toUpperCase());
     expect(trust).toContain('LEGAL_GUARD_TRUST_VERSION');
     expect(executed).toContain('LEGAL_GUARD_MEMBER_PRESENT');
@@ -1021,7 +1023,7 @@ describe('native Legal fixed read cutover', () => {
       ),
     ]);
     expect(plan).toContain('include_str!("legal-read-plan-sources.json")');
-    expect(plan).toContain('pub const LEGAL_RD_KINDS: [&str; 181]');
+    expect(plan).toContain('pub const LEGAL_RD_KINDS: [&str; 182]');
     expect(plan).toContain('pub fn legal_read_plan_sql');
     expect(publicRead).toContain('LEGAL_RD_PORTAL_DOCUMENT_SUMMARY');
     expect(publicRead).toContain('legal_read_plan_sql');

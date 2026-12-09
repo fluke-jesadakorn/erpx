@@ -13,8 +13,7 @@ import type {LegalWrite} from "@erpx/legal-server/application/service";
 import {createLegalGovernanceApplication} from "@erpx/legal-server/application/governance";
 import { legalGovernance } from '@erpx/collaboration-server/public/native/native-legal-governance';
 import {nativeLegalAuxiliaryRead} from '../native-legal-auxiliary';
-import {legalSignerAccessPrefix,legalSignerAccessSuffix} from '../legal-signer-access-sources';
-import {nativeLegalGuard,nativeLegalReadFirst,LEGAL_GUARD_AUTHORITY_VERSION,LEGAL_GUARD_FORM_DRAFT,LEGAL_RD_AUTHORITY,LEGAL_RD_DOCUMENT_ITEM_PAIR,LEGAL_RD_INTAKE_FORM,LEGAL_RD_INTAKE_FORM_APPROVED,LEGAL_RD_MEMBER_PRESENT} from '../native-legal-read';
+import {nativeLegalGuard,nativeLegalReadFirst,LEGAL_GUARD_AUTHORITY_VERSION,LEGAL_GUARD_FORM_DRAFT,LEGAL_RD_AUTHORITY,LEGAL_RD_DOCUMENT_ITEM_PAIR,LEGAL_RD_INTAKE_FORM,LEGAL_RD_INTAKE_FORM_APPROVED,LEGAL_RD_MEMBER_PRESENT,LEGAL_RD_OPS_SIGNER_ACCESS} from '../native-legal-read';
 /** Exact projection of the native `governance` auxiliary read; the transport accepts
  * every authoritative field and no SQL text remains in TypeScript. */
 type LegalGovernanceRead={forms:Record<string,unknown>[];authorities:Record<string,unknown>[];settings:(Record<string,unknown>&{enabled:boolean;ai_enabled:boolean;reminder_days:number})|null;};
@@ -30,7 +29,7 @@ approvedForm:(facts:{formId:string;companyId:string;})=>nativeLegalReadFirst<{ f
 escalationMember:(facts:{itemId:string;escalationOwner:string;})=>nativeLegalReadFirst(LEGAL_RD_MEMBER_PRESENT,[facts.itemId,facts.escalationOwner],db),
 async applyIntake(facts){return stage(await nativeGov.applyIntake(facts));},
 authorityDocument:(facts:{documentId:string;itemId:string;})=>nativeLegalReadFirst(LEGAL_RD_DOCUMENT_ITEM_PAIR,[facts.documentId,facts.itemId],db),
-signerAccess:(facts:{itemId:string;userId:string;itemId2:string;userId2:string;now:number;})=>db.prepare(legalSignerAccessPrefix+"user_id=?"+legalSignerAccessSuffix).bind(facts.itemId,facts.userId,facts.itemId2,facts.userId2,facts.now).first(),
+signerAccess:(facts:{itemId:string;userId:string;itemId2:string;userId2:string;now:number;})=>nativeLegalReadFirst(LEGAL_RD_OPS_SIGNER_ACCESS,[facts.itemId,facts.userId,facts.itemId2,facts.userId2,facts.now],db),
 async createAuthority(facts){return stage(await nativeGov.createAuthority(facts));},
 authority:(facts:{authorityId:string;itemId:string;})=>nativeLegalReadFirst<{ created_by: string; state: string; version: number }>(LEGAL_RD_AUTHORITY,[facts.authorityId,facts.itemId],db),
 async decideAuthority(facts){return stage(await nativeGov.decideAuthority(facts));},
