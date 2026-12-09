@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32527,
+    "revision": 32532,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T09:01:49.614Z",
-      "expiresAt": "2026-12-09T09:31:49.614Z",
+      "heartbeatAt": "2026-12-09T09:02:17.359Z",
+      "expiresAt": "2026-12-09T09:32:17.359Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -350458,6 +350458,44 @@
         "nextAction": "Assignment-absent evidence shapes need 30 NA fragment templates (census-only this slice; total would be 60 > cap) plus prod/unsafe fragment fallbacks; register under waived budget or widen templates, then remove retained prepares.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.legal.integrations-tasks-mgr",
+        "goalId": "G4",
+        "owner": "legal",
+        "title": "Legal integrations task manager reads",
+        "kind": "migration",
+        "status": "integrating",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/legal/server/src/adapters/legal/integrations.ts",
+          "modules/legal/server/src/adapters/legal-read-plan-sources.json",
+          "modules/legal/server/src/adapters/native-legal-read.ts",
+          "modules/legal/server/src/adapters/native_read_plan.rs",
+          "tests/unit/legal/**"
+        ],
+        "resources": [
+          "owner:legal"
+        ],
+        "claim": {
+          "runId": "run-20261209-g5-lead-r2",
+          "agentId": "g5-lead",
+          "claimedAt": "2026-12-09T09:02:42.846Z",
+          "heartbeatAt": "2026-12-09T09:02:42.846Z",
+          "expiresAt": "2026-12-09T09:32:42.846Z",
+          "generation": 334
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Lead integrates.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -350466,13 +350504,13 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3149,
+      "totalPackets": 3150,
       "migratedPackets": 2684,
       "statusCounts": {
         "pending": 35,
         "in_progress": 0,
         "ready_for_integration": 9,
-        "integrating": 0,
+        "integrating": 1,
         "migrated": 2684,
         "blocked": 421,
         "deferred": 0,
@@ -350480,7 +350518,7 @@
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T09:02:02.229Z",
+    "updatedAt": "2026-12-09T09:02:43.920Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
