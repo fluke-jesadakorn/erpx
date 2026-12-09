@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32188,
+    "revision": 32195,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T06:17:55.076Z",
-      "expiresAt": "2026-12-09T06:47:55.076Z",
+      "heartbeatAt": "2026-12-09T06:18:37.618Z",
+      "expiresAt": "2026-12-09T06:48:37.618Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -347084,6 +347084,95 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.operations.task-attachment-file-source",
+        "goalId": "G4",
+        "owner": "operations",
+        "title": "Operations task attachment file source guards",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/operations/server/src/adapters/task-attachment-purchases.ts",
+          "modules/operations/server/src/adapters/native_operations_read_sql.rs",
+          "modules/operations/server/src/adapters/native-operations-read.ts",
+          "tests/unit/operations/**"
+        ],
+        "resources": [
+          "owner:operations"
+        ],
+        "claim": null,
+        "baseSha": "59aaccd747d8846a19ebd7899891f6f23192acdf",
+        "implementedCommit": "b8db5521532dca3c67d4921d14f35b78070d2160",
+        "lastPushedSha": "b8db5521532dca3c67d4921d14f35b78070d2160",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "b8db5521532dca3c67d4921d14f35b78070d2160",
+            "before": 24,
+            "after": 1,
+            "residual": [
+              {
+                "path": "modules/operations/server/src/adapters/task-attachment-purchases.ts",
+                "writes": 1,
+                "removalTaskId": "retire.operations.task-attachment-social-source",
+                "removalCondition": "Register auth-present 15 site-2 variants with NODE_ENV/handover/args-length gates, then remove retained TS assertion."
+              }
+            ],
+            "note": "24 file-source guard kinds native (READS 114 -> 138), production-identical census. Site-2 assertion retained (audit-blind but tracked here)."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "b8db5521532dca3c67d4921d14f35b78070d2160",
+            "note": "127 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "b8db5521532dca3c67d4921d14f35b78070d2160",
+            "note": "worker exit 0; lead re-run no operations error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed with site-2 residual tracked.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.operations.task-attachment-social-source",
+        "goalId": "G4",
+        "owner": "operations",
+        "title": "Operations task attachment social source assertion",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/operations/server/src/adapters/task-attachment-purchases.ts",
+          "modules/operations/server/src/adapters/native_operations_read_sql.rs",
+          "modules/operations/server/src/adapters/native-operations-read.ts",
+          "tests/unit/operations/**"
+        ],
+        "resources": [
+          "owner:operations"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Site 2: 36 non-production variants (15 auth-present); production/engineering/handover/authority-absent/unselected shapes need gates above or decomposition. Census .scratch/dev/render/taskattach-census.ts.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -347092,21 +347181,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3082,
-      "migratedPackets": 2631,
+      "totalPackets": 3084,
+      "migratedPackets": 2632,
       "statusCounts": {
-        "pending": 21,
+        "pending": 22,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2631,
+        "migrated": 2632,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T06:18:00.065Z",
+    "updatedAt": "2026-12-09T06:18:45.786Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
