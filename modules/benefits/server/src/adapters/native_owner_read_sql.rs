@@ -2673,7 +2673,10 @@ fn validate_roster_identity(identity: &str) -> bool {
 }
 
 fn validate_eng_scheduled(scheduled: &str, company_expr: &str) -> bool {
-    if scheduled == "FALSE" { return true; }
+    // Exact TRUE/FALSE literals are the non-engineering scheduled forms;
+    // per-slot TRUE acceptance lets mixed-category drilldown pairs
+    // assemble through the ENG templates instead of TS composition.
+    if scheduled == "FALSE" || scheduled == "TRUE" { return true; }
     if scheduled.is_empty() || scheduled.len() > 32768 || scheduled.contains('?') { return false; }
     if scheduled.matches(ENG_FENCE_MARKER).count() > 1 { return false; }
     let ban = scheduled.replace(ENG_FENCE_MARKER, "");
@@ -3360,6 +3363,40 @@ mod tests {
         assert!(plan_eng_statement(kind, v).is_none());
         assert!(is_eng(kind));
         assert!(read_statement(kind).is_none());
+    }
+
+    #[test]
+    fn eng_templates_accept_true_scheduled_per_slot() {
+        use serde_json::json;
+        // Record single-slot template + TRUE == registered TRUE-form SQL.
+        let rec_kind = RD_WORKSPACE_RECORD_ENG_PERM_REV_NOAUTH_NOHR;
+        let rec_dev = read_statement(RD_WORKSPACE_RECORD_READ_PERM_REV_NOAUTH_NOHR).expect("record dev").sql;
+        let mut v: Vec<Value> = (0..26).map(|_| json!("x")).collect();
+        v.push(json!("TRUE"));
+        let (sql, _) = plan_eng_statement(rec_kind, v).expect("record TRUE assembly");
+        assert_eq!(sql, rec_dev);
+        // Exec-main single-slot template + TRUE == registered TRUE-form SQL.
+        let exec_kind = RD_EXEC_METRIC_PUBLISHED_PLANS_ENG_PERM_NOAUTH_NOHR;
+        let exec_dev = read_statement(RD_EXEC_METRIC_PUBLISHED_PLANS_ENFORCED_PERM_NOAUTH_NOHR).expect("exec dev").sql;
+        let mut v: Vec<Value> = (0..23).map(|_| json!("x")).collect();
+        v.push(json!("TRUE"));
+        let (sql, _) = plan_eng_statement(exec_kind, v).expect("exec TRUE assembly");
+        assert_eq!(sql, exec_dev);
+        // Drilldown two-slot template + TRUE/FALSE mixed assembly.
+        let dd_kind = RD_EXEC_METRIC_ACTIVE_ELECTIONS_SOURCE_ENG_PERM_NOAUTH_NOHR_REV;
+        let dd_true = read_statement(RD_EXEC_METRIC_ACTIVE_ELECTIONS_SOURCE_ENFORCED_PERM_NOAUTH_NOHR_REV).expect("drilldown dev").sql;
+        let mut v: Vec<Value> = (0..47).map(|_| json!("x")).collect();
+        v.push(json!("TRUE")); v.push(json!("TRUE"));
+        let (sql, _) = plan_eng_statement(dd_kind, v).expect("drilldown TRUE/TRUE assembly");
+        assert_eq!(sql, dd_true);
+        let mut v: Vec<Value> = (0..47).map(|_| json!("x")).collect();
+        v.push(json!("TRUE")); v.push(json!("FALSE"));
+        let (sql, _) = plan_eng_statement(dd_kind, v).expect("drilldown TRUE/FALSE assembly");
+        assert_eq!(sql, dd_true.replace("AND TRUE) GROUP BY", "AND FALSE) GROUP BY"));
+        let mut v: Vec<Value> = (0..47).map(|_| json!("x")).collect();
+        v.push(json!("FALSE")); v.push(json!("TRUE"));
+        let (sql, _) = plan_eng_statement(dd_kind, v).expect("drilldown FALSE/TRUE assembly");
+        assert_eq!(sql, dd_true.replace("AND TRUE) AND e.status<>", "AND FALSE) AND e.status<>"));
     }
 
 }

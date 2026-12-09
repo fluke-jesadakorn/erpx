@@ -572,7 +572,7 @@ function validateRosterIdentity(identity: string): boolean {
  * template-fixed company expression (benefits accepted segment is the
  * fixed `FALSE` — benefits is not a release module). */
 export function validateEngScheduled(scheduled: string, companyExpr = 'benefit_source.company_id'): boolean {
-  if (scheduled === 'FALSE') return true;
+  if (scheduled === 'FALSE' || scheduled === 'TRUE') return true;
   if (!scheduled || scheduled.length > 32768 || scheduled.includes('?')) return false;
   if (scheduled.split(ENG_FENCE_MARKER).length - 1 > 1) return false;
   const banChecked = scheduled.split(ENG_FENCE_MARKER).join('');

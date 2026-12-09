@@ -125,15 +125,11 @@ export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: Wo
                 return readMetricSources(sourceDb, id, sourcePlanned.sql, [...sourcePlanned.values], group, raw, description, reported);
             }
             const engSourceKind=activeSourceEngKind(scope.where, scope.args.length, plannedValues.length, privateScope.where, privateScope.args.length);
-            if(engSourceKind){
-                const schedMain=scheduledFeaturePredicate('workforce_actor_scope.company_id','benefits'),schedPriv=scheduledFeaturePredicate('benefit_source.company_id','benefits');
-                if(validateEngScheduled(schedMain,'workforce_actor_scope.company_id')&&validateEngScheduled(schedPriv,'benefit_source.company_id')){
-                    const engPlanned=await nativeBenefitReadPlan(engSourceKind, [...plannedValues, ...privateScope.args, schedMain, schedPriv]);
-                    return readMetricSources(sourceDb, id, engPlanned.sql, [...engPlanned.values], group, raw, description, reported);
-                }
-            }
+            const schedMain=scheduledFeaturePredicate('workforce_actor_scope.company_id','benefits'),schedPriv=scheduledFeaturePredicate('benefit_source.company_id','benefits');
+            if(!engSourceKind||!validateEngScheduled(schedMain,'workforce_actor_scope.company_id')||!validateEngScheduled(schedPriv,'benefit_source.company_id'))throw new ApiError(503,"BENEFIT_OWNER_READ_UNAVAILABLE","The native Benefits read service is unavailable.");
+            const engPlanned=await nativeBenefitReadPlan(engSourceKind, [...plannedValues, ...privateScope.args, schedMain, schedPriv]);
+            return readMetricSources(sourceDb, id, engPlanned.sql, [...engPlanned.values], group, raw, description, reported);
         }
-        const sourceSql=privateScope?plannedSql.replace(" GROUP BY e.status",` AND ${privateScope.where} GROUP BY e.status`):plannedSql;
-        return readMetricSources(sourceDb, id, sourceSql, privateScope?[...plannedValues,...privateScope.args]:plannedValues, group, raw, description, reported);
+        return readMetricSources(sourceDb, id, plannedSql, plannedValues, group, raw, description, reported);
     }, watermarks: async () => [] };
 }
