@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31904,
+    "revision": 31910,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T04:55:14.850Z",
-      "expiresAt": "2026-12-09T05:25:14.850Z",
+      "heartbeatAt": "2026-12-09T04:56:22.609Z",
+      "expiresAt": "2026-12-09T05:26:22.609Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -344449,6 +344449,56 @@
         "nextAction": "Closed at signer access commit.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.projects.package-obligations",
+        "goalId": "G4",
+        "owner": "projects",
+        "title": "Projects package obligation facts read",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/projects/server/src/adapters/package-obligations.ts",
+          "modules/projects/server/src/adapters/native-projects-read.ts",
+          "modules/projects/server/src/adapters/native_read_sql.rs",
+          "tests/unit/projects/**"
+        ],
+        "resources": [
+          "owner:projects"
+        ],
+        "claim": null,
+        "baseSha": "9ec5d8487677f1fe3c5f8721cab843105da112fc",
+        "implementedCommit": "631a55accc177fbbac5b030f249e8bfd954009d2",
+        "lastPushedSha": "631a55accc177fbbac5b030f249e8bfd954009d2",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "631a55accc177fbbac5b030f249e8bfd954009d2",
+            "before": 1,
+            "after": 0,
+            "note": "package obligation facts native projects_rd_package_obligations (2 binds). Projects SELECT pin 45 -> 36."
+          },
+          {
+            "command": "cargo test -p erpx-projects-server --lib",
+            "result": "passed",
+            "sourceSha": "631a55accc177fbbac5b030f249e8bfd954009d2",
+            "note": "64 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "631a55accc177fbbac5b030f249e8bfd954009d2"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at package obligations commit.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -344457,21 +344507,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3027,
-      "migratedPackets": 2584,
+      "totalPackets": 3028,
+      "migratedPackets": 2585,
       "statusCounts": {
         "pending": 13,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2584,
+        "migrated": 2585,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T04:55:24.441Z",
+    "updatedAt": "2026-12-09T04:56:26.645Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "a37b177ff8f9e70166a6e804f5a8e2257d214c45",
