@@ -299,6 +299,7 @@ export const FINANCE_RD_EXPENSE_POSTING_PREREQUISITES_PRODUCT_ENTRY = 'finance_r
 export const FINANCE_RD_ENGINE_PERIOD_LIST = 'finance_rd_engine_period_list';
 export const FINANCE_RD_BENEFITS_PACKAGE_OBLIGATIONS = 'finance_rd_benefits_package_obligations';
 export const FINANCE_RD_REPORT_TOTALS = 'finance_rd_report_totals';
+export const FINANCE_RD_PLAN_SOURCE_JOURNALS = 'finance_rd_plan_source_journals';
 export const FINANCE_RD_DOCUMENT_SERVICE_STOCK_GUARD = 'finance_rd_document_service_stock_guard';
 export const FINANCE_RD_DOCUMENT_POS_STOCK_GUARD = 'finance_rd_document_pos_stock_guard';
 export const FINANCE_RD_DOCUMENT_MANUFACTURING_STOCK_GUARD = 'finance_rd_document_manufacturing_stock_guard';
