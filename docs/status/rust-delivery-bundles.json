@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31960,
+    "revision": 31961,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T05:15:38.077Z",
-      "expiresAt": "2026-12-09T05:45:38.077Z",
+      "heartbeatAt": "2026-12-09T05:16:48.983Z",
+      "expiresAt": "2026-12-09T05:46:48.983Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -344934,12 +344934,12 @@
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T05:16:29.346Z",
+    "updatedAt": "2026-12-09T05:16:48.991Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
-      "verifiedPushedCheckpoint": "a37b177ff8f9e70166a6e804f5a8e2257d214c45",
-      "remoteVerifiedAt": "origin/codex/rust-backend-migration matched a37b177ff (projects code) with 266033269 (ledger) — parallel batch integrated by lead.",
-      "summary": "Parallel-worker batch under run-20261209-g5-lead-r2 (muse-ember subagents, lead-reviewed): legal hold preview + citation, finance workspace periods + attachment scope, projects optional/product-entry/record-visibility, support workforce scope (caller-only reuse). Strict audit in high 290s, executeCommand 0. Owner libs pass (legal 176, finance 229, projects 63, support 135, identity 200 + 1 pre-existing env failure). Migrated 2648, blocked 453, open retire.* 340. G5/integration.final remains open. A1, staging, production remain deferred.",
+      "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
+      "remoteVerifiedAt": "origin/codex/rust-backend-migration matched 639a7544b (ledger) — parallel batch integrated by lead.",
+      "summary": "Parallel muse-ember worker batch merged under run-20261209-g5-lead-r2 (lead-reviewed each slice): legal hold preview/citation/signer, finance workspace periods + attachment scope, projects optional/product-entry/record-visibility/package-obligations, support workforce scope + helper retirement, sales followup list + customer followups site, collaboration published post, marketing version steps + CRM lock, people-payroll benefits obligations + attachment scope, manufacturing attachment images. Strict audit 286 in tree, executeCommand 0. Owner libs pass (legal 176, finance 229, projects 64, support 135, sales 82, collaboration 285, manufacturing 64, people-payroll 288, identity 200 + 1 pre-existing env failure). Migrated 2659, blocked 453, open retire.* 340. Variant-explosive sites (finance attachment facts 59, benefits guard 32, sales followupHeads variable-IN, support ticket PMS 296, operations staff-task 46) stopped with census for lead decisions. G5/integration.final remains open. A1, staging, production deferred.",
       "retained": "TypeScript presentation/transport and owner adapters that still appear in the strict audit; no SQL-text plan or separate-transaction facade is counted as native execution.",
       "blockers": [
         "G5 strict audit: 1317 static TypeScript SQL call sites remain across 551 files; 814 are dynamic renderers and 35 are caller-unit sql-value transports.",
@@ -344949,7 +344949,7 @@
       ],
       "nextAction": "Pick one bounded owner slice whose native registry and caller parity already exist, convert only fixed literal/lock/guard sites first, run the scoped audit and owner tests, then hand off to the lead for review, commit and push. Do not claim integration.final until the 1317 static sites and the 433 open retire.* bindings are closed.",
       "checks": {
-        "strictSqlAudit": "TS_SQL_EXECUTION_AUDIT in high 290s at batch integration (shared tree measured during worker runs); --check still fails because target is 0.",
+        "strictSqlAudit": "TS_SQL_EXECUTION_AUDIT:286 measured in shared tree at batch integration; --check still fails because target is 0.",
         "executionKpi": "TOTAL 5568 TS files, 0 executeCommand/nativeExecuteCommand call sites.",
         "typecheck": "bun run typecheck exit 0 at batch integration.",
         "identity_access": "cargo test -p erpx-identity-access-server --lib 200 passed + 1 pre-existing env-dependent PostgreSQL failure + 7 ignored; identity SELECT tail 105; people-access unit 3/3; r45 8/8; native lane 12 13/13; native session server 36/36; r28 stale call-count/byte pins and r36 iamServiceNodeSubquerySql oracle remain pre-existing; attachment version-write residual is closed.",
@@ -344977,7 +344977,7 @@
       "wipReviewed": true,
       "previousRunStopped": true
     },
-    "lastPushedSha": "a37b177ff8f9e70166a6e804f5a8e2257d214c45",
+    "lastPushedSha": "639a7544b7e0013b9780112cb13790ed4239cddc",
     "lastKpi": 0,
     "statusCounts": {
       "done": 51,
@@ -345046,5 +345046,5 @@
       }
     ]
   },
-  "lastPushedSha": "a37b177ff8f9e70166a6e804f5a8e2257d214c45"
+  "lastPushedSha": "639a7544b7e0013b9780112cb13790ed4239cddc"
 }
