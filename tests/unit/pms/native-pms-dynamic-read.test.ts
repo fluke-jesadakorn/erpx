@@ -33,6 +33,8 @@ describe('native PMS dynamic read retirement', () => {
     expect(feature).not.toContain('write.prepare(');
     expect(feature).toContain('PMS_RD_ROLLOUT_ENABLED_MODULES');
     expect(feature).toContain('PMS_RD_ROLLOUT_ACTIVE');
+    expect(feature).toContain('PMS_GUARD_FEATURE_ROLLOUT');
+    expect(feature).toContain("artifact.softwareVersion === 'unbuilt'");
     const rollout = await read('hospitality-rollout.ts');
     expect(rollout).not.toContain('write.prepare(');
     expect(rollout).toContain('PMS_RD_ROLLOUT_ENABLED_MODULES');

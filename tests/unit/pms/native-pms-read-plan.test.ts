@@ -134,6 +134,7 @@ import {
   PMS_GUARD_ATTACHMENT_RECORD_VERSION,
   PMS_GUARD_ATTACHMENT_PROPERTY_VERSION,
   PMS_GUARD_COLLABORATION_SOURCE,
+  PMS_GUARD_FEATURE_ROLLOUT,
   nativePmsGuard,
 } from '../../../modules/pms/server/src/adapters/native-pms-read';
 import { readPmsInventoryCommand } from '../../../modules/pms/server/src/adapters/pms/read-repository';
@@ -2272,6 +2273,8 @@ describe('native PMS next read family retirement', () => {
       expect(kind).not.toMatch(/SELECT|INSERT|UPDATE|DELETE|FOR UPDATE|FOR SHARE/);
     expect(PMS_GUARD_ROLLOUT_VERSION).toBe('pms_guard_rollout_version');
     expect(PMS_GUARD_ROLLOUT_VERSION).not.toMatch(/SELECT|INSERT|UPDATE|DELETE/);
+    expect(PMS_GUARD_FEATURE_ROLLOUT).toBe('pms_guard_feature_rollout');
+    expect(PMS_GUARD_FEATURE_ROLLOUT).not.toMatch(/SELECT|INSERT|UPDATE|DELETE/);
   });
 
   it('removes the retired TypeScript SQL and keeps the remaining lock/context reads', async () => {

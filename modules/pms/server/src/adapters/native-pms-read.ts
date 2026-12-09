@@ -335,6 +335,10 @@ export const PMS_GUARD_ROLLOUT_VERSION = 'pms_guard_rollout_version';
 export const PMS_GUARD_ATTACHMENT_RECORD_VERSION = 'pms_guard_attachment_record_version';
 export const PMS_GUARD_ATTACHMENT_PROPERTY_VERSION = 'pms_guard_attachment_property_version';
 export const PMS_GUARD_COLLABORATION_SOURCE = 'pms_guard_collaboration_source';
+/** Fixed production feature-rollout guard condition (release module, no
+ * engineering context, unbuilt artifact). Attestation- and built-artifact
+ * shapes keep the retained TypeScript rendering in `feature-availability.ts`. */
+export const PMS_GUARD_FEATURE_ROLLOUT = 'pms_guard_feature_rollout';
 
 /** Fixed caller-unit lock kinds shared by the PMS lock-plan route and the
  * synchronous contract bridge used by cross-owner `batch([...])` consumers.

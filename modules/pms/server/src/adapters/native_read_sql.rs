@@ -1522,11 +1522,22 @@ const GUARD_ROLLOUT_VERSION: NativeGuardStatement = NativeGuardStatement {
     condition: "COALESCE((SELECT version FROM company_feature_rollouts WHERE company_id=? AND module_id=?),0)=?",
     bind_count: 3,
 };
+/// Native successor of the fixed production `productionFeatureGuard`
+/// rollout-or-false condition (production, release module, no engineering
+/// context, unbuilt release artifact). The attestation- and built-artifact
+/// shapes keep the retained TypeScript rendering in `feature-availability.ts`.
+pub const PMS_GUARD_FEATURE_ROLLOUT: &str = "pms_guard_feature_rollout";
+const GUARD_FEATURE_ROLLOUT: NativeGuardStatement = NativeGuardStatement {
+    kind: PMS_GUARD_FEATURE_ROLLOUT,
+    condition: "(EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE company_id=? AND module_id=? AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END)) OR FALSE)",
+    bind_count: 2,
+};
 const GUARDS: &[NativeGuardStatement] = &[
     GUARD_ROLLOUT_VERSION,
     GUARD_ATTACHMENT_RECORD_VERSION,
     GUARD_ATTACHMENT_PROPERTY_VERSION,
     GUARD_COLLABORATION_SOURCE,
+    GUARD_FEATURE_ROLLOUT,
 ];
 
 /// Native successors of the remaining fixed booking, property, source,
@@ -4000,5 +4011,31 @@ ORDER BY id"
             assert!(is_read(kind), "{kind}");
         }
         assert_eq!(READS.len(), 149);
+    }
+
+    #[test]
+    fn feature_rollout_guard_is_the_fixed_unbuilt_condition() {
+        use sha2::{Digest, Sha256};
+        let guard = guard_statement(PMS_GUARD_FEATURE_ROLLOUT).expect("feature rollout guard");
+        assert_eq!(
+            guard.condition,
+            "(EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE company_id=? AND module_id=? AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END)) OR FALSE)"
+        );
+        assert_eq!(
+            hex::encode(Sha256::digest(guard.condition.as_bytes())),
+            "a3a2af4724631a9bd9263a2d7142ce01e9490606714488feffd901078f1eb43b"
+        );
+        assert_eq!(guard.bind_count, 2);
+        assert_eq!(guard.condition.matches('?').count(), 2);
+        assert!(is_guard(PMS_GUARD_FEATURE_ROLLOUT));
+        assert!(!is_read(PMS_GUARD_FEATURE_ROLLOUT));
+        assert!(!is_guard("pms_guard_feature_rollout_v2"));
+        let upper = guard.condition.to_ascii_uppercase();
+        assert!(!upper.contains("INSERT INTO"));
+        assert!(!upper.contains("UPDATE "));
+        assert!(!upper.contains("DELETE FROM"));
+        assert!(!upper.contains("FOR UPDATE"));
+        assert!(!upper.contains("FOR SHARE"));
+        assert!(!upper.contains("LOCK TABLE"));
     }
 }

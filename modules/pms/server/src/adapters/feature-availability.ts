@@ -3,6 +3,7 @@ import { oasisDemoStagingEnabled } from '@erpx/platform-runtime-ui/lib/holding-h
 import {moduleRegistry} from '@erpx/platform-catalogue/module-registry';
 import {isReleaseModule} from '@erpx/platform-shared-ui/lib/hospitality-rollout';
 import {legalProductionScope} from '@erpx/platform-catalogue/production-scope';
+import artifact from '@erpx/platform-catalogue/release-artifact.json';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {assertion} from '@erpx/workflow-server/public/command-assertions';
@@ -10,7 +11,11 @@ import {acceptedReleasePredicate} from '@erpx/platform-administration-server/pub
 import {engineeringVerificationPredicate,isolatedEngineeringVerification} from '@erpx/platform-administration-server/public/engineering-verification';
 import {createFeatureAvailability,type FeatureAvailabilityRepository} from '@erpx/pms-server/application/feature-availability';
 import { PMS_ROLLOUT_ACTIVE_SQL } from './pms-read-tail-r22-sql';
-import { nativePmsLockStatement, nativePmsReadAll, nativePmsReadFirst, PMS_LOCK_FEATURE_ROLLOUT, PMS_RD_ROLLOUT_ACTIVE, PMS_RD_ROLLOUT_ENABLED, PMS_RD_ROLLOUT_ENABLED_MODULES } from './native-pms-read';
+import { nativePmsGuard, nativePmsLockStatement, nativePmsReadAll, nativePmsReadFirst, PMS_GUARD_FEATURE_ROLLOUT, PMS_LOCK_FEATURE_ROLLOUT, PMS_RD_ROLLOUT_ACTIVE, PMS_RD_ROLLOUT_ENABLED, PMS_RD_ROLLOUT_ENABLED_MODULES } from './native-pms-read';
+/** The native guard covers only the fixed production shape (release module,
+ * no engineering context, unbuilt artifact — the exact conditions the
+ * rendering below branches on). Engineering-attestation and built-artifact
+ * shapes embed deployment literals and keep the retained rendering. */
 export function productionFeatureGuard(db: SqlDatabase, key: string, companyId: string, moduleId: string) {
     if (process.env.NODE_ENV !== 'production')
         return [];
@@ -20,7 +25,7 @@ export function productionFeatureGuard(db: SqlDatabase, key: string, companyId: 
             throw new ApiError(403, 'FEATURE_COMING_SOON', 'This feature is outside the approved release scopes');
         return [assertion(db, key, 'isolated-engineering', engineering, [companyId])];
     }
-    return [nativePmsLockStatement(PMS_LOCK_FEATURE_ROLLOUT, [companyId, moduleId], db), assertion(db, key, 'feature-rollout', `(EXISTS(${PMS_ROLLOUT_ACTIVE_SQL} ${activeRolloutPredicate('f')}) OR ${engineering})`, [companyId, moduleId, ...(engineering === 'FALSE' ? [] : [companyId])])];
+    return [nativePmsLockStatement(PMS_LOCK_FEATURE_ROLLOUT, [companyId, moduleId], db), engineering === 'FALSE' && artifact.softwareVersion === 'unbuilt' ? nativePmsGuard(PMS_GUARD_FEATURE_ROLLOUT, key, 'feature-rollout', [companyId, moduleId]) : assertion(db, key, 'feature-rollout', `(EXISTS(${PMS_ROLLOUT_ACTIVE_SQL} ${activeRolloutPredicate('f')}) OR ${engineering})`, [companyId, moduleId, ...(engineering === 'FALSE' ? [] : [companyId])])];
 }
 export function scheduledFeaturePredicate(companyExpression: string, moduleId: string) {
     if (process.env.NODE_ENV !== 'production')
