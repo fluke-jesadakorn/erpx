@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33499,
+    "revision": 33505,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T13:53:27.192Z",
-      "expiresAt": "2026-12-09T14:23:27.192Z",
+      "heartbeatAt": "2026-12-09T14:12:58.337Z",
+      "expiresAt": "2026-12-09T14:42:58.337Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -360003,6 +360003,49 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.commercial.legacy-lease-pg-test",
+        "goalId": "G4",
+        "owner": "commercial",
+        "title": "Commercial legacy lease PG parity test",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "platform/composition/src/commercial.rs",
+          "tests/unit/commercial/**"
+        ],
+        "resources": [
+          "owner:commercial"
+        ],
+        "claim": null,
+        "baseSha": "d6208693e7035c82cf6087c062478899eb3aa5e3",
+        "implementedCommit": "78db22d8f70db82e01c71a5148dde4187390ff45",
+        "lastPushedSha": "78db22d8f70db82e01c71a5148dde4187390ff45",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "78db22d8f70db82e01c71a5148dde4187390ff45",
+            "before": 1,
+            "after": 0,
+            "note": "Test-only landing (cfg(test) in commercial.rs): env-gated PG parity test seeding mirror of seedExpenseCompany (13 assignments/witnesses) asserting lease snapshot owner coverage/modules + preview requiredPackages + STALE negative vs TS oracle values. Unit lane 3 passed (PG skips without env). PG lane currently FAILS exposing production defects (42601 ? placeholders in identity_rows/org-deadline/routine-templates; 512B witness bind cap) - fix slice next, forward still gated on parity pass."
+          },
+          {
+            "command": "cargo test -p erpx-platform-composition --lib --features existing-business legacy_lease",
+            "result": "passed",
+            "sourceSha": "78db22d8f70db82e01c71a5148dde4187390ff45",
+            "note": "3 passed unit lane (lead re-verified); PG lane fails as documented with 42601 (expected pre-fix)."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -360011,21 +360054,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3315,
-      "migratedPackets": 2839,
+      "totalPackets": 3316,
+      "migratedPackets": 2840,
       "statusCounts": {
         "pending": 46,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2839,
+        "migrated": 2840,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T13:53:49.615Z",
+    "updatedAt": "2026-12-09T14:13:01.465Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
