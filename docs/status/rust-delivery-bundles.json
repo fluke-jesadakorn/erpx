@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31587,
+    "revision": 31593,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T00:49:18.458Z",
-      "expiresAt": "2026-12-09T01:19:18.458Z",
+      "heartbeatAt": "2026-12-09T00:54:34.109Z",
+      "expiresAt": "2026-12-09T01:24:34.109Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -340930,6 +340930,73 @@
         "nextAction": "Closed at the payroll-other remittance commit: audit 386 -> 384.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.talent.product-source-entry-reads",
+        "goalId": "G4",
+        "owner": "talent",
+        "title": "Talent product source entry reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/talent/server/src/adapters/product-entry.ts",
+          "modules/talent/server/src/adapters/native-talent-read.ts",
+          "modules/talent/server/src/adapters/native_talent_read_sql.rs",
+          "tests/unit/talent/**"
+        ],
+        "resources": [
+          "owner:talent"
+        ],
+        "claim": null,
+        "baseSha": "c90a827816ecb95ece2edeae7534449af93be98c",
+        "implementedCommit": "e46d1175629bda8372882c0afea53c56336c4d71",
+        "lastPushedSha": "e46d1175629bda8372882c0afea53c56336c4d71",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "e46d1175629bda8372882c0afea53c56336c4d71",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.talent.product-source-entry-reads: the 7-bind hire-entry and 16-bind candidate-privacy source reads are native Talent kinds. Global static audit 384 -> 382; Talent SELECT pin held at 5; read registry 55 -> 57."
+          },
+          {
+            "command": "cargo check -p erpx-talent-server",
+            "result": "passed",
+            "sourceSha": "e46d1175629bda8372882c0afea53c56336c4d71"
+          },
+          {
+            "command": "cargo test -p erpx-talent-server --lib",
+            "result": "passed",
+            "sourceSha": "e46d1175629bda8372882c0afea53c56336c4d71",
+            "note": "33 passed; both reads are allow-listed with pinned binds."
+          },
+          {
+            "command": "talent.native-talent-requisition-transport.unit",
+            "result": "passed",
+            "sourceSha": "e46d1175629bda8372882c0afea53c56336c4d71",
+            "note": "41/41 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "e46d1175629bda8372882c0afea53c56336c4d71",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "e46d1175629bda8372882c0afea53c56336c4d71"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the Talent product source commit: audit 384 -> 382.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -340938,21 +341005,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2971,
-      "migratedPackets": 2530,
+      "totalPackets": 2972,
+      "migratedPackets": 2531,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2530,
+        "migrated": 2531,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T00:52:27.152Z",
+    "updatedAt": "2026-12-09T01:00:20.482Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "5f13fca1aaa25c2c65ef797ed9cd081c68d43abc",
