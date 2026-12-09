@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32964,
+    "revision": 32972,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T11:17:35.932Z",
-      "expiresAt": "2026-12-09T11:47:35.932Z",
+      "heartbeatAt": "2026-12-09T11:18:35.569Z",
+      "expiresAt": "2026-12-09T11:48:35.569Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -355228,6 +355228,164 @@
         "nextAction": "Closed by lead; built-eng/recent tracked.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.misc.nine-sites",
+        "goalId": "G4",
+        "owner": "misc",
+        "title": "Misc nine one-site batch",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/organization/server/src/adapters/executive-generation-workspace-guard.ts",
+          "modules/organization/server/src/adapters/collaboration-reply-rollout.ts",
+          "modules/inventory/server/src/adapters/attachments-service-facts.ts",
+          "modules/inventory/server/src/adapters/attachments-operational-facts.ts",
+          "modules/crm/server/src/adapters/attachments-service-facts.ts",
+          "modules/crm/server/src/adapters/attachment-read.ts",
+          "modules/learning/server/src/adapters/executive-metric-projections.ts",
+          "modules/learning/server/src/adapters/attachment-read.ts",
+          "modules/manage-erpx/server/src/adapters/company-provisioning-attachment-read.ts",
+          "tests/unit/inventory/**",
+          "tests/unit/crm/**",
+          "tests/unit/learning/**",
+          "tests/unit/manage_erpx/**"
+        ],
+        "resources": [
+          "owner:misc"
+        ],
+        "claim": null,
+        "baseSha": "03f5cc584d5e01dcc7bac6de4725c44860895134",
+        "implementedCommit": "1a6e6b224a11b69406c192b7087c60ee1680c8f1",
+        "lastPushedSha": "1a6e6b224a11b69406c192b7087c60ee1680c8f1",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "1a6e6b224a11b69406c192b7087c60ee1680c8f1",
+            "before": 9,
+            "after": 3,
+            "residual": [
+              {
+                "path": "modules/organization/server/src/adapters/executive-generation-workspace-guard.ts",
+                "writes": 1,
+                "removalTaskId": "retire.organization.eng-guards",
+                "removalCondition": "Validated scheduled-fragment guard planner for eng/built literals."
+              },
+              {
+                "path": "modules/organization/server/src/adapters/collaboration-reply-rollout.ts",
+                "writes": 1,
+                "removalTaskId": "retire.organization.eng-guards",
+                "removalCondition": "Same planner branch."
+              },
+              {
+                "path": "modules/learning/server/src/adapters/executive-metric-projections.ts",
+                "writes": 1,
+                "removalTaskId": "retire.learning.exec-metric-21",
+                "removalCondition": "Budgeted slice registering 21 fixed variants with structural dispatch."
+              }
+            ],
+            "note": "19 kinds native (inventory writes 5 in separate WRITES registry via plan-handler write fallback, crm writes 2, probes 12 across crm/learning/manage-erpx byte-identical per shape). Inventory operational dead UPDATE removed (allowedTargets/versionOwners empty => always null, census-proven). Org guards census-only (dev/prod-unbuilt already native, eng/built literals only). Learning exec 21 variants census-only this slice (budget). 6 files audit = 0."
+          },
+          {
+            "command": "cargo test -p erpx-inventory-server --lib -p erpx-crm-server --lib -p erpx-learning-server --lib -p erpx-manage-erpx-server --lib",
+            "result": "passed",
+            "sourceSha": "1a6e6b224a11b69406c192b7087c60ee1680c8f1",
+            "note": "inventory 120, crm 97, learning 24, manage-erpx 87 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "1a6e6b224a11b69406c192b7087c60ee1680c8f1",
+            "note": "worker exit 0 twice; lead re-run no error lines in touched owners."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead; org/learning tracked.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.organization.eng-guards",
+        "goalId": "G4",
+        "owner": "organization",
+        "title": "Organization eng guard shapes",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/organization/server/src/adapters/executive-generation-workspace-guard.ts",
+          "modules/organization/server/src/adapters/collaboration-reply-rollout.ts",
+          "modules/inventory/server/src/adapters/attachments-service-facts.ts",
+          "modules/inventory/server/src/adapters/attachments-operational-facts.ts",
+          "modules/crm/server/src/adapters/attachments-service-facts.ts",
+          "modules/crm/server/src/adapters/attachment-read.ts",
+          "modules/learning/server/src/adapters/executive-metric-projections.ts",
+          "modules/learning/server/src/adapters/attachment-read.ts",
+          "modules/manage-erpx/server/src/adapters/company-provisioning-attachment-read.ts",
+          "tests/unit/inventory/**",
+          "tests/unit/crm/**",
+          "tests/unit/learning/**",
+          "tests/unit/manage_erpx/**"
+        ],
+        "resources": [
+          "owner:organization"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Both guard fallbacks reachable only with engineering/built deployment literals (dev/prod-unbuilt already native kinds byte-equal census) - needs validated scheduled-fragment planner branch (legal/PMS precedent) in organization guard planner.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.learning.exec-metric-21",
+        "goalId": "G4",
+        "owner": "learning",
+        "title": "Learning exec metric budgeted slice",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/organization/server/src/adapters/executive-generation-workspace-guard.ts",
+          "modules/organization/server/src/adapters/collaboration-reply-rollout.ts",
+          "modules/inventory/server/src/adapters/attachments-service-facts.ts",
+          "modules/inventory/server/src/adapters/attachments-operational-facts.ts",
+          "modules/crm/server/src/adapters/attachments-service-facts.ts",
+          "modules/crm/server/src/adapters/attachment-read.ts",
+          "modules/learning/server/src/adapters/executive-metric-projections.ts",
+          "modules/learning/server/src/adapters/attachment-read.ts",
+          "modules/manage-erpx/server/src/adapters/company-provisioning-attachment-read.ts",
+          "tests/unit/inventory/**",
+          "tests/unit/crm/**",
+          "tests/unit/learning/**",
+          "tests/unit/manage_erpx/**"
+        ],
+        "resources": [
+          "owner:learning"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "21 fixed variants censused (open7 + enforced-nonprod7 + enforced-prod7, shas in misc12 manifest) - own budgeted slice; dispatch must be structural (args-length mode) not source.sql string-shape; eng/built enforced shapes dynamic remain fallback.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -355236,21 +355394,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3230,
-      "migratedPackets": 2752,
+      "totalPackets": 3233,
+      "migratedPackets": 2753,
       "statusCounts": {
-        "pending": 48,
+        "pending": 50,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2752,
+        "migrated": 2753,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T11:18:26.380Z",
+    "updatedAt": "2026-12-09T11:19:32.093Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
