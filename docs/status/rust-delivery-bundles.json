@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32905,
+    "revision": 32912,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T11:06:52.171Z",
-      "expiresAt": "2026-12-09T11:36:52.171Z",
+      "heartbeatAt": "2026-12-09T11:07:30.426Z",
+      "expiresAt": "2026-12-09T11:37:30.426Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -354526,6 +354526,112 @@
         "nextAction": "C prod-built stamp-literal and D engineering scheduled shapes retained fallback in legal-setup.ts; retire via validated scheduled-fragment planner branch (legal dim-flag/ENG precedent: strict template reconstruction both sides) or parameterized scheduled plan.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.projects.collab2-eng-and-procurement-deadarm",
+        "goalId": "G4",
+        "owner": "projects",
+        "title": "Projects collab site2 eng planner and procurement dead arm",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/projects/server/src/adapters/collaboration-home-sources.ts",
+          "modules/projects/server/src/adapters/executive-metric-projections.ts",
+          "modules/projects/server/src/adapters/native_read_sql.rs",
+          "modules/projects/server/src/adapters/native-projects-read.ts",
+          "modules/procurement/server/src/adapters/executive-metric-projections.ts",
+          "modules/procurement/server/src/adapters/native_procread_sql.rs",
+          "tests/unit/projects/**",
+          "tests/unit/procurement/**"
+        ],
+        "resources": [
+          "owner:projects"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "collab site2 FALSE kinds (8) census-ready in .scratch/dev/render/projprod-r2/census-prod.json - register next slice exact scheduled=FALSE gate; eng-context arms (exec14+collab16/fixture) need legal-style dynamic planner (new native_read_plan.rs + native_lane_27/http.rs planned_statement branch - expanded claim needed, strict scheduled reconstruction validation); procurement id!=invoice-match-exceptions empty-SQL arm unreachable via metricOwner - census callers then explicit fail-closed throw decision.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.projects.prod-metric-collab1",
+        "goalId": "G4",
+        "owner": "projects",
+        "title": "Projects prod enforced metric and collab site1 reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/projects/server/src/adapters/collaboration-home-sources.ts",
+          "modules/projects/server/src/adapters/executive-metric-projections.ts",
+          "modules/projects/server/src/adapters/native_read_sql.rs",
+          "modules/projects/server/src/adapters/native-projects-read.ts",
+          "tests/unit/projects/**"
+        ],
+        "resources": [
+          "owner:projects"
+        ],
+        "claim": null,
+        "baseSha": "78c81f231a7198f212abc3086175ff7b2e42893e",
+        "implementedCommit": "15964ed9c996cc7a720111a3c2cfa5a2d9f25746",
+        "lastPushedSha": "15964ed9c996cc7a720111a3c2cfa5a2d9f25746",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "15964ed9c996cc7a720111a3c2cfa5a2d9f25746",
+            "before": 30,
+            "after": 3,
+            "residual": [
+              {
+                "path": "modules/projects/server/src/adapters/executive-metric-projections.ts",
+                "writes": 1,
+                "removalTaskId": "retire.projects.collab2-eng-and-procurement-deadarm",
+                "removalCondition": "Eng-context arms via legal-style dynamic scheduled planner (expanded claim), then delete retained fallback."
+              },
+              {
+                "path": "modules/projects/server/src/adapters/collaboration-home-sources.ts",
+                "writes": 1,
+                "removalTaskId": "retire.projects.collab2-eng-and-procurement-deadarm",
+                "removalCondition": "Site2 FALSE 8 kinds next slice (census ready); eng arms same dynamic planner."
+              },
+              {
+                "path": "modules/procurement/server/src/adapters/executive-metric-projections.ts",
+                "writes": 1,
+                "removalTaskId": "retire.projects.collab2-eng-and-procurement-deadarm",
+                "removalCondition": "Dead empty-SQL arm: caller census (unreachable via metricOwner) then explicit fail-closed throw vs retention decision."
+              }
+            ],
+            "note": "22 kinds native (exec enforced FALSE 14 + collab site1 FALSE 8; READS 126 -> 148). Prod-no-eng proven fixed FALSE flat (projects not in productionScope.modules). Counting: 30 fixed prod shapes censused -> 3 retained fallback sites (eng arms + site2 + procurement dead arm). Procurement files unchanged."
+          },
+          {
+            "command": "cargo test -p erpx-projects-server --lib",
+            "result": "passed",
+            "sourceSha": "15964ed9c996cc7a720111a3c2cfa5a2d9f25746",
+            "note": "73 passed (lead re-verified); procurement crate 79 passed untouched."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "15964ed9c996cc7a720111a3c2cfa5a2d9f25746",
+            "note": "worker tsc main exit 0; lead re-run no projects/procurement error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead; collab2/eng tracked.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -354534,21 +354640,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3217,
-      "migratedPackets": 2743,
+      "totalPackets": 3219,
+      "migratedPackets": 2744,
       "statusCounts": {
-        "pending": 44,
+        "pending": 45,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2743,
+        "migrated": 2744,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T11:07:21.590Z",
+    "updatedAt": "2026-12-09T11:07:59.434Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
