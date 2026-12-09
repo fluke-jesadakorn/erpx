@@ -10,10 +10,10 @@ import {lockQueuedOrganizationAuthority} from '@erpx/organization-server/public/
 import {lockQueuedPeopleAuthority} from '@erpx/people-payroll-server/public/queued-command-authority';
 import {revokedSessionHeadSql} from './read-tail-family-r36';
 import { executeNativeFirst } from '@erpx/platform-runtime-server/public/native-plan';
-import {planIdentityControlRead,PC_QUEUED_ASSIGNMENT_VERSION} from './native-control-read-plan';
+import {planIdentityControlRead,planIdentityStatement,PC_LOCK_QUEUED_AUTHORITY_SHARE,PC_QUEUED_ASSIGNMENT_VERSION} from './native-control-read-plan';
 /** Cover inserted and changed authority sources before any owner snapshot. */
 export async function lockQueuedCommandAuthority(database:SqlDatabase){
- await database.prepare('LOCK TABLE assignments,iam_roles,iam_role_revisions,iam_members,iam_identities,iam_connections,iam_revoked_sessions,iam_emergency_sessions,active_work_contexts,iam_access_subjects,um_attributes,um_values,um_groups,um_memberships,um_policies,um_attachments,um_candidates IN SHARE MODE').run();
+ await planIdentityStatement(database,PC_LOCK_QUEUED_AUTHORITY_SHARE,[]).run();
  await lockQueuedOrganizationAuthority(database);await lockQueuedPeopleAuthority(database);
 }
 /** Read-only after the owner's deferred-effects flush. The caller retains the
