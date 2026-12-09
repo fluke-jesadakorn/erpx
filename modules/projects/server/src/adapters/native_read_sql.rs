@@ -2907,6 +2907,45 @@ const SQL_RD_EXEC_METRIC_POSTED_COST_ENFORCED_PROJECT: &str = r#"SELECT min(p.ti
         AND j.currency=? AND j.entry_date BETWEEN ? AND ?
       GROUP BY p.id ORDER BY 1 LIMIT 101"#;
 const READ_RD_EXEC_METRIC_POSTED_COST_ENFORCED_PROJECT: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_METRIC_POSTED_COST_ENFORCED_PROJECT, sql: SQL_RD_EXEC_METRIC_POSTED_COST_ENFORCED_PROJECT, bind_count: 16 };
+/// Parameterized successors of the overdue age-band shapes deferred by the
+/// earlier metric slices: the retired literal embedded the single captured
+/// reference timestamp four times (twice in the label CASE, twice in the
+/// GROUP BY CASE); here each occurrence is a positional bind and the
+/// thresholds stay literal. Binds interleave in textual order: label now
+/// slots, purchase-source args (none open, 3 enforced), cohort values (10,
+/// carrying the same captured now), then group now slots — 14 open / 17
+/// enforced. Census + boundary equivalence (0 mismatches):
+/// `.scratch/dev/render/projects-exec-metric-ageband-census-r2.ts`. Enforced
+/// kinds freeze the non-production scheduled render behind the caller's
+/// exact gate; any other render stays on the retained literal fallback.
+
+pub const RD_EXEC_METRIC_OVERDUE_MILESTONES_OPEN_AGE_BAND: &str = "projects_rd_exec_metric_overdue_milestones_open_age_band";
+const SQL_RD_EXEC_METRIC_OVERDUE_MILESTONES_OPEN_AGE_BAND: &str = r#"SELECT min(CASE WHEN ?-m.due_at<604800000 THEN '0-7 days' WHEN ?-m.due_at<2592000000 THEN '8-30 days' ELSE 'Over 30 days' END) label,count(*)::text value FROM staff_project_milestones m
+      JOIN (SELECT * FROM staff_projects) p ON p.id=m.project_id AND p.company_id=m.company_id
+      LEFT JOIN (SELECT "id","user_id","company_id","legal_name","preferred_name","email","phone","country_code","status","version","created_by","created_at","updated_at","merged_into_id","work_email","work_phone" FROM hr_people) h ON h.company_id=m.company_id AND h.user_id=m.owner_user_id AND h.merged_into_id IS NULL
+      WHERE p.company_id=? AND (?::text IS NULL OR p.branch_id=?) AND (?::text IS NULL OR p.department_id=?)
+      AND (p.owner_user_id=? OR EXISTS(SELECT 1 FROM staff_project_members member WHERE member.project_id=p.id AND member.user_id=?))
+      AND m.company_id=p.company_id AND m.state IN ('planned','in_progress')
+      AND m.due_at<? AND m.due_at>=? AND m.due_at<? GROUP BY CASE WHEN ?-m.due_at<604800000 THEN '0-7 days' WHEN ?-m.due_at<2592000000 THEN '8-30 days' ELSE 'Over 30 days' END ORDER BY 1 LIMIT 101"#;
+const READ_RD_EXEC_METRIC_OVERDUE_MILESTONES_OPEN_AGE_BAND: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_METRIC_OVERDUE_MILESTONES_OPEN_AGE_BAND, sql: SQL_RD_EXEC_METRIC_OVERDUE_MILESTONES_OPEN_AGE_BAND, bind_count: 14 };
+
+pub const RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_AGE_BAND: &str = "projects_rd_exec_metric_overdue_milestones_enforced_age_band";
+const SQL_RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_AGE_BAND: &str = r#"SELECT min(CASE WHEN ?-m.due_at<604800000 THEN '0-7 days' WHEN ?-m.due_at<2592000000 THEN '8-30 days' ELSE 'Over 30 days' END) label,count(*)::text value FROM staff_project_milestones m
+      JOIN (WITH project_metric_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT project_metric_owned.* FROM staff_projects project_metric_owned CROSS JOIN project_metric_clock WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=project_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=project_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=project_metric_owned.department_id)) AND TRUE AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=project_metric_owned.company_id AND starts_at<=project_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=project_metric_owned.company_id AND retained_at<=project_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='projects' AND purchase.package_version=1))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=project_metric_owned.company_id AND starts_at<=project_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=project_metric_owned.company_id AND retained_at<=project_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='projects' AND purchase.package_version=1))) AND TRUE) p ON p.id=m.project_id AND p.company_id=m.company_id
+      LEFT JOIN (SELECT "id","user_id","company_id","legal_name","preferred_name","email","phone","country_code","status","version","created_by","created_at","updated_at","merged_into_id","work_email","work_phone" FROM hr_people) h ON h.company_id=m.company_id AND h.user_id=m.owner_user_id AND h.merged_into_id IS NULL
+      WHERE p.company_id=? AND (?::text IS NULL OR p.branch_id=?) AND (?::text IS NULL OR p.department_id=?)
+      AND (p.owner_user_id=? OR EXISTS(SELECT 1 FROM staff_project_members member WHERE member.project_id=p.id AND member.user_id=?))
+      AND m.company_id=p.company_id AND m.state IN ('planned','in_progress')
+      AND m.due_at<? AND m.due_at>=? AND m.due_at<? GROUP BY CASE WHEN ?-m.due_at<604800000 THEN '0-7 days' WHEN ?-m.due_at<2592000000 THEN '8-30 days' ELSE 'Over 30 days' END ORDER BY 1 LIMIT 101"#;
+const READ_RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_AGE_BAND: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_AGE_BAND, sql: SQL_RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_AGE_BAND, bind_count: 17 };
 const READS: &[NativeReadStatement] = &[
     READ_FINAL_ROOT_MEMBERS,
     READ_FINAL_ROOT_PROJECTS,
@@ -3032,6 +3071,8 @@ const READS: &[NativeReadStatement] = &[
     READ_RD_EXEC_METRIC_POSTED_COST_ENFORCED_DEFAULT,
     READ_RD_EXEC_METRIC_POSTED_COST_ENFORCED_MONTH,
     READ_RD_EXEC_METRIC_POSTED_COST_ENFORCED_PROJECT,
+    READ_RD_EXEC_METRIC_OVERDUE_MILESTONES_OPEN_AGE_BAND,
+    READ_RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_AGE_BAND,
 ];
 
 /// Whether a kind is an allow-listed owner read (never a write command).
@@ -3404,7 +3445,7 @@ mod tests {
         assert!(read_statement(RD_PEOPLE_EVALUATION_PROJECT_IMAGE_RECORDS_FINANCE).unwrap().sql.contains("AND TRUE AND EXISTS(SELECT 1 FROM assignments g"));
         assert!(read_statement(RD_PEOPLE_EVALUATION_PROJECT_IMAGE_NONE).unwrap().sql.contains("AND FALSE AND EXISTS(SELECT 1 FROM assignments g"));
         assert!(read_statement(RD_PEOPLE_EVALUATION_PROJECT_ROWS_OPEN).unwrap().sql.ends_with("AND TRUE ORDER BY evaluation_project.updated_at DESC LIMIT 100"));
-        assert_eq!(READS.len(), 124);
+        assert_eq!(READS.len(), 126);
     }
 
     #[test]
@@ -3463,7 +3504,7 @@ mod tests {
         assert!(read_statement(RD_EXEC_MILESTONE_SEARCH_ENFORCED).unwrap().sql.contains("project_metric_owned"));
         assert!(read_statement(RD_EXEC_POSTED_COST_READ_ENFORCED).unwrap().sql.contains("finance.read"));
         assert!(read_statement(RD_EXEC_POSTED_COST_READ_OPEN).unwrap().sql.contains("j.journal_number"));
-        assert_eq!(READS.len(), 124);
+        assert_eq!(READS.len(), 126);
     }
 
     #[test]
@@ -3503,7 +3544,7 @@ mod tests {
         assert!(read_statement(RD_SOCIAL_AUDIENCE_SOURCE_ENF).unwrap().sql.ends_with("AND p.id=?"));
         assert!(read_statement(RD_SOCIAL_AUDIENCE_OPTIONS_OPEN_AUTH).unwrap().sql.contains("active_work_contexts"));
         assert!(read_statement(RD_SOCIAL_AUDIENCE_OPTIONS_OPEN_HR).unwrap().sql.contains("s.kind='hr'"));
-        assert_eq!(READS.len(), 124);
+        assert_eq!(READS.len(), 126);
     }
 
     #[test]
@@ -3543,7 +3584,7 @@ mod tests {
         assert!(read_statement(RD_EXEC_METRIC_OVERDUE_MILESTONES_OPEN_OTHER).unwrap().sql.contains("GROUP BY 1 ORDER BY 1 LIMIT 101"));
         assert!(read_statement(RD_EXEC_METRIC_DEPENDENCY_BLOCKERS_OPEN_PROJECT).unwrap().sql.contains("GROUP BY p.id"));
         assert!(read_statement(RD_EXEC_METRIC_ACTUAL_HOURS_OPEN_MONTH).unwrap().sql.contains("substring(l.work_date::text,1,7)"));
-        assert_eq!(READS.len(), 124);
+        assert_eq!(READS.len(), 126);
     }
 
     #[test]
@@ -3568,7 +3609,7 @@ mod tests {
         for forged in ["projects_write_unknown", "projects_rd_unknown", "planning_write_unknown", ""] {
             assert!(write_statement(forged).is_none(), "forged write kind must fail closed: {forged}");
         }
-        assert_eq!(READS.len(), 124);
+        assert_eq!(READS.len(), 126);
     }
 
     #[test]
@@ -3593,6 +3634,27 @@ mod tests {
         assert!(read_statement(RD_EXEC_METRIC_POSTED_COST_ENFORCED_DEFAULT).unwrap().sql.contains("'finance.read'"));
         assert!(read_statement(RD_EXEC_METRIC_POSTED_COST_OPEN_MONTH).unwrap().sql.contains("substring(j.entry_date::text,1,7)"));
         assert!(read_statement(RD_EXEC_METRIC_POSTED_COST_OPEN_PROJECT).unwrap().sql.contains("GROUP BY p.id"));
-        assert_eq!(READS.len(), 124);
+        assert_eq!(READS.len(), 126);
+    }
+
+    #[test]
+    fn exec_metric_overdue_age_band_reads_match_the_parameterized_renders() {
+        let cases = [
+            (RD_EXEC_METRIC_OVERDUE_MILESTONES_OPEN_AGE_BAND, 1117, 14usize),
+            (RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_AGE_BAND, 3062, 17usize),
+        ];
+        for (kind, len, binds) in cases {
+            let read = read_statement(kind).expect("exec metric age-band read");
+            assert_eq!(read.kind, kind);
+            assert_eq!(read.sql.len(), len, "{kind}");
+            assert_eq!(read.bind_count, binds, "{kind}");
+            assert_eq!(read.sql.matches('?').count(), binds, "{kind}");
+            // The retired literal timestamp is fully parameterized: both CASE
+            // arms (label + GROUP BY) carry ? slots, thresholds stay literal.
+            assert_eq!(read.sql.matches("CASE WHEN ?-m.due_at<604800000").count(), 2, "{kind}");
+            assert_eq!(read.sql.matches("WHEN ?-m.due_at<2592000000 THEN '8-30 days'").count(), 2, "{kind}");
+            assert!(read.sql.contains("'0-7 days'"), "{kind}");
+        }
+        assert_eq!(READS.len(), 126);
     }
 }
