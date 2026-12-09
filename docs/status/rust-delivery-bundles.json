@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32686,
+    "revision": 32692,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T09:43:16.847Z",
-      "expiresAt": "2026-12-09T10:13:16.847Z",
+      "heartbeatAt": "2026-12-09T09:48:55.695Z",
+      "expiresAt": "2026-12-09T10:18:55.695Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -351824,6 +351824,65 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.legal.integrations-roster-eng",
+        "goalId": "G4",
+        "owner": "legal",
+        "title": "Legal integrations roster engineering contexts",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/legal/server/src/adapters/legal/integrations.ts",
+          "modules/legal/server/src/adapters/native-legal-read.ts",
+          "modules/legal/server/src/adapters/native_read_plan.rs",
+          "tests/unit/legal/**"
+        ],
+        "resources": [
+          "owner:legal"
+        ],
+        "claim": null,
+        "baseSha": "8c1014d7c90466f530f3d74c522c711363b8d69f",
+        "implementedCommit": "f036375db2f27e55802a85cf28ab00b046bff276",
+        "lastPushedSha": "f036375db2f27e55802a85cf28ab00b046bff276",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "f036375db2f27e55802a85cf28ab00b046bff276",
+            "before": 52,
+            "after": 4,
+            "residual": [
+              {
+                "path": "modules/legal/server/src/adapters/legal/integrations.ts",
+                "writes": 4,
+                "removalTaskId": "retire.legal.integrations-fallback",
+                "removalCondition": "Delete retained TS builders (mismatch-only paths) with fail-closed planner rejection, then integrations.ts audit clears."
+              }
+            ],
+            "note": "0 new kinds (423 unchanged, 26 ENG_KINDS serve both identity forms); roster validation extended Rust+TS mirror (token/oid/ms canonical, exactly 3 entries, reconstruction equality). 52 roster shapes oracle-equal."
+          },
+          {
+            "command": "cargo test -p erpx-legal-server --lib",
+            "result": "passed",
+            "sourceSha": "f036375db2f27e55802a85cf28ab00b046bff276",
+            "note": "179 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "f036375db2f27e55802a85cf28ab00b046bff276",
+            "note": "worker exit 0; lead re-run no legal error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -351832,21 +351891,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3171,
-      "migratedPackets": 2710,
+      "totalPackets": 3172,
+      "migratedPackets": 2711,
       "statusCounts": {
         "pending": 31,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2710,
+        "migrated": 2711,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T09:43:17.402Z",
+    "updatedAt": "2026-12-09T09:49:06.670Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
