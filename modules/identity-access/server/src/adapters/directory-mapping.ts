@@ -19,8 +19,13 @@ async function knownGroup(c: PoolClient, actor: IamActor, input: z.infer<typeof 
   return (await executeNativeQuery<QueryResult<Record<string, unknown>>>(c, plan)).rowCount;
 }
 
+// Local mirror of the identity iam-store JSON-field parse (iam-service-reads):
+// on a raw client the preview `snapshot_json` arrives as a JSON string.
+const iamJsonField = (row: Record<string, unknown>, key: string): Record<string, unknown> => typeof row[key] === "string" ? { ...row, [key]: JSON.parse(row[key] as string) } : row;
+
 async function previewGroups(c: PoolClient, actor: IamActor, input: z.infer<typeof mappingInput>) {
-  return (await executeNativeQuery<QueryResult<Record<string, unknown>>>(c, await planIdentityControlRead(PC_DIRECTORY_MAPPING_PREVIEW, [input.connectionId, actor.companyId]))).rows[0] ?? null;
+  const row = (await executeNativeQuery<QueryResult<Record<string, unknown>>>(c, await planIdentityControlRead(PC_DIRECTORY_MAPPING_PREVIEW, [input.connectionId, actor.companyId]))).rows[0];
+  return row ? iamJsonField(row, 'snapshot_json') : null;
 }
 
 /** Propose one reviewed Directory group-to-role mapping. */
