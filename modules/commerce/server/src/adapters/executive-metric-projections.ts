@@ -5,7 +5,7 @@ import "server-only";
 import { type Breakdown, type Filters, type MetricId } from "@erpx/platform-shared-ui/lib/executive/canvas";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
-import { customerTimelineEvents } from "@erpx/customer-360-server/public/customer-timeline";
+import { nativeC360TimelineMetricStatement } from "../../../../customer-360/server/src/adapters/native-customer-360-read";
 import { specs } from '@erpx/platform-runtime-server/public/executive/metric-projection-contract';
 import type { MetricSnapshot, RawMetricRow } from '@erpx/platform-runtime-server/public/executive/metric-projection-contract';
 import { executeNativeAll } from '@erpx/platform-runtime-server/public/native-plan';
@@ -13,13 +13,10 @@ import { nativeCommerceReadPlan, RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_DEFAULT, 
 /** Census dispatch (commerce-ten-census-r2 + comfix-census): breakdown
  * collapses exactly as the branches below. sales-fulfillment-rate,
  * sales/purchase-orders, cancellations, cancellation-value and open-po are
- * registered; recent-customer-activity returns null so the retained
- * statement below runs verbatim. Census (comfix2): its customerTimelineEvents
- * source varies on five axes — legal_requester role, field_service module,
- * finance.read, legal.read, and support.read AND DB support.tickets history
- * (32 source shapes x 2 labels = 64 flat kinds, over budget; the commerce
- * SOURCE_FRAGMENTS channel is not route-resolvable from TS), so it stays
- * census-only pending a fragment/dynamic-planner design in customer-360. */
+ * registered commerce kinds. recent-customer-activity is planned by the
+ * Customer 360 dynamic timeline-metric planner (six closed fragments,
+ * exhaustive over its five axes — proven against the 32 registered events
+ * kinds in Rust); no retained statement remains below. */
 function execMetricKind(id: MetricId, breakdown: Breakdown) {
     if (id === "sales-fulfillment-rate") return breakdown === "month" ? RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_MONTH : breakdown === "status" ? RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_STATUS : breakdown === "branch" ? RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_BRANCH : RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_DEFAULT;
     if (id === "sales-orders" || id === "purchase-orders") return breakdown === "status" ? RD_EXEC_METRIC_SALES_PURCHASE_ORDERS_STATUS : breakdown === "branch" ? RD_EXEC_METRIC_SALES_PURCHASE_ORDERS_BRANCH : RD_EXEC_METRIC_SALES_PURCHASE_ORDERS_DEFAULT;
@@ -72,16 +69,14 @@ export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: Wo
       GROUP BY 1 ORDER BY 1`;
         values = [...scopeArgs, f.from, f.to];
     }
+    let metricPlanned: { sql: string; values: unknown[] } | null = null;
     if (id === "recent-customer-activity") {
-        const source = await customerTimelineEvents(a,sourceDb);
-        const label = breakdown === "month"
-            ? "to_char(to_timestamp(e.at/1000.0) AT TIME ZONE 'UTC','YYYY-MM')"
-            : "e.source_type";
-        sql = `SELECT ${label} label,count(*)::text value FROM (${source.sql}) e WHERE e.at>=? AND e.at<? GROUP BY 1 ORDER BY 1`;
-        values = [...source.values, Date.parse(f.from), Date.parse(f.to) + 86400000];
+        metricPlanned = await nativeC360TimelineMetricStatement(a, sourceDb, breakdown === "month", Date.parse(f.from), Date.parse(f.to) + 86400000);
+        sql = metricPlanned.sql;
+        values = [...metricPlanned.values];
     }
     const kind = execMetricKind(id, breakdown);
-    const planned = kind ? await nativeCommerceReadPlan(kind, values) : null;
+    const planned = kind ? await nativeCommerceReadPlan(kind, values) : metricPlanned;
     const raw = planned ? (await executeNativeAll<RawMetricRow>(sourceDb, planned)).results : (await sourceDb.prepare(sql).bind(...values).all<RawMetricRow>()).results;
     return { raw, referenceAtOverride, source: (group, reported) => readMetricSources(sourceDb, id, planned ? planned.sql : sql, planned ? [...planned.values] : values, group, raw, `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported), watermarks: async () => [] };
 }

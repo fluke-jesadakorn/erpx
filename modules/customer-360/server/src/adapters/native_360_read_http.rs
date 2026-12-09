@@ -190,6 +190,13 @@ fn plan_request(
     if values.len() > MAX_VALUES || !values.iter().all(primitive) {
         return Err(invalid());
     }
+    // Dynamic timeline-metric kinds assemble SQL from closed fragments and
+    // return bind values only (leading axis flags are consumed, never SQL).
+    if let Some((sql, binds)) =
+        crate::adapters::native_360_read_sql::plan_timeline_metric(kind, values)
+    {
+        return Ok(json!({"data":{"statement":{"sql":sql,"values":binds}}}));
+    }
     let sql = if let Ok(plan) = plan_for(kind, values.len()) {
         plan.sql
     } else if let Ok(lock) = lock_for(kind, values.len()) {
@@ -256,7 +263,7 @@ mod tests {
     use super::*;
     use crate::adapters::native_360_read_sql::{
         LK_PORTAL_ACTIONS_SOURCE, RD_PORTAL_ACTION_BY_BINDING, RD_PORTAL_ACTION_BY_KEY,
-        RD_TIMELINE_EVENTS_32,
+        RD_TIMELINE_EVENTS_32, RD_TIMELINE_METRIC_MONTH,
     };
 
     const HOST: &str = "acme.example.test";
@@ -410,4 +417,24 @@ mod tests {
         assert_eq!(reply["data"]["statement"]["sql"], KEY_SQL);
         assert_eq!(reply["data"]["statement"]["values"][0], "request-key");
     }
+    #[test]
+    fn timeline_metric_dynamic_kind_plans_with_flags_stripped() {
+        let state = state();
+        let flags = "[0,0,0,0,0,";
+        let binds = vec!["\"b\""; 25].join(",");
+        let reply = plan_request(
+            &state,
+            &headers(HOST, Some(ORIGIN), Some(COMPANY)),
+            SLUG,
+            None,
+            &body(RD_TIMELINE_METRIC_MONTH, &format!("{flags}{binds}]")),
+        )
+        .expect("metric planned");
+        let statement = &reply["data"]["statement"];
+        assert!(statement["sql"].as_str().is_some_and(|sql| sql.starts_with("SELECT to_char(to_timestamp(e.at/1000.0) AT TIME ZONE 'UTC','YYYY-MM') label,count(*)::text value FROM (WITH scoped_orders AS (")), "metric sql head");
+        assert_eq!(statement["values"].as_array().map(Vec::len), Some(25));
+        let bad = format!("[2,0,0,0,0,{binds}]");
+        assert!(plan_request(&state, &headers(HOST, Some(ORIGIN), Some(COMPANY)), SLUG, None, &body(RD_TIMELINE_METRIC_MONTH, &bad)).is_err());
+    }
+
 }
