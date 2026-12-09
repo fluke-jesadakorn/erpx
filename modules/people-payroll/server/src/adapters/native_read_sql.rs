@@ -3877,7 +3877,21 @@ const SQL_RD_LEARNING_SOURCES: &str = r#"SELECT c.id,c.version,c.status,to_jsonb
  AND c.definition->>'acceptRecommendedPay'='false' AND c.definition->>'acceptRecommendedLeave'='false') source ON source.id=c.id AND source.company_id=c.company_id WHERE c.company_id=? ORDER BY c.id"#;
 const READ_RD_LEARNING_SOURCES: NativeReadStatement = NativeReadStatement { kind: RD_LEARNING_SOURCES, sql: SQL_RD_LEARNING_SOURCES, bind_count: 1 };
 
+/// Native successors of the legal attachment source images.
+pub const RD_LEGAL_ATTACHMENT_LEAVE: &str = "people_payroll_rd_legal_attachment_leave";
+const SQL_RD_LEGAL_ATTACHMENT_LEAVE: &str = r#"SELECT jsonb_build_object('request',to_jsonb(l),'person',to_jsonb(p),'engagement',to_jsonb(e),'type',to_jsonb(t),'segments',(SELECT jsonb_agg(to_jsonb(s) ORDER BY to_jsonb(s)::text) FROM leave_day_segments s WHERE s.request_id=l.id),'balances',(SELECT jsonb_agg(to_jsonb(b) ORDER BY b.id) FROM leave_balance_entries b WHERE b.request_id=l.id),'approvals',(SELECT jsonb_agg(jsonb_build_object('instance',to_jsonb(i),'steps',(SELECT jsonb_agg(to_jsonb(s) ORDER BY s.id) FROM approval_steps s WHERE s.instance_id=i.id),'decisions',(SELECT jsonb_agg(to_jsonb(d) ORDER BY d.id) FROM approval_decisions d WHERE d.instance_id=i.id)) ORDER BY i.id) FROM approval_instances i WHERE i.record_id=l.id AND i.company_id=l.company_id))::text image FROM leave_requests l LEFT JOIN hr_engagements e ON e.id=l.engagement_id AND e.company_id=l.company_id LEFT JOIN hr_people p ON p.id=e.person_id AND p.company_id=e.company_id LEFT JOIN leave_types t ON t.id=l.leave_type_id AND t.company_id=l.company_id WHERE l.id=? AND l.company_id=?"#;
+const READ_RD_LEGAL_ATTACHMENT_LEAVE: NativeReadStatement = NativeReadStatement { kind: RD_LEGAL_ATTACHMENT_LEAVE, sql: SQL_RD_LEGAL_ATTACHMENT_LEAVE, bind_count: 2 };
+pub const RD_LEGAL_ATTACHMENT_CLAIM: &str = "people_payroll_rd_legal_attachment_claim";
+const SQL_RD_LEGAL_ATTACHMENT_CLAIM: &str = r#"SELECT jsonb_build_object('expense',to_jsonb(x),'person',to_jsonb(p),'decisions',(SELECT jsonb_agg(to_jsonb(d) ORDER BY d.id) FROM expense_decisions d WHERE d.expense_id=x.id),'payments',(SELECT jsonb_agg(to_jsonb(pay) ORDER BY pay.id) FROM expense_payment_drafts pay WHERE pay.expense_id=x.id AND pay.company_id=x.company_id),'approvals',(SELECT jsonb_agg(jsonb_build_object('instance',to_jsonb(i),'steps',(SELECT jsonb_agg(to_jsonb(s) ORDER BY s.id) FROM approval_steps s WHERE s.instance_id=i.id),'decisions',(SELECT jsonb_agg(to_jsonb(d) ORDER BY d.id) FROM approval_decisions d WHERE d.instance_id=i.id)) ORDER BY i.id) FROM approval_instances i WHERE i.record_id=x.id AND i.company_id=x.company_id))::text image FROM finance_expenses x LEFT JOIN hr_people p ON p.id=x.employee_id AND p.company_id=x.company_id WHERE x.id=? AND x.company_id=?"#;
+const READ_RD_LEGAL_ATTACHMENT_CLAIM: NativeReadStatement = NativeReadStatement { kind: RD_LEGAL_ATTACHMENT_CLAIM, sql: SQL_RD_LEGAL_ATTACHMENT_CLAIM, bind_count: 2 };
+pub const RD_LEGAL_ATTACHMENT_PAYMENT: &str = "people_payroll_rd_legal_attachment_payment";
+const SQL_RD_LEGAL_ATTACHMENT_PAYMENT: &str = r#"SELECT jsonb_build_object('expense',to_jsonb(x),'payment',to_jsonb(d),'person',to_jsonb(p),'decisions',(SELECT jsonb_agg(to_jsonb(d) ORDER BY d.id) FROM expense_decisions d WHERE d.expense_id=x.id),'payments',(SELECT jsonb_agg(to_jsonb(pay) ORDER BY pay.id) FROM expense_payment_drafts pay WHERE pay.expense_id=x.id AND pay.company_id=x.company_id),'approvals',(SELECT jsonb_agg(jsonb_build_object('instance',to_jsonb(i),'steps',(SELECT jsonb_agg(to_jsonb(s) ORDER BY s.id) FROM approval_steps s WHERE s.instance_id=i.id),'decisions',(SELECT jsonb_agg(to_jsonb(d) ORDER BY d.id) FROM approval_decisions d WHERE d.instance_id=i.id)) ORDER BY i.id) FROM approval_instances i WHERE i.record_id=x.id AND i.company_id=x.company_id))::text image FROM expense_payment_drafts d JOIN finance_expenses x ON x.id=d.expense_id AND x.company_id=d.company_id LEFT JOIN hr_people p ON p.id=x.employee_id AND p.company_id=x.company_id WHERE d.id=? AND d.company_id=?"#;
+const READ_RD_LEGAL_ATTACHMENT_PAYMENT: NativeReadStatement = NativeReadStatement { kind: RD_LEGAL_ATTACHMENT_PAYMENT, sql: SQL_RD_LEGAL_ATTACHMENT_PAYMENT, bind_count: 2 };
+
 const READS: &[NativeReadStatement] = &[
+    READ_RD_LEGAL_ATTACHMENT_LEAVE,
+    READ_RD_LEGAL_ATTACHMENT_CLAIM,
+    READ_RD_LEGAL_ATTACHMENT_PAYMENT,
     READ_RD_LEARNING_OBLIGATIONS,
     READ_RD_LEARNING_SOURCES,
     READ_RD_ROSTER_SHIFTS_OPEN,
@@ -4781,7 +4795,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 564);
+        assert_eq!(READS.len(), 567);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -4806,7 +4820,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 564);
+        assert_eq!(READS.len(), 567);
     }
 
     #[test]
