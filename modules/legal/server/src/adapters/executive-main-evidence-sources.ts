@@ -2,21 +2,16 @@ import {legalMetricReadScope} from "@erpx/legal-server/adapters/metric-purchases
 import "server-only";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
+import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import { visibility as legalVisibility } from "@erpx/legal-server/public/legal/access";
 import { LegalEvidenceRow, LegalHoldEvidenceRow } from '@erpx/platform-runtime-server/public/executive/evidence-contract';
-import { legalExecutiveObligationSpineHead, legalExecutiveHoldSpineHead } from './legal-read-tail-r46-sources';
-import contract from './executive-main-evidence-sources.json' with { type: 'json' };
 import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
 import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-availability";
 import { engineeringVerificationPredicate, engineeringVerificationContext } from "@erpx/platform-administration-server/public/engineering-verification";
 import { nativeLegalReadAll, nativeLegalReadFirst, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_OPEN, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_OPEN_Q, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_OPEN_C, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_OPEN_QC, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENF, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENF_Q, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENF_C, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENF_QC, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_MGR, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_MGR_Q, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_MGR_C, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_MGR_QC, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_OPEN, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_OPEN_Q, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_OPEN_C, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_OPEN_QC, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENF, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENF_Q, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENF_C, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENF_QC, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_MGR, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_MGR_Q, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_MGR_C, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_MGR_QC, LEGAL_RD_EVIDENCE_OBLIGATION_POINT_N_OPEN, LEGAL_RD_EVIDENCE_OBLIGATION_POINT_N_ENF, LEGAL_RD_EVIDENCE_OBLIGATION_POINT_N_MGR, LEGAL_RD_EVIDENCE_OBLIGATION_POINT_R_OPEN, LEGAL_RD_EVIDENCE_OBLIGATION_POINT_R_ENF, LEGAL_RD_EVIDENCE_OBLIGATION_POINT_R_MGR, LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_OPEN, LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_OPEN_Q, LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_OPEN_C, LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_OPEN_QC, LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENF, LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENF_Q, LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENF_C, LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENF_QC, LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_MGR, LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_MGR_Q, LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_MGR_C, LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_MGR_QC, LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_OPEN, LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_OPEN_Q, LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_OPEN_C, LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_OPEN_QC, LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENF, LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENF_Q, LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENF_C, LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENF_QC, LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_MGR, LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_MGR_Q, LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_MGR_C, LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_MGR_QC, LEGAL_RD_EVIDENCE_HOLD_POINT_N_OPEN, LEGAL_RD_EVIDENCE_HOLD_POINT_N_ENF, LEGAL_RD_EVIDENCE_HOLD_POINT_N_MGR, LEGAL_RD_EVIDENCE_HOLD_POINT_R_OPEN, LEGAL_RD_EVIDENCE_HOLD_POINT_R_ENF, LEGAL_RD_EVIDENCE_HOLD_POINT_R_MGR, LEGAL_RD_EVIDENCE_OBLIGATION_POINT_N_ENF_PROD, LEGAL_RD_EVIDENCE_OBLIGATION_POINT_N_MGR_PROD, LEGAL_RD_EVIDENCE_OBLIGATION_POINT_R_ENF_PROD, LEGAL_RD_EVIDENCE_OBLIGATION_POINT_R_MGR_PROD, LEGAL_RD_EVIDENCE_HOLD_POINT_N_ENF_PROD, LEGAL_RD_EVIDENCE_HOLD_POINT_N_MGR_PROD, LEGAL_RD_EVIDENCE_HOLD_POINT_R_ENF_PROD, LEGAL_RD_EVIDENCE_HOLD_POINT_R_MGR_PROD, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENF_PROD, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENF_PROD_Q, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENF_PROD_C, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENF_PROD_QC, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENF_PROD, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENF_PROD_Q, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENF_PROD_C, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENF_PROD_QC, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_MGR_PROD, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_MGR_PROD_Q, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_MGR_PROD_C, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_MGR_PROD_QC, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_MGR_PROD, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_MGR_PROD_Q, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_MGR_PROD_C, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_MGR_PROD_QC, LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENF_PROD, LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENF_PROD_Q, LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENF_PROD_C, LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENF_PROD_QC, LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENF_PROD, LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENF_PROD_Q, LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENF_PROD_C, LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENF_PROD_QC, LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_MGR_PROD, LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_MGR_PROD_Q, LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_MGR_PROD_C, LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_MGR_PROD_QC, LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_MGR_PROD, LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_MGR_PROD_Q, LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_MGR_PROD_C, LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_MGR_PROD_QC, LEGAL_RD_EVIDENCE_OBLIGATION_POINT_N_ENG, LEGAL_RD_EVIDENCE_OBLIGATION_POINT_R_ENG, LEGAL_RD_EVIDENCE_HOLD_POINT_N_ENG, LEGAL_RD_EVIDENCE_HOLD_POINT_R_ENG, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENG, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENG_Q, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENG_C, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENG_QC, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENG, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENG_Q, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENG_C, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENG_QC, LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENG, LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENG_Q, LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENG_C, LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENG_QC, LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENG, LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENG_Q, LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENG_C, LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENG_QC } from './native-legal-read';
 /** Native-owned evidence projections shared by the search and point reads.
- * Frozen shapes dispatch to the native Legal read contract; every other
- * shape keeps the retained TypeScript statement below verbatim. */
-const evidenceObligationSelect = legalExecutiveObligationSpineHead(
-    contract.obligationProjection, '        ');
-const evidenceHoldSelect = legalExecutiveHoldSpineHead(
-    contract.holdProjection, '        ');
+ * Frozen shapes dispatch to the native Legal read contract. Native-only:
+ * every unmatched shape fails closed; no TS SQL remains. */
 function activeSchedulePredicate() {
     return `i.kind IN ('contract','obligation','license','ip','matter')
     AND i.state NOT IN ('archived','closed','cancelled','terminated','expired','completed')
@@ -71,8 +66,7 @@ const POINT_KINDS = {
     },
 } as const;
 // Exact gated dispatch (Legal precedent: kinds freeze the non-production
-// scheduled render). Any other purchase/scheduled shape keeps the retained
-// TypeScript builders below verbatim.
+// scheduled render). Native-only: every unmatched shape fails closed.
 function evidencePurchaseMode(actor: WorkContext, purchase: { where: string }) {
     if (purchase.where === 'TRUE') return 'open';
     if (scheduledFeaturePredicate('i.company_id', 'legal') !== 'TRUE') return null;
@@ -140,10 +134,7 @@ export function executiveMainEvidenceSources(db: SqlDatabase) {
             const nativeValues = [...values, input.limit + 1, ...(eng ? [eng.dim, eng.scheduled] : [])] as (string | number | null)[];
             if (kind && isObligation) return { rows: (await nativeLegalReadAll<LegalEvidenceRow>(kind, nativeValues, db)).results };
             if (kind) return { rows: (await nativeLegalReadAll<LegalHoldEvidenceRow>(kind, nativeValues, db)).results };
-            const rows = isObligation
-                ? (await db.prepare(`${evidenceObligationSelect}${conditions.join(" AND ")} ORDER BY s.id LIMIT ?`).bind(...values, input.limit + 1).all<LegalEvidenceRow>()).results
-                : (await db.prepare(`${evidenceHoldSelect}${conditions.join(" AND ")} ORDER BY h.id LIMIT ?`).bind(...values, input.limit + 1).all<LegalHoldEvidenceRow>()).results;
-            return { rows };
+            throw new ApiError(500,'NATIVE_LEGAL_READ_PLAN_INVALID','The native Legal read plan was invalid.');
         }, async factsReadLegalEvidence(actor: WorkContext, isObligation: boolean, recordId: string): Promise<{
             row: LegalEvidenceRow | LegalHoldEvidenceRow | null;
         }> {
@@ -154,11 +145,6 @@ export function executiveMainEvidenceSources(db: SqlDatabase) {
             const nativeValues = [recordId, ...visibility.values, ...(eng ? [eng.dim, eng.scheduled] : [])] as (string | number | null)[];
             if (kind && isObligation) return { row: await nativeLegalReadFirst<LegalEvidenceRow>(kind, nativeValues, db) };
             if (kind) return { row: await nativeLegalReadFirst<LegalHoldEvidenceRow>(kind, nativeValues, db) };
-            const row = isObligation
-                ? await db.prepare(`${evidenceObligationSelect}s.id=? AND ${visibility.sql} AND ${purchase.where} AND ${activeSchedulePredicate()}`)
-                    .bind(recordId, ...visibility.values).first<LegalEvidenceRow>()
-                : await db.prepare(`${evidenceHoldSelect}h.id=? AND ${visibility.sql} AND ${purchase.where} AND h.state IN ('active','release_requested')`)
-                    .bind(recordId, ...visibility.values).first<LegalHoldEvidenceRow>();
-            return { row };
+            throw new ApiError(500,'NATIVE_LEGAL_READ_PLAN_INVALID','The native Legal read plan was invalid.');
         } };
 }
