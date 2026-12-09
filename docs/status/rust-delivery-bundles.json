@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32853,
+    "revision": 32860,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T10:58:04.039Z",
-      "expiresAt": "2026-12-09T11:28:04.039Z",
+      "heartbeatAt": "2026-12-09T10:59:07.463Z",
+      "expiresAt": "2026-12-09T11:29:07.463Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -353866,6 +353866,125 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.manufacturing.five-sites",
+        "goalId": "G4",
+        "owner": "manufacturing",
+        "title": "Manufacturing record posting metric reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/manufacturing/server/src/adapters/record-purchases.ts",
+          "modules/manufacturing/server/src/adapters/posting-setup-entry.ts",
+          "modules/manufacturing/server/src/adapters/package-obligations.ts",
+          "modules/manufacturing/server/src/adapters/executive-metric-projections.ts",
+          "modules/manufacturing/server/src/adapters/attachment-read.ts",
+          "modules/manufacturing/server/src/adapters/native-manufacturing-read.ts",
+          "modules/manufacturing/server/src/adapters/native_command_sql.rs",
+          "modules/manufacturing/server/src/adapters/native_command_http.rs",
+          "modules/manufacturing/server/src/public/native_command.rs",
+          "tests/unit/manufacturing/**"
+        ],
+        "resources": [
+          "owner:manufacturing"
+        ],
+        "claim": null,
+        "baseSha": "fbdb266509151ae622f55eb9aafdfd8ff8437623",
+        "implementedCommit": "79511281b7921aeb36005620091b2fcd4bdd87f7",
+        "lastPushedSha": "79511281b7921aeb36005620091b2fcd4bdd87f7",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "79511281b7921aeb36005620091b2fcd4bdd87f7",
+            "before": 5,
+            "after": 4,
+            "residual": [
+              {
+                "path": "modules/manufacturing/server/src/adapters/posting-setup-entry.ts",
+                "writes": 1,
+                "removalTaskId": "retire.manufacturing.bindfield-sites",
+                "removalCondition": "Eng-context scheduled fragment parameterized plan (dim-flag precedent), then delete retained template."
+              },
+              {
+                "path": "modules/manufacturing/server/src/adapters/package-obligations.ts",
+                "writes": 1,
+                "removalTaskId": "retire.manufacturing.bindfield-sites",
+                "removalCondition": "Add honest BindField::Full bool across enum/sql/http/bridge, register 1 kind, switch."
+              },
+              {
+                "path": "modules/manufacturing/server/src/adapters/executive-metric-projections.ts",
+                "writes": 1,
+                "removalTaskId": "retire.manufacturing.bindfield-sites",
+                "removalCondition": "Unrecognized-id fallback -> fail-closed empty kind (talent precedent) after caller census, or register remaining ids."
+              },
+              {
+                "path": "modules/manufacturing/server/src/adapters/attachment-read.ts",
+                "writes": 1,
+                "removalTaskId": "retire.manufacturing.bindfield-sites",
+                "removalCondition": "Add numeric BindFields (SessionId/RoleRevision/IdentityVersion/EmergencyUntil/Revision/HrAppointmentVersion, nullable Version), register 4 kinds."
+              }
+            ],
+            "note": "21 kinds native (record 1 + posting dev/scheduled 2 + metric orders 8 + production-cost 10; PLANS 58 -> 79). No new BindFields. record-purchases audit = 0."
+          },
+          {
+            "command": "cargo test -p erpx-manufacturing-server --lib",
+            "result": "passed",
+            "sourceSha": "79511281b7921aeb36005620091b2fcd4bdd87f7",
+            "note": "69 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "79511281b7921aeb36005620091b2fcd4bdd87f7",
+            "note": "worker exit 0; lead re-run no manufacturing error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead; BindField sites tracked.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.manufacturing.bindfield-sites",
+        "goalId": "G4",
+        "owner": "manufacturing",
+        "title": "Manufacturing package and attachment BindField sites",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/manufacturing/server/src/adapters/record-purchases.ts",
+          "modules/manufacturing/server/src/adapters/posting-setup-entry.ts",
+          "modules/manufacturing/server/src/adapters/package-obligations.ts",
+          "modules/manufacturing/server/src/adapters/executive-metric-projections.ts",
+          "modules/manufacturing/server/src/adapters/attachment-read.ts",
+          "modules/manufacturing/server/src/adapters/native-manufacturing-read.ts",
+          "modules/manufacturing/server/src/adapters/native_command_sql.rs",
+          "modules/manufacturing/server/src/adapters/native_command_http.rs",
+          "modules/manufacturing/server/src/public/native_command.rs",
+          "tests/unit/manufacturing/**"
+        ],
+        "resources": [
+          "owner:manufacturing"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "package-obligations needs honest BindField::Full (bool, [CompanyId,Full], 5094B sha c1842b7c80cd); attachment-read needs SessionId/RoleRevision/IdentityVersion/EmergencyUntil/Revision/HrAppointmentVersion + nullable Version semantics (4 shapes censused in .scratch/dev/render/mfg-five-*); posting eng-context shape needs parameterized plan; metric unrecognized-id fallback needs fail-closed or remaining-id census.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -353874,21 +353993,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3205,
-      "migratedPackets": 2735,
+      "totalPackets": 3207,
+      "migratedPackets": 2736,
       "statusCounts": {
-        "pending": 40,
+        "pending": 41,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2735,
+        "migrated": 2736,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T10:58:23.407Z",
+    "updatedAt": "2026-12-09T10:59:30.390Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
