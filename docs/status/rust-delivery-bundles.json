@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32655,
+    "revision": 32661,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T09:38:03.803Z",
-      "expiresAt": "2026-12-09T10:08:03.803Z",
+      "heartbeatAt": "2026-12-09T09:38:32.428Z",
+      "expiresAt": "2026-12-09T10:08:32.428Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -351540,6 +351540,55 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.work-projection.list-page-fallback",
+        "goalId": "G4",
+        "owner": "work_projection",
+        "title": "Work-projection list-page fallback retirement",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/work-projection/server/src/adapters/list-page.ts",
+          "tests/unit/work_projection/**"
+        ],
+        "resources": [
+          "owner:work_projection"
+        ],
+        "claim": null,
+        "baseSha": "77611863d89c62847718cf70f949e3387df17855",
+        "implementedCommit": "0d6227c3a21202db75da6857332f0dae5d26ce1e",
+        "lastPushedSha": "0d6227c3a21202db75da6857332f0dae5d26ce1e",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "0d6227c3a21202db75da6857332f0dae5d26ce1e",
+            "before": 1,
+            "after": 0,
+            "note": "Fallback prepare deleted; unconditional native dispatch with TS pre-checks converted to fail-closed 503 throw (bridge-identical error surface). Guard-failure paths proven prepareCalls=0 in harness (18 native byte-identical + 24 reject cases). Residual risk: inners with ';'/'--'/'/*' inside string literals now 503 - static scan found none in caller SQL literals."
+          },
+          {
+            "command": "cargo test -p erpx-work-projection-server --lib",
+            "result": "passed",
+            "sourceSha": "0d6227c3a21202db75da6857332f0dae5d26ce1e",
+            "note": "148 passed (lead re-verified; no Rust changes)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "0d6227c3a21202db75da6857332f0dae5d26ce1e",
+            "note": "worker exit 0; lead re-run no WP error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead; list-page fully native.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -351548,21 +351597,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3166,
-      "migratedPackets": 2705,
+      "totalPackets": 3167,
+      "migratedPackets": 2706,
       "statusCounts": {
         "pending": 31,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2705,
+        "migrated": 2706,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T09:38:16.673Z",
+    "updatedAt": "2026-12-09T09:39:04.577Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
