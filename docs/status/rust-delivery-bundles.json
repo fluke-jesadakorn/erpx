@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32494,
+    "revision": 32500,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T08:54:04.326Z",
-      "expiresAt": "2026-12-09T09:24:04.326Z",
+      "heartbeatAt": "2026-12-09T08:54:32.920Z",
+      "expiresAt": "2026-12-09T09:24:32.920Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -350107,6 +350107,67 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.manufacturing.attachment-allowed-select",
+        "goalId": "G4",
+        "owner": "manufacturing",
+        "title": "Manufacturing attachment allowed-select reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/manufacturing/server/src/adapters/attachment-purchases.ts",
+          "modules/manufacturing/server/src/public/native_command.rs",
+          "modules/manufacturing/server/src/adapters/native-manufacturing-read.ts",
+          "modules/manufacturing/server/src/adapters/native_command_sql.rs",
+          "modules/manufacturing/server/src/adapters/native_command_http.rs",
+          "tests/unit/manufacturing/**"
+        ],
+        "resources": [
+          "owner:manufacturing"
+        ],
+        "claim": null,
+        "baseSha": "31fe19569b35ab23233ff08d99bdcedafcdfe366",
+        "implementedCommit": "e5b2aaaf964db04452e1289ef1163cd77bb736d8",
+        "lastPushedSha": "e5b2aaaf964db04452e1289ef1163cd77bb736d8",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "e5b2aaaf964db04452e1289ef1163cd77bb736d8",
+            "before": 2,
+            "after": 1,
+            "residual": [
+              {
+                "path": "modules/manufacturing/server/src/adapters/attachment-purchases.ts",
+                "writes": 1,
+                "removalTaskId": "retire.manufacturing.attachment-purchases-rest",
+                "removalCondition": "Site-3 guard 22578 bytes exceeds 16384 transport cap: raise cap or split guard, then register. Witness bound 16384 chars accepted (fail-closed above; revisit with telemetry)."
+              }
+            ],
+            "note": "2 kinds native (allowed read/write; PLANS 56 -> 58, BindField::{Witness 16384, ModulesJson 512 measured}). Plan-route body limit 64KiB owner-local."
+          },
+          {
+            "command": "cargo test -p erpx-manufacturing-server --lib",
+            "result": "passed",
+            "sourceSha": "e5b2aaaf964db04452e1289ef1163cd77bb736d8",
+            "note": "67 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "e5b2aaaf964db04452e1289ef1163cd77bb736d8",
+            "note": "worker exit 0; lead re-run no manufacturing error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -350115,21 +350176,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3142,
-      "migratedPackets": 2679,
+      "totalPackets": 3143,
+      "migratedPackets": 2680,
       "statusCounts": {
         "pending": 33,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2679,
+        "migrated": 2680,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T08:54:14.880Z",
+    "updatedAt": "2026-12-09T08:54:43.720Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
