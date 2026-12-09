@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32582,
+    "revision": 32587,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T09:17:46.112Z",
-      "expiresAt": "2026-12-09T09:47:46.112Z",
+      "heartbeatAt": "2026-12-09T09:18:14.924Z",
+      "expiresAt": "2026-12-09T09:48:14.924Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -350604,7 +350604,7 @@
         "owner": "records",
         "title": "Records TS fallback retirement",
         "kind": "migration",
-        "status": "pending",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -350619,13 +350619,34 @@
           "owner:records"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "bbb3a127fb036cfb233e11143e4c1b342941fb64",
+        "implementedCommit": "d1d7f1c241d76e11a798bb9253fe7c5b87f6e815",
+        "lastPushedSha": "d1d7f1c241d76e11a798bb9253fe7c5b87f6e815",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "d1d7f1c241d76e11a798bb9253fe7c5b87f6e815",
+            "before": 2,
+            "after": 0,
+            "note": "Both TS fallbacks deleted (lead decision: native-only fail-closed consistent with getRecord/recordContext 503 without config). Guard-failure triggers proven unreachable-by-construction in census (0 guard failures across all renders incl. projects-formula/assets-real); planner/bridge guards remain fail-closed. records.ts audit 2 -> 0."
+          },
+          {
+            "command": "cargo test -p erpx-records-server --lib",
+            "result": "passed",
+            "sourceSha": "d1d7f1c241d76e11a798bb9253fe7c5b87f6e815",
+            "note": "113 passed (lead re-verified; no Rust changes)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "d1d7f1c241d76e11a798bb9253fe7c5b87f6e815",
+            "note": "worker: zero records errors (transient ops WIP only); lead re-run no records error lines."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Retained TS compositions at records.ts:71 (list) and :98 (search) trigger only on guard/parity failure or missing native config; prove unreachable or accept, then delete fallbacks to clear audit findings.",
+        "nextAction": "Closed by lead; records.ts fully native.",
         "handoff": null,
         "scopeRefinementRequired": false
       },
@@ -350921,20 +350942,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 3156,
-      "migratedPackets": 2693,
+      "migratedPackets": 2694,
       "statusCounts": {
-        "pending": 33,
+        "pending": 32,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2693,
+        "migrated": 2694,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T09:17:52.078Z",
+    "updatedAt": "2026-12-09T09:18:26.701Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
