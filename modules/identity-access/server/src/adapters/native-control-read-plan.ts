@@ -315,6 +315,11 @@ export const PC_IAM_AUTH_DIRECTORY_IDENTITY = 'pc_iam_auth_directory_identity';
 export const PC_BEGIN_READ_COMMITTED = 'pc_begin_read_committed';
 export const PC_SET_LOCK_TIMEOUT = 'pc_set_lock_timeout';
 export const PC_LOCK_SESSION_EXCLUSIVE = 'pc_lock_session_exclusive';
+export const PC_SAVEPOINT_PROVIDER_CONTEXT = 'pc_savepoint_provider_context';
+export const PC_LOCK_PROVIDER_CONTEXTS = 'pc_lock_provider_contexts';
+export const PC_RELEASE_SAVEPOINT_PROVIDER_CONTEXT = 'pc_release_savepoint_provider_context';
+export const PC_ROLLBACK_TO_SAVEPOINT_PROVIDER_CONTEXT = 'pc_rollback_to_savepoint_provider_context';
+export const PC_LOCK_PLATFORM_COMMERCIAL_SHARE = 'pc_lock_platform_commercial_share';
 export const PC_LOCK_SSO_BINDINGS_SHARE = 'pc_lock_sso_bindings_share';
 export const PC_PLATFORM_CONTEXT_ASSIGNMENTS = 'pc_platform_context_assignments';
 export const PC_INSPECTOR_MEMBER_PERSON = 'pc_inspector_member_person';
@@ -519,6 +524,11 @@ const BINDS: Readonly<Record<string, readonly Bind[]>> = {
   [PC_BEGIN_READ_COMMITTED]: [],
   [PC_SET_LOCK_TIMEOUT]: [],
   [PC_LOCK_SESSION_EXCLUSIVE]: [],
+  [PC_SAVEPOINT_PROVIDER_CONTEXT]: [],
+  [PC_LOCK_PROVIDER_CONTEXTS]: [],
+  [PC_RELEASE_SAVEPOINT_PROVIDER_CONTEXT]: [],
+  [PC_ROLLBACK_TO_SAVEPOINT_PROVIDER_CONTEXT]: [],
+  [PC_LOCK_PLATFORM_COMMERCIAL_SHARE]: [],
   [PC_LOCK_SSO_BINDINGS_SHARE]: [],
   [PC_PLATFORM_CONTEXT_ASSIGNMENTS]: ['text', 'int', 'int'],
   [PC_INSPECTOR_MEMBER_PERSON]: ['text', 'text'],
@@ -836,6 +846,11 @@ const PLAN_SHAS: Readonly<Record<string, string>> = {
   [PC_BEGIN_READ_COMMITTED]: '7fb4b5a7dca2722fffe493de75ebb4273e8edfc3aeb099770827ce15a1eec517',
   [PC_SET_LOCK_TIMEOUT]: '7596f02d47ffbe91c986fc1c3b0e2032254efa50443bebcf654842bc902a1957',
   [PC_LOCK_SESSION_EXCLUSIVE]: 'a4b8a2c4af1ec1ad9fd415cb427a205921a67ac9035acae1a8cfd6345d478230',
+  [PC_SAVEPOINT_PROVIDER_CONTEXT]: '3a65e77eb876bd92e2ae124a7a239c6475aae152181ad54b6af5868d9f3851d7',
+  [PC_LOCK_PROVIDER_CONTEXTS]: '2ed5712a0a57f5a0d770fd91fabac40ff973a545418ca54bde856bb9fe489f19',
+  [PC_RELEASE_SAVEPOINT_PROVIDER_CONTEXT]: '6db5edb9b96185e2e2bccb0a4f0d44886fd7828d20184adfaed22cbb81063140',
+  [PC_ROLLBACK_TO_SAVEPOINT_PROVIDER_CONTEXT]: 'f3dea36b6a9b6a74837af7ec894cbb3c035218d8c69c71557e4ff1d2763761d5',
+  [PC_LOCK_PLATFORM_COMMERCIAL_SHARE]: 'f21e005dbea7eed808f5747b55fb656992a6fae65b073af120a394ffe3442b9c',
   [PC_LOCK_SSO_BINDINGS_SHARE]: '1721fb2cf82b2bd06d651e5d63c4714893fef0ba3dc8b3322b727bc046d097f7',
   [PC_PLATFORM_CONTEXT_ASSIGNMENTS]: '62f68336df820856249f60c30ed816cb814c8870162291fc93a039f2550f484d',
   [PC_INSPECTOR_MEMBER_PERSON]: 'db743b927786c639963b388444195f72dca8924e9f14303d50051e34dd29e999',

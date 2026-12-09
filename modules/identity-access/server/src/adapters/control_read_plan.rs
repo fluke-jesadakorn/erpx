@@ -314,6 +314,11 @@ pub const PC_IAM_AUTH_DIRECTORY_IDENTITY: &str = "pc_iam_auth_directory_identity
 pub const PC_BEGIN_READ_COMMITTED: &str = "pc_begin_read_committed";
 pub const PC_SET_LOCK_TIMEOUT: &str = "pc_set_lock_timeout";
 pub const PC_LOCK_SESSION_EXCLUSIVE: &str = "pc_lock_session_exclusive";
+pub const PC_SAVEPOINT_PROVIDER_CONTEXT: &str = "pc_savepoint_provider_context";
+pub const PC_LOCK_PROVIDER_CONTEXTS: &str = "pc_lock_provider_contexts";
+pub const PC_RELEASE_SAVEPOINT_PROVIDER_CONTEXT: &str = "pc_release_savepoint_provider_context";
+pub const PC_ROLLBACK_TO_SAVEPOINT_PROVIDER_CONTEXT: &str = "pc_rollback_to_savepoint_provider_context";
+pub const PC_LOCK_PLATFORM_COMMERCIAL_SHARE: &str = "pc_lock_platform_commercial_share";
 pub const PC_LOCK_SSO_BINDINGS_SHARE: &str = "pc_lock_sso_bindings_share";
 pub const PC_PLATFORM_CONTEXT_ASSIGNMENTS: &str = "pc_platform_context_assignments";
 pub const PC_INSPECTOR_MEMBER_PERSON: &str = "pc_inspector_member_person";
@@ -1186,6 +1191,12 @@ pub const SQL_IAM_AUTH_DIRECTORY_IDENTITY: &str =
 pub const SQL_BEGIN_READ_COMMITTED: &str = "BEGIN ISOLATION LEVEL READ COMMITTED";
 pub const SQL_SET_LOCK_TIMEOUT: &str = "SET LOCAL lock_timeout='5s'";
 pub const SQL_LOCK_SESSION_EXCLUSIVE: &str = "LOCK TABLE session IN EXCLUSIVE MODE";
+pub const SQL_SAVEPOINT_PROVIDER_CONTEXT: &str = "SAVEPOINT provider_context_schema";
+pub const SQL_LOCK_PROVIDER_CONTEXTS: &str = "LOCK TABLE admin_provider_contexts IN SHARE MODE";
+pub const SQL_RELEASE_SAVEPOINT_PROVIDER_CONTEXT: &str = "RELEASE SAVEPOINT provider_context_schema";
+pub const SQL_ROLLBACK_TO_SAVEPOINT_PROVIDER_CONTEXT: &str = "ROLLBACK TO SAVEPOINT provider_context_schema";
+pub const SQL_LOCK_PLATFORM_COMMERCIAL_SHARE: &str = r#"LOCK TABLE platform_assignments,iam_roles,iam_role_revisions,iam_members,iam_identities,iam_connections,
+      iam_revoked_sessions,iam_emergency_sessions,iam_mfa,iam_mfa_sessions,sso_session_bindings IN SHARE MODE"#;
 pub const SQL_LOCK_SSO_BINDINGS_SHARE: &str = "LOCK TABLE sso_session_bindings IN SHARE MODE";
 pub const SQL_PLATFORM_CONTEXT_ASSIGNMENTS: &str =
     "SELECT id,role,modules_json FROM platform_assignments\n     WHERE user_id=? AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(user_id,'platform',floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND revoked_at IS NULL AND valid_from<=? AND valid_until>?\n     ORDER BY valid_until ASC,id ASC";
@@ -2177,6 +2188,11 @@ pub fn plan(kind: &str, values: &[Value]) -> Result<ControlReadPlan, BusinessErr
         PC_BEGIN_READ_COMMITTED => (SQL_BEGIN_READ_COMMITTED, &[]),
         PC_SET_LOCK_TIMEOUT => (SQL_SET_LOCK_TIMEOUT, &[]),
         PC_LOCK_SESSION_EXCLUSIVE => (SQL_LOCK_SESSION_EXCLUSIVE, &[]),
+        PC_SAVEPOINT_PROVIDER_CONTEXT => (SQL_SAVEPOINT_PROVIDER_CONTEXT, &[]),
+        PC_LOCK_PROVIDER_CONTEXTS => (SQL_LOCK_PROVIDER_CONTEXTS, &[]),
+        PC_RELEASE_SAVEPOINT_PROVIDER_CONTEXT => (SQL_RELEASE_SAVEPOINT_PROVIDER_CONTEXT, &[]),
+        PC_ROLLBACK_TO_SAVEPOINT_PROVIDER_CONTEXT => (SQL_ROLLBACK_TO_SAVEPOINT_PROVIDER_CONTEXT, &[]),
+        PC_LOCK_PLATFORM_COMMERCIAL_SHARE => (SQL_LOCK_PLATFORM_COMMERCIAL_SHARE, &[]),
         PC_LOCK_SSO_BINDINGS_SHARE => (SQL_LOCK_SSO_BINDINGS_SHARE, &[]),
         PC_PLATFORM_CONTEXT_ASSIGNMENTS => (
             SQL_PLATFORM_CONTEXT_ASSIGNMENTS,
@@ -3744,10 +3760,15 @@ mod tests {
 
     #[test]
     fn private_session_and_fixed_probe_plans_pin_closed_statements() {
-        let cases: [(&str, &str, &str, usize, Vec<Value>); 128] = [
+        let cases: [(&str, &str, &str, usize, Vec<Value>); 133] = [
             (PC_BEGIN_READ_COMMITTED, SQL_BEGIN_READ_COMMITTED, "7fb4b5a7dca2722fffe493de75ebb4273e8edfc3aeb099770827ce15a1eec517", 36, vec![]),
             (PC_SET_LOCK_TIMEOUT, SQL_SET_LOCK_TIMEOUT, "7596f02d47ffbe91c986fc1c3b0e2032254efa50443bebcf654842bc902a1957", 27, vec![]),
             (PC_LOCK_SESSION_EXCLUSIVE, SQL_LOCK_SESSION_EXCLUSIVE, "a4b8a2c4af1ec1ad9fd415cb427a205921a67ac9035acae1a8cfd6345d478230", 36, vec![]),
+            (PC_SAVEPOINT_PROVIDER_CONTEXT, SQL_SAVEPOINT_PROVIDER_CONTEXT, "3a65e77eb876bd92e2ae124a7a239c6475aae152181ad54b6af5868d9f3851d7", 33, vec![]),
+            (PC_LOCK_PROVIDER_CONTEXTS, SQL_LOCK_PROVIDER_CONTEXTS, "2ed5712a0a57f5a0d770fd91fabac40ff973a545418ca54bde856bb9fe489f19", 48, vec![]),
+            (PC_RELEASE_SAVEPOINT_PROVIDER_CONTEXT, SQL_RELEASE_SAVEPOINT_PROVIDER_CONTEXT, "6db5edb9b96185e2e2bccb0a4f0d44886fd7828d20184adfaed22cbb81063140", 41, vec![]),
+            (PC_ROLLBACK_TO_SAVEPOINT_PROVIDER_CONTEXT, SQL_ROLLBACK_TO_SAVEPOINT_PROVIDER_CONTEXT, "f3dea36b6a9b6a74837af7ec894cbb3c035218d8c69c71557e4ff1d2763761d5", 45, vec![]),
+            (PC_LOCK_PLATFORM_COMMERCIAL_SHARE, SQL_LOCK_PLATFORM_COMMERCIAL_SHARE, "f21e005dbea7eed808f5747b55fb656992a6fae65b073af120a394ffe3442b9c", 214, vec![]),
             (PC_LOCK_SSO_BINDINGS_SHARE, SQL_LOCK_SSO_BINDINGS_SHARE, "1721fb2cf82b2bd06d651e5d63c4714893fef0ba3dc8b3322b727bc046d097f7", 45, vec![]),
             (PC_PLATFORM_CONTEXT_ASSIGNMENTS, SQL_PLATFORM_CONTEXT_ASSIGNMENTS, "62f68336df820856249f60c30ed816cb814c8870162291fc93a039f2550f484d", 361, vec![Value::from("u1"), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64)]),
             (PC_INSPECTOR_MEMBER_PERSON, SQL_INSPECTOR_MEMBER_PERSON, "db743b927786c639963b388444195f72dca8924e9f14303d50051e34dd29e999", 66, vec![Value::from("c1"), Value::from("u1")]),

@@ -6,7 +6,7 @@ import { executeNativeQuery } from "@erpx/platform-runtime-server/public/native-
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { iamRole, loadIamAuthority } from "@erpx/identity-access-server/adapters/iam-store";
 import { sessionLifetime } from "@erpx/identity-access-server/domain/product-sso";
-import { PC_COMMERCIAL_CURRENT_AUTHORITY, PC_COMMERCIAL_PROVIDER_SELECTION, PC_COMMERCIAL_SESSION_BINDING, PC_SESSION_IDS_LOCK_JSON, planIdentityControlRead } from "./native-control-read-plan";
+import { PC_BEGIN_READ_COMMITTED, PC_COMMERCIAL_CURRENT_AUTHORITY, PC_COMMERCIAL_PROVIDER_SELECTION, PC_COMMERCIAL_SESSION_BINDING, PC_COMMIT, PC_LOCK_PLATFORM_COMMERCIAL_SHARE, PC_LOCK_PROVIDER_CONTEXTS, PC_LOCK_SESSION_EXCLUSIVE, PC_RELEASE_SAVEPOINT_PROVIDER_CONTEXT, PC_ROLLBACK, PC_ROLLBACK_TO_SAVEPOINT_PROVIDER_CONTEXT, PC_SAVEPOINT_PROVIDER_CONTEXT, PC_SESSION_IDS_LOCK_JSON, PC_SET_LOCK_TIMEOUT, planIdentityControlRead } from "./native-control-read-plan";
 
 type AuthorityRow = {
   role: string;
@@ -35,25 +35,28 @@ export async function withPlatformCommercialAuthority<T>(db: PostgresDatabase, a
   permission: "platform.commercial.read" | "platform.commercial.manage", freshMfa: boolean,
   run: (lease: PlatformCommercialLease) => Promise<T>, now = Date.now): Promise<T> {
   const client = await db.pool.connect();
+  const control = async (kind: string) => {
+    const plan = await planIdentityControlRead(kind, []);
+    return executeNativeQuery<QueryResult<Record<string, unknown>>>(client, plan);
+  };
   try {
-    await client.query("BEGIN ISOLATION LEVEL READ COMMITTED");
-    await client.query("SET LOCAL lock_timeout='5s'");
+    await control(PC_BEGIN_READ_COMMITTED);
+    await control(PC_SET_LOCK_TIMEOUT);
     // Match own-context selection and normal family deletion before either can
     // acquire a session row/cascading context lock. LOCK takes no data snapshot.
-    await client.query('LOCK TABLE session IN EXCLUSIVE MODE');
+    await control(PC_LOCK_SESSION_EXCLUSIVE);
     let providerContextAvailable = true;
-    await client.query('SAVEPOINT provider_context_schema');
+    await control(PC_SAVEPOINT_PROVIDER_CONTEXT);
     try {
-      await client.query('LOCK TABLE admin_provider_contexts IN SHARE MODE');
-      await client.query('RELEASE SAVEPOINT provider_context_schema');
+      await control(PC_LOCK_PROVIDER_CONTEXTS);
+      await control(PC_RELEASE_SAVEPOINT_PROVIDER_CONTEXT);
     } catch (error) {
-      await client.query('ROLLBACK TO SAVEPOINT provider_context_schema');
-      await client.query('RELEASE SAVEPOINT provider_context_schema');
+      await control(PC_ROLLBACK_TO_SAVEPOINT_PROVIDER_CONTEXT);
+      await control(PC_RELEASE_SAVEPOINT_PROVIDER_CONTEXT);
       if ((error as {code?:string}).code !== '42P01') throw error;
       providerContextAvailable = false;
     }
-    await client.query(`LOCK TABLE platform_assignments,iam_roles,iam_role_revisions,iam_members,iam_identities,iam_connections,
-      iam_revoked_sessions,iam_emergency_sessions,iam_mfa,iam_mfa_sessions,sso_session_bindings IN SHARE MODE`);
+    await control(PC_LOCK_PLATFORM_COMMERCIAL_SHARE);
     const bindingPlan = await planIdentityControlRead(PC_COMMERCIAL_SESSION_BINDING, [actor.sessionId]);
     const binding = (await executeNativeQuery<QueryResult<{ parent_session_id: string | null }>>(client, bindingPlan)).rows[0];
     if (!binding?.parent_session_id) throw new ApiError(401, "PRODUCT_SESSION_REQUIRED", "Sign in to Administration through ERPX Account.");
@@ -94,11 +97,11 @@ export async function withPlatformCommercialAuthority<T>(db: PostgresDatabase, a
       const result = await run({ actor, canManage, operation: permission === "platform.commercial.manage" && freshMfa ? "apply" : "preview", assertCurrent });
       // All mutation guards run inside the Holding transaction. Do not introduce
       // a fallible authorization check after its commit.
-      await client.query("COMMIT");
+      await control(PC_COMMIT);
       return result;
     } finally { active = false; }
   } catch (error) {
-    await client.query("ROLLBACK").catch(() => {});
+    await control(PC_ROLLBACK).catch(() => {});
     if (["55P03", "40P01"].includes((error as { code?: string }).code ?? "")) throw new ApiError(409, "AUTHORITY_BUSY", "Access is changing. Refresh and review again.");
     throw error;
   } finally { client.release(); }
