@@ -90,6 +90,7 @@ pub const PC_IAM_CURRENT_AUTHORITY_GUARD: &str = "pc_iam_current_authority_guard
 pub const PC_HR_APPOINTMENT_GUARD: &str = "pc_hr_appointment_guard";
 pub const PC_OPERATIONS_EXCEPTIONS_GUARD: &str = "pc_operations_exceptions_guard";
 pub const PC_OPERATIONS_REVIEW_AUTHORITY_GUARD: &str = "pc_operations_review_authority_guard";
+pub const PC_ACTIVE_DECISION_ROLE_GUARD: &str = "pc_active_decision_role_guard";
 pub const PC_STAFF_REQUEST_ROUTE: &str = "pc_staff_request_route";
 pub const PC_LEGACY_LOCK_TIMEOUT: &str = "pc_legacy_lock_timeout";
 pub const PC_LEGACY_TABLE_LOCK: &str = "pc_legacy_table_lock";
@@ -533,6 +534,7 @@ pub const SQL_OPERATIONS_EXCEPTIONS_GUARD: &str = r#"EXISTS(SELECT 1 FROM assign
    AND iam_role_allows(g.role,g.company_id,?) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=? OR g.scope_kind='department' AND g.scope_node_id=?)
    AND p.status='active' AND p.merged_into_id IS NULL AND h.status='active' AND h.start_date<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') AND (h.end_date IS NULL OR h.end_date>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD')))"#;
 pub const SQL_OPERATIONS_REVIEW_AUTHORITY_GUARD: &str = r#"EXISTS(SELECT 1 FROM assignments WHERE id=? AND company_id=? AND user_id=? AND scope_kind='holding' AND iam_role_allows(role,company_id,'records.review'))"#;
+pub const SQL_ACTIVE_DECISION_ROLE_GUARD: &str = r#"EXISTS(SELECT 1 FROM assignments WHERE id=? AND iam_role_allows(role,company_id,'workflow.'||?))"#;
 pub const SQL_STAFF_REQUEST_ROUTE: &str = r#"SELECT 1 FROM assignments WHERE user_id=? AND company_id=? AND iam_role_allows(role,company_id,'workflow.people_manager') AND revoked_at IS NULL AND valid_from<=? AND valid_until>? AND iam_assignment_active(id,?) AND (scope_kind='holding' OR scope_kind='branch' AND scope_node_id=? OR scope_kind='department' AND scope_node_id=?)"#;
 pub const SQL_LEGACY_LOCK_TIMEOUT: &str = "SET LOCAL lock_timeout='5s'";
 pub const SQL_LEGACY_TABLE_LOCK: &str = r#"LOCK TABLE assignments,iam_roles,iam_role_revisions,iam_members,iam_identities,iam_connections,
@@ -1484,6 +1486,10 @@ pub fn plan(kind: &str, values: &[Value]) -> Result<ControlReadPlan, BusinessErr
         PC_OPERATIONS_REVIEW_AUTHORITY_GUARD => (
             SQL_OPERATIONS_REVIEW_AUTHORITY_GUARD,
             &[Bind::Text, Bind::Text, Bind::Text],
+        ),
+        PC_ACTIVE_DECISION_ROLE_GUARD => (
+            SQL_ACTIVE_DECISION_ROLE_GUARD,
+            &[Bind::Text, Bind::Text],
         ),
         PC_STAFF_REQUEST_ROUTE => (
             SQL_STAFF_REQUEST_ROUTE,
@@ -3735,7 +3741,7 @@ mod tests {
 
     #[test]
     fn private_session_and_fixed_probe_plans_pin_closed_statements() {
-        let cases: [(&str, &str, &str, usize, Vec<Value>); 126] = [
+        let cases: [(&str, &str, &str, usize, Vec<Value>); 127] = [
             (PC_BEGIN_READ_COMMITTED, SQL_BEGIN_READ_COMMITTED, "7fb4b5a7dca2722fffe493de75ebb4273e8edfc3aeb099770827ce15a1eec517", 36, vec![]),
             (PC_SET_LOCK_TIMEOUT, SQL_SET_LOCK_TIMEOUT, "7596f02d47ffbe91c986fc1c3b0e2032254efa50443bebcf654842bc902a1957", 27, vec![]),
             (PC_LOCK_SESSION_EXCLUSIVE, SQL_LOCK_SESSION_EXCLUSIVE, "a4b8a2c4af1ec1ad9fd415cb427a205921a67ac9035acae1a8cfd6345d478230", 36, vec![]),
@@ -3807,6 +3813,7 @@ mod tests {
             (PC_HR_APPOINTMENT_GUARD, SQL_HR_APPOINTMENT_GUARD, "d42d3da5070f141e8fd9ead4978cec662db2a795da78cd85054f84b8b0535944", 439, vec![Value::from("c1"), Value::from("c1"), Value::from(3_i64), Value::from("u1")]),
             (PC_OPERATIONS_EXCEPTIONS_GUARD, SQL_OPERATIONS_EXCEPTIONS_GUARD, "5d6b262a29e7ca05e33356ebc9ea0218cf3481bb460f4a847bc9a9e1ade2f1a3", 1372, vec![Value::from("c1"), Value::from("u1"), Value::from("records.read"), Value::from("b1"), Value::from("d1")]),
             (PC_OPERATIONS_REVIEW_AUTHORITY_GUARD, SQL_OPERATIONS_REVIEW_AUTHORITY_GUARD, "76581775378567aaf7fde94fcfc5922df466e462d3ce097611b7f04a2aea22a2", 154, vec![Value::from("a1"), Value::from("c1"), Value::from("u1")]),
+            (PC_ACTIVE_DECISION_ROLE_GUARD, SQL_ACTIVE_DECISION_ROLE_GUARD, "006b6dff4b9e3d2ee561dd7492af8da535c5129140386c1967dba19f59e99523", 96, vec![Value::from("a1"), Value::from("manager")]),
             (PC_STAFF_REQUEST_ROUTE, SQL_STAFF_REQUEST_ROUTE, "5ee74052a4a01e8f49bb6263174e6dc203f96e20077fdd070118931bdb112360", 329, vec![Value::from("u1"), Value::from("c1"), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64), Value::from("b1"), Value::from("d1")]),
             (PC_LEGACY_LOCK_TIMEOUT, SQL_LEGACY_LOCK_TIMEOUT, "7596f02d47ffbe91c986fc1c3b0e2032254efa50443bebcf654842bc902a1957", 27, vec![]),
             (PC_LEGACY_TABLE_LOCK, SQL_LEGACY_TABLE_LOCK, "cc6ce2a3ee46366abd40a652fc51cb1bfed3f1a5f5d2db144b00df81a03e7cb4", 223, vec![]),

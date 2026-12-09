@@ -85,6 +85,7 @@ export const PC_IAM_CURRENT_AUTHORITY_GUARD = 'pc_iam_current_authority_guard';
 export const PC_HR_APPOINTMENT_GUARD = 'pc_hr_appointment_guard';
 export const PC_OPERATIONS_EXCEPTIONS_GUARD = 'pc_operations_exceptions_guard';
 export const PC_OPERATIONS_REVIEW_AUTHORITY_GUARD = 'pc_operations_review_authority_guard';
+export const PC_ACTIVE_DECISION_ROLE_GUARD = 'pc_active_decision_role_guard';
 export const PC_STAFF_REQUEST_ROUTE = 'pc_staff_request_route';
 export const PC_LEGACY_LOCK_TIMEOUT = 'pc_legacy_lock_timeout';
 export const PC_LEGACY_TABLE_LOCK = 'pc_legacy_table_lock';
@@ -613,6 +614,7 @@ const BINDS: Readonly<Record<string, readonly Bind[]>> = {
   [PC_HR_APPOINTMENT_GUARD]: ['text', 'text', 'int', 'text'],
   [PC_OPERATIONS_EXCEPTIONS_GUARD]: ['text', 'text', 'text', 'text-or-null', 'text-or-null'],
   [PC_OPERATIONS_REVIEW_AUTHORITY_GUARD]: ['text', 'text', 'text'],
+  [PC_ACTIVE_DECISION_ROLE_GUARD]: ['text', 'text'],
   [PC_STAFF_REQUEST_ROUTE]: ['text', 'text', 'int', 'int', 'int', 'text-or-null', 'text-or-null'],
   [PC_LEGACY_LOCK_TIMEOUT]: [],
   [PC_LEGACY_TABLE_LOCK]: [],
@@ -907,6 +909,7 @@ const PLAN_SHAS: Readonly<Record<string, string>> = {
   [PC_HR_APPOINTMENT_GUARD]: 'd42d3da5070f141e8fd9ead4978cec662db2a795da78cd85054f84b8b0535944',
   [PC_OPERATIONS_EXCEPTIONS_GUARD]: '5d6b262a29e7ca05e33356ebc9ea0218cf3481bb460f4a847bc9a9e1ade2f1a3',
   [PC_OPERATIONS_REVIEW_AUTHORITY_GUARD]: '76581775378567aaf7fde94fcfc5922df466e462d3ce097611b7f04a2aea22a2',
+  [PC_ACTIVE_DECISION_ROLE_GUARD]: '006b6dff4b9e3d2ee561dd7492af8da535c5129140386c1967dba19f59e99523',
   [PC_STAFF_REQUEST_ROUTE]: '5ee74052a4a01e8f49bb6263174e6dc203f96e20077fdd070118931bdb112360',
   [PC_LEGACY_LOCK_TIMEOUT]: '7596f02d47ffbe91c986fc1c3b0e2032254efa50443bebcf654842bc902a1957',
   [PC_LEGACY_TABLE_LOCK]: 'cc6ce2a3ee46366abd40a652fc51cb1bfed3f1a5f5d2db144b00df81a03e7cb4',
@@ -1153,6 +1156,32 @@ export function planIdentityGuard(
 
 /** Plan one registered lock/read lazily and hand the caller a normal statement
  * descriptor. The plan and the statement both run on the caller's open unit. */
+export function planIdentityAssertion(
+  database: SqlDatabase,
+  key: string,
+  step: string,
+  kind: string,
+  values: readonly unknown[],
+): SqlStatement {
+  let context: { db?: SqlDatabase; key?: string } | undefined;
+  const bound = [...values];
+  const execute = async (): Promise<SqlResult<Record<string, unknown>>> => {
+    const plan = await planIdentityControlRead(kind, bound);
+    return assertionPlan(context?.db ?? database, context?.key ?? key, step, plan).run();
+  };
+  const descriptor = {
+    __nativeWrite: true as const,
+    kind,
+    values: bound,
+    bind(...extra: unknown[]) { bound.push(...extra); return descriptor; },
+    withContext(next: { db?: SqlDatabase; key?: string }) { context = { ...context, ...next }; return descriptor; },
+    run() { return execute(); },
+    async first() { await execute(); return null; },
+    async all() { return execute() as unknown as SqlResult; },
+    async raw() { return [] as unknown[]; },
+  };
+  return descriptor as unknown as SqlStatement;
+}
 export function planIdentityStatement(
   database: SqlDatabase,
   kind: string,
