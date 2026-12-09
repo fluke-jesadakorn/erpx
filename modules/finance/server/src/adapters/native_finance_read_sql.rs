@@ -7244,7 +7244,49 @@ pub const FINANCE_RD_SALES_CUSTOMER_RECEIPTS: &str = "finance_rd_sales_customer_
 const SQL_FINANCE_RD_SALES_CUSTOMER_RECEIPTS: &str = "SELECT r.id,r.document_number,r.currency,a.amount_minor,p.status payment_status FROM finance_customer_receipts r JOIN finance_payments p ON p.id=r.payment_id JOIN finance_allocations a ON a.payment_id=p.id JOIN finance_invoices i ON i.id=a.invoice_id WHERE i.id=? AND i.company_id=? AND r.company_id=i.company_id AND ((?::text IS NULL AND ?::text IS NULL) OR EXISTS(SELECT 1 FROM (SELECT f.invoice_id,o.company_id,o.branch_id,o.department_id FROM commerce_fulfillments f JOIN commerce_orders o ON o.id=f.order_id WHERE o.kind='sales') sales_scope WHERE sales_scope.invoice_id=i.id AND sales_scope.company_id=i.company_id AND (?::text IS NULL OR sales_scope.branch_id=?) AND (?::text IS NULL OR sales_scope.department_id=?))) ORDER BY r.issued_at,r.id";
 const READ_FINANCE_RD_SALES_CUSTOMER_RECEIPTS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_SALES_CUSTOMER_RECEIPTS, sql: SQL_FINANCE_RD_SALES_CUSTOMER_RECEIPTS, bind_count: 8, scope: "holding" };
 
+/// Native successors of the payroll-other remittance reference reads.
+pub const FINANCE_RD_PAYROLL_OTHER_CHARTS: &str = "finance_rd_payroll_other_charts";
+const SQL_FINANCE_RD_PAYROLL_OTHER_CHARTS: &str = r#"SELECT to_jsonb(c)::text image FROM finance_charts c WHERE c.id=? AND c.company_id=?"#;
+const READ_PAYROLL_OTHER_CHARTS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_PAYROLL_OTHER_CHARTS, sql: SQL_FINANCE_RD_PAYROLL_OTHER_CHARTS, bind_count: 2, scope: "holding" };
+pub const FINANCE_RD_PAYROLL_OTHER_ACCOUNTS: &str = "finance_rd_payroll_other_accounts";
+const SQL_FINANCE_RD_PAYROLL_OTHER_ACCOUNTS: &str = r#"SELECT to_jsonb(a)::text image FROM finance_accounts a WHERE a.chart_id=? AND a.company_id=? ORDER BY a.id"#;
+const READ_PAYROLL_OTHER_ACCOUNTS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_PAYROLL_OTHER_ACCOUNTS, sql: SQL_FINANCE_RD_PAYROLL_OTHER_ACCOUNTS, bind_count: 2, scope: "holding" };
+pub const FINANCE_RD_PAYROLL_OTHER_PERIODS: &str = "finance_rd_payroll_other_periods";
+const SQL_FINANCE_RD_PAYROLL_OTHER_PERIODS: &str = r#"SELECT to_jsonb(p)::text image FROM finance_periods p WHERE p.company_id=? ORDER BY p.id"#;
+const READ_PAYROLL_OTHER_PERIODS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_PAYROLL_OTHER_PERIODS, sql: SQL_FINANCE_RD_PAYROLL_OTHER_PERIODS, bind_count: 1, scope: "holding" };
+pub const FINANCE_RD_PAYROLL_OTHER_MONEY: &str = "finance_rd_payroll_other_money";
+const SQL_FINANCE_RD_PAYROLL_OTHER_MONEY: &str = r#"SELECT to_jsonb(m)::text image FROM company_money_settings m WHERE m.company_id=?"#;
+const READ_PAYROLL_OTHER_MONEY: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_PAYROLL_OTHER_MONEY, sql: SQL_FINANCE_RD_PAYROLL_OTHER_MONEY, bind_count: 1, scope: "holding" };
+pub const FINANCE_RD_PAYROLL_OTHER_SCALES: &str = "finance_rd_payroll_other_scales";
+const SQL_FINANCE_RD_PAYROLL_OTHER_SCALES: &str = r#"SELECT to_jsonb(m)::text image FROM company_currency_scales m WHERE m.company_id=? ORDER BY m.currency"#;
+const READ_PAYROLL_OTHER_SCALES: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_PAYROLL_OTHER_SCALES, sql: SQL_FINANCE_RD_PAYROLL_OTHER_SCALES, bind_count: 1, scope: "holding" };
+pub const FINANCE_RD_PAYROLL_OTHER_RATES: &str = "finance_rd_payroll_other_rates";
+const SQL_FINANCE_RD_PAYROLL_OTHER_RATES: &str = r#"SELECT to_jsonb(r)::text image FROM company_fx_rates r WHERE r.company_id=? ORDER BY r.id"#;
+const READ_PAYROLL_OTHER_RATES: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_PAYROLL_OTHER_RATES, sql: SQL_FINANCE_RD_PAYROLL_OTHER_RATES, bind_count: 1, scope: "holding" };
+pub const FINANCE_RD_PAYROLL_OTHER_RULES: &str = "finance_rd_payroll_other_rules";
+const SQL_FINANCE_RD_PAYROLL_OTHER_RULES: &str = r#"SELECT to_jsonb(r)::text image FROM finance_book_rules r WHERE r.company_id=? ORDER BY r.id"#;
+const READ_PAYROLL_OTHER_RULES: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_PAYROLL_OTHER_RULES, sql: SQL_FINANCE_RD_PAYROLL_OTHER_RULES, bind_count: 1, scope: "holding" };
+pub const FINANCE_RD_PAYROLL_OTHER_MAPPINGS: &str = "finance_rd_payroll_other_mappings";
+const SQL_FINANCE_RD_PAYROLL_OTHER_MAPPINGS: &str = r#"SELECT to_jsonb(m)::text image FROM finance_book_account_mappings m JOIN finance_book_rules r ON r.id=m.rule_id WHERE r.company_id=? ORDER BY m.rule_id,m.primary_account_id"#;
+const READ_PAYROLL_OTHER_MAPPINGS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_PAYROLL_OTHER_MAPPINGS, sql: SQL_FINANCE_RD_PAYROLL_OTHER_MAPPINGS, bind_count: 1, scope: "holding" };
+pub const FINANCE_RD_PAYROLL_OTHER_REMITTANCES: &str = "finance_rd_payroll_other_remittances";
+const SQL_FINANCE_RD_PAYROLL_OTHER_REMITTANCES: &str = r#"SELECT to_jsonb(r)::text image FROM (SELECT * FROM hr_payroll_statutory_remittances) r WHERE r.company_id=? AND r.run_id=? ORDER BY r.id"#;
+const READ_PAYROLL_OTHER_REMITTANCES: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_PAYROLL_OTHER_REMITTANCES, sql: SQL_FINANCE_RD_PAYROLL_OTHER_REMITTANCES, bind_count: 2, scope: "holding" };
+pub const FINANCE_RD_PAYROLL_OTHER_JOURNAL_SOURCE: &str = "finance_rd_payroll_other_journal";
+const SQL_FINANCE_RD_PAYROLL_OTHER_JOURNAL_SOURCE: &str = r#"SELECT to_jsonb(j)::text image FROM finance_journals j WHERE j.id=? AND j.company_id=?"#;
+const READ_PAYROLL_OTHER_JOURNAL_SOURCE: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_PAYROLL_OTHER_JOURNAL_SOURCE, sql: SQL_FINANCE_RD_PAYROLL_OTHER_JOURNAL_SOURCE, bind_count: 2, scope: "holding" };
+
 const READS: &[NativeReadStatement] = &[
+    READ_PAYROLL_OTHER_CHARTS,
+    READ_PAYROLL_OTHER_ACCOUNTS,
+    READ_PAYROLL_OTHER_PERIODS,
+    READ_PAYROLL_OTHER_MONEY,
+    READ_PAYROLL_OTHER_SCALES,
+    READ_PAYROLL_OTHER_RATES,
+    READ_PAYROLL_OTHER_RULES,
+    READ_PAYROLL_OTHER_MAPPINGS,
+    READ_PAYROLL_OTHER_REMITTANCES,
+    READ_PAYROLL_OTHER_JOURNAL_SOURCE,
     READ_ASSET_POLICY_ROW,
     READ_ASSET_POLICY_RUNS,
     READ_INSTRUMENT_EDITION,
@@ -9166,7 +9208,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 779);
+        assert_eq!(READS.len(), 789);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
