@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31765,
+    "revision": 31770,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -343070,6 +343070,70 @@
         "nextAction": "Closed at the project package obligation commit: audit 329 -> 328.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.package-obligation-families",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance marketing POS and PMS package obligation reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/marketing-package-obligations.ts",
+          "modules/finance/server/src/adapters/pos-package-obligations.ts",
+          "modules/finance/server/src/adapters/pms-package-obligations.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "5829a732800a5429142bf63d7dad03b5bb781c8a",
+        "implementedCommit": "d3f77ecab7d2aee89bbe1012fa00594e037c9b56",
+        "lastPushedSha": "d3f77ecab7d2aee89bbe1012fa00594e037c9b56",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "d3f77ecab7d2aee89bbe1012fa00594e037c9b56",
+            "before": 3,
+            "after": 0,
+            "note": "Scoped to retire.finance.package-obligation-families: the marketing, POS and PMS 1-bind package-obligation facts are native Finance reads. Global static audit 328 -> 325; Finance SELECT pin 689 -> 683; read registry 791 -> 794."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "d3f77ecab7d2aee89bbe1012fa00594e037c9b56",
+            "note": "229 passed."
+          },
+          {
+            "command": "finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "d3f77ecab7d2aee89bbe1012fa00594e037c9b56",
+            "note": "190/190; the r24 wiring oracle now accepts the native kinds."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "d3f77ecab7d2aee89bbe1012fa00594e037c9b56",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "d3f77ecab7d2aee89bbe1012fa00594e037c9b56"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the package obligation family commit: audit 328 -> 325.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -343078,21 +343142,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3002,
-      "migratedPackets": 2561,
+      "totalPackets": 3003,
+      "migratedPackets": 2562,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2561,
+        "migrated": 2562,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T03:22:43.419Z",
+    "updatedAt": "2026-12-09T03:27:33.173Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "d8a470a938c356b7dcd84f8b683ca56c9e6868e9",
