@@ -105,7 +105,7 @@ describe('Projects read-tail r43 closed dependency-head family', () => {
     // (one per executive witness) now share one closed, bind-free head:
     // 72-2+1 = 71. The witness tails, locks, native SQL and cross-owner
     // projections keep their own literals and are not folded.
-    expect(total).toBe(45); // Native allocation decisions resolve the project in Rust.
+    expect(total).toBe(36); // Native allocation decisions resolve the project in Rust.
     expect(total).toBeLessThan(72);
   });
 });

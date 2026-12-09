@@ -28,13 +28,17 @@ describe('Projects read-tail r26 package-actual proof guard family dedupe', () =
     const obligations = src('package-obligations.ts');
     // r36 folds both call sites into eventFactArm; the guard tuple now lives in
     // its closed args and the helper delegates with the same byte-exact params.
-    expect(obligations).toContain("actualKind:'work_log',measure:'minutes',kindGap:' ',idGap:'\\n '");
-    expect(obligations).toContain("actualKind:'cost_allocation',measure:'amount_minor',kindGap:'\\n ',idGap:' '");
+    // The fact read is now the native Projects package-obligations read; the
+    // former eventFactArm call tuples live only in the Rust render.
+    expect(obligations).toContain('PROJECTS_RD_PACKAGE_OBLIGATIONS');
+    expect(obligations).toContain("nativeProjectReadAll<{kind:string;id:string;version:number;state:string;pending:boolean}>(PROJECTS_RD_PACKAGE_OBLIGATIONS,[input.companyId,input.packageId==='projects'],database)");
+    expect(obligations).not.toContain("actualKind:'work_log',measure:'minutes'");
+    expect(obligations).not.toContain("actualKind:'cost_allocation',measure:'amount_minor'");
     expect(obligations).toContain('${projectPackageActualProof(a.actualKind,a.alias,a.measure,a.kindGap,a.idGap)}');
     expect(obligations).not.toContain("NOT EXISTS(SELECT 1 FROM staff_project_package_actuals actual WHERE actual.source_kind='work_log'");
     expect(obligations).not.toContain("NOT EXISTS(SELECT 1 FROM staff_project_package_actuals actual WHERE actual.source_kind='cost_allocation'");
-    expect(obligations).toContain("scopeGuard:'',relation:'staff_project_work_logs',whereScope:'scope.is_base AND '");
-    expect(obligations).toContain("scopeGuard:'scope.is_base AND ',relation:'staff_project_cost_allocations',whereScope:''");
+    expect(obligations).not.toContain("scopeGuard:'',relation:'staff_project_work_logs',whereScope:'scope.is_base AND '");
+    expect(obligations).not.toContain("scopeGuard:'scope.is_base AND ',relation:'staff_project_cost_allocations',whereScope:''");
     expect(obligations).toContain("OR (${a.scopeGuard}${a.alias}.state='approved' AND ");
     expect(locksUntouched()).toBe(true);
   });
@@ -77,7 +81,7 @@ describe('Projects read-tail r26 package-actual proof guard family dedupe', () =
     };
     walk(srcRoot);
     expect(total).toBeLessThan(88);
-    expect(total).toBe(45); // Native allocation decisions resolve the project in Rust.
+    expect(total).toBe(36); // Native allocation decisions resolve the project in Rust.
   });
 });
 

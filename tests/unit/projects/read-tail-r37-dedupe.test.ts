@@ -62,8 +62,10 @@ describe('Projects read-tail r37 fact union and NOT EXISTS proof dedupe', () => 
 
   test('call sites compose the helpers and former standalone arms are gone', () => {
     const obl = src('package-obligations.ts');
-    expect(obl).toContain("{notExistsRow,projectFactUnionArms} from './read-tail-r37'");
-    expect(obl).toContain('${projectFactUnionArms(operations)}');
+    expect(obl).toContain("{notExistsRow} from './read-tail-r37'");
+    // The fact read is now the native Projects package-obligations read.
+    expect(obl).toContain('PROJECTS_RD_PACKAGE_OBLIGATIONS');
+    expect(obl).not.toContain('${projectFactUnionArms(operations)}');
     expect(obl).toContain("notExistsRow('staff_project_package_actuals','actual',");
     expect(obl).toContain('notExistsRow(relation,alias,');
     expect(src('project-read-projections.ts')).toContain("notExistsRow('staff_project_task_packages','b','b.task_id=t.id')");
@@ -111,7 +113,7 @@ describe('Projects read-tail r37 fact union and NOT EXISTS proof dedupe', () => 
     walk(srcRoot);
     // r36 left 93. r37 Rank1 folds the four fact UNION arms into one closed
     // helper (-3) and Rank2 folds three NOT EXISTS proofs into notExistsRow (-2).
-    expect(total).toBe(45); // Native allocation decisions resolve the project in Rust.
+    expect(total).toBe(36); // Native allocation decisions resolve the project in Rust.
     expect(total).toBeLessThan(88);
   });
 });

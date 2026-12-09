@@ -59,8 +59,11 @@ describe('Projects read-tail r31 receipt-event and owner-or-member dedupe', () =
     expect(obl).toContain('export const projectReceiptEventProof=');
     // r36 folds both call sites into eventFactArm; the receipt-event tuple now
     // lives in its closed args and the helper delegates with the same params.
-    expect(obl).toContain("table:'staff_project_work_log_events',op:'project.actual-time.',fkId:'work_log_id',fkVer:'work_log_version'");
-    expect(obl).toContain("table:'staff_project_cost_allocation_events',op:'project.cost-allocation.',fkId:'allocation_id',fkVer:'allocation_version'");
+    // The fact read is now the native Projects package-obligations read; the
+    // former eventFactArm call tuples live only in the Rust render.
+    expect(obl).toContain('PROJECTS_RD_PACKAGE_OBLIGATIONS');
+    expect(obl).not.toContain("table:'staff_project_work_log_events',op:'project.actual-time.',fkId:'work_log_id',fkVer:'work_log_version'");
+    expect(obl).not.toContain("table:'staff_project_cost_allocation_events',op:'project.cost-allocation.',fkId:'allocation_id',fkVer:'allocation_version'");
     expect(obl).toContain('${projectReceiptEventProof(a.table,a.alias,a.op,a.fkId,a.fkVer)}');
     expect(obl).not.toContain('SELECT 1 FROM staff_project_work_log_events event JOIN');
     expect(obl).not.toContain('SELECT 1 FROM staff_project_cost_allocation_events event JOIN');
@@ -123,7 +126,7 @@ describe('Projects read-tail r31 receipt-event and owner-or-member dedupe', () =
     };
     walk(srcRoot);
     expect(total).toBeLessThan(88);
-    expect(total).toBe(45); // Native allocation decisions resolve the project in Rust.
+    expect(total).toBe(36); // Native allocation decisions resolve the project in Rust.
   });
 });
 

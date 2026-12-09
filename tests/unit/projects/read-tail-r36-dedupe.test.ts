@@ -78,10 +78,14 @@ describe('Projects read-tail r36 package-actual source and event-fact arm dedupe
     const obl = src('package-obligations.ts');
     expect(obl).toContain('export const packageActualSourceProof=');
     expect(obl).toContain('export const eventFactArm=');
-    expect(obl).toContain("${eventFactArm({kind:'work-log',alias:'l'");
-    expect(obl).toContain("${eventFactArm({kind:'cost-allocation',alias:'c'");
-    expect(obl).toContain("${packageActualSourceProof('staff_project_work_logs','l','minutes')}");
-    expect(obl).toContain("${packageActualSourceProof('staff_project_cost_allocations','c','amount_minor')}");
+    // The fact read is now the native Projects package-obligations read; the
+    // former eventFactArm/packageActualSourceProof calls live only in Rust.
+    expect(obl).toContain('PROJECTS_RD_PACKAGE_OBLIGATIONS');
+    expect(obl).toContain("[input.companyId,input.packageId==='projects'],database");
+    expect(obl).not.toContain("${eventFactArm({kind:'work-log',alias:'l'");
+    expect(obl).not.toContain("${eventFactArm({kind:'cost-allocation',alias:'c'");
+    expect(obl).not.toContain("${packageActualSourceProof('staff_project_work_logs','l','minutes')}");
+    expect(obl).not.toContain("${packageActualSourceProof('staff_project_cost_allocations','c','amount_minor')}");
     expect(obl).not.toContain("NOT EXISTS(SELECT 1 FROM staff_project_work_logs l WHERE l.id=a.source_id");
     expect(obl).not.toContain("NOT EXISTS(SELECT 1 FROM staff_project_cost_allocations c WHERE c.id=a.source_id");
     expect(obl).not.toContain("UNION ALL SELECT 'work-log',l.id,l.version");
@@ -129,7 +133,7 @@ describe('Projects read-tail r36 package-actual source and event-fact arm dedupe
     // the two package-actual source NOT EXISTS
     // witnesses into one helper (96-in-file -> 95-in-file, -1) and Rank2 folds
     // the work-log/cost-allocation UNION arms into one closed helper (-1).
-    expect(total).toBe(45); // Native allocation decisions resolve the project in Rust.
+    expect(total).toBe(36); // Native allocation decisions resolve the project in Rust.
     expect(total).toBeLessThan(88);
   });
 });

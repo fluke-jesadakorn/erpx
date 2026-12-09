@@ -320,7 +320,7 @@ describe("native lane 27 projects actuals transport", () => {
     walk(root);
     // Before lane 27: 71. Actuals (2), handoff list/work (2) and the r30
     // visible-row head (1) are native; other owners keep the shared heads (66).
-    expect(total).toBe(45); // Native allocation decisions resolve the project in Rust.
+    expect(total).toBe(36); // Native allocation decisions resolve the project in Rust.
   });
 
   it("pins the native SQL and result oracle", () => {
@@ -786,6 +786,7 @@ describe("native Projects r9 read and lock cutover", () => {
       SQL_RD_OPTIONAL_PROJECT_REFERENCE: "c4cde2b233d177e0e984fd6215133f438eb0c7e9d339978e57e1f6736ffdf2e0",
       SQL_RD_TASK_PRODUCT_ENTRY: "1eac07bbdf88c8a9468a123b17d1615d3673f2b8f3f275aab7291fc75310fa6d",
       SQL_RD_RECORD_SOURCE_VISIBILITY: "b89a22754f9a1635fab49db64bd9bc34af23dcbb12fd208e1fb15dc3e3c704b4",
+      SQL_RD_PACKAGE_OBLIGATIONS: "2ea57eafe71026ac6e07ecbcaebfe37d59d77f31821422c278cfe81f74ba97b1",
     };
     for (const [name, hash] of Object.entries(oracle)) {
       expect(sha256(nativeLiteral(reads, name)), name).toBe(hash);

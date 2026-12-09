@@ -230,3 +230,5 @@ export function nativeProjectGuard(
   };
   return descriptor as unknown as SqlStatement;
 }
+
+export const PROJECTS_RD_PACKAGE_OBLIGATIONS = 'projects_rd_package_obligations';

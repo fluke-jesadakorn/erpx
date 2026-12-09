@@ -3,10 +3,10 @@ import {createHash} from "node:crypto";
 import type {PostgresDatabase} from "@erpx/platform-runtime-server/public/runtime/postgres";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import {packageSettlementSource,type PackageSettlementSourceLock} from "@erpx/commercial-server/public/package-settlement-sources";
-import {projectTaskSettlementSources as operations,lockProjectTaskSettlementSources} from "@erpx/operations-server/public/project-package-obligation-sources";
-import {notExistsRow,projectFactUnionArms} from './read-tail-r37';
+import {lockProjectTaskSettlementSources} from "@erpx/operations-server/public/project-package-obligation-sources";
+import {notExistsRow} from './read-tail-r37';
 import {scopeBindProjection} from './read-tail-r39';
-import {nativeProjectLock,PROJECTS_LOCK_PACKAGE_OBLIGATIONS} from './native-projects-read';
+import {nativeProjectLock,nativeProjectReadAll,PROJECTS_LOCK_PACKAGE_OBLIGATIONS,PROJECTS_RD_PACKAGE_OBLIGATIONS} from './native-projects-read';
 type Input={companyId:string;packageId:string;packageVersion:number;moduleId:string;now:number};
 const sources=new WeakMap<SqlDatabase,string>();
 export async function lockProjectPackageObligationSources(owner:PostgresDatabase,lock:PackageSettlementSourceLock){
@@ -66,30 +66,7 @@ export const projectPackageSettlementSources={
 export async function projectPackageObligations(owner:PostgresDatabase,database:SqlDatabase,input:Input){
  assertProjectPackageObligationSources(owner,database,input.companyId);
  if(input.moduleId!=="projects"||!["projects","projects-costs"].includes(input.packageId)||input.packageVersion!==1||!Number.isSafeInteger(input.now)||input.now<0)throw Error("PROJECT_PACKAGE_OBLIGATION_SCOPE_REQUIRED");
- const facts=(await database.prepare(`WITH scope AS(SELECT ?::text company_id,?::boolean is_base),
- projects AS MATERIALIZED(SELECT p.* FROM staff_projects p,scope WHERE p.company_id=scope.company_id),
- accepted AS MATERIALIZED(SELECT h.* FROM staff_project_handoffs h JOIN projects p ON p.id=h.project_id AND p.company_id=h.company_id
- WHERE h.status='accepted' AND h.prepared_by<>h.decided_by AND EXISTS
- (SELECT 1 FROM staff_project_package_events event JOIN command_receipts command ON event.id='project-package-event-'||command.command_id
- WHERE event.company_id=h.company_id AND event.project_id=h.project_id AND event.action='accept-handoff'
- AND event.snapshot_json->>'handoffId'=h.id AND event.snapshot_json->>'snapshotSha256'=h.snapshot_sha256
- AND event.actor_id=h.decided_by AND command.actor_id=h.decided_by AND command.operation='project.structure.accept-handoff'
- AND command.record_id=h.project_id AND command.authority_json::jsonb->>'companyId'=h.company_id
- AND command.result_json::jsonb->>'handoffId'=h.id AND command.result_json::jsonb->>'snapshotSha256'=h.snapshot_sha256
- AND command.result_json::jsonb->>'status'='completed' AND (command.result_json::jsonb->>'version')::bigint<=p.version))
- SELECT 'project' kind,p.id,p.version,p.lifecycle_status state,
- p.lifecycle_status<>'completed' OR NOT EXISTS(SELECT 1 FROM accepted h WHERE h.project_id=p.id) pending FROM projects p,scope WHERE scope.is_base
- ${projectFactUnionArms(operations)}
- ${eventFactArm({kind:'work-log',alias:'l',state:'submitted',table:'staff_project_work_log_events',op:'project.actual-time.',fkId:'work_log_id',fkVer:'work_log_version',actualKind:'work_log',measure:'minutes',kindGap:' ',idGap:'\n ',scopeGuard:'',relation:'staff_project_work_logs',whereScope:'scope.is_base AND '})}
- ${eventFactArm({kind:'cost-allocation',alias:'c',state:'draft',table:'staff_project_cost_allocation_events',op:'project.cost-allocation.',fkId:'allocation_id',fkVer:'allocation_version',actualKind:'cost_allocation',measure:'amount_minor',kindGap:'\n ',idGap:' ',scopeGuard:'scope.is_base AND ',relation:'staff_project_cost_allocations',whereScope:''})}
- UNION ALL SELECT 'package-actual',a.id,a.source_version,a.source_kind,p.id IS NULL OR m.id IS NULL OR m.project_id<>a.project_id OR m.company_id<>a.company_id
- OR (a.source_kind='work_log' AND ${packageActualSourceProof('staff_project_work_logs','l','minutes')})
- OR (a.source_kind='cost_allocation' AND ${packageActualSourceProof('staff_project_cost_allocations','c','amount_minor')})
- FROM staff_project_package_actuals a CROSS JOIN scope LEFT JOIN projects p ON p.id=a.project_id LEFT JOIN staff_project_milestones m ON m.id=a.milestone_id
- WHERE a.company_id=scope.company_id AND (scope.is_base OR a.source_kind='cost_allocation')
- UNION ALL SELECT 'handoff',h.id,h.version,h.status,p.id IS NULL OR h.status='pending' OR (h.status='accepted' AND NOT EXISTS(SELECT 1 FROM accepted proof WHERE proof.id=h.id))
- FROM staff_project_handoffs h CROSS JOIN scope LEFT JOIN projects p ON p.id=h.project_id WHERE scope.is_base AND h.company_id=scope.company_id
- ORDER BY kind,id`).bind(input.companyId,input.packageId==='projects').all<{kind:string;id:string;version:number;state:string;pending:boolean}>()).results;
+ const facts=(await nativeProjectReadAll<{kind:string;id:string;version:number;state:string;pending:boolean}>(PROJECTS_RD_PACKAGE_OBLIGATIONS,[input.companyId,input.packageId==='projects'],database)).results;
  return {companyId:input.companyId,packageId:input.packageId,moduleId:"projects",observedAt:input.now,
  revision:createHash("sha256").update(JSON.stringify({companyId:input.companyId,packageVersion:input.packageVersion,facts})).digest("hex"),outstanding:facts.filter(fact=>fact.pending).length};
 }
