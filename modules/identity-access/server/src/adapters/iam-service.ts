@@ -1,10 +1,8 @@
 import { nativeIdentityWrite } from '@erpx/identity-access-server/public/native-identity-write';
 import { executeNativeQuery, nativeStatement } from "@erpx/platform-runtime-server/public/native-plan";
-import { PC_ADMIN_LOCK_COMPANY, PC_ADMIN_LOCK_PLATFORM, PC_ASSIGNMENT_LOCK_COMPANY, PC_ASSIGNMENT_LOCK_PLATFORM, PC_EMERGENCY_MEMBER_PAIR, PC_INDEPENDENT_REVIEW_LOCK, PC_INVALIDATE_ROLE_COMPANY, PC_INVALIDATE_ROLE_PLATFORM, PC_PROPOSER_AUTHORITY_COMPANY, PC_PROPOSER_AUTHORITY_PLATFORM, PC_RECOVERY_ADMIN_COMPANY, PC_RECOVERY_ADMIN_PLATFORM, PC_REVIEWER_AFFECTED_COMPANY, PC_REVIEWER_AFFECTED_PLATFORM, PC_REVOKE_ASSIGNMENT_COMPANY, PC_REVOKE_ASSIGNMENT_PLATFORM, PC_ROLE_ALLOWS_ALLOWED, PC_ROLE_LOCK, PC_SAME_PERSON_QUERY, PC_USER_ID_ATTRIBUTE, planIdentityControlRead } from "./native-control-read-plan";
+import { PC_ADMIN_LOCK_COMPANY, PC_ADMIN_LOCK_PLATFORM, PC_ASSIGNMENT_LOCK_COMPANY, PC_ASSIGNMENT_LOCK_PLATFORM, PC_EMERGENCY_MEMBER_PAIR, PC_INDEPENDENT_REVIEW_LOCK, PC_INVALIDATE_ROLE_COMPANY, PC_INVALIDATE_ROLE_PLATFORM, PC_PROPOSER_AUTHORITY_COMPANY, PC_PROPOSER_AUTHORITY_PLATFORM, PC_RECOVERY_ADMIN_COMPANY, PC_RECOVERY_ADMIN_PLATFORM, PC_REVIEWER_AFFECTED_COMPANY, PC_REVIEWER_AFFECTED_PLATFORM, PC_REVOKE_ASSIGNMENT_COMPANY, PC_REVOKE_ASSIGNMENT_PLATFORM, PC_ROLE_ALLOWS_ALLOWED, PC_ROLE_LOCK, PC_SAME_PERSON_QUERY, PC_BRANCH_COVERS_REVIEW, PC_USER_ID_ATTRIBUTE, planIdentityControlRead } from "./native-control-read-plan";
 import { grantTransaction } from '@erpx/identity-access-server/adapters/iam-grant-transaction';
 import {preparePeopleLifecycleIamReview} from "@erpx/people-payroll-server/public/iam-purchases";
-import {identitySnapshotSources as organizationSnapshotSources} from '@erpx/organization-server/public/identity-snapshot-sources';
-const organizationSources=organizationSnapshotSources();
 import { createIamServiceCommands, type IamServiceTransaction } from '@erpx/identity-access-server/application/iam-service-commands';
 const extensionClients = new WeakMap<IamServiceTransaction, PoolClient>();
 import { iamDb } from "@erpx/identity-access-server/public/iam-db";
@@ -107,7 +105,7 @@ independentSamePerson: async (facts) => {
         },
 branchCoversReview: async (facts) => {
             const { p } = facts;
-            return (await c.query(`SELECT 1 ${organizationSources.iam_service_organization_nodes_from} WHERE id=$1 AND company_id=$2 AND branch_id=$3`, [p.scopeNodeId, actor.companyId, actor.scopeNodeId])).rowCount;
+            const plan=await planIdentityControlRead(PC_BRANCH_COVERS_REVIEW,[p.scopeNodeId,actor.companyId,actor.scopeNodeId]);return (await executeNativeQuery<QueryResult<Record<string,unknown>>>(c,plan)).rowCount;
         },
 proposerCurrentAuthority: async (facts) => {
             const { p, r, observedNow } = facts;
