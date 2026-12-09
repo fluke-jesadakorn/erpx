@@ -6,7 +6,7 @@ import type {WorkContext} from '@erpx/identity-access-server/public/authorizatio
 import {lockQueuedCommandAuthority,requireQueuedCommandAuthority} from '@erpx/identity-access-server/public/queued-command-authority';
 import {requirePermission} from '@erpx/identity-access-server/public/iam-permissions';
 import {lockPackageSettlementSources} from '@erpx/commercial-server/public/package-locks';
-import {companyPurchaseReadLocks,checkPurchasedCapability,purchaseCommandBoundary,purchaseCommandFailure} from '@erpx/commercial-server/public/purchase-command-boundary';
+import {companyPurchaseReadLocks,checkPurchasedCapability,purchaseCommandBoundary,runPurchaseBoundary,purchaseCommandFailure} from '@erpx/commercial-server/public/purchase-command-boundary';
 import type {CapabilityPurpose} from '@erpx/commercial-server/public/rules/packages';
 import {posInitialPhysicalStockCommerceLocks} from '@erpx/commerce-server/public/pos-initial-physical-stock-sources';
 import {initialPhysicalStockCountFinanceLeases} from '@erpx/finance-server/public/initial-physical-stock-count-sources';
@@ -57,12 +57,12 @@ export async function withPosInitialPhysicalStockCountUnit<Result>(owner:SqlData
   const purpose=replay?'history':flowNewWork?'new-work':command.purpose,key=`pos-initial-stock:${randomUUID()}`;
   for(const capability of posInitialPhysicalStockCapabilities)await checkPurchasedCapability(database,'enforced',{companyId:actor.companyId,capability,purpose});
   const boundaries=posInitialPhysicalStockCapabilities.map((capability,index)=>({key:`${key}:${index}`,boundary:purchaseCommandBoundary(database,'enforced',`${key}:${index}`,{companyId:actor.companyId,capability,purpose})!}));
-  if(!command.readOnly)await database.batch(boundaries.flatMap(item=>item.boundary.before));
+  if(!command.readOnly)await runPurchaseBoundary(database,boundaries.flatMap(item=>item.boundary.before));
   const finalGuards:Array<()=>Promise<void>>=[],register=(guard:()=>Promise<void>)=>{finalGuards.push(guard);};
   posInitialUnits.set(database,{binding:binding(actor,command),source:before,replay,current,register});
   let result:Result;try{result=await run(database,before,replay,current,register);}finally{posInitialUnits.delete(database);}
   const completedImage=command.id&&!command.readOnly?await posInitialPhysicalStockCountImage(database,actor,command.id):readImage;
-  if(!command.readOnly)await database.batch(boundaries.flatMap(item=>[...item.boundary.after,clearWorkflowCommandAssertions(database, item.key)]));
+  if(!command.readOnly)await runPurchaseBoundary(database,boundaries.flatMap(item=>[...item.boundary.after,clearWorkflowCommandAssertions(database, item.key)]));
   if(!command.readOnly)await flushFinanceDeferredEffects(database);
   for(const guard of finalGuards)await guard();
   if(command.id&&completedImage!==await posInitialPhysicalStockCountImage(database,actor,command.id))throw new ApiError(409,'POS_INITIAL_PHYSICAL_STOCK_SOURCE_CHANGED','The original Count image changed before completion.');

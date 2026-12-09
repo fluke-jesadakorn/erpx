@@ -15,7 +15,7 @@ import type {WorkContext} from "@erpx/identity-access-server/public/authorizatio
 import {policyRead} from "@erpx/identity-access-server/public/iam-read-snapshot";
 import {iamMutationGuards} from "@erpx/identity-access-server/public/iam-store";
 import {workContextGuards,financialConstraintError} from '@erpx/workflow-server/public/command-guards';
-import {commercePackageEnforcementMode,checkPurchasedCapability,readPurchasedAccesses,companyPurchaseReadLocks,purchaseCommandBoundary,purchaseCommandFailure} from "@erpx/commercial-server/public/purchase-command-boundary";
+import {commercePackageEnforcementMode,checkPurchasedCapability,readPurchasedAccesses,companyPurchaseReadLocks,purchaseCommandBoundary,runPurchaseBoundary,purchaseCommandFailure} from "@erpx/commercial-server/public/purchase-command-boundary";
 import type {CapabilityPurpose} from "@erpx/commercial-server/public/rules/packages";
 import {flushFinanceDeferredEffects} from "@erpx/finance-server/public/finance-transactions";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
@@ -119,14 +119,14 @@ export async function withCountPurchasedCommand<Result>(owner:SqlDatabase,actor:
   const key=`count-purchase:${randomUUID()}`,boundaries=scopes.map((scope,index)=>({key:`${key}:${index}`,boundary:purchaseCommandBoundary(database,mode,`${key}:${index}`,scope)!}));
   for(const scope of scopes)await checkPurchasedCapability(database,mode,scope);
   await current(database,actor,key,command.permission);
-  await database.batch(boundaries.flatMap(item=>item.boundary.before));
+  await runPurchaseBoundary(database,boundaries.flatMap(item=>item.boundary.before));
   const result=await guardedRun(database);
   await flushFinanceDeferredEffects(database);
   const after=await source(database,actor,command.id);
   if(before&&Object.keys(before).some(field=>before[field as keyof Source]!==after[field as keyof Source]))throw new ApiError(409,"COUNT_SOURCE_CHANGED","The original count workspace or warehouse changed.");
   if(included&&(await qualityDisposalCountSource(database,actor,command.id))?.witness!==included.witness)throw new ApiError(409,"COUNT_SOURCE_CHANGED","The actual retained Quality disposal source changed.");
   await current(database,actor,key,command.permission);
-  const observations=await database.batch(boundaries.flatMap(item=>[...item.boundary.after,clearWorkflowCommandAssertions(database, item.key)]));
+  const observations=await runPurchaseBoundary(database,boundaries.flatMap(item=>[...item.boundary.after,clearWorkflowCommandAssertions(database, item.key)]));
   boundaries[0]?.boundary.observe?.(observations);return result;
  });}catch(error){throw purchaseCommandFailure(error)??financialConstraintError(error)??error;}
 }

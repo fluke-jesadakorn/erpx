@@ -8,7 +8,7 @@ import type {FlowView} from "@erpx/platform-shared-ui/lib/flow";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import {iamMutationGuards} from "@erpx/identity-access-server/public/iam-store";
 import {workContextGuards,financialConstraintError} from '@erpx/workflow-server/public/command-guards';
-import {commercePackageEnforcementMode,checkPurchasedCapability,readPurchasedAccesses,companyPurchaseReadLocks,purchaseCommandBoundary,purchaseCommandFailure} from "@erpx/commercial-server/public/purchase-command-boundary";
+import {commercePackageEnforcementMode,checkPurchasedCapability,readPurchasedAccesses,companyPurchaseReadLocks,purchaseCommandBoundary,runPurchaseBoundary,purchaseCommandFailure} from "@erpx/commercial-server/public/purchase-command-boundary";
 import type {CapabilityPurpose} from "@erpx/commercial-server/public/rules/packages";
 import {flushFinanceDeferredEffects} from "@erpx/finance-server/public/finance-transactions";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
@@ -72,7 +72,7 @@ export async function withTransferPurchasedCommand<Result>(owner:SqlDatabase,act
   const key=`transfer-purchase:${randomUUID()}`,boundaries=scopes.map((scope,index)=>({key:`${key}:${index}`,boundary:purchaseCommandBoundary(database,mode,`${key}:${index}`,scope)!}));
   for(const scope of scopes)await checkPurchasedCapability(database,mode,scope);
   await current(database,actor,key,command.permissions);
-  await database.batch(boundaries.flatMap(item=>item.boundary.before));
+  await runPurchaseBoundary(database,boundaries.flatMap(item=>item.boundary.before));
   const result=await run(database);
   await flushFinanceDeferredEffects(database);
   const after=await transferPurchaseSource(database,actor,command.target);
@@ -82,7 +82,7 @@ export async function withTransferPurchasedCommand<Result>(owner:SqlDatabase,act
   const warehouseGuards=replay?[]:await Promise.all(locations.map(side=>command.target.kind==="transfer"
    ?inventoryTransferSources(database).guardWarehouseVersion(key,`final-${side}-warehouse`,after[`${side}_warehouse_id` as keyof Source]??null,actor.companyId,after[`${side}_branch_id` as keyof Source]??null,after[`${side}_warehouse_version` as keyof Source]??null)
    :inventoryTransitSources(database).guardActiveLocation(key,`final-${side}-warehouse`,after[`${side}_warehouse_id` as keyof Source]??null,actor.companyId,after[`${side}_branch_id` as keyof Source]??null)));
-  const observations=await database.batch([...warehouseGuards,...boundaries.flatMap(item=>[...item.boundary.after,clearWorkflowCommandAssertions(database, item.key)]),clearWorkflowCommandAssertions(database, key)]);
+  const observations=await runPurchaseBoundary(database,[...warehouseGuards,...boundaries.flatMap(item=>[...item.boundary.after,clearWorkflowCommandAssertions(database, item.key)]),clearWorkflowCommandAssertions(database, key)]);
   boundaries[0]?.boundary.observe?.(observations);return result;
  });}catch(error){throw purchaseCommandFailure(error)??financialConstraintError(error)??error;}
 }
