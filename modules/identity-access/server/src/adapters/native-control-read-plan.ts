@@ -147,6 +147,11 @@ export const PC_ADMIN_WORKSPACE_ACTOR_SCOPE = 'pc_admin_workspace_actor_scope';
 export const PC_ADMIN_WORKSPACE_ACTOR_SCOPE_HR = 'pc_admin_workspace_actor_scope_hr';
 export const PC_BETA_TEAM_INVITATION_ACTIVE = 'pc_beta_team_invitation_active';
 export const PC_KNOWN_DIRECTORY_GROUP = 'pc_known_directory_group';
+export const PC_QUEUED_PERMISSION_AUTHORITY = 'pc_queued_permission_authority';
+export const PC_QUEUED_ACCOUNT_AUTHORITY = 'pc_queued_account_authority';
+export const PC_QUEUED_ACCOUNT_AUTHORITY_CONTEXT = 'pc_queued_account_authority_context';
+export const PC_QUEUED_ACCOUNT_HR = 'pc_queued_account_hr';
+export const PC_QUEUED_ACCOUNT_CONTEXT_HR = 'pc_queued_account_context_hr';
 export const PC_PMS_ASSIGNEE_SCOPE = 'pc_pms_assignee_scope';
 export const PC_MESSAGING_PEOPLE = 'pc_messaging_people';
 export const PC_MESSAGING_PEOPLE_TEAM = 'pc_messaging_people_team';
@@ -713,6 +718,11 @@ const BINDS: Readonly<Record<string, readonly Bind[]>> = {
   [PC_ADMIN_WORKSPACE_ACTOR_SCOPE_HR]: ['text','text-or-null','text-or-null','text','text','text','int-or-null','int-or-null','int-or-null','int-or-null','text-or-null','text','text','int-or-null','text','text','int-or-null','int-or-null','int-or-null','text','text','int','text','text','text','int'],
   [PC_BETA_TEAM_INVITATION_ACTIVE]: ['text', 'text', 'int'],
   [PC_KNOWN_DIRECTORY_GROUP]: ['text', 'text', 'text'],
+  [PC_QUEUED_PERMISSION_AUTHORITY]: ['text', 'text', 'text', 'text', 'text', 'text-or-null', 'int-or-null', 'text', 'int-or-null', 'text', 'text-or-null', 'text-or-null'],
+  [PC_QUEUED_ACCOUNT_AUTHORITY]: ['text', 'text', 'text', 'int-or-null', 'int-or-null', 'int-or-null', 'int-or-null', 'text-or-null', 'text', 'text', 'int-or-null', 'text', 'text', 'int-or-null', 'int-or-null', 'int-or-null', 'text', 'text-or-null', 'int-or-null', 'text', 'int-or-null', 'text', 'text-or-null', 'text-or-null'],
+  [PC_QUEUED_ACCOUNT_AUTHORITY_CONTEXT]: ['text', 'text', 'text', 'int-or-null', 'int-or-null', 'int-or-null', 'int-or-null', 'text-or-null', 'text', 'text', 'int-or-null', 'text', 'text', 'int-or-null', 'int-or-null', 'int-or-null', 'text', 'text', 'text', 'text', 'int', 'int', 'text', 'text-or-null', 'int-or-null', 'text', 'int-or-null', 'text', 'text-or-null', 'text-or-null'],
+  [PC_QUEUED_ACCOUNT_HR]: ['text', 'text', 'text', 'int-or-null', 'int-or-null', 'int-or-null', 'int-or-null', 'text-or-null', 'text', 'text', 'int-or-null', 'text', 'text', 'int-or-null', 'int-or-null', 'int-or-null', 'text', 'text', 'int', 'text', 'text', 'text-or-null', 'int-or-null', 'text', 'int-or-null', 'text', 'text-or-null', 'text-or-null'],
+  [PC_QUEUED_ACCOUNT_CONTEXT_HR]: ['text', 'text', 'text', 'int-or-null', 'int-or-null', 'int-or-null', 'int-or-null', 'text-or-null', 'text', 'text', 'int-or-null', 'text', 'text', 'int-or-null', 'int-or-null', 'int-or-null', 'text', 'text', 'text', 'text', 'int', 'int', 'text', 'text', 'int', 'text', 'text', 'text-or-null', 'int-or-null', 'text', 'int-or-null', 'text', 'text-or-null', 'text-or-null'],
   [PC_PMS_ASSIGNEE_SCOPE]: ['text', 'text', 'int', 'int', 'text-or-null'],
   [PC_MESSAGING_PEOPLE]: ['text', 'int', 'int'],
   [PC_MESSAGING_PEOPLE_TEAM]: ['text', 'int', 'int', 'text'],
@@ -1040,6 +1050,11 @@ const PLAN_SHAS: Readonly<Record<string, string>> = {
   [PC_ADMIN_WORKSPACE_ACTOR_SCOPE_HR]: 'bebafc56ec2b7a9e17c107767c5f328a86b7f57451837d52db5ab5e524a6c0ae',
   [PC_BETA_TEAM_INVITATION_ACTIVE]: '57c266c631a97fd28a8d3b0ddb9ef8b0be4178c7fd7da9faa565c68a5ab49d3e',
   [PC_KNOWN_DIRECTORY_GROUP]: 'b97b69d490be997d2199a586967330d4965c628dec210d224d7d13967a19f00c',
+  [PC_QUEUED_PERMISSION_AUTHORITY]: '49b5edd508eb66a6d1f6367787a5699edac457bc954fe738e5d467c9536d741d',
+  [PC_QUEUED_ACCOUNT_AUTHORITY]: 'c646584e87d269f844fbdc0604ac47e151406862216b588f745405bab2771982',
+  [PC_QUEUED_ACCOUNT_AUTHORITY_CONTEXT]: '68fb8757aac494d72e3fa1ad26d48f8c500fe1540fcee2b994a74be371226e16',
+  [PC_QUEUED_ACCOUNT_HR]: 'f49c12884ad9a3acfa72587521cf4477d86b4ba8288ee7d015992018b5b0fe4a',
+  [PC_QUEUED_ACCOUNT_CONTEXT_HR]: '0d69cffd44eacd8dcade348e0c513524d9c52e24afe5c77ab42ced9f63064fb0',
   [PC_PMS_ASSIGNEE_SCOPE]: 'e58479f2bf8d662fca7f25f0f45b1a9b3517cb413361b21e97a5cc94fa663806',
   [PC_MESSAGING_PEOPLE]: '4ccf9f1afc552d78f20722a82b511b2f478a75bab5fef1caad274a4cede43562',
   [PC_MESSAGING_PEOPLE_TEAM]: '4bcb91f2f612a281a69fd9b51040adf493e974159045645dce7eb5f5520fd0bb',

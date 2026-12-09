@@ -8,9 +8,8 @@ import {assignmentReadSql,currentAssignmentReadScope} from '@erpx/identity-acces
 import {workflowActiveContext,workflowActiveGrant} from '@erpx/identity-access-server/adapters/workflow-command-authority';
 import {lockQueuedOrganizationAuthority} from '@erpx/organization-server/public/queued-command-authority';
 import {lockQueuedPeopleAuthority} from '@erpx/people-payroll-server/public/queued-command-authority';
-import {revokedSessionHeadSql} from './read-tail-family-r36';
 import { executeNativeFirst } from '@erpx/platform-runtime-server/public/native-plan';
-import {planIdentityControlRead,planIdentityStatement,PC_LOCK_QUEUED_AUTHORITY_SHARE,PC_QUEUED_ASSIGNMENT_VERSION} from './native-control-read-plan';
+import {planIdentityControlRead,planIdentityStatement,PC_LOCK_QUEUED_AUTHORITY_SHARE,PC_QUEUED_ACCOUNT_AUTHORITY,PC_QUEUED_ACCOUNT_AUTHORITY_CONTEXT,PC_QUEUED_ACCOUNT_CONTEXT_HR,PC_QUEUED_ACCOUNT_HR,PC_QUEUED_ASSIGNMENT_VERSION,PC_QUEUED_PERMISSION_AUTHORITY} from './native-control-read-plan';
 /** Cover inserted and changed authority sources before any owner snapshot. */
 export async function lockQueuedCommandAuthority(database:SqlDatabase){
  await planIdentityStatement(database,PC_LOCK_QUEUED_AUTHORITY_SHARE,[]).run();
@@ -19,8 +18,10 @@ export async function lockQueuedCommandAuthority(database:SqlDatabase){
 /** Read-only after the owner's deferred-effects flush. The caller retains the
  * source leases; no role is selected or fabricated for this queued identity. */
 async function queuedAuthority(database:SqlDatabase,actor:WorkContext,permission?:string){
- const scope=permission?{where:assignmentReadSql('queued_scope',permission),args:[actor.assignmentId,actor.userId,actor.role]}:currentAssignmentReadScope(actor,'workforce_actor_scope'),alias=permission?'queued_scope':'workforce_actor_scope';
- const row=await database.prepare(`SELECT ${scope.where} AND NOT EXISTS(${revokedSessionHeadSql('?', `${alias}.company_id`, '?', 'aliased-company-first')}) AND (?::bigint IS NULL OR EXISTS(SELECT 1 FROM assignments a WHERE a.id=? AND a.version=?)) allowed FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) ${alias}`).bind(...scope.args,actor.userId,actor.authority?.sessionId??null,actor.iam?.queuedAssignmentVersion??null,actor.assignmentId,actor.iam?.queuedAssignmentVersion??null,actor.companyId,actor.branchId,actor.departmentId).first<boolean>('allowed');
+ const scope=permission?{args:[actor.assignmentId,actor.userId,actor.role]}:currentAssignmentReadScope(actor,'workforce_actor_scope');
+ const kind=permission?PC_QUEUED_PERMISSION_AUTHORITY:actor.authority?(actor.iam?.hrAppointmentVersion!==undefined?PC_QUEUED_ACCOUNT_CONTEXT_HR:PC_QUEUED_ACCOUNT_AUTHORITY_CONTEXT):(actor.iam?.hrAppointmentVersion!==undefined?PC_QUEUED_ACCOUNT_HR:PC_QUEUED_ACCOUNT_AUTHORITY);
+ const values=[...scope.args,...(permission?[permission]:[]),actor.userId,actor.authority?.sessionId??null,actor.iam?.queuedAssignmentVersion??null,actor.assignmentId,actor.iam?.queuedAssignmentVersion??null,actor.companyId,actor.branchId,actor.departmentId];
+ const row=await executeNativeFirst<boolean>(database,await planIdentityControlRead(kind,values),'allowed');
  if(!row)throw new ApiError(403,'QUEUED_AUTHORITY_CHANGED','The original queued assignment or principal is no longer current.');
  if(actor.authority){const context=await workflowActiveContext(database,actor);if(!context||context.revision!==actor.authority.revision||context.assignment_id!==actor.assignmentId||context.assignment_version!==actor.authority.assignmentVersion||!await workflowActiveGrant(database,actor,Date.now()))throw new ApiError(403,'QUEUED_AUTHORITY_CHANGED','The original queued Work context changed.');}
  const current=await loadIamAuthority(database,actor.companyId,actor.userId,actor.role,actor.authority?.sessionId);
