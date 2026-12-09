@@ -1,5 +1,5 @@
 import 'server-only';
-import { nativeCommerceGuard, nativeCommerceReadFirst, RD_GUARD_POSTING_ABSENT, RD_POSTING_HISTORY_STATE, RD_POSTING_MAPPING_STATE, RD_POSTING_RECEIPT, RD_POSTING_SETUP_PRODUCT_ENTRY, RD_POSTING_SETUP_PRODUCT_ENTRY_BUILT, RD_POSTING_SETUP_PRODUCT_ENTRY_SCHEDULED } from './native-commerce-read';
+import { nativeCommerceGuard, nativeCommerceReadFirst, RD_GUARD_POSTING_ABSENT, RD_POSTING_HISTORY_STATE, RD_POSTING_MAPPING_STATE, RD_POSTING_RECEIPT, RD_POSTING_SETUP_PRODUCT_ENTRY, RD_POSTING_SETUP_PRODUCT_ENTRY_BUILT, RD_POSTING_SETUP_PRODUCT_ENTRY_ENG, RD_POSTING_SETUP_PRODUCT_ENTRY_SCHEDULED } from './native-commerce-read';
 import { COMMERCE_LOCK_SETTINGS_WRITER, nativeCommerceLockContract } from './native-commerce-lock';
 
 import { nativePostingCommit } from '@erpx/commerce-server/adapters/native-owner-write';
@@ -8,16 +8,14 @@ import type {WorkContext} from '@erpx/identity-access-server/public/authorizatio
 import {hasPermission} from '@erpx/identity-access-ui/lib/permissions';
 import {lockQueuedCommandAuthority} from '@erpx/identity-access-server/public/queued-command-authority';
 import {loadIamAuthority} from '@erpx/identity-access-server/public/iam-store';
-import {assignmentReadSql} from '@erpx/identity-access-server/public/record-source-authority';
-import {platformOwnerProjectionSources as identitySources} from '@erpx/identity-access-server/public/platform-owner-projection-sources';
 import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-availability";
-import { engineeringVerificationPredicate } from "@erpx/platform-administration-server/public/engineering-verification";
+import { engineeringVerificationContext, engineeringVerificationPredicate } from "@erpx/platform-administration-server/public/engineering-verification";
 import {lockScheduledFeatureSources} from '@erpx/pms-server/public/scheduled-feature-source-locks';
 import {holdingResources} from '../../../../../platform/runtime/server/src/public/runtime';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {isTransactionalSqlDatabase,type SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {companyPurchaseReadLocks,readPurchasedAccesses,checkPurchasedCapability,purchaseCommandBoundary,purchaseCommandFailure} from '@erpx/commercial-server/public/purchase-command-boundary';
-import {packageClockSql,purchasedCapabilityPredicate} from '@erpx/commercial-server/public/purchased-capability-sql';
+import {purchasedCapabilityPredicate} from '@erpx/commercial-server/public/purchased-capability-sql';
 import {flushFinanceDeferredEffects} from '@erpx/finance-server/public/finance-transactions';
 import {requireCommercePostingFinanceAuthority,commercePostingFinanceSourceReadLocks,commercePostingFinanceReferences,validateCommercePostingFinanceReferences} from '@erpx/finance-server/public/commerce-posting-setup';
 import {replayCommand} from '@erpx/workflow-server/public/commands';
@@ -104,24 +102,22 @@ export async function commercePostingSetupProductEntry(database:SqlDatabase,scop
  const scheduledTrue=scheduled.every(fragment=>fragment==='TRUE');
  // Production scheduled form (manufacturing precedent, exact-form gate): no
  // engineering attestation and the unbuilt-artifact FALSE acceptance
- // segments. A built artifact stamps its software version into the
- // acceptance EXISTS and an attested context wraps the fragment; both fail
- // these checks and keep the retained fallback below.
+ // segments. Built and engineering forms dispatch to their planner kinds
+ // below; anything else fails closed.
  const rolloutForms=["FROM company_feature_rollouts f WHERE f.company_id=posting_entry_scope.company_id AND f.module_id='procurement'","FROM company_feature_rollouts f WHERE f.company_id=posting_entry_scope.company_id AND f.module_id='finance'"];
  const scheduledProd=process.env.NODE_ENV==='production'&&engineeringVerificationPredicate('engineering_subject.company_id')==='FALSE'&&scheduled.every((fragment,index)=>fragment.startsWith('EXISTS(')&&fragment.includes(rolloutForms[index])&&fragment.includes('AND FALSE)) END))')&&!fragment.includes('company_release_acceptances')&&!fragment.includes('engineering_verification_contexts'))&&purchases.every(fragment=>fragment.startsWith('(')&&fragment.includes('company_package_history_rights'));
  // Built form: stamped acceptance EXISTS in both segments, no engineering
  // attestation. The planner substitutes its compiled artifact stamp and
- // fails closed when unbuilt. Engineering-attested forms exceed the
- // plan-route request cap and keep the retained fallback below.
+ // fails closed when unbuilt.
  const builtStamp=(fragment:string)=>fragment.match(/release\.software_version='([^']+)'/)?.[1];
  const scheduledBuilt=process.env.NODE_ENV==='production'&&engineeringVerificationPredicate('engineering_subject.company_id')==='FALSE'&&scheduled.every((fragment,index)=>fragment.startsWith('EXISTS(')&&fragment.includes(rolloutForms[index])&&fragment.includes('company_release_acceptances')&&builtStamp(fragment)?.startsWith('release-')&&!fragment.includes('engineering_verification_contexts'))&&builtStamp(scheduled[0])!==undefined&&builtStamp(scheduled[0])===builtStamp(scheduled[1])&&purchases.every(fragment=>fragment.startsWith('(')&&fragment.includes('company_package_history_rights'));
- const entryBinds=[scope.companyId,scope.assignmentId,scope.userId,scope.role,scope.assignmentVersion,scope.assignmentId,scope.userId,scope.role,scope.assignmentId,scope.userId,scope.role,scope.assignmentId,scope.userId,scope.role];
- const current=scheduledTrue?await nativeCommerceReadFirst<Record<string,unknown>>(RD_POSTING_SETUP_PRODUCT_ENTRY,entryBinds,database):scheduledProd?await nativeCommerceReadFirst<Record<string,unknown>>(RD_POSTING_SETUP_PRODUCT_ENTRY_SCHEDULED,entryBinds,database):scheduledBuilt?await nativeCommerceReadFirst<Record<string,unknown>>(RD_POSTING_SETUP_PRODUCT_ENTRY_BUILT,entryBinds,database):await database.prepare(`WITH posting_entry_clock AS MATERIALIZED(SELECT ${packageClockSql} now_ms)
-  SELECT a.id FROM (${identitySources.assignments}) a CROSS JOIN (SELECT ?::text company_id,NULL::text branch_id,NULL::text department_id) posting_entry_scope CROSS JOIN posting_entry_clock
-  WHERE a.id=? AND a.user_id=? AND a.company_id=posting_entry_scope.company_id AND a.role=? AND a.version=? AND a.scope_kind='holding'
-   AND ${assignmentReadSql('posting_entry_scope','finance.read')} AND (${assignmentReadSql('posting_entry_scope','finance.write')} OR ${assignmentReadSql('posting_entry_scope','finance.approve')})
-   AND ${scheduled.join(' AND ')}
-   AND ${purchases.join(' AND ')}`)
-  .bind(...entryBinds).first();
+  // Engineering form: compact literals from the attestation context; the
+ // planner reconstructs each wrapped segment (request stays far under the
+ // plan-route cap). Unbuilt artifacts fail closed in the planner.
+ const engContext=process.env.NODE_ENV==='production'?engineeringVerificationContext():null;
+ const scheduledEng=engContext!==null&&scheduled.every(fragment=>fragment.startsWith('(SELECT ('))&&purchases.every(fragment=>fragment.startsWith('(')&&fragment.includes('company_package_history_rights'));
+const entryBinds=[scope.companyId,scope.assignmentId,scope.userId,scope.role,scope.assignmentVersion,scope.assignmentId,scope.userId,scope.role,scope.assignmentId,scope.userId,scope.role,scope.assignmentId,scope.userId,scope.role];
+ const engValues=engContext?[...entryBinds,engContext.run,engContext.sourceFingerprint,engContext.fileManifestSha256,engContext.nativeRoster?'roster':'db',...(engContext.nativeRoster?[engContext.nativeRoster.postmasterStartedMs,engContext.nativeRoster.entries.filter(e=>/^H00[1-3]_DB$/.test(e.binding)).map(e=>`${e.token}:${e.oid}`).join(',')]:[])]:entryBinds;
+ const current=scheduledTrue?await nativeCommerceReadFirst<Record<string,unknown>>(RD_POSTING_SETUP_PRODUCT_ENTRY,entryBinds,database):scheduledProd?await nativeCommerceReadFirst<Record<string,unknown>>(RD_POSTING_SETUP_PRODUCT_ENTRY_SCHEDULED,entryBinds,database):scheduledBuilt?await nativeCommerceReadFirst<Record<string,unknown>>(RD_POSTING_SETUP_PRODUCT_ENTRY_BUILT,entryBinds,database):scheduledEng?await nativeCommerceReadFirst<Record<string,unknown>>(RD_POSTING_SETUP_PRODUCT_ENTRY_ENG,engValues,database):await Promise.reject(new ApiError(503,'COMMERCE_POSTING_ENTRY_UNAVAILABLE','The posting setup entry could not be planned.'));
  return current?{revision:createHash('sha256').update(JSON.stringify([scope.companyId,scope.assignmentId,scope.assignmentVersion,scope.role,iam.identityVersion,iam.roleRevision,iam.hrAppointmentVersion,access[capabilities[0]].revision])).digest('hex'),purchasePurpose:'history' as const}:null;
 }
