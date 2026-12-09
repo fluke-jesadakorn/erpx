@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33254,
+    "revision": 33259,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T12:03:20.152Z",
-      "expiresAt": "2026-12-09T12:33:20.152Z",
+      "heartbeatAt": "2026-12-09T12:03:45.727Z",
+      "expiresAt": "2026-12-09T12:33:45.727Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -357441,7 +357441,7 @@
         "owner": "commerce",
         "title": "Commerce posting eng cap design",
         "kind": "migration",
-        "status": "pending",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -357457,13 +357457,34 @@
           "owner:commerce"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "6105db34df841834446f8c5102f5df2ed28e7033",
+        "implementedCommit": "5393e2ebbe06547a51c87eca8c4feb458bcc7ddc",
+        "lastPushedSha": "5393e2ebbe06547a51c87eca8c4feb458bcc7ddc",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "5393e2ebbe06547a51c87eca8c4feb458bcc7ddc",
+            "before": 2,
+            "after": 0,
+            "note": "Eng kinds fit 8192 cap via compact literal-only trailing values (run/fp/manifest/identityKind/roster token:oid pairs ~0.5KB worst roster vs 15.5-21.3KB fragment-full; >15x headroom, no cap raise). Planner reconstructs per-module eng segments byte-exact (stamp substitution from compiled artifact, identity rebuilt, artifact==release-fp validated; roster exactly 3 H00x entries unique tokens canonical oids). Templates posting-eng aa1fe5ea / service-eng 183bfdf6, assemblies byte-equal census db+roster both entries. Fallbacks deleted both files; residual unbuilt+attestation form unreachable (attestation acceptance requires built artifact) and planner rejects it fail-closed."
+          },
+          {
+            "command": "cargo test -p erpx-commerce-server --lib",
+            "result": "passed",
+            "sourceSha": "5393e2ebbe06547a51c87eca8c4feb458bcc7ddc",
+            "note": "126 passed incl eng assembly/size/rejection tests (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "5393e2ebbe06547a51c87eca8c4feb458bcc7ddc",
+            "note": "worker exit 0; lead re-run no commerce error lines."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Eng requests 15.5-21.3KB exceed order_http BODY_LIMIT 8192 (posting-db 15.5K/roster 18.9K, service-db 16.3K/roster 21.3K) - STOPPED census-only. Recommended: compact literal-only trailing values (run/fp/manifest/identity roster entries) with planner-side segment reconstruction (PMS pattern) fitting cap, or lead-approved cap raise with arithmetic (256KB precedent ops). Decide next slice.",
+        "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
       },
@@ -357979,20 +358000,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 3278,
-      "migratedPackets": 2800,
+      "migratedPackets": 2801,
       "statusCounts": {
-        "pending": 48,
+        "pending": 47,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2800,
+        "migrated": 2801,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T12:03:31.670Z",
+    "updatedAt": "2026-12-09T12:03:58.388Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
