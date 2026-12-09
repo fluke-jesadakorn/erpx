@@ -8,7 +8,6 @@ import { transactionDatabase, type PostgresDatabase } from "@erpx/platform-runti
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import type { IamActor } from "@erpx/identity-access-server/public/iam-context";
 import { assertCompanyScope } from "@erpx/identity-access-server/public/iam-context";
-import { iamDb } from "@erpx/identity-access-server/public/iam-db";
 import { iamCommand } from "@erpx/identity-access-server/public/iam-transactions";
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
@@ -72,7 +71,7 @@ catch (error) {
         throw new ApiError(error.status, error.code, error.message);
     throw error;
 } }
-function application(db: PostgresDatabase) { return createPeopleTemplateApplication({ repository: repository(iamDb(db).pool, db), clock: { now: Date.now }, identifiers: { next: randomUUID }, hash: value => createHash('sha256').update(value).digest('hex'), companyScope: assertCompanyScope, authorize: requirePermission, command: (actor, key, operation, input, permission, run) => external(() => iamCommand(db, actor, key, operation, input, permission, c => run(repository(c, transactionDatabase(c))))), preview: async (run) => { const c = await iamDb(db).pool.connect(); try {
+function application(db: PostgresDatabase) { return createPeopleTemplateApplication({ repository: repository(db.pool, db), clock: { now: Date.now }, identifiers: { next: randomUUID }, hash: value => createHash('sha256').update(value).digest('hex'), companyScope: assertCompanyScope, authorize: requirePermission, command: (actor, key, operation, input, permission, run) => external(() => iamCommand(db, actor, key, operation, input, permission, c => run(repository(c, transactionDatabase(c))))), preview: async (run) => { const c = await db.pool.connect(); try {
         await ppLockRows(PP_TX_REPEATABLE_READ_BEGIN, [], transactionDatabase(c));
         return await run(repository(c, transactionDatabase(c)));
     }

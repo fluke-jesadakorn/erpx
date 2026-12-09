@@ -27,7 +27,7 @@ import { z } from "zod";
 import { packageInput, type AccessPackage, type AccessPackageDefinition, type LifecycleCase, type LifecycleInput, type PeopleLifecycleData, type PreparationTask } from "@erpx/people-payroll-ui/lib/people-lifecycle";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
-import type { PostgresDatabase } from "@erpx/platform-runtime-server/public/runtime/postgres";
+import { transactionDatabase, type PostgresDatabase } from "@erpx/platform-runtime-server/public/runtime/postgres";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
 import { iamDb } from "@erpx/identity-access-server/public/iam-db";
@@ -46,29 +46,8 @@ import { peopleLifecycleOrganizationFacts } from '@erpx/organization-server/publ
 import { peopleLifecycleIdentityAccessFacts } from '@erpx/identity-access-server/public/people-lifecycle-facts';
 import { peopleLifecycleWorkflowFacts } from '@erpx/workflow-server/public/people-lifecycle-facts';
 export { lifecycleSettingsInput, rehireInput } from '@erpx/people-payroll-server/domain/people-lifecycle';
-function clientDatabase(c: PoolClient): SqlDatabase {
-    return {
-        prepare(sql: string) {
-            const make = (args: unknown[]) => ({
-                bind: (...v: unknown[]) => make(v),
-                all: async () => {
-                    index = 0;
-                    return {
-                        results: (await c.query(sql.replace(/\?/g, () => `$${++index}`), args)).rows,
-                    };
-                },
-                first: async () => {
-                    index = 0;
-                    return ((await c.query(sql.replace(/\?/g, () => `$${++index}`), args)).rows[0] ?? null);
-                },
-            });
-            let index = 0;
-            return make([]);
-        },
-    } as unknown as SqlDatabase;
-}
 function applicationPorts(raw: SqlDatabase, client?: PoolClient, actor?: WorkContext): PeopleLifecyclePorts<SqlStatement> {
-    const database = iamDb(client ? clientDatabase(client) : raw);
+    const database = iamDb(client ? transactionDatabase(client) : raw);
     const repository: PeopleLifecycleRepository<SqlStatement> = { readLegacyCaseForPlacementRow(companyId: string, personId: string) {
             return nativePeoplePayrollReadAll<{ id: string; version: number; status: string; kind: LifecycleCase["kind"]; effective_at: number; branch_id: string | null; department_id: string | null }>(PEOPLE_PAYROLL_RD_LIFECYCLE_LEGACY_CASE_ROW, [companyId, personId], database).then(result => result.results[0] ?? null);
         },
