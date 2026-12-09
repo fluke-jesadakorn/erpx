@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33041,
+    "revision": 33047,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T11:30:13.959Z",
-      "expiresAt": "2026-12-09T12:00:13.959Z",
+      "heartbeatAt": "2026-12-09T11:30:56.501Z",
+      "expiresAt": "2026-12-09T12:00:56.501Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -355672,7 +355672,7 @@
         "owner": "benefits",
         "title": "Benefits exec drilldown auth-hr cap shapes",
         "kind": "migration",
-        "status": "pending",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -355687,13 +355687,34 @@
           "owner:benefits"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "8d153bdbc8e0f89b5fce403eab6b1bd3fde4aca6",
+        "implementedCommit": "b6e8d84d41c5d12012c5994c1e671223789e1046",
+        "lastPushedSha": "b6e8d84d41c5d12012c5994c1e671223789e1046",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "b6e8d84d41c5d12012c5994c1e671223789e1046",
+            "before": 8,
+            "after": 0,
+            "note": "8 kinds native (4 TRUE in STATEMENTS 109 -> 113 + 4 ENG 2-slot in ENG_STATEMENTS 32 -> 36). Bind cap 64 -> 72 benefits-local only (bridge plan() + route plan_read_body; widest auth_hr rev ENG = 67+2 slots = 69 <= 72; assembled <=15KB << 64KB reply/body caps unchanged). Planner generalized company_exprs list (single-expr kinds byte-unchanged). Execution site unchanged (platform readMetricSources on caller unit) - only SQL assembly moved to Rust planner. Benefits audit = 0."
+          },
+          {
+            "command": "cargo test -p erpx-benefits-server --lib",
+            "result": "passed",
+            "sourceSha": "b6e8d84d41c5d12012c5994c1e671223789e1046",
+            "note": "52 passed incl raised-cap route test (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "b6e8d84d41c5d12012c5994c1e671223789e1046",
+            "note": "worker exit 0; lead re-run no benefits error lines."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Drilldown source auth_hr shapes (4: perm/noperm x rev/norev, binds 65/67) retained composition over 64-bind cap; census execution site + honest cap raise (64->72 arithmetic) then register, or document permanent composition. File itself audit-clean (composition executes in consumers).",
+        "nextAction": "Closed by lead; pre-existing-12 ENG tracked.",
         "handoff": null,
         "scopeRefinementRequired": false
       },
@@ -356114,6 +356135,36 @@
         "nextAction": "Closed by lead; PP built-eng remains tracked.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.benefits.drilldown-eng12",
+        "goalId": "G4",
+        "owner": "benefits",
+        "title": "Benefits drilldown pre-existing ENG composition",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/benefits/server/src/adapters/executive-metric-projections.ts",
+          "modules/benefits/server/src/adapters/native_owner_read_sql.rs",
+          "modules/benefits/server/src/adapters/native-benefit-read.ts",
+          "tests/unit/benefits/**"
+        ],
+        "resources": [
+          "owner:benefits"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "ENG forms of pre-existing 12 drilldown shapes (noauth_nohr/noauth_hr/auth_nohr x perm/noperm x rev/norev) retained TS composition executed via platform readMetricSources (not a benefits prepare site). Register 2-slot ENG templates generalized from auth_hr slice (company_exprs [workforce, benefit_source]) to complete drilldown coverage; mixed-category scheduled forms unreachable same-process.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -356122,21 +356173,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3246,
-      "migratedPackets": 2764,
+      "totalPackets": 3247,
+      "migratedPackets": 2765,
       "statusCounts": {
         "pending": 52,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2764,
+        "migrated": 2765,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T11:30:45.033Z",
+    "updatedAt": "2026-12-09T11:31:07.924Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
