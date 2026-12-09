@@ -43,7 +43,7 @@ export class NativeCommerceOwnerWriteError extends Error {
 }
 const isRecord = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
 export type CommerceOwnerWriteKind =
-  | 'settings.initialize' | 'billing-test.document' | 'billing-test.entry' | 'billing-test.line'
+  | 'settings.initialize' | 'billing-test.document' | 'billing-test.entry' | 'billing-test.line' | 'billing-test.document-status'
   | 'supplier.fulfillment-version' | 'supplier.order-version' | 'supplier.fulfillment-links'
   | 'mfg-existing-posting-confirmation' | 'goods-carrying' | 'order.posted-revision'
   | 'order.version-bump' | 'order.create' | 'order.lines-create' | 'order.transition' | 'order.convert'

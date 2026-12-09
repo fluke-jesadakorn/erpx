@@ -31,6 +31,9 @@ pub fn kind_spec(kind: &str) -> Option<(&'static str, usize, &'static str)> {
         "billing-test.document" => ("billing_test_document", 8, "billing_test_finance_documents"),
         "billing-test.entry" => ("billing_test_entry", 6, "billing_test_finance_entries"),
         "billing-test.line" => ("billing_test_line", 8, "billing_test_finance_lines"),
+        "billing-test.document-status" => {
+            ("billing_test_document_status", 3, "billing_test_finance_documents")
+        }
         "supplier.fulfillment-version" => ("fulfillment_version", 1, "commerce_fulfillments"),
         "supplier.order-version" => ("order_version", 2, "commerce_orders"),
         "goods-carrying" => ("goods_carrying", 20, "commerce_invoice_goods_carrying"),

@@ -2672,6 +2672,84 @@ const SQL_GUARD_ATTACHMENT_FILE_SCOPE_SALES: &str = r#"(SELECT (EXISTS(SELECT 1 
     AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=commerce_file_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=commerce_file_scope.department_id))) FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) commerce_file_scope)"#;
 const READ_GUARD_ATTACHMENT_FILE_SCOPE_SALES: NativeCommerceReadStatement = NativeCommerceReadStatement { kind: RD_GUARD_ATTACHMENT_FILE_SCOPE_SALES, sql: SQL_GUARD_ATTACHMENT_FILE_SCOPE_SALES, bind_count: 6 };
 
+/// Native successor for `commerce_rd_exec_metric_sales_cancellations_default`. The caller binds `scope x5, from_ms, to_ms`.
+pub const RD_EXEC_METRIC_SALES_CANCELLATIONS_DEFAULT: &str = "commerce_rd_exec_metric_sales_cancellations_default";
+const SQL_EXEC_METRIC_SALES_CANCELLATIONS_DEFAULT: &str = r#"SELECT 'Cancelled sales orders' label,count(*)::text value FROM commerce_orders o
+      WHERE o.company_id=? AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?) AND o.kind='sales' AND o.state='cancelled' 
+        AND o.updated_at>=? AND o.updated_at<? GROUP BY 1 ORDER BY 1"#;
+const READ_EXEC_METRIC_SALES_CANCELLATIONS_DEFAULT: NativeCommerceReadStatement = NativeCommerceReadStatement { kind: RD_EXEC_METRIC_SALES_CANCELLATIONS_DEFAULT, sql: SQL_EXEC_METRIC_SALES_CANCELLATIONS_DEFAULT, bind_count: 7 };
+
+/// Native successor for `commerce_rd_exec_metric_sales_cancellations_month`. The caller binds `scope x5, from_ms, to_ms`.
+pub const RD_EXEC_METRIC_SALES_CANCELLATIONS_MONTH: &str = "commerce_rd_exec_metric_sales_cancellations_month";
+const SQL_EXEC_METRIC_SALES_CANCELLATIONS_MONTH: &str = r#"SELECT to_char(to_timestamp(o.updated_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM') label,count(*)::text value FROM commerce_orders o
+      WHERE o.company_id=? AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?) AND o.kind='sales' AND o.state='cancelled' 
+        AND o.updated_at>=? AND o.updated_at<? GROUP BY 1 ORDER BY 1"#;
+const READ_EXEC_METRIC_SALES_CANCELLATIONS_MONTH: NativeCommerceReadStatement = NativeCommerceReadStatement { kind: RD_EXEC_METRIC_SALES_CANCELLATIONS_MONTH, sql: SQL_EXEC_METRIC_SALES_CANCELLATIONS_MONTH, bind_count: 7 };
+
+/// Native successor for `commerce_rd_exec_metric_sales_cancellations_branch`. The caller binds `scope x5, from_ms, to_ms`.
+pub const RD_EXEC_METRIC_SALES_CANCELLATIONS_BRANCH: &str = "commerce_rd_exec_metric_sales_cancellations_branch";
+const SQL_EXEC_METRIC_SALES_CANCELLATIONS_BRANCH: &str = r#"SELECT COALESCE((SELECT n.display_name FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) n WHERE n.id=o.branch_id AND n.company_id=o.company_id),'Company-wide') label,count(*)::text value FROM commerce_orders o
+      WHERE o.company_id=? AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?) AND o.kind='sales' AND o.state='cancelled' 
+        AND o.updated_at>=? AND o.updated_at<? GROUP BY 1 ORDER BY 1"#;
+const READ_EXEC_METRIC_SALES_CANCELLATIONS_BRANCH: NativeCommerceReadStatement = NativeCommerceReadStatement { kind: RD_EXEC_METRIC_SALES_CANCELLATIONS_BRANCH, sql: SQL_EXEC_METRIC_SALES_CANCELLATIONS_BRANCH, bind_count: 7 };
+
+/// Native successor for `commerce_rd_exec_metric_sales_cancellation_value_default`. The caller binds `scope x5, currency, from_ms, to_ms`.
+pub const RD_EXEC_METRIC_SALES_CANCELLATION_VALUE_DEFAULT: &str = "commerce_rd_exec_metric_sales_cancellation_value_default";
+const SQL_EXEC_METRIC_SALES_CANCELLATION_VALUE_DEFAULT: &str = r#"SELECT 'Confirmed cancellation value' label,sum(o.subtotal_minor::numeric+o.tax_minor::numeric)::text value FROM commerce_orders o
+      WHERE o.company_id=? AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?) AND o.kind='sales' AND o.state='cancelled' AND o.approved_by IS NOT NULL AND o.currency=?
+        AND o.updated_at>=? AND o.updated_at<? GROUP BY 1 ORDER BY 1"#;
+const READ_EXEC_METRIC_SALES_CANCELLATION_VALUE_DEFAULT: NativeCommerceReadStatement = NativeCommerceReadStatement { kind: RD_EXEC_METRIC_SALES_CANCELLATION_VALUE_DEFAULT, sql: SQL_EXEC_METRIC_SALES_CANCELLATION_VALUE_DEFAULT, bind_count: 8 };
+
+/// Native successor for `commerce_rd_exec_metric_sales_cancellation_value_month`. The caller binds `scope x5, currency, from_ms, to_ms`.
+pub const RD_EXEC_METRIC_SALES_CANCELLATION_VALUE_MONTH: &str = "commerce_rd_exec_metric_sales_cancellation_value_month";
+const SQL_EXEC_METRIC_SALES_CANCELLATION_VALUE_MONTH: &str = r#"SELECT to_char(to_timestamp(o.updated_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM') label,sum(o.subtotal_minor::numeric+o.tax_minor::numeric)::text value FROM commerce_orders o
+      WHERE o.company_id=? AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?) AND o.kind='sales' AND o.state='cancelled' AND o.approved_by IS NOT NULL AND o.currency=?
+        AND o.updated_at>=? AND o.updated_at<? GROUP BY 1 ORDER BY 1"#;
+const READ_EXEC_METRIC_SALES_CANCELLATION_VALUE_MONTH: NativeCommerceReadStatement = NativeCommerceReadStatement { kind: RD_EXEC_METRIC_SALES_CANCELLATION_VALUE_MONTH, sql: SQL_EXEC_METRIC_SALES_CANCELLATION_VALUE_MONTH, bind_count: 8 };
+
+/// Native successor for `commerce_rd_exec_metric_sales_cancellation_value_branch`. The caller binds `scope x5, currency, from_ms, to_ms`.
+pub const RD_EXEC_METRIC_SALES_CANCELLATION_VALUE_BRANCH: &str = "commerce_rd_exec_metric_sales_cancellation_value_branch";
+const SQL_EXEC_METRIC_SALES_CANCELLATION_VALUE_BRANCH: &str = r#"SELECT COALESCE((SELECT n.display_name FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) n WHERE n.id=o.branch_id AND n.company_id=o.company_id),'Company-wide') label,sum(o.subtotal_minor::numeric+o.tax_minor::numeric)::text value FROM commerce_orders o
+      WHERE o.company_id=? AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?) AND o.kind='sales' AND o.state='cancelled' AND o.approved_by IS NOT NULL AND o.currency=?
+        AND o.updated_at>=? AND o.updated_at<? GROUP BY 1 ORDER BY 1"#;
+const READ_EXEC_METRIC_SALES_CANCELLATION_VALUE_BRANCH: NativeCommerceReadStatement = NativeCommerceReadStatement { kind: RD_EXEC_METRIC_SALES_CANCELLATION_VALUE_BRANCH, sql: SQL_EXEC_METRIC_SALES_CANCELLATION_VALUE_BRANCH, bind_count: 8 };
+
+/// Native successor for `commerce_rd_exec_metric_open_po_receipts_default`. The caller binds `scope x5, from, to`.
+pub const RD_EXEC_METRIC_OPEN_PO_RECEIPTS_DEFAULT: &str = "commerce_rd_exec_metric_open_po_receipts_default";
+const SQL_EXEC_METRIC_OPEN_PO_RECEIPTS_DEFAULT: &str = r#"SELECT 'Open PO receipts' label,count(*)::text value FROM commerce_orders o
+      WHERE o.company_id=? AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?) AND o.kind='purchase' AND o.state IN ('confirmed','partially_fulfilled')
+        AND o.due_date BETWEEN ? AND ?
+        AND EXISTS(SELECT 1 FROM commerce_order_lines l WHERE l.order_id=o.id AND l.quantity_milli>l.fulfilled_milli)
+      GROUP BY 1 ORDER BY 1"#;
+const READ_EXEC_METRIC_OPEN_PO_RECEIPTS_DEFAULT: NativeCommerceReadStatement = NativeCommerceReadStatement { kind: RD_EXEC_METRIC_OPEN_PO_RECEIPTS_DEFAULT, sql: SQL_EXEC_METRIC_OPEN_PO_RECEIPTS_DEFAULT, bind_count: 7 };
+
+/// Native successor for `commerce_rd_exec_metric_open_po_receipts_month`. The caller binds `scope x5, from, to`.
+pub const RD_EXEC_METRIC_OPEN_PO_RECEIPTS_MONTH: &str = "commerce_rd_exec_metric_open_po_receipts_month";
+const SQL_EXEC_METRIC_OPEN_PO_RECEIPTS_MONTH: &str = r#"SELECT substring(o.due_date,1,7) label,count(*)::text value FROM commerce_orders o
+      WHERE o.company_id=? AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?) AND o.kind='purchase' AND o.state IN ('confirmed','partially_fulfilled')
+        AND o.due_date BETWEEN ? AND ?
+        AND EXISTS(SELECT 1 FROM commerce_order_lines l WHERE l.order_id=o.id AND l.quantity_milli>l.fulfilled_milli)
+      GROUP BY 1 ORDER BY 1"#;
+const READ_EXEC_METRIC_OPEN_PO_RECEIPTS_MONTH: NativeCommerceReadStatement = NativeCommerceReadStatement { kind: RD_EXEC_METRIC_OPEN_PO_RECEIPTS_MONTH, sql: SQL_EXEC_METRIC_OPEN_PO_RECEIPTS_MONTH, bind_count: 7 };
+
+/// Native successor for `commerce_rd_exec_metric_open_po_receipts_status`. The caller binds `scope x5, from, to`.
+pub const RD_EXEC_METRIC_OPEN_PO_RECEIPTS_STATUS: &str = "commerce_rd_exec_metric_open_po_receipts_status";
+const SQL_EXEC_METRIC_OPEN_PO_RECEIPTS_STATUS: &str = r#"SELECT o.state label,count(*)::text value FROM commerce_orders o
+      WHERE o.company_id=? AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?) AND o.kind='purchase' AND o.state IN ('confirmed','partially_fulfilled')
+        AND o.due_date BETWEEN ? AND ?
+        AND EXISTS(SELECT 1 FROM commerce_order_lines l WHERE l.order_id=o.id AND l.quantity_milli>l.fulfilled_milli)
+      GROUP BY 1 ORDER BY 1"#;
+const READ_EXEC_METRIC_OPEN_PO_RECEIPTS_STATUS: NativeCommerceReadStatement = NativeCommerceReadStatement { kind: RD_EXEC_METRIC_OPEN_PO_RECEIPTS_STATUS, sql: SQL_EXEC_METRIC_OPEN_PO_RECEIPTS_STATUS, bind_count: 7 };
+
+/// Native successor for `commerce_rd_exec_metric_open_po_receipts_branch`. The caller binds `scope x5, from, to`.
+pub const RD_EXEC_METRIC_OPEN_PO_RECEIPTS_BRANCH: &str = "commerce_rd_exec_metric_open_po_receipts_branch";
+const SQL_EXEC_METRIC_OPEN_PO_RECEIPTS_BRANCH: &str = r#"SELECT COALESCE((SELECT n.display_name FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) n WHERE n.id=o.branch_id AND n.company_id=o.company_id),'Company-wide') label,count(*)::text value FROM commerce_orders o
+      WHERE o.company_id=? AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?) AND o.kind='purchase' AND o.state IN ('confirmed','partially_fulfilled')
+        AND o.due_date BETWEEN ? AND ?
+        AND EXISTS(SELECT 1 FROM commerce_order_lines l WHERE l.order_id=o.id AND l.quantity_milli>l.fulfilled_milli)
+      GROUP BY 1 ORDER BY 1"#;
+const READ_EXEC_METRIC_OPEN_PO_RECEIPTS_BRANCH: NativeCommerceReadStatement = NativeCommerceReadStatement { kind: RD_EXEC_METRIC_OPEN_PO_RECEIPTS_BRANCH, sql: SQL_EXEC_METRIC_OPEN_PO_RECEIPTS_BRANCH, bind_count: 7 };
+
 const STATEMENTS: &[NativeCommerceReadStatement] = &[
     READ_PMS_WAREHOUSE_ACTIVE,
     READ_PMS_SETTINGS_EXISTS,
@@ -2898,11 +2976,98 @@ const STATEMENTS: &[NativeCommerceReadStatement] = &[
     READ_GUARD_ATTACHMENT_FILE_SCOPE_INVENTORY_PREPARE_PURCHASE,
     READ_GUARD_ATTACHMENT_FILE_SCOPE_PURCHASE,
     READ_GUARD_ATTACHMENT_FILE_SCOPE_SALES,
+    READ_EXEC_METRIC_SALES_CANCELLATIONS_DEFAULT,
+    READ_EXEC_METRIC_SALES_CANCELLATIONS_MONTH,
+    READ_EXEC_METRIC_SALES_CANCELLATIONS_BRANCH,
+    READ_EXEC_METRIC_SALES_CANCELLATION_VALUE_DEFAULT,
+    READ_EXEC_METRIC_SALES_CANCELLATION_VALUE_MONTH,
+    READ_EXEC_METRIC_SALES_CANCELLATION_VALUE_BRANCH,
+    READ_EXEC_METRIC_OPEN_PO_RECEIPTS_DEFAULT,
+    READ_EXEC_METRIC_OPEN_PO_RECEIPTS_MONTH,
+    READ_EXEC_METRIC_OPEN_PO_RECEIPTS_STATUS,
+    READ_EXEC_METRIC_OPEN_PO_RECEIPTS_BRANCH,
 ];
 
 /// Resolve an allow-listed owner read kind. Any unregistered kind fails closed.
 pub fn read_statement(kind: &str) -> Option<&'static NativeCommerceReadStatement> {
     STATEMENTS.iter().find(|statement| statement.kind == kind)
+}
+
+/// Owner-owned caller-unit write plans for Commerce (run-20261209-g5-lead-r2
+/// commerce fix wave). Separate from the read registry above, exactly as the
+/// Projects `projects_write_attachment_version_step` precedent: the mounted
+/// `commerce/command-plan` route's write branch resolves these kinds and the
+/// caller executes the planned statement on its own already-open unit at
+/// batch time. No receipt/audit/outbox ledger is touched and row counts stay
+/// unchecked, byte-identical to the retired literals' batch semantics. The
+/// statement is holding-scoped (the route target is the holding; the binds
+/// carry no company predicate, byte-identical to the retired literal).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct NativeWriteStatement {
+    pub kind: &'static str,
+    pub sql: &'static str,
+    pub bind_count: usize,
+    pub scope: &'static str,
+}
+
+/// Native successor of the TypeScript `ownerVersionStep` attachment version
+/// step for now, target id, expected version (commerce_order/commerce_order_delivery); 3 binds.
+pub const WRITE_ATTACHMENT_ORDER_VERSION_STEP: &str = "commerce_write_attachment_order_version_step";
+const SQL_WRITE_ATTACHMENT_ORDER_VERSION_STEP: &str =
+    "UPDATE commerce_orders SET version=version+1,updated_at=? WHERE id=? AND version=?";
+const WRITE_ATTACHMENT_ORDER_VERSION_STEP_STATEMENT: NativeWriteStatement = NativeWriteStatement {
+    kind: WRITE_ATTACHMENT_ORDER_VERSION_STEP,
+    sql: SQL_WRITE_ATTACHMENT_ORDER_VERSION_STEP,
+    bind_count: 3,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `ownerVersionStep` attachment version
+/// step for now, target id, expected version (purchase_order); 3 binds.
+pub const WRITE_ATTACHMENT_PURCHASE_ORDER_VERSION_STEP: &str = "commerce_write_attachment_purchase_order_version_step";
+const SQL_WRITE_ATTACHMENT_PURCHASE_ORDER_VERSION_STEP: &str =
+    "UPDATE commerce_orders SET version=version+1,updated_at=? WHERE id=? AND version=? AND kind='purchase'";
+const WRITE_ATTACHMENT_PURCHASE_ORDER_VERSION_STEP_STATEMENT: NativeWriteStatement = NativeWriteStatement {
+    kind: WRITE_ATTACHMENT_PURCHASE_ORDER_VERSION_STEP,
+    sql: SQL_WRITE_ATTACHMENT_PURCHASE_ORDER_VERSION_STEP,
+    bind_count: 3,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `ownerVersionStep` attachment version
+/// step for now, target id, expected version (commerce_return); 3 binds.
+pub const WRITE_ATTACHMENT_RETURN_VERSION_STEP: &str = "commerce_write_attachment_return_version_step";
+const SQL_WRITE_ATTACHMENT_RETURN_VERSION_STEP: &str =
+    "UPDATE commerce_returns SET version=version+1,updated_at=? WHERE id=? AND version=?";
+const WRITE_ATTACHMENT_RETURN_VERSION_STEP_STATEMENT: NativeWriteStatement = NativeWriteStatement {
+    kind: WRITE_ATTACHMENT_RETURN_VERSION_STEP,
+    sql: SQL_WRITE_ATTACHMENT_RETURN_VERSION_STEP,
+    bind_count: 3,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `ownerVersionStep` attachment version
+/// step for target id, expected version (product); 2 binds.
+pub const WRITE_ATTACHMENT_PRODUCT_VERSION_STEP: &str = "commerce_write_attachment_product_version_step";
+const SQL_WRITE_ATTACHMENT_PRODUCT_VERSION_STEP: &str =
+    "UPDATE commerce_products SET version=version+1 WHERE id=? AND version=?";
+const WRITE_ATTACHMENT_PRODUCT_VERSION_STEP_STATEMENT: NativeWriteStatement = NativeWriteStatement {
+    kind: WRITE_ATTACHMENT_PRODUCT_VERSION_STEP,
+    sql: SQL_WRITE_ATTACHMENT_PRODUCT_VERSION_STEP,
+    bind_count: 2,
+    scope: "holding",
+};
+const WRITES: &[NativeWriteStatement] = &[WRITE_ATTACHMENT_ORDER_VERSION_STEP_STATEMENT, WRITE_ATTACHMENT_PURCHASE_ORDER_VERSION_STEP_STATEMENT, WRITE_ATTACHMENT_RETURN_VERSION_STEP_STATEMENT, WRITE_ATTACHMENT_PRODUCT_VERSION_STEP_STATEMENT];
+
+/// Whether a kind is an allow-listed owner write (never a read).
+pub fn is_write(kind: &str) -> bool {
+    write_statement(kind).is_some()
+}
+
+/// Resolve an allow-listed owner write kind. Any unregistered kind —
+/// including every read/guard kind — fails closed.
+pub fn write_statement(kind: &str) -> Option<&'static NativeWriteStatement> {
+    WRITES.iter().find(|statement| statement.kind == kind)
 }
 
 #[cfg(test)]
@@ -3335,7 +3500,7 @@ mod tests {
             );
             assert_eq!(sql.matches('?').count(), bind_count);
         }
-        assert_eq!(STATEMENTS.len(), 225);
+        assert_eq!(STATEMENTS.len(), 235);
     }
 
     /// The posting and flow replay receipts and the posting-absence guard keep
@@ -4294,6 +4459,16 @@ mod tests {
             (RD_GUARD_ATTACHMENT_FILE_SCOPE_INVENTORY_PREPARE_PURCHASE, 1280, 9usize),
             (RD_GUARD_ATTACHMENT_FILE_SCOPE_PURCHASE, 690, 6usize),
             (RD_GUARD_ATTACHMENT_FILE_SCOPE_SALES, 687, 6usize),
+            (RD_EXEC_METRIC_SALES_CANCELLATIONS_DEFAULT, 303, 7usize),
+            (RD_EXEC_METRIC_SALES_CANCELLATIONS_MONTH, 350, 7usize),
+            (RD_EXEC_METRIC_SALES_CANCELLATIONS_BRANCH, 521, 7usize),
+            (RD_EXEC_METRIC_SALES_CANCELLATION_VALUE_DEFAULT, 398, 8usize),
+            (RD_EXEC_METRIC_SALES_CANCELLATION_VALUE_MONTH, 439, 8usize),
+            (RD_EXEC_METRIC_SALES_CANCELLATION_VALUE_BRANCH, 610, 8usize),
+            (RD_EXEC_METRIC_OPEN_PO_RECEIPTS_DEFAULT, 442, 7usize),
+            (RD_EXEC_METRIC_OPEN_PO_RECEIPTS_MONTH, 449, 7usize),
+            (RD_EXEC_METRIC_OPEN_PO_RECEIPTS_STATUS, 431, 7usize),
+            (RD_EXEC_METRIC_OPEN_PO_RECEIPTS_BRANCH, 666, 7usize),
         ] {
             let statement = read_statement(kind).expect("commerce ten-site read");
             assert_eq!(statement.kind, kind);
@@ -4302,6 +4477,36 @@ mod tests {
             assert_eq!(statement.sql.matches('?').count(), binds, "{kind}");
             assert!(!statement.sql.contains(';'), "{kind}");
         }
-        assert_eq!(STATEMENTS.len(), 225);
+        assert_eq!(STATEMENTS.len(), 235);
     }
+    /// The commerce fix wave attachment version-step writes keep their exact
+    /// literals (census `.scratch/dev/render/comfix-census.ts`) in the
+    /// separate writes registry: never resolvable as reads, and no read kind
+    /// is resolvable as a write.
+    #[test]
+    fn attachment_version_step_writes_keep_their_exact_literals() {
+        for (kind, len, binds, digest) in [
+            ("commerce_write_attachment_order_version_step", 82usize, 3usize, "1be89f9c1ebb6d2ee3e26062b0e3ff54ad6abfcf6847f4fbea739847120f99ad"),
+            ("commerce_write_attachment_purchase_order_version_step", 102usize, 3usize, "fbf8e8c206b8c3425f666250877adb38051812dbaab1bec500ca1fc808effc6b"),
+            ("commerce_write_attachment_return_version_step", 83usize, 3usize, "e714a7014f85bcd4c295962280c7edb13ffda14fd783450f6bb467a61f0a9468"),
+            ("commerce_write_attachment_product_version_step", 71usize, 2usize, "0a7ba079aeec5a6867e5423e407f018be672d00a7f01331333ac38e8f35ebde2"),
+        ] {
+            let statement = write_statement(kind).expect("registered owner write kind");
+            assert_eq!(statement.kind, kind);
+            assert_eq!(statement.sql.len(), len, "{kind}");
+            assert_eq!(statement.bind_count, binds, "{kind}");
+            assert_eq!(statement.sql.matches('?').count(), binds, "{kind}");
+            assert!(!statement.sql.contains(';'), "{kind}");
+            assert!(is_write(kind), "{kind}");
+            assert!(read_statement(kind).is_none(), "{kind} must not resolve as a read");
+            let mut hasher = Sha256::new();
+            hasher.update(statement.sql.as_bytes());
+            assert_eq!(format!("{:x}", hasher.finalize()), digest, "{kind}");
+        }
+        assert_eq!(WRITES.len(), 4);
+        assert!(!is_write(RD_EXEC_METRIC_SALES_CANCELLATIONS_DEFAULT));
+        assert!(write_statement("commerce_rd_exec_metric_sales_cancellations_default").is_none());
+        assert!(write_statement("commerce_write_attachment_version_step").is_none());
+    }
+
 }

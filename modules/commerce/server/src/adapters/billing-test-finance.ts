@@ -43,8 +43,7 @@ function unit(db: SqlDatabase): BillingTestFinanceUnit<SqlStatement> {
             status: string;
             now: number;
             stripe_id: string;
-        }) => db.prepare(`UPDATE billing_test_finance_documents
-      SET stripe_status=?,observed_at=? WHERE stripe_invoice_id=?`).bind(facts.status, facts.now, facts.stripe_id).run(),
+        }) => nativeBillingTest('billing-test.document-status', [facts.status, facts.now, facts.stripe_id], facts.stripe_id, `billing-test:document-status:${facts.stripe_id}:${facts.status}:${facts.now}`, "erpx_billing_sandbox"),
         readBillingTestFinanceEntries1: (facts: {
             key: string;
         }) => nativeCommerceReadFirst<{

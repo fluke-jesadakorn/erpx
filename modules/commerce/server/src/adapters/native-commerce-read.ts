@@ -1,6 +1,6 @@
 import 'server-only';
 import { Agent, request as httpRequest } from 'node:http';
-import { executeNativeAll, executeNativeFirst } from '@erpx/platform-runtime-server/public/native-plan';
+import { executeNativeAll, executeNativeFirst, executeNativeRun } from '@erpx/platform-runtime-server/public/native-plan';
 import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 import { assertionPlan } from '@erpx/workflow-server/public/command-assertions';
 
@@ -289,6 +289,23 @@ export const RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_BRANCH = 'commerce_rd_exec_me
 export const RD_EXEC_METRIC_SALES_PURCHASE_ORDERS_DEFAULT = 'commerce_rd_exec_metric_sales_purchase_orders_default';
 export const RD_EXEC_METRIC_SALES_PURCHASE_ORDERS_STATUS = 'commerce_rd_exec_metric_sales_purchase_orders_status';
 export const RD_EXEC_METRIC_SALES_PURCHASE_ORDERS_BRANCH = 'commerce_rd_exec_metric_sales_purchase_orders_branch';
+export const RD_EXEC_METRIC_SALES_CANCELLATIONS_DEFAULT = 'commerce_rd_exec_metric_sales_cancellations_default';
+export const RD_EXEC_METRIC_SALES_CANCELLATIONS_MONTH = 'commerce_rd_exec_metric_sales_cancellations_month';
+export const RD_EXEC_METRIC_SALES_CANCELLATIONS_BRANCH = 'commerce_rd_exec_metric_sales_cancellations_branch';
+export const RD_EXEC_METRIC_SALES_CANCELLATION_VALUE_DEFAULT = 'commerce_rd_exec_metric_sales_cancellation_value_default';
+export const RD_EXEC_METRIC_SALES_CANCELLATION_VALUE_MONTH = 'commerce_rd_exec_metric_sales_cancellation_value_month';
+export const RD_EXEC_METRIC_SALES_CANCELLATION_VALUE_BRANCH = 'commerce_rd_exec_metric_sales_cancellation_value_branch';
+export const RD_EXEC_METRIC_OPEN_PO_RECEIPTS_DEFAULT = 'commerce_rd_exec_metric_open_po_receipts_default';
+export const RD_EXEC_METRIC_OPEN_PO_RECEIPTS_MONTH = 'commerce_rd_exec_metric_open_po_receipts_month';
+export const RD_EXEC_METRIC_OPEN_PO_RECEIPTS_STATUS = 'commerce_rd_exec_metric_open_po_receipts_status';
+export const RD_EXEC_METRIC_OPEN_PO_RECEIPTS_BRANCH = 'commerce_rd_exec_metric_open_po_receipts_branch';
+
+/** Attachment version-step write kinds shared with the Rust separate writes
+ * registry in `native_commerce_read_sql.rs` (Projects precedent). */
+export const WRITE_ATTACHMENT_ORDER_VERSION_STEP = 'commerce_write_attachment_order_version_step';
+export const WRITE_ATTACHMENT_PURCHASE_ORDER_VERSION_STEP = 'commerce_write_attachment_purchase_order_version_step';
+export const WRITE_ATTACHMENT_RETURN_VERSION_STEP = 'commerce_write_attachment_return_version_step';
+export const WRITE_ATTACHMENT_PRODUCT_VERSION_STEP = 'commerce_write_attachment_product_version_step';
 export const RD_ATTACHMENT_CURRENT_SCOPE_BASE = 'commerce_rd_attachment_current_scope_base';
 export const RD_ATTACHMENT_CURRENT_SCOPE_AUTHORITY = 'commerce_rd_attachment_current_scope_authority';
 export const RD_ATTACHMENT_CURRENT_SCOPE_HR = 'commerce_rd_attachment_current_scope_hr';
@@ -559,6 +576,43 @@ export function nativeCommerceGuard(
     async raw<T>() {
       return [] as T[];
     },
+  };
+  return descriptor as unknown as SqlStatement;
+}
+
+/** One owner-planned caller-unit write descriptor (Projects
+ * `nativeProjectWriteStatement` precedent). Planning happens at execution
+ * time through the command-plan route's write branch so a retained
+ * synchronous repository contract can still hand the descriptor to its
+ * native effect runner (`executeWithNativeEffects` / `resolveNativeEffects`)
+ * on the caller's open unit; no SQL is composed here, no ledger is touched
+ * and row counts stay unchecked exactly as the retired literal's batch
+ * semantics. */
+export function nativeCommerceWriteStatement(
+  db: SqlDatabase,
+  kind: string,
+  values: readonly unknown[],
+): SqlStatement {
+  if (!/^commerce_write_[a-z0-9_]{1,100}$/.test(kind)) throw new NativeCommerceReadError('COMMERCE_WRITE_INVALID', 503, 'The native Commerce write kind is invalid.');
+  let context: { db?: SqlDatabase; key?: string; companyId?: string; now?: number } | undefined;
+  const bound = [...values];
+  const execute = async (): Promise<SqlResult<Record<string, unknown>>> => {
+    const planned = await plan(kind, bound);
+    return executeNativeRun<Record<string, unknown>>(context?.db ?? db, planned);
+  };
+  const descriptor = {
+    __nativeWrite: true as const,
+    kind,
+    withContext(next: { db?: SqlDatabase; key?: string; companyId?: string; now?: number }) { context = { ...context, ...next }; return descriptor; },
+    bind(...extra: unknown[]) { bound.push(...extra); return descriptor; },
+    run() { return execute(); },
+    async first<T = Record<string, unknown>>(): Promise<T | null> {
+      return ((await execute()).results[0] as T | undefined) ?? null;
+    },
+    async all<T = Record<string, unknown>>(): Promise<SqlResult<T>> {
+      return (await execute()) as unknown as SqlResult<T>;
+    },
+    async raw<T = unknown[]>(): Promise<T[]> { return [] as T[]; },
   };
   return descriptor as unknown as SqlStatement;
 }

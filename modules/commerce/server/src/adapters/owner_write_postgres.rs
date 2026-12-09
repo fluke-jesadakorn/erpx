@@ -47,6 +47,9 @@ fn kind_sql(kind: &str) -> &'static str {
             (source_key,ordinal,account_code,debit_satang,credit_satang) \
             VALUES($1,$2,$3,$4,0),($5,$6,$7,0,$8)"
         }
+        "billing_test_document_status" => {
+            "UPDATE billing_test_finance_documents\n      SET stripe_status=$1,observed_at=$2 WHERE stripe_invoice_id=$3"
+        }
         "fulfillment_version" => "UPDATE commerce_fulfillments SET version=version+1 WHERE id=$1",
         "order_version" => "UPDATE commerce_orders SET version=version+1,updated_at=$1 WHERE id=$2",
         "goods_carrying" => {

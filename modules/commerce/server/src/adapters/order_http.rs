@@ -373,8 +373,10 @@ impl CommerceOrderHttpState {
     }
 
     /// Exact handler used by both the Router and owner tests. Resolves an
-    /// allow-listed owner read kind to its fixed SQL; no SQL is accepted from
-    /// the wire and the statement is executed by the caller on its own unit.
+    /// allow-listed owner read kind (or one of the four attachment
+    /// version-step write kinds, from the separate writes registry) to its
+    /// fixed SQL; no SQL is accepted from the wire and the statement is
+    /// executed by the caller on its own unit. No write ledger is touched.
     pub fn plan_read(
         &self,
         headers: &HeaderMap,
@@ -399,13 +401,24 @@ impl CommerceOrderHttpState {
             if values.len() > 64 {
                 return Err(request_invalid());
             }
-            let statement = crate::adapters::native_commerce_read_sql::read_statement(kind)
-                .ok_or_else(request_invalid)?;
-            if values.len() != statement.bind_count {
+            // Reads resolve from the read registry; the four attachment
+            // version-step write kinds resolve only from the separate writes
+            // registry (Projects precedent). Discrimination is exclusive and
+            // an unknown kind or bind-count mismatch fails closed.
+            let (sql, bind_count) =
+                match crate::adapters::native_commerce_read_sql::read_statement(kind) {
+                    Some(statement) => (statement.sql, statement.bind_count),
+                    None => match crate::adapters::native_commerce_read_sql::write_statement(kind)
+                    {
+                        Some(write) => (write.sql, write.bind_count),
+                        None => return Err(request_invalid()),
+                    },
+                };
+            if values.len() != bind_count {
                 return Err(request_invalid());
             }
             Ok(serde_json::json!({
-                "statements": [{ "sql": statement.sql, "values": values }]
+                "statements": [{ "sql": sql, "values": values }]
             }))
         })();
         match result {

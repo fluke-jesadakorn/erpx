@@ -9,15 +9,19 @@ import { customerTimelineEvents } from "@erpx/customer-360-server/public/custome
 import { specs } from '@erpx/platform-runtime-server/public/executive/metric-projection-contract';
 import type { MetricSnapshot, RawMetricRow } from '@erpx/platform-runtime-server/public/executive/metric-projection-contract';
 import { executeNativeAll } from '@erpx/platform-runtime-server/public/native-plan';
-import { nativeCommerceReadPlan, RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_DEFAULT, RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_MONTH, RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_STATUS, RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_BRANCH, RD_EXEC_METRIC_SALES_PURCHASE_ORDERS_DEFAULT, RD_EXEC_METRIC_SALES_PURCHASE_ORDERS_STATUS, RD_EXEC_METRIC_SALES_PURCHASE_ORDERS_BRANCH } from './native-commerce-read';
-/** Census dispatch (commerce-ten-census-r2): breakdown collapses exactly as
- * the branches below. Only sales-fulfillment-rate and sales/purchase-orders
- * are registered in this slice; cancellations, cancellation-value, open-po
- * and recent-customer-activity (dynamic customerTimelineEvents source) return
- * null so the retained statement below runs verbatim. */
+import { nativeCommerceReadPlan, RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_DEFAULT, RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_MONTH, RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_STATUS, RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_BRANCH, RD_EXEC_METRIC_SALES_PURCHASE_ORDERS_DEFAULT, RD_EXEC_METRIC_SALES_PURCHASE_ORDERS_STATUS, RD_EXEC_METRIC_SALES_PURCHASE_ORDERS_BRANCH, RD_EXEC_METRIC_SALES_CANCELLATIONS_DEFAULT, RD_EXEC_METRIC_SALES_CANCELLATIONS_MONTH, RD_EXEC_METRIC_SALES_CANCELLATIONS_BRANCH, RD_EXEC_METRIC_SALES_CANCELLATION_VALUE_DEFAULT, RD_EXEC_METRIC_SALES_CANCELLATION_VALUE_MONTH, RD_EXEC_METRIC_SALES_CANCELLATION_VALUE_BRANCH, RD_EXEC_METRIC_OPEN_PO_RECEIPTS_DEFAULT, RD_EXEC_METRIC_OPEN_PO_RECEIPTS_MONTH, RD_EXEC_METRIC_OPEN_PO_RECEIPTS_STATUS, RD_EXEC_METRIC_OPEN_PO_RECEIPTS_BRANCH } from './native-commerce-read';
+/** Census dispatch (commerce-ten-census-r2 + comfix-census): breakdown
+ * collapses exactly as the branches below. sales-fulfillment-rate,
+ * sales/purchase-orders, cancellations, cancellation-value and open-po are
+ * registered; recent-customer-activity (dynamic customerTimelineEvents
+ * source: visibility- and DB-dependent union) returns null so the retained
+ * statement below runs verbatim. */
 function execMetricKind(id: MetricId, breakdown: Breakdown) {
     if (id === "sales-fulfillment-rate") return breakdown === "month" ? RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_MONTH : breakdown === "status" ? RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_STATUS : breakdown === "branch" ? RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_BRANCH : RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_DEFAULT;
     if (id === "sales-orders" || id === "purchase-orders") return breakdown === "status" ? RD_EXEC_METRIC_SALES_PURCHASE_ORDERS_STATUS : breakdown === "branch" ? RD_EXEC_METRIC_SALES_PURCHASE_ORDERS_BRANCH : RD_EXEC_METRIC_SALES_PURCHASE_ORDERS_DEFAULT;
+    if (id === "sales-cancellations") return breakdown === "branch" ? RD_EXEC_METRIC_SALES_CANCELLATIONS_BRANCH : breakdown === "month" ? RD_EXEC_METRIC_SALES_CANCELLATIONS_MONTH : RD_EXEC_METRIC_SALES_CANCELLATIONS_DEFAULT;
+    if (id === "sales-cancellation-value") return breakdown === "branch" ? RD_EXEC_METRIC_SALES_CANCELLATION_VALUE_BRANCH : breakdown === "month" ? RD_EXEC_METRIC_SALES_CANCELLATION_VALUE_MONTH : RD_EXEC_METRIC_SALES_CANCELLATION_VALUE_DEFAULT;
+    if (id === "open-po-receipts") return breakdown === "status" ? RD_EXEC_METRIC_OPEN_PO_RECEIPTS_STATUS : breakdown === "branch" ? RD_EXEC_METRIC_OPEN_PO_RECEIPTS_BRANCH : breakdown === "month" ? RD_EXEC_METRIC_OPEN_PO_RECEIPTS_MONTH : RD_EXEC_METRIC_OPEN_PO_RECEIPTS_DEFAULT;
     return null;
 }
 export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: WorkContext, id: MetricId, f: Filters, breakdown: Breakdown): Promise<MetricSnapshot> {
