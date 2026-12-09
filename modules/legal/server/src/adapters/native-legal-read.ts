@@ -508,6 +508,18 @@ export const LEGAL_RD_WORK_ROWS_N_ENF_BUILT = 'legal_rd_work_rows_n_enf_built';
 export const LEGAL_RD_WORK_ROWS_N_MGR_BUILT = 'legal_rd_work_rows_n_mgr_built';
 export const LEGAL_RD_WORK_ROWS_R_ENF_BUILT = 'legal_rd_work_rows_r_enf_built';
 export const LEGAL_RD_WORK_ROWS_R_MGR_BUILT = 'legal_rd_work_rows_r_mgr_built';
+export const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_ENF_PROD = 'legal_rd_knowledge_document_available_n_enf_prod';
+export const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_ENF_PROD = 'legal_rd_knowledge_document_available_r_enf_prod';
+export const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_MGR_PROD = 'legal_rd_knowledge_document_available_n_mgr_prod';
+export const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_MGR_PROD = 'legal_rd_knowledge_document_available_r_mgr_prod';
+export const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_ENF_BUILT = 'legal_rd_knowledge_document_available_n_enf_built';
+export const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_ENF_BUILT = 'legal_rd_knowledge_document_available_r_enf_built';
+export const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_MGR_BUILT = 'legal_rd_knowledge_document_available_n_mgr_built';
+export const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_MGR_BUILT = 'legal_rd_knowledge_document_available_r_mgr_built';
+export const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_ENG = 'legal_rd_knowledge_document_available_n_eng';
+export const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_ENG = 'legal_rd_knowledge_document_available_r_eng';
+export const LEGAL_RD_WORK_ROWS_N_ENG = 'legal_rd_work_rows_n_eng';
+export const LEGAL_RD_WORK_ROWS_R_ENG = 'legal_rd_work_rows_r_eng';
 export const LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENF_BUILT = 'legal_rd_record_workspace_guard_n_true_enf_built';
 export const LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_ENF_BUILT = 'legal_rd_record_workspace_guard_r_true_enf_built';
 export const LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_MGR_BUILT = 'legal_rd_record_workspace_guard_n_true_mgr_built';
@@ -679,6 +691,10 @@ const ENG_KINDS = new Set([
   LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_ENG,
   LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_ENG,
   LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_ENG,
+  LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_ENG,
+  LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_ENG,
+  LEGAL_RD_WORK_ROWS_N_ENG,
+  LEGAL_RD_WORK_ROWS_R_ENG,
 ]);
 
 /** Record-workspace ENG kinds scope the scheduled fragment to
@@ -710,6 +726,22 @@ const WORK_BUILT_KINDS = new Set([
   LEGAL_RD_WORK_ROWS_N_MGR_BUILT,
   LEGAL_RD_WORK_ROWS_R_ENF_BUILT,
   LEGAL_RD_WORK_ROWS_R_MGR_BUILT,
+]);
+
+/** Built-artifact knowledge kinds: prod templates with the scheduled
+ * segment slotted, scoped to `i.company_id`. */
+const KNOWLEDGE_BUILT_KINDS = new Set([
+  LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_ENF_BUILT,
+  LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_MGR_BUILT,
+  LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_ENF_BUILT,
+  LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_MGR_BUILT,
+]);
+
+/** Work ENG kinds keep the idsText bind at position 1 inside the ENG
+ * trailing-bind shape; the ENG branch validates it token-wise. */
+const WORK_ENG_KINDS = new Set([
+  LEGAL_RD_WORK_ROWS_N_ENG,
+  LEGAL_RD_WORK_ROWS_R_ENG,
 ]);
 
 /** Work-purchases ANY kinds: variable IN-list collapsed to one
@@ -869,14 +901,14 @@ function plannedStatement(
   kind: string,
   values: readonly (string | number | null)[],
 ): Readonly<{ sql: string; values: readonly (string | number | null)[] }> {
-  if (WORK_BUILT_KINDS.has(kind) || RECORD_BUILT_KINDS.has(kind)) {
+  if (WORK_BUILT_KINDS.has(kind) || RECORD_BUILT_KINDS.has(kind) || KNOWLEDGE_BUILT_KINDS.has(kind)) {
     const template = statement(KINDS, kind);
     if ((template.match(/__BUILT_SCHEDULED__/g) ?? []).length !== 1) invalid();
     const placeholders = (template.match(/\?/g) ?? []).length;
     if (values.length !== placeholders + 1) invalid();
     const scheduled = values[placeholders];
     const workBuilt = WORK_BUILT_KINDS.has(kind);
-    if (typeof scheduled !== 'string' || !validateBuiltScheduled(scheduled, workBuilt ? 'i.company_id' : 'legal_native.company_id')) invalid();
+    if (typeof scheduled !== 'string' || !validateBuiltScheduled(scheduled, RECORD_BUILT_KINDS.has(kind) ? 'legal_native.company_id' : 'i.company_id')) invalid();
     const binds = values.slice(0, placeholders);
     if (workBuilt && !validIdListText(binds[1])) invalid();
     for (const [index, value] of binds.entries()) {
@@ -907,8 +939,10 @@ function plannedStatement(
   const placeholders = (template.match(/\?/g) ?? []).length;
   if (values.length !== placeholders + 2) invalid();
   const binds = values.slice(0, placeholders);
-  for (const value of binds) {
-    if (value === null) continue;
+  const workEng = WORK_ENG_KINDS.has(kind);
+  if (workEng && !validIdListText(binds[1])) invalid();
+  for (const [index, value] of binds.entries()) {
+    if (workEng && index === 1 || value === null) continue;
     if (typeof value === 'string') {
       if (!value.length || value.length > MAX_VALUE) invalid();
     } else if (!Number.isSafeInteger(value) || value < 0) invalid();

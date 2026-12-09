@@ -121,6 +121,18 @@ import {
   LEGAL_RD_WORK_ROWS_N_MGR_BUILT,
   LEGAL_RD_WORK_ROWS_R_ENF_BUILT,
   LEGAL_RD_WORK_ROWS_R_MGR_BUILT,
+  LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_ENF_PROD,
+  LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_ENF_PROD,
+  LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_MGR_PROD,
+  LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_MGR_PROD,
+  LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_ENF_BUILT,
+  LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_ENF_BUILT,
+  LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_MGR_BUILT,
+  LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_MGR_BUILT,
+  LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_ENG,
+  LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_ENG,
+  LEGAL_RD_WORK_ROWS_N_ENG,
+  LEGAL_RD_WORK_ROWS_R_ENG,
   LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENF_BUILT,
   LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_MGR_BUILT,
   LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_ENF_BUILT,
@@ -511,6 +523,18 @@ const fixedKinds = [
   LEGAL_RD_WORK_ROWS_N_MGR_BUILT,
   LEGAL_RD_WORK_ROWS_R_ENF_BUILT,
   LEGAL_RD_WORK_ROWS_R_MGR_BUILT,
+  LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_ENF_PROD,
+  LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_ENF_PROD,
+  LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_MGR_PROD,
+  LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_MGR_PROD,
+  LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_ENF_BUILT,
+  LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_ENF_BUILT,
+  LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_MGR_BUILT,
+  LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_MGR_BUILT,
+  LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_ENG,
+  LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_ENG,
+  LEGAL_RD_WORK_ROWS_N_ENG,
+  LEGAL_RD_WORK_ROWS_R_ENG,
   LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENF_BUILT,
   LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_MGR_BUILT,
   LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_ENF_BUILT,
@@ -1246,6 +1270,22 @@ describe('native Legal fixed read cutover', () => {
       expect(createHash('sha256').update(reads[kind]).digest('hex')).toBe(digest);
       expect((reads[kind].match(/__BUILT_SCHEDULED__/g) ?? []).length).toBe(1);
     }
+    for (const [kind,digest] of [
+      [LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_ENF_PROD,'93b7556409f2d5a8b92a3c6a85ce16824ace0299d7c7254f558f5a6c95309398'],
+      [LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_MGR_PROD,'f88d1f81b1893f4a2f7fa9cd9464d5a87a9fd5e3177a99e27688a16c633f6051'],
+      [LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_ENF_PROD,'07bf11cbe9cd112c7d6e0b87d152b9b13dd5ab08a4e59df3bc226b8be4c5a8b2'],
+      [LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_MGR_PROD,'6c8f6dd02560a08f25c2a55e0a473b83b5769b547e9272cba081af787cae4ce2'],
+      [LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_ENF_BUILT,'16ce919608e46704a8fa9ba285cf0bb0df4f332c3d185ffadafb9c2f2b09a5bf'],
+      [LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_MGR_BUILT,'ac1828c96fb735d83668095881b8fb601f8c22efe87008c5ba125e40c57cb9e4'],
+      [LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_ENF_BUILT,'0ba2212b57f850a15dc9ebc645a3cd64594820fd7535b44c27c11c4a022772c9'],
+      [LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_MGR_BUILT,'c4e75cc474dc608f9b4dcf7bc85a3025876612004f68215c7a8b50a87c2f5dae'],
+      [LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_ENG,'eaa2d1e6331d0c48e3da3a8b1a54e5bd1b6055fc81977c9751bc595317ba1add'],
+      [LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_ENG,'de6a899f376594645ec94d7675df9be471a05f6cebe7e0642d87feab74a56535'],
+      [LEGAL_RD_WORK_ROWS_N_ENG,'40a1d47403764ede30a99c54a46850da470d80002f8a0df397b1ec17d907164d'],
+      [LEGAL_RD_WORK_ROWS_R_ENG,'83ad808a48fdfe3340b78c530820d587074572ee6bba6d8c4301f1ecd4aed0ec'],
+    ] as const) {
+      expect(createHash('sha256').update(reads[kind]).digest('hex')).toBe(digest);
+    }
     expect(reads[LEGAL_RD_SETTINGS_ENABLED_FLAG]).toBe(
       'SELECT 1 FROM legal_settings WHERE company_id=? AND enabled',
     );
@@ -1507,6 +1547,37 @@ describe('native Legal fixed read cutover', () => {
     expect(calls).toHaveLength(2);
   });
 
+  it('plans knowledge eng/built and work eng kinds with producer-form scheduleds', async () => {
+    const { database, calls } = fake([{ present: 1 }]);
+    const pmsRs = await readFile(new URL('../../../modules/pms/server/src/adapters/native_read_dynamic_sql.rs', import.meta.url), 'utf8');
+    const caseTpl = pmsRs.match(/pub const ROLLOUT_ACTIVE: &str = r#"([\s\S]*?)"#;\n/)![1];
+    const stamp = `release-${'f'.repeat(64)}`;
+    const builtSeg = (expr: string) => `EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=${expr} AND f.module_id='legal' AND ${caseTpl.split('__PMS_RELEASE__').join(stamp)})`;
+    const accepted = "EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=engineering_subject.company_id AND f.module_id='legal' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END))";
+    const fp = 'a'.repeat(64), mf = 'b'.repeat(64);
+    const engSched = `(SELECT (${accepted} OR (current_database() IN ('erpx_browser_0123456789ab_h001_db','erpx_browser_0123456789ab_h002_db','erpx_browser_0123456789ab_h003_db') AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='0123456789ab' AND engineering.source_fingerprint='${fp}' AND engineering.software_version='release-${fp}' AND engineering.release_manifest_sha256='${mf}' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT i.company_id::text company_id) engineering_subject)`;
+    const kbinds = ['doc-1', 'c1', 'b1', 'b1', 'd1', 'd1', 'u1'];
+    await nativeLegalReadFirst(LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_ENG, [...kbinds, 'mgr', engSched], database);
+    expect(calls[0].sql).toContain(`(${engSched} OR i.kind IN ('rule','template'))`);
+    expect(calls[0].binds).toEqual(kbinds);
+    await nativeLegalReadFirst(LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_ENF_BUILT, [...kbinds, builtSeg('i.company_id')], database);
+    expect(createHash('sha256').update(calls[1].sql).digest('hex')).toBe('42199725e7fa3f60c5db63b88cee40c2c53031021ad89da50e12d6ca73a26e32');
+    expect(calls[1].binds).toEqual(kbinds);
+    const longIds = Array.from({ length: 20 }, (_, i) => `id-${i}`).join(',');
+    await nativeLegalReadAll(LEGAL_RD_WORK_ROWS_N_ENG, ['user-one', longIds, 'c', 'b', 'b', 'd', 'd', 'user-one', 'enf', engSched], database);
+    expect(calls[2].sql).toContain("source.work_id = ANY(string_to_array(?::text,','))");
+    expect(calls[2].sql).toContain(engSched);
+    expect(calls[2].binds).toEqual(['user-one', longIds, 'c', 'b', 'b', 'd', 'd', 'user-one']);
+    let thrown: unknown;
+    try {
+      await nativeLegalReadAll(LEGAL_RD_WORK_ROWS_N_ENG, ['user-one', 'a,,b', 'c', 'b', 'b', 'd', 'd', 'user-one', 'enf', engSched], database);
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toMatchObject({ code: 'NATIVE_LEGAL_READ_PLAN_INVALID' });
+    expect(calls).toHaveLength(3);
+  });
+
   it('executes the owner statement on the caller unit with the original binds', async () => {
     const rows = [{ id: 'row-one' }];
     const { database, calls } = fake(rows);
@@ -1676,8 +1747,13 @@ describe('native Legal fixed read cutover', () => {
       expect(record).toContain(kind.toUpperCase());
     expect(record).not.toContain('contract.workspaceGuard');
     const work = await readFile(new URL('../../../modules/legal/server/src/adapters/work-purchases.ts', import.meta.url), 'utf8');
-    for (const kind of [LEGAL_RD_WORK_ROWS_N_ENF,LEGAL_RD_WORK_ROWS_N_MGR,LEGAL_RD_WORK_ROWS_R_ENF,LEGAL_RD_WORK_ROWS_R_MGR,LEGAL_RD_WORK_ROWS_N_ENF_PROD,LEGAL_RD_WORK_ROWS_N_MGR_PROD,LEGAL_RD_WORK_ROWS_R_ENF_PROD,LEGAL_RD_WORK_ROWS_R_MGR_PROD,LEGAL_RD_WORK_ROWS_N_ENF_BUILT,LEGAL_RD_WORK_ROWS_N_MGR_BUILT,LEGAL_RD_WORK_ROWS_R_ENF_BUILT,LEGAL_RD_WORK_ROWS_R_MGR_BUILT])
+    for (const kind of [LEGAL_RD_WORK_ROWS_N_ENF,LEGAL_RD_WORK_ROWS_N_MGR,LEGAL_RD_WORK_ROWS_R_ENF,LEGAL_RD_WORK_ROWS_R_MGR,LEGAL_RD_WORK_ROWS_N_ENF_PROD,LEGAL_RD_WORK_ROWS_N_MGR_PROD,LEGAL_RD_WORK_ROWS_R_ENF_PROD,LEGAL_RD_WORK_ROWS_R_MGR_PROD,LEGAL_RD_WORK_ROWS_N_ENF_BUILT,LEGAL_RD_WORK_ROWS_N_MGR_BUILT,LEGAL_RD_WORK_ROWS_R_ENF_BUILT,LEGAL_RD_WORK_ROWS_R_MGR_BUILT,LEGAL_RD_WORK_ROWS_N_ENG,LEGAL_RD_WORK_ROWS_R_ENG])
       expect(work).toContain(kind.toUpperCase());
+    expect(work).not.toContain('database.prepare');
+    const knowledge = await readFile(new URL('../../../modules/legal/server/src/adapters/legal/knowledge.ts', import.meta.url), 'utf8');
+    for (const kind of [LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_ENF_PROD,LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_MGR_PROD,LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_ENF_PROD,LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_MGR_PROD,LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_ENF_BUILT,LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_MGR_BUILT,LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_ENF_BUILT,LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_MGR_BUILT,LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_ENG,LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_ENG])
+      expect(knowledge).toContain(kind.toUpperCase());
+    expect(knowledge).not.toContain('legalCorpusSourceCleanHead(`${v.sql}');
     expect(rollout).toContain('LEGAL_RD_SETTINGS_ENABLED_FLAG');
     expect(execution).toContain('LEGAL_RD_RETENTION_EXECUTION_SOURCE');
     for (const kind of Object.values(reads))
@@ -1707,7 +1783,7 @@ describe('native Legal fixed read cutover', () => {
     expect(plan).toContain('include_str!("legal-read-plan-sources.json")');
     expect(plan).toContain('include_str!("legal-write-plan-sources.json")');
     expect(plan).toContain('pub fn plan_legal_write');
-    expect(plan).toContain('pub const LEGAL_RD_KINDS: [&str; 552]');
+    expect(plan).toContain('pub const LEGAL_RD_KINDS: [&str; 564]');
     expect(plan).toContain('pub fn legal_read_plan_sql');
     expect(publicRead).toContain('LEGAL_RD_PORTAL_DOCUMENT_SUMMARY');
     expect(publicRead).toContain('legal_read_plan_sql');
