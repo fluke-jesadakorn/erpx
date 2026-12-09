@@ -8,8 +8,7 @@ import {validateLegalDestructionSources,sealLegalDestructionSources} from "@erpx
 import {createLegalDestructionWorker,type LegalDestructionWork} from "@erpx/legal-server/application/destruction-worker";
 import { legalDestructionWorker } from '@erpx/collaboration-server/public/native/native-legal-destruction-worker';
 import {nativeLegalLock,runNativeLegalLock,LEGAL_LOCK_DESTRUCTION_APPROVED,LEGAL_LOCK_DESTRUCTION_EXECUTING,LEGAL_LOCK_FILES_ADVISORY} from '../native-legal-lock';
-import {legalHoldActiveSql} from '../legal-read-tail-r23-sources';
-import {nativeLegalReadFirst,LEGAL_RD_DESTRUCTION_ASSIGNMENT_ELIGIBLE,LEGAL_RD_DESTRUCTION_DRAIN} from '../native-legal-read';
+import {nativeLegalReadFirst,LEGAL_RD_DESTRUCTION_ASSIGNMENT_ELIGIBLE,LEGAL_RD_DESTRUCTION_DRAIN,LEGAL_RD_DESTRUCTION_HELD} from '../native-legal-read';
 function work(db:SqlDatabase,files:FileStore,companyId:string):LegalDestructionWork{const nw=legalDestructionWorker(db,companyId);return {
 beginJournal:async ()=>{await runNativeLegalLock(db, LEGAL_LOCK_FILES_ADVISORY);},
 approvedDestruction:(facts:{id:string;})=>nativeLegalLock(db, LEGAL_LOCK_DESTRUCTION_APPROVED, [facts.id]).first<{
@@ -33,7 +32,7 @@ executingDestruction:(facts:{id:string;})=>nativeLegalLock(db, LEGAL_LOCK_DESTRU
           policy_version: number;
           manifest: string;
         }>(),
-held:(facts:{item_id:string;})=>db.prepare(legalHoldActiveSql('!=')).bind(facts.item_id).first(),
+held:(facts:{item_id:string;})=>nativeLegalReadFirst(LEGAL_RD_DESTRUCTION_HELD,[facts.item_id],db),
 countAttempt:async (facts:{id:string;})=>{await (await nw.countAttempt(facts)).run();},
 retainExecuting:async (facts:{id:string;})=>{await (await nw.retainExecuting(facts)).run();},
 retainDisposal:async (facts:{id:string;id2:string;checksum:string;now:number;})=>{await (await nw.retainDisposal(facts)).run();},

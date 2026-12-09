@@ -15,6 +15,10 @@ import { legalActiveDestructionGuardHead } from '../legal-read-tail-r46-sources'
 import { legalAttachmentAvailableSql } from '../legal-read-tail-r47-sources';
 import { legalDisposedGuardSql } from '../legal-read-tail-r39-sources';
 import { legalCorpusSourceCleanHead } from '../legal-read-tail-r48-sources';
+import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-availability";
+import { hasPermission as hasPerm } from "@erpx/identity-access-ui/lib/permissions";
+import { nativeLegalReadFirst, LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_OPEN, LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_ENF, LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_MGR, LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_FALSE, LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_OPEN, LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_ENF, LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_MGR, LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_FALSE } from '../native-legal-read';
+const KNOWLEDGE_KINDS={n:{open:LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_OPEN,enf:LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_ENF,mgr:LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_MGR,false:LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_FALSE},r:{open:LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_OPEN,enf:LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_ENF,mgr:LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_MGR,false:LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_FALSE}} as const;
 /** Shared by search and direct citations; aliases must be legal_documents d and legal_items i.
  * Retained for the command-side availability check in `citations.ts` and the AI evidence reads. */
 export const legalEvidenceDocumentAvailableSql = `${legalAttachmentAvailableSql('clean_link','clean_file')} AND ${legalDisposedGuardSql('disposed','d.id')} ${legalActiveDestructionGuardHead()}`;
@@ -33,7 +37,7 @@ function application(db:SqlDatabase,a:WorkContext,view?:LegalKnowledgeView,citat
  reviewed:async()=>(view?.sources??[]).filter(source=>source.kind==="document"),
  authored:async()=>[],
  authoredItem:async()=>view?.authoredItems??[],
- documentAvailable:async id=>{const d={id};return Boolean(await db.prepare(legalCorpusSourceCleanHead(`${v.sql} AND ${(await purchase()).where} AND ${cleanDocument}`)).bind(d.id, ...v.values).first());},
+ documentAvailable:async id=>{const d={id};const purchaseScope=await purchase();const scheduled=scheduledFeaturePredicate('i.company_id','legal');const vis=a.role==='legal_requester'?'r':'n';let kind:string|null=null;if(purchaseScope.where==='FALSE')kind=KNOWLEDGE_KINDS[vis].false;else if(purchaseScope.where==='TRUE')kind=KNOWLEDGE_KINDS[vis].open;else if(scheduled==='TRUE'){const mgr=!a.branchId&&!a.departmentId&&hasPerm(a,'legal.manage');if(mgr&&purchaseScope.where.endsWith("OR i.kind IN ('rule','template'))"))kind=KNOWLEDGE_KINDS[vis].mgr;else if(!mgr&&purchaseScope.where.endsWith('AND TRUE'))kind=KNOWLEDGE_KINDS[vis].enf;}if(kind)return Boolean(await nativeLegalReadFirst(kind,[d.id,...v.values],db));return Boolean(await db.prepare(legalCorpusSourceCleanHead(`${v.sql} AND ${purchaseScope.where} AND ${cleanDocument}`)).bind(d.id, ...v.values).first());},
  textApproved:async(reviewId,documentId)=>nativeLegalTextApproved(a,reviewId,documentId),
  recordReads:async rows=>{const ai=rows.filter(row=>row.action==="ai.source.read");if(ai.length){const statements=await Promise.all(ai.map(source=>legalAccessEvent(db,a.companyId,a.userId).record(source.identifier,source.action,source.item_id,source.document_id,source.now)));await db.batch(statements);}}
  }});}

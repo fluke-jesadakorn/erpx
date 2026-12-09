@@ -569,6 +569,23 @@ pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENG: &str = "legal_rd_evidence_hold_se
 pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENG_Q: &str = "legal_rd_evidence_hold_search_r_eng_q";
 pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENG_C: &str = "legal_rd_evidence_hold_search_r_eng_c";
 pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENG_QC: &str = "legal_rd_evidence_hold_search_r_eng_qc";
+pub const LEGAL_RD_DESTRUCTION_HELD: &str = "legal_rd_destruction_held";
+pub const LEGAL_RD_ENROLLMENT_SHARE_OPEN: &str = "legal_rd_enrollment_share_open";
+pub const LEGAL_RD_ENROLLMENT_SHARE_ENF: &str = "legal_rd_enrollment_share_enf";
+pub const LEGAL_RD_ENROLLMENT_SHARE_PROD: &str = "legal_rd_enrollment_share_prod";
+pub const LEGAL_RD_ENROLLMENT_SHARE_ENG: &str = "legal_rd_enrollment_share_eng";
+pub const LEGAL_RD_ENROLLMENT_CONTINUATION_OPEN: &str = "legal_rd_enrollment_continuation_open";
+pub const LEGAL_RD_ENROLLMENT_CONTINUATION_ENF: &str = "legal_rd_enrollment_continuation_enf";
+pub const LEGAL_RD_ENROLLMENT_CONTINUATION_PROD: &str = "legal_rd_enrollment_continuation_prod";
+pub const LEGAL_RD_ENROLLMENT_CONTINUATION_ENG: &str = "legal_rd_enrollment_continuation_eng";
+pub const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_OPEN: &str = "legal_rd_knowledge_document_available_n_open";
+pub const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_ENF: &str = "legal_rd_knowledge_document_available_n_enf";
+pub const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_MGR: &str = "legal_rd_knowledge_document_available_n_mgr";
+pub const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_FALSE: &str = "legal_rd_knowledge_document_available_n_false";
+pub const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_OPEN: &str = "legal_rd_knowledge_document_available_r_open";
+pub const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_ENF: &str = "legal_rd_knowledge_document_available_r_enf";
+pub const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_MGR: &str = "legal_rd_knowledge_document_available_r_mgr";
+pub const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_FALSE: &str = "legal_rd_knowledge_document_available_r_false";
 pub const LEGAL_RD_RUNTIME_MUTATION_HELD: &str = "legal_rd_runtime_mutation_held";
 pub const LEGAL_RD_RUNTIME_MINIO_HELD: &str = "legal_rd_runtime_minio_held";
 pub const LEGAL_RD_RETENTION_SOURCE_ACCESS_N: &str = "legal_rd_retention_source_access_n";
@@ -603,7 +620,7 @@ pub const LEGAL_RD_INTEGRATIONS_CALENDAR_R_ENF_PROD: &str = "legal_rd_integratio
 pub const LEGAL_RD_INTEGRATIONS_CALENDAR_R_MGR_PROD: &str = "legal_rd_integrations_calendar_r_mgr_prod";
 
 /// Every fixed read kind in contract order.
-pub const LEGAL_RD_KINDS: [&str; 503] = [
+pub const LEGAL_RD_KINDS: [&str; 520] = [
     LEGAL_RD_PORTAL_DOCUMENT_SUMMARY,
     LEGAL_RD_PORTAL_COMMENTS,
     LEGAL_RD_PORTAL_ENVELOPES,
@@ -1107,6 +1124,23 @@ pub const LEGAL_RD_KINDS: [&str; 503] = [
     LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_ENF,
     LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_MGR,
     LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_MGR,
+    LEGAL_RD_DESTRUCTION_HELD,
+    LEGAL_RD_ENROLLMENT_SHARE_OPEN,
+    LEGAL_RD_ENROLLMENT_SHARE_ENF,
+    LEGAL_RD_ENROLLMENT_SHARE_PROD,
+    LEGAL_RD_ENROLLMENT_SHARE_ENG,
+    LEGAL_RD_ENROLLMENT_CONTINUATION_OPEN,
+    LEGAL_RD_ENROLLMENT_CONTINUATION_ENF,
+    LEGAL_RD_ENROLLMENT_CONTINUATION_PROD,
+    LEGAL_RD_ENROLLMENT_CONTINUATION_ENG,
+    LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_OPEN,
+    LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_ENF,
+    LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_MGR,
+    LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_FALSE,
+    LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_OPEN,
+    LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_ENF,
+    LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_MGR,
+    LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_FALSE,
 ];
 
 static LEGAL_READS: OnceLock<BTreeMap<String, String>> = OnceLock::new();
@@ -1245,7 +1279,7 @@ fn invalid() -> BusinessError {
 /// `engineeringVerificationPredicate` in the caller, never by caller SQL;
 /// this planner re-validates its fixed segments and literal formats and
 /// reconstructs it before substitution (fail-closed on any mismatch).
-const ENG_KINDS: [&str; 49] = [
+const ENG_KINDS: [&str; 51] = [
     LEGAL_RD_INTEGRATIONS_RECORDS_N_ENG,
     LEGAL_RD_INTEGRATIONS_RECORDS_R_ENG,
     LEGAL_RD_INTEGRATIONS_APPROVALS_N_ENG,
@@ -1295,6 +1329,8 @@ const ENG_KINDS: [&str; 49] = [
     LEGAL_RD_RETENTION_SOURCE_ACCESS_N_ENG,
     LEGAL_RD_RETENTION_SOURCE_ACCESS_R_ENG,
     LEGAL_RD_PORTAL_ORIGINAL_IMAGE_ENG,
+    LEGAL_RD_ENROLLMENT_SHARE_ENG,
+    LEGAL_RD_ENROLLMENT_CONTINUATION_ENG,
 ];
 
 fn artifact_version() -> &'static str {
@@ -1645,7 +1681,7 @@ mod tests {
     fn fixed_read_contract_is_complete_bounded_and_read_only() {
         assert_eq!(
             digest(LEGAL_READ_PLAN_SOURCES_JSON),
-            "609db26638b7684eda26f5d1a4dfc374a126dd2c5e40e3d139bb42f917f02a28"
+            "a1106e9ff890a905e00a015c9d795bd7a5a811008ddeceaa2c67ed17011902a1"
         );
         let reads = legal_reads();
         assert_eq!(reads.len(), LEGAL_RD_KINDS.len());
@@ -2129,6 +2165,24 @@ mod tests {
             .contains(&kind)
             {
                 assert_eq!(binds, 11, "{kind}");
+            } else if [
+                LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_OPEN,
+                LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_ENF,
+                LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_MGR,
+                LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_FALSE,
+            ]
+            .contains(&kind)
+            {
+                assert_eq!(binds, 7, "{kind}");
+            } else if [
+                LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_OPEN,
+                LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_ENF,
+                LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_MGR,
+                LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_FALSE,
+            ]
+            .contains(&kind)
+            {
+                assert_eq!(binds, 8, "{kind}");
             } else {
                 assert!((1..=5).contains(&binds), "{kind}:{binds}");
             }

@@ -1,7 +1,9 @@
 import 'server-only';
 import {portalContext} from '@erpx/legal-server/adapters/legal/portal';
-import {legalPortalPurchasePredicate,legalActiveDestructionGuard} from '@erpx/legal-server/adapters/portal-purchases';
-import {legalShareDocumentReadHead} from './legal-read-tail-r41-sources';
+import {legalPortalPurchasePredicate} from '@erpx/legal-server/adapters/portal-purchases';
+import {scheduledFeaturePredicate} from "@erpx/pms-server/public/feature-availability";
+import {engineeringVerificationPredicate,engineeringVerificationContext} from "@erpx/platform-administration-server/public/engineering-verification";
+import {nativeLegalReadFirst,LEGAL_RD_ENROLLMENT_CONTINUATION_OPEN,LEGAL_RD_ENROLLMENT_CONTINUATION_ENF,LEGAL_RD_ENROLLMENT_CONTINUATION_PROD,LEGAL_RD_ENROLLMENT_CONTINUATION_ENG} from './native-legal-read';
 import {ApiError,errorResponse} from '@erpx/platform-runtime-server/public/http';
 import {configuredProductOrigin,configuredProductHandoff,productHostForHost} from '@erpx/platform-runtime-ui/lib/product-hosts';
 import {legalEnrollmentReturnPath,publicSurfaceLaunchPath} from '@erpx/identity-access-server/public/rules/public-surface-entry';
@@ -9,7 +11,16 @@ import {legalEnrollmentReturnPath,publicSurfaceLaunchPath} from '@erpx/identity-
  * share. This navigation neither accepts an invitation nor records consent. */
 export async function legalEnrollmentContinuation(holdingSlug:string,shareId:string){
  const {write,actor}=await portalContext(holdingSlug);
- const source=await write.prepare(`${legalShareDocumentReadHead('s.id')}JOIN legal_settings settings ON settings.company_id=i.company_id AND settings.enabled WHERE s.id=? AND lower(s.email)=? AND (s.user_id IS NULL OR s.user_id=?) AND s.revoked_at IS NULL AND s.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND ${await legalPortalPurchasePredicate('i')} ${legalActiveDestructionGuard()}`).bind(shareId,actor.email,actor.userId).first<{id:string}>();
+ const purchase=await legalPortalPurchasePredicate('i');
+ const scheduled=scheduledFeaturePredicate('i.company_id','legal');
+ const engContext=engineeringVerificationContext();
+ let kind:string|null=null;let extra:(string|number|null)[]=[];
+ if(purchase==='TRUE')kind=LEGAL_RD_ENROLLMENT_CONTINUATION_OPEN;
+ else if(scheduled==='TRUE')kind=LEGAL_RD_ENROLLMENT_CONTINUATION_ENF;
+ else if(process.env.NODE_ENV==='production'&&engineeringVerificationPredicate('engineering_subject.company_id')==='FALSE'&&scheduled.startsWith('EXISTS(')&&scheduled.includes("FROM company_feature_rollouts f WHERE f.company_id=i.company_id AND f.module_id='legal'")&&purchase.endsWith(`${scheduled})`))kind=LEGAL_RD_ENROLLMENT_CONTINUATION_PROD;
+ else if(engContext&&scheduled.includes('engineering_verification_contexts')&&purchase.endsWith(`${scheduled})`)){kind=LEGAL_RD_ENROLLMENT_CONTINUATION_ENG;extra=['enf',scheduled];}
+ if(!kind)throw new ApiError(500,'NATIVE_LEGAL_READ_PLAN_INVALID','The native Legal read plan was invalid.');
+ const source=await nativeLegalReadFirst<{id:string}>(kind,[shareId,actor.email,actor.userId,...extra],write);
  if(!source)throw new ApiError(404,'LEGAL_SHARE_UNAVAILABLE','This share expired or is unavailable.');
  return `/legal-portal/${encodeURIComponent(holdingSlug)}?`+new URLSearchParams({share:source.id});
 }

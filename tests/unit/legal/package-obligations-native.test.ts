@@ -868,6 +868,23 @@ const fixedKinds = [
   'legal_rd_record_workspace_guard_r_false_enf',
   'legal_rd_record_workspace_guard_n_false_mgr',
   'legal_rd_record_workspace_guard_r_false_mgr',
+  'legal_rd_destruction_held',
+  'legal_rd_enrollment_share_open',
+  'legal_rd_enrollment_share_enf',
+  'legal_rd_enrollment_share_prod',
+  'legal_rd_enrollment_share_eng',
+  'legal_rd_enrollment_continuation_open',
+  'legal_rd_enrollment_continuation_enf',
+  'legal_rd_enrollment_continuation_prod',
+  'legal_rd_enrollment_continuation_eng',
+  'legal_rd_knowledge_document_available_n_open',
+  'legal_rd_knowledge_document_available_n_enf',
+  'legal_rd_knowledge_document_available_n_mgr',
+  'legal_rd_knowledge_document_available_n_false',
+  'legal_rd_knowledge_document_available_r_open',
+  'legal_rd_knowledge_document_available_r_enf',
+  'legal_rd_knowledge_document_available_r_mgr',
+  'legal_rd_knowledge_document_available_r_false',
 ];
 
 describe('native Legal fixed read cutover', () => {
@@ -935,6 +952,8 @@ describe('native Legal fixed read cutover', () => {
       else if (kind.startsWith('legal_rd_evidence_') && kind.includes('_point_n_')) expect(binds).toBe(7);
       else if (kind.startsWith('legal_rd_retention_source_access_r')) expect(binds).toBe(8);
       else if (kind.startsWith('legal_rd_retention_source_access_n')) expect(binds).toBe(7);
+      else if (kind.startsWith('legal_rd_knowledge_document_available_r_')) expect(binds).toBe(8);
+      else if (kind.startsWith('legal_rd_knowledge_document_available_n_')) expect(binds).toBe(7);
       else if (kind.startsWith('legal_rd_record_workspace_guard_r_')) expect(binds).toBe(11);
       else if (kind.startsWith('legal_rd_record_workspace_guard_n_')) expect(binds).toBe(10);
       else expect(binds).toBeLessThanOrEqual(5);
@@ -1378,7 +1397,7 @@ describe('native Legal fixed read cutover', () => {
       ),
     ]);
     expect(plan).toContain('include_str!("legal-read-plan-sources.json")');
-    expect(plan).toContain('pub const LEGAL_RD_KINDS: [&str; 503]');
+    expect(plan).toContain('pub const LEGAL_RD_KINDS: [&str; 520]');
     expect(plan).toContain('pub fn legal_read_plan_sql');
     expect(publicRead).toContain('LEGAL_RD_PORTAL_DOCUMENT_SUMMARY');
     expect(publicRead).toContain('legal_read_plan_sql');

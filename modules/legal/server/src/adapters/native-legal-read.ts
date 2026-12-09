@@ -458,6 +458,23 @@ export const LEGAL_RD_PORTAL_ORIGINAL_IMAGE = 'legal_rd_portal_original_image_op
 export const LEGAL_RD_PORTAL_ORIGINAL_IMAGE_ENF = 'legal_rd_portal_original_image_enf';
 export const LEGAL_RD_PORTAL_ORIGINAL_IMAGE_PROD = 'legal_rd_portal_original_image_prod';
 export const LEGAL_RD_PORTAL_ORIGINAL_IMAGE_ENG = 'legal_rd_portal_original_image_eng';
+export const LEGAL_RD_DESTRUCTION_HELD = 'legal_rd_destruction_held';
+export const LEGAL_RD_ENROLLMENT_SHARE_OPEN = 'legal_rd_enrollment_share_open';
+export const LEGAL_RD_ENROLLMENT_SHARE_ENF = 'legal_rd_enrollment_share_enf';
+export const LEGAL_RD_ENROLLMENT_SHARE_PROD = 'legal_rd_enrollment_share_prod';
+export const LEGAL_RD_ENROLLMENT_SHARE_ENG = 'legal_rd_enrollment_share_eng';
+export const LEGAL_RD_ENROLLMENT_CONTINUATION_OPEN = 'legal_rd_enrollment_continuation_open';
+export const LEGAL_RD_ENROLLMENT_CONTINUATION_ENF = 'legal_rd_enrollment_continuation_enf';
+export const LEGAL_RD_ENROLLMENT_CONTINUATION_PROD = 'legal_rd_enrollment_continuation_prod';
+export const LEGAL_RD_ENROLLMENT_CONTINUATION_ENG = 'legal_rd_enrollment_continuation_eng';
+export const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_OPEN = 'legal_rd_knowledge_document_available_n_open';
+export const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_ENF = 'legal_rd_knowledge_document_available_n_enf';
+export const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_MGR = 'legal_rd_knowledge_document_available_n_mgr';
+export const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_FALSE = 'legal_rd_knowledge_document_available_n_false';
+export const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_OPEN = 'legal_rd_knowledge_document_available_r_open';
+export const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_ENF = 'legal_rd_knowledge_document_available_r_enf';
+export const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_MGR = 'legal_rd_knowledge_document_available_r_mgr';
+export const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_FALSE = 'legal_rd_knowledge_document_available_r_false';
 export const LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENF = 'legal_rd_record_workspace_guard_n_true_enf';
 export const LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_ENF = 'legal_rd_record_workspace_guard_r_true_enf';
 export const LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_MGR = 'legal_rd_record_workspace_guard_n_true_mgr';
@@ -611,6 +628,8 @@ const ENG_KINDS = new Set([
   LEGAL_RD_RETENTION_SOURCE_ACCESS_N_ENG,
   LEGAL_RD_RETENTION_SOURCE_ACCESS_R_ENG,
   LEGAL_RD_PORTAL_ORIGINAL_IMAGE_ENG,
+  LEGAL_RD_ENROLLMENT_SHARE_ENG,
+  LEGAL_RD_ENROLLMENT_CONTINUATION_ENG,
 ]);
 
 function invalid(): never {
