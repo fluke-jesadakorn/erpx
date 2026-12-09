@@ -96,6 +96,12 @@ describe('Collaboration read-tail r46 per-site byte oracles', () => {
         expect(body).not.toContain('socialPostIdHead');
         return;
       }
+      const fileName: string = site.file;
+      if (fileName === 'social-home.ts') {
+        expect(body).toContain("'social_home_feed_ids'");
+        expect(body).not.toContain('socialPostIdHead');
+        return;
+      }
       const tpl = tplOf(body, site);
       expect(sha(tpl)).toBe(site.afterTplSha);
       expect(tpl).toBe(site.prefix + call(site.tail));
@@ -120,10 +126,11 @@ describe('Collaboration read-tail r46 post-id family', () => {
 
   test('social-home keeps the renderer while PMS Home and profile posts are native', () => {
     const home = src('social-home.ts');
-    expect(home).toContain(call(SITES[2].tail));
-    expect(home.match(/socialPostIdHead\(/g) ?? []).toHaveLength(1);
-    expect(home).toContain(SITES[2].importMarker);
-    expect(home).toContain('${purchase.prefix}${socialPostIdHead(');
+    expect(home).not.toContain(call(SITES[2].tail));
+    expect(home.match(/socialPostIdHead\(/g) ?? []).toHaveLength(0);
+    expect(home).not.toContain(SITES[2].importMarker);
+    expect(home).not.toContain('${purchase.prefix}${socialPostIdHead(');
+    expect(home).toContain("'social_home_feed_ids'");
     expect(src('pms-home-read-facts.ts')).toContain("'pms_home_readable_posts'");
     expect(src('profile-posts.ts')).toContain('profile_posts_${socialScopeKind(actor)}');
   });
@@ -179,7 +186,7 @@ describe('Collaboration read-tail r46 KPI pins', () => {
     // Three byte-identical post-id heads -> one owner-local renderer; the
     // four r45 settlement heads stay retired at 338. Net: 338 -> 336.
     // r47 merged the two owner/version guards into one renderer: 336 -> 335.
-    expect(total).toBe(118);
+    expect(total).toBe(113);
     expect(total).toBeLessThan(338);
   });
 });

@@ -137,7 +137,7 @@ describe('Collaboration read-tail r51 KPI pins', () => {
     };
     walk(srcRoot);
     // Two byte-identical count heads -> one renderer: 332 -> 331.
-    expect(total).toBe(118);
+    expect(total).toBe(113);
     expect(total).toBeLessThan(332);
   });
 });

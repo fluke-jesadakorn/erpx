@@ -164,7 +164,7 @@ describe('Collaboration read-tail r45 KPI pins', () => {
     // Four byte-identical settlement-source heads -> one owner-local renderer:
     // 341 -> 338. Prior pins were refreshed only where 338 replaced 341;
     // quantifiers, binds, notification targets and locks were untouched.
-    expect(total).toBe(118);
+    expect(total).toBe(113);
     expect(total).toBeLessThan(341);
   });
 });

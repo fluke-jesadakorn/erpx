@@ -165,7 +165,7 @@ describe('Collaboration read-tail r47 KPI pins', () => {
     walk(srcRoot);
     // Two byte-identical owner/version guards -> one owner-local renderer with
     // two thin column wrappers. Net: 336 -> 335.
-    expect(total).toBe(118);
+    expect(total).toBe(113);
     expect(total).toBeLessThan(336);
   });
 });

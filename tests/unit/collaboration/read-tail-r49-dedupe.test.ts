@@ -195,7 +195,7 @@ describe('Collaboration read-tail r49 KPI pins', () => {
     // Two byte-identical 35-byte AI-usage heads -> one shared renderer with two
     // thin wrappers: 334 -> 333. r50 folds the two revisions aggregates into one
     // alias-parameterized renderer: 333 -> 332.
-    expect(total).toBe(118);
+    expect(total).toBe(113);
     expect(total).toBeLessThan(334);
   });
 });

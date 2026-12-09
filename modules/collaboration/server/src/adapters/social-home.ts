@@ -2,8 +2,6 @@ import{nativeSocialUploadReadRepository,socialUploadOwner}from '@erpx/collaborat
 export{socialUploadOwner};
 import { cachedHomeRead } from "@erpx/work-projection-server/public/home-cache";
 import 'server-only';
-import { socialOrganizationAudienceName } from '@erpx/organization-server/public/collaboration-home-projections';
-import { socialProjectAudienceName } from '@erpx/projects-server/public/collaboration-home-projections';
 import { z } from 'zod';
 import type { Actor } from '@erpx/collaboration-server/domain/social-home';
 import type { StaffActor } from '@erpx/operations-server/public/staff-policy';
@@ -14,7 +12,6 @@ import { readListPage } from '@erpx/work-projection-server/public/list-page';
 import type { SqlDatabase, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 import {replayCommand} from '@erpx/workflow-server/public/commands';
 import { nativeCollaborationCommit } from '@erpx/collaboration-server/adapters/native-command-commit';
-import { pmsSourcesSql } from '@erpx/pms-server/public/pms/source-policy';
 import {sourceAccessSql} from '@erpx/collaboration-server/public/social-source-policy';
 import {readablePost,sourceGuard} from '@erpx/collaboration-server/public/social-source';
 import {getTask} from '@erpx/operations-server/public/staff-task-read';
@@ -37,7 +34,7 @@ import { collaborationHomeSources as operations } from '@erpx/operations-server/
 import {handoverAcknowledgements} from '@erpx/operations-server/public/handover-acknowledgement-read';
 import {workSocialReadScope,workSocialPresentation} from '@erpx/collaboration-server/public/work-social-read-policy';
 import {withWorkSocialCommand} from '@erpx/collaboration-server/adapters/work-social-purchases';
-import {socialFollowPostExists,socialPostTopicExists,socialCommentTopicExists,socialCommentHead,socialPostByIdPredicate,readablePostHead,socialPostIdHead} from './read-tail-sql';
+import {socialCommentHead} from './read-tail-sql';
 import {nativeCollaborationGuard,nativeOwnerReadAll,nativeOwnerReadFirst} from './native-owner-read';
 // One column list drives both the qualified comment head and the UNION-arm
 // projections; the head renderer adds the `c.` alias, the projection does not.
@@ -89,16 +86,10 @@ function application(db: SqlDatabase,purchase:Awaited<ReturnType<typeof workSoci
         }, async ancestors(postId: string, ids: string[]) {
             return nativeOwnerReadAll<CommentRow>(db, 'system', 'social_home_comment_ancestors', [postId, JSON.stringify(ids)]);
         }, async posts(ids: string[], companyId: string, userId: string, now: number, now2: number, assignmentId: string) {
-            return db.prepare(`${purchase.prefix}SELECT p.*,
-    CASE WHEN p.audience_kind='team' THEN (SELECT t.name FROM messaging_teams t WHERE t.id=p.audience_id AND t.company_id=p.company_id)
-      WHEN p.audience_kind='project' THEN ${socialProjectAudienceName()}
-      ELSE ${socialOrganizationAudienceName()} END AS audience_name,
-    (SELECT count(*) FROM social_post_participants pp WHERE pp.post_id=p.id AND pp.user_id<>p.author_id) AS audience_count
-    FROM social_posts p WHERE p.id IN (${ids.map(() => '?').join(',')}) AND p.company_id=? AND p.state='published' AND ${sourceAccessSql("p", "?::text")} AND ${purchase.where}`)
-                .bind(...purchase.args,...ids, companyId, userId, now, now2, assignmentId).all<PostRow & {
+            return nativeOwnerReadAll<PostRow & {
                 audience_name: string | null;
                 audience_count: number;
-            }>();
+            }>(db, companyId, 'social_home_posts_by_ids', [...purchase.args, ...ids, companyId, userId, now, now2, assignmentId], { ctePrefix: purchase.prefix, runtimePredicate: purchase.where });
         }, async comments(allowed: string[], commentLimit: number) {
             return nativeOwnerReadAll<CommentRow>(db, 'system', 'social_home_comments_by_posts', [JSON.stringify(allowed), commentLimit]);
         }, async counts(userId: string, userId2: string, allowed: string[]) {
@@ -136,23 +127,13 @@ function application(db: SqlDatabase,purchase:Awaited<ReturnType<typeof workSoci
                 ordinal: number;
             }>(db, 'system', 'social_home_sources_by_posts', [JSON.stringify(allowed)]);
         }, async feedIds(companyId: string, userId: string, now: number, now2: number, assignmentId: string, branchId: string | null, branchId2: string | null, value: string | null, value2: string | null, value3: number, value4: number, value5: string, value6: 0 | 1, userId2: string, value7: string | null, value8: string | null, value9: string | null, value10: string | null, value11: string | null, value12: "update" | "plan" | "blocker" | "handover" | "announcement" | null, value13: "update" | "plan" | "blocker" | "handover" | "announcement" | null, value14: string | null, value15: string | null, value16: "conversations" | "milestones" | null, value17: "conversations" | "milestones" | null, value18: "conversations" | "milestones" | null, limit: number) {
-            return db
-                .prepare(`${purchase.prefix}${socialPostIdHead(`p.company_id=? AND p.state='published' AND p.linked_module IS NULL AND ${sourceAccessSql("p", "?::text")} AND ${purchase.where} AND (?::text IS NULL OR p.branch_id=? OR p.branch_id IS NULL) AND (?::text IS NULL OR p.branch_id=?) AND (p.created_at<? OR (p.created_at=? AND p.id<?)) AND (?=0 OR ${socialFollowPostExists("'post'",'p.id')}) AND (?::text IS NULL OR ${socialPostTopicExists('?')} OR ${socialCommentTopicExists('?')})
-        AND (?::text IS NULL OR (p.audience_kind='team' AND p.audience_id=?))
-        AND (?::text IS NULL OR p.purpose=?) AND (?::text IS NULL OR NOT EXISTS(SELECT 1 FROM social_post_sources s WHERE s.post_id=p.id AND s.source_kind='pms_record')
-          OR EXISTS(SELECT 1 FROM social_post_sources s JOIN (${pmsSourcesSql}) pr ON pr.id=s.source_id
-            WHERE s.post_id=p.id AND s.source_kind='pms_record' AND pr.company_id=p.company_id AND pr.property_id=?))
-        AND (?::text IS NULL OR (?='milestones' AND p.kind='system') OR (?='conversations' AND p.kind<>'system'))
-        ORDER BY p.created_at DESC,p.id DESC LIMIT ?`)}`)
-                .bind(...purchase.args,companyId, userId, now, now2, assignmentId, branchId, branchId2, value, value2, value3, value4, value5, value6, userId2, value7, value8, value9, value10, value11, value12, value13, value14, value15, value16, value17, value18, limit)
-                .all<{
+            return nativeOwnerReadAll<{
                 id: string;
-            }>();
+            }>(db, companyId, 'social_home_feed_ids', [...purchase.args, companyId, userId, now, now2, assignmentId, branchId, branchId2, value, value2, value3, value4, value5, value6, userId2, value7, value8, value9, value10, value11, value12, value13, value14, value15, value16, value17, value18, limit], { ctePrefix: purchase.prefix, runtimePredicate: purchase.where });
         }, async revisionAuthor(id: string, companyId: string, userId: string, now: number, now2: number) {
-            return db.prepare(`${purchase.prefix}${readablePostHead('author_id', `${sourceAccessSql()} AND ${purchase.where}`)}`)
-                .bind(...purchase.args,id, companyId, userId, now, now2).first<{
+            return nativeOwnerReadFirst<{
                 author_id: string;
-            }>();
+            }>(db, companyId, 'social_home_revision_author', [...purchase.args, id, companyId, userId, now, now2], undefined, { ctePrefix: purchase.prefix, runtimePredicate: purchase.where });
         }, async revisions(id: string) {
             return nativeOwnerReadAll<{
                 prior_version: number;
@@ -160,7 +141,7 @@ function application(db: SqlDatabase,purchase:Awaited<ReturnType<typeof workSoci
                 body: string;
                 created_at: number;
             }>(db, 'system', 'social_home_revisions', [id]);
-        }, async hiddenReplayAccess(id: string, companyId: string, userId: string, now: number, now2: number, value: string[], hasAssignment: boolean) { return db.prepare(`${purchase.prefix}${socialPostByIdPredicate(`${sourceAccessSql('p', hasAssignment ? '?::text' : undefined)} AND ${purchase.where}`)}`).bind(...purchase.args,id, companyId, userId, now, now2, ...value).first(); }, async comment(commentId: string, id: string) {
+        }, async hiddenReplayAccess(id: string, companyId: string, userId: string, now: number, now2: number, value: string[], hasAssignment: boolean) { return nativeOwnerReadFirst(db, companyId, hasAssignment ? 'social_home_hidden_replay_access_with_assignment' : 'social_home_hidden_replay_access', [...purchase.args, id, companyId, userId, now, now2, ...value], undefined, { ctePrefix: purchase.prefix, runtimePredicate: purchase.where }); }, async comment(commentId: string, id: string) {
             return nativeOwnerReadFirst<{
                 author_id: string;
                 author_kind: string;

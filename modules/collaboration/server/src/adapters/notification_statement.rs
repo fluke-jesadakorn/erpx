@@ -181,6 +181,20 @@ const WORK_SOCIAL_QUEUE_ACCESS: &str = r##"EXISTS(SELECT 1 FROM assignments a WH
       OR (pr.kind='night' AND (iam_role_allows(pa.role,pa.company_id,'pms.audit') OR iam_role_allows(pa.role,pa.company_id,'pms.reports')))
     )))))"##;
 
+// Exact retained `pmsSourcesSql` union (PMS source-query) rendered inside
+// the Social home feed-ids read; fixed owner bytes, no binds.
+const SOCIAL_HOME_FEED_PMS_SOURCES: &str = r#"SELECT r.id,r.property_id,r.kind,r.data_json::jsonb data,r.version,r.updated_at,
+    p.company_id,p.branch_id,p.name property_name,p.business_date
+  FROM pms_records r JOIN pms_properties p ON p.id=r.property_id
+  UNION ALL
+  SELECT t.id,t.property_id,'transfer',jsonb_build_object('state',t.state,'recordedBy',t.recorded_by,
+    'guestAccountId',t.guest_account_id),t.version,t.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_transfer_requests t JOIN pms_properties p ON p.id=t.property_id AND p.company_id=t.company_id
+  UNION ALL
+  SELECT c.id,c.property_id,'correction',jsonb_build_object('state',c.status,'requestedBy',c.requested_by,
+    'guestAccountId',c.guest_account_id),c.version,c.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_charge_corrections c JOIN pms_properties p ON p.id=c.property_id AND p.company_id=c.company_id"#;
+
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct NotificationStatementInput {
@@ -615,6 +629,98 @@ pub fn plan_values_statement(
                     ),
                     values,
                 }))
+            }
+            Err(_) => Some(Err(invalid())),
+        };
+    }
+    // Social home published-post reads (social-home.ts posts / feedIds /
+    // revisionAuthor / hiddenReplayAccess). The owner owns every byte except
+    // the Work Social purchase prefix/where, spliced verbatim with the same
+    // shape guards as social_source_published_post; the source-access spans
+    // reuse that kind's head/tail, with the assignment fence only on the
+    // always-assigned posts/feed reads and the with-assignment replay kind.
+    // posts renders one '?' per caller id: in every workSocialReadScope
+    // shape the purchase args are exactly the prefix placeholders (open
+    // 0/0, selected 23/23, unselected 4/4, handover adds +2/+2) and the
+    // where clause carries no '?' binds, so the id count is the bind count
+    // minus the prefix '?'s and the five trailing binds (company, user,
+    // now, now2, assignment).
+    if matches!(
+        kind,
+        "social_home_posts_by_ids"
+            | "social_home_feed_ids"
+            | "social_home_revision_author"
+            | "social_home_hidden_replay_access"
+            | "social_home_hidden_replay_access_with_assignment"
+    ) {
+        return match values_from_json(input) {
+            Ok(values) => {
+                let prefix = input.cte_prefix.as_deref().unwrap_or("");
+                let where_clause = input.runtime_predicate.as_deref().unwrap_or("");
+                if where_clause.is_empty()
+                    || prefix.contains(';')
+                    || where_clause.contains(';')
+                    || (!prefix.is_empty() && !prefix.starts_with("WITH "))
+                {
+                    return Some(Err(invalid()));
+                }
+                let fence = if matches!(
+                    kind,
+                    "social_home_posts_by_ids"
+                        | "social_home_feed_ids"
+                        | "social_home_hidden_replay_access_with_assignment"
+                ) {
+                    SOCIAL_SOURCE_PUBLISHED_ASSIGNMENT_FENCE
+                } else {
+                    ""
+                };
+                let sql = match kind {
+                    "social_home_posts_by_ids" => {
+                        let prefix_binds = prefix.matches('?').count();
+                        if values.len() < prefix_binds + 5 {
+                            return Some(Err(invalid()));
+                        }
+                        let placeholders = std::iter::repeat("?")
+                            .take(values.len() - prefix_binds - 5)
+                            .collect::<Vec<_>>()
+                            .join(",");
+                        format!(
+                            "{prefix}SELECT p.*,\n    CASE WHEN p.audience_kind='team' THEN (SELECT t.name FROM messaging_teams t WHERE t.id=p.audience_id AND t.company_id=p.company_id)\n      WHEN p.audience_kind='project' THEN (SELECT pr.title FROM staff_projects pr WHERE pr.id=p.audience_id AND pr.company_id=p.company_id)\n      ELSE (SELECT n.display_name FROM organization_nodes n WHERE n.id=COALESCE(p.department_id,p.branch_id) AND n.company_id=p.company_id) END AS audience_name,\n    (SELECT count(*) FROM social_post_participants pp WHERE pp.post_id=p.id AND pp.user_id<>p.author_id) AS audience_count\n    FROM social_posts p WHERE p.id IN ({placeholders}) AND p.company_id=? AND p.state='published' AND {head}{fence}{tail} AND {where_clause}",
+                            prefix = prefix,
+                            placeholders = placeholders,
+                            head = SOCIAL_SOURCE_PUBLISHED_ACCESS_HEAD,
+                            fence = fence,
+                            tail = SOCIAL_SOURCE_PUBLISHED_ACCESS_TAIL,
+                            where_clause = where_clause,
+                        )
+                    }
+                    "social_home_feed_ids" => format!(
+                        "{prefix}SELECT p.id FROM social_posts p WHERE p.company_id=? AND p.state='published' AND p.linked_module IS NULL AND {head}{fence}{tail} AND {where_clause} AND (?::text IS NULL OR p.branch_id=? OR p.branch_id IS NULL) AND (?::text IS NULL OR p.branch_id=?) AND (p.created_at<? OR (p.created_at=? AND p.id<?)) AND (?=0 OR EXISTS(SELECT 1 FROM social_follows f WHERE f.principal_id=? AND f.target_type='post' AND f.target_id=p.id)) AND (?::text IS NULL OR EXISTS(SELECT 1 FROM social_post_topics pt WHERE pt.post_id=p.id AND pt.tag=?) OR EXISTS(SELECT 1 FROM social_comment_topics ct JOIN social_comments c ON c.id=ct.comment_id WHERE c.post_id=p.id AND c.state='published' AND ct.tag=?))\n        AND (?::text IS NULL OR (p.audience_kind='team' AND p.audience_id=?))\n        AND (?::text IS NULL OR p.purpose=?) AND (?::text IS NULL OR NOT EXISTS(SELECT 1 FROM social_post_sources s WHERE s.post_id=p.id AND s.source_kind='pms_record')\n          OR EXISTS(SELECT 1 FROM social_post_sources s JOIN ({pms}) pr ON pr.id=s.source_id\n            WHERE s.post_id=p.id AND s.source_kind='pms_record' AND pr.company_id=p.company_id AND pr.property_id=?))\n        AND (?::text IS NULL OR (?='milestones' AND p.kind='system') OR (?='conversations' AND p.kind<>'system'))\n        ORDER BY p.created_at DESC,p.id DESC LIMIT ?",
+                        prefix = prefix,
+                        head = SOCIAL_SOURCE_PUBLISHED_ACCESS_HEAD,
+                        fence = fence,
+                        tail = SOCIAL_SOURCE_PUBLISHED_ACCESS_TAIL,
+                        where_clause = where_clause,
+                        pms = SOCIAL_HOME_FEED_PMS_SOURCES,
+                    ),
+                    "social_home_revision_author" => format!(
+                        "{prefix}SELECT p.author_id FROM social_posts p WHERE p.id=? AND p.company_id=? AND {head}{fence}{tail} AND {where_clause}",
+                        prefix = prefix,
+                        head = SOCIAL_SOURCE_PUBLISHED_ACCESS_HEAD,
+                        fence = fence,
+                        tail = SOCIAL_SOURCE_PUBLISHED_ACCESS_TAIL,
+                        where_clause = where_clause,
+                    ),
+                    _ => format!(
+                        "{prefix}SELECT 1 FROM social_posts p WHERE p.id=? AND p.company_id=? AND {head}{fence}{tail} AND {where_clause}",
+                        prefix = prefix,
+                        head = SOCIAL_SOURCE_PUBLISHED_ACCESS_HEAD,
+                        fence = fence,
+                        tail = SOCIAL_SOURCE_PUBLISHED_ACCESS_TAIL,
+                        where_clause = where_clause,
+                    ),
+                };
+                Some(Ok(NotificationStatement { sql, values }))
             }
             Err(_) => Some(Err(invalid())),
         };
@@ -2729,6 +2835,98 @@ mod tests {
         }
         // Unknown kinds stay unregistered.
         assert!(super::plan_values_statement("inbox_candidates_bogus", &read_input("inbox_candidates_bogus", &[])).is_none());
+    }
+
+    #[test]
+    fn social_home_published_read_kinds_render_the_retired_sql() {
+        use sha2::{Digest, Sha256};
+        let sha = |s: &str| format!("{:x}", Sha256::digest(s.as_bytes()));
+        // Open purchase scope (prefix "", where "TRUE") renders byte-identical
+        // to the retired TS composition in social-home.ts (sha256 pinned from
+        // the TS render): posts ids+company/user/now/now2/assignment,
+        // feedIds 27 trailing binds, revisionAuthor id/company/user/now/now2,
+        // hiddenReplay id/company/user/now/now2 (+assignment fence bind).
+        let feed_values: Vec<&str> = vec!["bind"; 27];
+        let cases: &[(&str, Vec<&str>, &str)] = &[
+            (
+                "social_home_posts_by_ids",
+                vec!["post-1", "company-1", "user-1", "111", "222", "assign-1"],
+                "5426777c36cf38d7ad0172cf79fffaa1659a92ca1b9cf6ba39df8505de320030",
+            ),
+            (
+                "social_home_posts_by_ids",
+                vec!["post-1", "post-2", "company-1", "user-1", "111", "222", "assign-1"],
+                "587d7cf457c9729ec713c5870753ebbf34b2faecdec8b018b59a4c7c44dd5d7c",
+            ),
+            (
+                "social_home_feed_ids",
+                feed_values.clone(),
+                "f26134e8ff1df4f6405bfcd939df124d3b45525015bf22e1b3ac1e712e15c31a",
+            ),
+            (
+                "social_home_revision_author",
+                vec!["post-1", "company-1", "user-1", "111", "222"],
+                "1de00d6139d5a73a05546af51e665e2c52eeab0c82f7f5339ba701544b4021c0",
+            ),
+            (
+                "social_home_hidden_replay_access",
+                vec!["post-1", "company-1", "user-1", "111", "222"],
+                "c495b2ca5a61d49fd715b1d67da78fafb207ea5c046e764868a0cb913db4696b",
+            ),
+            (
+                "social_home_hidden_replay_access_with_assignment",
+                vec!["post-1", "company-1", "user-1", "111", "222", "assign-1"],
+                "e0e052c29445ec835b982ea3c709da25724e80e04e07666c88b44d6064a2ec0e",
+            ),
+        ];
+        for (kind, values, expected_sha) in cases {
+            let mut input = read_input(kind, values);
+            input.cte_prefix = Some(String::new());
+            input.runtime_predicate = Some("TRUE".into());
+            let planned = super::plan_values_statement(kind, &input)
+                .expect("registered kind")
+                .expect("planned statement");
+            assert_eq!(sha(&planned.sql).as_str(), *expected_sha, "{kind}");
+            assert_eq!(planned.sql.matches('?').count(), values.len(), "{kind}");
+            assert_eq!(planned.values.len(), values.len(), "{kind}");
+        }
+        // Enforced purchase scope splices verbatim; posts derives the id
+        // count from the binds left after the prefix placeholders.
+        let kind = "social_home_posts_by_ids";
+        let values = vec![
+            "user-1", "post-1", "post-2", "company-1", "user-1", "111", "222", "assign-1",
+        ];
+        let mut input = read_input(kind, &values);
+        input.cte_prefix =
+            Some("WITH social_purchase_actor AS MATERIALIZED(SELECT ?::text user_id) ".into());
+        input.runtime_predicate = Some("EXISTS(SELECT 1 FROM social_purchase_actor)".into());
+        let planned = super::plan_values_statement(kind, &input)
+            .expect("registered kind")
+            .expect("planned statement");
+        assert!(planned.sql.contains("WHERE p.id IN (?,?) AND p.company_id=?"), "posts ids");
+        assert!(planned
+            .sql
+            .ends_with(" AND EXISTS(SELECT 1 FROM social_purchase_actor)"));
+        assert_eq!(planned.sql.matches('?').count(), values.len());
+        assert_eq!(planned.values.len(), values.len());
+        // Malformed fragments or too few binds are rejected, never spliced.
+        for (kind, values, prefix, where_clause) in [
+            ("social_home_posts_by_ids", vec!["post-1"], "WITH x AS (SELECT ?)", "TRUE"),
+            ("social_home_feed_ids", feed_values.clone(), "", ""),
+            ("social_home_revision_author", vec!["post-1", "company-1", "user-1", "111", "222"], "WITH x AS (SELECT 1); SELECT 2", "TRUE"),
+            ("social_home_hidden_replay_access", vec!["post-1", "company-1", "user-1", "111", "222"], "", "TRUE; SELECT 2"),
+        ] {
+            let mut input = read_input(kind, &values);
+            input.cte_prefix = Some(prefix.into());
+            input.runtime_predicate = Some(where_clause.into());
+            assert!(
+                super::plan_values_statement(kind, &input)
+                    .expect("registered kind")
+                    .is_err(),
+                "{kind} {prefix} / {where_clause}"
+            );
+        }
+        assert!(super::plan_values_statement("social_home_bogus", &read_input("social_home_bogus", &[])).is_none());
     }
 }
 

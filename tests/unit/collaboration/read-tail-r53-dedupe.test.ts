@@ -134,7 +134,7 @@ describe('Collaboration read-tail r53 KPI pins', () => {
     walk(srcRoot);
     // One byte-identical comment-aggregate head family -> one parameterized
     // renderer: 330 -> 329. Tails, binds and locks stay fixed.
-    expect(total).toBe(118);
+    expect(total).toBe(113);
     expect(total).toBeLessThan(330);
   });
 });

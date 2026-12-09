@@ -28,10 +28,12 @@ describe('Collaboration read-tail r30 parameterized families', () => {
     expect(socialPostByIdPredicate('scope.where')).toBe(HEAD + 'scope.where');
     // The fourth call site moved to the native Social source-link ingress, and
     // the published-source guard moved to the owner read plan.
-    for (const file of [socialHome, readPolicy]) {
+    for (const file of [readPolicy]) {
       expect(file).toContain('${socialPostByIdPredicate(');
       expect(file).not.toContain(HEAD);
     }
+    expect(socialHome).not.toContain('${socialPostByIdPredicate(');
+    expect(socialHome).toContain("'social_home_hidden_replay_access_with_assignment' : 'social_home_hidden_replay_access'");
     expect(socialSource).toContain("'social_source_published_guard'");
     expect(socialSource).not.toContain('${socialPostByIdPredicate(');
   });
@@ -60,7 +62,8 @@ describe('Collaboration read-tail r30 parameterized families', () => {
     expect(socialFollowPostExists("'person'", 'p.author_id')).toBe("EXISTS(SELECT 1 FROM social_follows f WHERE f.principal_id=? AND f.target_type='person' AND f.target_id=p.author_id)");
     expect(shared.match(/export const socialFollowPostExists=/g) ?? []).toHaveLength(1);
     expect(social).toContain('${socialFollowPostExists("\'person\'",\'p.author_id\')}');
-    expect(socialHome).toContain('${socialFollowPostExists("\'post\'",\'p.id\')}');
+    expect(socialHome).not.toContain('${socialFollowPostExists("\'post\'",\'p.id\')}');
+    expect(socialHome).toContain("'social_home_feed_ids'");
     expect(social).not.toContain("EXISTS(SELECT 1 FROM social_follows f WHERE f.principal_id=? AND f.target_type='person'");
   });
 });

@@ -71,13 +71,14 @@ describe('Collaboration read-tail r38 call sites and binds', () => {
 
   test('Rank3 the source site plans in Rust and the home site keeps its binds at the call site', () => {
     expect(socialSource).toContain("value.length ? 'social_source_published_post_with_assignment' : 'social_source_published_post'");
-    expect(socialHome).toContain(`\${purchase.prefix}\${readablePostHead('author_id', \`\${sourceAccessSql()} AND \${purchase.where}\`)}`);
+    expect(socialHome).not.toContain(`\${purchase.prefix}\${readablePostHead('author_id', \`\${sourceAccessSql()} AND \${purchase.where}\`)}`);
+    expect(socialHome).toContain("'social_home_revision_author'");
     expect(socialSource).not.toContain('SELECT p.* FROM social_posts p WHERE');
     expect(socialSource).not.toContain('readablePostHead');
     expect(socialHome).not.toContain('SELECT p.author_id FROM social_posts p WHERE');
     expect(socialSource).toContain('[...purchase.args, id, companyId, userId, now, now2, ...value]');
     expect(socialSource).toContain('{ ctePrefix: purchase.prefix, runtimePredicate: purchase.where }');
-    expect(socialHome).toContain('.bind(...purchase.args,id, companyId, userId, now, now2)');
+    expect(socialHome).toContain("'social_home_revision_author', [...purchase.args, id, companyId, userId, now, now2], undefined, { ctePrefix: purchase.prefix, runtimePredicate: purchase.where }");
   });
 });
 
@@ -131,7 +132,7 @@ describe('Collaboration read-tail r38 KPI pins', () => {
     // r43 retired draft-by-id reuse, messaging team image and target image: 350 -> 344.
     // r44 retired the latest-message tail, absent-social-post guard and handover
     // ack join: 344 -> 341. Prior pins were refreshed only where 341 replaced 344.
-    expect(total).toBe(118);
+    expect(total).toBe(113);
     expect(total).toBeLessThan(364);
   });
 });

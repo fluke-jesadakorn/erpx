@@ -61,7 +61,7 @@ describe('retirement:ts-statements', () => {
       }
     };
     walk(root);
-    expect(total).toBe(118);
+    expect(total).toBe(113);
     expect(total).toBeLessThan(284);
   });
 });
@@ -172,13 +172,14 @@ describe('Collaboration native owner-read family 2', () => {
 
   it('leaves dynamic purchase/scope fragments in TypeScript and locks in the owner registry', () => {
   // The caller-unit locks moved to the owner registry; the purchase witness
-  // and the Social home page reader keep their dynamic scope fragments.
+  // keeps its dynamic scope fragments, while the Social home published-post
+  // reads splice theirs inside the owner registry.
   expect(purchases).not.toMatch(/LOCK TABLE|pg_advisory/);
   expect(purchases).toContain('nativeCollaborationLock(database,companyId,COLLABORATION_LOCK_WORK_SOCIAL_SOURCES)');
-  expect(src('social-home.ts')).toContain('${purchase.prefix}${socialPostIdHead');
+  expect(src('social-home.ts')).not.toContain('${purchase.prefix}${socialPostIdHead');
   expect(src('social-agent.ts')).not.toMatch(/pg_advisory/);
   expect(src('social-agent.ts')).toContain("nativeCollaborationLock(db,'system',COLLABORATION_LOCK_SOCIAL_QUOTA,[value])");
-  expect(planner).not.toContain('"social_home_feed_ids"');
+  expect(planner).toContain('"social_home_feed_ids"');
   });
 
   it('deletes the retired SQL from the five prioritized adapters', () => {
@@ -273,8 +274,10 @@ describe('Collaboration native read family 4', () => {
   expect(home).not.toContain('post_id IN (${allowed.map(() =>');
   expect(home).toContain("nativeOwnerReadAll<CommentRow>(db, 'system', 'social_home_comments_by_posts', [JSON.stringify(allowed), commentLimit])");
   expect(planner).toContain('"social_home_comments_by_posts" =>');
-  expect(home).toContain('${purchase.prefix}${socialPostIdHead');
-  expect(home).toContain('${sourceAccessSql("p", "?::text")}');
+  expect(home).not.toContain('${purchase.prefix}${socialPostIdHead');
+  expect(home).not.toContain('${sourceAccessSql("p", "?::text")}');
+  expect(home).toContain("nativeOwnerReadAll<{");
+  expect(planner).toContain('"social_home_feed_ids"');
   expect(src('messaging.ts')).not.toContain('id IN (${files.map(() => "?").join(",")})');
   expect(planner).toContain('"messaging_unbound_files" =>');
   expect(src('messaging.ts')).toContain("nativeOwnerReadFirst<MessagingTeam>(db, companyId, 'messaging_team_read', [id, companyId, userId, userId2])");

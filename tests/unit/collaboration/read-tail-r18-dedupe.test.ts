@@ -40,8 +40,8 @@ describe('Collaboration read-tail r18 parameterized family', () => {
     expect(socialText).toContain("'social_text_tag_suggestions'");
     expect(socialText).not.toContain('socialPostTopicExists(');
     expect(socialText).not.toContain('socialCommentTopicExists(');
-    expect(socialHome.split('socialPostTopicExists(').length - 1).toBe(1);
-    expect(socialHome.split('socialCommentTopicExists(').length - 1).toBe(1);
+    expect(socialHome.split('socialPostTopicExists(').length - 1).toBe(0);
+    expect(socialHome.split('socialCommentTopicExists(').length - 1).toBe(0);
     expect(socialText).not.toContain('EXISTS(SELECT 1 FROM social_post_topics pt WHERE');
     expect(socialText).not.toContain('EXISTS(SELECT 1 FROM social_comment_topics ct JOIN');
     expect(socialHome).not.toContain('EXISTS(SELECT 1 FROM social_post_topics pt WHERE');
