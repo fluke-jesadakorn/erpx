@@ -1265,6 +1265,7 @@ pub const FINANCE_RD_MARKETING_PACKAGE_OBLIGATIONS: &str = "finance_rd_marketing
 pub const FINANCE_RD_POS_PACKAGE_OBLIGATIONS: &str = "finance_rd_pos_package_obligations";
 pub const FINANCE_RD_PMS_PACKAGE_OBLIGATIONS: &str = "finance_rd_pms_package_obligations";
 pub const FINANCE_RD_ASSETS_PACKAGE_OBLIGATIONS: &str = "finance_rd_assets_package_obligations";
+pub const FINANCE_RD_EXPENSE_POSTING_PREREQUISITES_PRODUCT_ENTRY: &str = "finance_rd_expense_posting_prerequisites_product_entry";
 const SQL_FINANCE_RD_PMS_DAY_STOCK_LEDGER: &str = "SELECT COALESCE(SUM(l.debit_minor-l.credit_minor),0) n FROM finance_journal_lines l\n    JOIN finance_journals j ON j.id=l.journal_id\n    WHERE j.company_id=? AND j.entry_date=? AND j.source_type='pos' AND j.status='posted'\n      AND l.dimension_json::jsonb->>'branchId'=?\n      AND l.account_id IN (SELECT DISTINCT s.accounts_json::jsonb->>'inventory' FROM pos_sales s WHERE s.company_id=j.company_id AND s.branch_id=?) AND EXISTS(SELECT 1 FROM pos_registers r WHERE r.property_id=? AND (EXISTS(SELECT 1 FROM pos_sales s WHERE s.register_id=r.id AND s.company_id=j.company_id AND (s.id=j.source_id OR EXISTS(SELECT 1 FROM pos_lines li WHERE li.sale_id=s.id AND li.fulfillment_id=j.source_id) OR EXISTS(SELECT 1 FROM pos_refunds rf WHERE rf.sale_id=s.id AND rf.id=j.source_id))) OR EXISTS(SELECT 1 FROM pos_shifts sh WHERE sh.register_id=r.id AND sh.id=j.source_id AND sh.company_id=j.company_id)))";
 const SQL_FINANCE_RD_PMS_DAY_UNBALANCED_JOURNALS: &str = r#"SELECT count(*) n FROM (
       SELECT j.id FROM finance_journals j JOIN finance_journal_lines l ON l.journal_id=j.id
@@ -1351,6 +1352,21 @@ const SQL_FINANCE_RD_ASSETS_PACKAGE_OBLIGATIONS: &str = r#"WITH scope AS(SELECT 
  UNION ALL SELECT 'journal',owned.id,to_jsonb(owned)::text FROM owned_journals owned LEFT JOIN finance_journals journal ON journal.id=owned.id AND journal.company_id=owned.company_id WHERE journal.id IS NULL OR journal.status NOT IN ('posted','reversed') OR owned.kind='maintenance_parts' AND journal.status<>'posted' OR journal.currency IS DISTINCT FROM owned.currency OR owned.kind='maintenance_parts' AND journal.entry_date IS DISTINCT FROM (SELECT movement_date FROM parts part WHERE part.id=owned.source_id) OR (owned.kind='asset_policy_depreciation' AND (journal.source_type NOT IN ('asset_policy_depreciation','book_adjustment') OR journal.source_id<>owned.source_id) OR owned.kind NOT IN ('asset_policy_depreciation','reversal') AND (journal.source_type<>owned.kind OR journal.source_id<>owned.source_id)) OR (SELECT count(*) FROM finance_journal_lines line WHERE line.journal_id=journal.id)<2 OR (SELECT sum(line.debit_minor-line.credit_minor) FROM finance_journal_lines line WHERE line.journal_id=journal.id)<>0 OR (SELECT sum(line.base_debit_minor-line.base_credit_minor) FROM finance_journal_lines line WHERE line.journal_id=journal.id)<>0 OR owned.amount IS NOT NULL AND (SELECT sum(line.debit_minor) FROM finance_journal_lines line WHERE line.journal_id=journal.id)<>owned.amount
  UNION ALL SELECT 'secondary',book.secondary_journal_id,to_jsonb(book)::text FROM finance_book_postings book JOIN owned_journals owned ON owned.id=book.primary_journal_id LEFT JOIN finance_journals secondary ON secondary.id=book.secondary_journal_id AND secondary.company_id=owned.company_id LEFT JOIN finance_book_rules rule ON rule.id=book.rule_id AND rule.company_id=owned.company_id WHERE book.company_id<>owned.company_id OR secondary.id IS NULL OR secondary.status NOT IN ('posted','reversed') OR rule.id IS NULL OR rule.status<>'approved' OR rule.reviewed_by IS NULL OR rule.reviewed_by=rule.prepared_by OR secondary.chart_id<>rule.secondary_chart_id OR secondary.currency<>owned.currency OR (SELECT count(*) FROM finance_journal_lines line WHERE line.journal_id=secondary.id)<2 OR (SELECT sum(line.debit_minor-line.credit_minor) FROM finance_journal_lines line WHERE line.journal_id=secondary.id)<>0
  ORDER BY kind,id,fact"#;
+const SQL_FINANCE_RD_EXPENSE_POSTING_PREREQUISITES_PRODUCT_ENTRY: &str = r#"WITH expense_setup_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT a.id,a.modules_json FROM assignments a CROSS JOIN(SELECT ?::text company_id,NULL::text branch_id,NULL::text department_id)expense_setup_scope CROSS JOIN expense_setup_clock
+ WHERE a.id=? AND a.user_id=? AND a.company_id=expense_setup_scope.company_id AND a.role=? AND a.version=? AND a.scope_kind='holding' AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=expense_setup_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'finance.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=expense_setup_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=expense_setup_scope.department_id))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions r WHERE r.company_id=expense_setup_scope.company_id AND r.user_id=a.user_id AND r.session_id=?)
+ AND TRUE AND TRUE AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=expense_setup_scope.company_id AND starts_at<=expense_setup_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=expense_setup_scope.company_id AND retained_at<=expense_setup_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='people' AND purchase.package_version=1))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=expense_setup_scope.company_id AND starts_at<=expense_setup_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=expense_setup_scope.company_id AND retained_at<=expense_setup_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='people-expenses' AND purchase.package_version=1) AND EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=expense_setup_scope.company_id AND starts_at<=expense_setup_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=expense_setup_scope.company_id AND retained_at<=expense_setup_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') parent WHERE parent.package_id='people' AND parent.package_version IN (1))))"#;
+const READ_FINANCE_RD_EXPENSE_POSTING_PREREQUISITES_PRODUCT_ENTRY: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_EXPENSE_POSTING_PREREQUISITES_PRODUCT_ENTRY, sql: SQL_FINANCE_RD_EXPENSE_POSTING_PREREQUISITES_PRODUCT_ENTRY, bind_count: 9, scope: "holding" };
 const READ_FINANCE_RD_ASSETS_PACKAGE_OBLIGATIONS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ASSETS_PACKAGE_OBLIGATIONS, sql: SQL_FINANCE_RD_ASSETS_PACKAGE_OBLIGATIONS, bind_count: 2, scope: "holding" };
 const READ_FINANCE_RD_PMS_PACKAGE_OBLIGATIONS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_PMS_PACKAGE_OBLIGATIONS, sql: SQL_FINANCE_RD_PMS_PACKAGE_OBLIGATIONS, bind_count: 1, scope: "holding" };
 const READ_FINANCE_RD_PROJECT_PACKAGE_OBLIGATIONS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_PROJECT_PACKAGE_OBLIGATIONS, sql: SQL_FINANCE_RD_PROJECT_PACKAGE_OBLIGATIONS, bind_count: 1, scope: "holding" };
@@ -8163,6 +8179,7 @@ const READS: &[NativeReadStatement] = &[
     READ_FINANCE_RD_POS_PACKAGE_OBLIGATIONS,
     READ_FINANCE_RD_PMS_PACKAGE_OBLIGATIONS,
     READ_FINANCE_RD_ASSETS_PACKAGE_OBLIGATIONS,
+    READ_FINANCE_RD_EXPENSE_POSTING_PREREQUISITES_PRODUCT_ENTRY,
     READ_FINANCE_RD_DOCUMENT_SERVICE_STOCK_GUARD,
     READ_FINANCE_RD_DOCUMENT_POS_STOCK_GUARD,
     READ_FINANCE_RD_DOCUMENT_MANUFACTURING_STOCK_GUARD,
@@ -9309,7 +9326,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 795);
+        assert_eq!(READS.len(), 796);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
