@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33094,
+    "revision": 33100,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T11:34:39.503Z",
-      "expiresAt": "2026-12-09T12:04:39.503Z",
+      "heartbeatAt": "2026-12-09T11:36:49.983Z",
+      "expiresAt": "2026-12-09T12:06:49.983Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -356215,7 +356215,7 @@
         "owner": "benefits",
         "title": "Benefits drilldown pre-existing ENG composition",
         "kind": "migration",
-        "status": "pending",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -356229,13 +356229,34 @@
           "owner:benefits"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "2be35e7fcd8cfa28810b89daf896a42df21dd440",
+        "implementedCommit": "206d9d4dd3bf567c498f33dda2ac559888f04467",
+        "lastPushedSha": "206d9d4dd3bf567c498f33dda2ac559888f04467",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "206d9d4dd3bf567c498f33dda2ac559888f04467",
+            "before": 12,
+            "after": 0,
+            "note": "12 ENG 2-slot templates (ENG_STATEMENTS 36 -> 48; STATEMENTS 113, WRITES 3 unchanged). Assemblies byte-equal 36/36 renders (FALSE/DB/ROSTER x12 shapes); binds 45-59 (+2 scheduled <= cap 72, widest overall auth_hr 69). No planner/route change (generalized company_exprs reused). Retained composition only for mixed-category forms (unreachable same-process, tracked separately); benefits audit remains 0."
+          },
+          {
+            "command": "cargo test -p erpx-benefits-server --lib",
+            "result": "passed",
+            "sourceSha": "206d9d4dd3bf567c498f33dda2ac559888f04467",
+            "note": "53 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "206d9d4dd3bf567c498f33dda2ac559888f04467",
+            "note": "worker exit 0; lead re-run no benefits error lines."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "ENG forms of pre-existing 12 drilldown shapes (noauth_nohr/noauth_hr/auth_nohr x perm/noperm x rev/norev) retained TS composition executed via platform readMetricSources (not a benefits prepare site). Register 2-slot ENG templates generalized from auth_hr slice (company_exprs [workforce, benefit_source]) to complete drilldown coverage; mixed-category scheduled forms unreachable same-process.",
+        "nextAction": "Closed by lead; mixed composition tracked.",
         "handoff": null,
         "scopeRefinementRequired": false
       },
@@ -356662,6 +356683,34 @@
         "nextAction": "workerCompanyRolloutGuard helper now has no production callers (only r47 test oracle) after eng/built guard slice - delete helper + re-pin r47 oracle to native dispatch, or document retention. Pre-existing org pin debt r28/r37/r55 also separate.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.benefits.drilldown-mixed-composition",
+        "goalId": "G4",
+        "owner": "benefits",
+        "title": "Benefits drilldown mixed-category composition",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/benefits/server/src/adapters/executive-metric-projections.ts",
+          "tests/unit/benefits/**"
+        ],
+        "resources": [
+          "owner:benefits"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Retained TS composition reachable only for mixed-category scheduled forms (main/private categories differ - same-process unreachable barring mid-request attestation mutation between two scheduledFeaturePredicate calls) + invalid scheduled fail-through. Delete when planner covers mixed slots (2-slot templates with independent scheduled per slot already support FALSE/eng per slot - census mixed assemblies) or keep as unreachable drift guard at G4 close decision.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -356670,21 +356719,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3257,
-      "migratedPackets": 2772,
+      "totalPackets": 3258,
+      "migratedPackets": 2773,
       "statusCounts": {
         "pending": 55,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2772,
+        "migrated": 2773,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T11:34:39.511Z",
+    "updatedAt": "2026-12-09T11:37:03.902Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
