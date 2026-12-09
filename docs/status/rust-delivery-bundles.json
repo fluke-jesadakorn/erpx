@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33442,
+    "revision": 33446,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T13:20:00.116Z",
-      "expiresAt": "2026-12-09T13:50:00.116Z",
+      "heartbeatAt": "2026-12-09T13:24:37.981Z",
+      "expiresAt": "2026-12-09T13:54:37.981Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -359624,6 +359624,42 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.commercial.boundary-locks-planned",
+        "goalId": "G4",
+        "owner": "commercial",
+        "title": "Commercial boundary locks planned payloads",
+        "kind": "migration",
+        "status": "ready_for_integration",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/commercial/server/src/adapters/package-locks.ts",
+          "modules/commercial/server/src/adapters/purchase-command-boundary.ts",
+          "tests/unit/commercial/**"
+        ],
+        "resources": [
+          "owner:commercial"
+        ],
+        "claim": {
+          "runId": "run-20261209-g5-lead-r2",
+          "agentId": "g5-lead",
+          "claimedAt": "2026-12-09T13:24:45.284Z",
+          "heartbeatAt": "2026-12-09T13:24:45.284Z",
+          "expiresAt": "2026-12-09T13:54:45.284Z",
+          "generation": 334
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Lead reviewed sync planned-locks mechanism.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -359632,12 +359668,12 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3308,
+      "totalPackets": 3309,
       "migratedPackets": 2831,
       "statusCounts": {
         "pending": 47,
         "in_progress": 0,
-        "ready_for_integration": 9,
+        "ready_for_integration": 10,
         "integrating": 0,
         "migrated": 2831,
         "blocked": 421,
@@ -359646,7 +359682,7 @@
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T13:20:08.932Z",
+    "updatedAt": "2026-12-09T13:24:45.854Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
