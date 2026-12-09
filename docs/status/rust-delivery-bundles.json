@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33511,
+    "revision": 33518,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T14:19:10.248Z",
-      "expiresAt": "2026-12-09T14:49:10.248Z",
+      "heartbeatAt": "2026-12-09T14:30:28.025Z",
+      "expiresAt": "2026-12-09T15:00:28.025Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -360099,6 +360099,48 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.composition.org-plan-boundary-allowlist",
+        "goalId": "G4",
+        "owner": "shared.integration",
+        "title": "Composition org owner-write-plan boundary allowlist fix",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "platform/composition/src/private_development_api.rs"
+        ],
+        "resources": [
+          "owner:shared.integration"
+        ],
+        "claim": null,
+        "baseSha": "8407a7f865efc1ced4d7c6a46975297e6b08297b",
+        "implementedCommit": "4fa585cf79de5aa28aa10ac211d477eca9146149",
+        "lastPushedSha": "4fa585cf79de5aa28aa10ac211d477eca9146149",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "4fa585cf79de5aa28aa10ac211d477eca9146149",
+            "before": 1,
+            "after": 0,
+            "note": "Root cause of org owner-write-plan 404: private_development_api boundary allowlist (loopback_system_command) lacked /organization/owner-write-plan suffix while router registered it - BoundaryDenial::NotFound plain 404 pre-routing. One-line allowlist addition; probe post-restart: POST returns 200 exact registry SQL for org_read_system_commercial_companies; /api/ready + gateway health 200."
+          },
+          {
+            "command": "cargo build -p erpx-platform-composition --bin erpx-server --features private-development-api",
+            "result": "passed",
+            "sourceSha": "4fa585cf79de5aa28aa10ac211d477eca9146149",
+            "note": "Build clean (1 pre-existing warning); backend restarted PID 97377->13309 replaced, listening 3197."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -360107,21 +360149,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3317,
-      "migratedPackets": 2841,
+      "totalPackets": 3318,
+      "migratedPackets": 2842,
       "statusCounts": {
         "pending": 46,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2841,
+        "migrated": 2842,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T14:19:21.448Z",
+    "updatedAt": "2026-12-09T14:30:30.823Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
