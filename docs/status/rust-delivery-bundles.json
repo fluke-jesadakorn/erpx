@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32559,
+    "revision": 32564,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T09:08:24.047Z",
-      "expiresAt": "2026-12-09T09:38:24.047Z",
+      "heartbeatAt": "2026-12-09T09:09:01.562Z",
+      "expiresAt": "2026-12-09T09:39:01.562Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -350720,7 +350720,7 @@
         "owner": "operations",
         "title": "Operations record unselected probes site 83",
         "kind": "migration",
-        "status": "pending",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -350734,13 +350734,42 @@
           "owner:operations"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "f3bf0ead4ecb563c86976f758bdd1dd12ef0986a",
+        "implementedCommit": "9837950d25d3cabefedc4a16b295dd4ce0f1ed22",
+        "lastPushedSha": "9837950d25d3cabefedc4a16b295dd4ce0f1ed22",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "9837950d25d3cabefedc4a16b295dd4ce0f1ed22",
+            "before": 16,
+            "after": 3,
+            "residual": [
+              {
+                "path": "modules/operations/server/src/adapters/record-purchases.ts",
+                "writes": 3,
+                "removalTaskId": "retire.operations.record-purchases-rest",
+                "removalCondition": "Register unselected site113 (37) and unselected+handover combos, then remove retained probes."
+              }
+            ],
+            "note": "16 unselected kinds native (site83 4 shapes x 4 flag classes; READS 392 -> 408 combined). Positive unselected predicate + exact nargs {22,26,28,32}; handover branch priority unchanged."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "9837950d25d3cabefedc4a16b295dd4ce0f1ed22",
+            "note": "139 passed combined (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "9837950d25d3cabefedc4a16b295dd4ce0f1ed22",
+            "note": "worker exit 0; lead re-run clean for operations."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Closed by lead after ops unselected83 review (merged jointly with evidence NA slice sharing ops registry).",
+        "nextAction": "Closed by lead (joint ops commit).",
         "handoff": null,
         "scopeRefinementRequired": false
       }
@@ -350752,20 +350781,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 3154,
-      "migratedPackets": 2689,
+      "migratedPackets": 2690,
       "statusCounts": {
-        "pending": 35,
+        "pending": 34,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2689,
+        "migrated": 2690,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T09:08:43.164Z",
+    "updatedAt": "2026-12-09T09:09:03.687Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
