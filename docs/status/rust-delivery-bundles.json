@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31911,
+    "revision": 31917,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T04:58:01.851Z",
-      "expiresAt": "2026-12-09T05:28:01.851Z",
+      "heartbeatAt": "2026-12-09T04:58:13.034Z",
+      "expiresAt": "2026-12-09T05:28:13.034Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -344499,6 +344499,57 @@
         "nextAction": "Closed at package obligations commit.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.records.source-policy-pms-guard",
+        "goalId": "G4",
+        "owner": "records",
+        "title": "Records source policy PMS guard",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/records/server/src/adapters/source-record-policy.ts",
+          "modules/records/server/src/adapters/native-records-read.ts",
+          "modules/records/server/src/adapters/native_records_guard_sql.rs",
+          "tests/unit/records/**"
+        ],
+        "resources": [
+          "owner:records"
+        ],
+        "claim": null,
+        "baseSha": "14d09ea347580913b944eeddb8a913031b3f84ac",
+        "implementedCommit": "636b2adb04721bea2c934bbd59f5f4870f675efd",
+        "lastPushedSha": "636b2adb04721bea2c934bbd59f5f4870f675efd",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "636b2adb04721bea2c934bbd59f5f4870f675efd",
+            "before": 1,
+            "after": 0,
+            "note": "pmsGuard native records_guard_source_policy_pms_record (5 binds)."
+          },
+          {
+            "command": "cargo test -p erpx-records-server --lib",
+            "result": "passed",
+            "sourceSha": "636b2adb04721bea2c934bbd59f5f4870f675efd",
+            "note": "109 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "636b2adb04721bea2c934bbd59f5f4870f675efd",
+            "note": "Worker-verified exit 0 at slice finish; lead re-check blocked only by parallel W22 in-flight support test edit."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at records pms guard commit.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -344507,21 +344558,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3028,
-      "migratedPackets": 2585,
+      "totalPackets": 3029,
+      "migratedPackets": 2586,
       "statusCounts": {
         "pending": 13,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2585,
+        "migrated": 2586,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T04:58:01.858Z",
+    "updatedAt": "2026-12-09T04:58:16.131Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "a37b177ff8f9e70166a6e804f5a8e2257d214c45",
