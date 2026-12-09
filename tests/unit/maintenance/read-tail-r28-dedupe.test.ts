@@ -41,7 +41,7 @@ describe('maintenance read-tail r28 native facts cutover', () => {
     expect(texts[0]).toContain('nativeMaintenanceLockEffect(database,MAINTENANCE_LK_SETTLEMENT_REFS,[])');
     expect(texts[1]).not.toContain('SELECT');
     expect(texts[1]).toContain('MAINTENANCE_RD_WORK_ITEMS');
-    expect(texts[2]).toContain('LOCK TABLE maintenance_work_orders,maintenance_preventive_plans,maintenance_preventive_occurrences IN SHARE ROW EXCLUSIVE MODE');
+    expect(texts[2]).toContain('nativeMaintenanceLockEffect(database,MAINTENANCE_LK_PURCHASE_SOURCES,[])');
     expect(texts[3]).toContain('LOCK TABLE operational_inventory_consumptions,maintenance_work_orders,operational_assets IN SHARE MODE');
     for (const symbol of ['export const projectionHead', 'export const projectionLookup', 'export const existsGuardPrefix', 'export const notExistsGuardPrefix']) {
       expect(texts[4]).toContain(symbol);

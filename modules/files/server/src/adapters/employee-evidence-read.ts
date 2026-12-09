@@ -1,4 +1,5 @@
 import 'server-only';
+import {executeWithNativeEffects} from "@erpx/workflow-server/public/native-workflow-evidence";
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import {privateFileDenialAuthorityWitness,privateFileDenialAuthoritySourceLocks} from '@erpx/identity-access-server/public/private-file-denial-authority';
 import {identityAccessWorkforceActorScope} from '@erpx/identity-access-server/public/record-source-authority';
@@ -31,7 +32,7 @@ export async function withEmployeeEvidenceAttachmentContentRead<Result extends {
  const outcome=await owner.transaction(async(database):Promise<Outcome>=>{
   const companyLocks=companyPurchaseReadLocks(database,actor.companyId);
   await lockPackageSettlementSources(database);
-  await database.batch([...leases(database,actor.companyId,kind),attachmentPrivateReadSourceLocks(database),...privateFileDenialAuthoritySourceLocks(database)]);
+  await executeWithNativeEffects(database,[...leases(database,actor.companyId,kind),attachmentPrivateReadSourceLocks(database),...privateFileDenialAuthoritySourceLocks(database)],{db:database,companyId:actor.companyId});
   await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);await database.batch(companyLocks.slice(1));
   const source=await attachmentReadSource(database,actor.companyId,linkId);assertAttachmentReadRoute(selected,source);if(!source)throw attachmentReadChanged();
   const before=await image(database,actor.companyId,kind,source.targetId),initiallyCurrent=!!await (await identityAccessWorkforceActorScope(database,actor)).first();

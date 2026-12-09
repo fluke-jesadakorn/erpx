@@ -2,6 +2,7 @@ import "server-only";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import {recordImageSql} from './record-image-sources';
 import {iamScopeGuardSql} from './iam-scope-guard';
+import {MAINTENANCE_LK_PURCHASE_SOURCES,nativeMaintenanceLockEffect} from "./native-maintenance-plan";
 const scope="r.company_id=? AND (?::text IS NULL OR r.branch_id=?) AND (?::text IS NULL OR r.department_id=?)";
 /** The Work/Plan purchase-source eligibility witness now shares the common IAM
  * guard tail with the Work owner-eligibility/can-review images; this owner only
@@ -18,4 +19,4 @@ export function maintenancePurchaseSourceQuery(kind:"work"|"plan",file=false){re
  `'record',${file?"to_jsonb(r)-'version'-'updated_at'":"to_jsonb(r)"},'asset',to_jsonb(a),'ownerEligible',${eligible}`,
  ` FROM ${kind==="work"?"maintenance_work_orders":"maintenance_preventive_plans"} r JOIN operational_assets a ON a.id=r.asset_id AND a.company_id=r.company_id AND a.branch_id=r.branch_id AND a.department_id IS NOT DISTINCT FROM r.department_id WHERE r.id=? AND ${scope}`,
 );}
-export function maintenancePurchaseSourceReadLocks(database:SqlDatabase){return [database.prepare("LOCK TABLE maintenance_work_orders,maintenance_preventive_plans,maintenance_preventive_occurrences IN SHARE ROW EXCLUSIVE MODE")];}
+export function maintenancePurchaseSourceReadLocks(database:SqlDatabase){return [nativeMaintenanceLockEffect(database,MAINTENANCE_LK_PURCHASE_SOURCES,[])];}

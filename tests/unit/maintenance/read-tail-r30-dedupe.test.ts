@@ -63,7 +63,7 @@ describe('maintenance read-tail r30 alias-row head delegation', () => {
     expect(texts[2]).toContain('nativeMaintenanceReadAll');
     expect(texts[3]).toContain('export const projectionHead');
     expect(texts[3]).toContain('export const existsGuardPrefix');
-    expect(texts[4]).toContain('LOCK TABLE maintenance_work_orders,maintenance_preventive_plans,maintenance_preventive_occurrences IN SHARE ROW EXCLUSIVE MODE');
+    expect(texts[4]).toContain('nativeMaintenanceLockEffect(database,MAINTENANCE_LK_PURCHASE_SOURCES,[])');
     expect(texts[5]).not.toContain('SELECT');
     for (const text of texts) {
       expect(text).not.toMatch(/INSERT\s+INTO|DELETE\s+FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|pg_advisory/i);

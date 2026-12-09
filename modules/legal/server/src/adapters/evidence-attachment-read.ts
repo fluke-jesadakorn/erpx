@@ -1,4 +1,5 @@
 import 'server-only';
+import {executeWithNativeEffects} from "@erpx/workflow-server/public/native-workflow-evidence";
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import type {SqlDatabase,StoredFile} from '@erpx/platform-runtime-server/public/runtime/types';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
@@ -22,7 +23,7 @@ export function hasLegalEvidenceAttachmentReadParent(database:SqlDatabase){retur
 export async function prepareLegalEvidenceAttachmentParentRead(database:SqlDatabase,actor:WorkContext,source:LegalEvidenceSource){
  requireLegalAttachmentReadPreparation(database,actor.companyId);
  const locks=source.ownerType==='employee_request'?legalRequestAttachmentSourceLocks(database):source.ownerType==='invoice_payment'?legalInvoiceAttachmentSourceLocks(database,actor.companyId):legalPeopleAttachmentSourceLocks(database,source.ownerType);
- await database.batch(locks);parents.set(database,{identity:identity(actor),source});
+ await executeWithNativeEffects(database,locks,{db:database,companyId:actor.companyId});parents.set(database,{identity:identity(actor),source});
 }
 async function image(database:SqlDatabase,actor:WorkContext,source:LegalEvidenceSource){return source.ownerType==='employee_request'?legalRequestAttachmentSourceImage(database,actor.companyId,source.ownerId):source.ownerType==='invoice_payment'?legalInvoiceAttachmentSourceImage(database,actor.companyId,source.ownerId):legalPeopleAttachmentSourceImage(database,actor.companyId,source.ownerType,source.ownerId);}
 function changed(){return new ApiError(409,'LEGAL_EVIDENCE_FILE_READ_CHANGED','The original preserved evidence or selected authority changed before Legal completed its copy.');}

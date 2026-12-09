@@ -502,7 +502,7 @@ describe('Maintenance native read and guard plans',()=>{
   const purchase=await readFile(new URL(`${dir}purchase-sources.ts`,import.meta.url),'utf8');
   expect(settlement).toContain('nativeMaintenanceLockEffect(database,MAINTENANCE_LK_SETTLEMENT_REFS,[])');
   expect(finance).toContain('LOCK TABLE operational_inventory_consumptions,maintenance_work_orders,operational_assets IN SHARE MODE');
-  expect(purchase).toContain('LOCK TABLE maintenance_work_orders,maintenance_preventive_plans,maintenance_preventive_occurrences IN SHARE ROW EXCLUSIVE MODE');
+  expect(purchase).toContain('nativeMaintenanceLockEffect(database,MAINTENANCE_LK_PURCHASE_SOURCES,[])');
   const assetsPurchases=await readFile(new URL('../../../modules/assets/server/src/adapters/purchases.ts',import.meta.url),'utf8');
   const assetsObligations=await readFile(new URL('../../../modules/assets/server/src/adapters/package-obligations.ts',import.meta.url),'utf8');
   const finances=await readFile(new URL('../../../modules/finance/server/src/adapters/document-purchases.ts',import.meta.url),'utf8');

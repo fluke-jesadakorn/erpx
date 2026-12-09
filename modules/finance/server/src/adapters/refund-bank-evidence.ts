@@ -1,4 +1,5 @@
 import 'server-only';
+import {executeWithNativeEffects} from "@erpx/workflow-server/public/native-workflow-evidence";
 import {nativeFinanceLock,FINANCE_LOCK_COMMAND_RECEIPTS_SRE,FINANCE_LOCK_PARTIES_CORRECTIONS_SHARE,FINANCE_LOCK_ACCOUNTS_SRE,FINANCE_LOCK_BANK_STATEMENTS_SRE,FINANCE_LOCK_BOOK_RULES_SHARE} from './native-finance-lock';
 import {createHash} from 'node:crypto';
 import {samePerson} from '@erpx/identity-access-ui/lib/iam';
@@ -102,13 +103,13 @@ async function fresh<Result>(actor:WorkContext,run:(database:SqlDatabase)=>Promi
  const owner=(await holdingResources(actor.holdingId)).write;if(!isTransactionalSqlDatabase(owner))throw new ApiError(503,'TRANSACTION_REQUIRED','Instruction bank evidence requires its original fresh Holding transaction.');
  return owner.transaction(async database=>{
   await lockPackageSettlementSources(database);
-  await database.batch([...(await nativeFinanceLock(FINANCE_LOCK_COMMAND_RECEIPTS_SRE, [], database)),
+  await executeWithNativeEffects(database,[...(await nativeFinanceLock(FINANCE_LOCK_COMMAND_RECEIPTS_SRE, [], database)),
    ...financeSourceDocumentReadLeases(database,actor.companyId,false,undefined,true),
    ...(await nativeFinanceLock(FINANCE_LOCK_PARTIES_CORRECTIONS_SHARE, [], database)),
    ...(await nativeFinanceLock(FINANCE_LOCK_ACCOUNTS_SRE, [], database)),
    ...(await nativeFinanceLock(FINANCE_LOCK_BANK_STATEMENTS_SRE, [], database)),
    ...(await nativeFinanceLock(FINANCE_LOCK_BOOK_RULES_SHARE, [], database)),
-   attachmentPrivateReadSourceLocks(database)]);
+   attachmentPrivateReadSourceLocks(database)],{db:database,companyId:actor.companyId});
   await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);await database.batch(companyPurchaseReadLocks(database,actor.companyId).slice(1));
   return run(database);
  });

@@ -1,4 +1,5 @@
 import 'server-only';
+import {executeWithNativeEffects} from "@erpx/workflow-server/public/native-workflow-evidence";
 import {nativeFinanceLock,FINANCE_LOCK_CUSTOMER_RECEIPTS_SHARE} from './native-finance-lock';
 import {createHash} from 'node:crypto';
 import {samePerson} from '@erpx/identity-access-ui/lib/iam';
@@ -38,7 +39,7 @@ export async function withSalesReceiptReversal<Result>(actor:WorkContext,payment
  const mode=await financePackageEnforcementMode();if(mode!=='enforced')return fallback();
  const owner=(await holdingResources(actor.holdingId)).write;if(!isTransactionalSqlDatabase(owner))throw new ApiError(503,'TRANSACTION_REQUIRED','Sales receipt correction requires its owned Holding transaction.');
  const resolved=await owner.transaction(async database=>{
-  await database.batch([...financeSourceDocumentReadLeases(database,actor.companyId,true,'supplier-correction'),...(await nativeFinanceLock(FINANCE_LOCK_CUSTOMER_RECEIPTS_SHARE, [], database))]);
+  await executeWithNativeEffects(database,[...financeSourceDocumentReadLeases(database,actor.companyId,true,'supplier-correction'),...(await nativeFinanceLock(FINANCE_LOCK_CUSTOMER_RECEIPTS_SHARE, [], database))],{db:database,companyId:actor.companyId});
   await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);await database.batch(companyPurchaseReadLocks(database,actor.companyId).slice(1));
   const receipt=await nativeFinanceReadFirst<Record<string,unknown>>(FINANCE_RD_SALES_REVERSAL_RECEIPT,[key,actor.userId,actor.companyId],database),purpose=receipt?'history' as const:'settle-existing' as const;
   const access=await readPurchasedAccesses(database,mode,actor.companyId,['finance.banking','finance.sales-posting']);

@@ -40,7 +40,7 @@ describe('maintenance read-tail r29 descriptor-head delegation', () => {
     expect(texts[3]).not.toContain('export const scopedSourceCte=');
     expect(texts[3]).not.toContain('LOCK TABLE');
     expect(texts[4]).toContain('const journalLineSum=');
-    expect(texts[5]).toContain('LOCK TABLE maintenance_work_orders,maintenance_preventive_plans,maintenance_preventive_occurrences IN SHARE ROW EXCLUSIVE MODE');
+    expect(texts[5]).toContain('nativeMaintenanceLockEffect(database,MAINTENANCE_LK_PURCHASE_SOURCES,[])');
     expect(texts[6]).toContain('MAINTENANCE_RD_CALENDAR_FACTS_TRUE');
     expect(texts[6]).toContain('nativeMaintenanceReadAll');
     expect(texts[7]).toContain('MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_OPEN_DEFAULT');

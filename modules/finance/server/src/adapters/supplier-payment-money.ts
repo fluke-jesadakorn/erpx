@@ -1,4 +1,5 @@
 import {nativeFinanceReadAll,nativeFinanceReadFirst,nativeFinanceReadScalarFirst,FINANCE_RD_SUPPLIER_PURCHASE_OWNED,FINANCE_RD_SUPPLIER_PAYMENT_NATIVE,FINANCE_RD_SUPPLIER_INSTRUCTION_PAYMENT,FINANCE_RD_SUPPLIER_INSTRUCTION_BATCH,FINANCE_RD_PAYMENT_ALLOCATIONS,FINANCE_RD_PAYMENT_REVERSALS,FINANCE_RD_SUPPLIER_MONEY_REF_COMPANY_MONEY_SETTINGS,FINANCE_RD_SUPPLIER_MONEY_REF_COMPANY_CURRENCY_SCALES,FINANCE_RD_SUPPLIER_MONEY_REF_COMPANY_FX_RATES,FINANCE_RD_SUPPLIER_MONEY_REF_FINANCE_CHARTS,FINANCE_RD_SUPPLIER_MONEY_REF_FINANCE_ACCOUNTS,FINANCE_RD_SUPPLIER_MONEY_REF_FINANCE_PERIODS,FINANCE_RD_SUPPLIER_MONEY_REF_FINANCE_BOOK_RULES,FINANCE_RD_SUPPLIER_MONEY_REF_BOOK_ACCOUNT_MAPPINGS,FINANCE_RD_SUPPLIER_MONEY_SOURCE_BATCH,FINANCE_RD_SUPPLIER_MONEY_SOURCE_INVOICE,FINANCE_RD_SUPPLIER_MONEY_SOURCE_PAYMENT,FINANCE_RD_SUPPLIER_MONEY_SOURCE_BANK,FINANCE_RD_SUPPLIER_MONEY_SOURCE_STATEMENT,FINANCE_RD_SUPPLIER_MONEY_RECEIPT,FINANCE_RD_SUPPLIER_MONEY_SNAPSHOTS,FINANCE_RD_SUPPLIER_MONEY_JOURNALS,FINANCE_RD_SUPPLIER_MONEY_JOURNAL_LINES,FINANCE_RD_SUPPLIER_MONEY_EVENTS,FINANCE_RD_SUPPLIER_MONEY_BOOKS,FINANCE_RD_SUPPLIER_MONEY_RECEIPTS} from './native-finance-read';
+import {executeWithNativeEffects} from "@erpx/workflow-server/public/native-workflow-evidence";
 import 'server-only';
 import {nativeFinanceLock,FINANCE_LOCK_ACTIVE_WORK_CONTEXTS_EXCL,FINANCE_LOCK_COMMAND_RECEIPTS_SRE,FINANCE_LOCK_COMPANY_MONEY_SETTINGS_SHARE,FINANCE_LOCK_SUPPLIER_BATCHES_SRE} from './native-finance-lock';
 import {isDeepStrictEqual} from 'node:util';
@@ -159,7 +160,7 @@ async function owned<Result>(actor:WorkContext,command:Command,run:(database:Sql
   // Receipt-first legacy reference writers must finish before any Finance
   // reference/source lease. Selected Work is leased before the receipt fence.
   await database.batch(await nativeFinanceLock(FINANCE_LOCK_COMMAND_RECEIPTS_SRE, [], database));
-  await database.batch(financeSourceDocumentReadLeases(database,actor.companyId,true,'supplier-correction'));
+  await executeWithNativeEffects(database,financeSourceDocumentReadLeases(database,actor.companyId,true,'supplier-correction'),{db:database,companyId:actor.companyId});
   await database.batch(await nativeFinanceLock(FINANCE_LOCK_SUPPLIER_BATCHES_SRE, [], database));
   await database.batch(await nativeFinanceLock(FINANCE_LOCK_COMPANY_MONEY_SETTINGS_SHARE, [], database));
   await lockQueuedCommandAuthority(database);
