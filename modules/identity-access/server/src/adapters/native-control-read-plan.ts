@@ -673,7 +673,7 @@ const BINDS: Readonly<Record<string, readonly Bind[]>> = {
   [PC_LEGACY_COMPANY_EXISTS]: ['text'],
   [PC_LEGACY_ASSIGNMENTS_ROWS]: ['text'],
   [PC_LEGACY_DIRECTORY_STALE]: ['text', 'int', 'int', 'int'],
-  [PC_LEGACY_WITNESS_VALID]: ['int', 'text', 'text'],
+  [PC_LEGACY_WITNESS_VALID]: ['int', 'json', 'text'],
   [PC_LEGACY_TRANSITION_DEADLINE]: ['text', 'text', 'text', 'text', 'text', 'int'],
   [PC_STAFF_COMPANY_AUTHORITY]: ['text', 'text', 'text', 'int', 'int'],
   [PC_STAFF_PERSON_ASSIGNMENT_GUARD]: ['text', 'text', 'text', 'text', 'int', 'int'],
@@ -703,8 +703,8 @@ const BINDS: Readonly<Record<string, readonly Bind[]>> = {
   [PC_WORKFLOW_ROLE_POOLS]: ['text', 'int', 'int', 'text', 'int', 'int', 'text-or-null', 'text-or-null', 'text-or-null', 'text-or-null', 'text-or-null', 'text-or-null'],
   [PC_WORKFLOW_ROLE_USERS]: ['text', 'int', 'int', 'text', 'text', 'text', 'int', 'int', 'text-or-null', 'text-or-null', 'text-or-null', 'text-or-null', 'text-or-null', 'text-or-null'],
   [PC_EMPLOYEE_REQUEST_LIST]: ['text', 'text-or-null', 'text-or-null', 'text-or-null', 'text-or-null', 'int', 'text', 'text', 'text', 'text', 'text', 'text'],
-  [PC_IAM_AUTHORITY_PLATFORM]: ['text', 'text', 'text', 'text', 'int'],
-  [PC_IAM_AUTHORITY_COMPANY]: ['text', 'text', 'text', 'text', 'int'],
+  [PC_IAM_AUTHORITY_PLATFORM]: ['text', 'text', 'text', 'text-or-null', 'int'],
+  [PC_IAM_AUTHORITY_COMPANY]: ['text', 'text', 'text', 'text-or-null', 'int'],
   [PC_IAM_ASSIGNMENTS_PLATFORM]: ['text', 'text-or-null', 'text-or-null'],
   [PC_IAM_ASSIGNMENTS_COMPANY]: ['text', 'text', 'text-or-null', 'text-or-null'],
   [PC_IAM_ASSIGNMENTS_SCOPED]: ['text', 'text', 'text-or-null', 'text-or-null', 'text-or-null', 'text-or-null', 'text'],
@@ -742,6 +742,7 @@ const BINDS: Readonly<Record<string, readonly Bind[]>> = {
   [PC_GRANT_SCOPE_NODE]: ['text', 'text', 'text'],
   [PC_ADMIN_WORKSPACE_ACTOR_SCOPE]: ['text','text-or-null','text-or-null','text','text','text','int-or-null','int-or-null','int-or-null','int-or-null','text-or-null','text','text','int-or-null','text','text','int-or-null','int-or-null','int-or-null','text','text','int'],
   [PC_ADMIN_WORKSPACE_ACTOR_SCOPE_HR]: ['text','text-or-null','text-or-null','text','text','text','int-or-null','int-or-null','int-or-null','int-or-null','text-or-null','text','text','int-or-null','text','text','int-or-null','int-or-null','int-or-null','text','text','int','text','text','text','int'],
+  [PC_BETA_ACCESS_POLICY]: ['text'],
   [PC_BETA_TEAM_INVITATION_ACTIVE]: ['text', 'text', 'int'],
   [PC_KNOWN_DIRECTORY_GROUP]: ['text', 'text', 'text'],
   [PC_QUEUED_PERMISSION_AUTHORITY]: ['text', 'text', 'text', 'text', 'text', 'text-or-null', 'int-or-null', 'text', 'int-or-null', 'text', 'text-or-null', 'text-or-null'],
@@ -1100,6 +1101,7 @@ const PLAN_SHAS: Readonly<Record<string, string>> = {
   [PC_GRANT_SCOPE_NODE]: 'b28f88b4e3072633caadb83422d4c63404e9100f7cf88dde515749ce94451ee6',
   [PC_ADMIN_WORKSPACE_ACTOR_SCOPE]: '090077de35175483e6a14e7eff25d2a81885d4c611f65c01f7d01855798b585c',
   [PC_ADMIN_WORKSPACE_ACTOR_SCOPE_HR]: 'bebafc56ec2b7a9e17c107767c5f328a86b7f57451837d52db5ab5e524a6c0ae',
+  [PC_BETA_ACCESS_POLICY]: '89bce931976c67ba8e75b177b5bcbd390559e01ef31400fc9f7ef9a9e4d57404',
   [PC_BETA_TEAM_INVITATION_ACTIVE]: '57c266c631a97fd28a8d3b0ddb9ef8b0be4178c7fd7da9faa565c68a5ab49d3e',
   [PC_KNOWN_DIRECTORY_GROUP]: 'b97b69d490be997d2199a586967330d4965c628dec210d224d7d13967a19f00c',
   [PC_QUEUED_PERMISSION_AUTHORITY]: '49b5edd508eb66a6d1f6367787a5699edac457bc954fe738e5d467c9536d741d',
@@ -1246,7 +1248,7 @@ function verified(plan: unknown, kind: string): ControlReadPlan {
     return unavailable('IDENTITY_CONTROL_READ_RESPONSE_INVALID');
   if (new TextEncoder().encode(plan.sql).length > 1_048_576)
     return unavailable('IDENTITY_CONTROL_READ_RESPONSE_INVALID');
-  if (!/^(?:SELECT\s|WITH\s+RECURSIVE\s|UPDATE\s|SET\s+LOCAL\s|LOCK\s+TABLE\s|EXISTS\(|\(SELECT\s|NOT |BEGIN\s|COMMIT$|ROLLBACK$|\?::text\s+IS\s+NULL\s+OR\s+EXISTS\()/.test(plan.sql) || sha256(plan.sql) !== PLAN_SHAS[kind])
+  if (!/^\s*(?:SELECT\s|WITH\s+(?:RECURSIVE\s+)?|UPDATE\s|SET\s+LOCAL\s|LOCK\s+TABLE\s|EXISTS\(|\(SELECT\s|NOT |BEGIN\s|COMMIT$|ROLLBACK$|\?::text\s+IS\s+NULL\s+OR\s+EXISTS\()/.test(plan.sql) || sha256(plan.sql) !== PLAN_SHAS[kind])
     return unavailable('IDENTITY_CONTROL_READ_RESPONSE_INVALID');
   const binds = BINDS[kind];
   if (!binds || !validBinds(binds, plan.values))

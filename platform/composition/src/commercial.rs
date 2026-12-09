@@ -723,6 +723,24 @@ fn bind_plan_value<'q>(
     }
 }
 
+/// `?` -> `$n` placeholder conversion mirroring
+/// `records_preview::placeholders` (platform/composition/src/records_preview.rs):
+/// identity/org/operations registries author SQL with `?` binds, sqlx
+/// Postgres requires `$n`; sending `?` verbatim is PG 42601.
+fn legacy_placeholders(sql: &str) -> String {
+    let mut index = 0usize;
+    sql.chars()
+        .map(|character| {
+            if character == '?' {
+                index += 1;
+                format!("${index}")
+            } else {
+                character.to_string()
+            }
+        })
+        .collect()
+}
+
 async fn identity_rows(
     connection: &mut PgConnection,
     kind: &str,
@@ -730,7 +748,7 @@ async fn identity_rows(
 ) -> Result<Vec<sqlx::postgres::PgRow>, Error> {
     let plan = erpx_identity_access_server::public::control_read_plan::plan(kind, values)
         .map_err(PgTransactionError::from)?;
-    let mut query = sqlx::query(plan.sql);
+    let mut query = sqlx::query(sqlx::AssertSqlSafe(legacy_placeholders(plan.sql)));
     for value in &plan.values {
         query = bind_plan_value(query, value);
     }
@@ -809,7 +827,7 @@ async fn read_iam_authority_facts(
         Value::String(company_id.to_owned()),
         Value::String(user_id.to_owned()),
         Value::String(role_id.to_owned()),
-        Value::String(String::new()),
+        Value::Null,
         Value::Number(now.into()),
     ];
     let row = identity_first(connection, PC_IAM_AUTHORITY_COMPANY, &values)
@@ -940,7 +958,7 @@ async fn legacy_routine_access(
         erpx_operations_server::public::native_operations_read::RD_LEGACY_ROUTINE_TEMPLATES,
     )
     .ok_or_else(|| unavailable())?;
-    let mut query = sqlx::query(template_statement.sql);
+    let mut query = sqlx::query(sqlx::AssertSqlSafe(legacy_placeholders(template_statement.sql)));
     let template_binds = vec![
         Value::String(company_id.to_owned()),
         Value::String(user_id.to_owned()),
@@ -1220,12 +1238,11 @@ async fn legacy_lease_snapshot(
             ],
         )
         .map_err(PgTransactionError::from)?;
-        let mut query = sqlx::QueryBuilder::new(sql.as_str());
+        let mut query = sqlx::query(sqlx::AssertSqlSafe(legacy_placeholders(&sql)));
         for value in &values {
-            query.push_bind(value.clone());
+            query = bind_plan_value(query, value);
         }
         query
-            .build()
             .fetch_optional(&mut *connection)
             .await?
             .and_then(|row| {
@@ -1837,7 +1854,13 @@ mod legacy_lease_tests {
             .await
             .unwrap();
             migrate_database(&pool, MigrationTrack::HoldingWrite, &files).await.unwrap();
-            let now: i64 = 1735689600000;
+            // Real clock, mirroring the TS lease (Date.now default): the
+            // witness-valid SQL compares the deadline against
+            // clock_timestamp(), so a fixed historical `now` would read stale.
+            let now: i64 = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_millis() as i64;
             let mut unit = pool.raw().begin().await.unwrap();
             sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE").execute(&mut *unit).await.unwrap();
             sqlx::query("SET LOCAL lock_timeout='5s'").execute(&mut *unit).await.unwrap();

@@ -1642,7 +1642,7 @@ pub fn plan(kind: &str, values: &[Value]) -> Result<ControlReadPlan, BusinessErr
         ),
         PC_LEGACY_WITNESS_VALID => (
             SQL_LEGACY_WITNESS_VALID,
-            &[Bind::Int, Bind::Text, Bind::Text],
+            &[Bind::Int, Bind::Json, Bind::Text],
         ),
         PC_LEGACY_TRANSITION_DEADLINE => (
             SQL_LEGACY_TRANSITION_DEADLINE,
@@ -1744,11 +1744,11 @@ pub fn plan(kind: &str, values: &[Value]) -> Result<ControlReadPlan, BusinessErr
         ),
         PC_IAM_AUTHORITY_PLATFORM => (
             SQL_IAM_AUTHORITY_PLATFORM,
-            &[Bind::Text, Bind::Text, Bind::Text, Bind::Text, Bind::Int],
+            &[Bind::Text, Bind::Text, Bind::Text, Bind::TextOrNull, Bind::Int],
         ),
         PC_IAM_AUTHORITY_COMPANY => (
             SQL_IAM_AUTHORITY_COMPANY,
-            &[Bind::Text, Bind::Text, Bind::Text, Bind::Text, Bind::Int],
+            &[Bind::Text, Bind::Text, Bind::Text, Bind::TextOrNull, Bind::Int],
         ),
         PC_IAM_ASSIGNMENTS_PLATFORM => (
             SQL_IAM_ASSIGNMENTS_PLATFORM,

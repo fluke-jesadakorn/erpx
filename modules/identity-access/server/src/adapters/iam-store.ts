@@ -68,7 +68,7 @@ export async function readIamAuthorityFacts(db: SqlDatabase, companyId: string, 
     // Keep policy decisions in the application service and mutation guards in the write transaction.
     // PostgreSQL resolves every referenced relation before evaluating CASE.
     // Control has no Holding HR projections; omit those relations for Platform.
-    const row = await planIdentityStatement(db, companyId === 'platform' ? PC_IAM_AUTHORITY_PLATFORM : PC_IAM_AUTHORITY_COMPANY, [companyId, userId, roleId, sessionId ?? '', Date.now()]).first<{
+    const row = await planIdentityStatement(db, companyId === 'platform' ? PC_IAM_AUTHORITY_PLATFORM : PC_IAM_AUTHORITY_COMPANY, [companyId, userId, roleId, sessionId ?? null, Date.now()]).first<{
             role: RoleRevision | string | null;
             member: IamAuthorityMember | string | null;
             person_id: string | null;
