@@ -1799,6 +1799,93 @@ mod legacy_lease_tests {
             "cd5d4bd1669a88964b3f0cc954766dec74e21293125be5f0b4137d698aa9267b"
         );
     }
+    struct ApplyClock(i64);
+
+    impl Clock for ApplyClock {
+        fn now(&self) -> TimestampMillis {
+            TimestampMillis::new(self.0)
+        }
+    }
+
+    /// Synthetic policy double (precedent:
+    /// tests/integration/commercial/rust-package-grants-postgres.test.rs).
+    struct GrantPolicyStub;
+
+    impl PgPackageGrantPolicy for GrantPolicyStub {
+        async fn prepare_sources(
+            &mut self,
+            _: &mut PgConnection,
+            _: &GrantChange,
+        ) -> Result<(), Error> {
+            Ok(())
+        }
+        async fn authorize(
+            &mut self,
+            _: &mut PgConnection,
+            _: &HoldingId,
+            _: &CompanyId,
+        ) -> Result<UserId, Error> {
+            UserId::new("synthetic-actor").map_err(Error::from)
+        }
+        async fn obligations(
+            &mut self,
+            _: &mut PgConnection,
+            _: &CompanyId,
+            _: &str,
+        ) -> Result<i64, Error> {
+            Ok(0)
+        }
+    }
+
+    /// Replica of the LegacyApply arm steps (signer read, locks, snapshot
+    /// revision gate, LegacyReview verify/retain, lease assertCurrent,
+    /// freshness) with a synthetic policy instead of platform authority.
+    async fn apply_legacy_replica(
+        unit: &mut PgConnection,
+        catalogue: &CommercialCatalogue,
+        signer: &PackageLifecycleReviewSigner,
+        clock: &CommercialClock,
+        request: &erpx_commercial_server::public::purchases::GrantBatch,
+        token: &str,
+        actor: &PackageReviewActor,
+    ) -> Result<erpx_commercial_server::public::purchases::GrantBatchPreview, Error> {
+        let claims = signer.read(token, catalogue, actor, "h001", request, clock.now().get())?;
+        lock_legacy_module_access(unit).await?;
+        let lease = legacy_lease_snapshot(unit, &request.company_id, clock.now().get()).await?;
+        if lease.facts.revision != claims.authority_revision {
+            return Err(legacy_stale("Legacy access changed. Preview this Company again.").into());
+        }
+        let normalized =
+            erpx_commercial_server::public::purchases::normalize_grant_batch(catalogue, request)?;
+        let mut review = LegacyReview {
+            signer,
+            clock,
+            catalogue,
+            claims: claims.clone(),
+            facts: lease.facts.clone(),
+            input: request.clone(),
+            token: token.to_owned(),
+            normalized,
+            wrote: false,
+        };
+        let mut policy = GrantPolicyStub;
+        let mut commands = PgPackageGrantCommands::new(
+            HoldingId::new("h001")?,
+            CompanyId::new(&request.company_id)?,
+            unit,
+            catalogue,
+            &mut policy,
+            clock,
+        );
+        let result = commands.apply_batch(request, &mut review).await?;
+        if review.wrote {
+            review.retain(unit, &result).await?;
+        }
+        legacy_lease_assert_current(unit, &lease, clock.now().get()).await?;
+        signer.assert_fresh(&claims, clock.now().get())?;
+        Ok(result)
+    }
+
     /// PG-backed lease parity: seeded minimal lease schema (owner with
     /// commerce/iam/people labels + claimant) must snapshot and preview
     /// exactly as the TS integration expectations
@@ -1929,8 +2016,8 @@ mod legacy_lease_tests {
                 &erpx_commercial_server::public::purchases::LegacyPackagePreviewInput {
                     starts_at: now,
                     now,
-                    reason: "Review actual published owner access".into(),
-                    evidence: "test:historical-groups".into(),
+                    reason: "Preserve fictional Company access".into(),
+                    evidence: "test:standalone-oracle".into(),
                 },
             )
             .expect("preview");
@@ -1950,6 +2037,190 @@ mod legacy_lease_tests {
                 vec!["identity_access", "inventory", "people_payroll", "procurement", "sales"]
             );
             assert!(owner_role.missing_purchased_coverage.is_empty());
+            // ---- Apply parity (LegacyApply arm replica) ----
+            {
+                use sha2::Digest as _;
+                let signer = PackageLifecycleReviewSigner::new_legacy_migration(
+                    "fictional-commercial-review-secret-for-native-tests",
+                )
+                .unwrap();
+                let actor = PackageReviewActor {
+                    user_id: "provider-user".into(),
+                    session_id: "sess-1".into(),
+                    assignment_id: "asg-9".into(),
+                    role: "platform_admin".into(),
+                    role_revision: 1,
+                };
+                // Cross-acceptance vector: TS-issued token reproduced
+                // byte-for-byte by the Rust legacy signer (same secret,
+                // actor, holding, request, authority revision, issuedAt).
+                {
+                    let vsigner = PackageLifecycleReviewSigner::new_legacy_migration(
+                        "g5-legacy-test-secret-0123456789abcdef",
+                    )
+                    .unwrap();
+                    let vactor = PackageReviewActor {
+                        user_id: "user-1".into(),
+                        session_id: "sess-1".into(),
+                        assignment_id: "asg-9".into(),
+                        role: "platform-commercial".into(),
+                        role_revision: 4,
+                    };
+                    let vrequest: erpx_commercial_server::public::purchases::GrantBatch =
+                        erpx_commercial_server::public::purchases::GrantBatch {
+                            company_id: "company-1".into(),
+                            expected_revision: "0".repeat(64),
+                            idempotency_key: "vector-key-00000001".into(),
+                            changes: vec![
+                                erpx_commercial_server::public::purchases::BatchChange {
+                                    expected_version: 0,
+                                    grant: erpx_commercial_server::public::purchases::CompanyPackageGrant {
+                                        company_id: "company-1".into(),
+                                        package_id: "sales".into(),
+                                        package_version: 1,
+                                        state: "active".into(),
+                                        starts_at: 1735689600000,
+                                        ends_at: None,
+                                        version: 1,
+                                        reason: "Vector reason".into(),
+                                        evidence: "Vector evidence".into(),
+                                    },
+                                },
+                            ],
+                        };
+                    let vreview = vsigner
+                        .issue(
+                            &catalogue,
+                            vactor.clone(),
+                            "h003",
+                            &vrequest,
+                            &"a".repeat(64),
+                            1735689600000,
+                        )
+                        .unwrap();
+                    assert_eq!(vreview.token, "eyJ2ZXJzaW9uIjoxLCJob2xkaW5nSWQiOiJoMDAzIiwiY29tcGFueUlkIjoiY29tcGFueS0xIiwiYWN0b3IiOnsidXNlcklkIjoidXNlci0xIiwic2Vzc2lvbklkIjoic2Vzcy0xIiwiYXNzaWdubWVudElkIjoiYXNnLTkiLCJyb2xlIjoicGxhdGZvcm0tY29tbWVyY2lhbCIsInJvbGVSZXZpc2lvbiI6NH0sInJlcXVlc3RIYXNoIjoiZjI3MTA3Mzg3ZWY2NzAyY2JmY2FhMTBjNDUyZTY5ODRiZDAxYmY2YmM1Nzk0NTU5ZDM3M2M0MjRiZmUyYmRiOSIsImF1dGhvcml0eVJldmlzaW9uIjoiYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYSIsImNhdGFsb2d1ZUhhc2giOiIyMDMzYWM5M2IyODAyMWQ1MmE2ZGQxZGVhNWRkYmZiM2Y5YTg5NTY0NWFjZTUwMGExOTRlYzExMzQzOTg2NWY3IiwiaXNzdWVkQXQiOjE3MzU2ODk2MDAwMDAsImV4cGlyZXNBdCI6MTczNTY4OTkwMDAwMH0.qJLl1hpMDSgmwS8ABYnQm_2LqVPIet8Zl6H_xc92QA4");
+                    let vclaims = vsigner
+                        .read(&vreview.token, &catalogue, &vactor, "h003", &vrequest, 1735689600000)
+                        .unwrap();
+                    assert_eq!(
+                        vclaims.catalogue_hash,
+                        "2033ac93b28021d52a6dd1dea5ddbfb3f9a895645ace500a194ec113439865f7"
+                    );
+                }
+                let request: erpx_commercial_server::public::purchases::GrantBatch =
+                    erpx_commercial_server::public::purchases::GrantBatch {
+                        company_id: "legacy-co".into(),
+                        expected_revision: erpx_commercial_server::public::purchases::package_grant_revision(
+                            "legacy-co",
+                            &[],
+                        )
+                        .unwrap(),
+                        idempotency_key: "test-apply-key-0001".into(),
+                        changes: preview
+                            .changes
+                            .iter()
+                            .map(|change| erpx_commercial_server::public::purchases::BatchChange {
+                                expected_version: change.expected_version,
+                                grant: change.grant.clone(),
+                            })
+                            .collect(),
+                    };
+                let review = signer
+                    .issue(&catalogue, actor.clone(), "h001", &request, &lease.facts.revision, now)
+                    .unwrap();
+                let clock = CommercialClock::new(Arc::new(ApplyClock(now)));
+                let owner_version = owner.assignment_version;
+                // Negative apply: mutate assignment, apply must go stale.
+                sqlx::query("UPDATE assignments SET modules_json='[\"finance\"]',version=version+1 WHERE id='grant-legacy-co-owner'")
+                    .execute(&mut *unit)
+                    .await
+                    .unwrap();
+                let neg = apply_legacy_replica(
+                    &mut unit, &catalogue, &signer, &clock, &request, &review.token, &actor,
+                )
+                .await;
+                match neg {
+                    Err(PgTransactionError::Business(error)) => {
+                        assert_eq!(error.code, "STALE_LEGACY_PREVIEW");
+                        assert_eq!(error.message, "Legacy access changed. Preview this Company again.");
+                    }
+                    Ok(_) => panic!("expected stale apply rejection"),
+                    Err(PgTransactionError::Persistence(error)) => {
+                        panic!("persistence error: {error:?}")
+                    }
+                }
+                sqlx::query("UPDATE assignments SET modules_json='[\"commerce\",\"iam\",\"people\"]',version=$1 WHERE id='grant-legacy-co-owner'")
+                    .bind(owner_version)
+                    .execute(&mut *unit)
+                    .await
+                    .unwrap();
+                let applied = apply_legacy_replica(
+                    &mut unit, &catalogue, &signer, &clock, &request, &review.token, &actor,
+                )
+                .await
+                .expect("apply batch");
+                assert!(applied.before.is_empty());
+                assert_eq!(applied.after.len(), preview.required_packages.len());
+                legacy_lease_assert_current(&mut unit, &lease, now)
+                    .await
+                    .expect("lease current after apply");
+                let grant_rows = sqlx::query(
+                    "SELECT package_id,state,version,starts_at,ends_at,reason,evidence FROM company_package_grants WHERE company_id='legacy-co' ORDER BY package_id",
+                )
+                .fetch_all(&mut *unit)
+                .await
+                .unwrap();
+                let grant_ids: Vec<String> = grant_rows
+                    .iter()
+                    .map(|row| row.try_get::<String, _>("package_id").unwrap())
+                    .collect();
+                assert_eq!(grant_ids, preview.required_packages);
+                for row in &grant_rows {
+                    assert_eq!(row.try_get::<String, _>("state").unwrap(), "active");
+                    assert_eq!(row.try_get::<i32, _>("version").unwrap(), 1);
+                    assert_eq!(row.try_get::<i64, _>("starts_at").unwrap(), now);
+                    assert!(row.try_get::<Option<i64>, _>("ends_at").unwrap().is_none());
+                    assert_eq!(
+                        row.try_get::<String, _>("reason").unwrap(),
+                        "Preserve fictional Company access"
+                    );
+                    assert_eq!(row.try_get::<String, _>("evidence").unwrap(), "test:standalone-oracle");
+                }
+                let events: i64 = sqlx::query_scalar(
+                    "SELECT count(*) FROM company_package_grant_events WHERE company_id='legacy-co'",
+                )
+                .fetch_one(&mut *unit)
+                .await
+                .unwrap();
+                assert_eq!(events, 12);
+                let claims = signer
+                    .read(&review.token, &catalogue, &actor, "h001", &request, now)
+                    .unwrap();
+                let evidence = sqlx::query(
+                    "SELECT actor_id,assignment_id,role_id,role_revision,authority_revision,catalogue_hash,review_hash FROM company_package_review_evidence WHERE company_id='legacy-co'",
+                )
+                .fetch_all(&mut *unit)
+                .await
+                .unwrap();
+                assert_eq!(evidence.len(), 1);
+                let ev = &evidence[0];
+                assert_eq!(ev.try_get::<String, _>("actor_id").unwrap(), "provider-user");
+                assert_eq!(ev.try_get::<String, _>("assignment_id").unwrap(), "asg-9");
+                assert_eq!(ev.try_get::<String, _>("role_id").unwrap(), "platform_admin");
+                assert_eq!(ev.try_get::<i32, _>("role_revision").unwrap(), 1);
+                assert_eq!(
+                    ev.try_get::<String, _>("authority_revision").unwrap(),
+                    lease.facts.revision
+                );
+                assert_eq!(
+                    ev.try_get::<String, _>("catalogue_hash").unwrap(),
+                    claims.catalogue_hash
+                );
+                assert_eq!(
+                    ev.try_get::<String, _>("review_hash").unwrap(),
+                    hex::encode(sha2::Sha256::digest(review.token.as_bytes()))
+                );
+            }
             sqlx::query("UPDATE assignments SET modules_json='[\"finance\"]',version=version+1 WHERE id='grant-legacy-co-owner'")
                 .execute(&mut *unit)
                 .await
