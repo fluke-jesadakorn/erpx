@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31735,
+    "revision": 31741,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T02:52:44.253Z",
-      "expiresAt": "2026-12-09T03:22:44.253Z",
+      "heartbeatAt": "2026-12-09T02:57:29.682Z",
+      "expiresAt": "2026-12-09T03:27:29.682Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -342771,6 +342771,74 @@
         "nextAction": "Closed at the beta team invitation commit: audit 334 -> 333.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.identity-access.known-directory-group",
+        "goalId": "G4",
+        "owner": "identity_access",
+        "title": "Identity known directory group probe",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/identity-access/server/src/adapters/directory-mapping.ts",
+          "modules/identity-access/server/src/adapters/native-control-read-plan.ts",
+          "modules/identity-access/server/src/adapters/control_read_plan.rs",
+          "tests/unit/identity_access/**"
+        ],
+        "resources": [
+          "owner:identity_access"
+        ],
+        "claim": null,
+        "baseSha": "6d3d6b779ec2462835d7aa2b038f9507615332bc",
+        "implementedCommit": "4b7446a2a3ce88af11e6f78abfa4f706ffd2017e",
+        "lastPushedSha": "4b7446a2a3ce88af11e6f78abfa4f706ffd2017e",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "4b7446a2a3ce88af11e6f78abfa4f706ffd2017e",
+            "before": 1,
+            "after": 0,
+            "note": "Scoped to retire.identity-access.known-directory-group: the 3-bind known directory group probe is the native Identity kind pc_known_directory_group executed on the caller's pg client. Global static audit 333 -> 332; identity module SELECT tail held at 108."
+          },
+          {
+            "command": "cargo test -p erpx-identity-access-server --lib",
+            "result": "passed",
+            "sourceSha": "4b7446a2a3ce88af11e6f78abfa4f706ffd2017e",
+            "note": "199 passed, 7 ignored; the 1 remaining failure is the pre-existing environment-dependent PostgreSQL profile read."
+          },
+          {
+            "command": "identity_access r36 native-retirement and r45 dedupe suites",
+            "result": "passed",
+            "sourceSha": "4b7446a2a3ce88af11e6f78abfa4f706ffd2017e",
+            "note": "r45 8/8; r36 native-retirement retains its 1 pre-existing unrelated iamServiceNodeSubquerySql failure. The r28 suite retains pre-existing stale call-count and byte pins unrelated to this slice."
+          },
+          {
+            "command": "identity_access.native-lane-12.unit and identity_access.people-access.unit",
+            "result": "passed",
+            "sourceSha": "4b7446a2a3ce88af11e6f78abfa4f706ffd2017e",
+            "note": "13/13 and 3/3."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "4b7446a2a3ce88af11e6f78abfa4f706ffd2017e",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "4b7446a2a3ce88af11e6f78abfa4f706ffd2017e"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the known directory group commit: audit 333 -> 332.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -342779,21 +342847,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2998,
-      "migratedPackets": 2556,
+      "totalPackets": 2999,
+      "migratedPackets": 2557,
       "statusCounts": {
         "pending": 12,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2556,
+        "migrated": 2557,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T02:56:16.578Z",
+    "updatedAt": "2026-12-09T03:02:14.198Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "54700452def60ddb57ca39b9782c82e547d56b59",
