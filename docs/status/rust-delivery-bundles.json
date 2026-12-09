@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33100,
+    "revision": 33105,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T11:36:49.983Z",
-      "expiresAt": "2026-12-09T12:06:49.983Z",
+      "heartbeatAt": "2026-12-09T11:37:32.033Z",
+      "expiresAt": "2026-12-09T12:07:32.033Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -356072,7 +356072,7 @@
         "owner": "projects",
         "title": "Projects collab site2 ENG templates",
         "kind": "migration",
-        "status": "pending",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -356086,13 +356086,34 @@
           "owner:projects"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "6dcd28e408ea0d6cd0c0bb9bfdcdf385f435975d",
+        "implementedCommit": "6fe482b6c5524331b57453cb3a8ea2c31b16b627",
+        "lastPushedSha": "6fe482b6c5524331b57453cb3a8ea2c31b16b627",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "6fe482b6c5524331b57453cb3a8ea2c31b16b627",
+            "before": 1,
+            "after": 0,
+            "note": "8 site2 ENG templates (ENG_TEMPLATES 22 -> 30; READS unchanged 156). Expr p.company_id proven from renders (not assumed). Slot-once from TRUE kinds, binds unchanged 23/27/29/33. Site1 dispatch byte-untouched. Fallback deleted: TRUE/FALSE/eng-db/eng-roster covered, drift -> planner invalid() fail-closed. Collab file audit = 0 (projects exec + procurement already 0). Stale doc line above site1 re site2 gate noted for cleanup slice."
+          },
+          {
+            "command": "cargo test -p erpx-projects-server --lib",
+            "result": "passed",
+            "sourceSha": "6fe482b6c5524331b57453cb3a8ea2c31b16b627",
+            "note": "77 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "6fe482b6c5524331b57453cb3a8ea2c31b16b627",
+            "note": "worker exit 0; lead re-run no projects error lines."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Collab site2 (socialProjectAudienceSource) eng templates (8) mirroring site1 ENG planner landed this slice (native_read_plan.rs + lane27 route); expr p.company_id; site2 fallback prepare deleted once covered.",
+        "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
       },
@@ -356720,20 +356741,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 3258,
-      "migratedPackets": 2773,
+      "migratedPackets": 2774,
       "statusCounts": {
-        "pending": 55,
+        "pending": 54,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2773,
+        "migrated": 2774,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T11:37:03.902Z",
+    "updatedAt": "2026-12-09T11:38:30.513Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
