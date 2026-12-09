@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32282,
+    "revision": 32287,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T07:16:53.838Z",
-      "expiresAt": "2026-12-09T07:46:53.838Z",
+      "heartbeatAt": "2026-12-09T07:18:49.096Z",
+      "expiresAt": "2026-12-09T07:48:49.096Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -348042,6 +348042,44 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.crm.record-sales-any",
+        "goalId": "G4",
+        "owner": "crm",
+        "title": "CRM work filter and opportunity counts reads",
+        "kind": "migration",
+        "status": "integrating",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/crm/server/src/adapters/record-purchases.ts",
+          "modules/crm/server/src/adapters/sales-projection.ts",
+          "modules/crm/server/src/adapters/native-crm-read.ts",
+          "modules/crm/server/src/adapters/native_read_analytics_sql.rs",
+          "tests/unit/crm/**"
+        ],
+        "resources": [
+          "owner:crm"
+        ],
+        "claim": {
+          "runId": "run-20261209-g5-lead-r2",
+          "agentId": "g5-lead",
+          "claimedAt": "2026-12-09T07:19:38.710Z",
+          "heartbeatAt": "2026-12-09T07:19:38.710Z",
+          "expiresAt": "2026-12-09T07:49:38.710Z",
+          "generation": 334
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Lead integrates.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -348050,13 +348088,13 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3102,
+      "totalPackets": 3103,
       "migratedPackets": 2646,
       "statusCounts": {
         "pending": 26,
         "in_progress": 0,
         "ready_for_integration": 9,
-        "integrating": 0,
+        "integrating": 1,
         "migrated": 2646,
         "blocked": 421,
         "deferred": 0,
@@ -348064,7 +348102,7 @@
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T07:18:02.056Z",
+    "updatedAt": "2026-12-09T07:19:40.939Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
