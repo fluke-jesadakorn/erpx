@@ -2946,6 +2946,417 @@ const SQL_RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_AGE_BAND: &str = r#"SELECT 
       AND m.company_id=p.company_id AND m.state IN ('planned','in_progress')
       AND m.due_at<? AND m.due_at>=? AND m.due_at<? GROUP BY CASE WHEN ?-m.due_at<604800000 THEN '0-7 days' WHEN ?-m.due_at<2592000000 THEN '8-30 days' ELSE 'Over 30 days' END ORDER BY 1 LIMIT 101"#;
 const READ_RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_AGE_BAND: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_AGE_BAND, sql: SQL_RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_AGE_BAND, bind_count: 17 };
+/// Production (`NODE_ENV=production`, no engineering-verification context)
+/// successors of the enforced executive-metric and Social-audience options
+/// reads above. Census `.scratch/dev/render/projprod-census-r2.ts` (dev/prod
+/// passes; dev renders byte-match the existing `TRUE`-scheduled kinds
+/// 190/190): for module `projects` (not a release module) the scheduled
+/// predicate renders the fixed literal `FALSE` in production without an
+/// engineering context, so each statement below is the corresponding
+/// enforced kind with only the scheduled slot changed `TRUE`->`FALSE`
+/// (exec: the purchase-source tail `AND TRUE) p`; collab: `AND TRUE AND
+/// iam_role_allows`). Binds are unchanged (age-band keeps its parameterized
+/// `?` slots). The engineering-attestation render embeds deployment
+/// literals (run/source fingerprint/software version/manifest sha) and is
+/// not a fixed kind; it stays on the retained TypeScript fallback behind
+/// the caller's exact dispatch. Site 2 of `collaboration-home-sources.ts`
+/// (8 enforced variants) is deferred: 14 + 8 here = 22 of the 24-kind
+/// slice budget; its fixed `FALSE` forms are censused in the same pass.
+
+pub const RD_EXEC_METRIC_PROJECTS_ENFORCED_PROD: &str = "projects_rd_exec_metric_projects_enforced_prod";
+const SQL_RD_EXEC_METRIC_PROJECTS_ENFORCED_PROD: &str = r#"SELECT to_char(to_timestamp(p.created_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM') label,count(*)::text value FROM (WITH project_metric_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT project_metric_owned.* FROM staff_projects project_metric_owned CROSS JOIN project_metric_clock WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=project_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=project_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=project_metric_owned.department_id)) AND TRUE AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=project_metric_owned.company_id AND starts_at<=project_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=project_metric_owned.company_id AND retained_at<=project_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='projects' AND purchase.package_version=1))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=project_metric_owned.company_id AND starts_at<=project_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=project_metric_owned.company_id AND retained_at<=project_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='projects' AND purchase.package_version=1))) AND FALSE) p WHERE p.company_id=? AND (?::text IS NULL OR p.branch_id=?) AND (?::text IS NULL OR p.department_id=?) AND (p.owner_user_id=? OR EXISTS(SELECT 1 FROM staff_project_members m WHERE m.project_id=p.id AND m.user_id=?)) AND p.created_at>=? AND p.created_at<? GROUP BY 1 ORDER BY 1"#;
+const READ_RD_EXEC_METRIC_PROJECTS_ENFORCED_PROD: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_METRIC_PROJECTS_ENFORCED_PROD, sql: SQL_RD_EXEC_METRIC_PROJECTS_ENFORCED_PROD, bind_count: 12 };
+
+pub const RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_DEFAULT_PROD: &str = "projects_rd_exec_metric_overdue_milestones_enforced_default_prod";
+const SQL_RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_DEFAULT_PROD: &str = r#"SELECT min('Overdue project milestones') label,count(*)::text value FROM staff_project_milestones m
+      JOIN (WITH project_metric_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT project_metric_owned.* FROM staff_projects project_metric_owned CROSS JOIN project_metric_clock WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=project_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=project_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=project_metric_owned.department_id)) AND TRUE AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=project_metric_owned.company_id AND starts_at<=project_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=project_metric_owned.company_id AND retained_at<=project_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='projects' AND purchase.package_version=1))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=project_metric_owned.company_id AND starts_at<=project_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=project_metric_owned.company_id AND retained_at<=project_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='projects' AND purchase.package_version=1))) AND FALSE) p ON p.id=m.project_id AND p.company_id=m.company_id
+      LEFT JOIN (SELECT "id","user_id","company_id","legal_name","preferred_name","email","phone","country_code","status","version","created_by","created_at","updated_at","merged_into_id","work_email","work_phone" FROM hr_people) h ON h.company_id=m.company_id AND h.user_id=m.owner_user_id AND h.merged_into_id IS NULL
+      WHERE p.company_id=? AND (?::text IS NULL OR p.branch_id=?) AND (?::text IS NULL OR p.department_id=?)
+      AND (p.owner_user_id=? OR EXISTS(SELECT 1 FROM staff_project_members member WHERE member.project_id=p.id AND member.user_id=?))
+      AND m.company_id=p.company_id AND m.state IN ('planned','in_progress')
+      AND m.due_at<? AND m.due_at>=? AND m.due_at<?  ORDER BY 1 LIMIT 101"#;
+const READ_RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_DEFAULT_PROD: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_DEFAULT_PROD, sql: SQL_RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_DEFAULT_PROD, bind_count: 13 };
+
+pub const RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_PROJECT_PROD: &str = "projects_rd_exec_metric_overdue_milestones_enforced_project_prod";
+const SQL_RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_PROJECT_PROD: &str = r#"SELECT min(p.title) label,count(*)::text value FROM staff_project_milestones m
+      JOIN (WITH project_metric_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT project_metric_owned.* FROM staff_projects project_metric_owned CROSS JOIN project_metric_clock WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=project_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=project_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=project_metric_owned.department_id)) AND TRUE AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=project_metric_owned.company_id AND starts_at<=project_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=project_metric_owned.company_id AND retained_at<=project_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='projects' AND purchase.package_version=1))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=project_metric_owned.company_id AND starts_at<=project_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=project_metric_owned.company_id AND retained_at<=project_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='projects' AND purchase.package_version=1))) AND FALSE) p ON p.id=m.project_id AND p.company_id=m.company_id
+      LEFT JOIN (SELECT "id","user_id","company_id","legal_name","preferred_name","email","phone","country_code","status","version","created_by","created_at","updated_at","merged_into_id","work_email","work_phone" FROM hr_people) h ON h.company_id=m.company_id AND h.user_id=m.owner_user_id AND h.merged_into_id IS NULL
+      WHERE p.company_id=? AND (?::text IS NULL OR p.branch_id=?) AND (?::text IS NULL OR p.department_id=?)
+      AND (p.owner_user_id=? OR EXISTS(SELECT 1 FROM staff_project_members member WHERE member.project_id=p.id AND member.user_id=?))
+      AND m.company_id=p.company_id AND m.state IN ('planned','in_progress')
+      AND m.due_at<? AND m.due_at>=? AND m.due_at<? GROUP BY p.id ORDER BY 1 LIMIT 101"#;
+const READ_RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_PROJECT_PROD: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_PROJECT_PROD, sql: SQL_RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_PROJECT_PROD, bind_count: 13 };
+
+pub const RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_OWNER_PROD: &str = "projects_rd_exec_metric_overdue_milestones_enforced_owner_prod";
+const SQL_RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_OWNER_PROD: &str = r#"SELECT min(COALESCE(h.legal_name,m.owner_user_id)) label,count(*)::text value FROM staff_project_milestones m
+      JOIN (WITH project_metric_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT project_metric_owned.* FROM staff_projects project_metric_owned CROSS JOIN project_metric_clock WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=project_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=project_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=project_metric_owned.department_id)) AND TRUE AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=project_metric_owned.company_id AND starts_at<=project_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=project_metric_owned.company_id AND retained_at<=project_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='projects' AND purchase.package_version=1))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=project_metric_owned.company_id AND starts_at<=project_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=project_metric_owned.company_id AND retained_at<=project_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='projects' AND purchase.package_version=1))) AND FALSE) p ON p.id=m.project_id AND p.company_id=m.company_id
+      LEFT JOIN (SELECT "id","user_id","company_id","legal_name","preferred_name","email","phone","country_code","status","version","created_by","created_at","updated_at","merged_into_id","work_email","work_phone" FROM hr_people) h ON h.company_id=m.company_id AND h.user_id=m.owner_user_id AND h.merged_into_id IS NULL
+      WHERE p.company_id=? AND (?::text IS NULL OR p.branch_id=?) AND (?::text IS NULL OR p.department_id=?)
+      AND (p.owner_user_id=? OR EXISTS(SELECT 1 FROM staff_project_members member WHERE member.project_id=p.id AND member.user_id=?))
+      AND m.company_id=p.company_id AND m.state IN ('planned','in_progress')
+      AND m.due_at<? AND m.due_at>=? AND m.due_at<? GROUP BY m.owner_user_id ORDER BY 1 LIMIT 101"#;
+const READ_RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_OWNER_PROD: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_OWNER_PROD, sql: SQL_RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_OWNER_PROD, bind_count: 13 };
+
+pub const RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_AGE_BAND_PROD: &str = "projects_rd_exec_metric_overdue_milestones_enforced_age_band_prod";
+const SQL_RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_AGE_BAND_PROD: &str = r#"SELECT min(CASE WHEN ?-m.due_at<604800000 THEN '0-7 days' WHEN ?-m.due_at<2592000000 THEN '8-30 days' ELSE 'Over 30 days' END) label,count(*)::text value FROM staff_project_milestones m
+      JOIN (WITH project_metric_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT project_metric_owned.* FROM staff_projects project_metric_owned CROSS JOIN project_metric_clock WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=project_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=project_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=project_metric_owned.department_id)) AND TRUE AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=project_metric_owned.company_id AND starts_at<=project_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=project_metric_owned.company_id AND retained_at<=project_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='projects' AND purchase.package_version=1))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=project_metric_owned.company_id AND starts_at<=project_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=project_metric_owned.company_id AND retained_at<=project_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='projects' AND purchase.package_version=1))) AND FALSE) p ON p.id=m.project_id AND p.company_id=m.company_id
+      LEFT JOIN (SELECT "id","user_id","company_id","legal_name","preferred_name","email","phone","country_code","status","version","created_by","created_at","updated_at","merged_into_id","work_email","work_phone" FROM hr_people) h ON h.company_id=m.company_id AND h.user_id=m.owner_user_id AND h.merged_into_id IS NULL
+      WHERE p.company_id=? AND (?::text IS NULL OR p.branch_id=?) AND (?::text IS NULL OR p.department_id=?)
+      AND (p.owner_user_id=? OR EXISTS(SELECT 1 FROM staff_project_members member WHERE member.project_id=p.id AND member.user_id=?))
+      AND m.company_id=p.company_id AND m.state IN ('planned','in_progress')
+      AND m.due_at<? AND m.due_at>=? AND m.due_at<? GROUP BY CASE WHEN ?-m.due_at<604800000 THEN '0-7 days' WHEN ?-m.due_at<2592000000 THEN '8-30 days' ELSE 'Over 30 days' END ORDER BY 1 LIMIT 101"#;
+const READ_RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_AGE_BAND_PROD: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_AGE_BAND_PROD, sql: SQL_RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_AGE_BAND_PROD, bind_count: 17 };
+
+pub const RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_OTHER_PROD: &str = "projects_rd_exec_metric_overdue_milestones_enforced_other_prod";
+const SQL_RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_OTHER_PROD: &str = r#"SELECT min('Overdue project milestones') label,count(*)::text value FROM staff_project_milestones m
+      JOIN (WITH project_metric_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT project_metric_owned.* FROM staff_projects project_metric_owned CROSS JOIN project_metric_clock WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=project_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=project_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=project_metric_owned.department_id)) AND TRUE AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=project_metric_owned.company_id AND starts_at<=project_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=project_metric_owned.company_id AND retained_at<=project_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='projects' AND purchase.package_version=1))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=project_metric_owned.company_id AND starts_at<=project_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=project_metric_owned.company_id AND retained_at<=project_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='projects' AND purchase.package_version=1))) AND FALSE) p ON p.id=m.project_id AND p.company_id=m.company_id
+      LEFT JOIN (SELECT "id","user_id","company_id","legal_name","preferred_name","email","phone","country_code","status","version","created_by","created_at","updated_at","merged_into_id","work_email","work_phone" FROM hr_people) h ON h.company_id=m.company_id AND h.user_id=m.owner_user_id AND h.merged_into_id IS NULL
+      WHERE p.company_id=? AND (?::text IS NULL OR p.branch_id=?) AND (?::text IS NULL OR p.department_id=?)
+      AND (p.owner_user_id=? OR EXISTS(SELECT 1 FROM staff_project_members member WHERE member.project_id=p.id AND member.user_id=?))
+      AND m.company_id=p.company_id AND m.state IN ('planned','in_progress')
+      AND m.due_at<? AND m.due_at>=? AND m.due_at<? GROUP BY 1 ORDER BY 1 LIMIT 101"#;
+const READ_RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_OTHER_PROD: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_OTHER_PROD, sql: SQL_RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_OTHER_PROD, bind_count: 13 };
+
+pub const RD_EXEC_METRIC_DEPENDENCY_BLOCKERS_ENFORCED_DEFAULT_PROD: &str = "projects_rd_exec_metric_dependency_blockers_enforced_default_prod";
+const SQL_RD_EXEC_METRIC_DEPENDENCY_BLOCKERS_ENFORCED_DEFAULT_PROD: &str = r#"SELECT min('Blocked project dependencies') label,count(*)::text value,count(*)::text count_value
+      FROM staff_project_milestones m JOIN (WITH project_metric_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT project_metric_owned.* FROM staff_projects project_metric_owned CROSS JOIN project_metric_clock WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=project_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=project_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=project_metric_owned.department_id)) AND TRUE AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=project_metric_owned.company_id AND starts_at<=project_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=project_metric_owned.company_id AND retained_at<=project_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='projects' AND purchase.package_version=1))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=project_metric_owned.company_id AND starts_at<=project_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=project_metric_owned.company_id AND retained_at<=project_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='projects' AND purchase.package_version=1))) AND FALSE) p ON p.id=m.project_id AND p.company_id=m.company_id
+      WHERE p.company_id=? AND (?::text IS NULL OR p.branch_id=?) AND (?::text IS NULL OR p.department_id=?)
+      AND (iam_same_person(p.owner_user_id,?,p.company_id) OR EXISTS(SELECT 1 FROM staff_project_members member WHERE member.project_id=p.id AND iam_same_person(member.user_id,?,p.company_id)))
+      AND m.company_id=p.company_id AND m.state IN ('planned','in_progress')
+      AND m.due_at>=? AND m.due_at<?
+      AND EXISTS(SELECT 1 FROM staff_project_milestone_dependencies dependency
+        JOIN staff_project_milestones prerequisite ON prerequisite.id=dependency.predecessor_milestone_id
+          AND prerequisite.company_id=dependency.company_id AND prerequisite.project_id=dependency.project_id
+        WHERE dependency.company_id=p.company_id AND dependency.project_id=p.id
+          AND dependency.successor_milestone_id=m.id AND prerequisite.state<>'completed')  ORDER BY 1 LIMIT 101"#;
+const READ_RD_EXEC_METRIC_DEPENDENCY_BLOCKERS_ENFORCED_DEFAULT_PROD: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_METRIC_DEPENDENCY_BLOCKERS_ENFORCED_DEFAULT_PROD, sql: SQL_RD_EXEC_METRIC_DEPENDENCY_BLOCKERS_ENFORCED_DEFAULT_PROD, bind_count: 12 };
+
+pub const RD_EXEC_METRIC_DEPENDENCY_BLOCKERS_ENFORCED_PROJECT_PROD: &str = "projects_rd_exec_metric_dependency_blockers_enforced_project_prod";
+const SQL_RD_EXEC_METRIC_DEPENDENCY_BLOCKERS_ENFORCED_PROJECT_PROD: &str = r#"SELECT min(p.title) label,count(*)::text value,count(*)::text count_value
+      FROM staff_project_milestones m JOIN (WITH project_metric_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT project_metric_owned.* FROM staff_projects project_metric_owned CROSS JOIN project_metric_clock WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=project_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=project_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=project_metric_owned.department_id)) AND TRUE AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=project_metric_owned.company_id AND starts_at<=project_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=project_metric_owned.company_id AND retained_at<=project_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='projects' AND purchase.package_version=1))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=project_metric_owned.company_id AND starts_at<=project_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=project_metric_owned.company_id AND retained_at<=project_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='projects' AND purchase.package_version=1))) AND FALSE) p ON p.id=m.project_id AND p.company_id=m.company_id
+      WHERE p.company_id=? AND (?::text IS NULL OR p.branch_id=?) AND (?::text IS NULL OR p.department_id=?)
+      AND (iam_same_person(p.owner_user_id,?,p.company_id) OR EXISTS(SELECT 1 FROM staff_project_members member WHERE member.project_id=p.id AND iam_same_person(member.user_id,?,p.company_id)))
+      AND m.company_id=p.company_id AND m.state IN ('planned','in_progress')
+      AND m.due_at>=? AND m.due_at<?
+      AND EXISTS(SELECT 1 FROM staff_project_milestone_dependencies dependency
+        JOIN staff_project_milestones prerequisite ON prerequisite.id=dependency.predecessor_milestone_id
+          AND prerequisite.company_id=dependency.company_id AND prerequisite.project_id=dependency.project_id
+        WHERE dependency.company_id=p.company_id AND dependency.project_id=p.id
+          AND dependency.successor_milestone_id=m.id AND prerequisite.state<>'completed') GROUP BY p.id ORDER BY 1 LIMIT 101"#;
+const READ_RD_EXEC_METRIC_DEPENDENCY_BLOCKERS_ENFORCED_PROJECT_PROD: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_METRIC_DEPENDENCY_BLOCKERS_ENFORCED_PROJECT_PROD, sql: SQL_RD_EXEC_METRIC_DEPENDENCY_BLOCKERS_ENFORCED_PROJECT_PROD, bind_count: 12 };
+
+pub const RD_EXEC_METRIC_ACTUAL_HOURS_ENFORCED_DEFAULT_PROD: &str = "projects_rd_exec_metric_actual_hours_enforced_default_prod";
+const SQL_RD_EXEC_METRIC_ACTUAL_HOURS_ENFORCED_DEFAULT_PROD: &str = r#"SELECT min('Tracked project hours') label,(sum(l.minutes::numeric)*60000)::text value,count(*)::text count_value
+      FROM staff_project_work_logs l JOIN (WITH project_metric_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT project_metric_owned.* FROM staff_projects project_metric_owned CROSS JOIN project_metric_clock WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=project_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=project_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=project_metric_owned.department_id)) AND TRUE AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=project_metric_owned.company_id AND starts_at<=project_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=project_metric_owned.company_id AND retained_at<=project_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='projects' AND purchase.package_version=1))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=project_metric_owned.company_id AND starts_at<=project_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=project_metric_owned.company_id AND retained_at<=project_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='projects' AND purchase.package_version=1))) AND FALSE) p ON p.id=l.project_id AND p.company_id=l.company_id
+      WHERE p.company_id=? AND (?::text IS NULL OR p.branch_id=?) AND (?::text IS NULL OR p.department_id=?)
+        AND (p.owner_user_id=? OR EXISTS(SELECT 1 FROM staff_project_members m WHERE m.project_id=p.id AND m.user_id=?))
+        AND l.state='approved' AND l.work_date BETWEEN ? AND ?
+       ORDER BY 1 LIMIT 101"#;
+const READ_RD_EXEC_METRIC_ACTUAL_HOURS_ENFORCED_DEFAULT_PROD: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_METRIC_ACTUAL_HOURS_ENFORCED_DEFAULT_PROD, sql: SQL_RD_EXEC_METRIC_ACTUAL_HOURS_ENFORCED_DEFAULT_PROD, bind_count: 12 };
+
+pub const RD_EXEC_METRIC_ACTUAL_HOURS_ENFORCED_MONTH_PROD: &str = "projects_rd_exec_metric_actual_hours_enforced_month_prod";
+const SQL_RD_EXEC_METRIC_ACTUAL_HOURS_ENFORCED_MONTH_PROD: &str = r#"SELECT min(substring(l.work_date::text,1,7)) label,(sum(l.minutes::numeric)*60000)::text value,count(*)::text count_value
+      FROM staff_project_work_logs l JOIN (WITH project_metric_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT project_metric_owned.* FROM staff_projects project_metric_owned CROSS JOIN project_metric_clock WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=project_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=project_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=project_metric_owned.department_id)) AND TRUE AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=project_metric_owned.company_id AND starts_at<=project_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=project_metric_owned.company_id AND retained_at<=project_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='projects' AND purchase.package_version=1))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=project_metric_owned.company_id AND starts_at<=project_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=project_metric_owned.company_id AND retained_at<=project_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='projects' AND purchase.package_version=1))) AND FALSE) p ON p.id=l.project_id AND p.company_id=l.company_id
+      WHERE p.company_id=? AND (?::text IS NULL OR p.branch_id=?) AND (?::text IS NULL OR p.department_id=?)
+        AND (p.owner_user_id=? OR EXISTS(SELECT 1 FROM staff_project_members m WHERE m.project_id=p.id AND m.user_id=?))
+        AND l.state='approved' AND l.work_date BETWEEN ? AND ?
+      GROUP BY substring(l.work_date::text,1,7) ORDER BY 1 LIMIT 101"#;
+const READ_RD_EXEC_METRIC_ACTUAL_HOURS_ENFORCED_MONTH_PROD: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_METRIC_ACTUAL_HOURS_ENFORCED_MONTH_PROD, sql: SQL_RD_EXEC_METRIC_ACTUAL_HOURS_ENFORCED_MONTH_PROD, bind_count: 12 };
+
+pub const RD_EXEC_METRIC_ACTUAL_HOURS_ENFORCED_PROJECT_PROD: &str = "projects_rd_exec_metric_actual_hours_enforced_project_prod";
+const SQL_RD_EXEC_METRIC_ACTUAL_HOURS_ENFORCED_PROJECT_PROD: &str = r#"SELECT min(p.title) label,(sum(l.minutes::numeric)*60000)::text value,count(*)::text count_value
+      FROM staff_project_work_logs l JOIN (WITH project_metric_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT project_metric_owned.* FROM staff_projects project_metric_owned CROSS JOIN project_metric_clock WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=project_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=project_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=project_metric_owned.department_id)) AND TRUE AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=project_metric_owned.company_id AND starts_at<=project_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=project_metric_owned.company_id AND retained_at<=project_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='projects' AND purchase.package_version=1))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=project_metric_owned.company_id AND starts_at<=project_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=project_metric_owned.company_id AND retained_at<=project_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='projects' AND purchase.package_version=1))) AND FALSE) p ON p.id=l.project_id AND p.company_id=l.company_id
+      WHERE p.company_id=? AND (?::text IS NULL OR p.branch_id=?) AND (?::text IS NULL OR p.department_id=?)
+        AND (p.owner_user_id=? OR EXISTS(SELECT 1 FROM staff_project_members m WHERE m.project_id=p.id AND m.user_id=?))
+        AND l.state='approved' AND l.work_date BETWEEN ? AND ?
+      GROUP BY p.id ORDER BY 1 LIMIT 101"#;
+const READ_RD_EXEC_METRIC_ACTUAL_HOURS_ENFORCED_PROJECT_PROD: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_METRIC_ACTUAL_HOURS_ENFORCED_PROJECT_PROD, sql: SQL_RD_EXEC_METRIC_ACTUAL_HOURS_ENFORCED_PROJECT_PROD, bind_count: 12 };
+
+pub const RD_EXEC_METRIC_POSTED_COST_ENFORCED_DEFAULT_PROD: &str = "projects_rd_exec_metric_posted_cost_enforced_default_prod";
+const SQL_RD_EXEC_METRIC_POSTED_COST_ENFORCED_DEFAULT_PROD: &str = r#"SELECT min('Posted project cost') label,sum(a.amount_minor::numeric)::text value,count(*)::text count_value
+      FROM staff_project_cost_allocations a JOIN (WITH project_metric_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT project_metric_owned.* FROM staff_projects project_metric_owned CROSS JOIN project_metric_clock WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=project_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=project_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=project_metric_owned.department_id)) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=project_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'finance.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=project_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=project_metric_owned.department_id)) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=project_metric_owned.company_id AND starts_at<=project_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=project_metric_owned.company_id AND retained_at<=project_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='projects' AND purchase.package_version=1))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=project_metric_owned.company_id AND starts_at<=project_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=project_metric_owned.company_id AND retained_at<=project_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='projects-costs' AND purchase.package_version=1) AND EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=project_metric_owned.company_id AND starts_at<=project_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=project_metric_owned.company_id AND retained_at<=project_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') parent WHERE parent.package_id='projects' AND parent.package_version IN (1)))) AND FALSE) p ON p.id=a.project_id AND p.company_id=a.company_id
+      JOIN (SELECT "id","journal_id","account_id","description","debit_minor","credit_minor","base_debit_minor","base_credit_minor","dimension_json","ordinal" FROM finance_journal_lines) l ON l.id=a.journal_line_id JOIN (SELECT "id","company_id","chart_id","period_id","journal_number","entry_date","currency","fx_rate_micros","source_type","source_id","memo","status","is_opening","version","created_by","posted_by","posted_at","reversed_by","reversed_at","created_at","updated_at" FROM finance_journals) j ON j.id=l.journal_id
+      JOIN (SELECT "id","chart_id","company_id","code","name","category","parent_id","currency","is_control","status","version","created_at","updated_at","control_kind" FROM finance_accounts) ac ON ac.id=l.account_id
+      WHERE p.company_id=? AND (?::text IS NULL OR p.branch_id=?) AND (?::text IS NULL OR p.department_id=?)
+        AND (p.owner_user_id=? OR EXISTS(SELECT 1 FROM staff_project_members m WHERE m.project_id=p.id AND m.user_id=?))
+        AND a.state='approved' AND j.status='posted' AND ac.category IN ('expense','other_expense')
+        AND j.currency=? AND j.entry_date BETWEEN ? AND ?
+       ORDER BY 1 LIMIT 101"#;
+const READ_RD_EXEC_METRIC_POSTED_COST_ENFORCED_DEFAULT_PROD: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_METRIC_POSTED_COST_ENFORCED_DEFAULT_PROD, sql: SQL_RD_EXEC_METRIC_POSTED_COST_ENFORCED_DEFAULT_PROD, bind_count: 16 };
+
+pub const RD_EXEC_METRIC_POSTED_COST_ENFORCED_MONTH_PROD: &str = "projects_rd_exec_metric_posted_cost_enforced_month_prod";
+const SQL_RD_EXEC_METRIC_POSTED_COST_ENFORCED_MONTH_PROD: &str = r#"SELECT min(substring(j.entry_date::text,1,7)) label,sum(a.amount_minor::numeric)::text value,count(*)::text count_value
+      FROM staff_project_cost_allocations a JOIN (WITH project_metric_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT project_metric_owned.* FROM staff_projects project_metric_owned CROSS JOIN project_metric_clock WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=project_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=project_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=project_metric_owned.department_id)) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=project_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'finance.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=project_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=project_metric_owned.department_id)) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=project_metric_owned.company_id AND starts_at<=project_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=project_metric_owned.company_id AND retained_at<=project_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='projects' AND purchase.package_version=1))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=project_metric_owned.company_id AND starts_at<=project_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=project_metric_owned.company_id AND retained_at<=project_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='projects-costs' AND purchase.package_version=1) AND EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=project_metric_owned.company_id AND starts_at<=project_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=project_metric_owned.company_id AND retained_at<=project_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') parent WHERE parent.package_id='projects' AND parent.package_version IN (1)))) AND FALSE) p ON p.id=a.project_id AND p.company_id=a.company_id
+      JOIN (SELECT "id","journal_id","account_id","description","debit_minor","credit_minor","base_debit_minor","base_credit_minor","dimension_json","ordinal" FROM finance_journal_lines) l ON l.id=a.journal_line_id JOIN (SELECT "id","company_id","chart_id","period_id","journal_number","entry_date","currency","fx_rate_micros","source_type","source_id","memo","status","is_opening","version","created_by","posted_by","posted_at","reversed_by","reversed_at","created_at","updated_at" FROM finance_journals) j ON j.id=l.journal_id
+      JOIN (SELECT "id","chart_id","company_id","code","name","category","parent_id","currency","is_control","status","version","created_at","updated_at","control_kind" FROM finance_accounts) ac ON ac.id=l.account_id
+      WHERE p.company_id=? AND (?::text IS NULL OR p.branch_id=?) AND (?::text IS NULL OR p.department_id=?)
+        AND (p.owner_user_id=? OR EXISTS(SELECT 1 FROM staff_project_members m WHERE m.project_id=p.id AND m.user_id=?))
+        AND a.state='approved' AND j.status='posted' AND ac.category IN ('expense','other_expense')
+        AND j.currency=? AND j.entry_date BETWEEN ? AND ?
+      GROUP BY substring(j.entry_date::text,1,7) ORDER BY 1 LIMIT 101"#;
+const READ_RD_EXEC_METRIC_POSTED_COST_ENFORCED_MONTH_PROD: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_METRIC_POSTED_COST_ENFORCED_MONTH_PROD, sql: SQL_RD_EXEC_METRIC_POSTED_COST_ENFORCED_MONTH_PROD, bind_count: 16 };
+
+pub const RD_EXEC_METRIC_POSTED_COST_ENFORCED_PROJECT_PROD: &str = "projects_rd_exec_metric_posted_cost_enforced_project_prod";
+const SQL_RD_EXEC_METRIC_POSTED_COST_ENFORCED_PROJECT_PROD: &str = r#"SELECT min(p.title) label,sum(a.amount_minor::numeric)::text value,count(*)::text count_value
+      FROM staff_project_cost_allocations a JOIN (WITH project_metric_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT project_metric_owned.* FROM staff_projects project_metric_owned CROSS JOIN project_metric_clock WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=project_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=project_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=project_metric_owned.department_id)) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=project_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'finance.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=project_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=project_metric_owned.department_id)) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=project_metric_owned.company_id AND starts_at<=project_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=project_metric_owned.company_id AND retained_at<=project_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='projects' AND purchase.package_version=1))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=project_metric_owned.company_id AND starts_at<=project_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=project_metric_owned.company_id AND retained_at<=project_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='projects-costs' AND purchase.package_version=1) AND EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=project_metric_owned.company_id AND starts_at<=project_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=project_metric_owned.company_id AND retained_at<=project_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') parent WHERE parent.package_id='projects' AND parent.package_version IN (1)))) AND FALSE) p ON p.id=a.project_id AND p.company_id=a.company_id
+      JOIN (SELECT "id","journal_id","account_id","description","debit_minor","credit_minor","base_debit_minor","base_credit_minor","dimension_json","ordinal" FROM finance_journal_lines) l ON l.id=a.journal_line_id JOIN (SELECT "id","company_id","chart_id","period_id","journal_number","entry_date","currency","fx_rate_micros","source_type","source_id","memo","status","is_opening","version","created_by","posted_by","posted_at","reversed_by","reversed_at","created_at","updated_at" FROM finance_journals) j ON j.id=l.journal_id
+      JOIN (SELECT "id","chart_id","company_id","code","name","category","parent_id","currency","is_control","status","version","created_at","updated_at","control_kind" FROM finance_accounts) ac ON ac.id=l.account_id
+      WHERE p.company_id=? AND (?::text IS NULL OR p.branch_id=?) AND (?::text IS NULL OR p.department_id=?)
+        AND (p.owner_user_id=? OR EXISTS(SELECT 1 FROM staff_project_members m WHERE m.project_id=p.id AND m.user_id=?))
+        AND a.state='approved' AND j.status='posted' AND ac.category IN ('expense','other_expense')
+        AND j.currency=? AND j.entry_date BETWEEN ? AND ?
+      GROUP BY p.id ORDER BY 1 LIMIT 101"#;
+const READ_RD_EXEC_METRIC_POSTED_COST_ENFORCED_PROJECT_PROD: NativeReadStatement = NativeReadStatement { kind: RD_EXEC_METRIC_POSTED_COST_ENFORCED_PROJECT_PROD, sql: SQL_RD_EXEC_METRIC_POSTED_COST_ENFORCED_PROJECT_PROD, bind_count: 16 };
+
+pub const RD_SOCIAL_AUDIENCE_OPTIONS_ENF_PROD: &str = "projects_rd_social_audience_options_enf_prod";
+const SQL_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_PROD: &str = r#"WITH project_audience_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms)
+      SELECT p.id,p.title FROM staff_projects p CROSS JOIN project_audience_clock
+      CROSS JOIN (SELECT ?::text company_id,?::text branch_id,?::text department_id) workforce_actor_scope
+      WHERE p.company_id=workforce_actor_scope.company_id AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+      AND (p.owner_user_id=? OR EXISTS(SELECT 1 FROM staff_project_members m WHERE m.project_id=p.id AND m.user_id=?))
+      AND TRUE AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=p.company_id AND starts_at<=project_audience_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=p.company_id AND retained_at<=project_audience_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='projects' AND purchase.package_version=1)))
+      AND FALSE AND iam_role_allows(?::text,p.company_id,'records.read') ORDER BY p.title,p.id LIMIT 100"#;
+const READ_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_PROD: NativeReadStatement = NativeReadStatement { kind: RD_SOCIAL_AUDIENCE_OPTIONS_ENF_PROD, sql: SQL_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_PROD, bind_count: 22 };
+
+pub const RD_SOCIAL_AUDIENCE_OPTIONS_ENF_HR_PROD: &str = "projects_rd_social_audience_options_enf_hr_prod";
+const SQL_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_HR_PROD: &str = r#"WITH project_audience_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms)
+      SELECT p.id,p.title FROM staff_projects p CROSS JOIN project_audience_clock
+      CROSS JOIN (SELECT ?::text company_id,?::text branch_id,?::text department_id) workforce_actor_scope
+      WHERE p.company_id=workforce_actor_scope.company_id AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM (SELECT "company_id","kind","scope_id","version","position_id","person_id","effective_at" FROM authority_seats) s JOIN (SELECT "id", "user_id", "company_id", "legal_name", "preferred_name", "email", "phone", "country_code", "status", "version", "created_by", "created_at", "updated_at", "merged_into_id", "work_email", "work_phone" FROM hr_people) p ON p.id=s.person_id AND p.company_id=s.company_id AND p.status='active' AND p.merged_into_id IS NULL JOIN (SELECT "id", "person_id", "company_id", "branch_id", "department_id", "worker_type", "employment_type", "status", "start_date", "end_date", "manager_person_id", "job_title", "currency", "version", "created_by", "created_at", "updated_at", "pay_group_id", "level_id", "position_id", "self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id AND e.status='active' WHERE s.company_id=? AND s.kind='hr' AND s.scope_id=? AND s.version=? AND s.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND iam_same_person(p.user_id,?,s.company_id))
+      AND (p.owner_user_id=? OR EXISTS(SELECT 1 FROM staff_project_members m WHERE m.project_id=p.id AND m.user_id=?))
+      AND TRUE AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=p.company_id AND starts_at<=project_audience_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=p.company_id AND retained_at<=project_audience_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='projects' AND purchase.package_version=1)))
+      AND FALSE AND iam_role_allows(?::text,p.company_id,'records.read') ORDER BY p.title,p.id LIMIT 100"#;
+const READ_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_HR_PROD: NativeReadStatement = NativeReadStatement { kind: RD_SOCIAL_AUDIENCE_OPTIONS_ENF_HR_PROD, sql: SQL_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_HR_PROD, bind_count: 26 };
+
+pub const RD_SOCIAL_AUDIENCE_OPTIONS_ENF_AUTH_PROD: &str = "projects_rd_social_audience_options_enf_auth_prod";
+const SQL_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_AUTH_PROD: &str = r#"WITH project_audience_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms)
+      SELECT p.id,p.title FROM staff_projects p CROSS JOIN project_audience_clock
+      CROSS JOIN (SELECT ?::text company_id,?::text branch_id,?::text department_id) workforce_actor_scope
+      WHERE p.company_id=workforce_actor_scope.company_id AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM active_work_contexts c WHERE c.session_id=? AND c.company_id=? AND c.user_id=? AND c.assignment_id=? AND c.revision=? AND c.assignment_version=? AND c.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+      AND (p.owner_user_id=? OR EXISTS(SELECT 1 FROM staff_project_members m WHERE m.project_id=p.id AND m.user_id=?))
+      AND TRUE AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=p.company_id AND starts_at<=project_audience_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=p.company_id AND retained_at<=project_audience_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='projects' AND purchase.package_version=1)))
+      AND FALSE AND iam_role_allows(?::text,p.company_id,'records.read') ORDER BY p.title,p.id LIMIT 100"#;
+const READ_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_AUTH_PROD: NativeReadStatement = NativeReadStatement { kind: RD_SOCIAL_AUDIENCE_OPTIONS_ENF_AUTH_PROD, sql: SQL_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_AUTH_PROD, bind_count: 28 };
+
+pub const RD_SOCIAL_AUDIENCE_OPTIONS_ENF_AUTH_HR_PROD: &str = "projects_rd_social_audience_options_enf_auth_hr_prod";
+const SQL_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_AUTH_HR_PROD: &str = r#"WITH project_audience_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms)
+      SELECT p.id,p.title FROM staff_projects p CROSS JOIN project_audience_clock
+      CROSS JOIN (SELECT ?::text company_id,?::text branch_id,?::text department_id) workforce_actor_scope
+      WHERE p.company_id=workforce_actor_scope.company_id AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM active_work_contexts c WHERE c.session_id=? AND c.company_id=? AND c.user_id=? AND c.assignment_id=? AND c.revision=? AND c.assignment_version=? AND c.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM (SELECT "company_id","kind","scope_id","version","position_id","person_id","effective_at" FROM authority_seats) s JOIN (SELECT "id", "user_id", "company_id", "legal_name", "preferred_name", "email", "phone", "country_code", "status", "version", "created_by", "created_at", "updated_at", "merged_into_id", "work_email", "work_phone" FROM hr_people) p ON p.id=s.person_id AND p.company_id=s.company_id AND p.status='active' AND p.merged_into_id IS NULL JOIN (SELECT "id", "person_id", "company_id", "branch_id", "department_id", "worker_type", "employment_type", "status", "start_date", "end_date", "manager_person_id", "job_title", "currency", "version", "created_by", "created_at", "updated_at", "pay_group_id", "level_id", "position_id", "self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id AND e.status='active' WHERE s.company_id=? AND s.kind='hr' AND s.scope_id=? AND s.version=? AND s.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND iam_same_person(p.user_id,?,s.company_id))
+      AND (p.owner_user_id=? OR EXISTS(SELECT 1 FROM staff_project_members m WHERE m.project_id=p.id AND m.user_id=?))
+      AND TRUE AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=p.company_id AND starts_at<=project_audience_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=p.company_id AND retained_at<=project_audience_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='projects' AND purchase.package_version=1)))
+      AND FALSE AND iam_role_allows(?::text,p.company_id,'records.read') ORDER BY p.title,p.id LIMIT 100"#;
+const READ_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_AUTH_HR_PROD: NativeReadStatement = NativeReadStatement { kind: RD_SOCIAL_AUDIENCE_OPTIONS_ENF_AUTH_HR_PROD, sql: SQL_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_AUTH_HR_PROD, bind_count: 32 };
+
+pub const RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_PROD: &str = "projects_rd_social_audience_options_enf_noperm_prod";
+const SQL_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_PROD: &str = r#"WITH project_audience_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms)
+      SELECT p.id,p.title FROM staff_projects p CROSS JOIN project_audience_clock
+      CROSS JOIN (SELECT ?::text company_id,?::text branch_id,?::text department_id) workforce_actor_scope
+      WHERE p.company_id=workforce_actor_scope.company_id AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+      AND (p.owner_user_id=? OR EXISTS(SELECT 1 FROM staff_project_members m WHERE m.project_id=p.id AND m.user_id=?))
+      AND FALSE AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=p.company_id AND starts_at<=project_audience_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=p.company_id AND retained_at<=project_audience_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='projects' AND purchase.package_version=1)))
+      AND FALSE AND iam_role_allows(?::text,p.company_id,'records.read') ORDER BY p.title,p.id LIMIT 100"#;
+const READ_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_PROD: NativeReadStatement = NativeReadStatement { kind: RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_PROD, sql: SQL_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_PROD, bind_count: 22 };
+
+pub const RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_HR_PROD: &str = "projects_rd_social_audience_options_enf_noperm_hr_prod";
+const SQL_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_HR_PROD: &str = r#"WITH project_audience_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms)
+      SELECT p.id,p.title FROM staff_projects p CROSS JOIN project_audience_clock
+      CROSS JOIN (SELECT ?::text company_id,?::text branch_id,?::text department_id) workforce_actor_scope
+      WHERE p.company_id=workforce_actor_scope.company_id AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM (SELECT "company_id","kind","scope_id","version","position_id","person_id","effective_at" FROM authority_seats) s JOIN (SELECT "id", "user_id", "company_id", "legal_name", "preferred_name", "email", "phone", "country_code", "status", "version", "created_by", "created_at", "updated_at", "merged_into_id", "work_email", "work_phone" FROM hr_people) p ON p.id=s.person_id AND p.company_id=s.company_id AND p.status='active' AND p.merged_into_id IS NULL JOIN (SELECT "id", "person_id", "company_id", "branch_id", "department_id", "worker_type", "employment_type", "status", "start_date", "end_date", "manager_person_id", "job_title", "currency", "version", "created_by", "created_at", "updated_at", "pay_group_id", "level_id", "position_id", "self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id AND e.status='active' WHERE s.company_id=? AND s.kind='hr' AND s.scope_id=? AND s.version=? AND s.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND iam_same_person(p.user_id,?,s.company_id))
+      AND (p.owner_user_id=? OR EXISTS(SELECT 1 FROM staff_project_members m WHERE m.project_id=p.id AND m.user_id=?))
+      AND FALSE AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=p.company_id AND starts_at<=project_audience_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=p.company_id AND retained_at<=project_audience_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='projects' AND purchase.package_version=1)))
+      AND FALSE AND iam_role_allows(?::text,p.company_id,'records.read') ORDER BY p.title,p.id LIMIT 100"#;
+const READ_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_HR_PROD: NativeReadStatement = NativeReadStatement { kind: RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_HR_PROD, sql: SQL_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_HR_PROD, bind_count: 26 };
+
+pub const RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_AUTH_PROD: &str = "projects_rd_social_audience_options_enf_noperm_auth_prod";
+const SQL_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_AUTH_PROD: &str = r#"WITH project_audience_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms)
+      SELECT p.id,p.title FROM staff_projects p CROSS JOIN project_audience_clock
+      CROSS JOIN (SELECT ?::text company_id,?::text branch_id,?::text department_id) workforce_actor_scope
+      WHERE p.company_id=workforce_actor_scope.company_id AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM active_work_contexts c WHERE c.session_id=? AND c.company_id=? AND c.user_id=? AND c.assignment_id=? AND c.revision=? AND c.assignment_version=? AND c.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+      AND (p.owner_user_id=? OR EXISTS(SELECT 1 FROM staff_project_members m WHERE m.project_id=p.id AND m.user_id=?))
+      AND FALSE AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=p.company_id AND starts_at<=project_audience_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=p.company_id AND retained_at<=project_audience_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='projects' AND purchase.package_version=1)))
+      AND FALSE AND iam_role_allows(?::text,p.company_id,'records.read') ORDER BY p.title,p.id LIMIT 100"#;
+const READ_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_AUTH_PROD: NativeReadStatement = NativeReadStatement { kind: RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_AUTH_PROD, sql: SQL_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_AUTH_PROD, bind_count: 28 };
+
+pub const RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_AUTH_HR_PROD: &str = "projects_rd_social_audience_options_enf_noperm_auth_hr_prod";
+const SQL_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_AUTH_HR_PROD: &str = r#"WITH project_audience_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms)
+      SELECT p.id,p.title FROM staff_projects p CROSS JOIN project_audience_clock
+      CROSS JOIN (SELECT ?::text company_id,?::text branch_id,?::text department_id) workforce_actor_scope
+      WHERE p.company_id=workforce_actor_scope.company_id AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM active_work_contexts c WHERE c.session_id=? AND c.company_id=? AND c.user_id=? AND c.assignment_id=? AND c.revision=? AND c.assignment_version=? AND c.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM (SELECT "company_id","kind","scope_id","version","position_id","person_id","effective_at" FROM authority_seats) s JOIN (SELECT "id", "user_id", "company_id", "legal_name", "preferred_name", "email", "phone", "country_code", "status", "version", "created_by", "created_at", "updated_at", "merged_into_id", "work_email", "work_phone" FROM hr_people) p ON p.id=s.person_id AND p.company_id=s.company_id AND p.status='active' AND p.merged_into_id IS NULL JOIN (SELECT "id", "person_id", "company_id", "branch_id", "department_id", "worker_type", "employment_type", "status", "start_date", "end_date", "manager_person_id", "job_title", "currency", "version", "created_by", "created_at", "updated_at", "pay_group_id", "level_id", "position_id", "self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id AND e.status='active' WHERE s.company_id=? AND s.kind='hr' AND s.scope_id=? AND s.version=? AND s.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND iam_same_person(p.user_id,?,s.company_id))
+      AND (p.owner_user_id=? OR EXISTS(SELECT 1 FROM staff_project_members m WHERE m.project_id=p.id AND m.user_id=?))
+      AND FALSE AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=p.company_id AND starts_at<=project_audience_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=p.company_id AND retained_at<=project_audience_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='projects' AND purchase.package_version=1)))
+      AND FALSE AND iam_role_allows(?::text,p.company_id,'records.read') ORDER BY p.title,p.id LIMIT 100"#;
+const READ_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_AUTH_HR_PROD: NativeReadStatement = NativeReadStatement { kind: RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_AUTH_HR_PROD, sql: SQL_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_AUTH_HR_PROD, bind_count: 32 };
 const READS: &[NativeReadStatement] = &[
     READ_FINAL_ROOT_MEMBERS,
     READ_FINAL_ROOT_PROJECTS,
@@ -3073,6 +3484,28 @@ const READS: &[NativeReadStatement] = &[
     READ_RD_EXEC_METRIC_POSTED_COST_ENFORCED_PROJECT,
     READ_RD_EXEC_METRIC_OVERDUE_MILESTONES_OPEN_AGE_BAND,
     READ_RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_AGE_BAND,
+    READ_RD_EXEC_METRIC_PROJECTS_ENFORCED_PROD,
+    READ_RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_DEFAULT_PROD,
+    READ_RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_PROJECT_PROD,
+    READ_RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_OWNER_PROD,
+    READ_RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_AGE_BAND_PROD,
+    READ_RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_OTHER_PROD,
+    READ_RD_EXEC_METRIC_DEPENDENCY_BLOCKERS_ENFORCED_DEFAULT_PROD,
+    READ_RD_EXEC_METRIC_DEPENDENCY_BLOCKERS_ENFORCED_PROJECT_PROD,
+    READ_RD_EXEC_METRIC_ACTUAL_HOURS_ENFORCED_DEFAULT_PROD,
+    READ_RD_EXEC_METRIC_ACTUAL_HOURS_ENFORCED_MONTH_PROD,
+    READ_RD_EXEC_METRIC_ACTUAL_HOURS_ENFORCED_PROJECT_PROD,
+    READ_RD_EXEC_METRIC_POSTED_COST_ENFORCED_DEFAULT_PROD,
+    READ_RD_EXEC_METRIC_POSTED_COST_ENFORCED_MONTH_PROD,
+    READ_RD_EXEC_METRIC_POSTED_COST_ENFORCED_PROJECT_PROD,
+    READ_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_PROD,
+    READ_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_HR_PROD,
+    READ_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_AUTH_PROD,
+    READ_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_AUTH_HR_PROD,
+    READ_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_PROD,
+    READ_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_HR_PROD,
+    READ_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_AUTH_PROD,
+    READ_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_AUTH_HR_PROD,
 ];
 
 /// Whether a kind is an allow-listed owner read (never a write command).
@@ -3445,7 +3878,7 @@ mod tests {
         assert!(read_statement(RD_PEOPLE_EVALUATION_PROJECT_IMAGE_RECORDS_FINANCE).unwrap().sql.contains("AND TRUE AND EXISTS(SELECT 1 FROM assignments g"));
         assert!(read_statement(RD_PEOPLE_EVALUATION_PROJECT_IMAGE_NONE).unwrap().sql.contains("AND FALSE AND EXISTS(SELECT 1 FROM assignments g"));
         assert!(read_statement(RD_PEOPLE_EVALUATION_PROJECT_ROWS_OPEN).unwrap().sql.ends_with("AND TRUE ORDER BY evaluation_project.updated_at DESC LIMIT 100"));
-        assert_eq!(READS.len(), 126);
+        assert_eq!(READS.len(), 148);
     }
 
     #[test]
@@ -3504,7 +3937,7 @@ mod tests {
         assert!(read_statement(RD_EXEC_MILESTONE_SEARCH_ENFORCED).unwrap().sql.contains("project_metric_owned"));
         assert!(read_statement(RD_EXEC_POSTED_COST_READ_ENFORCED).unwrap().sql.contains("finance.read"));
         assert!(read_statement(RD_EXEC_POSTED_COST_READ_OPEN).unwrap().sql.contains("j.journal_number"));
-        assert_eq!(READS.len(), 126);
+        assert_eq!(READS.len(), 148);
     }
 
     #[test]
@@ -3544,7 +3977,7 @@ mod tests {
         assert!(read_statement(RD_SOCIAL_AUDIENCE_SOURCE_ENF).unwrap().sql.ends_with("AND p.id=?"));
         assert!(read_statement(RD_SOCIAL_AUDIENCE_OPTIONS_OPEN_AUTH).unwrap().sql.contains("active_work_contexts"));
         assert!(read_statement(RD_SOCIAL_AUDIENCE_OPTIONS_OPEN_HR).unwrap().sql.contains("s.kind='hr'"));
-        assert_eq!(READS.len(), 126);
+        assert_eq!(READS.len(), 148);
     }
 
     #[test]
@@ -3584,7 +4017,7 @@ mod tests {
         assert!(read_statement(RD_EXEC_METRIC_OVERDUE_MILESTONES_OPEN_OTHER).unwrap().sql.contains("GROUP BY 1 ORDER BY 1 LIMIT 101"));
         assert!(read_statement(RD_EXEC_METRIC_DEPENDENCY_BLOCKERS_OPEN_PROJECT).unwrap().sql.contains("GROUP BY p.id"));
         assert!(read_statement(RD_EXEC_METRIC_ACTUAL_HOURS_OPEN_MONTH).unwrap().sql.contains("substring(l.work_date::text,1,7)"));
-        assert_eq!(READS.len(), 126);
+        assert_eq!(READS.len(), 148);
     }
 
     #[test]
@@ -3609,7 +4042,7 @@ mod tests {
         for forged in ["projects_write_unknown", "projects_rd_unknown", "planning_write_unknown", ""] {
             assert!(write_statement(forged).is_none(), "forged write kind must fail closed: {forged}");
         }
-        assert_eq!(READS.len(), 126);
+        assert_eq!(READS.len(), 148);
     }
 
     #[test]
@@ -3634,7 +4067,7 @@ mod tests {
         assert!(read_statement(RD_EXEC_METRIC_POSTED_COST_ENFORCED_DEFAULT).unwrap().sql.contains("'finance.read'"));
         assert!(read_statement(RD_EXEC_METRIC_POSTED_COST_OPEN_MONTH).unwrap().sql.contains("substring(j.entry_date::text,1,7)"));
         assert!(read_statement(RD_EXEC_METRIC_POSTED_COST_OPEN_PROJECT).unwrap().sql.contains("GROUP BY p.id"));
-        assert_eq!(READS.len(), 126);
+        assert_eq!(READS.len(), 148);
     }
 
     #[test]
@@ -3655,6 +4088,63 @@ mod tests {
             assert_eq!(read.sql.matches("WHEN ?-m.due_at<2592000000 THEN '8-30 days'").count(), 2, "{kind}");
             assert!(read.sql.contains("'0-7 days'"), "{kind}");
         }
-        assert_eq!(READS.len(), 126);
+        assert_eq!(READS.len(), 148);
     }
+    #[test]
+    fn exec_metric_prod_reads_match_the_retired_renders() {
+        let cases = [
+            (RD_EXEC_METRIC_PROJECTS_ENFORCED_PROD, 2366, 12usize),
+            (RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_DEFAULT_PROD, 2854, 13usize),
+            (RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_PROJECT_PROD, 2846, 13usize),
+            (RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_OWNER_PROD, 2888, 13usize),
+            (RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_AGE_BAND_PROD, 3063, 17usize),
+            (RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_OTHER_PROD, 2864, 13usize),
+            (RD_EXEC_METRIC_DEPENDENCY_BLOCKERS_ENFORCED_DEFAULT_PROD, 3073, 12usize),
+            (RD_EXEC_METRIC_DEPENDENCY_BLOCKERS_ENFORCED_PROJECT_PROD, 3063, 12usize),
+            (RD_EXEC_METRIC_ACTUAL_HOURS_ENFORCED_DEFAULT_PROD, 2505, 12usize),
+            (RD_EXEC_METRIC_ACTUAL_HOURS_ENFORCED_MONTH_PROD, 2555, 12usize),
+            (RD_EXEC_METRIC_ACTUAL_HOURS_ENFORCED_PROJECT_PROD, 2502, 12usize),
+            (RD_EXEC_METRIC_POSTED_COST_ENFORCED_DEFAULT_PROD, 4502, 16usize),
+            (RD_EXEC_METRIC_POSTED_COST_ENFORCED_MONTH_PROD, 4556, 16usize),
+            (RD_EXEC_METRIC_POSTED_COST_ENFORCED_PROJECT_PROD, 4501, 16usize),
+        ];
+        for (kind, len, binds) in cases {
+            let read = read_statement(kind).expect("exec metric prod read");
+            assert_eq!(read.kind, kind);
+            assert_eq!(read.sql.len(), len, "{kind}");
+            assert_eq!(read.bind_count, binds, "{kind}");
+            assert_eq!(read.sql.matches('?').count(), binds, "{kind}");
+            assert_eq!(read.sql.matches("AND FALSE) p").count(), 1, "{kind}");
+        }
+        assert!(read_statement(RD_EXEC_METRIC_PROJECTS_ENFORCED_PROD).unwrap().sql.contains("project_metric_owned"));
+        assert!(read_statement(RD_EXEC_METRIC_OVERDUE_MILESTONES_ENFORCED_AGE_BAND_PROD).unwrap().sql.contains("CASE WHEN ?-m.due_at<604800000"));
+        assert!(read_statement(RD_EXEC_METRIC_POSTED_COST_ENFORCED_DEFAULT_PROD).unwrap().sql.contains("'finance.read'"));
+        assert_eq!(READS.len(), 148);
+    }
+
+    #[test]
+    fn social_audience_options_prod_reads_match_the_retired_renders() {
+        let cases = [
+            (RD_SOCIAL_AUDIENCE_OPTIONS_ENF_PROD, 2192, 22usize),
+            (RD_SOCIAL_AUDIENCE_OPTIONS_ENF_HR_PROD, 3271, 26usize),
+            (RD_SOCIAL_AUDIENCE_OPTIONS_ENF_AUTH_PROD, 2438, 28usize),
+            (RD_SOCIAL_AUDIENCE_OPTIONS_ENF_AUTH_HR_PROD, 3517, 32usize),
+            (RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_PROD, 2193, 22usize),
+            (RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_HR_PROD, 3272, 26usize),
+            (RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_AUTH_PROD, 2439, 28usize),
+            (RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_AUTH_HR_PROD, 3518, 32usize),
+        ];
+        for (kind, len, binds) in cases {
+            let read = read_statement(kind).expect("social audience options prod read");
+            assert_eq!(read.kind, kind);
+            assert_eq!(read.sql.len(), len, "{kind}");
+            assert_eq!(read.bind_count, binds, "{kind}");
+            assert_eq!(read.sql.matches('?').count(), binds, "{kind}");
+            assert_eq!(read.sql.matches("AND FALSE AND iam_role_allows(?::text,p.company_id,'records.read')").count(), 1, "{kind}");
+        }
+        assert!(read_statement(RD_SOCIAL_AUDIENCE_OPTIONS_ENF_PROD).unwrap().sql.contains("AND TRUE AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=p.company_id"));
+        assert!(read_statement(RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_PROD).unwrap().sql.contains("AND FALSE AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=p.company_id"));
+        assert_eq!(READS.len(), 148);
+    }
+
 }
