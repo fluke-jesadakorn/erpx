@@ -157,6 +157,8 @@ pub const PC_QUEUED_ACCOUNT_AUTHORITY: &str = "pc_queued_account_authority";
 pub const PC_QUEUED_ACCOUNT_AUTHORITY_CONTEXT: &str = "pc_queued_account_authority_context";
 pub const PC_QUEUED_ACCOUNT_HR: &str = "pc_queued_account_hr";
 pub const PC_QUEUED_ACCOUNT_CONTEXT_HR: &str = "pc_queued_account_context_hr";
+pub const PC_ATTACHMENT_REVIEW_VERSION_STEP: &str = "pc_attachment_review_version_step";
+pub const PC_ATTACHMENT_MIGRATION_VERSION_STEP: &str = "pc_attachment_migration_version_step";
 pub const PC_PMS_ASSIGNEE_SCOPE: &str = "pc_pms_assignee_scope";
 pub const PC_MESSAGING_PEOPLE: &str = "pc_messaging_people";
 pub const PC_MESSAGING_PEOPLE_TEAM: &str = "pc_messaging_people_team";
@@ -895,6 +897,8 @@ pub const SQL_QUEUED_ACCOUNT_CONTEXT_HR: &str = r#"SELECT EXISTS(SELECT 1 FROM a
  AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
  AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
  AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM active_work_contexts c WHERE c.session_id=? AND c.company_id=? AND c.user_id=? AND c.assignment_id=? AND c.revision=? AND c.assignment_version=? AND c.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM (SELECT "company_id","kind","scope_id","version","position_id","person_id","effective_at" FROM authority_seats) s JOIN (SELECT "id", "user_id", "company_id", "legal_name", "preferred_name", "email", "phone", "country_code", "status", "version", "created_by", "created_at", "updated_at", "merged_into_id", "work_email", "work_phone" FROM hr_people) p ON p.id=s.person_id AND p.company_id=s.company_id AND p.status='active' AND p.merged_into_id IS NULL JOIN (SELECT "id", "person_id", "company_id", "branch_id", "department_id", "worker_type", "employment_type", "status", "start_date", "end_date", "manager_person_id", "job_title", "currency", "version", "created_by", "created_at", "updated_at", "pay_group_id", "level_id", "position_id", "self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id AND e.status='active' WHERE s.company_id=? AND s.kind='hr' AND s.scope_id=? AND s.version=? AND s.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND iam_same_person(p.user_id,?,s.company_id)) AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions r WHERE r.company_id=workforce_actor_scope.company_id AND r.user_id=? AND r.session_id=?) AND (?::bigint IS NULL OR EXISTS(SELECT 1 FROM assignments a WHERE a.id=? AND a.version=?)) allowed FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) workforce_actor_scope"#;
+pub const SQL_ATTACHMENT_REVIEW_VERSION_STEP: &str = r#"UPDATE iam_reviews SET version=version+1 WHERE id=? AND version=?"#;
+pub const SQL_ATTACHMENT_MIGRATION_VERSION_STEP: &str = r#"UPDATE iam_migrations SET version=version+1 WHERE id=? AND version=?"#;
 pub const SQL_PMS_ASSIGNEE_SCOPE: &str = r#"SELECT 1 FROM assignments WHERE user_id=? AND company_id=? AND revoked_at IS NULL AND valid_from<=? AND valid_until>? AND (scope_kind='holding' OR (scope_kind='branch' AND scope_node_id=?))"#;
 pub const SQL_MESSAGING_PEOPLE: &str = r#"SELECT DISTINCT a.user_id FROM assignments a WHERE a.company_id=? AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>? "#;
 pub const SQL_MESSAGING_PEOPLE_TEAM: &str = r#"SELECT DISTINCT a.user_id FROM assignments a WHERE a.company_id=? AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>? AND EXISTS(SELECT 1 FROM messaging_team_members tm WHERE tm.team_id=? AND tm.user_id=a.user_id)"#;
@@ -1782,6 +1786,8 @@ pub fn plan(kind: &str, values: &[Value]) -> Result<ControlReadPlan, BusinessErr
         PC_QUEUED_ACCOUNT_AUTHORITY_CONTEXT => (SQL_QUEUED_ACCOUNT_AUTHORITY_CONTEXT, &[Bind::Text, Bind::Text, Bind::Text, Bind::IntOrNull, Bind::IntOrNull, Bind::IntOrNull, Bind::IntOrNull, Bind::TextOrNull, Bind::Text, Bind::Text, Bind::IntOrNull, Bind::Text, Bind::Text, Bind::IntOrNull, Bind::IntOrNull, Bind::IntOrNull, Bind::Text, Bind::Text, Bind::Text, Bind::Text, Bind::Int, Bind::Int, Bind::Text, Bind::TextOrNull, Bind::IntOrNull, Bind::Text, Bind::IntOrNull, Bind::Text, Bind::TextOrNull, Bind::TextOrNull]),
         PC_QUEUED_ACCOUNT_HR => (SQL_QUEUED_ACCOUNT_HR, &[Bind::Text, Bind::Text, Bind::Text, Bind::IntOrNull, Bind::IntOrNull, Bind::IntOrNull, Bind::IntOrNull, Bind::TextOrNull, Bind::Text, Bind::Text, Bind::IntOrNull, Bind::Text, Bind::Text, Bind::IntOrNull, Bind::IntOrNull, Bind::IntOrNull, Bind::Text, Bind::Text, Bind::Int, Bind::Text, Bind::Text, Bind::TextOrNull, Bind::IntOrNull, Bind::Text, Bind::IntOrNull, Bind::Text, Bind::TextOrNull, Bind::TextOrNull]),
         PC_QUEUED_ACCOUNT_CONTEXT_HR => (SQL_QUEUED_ACCOUNT_CONTEXT_HR, &[Bind::Text, Bind::Text, Bind::Text, Bind::IntOrNull, Bind::IntOrNull, Bind::IntOrNull, Bind::IntOrNull, Bind::TextOrNull, Bind::Text, Bind::Text, Bind::IntOrNull, Bind::Text, Bind::Text, Bind::IntOrNull, Bind::IntOrNull, Bind::IntOrNull, Bind::Text, Bind::Text, Bind::Text, Bind::Text, Bind::Int, Bind::Int, Bind::Text, Bind::Text, Bind::Int, Bind::Text, Bind::Text, Bind::TextOrNull, Bind::IntOrNull, Bind::Text, Bind::IntOrNull, Bind::Text, Bind::TextOrNull, Bind::TextOrNull]),
+        PC_ATTACHMENT_REVIEW_VERSION_STEP => (SQL_ATTACHMENT_REVIEW_VERSION_STEP, &[Bind::Text, Bind::Int]),
+        PC_ATTACHMENT_MIGRATION_VERSION_STEP => (SQL_ATTACHMENT_MIGRATION_VERSION_STEP, &[Bind::Text, Bind::Int]),
         PC_PMS_ASSIGNEE_SCOPE => (
             SQL_PMS_ASSIGNEE_SCOPE,
             &[Bind::Text, Bind::Text, Bind::Int, Bind::Int, Bind::TextOrNull],
@@ -2751,6 +2757,21 @@ mod tests {
             assert_eq!(planned.sql.len(), *bytes, "{kind}");
             assert_eq!(sha256(planned.sql), *sha, "{kind}");
             assert!(planned.sql.starts_with("EXISTS(") || planned.sql.starts_with("SELECT ") || planned.sql.starts_with("NOT "), "{kind}");
+        }
+    }
+
+    #[test]
+    fn attachment_version_write_plans_pin_closed_statements() {
+        let cases: [(&str, &str, &str, usize); 2] = [
+            (PC_ATTACHMENT_REVIEW_VERSION_STEP, SQL_ATTACHMENT_REVIEW_VERSION_STEP, "7b2e2affe939f6318b8068e24c9f1f7f51e4956c6ef82bbb78f78fe1e79f1967", 65),
+            (PC_ATTACHMENT_MIGRATION_VERSION_STEP, SQL_ATTACHMENT_MIGRATION_VERSION_STEP, "63663220c634e9616a069bfdf6dc08760a289085161eeca86fad4c2c602c760b", 68),
+        ];
+        for (kind, sql, sha, bytes) in &cases {
+            let planned = plan(kind, &[Value::from("a1"), Value::from(3_i64)]).unwrap();
+            assert_eq!(planned.sql, *sql, "{kind}");
+            assert_eq!(planned.sql.len(), *bytes, "{kind}");
+            assert_eq!(sha256(planned.sql), *sha, "{kind}");
+            assert!(planned.sql.starts_with("UPDATE "), "{kind}");
         }
     }
 

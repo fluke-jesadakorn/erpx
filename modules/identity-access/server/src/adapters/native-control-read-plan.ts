@@ -152,6 +152,8 @@ export const PC_QUEUED_ACCOUNT_AUTHORITY = 'pc_queued_account_authority';
 export const PC_QUEUED_ACCOUNT_AUTHORITY_CONTEXT = 'pc_queued_account_authority_context';
 export const PC_QUEUED_ACCOUNT_HR = 'pc_queued_account_hr';
 export const PC_QUEUED_ACCOUNT_CONTEXT_HR = 'pc_queued_account_context_hr';
+export const PC_ATTACHMENT_REVIEW_VERSION_STEP = 'pc_attachment_review_version_step';
+export const PC_ATTACHMENT_MIGRATION_VERSION_STEP = 'pc_attachment_migration_version_step';
 export const PC_PMS_ASSIGNEE_SCOPE = 'pc_pms_assignee_scope';
 export const PC_MESSAGING_PEOPLE = 'pc_messaging_people';
 export const PC_MESSAGING_PEOPLE_TEAM = 'pc_messaging_people_team';
@@ -723,6 +725,8 @@ const BINDS: Readonly<Record<string, readonly Bind[]>> = {
   [PC_QUEUED_ACCOUNT_AUTHORITY_CONTEXT]: ['text', 'text', 'text', 'int-or-null', 'int-or-null', 'int-or-null', 'int-or-null', 'text-or-null', 'text', 'text', 'int-or-null', 'text', 'text', 'int-or-null', 'int-or-null', 'int-or-null', 'text', 'text', 'text', 'text', 'int', 'int', 'text', 'text-or-null', 'int-or-null', 'text', 'int-or-null', 'text', 'text-or-null', 'text-or-null'],
   [PC_QUEUED_ACCOUNT_HR]: ['text', 'text', 'text', 'int-or-null', 'int-or-null', 'int-or-null', 'int-or-null', 'text-or-null', 'text', 'text', 'int-or-null', 'text', 'text', 'int-or-null', 'int-or-null', 'int-or-null', 'text', 'text', 'int', 'text', 'text', 'text-or-null', 'int-or-null', 'text', 'int-or-null', 'text', 'text-or-null', 'text-or-null'],
   [PC_QUEUED_ACCOUNT_CONTEXT_HR]: ['text', 'text', 'text', 'int-or-null', 'int-or-null', 'int-or-null', 'int-or-null', 'text-or-null', 'text', 'text', 'int-or-null', 'text', 'text', 'int-or-null', 'int-or-null', 'int-or-null', 'text', 'text', 'text', 'text', 'int', 'int', 'text', 'text', 'int', 'text', 'text', 'text-or-null', 'int-or-null', 'text', 'int-or-null', 'text', 'text-or-null', 'text-or-null'],
+  [PC_ATTACHMENT_REVIEW_VERSION_STEP]: ['text', 'int'],
+  [PC_ATTACHMENT_MIGRATION_VERSION_STEP]: ['text', 'int'],
   [PC_PMS_ASSIGNEE_SCOPE]: ['text', 'text', 'int', 'int', 'text-or-null'],
   [PC_MESSAGING_PEOPLE]: ['text', 'int', 'int'],
   [PC_MESSAGING_PEOPLE_TEAM]: ['text', 'int', 'int', 'text'],
@@ -1055,6 +1059,8 @@ const PLAN_SHAS: Readonly<Record<string, string>> = {
   [PC_QUEUED_ACCOUNT_AUTHORITY_CONTEXT]: '68fb8757aac494d72e3fa1ad26d48f8c500fe1540fcee2b994a74be371226e16',
   [PC_QUEUED_ACCOUNT_HR]: 'f49c12884ad9a3acfa72587521cf4477d86b4ba8288ee7d015992018b5b0fe4a',
   [PC_QUEUED_ACCOUNT_CONTEXT_HR]: '0d69cffd44eacd8dcade348e0c513524d9c52e24afe5c77ab42ced9f63064fb0',
+  [PC_ATTACHMENT_REVIEW_VERSION_STEP]: '7b2e2affe939f6318b8068e24c9f1f7f51e4956c6ef82bbb78f78fe1e79f1967',
+  [PC_ATTACHMENT_MIGRATION_VERSION_STEP]: '63663220c634e9616a069bfdf6dc08760a289085161eeca86fad4c2c602c760b',
   [PC_PMS_ASSIGNEE_SCOPE]: 'e58479f2bf8d662fca7f25f0f45b1a9b3517cb413361b21e97a5cc94fa663806',
   [PC_MESSAGING_PEOPLE]: '4ccf9f1afc552d78f20722a82b511b2f478a75bab5fef1caad274a4cede43562',
   [PC_MESSAGING_PEOPLE_TEAM]: '4bcb91f2f612a281a69fd9b51040adf493e974159045645dce7eb5f5520fd0bb',
