@@ -1,6 +1,6 @@
 import{visibleTask,authority}from '@erpx/operations-server/adapters/evaluation-source-policy';
 import {nativeWorkforceActorScopeExists,operationsViewerClockHead,OPERATIONS_TASK_SCOPE_SQL,operationsClockProbe,operationsActorScopeInput,operationsPurchasedActorScopeClockExists} from './workforce-actor-scope-source';
-import {nativeOperationsReadFirst,OPERATIONS_RD_RECORD_TASK_PROJECT} from './native-operations-read';
+import {nativeOperationsReadFirst,OPERATIONS_RD_RECORD_TASK_PROJECT,OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_TRUE,OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_WORK_AUTH,OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_WORK_AUTH_HR,OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_PROJECT_AUTH,OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_PROJECT_AUTH_HR,OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_WORK_PROJECT_AUTH,OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_WORK_PROJECT_AUTH_HR} from './native-operations-read';
 import 'server-only';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 
@@ -111,7 +111,21 @@ export async function workMetricHistoryAccess(database:SqlDatabase,actor:WorkCon
  const live=mode==='disabled'&&projectMode==='disabled'||await nativeWorkforceActorScopeExists(database,actor);
  if(!live)return result(false,false);
  const source=await workTaskProjectionReadScope(database,actor),projectTask=project.history&&!!await database.prepare(projectSourceProbe('staff_tasks',source.where)).bind(actor.companyId,...source.args).first();
- const routineScope=await routineSourceReadScope(database,actor),projectRoutine=project.history&&!!await database.prepare(projectSourceProbe('routine_templates',routineScope.where)).bind(actor.companyId,...routineScope.args).first();
+ const routineScope=await routineSourceReadScope(database,actor);
+ /** Exact native dispatch for the routine project probe (7 web-context census
+  * statements). A kind is selected only when the rendered scope is byte-identical
+  * to the registered statement: literal TRUE scope, or an authority actor shape
+  * (routine args length 27/28 authority, 31/32 authority+HR) under the same
+  * enforced flags the scope was rendered with. Every other shape keeps the
+  * retained TypeScript probe below. Binds and `.first()` truthiness unchanged. */
+ const routineKind=routineScope.where==='TRUE'?OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_TRUE
+  :routineScope.args.length===27&&mode==='enforced'&&projectMode!=='enforced'?OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_WORK_AUTH
+  :routineScope.args.length===31&&mode==='enforced'&&projectMode!=='enforced'?OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_WORK_AUTH_HR
+  :routineScope.args.length===28&&mode!=='enforced'&&projectMode==='enforced'?OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_PROJECT_AUTH
+  :routineScope.args.length===32&&mode!=='enforced'&&projectMode==='enforced'?OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_PROJECT_AUTH_HR
+  :routineScope.args.length===28&&mode==='enforced'&&projectMode==='enforced'?OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_WORK_PROJECT_AUTH
+  :routineScope.args.length===32&&mode==='enforced'&&projectMode==='enforced'?OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_WORK_PROJECT_AUTH_HR:'';
+ const projectRoutine=project.history&&!!(routineKind?await nativeOperationsReadFirst(routineKind,[actor.companyId,...routineScope.args],database):await database.prepare(projectSourceProbe('routine_templates',routineScope.where)).bind(actor.companyId,...routineScope.args).first());
  const tasks=live&&(work['work.actions'].history||projectTask),routines=live&&(work['work.actions'].history&&work['work.advanced-routines'].history||projectRoutine);
  return result(tasks,routines);
 }

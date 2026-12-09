@@ -68,6 +68,13 @@ export const OPERATIONS_RD_WORKFORCE_ACTOR_SCOPE_FEATURE_BASE = 'operations_rd_w
 export const OPERATIONS_RD_WORKFORCE_ACTOR_SCOPE_FEATURE_AUTHORITY = 'operations_rd_workforce_actor_scope_feature_authority';
 export const OPERATIONS_RD_WORKFORCE_ACTOR_SCOPE_FEATURE_HR = 'operations_rd_workforce_actor_scope_feature_hr';
 export const OPERATIONS_RD_WORKFORCE_ACTOR_SCOPE_FEATURE_AUTHORITY_HR = 'operations_rd_workforce_actor_scope_feature_authority_hr';
+export const OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_TRUE = 'operations_rd_metric_routine_project_probe_true';
+export const OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_WORK_AUTH = 'operations_rd_metric_routine_project_probe_work_auth';
+export const OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_WORK_AUTH_HR = 'operations_rd_metric_routine_project_probe_work_auth_hr';
+export const OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_PROJECT_AUTH = 'operations_rd_metric_routine_project_probe_project_auth';
+export const OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_PROJECT_AUTH_HR = 'operations_rd_metric_routine_project_probe_project_auth_hr';
+export const OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_WORK_PROJECT_AUTH = 'operations_rd_metric_routine_project_probe_work_project_auth';
+export const OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_WORK_PROJECT_AUTH_HR = 'operations_rd_metric_routine_project_probe_work_project_auth_hr';
 
 const unavailable = (): never => {
   throw new ApiError(503, 'OPERATIONS_NATIVE_READ_UNAVAILABLE', 'The native Operations read service is unavailable.');
