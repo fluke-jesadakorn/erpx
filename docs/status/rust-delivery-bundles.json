@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33458,
+    "revision": 33464,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T13:27:28.016Z",
-      "expiresAt": "2026-12-09T13:57:28.016Z",
+      "heartbeatAt": "2026-12-09T13:29:27.459Z",
+      "expiresAt": "2026-12-09T13:59:27.459Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -359723,6 +359723,55 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.commercial.boundary-observation-descriptor",
+        "goalId": "G4",
+        "owner": "commercial",
+        "title": "Commercial boundary observation descriptor conversion",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/commercial/server/src/adapters/purchase-command-boundary.ts",
+          "tests/unit/commercial/**"
+        ],
+        "resources": [
+          "owner:commercial"
+        ],
+        "claim": null,
+        "baseSha": "c4d43edc1ed423c73f28c5bb5ed5f941df189b19",
+        "implementedCommit": "e7db8c682e30e44a64d979a13552b523a836d5f5",
+        "lastPushedSha": "e7db8c682e30e44a64d979a13552b523a836d5f5",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "e7db8c682e30e44a64d979a13552b523a836d5f5",
+            "before": 1,
+            "after": 0,
+            "note": "Last TS-rendered boundary piece retired: shadow observation element now descriptor planning purchase.observation-eval at run() via landed nativeCommercialOwnerDynamic (values [companyId,capability,purpose] planner order), executes byte-identical SQL+binds (harness shas equal transport census; planner byte-equality pinned by landed Rust shell test). TS shell rendering + predicate computation + unused imports deleted from boundary file. Learning plain-batch precondition verified landed before conversion. Remaining boundary TS: locks planned Statement-form (sync contract), decisions keep-TS over native facts (117/117 parity proven), telemetry row parsing (no SQL)."
+          },
+          {
+            "command": "cargo test -p erpx-commerce-server --lib -p erpx-commercial-server --lib",
+            "result": "passed",
+            "sourceSha": "e7db8c682e30e44a64d979a13552b523a836d5f5",
+            "note": "commerce 127 + commercial 48 passed (lead re-verified commerce; no Rust touched)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "e7db8c682e30e44a64d979a13552b523a836d5f5",
+            "note": "worker exit 0; lead re-run no commercial/commerce error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -359731,21 +359780,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3310,
-      "migratedPackets": 2833,
+      "totalPackets": 3311,
+      "migratedPackets": 2834,
       "statusCounts": {
         "pending": 47,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2833,
+        "migrated": 2834,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T13:27:37.016Z",
+    "updatedAt": "2026-12-09T13:29:36.389Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
