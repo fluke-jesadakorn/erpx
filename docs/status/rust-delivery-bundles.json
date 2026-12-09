@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32747,
+    "revision": 32755,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T10:06:13.714Z",
-      "expiresAt": "2026-12-09T10:36:13.714Z",
+      "heartbeatAt": "2026-12-09T10:11:43.010Z",
+      "expiresAt": "2026-12-09T10:41:43.010Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -352340,6 +352340,146 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.legal.six-sites",
+        "goalId": "G4",
+        "owner": "legal",
+        "title": "Legal runtime retention portal record reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/legal/server/src/adapters/runtime-mutation-authority.ts",
+          "modules/legal/server/src/adapters/runtime-minio-mutation-authority.ts",
+          "modules/legal/server/src/adapters/retention-execution.ts",
+          "modules/legal/server/src/adapters/portal-original-read.ts",
+          "modules/legal/server/src/adapters/record-purchases.ts",
+          "modules/legal/server/src/adapters/legal-read-plan-sources.json",
+          "modules/legal/server/src/adapters/native-legal-read.ts",
+          "modules/legal/server/src/adapters/native_read_plan.rs",
+          "tests/unit/legal/**"
+        ],
+        "resources": [
+          "owner:legal"
+        ],
+        "claim": null,
+        "baseSha": "f779d4fefbbccc6a432588fe895bafbfaead8402",
+        "implementedCommit": "90e2c574afc524c0fd990687ec412f43554fb28b",
+        "lastPushedSha": "90e2c574afc524c0fd990687ec412f43554fb28b",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "90e2c574afc524c0fd990687ec412f43554fb28b",
+            "before": 6,
+            "after": 2,
+            "residual": [
+              {
+                "path": "modules/legal/server/src/adapters/record-purchases.ts",
+                "writes": 1,
+                "removalTaskId": "retire.legal.record-prodeng-guards",
+                "removalCondition": "Register prod/eng workspace-guard kinds (8 static + 4 dim-flag), then remove fill fallback."
+              },
+              {
+                "path": "modules/legal/server/src/adapters/work-purchases.ts",
+                "writes": 1,
+                "removalTaskId": "retire.legal.work-purchases-inlist",
+                "removalCondition": "IN-list expansion slot in legal planner or ANY rewrite decision, then register work-filter kinds."
+              }
+            ],
+            "note": "20 kinds native across 5 sites (runtime held x2, retention 6 incl eng dim-flag, portal 4, record TRUE-subset 8; kinds 483 -> 503). Work-purchases census-only (IN arity explodes)."
+          },
+          {
+            "command": "cargo test -p erpx-legal-server --lib",
+            "result": "passed",
+            "sourceSha": "90e2c574afc524c0fd990687ec412f43554fb28b",
+            "note": "180 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "90e2c574afc524c0fd990687ec412f43554fb28b",
+            "note": "worker exit 0; lead re-run no legal error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead; work-purchases IN-list tracked.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.legal.work-purchases-inlist",
+        "goalId": "G4",
+        "owner": "legal",
+        "title": "Legal work purchases IN-list expansion",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/legal/server/src/adapters/runtime-mutation-authority.ts",
+          "modules/legal/server/src/adapters/runtime-minio-mutation-authority.ts",
+          "modules/legal/server/src/adapters/retention-execution.ts",
+          "modules/legal/server/src/adapters/portal-original-read.ts",
+          "modules/legal/server/src/adapters/record-purchases.ts",
+          "modules/legal/server/src/adapters/legal-read-plan-sources.json",
+          "modules/legal/server/src/adapters/native-legal-read.ts",
+          "modules/legal/server/src/adapters/native_read_plan.rs",
+          "tests/unit/legal/**"
+        ],
+        "resources": [
+          "owner:legal"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "filterLegalPurchasedWork variable IN arity (n=1..50+ sampled, unbounded) x purchase shapes; needs IN-list expansion slot in legal planner (moduleCount-style dynamic surface) or ANY rewrite decision.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.legal.record-prodeng-guards",
+        "goalId": "G4",
+        "owner": "legal",
+        "title": "Legal record workspace guard prod eng shapes",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/legal/server/src/adapters/runtime-mutation-authority.ts",
+          "modules/legal/server/src/adapters/runtime-minio-mutation-authority.ts",
+          "modules/legal/server/src/adapters/retention-execution.ts",
+          "modules/legal/server/src/adapters/portal-original-read.ts",
+          "modules/legal/server/src/adapters/record-purchases.ts",
+          "modules/legal/server/src/adapters/legal-read-plan-sources.json",
+          "modules/legal/server/src/adapters/native-legal-read.ts",
+          "modules/legal/server/src/adapters/native_read_plan.rs",
+          "tests/unit/legal/**"
+        ],
+        "resources": [
+          "owner:legal"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Record workspaceGuard prod/eng release shapes (16) remain fill fallback; register prod static (8) + eng dim-flag (4 kinds) in follow-up slice.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -352348,21 +352488,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3179,
-      "migratedPackets": 2720,
+      "totalPackets": 3182,
+      "migratedPackets": 2721,
       "statusCounts": {
-        "pending": 29,
+        "pending": 31,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2720,
+        "migrated": 2721,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T10:06:13.721Z",
+    "updatedAt": "2026-12-09T10:12:41.445Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
