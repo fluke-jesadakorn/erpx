@@ -18,28 +18,14 @@ const assignmentVersionGuard = `EXISTS(${selectProjection('1')} FROM assignments
  * Talent module assignment. This named discovery does not choose an HR role. */
 export async function talentHireProductSourceEntry(database:SqlDatabase,scope:TalentHireProductEntryScope,id:string){
  if(scope.branchId||scope.departmentId||!Number.isSafeInteger(scope.assignmentVersion)||scope.assignmentVersion<1)return null;
- const source=await database.prepare(`${talentClockCte("hire_entry_clock")}
- ${selectSourceRow('h.id')} talent_hire_handoffs h JOIN talent_offers o ON o.id=h.offer_id AND o.company_id=h.company_id
- JOIN talent_applications a ON a.id=o.application_id AND a.company_id=h.company_id
- JOIN talent_requisitions r ON r.id=a.requisition_id AND r.company_id=h.company_id AND r.branch_id=h.branch_id AND r.department_id IS NOT DISTINCT FROM h.department_id
- JOIN talent_candidates c ON c.id=h.candidate_id AND c.id=a.candidate_id AND c.company_id=h.company_id
- CROSS JOIN ${talentCompanyScopeCte} hire_entry CROSS JOIN hire_entry_clock
- WHERE h.id=? AND h.company_id=hire_entry.company_id AND o.status='accepted' AND h.source_offer_version<=o.version
- AND ${assignmentReadSql("hire_entry","people.manage")} AND ${assignmentVersionGuard}
- AND ${scheduledFeaturePredicate("h.company_id","talent")} AND ${scheduledFeaturePredicate("h.company_id","people_payroll")}
- AND ${purchasedCapabilityPredicate("h.company_id","recruit.offers","history","hire_entry_clock.now_ms")}`)
- .bind(scope.companyId,id,scope.assignmentId,scope.userId,scope.role,scope.assignmentId,scope.assignmentVersion).first();
+ const source=await nativeTalentReadFirst("talent_rd_product_hire_entry",[scope.companyId,id,scope.assignmentId,scope.userId,scope.role,scope.assignmentId,scope.assignmentVersion],database);
  return source?{capability:"recruit.offers" as const,purchasePurpose:"history" as const}:null;
 }
 /** Candidate preservation is an original Company HR/Legal permission. No
  * contact-bearing Talent workspace or general Legal access is granted here. */
 export async function talentCandidatePrivacyProductSourceEntry(database:SqlDatabase,scope:TalentHireProductEntryScope,id:string){
  if(scope.branchId||scope.departmentId||!Number.isSafeInteger(scope.assignmentVersion)||scope.assignmentVersion<1)return null;
- const permissions=["legal.hold","legal.hold.release","legal.destroy","people.manage"],row=await database.prepare(`${talentClockCte("candidate_privacy_clock")}
- ${selectSourceRow('c.id')} talent_candidates c CROSS JOIN ${talentCompanyScopeCte} candidate_privacy_entry CROSS JOIN candidate_privacy_clock
- WHERE c.id=? AND c.company_id=candidate_privacy_entry.company_id AND (${permissions.map(permission=>assignmentReadSql("candidate_privacy_entry",permission)).join(" OR ")}) AND ${assignmentVersionGuard}
- AND ${scheduledFeaturePredicate("c.company_id","talent")}
- AND ${purchasedCapabilityPredicate("c.company_id","recruit.candidates","history","candidate_privacy_clock.now_ms")}`).bind(scope.companyId,id,...permissions.flatMap(()=>[scope.assignmentId,scope.userId,scope.role]),scope.assignmentId,scope.assignmentVersion).first();
+ const permissions=["legal.hold","legal.hold.release","legal.destroy","people.manage"],row=await nativeTalentReadFirst("talent_rd_product_candidate_privacy",[scope.companyId,id,...permissions.flatMap(()=>[scope.assignmentId,scope.userId,scope.role]),scope.assignmentId,scope.assignmentVersion],database);
  return row?{capability:"recruit.candidates" as const,purchasePurpose:"history" as const}:null;
 }
 

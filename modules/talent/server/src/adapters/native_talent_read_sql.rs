@@ -629,7 +629,54 @@ const READ_WORKFORCE_ACTOR_SCOPE_AUTHORITY_HR: NativeTalentReadStatement = Nativ
     bind_count: 29,
 };
 
+/// Native successors of the Talent product source entry reads.
+pub const RD_PRODUCT_HIRE_ENTRY: &str = "talent_rd_product_hire_entry";
+const SQL_RD_PRODUCT_HIRE_ENTRY: &str = r#"WITH hire_entry_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms)
+ SELECT h.id FROM talent_hire_handoffs h JOIN talent_offers o ON o.id=h.offer_id AND o.company_id=h.company_id
+ JOIN talent_applications a ON a.id=o.application_id AND a.company_id=h.company_id
+ JOIN talent_requisitions r ON r.id=a.requisition_id AND r.company_id=h.company_id AND r.branch_id=h.branch_id AND r.department_id IS NOT DISTINCT FROM h.department_id
+ JOIN talent_candidates c ON c.id=h.candidate_id AND c.id=a.candidate_id AND c.company_id=h.company_id
+ CROSS JOIN (SELECT ?::text company_id,NULL::text branch_id,NULL::text department_id) hire_entry CROSS JOIN hire_entry_clock
+ WHERE h.id=? AND h.company_id=hire_entry.company_id AND o.status='accepted' AND h.source_offer_version<=o.version
+ AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=hire_entry.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'people.manage')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=hire_entry.branch_id OR g.scope_kind='department' AND g.scope_node_id=hire_entry.department_id)) AND EXISTS(SELECT 1 FROM assignments WHERE id=? AND version=?)
+ AND TRUE AND TRUE
+ AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=h.company_id AND starts_at<=hire_entry_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=h.company_id AND retained_at<=hire_entry_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='recruit' AND purchase.package_version=1)))"#;
+const READ_PRODUCT_HIRE_ENTRY: NativeTalentReadStatement = NativeTalentReadStatement { kind: RD_PRODUCT_HIRE_ENTRY, sql: SQL_RD_PRODUCT_HIRE_ENTRY, bind_count: 7 };
+pub const RD_PRODUCT_CANDIDATE_PRIVACY: &str = "talent_rd_product_candidate_privacy";
+const SQL_RD_PRODUCT_CANDIDATE_PRIVACY: &str = r#"WITH candidate_privacy_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms)
+ SELECT c.id FROM talent_candidates c CROSS JOIN (SELECT ?::text company_id,NULL::text branch_id,NULL::text department_id) candidate_privacy_entry CROSS JOIN candidate_privacy_clock
+ WHERE c.id=? AND c.company_id=candidate_privacy_entry.company_id AND (EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=candidate_privacy_entry.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'legal.hold')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=candidate_privacy_entry.branch_id OR g.scope_kind='department' AND g.scope_node_id=candidate_privacy_entry.department_id)) OR EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=candidate_privacy_entry.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'legal.hold.release')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=candidate_privacy_entry.branch_id OR g.scope_kind='department' AND g.scope_node_id=candidate_privacy_entry.department_id)) OR EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=candidate_privacy_entry.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'legal.destroy')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=candidate_privacy_entry.branch_id OR g.scope_kind='department' AND g.scope_node_id=candidate_privacy_entry.department_id)) OR EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=candidate_privacy_entry.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'people.manage')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=candidate_privacy_entry.branch_id OR g.scope_kind='department' AND g.scope_node_id=candidate_privacy_entry.department_id))) AND EXISTS(SELECT 1 FROM assignments WHERE id=? AND version=?)
+ AND TRUE
+ AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=c.company_id AND starts_at<=candidate_privacy_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=c.company_id AND retained_at<=candidate_privacy_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='recruit' AND purchase.package_version=1)))"#;
+const READ_PRODUCT_CANDIDATE_PRIVACY: NativeTalentReadStatement = NativeTalentReadStatement { kind: RD_PRODUCT_CANDIDATE_PRIVACY, sql: SQL_RD_PRODUCT_CANDIDATE_PRIVACY, bind_count: 16 };
+
 const STATEMENTS: &[NativeTalentReadStatement] = &[
+    READ_PRODUCT_HIRE_ENTRY,
+    READ_PRODUCT_CANDIDATE_PRIVACY,
     READ_APPLICATION_EVENTS,
     READ_PROPOSALS,
     READ_OFFERS,
@@ -785,7 +832,7 @@ mod tests {
             );
             assert_eq!(sql.matches('?').count(), 1);
         }
-        assert_eq!(STATEMENTS.len(), 55);
+        assert_eq!(STATEMENTS.len(), 57);
     }
 
     #[test]
@@ -1344,7 +1391,7 @@ mod tests {
                 "cutover kind must resolve to exactly one statement: {kind}"
             );
         }
-        assert_eq!(STATEMENTS.len(), 55);
+        assert_eq!(STATEMENTS.len(), 57);
         // A SQL literal, a case variant and a truncated kind never resolve.
         for forged in [
             "SELECT * FROM talent_offers",
