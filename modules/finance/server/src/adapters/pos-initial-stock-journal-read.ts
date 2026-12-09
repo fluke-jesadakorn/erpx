@@ -1,4 +1,5 @@
 import 'server-only';
+import {executeWithNativeEffects} from "@erpx/workflow-server/public/native-workflow-evidence";
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import {lockQueuedCommandAuthority} from '@erpx/identity-access-server/public/queued-command-authority';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
@@ -18,7 +19,7 @@ export async function withPosInitialStockJournalRead<Result>(actor:WorkContext,i
  if(borrowed){if(borrowed.actor!==actor||borrowed.id!==id)throw new ApiError(503,'POS_INITIAL_STOCK_READ_MISMATCH','A different journal cannot borrow this retained source read.');return read(database);}
  if(!await posInitialStockJournalMarked(database,actor.companyId,id))return read(database);
  const execute=async(transaction:SqlDatabase)=>{
-  await transaction.batch(await posInitialStockJournalReadSourceLocks(transaction,actor.companyId));
+  await executeWithNativeEffects(transaction,await posInitialStockJournalReadSourceLocks(transaction,actor.companyId),{db:transaction,companyId:actor.companyId});
   await lockQueuedCommandAuthority(transaction);await lockScheduledFeatureSources(transaction);await transaction.batch(companyPurchaseReadLocks(transaction,actor.companyId).slice(1));
   if(!await posInitialStockJournalMarked(transaction,actor.companyId,id))throw new ApiError(409,'POS_INITIAL_PHYSICAL_STOCK_SOURCE_CHANGED','The selected POS Count journal source changed before its locked read.');
   await requireFinanceCurrentAuthority(transaction,actor,`pos-initial-stock-journal:${crypto.randomUUID()}`);

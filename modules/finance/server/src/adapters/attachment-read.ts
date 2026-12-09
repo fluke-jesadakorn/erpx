@@ -1,4 +1,5 @@
 import {serviceInitialStockJournalMarked} from '@erpx/finance-server/adapters/service-initial-stock-journal-sources';
+import {executeWithNativeEffects} from "@erpx/workflow-server/public/native-workflow-evidence";
 import {posInitialStockJournalMarked} from '@erpx/finance-server/adapters/pos-initial-stock-journal-sources';
 import 'server-only';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
@@ -34,7 +35,7 @@ export async function withFinanceAttachmentContentRead<Result extends {object:St
   // Strong package/source fence excludes normal enabled writers before their
   // Company advisory lock. No SELECT or owner snapshot precedes these leases.
   await lockPackageSettlementSources(database);
-  await database.batch([...(await (serviceSelected?serviceInitialStockJournalReadSourceLocks(database,actor.companyId):(manufacturingSelected||posSelected)?manufacturingInitialStockJournalReadSourceLocks(database,actor.companyId):financeAttachmentReadSourceLocks(database,actor.companyId))),attachmentPrivateReadSourceLocks(database),...privateFileDenialAuthoritySourceLocks(database)]);
+  await executeWithNativeEffects(database,[...(await (serviceSelected?serviceInitialStockJournalReadSourceLocks(database,actor.companyId):(manufacturingSelected||posSelected)?manufacturingInitialStockJournalReadSourceLocks(database,actor.companyId):financeAttachmentReadSourceLocks(database,actor.companyId))),attachmentPrivateReadSourceLocks(database),...privateFileDenialAuthoritySourceLocks(database)],{db:database,companyId:actor.companyId});
   await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);await database.batch(companyPurchaseReadLocks(database,actor.companyId).slice(1));
   const assertOwnerSelection=async()=>{const actual=target==='finance_journal'&&await manufacturingInitialStockJournalMarked(database,actor.companyId,selected.targetId),actualService=target==='finance_journal'&&await serviceInitialStockJournalMarked(database,actor.companyId,selected.targetId),actualPos=target==='finance_journal'&&await posInitialStockJournalMarked(database,actor.companyId,selected.targetId);if(actual!==manufacturingSelected||actualPos!==posSelected||actualService!==serviceSelected)throw attachmentReadChanged();};
   await assertOwnerSelection();
