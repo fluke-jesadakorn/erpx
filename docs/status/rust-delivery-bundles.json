@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32302,
+    "revision": 32309,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T07:30:52.292Z",
-      "expiresAt": "2026-12-09T08:00:52.292Z",
+      "heartbeatAt": "2026-12-09T07:31:21.199Z",
+      "expiresAt": "2026-12-09T08:01:21.199Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -348276,6 +348276,87 @@
         "nextAction": "Production enforced shapes (fixed FALSE-segment + dynamic engineering-context) remain TS fallback at lines 38/40; register when scheduled/engineering rendering migrates cross-owner.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.marketing.exec-evidence-sources",
+        "goalId": "G4",
+        "owner": "marketing",
+        "title": "Marketing executive evidence search reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/marketing/server/src/adapters/executive-evidence-sources.ts",
+          "modules/marketing/server/src/adapters/native-marketing-read.ts",
+          "modules/marketing/server/src/public/native_read.rs",
+          "tests/unit/marketing/**"
+        ],
+        "resources": [
+          "owner:marketing"
+        ],
+        "claim": null,
+        "baseSha": "17114cf06dfb058e0875f90e8363909aac1427d1",
+        "implementedCommit": "4ea79d9552faf77af4fcf284ab12697e0abafc68",
+        "lastPushedSha": "4ea79d9552faf77af4fcf284ab12697e0abafc68",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "4ea79d9552faf77af4fcf284ab12697e0abafc68",
+            "before": 2,
+            "after": 0,
+            "note": "16 kinds native (candidate/event x open/enforced x query x cursor; PLANS 43 -> 59). Scope-channel reuse follows MARKETING_RD_EVIDENCE_EVENT precedent. Orphan executive-evidence-rows.ts tracked separately."
+          },
+          {
+            "command": "cargo test -p erpx-marketing-server --lib",
+            "result": "passed",
+            "sourceSha": "4ea79d9552faf77af4fcf284ab12697e0abafc68",
+            "note": "59 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "4ea79d9552faf77af4fcf284ab12697e0abafc68",
+            "note": "worker exit 0; lead re-run no marketing error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.marketing.evidence-rows-orphan",
+        "goalId": "G4",
+        "owner": "marketing",
+        "title": "Delete orphaned marketing evidence rows helper",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/marketing/server/src/adapters/executive-evidence-sources.ts",
+          "modules/marketing/server/src/adapters/native-marketing-read.ts",
+          "modules/marketing/server/src/public/native_read.rs",
+          "tests/unit/marketing/**"
+        ],
+        "resources": [
+          "owner:marketing"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "executive-evidence-rows.ts lost all TS consumers after evidence cutover; delete file + update r42 helper pins under a claimed slice.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -348284,21 +348365,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3107,
-      "migratedPackets": 2649,
+      "totalPackets": 3109,
+      "migratedPackets": 2650,
       "statusCounts": {
-        "pending": 28,
+        "pending": 29,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2649,
+        "migrated": 2650,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T07:31:07.957Z",
+    "updatedAt": "2026-12-09T07:32:22.303Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
