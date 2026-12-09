@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31875,
+    "revision": 31887,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T04:47:55.920Z",
-      "expiresAt": "2026-12-09T05:17:55.920Z",
+      "heartbeatAt": "2026-12-09T04:49:34.600Z",
+      "expiresAt": "2026-12-09T05:19:34.600Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -343950,7 +343950,7 @@
         "owner": "projects",
         "title": "Projects optional reference readiness read",
         "kind": "migration",
-        "status": "in_progress",
+        "status": "integrating",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -343967,8 +343967,8 @@
           "runId": "run-20261209-g5-lead-r2",
           "agentId": "g5-qwen-worker",
           "claimedAt": "2026-12-09T04:31:12.815Z",
-          "heartbeatAt": "2026-12-09T04:47:55.920Z",
-          "expiresAt": "2026-12-09T05:17:55.920Z",
+          "heartbeatAt": "2026-12-09T04:49:34.600Z",
+          "expiresAt": "2026-12-09T05:19:34.600Z",
           "generation": 334
         },
         "baseSha": null,
@@ -343977,7 +343977,7 @@
         "checks": [],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Register the 1-bind strict project reference readiness read as a native Projects read kind and switch strictReferenceReady; run projects lib/tests plus strict audit/typecheck, then stop and hand off to lead.",
+        "nextAction": "Lead integrates.",
         "handoff": null,
         "scopeRefinementRequired": false
       },
@@ -344247,6 +344247,108 @@
         "nextAction": "Closed at citation availability commit.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.attachment-purchase-scope",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance attachment purchase scope guard",
+        "kind": "migration",
+        "status": "integrating",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/attachment-purchases.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": {
+          "runId": "run-20261209-g5-lead-r2",
+          "agentId": "g5-lead",
+          "claimedAt": "2026-12-09T04:50:38.143Z",
+          "heartbeatAt": "2026-12-09T04:50:38.143Z",
+          "expiresAt": "2026-12-09T05:20:38.143Z",
+          "generation": 334
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Lead integrates.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.support.workforce-actor-scope",
+        "goalId": "G4",
+        "owner": "support",
+        "title": "Support workforce actor scope read",
+        "kind": "migration",
+        "status": "integrating",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/support/server/src/adapters/workforce-actor-scope-read.ts",
+          "tests/unit/support/**"
+        ],
+        "resources": [
+          "owner:support"
+        ],
+        "claim": {
+          "runId": "run-20261209-g5-lead-r2",
+          "agentId": "g5-lead",
+          "claimedAt": "2026-12-09T04:50:39.257Z",
+          "heartbeatAt": "2026-12-09T04:50:39.257Z",
+          "expiresAt": "2026-12-09T05:20:39.257Z",
+          "generation": 334
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Lead integrates.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.projects.record-source-visibility",
+        "goalId": "G4",
+        "owner": "projects",
+        "title": "Projects record source visibility read",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/projects/server/src/adapters/record-purchases.ts",
+          "modules/projects/server/src/adapters/native-projects-read.ts",
+          "modules/projects/server/src/adapters/native_read_sql.rs",
+          "tests/unit/projects/**"
+        ],
+        "resources": [
+          "owner:projects"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead after parallel-worker slice review.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -344255,13 +344357,13 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3023,
+      "totalPackets": 3026,
       "migratedPackets": 2578,
       "statusCounts": {
-        "pending": 14,
-        "in_progress": 1,
+        "pending": 15,
+        "in_progress": 0,
         "ready_for_integration": 9,
-        "integrating": 0,
+        "integrating": 3,
         "migrated": 2578,
         "blocked": 421,
         "deferred": 0,
@@ -344269,7 +344371,7 @@
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T04:48:05.107Z",
+    "updatedAt": "2026-12-09T04:51:08.318Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "12045485d424de27ed10182d5302a9953eef7bf9",
