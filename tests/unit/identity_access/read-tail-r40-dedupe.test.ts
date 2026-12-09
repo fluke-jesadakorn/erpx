@@ -54,13 +54,12 @@ describe('Identity access read-tail r40 byte oracles', () => {
     });
   });
 
-  test('both pre-dedupe statements recover byte-identically from the live source', () => {
+  test('the retained pre-dedupe statement recovers byte-identically from the live source', () => {
+    // active-assignments moved to native plan kinds; pending-access-reviews remains in TS.
     const recovered = prepared(expand(read('adapters/executive-metric-projections.ts')));
-    expect(recovered).toHaveLength(2);
-    recovered.forEach((sql, i) => {
-      expect(sql, FULLS[i].name).toBe(FULLS[i].sql);
-      expect(sha256(sql), FULLS[i].name).toBe(FULLS[i].sha256);
-    });
+    expect(recovered).toHaveLength(1);
+    expect(recovered[0], FULLS[1].name).toBe(FULLS[1].sql);
+    expect(sha256(recovered[0] ?? ''), FULLS[1].name).toBe(FULLS[1].sha256);
   });
 });
 
@@ -72,10 +71,10 @@ describe('Identity access read-tail r40 wiring', () => {
     expect(helper).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
 
     const exec = read('adapters/executive-metric-projections.ts');
-    expect((exec.match(/\bexecMetricLabelHead\(/g) ?? []).length).toBe(2);
+    expect((exec.match(/\bexecMetricLabelHead\(/g) ?? []).length).toBe(1);
     expect(exec).toContain("import { execMetricLabelHead } from './read-tail-family-r40';");
-    expect(exec).toContain('${execMetricLabelHead(label)}assignments x WHERE');
     expect(exec).toContain('${execMetricLabelHead(label)}iam_access_review_items i JOIN');
+    expect(exec).toContain('PC_EXEC_ACTIVE_METRIC_DEFAULT_HOLDING');
     expect(exec.includes('SELECT ${label} label,count(*)::text value FROM')).toBe(false);
     expect(exec).toContain('values = [a.companyId, now, now, now, ...(a.departmentId ? [a.branchId, a.departmentId] : a.branchId ? [a.branchId, a.branchId] : [])]');
     expect(exec).toContain('values = [a.companyId, ...(a.departmentId ? [a.branchId, a.departmentId] : a.branchId ? [a.branchId, a.branchId] : [])]');
@@ -94,7 +93,7 @@ describe('Identity access read-tail r40 wiring', () => {
       ['adapters/native-session.ts', '03758497dcfc6ed8df92234d512897ba27b6d578b4b54b4dd9f865393f465563'],
       ['adapters/product-sso-store.ts', '5ac573d1e6f5b913d2ee86240e4aae196b48e0aebf1ba7572e789cbb91ca0452'],
       ['adapters/workflow-command-authority.ts', '40d3c2d0726bbcf3133e6b613fe18688fbb7d35e07fb978c9f7c8eedbf4cbdc0'],
-      ['adapters/executive-metric-projections.ts', '51cb079af4fcc25d5d1c887514e559b38dbece7996f11b5104506ae8ece71941'],
+      ['adapters/executive-metric-projections.ts', 'fc4fe7a65dbcf069b79f6cd0b7ff87d32d3e9e12f6914a889e3671a864427fe0'],
     ];
     for (const [rel, sha] of pins) expect(hash(rel), rel).toBe(sha);
     expect(read('adapters/iam-probe-sql.ts')).toContain('SELECT 1 FROM iam_revoked_sessions WHERE session_id=${sessionParam}');
@@ -116,6 +115,6 @@ describe('Identity access read-tail r40 retirement check', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(440);
-    expect(total).toBe(261);
+    expect(total).toBe(105);
   });
 });

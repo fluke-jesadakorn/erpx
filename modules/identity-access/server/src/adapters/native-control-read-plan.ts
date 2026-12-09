@@ -372,6 +372,18 @@ export const IA_WORKFORCE_ACTOR_SCOPE_BASE = 'identity_access_workforce_actor_sc
 export const IA_WORKFORCE_ACTOR_SCOPE_AUTHORITY = 'identity_access_workforce_actor_scope_authority';
 export const IA_WORKFORCE_ACTOR_SCOPE_HR = 'identity_access_workforce_actor_scope_hr';
 export const IA_WORKFORCE_ACTOR_SCOPE_AUTHORITY_HR = 'identity_access_workforce_actor_scope_authority_hr';
+export const PC_EXEC_ACTIVE_METRIC_DEFAULT_HOLDING = 'pc_exec_active_metric_default_holding';
+export const PC_EXEC_ACTIVE_METRIC_DEFAULT_BRANCH = 'pc_exec_active_metric_default_branch';
+export const PC_EXEC_ACTIVE_METRIC_DEFAULT_DEPARTMENT = 'pc_exec_active_metric_default_department';
+export const PC_EXEC_ACTIVE_METRIC_STATUS_HOLDING = 'pc_exec_active_metric_status_holding';
+export const PC_EXEC_ACTIVE_METRIC_STATUS_BRANCH = 'pc_exec_active_metric_status_branch';
+export const PC_EXEC_ACTIVE_METRIC_STATUS_DEPARTMENT = 'pc_exec_active_metric_status_department';
+export const PC_EXEC_ACTIVE_METRIC_BRANCH_HOLDING = 'pc_exec_active_metric_branch_holding';
+export const PC_EXEC_ACTIVE_METRIC_BRANCH_BRANCH = 'pc_exec_active_metric_branch_branch';
+export const PC_EXEC_ACTIVE_METRIC_BRANCH_DEPARTMENT = 'pc_exec_active_metric_branch_department';
+export const PC_EXEC_ACTIVE_METRIC_DEPARTMENT_HOLDING = 'pc_exec_active_metric_department_holding';
+export const PC_EXEC_ACTIVE_METRIC_DEPARTMENT_BRANCH = 'pc_exec_active_metric_department_branch';
+export const PC_EXEC_ACTIVE_METRIC_DEPARTMENT_DEPARTMENT = 'pc_exec_active_metric_department_department';
 
 export type ControlReadPlan = Readonly<{
   sql: string;
@@ -744,6 +756,18 @@ const BINDS: Readonly<Record<string, readonly Bind[]>> = {
   [PC_CALENDAR_SAME_PERSON]: ['text-or-null', 'text', 'text'],
   [PC_ELIGIBLE_ROLE_USERS]: ['text', 'text', 'int', 'int', 'text', 'text-or-null', 'text-or-null'],
   [PC_PLATFORM_REVOKED_SESSION]: ['text', 'text'],
+  [PC_EXEC_ACTIVE_METRIC_DEFAULT_HOLDING]: ['text', 'int', 'int', 'int'],
+  [PC_EXEC_ACTIVE_METRIC_DEFAULT_BRANCH]: ['text', 'int', 'int', 'int', 'text', 'text'],
+  [PC_EXEC_ACTIVE_METRIC_DEFAULT_DEPARTMENT]: ['text', 'int', 'int', 'int', 'text-or-null', 'text'],
+  [PC_EXEC_ACTIVE_METRIC_STATUS_HOLDING]: ['text', 'int', 'int', 'int'],
+  [PC_EXEC_ACTIVE_METRIC_STATUS_BRANCH]: ['text', 'int', 'int', 'int', 'text', 'text'],
+  [PC_EXEC_ACTIVE_METRIC_STATUS_DEPARTMENT]: ['text', 'int', 'int', 'int', 'text-or-null', 'text'],
+  [PC_EXEC_ACTIVE_METRIC_BRANCH_HOLDING]: ['text', 'int', 'int', 'int'],
+  [PC_EXEC_ACTIVE_METRIC_BRANCH_BRANCH]: ['text', 'int', 'int', 'int', 'text', 'text'],
+  [PC_EXEC_ACTIVE_METRIC_BRANCH_DEPARTMENT]: ['text', 'int', 'int', 'int', 'text-or-null', 'text'],
+  [PC_EXEC_ACTIVE_METRIC_DEPARTMENT_HOLDING]: ['text', 'int', 'int', 'int'],
+  [PC_EXEC_ACTIVE_METRIC_DEPARTMENT_BRANCH]: ['text', 'int', 'int', 'int', 'text', 'text'],
+  [PC_EXEC_ACTIVE_METRIC_DEPARTMENT_DEPARTMENT]: ['text', 'int', 'int', 'int', 'text-or-null', 'text'],
 };
 /** Byte-oracle SHA-256 of each owner statement: a plan with unexpected bytes is rejected. */
 const PLAN_SHAS: Readonly<Record<string, string>> = {
@@ -1078,6 +1102,18 @@ const PLAN_SHAS: Readonly<Record<string, string>> = {
   [PC_CALENDAR_SAME_PERSON]: '90460b5ee1e2bb08047feeaf525a5bee3fa5f6c20629143ba6da6a3201602d77',
   [PC_ELIGIBLE_ROLE_USERS]: 'fcfbf5904b6cc93cd64c89fc8d38dd3341ceddebfb6c712899d3a5931d36070d',
   [PC_PLATFORM_REVOKED_SESSION]: 'bdc7017f774b8e9825460a254dfa6127a335cfef97046cf9325419573df4d83d',
+  [PC_EXEC_ACTIVE_METRIC_DEFAULT_HOLDING]: 'ba382a2d1e18413d7dc215349eb69969b005a782a2110226f2cc63f4c998488b',
+  [PC_EXEC_ACTIVE_METRIC_DEFAULT_BRANCH]: '402156d1b94c9bb32f35ce36e9d89c56a0006e4b7b45299de1e867d0dddcce51',
+  [PC_EXEC_ACTIVE_METRIC_DEFAULT_DEPARTMENT]: '822de1ac2ec4d57a41f5a2caf8a88975f75de44a0e0f57531f8a20a7297452f7',
+  [PC_EXEC_ACTIVE_METRIC_STATUS_HOLDING]: '3a12f576a72cef2ffbeb3c2f3c584f5a5f32991ba6519ba15c3e8a09a526db17',
+  [PC_EXEC_ACTIVE_METRIC_STATUS_BRANCH]: 'b48abbd49c614cfffc0b59cff62265f57e5466c9c071843f5619801ea54c78c4',
+  [PC_EXEC_ACTIVE_METRIC_STATUS_DEPARTMENT]: 'cef30e3be0a250381a8672bc4a750942e0b1d355f9ec05ef6ac2ab691c105e06',
+  [PC_EXEC_ACTIVE_METRIC_BRANCH_HOLDING]: 'e6bdda737f78e0d444055a145c4a36c65d0be8c25350585f893ade0ff373aaaa',
+  [PC_EXEC_ACTIVE_METRIC_BRANCH_BRANCH]: '953771424709dcf3aad70e651114ceb35c8df17a45a833cc9687cae20119cd30',
+  [PC_EXEC_ACTIVE_METRIC_BRANCH_DEPARTMENT]: '072136c46a47e07f779a7e545723e674cd3ce201ed2752f8673d4b34c5e1ea91',
+  [PC_EXEC_ACTIVE_METRIC_DEPARTMENT_HOLDING]: 'fe407773c47beae392e829c8bb76052cc9825fa54db704508c22151b9b7d0a91',
+  [PC_EXEC_ACTIVE_METRIC_DEPARTMENT_BRANCH]: '4aae3c4509a8165e6fb2866b2309f1033613b51e17eb57d518105720cb48bcfb',
+  [PC_EXEC_ACTIVE_METRIC_DEPARTMENT_DEPARTMENT]: '120a87b4b2a0ad0a436f5861336ec5ba759b3e63c139c05da2ff949d1b92ed05',
 };
 
 const unavailable = (code = 'IDENTITY_CONTROL_READ_UNAVAILABLE', status = 503): never => {
