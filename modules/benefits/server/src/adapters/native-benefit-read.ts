@@ -326,3 +326,18 @@ export async function nativeBenefitReadPlan(
   const cfg = benefitOwnerReadConfiguration(process.env[NATIVE_BENEFITS_OWNER_READ_CONFIG]);
   return createBenefitOwnerReadClient(cfg, httpPost)(kind, values);
 }
+
+/** Native successor of the active-benefit-elections executive metric main
+ * read. The open kind binds `[company_id]`; each enforced kind binds
+ * `[company_id, ...scope_args]` in the retired builder order. */
+export const RD_EXEC_METRIC_ACTIVE_ELECTIONS_OPEN = 'benefits_rd_exec_metric_active_elections_open';
+export const RD_EXEC_METRIC_ACTIVE_ELECTIONS_ENFORCED_KINDS = {
+  perm_noauth_nohr: 'benefits_rd_exec_metric_active_elections_enforced_perm_noauth_nohr',
+  perm_noauth_hr: 'benefits_rd_exec_metric_active_elections_enforced_perm_noauth_hr',
+  perm_auth_nohr: 'benefits_rd_exec_metric_active_elections_enforced_perm_auth_nohr',
+  perm_auth_hr: 'benefits_rd_exec_metric_active_elections_enforced_perm_auth_hr',
+  noperm_noauth_nohr: 'benefits_rd_exec_metric_active_elections_enforced_noperm_noauth_nohr',
+  noperm_noauth_hr: 'benefits_rd_exec_metric_active_elections_enforced_noperm_noauth_hr',
+  noperm_auth_nohr: 'benefits_rd_exec_metric_active_elections_enforced_noperm_auth_nohr',
+  noperm_auth_hr: 'benefits_rd_exec_metric_active_elections_enforced_noperm_auth_hr',
+} as const;
