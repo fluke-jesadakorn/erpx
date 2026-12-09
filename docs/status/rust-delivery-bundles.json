@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33358,
+    "revision": 33364,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T12:44:38.553Z",
-      "expiresAt": "2026-12-09T13:14:38.553Z",
+      "heartbeatAt": "2026-12-09T12:45:05.249Z",
+      "expiresAt": "2026-12-09T13:15:05.249Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -358873,6 +358873,66 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.people-payroll.boundary-consumers-runner",
+        "goalId": "G4",
+        "owner": "people_payroll",
+        "title": "PP purchase boundary consumer runner cutover",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/expense-purchases.ts",
+          "modules/people-payroll/server/src/adapters/final-pay-cancellation.ts",
+          "modules/people-payroll/server/src/adapters/hire-handoff-pay-group.ts",
+          "modules/people-payroll/server/src/adapters/payroll-other-remittance-unit.ts",
+          "modules/people-payroll/server/src/adapters/payroll-purchases.ts",
+          "modules/people-payroll/server/src/adapters/people-iam-purchases.ts",
+          "modules/people-payroll/server/src/adapters/people-lifecycle-jobs.ts",
+          "modules/people-payroll/server/src/adapters/people-purchases.ts",
+          "modules/people-payroll/server/src/adapters/performance-purchases.ts",
+          "modules/people-payroll/server/src/adapters/project-worker-startup-jobs.ts",
+          "modules/people-payroll/server/src/adapters/project-worker-startup-unit.ts",
+          "modules/people-payroll/server/src/adapters/roster-purchases.ts",
+          "tests/unit/people_payroll/**"
+        ],
+        "resources": [
+          "owner:people_payroll"
+        ],
+        "claim": null,
+        "baseSha": "8ff4be3861922dd43319d2ed58ef799c3823dfa0",
+        "implementedCommit": "36c35090bfc9b7a5935533ad76c50dffa23cd85b",
+        "lastPushedSha": "36c35090bfc9b7a5935533ad76c50dffa23cd85b",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "36c35090bfc9b7a5935533ad76c50dffa23cd85b",
+            "before": 27,
+            "after": 0,
+            "note": "Form R swaps at 27 boundary batch sites/12 files (byte-identical exprs, per-site tx handles verified; payroll/roster two-flow sites each swapped with own handle; people-purchases before-only swap, after already runPpEffects). Retained batches carry only plain locks/leases/guards (listed per file by worker). Grep proof: no .batch( receiving boundary before/after remains in claimed files."
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "36c35090bfc9b7a5935533ad76c50dffa23cd85b",
+            "note": "305 passed (lead re-verified; no Rust changes)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "36c35090bfc9b7a5935533ad76c50dffa23cd85b",
+            "note": "worker exit 0; lead re-run no people-payroll error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -358881,21 +358941,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3294,
-      "migratedPackets": 2817,
+      "totalPackets": 3295,
+      "migratedPackets": 2818,
       "statusCounts": {
         "pending": 47,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2817,
+        "migrated": 2818,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T12:44:50.417Z",
+    "updatedAt": "2026-12-09T12:45:15.217Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
