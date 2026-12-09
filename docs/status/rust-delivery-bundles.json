@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32010,
+    "revision": 32021,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T05:46:35.350Z",
-      "expiresAt": "2026-12-09T06:16:35.350Z",
+      "heartbeatAt": "2026-12-09T05:48:48.602Z",
+      "expiresAt": "2026-12-09T06:18:48.602Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -345389,6 +345389,95 @@
         "nextAction": "Census/register 16 enforced source variants and engineering shapes, then remove fallback.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.attachment-read-lock",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance attachment read sources lock",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/attachment-read-sources.ts",
+          "modules/finance/server/src/adapters/native-finance-lock.ts",
+          "modules/finance/server/src/adapters/native_finance_lock_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "22898fed394d03ab90560bb52dbc96fd3bf758ba",
+        "implementedCommit": "b12cf8174e8fe9dd8f79e0eccd4cbf1aedf0cb35",
+        "lastPushedSha": "b12cf8174e8fe9dd8f79e0eccd4cbf1aedf0cb35",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "b12cf8174e8fe9dd8f79e0eccd4cbf1aedf0cb35",
+            "before": 1,
+            "after": 0,
+            "note": "attachment read sources LOCK native (0 binds)"
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "b12cf8174e8fe9dd8f79e0eccd4cbf1aedf0cb35",
+            "note": "worker-verified exit 0"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.collaboration.work-social-purchases",
+        "goalId": "G4",
+        "owner": "collaboration",
+        "title": "Collaboration work social purchases reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/collaboration/server/src/adapters/work-social-purchases.ts",
+          "modules/collaboration/server/src/adapters/notification_statement.rs",
+          "tests/unit/collaboration/**"
+        ],
+        "resources": [
+          "owner:collaboration"
+        ],
+        "claim": null,
+        "baseSha": "22898fed394d03ab90560bb52dbc96fd3bf758ba",
+        "implementedCommit": "271e8f7cc709354a00a9740867fa366d3be63e4d",
+        "lastPushedSha": "271e8f7cc709354a00a9740867fa366d3be63e4d",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "271e8f7cc709354a00a9740867fa366d3be63e4d",
+            "before": 3,
+            "after": 0,
+            "note": "work social queue 3 kinds native (splice precedent)"
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "271e8f7cc709354a00a9740867fa366d3be63e4d",
+            "note": "worker-verified exit 0"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -345397,21 +345486,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3047,
-      "migratedPackets": 2602,
+      "totalPackets": 3049,
+      "migratedPackets": 2604,
       "statusCounts": {
         "pending": 15,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2602,
+        "migrated": 2604,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T05:46:38.313Z",
+    "updatedAt": "2026-12-09T05:49:01.058Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
