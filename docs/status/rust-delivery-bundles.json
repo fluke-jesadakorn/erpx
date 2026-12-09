@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33293,
+    "revision": 33295,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T12:08:14.223Z",
-      "expiresAt": "2026-12-09T12:38:14.223Z",
+      "heartbeatAt": "2026-12-09T12:09:07.827Z",
+      "expiresAt": "2026-12-09T12:39:07.827Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -358254,7 +358254,7 @@
         "owner": "people_payroll",
         "title": "PP iam purchases payload parse migration",
         "kind": "migration",
-        "status": "integrating",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -358265,21 +358265,43 @@
         "resources": [
           "owner:people_payroll"
         ],
-        "claim": {
-          "runId": "run-20261209-g5-lead-r2",
-          "agentId": "g5-lead",
-          "claimedAt": "2026-12-09T12:08:40.557Z",
-          "heartbeatAt": "2026-12-09T12:08:40.557Z",
-          "expiresAt": "2026-12-09T12:38:40.557Z",
-          "generation": 334
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "claim": null,
+        "baseSha": "3d1a0236a54d9a8ccebed382927fa0efcf8fd7c6",
+        "implementedCommit": "549a6b3e844a49405bb70dbc02e79483e7813739",
+        "lastPushedSha": "549a6b3e844a49405bb70dbc02e79483e7813739",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "549a6b3e844a49405bb70dbc02e79483e7813739",
+            "before": 2,
+            "after": 1,
+            "residual": [
+              {
+                "path": "modules/identity-access/server/src/adapters/iam-db.ts",
+                "writes": 1,
+                "removalTaskId": "retire.identity.proxy-remaining-callers",
+                "removalCondition": "Remaining core blockers: applicationPorts repository parses (#3), people-templates definition parses (#4), finance deferred + commercial boundary on core client (#5 census running)."
+              }
+            ],
+            "note": "Capture #1 payload parse landed at BOTH RD_IAM_REVIEW_BY_ID read sites in preparePeopleLifecycleIamReview (initial row + review() closure) - 2 relied executions retired; payload.caseId/authorizingAssignmentId accesses now decode-insensitive. Capture #2 census-insensitive as-is (stringify-compare only). ApplicationPorts (#3) + templates (#4) census-only with exact parse plans; finance/commercial deferred (#5) census running. Counting: 2 payload reliance sites -> 1 remaining proxy dependence (core)."
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "549a6b3e844a49405bb70dbc02e79483e7813739",
+            "note": "305 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "549a6b3e844a49405bb70dbc02e79483e7813739",
+            "note": "scoped clean (identity+PP grep); lead re-run no people-payroll lines."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Lead integrates.",
+        "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
       }
@@ -358291,20 +358313,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 3284,
-      "migratedPackets": 2806,
+      "migratedPackets": 2807,
       "statusCounts": {
         "pending": 47,
         "in_progress": 0,
         "ready_for_integration": 9,
-        "integrating": 1,
-        "migrated": 2806,
+        "integrating": 0,
+        "migrated": 2807,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T12:08:41.687Z",
+    "updatedAt": "2026-12-09T12:09:08.460Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
