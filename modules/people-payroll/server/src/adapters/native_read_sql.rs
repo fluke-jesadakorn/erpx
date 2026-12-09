@@ -3701,7 +3701,21 @@ pub const RD_OVERTIME_ELIGIBILITY_VERSION: &str = "people_payroll_rd_overtime_el
 const SQL_RD_OVERTIME_ELIGIBILITY_VERSION: &str = r#"SELECT version FROM overtime_eligibility WHERE company_id=? AND engagement_id=?"#;
 const READ_RD_OVERTIME_ELIGIBILITY_VERSION: NativeReadStatement = NativeReadStatement { kind: RD_OVERTIME_ELIGIBILITY_VERSION, sql: SQL_RD_OVERTIME_ELIGIBILITY_VERSION, bind_count: 2 };
 
+/// Native successors of the legacy attachment migration scope reads.
+pub const RD_LEGACY_ATTACHMENT_LEAVE: &str = "people_payroll_rd_legacy_attachment_leave";
+const SQL_RD_LEGACY_ATTACHMENT_LEAVE: &str = r#"SELECT company_id,branch_id branch_id,department_id department_id,version FROM leave_requests WHERE id=?"#;
+const READ_RD_LEGACY_ATTACHMENT_LEAVE: NativeReadStatement = NativeReadStatement { kind: RD_LEGACY_ATTACHMENT_LEAVE, sql: SQL_RD_LEGACY_ATTACHMENT_LEAVE, bind_count: 1 };
+pub const RD_LEGACY_ATTACHMENT_EXPENSE: &str = "people_payroll_rd_legacy_attachment_expense";
+const SQL_RD_LEGACY_ATTACHMENT_EXPENSE: &str = r#"SELECT company_id,branch_id branch_id,department_id department_id,version FROM finance_expenses WHERE id=?"#;
+const READ_RD_LEGACY_ATTACHMENT_EXPENSE: NativeReadStatement = NativeReadStatement { kind: RD_LEGACY_ATTACHMENT_EXPENSE, sql: SQL_RD_LEGACY_ATTACHMENT_EXPENSE, bind_count: 1 };
+pub const RD_LEGACY_ATTACHMENT_PAYMENT: &str = "people_payroll_rd_legacy_attachment_payment";
+const SQL_RD_LEGACY_ATTACHMENT_PAYMENT: &str = r#"SELECT e.company_id,e.branch_id,e.department_id,d.version FROM expense_payment_drafts d JOIN finance_expenses e ON e.id=d.expense_id WHERE d.id=?"#;
+const READ_RD_LEGACY_ATTACHMENT_PAYMENT: NativeReadStatement = NativeReadStatement { kind: RD_LEGACY_ATTACHMENT_PAYMENT, sql: SQL_RD_LEGACY_ATTACHMENT_PAYMENT, bind_count: 1 };
+
 const READS: &[NativeReadStatement] = &[
+    READ_RD_LEGACY_ATTACHMENT_LEAVE,
+    READ_RD_LEGACY_ATTACHMENT_EXPENSE,
+    READ_RD_LEGACY_ATTACHMENT_PAYMENT,
     READ_RD_OVERTIME_LIST,
     READ_RD_OVERTIME_ELIGIBILITY_VERSION,
     READ_RD_WORKFORCE_ATTACHMENT_LEAVE,
@@ -4582,7 +4596,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 541);
+        assert_eq!(READS.len(), 544);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -4607,7 +4621,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 541);
+        assert_eq!(READS.len(), 544);
     }
 
     #[test]
