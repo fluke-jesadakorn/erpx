@@ -444,10 +444,33 @@ async fn plan_read(
             None => None,
             Some(value) => Some(value.as_str().ok_or_else(malformed)?),
         };
+        let runtime_prefix = match object.get("runtimePrefix") {
+            None => None,
+            Some(value) => Some(value.as_str().ok_or_else(malformed)?),
+        };
+        let runtime_scheduled = match object.get("runtimeScheduled") {
+            None => None,
+            Some(value) => Some(value.as_str().ok_or_else(malformed)?),
+        };
         let statement = crate::adapters::native_operations_read_sql::read_statement(kind)
             .ok_or_else(malformed)?;
-        let (sql, bind_count) = match runtime_predicate {
-            Some(fragment) => {
+        let (sql, bind_count) = match (runtime_predicate, runtime_prefix, runtime_scheduled) {
+            (Some(fragment), Some(prefix), Some(scheduled)) => {
+                let assembled =
+                    crate::adapters::native_operations_read_sql::assembled_fragment2_read(
+                        kind, fragment, prefix, scheduled,
+                    )
+                    .and_then(|result| result.ok())
+                    .ok_or_else(malformed)?;
+                (
+                    assembled,
+                    statement.bind_count
+                        + fragment.matches('?').count()
+                        + prefix.matches('?').count()
+                        + scheduled.matches('?').count(),
+                )
+            }
+            (Some(fragment), None, None) => {
                 let assembled =
                     crate::adapters::native_operations_read_sql::assembled_fragment_read(
                         kind, fragment,
@@ -459,12 +482,13 @@ async fn plan_read(
                     statement.bind_count + fragment.matches('?').count(),
                 )
             }
-            None => {
+            (None, None, None) => {
                 if crate::adapters::native_operations_read_sql::is_fragment_read(kind) {
                     return Err(malformed());
                 }
                 (statement.sql.to_string(), statement.bind_count)
             }
+            _ => return Err(malformed()),
         };
         if values.len() != bind_count {
             return Err(malformed());

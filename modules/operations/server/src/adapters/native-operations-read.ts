@@ -111,6 +111,7 @@ export const OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_WORK_PROJECT_BASE = 'ope
 export const OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_WORK_PROJECT_HR = 'operations_rd_metric_routine_project_probe_work_project_hr';
 export const OPERATIONS_RD_WORK_TASK_ALERT_RECIPIENT = 'operations_rd_work_task_alert_recipient';
 export const OPERATIONS_RD_WORK_TASK_ALERT_RECIPIENT_PROJECT = 'operations_rd_work_task_alert_recipient_project';
+export const OPERATIONS_RD_WORK_TASK_ALERT_RECIPIENT_FRAG2 = 'operations_rd_work_task_alert_recipient_frag2';
 export const OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_CREATOR_BASE = 'operations_rd_task_attachment_file_source_creator_base';
 export const OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_CREATOR_HR = 'operations_rd_task_attachment_file_source_creator_hr';
 export const OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_CREATOR_AUTHORITY = 'operations_rd_task_attachment_file_source_creator_authority';
@@ -556,10 +557,10 @@ type Planned = { sql: string; values: unknown[] };
 
 /** Ask the owner to plan one read; only the typed kind and routing values cross
  * the wire. The reply is validated to carry exactly one owner statement. */
-async function plan(kind: string, values: readonly unknown[], runtimePredicate?: string): Promise<Planned> {
+async function plan(kind: string, values: readonly unknown[], runtimePredicate?: string, runtimePrefix?: string, runtimeScheduled?: string): Promise<Planned> {
   const config = configuration();
   const holding = config.holdings[0]!;
-  const key = 'ops-read-' + createHash('sha256').update(kind).update('\u0000').update(JSON.stringify(values)).update('\u0000').update(runtimePredicate ?? '').digest('hex').slice(0, 32);
+  const key = 'ops-read-' + createHash('sha256').update(kind).update('\u0000').update(JSON.stringify(values)).update('\u0000').update(runtimePredicate ?? '').update('\u0000').update(runtimePrefix ?? '').update('\u0000').update(runtimeScheduled ?? '').digest('hex').slice(0, 32);
   const url = new URL(`/api/v1/holdings/${encodeURIComponent(holding.holdingSlug)}/operations/command-plan`, config.privateBaseUrl);
   let response: Response;
   try {
@@ -574,7 +575,7 @@ async function plan(kind: string, values: readonly unknown[], runtimePredicate?:
         'idempotency-key': key,
         'x-erpx-context-company': holding.companyId,
       },
-      body: JSON.stringify({ kind, values, now: Date.now(), ...(runtimePredicate !== undefined ? { runtimePredicate } : {}) }),
+      body: JSON.stringify({ kind, values, now: Date.now(), ...(runtimePredicate !== undefined ? { runtimePredicate } : {}), ...(runtimePrefix !== undefined ? { runtimePrefix, runtimeScheduled } : {}) }),
       cache: 'no-store',
       redirect: 'error',
       signal: AbortSignal.timeout(config.timeoutMs),
@@ -720,4 +721,36 @@ export async function nativeOperationsFragmentReadFirst<T>(
 ): Promise<T | null> {
   const result = await nativeOperationsFragmentReadAll<T>(kind, values, runtimePredicate, db);
   return result.results[0] ?? null;
+}
+
+/** Plan a two-fragment read: the Rust owner splices the validated prefix,
+ * scheduled-feature segment, and purchase where fragment into its fixed
+ * template at their registered markers. Guards mirror the single-fragment
+ * planner per fragment — each must be non-empty and carry no `;` — and the
+ * owner revalidates before splicing; fragment binds stay in caller order
+ * (prefix binds, template binds, then fragment binds at their markers). */
+export async function nativeOperationsFragment2ReadSql(
+  kind: string,
+  values: readonly unknown[],
+  runtimePredicate: string,
+  runtimePrefix: string,
+  runtimeScheduled: string,
+): Promise<Planned> {
+  if (!runtimePredicate || runtimePredicate.includes(';') || !runtimePrefix || runtimePrefix.includes(';') || !runtimeScheduled || runtimeScheduled.includes(';')) return unavailable();
+  return plan(kind, values, runtimePredicate, runtimePrefix, runtimeScheduled);
+}
+
+/** Plan a two-fragment read and run it on the caller's open unit. Reuses the
+ * two-fragment plumbing above (`nativeOperationsFragment2ReadSql`). */
+export async function nativeOperationsFragment2ReadAll<T>(
+  kind: string,
+  values: readonly unknown[],
+  runtimePredicate: string,
+  runtimePrefix: string,
+  runtimeScheduled: string,
+  db: SqlDatabase,
+): Promise<SqlResult<T>> {
+  const planned = await nativeOperationsFragment2ReadSql(kind, values, runtimePredicate, runtimePrefix, runtimeScheduled);
+  const results = await executeNativeBatch<T>(db, [planned]);
+  return results[0] ?? { results: [], success: true, meta: { changes: 0, duration: 0 } };
 }

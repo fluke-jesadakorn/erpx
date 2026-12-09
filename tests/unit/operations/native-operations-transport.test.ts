@@ -28,6 +28,7 @@ import {workTaskProjectionReadScope} from '@erpx/operations-server/adapters/reco
 import {routineSourceReadScope} from '@erpx/operations-server/adapters/routine-source-read';
 import {readExecutiveMetricProjection} from '../../../modules/operations/server/src/adapters/executive-metric-projections';
 import {executiveMainEvidenceSources} from '../../../modules/operations/server/src/adapters/executive-main-evidence-sources';
+import {nativeOperationsFragment2ReadSql} from '../../../modules/operations/server/src/adapters/native-operations-read';
 
 const config=(overrides:Record<string,unknown>={})=>JSON.stringify({
   privateBaseUrl:'http://127.0.0.1:44993',
@@ -272,6 +273,44 @@ describe('native Operations work task alert source read plan',()=>{
     const source=readFileSync(new URL('../../../modules/operations/server/src/adapters/native_operations_read_sql.rs',import.meta.url),'utf8');
     expect(source).toContain('operations_rd_work_task_alert_source');
     expect(source).toContain('READ_WORK_TASK_ALERT_SOURCE,');
+  });
+  it('registers the two-marker recipient frag2 template and dispatch gates',()=>{
+    const source=readFileSync(new URL('../../../modules/operations/server/src/adapters/native_operations_read_sql.rs',import.meta.url),'utf8');
+    expect(source).toContain('operations_rd_work_task_alert_recipient_frag2');
+    expect(source).toContain('READ_WORK_TASK_ALERT_RECIPIENT_FRAG2,');
+    expect(source).toContain('bind_count: 3');
+    expect(source.split('__ERPX_PREFIX_FRAGMENT__').length-1).toBeGreaterThanOrEqual(2);
+    expect(source).toContain('assembled_fragment2_read');
+    const queued=adapter('work-task-alert-purchases.ts');
+    expect(queued).toContain('OPERATIONS_RD_WORK_TASK_ALERT_RECIPIENT_FRAG2');
+    expect(queued).toContain('nativeOperationsFragment2ReadAll');
+    expect(queued).toContain('engineeringVerificationContext');
+    expect(queued).toContain("scheduledFeaturePredicate('t.company_id','operations')");
+  });
+  it('sends prefix and scheduled fragments on the frag2 wire and rejects unsafe fragments',async()=>{
+    const previous=process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG;
+    process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG=JSON.stringify({privateBaseUrl:'http://127.0.0.1:3999',timeoutMs:1000,holdings:[{origin:'https://acme.jesadakorn.com',holdingSlug:'acme',holdingId:'h1',companyId:'company-1'}]});
+    const bodies:any[]=[];
+    const fetchMock=vi.spyOn(globalThis,'fetch').mockImplementation(async(_url:any,init:any)=>{
+      const body=JSON.parse(String(init.body));
+      bodies.push(body);
+      return new Response(JSON.stringify({data:{statements:[{sql:'SELECT 1',values:body.values}]}}),{status:200,headers:{'content-type':'application/json'}});
+    });
+    try{
+      const planned=await nativeOperationsFragment2ReadSql('operations_rd_work_task_alert_recipient_frag2',['a','b','u','c','t'],'(y=?)','WITH x AS (SELECT ?)','TRUE');
+      expect(planned.sql).toBe('SELECT 1');
+      expect(bodies[0].kind).toBe('operations_rd_work_task_alert_recipient_frag2');
+      expect(bodies[0].runtimePredicate).toBe('(y=?)');
+      expect(bodies[0].runtimePrefix).toBe('WITH x AS (SELECT ?)');
+      expect(bodies[0].runtimeScheduled).toBe('TRUE');
+      await expect(nativeOperationsFragment2ReadSql('operations_rd_work_task_alert_recipient_frag2',[],'','p','TRUE')).rejects.toMatchObject({status:503});
+      await expect(nativeOperationsFragment2ReadSql('operations_rd_work_task_alert_recipient_frag2',[],'w','p;x','TRUE')).rejects.toMatchObject({status:503});
+      await expect(nativeOperationsFragment2ReadSql('operations_rd_work_task_alert_recipient_frag2',[],'w','p','')).rejects.toMatchObject({status:503});
+      expect(bodies).toHaveLength(1);
+    }finally{
+      fetchMock.mockRestore();
+      if(previous===undefined)delete process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG;else process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG=previous;
+    }
   });
 });
 

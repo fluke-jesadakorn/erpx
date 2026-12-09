@@ -20,7 +20,8 @@ import {projectSocialSourceReadLocks} from '@erpx/projects-server/public/social-
 import {socialPmsSourceReadLocks} from '@erpx/pms-server/public/social-source-facts';
 import {flushFinanceDeferredEffects} from '@erpx/finance-server/public/finance-transactions';
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
-import {nativeOperationsReadFirst,nativeOperationsReadAll,OPERATIONS_RD_WORK_TASK_ALERT_SOURCE,OPERATIONS_RD_WORK_TASK_ALERT_IMAGE,OPERATIONS_RD_WORK_TASK_ALERT_RECIPIENT,OPERATIONS_RD_WORK_TASK_ALERT_RECIPIENT_PROJECT} from './native-operations-read';
+import {nativeOperationsReadFirst,nativeOperationsReadAll,nativeOperationsFragment2ReadAll,OPERATIONS_RD_WORK_TASK_ALERT_SOURCE,OPERATIONS_RD_WORK_TASK_ALERT_IMAGE,OPERATIONS_RD_WORK_TASK_ALERT_RECIPIENT,OPERATIONS_RD_WORK_TASK_ALERT_RECIPIENT_PROJECT,OPERATIONS_RD_WORK_TASK_ALERT_RECIPIENT_FRAG2} from './native-operations-read';
+import {engineeringVerificationContext} from '@erpx/platform-administration-server/public/engineering-verification';
 import {operationsJoinSourceExists} from './join-source-exists';
 import {operationsTableExists} from './identity-policy-version-guard';
 import {nativeOperationsLock,OPERATIONS_LOCK_WORK_TASK_ALERT_SOURCES} from './native-operations-plan';
@@ -60,16 +61,23 @@ export async function withWorkTaskAlert<Result>(owner:SqlDatabase,selected:TaskA
   const source=await nativeOperationsReadFirst<{id:string;company_id:string;project_id:string|null;template_id:string|null;version:number;title:string;due_at:number|null;assignee_user_id:string;creator_user_id:string;delegate_user_id:string|null;state:string}>(OPERATIONS_RD_WORK_TASK_ALERT_SOURCE,[Date.now(),Date.now(),target.id,target.companyId],database);
   if(!source||source.version!==target.version||['completed','cancelled'].includes(source.state)||(['project_id','title','due_at','assignee_user_id','creator_user_id','delegate_user_id'] as const).some(field=>(source[field]??null)!==(selected[field]??null)))return undefined;
   const socialPolicy=await workTaskSocialQueuedSourceScope({deadline:Date.now(),target:{id:target.id,companyId:target.companyId}}),image=await taskImage(database,target.id,target.companyId),social=await workTaskSocialPurchaseSource(database,target.companyId,target.id),codes=source.project_id?[]:['work.actions',...(source.template_id?['work.advanced-routines']:[]),...(social.workSocial?['work.social']:[])];
-  /** Exact native dispatch for the recipient read below (2 census statements,
-   * sites 67/73 share this one prepare). A kind is selected only for the
-   * rendered target shape (social args [id, company_id]) outside production
-   * (scheduledFeaturePredicate renders its TRUE branch there; production and
-   * engineering-attested rendering keep the retained prepare), keyed by the
-   * same Projects-enforced flag the queued social scope was rendered with
-   * (Projects shadow renders identically to disabled there). Binds/order
-   * unchanged: [...socialPolicy.args, userId, companyId, id]. */
+  /** Exact native dispatch for the recipient read below (sites 67/73 share
+   * this one prepare). Order preserved: the 2 flat census kinds stay first
+   * (rendered target shape, social args [id, company_id], outside
+   * production, keyed by the same Projects-enforced flag the queued social
+   * scope was rendered with; Projects shadow renders identically to
+   * disabled there). Every other shape goes through the two-marker frag2
+   * template (queued prefix + scheduled segment + purchase where spliced
+   * verbatim, census assembly byte-identical across dev/prod/eng forms):
+   * an engineering_subject marker in any fragment is admitted only under
+   * production with an engineering verification context present, the same
+   * conditional rule as the sibling fragment sites. Empty/semicolon
+   * fragments and placeholder/bind mismatches keep the retained prepare
+   * below byte-untouched. Binds/order unchanged:
+   * [...socialPolicy.args, userId, companyId, id]. */
   const recipientKind=socialPolicy.args.length===2&&process.env.NODE_ENV!=='production'?(await projectsPackageEnforcementMode()==='enforced'?OPERATIONS_RD_WORK_TASK_ALERT_RECIPIENT_PROJECT:OPERATIONS_RD_WORK_TASK_ALERT_RECIPIENT):'';
-  const recipientRows=async()=>(recipientKind?(await nativeOperationsReadAll<{id:string;version:number}>(recipientKind,[...socialPolicy.args,target.userId,target.companyId,target.id],database)).results:(await database.prepare(`${socialPolicy.prefix}${recipientSql(socialPolicy.where)}`).bind(...socialPolicy.args,target.userId,target.companyId,target.id).all<{id:string;version:number}>()).results);
+  const scheduled=scheduledFeaturePredicate('t.company_id','operations'),fragmentPlaceholders=(text:string)=>(text.match(/\?/g)??[]).length,fragments=[socialPolicy.prefix,scheduled,socialPolicy.where],recipientFrag2Kind=!recipientKind&&fragments.every(text=>text&&!text.includes(';'))&&fragments.reduce((total,text)=>total+fragmentPlaceholders(text),0)===socialPolicy.args.length&&(!fragments.some(text=>text.includes('engineering_subject'))||(process.env.NODE_ENV==='production'&&engineeringVerificationContext()))?OPERATIONS_RD_WORK_TASK_ALERT_RECIPIENT_FRAG2:'';
+  const recipientRows=async()=>(recipientKind?(await nativeOperationsReadAll<{id:string;version:number}>(recipientKind,[...socialPolicy.args,target.userId,target.companyId,target.id],database)).results:recipientFrag2Kind?(await nativeOperationsFragment2ReadAll<{id:string;version:number}>(recipientFrag2Kind,[...socialPolicy.args,target.userId,target.companyId,target.id],socialPolicy.where,socialPolicy.prefix,scheduled,database)).results:(await database.prepare(`${socialPolicy.prefix}${recipientSql(socialPolicy.where)}`).bind(...socialPolicy.args,target.userId,target.companyId,target.id).all<{id:string;version:number}>()).results);
   let assignment:{id:string;version:number}|undefined;
   const fences:{key:string;boundary:NonNullable<ReturnType<typeof purchaseCommandBoundary>>}[]=[];
   if(codes.length){
