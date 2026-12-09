@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32576,
+    "revision": 32582,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T09:14:39.326Z",
-      "expiresAt": "2026-12-09T09:44:39.326Z",
+      "heartbeatAt": "2026-12-09T09:17:46.112Z",
+      "expiresAt": "2026-12-09T09:47:46.112Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -350852,6 +350852,66 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.legal.integrations-prod-scheduled",
+        "goalId": "G4",
+        "owner": "legal",
+        "title": "Legal integrations production-scheduled reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/legal/server/src/adapters/legal/integrations.ts",
+          "modules/legal/server/src/adapters/legal-read-plan-sources.json",
+          "modules/legal/server/src/adapters/native-legal-read.ts",
+          "modules/legal/server/src/adapters/native_read_plan.rs",
+          "tests/unit/legal/**"
+        ],
+        "resources": [
+          "owner:legal"
+        ],
+        "claim": null,
+        "baseSha": "ed923db3e62c6308828d78f516d449ec7944ada5",
+        "implementedCommit": "7e85fb0630ad9c07c7af4601716ac78af807bef1",
+        "lastPushedSha": "7e85fb0630ad9c07c7af4601716ac78af807bef1",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "7e85fb0630ad9c07c7af4601716ac78af807bef1",
+            "before": 12,
+            "after": 4,
+            "residual": [
+              {
+                "path": "modules/legal/server/src/adapters/legal/integrations.ts",
+                "writes": 4,
+                "removalTaskId": "retire.legal.integrations-fallback",
+                "removalCondition": "Parameterized scheduled/engineering predicate plan covering engineering shapes + tasks prod kinds, then remove retained TS builders."
+              }
+            ],
+            "note": "12 prod kinds native (records/approvals/calendar x n/r x enf/mgr; kinds 345 -> 357). Gate replicates renderer branch exactly (prod + engineering probe FALSE + scheduled form). Counting: 12 variants -> 4 retained fallback sites (records/approvals/calendar engineering + tasks prod)."
+          },
+          {
+            "command": "cargo test -p erpx-legal-server --lib",
+            "result": "passed",
+            "sourceSha": "7e85fb0630ad9c07c7af4601716ac78af807bef1",
+            "note": "176 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "7e85fb0630ad9c07c7af4601716ac78af807bef1",
+            "note": "worker: zero legal errors (transient ops WIP only); lead re-run no legal error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -350860,21 +350920,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3155,
-      "migratedPackets": 2692,
+      "totalPackets": 3156,
+      "migratedPackets": 2693,
       "statusCounts": {
         "pending": 33,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2692,
+        "migrated": 2693,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T09:14:39.333Z",
+    "updatedAt": "2026-12-09T09:17:52.078Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
