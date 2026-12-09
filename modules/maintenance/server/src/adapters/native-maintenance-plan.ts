@@ -45,6 +45,32 @@ export const MAINTENANCE_LK_SETTLEMENT_REFS = 'maintenance_lk_settlement_refs';
 export const MAINTENANCE_LK_FINANCE_SOURCES = 'maintenance_lk_finance_sources';
 export const MAINTENANCE_LK_PURCHASE_SOURCES = 'maintenance_lk_purchase_sources';
 
+/** Calendar facts and executive metric read kinds shared with the Rust registry in `native_read_sql.rs`. */
+export const MAINTENANCE_RD_CALENDAR_FACTS_TRUE = 'maintenance_rd_calendar_facts_true';
+export const MAINTENANCE_RD_CALENDAR_FACTS_FALSE = 'maintenance_rd_calendar_facts_false';
+export const MAINTENANCE_RD_CALENDAR_FACTS_SHADOW = 'maintenance_rd_calendar_facts_shadow';
+export const MAINTENANCE_RD_CALENDAR_FACTS_ENFORCED = 'maintenance_rd_calendar_facts_enforced';
+export const MAINTENANCE_RD_EXEC_METRIC_OPEN_WORK_ORDERS_OPEN_BRANCH = 'maintenance_rd_exec_metric_open_work_orders_open_branch';
+export const MAINTENANCE_RD_EXEC_METRIC_OPEN_WORK_ORDERS_OPEN_DEPARTMENT = 'maintenance_rd_exec_metric_open_work_orders_open_department';
+export const MAINTENANCE_RD_EXEC_METRIC_OPEN_WORK_ORDERS_OPEN_DEFAULT = 'maintenance_rd_exec_metric_open_work_orders_open_default';
+export const MAINTENANCE_RD_EXEC_METRIC_OPEN_WORK_ORDERS_ENFORCED_BRANCH = 'maintenance_rd_exec_metric_open_work_orders_enforced_branch';
+export const MAINTENANCE_RD_EXEC_METRIC_OPEN_WORK_ORDERS_ENFORCED_DEPARTMENT = 'maintenance_rd_exec_metric_open_work_orders_enforced_department';
+export const MAINTENANCE_RD_EXEC_METRIC_OPEN_WORK_ORDERS_ENFORCED_DEFAULT = 'maintenance_rd_exec_metric_open_work_orders_enforced_default';
+export const MAINTENANCE_RD_EXEC_METRIC_BLOCKED_MAINTENANCE_OPEN_BRANCH = 'maintenance_rd_exec_metric_blocked_maintenance_open_branch';
+export const MAINTENANCE_RD_EXEC_METRIC_BLOCKED_MAINTENANCE_OPEN_DEPARTMENT = 'maintenance_rd_exec_metric_blocked_maintenance_open_department';
+export const MAINTENANCE_RD_EXEC_METRIC_BLOCKED_MAINTENANCE_OPEN_DEFAULT = 'maintenance_rd_exec_metric_blocked_maintenance_open_default';
+export const MAINTENANCE_RD_EXEC_METRIC_BLOCKED_MAINTENANCE_ENFORCED_BRANCH = 'maintenance_rd_exec_metric_blocked_maintenance_enforced_branch';
+export const MAINTENANCE_RD_EXEC_METRIC_BLOCKED_MAINTENANCE_ENFORCED_DEPARTMENT = 'maintenance_rd_exec_metric_blocked_maintenance_enforced_department';
+export const MAINTENANCE_RD_EXEC_METRIC_BLOCKED_MAINTENANCE_ENFORCED_DEFAULT = 'maintenance_rd_exec_metric_blocked_maintenance_enforced_default';
+export const MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_OPEN_ASSET = 'maintenance_rd_exec_metric_asset_downtime_open_asset';
+export const MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_OPEN_BRANCH = 'maintenance_rd_exec_metric_asset_downtime_open_branch';
+export const MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_OPEN_DEPARTMENT = 'maintenance_rd_exec_metric_asset_downtime_open_department';
+export const MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_OPEN_DEFAULT = 'maintenance_rd_exec_metric_asset_downtime_open_default';
+export const MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_ENFORCED_ASSET = 'maintenance_rd_exec_metric_asset_downtime_enforced_asset';
+export const MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_ENFORCED_BRANCH = 'maintenance_rd_exec_metric_asset_downtime_enforced_branch';
+export const MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_ENFORCED_DEPARTMENT = 'maintenance_rd_exec_metric_asset_downtime_enforced_department';
+export const MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_ENFORCED_DEFAULT = 'maintenance_rd_exec_metric_asset_downtime_enforced_default';
+
 const BIND_COUNTS: Readonly<Record<string, number>> = {
   [MAINTENANCE_RD_ATTACHMENT_IMAGE]: 2,
   [MAINTENANCE_RD_WORK_ITEMS]: 6,
@@ -59,6 +85,30 @@ const BIND_COUNTS: Readonly<Record<string, number>> = {
   [MAINTENANCE_LK_SETTLEMENT_REFS]: 0,
   [MAINTENANCE_LK_FINANCE_SOURCES]: 0,
   [MAINTENANCE_LK_PURCHASE_SOURCES]: 0,
+  [MAINTENANCE_RD_CALENDAR_FACTS_TRUE]: 16,
+  [MAINTENANCE_RD_CALENDAR_FACTS_FALSE]: 16,
+  [MAINTENANCE_RD_CALENDAR_FACTS_SHADOW]: 32,
+  [MAINTENANCE_RD_CALENDAR_FACTS_ENFORCED]: 32,
+  [MAINTENANCE_RD_EXEC_METRIC_OPEN_WORK_ORDERS_OPEN_BRANCH]: 5,
+  [MAINTENANCE_RD_EXEC_METRIC_OPEN_WORK_ORDERS_OPEN_DEPARTMENT]: 5,
+  [MAINTENANCE_RD_EXEC_METRIC_OPEN_WORK_ORDERS_OPEN_DEFAULT]: 5,
+  [MAINTENANCE_RD_EXEC_METRIC_OPEN_WORK_ORDERS_ENFORCED_BRANCH]: 8,
+  [MAINTENANCE_RD_EXEC_METRIC_OPEN_WORK_ORDERS_ENFORCED_DEPARTMENT]: 8,
+  [MAINTENANCE_RD_EXEC_METRIC_OPEN_WORK_ORDERS_ENFORCED_DEFAULT]: 8,
+  [MAINTENANCE_RD_EXEC_METRIC_BLOCKED_MAINTENANCE_OPEN_BRANCH]: 5,
+  [MAINTENANCE_RD_EXEC_METRIC_BLOCKED_MAINTENANCE_OPEN_DEPARTMENT]: 5,
+  [MAINTENANCE_RD_EXEC_METRIC_BLOCKED_MAINTENANCE_OPEN_DEFAULT]: 5,
+  [MAINTENANCE_RD_EXEC_METRIC_BLOCKED_MAINTENANCE_ENFORCED_BRANCH]: 8,
+  [MAINTENANCE_RD_EXEC_METRIC_BLOCKED_MAINTENANCE_ENFORCED_DEPARTMENT]: 8,
+  [MAINTENANCE_RD_EXEC_METRIC_BLOCKED_MAINTENANCE_ENFORCED_DEFAULT]: 8,
+  [MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_OPEN_ASSET]: 9,
+  [MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_OPEN_BRANCH]: 9,
+  [MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_OPEN_DEPARTMENT]: 9,
+  [MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_OPEN_DEFAULT]: 9,
+  [MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_ENFORCED_ASSET]: 12,
+  [MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_ENFORCED_BRANCH]: 12,
+  [MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_ENFORCED_DEPARTMENT]: 12,
+  [MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_ENFORCED_DEFAULT]: 12,
 };
 
 type Holding = Readonly<{
@@ -350,4 +400,17 @@ export function nativeMaintenanceWrite(
     async raw<T = unknown[]>(): Promise<T[]> { return [] as T[]; },
   };
   return descriptor as unknown as SqlStatement;
+}
+
+/** Plan one owner read statement without executing it, for callers that must
+ * reuse the exact planned SQL and values after execution (the executive metric
+ * source callback). Execution stays on the caller's open unit via
+ * `executeNativeAll`; an unregistered kind or bind count fails closed in
+ * `plan` with no TypeScript fallback. */
+export async function nativeMaintenancePlan(
+  kind: string,
+  values: readonly unknown[],
+  route?: MaintenancePlanRoute,
+): Promise<PlanStatement> {
+  return plan(kind, values, 'read', route);
 }

@@ -72,6 +72,78 @@ pub const MAINTENANCE_LK_FINANCE_SOURCES: &str = "maintenance_lk_finance_sources
 /// Purchase source lock retained for the Assets caller.
 pub const MAINTENANCE_LK_PURCHASE_SOURCES: &str = "maintenance_lk_purchase_sources";
 
+/// Calendar maintenance facts (true source predicates).
+pub const MAINTENANCE_RD_CALENDAR_FACTS_TRUE: &str = "maintenance_rd_calendar_facts_true";
+
+/// Calendar maintenance facts (false source predicates).
+pub const MAINTENANCE_RD_CALENDAR_FACTS_FALSE: &str = "maintenance_rd_calendar_facts_false";
+
+/// Calendar maintenance facts (shadow source predicates).
+pub const MAINTENANCE_RD_CALENDAR_FACTS_SHADOW: &str = "maintenance_rd_calendar_facts_shadow";
+
+/// Calendar maintenance facts (enforced source predicates).
+pub const MAINTENANCE_RD_CALENDAR_FACTS_ENFORCED: &str = "maintenance_rd_calendar_facts_enforced";
+
+/// Executive metric projection (maintenance_rd_exec_metric_open_work_orders_open_branch).
+pub const MAINTENANCE_RD_EXEC_METRIC_OPEN_WORK_ORDERS_OPEN_BRANCH: &str = "maintenance_rd_exec_metric_open_work_orders_open_branch";
+
+/// Executive metric projection (maintenance_rd_exec_metric_open_work_orders_open_department).
+pub const MAINTENANCE_RD_EXEC_METRIC_OPEN_WORK_ORDERS_OPEN_DEPARTMENT: &str = "maintenance_rd_exec_metric_open_work_orders_open_department";
+
+/// Executive metric projection (maintenance_rd_exec_metric_open_work_orders_open_default).
+pub const MAINTENANCE_RD_EXEC_METRIC_OPEN_WORK_ORDERS_OPEN_DEFAULT: &str = "maintenance_rd_exec_metric_open_work_orders_open_default";
+
+/// Executive metric projection (maintenance_rd_exec_metric_open_work_orders_enforced_branch).
+pub const MAINTENANCE_RD_EXEC_METRIC_OPEN_WORK_ORDERS_ENFORCED_BRANCH: &str = "maintenance_rd_exec_metric_open_work_orders_enforced_branch";
+
+/// Executive metric projection (maintenance_rd_exec_metric_open_work_orders_enforced_department).
+pub const MAINTENANCE_RD_EXEC_METRIC_OPEN_WORK_ORDERS_ENFORCED_DEPARTMENT: &str = "maintenance_rd_exec_metric_open_work_orders_enforced_department";
+
+/// Executive metric projection (maintenance_rd_exec_metric_open_work_orders_enforced_default).
+pub const MAINTENANCE_RD_EXEC_METRIC_OPEN_WORK_ORDERS_ENFORCED_DEFAULT: &str = "maintenance_rd_exec_metric_open_work_orders_enforced_default";
+
+/// Executive metric projection (maintenance_rd_exec_metric_blocked_maintenance_open_branch).
+pub const MAINTENANCE_RD_EXEC_METRIC_BLOCKED_MAINTENANCE_OPEN_BRANCH: &str = "maintenance_rd_exec_metric_blocked_maintenance_open_branch";
+
+/// Executive metric projection (maintenance_rd_exec_metric_blocked_maintenance_open_department).
+pub const MAINTENANCE_RD_EXEC_METRIC_BLOCKED_MAINTENANCE_OPEN_DEPARTMENT: &str = "maintenance_rd_exec_metric_blocked_maintenance_open_department";
+
+/// Executive metric projection (maintenance_rd_exec_metric_blocked_maintenance_open_default).
+pub const MAINTENANCE_RD_EXEC_METRIC_BLOCKED_MAINTENANCE_OPEN_DEFAULT: &str = "maintenance_rd_exec_metric_blocked_maintenance_open_default";
+
+/// Executive metric projection (maintenance_rd_exec_metric_blocked_maintenance_enforced_branch).
+pub const MAINTENANCE_RD_EXEC_METRIC_BLOCKED_MAINTENANCE_ENFORCED_BRANCH: &str = "maintenance_rd_exec_metric_blocked_maintenance_enforced_branch";
+
+/// Executive metric projection (maintenance_rd_exec_metric_blocked_maintenance_enforced_department).
+pub const MAINTENANCE_RD_EXEC_METRIC_BLOCKED_MAINTENANCE_ENFORCED_DEPARTMENT: &str = "maintenance_rd_exec_metric_blocked_maintenance_enforced_department";
+
+/// Executive metric projection (maintenance_rd_exec_metric_blocked_maintenance_enforced_default).
+pub const MAINTENANCE_RD_EXEC_METRIC_BLOCKED_MAINTENANCE_ENFORCED_DEFAULT: &str = "maintenance_rd_exec_metric_blocked_maintenance_enforced_default";
+
+/// Executive metric projection (maintenance_rd_exec_metric_asset_downtime_open_asset).
+pub const MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_OPEN_ASSET: &str = "maintenance_rd_exec_metric_asset_downtime_open_asset";
+
+/// Executive metric projection (maintenance_rd_exec_metric_asset_downtime_open_branch).
+pub const MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_OPEN_BRANCH: &str = "maintenance_rd_exec_metric_asset_downtime_open_branch";
+
+/// Executive metric projection (maintenance_rd_exec_metric_asset_downtime_open_department).
+pub const MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_OPEN_DEPARTMENT: &str = "maintenance_rd_exec_metric_asset_downtime_open_department";
+
+/// Executive metric projection (maintenance_rd_exec_metric_asset_downtime_open_default).
+pub const MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_OPEN_DEFAULT: &str = "maintenance_rd_exec_metric_asset_downtime_open_default";
+
+/// Executive metric projection (maintenance_rd_exec_metric_asset_downtime_enforced_asset).
+pub const MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_ENFORCED_ASSET: &str = "maintenance_rd_exec_metric_asset_downtime_enforced_asset";
+
+/// Executive metric projection (maintenance_rd_exec_metric_asset_downtime_enforced_branch).
+pub const MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_ENFORCED_BRANCH: &str = "maintenance_rd_exec_metric_asset_downtime_enforced_branch";
+
+/// Executive metric projection (maintenance_rd_exec_metric_asset_downtime_enforced_department).
+pub const MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_ENFORCED_DEPARTMENT: &str = "maintenance_rd_exec_metric_asset_downtime_enforced_department";
+
+/// Executive metric projection (maintenance_rd_exec_metric_asset_downtime_enforced_default).
+pub const MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_ENFORCED_DEFAULT: &str = "maintenance_rd_exec_metric_asset_downtime_enforced_default";
+
 pub const STATEMENTS: &[PlanStatement] = &[
     PlanStatement {
         kind: MAINTENANCE_RD_ATTACHMENT_IMAGE,
@@ -156,6 +228,475 @@ pub const STATEMENTS: &[PlanStatement] = &[
         sql: r#"LOCK TABLE maintenance_work_orders,maintenance_preventive_plans,maintenance_preventive_occurrences IN SHARE ROW EXCLUSIVE MODE"#,
         bind_count: 0,
         class: PlanClass::Lock,
+    },    PlanStatement {
+        kind: MAINTENANCE_RD_CALENDAR_FACTS_TRUE,
+        sql: r#"WITH scheduled AS (
+  SELECT p.id,'maintenance_plan' source_kind,p.company_id,p.branch_id,p.department_id,p.title,p.status,p.version,p.next_due_at due_at,p.owner_id,p.created_by
+  FROM maintenance_preventive_plans p WHERE p.status='active'
+  UNION ALL SELECT w.id,'maintenance_work',w.company_id,w.branch_id,w.department_id,w.title,w.status,w.version,w.scheduled_at,w.owner_id,w.created_by
+  FROM maintenance_work_orders w WHERE w.status NOT IN ('completed','cancelled') AND w.scheduled_at IS NOT NULL)
+  SELECT s.*,(SELECT legal_name FROM (SELECT "id","user_id","company_id","legal_name","preferred_name","email","phone","country_code","status","version","created_by","created_at","updated_at","merged_into_id","work_email","work_phone" FROM hr_people) hr_people WHERE company_id=s.company_id AND user_id=s.owner_id AND merged_into_id IS NULL LIMIT 1) owner_name
+  FROM scheduled s WHERE s.company_id=? AND (?::text IS NULL OR s.branch_id=?) AND (?::text IS NULL OR s.department_id=?) AND coalesce(s.department_id,s.branch_id) IN (SELECT jsonb_array_elements_text(?::jsonb))
+  AND s.due_at>=? AND s.due_at<? AND (?='team' OR s.owner_id=? OR s.created_by=?)
+  AND (?::text IS NULL OR s.owner_id IN (SELECT user_id FROM (SELECT "id","user_id","company_id","legal_name","preferred_name","email","phone","country_code","status","version","created_by","created_at","updated_at","merged_into_id","work_email","work_phone" FROM hr_people) hr_people WHERE id=? AND company_id=s.company_id))
+  AND (?='' OR s.title ILIKE '%'||?||'%') AND ((s.source_kind='maintenance_work' AND TRUE) OR (s.source_kind='maintenance_plan' AND TRUE)) ORDER BY s.due_at,s.id LIMIT ?"#,
+        bind_count: 16,
+        class: PlanClass::Read,
+    },
+    PlanStatement {
+        kind: MAINTENANCE_RD_CALENDAR_FACTS_FALSE,
+        sql: r#"WITH scheduled AS (
+  SELECT p.id,'maintenance_plan' source_kind,p.company_id,p.branch_id,p.department_id,p.title,p.status,p.version,p.next_due_at due_at,p.owner_id,p.created_by
+  FROM maintenance_preventive_plans p WHERE p.status='active'
+  UNION ALL SELECT w.id,'maintenance_work',w.company_id,w.branch_id,w.department_id,w.title,w.status,w.version,w.scheduled_at,w.owner_id,w.created_by
+  FROM maintenance_work_orders w WHERE w.status NOT IN ('completed','cancelled') AND w.scheduled_at IS NOT NULL)
+  SELECT s.*,(SELECT legal_name FROM (SELECT "id","user_id","company_id","legal_name","preferred_name","email","phone","country_code","status","version","created_by","created_at","updated_at","merged_into_id","work_email","work_phone" FROM hr_people) hr_people WHERE company_id=s.company_id AND user_id=s.owner_id AND merged_into_id IS NULL LIMIT 1) owner_name
+  FROM scheduled s WHERE s.company_id=? AND (?::text IS NULL OR s.branch_id=?) AND (?::text IS NULL OR s.department_id=?) AND coalesce(s.department_id,s.branch_id) IN (SELECT jsonb_array_elements_text(?::jsonb))
+  AND s.due_at>=? AND s.due_at<? AND (?='team' OR s.owner_id=? OR s.created_by=?)
+  AND (?::text IS NULL OR s.owner_id IN (SELECT user_id FROM (SELECT "id","user_id","company_id","legal_name","preferred_name","email","phone","country_code","status","version","created_by","created_at","updated_at","merged_into_id","work_email","work_phone" FROM hr_people) hr_people WHERE id=? AND company_id=s.company_id))
+  AND (?='' OR s.title ILIKE '%'||?||'%') AND ((s.source_kind='maintenance_work' AND FALSE) OR (s.source_kind='maintenance_plan' AND FALSE)) ORDER BY s.due_at,s.id LIMIT ?"#,
+        bind_count: 16,
+        class: PlanClass::Read,
+    },
+    PlanStatement {
+        kind: MAINTENANCE_RD_CALENDAR_FACTS_SHADOW,
+        sql: r#"WITH scheduled AS (
+  SELECT p.id,'maintenance_plan' source_kind,p.company_id,p.branch_id,p.department_id,p.title,p.status,p.version,p.next_due_at due_at,p.owner_id,p.created_by
+  FROM maintenance_preventive_plans p WHERE p.status='active'
+  UNION ALL SELECT w.id,'maintenance_work',w.company_id,w.branch_id,w.department_id,w.title,w.status,w.version,w.scheduled_at,w.owner_id,w.created_by
+  FROM maintenance_work_orders w WHERE w.status NOT IN ('completed','cancelled') AND w.scheduled_at IS NOT NULL)
+  SELECT s.*,(SELECT legal_name FROM (SELECT "id","user_id","company_id","legal_name","preferred_name","email","phone","country_code","status","version","created_by","created_at","updated_at","merged_into_id","work_email","work_phone" FROM hr_people) hr_people WHERE company_id=s.company_id AND user_id=s.owner_id AND merged_into_id IS NULL LIMIT 1) owner_name
+  FROM scheduled s WHERE s.company_id=? AND (?::text IS NULL OR s.branch_id=?) AND (?::text IS NULL OR s.department_id=?) AND coalesce(s.department_id,s.branch_id) IN (SELECT jsonb_array_elements_text(?::jsonb))
+  AND s.due_at>=? AND s.due_at<? AND (?='team' OR s.owner_id=? OR s.created_by=?)
+  AND (?::text IS NULL OR s.owner_id IN (SELECT user_id FROM (SELECT "id","user_id","company_id","legal_name","preferred_name","email","phone","country_code","status","version","created_by","created_at","updated_at","merged_into_id","work_email","work_phone" FROM hr_people) hr_people WHERE id=? AND company_id=s.company_id))
+  AND (?='' OR s.title ILIKE '%'||?||'%') AND ((s.source_kind='maintenance_work' AND s.company_id=? AND (?::text IS NULL OR s.branch_id=?) AND (?::text IS NULL OR s.department_id=?) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=s.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=s.branch_id OR g.scope_kind='department' AND g.scope_node_id=s.department_id)) AND TRUE) OR (s.source_kind='maintenance_plan' AND s.company_id=? AND (?::text IS NULL OR s.branch_id=?) AND (?::text IS NULL OR s.department_id=?) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=s.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=s.branch_id OR g.scope_kind='department' AND g.scope_node_id=s.department_id)) AND TRUE)) ORDER BY s.due_at,s.id LIMIT ?"#,
+        bind_count: 32,
+        class: PlanClass::Read,
+    },
+    PlanStatement {
+        kind: MAINTENANCE_RD_CALENDAR_FACTS_ENFORCED,
+        sql: r#"WITH scheduled AS (
+  SELECT p.id,'maintenance_plan' source_kind,p.company_id,p.branch_id,p.department_id,p.title,p.status,p.version,p.next_due_at due_at,p.owner_id,p.created_by
+  FROM maintenance_preventive_plans p WHERE p.status='active'
+  UNION ALL SELECT w.id,'maintenance_work',w.company_id,w.branch_id,w.department_id,w.title,w.status,w.version,w.scheduled_at,w.owner_id,w.created_by
+  FROM maintenance_work_orders w WHERE w.status NOT IN ('completed','cancelled') AND w.scheduled_at IS NOT NULL)
+  SELECT s.*,(SELECT legal_name FROM (SELECT "id","user_id","company_id","legal_name","preferred_name","email","phone","country_code","status","version","created_by","created_at","updated_at","merged_into_id","work_email","work_phone" FROM hr_people) hr_people WHERE company_id=s.company_id AND user_id=s.owner_id AND merged_into_id IS NULL LIMIT 1) owner_name
+  FROM scheduled s WHERE s.company_id=? AND (?::text IS NULL OR s.branch_id=?) AND (?::text IS NULL OR s.department_id=?) AND coalesce(s.department_id,s.branch_id) IN (SELECT jsonb_array_elements_text(?::jsonb))
+  AND s.due_at>=? AND s.due_at<? AND (?='team' OR s.owner_id=? OR s.created_by=?)
+  AND (?::text IS NULL OR s.owner_id IN (SELECT user_id FROM (SELECT "id","user_id","company_id","legal_name","preferred_name","email","phone","country_code","status","version","created_by","created_at","updated_at","merged_into_id","work_email","work_phone" FROM hr_people) hr_people WHERE id=? AND company_id=s.company_id))
+  AND (?='' OR s.title ILIKE '%'||?||'%') AND ((s.source_kind='maintenance_work' AND s.company_id=? AND (?::text IS NULL OR s.branch_id=?) AND (?::text IS NULL OR s.department_id=?) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=s.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=s.branch_id OR g.scope_kind='department' AND g.scope_node_id=s.department_id)) AND EXISTS(WITH asset_source_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT 1 FROM asset_source_clock WHERE ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=s.company_id AND starts_at<=asset_source_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=s.company_id AND retained_at<=asset_source_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='assets' AND purchase.package_version=1))))) OR (s.source_kind='maintenance_plan' AND s.company_id=? AND (?::text IS NULL OR s.branch_id=?) AND (?::text IS NULL OR s.department_id=?) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=s.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=s.branch_id OR g.scope_kind='department' AND g.scope_node_id=s.department_id)) AND EXISTS(WITH asset_source_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT 1 FROM asset_source_clock WHERE ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=s.company_id AND starts_at<=asset_source_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=s.company_id AND retained_at<=asset_source_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='assets-preventive' AND purchase.package_version=1) AND EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=s.company_id AND starts_at<=asset_source_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=s.company_id AND retained_at<=asset_source_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') parent WHERE parent.package_id='assets' AND parent.package_version IN (1))))))) ORDER BY s.due_at,s.id LIMIT ?"#,
+        bind_count: 32,
+        class: PlanClass::Read,
+    },
+    PlanStatement {
+        kind: MAINTENANCE_RD_EXEC_METRIC_OPEN_WORK_ORDERS_OPEN_BRANCH,
+        sql: r#"SELECT COALESCE((SELECT n.display_name FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) n WHERE n.id=w.branch_id AND n.company_id=w.company_id),'Company-wide') label,count(*)::text value FROM (SELECT * FROM maintenance_work_orders) w WHERE w.company_id=? AND (?::text IS NULL OR w.branch_id=?) AND (?::text IS NULL OR w.department_id=?) AND w.status NOT IN ('completed','cancelled') GROUP BY 1 ORDER BY 1"#,
+        bind_count: 5,
+        class: PlanClass::Read,
+    },
+    PlanStatement {
+        kind: MAINTENANCE_RD_EXEC_METRIC_OPEN_WORK_ORDERS_OPEN_DEPARTMENT,
+        sql: r#"SELECT COALESCE((SELECT n.display_name FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) n WHERE n.id=w.department_id AND n.company_id=w.company_id),'Unassigned') label,count(*)::text value FROM (SELECT * FROM maintenance_work_orders) w WHERE w.company_id=? AND (?::text IS NULL OR w.branch_id=?) AND (?::text IS NULL OR w.department_id=?) AND w.status NOT IN ('completed','cancelled') GROUP BY 1 ORDER BY 1"#,
+        bind_count: 5,
+        class: PlanClass::Read,
+    },
+    PlanStatement {
+        kind: MAINTENANCE_RD_EXEC_METRIC_OPEN_WORK_ORDERS_OPEN_DEFAULT,
+        sql: r#"SELECT w.status label,count(*)::text value FROM (SELECT * FROM maintenance_work_orders) w WHERE w.company_id=? AND (?::text IS NULL OR w.branch_id=?) AND (?::text IS NULL OR w.department_id=?) AND w.status NOT IN ('completed','cancelled') GROUP BY 1 ORDER BY 1"#,
+        bind_count: 5,
+        class: PlanClass::Read,
+    },
+    PlanStatement {
+        kind: MAINTENANCE_RD_EXEC_METRIC_OPEN_WORK_ORDERS_ENFORCED_BRANCH,
+        sql: r#"SELECT COALESCE((SELECT n.display_name FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) n WHERE n.id=w.branch_id AND n.company_id=w.company_id),'Company-wide') label,count(*)::text value FROM (WITH asset_metric_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT asset_metric_owned.* FROM maintenance_work_orders asset_metric_owned CROSS JOIN asset_metric_clock WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=asset_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=asset_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=asset_metric_owned.department_id)) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=asset_metric_owned.company_id AND starts_at<=asset_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=asset_metric_owned.company_id AND retained_at<=asset_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='assets' AND purchase.package_version=1)))) w WHERE w.company_id=? AND (?::text IS NULL OR w.branch_id=?) AND (?::text IS NULL OR w.department_id=?) AND w.status NOT IN ('completed','cancelled') GROUP BY 1 ORDER BY 1"#,
+        bind_count: 8,
+        class: PlanClass::Read,
+    },
+    PlanStatement {
+        kind: MAINTENANCE_RD_EXEC_METRIC_OPEN_WORK_ORDERS_ENFORCED_DEPARTMENT,
+        sql: r#"SELECT COALESCE((SELECT n.display_name FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) n WHERE n.id=w.department_id AND n.company_id=w.company_id),'Unassigned') label,count(*)::text value FROM (WITH asset_metric_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT asset_metric_owned.* FROM maintenance_work_orders asset_metric_owned CROSS JOIN asset_metric_clock WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=asset_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=asset_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=asset_metric_owned.department_id)) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=asset_metric_owned.company_id AND starts_at<=asset_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=asset_metric_owned.company_id AND retained_at<=asset_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='assets' AND purchase.package_version=1)))) w WHERE w.company_id=? AND (?::text IS NULL OR w.branch_id=?) AND (?::text IS NULL OR w.department_id=?) AND w.status NOT IN ('completed','cancelled') GROUP BY 1 ORDER BY 1"#,
+        bind_count: 8,
+        class: PlanClass::Read,
+    },
+    PlanStatement {
+        kind: MAINTENANCE_RD_EXEC_METRIC_OPEN_WORK_ORDERS_ENFORCED_DEFAULT,
+        sql: r#"SELECT w.status label,count(*)::text value FROM (WITH asset_metric_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT asset_metric_owned.* FROM maintenance_work_orders asset_metric_owned CROSS JOIN asset_metric_clock WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=asset_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=asset_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=asset_metric_owned.department_id)) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=asset_metric_owned.company_id AND starts_at<=asset_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=asset_metric_owned.company_id AND retained_at<=asset_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='assets' AND purchase.package_version=1)))) w WHERE w.company_id=? AND (?::text IS NULL OR w.branch_id=?) AND (?::text IS NULL OR w.department_id=?) AND w.status NOT IN ('completed','cancelled') GROUP BY 1 ORDER BY 1"#,
+        bind_count: 8,
+        class: PlanClass::Read,
+    },
+    PlanStatement {
+        kind: MAINTENANCE_RD_EXEC_METRIC_BLOCKED_MAINTENANCE_OPEN_BRANCH,
+        sql: r#"SELECT COALESCE((SELECT n.display_name FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) n WHERE n.id=w.branch_id AND n.company_id=w.company_id),'Company-wide') label,count(*)::text value FROM (SELECT * FROM maintenance_work_orders) w WHERE w.company_id=? AND (?::text IS NULL OR w.branch_id=?) AND (?::text IS NULL OR w.department_id=?) AND w.status='blocked' GROUP BY 1 ORDER BY 1"#,
+        bind_count: 5,
+        class: PlanClass::Read,
+    },
+    PlanStatement {
+        kind: MAINTENANCE_RD_EXEC_METRIC_BLOCKED_MAINTENANCE_OPEN_DEPARTMENT,
+        sql: r#"SELECT COALESCE((SELECT n.display_name FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) n WHERE n.id=w.department_id AND n.company_id=w.company_id),'Unassigned') label,count(*)::text value FROM (SELECT * FROM maintenance_work_orders) w WHERE w.company_id=? AND (?::text IS NULL OR w.branch_id=?) AND (?::text IS NULL OR w.department_id=?) AND w.status='blocked' GROUP BY 1 ORDER BY 1"#,
+        bind_count: 5,
+        class: PlanClass::Read,
+    },
+    PlanStatement {
+        kind: MAINTENANCE_RD_EXEC_METRIC_BLOCKED_MAINTENANCE_OPEN_DEFAULT,
+        sql: r#"SELECT 'Blocked' label,count(*)::text value FROM (SELECT * FROM maintenance_work_orders) w WHERE w.company_id=? AND (?::text IS NULL OR w.branch_id=?) AND (?::text IS NULL OR w.department_id=?) AND w.status='blocked' GROUP BY 1 ORDER BY 1"#,
+        bind_count: 5,
+        class: PlanClass::Read,
+    },
+    PlanStatement {
+        kind: MAINTENANCE_RD_EXEC_METRIC_BLOCKED_MAINTENANCE_ENFORCED_BRANCH,
+        sql: r#"SELECT COALESCE((SELECT n.display_name FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) n WHERE n.id=w.branch_id AND n.company_id=w.company_id),'Company-wide') label,count(*)::text value FROM (WITH asset_metric_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT asset_metric_owned.* FROM maintenance_work_orders asset_metric_owned CROSS JOIN asset_metric_clock WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=asset_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=asset_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=asset_metric_owned.department_id)) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=asset_metric_owned.company_id AND starts_at<=asset_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=asset_metric_owned.company_id AND retained_at<=asset_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='assets' AND purchase.package_version=1)))) w WHERE w.company_id=? AND (?::text IS NULL OR w.branch_id=?) AND (?::text IS NULL OR w.department_id=?) AND w.status='blocked' GROUP BY 1 ORDER BY 1"#,
+        bind_count: 8,
+        class: PlanClass::Read,
+    },
+    PlanStatement {
+        kind: MAINTENANCE_RD_EXEC_METRIC_BLOCKED_MAINTENANCE_ENFORCED_DEPARTMENT,
+        sql: r#"SELECT COALESCE((SELECT n.display_name FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) n WHERE n.id=w.department_id AND n.company_id=w.company_id),'Unassigned') label,count(*)::text value FROM (WITH asset_metric_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT asset_metric_owned.* FROM maintenance_work_orders asset_metric_owned CROSS JOIN asset_metric_clock WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=asset_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=asset_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=asset_metric_owned.department_id)) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=asset_metric_owned.company_id AND starts_at<=asset_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=asset_metric_owned.company_id AND retained_at<=asset_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='assets' AND purchase.package_version=1)))) w WHERE w.company_id=? AND (?::text IS NULL OR w.branch_id=?) AND (?::text IS NULL OR w.department_id=?) AND w.status='blocked' GROUP BY 1 ORDER BY 1"#,
+        bind_count: 8,
+        class: PlanClass::Read,
+    },
+    PlanStatement {
+        kind: MAINTENANCE_RD_EXEC_METRIC_BLOCKED_MAINTENANCE_ENFORCED_DEFAULT,
+        sql: r#"SELECT 'Blocked' label,count(*)::text value FROM (WITH asset_metric_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT asset_metric_owned.* FROM maintenance_work_orders asset_metric_owned CROSS JOIN asset_metric_clock WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=asset_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=asset_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=asset_metric_owned.department_id)) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=asset_metric_owned.company_id AND starts_at<=asset_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=asset_metric_owned.company_id AND retained_at<=asset_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='assets' AND purchase.package_version=1)))) w WHERE w.company_id=? AND (?::text IS NULL OR w.branch_id=?) AND (?::text IS NULL OR w.department_id=?) AND w.status='blocked' GROUP BY 1 ORDER BY 1"#,
+        bind_count: 8,
+        class: PlanClass::Read,
+    },
+    PlanStatement {
+        kind: MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_OPEN_ASSET,
+        sql: r#"WITH raw_intervals AS (
+        SELECT w.asset_id,w.branch_id,w.department_id,a.code asset_code,a.name asset_name,b.display_name branch_name,d.display_name department_name,
+          greatest(w.downtime_started_at,?::bigint) start_at,least(w.downtime_ended_at,?::bigint) end_at,w.id work_order_id
+        FROM (SELECT * FROM maintenance_work_orders) w JOIN (SELECT "id","company_id","branch_id","department_id","code","name","category","currency","cost_minor","condition","lifecycle_status","placement","custodian_id","acquired_date","warranty_end","retirement_reason","version","created_by","created_at","updated_at","finance_asset_id","finance_asset_version" FROM operational_assets) a ON a.id=w.asset_id AND a.company_id=w.company_id
+        LEFT JOIN (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) b ON b.id=w.branch_id AND b.company_id=w.company_id
+        LEFT JOIN (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) d ON d.id=w.department_id AND d.company_id=w.company_id
+        WHERE w.company_id=? AND (?::text IS NULL OR w.branch_id=?) AND (?::text IS NULL OR w.department_id=?) AND w.status IN ('completed','cancelled')
+          AND w.downtime_started_at IS NOT NULL AND w.downtime_ended_at IS NOT NULL
+          AND w.downtime_ended_at>w.downtime_started_at AND w.downtime_started_at<? AND w.downtime_ended_at>?
+      ), ordered AS (
+        SELECT *,max(end_at) OVER(PARTITION BY asset_id ORDER BY start_at,end_at,work_order_id ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) prior_end FROM raw_intervals
+      ), marked AS (
+        SELECT *,sum(CASE WHEN prior_end IS NULL OR start_at>prior_end THEN 1 ELSE 0 END) OVER(PARTITION BY asset_id ORDER BY start_at,end_at,work_order_id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) interval_group FROM ordered
+      ), merged AS (
+        SELECT asset_id,min(asset_code) asset_code,min(asset_name) asset_name,min(branch_name) branch_name,min(department_name) department_name,
+          interval_group,min(start_at) start_at,max(end_at) end_at
+        FROM marked GROUP BY asset_id,interval_group
+      ), monthly_segments AS (
+        SELECT m.*,to_char(month_start,'YYYY-MM') month_label,
+          greatest(m.start_at,floor(extract(epoch FROM month_start AT TIME ZONE 'UTC')*1000)::bigint) segment_start,
+          least(m.end_at,floor(extract(epoch FROM (month_start+interval '1 month') AT TIME ZONE 'UTC')*1000)::bigint) segment_end
+        FROM merged m CROSS JOIN LATERAL generate_series(
+          date_trunc('month',to_timestamp(m.start_at/1000.0) AT TIME ZONE 'UTC'),
+          date_trunc('month',to_timestamp((m.end_at-1)/1000.0) AT TIME ZONE 'UTC'),interval '1 month'
+        ) AS months(month_start)
+      )
+SELECT s.asset_code || ' · ' || s.asset_name label,sum(segment_end-segment_start)::text value FROM monthly_segments s WHERE segment_end>segment_start GROUP BY 1 ORDER BY 1"#,
+        bind_count: 9,
+        class: PlanClass::Read,
+    },
+    PlanStatement {
+        kind: MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_OPEN_BRANCH,
+        sql: r#"WITH raw_intervals AS (
+        SELECT w.asset_id,w.branch_id,w.department_id,a.code asset_code,a.name asset_name,b.display_name branch_name,d.display_name department_name,
+          greatest(w.downtime_started_at,?::bigint) start_at,least(w.downtime_ended_at,?::bigint) end_at,w.id work_order_id
+        FROM (SELECT * FROM maintenance_work_orders) w JOIN (SELECT "id","company_id","branch_id","department_id","code","name","category","currency","cost_minor","condition","lifecycle_status","placement","custodian_id","acquired_date","warranty_end","retirement_reason","version","created_by","created_at","updated_at","finance_asset_id","finance_asset_version" FROM operational_assets) a ON a.id=w.asset_id AND a.company_id=w.company_id
+        LEFT JOIN (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) b ON b.id=w.branch_id AND b.company_id=w.company_id
+        LEFT JOIN (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) d ON d.id=w.department_id AND d.company_id=w.company_id
+        WHERE w.company_id=? AND (?::text IS NULL OR w.branch_id=?) AND (?::text IS NULL OR w.department_id=?) AND w.status IN ('completed','cancelled')
+          AND w.downtime_started_at IS NOT NULL AND w.downtime_ended_at IS NOT NULL
+          AND w.downtime_ended_at>w.downtime_started_at AND w.downtime_started_at<? AND w.downtime_ended_at>?
+      ), ordered AS (
+        SELECT *,max(end_at) OVER(PARTITION BY asset_id ORDER BY start_at,end_at,work_order_id ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) prior_end FROM raw_intervals
+      ), marked AS (
+        SELECT *,sum(CASE WHEN prior_end IS NULL OR start_at>prior_end THEN 1 ELSE 0 END) OVER(PARTITION BY asset_id ORDER BY start_at,end_at,work_order_id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) interval_group FROM ordered
+      ), merged AS (
+        SELECT asset_id,min(asset_code) asset_code,min(asset_name) asset_name,min(branch_name) branch_name,min(department_name) department_name,
+          interval_group,min(start_at) start_at,max(end_at) end_at
+        FROM marked GROUP BY asset_id,interval_group
+      ), monthly_segments AS (
+        SELECT m.*,to_char(month_start,'YYYY-MM') month_label,
+          greatest(m.start_at,floor(extract(epoch FROM month_start AT TIME ZONE 'UTC')*1000)::bigint) segment_start,
+          least(m.end_at,floor(extract(epoch FROM (month_start+interval '1 month') AT TIME ZONE 'UTC')*1000)::bigint) segment_end
+        FROM merged m CROSS JOIN LATERAL generate_series(
+          date_trunc('month',to_timestamp(m.start_at/1000.0) AT TIME ZONE 'UTC'),
+          date_trunc('month',to_timestamp((m.end_at-1)/1000.0) AT TIME ZONE 'UTC'),interval '1 month'
+        ) AS months(month_start)
+      )
+SELECT COALESCE(s.branch_name,'Company-wide') label,sum(segment_end-segment_start)::text value FROM monthly_segments s WHERE segment_end>segment_start GROUP BY 1 ORDER BY 1"#,
+        bind_count: 9,
+        class: PlanClass::Read,
+    },
+    PlanStatement {
+        kind: MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_OPEN_DEPARTMENT,
+        sql: r#"WITH raw_intervals AS (
+        SELECT w.asset_id,w.branch_id,w.department_id,a.code asset_code,a.name asset_name,b.display_name branch_name,d.display_name department_name,
+          greatest(w.downtime_started_at,?::bigint) start_at,least(w.downtime_ended_at,?::bigint) end_at,w.id work_order_id
+        FROM (SELECT * FROM maintenance_work_orders) w JOIN (SELECT "id","company_id","branch_id","department_id","code","name","category","currency","cost_minor","condition","lifecycle_status","placement","custodian_id","acquired_date","warranty_end","retirement_reason","version","created_by","created_at","updated_at","finance_asset_id","finance_asset_version" FROM operational_assets) a ON a.id=w.asset_id AND a.company_id=w.company_id
+        LEFT JOIN (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) b ON b.id=w.branch_id AND b.company_id=w.company_id
+        LEFT JOIN (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) d ON d.id=w.department_id AND d.company_id=w.company_id
+        WHERE w.company_id=? AND (?::text IS NULL OR w.branch_id=?) AND (?::text IS NULL OR w.department_id=?) AND w.status IN ('completed','cancelled')
+          AND w.downtime_started_at IS NOT NULL AND w.downtime_ended_at IS NOT NULL
+          AND w.downtime_ended_at>w.downtime_started_at AND w.downtime_started_at<? AND w.downtime_ended_at>?
+      ), ordered AS (
+        SELECT *,max(end_at) OVER(PARTITION BY asset_id ORDER BY start_at,end_at,work_order_id ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) prior_end FROM raw_intervals
+      ), marked AS (
+        SELECT *,sum(CASE WHEN prior_end IS NULL OR start_at>prior_end THEN 1 ELSE 0 END) OVER(PARTITION BY asset_id ORDER BY start_at,end_at,work_order_id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) interval_group FROM ordered
+      ), merged AS (
+        SELECT asset_id,min(asset_code) asset_code,min(asset_name) asset_name,min(branch_name) branch_name,min(department_name) department_name,
+          interval_group,min(start_at) start_at,max(end_at) end_at
+        FROM marked GROUP BY asset_id,interval_group
+      ), monthly_segments AS (
+        SELECT m.*,to_char(month_start,'YYYY-MM') month_label,
+          greatest(m.start_at,floor(extract(epoch FROM month_start AT TIME ZONE 'UTC')*1000)::bigint) segment_start,
+          least(m.end_at,floor(extract(epoch FROM (month_start+interval '1 month') AT TIME ZONE 'UTC')*1000)::bigint) segment_end
+        FROM merged m CROSS JOIN LATERAL generate_series(
+          date_trunc('month',to_timestamp(m.start_at/1000.0) AT TIME ZONE 'UTC'),
+          date_trunc('month',to_timestamp((m.end_at-1)/1000.0) AT TIME ZONE 'UTC'),interval '1 month'
+        ) AS months(month_start)
+      )
+SELECT COALESCE(s.department_name,'Unassigned') label,sum(segment_end-segment_start)::text value FROM monthly_segments s WHERE segment_end>segment_start GROUP BY 1 ORDER BY 1"#,
+        bind_count: 9,
+        class: PlanClass::Read,
+    },
+    PlanStatement {
+        kind: MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_OPEN_DEFAULT,
+        sql: r#"WITH raw_intervals AS (
+        SELECT w.asset_id,w.branch_id,w.department_id,a.code asset_code,a.name asset_name,b.display_name branch_name,d.display_name department_name,
+          greatest(w.downtime_started_at,?::bigint) start_at,least(w.downtime_ended_at,?::bigint) end_at,w.id work_order_id
+        FROM (SELECT * FROM maintenance_work_orders) w JOIN (SELECT "id","company_id","branch_id","department_id","code","name","category","currency","cost_minor","condition","lifecycle_status","placement","custodian_id","acquired_date","warranty_end","retirement_reason","version","created_by","created_at","updated_at","finance_asset_id","finance_asset_version" FROM operational_assets) a ON a.id=w.asset_id AND a.company_id=w.company_id
+        LEFT JOIN (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) b ON b.id=w.branch_id AND b.company_id=w.company_id
+        LEFT JOIN (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) d ON d.id=w.department_id AND d.company_id=w.company_id
+        WHERE w.company_id=? AND (?::text IS NULL OR w.branch_id=?) AND (?::text IS NULL OR w.department_id=?) AND w.status IN ('completed','cancelled')
+          AND w.downtime_started_at IS NOT NULL AND w.downtime_ended_at IS NOT NULL
+          AND w.downtime_ended_at>w.downtime_started_at AND w.downtime_started_at<? AND w.downtime_ended_at>?
+      ), ordered AS (
+        SELECT *,max(end_at) OVER(PARTITION BY asset_id ORDER BY start_at,end_at,work_order_id ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) prior_end FROM raw_intervals
+      ), marked AS (
+        SELECT *,sum(CASE WHEN prior_end IS NULL OR start_at>prior_end THEN 1 ELSE 0 END) OVER(PARTITION BY asset_id ORDER BY start_at,end_at,work_order_id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) interval_group FROM ordered
+      ), merged AS (
+        SELECT asset_id,min(asset_code) asset_code,min(asset_name) asset_name,min(branch_name) branch_name,min(department_name) department_name,
+          interval_group,min(start_at) start_at,max(end_at) end_at
+        FROM marked GROUP BY asset_id,interval_group
+      ), monthly_segments AS (
+        SELECT m.*,to_char(month_start,'YYYY-MM') month_label,
+          greatest(m.start_at,floor(extract(epoch FROM month_start AT TIME ZONE 'UTC')*1000)::bigint) segment_start,
+          least(m.end_at,floor(extract(epoch FROM (month_start+interval '1 month') AT TIME ZONE 'UTC')*1000)::bigint) segment_end
+        FROM merged m CROSS JOIN LATERAL generate_series(
+          date_trunc('month',to_timestamp(m.start_at/1000.0) AT TIME ZONE 'UTC'),
+          date_trunc('month',to_timestamp((m.end_at-1)/1000.0) AT TIME ZONE 'UTC'),interval '1 month'
+        ) AS months(month_start)
+      )
+SELECT s.month_label label,sum(segment_end-segment_start)::text value FROM monthly_segments s WHERE segment_end>segment_start GROUP BY 1 ORDER BY 1"#,
+        bind_count: 9,
+        class: PlanClass::Read,
+    },
+    PlanStatement {
+        kind: MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_ENFORCED_ASSET,
+        sql: r#"WITH raw_intervals AS (
+        SELECT w.asset_id,w.branch_id,w.department_id,a.code asset_code,a.name asset_name,b.display_name branch_name,d.display_name department_name,
+          greatest(w.downtime_started_at,?::bigint) start_at,least(w.downtime_ended_at,?::bigint) end_at,w.id work_order_id
+        FROM (WITH asset_metric_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT asset_metric_owned.* FROM maintenance_work_orders asset_metric_owned CROSS JOIN asset_metric_clock WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=asset_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=asset_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=asset_metric_owned.department_id)) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=asset_metric_owned.company_id AND starts_at<=asset_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=asset_metric_owned.company_id AND retained_at<=asset_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='assets' AND purchase.package_version=1)))) w JOIN (SELECT "id","company_id","branch_id","department_id","code","name","category","currency","cost_minor","condition","lifecycle_status","placement","custodian_id","acquired_date","warranty_end","retirement_reason","version","created_by","created_at","updated_at","finance_asset_id","finance_asset_version" FROM operational_assets) a ON a.id=w.asset_id AND a.company_id=w.company_id
+        LEFT JOIN (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) b ON b.id=w.branch_id AND b.company_id=w.company_id
+        LEFT JOIN (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) d ON d.id=w.department_id AND d.company_id=w.company_id
+        WHERE w.company_id=? AND (?::text IS NULL OR w.branch_id=?) AND (?::text IS NULL OR w.department_id=?) AND w.status IN ('completed','cancelled')
+          AND w.downtime_started_at IS NOT NULL AND w.downtime_ended_at IS NOT NULL
+          AND w.downtime_ended_at>w.downtime_started_at AND w.downtime_started_at<? AND w.downtime_ended_at>?
+      ), ordered AS (
+        SELECT *,max(end_at) OVER(PARTITION BY asset_id ORDER BY start_at,end_at,work_order_id ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) prior_end FROM raw_intervals
+      ), marked AS (
+        SELECT *,sum(CASE WHEN prior_end IS NULL OR start_at>prior_end THEN 1 ELSE 0 END) OVER(PARTITION BY asset_id ORDER BY start_at,end_at,work_order_id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) interval_group FROM ordered
+      ), merged AS (
+        SELECT asset_id,min(asset_code) asset_code,min(asset_name) asset_name,min(branch_name) branch_name,min(department_name) department_name,
+          interval_group,min(start_at) start_at,max(end_at) end_at
+        FROM marked GROUP BY asset_id,interval_group
+      ), monthly_segments AS (
+        SELECT m.*,to_char(month_start,'YYYY-MM') month_label,
+          greatest(m.start_at,floor(extract(epoch FROM month_start AT TIME ZONE 'UTC')*1000)::bigint) segment_start,
+          least(m.end_at,floor(extract(epoch FROM (month_start+interval '1 month') AT TIME ZONE 'UTC')*1000)::bigint) segment_end
+        FROM merged m CROSS JOIN LATERAL generate_series(
+          date_trunc('month',to_timestamp(m.start_at/1000.0) AT TIME ZONE 'UTC'),
+          date_trunc('month',to_timestamp((m.end_at-1)/1000.0) AT TIME ZONE 'UTC'),interval '1 month'
+        ) AS months(month_start)
+      )
+SELECT s.asset_code || ' · ' || s.asset_name label,sum(segment_end-segment_start)::text value FROM monthly_segments s WHERE segment_end>segment_start GROUP BY 1 ORDER BY 1"#,
+        bind_count: 12,
+        class: PlanClass::Read,
+    },
+    PlanStatement {
+        kind: MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_ENFORCED_BRANCH,
+        sql: r#"WITH raw_intervals AS (
+        SELECT w.asset_id,w.branch_id,w.department_id,a.code asset_code,a.name asset_name,b.display_name branch_name,d.display_name department_name,
+          greatest(w.downtime_started_at,?::bigint) start_at,least(w.downtime_ended_at,?::bigint) end_at,w.id work_order_id
+        FROM (WITH asset_metric_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT asset_metric_owned.* FROM maintenance_work_orders asset_metric_owned CROSS JOIN asset_metric_clock WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=asset_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=asset_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=asset_metric_owned.department_id)) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=asset_metric_owned.company_id AND starts_at<=asset_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=asset_metric_owned.company_id AND retained_at<=asset_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='assets' AND purchase.package_version=1)))) w JOIN (SELECT "id","company_id","branch_id","department_id","code","name","category","currency","cost_minor","condition","lifecycle_status","placement","custodian_id","acquired_date","warranty_end","retirement_reason","version","created_by","created_at","updated_at","finance_asset_id","finance_asset_version" FROM operational_assets) a ON a.id=w.asset_id AND a.company_id=w.company_id
+        LEFT JOIN (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) b ON b.id=w.branch_id AND b.company_id=w.company_id
+        LEFT JOIN (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) d ON d.id=w.department_id AND d.company_id=w.company_id
+        WHERE w.company_id=? AND (?::text IS NULL OR w.branch_id=?) AND (?::text IS NULL OR w.department_id=?) AND w.status IN ('completed','cancelled')
+          AND w.downtime_started_at IS NOT NULL AND w.downtime_ended_at IS NOT NULL
+          AND w.downtime_ended_at>w.downtime_started_at AND w.downtime_started_at<? AND w.downtime_ended_at>?
+      ), ordered AS (
+        SELECT *,max(end_at) OVER(PARTITION BY asset_id ORDER BY start_at,end_at,work_order_id ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) prior_end FROM raw_intervals
+      ), marked AS (
+        SELECT *,sum(CASE WHEN prior_end IS NULL OR start_at>prior_end THEN 1 ELSE 0 END) OVER(PARTITION BY asset_id ORDER BY start_at,end_at,work_order_id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) interval_group FROM ordered
+      ), merged AS (
+        SELECT asset_id,min(asset_code) asset_code,min(asset_name) asset_name,min(branch_name) branch_name,min(department_name) department_name,
+          interval_group,min(start_at) start_at,max(end_at) end_at
+        FROM marked GROUP BY asset_id,interval_group
+      ), monthly_segments AS (
+        SELECT m.*,to_char(month_start,'YYYY-MM') month_label,
+          greatest(m.start_at,floor(extract(epoch FROM month_start AT TIME ZONE 'UTC')*1000)::bigint) segment_start,
+          least(m.end_at,floor(extract(epoch FROM (month_start+interval '1 month') AT TIME ZONE 'UTC')*1000)::bigint) segment_end
+        FROM merged m CROSS JOIN LATERAL generate_series(
+          date_trunc('month',to_timestamp(m.start_at/1000.0) AT TIME ZONE 'UTC'),
+          date_trunc('month',to_timestamp((m.end_at-1)/1000.0) AT TIME ZONE 'UTC'),interval '1 month'
+        ) AS months(month_start)
+      )
+SELECT COALESCE(s.branch_name,'Company-wide') label,sum(segment_end-segment_start)::text value FROM monthly_segments s WHERE segment_end>segment_start GROUP BY 1 ORDER BY 1"#,
+        bind_count: 12,
+        class: PlanClass::Read,
+    },
+    PlanStatement {
+        kind: MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_ENFORCED_DEPARTMENT,
+        sql: r#"WITH raw_intervals AS (
+        SELECT w.asset_id,w.branch_id,w.department_id,a.code asset_code,a.name asset_name,b.display_name branch_name,d.display_name department_name,
+          greatest(w.downtime_started_at,?::bigint) start_at,least(w.downtime_ended_at,?::bigint) end_at,w.id work_order_id
+        FROM (WITH asset_metric_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT asset_metric_owned.* FROM maintenance_work_orders asset_metric_owned CROSS JOIN asset_metric_clock WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=asset_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=asset_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=asset_metric_owned.department_id)) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=asset_metric_owned.company_id AND starts_at<=asset_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=asset_metric_owned.company_id AND retained_at<=asset_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='assets' AND purchase.package_version=1)))) w JOIN (SELECT "id","company_id","branch_id","department_id","code","name","category","currency","cost_minor","condition","lifecycle_status","placement","custodian_id","acquired_date","warranty_end","retirement_reason","version","created_by","created_at","updated_at","finance_asset_id","finance_asset_version" FROM operational_assets) a ON a.id=w.asset_id AND a.company_id=w.company_id
+        LEFT JOIN (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) b ON b.id=w.branch_id AND b.company_id=w.company_id
+        LEFT JOIN (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) d ON d.id=w.department_id AND d.company_id=w.company_id
+        WHERE w.company_id=? AND (?::text IS NULL OR w.branch_id=?) AND (?::text IS NULL OR w.department_id=?) AND w.status IN ('completed','cancelled')
+          AND w.downtime_started_at IS NOT NULL AND w.downtime_ended_at IS NOT NULL
+          AND w.downtime_ended_at>w.downtime_started_at AND w.downtime_started_at<? AND w.downtime_ended_at>?
+      ), ordered AS (
+        SELECT *,max(end_at) OVER(PARTITION BY asset_id ORDER BY start_at,end_at,work_order_id ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) prior_end FROM raw_intervals
+      ), marked AS (
+        SELECT *,sum(CASE WHEN prior_end IS NULL OR start_at>prior_end THEN 1 ELSE 0 END) OVER(PARTITION BY asset_id ORDER BY start_at,end_at,work_order_id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) interval_group FROM ordered
+      ), merged AS (
+        SELECT asset_id,min(asset_code) asset_code,min(asset_name) asset_name,min(branch_name) branch_name,min(department_name) department_name,
+          interval_group,min(start_at) start_at,max(end_at) end_at
+        FROM marked GROUP BY asset_id,interval_group
+      ), monthly_segments AS (
+        SELECT m.*,to_char(month_start,'YYYY-MM') month_label,
+          greatest(m.start_at,floor(extract(epoch FROM month_start AT TIME ZONE 'UTC')*1000)::bigint) segment_start,
+          least(m.end_at,floor(extract(epoch FROM (month_start+interval '1 month') AT TIME ZONE 'UTC')*1000)::bigint) segment_end
+        FROM merged m CROSS JOIN LATERAL generate_series(
+          date_trunc('month',to_timestamp(m.start_at/1000.0) AT TIME ZONE 'UTC'),
+          date_trunc('month',to_timestamp((m.end_at-1)/1000.0) AT TIME ZONE 'UTC'),interval '1 month'
+        ) AS months(month_start)
+      )
+SELECT COALESCE(s.department_name,'Unassigned') label,sum(segment_end-segment_start)::text value FROM monthly_segments s WHERE segment_end>segment_start GROUP BY 1 ORDER BY 1"#,
+        bind_count: 12,
+        class: PlanClass::Read,
+    },
+    PlanStatement {
+        kind: MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_ENFORCED_DEFAULT,
+        sql: r#"WITH raw_intervals AS (
+        SELECT w.asset_id,w.branch_id,w.department_id,a.code asset_code,a.name asset_name,b.display_name branch_name,d.display_name department_name,
+          greatest(w.downtime_started_at,?::bigint) start_at,least(w.downtime_ended_at,?::bigint) end_at,w.id work_order_id
+        FROM (WITH asset_metric_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT asset_metric_owned.* FROM maintenance_work_orders asset_metric_owned CROSS JOIN asset_metric_clock WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=asset_metric_owned.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'records.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=asset_metric_owned.branch_id OR g.scope_kind='department' AND g.scope_node_id=asset_metric_owned.department_id)) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=asset_metric_owned.company_id AND starts_at<=asset_metric_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=asset_metric_owned.company_id AND retained_at<=asset_metric_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='assets' AND purchase.package_version=1)))) w JOIN (SELECT "id","company_id","branch_id","department_id","code","name","category","currency","cost_minor","condition","lifecycle_status","placement","custodian_id","acquired_date","warranty_end","retirement_reason","version","created_by","created_at","updated_at","finance_asset_id","finance_asset_version" FROM operational_assets) a ON a.id=w.asset_id AND a.company_id=w.company_id
+        LEFT JOIN (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) b ON b.id=w.branch_id AND b.company_id=w.company_id
+        LEFT JOIN (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) d ON d.id=w.department_id AND d.company_id=w.company_id
+        WHERE w.company_id=? AND (?::text IS NULL OR w.branch_id=?) AND (?::text IS NULL OR w.department_id=?) AND w.status IN ('completed','cancelled')
+          AND w.downtime_started_at IS NOT NULL AND w.downtime_ended_at IS NOT NULL
+          AND w.downtime_ended_at>w.downtime_started_at AND w.downtime_started_at<? AND w.downtime_ended_at>?
+      ), ordered AS (
+        SELECT *,max(end_at) OVER(PARTITION BY asset_id ORDER BY start_at,end_at,work_order_id ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) prior_end FROM raw_intervals
+      ), marked AS (
+        SELECT *,sum(CASE WHEN prior_end IS NULL OR start_at>prior_end THEN 1 ELSE 0 END) OVER(PARTITION BY asset_id ORDER BY start_at,end_at,work_order_id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) interval_group FROM ordered
+      ), merged AS (
+        SELECT asset_id,min(asset_code) asset_code,min(asset_name) asset_name,min(branch_name) branch_name,min(department_name) department_name,
+          interval_group,min(start_at) start_at,max(end_at) end_at
+        FROM marked GROUP BY asset_id,interval_group
+      ), monthly_segments AS (
+        SELECT m.*,to_char(month_start,'YYYY-MM') month_label,
+          greatest(m.start_at,floor(extract(epoch FROM month_start AT TIME ZONE 'UTC')*1000)::bigint) segment_start,
+          least(m.end_at,floor(extract(epoch FROM (month_start+interval '1 month') AT TIME ZONE 'UTC')*1000)::bigint) segment_end
+        FROM merged m CROSS JOIN LATERAL generate_series(
+          date_trunc('month',to_timestamp(m.start_at/1000.0) AT TIME ZONE 'UTC'),
+          date_trunc('month',to_timestamp((m.end_at-1)/1000.0) AT TIME ZONE 'UTC'),interval '1 month'
+        ) AS months(month_start)
+      )
+SELECT s.month_label label,sum(segment_end-segment_start)::text value FROM monthly_segments s WHERE segment_end>segment_start GROUP BY 1 ORDER BY 1"#,
+        bind_count: 12,
+        class: PlanClass::Read,
     },
 ];
 
@@ -169,7 +710,7 @@ mod tests {
 
     #[test]
     fn registered_kinds_are_unique_and_bounded() {
-        assert_eq!(STATEMENTS.len(), 13);
+        assert_eq!(STATEMENTS.len(), 37);
         for (index, statement) in STATEMENTS.iter().enumerate() {
             assert!(statement.kind.starts_with("maintenance_"));
             assert!(STATEMENTS[index + 1..]
@@ -215,6 +756,30 @@ mod tests {
             (MAINTENANCE_LK_SETTLEMENT_REFS, 77usize),
             (MAINTENANCE_LK_FINANCE_SOURCES, 102usize),
             (MAINTENANCE_LK_PURCHASE_SOURCES, 126usize),
+            (MAINTENANCE_RD_CALENDAR_FACTS_TRUE, 1653usize),
+            (MAINTENANCE_RD_CALENDAR_FACTS_FALSE, 1655usize),
+            (MAINTENANCE_RD_CALENDAR_FACTS_SHADOW, 2919usize),
+            (MAINTENANCE_RD_CALENDAR_FACTS_ENFORCED, 4816usize),
+            (MAINTENANCE_RD_EXEC_METRIC_OPEN_WORK_ORDERS_OPEN_BRANCH, 494usize),
+            (MAINTENANCE_RD_EXEC_METRIC_OPEN_WORK_ORDERS_OPEN_DEPARTMENT, 496usize),
+            (MAINTENANCE_RD_EXEC_METRIC_OPEN_WORK_ORDERS_OPEN_DEFAULT, 260usize),
+            (MAINTENANCE_RD_EXEC_METRIC_OPEN_WORK_ORDERS_ENFORCED_BRANCH, 1824usize),
+            (MAINTENANCE_RD_EXEC_METRIC_OPEN_WORK_ORDERS_ENFORCED_DEPARTMENT, 1826usize),
+            (MAINTENANCE_RD_EXEC_METRIC_OPEN_WORK_ORDERS_ENFORCED_DEFAULT, 1590usize),
+            (MAINTENANCE_RD_EXEC_METRIC_BLOCKED_MAINTENANCE_OPEN_BRANCH, 471usize),
+            (MAINTENANCE_RD_EXEC_METRIC_BLOCKED_MAINTENANCE_OPEN_DEPARTMENT, 473usize),
+            (MAINTENANCE_RD_EXEC_METRIC_BLOCKED_MAINTENANCE_OPEN_DEFAULT, 238usize),
+            (MAINTENANCE_RD_EXEC_METRIC_BLOCKED_MAINTENANCE_ENFORCED_BRANCH, 1801usize),
+            (MAINTENANCE_RD_EXEC_METRIC_BLOCKED_MAINTENANCE_ENFORCED_DEPARTMENT, 1803usize),
+            (MAINTENANCE_RD_EXEC_METRIC_BLOCKED_MAINTENANCE_ENFORCED_DEFAULT, 1568usize),
+            (MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_OPEN_ASSET, 3029usize),
+            (MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_OPEN_BRANCH, 3029usize),
+            (MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_OPEN_DEPARTMENT, 3031usize),
+            (MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_OPEN_DEFAULT, 3004usize),
+            (MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_ENFORCED_ASSET, 4359usize),
+            (MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_ENFORCED_BRANCH, 4359usize),
+            (MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_ENFORCED_DEPARTMENT, 4361usize),
+            (MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_ENFORCED_DEFAULT, 4334usize),
         ] {
             let statement = plan_statement(kind).unwrap();
             assert_eq!(statement.sql.len(), length, "{kind}");

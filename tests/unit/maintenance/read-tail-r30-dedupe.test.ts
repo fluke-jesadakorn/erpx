@@ -59,7 +59,8 @@ describe('maintenance read-tail r30 alias-row head delegation', () => {
     expect(texts[0]).toContain('export const maintenancePackageSettlementSources');
     expect(texts[1]).toContain('export const settlementRefSource');
     expect(texts[1]).toContain('LOCK TABLE maintenance_work_orders,maintenance_preventive_plans IN SHARE MODE');
-    expect(texts[2]).toContain('export const scheduledSourceSql');
+    expect(texts[2]).toContain('MAINTENANCE_RD_CALENDAR_FACTS_TRUE');
+    expect(texts[2]).toContain('nativeMaintenanceReadAll');
     expect(texts[3]).toContain('export const projectionHead');
     expect(texts[3]).toContain('export const existsGuardPrefix');
     expect(texts[4]).toContain('LOCK TABLE maintenance_work_orders,maintenance_preventive_plans,maintenance_preventive_occurrences IN SHARE ROW EXCLUSIVE MODE');
@@ -79,7 +80,7 @@ describe('maintenance read-tail r30 alias-row head delegation', () => {
       }
     };
     await walk(srcRoot);
-    expect(total).toBe(7);
+    expect(total).toBe(1);
     expect(total).toBeLessThan(18);
   });
 });

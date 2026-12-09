@@ -41,8 +41,10 @@ describe('maintenance read-tail r29 descriptor-head delegation', () => {
     expect(texts[3]).not.toContain('LOCK TABLE');
     expect(texts[4]).toContain('const journalLineSum=');
     expect(texts[5]).toContain('LOCK TABLE maintenance_work_orders,maintenance_preventive_plans,maintenance_preventive_occurrences IN SHARE ROW EXCLUSIVE MODE');
-    expect(texts[6]).toContain('export const scheduledSourceSql');
-    expect(texts[7]).toContain('export const windowedIntervalCte');
+    expect(texts[6]).toContain('MAINTENANCE_RD_CALENDAR_FACTS_TRUE');
+    expect(texts[6]).toContain('nativeMaintenanceReadAll');
+    expect(texts[7]).toContain('MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_OPEN_DEFAULT');
+    expect(texts[7]).toContain('nativeMaintenancePlan');
     for (const text of texts) {
       expect(text).not.toMatch(/INSERT\s+INTO|FOR\s+UPDATE|FOR\s+SHARE|pg_advisory/i);
     }
@@ -58,7 +60,7 @@ describe('maintenance read-tail r29 descriptor-head delegation', () => {
       }
     };
     await walk(srcRoot);
-    expect(total).toBe(7);
+    expect(total).toBe(1);
     expect(total).toBeLessThan(18);
   });
 });

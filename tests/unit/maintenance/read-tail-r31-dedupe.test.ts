@@ -32,20 +32,22 @@ describe('maintenance read-tail r31 alias-row head reuse', () => {
     expect(aliasRowsSql('s', `,${owner} owner_name`)).toBe(fragment);
     expect(sha(fragment)).toBe('10200a37ade3b3dcf34ba6c8ca397cf4928cd0e05566be1d7b4449bb63d7d3c1');
 
-    let sql = '';
+    // The calendar read now plans through the native registry (kind pinned in
+    // native_read_sql.rs, census sha 58dc6028... for the true shape); with no
+    // native configuration it fails closed before any local prepare.
+    let prepared = '';
     const db = {
       prepare(statement: string) {
-        sql = statement;
+        prepared = statement;
         return { bind() { return this; }, all() { return Promise.resolve({ results: [] }); } };
       },
     };
-    await calendarMaintenanceMaintenanceFacts(db as never).read1({
+    await expect(calendarMaintenanceMaintenanceFacts(db as never).read1({
       value1: 'c', value2: null, value3: null, value4: '', value5: 0, value6: 0,
       value7: 'mine', value8: '', value9: null, value10: '', value11: 1,
-    });
-    expect(sql).toContain(fragment);
-    expect(sha(sql)).toBe('58dc60282dbee2a712a70cea5f229d74009318f79e8edcdd3458c04f9af48b0f');
-    for (const text of [head, fragment, sql]) {
+    })).rejects.toMatchObject({ code: 'NATIVE_MAINTENANCE_PLAN_UNAVAILABLE' });
+    expect(prepared).toBe('');
+    for (const text of [head, fragment]) {
       expect(text).not.toMatch(/INSERT\s+INTO|DELETE\s+FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE|pg_advisory/i);
     }
   });
@@ -56,13 +58,10 @@ describe('maintenance read-tail r31 alias-row head reuse', () => {
     expect(helper.match(/SELECT/g)).toBeNull();
     expect(helper).toContain('renderHead(heads.aliasRows');
     expect((JSON.parse(await src('read-head-sources.json')) as { aliasRows: string }).aliasRows).toBe('SELECT {alias}.*{tail}');
-    expect(calendar).toContain('import {aliasRowsSql} from "./read-tail-r30-alias-rows"');
-    expect(calendar).toContain('${aliasRowsSql("s", `,${maintenanceOwnerName(\'s\')} owner_name`)}');
-    expect(calendar.match(/SELECT/g)).toHaveLength(1);
+    expect(calendar).toContain('MAINTENANCE_RD_CALENDAR_FACTS_TRUE');
+    expect(calendar).toContain('nativeMaintenanceReadAll');
+    expect(calendar.match(/SELECT/g)).toBeNull();
     expect(calendar).not.toContain('  SELECT s.*,');
-    expect(calendar).toContain('export const scheduledSourceSql');
-    expect(calendar).toContain('IN ${subqueryHead("jsonb_array_elements_text(?::jsonb)")}');
-    expect(calendar).toContain('projectionLookup("user_id",people_payrollProjectionSources.hr_people');
     expect(calendar).not.toContain('LOCK TABLE');
   });
 
@@ -83,7 +82,8 @@ describe('maintenance read-tail r31 alias-row head reuse', () => {
     expect(texts[3]).toContain('LOCK TABLE maintenance_work_orders,maintenance_preventive_plans,maintenance_preventive_occurrences IN SHARE ROW EXCLUSIVE MODE');
     expect(texts[4]).toContain('const journalLineSum=');
     expect(texts[4]).toContain('LOCK TABLE operational_inventory_consumptions,maintenance_work_orders,operational_assets IN SHARE MODE');
-    expect(texts[5]).toContain('export const windowedIntervalCte');
+    expect(texts[5]).toContain('MAINTENANCE_RD_EXEC_METRIC_ASSET_DOWNTIME_OPEN_DEFAULT');
+    expect(texts[5]).toContain('nativeMaintenancePlan');
     expect(texts[6]).not.toContain('SELECT');
     expect(texts[6]).toContain('MAINTENANCE_RD_WORK_DOWNTIME');
     for (const text of texts) {
@@ -101,7 +101,7 @@ describe('maintenance read-tail r31 alias-row head reuse', () => {
       }
     };
     await walk(srcRoot);
-    expect(total).toBe(7);
+    expect(total).toBe(1);
     expect(total).toBeLessThan(18);
   });
 });

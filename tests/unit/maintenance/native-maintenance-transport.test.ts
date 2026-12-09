@@ -523,10 +523,10 @@ describe('Maintenance native read and guard plans',()=>{
   });
   const calendar=await readFile(new URL(`${dir}calendar-maintenance-facts.ts`,import.meta.url),'utf8');
   const executive=await readFile(new URL(`${dir}executive-metric-projections.ts`,import.meta.url),'utf8');
-  expect(calendar).toContain('scheduledSourceSql');
-  expect(calendar).toContain('subqueryHead');
-  expect(executive).toContain('breakdownProjection');
-  expect(executive).toContain('windowedIntervalCte');
+  expect(calendar).toContain('MAINTENANCE_RD_CALENDAR_FACTS_TRUE');
+  expect(calendar).toContain('nativeMaintenanceReadAll');
+  expect(executive).toContain('MAINTENANCE_RD_EXEC_METRIC_OPEN_WORK_ORDERS_OPEN_DEFAULT');
+  expect(executive).toContain('nativeMaintenancePlan');
  });
  it('retirement:ts-statements stays strictly below the pre-cutover baseline',async()=>{
   const {readdirSync,readFileSync}=await import('node:fs');
@@ -541,7 +541,7 @@ describe('Maintenance native read and guard plans',()=>{
    }
   };
   walk(srcRoot);
-  expect(total).toBe(7);
+  expect(total).toBe(1);
   expect(total).toBeLessThan(18);
  });
 });
@@ -563,15 +563,23 @@ describe('Maintenance parenthesized subquery head reuse fixed SQL',()=>{
   expect(subqueryHead('jsonb_array_elements_text(?::jsonb)')).toBe(inListHead);
   expect(subqueryHead('sum(debit_minor) FROM finance_journal_lines WHERE journal_id=journal.id')).toBe(debitHead);
  });
- it('keeps the full Calendar statement byte-identical at the prepare boundary',async()=>{
-  const {createHash}=await import('node:crypto');
-  const {calendarMaintenanceMaintenanceFacts}=await import('../../../modules/maintenance/server/src/adapters/calendar-maintenance-facts');
-  let sql='';
-  const db={prepare(statement:string){sql=statement;return{bind(){return this;},all(){return Promise.resolve({results:[]});}};}};
-  await calendarMaintenanceMaintenanceFacts(db as never).read1({value1:'c',value2:null,value3:null,value4:'',value5:0,value6:0,value7:'mine',value8:'',value9:null,value10:'',value11:1});
-  expect(sql).toContain(`coalesce(s.department_id,s.branch_id) IN ${inListHead}`);
-  expect(createHash('sha256').update(sql).digest('hex')).toBe('58dc60282dbee2a712a70cea5f229d74009318f79e8edcdd3458c04f9af48b0f');
- });
+  it('plans the true-predicate Calendar statement through the native registry',async()=>{
+   // The byte-identical statement (census sha256 58dc6028... for the true shape,
+   // 1653 bytes) now lives in the Rust registry pinned by its byte-length test;
+   // the TS contract is the closed kind plus the retired bind order.
+   const {calendarMaintenanceMaintenanceFacts}=await import('../../../modules/maintenance/server/src/adapters/calendar-maintenance-facts');
+   const binds=['c',null,null,null,null,'',0,0,'mine','','',null,null,'','',1];
+   vi.stubEnv('ERPX_NATIVE_MAINTENANCE_CONFIG',planConfig);
+   const fetchSpy=vi.spyOn(globalThis,'fetch').mockResolvedValue(planOk('SELECT 1',binds,'read'));
+   try{
+    const {seen,database}=planDb();
+    const rows=await calendarMaintenanceMaintenanceFacts(database as never).read1({value1:'c',value2:null,value3:null,value4:'',value5:0,value6:0,value7:'mine',value8:'',value9:null,value10:'',value11:1});
+    expect(rows).toEqual([{id:'row'}]);
+    expect(seen).toEqual([{sql:'SELECT 1',values:binds,method:'all'}]);
+    const [,init]=fetchSpy.mock.calls[0] as [URL,RequestInit];
+    expect(JSON.parse(String(init.body))).toEqual({kind:'maintenance_rd_calendar_facts_true',values:binds});
+   } finally { fetchSpy.mockRestore(); vi.unstubAllEnvs(); }
+  });
  it('keeps the Finance journal source byte-identical',async()=>{
   const {createHash}=await import('node:crypto');
   const {maintenanceFinanceRecordSources}=await import('../../../modules/maintenance/server/src/adapters/finance-record-sources');
@@ -586,9 +594,9 @@ describe('Maintenance parenthesized subquery head reuse fixed SQL',()=>{
   const calendar=readFileSync(new URL(`${dir}calendar-maintenance-facts.ts`,import.meta.url),'utf8');
   const finance=readFileSync(new URL(`${dir}finance-record-sources.ts`,import.meta.url),'utf8');
   expect(shared.split('export const subqueryHead =').length-1).toBe(1);
-  expect(calendar).toContain('import {projectionLookup,subqueryHead} from "./projection-lookup"');
-  expect(calendar).toContain('IN ${subqueryHead("jsonb_array_elements_text(?::jsonb)")}');
-  expect(calendar.match(/SELECT/g)).toHaveLength(1);
+  expect(calendar).toContain('MAINTENANCE_RD_CALENDAR_FACTS_TRUE');
+  expect(calendar).toContain('nativeMaintenanceReadAll');
+  expect(calendar.match(/SELECT/g)).toBeNull();
   expect(finance).toContain('import {subqueryHead} from "./projection-lookup"');
   expect(finance).toContain('=>subqueryHead(`sum(${column}) FROM finance_journal_lines WHERE journal_id=journal.id`)');
   expect(finance.match(/SELECT/g)).toHaveLength(1);
