@@ -43,6 +43,7 @@ import {
   nativeRecordsReadPlan,
   RECORDS_GUARD_EMPLOYEE_REQUEST_OWNER_VERSION,
   RECORDS_GUARD_EMPLOYEE_REQUEST_VERSION,
+  RECORDS_GUARD_SOURCE_POLICY_PMS_RECORD,
   RECORDS_RD_COMMERCE_ENTRYPOINT_LINKED_REQUEST,
   RECORDS_RD_EMPLOYEE_REQUEST_CHILDREN,
   RECORDS_RD_EMPLOYEE_REQUEST_EVENTS,
@@ -188,6 +189,7 @@ const sqlOracle = [
 const guardOracle = [
   ['SQL_GUARD_EMPLOYEE_REQUEST_VERSION', 'c6c6cc7e1b38f078a315c149ebec63c3841b7115104382a2d962e24c9464a74b'],
   ['SQL_GUARD_EMPLOYEE_REQUEST_OWNER_VERSION', 'f535586f2cb9c008beeaa10a9907968d235228f9262957c39efac354bacf99bd'],
+  ['SQL_GUARD_SOURCE_POLICY_PMS_RECORD', '749189cd0c1641adf9b0f83b7bf18d5953861e6819df59db31b6deee1a379c8c'],
 ] as const;
 
 const fakeDb = () => {
@@ -321,6 +323,9 @@ describe('Records native owner read expansion', () => {
     const policy = read('modules/records/server/src/adapters/source-record-policy.ts');
     expect(policy).toContain('RECORDS_RD_SOURCE_POLICY_ASSIGNMENT_GRANT');
     expect(policy).toContain('[a.assignmentId, a.companyId, a.userId, a.role, now, now]');
+    expect(policy).toContain('RECORDS_GUARD_SOURCE_POLICY_PMS_RECORD');
+    expect(policy).toContain('nativeRecordsGuard(database, a.companyId, RECORDS_GUARD_SOURCE_POLICY_PMS_RECORD, key, step, [source.id, a.companyId, source.version, a.userId, a.assignmentId])');
+    expect(policy).not.toContain('projectionSourceGuardSql(pmsSourcesSql');
     expect(policy).not.toContain('identity_accessProjectionSources');
     for (const path of [
       'modules/records/server/src/adapters/employee-requests-read.ts',

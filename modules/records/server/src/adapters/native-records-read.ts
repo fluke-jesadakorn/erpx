@@ -31,6 +31,7 @@ export const RECORDS_RD_WORKSPACE_RECORD_DEPARTMENT = 'records_rd_workspace_reco
 export const RECORDS_RD_COMMERCE_ENTRYPOINT_LINKED_REQUEST = 'records_rd_commerce_entrypoint_linked_request';
 export const RECORDS_GUARD_EMPLOYEE_REQUEST_VERSION = 'records_guard_employee_request_version';
 export const RECORDS_GUARD_EMPLOYEE_REQUEST_OWNER_VERSION = 'records_guard_employee_request_owner_version';
+export const RECORDS_GUARD_SOURCE_POLICY_PMS_RECORD = 'records_guard_source_policy_pms_record';
 
 export type NativeRecordsReadTransport = (
   method: 'POST',

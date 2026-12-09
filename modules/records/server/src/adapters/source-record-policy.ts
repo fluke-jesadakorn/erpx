@@ -6,14 +6,11 @@ import { holdingResources } from '../../../../../platform/runtime/server/src/pub
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import { BusinessRuleError } from '@erpx/platform-shared-server/index';
 import { requirePermission } from '@erpx/identity-access-server/public/iam-permissions';
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
-import { projectionSourceGuardSql } from './read-tail-projection-source-guard';
-import { pmsSourceReadableSql, pmsSourcesSql } from '@erpx/pms-server/public/pms/source-policy';
 import { readablePmsSource, pmsSourceLink } from '@erpx/pms-server/public/pms/source';
 import {getTask,taskSourceReadGuard} from '@erpx/operations-server/public/staff-task-read';
 import {readablePost,sourceGuard} from '@erpx/collaboration-server/public/social-source';
 import{createNativeSupportTicketRead}from '@erpx/support-server/public/support-ticket-read';
-import { nativeRecordsReadFirst, RECORDS_RD_SOURCE_POLICY_ASSIGNMENT_GRANT } from './native-records-read';
+import { nativeRecordsGuard, nativeRecordsReadFirst, RECORDS_GUARD_SOURCE_POLICY_PMS_RECORD, RECORDS_RD_SOURCE_POLICY_ASSIGNMENT_GRANT } from './native-records-read';
 // The owner read callbacks preserve recursive source references on the same DB.
 const{getSupportTicket,supportTicketSourceGuards}=createNativeSupportTicketRead({read:readSourceRecord,visible:visibleSourceRecord,guards:sourceRecordGuards});
 import { createSourceRecordApplication } from '@erpx/records-server/application/source-record-policy';
@@ -245,10 +242,10 @@ export async function nativeAssetSourceRecord(actor: WorkContext, id: string, ve
     if (version !== undefined && recheck.version !== version) return assetFail(409, 'SOURCE_RECORD_CHANGED');
     return recheck;
 }
-// Retained blocker: the pms_record guard condition is composed from PMS-owned
-// source SQL (`pmsSourcesSql` + `pmsSourceReadableSql`). Moving it to a Records
-// guard kind would duplicate another owner's authorization contract, so it
-// stays on the caller-unit assertion path until PMS publishes a native guard.
+// The pms_record guard condition (the PMS-owned source union plus readable
+// predicate, rendered to one fixed condition at this call site) now resolves
+// through the native Records guard kind and the unchanged Workflow assertion
+// path on the caller's open unit; binds stay in the retired order.
 function application(provided?: SqlDatabase, requestedVersion?: number): ReturnType<typeof createSourceRecordApplication<SqlStatement>> {
     let database = provided!;
     return createSourceRecordApplication<SqlStatement>({ clock: { now: Date.now }, prepare: async (holding) => { database = provided ?? (await holdingResources(holding)).write; }, authorize: (a, permission) => fromNativeSync(() => requirePermission(a, permission)), taskGrant: async (a, now) => !!await nativeRecordsReadFirst(RECORDS_RD_SOURCE_POLICY_ASSIGNMENT_GRANT, [a.assignmentId, a.companyId, a.userId, a.role, now, now], a.companyId, database), task: (a, id) => fromNative(() => getTask(database, a, id)), pms: (a, id) => fromNative(() => readablePmsSource(database, a, id)), pmsLink: pmsSourceLink, support: (a, id) => fromNative(() => getSupportTicket(a, id, database)), source: (a, kind, id) => {
@@ -275,7 +272,7 @@ function application(provided?: SqlDatabase, requestedVersion?: number): ReturnT
                     return record;
                 });
             }
-        }, taskGuard: (a, id, version, key, step) => taskSourceReadGuard(database, a, id, version, key, step), postGuard: async (a, id, key, step) => sourceGuard(database, key, await fromNative(() => readablePost(database, a, id)), a.userId, step), pmsGuard: (a, key, source, step) => assertion(database, key, step, `EXISTS(${projectionSourceGuardSql(pmsSourcesSql, 's', `s.id=? AND s.company_id=? AND s.version=? AND ${pmsSourceReadableSql("s", "?::text", "?::text")}`)})`, [source.id, a.companyId, source.version, a.userId, a.assignmentId]), supportGuards: (a, key, source, step) => fromNative(() => supportTicketSourceGuards(database, a, key, source.id, source.version, step)), sourceGuards: (a, key, source, step) => {
+        }, taskGuard: (a, id, version, key, step) => taskSourceReadGuard(database, a, id, version, key, step), postGuard: async (a, id, key, step) => sourceGuard(database, key, await fromNative(() => readablePost(database, a, id)), a.userId, step), pmsGuard: (a, key, source, step) => nativeRecordsGuard(database, a.companyId, RECORDS_GUARD_SOURCE_POLICY_PMS_RECORD, key, step, [source.id, a.companyId, source.version, a.userId, a.assignmentId]), supportGuards: (a, key, source, step) => fromNative(() => supportTicketSourceGuards(database, a, key, source.id, source.version, step)), sourceGuards: (a, key, source, step) => {
             switch (source.kind) {
                 case 'commerce_order': return commerceSource(database).guards(a, key, { ...source, kind: source.kind }, step);
                 case 'field_service_order': throw new BusinessRuleError(503, 'FIELD_RECORD_SOURCE_NATIVE_UNIT_REQUIRED', 'This Field-linked operation requires the native Records transaction.');

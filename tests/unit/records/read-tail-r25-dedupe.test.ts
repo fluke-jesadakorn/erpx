@@ -52,13 +52,15 @@ describe('Records read-tail r25 projectionSourceGuardSql family', () => {
     expect(shared.match(/export const projectionSourceGuardSql\s*=/g) ?? []).toHaveLength(1);
     expect((shared.match(/SELECT /g) ?? []).length).toBe(0);
     expect(shared).toContain("projectionColumnHeadSql('1', `(${source}) ${alias}`, ` WHERE ${predicate}`)");
-    expect(policy.match(/projectionSourceGuardSql\(/g) ?? []).toHaveLength(1);
+    expect(policy.match(/projectionSourceGuardSql\(/g) ?? []).toHaveLength(0);
     expect(policy).not.toMatch(/SELECT /);
     expect(policy).not.toContain('identity_accessProjectionSources');
     expect(policy).toContain('RECORDS_RD_SOURCE_POLICY_ASSIGNMENT_GRANT');
-    // The PMS source predicate stays a caller-unit assertion because its SQL is
-    // composed by the PMS owner, not by Records.
-    expect(policy).toContain('EXISTS(${projectionSourceGuardSql(pmsSourcesSql');
+    // The PMS source predicate now resolves through the native Records guard
+    // kind (exact rendered PMS bytes) on the unchanged assertion path.
+    expect(policy).not.toContain('EXISTS(${projectionSourceGuardSql(pmsSourcesSql');
+    expect(policy).toContain('RECORDS_GUARD_SOURCE_POLICY_PMS_RECORD');
+    expect(policy).toContain('nativeRecordsGuard(database, a.companyId, RECORDS_GUARD_SOURCE_POLICY_PMS_RECORD, key, step, [source.id, a.companyId, source.version, a.userId, a.assignmentId])');
     expect(shared).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
   });
 
