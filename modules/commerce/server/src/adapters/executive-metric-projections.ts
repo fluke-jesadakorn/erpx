@@ -9,14 +9,15 @@ import { nativeC360TimelineMetricStatement } from "../../../../customer-360/serv
 import { specs } from '@erpx/platform-runtime-server/public/executive/metric-projection-contract';
 import type { MetricSnapshot, RawMetricRow } from '@erpx/platform-runtime-server/public/executive/metric-projection-contract';
 import { executeNativeAll } from '@erpx/platform-runtime-server/public/native-plan';
-import { nativeCommerceReadPlan, RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_DEFAULT, RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_MONTH, RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_STATUS, RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_BRANCH, RD_EXEC_METRIC_SALES_PURCHASE_ORDERS_DEFAULT, RD_EXEC_METRIC_SALES_PURCHASE_ORDERS_STATUS, RD_EXEC_METRIC_SALES_PURCHASE_ORDERS_BRANCH, RD_EXEC_METRIC_SALES_CANCELLATIONS_DEFAULT, RD_EXEC_METRIC_SALES_CANCELLATIONS_MONTH, RD_EXEC_METRIC_SALES_CANCELLATIONS_BRANCH, RD_EXEC_METRIC_SALES_CANCELLATION_VALUE_DEFAULT, RD_EXEC_METRIC_SALES_CANCELLATION_VALUE_MONTH, RD_EXEC_METRIC_SALES_CANCELLATION_VALUE_BRANCH, RD_EXEC_METRIC_OPEN_PO_RECEIPTS_DEFAULT, RD_EXEC_METRIC_OPEN_PO_RECEIPTS_MONTH, RD_EXEC_METRIC_OPEN_PO_RECEIPTS_STATUS, RD_EXEC_METRIC_OPEN_PO_RECEIPTS_BRANCH } from './native-commerce-read';
+import { nativeCommerceReadPlan, NativeCommerceReadError, RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_DEFAULT, RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_MONTH, RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_STATUS, RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_BRANCH, RD_EXEC_METRIC_SALES_PURCHASE_ORDERS_DEFAULT, RD_EXEC_METRIC_SALES_PURCHASE_ORDERS_STATUS, RD_EXEC_METRIC_SALES_PURCHASE_ORDERS_BRANCH, RD_EXEC_METRIC_SALES_CANCELLATIONS_DEFAULT, RD_EXEC_METRIC_SALES_CANCELLATIONS_MONTH, RD_EXEC_METRIC_SALES_CANCELLATIONS_BRANCH, RD_EXEC_METRIC_SALES_CANCELLATION_VALUE_DEFAULT, RD_EXEC_METRIC_SALES_CANCELLATION_VALUE_MONTH, RD_EXEC_METRIC_SALES_CANCELLATION_VALUE_BRANCH, RD_EXEC_METRIC_OPEN_PO_RECEIPTS_DEFAULT, RD_EXEC_METRIC_OPEN_PO_RECEIPTS_MONTH, RD_EXEC_METRIC_OPEN_PO_RECEIPTS_STATUS, RD_EXEC_METRIC_OPEN_PO_RECEIPTS_BRANCH } from './native-commerce-read';
 /** Census dispatch (commerce-ten-census-r2 + comfix-census): breakdown
  * collapses exactly as the branches below. sales-fulfillment-rate,
  * sales/purchase-orders, cancellations, cancellation-value and open-po are
  * registered commerce kinds. recent-customer-activity is planned by the
  * Customer 360 dynamic timeline-metric planner (six closed fragments,
  * exhaustive over its five axes — proven against the 32 registered events
- * kinds in Rust); no retained statement remains below. */
+ * kinds in Rust); no retained statement remains below. Any other id has
+ * no plan and fails closed with the bridge unavailable error. */
 function execMetricKind(id: MetricId, breakdown: Breakdown) {
     if (id === "sales-fulfillment-rate") return breakdown === "month" ? RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_MONTH : breakdown === "status" ? RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_STATUS : breakdown === "branch" ? RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_BRANCH : RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_DEFAULT;
     if (id === "sales-orders" || id === "purchase-orders") return breakdown === "status" ? RD_EXEC_METRIC_SALES_PURCHASE_ORDERS_STATUS : breakdown === "branch" ? RD_EXEC_METRIC_SALES_PURCHASE_ORDERS_BRANCH : RD_EXEC_METRIC_SALES_PURCHASE_ORDERS_DEFAULT;
@@ -77,6 +78,12 @@ export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: Wo
     }
     const kind = execMetricKind(id, breakdown);
     const planned = kind ? await nativeCommerceReadPlan(kind, values) : metricPlanned;
-    const raw = planned ? (await executeNativeAll<RawMetricRow>(sourceDb, planned)).results : (await sourceDb.prepare(sql).bind(...values).all<RawMetricRow>()).results;
+    // Fail closed (bridge unavailable shape): the executive dispatcher
+    // routes only the seven commerce-owned ids here, every one of which
+    // plans above (registered kinds or the Customer 360 planner), so no
+    // production caller can reach an unplanned statement. The former
+    // defensive prepare executed the empty string for foreign ids.
+    if (!planned) throw new NativeCommerceReadError('COMMERCE_READ_UNAVAILABLE', 503, 'The native Commerce read service is unavailable.');
+    const raw = (await executeNativeAll<RawMetricRow>(sourceDb, planned)).results;
     return { raw, referenceAtOverride, source: (group, reported) => readMetricSources(sourceDb, id, planned ? planned.sql : sql, planned ? [...planned.values] : values, group, raw, `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported), watermarks: async () => [] };
 }
