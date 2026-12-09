@@ -1,11 +1,12 @@
 import "server-only";
-import { planIdentityStatement, PC_USER_IDS_NAME_EMAIL_JSON, PC_PEOPLE_ACCESS_EXTERNAL_ORGS, PC_PEOPLE_ACCESS_EXTERNAL_TEAMS, PC_PEOPLE_ACCESS_EXTERNAL_SUBJECTS, PC_PEOPLE_ACCESS_ROLES, PC_PEOPLE_ACCESS_ASSIGNMENTS, PC_PEOPLE_ACCESS_PARENT_ASSIGNMENT, PC_PEOPLE_ACCESS_MEMBERS, PC_PEOPLE_ACCESS_INTERNAL_SUBJECTS } from "./native-control-read-plan";
+import { planIdentityControlRead, planIdentityStatement, PC_BEGIN_REPEATABLE_READ_ONLY, PC_COMMIT, PC_PEOPLE_ACCESS_ASSIGNMENTS, PC_PEOPLE_ACCESS_EXTERNAL_ORGS, PC_PEOPLE_ACCESS_EXTERNAL_SUBJECTS, PC_PEOPLE_ACCESS_EXTERNAL_TEAMS, PC_PEOPLE_ACCESS_INTERNAL_SUBJECTS, PC_PEOPLE_ACCESS_MEMBERS, PC_PEOPLE_ACCESS_PARENT_ASSIGNMENT, PC_PEOPLE_ACCESS_ROLES, PC_ROLLBACK, PC_USER_IDS_NAME_EMAIL_JSON } from "./native-control-read-plan";
 import { createHash } from "node:crypto";
 import type { PoolClient } from "pg";
 import type { PeopleAccessSnapshot, AccessSubject, PeopleRelationshipsSnapshot } from "@erpx/identity-access-ui/lib/people-access";
 import { permissionCatalog, hasPermission } from "@erpx/identity-access-ui/lib/permissions";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { transactionDatabase, type PostgresDatabase } from "@erpx/platform-runtime-server/public/runtime/postgres";
+import { executeNativeQuery } from "@erpx/platform-runtime-server/public/native-plan";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import { runtimeEnv } from "../../../../../platform/runtime/server/src/public/runtime";
 import { internalAccessPeople } from "@erpx/people-payroll-server/public/iam-subject-facts";
@@ -90,6 +91,7 @@ export async function peopleAccessSnapshot(db: PostgresDatabase, actor: IamActor
 async function readSnapshot(db: PostgresDatabase, actor: IamActor) {
   db = iamDb(db);
   const client = await db.pool.connect();
-  try { await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY"); const result = await snapshot(client, actor); await client.query("COMMIT"); return result; }
-  catch (error) { await client.query("ROLLBACK"); throw error; } finally { client.release(); }
+  const control = async (kind: string) => executeNativeQuery(client, await planIdentityControlRead(kind, []));
+  try { await control(PC_BEGIN_REPEATABLE_READ_ONLY); const result = await snapshot(client, actor); await control(PC_COMMIT); return result; }
+  catch (error) { await control(PC_ROLLBACK).catch(() => {}); throw error; } finally { client.release(); }
 }
