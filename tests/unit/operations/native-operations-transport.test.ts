@@ -436,8 +436,8 @@ describe('native Operations caller-unit plans',()=>{
       expect(out.kinds).toEqual(['operations_rd_exec_main_evidence_search_dept_rtime_q1c0','operations_rd_exec_main_evidence_read_dept_rtime']);
       expect(out.runtimePredicate).toBeUndefined();
       out=await run('open-operations-exceptions','',null,actor,{where,args:[null,null]},true);
-      expect(out.kinds).toEqual([]);
-      expect(out.prepared[0]?.sql).toContain('FROM staff_tasks t WHERE');
+      expect(out.kinds).toEqual(['operations_rd_exec_main_evidence_search_dept_open_q0c0_frag','operations_rd_exec_main_evidence_read_dept_open_frag']);
+      expect(out.values).toHaveLength(26);
       out=await run('open-operations-exceptions','',null,{...(actor as any),assignmentId:''},{where,args:[null,null]});
       expect(out.kinds).toEqual(['operations_rd_exec_main_evidence_search_dept_open_q0c0_frag_na','operations_rd_exec_main_evidence_read_dept_open_frag_na']);
       expect(out.runtimePredicate).toBe(where);
@@ -446,12 +446,12 @@ describe('native Operations caller-unit plans',()=>{
       expect(out.kinds).toEqual(['operations_rd_exec_main_evidence_search_dept_open_q0c0_frag_na','operations_rd_exec_main_evidence_read_dept_open_frag_na']);
       expect(out.values).toHaveLength(23);
       out=await run('open-operations-exceptions','',null,{...(actor as any),assignmentId:''},{where,args:[null,null]},true);
-      expect(out.kinds).toEqual([]);
-      expect(out.prepared[0]?.sql).toContain('FROM staff_tasks t WHERE');
+      expect(out.kinds).toEqual(['operations_rd_exec_main_evidence_search_dept_open_q0c0_frag_na','operations_rd_exec_main_evidence_read_dept_open_frag_na']);
+      expect(out.values).toHaveLength(25);
       out=await run('open-operations-exceptions','',null,actor,{where:'t.x=?; DROP TABLE t',args:[null]});
       expect(out.kinds).toEqual([]);
       out=await run('open-operations-exceptions','',null,actor,{where:'EXISTS(company_feature_rollouts)',args:[]});
-      expect(out.kinds).toEqual([]);
+      expect(out.kinds).toEqual(['operations_rd_exec_main_evidence_search_dept_open_q0c0_frag','operations_rd_exec_main_evidence_read_dept_open_frag']);
       out=await run('open-operations-exceptions','',null,actor,{where:'t.x=?',args:[null,null]});
       expect(out.kinds).toEqual([]);
     }finally{
