@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32068,
+    "revision": 32074,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T05:59:54.258Z",
-      "expiresAt": "2026-12-09T06:29:54.258Z",
+      "heartbeatAt": "2026-12-09T06:00:44.942Z",
+      "expiresAt": "2026-12-09T06:30:44.942Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -345906,6 +345906,58 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.projects.people-evaluation-facts",
+        "goalId": "G4",
+        "owner": "projects",
+        "title": "Projects people evaluation reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/projects/server/src/adapters/people-evaluation-facts.ts",
+          "modules/projects/server/src/adapters/native_read_sql.rs",
+          "modules/projects/server/src/adapters/native-projects-read.ts",
+          "modules/projects/server/src/adapters/evaluation_read_sources.rs",
+          "tests/unit/projects/**"
+        ],
+        "resources": [
+          "owner:projects"
+        ],
+        "claim": null,
+        "baseSha": "a37b9d84126d76ae162331f2aa3252c738b3527e",
+        "implementedCommit": "a359f39b732cac341090797e9d008015fcbe1795",
+        "lastPushedSha": "a359f39b732cac341090797e9d008015fcbe1795",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "a359f39b732cac341090797e9d008015fcbe1795",
+            "before": 2,
+            "after": 0,
+            "note": "10 kinds native (image x5 + rows x5, READS 28 -> 38); lead updated evaluation_read_sources.rs pin to native markers."
+          },
+          {
+            "command": "cargo test -p erpx-projects-server --lib",
+            "result": "passed",
+            "sourceSha": "a359f39b732cac341090797e9d008015fcbe1795",
+            "note": "65 passed (lead re-verified after pin update)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "a359f39b732cac341090797e9d008015fcbe1795",
+            "note": "worker exit 0; lead re-run showed only unrelated collaboration WIP errors (r46 test), none in projects files."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -345914,21 +345966,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3058,
-      "migratedPackets": 2612,
+      "totalPackets": 3059,
+      "migratedPackets": 2613,
       "statusCounts": {
         "pending": 16,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2612,
+        "migrated": 2613,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T05:59:57.245Z",
+    "updatedAt": "2026-12-09T06:00:48.797Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
