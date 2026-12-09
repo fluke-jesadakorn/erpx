@@ -286,10 +286,12 @@ async fn company_write(
     }
 }
 
-/// Plan an owner-owned read on the caller's already-open unit. No SQL is
-/// accepted from the wire: the kind is resolved against the native read
-/// registry and the exact SQL is returned for the caller to prepare and run.
-/// Reads carry no write ledger and never execute here.
+/// Plan an owner-owned read (or an allow-listed attachment version-step
+/// write, resolved only from the separate writes registry) on the caller's
+/// already-open unit. No SQL is accepted from the wire: the kind is resolved
+/// against the native registries and the exact SQL is returned for the
+/// caller to prepare and run. Reads carry no write ledger and never
+/// execute here; discrimination is exclusive by registry.
 async fn plan_read(
     State(state): State<Arc<AppState>>,
     Path(slug): Path<String>,
@@ -313,6 +315,7 @@ async fn plan_read(
             .map_err(|_| invalid())?;
         let command: NativeCommand = serde_json::from_slice(&body).map_err(|_| invalid())?;
         let statement = crate::adapters::native_command_sql::read_statement(&command.kind)
+            .or_else(|| crate::adapters::native_command_sql::write_statement(&command.kind))
             .ok_or_else(invalid)?;
         if command.values.len() != statement.bind_count {
             return Err(invalid());
@@ -345,6 +348,7 @@ async fn company_plan_read(
             .map_err(|_| invalid())?;
         let command: NativeCommand = serde_json::from_slice(&body).map_err(|_| invalid())?;
         let statement = crate::adapters::native_command_sql::read_statement(&command.kind)
+            .or_else(|| crate::adapters::native_command_sql::write_statement(&command.kind))
             .ok_or_else(invalid)?;
         if command.values.len() != statement.bind_count {
             return Err(invalid());

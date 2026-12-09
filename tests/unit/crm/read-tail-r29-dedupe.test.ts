@@ -116,7 +116,8 @@ describe('crm read-tail r29 byte-identical read families', () => {
     expect(service).toContain('CRM_GUARD_ATTACHMENT_OPPORTUNITY_VERSION');
     expect(policy).toContain('CRM_RD_ATTACHMENT_ACCOUNT_POLICY');
     expect(service).toContain('CRM_GUARD_ATTACHMENT_ACCOUNT_VERSION');
-    expect(service).toContain('UPDATE ${descriptor.table} SET version=version+1');
+    expect(service).toContain('nativeCrmWriteStatement(db, kind, [now, targetId, expectedVersion])');
+    expect(service).not.toContain('UPDATE ${descriptor.table}');
     expect(read).not.toContain('crmRelatedAggSql(');
     expect(read).not.toContain('nativeImageSql(');
     expect(read).toContain('CRM_RD_ATTACHMENT_OPPORTUNITY_IMAGE');
@@ -153,7 +154,7 @@ describe('crm read-tail r29 byte-identical read families', () => {
   });
 
   test('retirement:ts-statements folds the account-read anchor (26 -> 25)', () => {
-    expect(totalSelects()).toBe(14);
+    expect(totalSelects()).toBe(13);
     expect(totalSelects()).toBeLessThan(130);
   });
 });

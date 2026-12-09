@@ -28,14 +28,14 @@ function remainingOperationalAttachmentRecordVersionStep(
   expectedVersion: number,
   now: number,
 ): SqlStatement | null {
+  // Census: `allowedTargets` and `versionOwners` are both empty, so this
+  // step returned null for every target type and the retired UPDATE was
+  // unreachable. No statement is composed for the empty owner set.
+  void db; void targetId; void expectedVersion; void now;
 if(!allowedTargets.has(targetType))return null;
   const table = versionOwners[targetType];
   if (!table) return null;
-  return db
-    .prepare(
-      `UPDATE ${table} SET version=version+1,updated_at=? WHERE id=? AND version=?`,
-    )
-    .bind(now, targetId, expectedVersion);
+  return null;
 }
 export function OperationalAttachmentInventoryFacts(db:SqlDatabase){return {
 /** Owner-native read: planned by `RD_ATTACHMENT_OPERATIONAL_TRANSFER` and

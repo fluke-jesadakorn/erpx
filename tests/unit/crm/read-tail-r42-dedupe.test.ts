@@ -180,7 +180,8 @@ describe('crm read-tail r42 byte-identical existence-probe reuse', () => {
     expect(p).toContain('export const crmCaseEventReceiptWitnessSql=crmSelectOneSql(`crm_case_events event JOIN command_receipts receipt ON');
     expect(src('sales-package-obligations.ts')).toContain('CRM_RD_SALES_PACKAGE_OBLIGATIONS');
     expect(src('sales-package-obligations.ts')).not.toContain('crmSelectOneSql(');
-    expect(r).toContain('`SELECT 1 FROM${actorScopeSql}workforce_actor_scope WHERE ${current.where}`');
+    expect(r).toContain('nativeCrmReadFirst(currentKind,[actor.companyId,actor.branchId,actor.departmentId,...current.args],database)');
+    expect(r).not.toContain('SELECT 1 FROM${actorScopeSql}workforce_actor_scope');
     for (const [file, token] of [
       ['read-tail-r24-sql.ts', 'export const crmCreatorLeadScopeSql'],
       ['read-tail-r25-sql.ts', 'export const crmPurchaseRowProjection'],
@@ -202,7 +203,7 @@ describe('crm read-tail r42 byte-identical existence-probe reuse', () => {
   });
 
   test('retirement:ts-statements drops from the r42 AFTER=61 to 57 (r45)', () => {
-    expect(totalSelects()).toBe(14);
+    expect(totalSelects()).toBe(13);
     expect(totalSelects()).toBeLessThan(61);
   });
 });

@@ -312,6 +312,10 @@ export const ME_RD_INVITATION_BY_TOKEN = 'manage_rd_invitation_by_token';
 export const ME_RD_INVITATION_ACCEPTED_USER = 'manage_rd_invitation_accepted_user';
 export const ME_RD_COMPANY_PROVISIONING_ATTACHMENT_IMAGE =
   'manage_rd_company_provisioning_attachment_image';
+export const ME_RD_ATTACHMENT_CURRENT_PLAIN = 'manage_rd_attachment_current_plain';
+export const ME_RD_ATTACHMENT_CURRENT_HR = 'manage_rd_attachment_current_hr';
+export const ME_RD_ATTACHMENT_CURRENT_AUTHORITY = 'manage_rd_attachment_current_authority';
+export const ME_RD_ATTACHMENT_CURRENT_AUTHORITY_HR = 'manage_rd_attachment_current_authority_hr';
 
 /** Closed kind-to-bind-count map. No unregistered kind reaches the owner. */
 const BIND_COUNTS = new Map<string, number>([
@@ -335,6 +339,10 @@ const BIND_COUNTS = new Map<string, number>([
   [ME_GD_COMPANY_PROVISIONING_VERSION, 3],
   [ME_GD_BETA_MEMBER_CAPACITY, 2],
   [ME_GD_BETA_BRANCH_CAPACITY, 2],
+  [ME_RD_ATTACHMENT_CURRENT_PLAIN, 19],
+  [ME_RD_ATTACHMENT_CURRENT_HR, 23],
+  [ME_RD_ATTACHMENT_CURRENT_AUTHORITY, 25],
+  [ME_RD_ATTACHMENT_CURRENT_AUTHORITY_HR, 29],
 ]);
 
 const identifier = (value: unknown): value is string =>

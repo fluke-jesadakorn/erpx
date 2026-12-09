@@ -653,17 +653,14 @@ describe('native CRM analytics scope read registry', () => {
     expect(analytics).not.toContain('peopleProjectionSources');
   });
 
-  it('leaves only the closed dynamic cross-owner residuals', () => {
+  it('leaves no audit residuals in the CRM adapters', () => {
     const findings = audit().filter(finding => finding.path.startsWith('modules/crm/'));
-    expect(findings).toHaveLength(2);
+    expect(findings).toHaveLength(0);
     const counts = Object.fromEntries([...new Set(findings.map(finding => finding.path))].sort().map(path => [
       path.replace('modules/crm/server/src/adapters/', ''),
       findings.filter(finding => finding.path === path).length,
     ]));
-    expect(counts).toEqual({
-      'attachment-read.ts': 1,
-      'attachments-service-facts.ts': 1,
-    });
+    expect(counts).toEqual({});
     for (const finding of findings) {
       expect(finding.snippet).not.toMatch(/LOCK TABLE|FOR UPDATE|FOR SHARE|pg_advisory/i);
     }

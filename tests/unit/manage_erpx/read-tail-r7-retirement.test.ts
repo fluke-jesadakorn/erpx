@@ -34,13 +34,11 @@ const VERSION_GUARD_SQL =
   'EXISTS(SELECT 1 FROM company_provisioning WHERE company_id=? AND company_id=? AND version=?)';
 
 describe('manage_erpx read-tail r7 fixed SELECT/guard retirement', () => {
-  it('leaves only the dynamic cross-owner workforce scope probe (7 -> 1)', () => {
+  it('leaves no workforce scope probe residual (7 -> 0)', () => {
     const findings = audit().filter(finding =>
       finding.path.startsWith('modules/manage-erpx/server/src/'),
     );
-    expect(findings.map(finding => `${finding.path}:${finding.kind}`)).toEqual([
-      'modules/manage-erpx/server/src/adapters/company-provisioning-attachment-read.ts:literal',
-    ]);
+    expect(findings.map(finding => `${finding.path}:${finding.kind}`)).toEqual([]);
   });
 
   it('owns the retired capacity and AI-usage reads in the Rust registry only', async () => {
@@ -126,7 +124,7 @@ describe('manage_erpx read-tail r7 fixed SELECT/guard retirement', () => {
     expect(transport).not.toMatch(/\.prepare\(/);
   });
 
-  it('deletes the replaced fixed SQL helpers and lowers the TS SELECT count 10 -> 5', async () => {
+  it('deletes the replaced fixed SQL helpers and lowers the TS SELECT count 10 -> 3', async () => {
     for (const file of [
       'company-provisioning-point-sql.ts',
       'beta-member-count-sql.ts',
@@ -137,7 +135,7 @@ describe('manage_erpx read-tail r7 fixed SELECT/guard retirement', () => {
     expect(point).not.toContain('SELECT ');
     expect(point).toContain('betaPolicyPointKind');
     const total = (await tsSources(srcDir)).join('\n').match(/SELECT /g)?.length ?? 0;
-    expect(total).toBe(5);
+    expect(total).toBe(3);
     expect(total).toBeLessThan(10);
   });
 });

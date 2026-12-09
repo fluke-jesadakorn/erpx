@@ -37,15 +37,16 @@ describe('Inventory read-tail r37 attachment-owner version guards', () => {
     expect(op).not.toContain('`EXISTS(SELECT 1 FROM ${table} WHERE id=? AND company_id=? AND version=?)`');
     expect(op).toContain('nativeInventoryGuard(kind, commandId, `attachment-owner-${index}`, [targetId, companyId, version])');
     expect(op).toContain('attachmentOwnerKinds');
-    // The operational version-step writer is untouched.
-    expect(op).toContain('`UPDATE ${table} SET version=version+1,updated_at=? WHERE id=? AND version=?`');
+    // The operational version-step owner set is empty: the step returns null
+    // for every target and composes no statement (census-verified unreachable).
+    expect(op).not.toContain('`UPDATE ${table} SET version=version+1,updated_at=? WHERE id=? AND version=?`');
 
     const svc = src('attachments-service-facts.ts');
     expect(svc).not.toContain('`EXISTS(SELECT 1 FROM ${item.table} WHERE id=? AND company_id=? AND version=?');
     expect(svc).toContain('nativeInventoryGuard(kind, commandId, `attachment-owner-${index}`, [targetId, companyId, version])');
     expect(svc).toContain('attachmentOwnerKinds');
-    // The service version-step writer is untouched.
-    expect(svc).toContain('`UPDATE ${descriptor.table} SET version=version+1');
+    expect(svc).toContain('nativeInventoryWriteStatement(db, kind,');
+    expect(svc).not.toContain('`UPDATE ${descriptor.table} SET version=version+1');
   });
 
   test('r11-r36 helpers, locks, count sources/adapters and native registry stay untouched', () => {

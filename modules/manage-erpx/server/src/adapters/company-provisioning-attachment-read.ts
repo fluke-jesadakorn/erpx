@@ -13,6 +13,7 @@ import {attachmentDeniedReadAudits} from '@erpx/files-server/public/attachment-d
 import {attachmentReadSource,attachmentPrivateReadSourceLocks,assertAttachmentReadRoute,requirePrivateAttachmentReaderCurrent,bufferedAttachmentRead,type AttachmentReadRoute,type AttachmentReadSource} from '@erpx/files-server/public/private-attachment-reads';
 
 import {isCompanyProvisioningAttachmentReadTarget,companyProvisioningAttachmentReadSourceImage,companyProvisioningAttachmentReadSourceLocks} from '@erpx/manage-erpx-server/adapters/company-provisioning-attachment-read-sources';
+import {nativeManageOwnerReadFirst,ME_RD_ATTACHMENT_CURRENT_PLAIN,ME_RD_ATTACHMENT_CURRENT_HR,ME_RD_ATTACHMENT_CURRENT_AUTHORITY,ME_RD_ATTACHMENT_CURRENT_AUTHORITY_HR} from './native-owner-read';
 const identity=(actor:WorkContext)=>JSON.stringify(actor);
 function changed(){return new ApiError(409,'COMPANY_PROVISIONING_FILE_READ_CHANGED','The original CompanyProvisioning evidence, native source or current account changed during its private read.');}
 /** Foundation evidence keeps its original Company policy. Package leases only
@@ -27,7 +28,7 @@ export async function withCompanyProvisioningAttachmentContentRead<Result extend
   await database.batch([...(await companyProvisioningAttachmentReadSourceLocks(database)),attachmentPrivateReadSourceLocks(database),...privateFileDenialAuthoritySourceLocks(database)]);
   await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);await database.batch(purchase.slice(1));
   const source=await attachmentReadSource(database,actor.companyId,linkId);assertAttachmentReadRoute(selected,source);if(!source)throw changed();
-  const before=await companyProvisioningAttachmentReadSourceImage(database,actor,source.targetType,source.targetId),currentScope=currentAssignmentReadScope(actor,'workforce_actor_scope'),initiallyCurrent=!!await database.prepare(`SELECT 1 FROM(SELECT ?::text company_id,?::text branch_id,?::text department_id)workforce_actor_scope WHERE ${currentScope.where}`).bind(actor.companyId,actor.branchId,actor.departmentId,...currentScope.args).first();
+  const before=await companyProvisioningAttachmentReadSourceImage(database,actor,source.targetType,source.targetId),currentScope=currentAssignmentReadScope(actor,'workforce_actor_scope'),hrCurrent=actor.iam?.hrAppointmentVersion!==undefined,currentKind=actor.authority?hrCurrent?ME_RD_ATTACHMENT_CURRENT_AUTHORITY_HR:ME_RD_ATTACHMENT_CURRENT_AUTHORITY:hrCurrent?ME_RD_ATTACHMENT_CURRENT_HR:ME_RD_ATTACHMENT_CURRENT_PLAIN,initiallyCurrent=!!await nativeManageOwnerReadFirst(currentKind,[actor.companyId,actor.branchId,actor.departmentId,...currentScope.args],database);
   const deniedAuthority=initiallyCurrent?null:await privateFileDenialAuthorityWitness(database,actor),checkpoint=new Set((await attachmentDeniedReadAudits(database,actor,linkId)).map(event=>event.id));
   const check=async(authorizeSource:boolean,denial=false)=>{
    if(identity(actor)!==context)throw changed();

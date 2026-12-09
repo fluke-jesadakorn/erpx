@@ -110,6 +110,11 @@ pub const LEARNING_RD_CURRENT_ASSIGNMENT_RECORDS_READ: &str = "learning_rd_curre
 pub const LEARNING_RD_CURRENT_ASSIGNMENT_RECORDS_WRITE: &str = "learning_rd_current_assignment_records_write";
 pub const LEARNING_RD_CURRENT_ASSIGNMENT_RECORDS_REVIEW: &str = "learning_rd_current_assignment_records_review";
 
+pub const LEARNING_RD_ATTACHMENT_CURRENT_PLAIN: &str = "learning_rd_attachment_current_plain";
+pub const LEARNING_RD_ATTACHMENT_CURRENT_HR: &str = "learning_rd_attachment_current_hr";
+pub const LEARNING_RD_ATTACHMENT_CURRENT_AUTHORITY: &str = "learning_rd_attachment_current_authority";
+pub const LEARNING_RD_ATTACHMENT_CURRENT_AUTHORITY_HR: &str = "learning_rd_attachment_current_authority_hr";
+
 const KINDS: &[&str] = &[
     LEARNING_RD_ATTACHMENT_PURCHASE_COURSE_SOURCE,
     LEARNING_RD_ATTACHMENT_PURCHASE_ASSIGNMENT_SOURCE,
@@ -158,6 +163,10 @@ const KINDS: &[&str] = &[
     LEARNING_RD_CURRENT_ASSIGNMENT_RECORDS_READ,
     LEARNING_RD_CURRENT_ASSIGNMENT_RECORDS_WRITE,
     LEARNING_RD_CURRENT_ASSIGNMENT_RECORDS_REVIEW,
+    LEARNING_RD_ATTACHMENT_CURRENT_PLAIN,
+    LEARNING_RD_ATTACHMENT_CURRENT_HR,
+    LEARNING_RD_ATTACHMENT_CURRENT_AUTHORITY,
+    LEARNING_RD_ATTACHMENT_CURRENT_AUTHORITY_HR,
 ];
 
 /// Every allow-listed owner plan kind in registry order.
@@ -176,7 +185,7 @@ mod tests {
 
     #[test]
     fn registry_has_exactly_the_retired_owner_kinds() {
-        assert_eq!(kinds().len(), 47);
+        assert_eq!(kinds().len(), 51);
         assert_eq!(sources().statements.len(), kinds().len());
         for kind in kinds() {
             assert!(statement(kind).is_some(), "{kind}");
@@ -321,6 +330,10 @@ mod tests {
             (LEARNING_RD_CURRENT_ASSIGNMENT_RECORDS_READ, 975usize, 9usize, "26c7e81a04515d520cc3b7886426a40f57c0a4be9f81f91f918b734292f5325f"),
             (LEARNING_RD_CURRENT_ASSIGNMENT_RECORDS_WRITE, 976usize, 9usize, "9d4e8ce84971e3c1b1f3c6396d058a501fbf90c17716ff0c9892ac3c17dd0f8d"),
             (LEARNING_RD_CURRENT_ASSIGNMENT_RECORDS_REVIEW, 977usize, 9usize, "e64507ddf4cfa76afb4d6b0be75e340bfc3d79dc19c37639e8025fcda1f66e8f"),
+            (LEARNING_RD_ATTACHMENT_CURRENT_PLAIN, 1154usize, 19usize, "16f054a1c0db37ea50c4c715ba46a251787b26e2117013213363c2b56bb3fedb"),
+            (LEARNING_RD_ATTACHMENT_CURRENT_HR, 2233usize, 23usize, "0c383ccf8c99b7d313f8d825d52b1e3eadf52122ead5f488a7cabd366a03dfb8"),
+            (LEARNING_RD_ATTACHMENT_CURRENT_AUTHORITY, 1400usize, 25usize, "044ee8ff82d257d4f002404f5109ea827d842747a4b5b41dcee1d14423097291"),
+            (LEARNING_RD_ATTACHMENT_CURRENT_AUTHORITY_HR, 2479usize, 29usize, "5eb5a14399822e0f2639ff17ed809b9265852538abc01d3dd9dc2dc0ec478149"),
         ] {
             let sql = statement(kind).expect("kind");
             assert_eq!(sql.len(), bytes, "{kind}");
@@ -361,7 +374,7 @@ mod tests {
         // purchase read witness carried one. Every kind now balances.
         assert_eq!(
             digest(LEARNING_PLAN_SOURCES_JSON),
-            "89c5a07119569095a1434713d1637ad30f71dfbd080d9d1818ee43b00c351e94"
+            "d5e6763a920ae30765aef4d5bbb66dac9e00d899193160631ed2022ce85085d9"
         );
     }
 }

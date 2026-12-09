@@ -120,7 +120,7 @@ describe('crm read-tail r51 byte-identical lead-select head', () => {
     expect(src('read-tail-r49-sql.ts')).toContain('crmJsonbAggregateSql = (body: string) => crmSelectBodySql(`jsonb_agg(to_jsonb(${body}`)');
     expect(src('read-tail-r50-sql.ts')).toContain('export const crmSelectExprSql = (body: string) => crmSelectBodySql(`(${body}`)');
     const a = src('attachment-read.ts');
-    expect(a).toContain('`SELECT 1 FROM${actorScopeSql}workforce_actor_scope WHERE ${current.where}`');
+    expect(a).toContain('nativeCrmReadFirst(currentKind,[actor.companyId,actor.branchId,actor.departmentId,...current.args],database)');
     expect(a).toContain('await database.batch([crmAttachmentCustomerSourceLocks(database)');
     expect(a).toContain('await lockQueuedCommandAuthority(database);');
     const p = src('purchases.ts');
@@ -132,7 +132,7 @@ describe('crm read-tail r51 byte-identical lead-select head', () => {
   });
 
   test('retirement:ts-statements folds the r51 head into r42 (41 -> 40)', () => {
-    expect(totalSelects()).toBe(14);
+    expect(totalSelects()).toBe(13);
     expect(totalSelects()).toBeLessThan(41);
   });
 });

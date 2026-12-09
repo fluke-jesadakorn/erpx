@@ -159,7 +159,7 @@ describe('crm read-tail r46 byte-identical projection/FROM head', () => {
   });
 
   test('retirement:ts-statements folds the projection/FROM head (40 -> 39)', () => {
-    expect(totalSelects()).toBe(14);
+    expect(totalSelects()).toBe(13);
     expect(totalSelects()).toBeLessThan(40);
   });
 });

@@ -73,7 +73,7 @@ describe('crm read-tail r49 byte-identical JSONB-aggregate read head', () => {
     expect(src('read-tail-r47-sql.ts')).toContain('crmOwnedListSql = (');
     expect(src('read-tail-r48-sql.ts')).toContain('crmCompanyScopeSql = (tail: string) => crmSelectBodySql(`?::text company_id${tail}`)');
     const a = src('attachment-read.ts');
-    expect(a).toContain('`SELECT 1 FROM${actorScopeSql}workforce_actor_scope WHERE ${current.where}`');
+    expect(a).toContain('nativeCrmReadFirst(currentKind,[actor.companyId,actor.branchId,actor.departmentId,...current.args],database)');
     expect(a).toContain('await database.batch([crmAttachmentCustomerSourceLocks(database)');
     expect(a).toContain('await lockQueuedCommandAuthority(database);');
     expect(src('purchases.ts')).toContain('CRM_RD_COMMAND_RECEIPT_EXISTS');
@@ -91,7 +91,7 @@ describe('crm read-tail r49 byte-identical JSONB-aggregate read head', () => {
   });
 
   test('retirement:ts-statements folds the JSONB-aggregate head (35 -> 34)', () => {
-    expect(totalSelects()).toBe(14);
+    expect(totalSelects()).toBe(13);
     expect(totalSelects()).toBeLessThan(35);
   });
 });

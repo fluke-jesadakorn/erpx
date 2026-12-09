@@ -62,6 +62,10 @@ export const LEARNING_RD_RECORD_READ_PROD_DENIED = 'learning_rd_record_read_prod
 export const LEARNING_RD_CURRENT_ASSIGNMENT_RECORDS_READ = 'learning_rd_current_assignment_records_read';
 export const LEARNING_RD_CURRENT_ASSIGNMENT_RECORDS_WRITE = 'learning_rd_current_assignment_records_write';
 export const LEARNING_RD_CURRENT_ASSIGNMENT_RECORDS_REVIEW = 'learning_rd_current_assignment_records_review';
+export const LEARNING_RD_ATTACHMENT_CURRENT_PLAIN = 'learning_rd_attachment_current_plain';
+export const LEARNING_RD_ATTACHMENT_CURRENT_HR = 'learning_rd_attachment_current_hr';
+export const LEARNING_RD_ATTACHMENT_CURRENT_AUTHORITY = 'learning_rd_attachment_current_authority';
+export const LEARNING_RD_ATTACHMENT_CURRENT_AUTHORITY_HR = 'learning_rd_attachment_current_authority_hr';
 
 export type LearningPlanValue = string | number | null;
 const SOURCES: Readonly<Record<string, string>> = contract;

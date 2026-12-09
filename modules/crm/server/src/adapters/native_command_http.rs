@@ -306,14 +306,18 @@ async fn plan_lock(
     }
 }
 
-/// Resolve an allow-listed owner statement. Reads and guard conditions share
-/// the plan route; unknown kinds are never resolvable.
+/// Resolve an allow-listed owner statement. Reads, guard conditions and
+/// attachment version-step writes (resolved only from the separate writes
+/// registry) share the plan route; unknown kinds are never resolvable.
 fn planned_statement(kind: &str) -> Option<(&'static str, usize)> {
     if let Some(read) = crate::adapters::native_read_sql::read_statement(kind) {
         return Some((read.sql, read.bind_count));
     }
-    crate::adapters::native_guard_sql::guard_statement(kind)
-        .map(|guard| (guard.condition, guard.bind_count))
+    if let Some(guard) = crate::adapters::native_guard_sql::guard_statement(kind) {
+        return Some((guard.condition, guard.bind_count));
+    }
+    crate::adapters::native_read_sql::write_statement(kind)
+        .map(|write| (write.sql, write.bind_count))
 }
 
 /// Private Company-keyed router for workers with no browser WorkContext.

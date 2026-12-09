@@ -11,8 +11,7 @@ import {isTransactionalSqlDatabase,type SqlDatabase,type StoredFile} from '@erpx
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {attachmentDeniedReadAudits} from '@erpx/files-server/public/attachment-denied-read-audits';
 import {attachmentReadSource,attachmentPrivateReadSourceLocks,assertAttachmentReadRoute,requirePrivateAttachmentReaderCurrent,bufferedAttachmentRead,type AttachmentReadRoute,type AttachmentReadSource} from '@erpx/files-server/public/private-attachment-reads';
-import {actorScopeProbe,existsRowProbe} from './learning-read-sql';
-import {LEARNING_LOCK_ATTACHMENT_READ_SOURCES,LEARNING_RD_ATTACHMENT_READ_IMAGE,nativeLearningLock,nativeLearningReadFirst} from './native-learning-plan';
+import {LEARNING_LOCK_ATTACHMENT_READ_SOURCES,LEARNING_RD_ATTACHMENT_READ_IMAGE,LEARNING_RD_ATTACHMENT_CURRENT_PLAIN,LEARNING_RD_ATTACHMENT_CURRENT_HR,LEARNING_RD_ATTACHMENT_CURRENT_AUTHORITY,LEARNING_RD_ATTACHMENT_CURRENT_AUTHORITY_HR,nativeLearningLock,nativeLearningReadFirst} from './native-learning-plan';
 
 export function isLearningAttachmentReadTarget(target:string){return target==='learning_course'||target==='learning_assignment';}
 const identity=(actor:WorkContext)=>JSON.stringify(actor);
@@ -32,7 +31,7 @@ export async function withLearningAttachmentContentRead<Result extends {object:S
   await database.batch([nativeLearningLock(LEARNING_LOCK_ATTACHMENT_READ_SOURCES,[],database),attachmentPrivateReadSourceLocks(database),...privateFileDenialAuthoritySourceLocks(database)]);
   await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);await database.batch(purchase.slice(1));
   const source=await attachmentReadSource(database,actor.companyId,linkId);assertAttachmentReadRoute(selected,source);if(!source)throw changed();
-  const before=await image(database,actor.companyId,source.targetType,source.targetId),currentScope=currentAssignmentReadScope(actor,'workforce_actor_scope'),initiallyCurrent=!!await database.prepare(existsRowProbe(`FROM${actorScopeProbe})workforce_actor_scope`, currentScope.where)).bind(actor.companyId,actor.branchId,actor.departmentId,...currentScope.args).first();
+  const before=await image(database,actor.companyId,source.targetType,source.targetId),currentScope=currentAssignmentReadScope(actor,'workforce_actor_scope'),hrCurrent=actor.iam?.hrAppointmentVersion!==undefined,currentKind=actor.authority?hrCurrent?LEARNING_RD_ATTACHMENT_CURRENT_AUTHORITY_HR:LEARNING_RD_ATTACHMENT_CURRENT_AUTHORITY:hrCurrent?LEARNING_RD_ATTACHMENT_CURRENT_HR:LEARNING_RD_ATTACHMENT_CURRENT_PLAIN,initiallyCurrent=!!await nativeLearningReadFirst(currentKind,[actor.companyId,actor.branchId,actor.departmentId,...currentScope.args],database);
   const deniedAuthority=initiallyCurrent?null:await privateFileDenialAuthorityWitness(database,actor),checkpoint=new Set((await attachmentDeniedReadAudits(database,actor,linkId)).map(event=>event.id));
   const check=async(authorizeSource:boolean,denial=false)=>{
    if(identity(actor)!==context)throw changed();

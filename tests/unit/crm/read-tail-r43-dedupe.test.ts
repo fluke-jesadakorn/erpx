@@ -158,7 +158,7 @@ describe('crm read-tail r43 byte-identical scalar-subquery reuse', () => {
   });
 
   test('retirement:ts-statements folds the scalar-subquery head (33 -> 32)', () => {
-    expect(totalSelects()).toBe(14);
+    expect(totalSelects()).toBe(13);
     expect(totalSelects()).toBeLessThan(33);
   });
 });

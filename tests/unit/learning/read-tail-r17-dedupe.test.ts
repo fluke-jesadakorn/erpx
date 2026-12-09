@@ -37,7 +37,7 @@ describe('Learning read-tail r17 existsRowProbe', () => {
     const shared = src('learning-read-sql.ts');
     expect(shared.match(/export const existsRowProbe =/g) ?? []).toHaveLength(1);
     // d638334fc moved the sensitive-version and file-source probes into the native plan.
-    for (const [file, count] of [['attachments-sensitive-facts.ts', 0], ['attachment-purchases.ts', 0], ['attachment-read.ts', 1], ['evaluation-source-policy.ts', 1]] as const) {
+    for (const [file, count] of [['attachments-sensitive-facts.ts', 0], ['attachment-purchases.ts', 0], ['attachment-read.ts', 0], ['evaluation-source-policy.ts', 1]] as const) {
       expect(src(file).match(/existsRowProbe\(/g) ?? []).toHaveLength(count);
     }
     expect(src('attachment-read.ts')).toContain('LEARNING_RD_ATTACHMENT_READ_IMAGE');

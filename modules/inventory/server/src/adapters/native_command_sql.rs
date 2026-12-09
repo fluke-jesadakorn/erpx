@@ -3651,6 +3651,72 @@ pub fn read_statement(kind: &str) -> Option<&'static NativeStatement> {
     }
 }
 
+
+/// Owner-planned caller-unit attachment version steps retired from
+/// `attachments-service-facts.ts`. The axum `command-plan` route resolves
+/// these write kinds only from this registry (in addition to reads); the
+/// caller executes the returned statement on its own open unit with the
+/// same binds. The `inventory_lots` step carries no `updated_at` bind,
+/// matching the retired literal.
+pub const WR_ATTACHMENT_VERSION_COUNTS: &str = "inventory_write_attachment_version_counts";
+const SQL_WR_ATTACHMENT_VERSION_COUNTS: &str = r#"UPDATE inventory_counts SET version=version+1,updated_at=? WHERE id=? AND version=?"#;
+const WRITE_ATTACHMENT_VERSION_COUNTS: NativeStatement = NativeStatement {
+    kind: WR_ATTACHMENT_VERSION_COUNTS,
+    sql: SQL_WR_ATTACHMENT_VERSION_COUNTS,
+    bind_count: 3,
+    scope: "holding",
+};
+pub const WR_ATTACHMENT_VERSION_TRANSFERS: &str = "inventory_write_attachment_version_transfers";
+const SQL_WR_ATTACHMENT_VERSION_TRANSFERS: &str = r#"UPDATE inventory_transfers SET version=version+1,updated_at=? WHERE id=? AND version=?"#;
+const WRITE_ATTACHMENT_VERSION_TRANSFERS: NativeStatement = NativeStatement {
+    kind: WR_ATTACHMENT_VERSION_TRANSFERS,
+    sql: SQL_WR_ATTACHMENT_VERSION_TRANSFERS,
+    bind_count: 3,
+    scope: "holding",
+};
+pub const WR_ATTACHMENT_VERSION_TRANSIT: &str = "inventory_write_attachment_version_transit";
+const SQL_WR_ATTACHMENT_VERSION_TRANSIT: &str = r#"UPDATE inventory_transit SET version=version+1,updated_at=? WHERE id=? AND version=?"#;
+const WRITE_ATTACHMENT_VERSION_TRANSIT: NativeStatement = NativeStatement {
+    kind: WR_ATTACHMENT_VERSION_TRANSIT,
+    sql: SQL_WR_ATTACHMENT_VERSION_TRANSIT,
+    bind_count: 3,
+    scope: "holding",
+};
+pub const WR_ATTACHMENT_VERSION_LOTS: &str = "inventory_write_attachment_version_lots";
+const SQL_WR_ATTACHMENT_VERSION_LOTS: &str = r#"UPDATE inventory_lots SET version=version+1 WHERE id=? AND version=?"#;
+const WRITE_ATTACHMENT_VERSION_LOTS: NativeStatement = NativeStatement {
+    kind: WR_ATTACHMENT_VERSION_LOTS,
+    sql: SQL_WR_ATTACHMENT_VERSION_LOTS,
+    bind_count: 2,
+    scope: "holding",
+};
+pub const WR_ATTACHMENT_VERSION_LANDED_COSTS: &str = "inventory_write_attachment_version_landed_costs";
+const SQL_WR_ATTACHMENT_VERSION_LANDED_COSTS: &str = r#"UPDATE inventory_landed_costs SET version=version+1,updated_at=? WHERE id=? AND version=?"#;
+const WRITE_ATTACHMENT_VERSION_LANDED_COSTS: NativeStatement = NativeStatement {
+    kind: WR_ATTACHMENT_VERSION_LANDED_COSTS,
+    sql: SQL_WR_ATTACHMENT_VERSION_LANDED_COSTS,
+    bind_count: 3,
+    scope: "holding",
+};
+
+const WRITES: &[NativeStatement] = &[
+    WRITE_ATTACHMENT_VERSION_COUNTS,
+    WRITE_ATTACHMENT_VERSION_TRANSFERS,
+    WRITE_ATTACHMENT_VERSION_TRANSIT,
+    WRITE_ATTACHMENT_VERSION_LOTS,
+    WRITE_ATTACHMENT_VERSION_LANDED_COSTS,
+];
+
+/// Resolve an allow-listed owner write kind. Write kinds are never reads.
+pub fn write_statement(kind: &str) -> Option<&'static NativeStatement> {
+    WRITES.iter().find(|statement| statement.kind == kind)
+}
+
+/// Whether a kind is an allow-listed owner write (never a read).
+pub fn is_write(kind: &str) -> bool {
+    write_statement(kind).is_some()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -4597,4 +4663,28 @@ mod tests {
             assert_eq!(format!("{:x}", Sha256::digest(read.sql.as_bytes())), hash, "{kind}");
         }
     }
+    #[test]
+    fn attachment_version_steps_match_retired_owner_statements() {
+        use sha2::{Digest, Sha256};
+        let cases = [
+            (WR_ATTACHMENT_VERSION_COUNTS, 3usize, "2953802af787d52a0fd2ef4a488ef34e04ba9e60c42bb394b0f052394d4f998c"),
+            (WR_ATTACHMENT_VERSION_TRANSFERS, 3usize, "68dbe4f21e804532700d3d1fc4a87bfc52855b4788f29599a924f60ea0afdd12"),
+            (WR_ATTACHMENT_VERSION_TRANSIT, 3usize, "fa3f3afa6779b9943c6a227db1494b0e460a544a6623581e5540a9f72cb900a6"),
+            (WR_ATTACHMENT_VERSION_LOTS, 2usize, "591333d86970154b7dfb813a616c0bbdd5bcdb8ae9ff65eb84e7b52b74d1d3ce"),
+            (WR_ATTACHMENT_VERSION_LANDED_COSTS, 3usize, "f13ce36faf558576492d0e06c6dafc73f3a85724959c79fb11302336164c5cb2"),
+        ];
+        for (kind, binds, hash) in cases {
+            let write = write_statement(kind).expect("write kind");
+            assert_eq!(write.bind_count, binds, "{kind}");
+            assert_eq!(write.sql.matches('?').count(), binds, "{kind}");
+            assert_eq!(write.scope, "holding", "{kind}");
+            assert!(write.sql.starts_with("UPDATE "), "{kind}");
+            assert_eq!(format!("{:x}", Sha256::digest(write.sql.as_bytes())), hash, "{kind}");
+            assert!(is_write(kind), "{kind}");
+            assert!(read_statement(kind).is_none(), "{kind}");
+        }
+        assert!(write_statement(RD_ATTACHMENT_OPERATIONAL_TRANSFER).is_none());
+        assert!(write_statement("inventory_write_not_registered").is_none());
+    }
+
 }

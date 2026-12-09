@@ -128,7 +128,7 @@ describe('crm read-tail r45 byte-identical SELECT 1 probe reuse', () => {
   });
 
   test('leaves the no-space attachment probe and direct command-receipt reads untouched', () => {
-    expect(src('attachment-read.ts')).toContain('`SELECT 1 FROM${actorScopeSql}workforce_actor_scope WHERE ${current.where}`');
+    expect(src('attachment-read.ts')).toContain('nativeCrmReadFirst(currentKind,[actor.companyId,actor.branchId,actor.departmentId,...current.args],database)');
     expect(src('purchases.ts')).toContain('CRM_RD_COMMAND_RECEIPT_EXISTS');
   });
 
@@ -139,7 +139,7 @@ describe('crm read-tail r45 byte-identical SELECT 1 probe reuse', () => {
   });
 
   test('retirement:ts-statements drops from the r44 AFTER=61 to 57', () => {
-    expect(totalSelects()).toBe(14);
+    expect(totalSelects()).toBe(13);
     expect(totalSelects()).toBeLessThan(61);
   });
 });

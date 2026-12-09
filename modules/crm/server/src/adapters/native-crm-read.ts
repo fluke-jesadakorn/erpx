@@ -334,3 +334,52 @@ export async function nativeCrmReadPlan(
 ): Promise<Readonly<{ sql: string; values: readonly unknown[] }>> {
   return plan(kind, values);
 }
+
+/** Attachment version-step write kinds shared with the Rust write registry
+ * in `native_read_sql.rs`. */
+export const CRM_WRITE_ATTACHMENT_ACCOUNT_VERSION_STEP = 'crm_write_attachment_account_version_step';
+export const CRM_WRITE_ATTACHMENT_OPPORTUNITY_VERSION_STEP = 'crm_write_attachment_opportunity_version_step';
+
+/** Attachment-read current-assignment probe kinds shared with the Rust read
+ * registry in `native_read_access_sql.rs`. The four variants are the
+ * authority-context and HR-appointment combinations of
+ * `currentAssignmentReadScope` (no permission argument at this caller). */
+export const CRM_RD_ATTACHMENT_CURRENT_PLAIN = 'crm_rd_attachment_current_plain';
+export const CRM_RD_ATTACHMENT_CURRENT_HR = 'crm_rd_attachment_current_hr';
+export const CRM_RD_ATTACHMENT_CURRENT_AUTHORITY = 'crm_rd_attachment_current_authority';
+export const CRM_RD_ATTACHMENT_CURRENT_AUTHORITY_HR = 'crm_rd_attachment_current_authority_hr';
+
+/** One owner-planned caller-unit write descriptor. Planning happens at
+ * execution time (through the route's write branch) so a retained synchronous
+ * attachment contract can still hand the descriptor to its native effect
+ * runner on the caller's open unit; no SQL is composed here and row counts
+ * stay unchecked exactly as the retired literal's batch semantics. */
+export function nativeCrmWriteStatement(
+  db: SqlDatabase,
+  kind: string,
+  values: readonly unknown[],
+): SqlStatement {
+  if (!/^crm_write_[a-z0-9_]{1,100}$/.test(kind)) return unavailable();
+  let context: { db?: SqlDatabase; key?: string; companyId?: string; now?: number } | undefined;
+  const bound = [...values];
+  const execute = async (): Promise<SqlResult<Record<string, unknown>>> => {
+    const planned = await plan(kind, bound);
+    const results = await executeNativeBatch<Record<string, unknown>>(context?.db ?? db, [planned]);
+    return results[0] ?? { results: [], success: true, meta: { changes: 0, duration: 0 } };
+  };
+  const descriptor = {
+    __nativeWrite: true as const,
+    kind,
+    withContext(next: { db?: SqlDatabase; key?: string; companyId?: string; now?: number }) { context = { ...context, ...next }; return descriptor; },
+    bind(...extra: unknown[]) { bound.push(...extra); return descriptor; },
+    run() { return execute(); },
+    async first<T = Record<string, unknown>>(): Promise<T | null> {
+      return ((await execute()).results[0] as T | undefined) ?? null;
+    },
+    async all<T = Record<string, unknown>>(): Promise<SqlResult<T>> {
+      return (await execute()) as unknown as SqlResult<T>;
+    },
+    async raw<T = unknown[]>(): Promise<T[]> { return [] as T[]; },
+  };
+  return descriptor as unknown as SqlStatement;
+}

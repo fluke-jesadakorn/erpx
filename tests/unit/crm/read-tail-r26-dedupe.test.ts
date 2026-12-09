@@ -100,7 +100,7 @@ describe('crm read-tail r26 byte-identical read families', () => {
   });
 
   test('retirement:ts-statements folds both r26 heads (25 -> 23)', () => {
-    expect(totalSelects()).toBe(14);
+    expect(totalSelects()).toBe(13);
     expect(totalSelects()).toBeLessThanOrEqual(132);
     expect(totalSelects()).toBeLessThan(136);
   });

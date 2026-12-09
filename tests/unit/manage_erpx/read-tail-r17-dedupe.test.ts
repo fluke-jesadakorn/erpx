@@ -48,7 +48,7 @@ describe('manage_erpx beta AI-usage fixed read native cutover (r7)', () => {
 
   it('lowers the owner TS SELECT count from the recorded BEFORE=20 baseline', async () => {
     const total = (await tsSources(srcDir)).join('\n').match(/SELECT /g)?.length ?? 0;
-    expect(total).toBe(5);
+    expect(total).toBe(3);
     expect(total).toBeLessThan(20);
   });
 });

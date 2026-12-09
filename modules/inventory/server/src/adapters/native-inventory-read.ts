@@ -412,3 +412,45 @@ export async function nativeInventoryReadPlan(
   if (capturedSql === undefined) return unavailable();
   return { sql: capturedSql, values: capturedValues ?? [...values] };
 }
+
+/** Attachment version-step write kinds shared with the Rust write registry
+ * in `native_command_sql.rs`. */
+export const INVENTORY_WRITE_ATTACHMENT_VERSION_COUNTS = 'inventory_write_attachment_version_counts';
+export const INVENTORY_WRITE_ATTACHMENT_VERSION_TRANSFERS = 'inventory_write_attachment_version_transfers';
+export const INVENTORY_WRITE_ATTACHMENT_VERSION_TRANSIT = 'inventory_write_attachment_version_transit';
+export const INVENTORY_WRITE_ATTACHMENT_VERSION_LOTS = 'inventory_write_attachment_version_lots';
+export const INVENTORY_WRITE_ATTACHMENT_VERSION_LANDED_COSTS = 'inventory_write_attachment_version_landed_costs';
+
+/** One owner-planned caller-unit write descriptor. Planning happens at
+ * execution time (through the route's write branch) so a retained synchronous
+ * attachment contract can still hand the descriptor to its native effect
+ * runner on the caller's open unit; no SQL is composed here and row counts
+ * stay unchecked exactly as the retired literal's batch semantics. */
+export function nativeInventoryWriteStatement(
+  db: SqlDatabase,
+  kind: string,
+  values: readonly unknown[],
+): SqlStatement {
+  if (!/^inventory_write_[a-z0-9_]{1,100}$/.test(kind)) return unavailable();
+  let context: { db?: SqlDatabase; key?: string; companyId?: string; now?: number } | undefined;
+  const bound = [...values];
+  const execute = async (): Promise<SqlResult<Record<string, unknown>>> => {
+    const [statement] = await nativeInventoryStatements('command-plan', kind, bound, context?.db ?? db);
+    return statement!.run<Record<string, unknown>>();
+  };
+  const descriptor = {
+    __nativeWrite: true as const,
+    kind,
+    withContext(next: { db?: SqlDatabase; key?: string; companyId?: string; now?: number }) { context = { ...context, ...next }; return descriptor; },
+    bind(...extra: unknown[]) { bound.push(...extra); return descriptor; },
+    run() { return execute(); },
+    async first<T = Record<string, unknown>>(): Promise<T | null> {
+      return ((await execute()).results[0] as T | undefined) ?? null;
+    },
+    async all<T = Record<string, unknown>>(): Promise<SqlResult<T>> {
+      return (await execute()) as unknown as SqlResult<T>;
+    },
+    async raw<T = unknown[]>(): Promise<T[]> { return [] as T[]; },
+  };
+  return descriptor as unknown as SqlStatement;
+}

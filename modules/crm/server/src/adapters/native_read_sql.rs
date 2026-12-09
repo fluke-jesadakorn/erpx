@@ -51,6 +51,48 @@ pub fn read_statement(kind: &str) -> Option<&'static NativeReadStatement> {
         .find(|statement| statement.kind == kind)
 }
 
+/// Owner-planned caller-unit attachment version steps retired from
+/// `attachments-service-facts.ts`. The axum `command-plan` route resolves
+/// these write kinds only from this registry; the caller executes the
+/// returned statement on its own open unit with the same binds.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct NativeWriteStatement {
+    pub kind: &'static str,
+    pub sql: &'static str,
+    pub bind_count: usize,
+}
+
+pub const CRM_WRITE_ATTACHMENT_ACCOUNT_VERSION_STEP: &str = "crm_write_attachment_account_version_step";
+const SQL_WRITE_ATTACHMENT_ACCOUNT_VERSION_STEP: &str = r#"UPDATE crm_accounts SET version=version+1,updated_at=? WHERE id=? AND version=?"#;
+const WRITE_ATTACHMENT_ACCOUNT_VERSION_STEP: NativeWriteStatement = NativeWriteStatement {
+    kind: CRM_WRITE_ATTACHMENT_ACCOUNT_VERSION_STEP,
+    sql: SQL_WRITE_ATTACHMENT_ACCOUNT_VERSION_STEP,
+    bind_count: 3,
+};
+
+pub const CRM_WRITE_ATTACHMENT_OPPORTUNITY_VERSION_STEP: &str = "crm_write_attachment_opportunity_version_step";
+const SQL_WRITE_ATTACHMENT_OPPORTUNITY_VERSION_STEP: &str = r#"UPDATE crm_opportunities SET version=version+1,updated_at=? WHERE id=? AND version=?"#;
+const WRITE_ATTACHMENT_OPPORTUNITY_VERSION_STEP: NativeWriteStatement = NativeWriteStatement {
+    kind: CRM_WRITE_ATTACHMENT_OPPORTUNITY_VERSION_STEP,
+    sql: SQL_WRITE_ATTACHMENT_OPPORTUNITY_VERSION_STEP,
+    bind_count: 3,
+};
+
+const WRITES: &[NativeWriteStatement] = &[
+    WRITE_ATTACHMENT_ACCOUNT_VERSION_STEP,
+    WRITE_ATTACHMENT_OPPORTUNITY_VERSION_STEP,
+];
+
+/// Resolve an allow-listed owner write kind. Write kinds are never reads.
+pub fn write_statement(kind: &str) -> Option<&'static NativeWriteStatement> {
+    WRITES.iter().find(|statement| statement.kind == kind)
+}
+
+/// Whether a kind is an allow-listed owner write (never a read).
+pub fn is_write(kind: &str) -> bool {
+    write_statement(kind).is_some()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -629,4 +671,30 @@ mod tests {
             assert!(!upper.contains("LOCK TABLE"), "{name}");
         }
     }
+    #[test]
+    fn attachment_version_steps_match_retired_owner_statements() {
+        for (kind, sql, binds) in [
+            (CRM_WRITE_ATTACHMENT_ACCOUNT_VERSION_STEP, SQL_WRITE_ATTACHMENT_ACCOUNT_VERSION_STEP, 3usize),
+            (CRM_WRITE_ATTACHMENT_OPPORTUNITY_VERSION_STEP, SQL_WRITE_ATTACHMENT_OPPORTUNITY_VERSION_STEP, 3usize),
+        ] {
+            let write = write_statement(kind).expect("write kind");
+            assert_eq!(write.sql, sql, "{kind}");
+            assert_eq!(write.bind_count, binds, "{kind}");
+            assert_eq!(write.sql.matches('?').count(), binds, "{kind}");
+            assert!(write.sql.starts_with("UPDATE "), "{kind}");
+            assert!(is_write(kind), "{kind}");
+            assert!(read_statement(kind).is_none(), "{kind}");
+        }
+        assert_eq!(
+            SQL_WRITE_ATTACHMENT_ACCOUNT_VERSION_STEP,
+            "UPDATE crm_accounts SET version=version+1,updated_at=? WHERE id=? AND version=?"
+        );
+        assert_eq!(
+            SQL_WRITE_ATTACHMENT_OPPORTUNITY_VERSION_STEP,
+            "UPDATE crm_opportunities SET version=version+1,updated_at=? WHERE id=? AND version=?"
+        );
+        assert!(write_statement("crm_rd_collab_notification_lead").is_none());
+        assert!(write_statement("crm_write_not_registered").is_none());
+    }
+
 }

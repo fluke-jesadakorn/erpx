@@ -92,7 +92,8 @@ describe('crm read-tail r27 byte-identical read families', () => {
     expect(src('read-tail-r26-sql.ts')).toContain('export const crmCaseEventLeadReadSql');
     expect(policy).toContain('CRM_RD_ATTACHMENT_ACCOUNT_POLICY');
     expect(service).toContain('CRM_GUARD_ATTACHMENT_ACCOUNT_VERSION');
-    expect(service).toContain('UPDATE ${descriptor.table} SET version=version+1');
+    expect(service).toContain('nativeCrmWriteStatement(db, kind, [now, targetId, expectedVersion])');
+    expect(service).not.toContain('UPDATE ${descriptor.table}');
     for (const kind of ['crm_stmt_1', 'crm_stmt_4', 'crm_stmt_17']) expect(leads).toContain(kind);
     expect(purchases).toContain('CRM_LOCK_PURCHASE_SOURCES');
   });
