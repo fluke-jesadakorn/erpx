@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33448,
+    "revision": 33451,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T13:25:18.689Z",
-      "expiresAt": "2026-12-09T13:55:18.689Z",
+      "heartbeatAt": "2026-12-09T13:25:35.231Z",
+      "expiresAt": "2026-12-09T13:55:35.231Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -359631,7 +359631,7 @@
         "owner": "commercial",
         "title": "Commercial boundary locks planned payloads",
         "kind": "migration",
-        "status": "ready_for_integration",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -359643,21 +359643,35 @@
         "resources": [
           "owner:commercial"
         ],
-        "claim": {
-          "runId": "run-20261209-g5-lead-r2",
-          "agentId": "g5-lead",
-          "claimedAt": "2026-12-09T13:24:45.284Z",
-          "heartbeatAt": "2026-12-09T13:25:18.689Z",
-          "expiresAt": "2026-12-09T13:55:18.689Z",
-          "generation": 334
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "claim": null,
+        "baseSha": "3f09a495966af8b1a7aae5757e459a313ab3ab40",
+        "implementedCommit": "d4f23a33d01ee82d032bb23a1506eb142b229471",
+        "lastPushedSha": "d4f23a33d01ee82d032bb23a1506eb142b229471",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "d4f23a33d01ee82d032bb23a1506eb142b229471",
+            "before": 6,
+            "after": 0,
+            "note": "6 lock kinds now produced via planned Statement-form (nativeCommercialLockStatement sync local-contract pattern mirroring projects precedent; Rust registry already had all 6 kinds byte-identical from same commercial-native-plans.json include_str contract - no new Rust kinds). Byte-identity harness: all 6 texts+binds match old JSON production exactly (writerFence 55B/0, settlementSources 61B/0, companyFence 51B/1, holdingSweep 183B/0, companyGrantIds 94B/1, holdingGrantPairs 97B/0); unknown kind/bind mismatch fail-closed. Signatures + 117 consumers unchanged. Observation shell remains TS-plans import (sequenced after learning swap)."
+          },
+          {
+            "command": "cargo test -p erpx-commercial-server --lib",
+            "result": "passed",
+            "sourceSha": "d4f23a33d01ee82d032bb23a1506eb142b229471",
+            "note": "48 passed (lead re-verified; no Rust changes)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "d4f23a33d01ee82d032bb23a1506eb142b229471",
+            "note": "worker exit 0; lead re-run no commercial error lines."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Lead reviewed sync planned-locks mechanism.",
+        "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
       }
@@ -359669,20 +359683,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 3309,
-      "migratedPackets": 2831,
+      "migratedPackets": 2832,
       "statusCounts": {
         "pending": 47,
         "in_progress": 0,
-        "ready_for_integration": 10,
+        "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2831,
+        "migrated": 2832,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T13:25:18.697Z",
+    "updatedAt": "2026-12-09T13:25:36.358Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
