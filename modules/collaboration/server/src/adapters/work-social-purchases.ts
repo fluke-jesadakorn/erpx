@@ -151,24 +151,26 @@ export async function withWorkSocialAiPhase<Result>(owner:SqlDatabase,actor:Staf
 /** Fixed actual pending reply alias, stored server-captured authority only.
  * No worker role selection or recipient approximation can admit a legacy row. */
 async function queuedQuestionSourcePredicate(){return nativeInboxSqlFragment('system','work_social_question_source_predicate');}
-async function queuedReplyReadPredicate(modes:Awaited<ReturnType<typeof socialOwnerModes>>){
+async function queuedReplyRead(modes:Awaited<ReturnType<typeof socialOwnerModes>>){
  const questionSource=await queuedQuestionSourcePredicate();
  const project=modes.project==='enforced',pms=modes.pms==='enforced',work=modes.work==='enforced',purchase=work?purchasedReadWhere(project,false,operationalHandoverReceiptPredicate('p'),'settle-existing'):'TRUE';
+ const runtime=`${scheduledFeaturePredicate('social_purchase_actor.company_id','agent')} AND (${purchase}) AND ${project?projectRead('settle-existing',true):'TRUE'} AND ${pms?pmsRead('settle-existing'):'TRUE'}`;
  const actor="pending.actor_json::jsonb",now=clock;
- return `EXISTS(SELECT 1 FROM social_posts p WHERE p.id=pending.post_id AND p.company_id=pending.company_id AND p.state='published' AND (${questionSource}) AND EXISTS(${socialPurchaseActorCte(`${actor}->>'userId' user_id,${actor}->>'assignmentId' assignment_id,${actor}->>'role' role,pending.company_id,${now} now_ms WHERE ${queuedSocialReplyAuthorityPredicate()}`)}SELECT 1 FROM social_purchase_actor WHERE ${scheduledFeaturePredicate('social_purchase_actor.company_id','agent')} AND (${purchase}) AND ${project?projectRead('settle-existing',true):'TRUE'} AND ${pms?pmsRead('settle-existing'):'TRUE'} AND ${sourceAccessSql('p','social_purchase_actor.assignment_id',{userId:'social_purchase_actor.user_id',now:'social_purchase_actor.now_ms'})}))`;
+ const predicate=`EXISTS(SELECT 1 FROM social_posts p WHERE p.id=pending.post_id AND p.company_id=pending.company_id AND p.state='published' AND (${questionSource}) AND EXISTS(${socialPurchaseActorCte(`${actor}->>'userId' user_id,${actor}->>'assignmentId' assignment_id,${actor}->>'role' role,pending.company_id,${now} now_ms WHERE ${queuedSocialReplyAuthorityPredicate()}`)}SELECT 1 FROM social_purchase_actor WHERE ${runtime} AND ${sourceAccessSql('p','social_purchase_actor.assignment_id',{userId:'social_purchase_actor.user_id',now:'social_purchase_actor.now_ms'})}))`;
+ return {predicate,runtime};
 }
 /** Claim is its own short original Holding transaction. All source leases
  * precede its first snapshot; provider work is never part of this unit. */
 export async function withWorkSocialQueueClaim(owner:SqlDatabase,input:{token:string;leaseUntil:number;now:number;postId:string|null},baseline:(database:SqlDatabase)=>Promise<Reply|null>):Promise<Reply|null>{
  const modes=await socialOwnerModes();if(![modes.work,modes.project,modes.pms].includes('enforced'))return baseline(owner);
  if(!isTransactionalSqlDatabase(owner))throw new ApiError(503,'WORK_SOCIAL_TRANSACTION_REQUIRED','The queued assistant needs its original Holding transaction.');
- const predicate=await queuedReplyReadPredicate(modes);
+ const {predicate,runtime}=await queuedReplyRead(modes);
  try{return await owner.transaction(async database=>{
   await locks(database,'');
   const row=await (await nativeOwnerWriteSystemUnscoped(database,'agent_reply_claim',[input.token,input.leaseUntil,input.now,input.postId,input.postId],`agent-claim:${input.token}`,input.now,{predicate})).first<Reply>();if(!row)return null;
   const actor=JSON.parse(row.actor_json) as StaffActor,sources=await actualSources(database,actor,{key:row.id,operation:'social.agent.claim',type:'post',id:row.post_id,purpose:'settle-existing'}),source=await sourceFacts(database,actor.companyId,sources),command:Command={key:row.id,operation:'social.agent.claim',type:'post',id:row.post_id,purpose:'settle-existing'},completed=await image(database,actor,command);
   await flushFinanceDeferredEffects(database);
-  if(source!==await sourceFacts(database,actor.companyId,sources)||completed!==await image(database,actor,command)||!await database.prepare(`${await nativeInboxSqlFragment(actor.companyId,'work_social_claim_guard')}${predicate}`).bind(row.id,input.token).first())throw new ApiError(409,'WORK_SOCIAL_SOURCE_CHANGED','The original queued assistant source or authority changed during claim.');
+  if(source!==await sourceFacts(database,actor.companyId,sources)||completed!==await image(database,actor,command)||!await nativeOwnerReadFirst(database,actor.companyId,'work_social_queue_claim_guard',[row.id,input.token],undefined,{runtimePredicate:runtime}))throw new ApiError(409,'WORK_SOCIAL_SOURCE_CHANGED','The original queued assistant source or authority changed during claim.');
   return row;
  });}catch(error){throw purchaseCommandFailure(error)??error;}
 }
@@ -179,16 +181,16 @@ export async function withWorkSocialQueueClaim(owner:SqlDatabase,input:{token:st
 export async function withWorkSocialQueueMaintenance<Result>(owner:SqlDatabase,now:number,expire:(database:SqlDatabase)=>Promise<Result>):Promise<Result>{
  const modes=await socialOwnerModes();if(![modes.work,modes.project,modes.pms].includes('enforced'))return expire(owner);
  if(!isTransactionalSqlDatabase(owner))throw new ApiError(503,'WORK_SOCIAL_TRANSACTION_REQUIRED','Queued assistant cleanup requires its original Holding unit.');
- const predicate=await queuedReplyReadPredicate(modes);
+ const {runtime}=await queuedReplyRead(modes);
  return owner.transaction(async database=>{
   await locks(database,'');const result=await expire(database);
-  const picked=(await database.prepare(`SELECT pending.* FROM social_agent_replies pending WHERE pending.state='pending' AND NOT (${predicate}) ORDER BY pending.created_at,pending.id FOR UPDATE SKIP LOCKED LIMIT 500`).all<Reply>()).results;
+  const picked=(await nativeOwnerReadAll<Reply>(database,'system','work_social_unclaimable_pick',[],{runtimePredicate:runtime})).results;
   const uniquePosts=[...new Map(picked.map(row=>[JSON.stringify([row.company_id,row.post_id]),row])).values()];const sources=await Promise.all(uniquePosts.map(async row=>{const actor={companyId:row.company_id},command:Command={key:row.id,operation:'social.agent.unclaimable',type:'post',id:row.post_id,purpose:'settle-existing'},native=await actualSources(database,actor,command);return {row,actor,command,native,source:await sourceFacts(database,row.company_id,native)};}));
   if(picked.length)await database.batch(await Promise.all(picked.map(row=>nativeOwnerWriteSystemUnscoped(database,'agent_unclaimable_fail',[now,row.id,row.company_id,row.actor_id,row.post_id,row.actor_json,row.attempt,row.lease_token],`agent-unclaimable:${row.id}`,now))));
   const completed=await Promise.all(sources.map(source=>image(database,source.actor,source.command)));
   await flushFinanceDeferredEffects(database);
   for(const [index,source] of sources.entries())if(source.source!==await sourceFacts(database,source.row.company_id,source.native)||completed[index]!==await image(database,source.actor,source.command))throw new ApiError(409,'WORK_SOCIAL_SOURCE_CHANGED','The original unclaimable assistant source changed during native cleanup.');
-  const finalized=picked.length?await database.prepare(`SELECT count(*)::int n FROM social_agent_replies pending JOIN jsonb_to_recordset(?::jsonb) AS original(id text,company_id text,actor_id text,post_id text,actor_json text,attempt integer,lease_token text) ON original.id=pending.id WHERE pending.company_id=original.company_id AND pending.actor_id=original.actor_id AND pending.post_id=original.post_id AND pending.actor_json=original.actor_json AND pending.attempt=original.attempt AND pending.lease_token IS NOT DISTINCT FROM original.lease_token AND pending.state='failed' AND pending.error_code='ACCESS_CHANGED' AND pending.lease_until=0 AND NOT (${predicate})`).bind(JSON.stringify(picked)).first<number>('n'):0;
+  const finalized=picked.length?await nativeOwnerReadFirst<number>(database,'system','work_social_unclaimable_finalized_count',[JSON.stringify(picked)],'n',{runtimePredicate:runtime}):0;
   if(finalized!==picked.length)throw new ApiError(409,'WORK_SOCIAL_SOURCE_CHANGED','The original queued authority or no-output terminal state changed during native cleanup.');
   return result;
  });

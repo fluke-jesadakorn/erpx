@@ -38,7 +38,7 @@ describe('Collaboration read-tail r31 lock/notification isolation', () => {
     expect(lockRe.test(messagingTeamAccessSql('', MANAGED, ''))).toBe(false);
     expect(messagingPurchases).not.toMatch(/LOCK TABLE|pg_advisory/);
     expect(messagingPurchases).toContain('nativeCollaborationLock(database,companyId,COLLABORATION_LOCK_MESSAGING_SOURCES)');
-    expect(src('work-social-purchases.ts')).toContain('ORDER BY pending.created_at,pending.id FOR UPDATE SKIP LOCKED LIMIT 500');
+    expect(src('work-social-purchases.ts')).toContain("'work_social_unclaimable_pick'");
     expect(src('work-task-purchase-source.ts')).toContain("nativeCollaborationLock(database,'system',COLLABORATION_LOCK_WORK_TASK_SOCIAL_SOURCES)");
     expect(src('staff-notifications.ts')).toContain('legacy_rows AS');
   });

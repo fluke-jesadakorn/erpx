@@ -43,7 +43,7 @@ describe('Collaboration read-tail r28 parameterized revisions-aggregate family',
     // pre-existing lock statements in both files remain byte-for-byte intact
     expect(purchases).not.toMatch(/LOCK TABLE|pg_advisory/);
     expect(purchases).toContain('nativeCollaborationLock(database,companyId,COLLABORATION_LOCK_WORK_SOCIAL_SOURCES)');
-    expect(purchases).toContain('ORDER BY pending.created_at,pending.id FOR UPDATE SKIP LOCKED LIMIT 500');
+    expect(purchases).toContain("'work_social_unclaimable_pick'");
     expect(taskSource).toContain("nativeCollaborationLock(database,'system',COLLABORATION_LOCK_WORK_TASK_SOCIAL_SOURCES)");
     expect(taskSource).toContain("nativeCollaborationLock(database,'system',COLLABORATION_LOCK_WORK_TASK_SOCIAL_AUDIENCE)");
   });

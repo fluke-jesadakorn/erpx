@@ -264,7 +264,7 @@ describe('native Collaboration lane 15 beta-facts reads', () => {
     expect(source).toContain("from './native-lane-15/client'");
   });
 
-  it('keeps the Collaboration adapter SELECT-space KPI at 119 across both families', () => {
+  it('keeps the Collaboration adapter SELECT-space KPI at 114 across both families', () => {
     // The wave0 lane brief was an untracked scratch artifact and is no longer
     // part of the repository, so the KPI is pinned over the whole
     // Collaboration adapter lane instead of a brief-listed file subset.
@@ -274,7 +274,7 @@ describe('native Collaboration lane 15 beta-facts reads', () => {
     for (const file of files) {
       count += fs.readFileSync(path.join(dir, file), 'utf8').split('SELECT ').length - 1;
     }
-    expect(count).toBe(119);
+    expect(count).toBe(114);
   });
 });
 

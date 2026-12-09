@@ -38,7 +38,7 @@ describe('Collaboration read-tail r27 native AI-phase image family', () => {
     // the pre-existing lock statements in this file are byte-for-byte intact
     expect(purchases).not.toMatch(/LOCK TABLE|pg_advisory/);
     expect(purchases).toContain('nativeCollaborationLock(database,companyId,COLLABORATION_LOCK_WORK_SOCIAL_SOURCES)');
-    expect(purchases).toContain('ORDER BY pending.created_at,pending.id FOR UPDATE SKIP LOCKED LIMIT 500');
+    expect(purchases).toContain("'work_social_unclaimable_pick'");
   });
 });
 

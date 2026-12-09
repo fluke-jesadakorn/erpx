@@ -160,11 +160,11 @@ describe('Collaboration read-tail r44 protected SQL isolation', () => {
     expect(sha(line(shared, 'export const socialPostDraftById='))).toBe('9962c290a602e5de5310ba0bb33ae9edd12c0f4db89acb0bb80b579f72814989');
     expect(sha(line(shared, 'export const messagingTeamImage='))).toBe('0b8462fac51b955ac03ce908b9a50e358700589c0aa3a537b0427dec1e3983e9');
     expect(sha(line(shared, 'export const socialTargetImage='))).toBe('85b5df731c67c23e797568e8ea4cd3c89f6a67a4bbda1769d522b7a730b8f6dc');
-    const claim = purchases.split('\n').find(l => l.includes("SELECT pending.* FROM social_agent_replies pending WHERE pending.state='pending'"))!;
-    const finalize = purchases.split('\n').find(l => l.includes('SELECT count(*)::int n FROM social_agent_replies pending JOIN'))!;
-    expect(sha(claim)).toBe('a08538190a67e554b1b1f6e725aa69ff9572e64abb28415dfffb2a678af93be1');
-    expect(sha(finalize)).toBe('3cd3b4bb4504c1a15857a9ce51e8db1b4ebddde5676c45432bf29ad9a625a0de');
-    expect(purchases).toContain('ORDER BY pending.created_at,pending.id FOR UPDATE SKIP LOCKED LIMIT 500');
+    const claim = purchases.split('\n').find(l => l.includes("'work_social_unclaimable_pick'"))!;
+    const finalize = purchases.split('\n').find(l => l.includes("'work_social_unclaimable_finalized_count'"))!;
+    expect(sha(claim)).toBe('f04ebefece9c40ed0949955dad8c4add7d0bbe471fe2897a20f52824572a9265');
+    expect(sha(finalize)).toBe('0504e0f244e226575ee918729d3d6bad14bcb4f16435f8b572c39f088349b09f');
+    expect(purchases).toContain("'work_social_unclaimable_pick'");
     expect(purchases).not.toMatch(/LOCK TABLE|pg_advisory/);
     expect(purchases).toContain('nativeCollaborationLock(database,companyId,COLLABORATION_LOCK_WORK_SOCIAL_SOURCES)');
   });
@@ -184,7 +184,7 @@ describe('Collaboration read-tail r44 KPI pins', () => {
     // Latest-message tail 2->1 (-1), absent-social-post guard 2->1 (-1) and
     // handover ack join 2->1 (-1): 344 -> 341. Prior exact pins were refreshed
     // only where 341 replaced 344; locks and notification targets were untouched.
-    expect(total).toBe(120);
+    expect(total).toBe(118);
     expect(total).toBeLessThan(344);
   });
 });

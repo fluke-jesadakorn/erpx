@@ -39,7 +39,7 @@ describe('Collaboration read-tail r20 parameterized lease-identity family', () =
     // Existing lock statements in the caller are preserved verbatim.
     expect(purchases).not.toMatch(/LOCK TABLE|pg_advisory/);
     expect(purchases).toContain('nativeCollaborationLock(database,companyId,COLLABORATION_LOCK_WORK_SOCIAL_SOURCES)');
-    expect(purchases).toContain('FOR UPDATE SKIP LOCKED LIMIT 500');
+    expect(purchases).toContain("'work_social_unclaimable_pick'");
   });
 });
 

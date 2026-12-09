@@ -26,20 +26,29 @@ describe('Queued-reply / claim guard family on the native planner', () => {
   });
 
   it('adapter composes guard heads with only registered dynamic predicates', () => {
-    for (const kind of KINDS) expect(purchases).toContain(`'${kind}'`);
+    for (const kind of KINDS.filter(k => k !== 'work_social_claim_guard')) expect(purchases).toContain(`'${kind}'`);
+    expect(purchases).toContain("'work_social_queue_claim_guard'");
     expect(purchases).not.toContain('SELECT 1 FROM social_post_drafts draft JOIN social_posts post');
     expect(purchases).not.toContain("SELECT 1 FROM social_agent_replies pending JOIN social_posts p");
     expect(purchases).not.toContain("SELECT 1 FROM social_agent_replies pending WHERE pending.id=? AND pending.state='running'");
     expect(purchases).not.toContain("SELECT 1 WHERE (?='failure' AND NOT EXISTS");
     expect(purchases).not.toContain("pending.owner_type='post' AND pending.owner_id=p.id");
     expect(purchases).toContain('async function queuedQuestionSourcePredicate()');
-    expect(purchases).toContain('const predicate=await queuedReplyReadPredicate(modes)');
+    expect(purchases).toContain('const {predicate,runtime}=await queuedReplyRead(modes)');
+    expect(purchases).toContain('const {runtime}=await queuedReplyRead(modes)');
   });
 
   it('protects the locked claim and finalize reads', () => {
-    expect(purchases).toContain('ORDER BY pending.created_at,pending.id FOR UPDATE SKIP LOCKED LIMIT 500');
-    expect(purchases).toContain('SELECT count(*)::int n FROM social_agent_replies pending JOIN jsonb_to_recordset');
-    expect(purchases).toContain('AND NOT (${predicate})');
+    expect(purchases).toContain("'work_social_unclaimable_pick'");
+    expect(purchases).toContain("'work_social_unclaimable_finalized_count'");
+    expect(purchases).not.toContain('AND NOT (${predicate})');
+    expect(purchases).toContain("[row.id,input.token],undefined,{runtimePredicate:runtime}");
+    expect(purchases).toContain("[JSON.stringify(picked)],'n',{runtimePredicate:runtime}");
+    expect(planner).toContain('"work_social_queue_claim_guard"');
+    expect(planner).toContain('"work_social_unclaimable_pick"');
+    expect(planner).toContain('ORDER BY pending.created_at,pending.id FOR UPDATE SKIP LOCKED LIMIT 500');
+    expect(planner).toContain('"work_social_unclaimable_finalized_count"');
+    expect(planner).toContain('WORK_SOCIAL_QUEUE_PURCHASE_ACTOR_CTE');
   });
 });
 
@@ -54,7 +63,7 @@ describe('retirement:ts-statements', () => {
       }
     };
     walk(root);
-    expect(total).toBe(120);
+    expect(total).toBe(118);
     expect(total).toBeLessThan(279);
   });
 });

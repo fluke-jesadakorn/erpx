@@ -43,7 +43,7 @@ describe('Collaboration read-tail r29 parameterized PMS post-source guard family
     expect(socialPostSourcePmsGuard('p', NESTED_TAIL)).not.toMatch(lockRe);
     // pre-existing lock statements remain byte-for-byte intact in the owner
     expect(readFileSync(resolve(adapters, 'work-social-purchases.ts'), 'utf8'))
-      .toContain('ORDER BY pending.created_at,pending.id FOR UPDATE SKIP LOCKED LIMIT 500');
+      .toContain("'work_social_unclaimable_pick'");
     expect(readFileSync(resolve(adapters, 'work-task-purchase-source.ts'), 'utf8'))
       .toContain("nativeCollaborationLock(database,'system',COLLABORATION_LOCK_WORK_TASK_SOCIAL_SOURCES)");
     // notification helpers untouched

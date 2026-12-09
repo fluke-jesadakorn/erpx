@@ -140,11 +140,11 @@ describe('Collaboration read-tail r45 protected SQL isolation', () => {
       expect(sha(line(shared, marker))).toBe(digest);
     }
     const purchases = src('work-social-purchases.ts');
-    const claim = purchases.split('\n').find(l => l.includes("SELECT pending.* FROM social_agent_replies pending WHERE pending.state='pending'"))!;
-    const finalize = purchases.split('\n').find(l => l.includes('SELECT count(*)::int n FROM social_agent_replies pending JOIN'))!;
-    expect(sha(claim)).toBe('a08538190a67e554b1b1f6e725aa69ff9572e64abb28415dfffb2a678af93be1');
-    expect(sha(finalize)).toBe('3cd3b4bb4504c1a15857a9ce51e8db1b4ebddde5676c45432bf29ad9a625a0de');
-    expect(purchases).toContain('ORDER BY pending.created_at,pending.id FOR UPDATE SKIP LOCKED LIMIT 500');
+    const claim = purchases.split('\n').find(l => l.includes("'work_social_unclaimable_pick'"))!;
+    const finalize = purchases.split('\n').find(l => l.includes("'work_social_unclaimable_finalized_count'"))!;
+    expect(sha(claim)).toBe('f04ebefece9c40ed0949955dad8c4add7d0bbe471fe2897a20f52824572a9265');
+    expect(sha(finalize)).toBe('0504e0f244e226575ee918729d3d6bad14bcb4f16435f8b572c39f088349b09f');
+    expect(purchases).toContain("'work_social_unclaimable_pick'");
     expect(purchases).not.toMatch(/LOCK TABLE|pg_advisory/);
     expect(purchases).toContain('nativeCollaborationLock(database,companyId,COLLABORATION_LOCK_WORK_SOCIAL_SOURCES)');
   });
@@ -164,7 +164,7 @@ describe('Collaboration read-tail r45 KPI pins', () => {
     // Four byte-identical settlement-source heads -> one owner-local renderer:
     // 341 -> 338. Prior pins were refreshed only where 338 replaced 341;
     // quantifiers, binds, notification targets and locks were untouched.
-    expect(total).toBe(120);
+    expect(total).toBe(118);
     expect(total).toBeLessThan(341);
   });
 });

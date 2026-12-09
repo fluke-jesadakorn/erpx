@@ -86,7 +86,7 @@ describe('Collaboration read-tail r32 lock/notification isolation', () => {
     ]) expect(sql).not.toMatch(lockRe);
     expect(agent).not.toMatch(/pg_advisory/);
     expect(agent).toContain("nativeCollaborationLock(db,'system',COLLABORATION_LOCK_SOCIAL_QUOTA,[value])");
-    expect(purchases).toContain('ORDER BY pending.created_at,pending.id FOR UPDATE SKIP LOCKED LIMIT 500');
+    expect(purchases).toContain("'work_social_unclaimable_pick'");
     expect(src('work-task-purchase-source.ts')).toContain("nativeCollaborationLock(database,'system',COLLABORATION_LOCK_WORK_TASK_SOCIAL_SOURCES)");
     expect(src('messaging-purchases.ts')).not.toMatch(/LOCK TABLE|pg_advisory/);
     expect(src('messaging-purchases.ts')).toContain('nativeCollaborationLock(database,companyId,COLLABORATION_LOCK_MESSAGING_SOURCES)');
@@ -122,7 +122,7 @@ describe('Collaboration read-tail r32 KPI pins', () => {
     // r43 retired draft-by-id reuse, messaging team image and target image: 350 -> 344.
     // r44 retired the latest-message tail, absent-social-post guard and handover
     // ack join: 344 -> 341. Prior pins were refreshed only where 341 replaced 344.
-    expect(total).toBe(120);
+    expect(total).toBe(118);
     expect(total).toBeLessThan(375);
   });
 });

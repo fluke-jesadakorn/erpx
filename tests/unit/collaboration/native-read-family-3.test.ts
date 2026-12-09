@@ -94,7 +94,7 @@ describe('Collaboration native read family 3 callers', () => {
 
   it('leaves only the exact dynamic purchase/scope/queue/lock residuals', () => {
     const findings = audit().filter(finding => finding.path.startsWith('modules/collaboration/'));
-    expect(findings).toHaveLength(19);
+    expect(findings).toHaveLength(16);
     const counts = Object.fromEntries([...new Set(findings.map(finding => finding.path))].sort().map(path => [
       path.replace('modules/collaboration/server/src/adapters/', ''),
       findings.filter(finding => finding.path === path).length,
@@ -108,11 +108,10 @@ describe('Collaboration native read family 3 callers', () => {
       'social-home.ts': 4,
       'social.ts': 1,
       'work-social-draft-policy.ts': 1,
-      'work-social-purchases.ts': 3,
       'work-social-read-policy.ts': 4,
       'work-task-purchase-source.ts': 1,
     });
     const locked = findings.filter(finding => /LOCK TABLE|FOR UPDATE/.test(finding.snippet));
-    expect(locked.map(finding => finding.line).sort((left, right) => left - right)).toEqual([185]);
+    expect(locked.map(finding => finding.line).sort((left, right) => left - right)).toEqual([]);
   }, 180_000);
 });

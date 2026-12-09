@@ -91,7 +91,7 @@ describe('Collaboration read-tail r40 call sites and protected SQL', () => {
     expect(fixed('adapters/messaging-purchases.ts')).toContain("nativeOwnerReadFirst<string>(database,companyId,kind,[id,companyId,id,id,companyId],'image')");
     expect(fixed('adapters/messaging-purchases.ts')).not.toMatch(/messagingTeamImage|messagingTeamMembersAgg|messagingRoomMembersAgg|messagingRoomTeamId/);
     expect(sha(fixed('public/field-outbox-predicate.generated.ts'))).toBe('1c1945bec812a3981738b0d36af5483786ff8e372c669453c0bc8683976a6c84');
-    expect(purchases).toContain('ORDER BY pending.created_at,pending.id FOR UPDATE SKIP LOCKED LIMIT 500');
+    expect(purchases).toContain("'work_social_unclaimable_pick'");
     expect(purchases).not.toMatch(/LOCK TABLE|pg_advisory/);
     expect(purchases).toContain('nativeCollaborationLock(database,companyId,COLLABORATION_LOCK_WORK_SOCIAL_SOURCES)');
   });
@@ -105,15 +105,15 @@ describe('Collaboration read-tail r40 call sites and protected SQL', () => {
 
 describe('Collaboration read-tail r40 floor evidence', () => {
   test('the agent-replies pending pair stays byte-identical at the dedupe floor', () => {
-    const claim = purchases.split('\n').find(l => l.includes("SELECT pending.* FROM social_agent_replies pending WHERE pending.state='pending'"))!;
-    const finalize = purchases.split('\n').find(l => l.includes('SELECT count(*)::int n FROM social_agent_replies pending JOIN'))!;
+    const claim = purchases.split('\n').find(l => l.includes("'work_social_unclaimable_pick'"))!;
+    const finalize = purchases.split('\n').find(l => l.includes("'work_social_unclaimable_finalized_count'"))!;
     // Distinct heads (claim rowset vs finalize count) are the floor: no further
     // byte-identical dedupe is available, so both are recorded verbatim.
     expect(claim).not.toBe(finalize);
-    expect(sha(claim)).toBe('a08538190a67e554b1b1f6e725aa69ff9572e64abb28415dfffb2a678af93be1');
-    expect(sha(finalize)).toBe('3cd3b4bb4504c1a15857a9ce51e8db1b4ebddde5676c45432bf29ad9a625a0de');
-    expect(claim).toContain('ORDER BY pending.created_at,pending.id FOR UPDATE SKIP LOCKED LIMIT 500');
-    expect(finalize).toContain("pending.state='failed' AND pending.error_code='ACCESS_CHANGED'");
+    expect(sha(claim)).toBe('f04ebefece9c40ed0949955dad8c4add7d0bbe471fe2897a20f52824572a9265');
+    expect(sha(finalize)).toBe('0504e0f244e226575ee918729d3d6bad14bcb4f16435f8b572c39f088349b09f');
+    expect(claim).toContain("'work_social_unclaimable_pick'");
+    expect(finalize).toContain("'work_social_unclaimable_finalized_count'");
   });
 });
 
@@ -134,7 +134,7 @@ describe('Collaboration read-tail r40 KPI pins', () => {
     // r43 retired draft-by-id reuse, messaging team image and target image: 350 -> 344.
     // r44 retired the latest-message tail, absent-social-post guard and handover
     // ack join: 344 -> 341. Prior pins were refreshed only where 341 replaced 344.
-    expect(total).toBe(120);
+    expect(total).toBe(118);
     expect(total).toBeLessThan(356);
   });
 });

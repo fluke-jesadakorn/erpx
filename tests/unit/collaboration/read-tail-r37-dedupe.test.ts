@@ -122,10 +122,10 @@ describe('Collaboration read-tail r37 isolation of protected SQL', () => {
     expect(draftPolicy).not.toContain('requestedSourcesSelect(');
     expect(planSql('work_social_capability_sources').startsWith('WITH requested AS(SELECT kind,id FROM jsonb_to_recordset(?::jsonb) AS r(kind text,id text)) SELECT r.kind,r.id,p.project_id,')).toBe(true);
     expect(planSql('work_social_capability_sources')).toContain("(r.kind='pms_record' AND EXISTS(");
-    expect(socialPurchases).toContain('JOIN jsonb_to_recordset(?::jsonb) AS original(id text,company_id text,actor_id text,post_id text,actor_json text,attempt integer,lease_token text)');
+    expect(socialPurchases).toContain("'work_social_unclaimable_finalized_count'");
     expect(taskSource).toContain("nativeCollaborationLock(database,'system',COLLABORATION_LOCK_WORK_TASK_SOCIAL_SOURCES)");
     expect(taskSource).toContain("nativeCollaborationLock(database,'system',COLLABORATION_LOCK_WORK_TASK_SOCIAL_AUDIENCE)");
-    expect(socialPurchases).toContain('.bind(JSON.stringify(picked))');
+    expect(socialPurchases).toContain('[JSON.stringify(picked)]');
     expect(sourcePolicy).toContain("${messagingMemberExists('messaging_room_members','room_id','r.id')}");
   });
 
@@ -170,7 +170,7 @@ describe('Collaboration read-tail r37 KPI pins', () => {
     // r43 retired draft-by-id reuse, messaging team image and target image: 350 -> 344.
     // r44 retired the latest-message tail, absent-social-post guard and handover
     // ack join: 344 -> 341. Prior pins were refreshed only where 341 replaced 344.
-    expect(total).toBe(120);
+    expect(total).toBe(118);
     expect(total).toBeLessThan(370);
   });
 });

@@ -94,7 +94,7 @@ describe('Collaboration read-tail r35 KPI pins', () => {
     // The staff-notification native cutover (staff_notification_* kinds) then
     // retired the three remaining SELECT tokens in staff-notifications.ts (the
     // native rowset and the list/page tails): 123 -> 120.
-    expect(total).toBe(120);
+    expect(total).toBe(118);
     expect(total).toBeLessThan(370);
   });
 });

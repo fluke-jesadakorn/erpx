@@ -45,8 +45,8 @@ describe('Work Social guard reads on the native planner', () => {
   });
 
   it('leaves queue lock/claim/finalize reads protected', () => {
-    expect(purchases).toContain('ORDER BY pending.created_at,pending.id FOR UPDATE SKIP LOCKED LIMIT 500');
-    expect(purchases).toContain('SELECT count(*)::int n FROM social_agent_replies pending JOIN jsonb_to_recordset');
+    expect(purchases).toContain("'work_social_unclaimable_pick'");
+    expect(purchases).toContain("'work_social_unclaimable_finalized_count'");
   });
 });
 
@@ -61,7 +61,7 @@ describe('retirement:ts-statements', () => {
       }
     };
     walk(root);
-    expect(total).toBe(120);
+    expect(total).toBe(118);
     expect(total).toBeLessThan(284);
   });
 });
@@ -279,7 +279,7 @@ describe('Collaboration native read family 4', () => {
   expect(planner).toContain('"messaging_unbound_files" =>');
   expect(src('messaging.ts')).toContain("nativeOwnerReadFirst<MessagingTeam>(db, companyId, 'messaging_team_read', [id, companyId, userId, userId2])");
   expect(purchases).not.toMatch(/LOCK TABLE|pg_advisory/);
-  expect(purchases).toContain('FOR UPDATE SKIP LOCKED LIMIT 500');
+  expect(purchases).toContain("'work_social_unclaimable_pick'");
   expect(purchases).not.toContain('requestedSourcesSelect(');
   expect(purchases).toContain('sourceAccessSql');
   });

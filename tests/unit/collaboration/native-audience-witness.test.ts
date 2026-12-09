@@ -40,8 +40,8 @@ describe('Audience and source-witness reads on the native planner', () => {
   });
 
   it('protects locked claim and finalize reads', () => {
-    expect(purchases).toContain('ORDER BY pending.created_at,pending.id FOR UPDATE SKIP LOCKED LIMIT 500');
-    expect(purchases).toContain('SELECT count(*)::int n FROM social_agent_replies pending JOIN jsonb_to_recordset');
+    expect(purchases).toContain("'work_social_unclaimable_pick'");
+    expect(purchases).toContain("'work_social_unclaimable_finalized_count'");
   });
 });
 
@@ -56,7 +56,7 @@ describe('retirement:ts-statements', () => {
       }
     };
     walk(root);
-    expect(total).toBe(120);
+    expect(total).toBe(118);
     expect(total).toBeLessThan(257);
   });
 });
