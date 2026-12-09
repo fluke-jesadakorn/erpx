@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32817,
+    "revision": 32824,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T10:42:26.001Z",
-      "expiresAt": "2026-12-09T11:12:26.001Z",
+      "heartbeatAt": "2026-12-09T10:44:06.905Z",
+      "expiresAt": "2026-12-09T11:14:06.905Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -353420,6 +353420,115 @@
         "nextAction": "Site D dependent+election_document guards (16 kinds) next; election_manage_other needs dangling-bind ruling (ph=binds-1 in original); Site C versionStep writes (3 kinds) need benefits sync write descriptor (projects precedent).",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.maintenance.five-sites",
+        "goalId": "G4",
+        "owner": "maintenance",
+        "title": "Maintenance calendar and metric reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/maintenance/server/src/adapters/executive-metric-projections.ts",
+          "modules/maintenance/server/src/adapters/calendar-maintenance-facts.ts",
+          "modules/maintenance/server/src/adapters/native_read_sql.rs",
+          "modules/maintenance/server/src/adapters/native-maintenance-plan.ts",
+          "modules/maintenance/server/src/adapters/purchase-sources.ts",
+          "modules/maintenance/server/src/adapters/finance-record-sources.ts",
+          "modules/maintenance/server/src/adapters/asset-settlement-refs.ts",
+          "tests/unit/maintenance/**"
+        ],
+        "resources": [
+          "owner:maintenance"
+        ],
+        "claim": null,
+        "baseSha": "68450024be807fea1be2f0cc66e7d897f208d940",
+        "implementedCommit": "484760a0fbfc0f38a11f239b112085cac2b70310",
+        "lastPushedSha": "484760a0fbfc0f38a11f239b112085cac2b70310",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "484760a0fbfc0f38a11f239b112085cac2b70310",
+            "before": 5,
+            "after": 3,
+            "residual": [
+              {
+                "path": "modules/maintenance/server/src/adapters/purchase-sources.ts",
+                "writes": 1,
+                "removalTaskId": "retire.maintenance.lock-getters",
+                "removalCondition": "Descriptor-aware batch runner cutover in assets/files consumers, then switch getters to registered LK kinds."
+              },
+              {
+                "path": "modules/maintenance/server/src/adapters/finance-record-sources.ts",
+                "writes": 1,
+                "removalTaskId": "retire.maintenance.lock-getters",
+                "removalCondition": "Same cutover."
+              },
+              {
+                "path": "modules/maintenance/server/src/adapters/asset-settlement-refs.ts",
+                "writes": 1,
+                "removalTaskId": "retire.maintenance.lock-getters",
+                "removalCondition": "Same cutover."
+              }
+            ],
+            "note": "24 kinds native (calendar 4 + exec metric 20; registry 13 -> 37). Locks census-only: byte-identical to registered LK kinds but batch instanceof constraint blocks switch."
+          },
+          {
+            "command": "cargo test -p erpx-maintenance-server --lib",
+            "result": "passed",
+            "sourceSha": "484760a0fbfc0f38a11f239b112085cac2b70310",
+            "note": "57 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "484760a0fbfc0f38a11f239b112085cac2b70310",
+            "note": "worker exit 0 x2; lead re-run no maintenance error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.maintenance.lock-getters",
+        "goalId": "G4",
+        "owner": "maintenance",
+        "title": "Maintenance lock getters descriptor cutover",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/maintenance/server/src/adapters/executive-metric-projections.ts",
+          "modules/maintenance/server/src/adapters/calendar-maintenance-facts.ts",
+          "modules/maintenance/server/src/adapters/native_read_sql.rs",
+          "modules/maintenance/server/src/adapters/native-maintenance-plan.ts",
+          "modules/maintenance/server/src/adapters/purchase-sources.ts",
+          "modules/maintenance/server/src/adapters/finance-record-sources.ts",
+          "modules/maintenance/server/src/adapters/asset-settlement-refs.ts",
+          "tests/unit/maintenance/**"
+        ],
+        "resources": [
+          "owner:maintenance"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "3 lock literals already byte-identical to registered LK_* kinds; consumers batch via database.batch (instanceof Statement) in assets/files — cut consumers to effects-runner or add batch-compatible sync lock descriptor, then switch getters.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -353428,21 +353537,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3198,
-      "migratedPackets": 2730,
+      "totalPackets": 3200,
+      "migratedPackets": 2731,
       "statusCounts": {
-        "pending": 38,
+        "pending": 39,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2730,
+        "migrated": 2731,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T10:43:09.644Z",
+    "updatedAt": "2026-12-09T10:44:57.300Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
