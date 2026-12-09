@@ -512,6 +512,11 @@ export const OPERATIONS_RD_EXEC_METRIC_OPERATIONS_ESCALATIONS_AGE_BAND_DSCOPE_NA
 export const OPERATIONS_RD_EXEC_METRIC_OPERATIONS_ESCALATIONS_AGE_BAND_BSCOPE_NA = 'operations_rd_exec_metric_operations_escalations_age_band_bscope_na';
 export const OPERATIONS_RD_WORK_TASK_SOCIAL_SOURCE_PROBE_FRAG = 'operations_rd_work_task_social_source_probe_frag';
 export const OPERATIONS_RD_STAFF_TASK_READ_ROW_FRAG = 'operations_rd_staff_task_read_row_frag';
+export const OPERATIONS_RD_RECORD_WORK_PROBE_FRAG = 'operations_rd_record_work_probe_frag';
+export const OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_FRAG = 'operations_rd_metric_task_project_probe_frag';
+export const OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_FRAG = 'operations_rd_metric_routine_project_probe_frag';
+export const OPERATIONS_RD_PEOPLE_EVALUATION_TASK_IMAGE_FRAG = 'operations_rd_people_evaluation_task_image_frag';
+export const OPERATIONS_RD_PEOPLE_EVALUATION_TASK_ROWS_FRAG = 'operations_rd_people_evaluation_task_rows_frag';
 const unavailable = (): never => {
   throw new ApiError(503, 'OPERATIONS_NATIVE_READ_UNAVAILABLE', 'The native Operations read service is unavailable.');
 };

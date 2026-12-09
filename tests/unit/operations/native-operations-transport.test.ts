@@ -356,8 +356,8 @@ describe('native Operations caller-unit plans',()=>{
   });
   it('plans the people-evaluation task image/rows census kinds in Rust with TS fallback retained',()=>{
     const source=reads();
-    expect(source.split('operations_rd_people_evaluation_task_image_').length-1).toBe(20);
-    expect(source.split('operations_rd_people_evaluation_task_rows_').length-1).toBe(20);
+    expect(source.split('operations_rd_people_evaluation_task_image_').length-1).toBe(21);
+    expect(source.split('operations_rd_people_evaluation_task_rows_').length-1).toBe(21);
     const facts=adapter('people-evaluation-work-facts.ts');
     expect(facts).toContain('OPERATIONS_RD_PEOPLE_EVALUATION_TASK_IMAGE_TRUE_TRUE');
     expect(facts).toContain('OPERATIONS_RD_PEOPLE_EVALUATION_TASK_ROWS_WENF_PENF_AUTHHR_M1_BOTH');
@@ -493,9 +493,16 @@ describe('native Operations caller-unit plans',()=>{
     expect(source.split('operations_rd_record_work_probe_task_base_handover_').length-1).toBe(4);
     expect(recordPurchases).toContain('OPERATIONS_RD_RECORD_WORK_PROBE_TASK_AUTH_HR_HANDOVER_P1M1');
     expect(recordPurchases).toContain('units.get(database)?.handover');
-    expect(source.split('operations_rd_metric_task_project_probe_').length-1).toBe(104);
+    expect(source.split('operations_rd_metric_task_project_probe_').length-1).toBe(105);
     expect(source.split('operations_rd_metric_task_project_probe_wenf_p0_m0_base_unselected_handover').length-1).toBe(1);
     expect(recordPurchases).toContain('OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WENF_P1_M1_AUTH_HR_UNSELECTED_HANDOVER');
+    expect(source.split('operations_rd_record_work_probe_frag').length-1).toBe(1);
+    expect(source.split('operations_rd_metric_task_project_probe_frag').length-1).toBe(1);
+    expect(source.split('operations_rd_metric_routine_project_probe_frag').length-1).toBe(1);
+    expect(source.split('operations_rd_people_evaluation_task_image_frag').length-1).toBe(1);
+    expect(source.split('operations_rd_people_evaluation_task_rows_frag').length-1).toBe(1);
+    expect(recordPurchases).toContain('probeFragmentKind');
+    expect(adapter('people-evaluation-work-facts.ts')).toContain('evalFragmentKind');
     expect(source.split('operations_rd_metric_task_project_probe_wnot_p0_m0_base_unselected').length-1).toBe(1);
     expect(recordPurchases).toContain('OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WSHADOW_P0_M1_AUTH_HR_UNSELECTED');
     expect(source.split('operations_rd_metric_task_project_probe_wenf_p0_m0_base_unselected').length-1).toBe(2);

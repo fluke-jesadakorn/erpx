@@ -122089,6 +122089,64 @@ pub const RD_STAFF_TASK_READ_ROW_FRAG: &str = "operations_rd_staff_task_read_row
 const SQL_STAFF_TASK_READ_ROW_FRAG: &str = r#"SELECT t.*,o.post_id source_post_id,p.title project_title,p.owner_user_id project_owner_id,COALESCE(a.legal_name,t.assignee_user_id) assignee_name,COALESCE(c.legal_name,t.creator_user_id) creator_name,d.id active_delegation_id,d.delegate_user_id active_delegate_user_id,COALESCE(da.legal_name,d.delegate_user_id) active_delegate_name,d.expires_at active_delegate_expires_at,d.reason active_delegate_reason,d.version active_delegate_version FROM staff_tasks t LEFT JOIN (SELECT "post_id","task_id","source_version","source_hash","ai_draft_id","created_by","created_at" FROM social_task_origins) o ON o.task_id=t.id LEFT JOIN staff_projects p ON p.id=t.project_id AND p.company_id=t.company_id LEFT JOIN LATERAL (SELECT sd.id,sd.delegate_user_id,sd.expires_at,sd.reason,sd.version FROM staff_task_delegations sd WHERE sd.task_id=t.id AND sd.company_id=t.company_id AND sd.status='active' AND sd.starts_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND sd.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint ORDER BY sd.created_at DESC,sd.id DESC LIMIT 1) d ON TRUE LEFT JOIN (SELECT "id","user_id","company_id","legal_name","preferred_name","email","phone","country_code","status","version","created_by","created_at","updated_at","merged_into_id","work_email","work_phone" FROM hr_people) a ON a.user_id=t.assignee_user_id AND a.company_id=t.company_id AND a.merged_into_id IS NULL LEFT JOIN (SELECT "id","user_id","company_id","legal_name","preferred_name","email","phone","country_code","status","version","created_by","created_at","updated_at","merged_into_id","work_email","work_phone" FROM hr_people) c ON c.user_id=t.creator_user_id AND c.company_id=t.company_id AND c.merged_into_id IS NULL LEFT JOIN (SELECT "id","user_id","company_id","legal_name","preferred_name","email","phone","country_code","status","version","created_by","created_at","updated_at","merged_into_id","work_email","work_phone" FROM hr_people) da ON da.user_id=d.delegate_user_id AND da.company_id=t.company_id AND da.merged_into_id IS NULL WHERE t.id=? AND t.company_id=? AND (iam_same_person(t.creator_user_id,?,t.company_id) OR iam_same_person(t.assignee_user_id,?,t.company_id) OR iam_same_person(d.delegate_user_id,?,t.company_id) OR iam_same_person(p.owner_user_id,?,t.company_id) OR EXISTS(SELECT 1 FROM staff_project_members pm WHERE pm.project_id=t.project_id AND pm.user_id=?) OR EXISTS(SELECT 1 FROM erpx_json_each(t.start_approvers_json) WHERE value=?) OR EXISTS(SELECT 1 FROM erpx_json_each(t.completion_approvers_json) WHERE value=?) OR EXISTS(SELECT 1 FROM approval_instances ai JOIN approval_steps ast ON ast.instance_id=ai.id WHERE ai.record_type='task' AND ai.record_id=t.id AND ai.company_id=t.company_id AND EXISTS(SELECT 1 FROM (SELECT ast.approver_user_id user_id UNION SELECT value FROM erpx_json_each(COALESCE(ast.approver_pool_json,'[]'))) participant WHERE iam_same_person(participant.user_id,?,ai.company_id)))) AND (__ERPX_PURCHASE_FRAGMENT__)"#;
 const READ_STAFF_TASK_READ_ROW_FRAG: NativeReadStatement = NativeReadStatement { kind: RD_STAFF_TASK_READ_ROW_FRAG, sql: SQL_STAFF_TASK_READ_ROW_FRAG, bind_count: 10, scope: "holding" };
 
+/// Fragment successor of the TypeScript record-purchases site-83 work-record guard probe. The fixed template bytes
+/// live here; the caller-unit scope fragment is spliced at the marker by
+/// `assembled_fragment_read` after the empty/semicolon guards. Template
+/// binds (2) and fragment binds stay in the caller's original order.
+pub const RD_RECORD_WORK_PROBE_FRAG: &str = "operations_rd_record_work_probe_frag";
+const SQL_RECORD_WORK_PROBE_FRAG: &str = r#"SELECT __ERPX_PURCHASE_FRAGMENT__ allowed FROM(SELECT ?::text id,?::text company_id)work_record_input"#;
+const READ_RECORD_WORK_PROBE_FRAG: NativeReadStatement = NativeReadStatement { kind: RD_RECORD_WORK_PROBE_FRAG, sql: SQL_RECORD_WORK_PROBE_FRAG, bind_count: 2, scope: "holding" };
+
+/// Fragment successor of the TypeScript record-purchases site-113 staff-tasks project probe. The fixed template bytes
+/// live here; the caller-unit scope fragment is spliced at the marker by
+/// `assembled_fragment_read` after the empty/semicolon guards. Template
+/// binds (1) and fragment binds stay in the caller's original order.
+pub const RD_METRIC_TASK_PROJECT_PROBE_FRAG: &str = "operations_rd_metric_task_project_probe_frag";
+const SQL_METRIC_TASK_PROJECT_PROBE_FRAG: &str = r#"SELECT 1 FROM staff_tasks t WHERE t.company_id=? AND t.project_id IS NOT NULL AND __ERPX_PURCHASE_FRAGMENT__ LIMIT 1"#;
+const READ_METRIC_TASK_PROJECT_PROBE_FRAG: NativeReadStatement = NativeReadStatement { kind: RD_METRIC_TASK_PROJECT_PROBE_FRAG, sql: SQL_METRIC_TASK_PROJECT_PROBE_FRAG, bind_count: 1, scope: "holding" };
+
+/// Fragment successor of the TypeScript record-purchases site-114 routine-templates project probe. The fixed template bytes
+/// live here; the caller-unit scope fragment is spliced at the marker by
+/// `assembled_fragment_read` after the empty/semicolon guards. Template
+/// binds (1) and fragment binds stay in the caller's original order.
+pub const RD_METRIC_ROUTINE_PROJECT_PROBE_FRAG: &str = "operations_rd_metric_routine_project_probe_frag";
+const SQL_METRIC_ROUTINE_PROJECT_PROBE_FRAG: &str = r#"SELECT 1 FROM routine_templates t WHERE t.company_id=? AND t.project_id IS NOT NULL AND __ERPX_PURCHASE_FRAGMENT__ LIMIT 1"#;
+const READ_METRIC_ROUTINE_PROJECT_PROBE_FRAG: NativeReadStatement = NativeReadStatement { kind: RD_METRIC_ROUTINE_PROJECT_PROBE_FRAG, sql: SQL_METRIC_ROUTINE_PROJECT_PROBE_FRAG, bind_count: 1, scope: "holding" };
+
+/// Fragment successor of the TypeScript people-evaluation task source image. The fixed template bytes
+/// live here; the caller-unit scope fragment is spliced at the marker by
+/// `assembled_fragment_read` after the empty/semicolon guards. Template
+/// binds (1) and fragment binds stay in the caller's original order.
+pub const RD_PEOPLE_EVALUATION_TASK_IMAGE_FRAG: &str = "operations_rd_people_evaluation_task_image_frag";
+const SQL_PEOPLE_EVALUATION_TASK_IMAGE_FRAG: &str = r#"SELECT jsonb_agg(jsonb_build_object('task',to_jsonb(evaluation_task),'visible',__ERPX_PURCHASE_FRAGMENT__,'template',(SELECT to_jsonb(template) FROM routine_templates template WHERE template.id=evaluation_task.template_id AND template.company_id=evaluation_task.company_id),'schedule',(SELECT to_jsonb(schedule) FROM routine_schedules schedule WHERE schedule.id=evaluation_task.schedule_id AND schedule.company_id=evaluation_task.company_id),'delegations',(SELECT jsonb_agg(to_jsonb(d) ORDER BY d.id) FROM staff_task_delegations d WHERE d.task_id=evaluation_task.id AND d.company_id=evaluation_task.company_id),'social',social.image) ORDER BY evaluation_task.id)::text image FROM staff_tasks evaluation_task LEFT JOIN (SELECT t.id,t.company_id,EXISTS(SELECT 1 FROM social_task_origins origin JOIN social_posts post ON post.id=origin.post_id AND post.company_id=t.company_id WHERE origin.task_id=t.id AND post.kind<>'system' AND NOT (post.purpose='handover' AND post.audience_kind='participants' AND EXISTS(SELECT 1 FROM command_receipts operational_receipt WHERE operational_receipt.operation='work.handover.publish' AND operational_receipt.record_id=post.id AND operational_receipt.actor_id=post.author_id AND operational_receipt.authority_json::jsonb->>'companyId'=post.company_id AND operational_receipt.result_json::jsonb->>'id'=post.id AND operational_receipt.result_json::jsonb->'sourceBindings'=(SELECT COALESCE(jsonb_agg(jsonb_build_object('kind',source.source_kind,'id',source.source_id) ORDER BY source.ordinal),'[]'::jsonb) FROM social_post_sources source WHERE source.post_id=post.id))) AND (NOT EXISTS(SELECT 1 FROM social_post_sources native_source WHERE native_source.post_id=post.id) OR EXISTS(SELECT 1 FROM social_post_sources native_source WHERE native_source.post_id=post.id AND NOT (EXISTS(SELECT 1 FROM (SELECT 'staff_project'::text source_kind,p.id source_id,p.company_id,p.id project_id,p.owner_user_id,jsonb_build_object('project',to_jsonb(p),'members',(SELECT jsonb_agg(to_jsonb(m) ORDER BY m.user_id) FROM staff_project_members m WHERE m.project_id=p.id))::text source_image
+ FROM staff_projects p UNION ALL SELECT 'staff_task',t.id,t.company_id,p.id,p.owner_user_id,jsonb_build_object('task',to_jsonb(t),'project',to_jsonb(p),'members',(SELECT jsonb_agg(to_jsonb(m) ORDER BY m.user_id) FROM staff_project_members m WHERE m.project_id=p.id))::text
+ FROM (SELECT * FROM staff_tasks) t JOIN staff_projects p ON p.id=t.project_id AND p.company_id=t.company_id) included_project WHERE included_project.source_kind=native_source.source_kind AND included_project.source_id=native_source.source_id AND included_project.company_id=post.company_id) OR native_source.source_kind='pms_record' AND EXISTS(SELECT 1 FROM (SELECT r.id,r.property_id,r.kind,r.data_json::jsonb data,r.version,r.updated_at,
+    p.company_id,p.branch_id,p.name property_name,p.business_date
+  FROM pms_records r JOIN pms_properties p ON p.id=r.property_id
+  UNION ALL
+  SELECT t.id,t.property_id,'transfer',jsonb_build_object('state',t.state,'recordedBy',t.recorded_by,
+    'guestAccountId',t.guest_account_id),t.version,t.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_transfer_requests t JOIN pms_properties p ON p.id=t.property_id AND p.company_id=t.company_id
+  UNION ALL
+  SELECT c.id,c.property_id,'correction',jsonb_build_object('state',c.status,'requestedBy',c.requested_by,
+    'guestAccountId',c.guest_account_id),c.version,c.updated_at,p.company_id,p.branch_id,p.name,p.business_date
+  FROM pms_charge_corrections c JOIN pms_properties p ON p.id=c.property_id AND p.company_id=c.company_id) included_pms WHERE included_pms.id=native_source.source_id AND included_pms.company_id=post.company_id))))) work_social,
+ jsonb_build_object('origins',(SELECT jsonb_agg(to_jsonb(origin) ORDER BY origin.post_id) FROM social_task_origins origin WHERE origin.task_id=t.id),
+ 'posts',(SELECT jsonb_agg(to_jsonb(post) ORDER BY post.id) FROM social_posts post WHERE post.company_id=t.company_id AND EXISTS(SELECT 1 FROM social_task_origins origin WHERE origin.task_id=t.id AND origin.post_id=post.id)),
+ 'comments',(SELECT jsonb_agg(to_jsonb(comment) ORDER BY comment.id) FROM social_comments comment JOIN social_posts post ON post.id=comment.post_id WHERE post.company_id=t.company_id AND EXISTS(SELECT 1 FROM social_task_origins origin WHERE origin.task_id=t.id AND origin.post_id=post.id)),
+ 'sources',(SELECT jsonb_agg(to_jsonb(source) ORDER BY source.post_id,source.ordinal) FROM social_post_sources source JOIN social_posts post ON post.id=source.post_id WHERE post.company_id=t.company_id AND EXISTS(SELECT 1 FROM social_task_origins origin WHERE origin.task_id=t.id AND origin.post_id=post.id)),
+ 'revisions',(SELECT jsonb_agg(to_jsonb(revision) ORDER BY revision.id) FROM social_post_revisions revision JOIN social_posts post ON post.id=revision.post_id WHERE post.company_id=t.company_id AND EXISTS(SELECT 1 FROM social_task_origins origin WHERE origin.task_id=t.id AND origin.post_id=post.id))) image
+ FROM (SELECT * FROM staff_tasks) t) social ON social.id=evaluation_task.id AND social.company_id=evaluation_task.company_id WHERE evaluation_task.company_id=?"#;
+const READ_PEOPLE_EVALUATION_TASK_IMAGE_FRAG: NativeReadStatement = NativeReadStatement { kind: RD_PEOPLE_EVALUATION_TASK_IMAGE_FRAG, sql: SQL_PEOPLE_EVALUATION_TASK_IMAGE_FRAG, bind_count: 1, scope: "holding" };
+
+/// Fragment successor of the TypeScript people-evaluation completed-task evidence rows. The fixed template bytes
+/// live here; the caller-unit scope fragment is spliced at the marker by
+/// `assembled_fragment_read` after the empty/semicolon guards. Template
+/// binds (8) and fragment binds stay in the caller's original order.
+pub const RD_PEOPLE_EVALUATION_TASK_ROWS_FRAG: &str = "operations_rd_people_evaluation_task_rows_frag";
+const SQL_PEOPLE_EVALUATION_TASK_ROWS_FRAG: &str = r#"SELECT evaluation_task.id,evaluation_task.title,evaluation_task.state,evaluation_task.completion_note,evaluation_task.version,evaluation_task.updated_at FROM staff_tasks evaluation_task WHERE evaluation_task.company_id=? AND evaluation_task.assignee_user_id=? AND evaluation_task.state='completed' AND (?::text IS NULL OR evaluation_task.id=?) AND (?::text IS NULL OR evaluation_task.branch_id=?) AND (?::text IS NULL OR evaluation_task.department_id=?) AND (__ERPX_PURCHASE_FRAGMENT__) ORDER BY evaluation_task.updated_at DESC LIMIT 100"#;
+const READ_PEOPLE_EVALUATION_TASK_ROWS_FRAG: NativeReadStatement = NativeReadStatement { kind: RD_PEOPLE_EVALUATION_TASK_ROWS_FRAG, sql: SQL_PEOPLE_EVALUATION_TASK_ROWS_FRAG, bind_count: 8, scope: "holding" };
+
 const READS: &[NativeReadStatement] = &[
     READ_APP_UPLOAD_TASK_STATE,
     READ_FLOW_DEFINITIONS_DELEGATION,
@@ -122604,6 +122662,11 @@ const READS: &[NativeReadStatement] = &[
     READ_EXEC_METRIC_OPERATIONS_ESCALATIONS_AGE_BAND_BSCOPE_NA,
     READ_WORK_TASK_SOCIAL_SOURCE_PROBE_FRAG,
     READ_STAFF_TASK_READ_ROW_FRAG,
+    READ_RECORD_WORK_PROBE_FRAG,
+    READ_METRIC_TASK_PROJECT_PROBE_FRAG,
+    READ_METRIC_ROUTINE_PROJECT_PROBE_FRAG,
+    READ_PEOPLE_EVALUATION_TASK_IMAGE_FRAG,
+    READ_PEOPLE_EVALUATION_TASK_ROWS_FRAG,
 ];
 
 /// Whether a kind is an allow-listed owner read (never a write command).
@@ -123026,7 +123089,7 @@ mod tests {
     fn r51_registry_grows_by_four_read_kinds() {
         // The projection source moved to the data-returning owner route, so the
         // plan registry no longer carries it.
-        assert_eq!(READS.len(), 514);
+        assert_eq!(READS.len(), 519);
         for kind in [
             RD_HANDOVER_RECOVERY_RECEIPT,
             RD_WORKFLOW_DOCUMENT_DETAIL,
@@ -123520,7 +123583,7 @@ mod tests {
             assert!(is_read(kind));
             assert_eq!(READS.iter().filter(|r| r.kind == kind).count(), 1, "{}", kind);
         }
-        assert_eq!(READS.len(), 514);
+        assert_eq!(READS.len(), 519);
     }
 
     /// people-evaluation-work-facts task image/rows: the 20-per-site
@@ -123582,7 +123645,7 @@ mod tests {
             assert!(is_read(kind), "{kind}");
             assert_eq!(READS.iter().filter(|r| r.kind == *kind).count(), 1, "{kind}");
         }
-        assert_eq!(READS.len(), 514);
+        assert_eq!(READS.len(), 519);
     }
 
     /// executive-main-evidence search/read: the 24+6 assign-present
@@ -123634,7 +123697,7 @@ mod tests {
             assert!(is_read(kind), "{kind}");
             assert_eq!(READS.iter().filter(|r| r.kind == *kind).count(), 1, "{kind}");
         }
-        assert_eq!(READS.len(), 514);
+        assert_eq!(READS.len(), 519);
     }
 
     /// executive-metric subset: the 18 enforced-purchase my-tasks and
@@ -123681,7 +123744,7 @@ mod tests {
             assert!(is_read(kind), "{kind}");
             assert_eq!(READS.iter().filter(|r| r.kind == *kind).count(), 1, "{kind}");
         }
-        assert_eq!(READS.len(), 514);
+        assert_eq!(READS.len(), 519);
     }
 
     /// executive-metric fragment kinds: the 20 templates (exception 4,
@@ -123725,7 +123788,7 @@ mod tests {
             assert!(is_fragment_read(kind), "{kind}");
             assert_eq!(READS.iter().filter(|r| r.kind == *kind).count(), 1, "{kind}");
         }
-        assert_eq!(READS.len(), 514);
+        assert_eq!(READS.len(), 519);
     }
 
     #[test]
@@ -123796,7 +123859,7 @@ mod tests {
             assert!(is_fragment_read(kind), "{kind}");
             assert_eq!(READS.iter().filter(|r| r.kind == *kind).count(), 1, "{kind}");
         }
-        assert_eq!(READS.len(), 514);
+        assert_eq!(READS.len(), 519);
     }
 
     /// record-purchases base/HR subset: the 10 site-83 and 18 site-113
@@ -123845,7 +123908,7 @@ mod tests {
             assert!(is_read(kind), "{kind}");
             assert_eq!(READS.iter().filter(|r| r.kind == *kind).count(), 1, "{kind}");
         }
-        assert_eq!(READS.len(), 514);
+        assert_eq!(READS.len(), 519);
     }
 
     /// record-purchases site-83 handover subset: the 16 censused
@@ -123882,7 +123945,7 @@ mod tests {
             assert!(is_read(kind), "{kind}");
             assert_eq!(READS.iter().filter(|r| r.kind == *kind).count(), 1, "{kind}");
         }
-        assert_eq!(READS.len(), 514);
+        assert_eq!(READS.len(), 519);
     }
 
     /// record-purchases site-113 handover subset: the 16 censused
@@ -123919,7 +123982,7 @@ mod tests {
             assert!(is_read(kind), "{kind}");
             assert_eq!(READS.iter().filter(|r| r.kind == *kind).count(), 1, "{kind}");
         }
-        assert_eq!(READS.len(), 514);
+        assert_eq!(READS.len(), 519);
     }
 
     /// executive-main-evidence fragment kinds: the 24 search + 6 read
@@ -123996,7 +124059,7 @@ mod tests {
             assembled_fragment_read(RD_EXEC_MAIN_EVIDENCE_READ_DEPT_OPEN_FRAG, "TRUE; DROP TABLE t"),
             Some(Err(()))
         ));
-        assert_eq!(READS.len(), 514);
+        assert_eq!(READS.len(), 519);
     }
 
     /// executive-main-evidence assignment-absent fragment kinds: the
@@ -124069,7 +124132,7 @@ mod tests {
             assembled_fragment_read(RD_EXEC_MAIN_EVIDENCE_READ_DEPT_OPEN_FRAG_NA, "TRUE; DROP TABLE t"),
             Some(Err(()))
         ));
-        assert_eq!(READS.len(), 514);
+        assert_eq!(READS.len(), 519);
     }
 
     /// record-purchases site-83 unselected subset: the 16 censused
@@ -124106,7 +124169,7 @@ mod tests {
             assert!(is_read(kind), "{kind}");
             assert_eq!(READS.iter().filter(|r| r.kind == *kind).count(), 1, "{kind}");
         }
-        assert_eq!(READS.len(), 514);
+        assert_eq!(READS.len(), 519);
     }
 
     /// record-purchases site-113 unselected Wenf subset: the 16
@@ -124143,7 +124206,7 @@ mod tests {
             assert!(is_read(kind), "{kind}");
             assert_eq!(READS.iter().filter(|r| r.kind == *kind).count(), 1, "{kind}");
         }
-        assert_eq!(READS.len(), 514);
+        assert_eq!(READS.len(), 519);
     }
 
     /// record-purchases site-113 unselected non-Wenf subset: the 20
@@ -124184,7 +124247,7 @@ mod tests {
             assert!(is_read(kind), "{kind}");
             assert_eq!(READS.iter().filter(|r| r.kind == *kind).count(), 1, "{kind}");
         }
-        assert_eq!(READS.len(), 514);
+        assert_eq!(READS.len(), 519);
     }
 
     /// record-purchases site-83 unselected+handover subset: the 16
@@ -124221,7 +124284,7 @@ mod tests {
             assert!(is_read(kind), "{kind}");
             assert_eq!(READS.iter().filter(|r| r.kind == *kind).count(), 1, "{kind}");
         }
-        assert_eq!(READS.len(), 514);
+        assert_eq!(READS.len(), 519);
     }
 
     /// record-purchases site-113 unselected+handover subset: the 16
@@ -124258,7 +124321,7 @@ mod tests {
             assert!(is_read(kind), "{kind}");
             assert_eq!(READS.iter().filter(|r| r.kind == *kind).count(), 1, "{kind}");
         }
-        assert_eq!(READS.len(), 514);
+        assert_eq!(READS.len(), 519);
     }
 
     /// executive-metric age-band flat kinds: the 4 censused statements
@@ -124289,7 +124352,7 @@ mod tests {
             assert!(!is_fragment_read(kind), "{kind}");
             assert_eq!(READS.iter().filter(|r| r.kind == *kind).count(), 1, "{kind}");
         }
-        assert_eq!(READS.len(), 514);
+        assert_eq!(READS.len(), 519);
     }
 
     /// executive-metric age-band fragment kinds: the 8 censused
@@ -124338,7 +124401,7 @@ mod tests {
             assembled_fragment_read(RD_EXEC_METRIC_OPEN_OPERATIONS_EXCEPTIONS_AGE_BAND_DSCOPE_FRAG, "TRUE; DROP TABLE t"),
             Some(Err(()))
         ));
-        assert_eq!(READS.len(), 514);
+        assert_eq!(READS.len(), 519);
     }
 
     /// executive-metric exception-resolution-time assignment-absent flat
@@ -124371,7 +124434,7 @@ mod tests {
             assembled_fragment_read(RD_EXEC_METRIC_EXCEPTION_RESOLUTION_TIME_MONTH_DSCOPE_NA, "(t.x=?)"),
             Some(Err(()))
         ));
-        assert_eq!(READS.len(), 514);
+        assert_eq!(READS.len(), 519);
     }
 
     /// executive-metric open/escalations assignment-absent flat kinds:
@@ -124426,7 +124489,7 @@ mod tests {
             assembled_fragment_read(RD_EXEC_METRIC_OPEN_OPERATIONS_EXCEPTIONS_STATUS_DSCOPE_NA, "(t.x=?)"),
             Some(Err(()))
         ));
-        assert_eq!(READS.len(), 514);
+        assert_eq!(READS.len(), 519);
     }
 
     /// task-purchases fragment kinds: the two censused templates
@@ -124452,6 +124515,35 @@ mod tests {
             assert!(is_fragment_read(kind), "{kind}");
             assert_eq!(READS.iter().filter(|r| r.kind == *kind).count(), 1, "{kind}");
         }
-        assert_eq!(READS.len(), 514);
+        assert_eq!(READS.len(), 519);
+    }
+
+    /// ops remaining fragment kinds: the 5 censused templates
+    /// (record-purchases probes x3, people-evaluation image/rows)
+    /// plan byte-identically (FNV-1a pinned) with template binds intact;
+    /// the scope fragment is spliced at the marker under the guards.
+    #[test]
+    fn ops_remaining_fragment_reads_match_census_templates() {
+        let expected: &[(&str, u64, usize, usize)] = &[
+            (RD_RECORD_WORK_PROBE_FRAG, 0xf4bb479b01256434, 101, 2),
+            (RD_METRIC_TASK_PROJECT_PROBE_FRAG, 0x98f0a648a7e6392a, 116, 1),
+            (RD_METRIC_ROUTINE_PROJECT_PROBE_FRAG, 0x255d2830f4e281b7, 122, 1),
+            (RD_PEOPLE_EVALUATION_TASK_IMAGE_FRAG, 0x6199a897dcdf65ef, 5180, 1),
+            (RD_PEOPLE_EVALUATION_TASK_ROWS_FRAG, 0x5e6af4337037a4ec, 537, 8),
+        ];
+        assert_eq!(expected.len(), 5);
+        for (kind, hash, len, binds) in expected {
+            let read = read_statement(kind).expect("ops remaining fragment kind");
+            assert_eq!(fnv(read.sql), *hash, "{kind}");
+            assert_eq!(read.sql.len(), *len, "{kind}");
+            assert_eq!(read.bind_count, *binds, "{kind}");
+            assert_eq!(read.sql.matches('?').count(), *binds, "{kind}");
+            assert_eq!(read.sql.matches(FRAGMENT_MARKER).count(), 1, "{kind}");
+            assert_eq!(read.scope, "holding", "{kind}");
+            assert!(is_read(kind), "{kind}");
+            assert!(is_fragment_read(kind), "{kind}");
+            assert_eq!(READS.iter().filter(|r| r.kind == *kind).count(), 1, "{kind}");
+        }
+        assert_eq!(READS.len(), 519);
     }
 }

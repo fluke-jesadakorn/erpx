@@ -32,7 +32,7 @@ describe('operations read-tail r11 task-detail attachments native cutover', () =
 
   it('grows the native allow-list from 25 to 26 kinds with no duplicate entry', async () => {
     const native = await registry();
-    expect(native.match(/const READ_[A-Z_]+: NativeReadStatement/g) ?? []).toHaveLength(224);
+    expect(native.match(/const READ_[A-Z_]+: NativeReadStatement/g) ?? []).toHaveLength(229);
     expect(native.match(/RD_TASK_DETAIL_ATTACHMENTS/g) ?? []).toHaveLength(5);
   });
 
