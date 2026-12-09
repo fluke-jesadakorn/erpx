@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32182,
+    "revision": 32188,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T06:17:13.585Z",
-      "expiresAt": "2026-12-09T06:47:13.585Z",
+      "heartbeatAt": "2026-12-09T06:17:55.076Z",
+      "expiresAt": "2026-12-09T06:47:55.076Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -347033,6 +347033,57 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.crm.exec-metric-projections",
+        "goalId": "G4",
+        "owner": "crm",
+        "title": "CRM executive metric projection reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/crm/server/src/adapters/executive-metric-projections.ts",
+          "modules/crm/server/src/adapters/native-crm-read.ts",
+          "modules/crm/server/src/adapters/native_read_analytics_sql.rs",
+          "tests/unit/crm/**"
+        ],
+        "resources": [
+          "owner:crm"
+        ],
+        "claim": null,
+        "baseSha": "c86a53ebfafb05d238f067bff9e502f7685771e6",
+        "implementedCommit": "31e82d6c3b4094f5d72f19850a2d14a5ec92e30c",
+        "lastPushedSha": "31e82d6c3b4094f5d72f19850a2d14a5ec92e30c",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "31e82d6c3b4094f5d72f19850a2d14a5ec92e30c",
+            "before": 1,
+            "after": 0,
+            "note": "16 kinds native (2 metrics x labels x legacy/enforced; READS 34 -> 50)."
+          },
+          {
+            "command": "cargo test -p erpx-crm-server --lib",
+            "result": "passed",
+            "sourceSha": "31e82d6c3b4094f5d72f19850a2d14a5ec92e30c",
+            "note": "96 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "31e82d6c3b4094f5d72f19850a2d14a5ec92e30c",
+            "note": "worker exit 0 (readonly spread fixed); lead re-run no crm error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -347041,21 +347092,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3081,
-      "migratedPackets": 2630,
+      "totalPackets": 3082,
+      "migratedPackets": 2631,
       "statusCounts": {
         "pending": 21,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2630,
+        "migrated": 2631,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T06:17:19.369Z",
+    "updatedAt": "2026-12-09T06:18:00.065Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
