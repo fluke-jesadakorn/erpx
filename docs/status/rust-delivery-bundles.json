@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33436,
+    "revision": 33442,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T13:18:24.528Z",
-      "expiresAt": "2026-12-09T13:48:24.528Z",
+      "heartbeatAt": "2026-12-09T13:20:00.116Z",
+      "expiresAt": "2026-12-09T13:50:00.116Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -359582,6 +359582,48 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.runtime.workplace-ready-export-prune",
+        "goalId": "G4",
+        "owner": "shared.integration",
+        "title": "Workplace ready route export prune",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "platform/workplace/package.json"
+        ],
+        "resources": [
+          "owner:shared.integration"
+        ],
+        "claim": null,
+        "baseSha": "74f28822d6a2db52cded2f55ad8c5fb885e2bea4",
+        "implementedCommit": "3c5e0faa8cff1d860dfe52fd41a822ed4ed39c1d",
+        "lastPushedSha": "3c5e0faa8cff1d860dfe52fd41a822ed4ed39c1d",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "3c5e0faa8cff1d860dfe52fd41a822ed4ed39c1d",
+            "before": 1,
+            "after": 0,
+            "note": "Single dangling export line removed (./routes/api/ready/route); zero source importers (only stale .next chunk); adjacent exports spot-checked exist. JSON valid, formatting preserved."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "3c5e0faa8cff1d860dfe52fd41a822ed4ed39c1d",
+            "note": "0 errors (worker + lead re-run clean)."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -359590,21 +359632,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3307,
-      "migratedPackets": 2830,
+      "totalPackets": 3308,
+      "migratedPackets": 2831,
       "statusCounts": {
         "pending": 47,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2830,
+        "migrated": 2831,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T13:18:35.716Z",
+    "updatedAt": "2026-12-09T13:20:08.932Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
