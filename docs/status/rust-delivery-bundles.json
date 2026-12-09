@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33466,
+    "revision": 33473,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T13:29:50.907Z",
-      "expiresAt": "2026-12-09T13:59:50.907Z",
+      "heartbeatAt": "2026-12-09T13:30:50.913Z",
+      "expiresAt": "2026-12-09T14:00:50.913Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -359772,6 +359772,57 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.operations.exec-metric-ageband-disposition",
+        "goalId": "G4",
+        "owner": "operations",
+        "title": "Operations exec-metric age-band fallback disposition",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/operations/server/src/adapters/executive-metric-projections.ts",
+          "modules/operations/server/src/adapters/native_operations_read_sql.rs",
+          "modules/operations/server/src/adapters/native-operations-read.ts",
+          "tests/unit/operations/**"
+        ],
+        "resources": [
+          "owner:operations"
+        ],
+        "claim": null,
+        "baseSha": "0e2658bc8f65e218e17ea7e890f01e384f2f5fbc",
+        "implementedCommit": "6eb1194e08fd9350f8eccf60fe6c7ad9a593a6a5",
+        "lastPushedSha": "6eb1194e08fd9350f8eccf60fe6c7ad9a593a6a5",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "6eb1194e08fd9350f8eccf60fe6c7ad9a593a6a5",
+            "before": 1,
+            "after": 0,
+            "note": "Last committed audit site retired: my-tasks (48 SQLs) + routines (24 SQLs) fallback arms -> 2 new fragment kinds (READS 520 -> 522); exception/open-esc arms gate-widened to existing FRAG/FRAG_NA templates prod+eng (960/960 assemblies); age-band binds parameterized via existing templates ([now,now,now,...] unchanged). Unknown-id fail-closed kind ''. All 4 sql= fallback builders + final prepare deleted. Ops adapters audit = 0."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "6eb1194e08fd9350f8eccf60fe6c7ad9a593a6a5",
+            "note": "151 passed incl frag template/guard test (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "6eb1194e08fd9350f8eccf60fe6c7ad9a593a6a5",
+            "note": "lead re-run grep operations = no error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -359780,21 +359831,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3311,
-      "migratedPackets": 2834,
+      "totalPackets": 3312,
+      "migratedPackets": 2835,
       "statusCounts": {
         "pending": 47,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2834,
+        "migrated": 2835,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T13:29:51.456Z",
+    "updatedAt": "2026-12-09T13:30:55.567Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
