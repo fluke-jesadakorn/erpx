@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31606,
+    "revision": 31611,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -341128,6 +341128,74 @@
         "nextAction": "Closed at the attachment purchase commit: audit 380 -> 378.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.legal.canonical-attachment-reads",
+        "goalId": "G4",
+        "owner": "legal",
+        "title": "Legal canonical attachment image and current scope reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/legal/server/src/adapters/canonical-attachment-read.ts",
+          "modules/legal/server/src/adapters/native-legal-read.ts",
+          "modules/legal/server/src/adapters/native_read_plan.rs",
+          "modules/legal/server/src/adapters/legal-read-plan-sources.json",
+          "tests/unit/legal/**"
+        ],
+        "resources": [
+          "owner:legal"
+        ],
+        "claim": null,
+        "baseSha": "b7aff7f50cf4d724467bad64610dceb88e26babb",
+        "implementedCommit": "cadb67ce704853b3f80cf39ea557da12ae025dd8",
+        "lastPushedSha": "cadb67ce704853b3f80cf39ea557da12ae025dd8",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "cadb67ce704853b3f80cf39ea557da12ae025dd8",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.legal.canonical-attachment-reads: the 3-bind canonical image and the four current-assignment scope variants (19/25/23/29 binds) are native Legal kinds. Global static audit 378 -> 376; legal read kinds 153 -> 158; Legal SELECT pin held at 22."
+          },
+          {
+            "command": "cargo check -p erpx-legal-server",
+            "result": "passed",
+            "sourceSha": "cadb67ce704853b3f80cf39ea557da12ae025dd8"
+          },
+          {
+            "command": "cargo test -p erpx-legal-server --lib",
+            "result": "passed",
+            "sourceSha": "cadb67ce704853b3f80cf39ea557da12ae025dd8",
+            "note": "176 passed; read digest updated and high-bind variants pinned explicitly."
+          },
+          {
+            "command": "legal package-obligations-native and application suites",
+            "result": "passed",
+            "sourceSha": "cadb67ce704853b3f80cf39ea557da12ae025dd8",
+            "note": "15/15 and 73/73 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "cadb67ce704853b3f80cf39ea557da12ae025dd8",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "cadb67ce704853b3f80cf39ea557da12ae025dd8"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the canonical attachment commit: audit 378 -> 376.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -341136,21 +341204,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2974,
-      "migratedPackets": 2533,
+      "totalPackets": 2975,
+      "migratedPackets": 2534,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2533,
+        "migrated": 2534,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T01:13:12.494Z",
+    "updatedAt": "2026-12-09T01:16:15.064Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "88442c37aeb1b52bf741b0ad04fbfd5d2a0f0598",
