@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33242,
+    "revision": 33248,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T12:00:21.714Z",
-      "expiresAt": "2026-12-09T12:30:21.714Z",
+      "heartbeatAt": "2026-12-09T12:02:13.399Z",
+      "expiresAt": "2026-12-09T12:32:13.399Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -357861,6 +357861,58 @@
         "nextAction": "Closed by lead; core internal ports tracked.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.legal.metric-fragment-branch",
+        "goalId": "G4",
+        "owner": "legal",
+        "title": "Legal metric fragment planner branch",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/legal/server/src/adapters/executive-metric-projections.ts",
+          "modules/legal/server/src/adapters/legal-read-plan-sources.json",
+          "modules/legal/server/src/adapters/native_read_plan.rs",
+          "modules/legal/server/src/adapters/native-legal-read.ts",
+          "tests/unit/legal/**"
+        ],
+        "resources": [
+          "owner:legal"
+        ],
+        "claim": null,
+        "baseSha": "f64ab7770e5e5371ba5d677e9fd71f39a7f41d49",
+        "implementedCommit": "1340a5a27a2d77022677c4a6aca8d02a47b9d3a8",
+        "lastPushedSha": "1340a5a27a2d77022677c4a6aca8d02a47b9d3a8",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "1340a5a27a2d77022677c4a6aca8d02a47b9d3a8",
+            "before": 1,
+            "after": 0,
+            "note": "5 fragment templates (kinds 564 -> 569, digest 51866509; METRIC_FRAGMENT_KINDS separate set, ENG_KINDS unchanged 59). Deviation from baked-PROC sketch accepted: PROC is planner-owned const (sha b41f47c0) reconstructed per dim (open TRUE / enf PROC+scheduled / mgr PROC+(scheduled OR kind IN...)) since open form has no PROC. Visibility fragments byte-equal consts, label allow-listed. Census 176 assemblies byte-equal. Drilldown via nativeLegalPlannedStatement plan-only export. Metric audit = 0; legal remaining site = operations only."
+          },
+          {
+            "command": "cargo test -p erpx-legal-server --lib",
+            "result": "passed",
+            "sourceSha": "1340a5a27a2d77022677c4a6aca8d02a47b9d3a8",
+            "note": "187 passed incl fragment assembly/rejection tests (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "1340a5a27a2d77022677c4a6aca8d02a47b9d3a8",
+            "note": "worker PASS both projects; lead re-run no legal error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -357869,21 +357921,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3276,
-      "migratedPackets": 2798,
+      "totalPackets": 3277,
+      "migratedPackets": 2799,
       "statusCounts": {
         "pending": 48,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2798,
+        "migrated": 2799,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T12:00:25.343Z",
+    "updatedAt": "2026-12-09T12:02:34.259Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
