@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31967,
+    "revision": 31978,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T05:26:20.442Z",
-      "expiresAt": "2026-12-09T05:56:20.442Z",
+      "heartbeatAt": "2026-12-09T05:30:40.571Z",
+      "expiresAt": "2026-12-09T06:00:40.571Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -344963,6 +344963,93 @@
         "nextAction": "Closed at active metric commit.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.identity-access.exec-pending-metric",
+        "goalId": "G4",
+        "owner": "identity_access",
+        "title": "Identity executive pending-review metric reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/identity-access/server/src/adapters/executive-metric-projections.ts",
+          "modules/identity-access/server/src/adapters/native-control-read-plan.ts",
+          "modules/identity-access/server/src/adapters/control_read_plan.rs",
+          "tests/unit/identity_access/**"
+        ],
+        "resources": [
+          "owner:identity_access"
+        ],
+        "claim": null,
+        "baseSha": "0f6d4e13d3a90eff11585dddc76f755346fc144d",
+        "implementedCommit": "b51c245e79d5a95ad8a43dca39b394e8138e5c01",
+        "lastPushedSha": "b51c245e79d5a95ad8a43dca39b394e8138e5c01",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "b51c245e79d5a95ad8a43dca39b394e8138e5c01",
+            "before": 1,
+            "after": 0,
+            "note": "pending metric 12 kinds native; file done"
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "b51c245e79d5a95ad8a43dca39b394e8138e5c01"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.collaboration.staff-notifications",
+        "goalId": "G4",
+        "owner": "collaboration",
+        "title": "Collaboration staff notification reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/collaboration/server/src/adapters/staff-notifications.ts",
+          "modules/collaboration/server/src/adapters/notification_statement.rs",
+          "tests/unit/collaboration/**"
+        ],
+        "resources": [
+          "owner:collaboration"
+        ],
+        "claim": null,
+        "baseSha": "0f6d4e13d3a90eff11585dddc76f755346fc144d",
+        "implementedCommit": "ad2180e8d1e3d4727e692210294eda4e7c1d37bd",
+        "lastPushedSha": "ad2180e8d1e3d4727e692210294eda4e7c1d37bd",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "ad2180e8d1e3d4727e692210294eda4e7c1d37bd",
+            "before": 1,
+            "after": 0,
+            "note": "staff notifications 7 kinds native"
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "ad2180e8d1e3d4727e692210294eda4e7c1d37bd"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -344971,21 +345058,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3038,
-      "migratedPackets": 2595,
+      "totalPackets": 3040,
+      "migratedPackets": 2597,
       "statusCounts": {
         "pending": 13,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2595,
+        "migrated": 2597,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T05:26:30.743Z",
+    "updatedAt": "2026-12-09T05:30:52.187Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
