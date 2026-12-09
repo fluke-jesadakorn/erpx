@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31852,
+    "revision": 31865,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T04:29:55.634Z",
-      "expiresAt": "2026-12-09T04:59:55.634Z",
+      "heartbeatAt": "2026-12-09T04:39:37.158Z",
+      "expiresAt": "2026-12-09T05:09:37.158Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -343943,6 +343943,234 @@
         "nextAction": "Closed at the assets financial entry commit: audit 308 -> 307.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.projects.optional-project-reference-ready",
+        "goalId": "G4",
+        "owner": "projects",
+        "title": "Projects optional reference readiness read",
+        "kind": "migration",
+        "status": "in_progress",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/projects/server/src/adapters/optional-project-options.ts",
+          "modules/projects/server/src/adapters/native-projects-read.ts",
+          "modules/projects/server/src/adapters/native_read_sql.rs",
+          "tests/unit/projects/**"
+        ],
+        "resources": [
+          "owner:projects"
+        ],
+        "claim": {
+          "runId": "run-20261209-g5-lead-r2",
+          "agentId": "g5-qwen-worker",
+          "claimedAt": "2026-12-09T04:31:12.815Z",
+          "heartbeatAt": "2026-12-09T04:39:37.158Z",
+          "expiresAt": "2026-12-09T05:09:37.158Z",
+          "generation": 334
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Register the 1-bind strict project reference readiness read as a native Projects read kind and switch strictReferenceReady; run projects lib/tests plus strict audit/typecheck, then stop and hand off to lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.workspace-periods",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance workspace periods read",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/finance-workspace.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "54ff535ddccc45e03cd20711583489e57aff92c3",
+        "implementedCommit": "7a4f2f80be9f306cab90913c902e54d089956a31",
+        "lastPushedSha": "7a4f2f80be9f306cab90913c902e54d089956a31",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "7a4f2f80be9f306cab90913c902e54d089956a31",
+            "before": 2,
+            "after": 0,
+            "note": "Combined finance commit: workspace periods (1 bind) and attachment actor-scope read (existing IA workforce kinds via identityAccessWorkforceActorScope) retired. Audit measured 302 after concurrent workers' edits; this commit removes 2 sites."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "7a4f2f80be9f306cab90913c902e54d089956a31",
+            "note": "229 passed."
+          },
+          {
+            "command": "cargo test -p erpx-identity-access-server --lib",
+            "result": "passed",
+            "sourceSha": "7a4f2f80be9f306cab90913c902e54d089956a31",
+            "note": "200 passed + 1 pre-existing env-dependent failure + 7 ignored (worker-verified)."
+          },
+          {
+            "command": "finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "7a4f2f80be9f306cab90913c902e54d089956a31",
+            "note": "190/190 after lead r35/r55 pin reconciliation."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "7a4f2f80be9f306cab90913c902e54d089956a31"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed with combined finance commit.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.projects.collaboration-home-reads",
+        "goalId": "G4",
+        "owner": "projects",
+        "title": "Projects collaboration home reads",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/projects/server/src/adapters/collaboration-home-sources.ts",
+          "modules/projects/server/src/adapters/native-projects-read.ts",
+          "modules/projects/server/src/adapters/native_read_sql.rs",
+          "tests/unit/projects/**"
+        ],
+        "resources": [
+          "owner:projects"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Register the collaboration-home projects and image reads as native Projects kinds (open/enforced scope variants as needed) and switch both prepares; run projects tests plus audit/typecheck, then stop and hand off.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.identity-access.attachment-actor-scope",
+        "goalId": "G4",
+        "owner": "identity_access",
+        "title": "Identity finance attachment actor scope read",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/attachment-read.ts",
+          "modules/identity-access/server/src/adapters/native-control-read-plan.ts",
+          "modules/identity-access/server/src/adapters/control_read_plan.rs",
+          "tests/unit/identity_access/**",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:identity_access"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Register the finance attachment actor-scope current read (base/authority/HR variants as applicable) as native Identity control-plan kinds and switch the caller; run identity tests plus audit/typecheck, then stop and hand off.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.legal.operations-hold-preview",
+        "goalId": "G4",
+        "owner": "legal",
+        "title": "Legal operations hold preview read",
+        "kind": "migration",
+        "status": "in_progress",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/legal/server/src/adapters/legal/operations.ts",
+          "modules/legal/server/src/adapters/native-legal-read.ts",
+          "modules/legal/server/src/adapters/native_read_plan.rs",
+          "modules/legal/server/src/adapters/legal-read-plan-sources.json",
+          "tests/unit/legal/**"
+        ],
+        "resources": [
+          "owner:legal"
+        ],
+        "claim": {
+          "runId": "run-20261209-g5-lead-r2",
+          "agentId": "g5-qwen-worker-4",
+          "claimedAt": "2026-12-09T04:36:48.781Z",
+          "heartbeatAt": "2026-12-09T04:39:37.158Z",
+          "expiresAt": "2026-12-09T05:09:37.158Z",
+          "generation": 334
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Register holdPreview in open/enforced x normal/requester native Legal read variants and switch the caller; run legal tests plus audit/typecheck, then stop and hand off.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.projects.product-entry",
+        "goalId": "G4",
+        "owner": "projects",
+        "title": "Projects product entry record read",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/projects/server/src/adapters/product-entry.ts",
+          "modules/projects/server/src/adapters/native-projects-read.ts",
+          "modules/projects/server/src/adapters/native_read_sql.rs",
+          "tests/unit/projects/**"
+        ],
+        "resources": [
+          "owner:projects"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Register the 9-bind product-entry record read as a native Projects read and switch projectTaskProductRecord; run projects tests plus audit/typecheck, then stop and hand off.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -343951,21 +344179,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3016,
-      "migratedPackets": 2575,
+      "totalPackets": 3022,
+      "migratedPackets": 2576,
       "statusCounts": {
-        "pending": 11,
-        "in_progress": 0,
+        "pending": 14,
+        "in_progress": 2,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2575,
+        "migrated": 2576,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T04:30:04.794Z",
+    "updatedAt": "2026-12-09T04:39:48.892Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "12045485d424de27ed10182d5302a9953eef7bf9",
