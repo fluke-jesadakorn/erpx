@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32214,
+    "revision": 32219,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T06:26:50.040Z",
-      "expiresAt": "2026-12-09T06:56:50.040Z",
+      "heartbeatAt": "2026-12-09T06:29:18.003Z",
+      "expiresAt": "2026-12-09T06:59:18.003Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -346672,7 +346672,7 @@
         "owner": "finance",
         "title": "Finance document purchases remaining sites",
         "kind": "migration",
-        "status": "pending",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -346686,13 +346686,34 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "00abe0ca00c06db62c354c156dc80394f8b25d85",
+        "implementedCommit": "f6923dc296279de7f9764612df354692f7d99f8e",
+        "lastPushedSha": "f6923dc296279de7f9764612df354692f7d99f8e",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "f6923dc296279de7f9764612df354692f7d99f8e",
+            "before": 1,
+            "after": 0,
+            "note": "59 product-record kinds native (READS 932 -> 991, binds 9); document-purchases.ts now has zero TS SQL execution sites (audit-absent). SELECT pin 593 -> 590."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "f6923dc296279de7f9764612df354692f7d99f8e",
+            "note": "230 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "f6923dc296279de7f9764612df354692f7d99f8e",
+            "note": "worker exit 0; lead re-run no finance error lines."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "L122 foundations loop (32 variants), L141 guards assertion (32, via assertionPlan precedent), L247/l253 product document record (59 variants); census in .scratch/dev/render/finance-doc-purchases-census.ts.",
+        "nextAction": "Closed by lead; document-purchases TS execution empty.",
         "handoff": null,
         "scopeRefinementRequired": false
       },
@@ -347335,20 +347356,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 3087,
-      "migratedPackets": 2635,
+      "migratedPackets": 2636,
       "statusCounts": {
-        "pending": 22,
+        "pending": 21,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2635,
+        "migrated": 2636,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T06:27:02.788Z",
+    "updatedAt": "2026-12-09T06:29:25.406Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
