@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32789,
+    "revision": 32796,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T10:32:48.655Z",
-      "expiresAt": "2026-12-09T11:02:48.655Z",
+      "heartbeatAt": "2026-12-09T10:33:29.591Z",
+      "expiresAt": "2026-12-09T11:03:29.591Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -352934,6 +352934,117 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.one-site-batch",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance one-site package and posting reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/supply-package-obligations.ts",
+          "modules/finance/server/src/adapters/service-initial-stock-journal-sources.ts",
+          "modules/finance/server/src/adapters/sales-posting-setup.ts",
+          "modules/finance/server/src/adapters/sales-package-obligations.ts",
+          "modules/finance/server/src/adapters/pos-initial-stock-journal-sources.ts",
+          "modules/finance/server/src/adapters/people-package-obligations.ts",
+          "modules/finance/server/src/adapters/payroll-posting-prerequisites.ts",
+          "modules/finance/server/src/adapters/package-obligations.ts",
+          "modules/finance/server/src/adapters/native-finance-owner-write.ts",
+          "modules/finance/server/src/adapters/manufacturing-package-obligations.ts",
+          "modules/finance/server/src/adapters/manufacturing-initial-stock-journal-sources.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "modules/finance/server/src/adapters/legal-setup.ts",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "a884105c92fc2c8fb94adfa444a8f618d6dbee01",
+        "implementedCommit": "1644591ecfb23876d169075056875b467557e953",
+        "lastPushedSha": "1644591ecfb23876d169075056875b467557e953",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "1644591ecfb23876d169075056875b467557e953",
+            "before": 12,
+            "after": 1,
+            "residual": [
+              {
+                "path": "modules/finance/server/src/adapters/legal-setup.ts",
+                "writes": 1,
+                "removalTaskId": "retire.finance.legal-setup-fragment",
+                "removalCondition": "Fragment port for capability-subset composition (383 distinct) or package-level parameterization, then remove TS builder."
+              }
+            ],
+            "note": "13 kinds native (obligations x6 sites=8 kinds incl schema-probe variants + initial-stock x3 + posting setups x2) plus owner-write sequencing.sql via sync nativeStatement descriptor. READS 1041 -> 1054, SELECT pin 581 -> 377 (read-plan family)."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "1644591ecfb23876d169075056875b467557e953",
+            "note": "232 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "1644591ecfb23876d169075056875b467557e953",
+            "note": "worker exit 0; lead re-run no finance error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead; legal-setup tracked.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.legal-setup-fragment",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance legal-setup capability fragment port",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/supply-package-obligations.ts",
+          "modules/finance/server/src/adapters/service-initial-stock-journal-sources.ts",
+          "modules/finance/server/src/adapters/sales-posting-setup.ts",
+          "modules/finance/server/src/adapters/sales-package-obligations.ts",
+          "modules/finance/server/src/adapters/pos-initial-stock-journal-sources.ts",
+          "modules/finance/server/src/adapters/people-package-obligations.ts",
+          "modules/finance/server/src/adapters/payroll-posting-prerequisites.ts",
+          "modules/finance/server/src/adapters/package-obligations.ts",
+          "modules/finance/server/src/adapters/native-finance-owner-write.ts",
+          "modules/finance/server/src/adapters/manufacturing-package-obligations.ts",
+          "modules/finance/server/src/adapters/manufacturing-initial-stock-journal-sources.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "modules/finance/server/src/adapters/legal-setup.ts",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "legal-setup: 511 subsets -> 383 distinct SQL (8 capability fragments, asset-recognition=disposal); needs package-level fragment port or per-package kinds with permission-subset dispatch design.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -352942,21 +353053,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3190,
-      "migratedPackets": 2726,
+      "totalPackets": 3192,
+      "migratedPackets": 2727,
       "statusCounts": {
-        "pending": 34,
+        "pending": 35,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2726,
+        "migrated": 2727,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T10:33:15.741Z",
+    "updatedAt": "2026-12-09T10:33:46.830Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
