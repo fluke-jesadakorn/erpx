@@ -340468,9 +340468,9 @@
     "updatedAt": "2026-12-09T00:24:56.042Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
-      "verifiedPushedCheckpoint": "b9b38c20bc3b67a5cab00a17b0500c07d276b484",
-      "remoteVerifiedAt": "origin/codex/rust-backend-migration matched b9b38c20bc3b67a5cab00a17b0500c07d276b484 (code) with a6da24737 (ledger) before the final docs commit.",
-      "summary": "Under run-20261209-g5-lead-r2, b9b38c20b retired the People Payroll calendar roster shift and assignment reads into open/enforced native variants. Strict audit 400 -> 398 with executeCommand 0; People Payroll SELECT pin 432; read registry 562. People Payroll lib 287/287; read-plan 30/30; r21 dedupe 4/4; runtime executive-connections 8/8; typecheck passes. Migrated 2587, blocked 453, open retire.* 340. G5/integration.final remains open because 398 static TypeScript SQL sites and 340 open retire.* bindings remain. A1 acceptance, staging and production traffic remain deferred.",
+      "verifiedPushedCheckpoint": "eae1c0cfcbd3b88cf45bd05fd20179731dbddf12",
+      "remoteVerifiedAt": "origin/codex/rust-backend-migration matched eae1c0cfcbd3b88cf45bd05fd20179731dbddf12 (code) with 1b2c0a80d (ledger) before the final docs commit.",
+      "summary": "Under run-20261209-g5-lead-r2, eae1c0cfc retired the People Payroll learning package obligation facts and lifecycle worker source reads into native kinds. Strict audit 398 -> 396 with executeCommand 0; People Payroll SELECT pin 424; read registry 564. People Payroll lib 287/287; read-plan 30/30; r21 dedupe 4/4; runtime executive-connections 8/8; typecheck passes. Migrated 2588, blocked 453, open retire.* 340. G5/integration.final remains open because 396 static TypeScript SQL sites and 340 open retire.* bindings remain. A1 acceptance, staging and production traffic remain deferred.",
       "retained": "TypeScript presentation/transport and owner adapters that still appear in the strict audit; no SQL-text plan or separate-transaction facade is counted as native execution.",
       "blockers": [
         "G5 strict audit: 1317 static TypeScript SQL call sites remain across 551 files; 814 are dynamic renderers and 35 are caller-unit sql-value transports.",
@@ -340480,10 +340480,10 @@
       ],
       "nextAction": "Pick one bounded owner slice whose native registry and caller parity already exist, convert only fixed literal/lock/guard sites first, run the scoped audit and owner tests, then hand off to the lead for review, commit and push. Do not claim integration.final until the 1317 static sites and the 433 open retire.* bindings are closed.",
       "checks": {
-        "strictSqlAudit": "TS_SQL_EXECUTION_AUDIT:398 at b9b38c20b (global static inventory); --check still fails because the G5 target is 0.",
-        "executionKpi": "TOTAL 5568 TS files, 0 executeCommand/nativeExecuteCommand call sites at b9b38c20b.",
-        "typecheck": "bun run typecheck exit 0 at b9b38c20b.",
-        "people_payroll": "cargo test -p erpx-people-payroll-server --lib 287/287; SELECT pin 432; read registry 562; lock registry 93; guard registry 204; read-plan 30/30; r21 dedupe 4/4; accounting 103/103; rust-payroll-accounting passed.",
+        "strictSqlAudit": "TS_SQL_EXECUTION_AUDIT:396 at eae1c0cfc (global static inventory); --check still fails because the G5 target is 0.",
+        "executionKpi": "TOTAL 5568 TS files, 0 executeCommand/nativeExecuteCommand call sites at eae1c0cfc.",
+        "typecheck": "bun run typecheck exit 0 at eae1c0cfc.",
+        "people_payroll": "cargo test -p erpx-people-payroll-server --lib 287/287; SELECT pin 424; read registry 564; lock registry 93; guard registry 204; read-plan 30/30; r21 dedupe 4/4; accounting 103/103; rust-payroll-accounting passed.",
         "projects": "Earlier checks remain: cargo test -p erpx-projects-server --lib 61/61; SELECT pin 48; native-lane-27 29/29; semantic-services 120/120.",
         "identity_access": "Earlier checks remain: cargo test -p erpx-identity-access-server --lib 199 passed + 1 pre-existing env-dependent PostgreSQL failure + 7 ignored; identity SELECT tail 136; r45 8/8; stale r36 byte/import oracles documented.",
         "legal": "Earlier checks remain: cargo test -p erpx-legal-server --lib 176/176; read kinds 152; guard kinds 30; package-obligations-native 15/15; legal application 73/73; SELECT pin 23; retained UPDATE tracked by retire.legal.law-corpus-review-write.",
@@ -340506,7 +340506,7 @@
       "wipReviewed": true,
       "previousRunStopped": true
     },
-    "lastPushedSha": "b9b38c20bc3b67a5cab00a17b0500c07d276b484",
+    "lastPushedSha": "eae1c0cfcbd3b88cf45bd05fd20179731dbddf12",
     "lastKpi": 0,
     "statusCounts": {
       "done": 51,
@@ -340575,5 +340575,5 @@
       }
     ]
   },
-  "lastPushedSha": "b9b38c20bc3b67a5cab00a17b0500c07d276b484"
+  "lastPushedSha": "eae1c0cfcbd3b88cf45bd05fd20179731dbddf12"
 }
