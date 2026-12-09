@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31640,
+    "revision": 31646,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T01:33:17.301Z",
-      "expiresAt": "2026-12-09T02:03:17.301Z",
+      "heartbeatAt": "2026-12-09T01:52:42.025Z",
+      "expiresAt": "2026-12-09T02:22:42.025Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -341549,6 +341549,81 @@
         "nextAction": "Closed at the active decision-role guard commit: audit 369 -> 368.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.support.portal-preview-source-lock",
+        "goalId": "G4",
+        "owner": "support",
+        "title": "Support portal preview source lock",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/support/server/src/adapters/portal-preview-sources.ts",
+          "modules/customer-360/server/src/adapters/shared-preview-read.ts",
+          "modules/customer-authority/server/src/adapters/portal-projection-unit.ts",
+          "tests/unit/support/**"
+        ],
+        "resources": [
+          "owner:support",
+          "owner:customer_360",
+          "owner:customer_authority"
+        ],
+        "claim": null,
+        "baseSha": "11dad5fa718e0755c5105b6278e28ae83d160295",
+        "implementedCommit": "8ba8bac4269494fd595a631d9b1c2216eed48e01",
+        "lastPushedSha": "8ba8bac4269494fd595a631d9b1c2216eed48e01",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "8ba8bac4269494fd595a631d9b1c2216eed48e01",
+            "before": 1,
+            "after": 0,
+            "note": "Scoped to retire.support.portal-preview-source-lock: the portal preview source lease now uses the existing native Support lock kind support_lock_portal_preview_source; both customer portal callers await the planned lock array. Global static audit 368 -> 367."
+          },
+          {
+            "command": "cargo test -p erpx-support-server --lib",
+            "result": "passed",
+            "sourceSha": "8ba8bac4269494fd595a631d9b1c2216eed48e01",
+            "note": "135 passed; the existing lock kind is reused byte-identically."
+          },
+          {
+            "command": "cargo check -p erpx-customer-authority-server",
+            "result": "passed",
+            "sourceSha": "8ba8bac4269494fd595a631d9b1c2216eed48e01"
+          },
+          {
+            "command": "support.service-team-native-read.unit",
+            "result": "passed",
+            "sourceSha": "8ba8bac4269494fd595a631d9b1c2216eed48e01",
+            "note": "36 passed."
+          },
+          {
+            "command": "customer_authority.read-tail-r23-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "8ba8bac4269494fd595a631d9b1c2216eed48e01",
+            "note": "4 passed; the caller still retains the named lock reference."
+          },
+          {
+            "command": "customer_authority.rust-portal-support.unit and runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "8ba8bac4269494fd595a631d9b1c2216eed48e01",
+            "note": "4/4 and 8/8."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "8ba8bac4269494fd595a631d9b1c2216eed48e01"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the portal preview source lock commit: audit 368 -> 367.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -341557,21 +341632,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2980,
-      "migratedPackets": 2539,
+      "totalPackets": 2981,
+      "migratedPackets": 2540,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2539,
+        "migrated": 2540,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T01:51:01.438Z",
+    "updatedAt": "2026-12-09T01:55:52.586Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "babc02c0b9f88d47516f1798985893786ce51ca1",
