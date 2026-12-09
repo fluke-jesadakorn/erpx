@@ -342282,9 +342282,9 @@
     "updatedAt": "2026-12-09T02:28:53.755Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
-      "verifiedPushedCheckpoint": "6eea6d331675233a58f22c0f7345d6be99fcbb38",
-      "remoteVerifiedAt": "origin/codex/rust-backend-migration matched 6eea6d331675233a58f22c0f7345d6be99fcbb38 (code) with 947961554 (ledger) before the final docs commit.",
-      "summary": "Under run-20261209-g5-lead-r2, 0b85f4a4b moved the 14-bind executive report guard, 7746ea693 moved three workflow command guards, and 6eea6d331 moved both calendar active-recipient reads onto native Identity kinds with ANY(string_to_array(?)). Strict audit 350 -> 344 with executeCommand 0; identity SELECT tail 120. Identity lib 199 passed + 1 pre-existing env-dependent failure + 7 ignored; r13 5/5; r45 8/8; native lane 12 13/13; native session server 36/36; runtime executive-connections 8/8; typecheck passes. Earlier commercial authority control, people-access control and payroll grant guards landed. Migrated 2612, blocked 453, open retire.* 340. G5/integration.final remains open because 344 static TypeScript SQL sites and 340 open retire.* bindings remain. A1 acceptance, staging and production traffic remain deferred.",
+      "verifiedPushedCheckpoint": "bd1359150f83e79d985fa46d42dc9ba3c00c7fa6",
+      "remoteVerifiedAt": "origin/codex/rust-backend-migration matched bd1359150f83e79d985fa46d42dc9ba3c00c7fa6 (code) with 0250269ef (ledger) before the final docs commit.",
+      "summary": "Under run-20261209-g5-lead-r2, 945898372 moved the six system-evidence lock/advance statements and bd1359150 moved the active/pending executive evidence searches onto native Identity control-plan reads. Strict audit 344 -> 340 with executeCommand 0; identity SELECT tail 115. Identity lib 199 passed + 1 pre-existing env-dependent failure + 7 ignored; r45 8/8; native lane 12 13/13; native session server 36/36; runtime executive-connections 8/8; typecheck passes. Earlier in this run the executive report guard, workflow command guards and calendar recipient reads also landed. Migrated 2614, blocked 453, open retire.* 340. G5/integration.final remains open because 340 static TypeScript SQL sites and 340 open retire.* bindings remain. A1 acceptance, staging and production traffic remain deferred.",
       "retained": "TypeScript presentation/transport and owner adapters that still appear in the strict audit; no SQL-text plan or separate-transaction facade is counted as native execution.",
       "blockers": [
         "G5 strict audit: 1317 static TypeScript SQL call sites remain across 551 files; 814 are dynamic renderers and 35 are caller-unit sql-value transports.",
@@ -342294,10 +342294,10 @@
       ],
       "nextAction": "Pick one bounded owner slice whose native registry and caller parity already exist, convert only fixed literal/lock/guard sites first, run the scoped audit and owner tests, then hand off to the lead for review, commit and push. Do not claim integration.final until the 1317 static sites and the 433 open retire.* bindings are closed.",
       "checks": {
-        "strictSqlAudit": "TS_SQL_EXECUTION_AUDIT:344 at 6eea6d331 (global static inventory); --check still fails because the G5 target is 0.",
-        "executionKpi": "TOTAL 5568 TS files, 0 executeCommand/nativeExecuteCommand call sites at 6eea6d331.",
-        "typecheck": "bun run typecheck exit 0 at 6eea6d331.",
-        "identity_access": "cargo test -p erpx-identity-access-server --lib 199 passed + 1 pre-existing env-dependent PostgreSQL failure + 7 ignored; identity SELECT tail 120; r13 5/5; r45 8/8; native lane 12 13/13; native session server 36/36; stale r32 261 SELECT pin and r36 iamServiceNodeSubquerySql oracle remain pre-existing; commercial provider integration environment-blocked by unavailable native Identity Control service at base.",
+        "strictSqlAudit": "TS_SQL_EXECUTION_AUDIT:340 at bd1359150 (global static inventory); --check still fails because the G5 target is 0.",
+        "executionKpi": "TOTAL 5568 TS files, 0 executeCommand/nativeExecuteCommand call sites at bd1359150.",
+        "typecheck": "bun run typecheck exit 0 at bd1359150.",
+        "identity_access": "cargo test -p erpx-identity-access-server --lib 199 passed + 1 pre-existing env-dependent PostgreSQL failure + 7 ignored; identity SELECT tail 115; r45 8/8; native lane 12 13/13; native session server 36/36; stale r32 261 SELECT pin and r36 iamServiceNodeSubquerySql oracle remain pre-existing; commercial provider integration environment-blocked by unavailable native Identity Control service at base.",
         "legal": "Earlier checks remain: cargo test -p erpx-legal-server --lib 176/176; read kinds 158; guard kinds 31; package-obligations-native 15/15; legal application 73/73; SELECT pin 22.",
         "people_payroll": "Earlier checks remain: cargo test -p erpx-people-payroll-server --lib 287/287; SELECT pin 391; read registry 593; lock registry 95; guard registry 204; read-plan 30/30; r21 dedupe 4/4; accounting 103/103; rust-payroll-accounting passed.",
         "talent": "Earlier checks remain: cargo test -p erpx-talent-server --lib 33/33; read registry 57; SELECT pin 5; requisition transport 41/41.",
@@ -342322,7 +342322,7 @@
       "wipReviewed": true,
       "previousRunStopped": true
     },
-    "lastPushedSha": "6eea6d331675233a58f22c0f7345d6be99fcbb38",
+    "lastPushedSha": "bd1359150f83e79d985fa46d42dc9ba3c00c7fa6",
     "lastKpi": 0,
     "statusCounts": {
       "done": 51,
@@ -342391,5 +342391,5 @@
       }
     ]
   },
-  "lastPushedSha": "6eea6d331675233a58f22c0f7345d6be99fcbb38"
+  "lastPushedSha": "bd1359150f83e79d985fa46d42dc9ba3c00c7fa6"
 }
