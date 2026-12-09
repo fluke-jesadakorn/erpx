@@ -2,8 +2,7 @@ import { idCompanyStatusVersionGuard } from './finance-read-tail-r20-sql';
 import { EARLIER_PERIODS_GUARD_SQL, PERIOD_OPEN_END_DATE_GUARD_SQL } from './finance-read-tail-r45-sql';
 import {withFinancePurchasedCommand,withFinancePurchasedRead} from "@erpx/finance-server/adapters/purchase-boundary";
 import { nativeFinanceReporting } from '@erpx/collaboration-server/public/native/native-finance-reporting';
-import {FINANCE_GUARD_REPORTING_PROFILE,FINANCE_GUARD_REPORTING_REVISION,FINANCE_GUARD_STATEMENT_EDITION_NEW,FINANCE_GUARD_YEAR_DRAFT_JOURNALS,FINANCE_RD_REPORTING_SOURCE_LINES,FINANCE_RD_REPORT_ACCOUNT_LIST,FINANCE_RD_REPORT_CHART,FINANCE_RD_REPORT_CHART_EXISTS,FINANCE_RD_REPORT_CLOSING_LIST,FINANCE_RD_REPORT_EQUITY_ACCOUNT,FINANCE_RD_REPORT_EXISTING_CLOSING,FINANCE_RD_REPORT_NEXT_EDITION,FINANCE_RD_REPORT_PACKAGE,FINANCE_RD_REPORT_PACKAGE_LIST,FINANCE_RD_REPORT_PERIOD,FINANCE_RD_REPORT_PREVIOUS_PACKAGE,FINANCE_RD_REPORT_PROFILE,FINANCE_RD_REPORT_REVISION,FINANCE_RD_REPORT_STATEMENT_HISTORY,FINANCE_RD_REPORT_YEAR_CLOSING,nativeFinanceGuard,nativeFinanceReadAll,nativeFinanceReadFirst,nativeFinanceReadScalarFirst,FINANCE_GUARD_STATEMENT_PACKAGE_DRAFT_VERSION,FINANCE_GUARD_YEAR_CLOSING_DRAFT_VERSION,FINANCE_GUARD_PERIOD_OPEN_END_DATE,FINANCE_GUARD_EARLIER_PERIODS_CLOSED} from './native-finance-read';
-import { fiscalCloseSourceSql } from "@erpx/finance-server/public/finance-fiscal-close-source";
+import { FINANCE_GUARD_REPORTING_PROFILE, FINANCE_GUARD_REPORTING_REVISION, FINANCE_GUARD_STATEMENT_EDITION_NEW, FINANCE_GUARD_YEAR_DRAFT_JOURNALS, FINANCE_RD_REPORTING_SOURCE_LINES, FINANCE_RD_REPORT_ACCOUNT_LIST, FINANCE_RD_REPORT_CHART, FINANCE_RD_REPORT_CHART_EXISTS, FINANCE_RD_REPORT_CLOSING_LIST, FINANCE_RD_REPORT_EQUITY_ACCOUNT, FINANCE_RD_REPORT_EXISTING_CLOSING, FINANCE_RD_REPORT_NEXT_EDITION, FINANCE_RD_REPORT_PACKAGE, FINANCE_RD_REPORT_PACKAGE_LIST, FINANCE_RD_REPORT_PERIOD, FINANCE_RD_REPORT_PREVIOUS_PACKAGE, FINANCE_RD_REPORT_PROFILE, FINANCE_RD_REPORT_REVISION, FINANCE_RD_REPORT_STATEMENT_HISTORY, FINANCE_RD_REPORT_YEAR_CLOSING, nativeFinanceGuard, nativeFinanceReadAll, nativeFinanceReadFirst, nativeFinanceReadScalarFirst, FINANCE_GUARD_STATEMENT_PACKAGE_DRAFT_VERSION, FINANCE_GUARD_YEAR_CLOSING_DRAFT_VERSION, FINANCE_GUARD_PERIOD_OPEN_END_DATE, FINANCE_GUARD_EARLIER_PERIODS_CLOSED, FINANCE_RD_REPORT_TOTALS } from './native-finance-read';
 import "server-only";
 import {nativeFinanceLockEffect,FINANCE_LOCK_REPORTING_REVISIONS_ROWU} from './native-finance-lock';
 import { z } from "zod";
@@ -30,17 +29,7 @@ function sourceGuards(db: SqlDatabase, actor: WorkContext, key: string, chartId:
     ];
 }
 async function totals(db: SqlDatabase, actor: WorkContext, chartId: string, startDate: string, endDate: string) {
-    return (await db.prepare(`WITH dates AS (SELECT ?::text starts,?::text ends)
-  SELECT a.id,a.code,a.name,a.category,a.currency,a.status,
-   COALESCE(SUM(l.base_debit_minor-l.base_credit_minor) FILTER(WHERE j.entry_date<=d.ends),0) balance_minor,
-   COALESCE(SUM(l.base_debit_minor-l.base_credit_minor) FILTER(WHERE j.entry_date<d.starts),0) opening_minor,
-   COALESCE(SUM(l.base_debit_minor-l.base_credit_minor) FILTER(WHERE j.entry_date BETWEEN d.starts AND d.ends AND NOT ${fiscalCloseSourceSql()}),0) income_minor,
-   COALESCE(SUM(l.base_credit_minor-l.base_debit_minor) FILTER(WHERE j.entry_date BETWEEN d.starts AND d.ends AND NOT ${fiscalCloseSourceSql()} AND a.category='equity'),0) owner_movements_minor,
-   COALESCE(SUM(l.base_credit_minor-l.base_debit_minor) FILTER(WHERE j.entry_date BETWEEN d.starts AND d.ends AND ${fiscalCloseSourceSql()} AND a.category='equity'),0) closing_transfer_minor
-  FROM finance_accounts a CROSS JOIN dates d LEFT JOIN finance_journals j ON j.company_id=a.company_id AND j.chart_id=a.chart_id AND j.status IN ('posted','reversed') AND j.entry_date<=d.ends
-  LEFT JOIN finance_journal_lines l ON l.journal_id=j.id AND l.account_id=a.id
-  WHERE a.company_id=? AND a.chart_id=? GROUP BY a.id,a.code,a.name,a.category,a.currency,a.status ORDER BY a.code,a.id`)
-        .bind(startDate, endDate, actor.companyId, chartId).all<Account>()).results;
+    return (await nativeFinanceReadAll<Account>(FINANCE_RD_REPORT_TOTALS,[startDate,endDate,actor.companyId,chartId],db)).results;
 }
 async function sourceEvidence(db: SqlDatabase, actor: WorkContext, chartId: string, endDate: string) { return (await nativeFinanceReadAll<ReportingRow>(FINANCE_RD_REPORTING_SOURCE_LINES,[actor.companyId,chartId,endDate],db)).results; }
 export async function reportingWorkspace(actor: WorkContext, chartId: string) { return withFinancePurchasedRead(actor,db=>nativeReporting(db).reportingWorkspace(actor,chartId)); }

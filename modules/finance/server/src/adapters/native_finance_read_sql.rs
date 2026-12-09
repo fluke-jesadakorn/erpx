@@ -1268,6 +1268,7 @@ pub const FINANCE_RD_ASSETS_PACKAGE_OBLIGATIONS: &str = "finance_rd_assets_packa
 pub const FINANCE_RD_EXPENSE_POSTING_PREREQUISITES_PRODUCT_ENTRY: &str = "finance_rd_expense_posting_prerequisites_product_entry";
 pub const FINANCE_RD_ENGINE_PERIOD_LIST: &str = "finance_rd_engine_period_list";
 pub const FINANCE_RD_BENEFITS_PACKAGE_OBLIGATIONS: &str = "finance_rd_benefits_package_obligations";
+pub const FINANCE_RD_REPORT_TOTALS: &str = "finance_rd_report_totals";
 const SQL_FINANCE_RD_PMS_DAY_STOCK_LEDGER: &str = "SELECT COALESCE(SUM(l.debit_minor-l.credit_minor),0) n FROM finance_journal_lines l\n    JOIN finance_journals j ON j.id=l.journal_id\n    WHERE j.company_id=? AND j.entry_date=? AND j.source_type='pos' AND j.status='posted'\n      AND l.dimension_json::jsonb->>'branchId'=?\n      AND l.account_id IN (SELECT DISTINCT s.accounts_json::jsonb->>'inventory' FROM pos_sales s WHERE s.company_id=j.company_id AND s.branch_id=?) AND EXISTS(SELECT 1 FROM pos_registers r WHERE r.property_id=? AND (EXISTS(SELECT 1 FROM pos_sales s WHERE s.register_id=r.id AND s.company_id=j.company_id AND (s.id=j.source_id OR EXISTS(SELECT 1 FROM pos_lines li WHERE li.sale_id=s.id AND li.fulfillment_id=j.source_id) OR EXISTS(SELECT 1 FROM pos_refunds rf WHERE rf.sale_id=s.id AND rf.id=j.source_id))) OR EXISTS(SELECT 1 FROM pos_shifts sh WHERE sh.register_id=r.id AND sh.id=j.source_id AND sh.company_id=j.company_id)))";
 const SQL_FINANCE_RD_PMS_DAY_UNBALANCED_JOURNALS: &str = r#"SELECT count(*) n FROM (
       SELECT j.id FROM finance_journals j JOIN finance_journal_lines l ON l.journal_id=j.id
@@ -1382,6 +1383,17 @@ const SQL_FINANCE_RD_BENEFITS_PACKAGE_OBLIGATIONS: &str = r#"WITH scope AS(SELEC
  UNION ALL SELECT 'secondary-journal',book.secondary_journal_id,book.source_version,'posted',jsonb_build_object('posting',to_jsonb(book),'journal',to_jsonb(secondary),'rule',to_jsonb(rule)),book.company_id IS DISTINCT FROM r.company_id OR secondary.id IS NULL OR secondary.status<>'posted' OR secondary.company_id IS DISTINCT FROM r.company_id OR secondary.imbalance<>0 OR secondary.line_count<2 OR secondary.currency IS DISTINCT FROM r.currency OR rule.id IS NULL OR rule.status<>'approved' OR rule.reviewed_by IS NULL OR rule.reviewed_by=rule.prepared_by
  FROM owned p JOIN runs r ON r.id=p.run_id JOIN finance_book_postings book ON book.primary_journal_id=p.journal_id LEFT JOIN journals secondary ON secondary.id=book.secondary_journal_id LEFT JOIN finance_book_rules rule ON rule.id=book.rule_id
  ) SELECT kind,id,version,state,image,COALESCE(pending,true) pending FROM facts ORDER BY kind,id"#;
+const SQL_FINANCE_RD_REPORT_TOTALS: &str = r#"WITH dates AS (SELECT ?::text starts,?::text ends)
+  SELECT a.id,a.code,a.name,a.category,a.currency,a.status,
+   COALESCE(SUM(l.base_debit_minor-l.base_credit_minor) FILTER(WHERE j.entry_date<=d.ends),0) balance_minor,
+   COALESCE(SUM(l.base_debit_minor-l.base_credit_minor) FILTER(WHERE j.entry_date<d.starts),0) opening_minor,
+   COALESCE(SUM(l.base_debit_minor-l.base_credit_minor) FILTER(WHERE j.entry_date BETWEEN d.starts AND d.ends AND NOT (j.source_type='fiscal_close' OR (j.source_type='book_projection' AND EXISTS (SELECT 1 FROM finance_journals fiscal_origin WHERE fiscal_origin.id=j.source_id AND fiscal_origin.company_id=j.company_id AND fiscal_origin.source_type='fiscal_close')))),0) income_minor,
+   COALESCE(SUM(l.base_credit_minor-l.base_debit_minor) FILTER(WHERE j.entry_date BETWEEN d.starts AND d.ends AND NOT (j.source_type='fiscal_close' OR (j.source_type='book_projection' AND EXISTS (SELECT 1 FROM finance_journals fiscal_origin WHERE fiscal_origin.id=j.source_id AND fiscal_origin.company_id=j.company_id AND fiscal_origin.source_type='fiscal_close'))) AND a.category='equity'),0) owner_movements_minor,
+   COALESCE(SUM(l.base_credit_minor-l.base_debit_minor) FILTER(WHERE j.entry_date BETWEEN d.starts AND d.ends AND (j.source_type='fiscal_close' OR (j.source_type='book_projection' AND EXISTS (SELECT 1 FROM finance_journals fiscal_origin WHERE fiscal_origin.id=j.source_id AND fiscal_origin.company_id=j.company_id AND fiscal_origin.source_type='fiscal_close'))) AND a.category='equity'),0) closing_transfer_minor
+  FROM finance_accounts a CROSS JOIN dates d LEFT JOIN finance_journals j ON j.company_id=a.company_id AND j.chart_id=a.chart_id AND j.status IN ('posted','reversed') AND j.entry_date<=d.ends
+  LEFT JOIN finance_journal_lines l ON l.journal_id=j.id AND l.account_id=a.id
+  WHERE a.company_id=? AND a.chart_id=? GROUP BY a.id,a.code,a.name,a.category,a.currency,a.status ORDER BY a.code,a.id"#;
+const READ_FINANCE_RD_REPORT_TOTALS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_REPORT_TOTALS, sql: SQL_FINANCE_RD_REPORT_TOTALS, bind_count: 4, scope: "holding" };
 const READ_FINANCE_RD_BENEFITS_PACKAGE_OBLIGATIONS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_BENEFITS_PACKAGE_OBLIGATIONS, sql: SQL_FINANCE_RD_BENEFITS_PACKAGE_OBLIGATIONS, bind_count: 1, scope: "holding" };
 const READ_FINANCE_RD_ENGINE_PERIOD_LIST: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_ENGINE_PERIOD_LIST, sql: SQL_FINANCE_RD_ENGINE_PERIOD_LIST, bind_count: 1, scope: "holding" };
 const READ_FINANCE_RD_EXPENSE_POSTING_PREREQUISITES_PRODUCT_ENTRY: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_EXPENSE_POSTING_PREREQUISITES_PRODUCT_ENTRY, sql: SQL_FINANCE_RD_EXPENSE_POSTING_PREREQUISITES_PRODUCT_ENTRY, bind_count: 9, scope: "holding" };
@@ -8200,6 +8212,7 @@ const READS: &[NativeReadStatement] = &[
     READ_FINANCE_RD_EXPENSE_POSTING_PREREQUISITES_PRODUCT_ENTRY,
     READ_FINANCE_RD_ENGINE_PERIOD_LIST,
     READ_FINANCE_RD_BENEFITS_PACKAGE_OBLIGATIONS,
+    READ_FINANCE_RD_REPORT_TOTALS,
     READ_FINANCE_RD_DOCUMENT_SERVICE_STOCK_GUARD,
     READ_FINANCE_RD_DOCUMENT_POS_STOCK_GUARD,
     READ_FINANCE_RD_DOCUMENT_MANUFACTURING_STOCK_GUARD,
@@ -9346,7 +9359,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 798);
+        assert_eq!(READS.len(), 799);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
