@@ -1,6 +1,7 @@
 pub mod capability_decision;
 pub(crate) mod collation;
 pub mod company_access;
+pub mod legacy_lease;
 pub mod legacy_packages;
 pub(crate) mod company_plugins;
 pub mod owner_read;
