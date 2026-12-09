@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32208,
+    "revision": 32214,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T06:24:18.954Z",
-      "expiresAt": "2026-12-09T06:54:18.954Z",
+      "heartbeatAt": "2026-12-09T06:26:50.040Z",
+      "expiresAt": "2026-12-09T06:56:50.040Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -347275,6 +347275,57 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.quality.exec-evidence-sources",
+        "goalId": "G4",
+        "owner": "quality",
+        "title": "Quality executive hold evidence reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/quality/server/src/adapters/executive-main-evidence-sources.ts",
+          "modules/quality/server/src/adapters/native_quality_read_sql.rs",
+          "modules/quality/server/src/adapters/native-quality-read.ts",
+          "tests/unit/quality/**"
+        ],
+        "resources": [
+          "owner:quality"
+        ],
+        "claim": null,
+        "baseSha": "51321d6b0c8f07076411e227ecb59c96294385d3",
+        "implementedCommit": "8b34c337120bffd4239841e392858a51fa15f4a2",
+        "lastPushedSha": "8b34c337120bffd4239841e392858a51fa15f4a2",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "8b34c337120bffd4239841e392858a51fa15f4a2",
+            "before": 1,
+            "after": 0,
+            "note": "8 kinds native (releases x query x cursor; sibling inspection evidence already native). Registry count pin 29 -> 37."
+          },
+          {
+            "command": "cargo test -p erpx-quality-server --lib",
+            "result": "passed",
+            "sourceSha": "8b34c337120bffd4239841e392858a51fa15f4a2",
+            "note": "54 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "8b34c337120bffd4239841e392858a51fa15f4a2",
+            "note": "worker pass after final pins; lead re-run no quality error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -347283,21 +347334,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3086,
-      "migratedPackets": 2634,
+      "totalPackets": 3087,
+      "migratedPackets": 2635,
       "statusCounts": {
         "pending": 22,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2634,
+        "migrated": 2635,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T06:24:28.265Z",
+    "updatedAt": "2026-12-09T06:27:02.788Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
