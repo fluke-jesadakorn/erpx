@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33301,
+    "revision": 33307,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T12:11:56.399Z",
-      "expiresAt": "2026-12-09T12:41:56.399Z",
+      "heartbeatAt": "2026-12-09T12:13:24.052Z",
+      "expiresAt": "2026-12-09T12:43:24.052Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -358354,6 +358354,63 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.people-payroll.core-surface-wrap",
+        "goalId": "G4",
+        "owner": "people_payroll",
+        "title": "PP core-surface redundant iamDb wrap removal",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/people-lifecycle.ts",
+          "tests/unit/people_payroll/**"
+        ],
+        "resources": [
+          "owner:people_payroll"
+        ],
+        "claim": null,
+        "baseSha": "950d1a36f4e21bd8cfd30fe639cac8f16bdec5ae",
+        "implementedCommit": "b2d853fe6af68c38be5f440dd6456de126076a40",
+        "lastPushedSha": "b2d853fe6af68c38be5f440dd6456de126076a40",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "b2d853fe6af68c38be5f440dd6456de126076a40",
+            "before": 2,
+            "after": 1,
+            "residual": [
+              {
+                "path": "modules/people-payroll/server/src/adapters/people-lifecycle.ts",
+                "writes": 1,
+                "removalTaskId": "retire.identity.proxy-remaining-callers",
+                "removalCondition": "calendarCommand does not re-wrap internally; per-port census of calendarCommandsUnit (53 ports) + PP-owned parses, or work-projection internal wrap adoption, then remove outer wrap."
+              }
+            ],
+            "note": "iamCommand outer wrap removed: iamDb WeakMap self-registers proxy (iam-db.ts:77-78) so iamDb(iamDb(raw)) was identity; core internal iamDb(raw) at iam-transactions.ts:25 yields same proxy. calendarCommand site kept census-only: no internal re-wrap (commands.ts:92/217 grep-verified), full 53-port surface not proven decode-insensitive. people-access overview + startup-binding alias remain PP proxy callers tracked separately."
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "b2d853fe6af68c38be5f440dd6456de126076a40",
+            "note": "305 passed (lead re-verified; no Rust changes)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "b2d853fe6af68c38be5f440dd6456de126076a40",
+            "note": "worker exit 0 (prior tests/support WIP gone); lead re-run no people-payroll lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -358362,21 +358419,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3285,
-      "migratedPackets": 2808,
+      "totalPackets": 3286,
+      "migratedPackets": 2809,
       "statusCounts": {
         "pending": 47,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2808,
+        "migrated": 2809,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T12:12:00.251Z",
+    "updatedAt": "2026-12-09T12:13:33.237Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
