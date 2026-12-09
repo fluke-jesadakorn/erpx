@@ -14,6 +14,10 @@ import {peoplePackageEnforcementMode,companyPurchaseReadLocks,checkPurchasedCapa
 import type {CapabilityPurpose} from "@erpx/commercial-server/public/rules/packages";
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
 
+// Local mirror of the identity iam-store JSON-field parse (iam-service-reads):
+// on a raw client the review `payload` arrives as a JSON string.
+const iamJsonField=(row:Record<string,unknown>,key:string):Record<string,unknown>=>typeof row[key]==="string"?{...row,[key]:JSON.parse(row[key] as string)}:row;
+
 /** IAM recipes and position bindings remain shared identity foundation. Only an
  * actual employment lifecycle case consumes People lifecycle authority. */
 async function prepare(client:PoolClient,actor:IamActor,key:string,capability:string,purpose:CapabilityPurpose,source:()=>Promise<unknown>,identity?:()=>Promise<unknown>,finalAuthority?:()=>Promise<void>){
@@ -73,11 +77,12 @@ export async function preparePeopleIamCommand(client:PoolClient,actor:IamActor,k
 export async function preparePeopleLifecycleIamReview(client:PoolClient,actor:IamActor,reviewId:string,decision:"approve"|"reject",key:string){
  if(await peoplePackageEnforcementMode()==="disabled"||actor.platform)return;
  const database=transactionDatabase(client);await database.batch(companyPurchaseReadLocks(database,actor.companyId));
- const row=(await nativePeoplePayrollReadAll<{kind:string;payload:Record<string,unknown>;created_by:string}>(PEOPLE_PAYROLL_RD_IAM_REVIEW_BY_ID,[reviewId,actor.companyId],database)).results[0]??null;
+ const rowRaw=(await nativePeoplePayrollReadAll<{kind:string;payload:Record<string,unknown>;created_by:string}>(PEOPLE_PAYROLL_RD_IAM_REVIEW_BY_ID,[reviewId,actor.companyId],database)).results[0]??null;
+ const row=rowRaw?iamJsonField(rowRaw as unknown as Record<string,unknown>,'payload') as typeof rowRaw:null;
  if(!row||!String(row.kind).startsWith("people.lifecycle."))return;
  const caseId=String(row.payload.caseId),actual=await iamCaseKindId<{kind:string}>(database,caseId,actor.companyId);
  if(!actual)throw new ApiError(404,"PEOPLE_SOURCE_NOT_FOUND","The lifecycle source was not found in this Company.");
- const original=lifecycleSource(client,actor.companyId,caseId),review=async()=>(await nativePeoplePayrollReadAll<{kind:string;payload:Record<string,unknown>;created_by:string}>(PEOPLE_PAYROLL_RD_IAM_REVIEW_BY_ID,[reviewId,actor.companyId],database)).results[0]??null;
+ const original=lifecycleSource(client,actor.companyId,caseId),review=async()=>{const r=(await nativePeoplePayrollReadAll<{kind:string;payload:Record<string,unknown>;created_by:string}>(PEOPLE_PAYROLL_RD_IAM_REVIEW_BY_ID,[reviewId,actor.companyId],database)).results[0]??null;return r?iamJsonField(r as unknown as Record<string,unknown>,'payload') as typeof r:null;};
  return prepare(client,actor,key,"people.lifecycle",decision==="reject"||["offboarding","suspend"].includes(actual.kind)?"settle-existing":"new-work",async()=>({review:await review(),...await original.source()}),async()=>({case:await original.identity(),review:await review()}),decision!=="approve"?undefined:async()=>{
   const current=await iamAssignmentActive(database,String(row.payload.authorizingAssignmentId),actor.companyId,String(row.created_by));
   if(!current)throw new ApiError(403,"PEOPLE_IAM_PROPOSER_CHANGED","The original requester's authority changed before completion.");
