@@ -130,6 +130,44 @@ describe('native Records command-plan client', () => {
     });
   });
 
+  test('fragment plans carry the runtimePredicate and reject unsafe fragments', async () => {
+    const bodies: string[] = [];
+    const fragment = 'TRUE AND x=?';
+    const assembled =
+      'SELECT module_id,id FROM workspace_records WHERE company_id=? AND TRUE AND x=?';
+    const plan = await nativeRecordsReadPlan(
+      config,
+      'records_rd_workspace_list_company',
+      ['c1', 'm1', 's1', 'x1'],
+      'ezze-co',
+      async (_method, _url, _headers, body) => {
+        bodies.push(body ?? '');
+        return Response.json({
+          data: { statements: [{ sql: assembled, values: ['c1', 'm1', 's1', 'x1'] }] },
+        });
+      },
+      fragment,
+    );
+    expect(plan.sql).toBe(assembled);
+    expect(JSON.parse(bodies[0])).toEqual({
+      kind: 'records_rd_workspace_list_company',
+      values: ['c1', 'm1', 's1', 'x1'],
+      runtimePredicate: fragment,
+    });
+    for (const unsafe of ['', 'TRUE; SELECT 1', 'x -- y', 'x/*y', 'x*/y']) {
+      await expect(
+        nativeRecordsReadPlan(
+          config,
+          'records_rd_workspace_list_company',
+          ['c1'],
+          'ezze-co',
+          async () => Response.json({ data: { statements: [{ sql: assembled, values: ['c1'] }] } }),
+          unsafe,
+        ),
+      ).rejects.toMatchObject({ status: 503, code: 'NATIVE_RECORDS_READ_UNAVAILABLE' });
+    }
+  });
+
   test('fails closed on an unknown company, mismatched binds or a non-read statement', async () => {
     const reply = (value: unknown) => async () => Response.json(value);
     await expect(

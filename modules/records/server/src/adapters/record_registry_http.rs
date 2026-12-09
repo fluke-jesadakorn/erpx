@@ -137,7 +137,9 @@ struct RecordsRegistryHttpState {
 }
 
 const QUERY_LIMIT: usize = 4_096;
-const PLAN_BODY_LIMIT: usize = 64 * 1024;
+/// Plan-route bodies may carry a validated purchase fragment (the largest
+/// censused composed list fragment is ~390 KB) alongside the binds.
+const PLAN_BODY_LIMIT: usize = 1024 * 1024;
 
 fn missing() -> BusinessError {
     BusinessError::new(FailureKind::NotFound, "NOT_FOUND", "Not found.")
@@ -257,7 +259,34 @@ async fn plan_read(
             .and_then(|value| value.as_array())
             .cloned()
             .ok_or_else(malformed)?;
-        let (sql, bind_count) = planned_statement(kind).ok_or_else(malformed)?;
+        let runtime_predicate = match object.get("runtimePredicate") {
+            None => None,
+            Some(value) => Some(value.as_str().ok_or_else(malformed)?),
+        };
+        let (sql, bind_count) = match runtime_predicate {
+            Some(fragment) => {
+                let statement =
+                    crate::adapters::native_records_read_sql::read_statement(kind)
+                        .ok_or_else(malformed)?;
+                let assembled =
+                    crate::adapters::native_records_read_sql::assembled_fragment_read(
+                        kind, fragment,
+                    )
+                    .and_then(|result| result.ok())
+                    .ok_or_else(malformed)?;
+                (
+                    assembled,
+                    statement.bind_count + fragment.matches('?').count(),
+                )
+            }
+            None => {
+                if crate::adapters::native_records_read_sql::is_fragment_read(kind) {
+                    return Err(malformed());
+                }
+                let (sql, bind_count) = planned_statement(kind).ok_or_else(malformed)?;
+                (sql.to_string(), bind_count)
+            }
+        };
         if values.len() != bind_count {
             return Err(malformed());
         }

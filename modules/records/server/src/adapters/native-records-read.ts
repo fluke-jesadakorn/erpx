@@ -28,6 +28,9 @@ export const RECORDS_RD_SOURCE_POLICY_ASSIGNMENT_GRANT = 'records_rd_source_poli
 export const RECORDS_RD_WORKSPACE_RECORD_COMPANY = 'records_rd_workspace_record_company';
 export const RECORDS_RD_WORKSPACE_RECORD_BRANCH = 'records_rd_workspace_record_branch';
 export const RECORDS_RD_WORKSPACE_RECORD_DEPARTMENT = 'records_rd_workspace_record_department';
+export const RECORDS_RD_WORKSPACE_LIST_COMPANY = 'records_rd_workspace_list_company';
+export const RECORDS_RD_WORKSPACE_LIST_BRANCH = 'records_rd_workspace_list_branch';
+export const RECORDS_RD_WORKSPACE_LIST_DEPARTMENT = 'records_rd_workspace_list_department';
 export const RECORDS_RD_COMMERCE_ENTRYPOINT_LINKED_REQUEST = 'records_rd_commerce_entrypoint_linked_request';
 export const RECORDS_GUARD_EMPLOYEE_REQUEST_VERSION = 'records_guard_employee_request_version';
 export const RECORDS_GUARD_EMPLOYEE_REQUEST_OWNER_VERSION = 'records_guard_employee_request_owner_version';
@@ -63,6 +66,17 @@ const unavailable = (): never => {
     'The native Records reader is unavailable.',
   );
 };
+
+/** Mirror of the Rust fragment planner guards: a runtime purchase fragment
+ * must be non-empty, at most 512 KiB, and carry no statement terminator or
+ * comment markers. The owner revalidates before splicing. */
+const validFragment = (fragment: string): boolean =>
+  fragment.length > 0 &&
+  new TextEncoder().encode(fragment).byteLength <= 512 * 1024 &&
+  !fragment.includes(';') &&
+  !fragment.includes('--') &&
+  !fragment.includes('/*') &&
+  !fragment.includes('*/');
 
 function configuration(raw: string): { base: URL; holdings: Holding[]; timeout: number } {
   let value: unknown;
@@ -141,7 +155,9 @@ async function boundedJson(response: Response): Promise<unknown> {
     return unavailable();
   }
   const bytes = new Uint8Array(await response.arrayBuffer());
-  if (bytes.byteLength > 64 * 1024) return unavailable();
+  // Fragment-kind plans echo the assembled statement, whose purchase
+  // fragments can exceed the former 64 KiB bound; the plan route caps at 1 MiB.
+  if (bytes.byteLength > 1024 * 1024) return unavailable();
   try {
     return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
   } catch {
@@ -157,7 +173,9 @@ export async function nativeRecordsReadPlan(
   values: readonly unknown[],
   companyId: string,
   transport: NativeRecordsReadTransport = directHttp,
+  runtimePredicate?: string,
 ): Promise<NativeRecordsReadPlan> {
+  if (runtimePredicate !== undefined && !validFragment(runtimePredicate)) return unavailable();
   const config = configuration(raw);
   const holding = config.holdings.find(item => item.companyId === companyId);
   if (!holding) return unavailable();
@@ -181,7 +199,9 @@ export async function nativeRecordsReadPlan(
       'POST',
       url,
       headers,
-      JSON.stringify({ kind, values }),
+      JSON.stringify(
+        runtimePredicate === undefined ? { kind, values } : { kind, values, runtimePredicate },
+      ),
       controller.signal,
     );
   } catch {
@@ -249,6 +269,25 @@ export async function nativeRecordsReadAll<T>(
   database: SqlDatabase,
 ): Promise<SqlResult<T>> {
   return (await nativeRecordsPrepared(kind, values, companyId, database)).all<T>();
+}
+
+/** Plan a fragment read: the Rust owner splices the validated runtime
+ * purchase fragment into its fixed template at the registered marker.
+ * Guards mirror the Rust planner (non-empty, ≤512 KiB, no `;` or comment
+ * markers) and the owner revalidates before splicing; binds stay in caller
+ * order (template binds, then fragment binds). */
+export async function nativeRecordsFragmentReadAll<T>(
+  kind: string,
+  values: readonly unknown[],
+  fragment: string,
+  companyId: string,
+  database: SqlDatabase,
+): Promise<SqlResult<T>> {
+  if (!validFragment(fragment)) return unavailable();
+  const raw = process.env.ERPX_NATIVE_RECORDS_CONFIG;
+  if (raw === undefined) return unavailable();
+  const plan = await nativeRecordsReadPlan(raw, kind, values, companyId, directHttp, fragment);
+  return nativeStatement(database, plan).all<T>();
 }
 
 /**
