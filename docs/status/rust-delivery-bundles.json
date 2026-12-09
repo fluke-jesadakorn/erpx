@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32219,
+    "revision": 32225,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T06:29:18.003Z",
-      "expiresAt": "2026-12-09T06:59:18.003Z",
+      "heartbeatAt": "2026-12-09T06:43:36.689Z",
+      "expiresAt": "2026-12-09T07:13:36.689Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -347347,6 +347347,56 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.collaboration.work-social-read-policy",
+        "goalId": "G4",
+        "owner": "collaboration",
+        "title": "Collaboration work social presentation reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/collaboration/server/src/adapters/work-social-read-policy.ts",
+          "modules/collaboration/server/src/adapters/notification_statement.rs",
+          "tests/unit/collaboration/**"
+        ],
+        "resources": [
+          "owner:collaboration"
+        ],
+        "claim": null,
+        "baseSha": "c1feb68507cdd5f6b4cd91d10b2c1cbc51e7c481",
+        "implementedCommit": "e86bcb34133c93f5f906d324acd73a03dfaa6a1d",
+        "lastPushedSha": "e86bcb34133c93f5f906d324acd73a03dfaa6a1d",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "e86bcb34133c93f5f906d324acd73a03dfaa6a1d",
+            "before": 4,
+            "after": 0,
+            "note": "4 kinds native via validated splice (presentation task-ready/active/decisions + require-read); audit-file findings 0. Lead-verified worker WIP after model-limit stop."
+          },
+          {
+            "command": "cargo test -p erpx-collaboration-server --lib",
+            "result": "passed",
+            "sourceSha": "e86bcb34133c93f5f906d324acd73a03dfaa6a1d",
+            "note": "290 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "e86bcb34133c93f5f906d324acd73a03dfaa6a1d",
+            "note": "exit 0 (lead re-verified, no error lines)."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -347355,21 +347405,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3087,
-      "migratedPackets": 2636,
+      "totalPackets": 3088,
+      "migratedPackets": 2637,
       "statusCounts": {
         "pending": 21,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2636,
+        "migrated": 2637,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T06:29:25.406Z",
+    "updatedAt": "2026-12-09T06:44:34.026Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
