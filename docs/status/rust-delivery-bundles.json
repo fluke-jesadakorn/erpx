@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32406,
+    "revision": 32413,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T08:18:24.143Z",
-      "expiresAt": "2026-12-09T08:48:24.143Z",
+      "heartbeatAt": "2026-12-09T08:19:05.466Z",
+      "expiresAt": "2026-12-09T08:49:05.466Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -349292,6 +349292,103 @@
         "nextAction": "Closed with remaining shapes tracked.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.pos.remaining-sites",
+        "goalId": "G4",
+        "owner": "pos",
+        "title": "POS startup image rollout metric reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/pos/server/src/adapters/startup-entry.ts",
+          "modules/pos/server/src/adapters/pos-image-source.ts",
+          "modules/pos/server/src/adapters/pms-rollout-facts.ts",
+          "modules/pos/server/src/adapters/executive-metric-projections.ts",
+          "modules/pos/server/src/adapters/native-pos-core-statement.ts",
+          "modules/pos/server/src/adapters/read_tail_r34_reads.rs",
+          "modules/pos/server/src/adapters/owner_writes.rs",
+          "tests/unit/pos/**"
+        ],
+        "resources": [
+          "owner:pos"
+        ],
+        "claim": null,
+        "baseSha": "91386e79322ed64ca90c0ea63fdaf984a79904b4",
+        "implementedCommit": "5d60e67ccc45695e3ed90058f367cf3c0de3b7ed",
+        "lastPushedSha": "5d60e67ccc45695e3ed90058f367cf3c0de3b7ed",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "5d60e67ccc45695e3ed90058f367cf3c0de3b7ed",
+            "before": 4,
+            "after": 1,
+            "residual": [
+              {
+                "path": "modules/pos/server/src/adapters/startup-entry.ts",
+                "writes": 1,
+                "removalTaskId": "retire.pos.startup-prod-segment",
+                "removalCondition": "Deployment-parameterized plan for production scheduled segment, then remove retained TS builder."
+              }
+            ],
+            "note": "12 kinds native (startup 2 + image lock 1 + rollout 1 + exec metric 8; r34 17 -> 29, owner 225 -> 237, SELECT pin 125 -> 111). Counting: 4 sites -> 1 retained production fallback."
+          },
+          {
+            "command": "cargo test -p erpx-pos-server --lib",
+            "result": "passed",
+            "sourceSha": "5d60e67ccc45695e3ed90058f367cf3c0de3b7ed",
+            "note": "121 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "5d60e67ccc45695e3ed90058f367cf3c0de3b7ed",
+            "note": "lead re-run exit 0 clean."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed with startup prod residual tracked.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.pos.startup-prod-segment",
+        "goalId": "G4",
+        "owner": "pos",
+        "title": "POS startup production segment",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/pos/server/src/adapters/startup-entry.ts",
+          "modules/pos/server/src/adapters/pos-image-source.ts",
+          "modules/pos/server/src/adapters/pms-rollout-facts.ts",
+          "modules/pos/server/src/adapters/executive-metric-projections.ts",
+          "modules/pos/server/src/adapters/native-pos-core-statement.ts",
+          "modules/pos/server/src/adapters/read_tail_r34_reads.rs",
+          "modules/pos/server/src/adapters/owner_writes.rs",
+          "tests/unit/pos/**"
+        ],
+        "resources": [
+          "owner:pos"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "startup-entry production shape embeds deployment attestation literals (run/fingerprint/version/manifest) via scheduledFeaturePredicate; needs deployment-parameterized plan or cross-owner segment migration, then remove retained TS builder at line 32.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -349300,21 +349397,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3128,
-      "migratedPackets": 2665,
+      "totalPackets": 3130,
+      "migratedPackets": 2666,
       "statusCounts": {
-        "pending": 33,
+        "pending": 34,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2665,
+        "migrated": 2666,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T08:18:40.317Z",
+    "updatedAt": "2026-12-09T08:19:29.401Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
