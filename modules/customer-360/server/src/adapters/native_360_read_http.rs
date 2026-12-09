@@ -14,7 +14,7 @@ use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use std::{collections::BTreeMap, sync::Arc};
 
 const BODY_LIMIT: usize = 8 * 1024;
-const MAX_VALUES: usize = 32;
+const MAX_VALUES: usize = 64;
 
 /// One exact registered Holding target. `origin` is the browser origin and
 /// `company_id` is the Company the native client carries on every plan call.
@@ -256,6 +256,7 @@ mod tests {
     use super::*;
     use crate::adapters::native_360_read_sql::{
         LK_PORTAL_ACTIONS_SOURCE, RD_PORTAL_ACTION_BY_BINDING, RD_PORTAL_ACTION_BY_KEY,
+        RD_TIMELINE_EVENTS_32,
     };
 
     const HOST: &str = "acme.example.test";
@@ -349,6 +350,28 @@ mod tests {
         assert!(plan_request(&state, &headers(HOST, Some(ORIGIN), Some(COMPANY)), SLUG, None, &body(RD_PORTAL_ACTION_BY_KEY, "[\"k\",\"extra\"]")).is_err());
         assert!(plan_request(&state, &headers(HOST, Some(ORIGIN), Some(COMPANY)), SLUG, None, &body(RD_PORTAL_ACTION_BY_KEY, "[{\"sql\":\"x\"}]")).is_err());
         assert!(plan_request(&state, &headers(HOST, Some(ORIGIN), Some(COMPANY)), SLUG, None, b"not json").is_err());
+    }
+
+    #[test]
+    fn events_page_33_bind_kind_plans_within_the_raised_cap() {
+        // r21: the widest timeline events-page kind carries 33 binds (cap raised 32 -> 64).
+        let state = state();
+        let values33 = format!("[{}]", vec!["\"v\""; 33].join(","));
+        let reply = plan_request(
+            &state,
+            &headers(HOST, Some(ORIGIN), Some(COMPANY)),
+            SLUG,
+            None,
+            &body(RD_TIMELINE_EVENTS_32, &values33),
+        )
+        .expect("33-bind events page kind plans");
+        let sql = reply["data"]["statement"]["sql"].as_str().expect("sql");
+        assert!(sql.starts_with("WITH scoped_orders AS ("), "{sql:.80}");
+        assert!(sql.ends_with("ORDER BY e.at DESC,e.id DESC LIMIT ?"), "{sql:.80}");
+        assert_eq!(reply["data"]["statement"]["values"].as_array().map(Vec::len), Some(33));
+        // Above the raised cap (and above the kind's bind count) still fails closed.
+        let values65 = format!("[{}]", vec!["\"v\""; 65].join(","));
+        assert!(plan_request(&state, &headers(HOST, Some(ORIGIN), Some(COMPANY)), SLUG, None, &body(RD_TIMELINE_EVENTS_32, &values65)).is_err());
     }
 
     #[test]

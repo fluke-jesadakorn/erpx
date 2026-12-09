@@ -49,6 +49,38 @@ export const RD_TIMELINE_VISIBLE_CUSTOMER_13 = 'c360_rd_timeline_visible_custome
 export const RD_TIMELINE_VISIBLE_CUSTOMER_14 = 'c360_rd_timeline_visible_customer_14';
 export const RD_TIMELINE_VISIBLE_CUSTOMER_15 = 'c360_rd_timeline_visible_customer_15';
 export const RD_TIMELINE_VISIBLE_CUSTOMER_16 = 'c360_rd_timeline_visible_customer_16';
+export const RD_TIMELINE_EVENTS_1 = 'c360_rd_timeline_events_1';
+export const RD_TIMELINE_EVENTS_2 = 'c360_rd_timeline_events_2';
+export const RD_TIMELINE_EVENTS_3 = 'c360_rd_timeline_events_3';
+export const RD_TIMELINE_EVENTS_4 = 'c360_rd_timeline_events_4';
+export const RD_TIMELINE_EVENTS_5 = 'c360_rd_timeline_events_5';
+export const RD_TIMELINE_EVENTS_6 = 'c360_rd_timeline_events_6';
+export const RD_TIMELINE_EVENTS_7 = 'c360_rd_timeline_events_7';
+export const RD_TIMELINE_EVENTS_8 = 'c360_rd_timeline_events_8';
+export const RD_TIMELINE_EVENTS_9 = 'c360_rd_timeline_events_9';
+export const RD_TIMELINE_EVENTS_10 = 'c360_rd_timeline_events_10';
+export const RD_TIMELINE_EVENTS_11 = 'c360_rd_timeline_events_11';
+export const RD_TIMELINE_EVENTS_12 = 'c360_rd_timeline_events_12';
+export const RD_TIMELINE_EVENTS_13 = 'c360_rd_timeline_events_13';
+export const RD_TIMELINE_EVENTS_14 = 'c360_rd_timeline_events_14';
+export const RD_TIMELINE_EVENTS_15 = 'c360_rd_timeline_events_15';
+export const RD_TIMELINE_EVENTS_16 = 'c360_rd_timeline_events_16';
+export const RD_TIMELINE_EVENTS_17 = 'c360_rd_timeline_events_17';
+export const RD_TIMELINE_EVENTS_18 = 'c360_rd_timeline_events_18';
+export const RD_TIMELINE_EVENTS_19 = 'c360_rd_timeline_events_19';
+export const RD_TIMELINE_EVENTS_20 = 'c360_rd_timeline_events_20';
+export const RD_TIMELINE_EVENTS_21 = 'c360_rd_timeline_events_21';
+export const RD_TIMELINE_EVENTS_22 = 'c360_rd_timeline_events_22';
+export const RD_TIMELINE_EVENTS_23 = 'c360_rd_timeline_events_23';
+export const RD_TIMELINE_EVENTS_24 = 'c360_rd_timeline_events_24';
+export const RD_TIMELINE_EVENTS_25 = 'c360_rd_timeline_events_25';
+export const RD_TIMELINE_EVENTS_26 = 'c360_rd_timeline_events_26';
+export const RD_TIMELINE_EVENTS_27 = 'c360_rd_timeline_events_27';
+export const RD_TIMELINE_EVENTS_28 = 'c360_rd_timeline_events_28';
+export const RD_TIMELINE_EVENTS_29 = 'c360_rd_timeline_events_29';
+export const RD_TIMELINE_EVENTS_30 = 'c360_rd_timeline_events_30';
+export const RD_TIMELINE_EVENTS_31 = 'c360_rd_timeline_events_31';
+export const RD_TIMELINE_EVENTS_32 = 'c360_rd_timeline_events_32';
 export { LK_PORTAL_ACTIONS_SOURCE } from './native-customer-360-lock';
 
 const KINDS = new Set<string>([
@@ -85,6 +117,38 @@ const KINDS = new Set<string>([
   RD_TIMELINE_VISIBLE_CUSTOMER_14,
   RD_TIMELINE_VISIBLE_CUSTOMER_15,
   RD_TIMELINE_VISIBLE_CUSTOMER_16,
+  RD_TIMELINE_EVENTS_1,
+  RD_TIMELINE_EVENTS_2,
+  RD_TIMELINE_EVENTS_3,
+  RD_TIMELINE_EVENTS_4,
+  RD_TIMELINE_EVENTS_5,
+  RD_TIMELINE_EVENTS_6,
+  RD_TIMELINE_EVENTS_7,
+  RD_TIMELINE_EVENTS_8,
+  RD_TIMELINE_EVENTS_9,
+  RD_TIMELINE_EVENTS_10,
+  RD_TIMELINE_EVENTS_11,
+  RD_TIMELINE_EVENTS_12,
+  RD_TIMELINE_EVENTS_13,
+  RD_TIMELINE_EVENTS_14,
+  RD_TIMELINE_EVENTS_15,
+  RD_TIMELINE_EVENTS_16,
+  RD_TIMELINE_EVENTS_17,
+  RD_TIMELINE_EVENTS_18,
+  RD_TIMELINE_EVENTS_19,
+  RD_TIMELINE_EVENTS_20,
+  RD_TIMELINE_EVENTS_21,
+  RD_TIMELINE_EVENTS_22,
+  RD_TIMELINE_EVENTS_23,
+  RD_TIMELINE_EVENTS_24,
+  RD_TIMELINE_EVENTS_25,
+  RD_TIMELINE_EVENTS_26,
+  RD_TIMELINE_EVENTS_27,
+  RD_TIMELINE_EVENTS_28,
+  RD_TIMELINE_EVENTS_29,
+  RD_TIMELINE_EVENTS_30,
+  RD_TIMELINE_EVENTS_31,
+  RD_TIMELINE_EVENTS_32,
   RD_COMPANY_SCOPE_PORTAL_RELEASE,
   RD_PORTAL_ACTION_BY_KEY,
   RD_PORTAL_ACTION_BY_BINDING,
@@ -211,7 +275,7 @@ function statement(value: unknown, lock: boolean): OwnerReadStatement {
     object(value.data.statement) &&
     text(value.data.statement.sql, 20000) &&
     Array.isArray(value.data.statement.values) &&
-    value.data.statement.values.length <= 32 &&
+    value.data.statement.values.length <= 64 &&
     value.data.statement.values.every(bind);
   if (!shape) return unavailable();
   const sql = (value as { data: { statement: { sql: string } } }).data.statement.sql;
@@ -235,7 +299,7 @@ async function planned(
   send: Send,
   lock: boolean,
 ): Promise<OwnerReadStatement> {
-  if ((lock ? !LOCKS.has(kind) : !KINDS.has(kind)) || values.length > 32 || !values.every(bind)) return invalid();
+  if ((lock ? !LOCKS.has(kind) : !KINDS.has(kind)) || values.length > 64 || !values.every(bind)) return invalid();
   const settings = nativeC360ReadConfiguration(process.env.ERPX_NATIVE_CUSTOMER_360_READ_CONFIG);
   if (settings === undefined) return unavailable();
   const holding = settings.holdings.find((entry) =>

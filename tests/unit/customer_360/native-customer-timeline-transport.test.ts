@@ -14,6 +14,8 @@ import {
   RD_TIMELINE_ORDER_EVENT,
   RD_TIMELINE_VISIBLE_CUSTOMER_9,
   RD_TIMELINE_VISIBLE_CUSTOMER_16,
+  RD_TIMELINE_EVENTS_1,
+  RD_TIMELINE_EVENTS_32,
   nativeC360ReadStatement,
 } from '../../../modules/customer-360/server/src/adapters/native-customer-360-read';
 
@@ -442,7 +444,7 @@ describe('native Customer 360 timeline transport',()=>{
    expect(total).toBeLessThan(7);
   });
 
-   it('r20 native directory/visible-customer plans are admitted and dispatched (site 3 stays on TS)',async()=>{
+   it('r20 native directory/visible-customer plans are admitted and dispatched',async()=>{
     const key='ERPX_NATIVE_CUSTOMER_360_READ_CONFIG';
     const previous=process.env[key];
     process.env[key]=config({
@@ -461,8 +463,29 @@ describe('native Customer 360 timeline transport',()=>{
       expect(source).toContain('executeNativeFirst<{id:string;name:string;code:string}>(write,await nativeC360ReadStatement(visibleCustomerKinds[');
       expect(source).not.toContain('ORDER BY p.name,p.id LIMIT 201');
       expect(source).not.toContain('customerVisiblePredicate(');
-      // r20 leaves the events page on TypeScript pending a bind-cap decision.
-      expect(source).toContain('write.prepare(`${events.sql} WHERE e.customer_id=?');
+      // r21: the events page dispatches to native kinds under the raised 64-bind cap.
+      expect(source).toContain('executeNativeAll<CustomerActivityItem>(write,await nativeC360ReadStatement(eventsKinds[');
+      expect(source).not.toContain('write.prepare(`${events.sql} WHERE e.customer_id=?');
+    }finally{
+      if(previous===undefined)delete process.env[key];else process.env[key]=previous;
+    }
+   });
+
+   it('r21 native events-page plans admit 33 binds under the raised cap',async()=>{
+    const key='ERPX_NATIVE_CUSTOMER_360_READ_CONFIG';
+    const previous=process.env[key];
+    process.env[key]=config({
+      privateBaseUrl:'http://127.0.0.1:44998',
+      holdings:[{origin:'https://acme.example.com',holdingSlug:'acme',holdingId:'h001',companyId:'company'}],
+    });
+    try{
+      const send=async()=>new Response(JSON.stringify({data:{statement:{sql:'SELECT 1',values:[]}}}),{status:200,headers:{'content-type':'application/json'}});
+      const wide=await nativeC360ReadStatement(RD_TIMELINE_EVENTS_32,Array.from({length:33},()=> 'v'),send);
+      expect(wide.sql).toBe('SELECT 1');
+      const narrow=await nativeC360ReadStatement(RD_TIMELINE_EVENTS_1,Array.from({length:29},()=> 'v'),send);
+      expect(narrow.sql).toBe('SELECT 1');
+      await expect(nativeC360ReadStatement(RD_TIMELINE_EVENTS_32,Array.from({length:65},()=> 'v'))).rejects.toThrow();
+      await expect(nativeC360ReadStatement('c360_rd_timeline_events_33',[],send)).rejects.toThrow();
     }finally{
       if(previous===undefined)delete process.env[key];else process.env[key]=previous;
     }
