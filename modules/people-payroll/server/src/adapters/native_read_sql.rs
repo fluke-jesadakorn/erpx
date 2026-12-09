@@ -3796,7 +3796,90 @@ const SQL_RD_ROSTER_ASSIGNMENTS_ENFORCED: &str = r#"WITH roster_purchase_clock A
         AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') parent WHERE parent.package_id='people' AND parent.package_version IN (1)))) FROM roster_purchase_clock) ORDER BY p.legal_name"#;
 const READ_RD_ROSTER_ASSIGNMENTS_ENFORCED: NativeReadStatement = NativeReadStatement { kind: RD_ROSTER_ASSIGNMENTS_ENFORCED, sql: SQL_RD_ROSTER_ASSIGNMENTS_ENFORCED, bind_count: 1 };
 
+/// Native successors of the learning package obligation facts/source reads.
+pub const RD_LEARNING_OBLIGATIONS: &str = "people_payroll_rd_learning_obligations";
+const SQL_RD_LEARNING_OBLIGATIONS: &str = r#"WITH scope AS(SELECT ?::text company_id),
+ assignments AS MATERIALIZED(SELECT a.* FROM (SELECT a.*,c.company_id course_company_id,c.required_for,
+ event.id event_id,event.version event_version,event.action event_action,event.status event_status,
+ COALESCE(c.id IS NOT NULL AND c.company_id=a.company_id AND a.course_version<=c.version,false) source_valid,
+ COALESCE(event.status=a.status AND event.version<=a.version AND command.command_id IS NOT NULL
+ AND command.operation='learning.assignment.'||event.action AND command.record_id=a.id
+ AND command.actor_id=event.actor_id AND command.authority_json::jsonb->>'companyId'=a.company_id
+ AND command.result_json::jsonb->>'id'=a.id AND command.result_json::jsonb->>'version'=event.version::text
+ AND command.result_json::jsonb->>'status'=a.status,false) terminal_proven
+ FROM learning_assignments a LEFT JOIN learning_courses c ON c.id=a.course_id
+ LEFT JOIN LATERAL(SELECT e.* FROM learning_assignment_events e WHERE e.assignment_id=a.id ORDER BY e.version DESC LIMIT 1) event ON TRUE
+ LEFT JOIN command_receipts command ON event.id='learning-assignment-event-'||command.command_id) a,scope WHERE a.company_id=scope.company_id),
+ handoffs AS MATERIALIZED(SELECT h.* FROM (SELECT * FROM learning_eligibility_handoffs) h,scope WHERE h.company_id=scope.company_id),
+ certificates AS MATERIALIZED(SELECT c.* FROM (SELECT * FROM learning_certificates) c,scope WHERE c.company_id=scope.company_id)
+ SELECT 'learner-handoff' kind,h.id,h.source_assignment_version version,
+ a.id IS NULL OR NOT a.source_valid OR a.status NOT IN ('completed','waived') OR NOT a.terminal_proven
+ OR person.id IS NULL OR person.user_id IS DISTINCT FROM a.learner_id
+ OR h.source_assignment_version IS DISTINCT FROM a.event_version OR h.eligibility_code IS DISTINCT FROM a.required_for pending
+ FROM handoffs h LEFT JOIN assignments a ON a.id=h.assignment_id
+ LEFT JOIN hr_people person ON person.id=h.person_id AND person.company_id=h.company_id
+ UNION ALL SELECT 'learner-certificate',c.id,c.source_assignment_version,
+ h.id IS NULL OR a.id IS NULL OR person.id IS NULL OR person.user_id IS DISTINCT FROM a.learner_id
+ OR c.person_id IS DISTINCT FROM h.person_id OR c.assignment_id IS DISTINCT FROM h.assignment_id
+ OR c.source_assignment_version IS DISTINCT FROM h.source_assignment_version
+ OR c.eligibility_code IS DISTINCT FROM h.eligibility_code OR c.completion_kind IS DISTINCT FROM a.status
+ FROM certificates c LEFT JOIN handoffs h ON h.id=c.handoff_id LEFT JOIN assignments a ON a.id=c.assignment_id
+ LEFT JOIN hr_people person ON person.id=c.person_id AND person.company_id=c.company_id
+ UNION ALL SELECT 'worker-starter',marked.person_id,0,NOT EXISTS(SELECT 1 FROM (SELECT p.id person_id,p.company_id,e.id engagement_id,r.command_id,r.request_hash,r.result_json::jsonb->'_learningWorkerStartup' proof,r.result_json::jsonb->'_learningWorkerStartup'->>'accountId' account_id
+ FROM command_receipts r JOIN hr_people p ON p.id=r.record_id AND p.company_id=r.authority_json::jsonb->>'companyId'
+ JOIN hr_engagements e ON e.id=r.result_json::jsonb->'_learningWorkerStartup'->>'engagementId' AND e.person_id=p.id AND e.company_id=p.company_id
+ WHERE to_regclass('people_learning_worker_starters') IS NOT NULL AND r.operation IN ('people.directory.create','people.directory.update') AND jsonb_exists(r.result_json::jsonb,'_learningWorkerStartup')
+ AND jsonb_typeof(r.result_json::jsonb->'_learningWorkerStartup'->'resultVersion')='number' AND r.result_json::jsonb->'_learningWorkerStartup'->>'resultVersion'~'^[1-9][0-9]*$'
+ AND r.result_json::jsonb->>'id'=p.id AND r.result_json::jsonb->>'version'=r.result_json::jsonb->'_learningWorkerStartup'->>'resultVersion'
+ AND r.result_json::jsonb->'_learningWorkerStartup'->>'kind'='learning-worker-startup' AND r.result_json::jsonb->'_learningWorkerStartup'->>'personId'=p.id AND r.result_json::jsonb->'_learningWorkerStartup'->>'companyId'=p.company_id AND r.result_json::jsonb->'_learningWorkerStartup'->>'commandId'=r.command_id AND r.result_json::jsonb->'_learningWorkerStartup'->>'operation'=r.operation
+ AND ((r.operation='people.directory.create' AND r.result_json::jsonb->'_learningWorkerStartup'->>'mode'='create' AND p.id='person-'||r.command_id AND e.id='eng-'||r.command_id) OR (r.operation='people.directory.update' AND r.result_json::jsonb->'_learningWorkerStartup'->>'mode'='link'))) source WHERE source.person_id=marked.person_id AND source.company_id=marked.company_id)
+ FROM (SELECT r.record_id person_id,COALESCE(p.company_id,r.authority_json::jsonb->>'companyId') company_id FROM command_receipts r LEFT JOIN hr_people p ON p.id=r.record_id WHERE jsonb_exists(r.result_json::jsonb,'_learningWorkerStartup')) marked CROSS JOIN scope WHERE marked.company_id=scope.company_id
+ UNION ALL SELECT 'worker-placement',c.id,c.version,source.id IS NULL OR NOT EXISTS(SELECT 1 FROM (SELECT c.id,c.company_id FROM people_lifecycle_cases c WHERE
+ (c.status='completed' AND EXISTS(SELECT 1 FROM (SELECT id,company_id,actor_id,assignment_id,action,target_id,evidence FROM iam_audit) a JOIN (SELECT id,command_id,event_type,aggregate_id,aggregate_version,payload_json FROM outbox_events) o ON o.id='event-applied-'||c.id AND o.command_id='system-apply-'||c.id AND o.event_type='people.lifecycle.applied' AND o.aggregate_id=c.id AND o.aggregate_version=c.version
+ WHERE a.id='applied-'||c.id AND a.company_id=c.company_id AND a.target_id=c.id AND a.action='people.lifecycle.applied' AND a.actor_id='system:people-lifecycle' AND a.assignment_id='system:people-lifecycle' AND a.evidence->>'personId'=c.person_id AND a.evidence->>'kind'=c.kind AND a.evidence->>'effectiveAt'=c.effective_at::text AND o.payload_json::jsonb->>'companyId'=c.company_id AND o.payload_json::jsonb->>'personId'=c.person_id AND o.payload_json::jsonb->>'state'='completed'))
+ OR (c.status='cancelled' AND EXISTS(SELECT 1 FROM (SELECT command_id,operation,record_id,actor_id,authority_json,result_json FROM command_receipts) r JOIN (SELECT command_id,action,record_id,record_version FROM audit_events) a ON a.command_id=r.command_id AND a.action='people.lifecycle.cancel' AND a.record_id=c.id AND a.record_version=c.version JOIN (SELECT id,command_id,event_type,aggregate_id,aggregate_version,payload_json FROM outbox_events) o ON o.command_id=r.command_id AND o.event_type='people.lifecycle.cancel' AND o.aggregate_id=c.id AND o.aggregate_version=c.version WHERE r.operation='people.lifecycle.cancel' AND r.record_id=c.id AND r.authority_json::jsonb->>'companyId'=c.company_id AND r.result_json::jsonb->>'id'=c.id AND r.result_json::jsonb->>'status'='cancelled'))) terminal WHERE terminal.id=c.id AND terminal.company_id=c.company_id)
+ FROM people_lifecycle_cases c CROSS JOIN scope JOIN (SELECT r.record_id id,COALESCE(c.company_id,r.authority_json::jsonb->>'companyId') company_id FROM command_receipts r LEFT JOIN people_lifecycle_cases c ON c.id=r.record_id WHERE jsonb_exists(r.result_json::jsonb,'_learningWorkerPlacement')) marked ON marked.id=c.id AND marked.company_id=c.company_id LEFT JOIN (SELECT c.id,c.company_id,c.person_id,c.engagement_id,starter.account_id,starter.command_id starter_command_id,r.command_id,r.request_hash,r.result_json::jsonb->'_learningWorkerPlacement' proof
+ FROM people_lifecycle_cases c JOIN command_receipts r ON r.record_id=c.id AND r.operation='people.lifecycle.submit' AND r.actor_id=c.created_by AND r.authority_json::jsonb->>'companyId'=c.company_id
+ JOIN (SELECT p.id person_id,p.company_id,e.id engagement_id,r.command_id,r.request_hash,r.result_json::jsonb->'_learningWorkerStartup' proof,r.result_json::jsonb->'_learningWorkerStartup'->>'accountId' account_id
+ FROM command_receipts r JOIN hr_people p ON p.id=r.record_id AND p.company_id=r.authority_json::jsonb->>'companyId'
+ JOIN hr_engagements e ON e.id=r.result_json::jsonb->'_learningWorkerStartup'->>'engagementId' AND e.person_id=p.id AND e.company_id=p.company_id
+ WHERE to_regclass('people_learning_worker_starters') IS NOT NULL AND r.operation IN ('people.directory.create','people.directory.update') AND jsonb_exists(r.result_json::jsonb,'_learningWorkerStartup')
+ AND jsonb_typeof(r.result_json::jsonb->'_learningWorkerStartup'->'resultVersion')='number' AND r.result_json::jsonb->'_learningWorkerStartup'->>'resultVersion'~'^[1-9][0-9]*$'
+ AND r.result_json::jsonb->>'id'=p.id AND r.result_json::jsonb->>'version'=r.result_json::jsonb->'_learningWorkerStartup'->>'resultVersion'
+ AND r.result_json::jsonb->'_learningWorkerStartup'->>'kind'='learning-worker-startup' AND r.result_json::jsonb->'_learningWorkerStartup'->>'personId'=p.id AND r.result_json::jsonb->'_learningWorkerStartup'->>'companyId'=p.company_id AND r.result_json::jsonb->'_learningWorkerStartup'->>'commandId'=r.command_id AND r.result_json::jsonb->'_learningWorkerStartup'->>'operation'=r.operation
+ AND ((r.operation='people.directory.create' AND r.result_json::jsonb->'_learningWorkerStartup'->>'mode'='create' AND p.id='person-'||r.command_id AND e.id='eng-'||r.command_id) OR (r.operation='people.directory.update' AND r.result_json::jsonb->'_learningWorkerStartup'->>'mode'='link'))) starter ON starter.person_id=c.person_id AND starter.engagement_id=c.engagement_id AND starter.company_id=c.company_id AND starter.command_id=r.result_json::jsonb->'_learningWorkerPlacement'->>'starterCommandId' AND starter.request_hash=r.result_json::jsonb->'_learningWorkerPlacement'->>'starterRequestHash'
+ WHERE to_regclass('people_learning_worker_placements') IS NOT NULL AND jsonb_exists(r.result_json::jsonb,'_learningWorkerPlacement') AND c.id='lifecycle-'||r.command_id AND c.workflow='placement' AND c.kind='onboarding' AND c.package_id IS NULL AND c.package_revision IS NULL
+ AND r.result_json::jsonb->>'id'=c.id AND r.result_json::jsonb->>'status'='scheduled' AND r.result_json::jsonb->>'version'='1'
+ AND r.result_json::jsonb->'_learningWorkerPlacement'->>'kind'='learning-worker-placement' AND r.result_json::jsonb->'_learningWorkerPlacement'->>'caseId'=c.id AND r.result_json::jsonb->'_learningWorkerPlacement'->>'commandId'=r.command_id
+ AND r.result_json::jsonb->'_learningWorkerPlacement'->>'companyId'=c.company_id AND r.result_json::jsonb->'_learningWorkerPlacement'->>'personId'=c.person_id AND r.result_json::jsonb->'_learningWorkerPlacement'->>'engagementId'=c.engagement_id AND r.result_json::jsonb->'_learningWorkerPlacement'->>'accountId'=starter.account_id
+ AND r.result_json::jsonb->'_learningWorkerPlacement'->>'authorizingAssignmentId'=c.authorizing_assignment_id AND r.result_json::jsonb->'_learningWorkerPlacement'->'definition'=c.definition AND r.result_json::jsonb->'_learningWorkerPlacement'->'reviewSnapshot'=c.review_snapshot
+ AND r.authority_json::jsonb->>'assignmentId'=c.authorizing_assignment_id AND c.definition->>'kind'='onboarding' AND c.definition->>'personId'=c.person_id AND c.definition->>'engagementId'=c.engagement_id AND c.definition->>'expectedVersion'='0' AND c.definition->>'effectiveAt'=c.effective_at::text
+ AND c.definition->>'acceptRecommendedPay'='false' AND c.definition->>'acceptRecommendedLeave'='false') source ON source.id=c.id AND source.company_id=c.company_id WHERE c.company_id=scope.company_id
+ ORDER BY kind,id"#;
+const READ_RD_LEARNING_OBLIGATIONS: NativeReadStatement = NativeReadStatement { kind: RD_LEARNING_OBLIGATIONS, sql: SQL_RD_LEARNING_OBLIGATIONS, bind_count: 1 };
+pub const RD_LEARNING_SOURCES: &str = "people_payroll_rd_learning_sources";
+const SQL_RD_LEARNING_SOURCES: &str = r#"SELECT c.id,c.version,c.status,to_jsonb(c)::text image,source.proof FROM people_lifecycle_cases c JOIN (SELECT r.record_id id,COALESCE(c.company_id,r.authority_json::jsonb->>'companyId') company_id FROM command_receipts r LEFT JOIN people_lifecycle_cases c ON c.id=r.record_id WHERE jsonb_exists(r.result_json::jsonb,'_learningWorkerPlacement')) marked ON marked.id=c.id AND marked.company_id=c.company_id LEFT JOIN (SELECT c.id,c.company_id,c.person_id,c.engagement_id,starter.account_id,starter.command_id starter_command_id,r.command_id,r.request_hash,r.result_json::jsonb->'_learningWorkerPlacement' proof
+ FROM people_lifecycle_cases c JOIN command_receipts r ON r.record_id=c.id AND r.operation='people.lifecycle.submit' AND r.actor_id=c.created_by AND r.authority_json::jsonb->>'companyId'=c.company_id
+ JOIN (SELECT p.id person_id,p.company_id,e.id engagement_id,r.command_id,r.request_hash,r.result_json::jsonb->'_learningWorkerStartup' proof,r.result_json::jsonb->'_learningWorkerStartup'->>'accountId' account_id
+ FROM command_receipts r JOIN hr_people p ON p.id=r.record_id AND p.company_id=r.authority_json::jsonb->>'companyId'
+ JOIN hr_engagements e ON e.id=r.result_json::jsonb->'_learningWorkerStartup'->>'engagementId' AND e.person_id=p.id AND e.company_id=p.company_id
+ WHERE to_regclass('people_learning_worker_starters') IS NOT NULL AND r.operation IN ('people.directory.create','people.directory.update') AND jsonb_exists(r.result_json::jsonb,'_learningWorkerStartup')
+ AND jsonb_typeof(r.result_json::jsonb->'_learningWorkerStartup'->'resultVersion')='number' AND r.result_json::jsonb->'_learningWorkerStartup'->>'resultVersion'~'^[1-9][0-9]*$'
+ AND r.result_json::jsonb->>'id'=p.id AND r.result_json::jsonb->>'version'=r.result_json::jsonb->'_learningWorkerStartup'->>'resultVersion'
+ AND r.result_json::jsonb->'_learningWorkerStartup'->>'kind'='learning-worker-startup' AND r.result_json::jsonb->'_learningWorkerStartup'->>'personId'=p.id AND r.result_json::jsonb->'_learningWorkerStartup'->>'companyId'=p.company_id AND r.result_json::jsonb->'_learningWorkerStartup'->>'commandId'=r.command_id AND r.result_json::jsonb->'_learningWorkerStartup'->>'operation'=r.operation
+ AND ((r.operation='people.directory.create' AND r.result_json::jsonb->'_learningWorkerStartup'->>'mode'='create' AND p.id='person-'||r.command_id AND e.id='eng-'||r.command_id) OR (r.operation='people.directory.update' AND r.result_json::jsonb->'_learningWorkerStartup'->>'mode'='link'))) starter ON starter.person_id=c.person_id AND starter.engagement_id=c.engagement_id AND starter.company_id=c.company_id AND starter.command_id=r.result_json::jsonb->'_learningWorkerPlacement'->>'starterCommandId' AND starter.request_hash=r.result_json::jsonb->'_learningWorkerPlacement'->>'starterRequestHash'
+ WHERE to_regclass('people_learning_worker_placements') IS NOT NULL AND jsonb_exists(r.result_json::jsonb,'_learningWorkerPlacement') AND c.id='lifecycle-'||r.command_id AND c.workflow='placement' AND c.kind='onboarding' AND c.package_id IS NULL AND c.package_revision IS NULL
+ AND r.result_json::jsonb->>'id'=c.id AND r.result_json::jsonb->>'status'='scheduled' AND r.result_json::jsonb->>'version'='1'
+ AND r.result_json::jsonb->'_learningWorkerPlacement'->>'kind'='learning-worker-placement' AND r.result_json::jsonb->'_learningWorkerPlacement'->>'caseId'=c.id AND r.result_json::jsonb->'_learningWorkerPlacement'->>'commandId'=r.command_id
+ AND r.result_json::jsonb->'_learningWorkerPlacement'->>'companyId'=c.company_id AND r.result_json::jsonb->'_learningWorkerPlacement'->>'personId'=c.person_id AND r.result_json::jsonb->'_learningWorkerPlacement'->>'engagementId'=c.engagement_id AND r.result_json::jsonb->'_learningWorkerPlacement'->>'accountId'=starter.account_id
+ AND r.result_json::jsonb->'_learningWorkerPlacement'->>'authorizingAssignmentId'=c.authorizing_assignment_id AND r.result_json::jsonb->'_learningWorkerPlacement'->'definition'=c.definition AND r.result_json::jsonb->'_learningWorkerPlacement'->'reviewSnapshot'=c.review_snapshot
+ AND r.authority_json::jsonb->>'assignmentId'=c.authorizing_assignment_id AND c.definition->>'kind'='onboarding' AND c.definition->>'personId'=c.person_id AND c.definition->>'engagementId'=c.engagement_id AND c.definition->>'expectedVersion'='0' AND c.definition->>'effectiveAt'=c.effective_at::text
+ AND c.definition->>'acceptRecommendedPay'='false' AND c.definition->>'acceptRecommendedLeave'='false') source ON source.id=c.id AND source.company_id=c.company_id WHERE c.company_id=? ORDER BY c.id"#;
+const READ_RD_LEARNING_SOURCES: NativeReadStatement = NativeReadStatement { kind: RD_LEARNING_SOURCES, sql: SQL_RD_LEARNING_SOURCES, bind_count: 1 };
+
 const READS: &[NativeReadStatement] = &[
+    READ_RD_LEARNING_OBLIGATIONS,
+    READ_RD_LEARNING_SOURCES,
     READ_RD_ROSTER_SHIFTS_OPEN,
     READ_RD_ROSTER_SHIFTS_ENFORCED,
     READ_RD_ROSTER_ASSIGNMENTS_OPEN,
@@ -4698,7 +4781,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 562);
+        assert_eq!(READS.len(), 564);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -4723,7 +4806,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 562);
+        assert_eq!(READS.len(), 564);
     }
 
     #[test]
