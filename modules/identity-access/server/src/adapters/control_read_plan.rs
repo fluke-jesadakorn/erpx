@@ -139,6 +139,8 @@ pub const PC_SYSTEM_EVIDENCE_LOCK_PEOPLE_PROVISION_OPERATION: &str = "pc_system_
 pub const PC_SYSTEM_EVIDENCE_UPDATE_IAM_REVIEW: &str = "pc_system_evidence_update_iam_review";
 pub const PC_SYSTEM_EVIDENCE_UPDATE_IAM_MIGRATION: &str = "pc_system_evidence_update_iam_migration";
 pub const PC_SYSTEM_EVIDENCE_UPDATE_PEOPLE_PROVISION_OPERATION: &str = "pc_system_evidence_update_people_provision_operation";
+pub const PC_EXEC_ACTIVE_EVIDENCE_SEARCH: &str = "pc_exec_active_evidence_search";
+pub const PC_EXEC_PENDING_EVIDENCE_SEARCH: &str = "pc_exec_pending_evidence_search";
 pub const PC_PMS_ASSIGNEE_SCOPE: &str = "pc_pms_assignee_scope";
 pub const PC_MESSAGING_PEOPLE: &str = "pc_messaging_people";
 pub const PC_MESSAGING_PEOPLE_TEAM: &str = "pc_messaging_people_team";
@@ -821,6 +823,24 @@ pub const SQL_SYSTEM_EVIDENCE_LOCK_PEOPLE_PROVISION_OPERATION: &str = r#"SELECT 
 pub const SQL_SYSTEM_EVIDENCE_UPDATE_IAM_REVIEW: &str = r#"UPDATE iam_reviews SET version=version+1 WHERE id=$1 AND company_id=$2"#;
 pub const SQL_SYSTEM_EVIDENCE_UPDATE_IAM_MIGRATION: &str = r#"UPDATE iam_migrations SET version=version+1 WHERE id=$1 AND company_id=$2"#;
 pub const SQL_SYSTEM_EVIDENCE_UPDATE_PEOPLE_PROVISION_OPERATION: &str = r#"UPDATE people_provision_operations SET version=version+1,updated_at=$3 WHERE id=$1 AND company_id=$2"#;
+pub const SQL_EXEC_ACTIVE_EVIDENCE_SEARCH: &str = r#"SELECT a.id,a.user_id,a.role,COALESCE(r.name,replace(a.role,'_',' ')) role_name,a.scope_kind,a.scope_node_id,
+  CASE WHEN a.scope_kind='holding' THEN 'Company-wide' ELSE COALESCE(n.display_name,a.scope_node_id,'Unavailable scope') END scope_name,
+  CASE WHEN a.scope_kind='holding' THEN 'Company-wide' WHEN a.scope_kind='branch' THEN COALESCE(n.display_name,a.scope_node_id,'Unavailable branch') ELSE COALESCE(b.display_name,n.display_name,a.scope_node_id,'Unavailable branch') END branch_name,
+  a.source,a.valid_from,a.valid_until,a.version FROM assignments a
+  LEFT JOIN LATERAL (SELECT r.name FROM iam_roles r WHERE r.id=a.role AND r.company_id IN ('*',a.company_id) AND r.status='active' ORDER BY (r.company_id=a.company_id) DESC LIMIT 1) r ON TRUE
+  LEFT JOIN (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) n ON n.id=a.scope_node_id AND n.company_id=a.company_id AND n.status='active'
+  LEFT JOIN (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) b ON b.id=CASE WHEN a.scope_kind='branch' THEN a.scope_node_id ELSE n.branch_id END AND b.company_id=a.company_id AND b.status='active'
+  WHERE a.company_id=? AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>? AND iam_assignment_active(a.id,?) AND (?::int=0 OR (?::int=1 AND (a.scope_kind='holding' OR (a.scope_kind='branch' AND a.scope_node_id=?) OR (a.scope_kind='department' AND a.scope_node_id IN (SELECT id FROM (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) organization_nodes WHERE company_id=a.company_id AND branch_id=?)))) OR (?::int=2 AND (a.scope_kind='holding' OR (a.scope_kind='branch' AND a.scope_node_id=?) OR (a.scope_kind='department' AND a.scope_node_id=?)))) AND (?::text IS NULL OR position(lower(?::text) in lower(concat_ws(' ',a.user_id,a.role,COALESCE(r.name,''),a.scope_kind,COALESCE(n.display_name,''),COALESCE(b.display_name,''),a.source)))>0) AND (?::text IS NULL OR (a.user_id>? OR (a.user_id=? AND (a.role>? OR (a.role=? AND a.id>?)))))
+    ORDER BY a.user_id,a.role,a.id LIMIT ?"#;
+pub const SQL_EXEC_PENDING_EVIDENCE_SEARCH: &str = r#"SELECT i.id,i.campaign_id,i.assignment_id,i.assignment_version,i.user_id,i.role,i.scope_kind,i.scope_node_id,
+  CASE WHEN i.scope_kind='holding' THEN 'Company-wide' ELSE COALESCE(n.display_name,i.scope_node_id,'Unavailable scope') END scope_name,
+  CASE WHEN i.scope_kind='holding' THEN 'Company-wide' WHEN i.scope_kind='branch' THEN COALESCE(n.display_name,i.scope_node_id,'Unavailable branch') ELSE COALESCE(b.display_name,n.display_name,i.scope_node_id,'Unavailable branch') END branch_name,
+  i.source,i.valid_until,i.decision,c.name campaign_name,c.status campaign_status,c.due_at campaign_due_at,c.version campaign_version,c.created_at campaign_created_at
+  FROM iam_access_review_items i JOIN iam_access_review_campaigns c ON c.id=i.campaign_id AND c.company_id=i.company_id
+  LEFT JOIN (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) n ON n.id=i.scope_node_id AND n.company_id=i.company_id AND n.status='active'
+  LEFT JOIN (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) b ON b.id=CASE WHEN i.scope_kind='branch' THEN i.scope_node_id ELSE n.branch_id END AND b.company_id=i.company_id AND b.status='active'
+  WHERE i.company_id=? AND i.decision='pending' AND c.status='open' AND (?::int=0 OR (?::int=1 AND (i.scope_kind='holding' OR (i.scope_kind='branch' AND i.scope_node_id=?) OR (i.scope_kind='department' AND i.scope_node_id IN (SELECT id FROM (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) organization_nodes WHERE company_id=i.company_id AND branch_id=?)))) OR (?::int=2 AND (i.scope_kind='holding' OR (i.scope_kind='branch' AND i.scope_node_id=?) OR (i.scope_kind='department' AND i.scope_node_id=?)))) AND (?::text IS NULL OR position(lower(?::text) in lower(concat_ws(' ',c.name,i.user_id,i.role,i.source,i.scope_kind,COALESCE(n.display_name,''),COALESCE(b.display_name,''))))>0) AND (?::bigint IS NULL OR (c.created_at<? OR (c.created_at=? AND i.id>?)))
+    ORDER BY c.created_at DESC,i.id ASC LIMIT ?"#;
 pub const SQL_PMS_ASSIGNEE_SCOPE: &str = r#"SELECT 1 FROM assignments WHERE user_id=? AND company_id=? AND revoked_at IS NULL AND valid_from<=? AND valid_until>? AND (scope_kind='holding' OR (scope_kind='branch' AND scope_node_id=?))"#;
 pub const SQL_MESSAGING_PEOPLE: &str = r#"SELECT DISTINCT a.user_id FROM assignments a WHERE a.company_id=? AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>? "#;
 pub const SQL_MESSAGING_PEOPLE_TEAM: &str = r#"SELECT DISTINCT a.user_id FROM assignments a WHERE a.company_id=? AND a.revoked_at IS NULL AND a.valid_from<=? AND a.valid_until>? AND EXISTS(SELECT 1 FROM messaging_team_members tm WHERE tm.team_id=? AND tm.user_id=a.user_id)"#;
@@ -1678,6 +1698,14 @@ pub fn plan(kind: &str, values: &[Value]) -> Result<ControlReadPlan, BusinessErr
         PC_SYSTEM_EVIDENCE_UPDATE_IAM_REVIEW => (SQL_SYSTEM_EVIDENCE_UPDATE_IAM_REVIEW, &[Bind::Text, Bind::Text]),
         PC_SYSTEM_EVIDENCE_UPDATE_IAM_MIGRATION => (SQL_SYSTEM_EVIDENCE_UPDATE_IAM_MIGRATION, &[Bind::Text, Bind::Text]),
         PC_SYSTEM_EVIDENCE_UPDATE_PEOPLE_PROVISION_OPERATION => (SQL_SYSTEM_EVIDENCE_UPDATE_PEOPLE_PROVISION_OPERATION, &[Bind::Text, Bind::Text, Bind::Int]),
+        PC_EXEC_ACTIVE_EVIDENCE_SEARCH => (
+            SQL_EXEC_ACTIVE_EVIDENCE_SEARCH,
+            &[Bind::Text, Bind::Int, Bind::Int, Bind::Int, Bind::Int, Bind::Int, Bind::TextOrNull, Bind::TextOrNull, Bind::Int, Bind::TextOrNull, Bind::TextOrNull, Bind::TextOrNull, Bind::TextOrNull, Bind::TextOrNull, Bind::TextOrNull, Bind::TextOrNull, Bind::TextOrNull, Bind::TextOrNull, Bind::TextOrNull, Bind::Int],
+        ),
+        PC_EXEC_PENDING_EVIDENCE_SEARCH => (
+            SQL_EXEC_PENDING_EVIDENCE_SEARCH,
+            &[Bind::Text, Bind::Int, Bind::Int, Bind::TextOrNull, Bind::TextOrNull, Bind::Int, Bind::TextOrNull, Bind::TextOrNull, Bind::TextOrNull, Bind::TextOrNull, Bind::IntOrNull, Bind::IntOrNull, Bind::IntOrNull, Bind::TextOrNull, Bind::Int],
+        ),
         PC_PMS_ASSIGNEE_SCOPE => (
             SQL_PMS_ASSIGNEE_SCOPE,
             &[Bind::Text, Bind::Text, Bind::Int, Bind::Int, Bind::TextOrNull],
@@ -3836,7 +3864,7 @@ mod tests {
 
     #[test]
     fn private_session_and_fixed_probe_plans_pin_closed_statements() {
-        let cases: [(&str, &str, &str, usize, Vec<Value>); 146] = [
+        let cases: [(&str, &str, &str, usize, Vec<Value>); 148] = [
             (PC_BEGIN_READ_COMMITTED, SQL_BEGIN_READ_COMMITTED, "7fb4b5a7dca2722fffe493de75ebb4273e8edfc3aeb099770827ce15a1eec517", 36, vec![]),
             (PC_SET_LOCK_TIMEOUT, SQL_SET_LOCK_TIMEOUT, "7596f02d47ffbe91c986fc1c3b0e2032254efa50443bebcf654842bc902a1957", 27, vec![]),
             (PC_LOCK_SESSION_EXCLUSIVE, SQL_LOCK_SESSION_EXCLUSIVE, "a4b8a2c4af1ec1ad9fd415cb427a205921a67ac9035acae1a8cfd6345d478230", 36, vec![]),
@@ -3962,6 +3990,8 @@ mod tests {
             (PC_SYSTEM_EVIDENCE_UPDATE_IAM_REVIEW, SQL_SYSTEM_EVIDENCE_UPDATE_IAM_REVIEW, "79338b7e02df618cde2c96d64ad463ac7fb6262eaf57c763dfed6ed1cca19d33", 70, vec![Value::from("id1"), Value::from("c1")]),
             (PC_SYSTEM_EVIDENCE_UPDATE_IAM_MIGRATION, SQL_SYSTEM_EVIDENCE_UPDATE_IAM_MIGRATION, "de0598a902a0a6af3923580f02d5ad259baca5d3300bec2961638daa410f3c24", 73, vec![Value::from("id1"), Value::from("c1")]),
             (PC_SYSTEM_EVIDENCE_UPDATE_PEOPLE_PROVISION_OPERATION, SQL_SYSTEM_EVIDENCE_UPDATE_PEOPLE_PROVISION_OPERATION, "3f8fe1ecedf70a82f6dab0287bd2d49c8267fc47cf2454243aa8204575c9cd85", 100, vec![Value::from("id1"), Value::from("c1"), Value::from(1_700_000_000_000_i64)]),
+            (PC_EXEC_ACTIVE_EVIDENCE_SEARCH, SQL_EXEC_ACTIVE_EVIDENCE_SEARCH, "67941da5d9ca73b0f8a3a559494d79d3ba1af912fa27083f8112395be009c2c7", 2258, vec![Value::from("c1"), Value::from(1_i64), Value::from(2_i64), Value::from(3_i64), Value::from(1_i64), Value::from(1_i64), Value::from("b1"), Value::from("b1"), Value::from(1_i64), Value::from("b1"), Value::from(Value::Null), Value::from(Value::Null), Value::from(Value::Null), Value::from(Value::Null), Value::from(Value::Null), Value::from(Value::Null), Value::from(Value::Null), Value::from(Value::Null), Value::from(Value::Null), Value::from(10_i64)]),
+            (PC_EXEC_PENDING_EVIDENCE_SEARCH, SQL_EXEC_PENDING_EVIDENCE_SEARCH, "b9857eb26f1bd7a50370ef78670e33474403918eafc63f521f09af943809d8fe", 2203, vec![Value::from("c1"), Value::from(1_i64), Value::from(1_i64), Value::from("b1"), Value::from("b1"), Value::from(1_i64), Value::from("b1"), Value::from(Value::Null), Value::from(Value::Null), Value::from(Value::Null), Value::from(Value::Null), Value::from(Value::Null), Value::from(Value::Null), Value::from(Value::Null), Value::from(10_i64)]),
             (PC_PMS_ASSIGNEE_SCOPE, SQL_PMS_ASSIGNEE_SCOPE, "e58479f2bf8d662fca7f25f0f45b1a9b3517cb413361b21e97a5cc94fa663806", 189, vec![Value::from("u1"), Value::from("c1"), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64), Value::from("b1")]),
             (PC_MESSAGING_PEOPLE, SQL_MESSAGING_PEOPLE, "4ccf9f1afc552d78f20722a82b511b2f478a75bab5fef1caad274a4cede43562", 131, vec![Value::from("c1"), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64)]),
             (PC_MESSAGING_PEOPLE_TEAM, SQL_MESSAGING_PEOPLE_TEAM, "4bcb91f2f612a281a69fd9b51040adf493e974159045645dce7eb5f5520fd0bb", 226, vec![Value::from("c1"), Value::from(1_700_000_000_000_i64), Value::from(1_700_000_000_000_i64), Value::from("t1")]),
