@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33424,
+    "revision": 33430,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T13:13:15.415Z",
-      "expiresAt": "2026-12-09T13:43:15.415Z",
+      "heartbeatAt": "2026-12-09T13:14:09.633Z",
+      "expiresAt": "2026-12-09T13:44:09.633Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -359465,6 +359465,50 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.organization.legacy-pub-accessors",
+        "goalId": "G4",
+        "owner": "organization",
+        "title": "Organization legacy lease public accessors",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/organization/server/src/adapters/organization_owner_write.rs",
+          "modules/organization/server/src/public/mod.rs",
+          "tests/unit/organization/**"
+        ],
+        "resources": [
+          "owner:organization"
+        ],
+        "claim": null,
+        "baseSha": "e55fa20022ca8000c687c0ee7408e41013430e5e",
+        "implementedCommit": "bac95707e42a0deb119ce567f8467746376eb116",
+        "lastPushedSha": "bac95707e42a0deb119ce567f8467746376eb116",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "bac95707e42a0deb119ce567f8467746376eb116",
+            "before": 1,
+            "after": 0,
+            "note": "Visibility-only: owner_statement/lock_statement were already pub+re-exported (premise correction) - landed missing kind consts (ORG_LOCK_LEGACY_AUTHORITY, ORG_READ_HR_TRANSITION_DEADLINE, ORG_READ_SYSTEM_COMMERCIAL_COMPANIES), sql_for pub, unbound_read_supported/unbound_statement_supported predicates via public mod root. Composition lease planner now has full public surface. No logic change."
+          },
+          {
+            "command": "cargo test -p erpx-organization-server --lib",
+            "result": "passed",
+            "sourceSha": "bac95707e42a0deb119ce567f8467746376eb116",
+            "note": "123 passed incl legacy_lease_kinds_plan_identically_via_public_surface (lead re-verified). Composition check clean per worker."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -359473,21 +359517,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3305,
-      "migratedPackets": 2828,
+      "totalPackets": 3306,
+      "migratedPackets": 2829,
       "statusCounts": {
         "pending": 47,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2828,
+        "migrated": 2829,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T13:13:54.147Z",
+    "updatedAt": "2026-12-09T13:14:12.725Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
