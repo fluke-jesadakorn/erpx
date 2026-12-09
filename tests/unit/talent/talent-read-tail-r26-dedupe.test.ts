@@ -2,18 +2,31 @@ import { readFile, readdir } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
 
 const file = new URL('../../../modules/talent/server/src/adapters/executive-evidence-sources.ts', import.meta.url);
+const registryFile = new URL('../../../modules/talent/server/src/adapters/native_talent_read_sql.rs', import.meta.url);
 const srcDir = new URL('../../../modules/talent/server/src/', import.meta.url);
 
-// Exact pre-dedupe emitted SQL (r25 baseline, BEFORE=53). Only the projection,
-// FROM tail and order are parameterized; the purchased metric source and the
-// bind order stay in the caller, so every emitted statement is byte-identical.
-const REQUISITION = `SELECT r.id,r.job_title,r.target_start_date,r.status,r.version,r.updated_at,r.branch_id,r.department_id
-      FROM (SRC) r WHERE W
-      ORDER BY r.job_title,r.id LIMIT ?`;
-const APPLICATION = `SELECT a.id,a.requisition_id,a.status,a.version,a.updated_at,r.job_title,r.branch_id,r.department_id
-      FROM (SRC) a JOIN talent_requisitions r ON r.id=a.requisition_id AND r.company_id=a.company_id
-      WHERE W
-      ORDER BY a.updated_at DESC,a.id DESC LIMIT ?`;
+// r26 owned the shared evidence-page head. Both pages now plan their exact
+// statement in the native registry (open/enforced x query/cursor = 16 kinds);
+// the TS renderer is retired, so no TS caller can author evidence SQL again.
+// The purchased metric source and the bind order stay in the caller.
+const kinds = [
+  'talent_rd_exec_evidence_open_requisitions_open_default',
+  'talent_rd_exec_evidence_open_requisitions_open_cursor',
+  'talent_rd_exec_evidence_open_requisitions_open_query',
+  'talent_rd_exec_evidence_open_requisitions_open_query_cursor',
+  'talent_rd_exec_evidence_open_requisitions_enforced_default',
+  'talent_rd_exec_evidence_open_requisitions_enforced_cursor',
+  'talent_rd_exec_evidence_open_requisitions_enforced_query',
+  'talent_rd_exec_evidence_open_requisitions_enforced_query_cursor',
+  'talent_rd_exec_evidence_application_stage_counts_open_default',
+  'talent_rd_exec_evidence_application_stage_counts_open_cursor',
+  'talent_rd_exec_evidence_application_stage_counts_open_query',
+  'talent_rd_exec_evidence_application_stage_counts_open_query_cursor',
+  'talent_rd_exec_evidence_application_stage_counts_enforced_default',
+  'talent_rd_exec_evidence_application_stage_counts_enforced_cursor',
+  'talent_rd_exec_evidence_application_stage_counts_enforced_query',
+  'talent_rd_exec_evidence_application_stage_counts_enforced_query_cursor',
+] as const;
 
 async function tsFiles(directory: URL): Promise<string[]> {
   const found: string[] = [];
@@ -23,45 +36,38 @@ async function tsFiles(directory: URL): Promise<string[]> {
   }
   return found;
 }
-function evaluate(text: string): (projection: string, fromTail: string, order: string) => string {
-  const helper = text.match(/const evidenceSelect = [\s\S]*?LIMIT \?`;\n/)![0].replace(/:\s*string/g, '');
-  // r37 universal head injected so the extracted helper can render standalone.
-  const head = 'const selectProjection = (projection) => `SELECT ${projection}`;';
-  return new Function('source', `${head}\n${helper}\nreturn evidenceSelect;`)({ sql: 'SRC' });
-}
 
-describe('talent read-tail r26 evidence page family dedupe', () => {
-  it('declares the shared family once and routes both pages through it', async () => {
+describe('talent read-tail r26 evidence page family native retirement', () => {
+  it('retires the TS renderer and routes both pages through the native read', async () => {
     const text = await readFile(file, 'utf8');
-    expect(text.split('const evidenceSelect =').length - 1).toBe(1);
-    expect(text.split('evidenceSelect(').length - 1).toBe(2);
-    // the page head now renders through the r37 selectProjection head
-    expect(text.split('${selectProjection(projection)}').length - 1).toBe(1);
-    expect(text).toContain("from './talent-read-tail-r37-sources'");
+    expect(text).not.toContain('evidenceSelect');
+    expect(text).not.toContain('selectProjection');
     expect(text).not.toMatch(/SELECT r\.id,r\.job_title,r\.target_start_date/);
     expect(text).not.toMatch(/SELECT a\.id,a\.requisition_id,a\.status/);
+    expect(text.split('nativeTalentReadAll<TalentEvidenceRow>').length - 1).toBe(2);
+    expect(text).toContain('from "./native-talent-read"');
   });
 
-  it('emits byte-identical SQL for the requisition and application pages', async () => {
-    const select = evaluate(await readFile(file, 'utf8'));
-    expect(select(
-      'r.id,r.job_title,r.target_start_date,r.status,r.version,r.updated_at,r.branch_id,r.department_id',
-      'r WHERE W', 'r.job_title,r.id',
-    )).toBe(REQUISITION);
-    expect(select(
-      'a.id,a.requisition_id,a.status,a.version,a.updated_at,r.job_title,r.branch_id,r.department_id',
-      `a JOIN talent_requisitions r ON r.id=a.requisition_id AND r.company_id=a.company_id
-      WHERE W`, 'a.updated_at DESC,a.id DESC',
-    )).toBe(APPLICATION);
+  it('registers all sixteen byte-exact native evidence plans', async () => {
+    const registry = await readFile(registryFile, 'utf8');
+    for (const kind of kinds) {
+      expect(registry, kind).toContain(`&str = "${kind}"`);
+      expect(registry, kind).toContain('talent_metric_owned');
+    }
+    expect(registry).toContain('assert_eq!(STATEMENTS.len(), 87)');
+    // Byte-exact heads of the two open default plans.
+    expect(registry).toContain('SELECT r.id,r.job_title,r.target_start_date,r.status,r.version,r.updated_at,r.branch_id,r.department_id\n      FROM (SELECT * FROM talent_requisitions) r WHERE r.company_id=?');
+    expect(registry).toContain('SELECT a.id,a.requisition_id,a.status,a.version,a.updated_at,r.job_title,r.branch_id,r.department_id\n      FROM (SELECT a.*,r.branch_id,r.department_id FROM talent_applications a JOIN talent_requisitions r ON r.id=a.requisition_id AND r.company_id=a.company_id JOIN talent_candidates c ON c.id=a.candidate_id AND c.company_id=a.company_id) a JOIN talent_requisitions r ON r.id=a.requisition_id AND r.company_id=a.company_id');
   });
 
-  it('keeps source consumers, binds and locks unchanged', async () => {
+  it('keeps source consumers and binds unchanged', async () => {
     const text = await readFile(file, 'utf8');
     for (const ref of [
       'export function executiveEvidenceSources',
       'const source=await talentMetricSource(db,actor,input.metric)',
-      '.bind(...values, input.limit + 1).all<TalentEvidenceRow>()',
-      'where.join(" AND ")',
+      '[...values, input.limit + 1]',
+      'values.push(range.from, range.toExclusive)',
+      'utcRange(input.filters)',
     ]) expect(text, ref).toContain(ref);
     expect(text).not.toMatch(/LOCK TABLE|FOR\s+UPDATE|FOR\s+SHARE|INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|pg_advisory/i);
   });
