@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31753,
+    "revision": 31759,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T03:09:43.277Z",
-      "expiresAt": "2026-12-09T03:39:43.277Z",
+      "heartbeatAt": "2026-12-09T03:14:57.887Z",
+      "expiresAt": "2026-12-09T03:44:57.887Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -342946,6 +342946,68 @@
         "nextAction": "Closed at the queued authority scope commit: audit 332 -> 331.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.pms-day-unbalanced-journals",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance PMS day-control unbalanced journals read",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/pms-day-control-facts.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "291be0dba626fd85f896752c778343ca0b1facc7",
+        "implementedCommit": "4c8c8623de536d6c95c9b180a8844e20a5e1abf8",
+        "lastPushedSha": "4c8c8623de536d6c95c9b180a8844e20a5e1abf8",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "4c8c8623de536d6c95c9b180a8844e20a5e1abf8",
+            "before": 1,
+            "after": 0,
+            "note": "Scoped to retire.finance.pms-day-unbalanced-journals: the 5-bind PMS day-control unbalanced journals count is the native Finance read finance_rd_pms_day_unbalanced_journals. Global static audit 330 -> 329; Finance SELECT pin 697 -> 694; read registry 789 -> 790."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "4c8c8623de536d6c95c9b180a8844e20a5e1abf8",
+            "note": "229 passed."
+          },
+          {
+            "command": "finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "4c8c8623de536d6c95c9b180a8844e20a5e1abf8",
+            "note": "190/190."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "4c8c8623de536d6c95c9b180a8844e20a5e1abf8",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "4c8c8623de536d6c95c9b180a8844e20a5e1abf8"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the PMS day-control commit: audit 330 -> 329.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -342954,21 +343016,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3000,
-      "migratedPackets": 2559,
+      "totalPackets": 3001,
+      "migratedPackets": 2560,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2559,
+        "migrated": 2560,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T03:13:46.255Z",
+    "updatedAt": "2026-12-09T03:18:16.707Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "6a018c4b3f245dad1c15c07da603dff0ad75a5a5",
