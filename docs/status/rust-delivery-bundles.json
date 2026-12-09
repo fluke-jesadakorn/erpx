@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33160,
+    "revision": 33165,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T11:45:16.909Z",
-      "expiresAt": "2026-12-09T12:15:16.909Z",
+      "heartbeatAt": "2026-12-09T11:46:19.061Z",
+      "expiresAt": "2026-12-09T12:16:19.061Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -356902,7 +356902,7 @@
         "owner": "maintenance",
         "title": "Maintenance finance lock final four sites",
         "kind": "migration",
-        "status": "pending",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -356919,13 +356919,34 @@
           "owner:maintenance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "03b340152cecd94f8fc406fab8840679a7b1fc3c",
+        "implementedCommit": "4ce3b837cd7151ef3327aa8cfdb404862c76385c",
+        "lastPushedSha": "4ce3b837cd7151ef3327aa8cfdb404862c76385c",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "4ce3b837cd7151ef3327aa8cfdb404862c76385c",
+            "before": 1,
+            "after": 0,
+            "note": "Final 3 batch sites routed via executeWithNativeEffects at identical positions (refund-purchases execute tx ≡batch plain-only, refund cash prep ≡batch, tax-signature confirm latent-throw-now-executes). Grep-proven no remaining direct batch receives getter output transitively. Getter switched to nativeMaintenanceLockEffect (byte-identical SHARE MODE kind). Maintenance owner-wide audit = 0."
+          },
+          {
+            "command": "cargo test -p erpx-maintenance-server --lib",
+            "result": "passed",
+            "sourceSha": "4ce3b837cd7151ef3327aa8cfdb404862c76385c",
+            "note": "57 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "4ce3b837cd7151ef3327aa8cfdb404862c76385c",
+            "note": "worker exit 0; lead re-run no maintenance/finance error lines."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Four exact routings remain: finance/attachment-read.ts:37, service-initial-stock-journal-read.ts:21, manufacturing-initial-stock-journal-read.ts:27, pos-initial-stock-journal-read.ts:21 — replace transaction.batch(await ...Locks) with executeWithNativeEffects(db,[...],{db,companyId:actor.companyId}) at same position, then switch finance getter to nativeMaintenanceLockEffect (one line) + transport/r28 pins.",
+        "nextAction": "Closed by lead. Maintenance locks complete.",
         "handoff": null,
         "scopeRefinementRequired": false
       },
@@ -357168,20 +357189,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 3264,
-      "migratedPackets": 2784,
+      "migratedPackets": 2785,
       "statusCounts": {
-        "pending": 50,
+        "pending": 49,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2784,
+        "migrated": 2785,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T11:46:01.846Z",
+    "updatedAt": "2026-12-09T11:46:29.435Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
