@@ -675,6 +675,10 @@ export const PEOPLE_PAYROLL_RD_EVALUATION_EMPLOYEES_ROWS = 'people_payroll_rd_ev
 export const PEOPLE_PAYROLL_RD_DIRECTORY_PAGE_SELECTED = 'people_payroll_rd_directory_page_selected';
 export const PEOPLE_PAYROLL_RD_ORGANIZATION_PERSON_LINKS = 'people_payroll_rd_organization_person_links';
 export const PEOPLE_PAYROLL_RD_ORGANIZATION_DRAFT_LEAVE_ASSIGNMENTS = 'people_payroll_rd_organization_draft_leave_assignments';
+export const PEOPLE_PAYROLL_RD_PROJECT_WORKER_STARTUP_ENTRY_DEV_PROJECTS = 'people_payroll_rd_project_worker_startup_entry_dev_projects';
+export const PEOPLE_PAYROLL_RD_PROJECT_WORKER_STARTUP_ENTRY_DEV_LEARN = 'people_payroll_rd_project_worker_startup_entry_dev_learn';
+export const PEOPLE_PAYROLL_RD_PROJECT_WORKER_STARTUP_ENTRY_PROD_UNBUILT_PROJECTS = 'people_payroll_rd_project_worker_startup_entry_prod_unbuilt_projects';
+export const PEOPLE_PAYROLL_RD_PROJECT_WORKER_STARTUP_ENTRY_PROD_UNBUILT_LEARN = 'people_payroll_rd_project_worker_startup_entry_prod_unbuilt_learn';
 
 const unavailable = (): never => {
   throw new ApiError(503, 'PEOPLE_PAYROLL_NATIVE_READ_UNAVAILABLE', 'The native People Payroll read service is unavailable.');

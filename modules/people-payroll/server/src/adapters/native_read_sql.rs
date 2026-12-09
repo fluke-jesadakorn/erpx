@@ -4516,6 +4516,124 @@ pub const RD_ORGANIZATION_DRAFT_LEAVE_ASSIGNMENTS: &str = "people_payroll_rd_org
 const SQL_ORGANIZATION_DRAFT_LEAVE_ASSIGNMENTS: &str = r#"SELECT engagement_id,id,policy_version_id,effective_from,effective_to,version FROM leave_policy_assignments WHERE company_id=? ORDER BY engagement_id,id"#;
 const READ_ORGANIZATION_DRAFT_LEAVE_ASSIGNMENTS: NativeReadStatement = NativeReadStatement { kind: RD_ORGANIZATION_DRAFT_LEAVE_ASSIGNMENTS, sql: SQL_ORGANIZATION_DRAFT_LEAVE_ASSIGNMENTS, bind_count: 1 };
 
+pub const RD_PROJECT_WORKER_STARTUP_ENTRY_DEV_PROJECTS: &str = "people_payroll_rd_project_worker_startup_entry_dev_projects";
+const SQL_PROJECT_WORKER_STARTUP_ENTRY_DEV_PROJECTS: &str = r#"WITH project_worker_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms)
+  SELECT a.id FROM assignments a CROSS JOIN (SELECT ?::text company_id,NULL::text branch_id,NULL::text department_id) project_worker_scope CROSS JOIN project_worker_clock
+  WHERE a.id=? AND a.user_id=? AND a.company_id=project_worker_scope.company_id AND a.role=? AND a.version=? AND a.scope_kind='holding' AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions revoked WHERE revoked.company_id=a.company_id AND revoked.user_id=a.user_id AND revoked.session_id=?)
+  AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=project_worker_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'people.manage')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=project_worker_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=project_worker_scope.department_id)) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=project_worker_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'organization.manage')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=project_worker_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=project_worker_scope.department_id))
+  AND TRUE AND TRUE
+  AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=project_worker_scope.company_id AND starts_at<=project_worker_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=project_worker_scope.company_id AND retained_at<=project_worker_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='projects' AND purchase.package_version=1))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=project_worker_scope.company_id AND starts_at<=project_worker_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=project_worker_scope.company_id AND retained_at<=project_worker_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='projects' AND purchase.package_version=1)))
+  AND (?::text IS NULL OR EXISTS(SELECT 1 FROM hr_people person WHERE person.id=? AND person.company_id=project_worker_scope.company_id AND person.merged_into_id IS NULL AND (NOT EXISTS(SELECT 1 FROM (SELECT record_id person_id,authority_json::jsonb->>'companyId' company_id FROM command_receipts WHERE jsonb_exists(result_json::jsonb,'_projectWorkerStartup') UNION ALL SELECT r.record_id person_id,COALESCE(p.company_id,r.authority_json::jsonb->>'companyId') company_id FROM command_receipts r LEFT JOIN hr_people p ON p.id=r.record_id WHERE jsonb_exists(r.result_json::jsonb,'_learningWorkerStartup')) marked WHERE marked.person_id=person.id) OR EXISTS(SELECT 1 FROM (SELECT p.id person_id,p.company_id,e.id engagement_id,r.command_id,r.request_hash,r.result_json::jsonb->'_projectWorkerStartup' proof,r.result_json::jsonb->'_projectWorkerStartup'->>'accountId' account_id
+ FROM command_receipts r JOIN hr_people p ON p.id=r.record_id AND p.company_id=r.authority_json::jsonb->>'companyId'
+ JOIN hr_engagements e ON e.id=r.result_json::jsonb->'_projectWorkerStartup'->>'engagementId' AND e.person_id=p.id AND e.company_id=p.company_id
+ WHERE to_regclass('people_project_worker_starters') IS NOT NULL AND r.operation IN ('people.directory.create','people.directory.update') AND jsonb_exists(r.result_json::jsonb,'_projectWorkerStartup')
+ AND jsonb_typeof(r.result_json::jsonb->'_projectWorkerStartup'->'resultVersion')='number' AND r.result_json::jsonb->'_projectWorkerStartup'->>'resultVersion'~'^[1-9][0-9]*$'
+ AND r.result_json::jsonb->>'id'=p.id AND r.result_json::jsonb->>'version'=r.result_json::jsonb->'_projectWorkerStartup'->>'resultVersion'
+ AND r.result_json::jsonb->'_projectWorkerStartup'->>'kind'='project-worker-startup' AND r.result_json::jsonb->'_projectWorkerStartup'->>'personId'=p.id AND r.result_json::jsonb->'_projectWorkerStartup'->>'companyId'=p.company_id AND r.result_json::jsonb->'_projectWorkerStartup'->>'commandId'=r.command_id AND r.result_json::jsonb->'_projectWorkerStartup'->>'operation'=r.operation
+ AND ((r.operation='people.directory.create' AND r.result_json::jsonb->'_projectWorkerStartup'->>'mode'='create' AND p.id='person-'||r.command_id AND e.id='eng-'||r.command_id) OR (r.operation='people.directory.update' AND r.result_json::jsonb->'_projectWorkerStartup'->>'mode'='link'))) source WHERE source.person_id=person.id AND source.company_id=person.company_id))))"#;
+const READ_PROJECT_WORKER_STARTUP_ENTRY_DEV_PROJECTS: NativeReadStatement = NativeReadStatement { kind: RD_PROJECT_WORKER_STARTUP_ENTRY_DEV_PROJECTS, sql: SQL_PROJECT_WORKER_STARTUP_ENTRY_DEV_PROJECTS, bind_count: 14 };
+
+pub const RD_PROJECT_WORKER_STARTUP_ENTRY_DEV_LEARN: &str = "people_payroll_rd_project_worker_startup_entry_dev_learn";
+const SQL_PROJECT_WORKER_STARTUP_ENTRY_DEV_LEARN: &str = r#"WITH project_worker_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms)
+  SELECT a.id FROM assignments a CROSS JOIN (SELECT ?::text company_id,NULL::text branch_id,NULL::text department_id) project_worker_scope CROSS JOIN project_worker_clock
+  WHERE a.id=? AND a.user_id=? AND a.company_id=project_worker_scope.company_id AND a.role=? AND a.version=? AND a.scope_kind='holding' AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions revoked WHERE revoked.company_id=a.company_id AND revoked.user_id=a.user_id AND revoked.session_id=?)
+  AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=project_worker_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'people.manage')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=project_worker_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=project_worker_scope.department_id)) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=project_worker_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'organization.manage')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=project_worker_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=project_worker_scope.department_id))
+  AND TRUE AND TRUE
+  AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=project_worker_scope.company_id AND starts_at<=project_worker_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=project_worker_scope.company_id AND retained_at<=project_worker_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='learn' AND purchase.package_version=1))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=project_worker_scope.company_id AND starts_at<=project_worker_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=project_worker_scope.company_id AND retained_at<=project_worker_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='learn' AND purchase.package_version=1)))
+  AND (?::text IS NULL OR EXISTS(SELECT 1 FROM hr_people person WHERE person.id=? AND person.company_id=project_worker_scope.company_id AND person.merged_into_id IS NULL AND (NOT EXISTS(SELECT 1 FROM (SELECT record_id person_id,authority_json::jsonb->>'companyId' company_id FROM command_receipts WHERE jsonb_exists(result_json::jsonb,'_projectWorkerStartup') UNION ALL SELECT r.record_id person_id,COALESCE(p.company_id,r.authority_json::jsonb->>'companyId') company_id FROM command_receipts r LEFT JOIN hr_people p ON p.id=r.record_id WHERE jsonb_exists(r.result_json::jsonb,'_learningWorkerStartup')) marked WHERE marked.person_id=person.id) OR EXISTS(SELECT 1 FROM (SELECT p.id person_id,p.company_id,e.id engagement_id,r.command_id,r.request_hash,r.result_json::jsonb->'_learningWorkerStartup' proof,r.result_json::jsonb->'_learningWorkerStartup'->>'accountId' account_id
+ FROM command_receipts r JOIN hr_people p ON p.id=r.record_id AND p.company_id=r.authority_json::jsonb->>'companyId'
+ JOIN hr_engagements e ON e.id=r.result_json::jsonb->'_learningWorkerStartup'->>'engagementId' AND e.person_id=p.id AND e.company_id=p.company_id
+ WHERE to_regclass('people_learning_worker_starters') IS NOT NULL AND r.operation IN ('people.directory.create','people.directory.update') AND jsonb_exists(r.result_json::jsonb,'_learningWorkerStartup')
+ AND jsonb_typeof(r.result_json::jsonb->'_learningWorkerStartup'->'resultVersion')='number' AND r.result_json::jsonb->'_learningWorkerStartup'->>'resultVersion'~'^[1-9][0-9]*$'
+ AND r.result_json::jsonb->>'id'=p.id AND r.result_json::jsonb->>'version'=r.result_json::jsonb->'_learningWorkerStartup'->>'resultVersion'
+ AND r.result_json::jsonb->'_learningWorkerStartup'->>'kind'='learning-worker-startup' AND r.result_json::jsonb->'_learningWorkerStartup'->>'personId'=p.id AND r.result_json::jsonb->'_learningWorkerStartup'->>'companyId'=p.company_id AND r.result_json::jsonb->'_learningWorkerStartup'->>'commandId'=r.command_id AND r.result_json::jsonb->'_learningWorkerStartup'->>'operation'=r.operation
+ AND ((r.operation='people.directory.create' AND r.result_json::jsonb->'_learningWorkerStartup'->>'mode'='create' AND p.id='person-'||r.command_id AND e.id='eng-'||r.command_id) OR (r.operation='people.directory.update' AND r.result_json::jsonb->'_learningWorkerStartup'->>'mode'='link'))) source WHERE source.person_id=person.id AND source.company_id=person.company_id))))"#;
+const READ_PROJECT_WORKER_STARTUP_ENTRY_DEV_LEARN: NativeReadStatement = NativeReadStatement { kind: RD_PROJECT_WORKER_STARTUP_ENTRY_DEV_LEARN, sql: SQL_PROJECT_WORKER_STARTUP_ENTRY_DEV_LEARN, bind_count: 14 };
+
+pub const RD_PROJECT_WORKER_STARTUP_ENTRY_PROD_UNBUILT_PROJECTS: &str = "people_payroll_rd_project_worker_startup_entry_prod_unbuilt_projects";
+const SQL_PROJECT_WORKER_STARTUP_ENTRY_PROD_UNBUILT_PROJECTS: &str = r#"WITH project_worker_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms)
+  SELECT a.id FROM assignments a CROSS JOIN (SELECT ?::text company_id,NULL::text branch_id,NULL::text department_id) project_worker_scope CROSS JOIN project_worker_clock
+  WHERE a.id=? AND a.user_id=? AND a.company_id=project_worker_scope.company_id AND a.role=? AND a.version=? AND a.scope_kind='holding' AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions revoked WHERE revoked.company_id=a.company_id AND revoked.user_id=a.user_id AND revoked.session_id=?)
+  AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=project_worker_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'people.manage')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=project_worker_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=project_worker_scope.department_id)) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=project_worker_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'organization.manage')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=project_worker_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=project_worker_scope.department_id))
+  AND FALSE AND EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=project_worker_scope.company_id AND f.module_id='people_payroll' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END))
+  AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=project_worker_scope.company_id AND starts_at<=project_worker_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=project_worker_scope.company_id AND retained_at<=project_worker_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='projects' AND purchase.package_version=1))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=project_worker_scope.company_id AND starts_at<=project_worker_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=project_worker_scope.company_id AND retained_at<=project_worker_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='projects' AND purchase.package_version=1)))
+  AND (?::text IS NULL OR EXISTS(SELECT 1 FROM hr_people person WHERE person.id=? AND person.company_id=project_worker_scope.company_id AND person.merged_into_id IS NULL AND (NOT EXISTS(SELECT 1 FROM (SELECT record_id person_id,authority_json::jsonb->>'companyId' company_id FROM command_receipts WHERE jsonb_exists(result_json::jsonb,'_projectWorkerStartup') UNION ALL SELECT r.record_id person_id,COALESCE(p.company_id,r.authority_json::jsonb->>'companyId') company_id FROM command_receipts r LEFT JOIN hr_people p ON p.id=r.record_id WHERE jsonb_exists(r.result_json::jsonb,'_learningWorkerStartup')) marked WHERE marked.person_id=person.id) OR EXISTS(SELECT 1 FROM (SELECT p.id person_id,p.company_id,e.id engagement_id,r.command_id,r.request_hash,r.result_json::jsonb->'_projectWorkerStartup' proof,r.result_json::jsonb->'_projectWorkerStartup'->>'accountId' account_id
+ FROM command_receipts r JOIN hr_people p ON p.id=r.record_id AND p.company_id=r.authority_json::jsonb->>'companyId'
+ JOIN hr_engagements e ON e.id=r.result_json::jsonb->'_projectWorkerStartup'->>'engagementId' AND e.person_id=p.id AND e.company_id=p.company_id
+ WHERE to_regclass('people_project_worker_starters') IS NOT NULL AND r.operation IN ('people.directory.create','people.directory.update') AND jsonb_exists(r.result_json::jsonb,'_projectWorkerStartup')
+ AND jsonb_typeof(r.result_json::jsonb->'_projectWorkerStartup'->'resultVersion')='number' AND r.result_json::jsonb->'_projectWorkerStartup'->>'resultVersion'~'^[1-9][0-9]*$'
+ AND r.result_json::jsonb->>'id'=p.id AND r.result_json::jsonb->>'version'=r.result_json::jsonb->'_projectWorkerStartup'->>'resultVersion'
+ AND r.result_json::jsonb->'_projectWorkerStartup'->>'kind'='project-worker-startup' AND r.result_json::jsonb->'_projectWorkerStartup'->>'personId'=p.id AND r.result_json::jsonb->'_projectWorkerStartup'->>'companyId'=p.company_id AND r.result_json::jsonb->'_projectWorkerStartup'->>'commandId'=r.command_id AND r.result_json::jsonb->'_projectWorkerStartup'->>'operation'=r.operation
+ AND ((r.operation='people.directory.create' AND r.result_json::jsonb->'_projectWorkerStartup'->>'mode'='create' AND p.id='person-'||r.command_id AND e.id='eng-'||r.command_id) OR (r.operation='people.directory.update' AND r.result_json::jsonb->'_projectWorkerStartup'->>'mode'='link'))) source WHERE source.person_id=person.id AND source.company_id=person.company_id))))"#;
+const READ_PROJECT_WORKER_STARTUP_ENTRY_PROD_UNBUILT_PROJECTS: NativeReadStatement = NativeReadStatement { kind: RD_PROJECT_WORKER_STARTUP_ENTRY_PROD_UNBUILT_PROJECTS, sql: SQL_PROJECT_WORKER_STARTUP_ENTRY_PROD_UNBUILT_PROJECTS, bind_count: 14 };
+
+pub const RD_PROJECT_WORKER_STARTUP_ENTRY_PROD_UNBUILT_LEARN: &str = "people_payroll_rd_project_worker_startup_entry_prod_unbuilt_learn";
+const SQL_PROJECT_WORKER_STARTUP_ENTRY_PROD_UNBUILT_LEARN: &str = r#"WITH project_worker_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms)
+  SELECT a.id FROM assignments a CROSS JOIN (SELECT ?::text company_id,NULL::text branch_id,NULL::text department_id) project_worker_scope CROSS JOIN project_worker_clock
+  WHERE a.id=? AND a.user_id=? AND a.company_id=project_worker_scope.company_id AND a.role=? AND a.version=? AND a.scope_kind='holding' AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions revoked WHERE revoked.company_id=a.company_id AND revoked.user_id=a.user_id AND revoked.session_id=?)
+  AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=project_worker_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'people.manage')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=project_worker_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=project_worker_scope.department_id)) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=project_worker_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'organization.manage')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=project_worker_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=project_worker_scope.department_id))
+  AND FALSE AND EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=project_worker_scope.company_id AND f.module_id='people_payroll' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END))
+  AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=project_worker_scope.company_id AND starts_at<=project_worker_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=project_worker_scope.company_id AND retained_at<=project_worker_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='learn' AND purchase.package_version=1))) AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=project_worker_scope.company_id AND starts_at<=project_worker_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=project_worker_scope.company_id AND retained_at<=project_worker_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='learn' AND purchase.package_version=1)))
+  AND (?::text IS NULL OR EXISTS(SELECT 1 FROM hr_people person WHERE person.id=? AND person.company_id=project_worker_scope.company_id AND person.merged_into_id IS NULL AND (NOT EXISTS(SELECT 1 FROM (SELECT record_id person_id,authority_json::jsonb->>'companyId' company_id FROM command_receipts WHERE jsonb_exists(result_json::jsonb,'_projectWorkerStartup') UNION ALL SELECT r.record_id person_id,COALESCE(p.company_id,r.authority_json::jsonb->>'companyId') company_id FROM command_receipts r LEFT JOIN hr_people p ON p.id=r.record_id WHERE jsonb_exists(r.result_json::jsonb,'_learningWorkerStartup')) marked WHERE marked.person_id=person.id) OR EXISTS(SELECT 1 FROM (SELECT p.id person_id,p.company_id,e.id engagement_id,r.command_id,r.request_hash,r.result_json::jsonb->'_learningWorkerStartup' proof,r.result_json::jsonb->'_learningWorkerStartup'->>'accountId' account_id
+ FROM command_receipts r JOIN hr_people p ON p.id=r.record_id AND p.company_id=r.authority_json::jsonb->>'companyId'
+ JOIN hr_engagements e ON e.id=r.result_json::jsonb->'_learningWorkerStartup'->>'engagementId' AND e.person_id=p.id AND e.company_id=p.company_id
+ WHERE to_regclass('people_learning_worker_starters') IS NOT NULL AND r.operation IN ('people.directory.create','people.directory.update') AND jsonb_exists(r.result_json::jsonb,'_learningWorkerStartup')
+ AND jsonb_typeof(r.result_json::jsonb->'_learningWorkerStartup'->'resultVersion')='number' AND r.result_json::jsonb->'_learningWorkerStartup'->>'resultVersion'~'^[1-9][0-9]*$'
+ AND r.result_json::jsonb->>'id'=p.id AND r.result_json::jsonb->>'version'=r.result_json::jsonb->'_learningWorkerStartup'->>'resultVersion'
+ AND r.result_json::jsonb->'_learningWorkerStartup'->>'kind'='learning-worker-startup' AND r.result_json::jsonb->'_learningWorkerStartup'->>'personId'=p.id AND r.result_json::jsonb->'_learningWorkerStartup'->>'companyId'=p.company_id AND r.result_json::jsonb->'_learningWorkerStartup'->>'commandId'=r.command_id AND r.result_json::jsonb->'_learningWorkerStartup'->>'operation'=r.operation
+ AND ((r.operation='people.directory.create' AND r.result_json::jsonb->'_learningWorkerStartup'->>'mode'='create' AND p.id='person-'||r.command_id AND e.id='eng-'||r.command_id) OR (r.operation='people.directory.update' AND r.result_json::jsonb->'_learningWorkerStartup'->>'mode'='link'))) source WHERE source.person_id=person.id AND source.company_id=person.company_id))))"#;
+const READ_PROJECT_WORKER_STARTUP_ENTRY_PROD_UNBUILT_LEARN: NativeReadStatement = NativeReadStatement { kind: RD_PROJECT_WORKER_STARTUP_ENTRY_PROD_UNBUILT_LEARN, sql: SQL_PROJECT_WORKER_STARTUP_ENTRY_PROD_UNBUILT_LEARN, bind_count: 14 };
+
+
+
 
 
 
@@ -5167,6 +5285,10 @@ const READS: &[NativeReadStatement] = &[
     READ_DIRECTORY_PAGE_SELECTED,
     READ_ORGANIZATION_PERSON_LINKS,
     READ_ORGANIZATION_DRAFT_LEAVE_ASSIGNMENTS,
+    READ_PROJECT_WORKER_STARTUP_ENTRY_DEV_PROJECTS,
+    READ_PROJECT_WORKER_STARTUP_ENTRY_DEV_LEARN,
+    READ_PROJECT_WORKER_STARTUP_ENTRY_PROD_UNBUILT_PROJECTS,
+    READ_PROJECT_WORKER_STARTUP_ENTRY_PROD_UNBUILT_LEARN,
 ];
 
 /// Whether a kind is an allow-listed owner read (never a write command).
@@ -5606,7 +5728,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 647);
+        assert_eq!(READS.len(), 651);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -5631,7 +5753,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 647);
+        assert_eq!(READS.len(), 651);
     }
 
     #[test]
@@ -6025,7 +6147,7 @@ mod tests {
             assert!(read.sql.contains(needle), "{}", read.kind);
             assert!(is_read(kind), "{}", read.kind);
         }
-        assert_eq!(READS.len(), 647);
+        assert_eq!(READS.len(), 651);
     }
 
 
@@ -6075,6 +6197,30 @@ mod tests {
             assembled_fragment_read(RD_PEOPLE_CURRENT_ALLOWED_FRAG, "TRUE; DROP TABLE t"),
             Some(Err(()))
         );
-        assert_eq!(READS.len(), 647);
+        assert_eq!(READS.len(), 651);
+    }
+
+    #[test]
+    fn pp_startup_entry_gated_read_plans_are_ledger_free_and_bounded() {
+        for (kind, needle) in [
+            (RD_PROJECT_WORKER_STARTUP_ENTRY_DEV_PROJECTS, "AND TRUE AND TRUE"),
+            (RD_PROJECT_WORKER_STARTUP_ENTRY_DEV_LEARN, "AND TRUE AND TRUE"),
+            (RD_PROJECT_WORKER_STARTUP_ENTRY_PROD_UNBUILT_PROJECTS, "AND FALSE AND EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=project_worker_scope.company_id AND f.module_id='people_payroll'"),
+            (RD_PROJECT_WORKER_STARTUP_ENTRY_PROD_UNBUILT_LEARN, "AND FALSE AND EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=project_worker_scope.company_id AND f.module_id='people_payroll'"),
+        ] {
+            let read = read_statement(kind).expect("read kind");
+            let upper = read.sql.to_ascii_uppercase();
+            assert!(upper.starts_with("WITH PROJECT_WORKER_CLOCK"), "{}", read.kind);
+            assert!(!upper.contains("INSERT"), "{}", read.kind);
+            assert!(!upper.contains("UPDATE "), "{}", read.kind);
+            assert!(!upper.contains("DELETE "), "{}", read.kind);
+            assert!(!upper.contains("FOR UPDATE"), "{}", read.kind);
+            assert!(!upper.contains("FOR SHARE"), "{}", read.kind);
+            assert_eq!(read.bind_count, 14usize, "{}", read.kind);
+            assert_eq!(read.sql.matches('?').count(), 14usize, "{}", read.kind);
+            assert!(read.sql.contains(needle), "{}", read.kind);
+            assert!(is_read(kind), "{}", read.kind);
+        }
+        assert_eq!(READS.len(), 651);
     }
 }
