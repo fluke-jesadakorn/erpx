@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32847,
+    "revision": 32853,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T10:56:09.035Z",
-      "expiresAt": "2026-12-09T11:26:09.035Z",
+      "heartbeatAt": "2026-12-09T10:58:04.039Z",
+      "expiresAt": "2026-12-09T11:28:04.039Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -353815,6 +353815,57 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.benefits.election-manage-other",
+        "goalId": "G4",
+        "owner": "benefits",
+        "title": "Benefits election-manage-other guard repair and kinds",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/benefits/server/src/adapters/attachment-purchases.ts",
+          "modules/benefits/server/src/adapters/native_owner_read_sql.rs",
+          "modules/benefits/server/src/adapters/native-benefit-read.ts",
+          "tests/unit/benefits/**"
+        ],
+        "resources": [
+          "owner:benefits"
+        ],
+        "claim": null,
+        "baseSha": "2828205bdd788a463c0e8b9ed25324509faf56e0",
+        "implementedCommit": "0332d609c727e2688fa42b084072e1a96bb69f18",
+        "lastPushedSha": "0332d609c727e2688fa42b084072e1a96bb69f18",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "0332d609c727e2688fa42b084072e1a96bb69f18",
+            "before": 1,
+            "after": 0,
+            "note": "8 guard kinds native; Option A restored (iam_same_person AND FALSE) byte-identical to registered RD policy kinds (sha verified pre-registration), fixing prior always-422 dangling-bind defect; fallback assertion arm + dead probe helpers removed (unreachable). STATEMENTS 101 -> 109; attachment-purchases.ts audit = 0."
+          },
+          {
+            "command": "cargo test -p erpx-benefits-server --lib",
+            "result": "passed",
+            "sourceSha": "0332d609c727e2688fa42b084072e1a96bb69f18",
+            "note": "45 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "0332d609c727e2688fa42b084072e1a96bb69f18",
+            "note": "worker exit 0 x2; lead re-run no benefits error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -353823,21 +353874,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3204,
-      "migratedPackets": 2734,
+      "totalPackets": 3205,
+      "migratedPackets": 2735,
       "statusCounts": {
         "pending": 40,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2734,
+        "migrated": 2735,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T10:56:09.060Z",
+    "updatedAt": "2026-12-09T10:58:23.407Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
