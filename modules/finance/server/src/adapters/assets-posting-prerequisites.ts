@@ -7,7 +7,7 @@ import {decimalUnits} from '@erpx/finance-ui/lib/company-money';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import {lockQueuedCommandAuthority} from '@erpx/identity-access-server/public/queued-command-authority';
 import {lockPackageSettlementSources} from '@erpx/commercial-server/public/package-locks';
-import {companyPurchaseReadLocks,checkPurchasedCapability,readPurchasedAccesses,purchaseCommandBoundary,purchaseCommandFailure} from '@erpx/commercial-server/public/purchase-command-boundary';
+import {companyPurchaseReadLocks,checkPurchasedCapability,readPurchasedAccesses,purchaseCommandBoundary,runPurchaseBoundary,purchaseCommandFailure} from '@erpx/commercial-server/public/purchase-command-boundary';
 import {lockScheduledFeatureSources} from '@erpx/pms-server/public/scheduled-feature-source-locks';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
@@ -85,12 +85,12 @@ export async function withAssetsPostingPrerequisiteCommand<Result extends {id:st
  try{return await (await assetsFinancialOwner(actor)).transaction(async database=>{
   await leases(database,actor.companyId,kind);const current=await requireAssetsFinancialAuthority(database,actor,permission),receipt=await nativeFinanceReadFirst<{record_id:string}>(FINANCE_RD_POSTING_RECEIPT_RECORD,[key,operation,actor.userId,actor.companyId],database),purpose=receipt?'history' as const:'new-work' as const,guard=`assets-posting-prerequisite:${randomUUID()}`;
   for(const capability of capabilities)await checkPurchasedCapability(database,'enforced',{companyId:actor.companyId,capability,purpose});
-  const boundaries=capabilities.map((capability,index)=>({key:`${guard}:${index}`,boundary:purchaseCommandBoundary(database,'enforced',`${guard}:${index}`,{companyId:actor.companyId,capability,purpose})!}));await database.batch(boundaries.flatMap(item=>item.boundary.before));
+  const boundaries=capabilities.map((capability,index)=>({key:`${guard}:${index}`,boundary:purchaseCommandBoundary(database,'enforced',`${guard}:${index}`,{companyId:actor.companyId,capability,purpose})!}));await runPurchaseBoundary(database,boundaries.flatMap(item=>item.boundary.before));
   const before=await references(database,actor);let result:Result;
   if(receipt){const replay=await replayCommand<Result>(database,actor,key,operation,receipt.record_id,request);if(!replay)throw new ApiError(409,'IDEMPOTENCY_CONFLICT','The original Assets prerequisite receipt is unavailable.');result=replay;}
   else{if(request.contextKey!==contextKey(current,before))throw new ApiError(409,'ASSETS_POSTING_CONTEXT_CHANGED','The current Company authority or posting references changed. Keep the original draft and review current prerequisites.');result=await run(database);}
   const created=await references(database,actor);if(!receipt&&(!createdReferenceMatches(created,kind,result.id,actor,request.input)||!unchangedBeforeCreation(before,created,kind,result.id)))throw new ApiError(409,'ASSETS_FINANCIAL_SOURCE_CHANGED','The original prerequisite reference changed during creation.');
-  await database.batch(boundaries.flatMap(item=>[...item.boundary.after,clearWorkflowCommandAssertions(database,item.key)]));await flushFinanceDeferredEffects(database);
+  await runPurchaseBoundary(database,boundaries.flatMap(item=>[...item.boundary.after,clearWorkflowCommandAssertions(database,item.key)]));await flushFinanceDeferredEffects(database);
   if(image(created)!==image(await references(database,actor)))throw new ApiError(409,'ASSETS_FINANCIAL_SOURCE_CHANGED','The actual created reference or prior Finance references changed before completion.');
   const final=await requireAssetsFinancialAuthority(database,actor,permission);if(stamp(current)!==stamp(final))throw new ApiError(403,'QUEUED_AUTHORITY_CHANGED','The original Company Finance authority changed.');
   for(const capability of capabilities)await checkPurchasedCapability(database,'enforced',{companyId:actor.companyId,capability,purpose});return result;

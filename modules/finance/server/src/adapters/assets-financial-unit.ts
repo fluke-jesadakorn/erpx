@@ -8,7 +8,7 @@ import {lockQueuedCommandAuthority,requireQueuedCommandAuthority} from '@erpx/id
 import {holdingResources} from '../../../../../platform/runtime/server/src/public/runtime';
 import {isTransactionalSqlDatabase,type SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
-import {companyPurchaseReadLocks,checkPurchasedCapability,purchaseCommandBoundary,purchaseCommandFailure} from '@erpx/commercial-server/public/purchase-command-boundary';
+import {companyPurchaseReadLocks,checkPurchasedCapability,purchaseCommandBoundary,runPurchaseBoundary,purchaseCommandFailure} from '@erpx/commercial-server/public/purchase-command-boundary';
 import {lockPackageSettlementSources} from '@erpx/commercial-server/public/package-locks';
 import {lockScheduledFeatureSources} from '@erpx/pms-server/public/scheduled-feature-source-locks';
 import { assertProductionModuleEnabled } from "@erpx/pms-server/public/feature-availability";
@@ -50,12 +50,12 @@ export async function withAssetsFinancialCommand(actor:WorkContext,command:{oper
   if(!assetId)throw new ApiError(503,'ASSETS_FINANCIAL_COMPOSITION_REQUIRED','Use the original Asset financial command.');
   const prior=await receiptImage(database,actor,command.key,command.operation),purpose=prior?'history' as const:command.operation==='finance.asset.create'||command.operation==='finance.asset.edit'?'new-work' as const:'settle-existing' as const,capabilities=['assets.register',capability],guard=`assets-financial:${randomUUID()}`;
   for(const selected of capabilities)await checkPurchasedCapability(database,'enforced',{companyId:actor.companyId,capability:selected,purpose});
-  const boundaries=capabilities.map((selected,index)=>({key:`${guard}:${index}`,boundary:purchaseCommandBoundary(database,'enforced',`${guard}:${index}`,{companyId:actor.companyId,capability:selected,purpose})!}));await database.batch(boundaries.flatMap(item=>item.boundary.before));
+  const boundaries=capabilities.map((selected,index)=>({key:`${guard}:${index}`,boundary:purchaseCommandBoundary(database,'enforced',`${guard}:${index}`,{companyId:actor.companyId,capability:selected,purpose})!}));await runPurchaseBoundary(database,boundaries.flatMap(item=>item.boundary.before));
   const before=await assetsFinancialOriginalSource(database,actor,assetId),references=await assetsFinancialReferences(database,actor),result=await run(database),expectedOwner=await assetsFinancialOwnerImage(database,actor,assetId),expectedReceipt=await receiptImage(database,actor,command.key,command.operation);
   if(!expectedOwner||!expectedReceipt)throw changed();
   // All original deferred book projections and owner effects finish before
   // final source/current-authority/purchase reads. No subsequent writes.
-  await database.batch(boundaries.flatMap(item=>[...item.boundary.after,clearWorkflowCommandAssertions(database,item.key)]));await flushFinanceDeferredEffects(database);
+  await runPurchaseBoundary(database,boundaries.flatMap(item=>[...item.boundary.after,clearWorkflowCommandAssertions(database,item.key)]));await flushFinanceDeferredEffects(database);
   if(expectedOwner!==await assetsFinancialOwnerImage(database,actor,assetId)||expectedReceipt!==await receiptImage(database,actor,command.key,command.operation)||references!==await assetsFinancialReferences(database,actor)||(await assetsFinancialPhysicalSource(database,actor.companyId,assetId)).image!==before.physical.image)throw changed();
   const oldHistory=await assetsFinancialRetainedJournalImage(database,actor,before.ids);if(oldHistory.invalid||oldHistory.image!==before.journals.image)throw changed();
   await assetsFinancialOriginalSource(database,actor,assetId);

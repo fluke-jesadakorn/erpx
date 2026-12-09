@@ -9,7 +9,7 @@ import {lockQueuedCommandAuthority} from '@erpx/identity-access-server/public/qu
 import {holdingResources} from '../../../../../platform/runtime/server/src/public/runtime';
 import {isTransactionalSqlDatabase,type SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
-import {companyPurchaseReadLocks,readPurchasedAccesses,checkPurchasedCapability,purchaseCommandBoundary,purchaseCommandFailure} from '@erpx/commercial-server/public/purchase-command-boundary';
+import {companyPurchaseReadLocks,readPurchasedAccesses,checkPurchasedCapability,purchaseCommandBoundary,runPurchaseBoundary,purchaseCommandFailure} from '@erpx/commercial-server/public/purchase-command-boundary';
 import {lockPackageSettlementSources} from '@erpx/commercial-server/public/package-locks';
 import {manufacturingPostingCommerceReadLocks,manufacturingPostingMappingState,manufacturingPostingDocumentState} from '@erpx/commerce-server/public/manufacturing-posting-setup-sources';
 import {manufacturingPostingSourceReadLocks,manufacturingPostingSourceState} from '@erpx/manufacturing-server/public/posting-setup-sources';
@@ -102,7 +102,7 @@ export async function withManufacturingPostingPrerequisiteCommand<Result extends
   const purpose=receipt?'history' as const:'new-work' as const,guard=`manufacturing-posting-prerequisite:${randomUUID()}`;
   for(const capability of capabilities)await checkPurchasedCapability(database,'enforced',{companyId:actor.companyId,capability,purpose});
   const boundaries=capabilities.map((capability,index)=>({key:`${guard}:${index}`,boundary:purchaseCommandBoundary(database,'enforced',`${guard}:${index}`,{companyId:actor.companyId,capability,purpose})!}));
-  await database.batch(boundaries.flatMap(item=>item.boundary.before));
+  await runPurchaseBoundary(database,boundaries.flatMap(item=>item.boundary.before));
   const before=await references(database,actor),state=await postingState(database,actor);
   let result:Result;
   if(receipt){const replay=await replayCommand<Result>(database,actor,key,operation,receipt.record_id,request);if(!replay)throw new ApiError(409,'IDEMPOTENCY_CONFLICT','The original prerequisite receipt is unavailable.');result=replay;}
@@ -114,7 +114,7 @@ export async function withManufacturingPostingPrerequisiteCommand<Result extends
   }
   const created=await references(database,actor);
   if(!receipt&&(!createdReferenceMatches(created,kind,result.id,actor,request.input)||!unchangedBeforeCreation(before,created,kind,result.id)))throw new ApiError(409,'MANUFACTURING_POSTING_SOURCE_CHANGED','The original posting references changed while creating a prerequisite.');
-  await database.batch(boundaries.flatMap(item=>[...item.boundary.after,clearWorkflowCommandAssertions(database,item.key)]));await flushFinanceDeferredEffects(database);const final=await authority(database,actor,permission),after=await references(database,actor),finalState=await postingState(database,actor);
+  await runPurchaseBoundary(database,boundaries.flatMap(item=>[...item.boundary.after,clearWorkflowCommandAssertions(database,item.key)]));await flushFinanceDeferredEffects(database);const final=await authority(database,actor,permission),after=await references(database,actor),finalState=await postingState(database,actor);
   if(authorityImage(current)!==authorityImage(final))throw new ApiError(409,'MANUFACTURING_POSTING_CONTEXT_CHANGED','The selected Finance authority changed before prerequisite completion.');
   if(image(created)!==image(after)||JSON.stringify(state)!==JSON.stringify(finalState))throw new ApiError(409,'MANUFACTURING_POSTING_SOURCE_CHANGED','The original posting references changed before prerequisite completion.');
   for(const capability of capabilities)await checkPurchasedCapability(database,'enforced',{companyId:actor.companyId,capability,purpose});return result;

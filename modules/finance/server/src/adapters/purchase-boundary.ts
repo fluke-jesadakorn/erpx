@@ -10,7 +10,7 @@ import {nativeFinanceLock,nativeFinanceLockEffect,FINANCE_LOCK_ASSIGNMENTS_ACTOR
 import { isTransactionalSqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import { holdingResources } from "../../../../../platform/runtime/server/src/public/runtime";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
-import { companyPurchaseReadLocks, checkPurchasedCapability, purchaseCommandBoundary, purchaseCommandFailure, financePackageEnforcementMode, readPurchasedAccesses } from "@erpx/commercial-server/public/purchase-command-boundary";
+import { companyPurchaseReadLocks, checkPurchasedCapability, purchaseCommandBoundary, runPurchaseBoundary, purchaseCommandFailure, financePackageEnforcementMode, readPurchasedAccesses } from "@erpx/commercial-server/public/purchase-command-boundary";
 import { commercialPackages } from "@erpx/commercial-server/public/packages";
 import type { CapabilityPurpose } from "@erpx/commercial-server/public/rules/packages";
 import type { FinancePurchaseControls } from "@erpx/finance-server/domain/purchase-controls";
@@ -129,12 +129,12 @@ export async function withFinancePurchasedCommand<Result>(actor: WorkContext, co
       for (const scope of scopes) await checkPurchasedCapability(transaction, mode, scope);
       const key = `finance-purchase:${randomUUID()}`;
       const boundaries = scopes.map((scope,index) => ({ key: `${key}:${index}`, boundary: purchaseCommandBoundary(transaction, mode, `${key}:${index}`, scope)! }));
-      await transaction.batch(boundaries.flatMap(item => item.boundary.before));
+      await runPurchaseBoundary(transaction, boundaries.flatMap(item => item.boundary.before));
       await requireFinanceCurrentAuthority(transaction, actor, key);
       const result = await run(transaction);
       await flushFinanceDeferredEffects(transaction);
       await requireFinanceCurrentAuthority(transaction, actor, key);
-      const observed = await transaction.batch(boundaries.flatMap(item => [...item.boundary.after, clearWorkflowCommandAssertions(transaction,item.key)]));
+      const observed = await runPurchaseBoundary(transaction, boundaries.flatMap(item => [...item.boundary.after, clearWorkflowCommandAssertions(transaction,item.key)]));
       boundaries[0]?.boundary.observe?.(observed);
       return result;
     };
