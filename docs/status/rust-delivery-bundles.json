@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33224,
+    "revision": 33230,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T11:56:12.102Z",
-      "expiresAt": "2026-12-09T12:26:12.102Z",
+      "heartbeatAt": "2026-12-09T11:57:41.310Z",
+      "expiresAt": "2026-12-09T12:27:41.310Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -357706,6 +357706,54 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.organization.count-cascade-sweep",
+        "goalId": "G4",
+        "owner": "organization",
+        "title": "Organization SELECT count cascade sweep",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "tests/unit/organization/**"
+        ],
+        "resources": [
+          "owner:organization"
+        ],
+        "claim": null,
+        "baseSha": "6c5cab7cd22e662121904bbb234b255b17ab4a72",
+        "implementedCommit": "c74c8d101e23008330d6b5d0b12f5a29b896eb98",
+        "lastPushedSha": "c74c8d101e23008330d6b5d0b12f5a29b896eb98",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "c74c8d101e23008330d6b5d0b12f5a29b896eb98",
+            "before": 26,
+            "after": 0,
+            "note": "Test-only: 26 failures (22 count pins 108->107 recomputed over organization src + 4 helper-list entries for deleted workerCompanyRolloutGuard) re-pinned; helper verified absent in production grep; no assertions weakened beyond deleted-helper entries. 24 files, claimed suites 155/155 green."
+          },
+          {
+            "command": "bunx vitest run --config tests/config/vitest.unit.config.mts tests/unit/organization/read-tail-r48-dedupe.test.ts tests/unit/organization/read-tail-r63-dedupe.test.ts tests/unit/organization/native-read-tail.test.ts",
+            "result": "passed",
+            "sourceSha": "c74c8d101e23008330d6b5d0b12f5a29b896eb98",
+            "note": "3 files/64 tests spot re-run green (lead); worker full cascade 25 files/155 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "c74c8d101e23008330d6b5d0b12f5a29b896eb98",
+            "note": "worker tests tsconfig 0 errors; lead re-run no organization test error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -357714,21 +357762,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3273,
-      "migratedPackets": 2795,
+      "totalPackets": 3274,
+      "migratedPackets": 2796,
       "statusCounts": {
         "pending": 48,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2795,
+        "migrated": 2796,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T11:56:22.671Z",
+    "updatedAt": "2026-12-09T11:57:58.796Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
