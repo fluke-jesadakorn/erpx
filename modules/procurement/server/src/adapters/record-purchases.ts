@@ -7,8 +7,8 @@ import {commercePackageEnforcementMode,readPurchasedAccess,checkPurchasedCapabil
 import {packageClockSql,purchasedCapabilityPredicate} from "@erpx/commercial-server/public/purchased-capability-sql";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {supplierBillOwnerPredicate} from "@erpx/procurement-server/adapters/bill-source-sql";
-import {nativeProcurementReadFirst,PROCUREMENT_RD_RECORD_BILL_MATCH_EXISTS,PROCUREMENT_RD_RECORD_RFQ_EXISTS} from "./native-procurement-read";
-import {sourceScopeExists,sourceVisible} from './read-tail-r25';
+import {nativeProcurementReadFirst,PROCUREMENT_RD_RECORD_BILL_DENIED,PROCUREMENT_RD_RECORD_BILL_MATCH_EXISTS,PROCUREMENT_RD_RECORD_BILL_SCOPED,PROCUREMENT_RD_RECORD_RFQ_DENIED,PROCUREMENT_RD_RECORD_RFQ_EXISTS,PROCUREMENT_RD_RECORD_RFQ_SCOPED} from "./native-procurement-read";
+import {sourceVisible} from './read-tail-r25';
 import {actualSourceExists} from './read-tail-r39';
 
 export async function procurementSourcePredicate(database:SqlDatabase,actor:WorkContext|undefined,alias:string,purchased=true){
@@ -47,6 +47,7 @@ export async function requireProcurementWorkspaceRecordRead(database:SqlDatabase
  const bill=!!await nativeProcurementReadFirst(PROCUREMENT_RD_RECORD_BILL_MATCH_EXISTS,[id],database);
  if(!bill&&!await nativeProcurementReadFirst(PROCUREMENT_RD_RECORD_RFQ_EXISTS,[id],database))return;
  const scope=await (bill?supplierBillSourcePredicate:procurementSourcePredicate)(database,actor,"r",false);
- if(!await database.prepare(sourceScopeExists(bill,scope.where)).bind(id,...scope.args).first())throw new ApiError(404,bill?"SUPPLIER_BILL_NOT_FOUND":"RFQ_NOT_FOUND","The actual Procurement source was not found in this workspace.");
+ const kind=bill?(scope.args.length?PROCUREMENT_RD_RECORD_BILL_SCOPED:PROCUREMENT_RD_RECORD_BILL_DENIED):(scope.args.length?PROCUREMENT_RD_RECORD_RFQ_SCOPED:PROCUREMENT_RD_RECORD_RFQ_DENIED);
+ if(!await nativeProcurementReadFirst(kind,[id,...scope.args],database))throw new ApiError(404,bill?"SUPPLIER_BILL_NOT_FOUND":"RFQ_NOT_FOUND","The actual Procurement source was not found in this workspace.");
  await checkPurchasedCapability(database,mode,{companyId:actor.companyId,capability:"supply.purchasing",purpose:"history"});
 }

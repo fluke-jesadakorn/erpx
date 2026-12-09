@@ -112,6 +112,13 @@ export const PROCUREMENT_RD_SUPPLIER_BILL_WORK_ELIGIBLE = 'procurement_rd_suppli
 export const PROCUREMENT_RD_PROMISE_ORDER = 'procurement_rd_promise_order';
 export const PROCUREMENT_RD_PROMISE_DETAIL_LINES = 'procurement_rd_promise_detail_lines';
 export const PROCUREMENT_RD_PROMISE_WORK_ROWS = 'procurement_rd_promise_work_rows';
+export const PROCUREMENT_RD_RECORD_RFQ_SCOPED = 'procurement_rd_record_rfq_scoped';
+export const PROCUREMENT_RD_RECORD_RFQ_DENIED = 'procurement_rd_record_rfq_denied';
+export const PROCUREMENT_RD_RECORD_BILL_SCOPED = 'procurement_rd_record_bill_scoped';
+export const PROCUREMENT_RD_RECORD_BILL_DENIED = 'procurement_rd_record_bill_denied';
+export const PROCUREMENT_RD_PURCHASE_SCOPE_COMMERCE_READ = 'procurement_rd_purchase_scope_commerce_read';
+export const PROCUREMENT_RD_PURCHASE_SCOPE_COMMERCE_PURCHASE = 'procurement_rd_purchase_scope_commerce_purchase';
+export const PROCUREMENT_RD_PURCHASE_SCOPE_COMMERCE_APPROVE = 'procurement_rd_purchase_scope_commerce_approve';
 
 /** Lock kinds shared with `native_lock_plan.rs` and `lock-plan-sources.json`. */
 export const PROCUREMENT_LOCK_ATTACHMENT_SOURCE_READ = 'procurement_lock_attachment_source_read';

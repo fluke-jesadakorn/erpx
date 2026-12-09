@@ -37,7 +37,9 @@ describe('Procurement read-tail r25 parameterized family dedupe', () => {
   test('callers use the helpers and keep no inline family fragments', () => {
     expect(src('record-purchases.ts')).toContain('sourceVisible("procurement_rfqs","procurement_source",id,company,rfq.where)');
     expect(src('record-purchases.ts')).toContain('sourceVisible("procurement_bill_matches","procurement_bill_source",id,company,bill.where)');
-    expect(src('record-purchases.ts')).toContain('sourceScopeExists(bill,scope.where)');
+    expect(src('record-purchases.ts')).not.toContain('sourceScopeExists(bill,scope.where)');
+    expect(src('record-purchases.ts')).toContain('PROCUREMENT_RD_RECORD_RFQ_SCOPED');
+    expect(src('record-purchases.ts')).toContain('PROCUREMENT_RD_RECORD_BILL_DENIED');
     expect(src('attachment-purchases.ts')).toContain('sourceScopeExists(bill,authority.where)');
     expect(src('bill-source-sql.ts')).toContain('foreignBillReceiptWitness(alias)');
     expect(src('bill-purchases.ts')).toContain('PROCUREMENT_RD_SUPPLIER_BILL_PURCHASE_IMAGE');

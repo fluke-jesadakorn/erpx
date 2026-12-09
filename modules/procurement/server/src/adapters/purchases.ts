@@ -1,6 +1,5 @@
 import {commerceCompleteOwnerSourceReadLocks} from "@erpx/commerce-server/public/owner-source-locks";
-import {nativeProcurementGuard,nativeProcurementLock,nativeProcurementReadFirst,PROCUREMENT_LOCK_SOURCE_PURCHASE,PROCUREMENT_LOCK_SOURCE_RFQ,PROCUREMENT_RD_COMMAND_RECEIPT_REPLAY,PROCUREMENT_RD_RFQ_HANDOFF_SOURCE_GUARD,PROCUREMENT_RD_SOURCE_FENCE_PURCHASE,PROCUREMENT_RD_SOURCE_FENCE_RFQ,PROCUREMENT_RD_SOURCE_PURCHASE,PROCUREMENT_RD_SOURCE_RFQ} from "./native-procurement-read";
-import {assignmentScopeProbe} from './read-tail-r30';
+import {nativeProcurementGuard,nativeProcurementLock,nativeProcurementReadFirst,PROCUREMENT_LOCK_SOURCE_PURCHASE,PROCUREMENT_LOCK_SOURCE_RFQ,PROCUREMENT_RD_COMMAND_RECEIPT_REPLAY,PROCUREMENT_RD_PURCHASE_SCOPE_COMMERCE_APPROVE,PROCUREMENT_RD_PURCHASE_SCOPE_COMMERCE_PURCHASE,PROCUREMENT_RD_PURCHASE_SCOPE_COMMERCE_READ,PROCUREMENT_RD_RFQ_HANDOFF_SOURCE_GUARD,PROCUREMENT_RD_SOURCE_FENCE_PURCHASE,PROCUREMENT_RD_SOURCE_FENCE_RFQ,PROCUREMENT_RD_SOURCE_PURCHASE,PROCUREMENT_RD_SOURCE_RFQ} from "./native-procurement-read";
 import "server-only";
 import {randomUUID} from "node:crypto";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
@@ -21,6 +20,7 @@ type Command={key:string;operation:string;purpose:CapabilityPurpose;permissions:
 const capability="supply.purchasing";
 const sourceKind=(target:Target,lock:boolean)=>target.kind==="rfq"?(lock?PROCUREMENT_LOCK_SOURCE_RFQ:PROCUREMENT_RD_SOURCE_RFQ):(lock?PROCUREMENT_LOCK_SOURCE_PURCHASE:PROCUREMENT_RD_SOURCE_PURCHASE);
 const fenceKind=(target:Target)=>target.kind==="rfq"?PROCUREMENT_RD_SOURCE_FENCE_RFQ:PROCUREMENT_RD_SOURCE_FENCE_PURCHASE;
+const scopeProbeKinds:Record<string,string>={"commerce.read":PROCUREMENT_RD_PURCHASE_SCOPE_COMMERCE_READ,"commerce.purchase":PROCUREMENT_RD_PURCHASE_SCOPE_COMMERCE_PURCHASE,"commerce.approve":PROCUREMENT_RD_PURCHASE_SCOPE_COMMERCE_APPROVE};
 
 async function source(database:SqlDatabase,actor:WorkContext,target:Target,lock=false):Promise<Source|null>{
  const kind=sourceKind(target,lock);
@@ -33,8 +33,8 @@ async function source(database:SqlDatabase,actor:WorkContext,target:Target,lock=
 async function current(database:SqlDatabase,actor:WorkContext,permissions:readonly string[],record:Source|null,key:string){
  const scope=record??{company_id:actor.companyId,branch_id:actor.branchId,department_id:actor.departmentId};
  for(const permission of permissions){
-  const allowed=await database.prepare(assignmentScopeProbe("procurement_scope",permission))
-   .bind(actor.assignmentId,actor.userId,actor.role,scope.company_id,scope.branch_id,scope.department_id).first<{allowed:boolean}>();
+  const kind=scopeProbeKinds[permission];if(!kind)throw new ApiError(403,"PROCUREMENT_ACCESS_CHANGED","Choose a current authorized purchasing work role.");
+  const allowed=await nativeProcurementReadFirst<{allowed:boolean}>(kind,[actor.assignmentId,actor.userId,actor.role,scope.company_id,scope.branch_id,scope.department_id],database);
   if(!allowed?.allowed)throw new ApiError(403,"PROCUREMENT_ACCESS_CHANGED","Choose a current authorized purchasing work role.");
  }
  await database.batch([...workContextGuards(database,actor,key),...iamMutationGuards(database,actor,key),clearWorkflowCommandAssertions(database, key)]);

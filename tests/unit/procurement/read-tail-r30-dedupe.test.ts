@@ -59,7 +59,8 @@ describe('Procurement read-tail r30 parameterized family dedupe', () => {
   });
 
   test('callers use the helpers and keep no inline family statements', () => {
-    expect(src('purchases.ts')).toContain('assignmentScopeProbe("procurement_scope",permission)');
+    expect(src('purchases.ts')).not.toContain('assignmentScopeProbe("procurement_scope",permission)');
+    expect(src('purchases.ts')).toContain('PROCUREMENT_RD_PURCHASE_SCOPE_COMMERCE_READ');
     expect(src('bill-purchases.ts')).toContain('assignmentScopeProbe("bill_scope",permission)');
     expect(src('purchases.ts')).not.toContain('SELECT ${assignmentReadSql(');
     expect(src('bill-purchases.ts')).not.toContain('SELECT ${assignmentReadSql(');

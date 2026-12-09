@@ -1256,6 +1256,96 @@ pub const RD_SUPPLIER_BILL_RECEIPT_LINES: &str = "procurement_rd_supplier_bill_r
 const SQL_SUPPLIER_BILL_RECEIPT_LINES: &str = r#"SELECT fl.*,ol.product_id,ol.description,p.sku,p.unit,p.tracking_mode FROM (SELECT "id","fulfillment_id","order_line_id","quantity_milli","value_minor","subtotal_minor","tax_minor","stock_currency" FROM commerce_fulfillment_lines) fl JOIN (SELECT "id","order_id","product_id","description","quantity_milli","fulfilled_milli","price_minor","tax_bps","subtotal_minor","tax_minor","ordinal","list_price_minor","discount_bps" FROM commerce_order_lines) ol ON ol.id=fl.order_line_id JOIN (SELECT "id","company_id","sku","name","unit","price_minor","tax_bps","status","version","tracking_mode" FROM commerce_products) p ON p.id=ol.product_id WHERE fl.fulfillment_id = ANY(string_to_array(?::text,',')) ORDER BY fl.fulfillment_id,ol.ordinal"#;
 const READ_SUPPLIER_BILL_RECEIPT_LINES: NativeReadStatement = NativeReadStatement { kind: RD_SUPPLIER_BILL_RECEIPT_LINES, sql: SQL_SUPPLIER_BILL_RECEIPT_LINES, bind_count: 1, scope: "holding" };
 
+/// Native successor of the record-purchases scoped RFQ workspace authorization read (`sourceScopeExists(false, scope.where)` with the commerce.read scope, purchased=false). Same exact statement and `[id, companyId, branchId, branchId, departmentId, departmentId, assignmentId, userId, role]` binds.
+pub const RD_RECORD_RFQ_SCOPED: &str = "procurement_rd_record_rfq_scoped";
+const SQL_RECORD_RFQ_SCOPED: &str = r#"SELECT 1 FROM procurement_rfqs r WHERE r.id=? AND r.company_id=? AND (?::text IS NULL OR r.branch_id=?) AND (?::text IS NULL OR r.department_id=?) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=r.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'commerce.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=r.branch_id OR g.scope_kind='department' AND g.scope_node_id=r.department_id)) AND TRUE"#;
+const READ_RECORD_RFQ_SCOPED: NativeReadStatement = NativeReadStatement {
+    kind: RD_RECORD_RFQ_SCOPED,
+    sql: SQL_RECORD_RFQ_SCOPED,
+    bind_count: 9,
+    scope: "holding",
+};
+
+/// Native successor of the same record-purchases RFQ authorization read when the actor lacks commerce.read (scope.where='FALSE'). Same `[id]` bind.
+pub const RD_RECORD_RFQ_DENIED: &str = "procurement_rd_record_rfq_denied";
+const SQL_RECORD_RFQ_DENIED: &str = r#"SELECT 1 FROM procurement_rfqs r WHERE r.id=? AND FALSE"#;
+const READ_RECORD_RFQ_DENIED: NativeReadStatement = NativeReadStatement {
+    kind: RD_RECORD_RFQ_DENIED,
+    sql: SQL_RECORD_RFQ_DENIED,
+    bind_count: 1,
+    scope: "holding",
+};
+
+/// Native successor of the record-purchases scoped supplier-bill workspace authorization read (`sourceScopeExists(true, scope.where)` with the finance.read scope plus the supplier-bill owner predicate, purchased=false). Same exact statement and binds as the RFQ scoped kind.
+pub const RD_RECORD_BILL_SCOPED: &str = "procurement_rd_record_bill_scoped";
+const SQL_RECORD_BILL_SCOPED: &str = r#"SELECT 1 FROM procurement_bill_matches r WHERE r.id=? AND (r.company_id=? AND (?::text IS NULL OR r.branch_id=?) AND (?::text IS NULL OR r.department_id=?) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=r.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'finance.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=r.branch_id OR g.scope_kind='department' AND g.scope_node_id=r.department_id)) AND TRUE) AND EXISTS(SELECT 1 FROM commerce_fulfillments primary_receipt JOIN commerce_orders primary_order ON primary_order.id=primary_receipt.order_id WHERE primary_receipt.id=r.fulfillment_id AND primary_receipt.order_id=r.order_id AND primary_order.company_id=r.company_id AND primary_order.kind='purchase' AND primary_order.party_id=r.supplier_id AND primary_order.currency=r.currency) AND EXISTS(SELECT 1 FROM procurement_bill_match_receipts br WHERE br.match_id=r.id AND br.fulfillment_id=r.fulfillment_id) AND NOT EXISTS(SELECT 1 FROM procurement_bill_match_receipts br LEFT JOIN commerce_fulfillments f ON f.id=br.fulfillment_id LEFT JOIN commerce_orders o ON o.id=f.order_id WHERE br.match_id=r.id AND (o.id IS NULL OR o.kind<>'purchase' OR o.company_id<>r.company_id OR o.party_id<>r.supplier_id OR o.currency<>r.currency))"#;
+const READ_RECORD_BILL_SCOPED: NativeReadStatement = NativeReadStatement {
+    kind: RD_RECORD_BILL_SCOPED,
+    sql: SQL_RECORD_BILL_SCOPED,
+    bind_count: 9,
+    scope: "holding",
+};
+
+/// Native successor of the same record-purchases supplier-bill authorization read when the actor lacks finance.read (scope.where='(FALSE) AND <owner predicate>'). Same `[id]` bind.
+pub const RD_RECORD_BILL_DENIED: &str = "procurement_rd_record_bill_denied";
+const SQL_RECORD_BILL_DENIED: &str = r#"SELECT 1 FROM procurement_bill_matches r WHERE r.id=? AND (FALSE) AND EXISTS(SELECT 1 FROM commerce_fulfillments primary_receipt JOIN commerce_orders primary_order ON primary_order.id=primary_receipt.order_id WHERE primary_receipt.id=r.fulfillment_id AND primary_receipt.order_id=r.order_id AND primary_order.company_id=r.company_id AND primary_order.kind='purchase' AND primary_order.party_id=r.supplier_id AND primary_order.currency=r.currency) AND EXISTS(SELECT 1 FROM procurement_bill_match_receipts br WHERE br.match_id=r.id AND br.fulfillment_id=r.fulfillment_id) AND NOT EXISTS(SELECT 1 FROM procurement_bill_match_receipts br LEFT JOIN commerce_fulfillments f ON f.id=br.fulfillment_id LEFT JOIN commerce_orders o ON o.id=f.order_id WHERE br.match_id=r.id AND (o.id IS NULL OR o.kind<>'purchase' OR o.company_id<>r.company_id OR o.party_id<>r.supplier_id OR o.currency<>r.currency))"#;
+const READ_RECORD_BILL_DENIED: NativeReadStatement = NativeReadStatement {
+    kind: RD_RECORD_BILL_DENIED,
+    sql: SQL_RECORD_BILL_DENIED,
+    bind_count: 1,
+    scope: "holding",
+};
+
+/// Native successor of the purchases assignment-scope probe for commerce.read (`assignmentScopeProbe("procurement_scope", permission)`). Same `[assignmentId, userId, role, company_id, branch_id, department_id]` binds.
+pub const RD_PURCHASE_SCOPE_COMMERCE_READ: &str = "procurement_rd_purchase_scope_commerce_read";
+const SQL_PURCHASE_SCOPE_COMMERCE_READ: &str = r#"SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=procurement_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'commerce.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=procurement_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=procurement_scope.department_id)) allowed FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) procurement_scope"#;
+const READ_PURCHASE_SCOPE_COMMERCE_READ: NativeReadStatement = NativeReadStatement {
+    kind: RD_PURCHASE_SCOPE_COMMERCE_READ,
+    sql: SQL_PURCHASE_SCOPE_COMMERCE_READ,
+    bind_count: 6,
+    scope: "holding",
+};
+
+/// Native successor of the purchases assignment-scope probe for commerce.purchase. Same binds as the commerce.read probe kind.
+pub const RD_PURCHASE_SCOPE_COMMERCE_PURCHASE: &str = "procurement_rd_purchase_scope_commerce_purchase";
+const SQL_PURCHASE_SCOPE_COMMERCE_PURCHASE: &str = r#"SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=procurement_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'commerce.purchase')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=procurement_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=procurement_scope.department_id)) allowed FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) procurement_scope"#;
+const READ_PURCHASE_SCOPE_COMMERCE_PURCHASE: NativeReadStatement = NativeReadStatement {
+    kind: RD_PURCHASE_SCOPE_COMMERCE_PURCHASE,
+    sql: SQL_PURCHASE_SCOPE_COMMERCE_PURCHASE,
+    bind_count: 6,
+    scope: "holding",
+};
+
+/// Native successor of the purchases assignment-scope probe for commerce.approve. Same binds as the commerce.read probe kind.
+pub const RD_PURCHASE_SCOPE_COMMERCE_APPROVE: &str = "procurement_rd_purchase_scope_commerce_approve";
+const SQL_PURCHASE_SCOPE_COMMERCE_APPROVE: &str = r#"SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=procurement_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'commerce.approve')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=procurement_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=procurement_scope.department_id)) allowed FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) procurement_scope"#;
+const READ_PURCHASE_SCOPE_COMMERCE_APPROVE: NativeReadStatement = NativeReadStatement {
+    kind: RD_PURCHASE_SCOPE_COMMERCE_APPROVE,
+    sql: SQL_PURCHASE_SCOPE_COMMERCE_APPROVE,
+    bind_count: 6,
+    scope: "holding",
+};
+
 const READS: &[NativeReadStatement] = &[
     READ_SUPPLIER_BILL_RECEIPT_LINES,
     READ_INVOICE_MATCH_FOR_FINANCE,
@@ -1348,6 +1438,13 @@ const READS: &[NativeReadStatement] = &[
     READ_PROMISE_ORDER,
     READ_PROMISE_DETAIL_LINES,
     READ_PROMISE_WORK_ROWS,
+    READ_RECORD_RFQ_SCOPED,
+    READ_RECORD_RFQ_DENIED,
+    READ_RECORD_BILL_SCOPED,
+    READ_RECORD_BILL_DENIED,
+    READ_PURCHASE_SCOPE_COMMERCE_READ,
+    READ_PURCHASE_SCOPE_COMMERCE_PURCHASE,
+    READ_PURCHASE_SCOPE_COMMERCE_APPROVE,
 ];
 
 /// Whether a kind is an allow-listed owner read (never a write command).
@@ -2462,4 +2559,73 @@ mod tests {
         }
     }
 
+
+    #[test]
+    fn record_and_purchase_scope_reads_match_retired_typescript_literals() {
+        for (kind, binds, sql) in [
+            (
+                RD_RECORD_RFQ_SCOPED,
+                9usize,
+                r#"SELECT 1 FROM procurement_rfqs r WHERE r.id=? AND r.company_id=? AND (?::text IS NULL OR r.branch_id=?) AND (?::text IS NULL OR r.department_id=?) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=r.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'commerce.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=r.branch_id OR g.scope_kind='department' AND g.scope_node_id=r.department_id)) AND TRUE"#,
+            ),
+            (
+                RD_RECORD_RFQ_DENIED,
+                1usize,
+                r#"SELECT 1 FROM procurement_rfqs r WHERE r.id=? AND FALSE"#,
+            ),
+            (
+                RD_RECORD_BILL_SCOPED,
+                9usize,
+                r#"SELECT 1 FROM procurement_bill_matches r WHERE r.id=? AND (r.company_id=? AND (?::text IS NULL OR r.branch_id=?) AND (?::text IS NULL OR r.department_id=?) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=r.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'finance.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=r.branch_id OR g.scope_kind='department' AND g.scope_node_id=r.department_id)) AND TRUE) AND EXISTS(SELECT 1 FROM commerce_fulfillments primary_receipt JOIN commerce_orders primary_order ON primary_order.id=primary_receipt.order_id WHERE primary_receipt.id=r.fulfillment_id AND primary_receipt.order_id=r.order_id AND primary_order.company_id=r.company_id AND primary_order.kind='purchase' AND primary_order.party_id=r.supplier_id AND primary_order.currency=r.currency) AND EXISTS(SELECT 1 FROM procurement_bill_match_receipts br WHERE br.match_id=r.id AND br.fulfillment_id=r.fulfillment_id) AND NOT EXISTS(SELECT 1 FROM procurement_bill_match_receipts br LEFT JOIN commerce_fulfillments f ON f.id=br.fulfillment_id LEFT JOIN commerce_orders o ON o.id=f.order_id WHERE br.match_id=r.id AND (o.id IS NULL OR o.kind<>'purchase' OR o.company_id<>r.company_id OR o.party_id<>r.supplier_id OR o.currency<>r.currency))"#,
+            ),
+            (
+                RD_RECORD_BILL_DENIED,
+                1usize,
+                r#"SELECT 1 FROM procurement_bill_matches r WHERE r.id=? AND (FALSE) AND EXISTS(SELECT 1 FROM commerce_fulfillments primary_receipt JOIN commerce_orders primary_order ON primary_order.id=primary_receipt.order_id WHERE primary_receipt.id=r.fulfillment_id AND primary_receipt.order_id=r.order_id AND primary_order.company_id=r.company_id AND primary_order.kind='purchase' AND primary_order.party_id=r.supplier_id AND primary_order.currency=r.currency) AND EXISTS(SELECT 1 FROM procurement_bill_match_receipts br WHERE br.match_id=r.id AND br.fulfillment_id=r.fulfillment_id) AND NOT EXISTS(SELECT 1 FROM procurement_bill_match_receipts br LEFT JOIN commerce_fulfillments f ON f.id=br.fulfillment_id LEFT JOIN commerce_orders o ON o.id=f.order_id WHERE br.match_id=r.id AND (o.id IS NULL OR o.kind<>'purchase' OR o.company_id<>r.company_id OR o.party_id<>r.supplier_id OR o.currency<>r.currency))"#,
+            ),
+            (
+                RD_PURCHASE_SCOPE_COMMERCE_READ,
+                6usize,
+                r#"SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=procurement_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'commerce.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=procurement_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=procurement_scope.department_id)) allowed FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) procurement_scope"#,
+            ),
+            (
+                RD_PURCHASE_SCOPE_COMMERCE_PURCHASE,
+                6usize,
+                r#"SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=procurement_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'commerce.purchase')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=procurement_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=procurement_scope.department_id)) allowed FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) procurement_scope"#,
+            ),
+            (
+                RD_PURCHASE_SCOPE_COMMERCE_APPROVE,
+                6usize,
+                r#"SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=procurement_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'commerce.approve')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=procurement_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=procurement_scope.department_id)) allowed FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) procurement_scope"#,
+            ),
+        ] {
+            let read = read_statement(kind).expect("read kind");
+            assert_eq!(read.sql, sql, "kind {kind}");
+            assert_eq!(read.bind_count, binds, "kind {kind}");
+            assert_eq!(read.sql.matches('?').count(), binds, "kind {kind}");
+            assert_eq!(read.scope, "holding");
+            assert!(is_read(kind));
+            assert!(!is_read("procurement_stmt_1"));
+        }
+    }
 }

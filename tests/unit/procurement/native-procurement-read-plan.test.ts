@@ -77,6 +77,13 @@ import {
   PROCUREMENT_RD_SOURCE_FENCE_PURCHASE,
   PROCUREMENT_RD_ATTACHMENT_PURCHASE_RFQ_OWNER,
   PROCUREMENT_RD_ATTACHMENT_PURCHASE_BILL_OWNER,
+  PROCUREMENT_RD_RECORD_RFQ_SCOPED,
+  PROCUREMENT_RD_RECORD_RFQ_DENIED,
+  PROCUREMENT_RD_RECORD_BILL_SCOPED,
+  PROCUREMENT_RD_RECORD_BILL_DENIED,
+  PROCUREMENT_RD_PURCHASE_SCOPE_COMMERCE_READ,
+  PROCUREMENT_RD_PURCHASE_SCOPE_COMMERCE_PURCHASE,
+  PROCUREMENT_RD_PURCHASE_SCOPE_COMMERCE_APPROVE,
   nativeProcurementLock,
   nativeProcurementLockStatement,
   PROCUREMENT_LOCK_ATTACHMENT_SOURCE_READ,
@@ -178,6 +185,13 @@ const planned = {
   [PROCUREMENT_RD_RFQ_PRODUCT_GUARD]: "EXISTS(SELECT 1 FROM (SELECT \"id\",\"company_id\",\"sku\",\"name\",\"unit\",\"price_minor\",\"tax_bps\",\"status\",\"version\",\"tracking_mode\" FROM commerce_products) commerce_products WHERE id=? AND company_id=? AND version=? AND status='active')",
   [PROCUREMENT_RD_RFQ_SUPPLIER_GUARD]: "EXISTS(SELECT 1 FROM (SELECT \"id\",\"company_id\",\"kind\",\"code\",\"name\",\"currency\",\"tax_registration\",\"payment_terms_days\",\"credit_limit_minor\",\"status\",\"version\",\"created_at\",\"updated_at\",\"person_id\",\"notification_email\",\"notification_consent\",\"merged_into_id\",\"merged_at\",\"merged_by\",\"phone\",\"address_json\" FROM finance_parties) finance_parties WHERE id=? AND company_id=? AND version=? AND status='active' AND currency=?)",
   [PROCUREMENT_RD_RFQ_HANDOFF_SOURCE_GUARD]: "EXISTS(SELECT 1 FROM procurement_rfqs r JOIN commerce_orders o ON o.id=r.order_id AND o.company_id=r.company_id AND o.kind='purchase' WHERE r.id=? AND o.id=? AND jsonb_build_object('record',to_jsonb(r)-'updated_at','lines',(SELECT jsonb_agg(to_jsonb(line) ORDER BY line.id) FROM procurement_rfq_lines line WHERE line.rfq_id=r.id),'offers',(SELECT jsonb_agg(to_jsonb(offer) ORDER BY offer.id) FROM procurement_rfq_offers offer WHERE offer.rfq_id=r.id),'offerLines',(SELECT jsonb_agg(to_jsonb(line) ORDER BY line.id) FROM procurement_rfq_offer_lines line JOIN procurement_rfq_offers offer ON offer.id=line.offer_id WHERE offer.rfq_id=r.id))=?::jsonb)",
+  [PROCUREMENT_RD_RECORD_RFQ_SCOPED]: "SELECT 1 FROM procurement_rfqs r WHERE r.id=? AND r.company_id=? AND (?::text IS NULL OR r.branch_id=?) AND (?::text IS NULL OR r.department_id=?) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=r.company_id\n    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_role_allows(g.role,g.company_id,'commerce.read')\n    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=r.branch_id OR g.scope_kind='department' AND g.scope_node_id=r.department_id)) AND TRUE",
+  [PROCUREMENT_RD_RECORD_RFQ_DENIED]: "SELECT 1 FROM procurement_rfqs r WHERE r.id=? AND FALSE",
+  [PROCUREMENT_RD_RECORD_BILL_SCOPED]: "SELECT 1 FROM procurement_bill_matches r WHERE r.id=? AND (r.company_id=? AND (?::text IS NULL OR r.branch_id=?) AND (?::text IS NULL OR r.department_id=?) AND EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=r.company_id\n    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_role_allows(g.role,g.company_id,'finance.read')\n    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=r.branch_id OR g.scope_kind='department' AND g.scope_node_id=r.department_id)) AND TRUE) AND EXISTS(SELECT 1 FROM commerce_fulfillments primary_receipt JOIN commerce_orders primary_order ON primary_order.id=primary_receipt.order_id WHERE primary_receipt.id=r.fulfillment_id AND primary_receipt.order_id=r.order_id AND primary_order.company_id=r.company_id AND primary_order.kind='purchase' AND primary_order.party_id=r.supplier_id AND primary_order.currency=r.currency) AND EXISTS(SELECT 1 FROM procurement_bill_match_receipts br WHERE br.match_id=r.id AND br.fulfillment_id=r.fulfillment_id) AND NOT EXISTS(SELECT 1 FROM procurement_bill_match_receipts br LEFT JOIN commerce_fulfillments f ON f.id=br.fulfillment_id LEFT JOIN commerce_orders o ON o.id=f.order_id WHERE br.match_id=r.id AND (o.id IS NULL OR o.kind<>'purchase' OR o.company_id<>r.company_id OR o.party_id<>r.supplier_id OR o.currency<>r.currency))",
+  [PROCUREMENT_RD_RECORD_BILL_DENIED]: "SELECT 1 FROM procurement_bill_matches r WHERE r.id=? AND (FALSE) AND EXISTS(SELECT 1 FROM commerce_fulfillments primary_receipt JOIN commerce_orders primary_order ON primary_order.id=primary_receipt.order_id WHERE primary_receipt.id=r.fulfillment_id AND primary_receipt.order_id=r.order_id AND primary_order.company_id=r.company_id AND primary_order.kind='purchase' AND primary_order.party_id=r.supplier_id AND primary_order.currency=r.currency) AND EXISTS(SELECT 1 FROM procurement_bill_match_receipts br WHERE br.match_id=r.id AND br.fulfillment_id=r.fulfillment_id) AND NOT EXISTS(SELECT 1 FROM procurement_bill_match_receipts br LEFT JOIN commerce_fulfillments f ON f.id=br.fulfillment_id LEFT JOIN commerce_orders o ON o.id=f.order_id WHERE br.match_id=r.id AND (o.id IS NULL OR o.kind<>'purchase' OR o.company_id<>r.company_id OR o.party_id<>r.supplier_id OR o.currency<>r.currency))",
+  [PROCUREMENT_RD_PURCHASE_SCOPE_COMMERCE_READ]: "SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=procurement_scope.company_id\n    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_role_allows(g.role,g.company_id,'commerce.read')\n    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=procurement_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=procurement_scope.department_id)) allowed FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) procurement_scope",
+  [PROCUREMENT_RD_PURCHASE_SCOPE_COMMERCE_PURCHASE]: "SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=procurement_scope.company_id\n    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_role_allows(g.role,g.company_id,'commerce.purchase')\n    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=procurement_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=procurement_scope.department_id)) allowed FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) procurement_scope",
+  [PROCUREMENT_RD_PURCHASE_SCOPE_COMMERCE_APPROVE]: "SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=procurement_scope.company_id\n    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)\n    AND iam_role_allows(g.role,g.company_id,'commerce.approve')\n    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=procurement_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=procurement_scope.department_id)) allowed FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) procurement_scope",
 };
 const stubFetch = (payload: unknown, status = 200) => {
   const fetchMock = vi.fn(async () => ({
@@ -257,6 +271,13 @@ describe('native Procurement caller-unit read plan', () => {
     expect(PROCUREMENT_RD_RFQ_DETAIL_LINES).toBe('procurement_rd_rfq_detail_lines');
     expect(PROCUREMENT_RD_RFQ_DETAIL_EVENTS).toBe('procurement_rd_rfq_detail_events');
     expect(PROCUREMENT_RD_ATTACHMENT_POLICY_RFQ_DESCRIPTOR).toBe('procurement_rd_attachment_policy_rfq_descriptor');
+    expect(PROCUREMENT_RD_RECORD_RFQ_SCOPED).toBe('procurement_rd_record_rfq_scoped');
+    expect(PROCUREMENT_RD_RECORD_RFQ_DENIED).toBe('procurement_rd_record_rfq_denied');
+    expect(PROCUREMENT_RD_RECORD_BILL_SCOPED).toBe('procurement_rd_record_bill_scoped');
+    expect(PROCUREMENT_RD_RECORD_BILL_DENIED).toBe('procurement_rd_record_bill_denied');
+    expect(PROCUREMENT_RD_PURCHASE_SCOPE_COMMERCE_READ).toBe('procurement_rd_purchase_scope_commerce_read');
+    expect(PROCUREMENT_RD_PURCHASE_SCOPE_COMMERCE_PURCHASE).toBe('procurement_rd_purchase_scope_commerce_purchase');
+    expect(PROCUREMENT_RD_PURCHASE_SCOPE_COMMERCE_APPROVE).toBe('procurement_rd_purchase_scope_commerce_approve');
     for (const kind of [PROCUREMENT_RD_INVOICE_MATCH_FOR_FINANCE, PROCUREMENT_RD_REQUEST_QUOTATION, PROCUREMENT_RD_OPERATIONAL_ATTACHMENT_BILL_MATCH, PROCUREMENT_RD_DOCUMENT_POSTING_MATCHED_BILL, PROCUREMENT_RD_BILL_MATCH_RECEIPTS, PROCUREMENT_RD_ACTIVE_QUOTATION_COUNT, PROCUREMENT_RD_REQUEST_ALLOCATIONS, PROCUREMENT_RD_REQUEST_ORDER_LINK, PROCUREMENT_RD_BILL_MATCH_VARIANCE, PROCUREMENT_RD_BILL_MATCH_RECEIPT_HISTORY, PROCUREMENT_RD_INVOICE_POLICY_MATCHING_REQUIRED, PROCUREMENT_RD_RECORD_BILL_MATCH_EXISTS, PROCUREMENT_RD_RECORD_RFQ_EXISTS, PROCUREMENT_RD_BILL_MATCH_EVENTS, PROCUREMENT_RD_BILL_MATCH_LINES_FOR_INVOICE, PROCUREMENT_RD_POSTED_BILL_MATCH_FOR_INVOICE, PROCUREMENT_RD_EMPLOYEE_REQUEST_ORDERED_QUOTATION, PROCUREMENT_RD_HANDOFF_APPROVED_QUOTATION, PROCUREMENT_RD_PROGRESS_REQUEST_RFQS, PROCUREMENT_RD_RFQ_BY_ORDER, PROCUREMENT_RD_BILL_BY_INVOICE, PROCUREMENT_RD_LATEST_BILL_BY_FULFILLMENT, PROCUREMENT_RD_PROMISE_HISTORY_BY_ORDER, PROCUREMENT_RD_PROMISE_SCHEDULE_BY_ORDER, PROCUREMENT_RD_OPEN_PROMISE_LINES_BY_ORDER, PROCUREMENT_RD_RFQ_OFFER_LINES, PROCUREMENT_RD_RFQ_SCOPED_DETAIL, PROCUREMENT_RD_RFQ_SCOPED_LIST, PROCUREMENT_RD_ATTACHMENT_RFQ_SOURCE_IMAGE, PROCUREMENT_RD_ATTACHMENT_BILL_SOURCE_IMAGE, PROCUREMENT_RD_RFQ_DETAIL_LINES, PROCUREMENT_RD_RFQ_DETAIL_EVENTS, PROCUREMENT_RD_ATTACHMENT_POLICY_RFQ_DESCRIPTOR]) {
       expect(kind).not.toMatch(/SELECT|INSERT|UPDATE|DELETE/);
     }
@@ -507,9 +528,13 @@ describe('native Procurement caller-unit read plan', () => {
     expect(source).toContain('PROCUREMENT_RD_RECORD_BILL_MATCH_EXISTS');
     expect(source).toContain('PROCUREMENT_RD_RECORD_RFQ_EXISTS');
 
-    // The scoped workspace authorization query stays byte-for-byte intact via
-    // the r25 helper; the owner adapter no longer inlines the literal.
-    expect(source).toContain('sourceScopeExists(bill,scope.where)');
+    // The scoped workspace authorization query is planned in Rust by the four
+    // fixed record-scope kinds; the owner adapter no longer executes TS SQL.
+    expect(source).not.toContain('sourceScopeExists(bill,scope.where)');
+    expect(source).toContain('PROCUREMENT_RD_RECORD_RFQ_SCOPED');
+    expect(source).toContain('PROCUREMENT_RD_RECORD_RFQ_DENIED');
+    expect(source).toContain('PROCUREMENT_RD_RECORD_BILL_SCOPED');
+    expect(source).toContain('PROCUREMENT_RD_RECORD_BILL_DENIED');
     const r25 = readFileSync(
       new URL('../../../modules/procurement/server/src/adapters/read-tail-r25.ts', import.meta.url),
       'utf8',
@@ -532,6 +557,41 @@ describe('native Procurement caller-unit read plan', () => {
       const body = JSON.parse(init.body as string) as { kind: string; values: unknown[] };
       expect(body.kind).toBe(kind);
       expect(body.values).toEqual(['rec-1']);
+      expect(JSON.stringify(body)).not.toContain('SELECT');
+    }
+  });
+
+  it('plans the record-scope and purchase-scope reads and retires both TS probes', async () => {
+    const purchases = readFileSync(
+      new URL('../../../modules/procurement/server/src/adapters/purchases.ts', import.meta.url),
+      'utf8',
+    );
+    expect(purchases).not.toContain('assignmentScopeProbe("procurement_scope",permission)');
+    expect(purchases).toContain('PROCUREMENT_RD_PURCHASE_SCOPE_COMMERCE_READ');
+    expect(purchases).toContain('PROCUREMENT_RD_PURCHASE_SCOPE_COMMERCE_PURCHASE');
+    expect(purchases).toContain('PROCUREMENT_RD_PURCHASE_SCOPE_COMMERCE_APPROVE');
+
+    const scopedBinds = ['rec-1', 'co', 'br', 'br', 'dp', 'dp', 'as-1', 'us-1', 'role'];
+    const probeBinds = ['as-1', 'us-1', 'role', 'co', 'br', 'dp'];
+    for (const [kind, values] of [
+      [PROCUREMENT_RD_RECORD_RFQ_SCOPED, scopedBinds],
+      [PROCUREMENT_RD_RECORD_RFQ_DENIED, ['rec-1']],
+      [PROCUREMENT_RD_RECORD_BILL_SCOPED, scopedBinds],
+      [PROCUREMENT_RD_RECORD_BILL_DENIED, ['rec-1']],
+      [PROCUREMENT_RD_PURCHASE_SCOPE_COMMERCE_READ, probeBinds],
+      [PROCUREMENT_RD_PURCHASE_SCOPE_COMMERCE_PURCHASE, probeBinds],
+      [PROCUREMENT_RD_PURCHASE_SCOPE_COMMERCE_APPROVE, probeBinds],
+    ] as const) {
+      const fetchMock = stubFetch({ data: { statements: [{ sql: planned[kind], values: [...values] }] } });
+      const { db, prepared, bound } = fakeDb([{ allowed: true }]);
+      const row = await nativeProcurementReadFirst<{ allowed: boolean }>(kind, [...values], db as never);
+      expect(row).toEqual({ allowed: true });
+      expect(prepared).toEqual([planned[kind]]);
+      expect(bound).toEqual([[...values]]);
+      const [, init] = fetchMock.mock.calls[0] as unknown as [URL, RequestInit];
+      const body = JSON.parse(init.body as string) as { kind: string; values: unknown[] };
+      expect(body.kind).toBe(kind);
+      expect(body.values).toEqual([...values]);
       expect(JSON.stringify(body)).not.toContain('SELECT');
     }
   });
