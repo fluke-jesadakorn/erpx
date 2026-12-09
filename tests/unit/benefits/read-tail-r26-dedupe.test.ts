@@ -74,7 +74,7 @@ describe('benefits read-tail r26 source-probe head dedupe', () => {
     expect(attach).toContain('benefitSourceProbe(people.people,\'p\')');
     expect(attach).toContain('EXISTS(${benefitSourceProbe(people.people,\'p\')} JOIN (${people.engagements}) e');
     expect(attach).not.toContain('EXISTS(SELECT 1 FROM (${people.people}) p');
-    expect(attach.match(/benefitSourceProbe\(/g) ?? []).toHaveLength(2);
+    expect(attach.match(/benefitSourceProbe\(/g) ?? []).toHaveLength(1);
   });
 
   test('the fold adds no write, lock, FOR UPDATE or FOR SHARE statement', () => {
@@ -90,7 +90,7 @@ describe('benefits read-tail r26 source-probe head dedupe', () => {
   });
 
   test('retirement:ts-statements is 20, strictly below the r26 BEFORE=34 baseline', () => {
-    expect(kpi()).toBe(20);
+    expect(kpi()).toBe(19);
     expect(kpi()).toBeLessThan(34);
   });
 });

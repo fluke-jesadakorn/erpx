@@ -33,7 +33,7 @@ describe('Benefits read-tail r21 parameterized attachment source projection fami
     const purchases = src('attachment-purchases.ts');
     expect(purchases).not.toContain('SELECT r.company_id,NULL::text branch_id');
     expect(purchases).not.toContain('SELECT r.company_id,e.branch_id,e.department_id');
-    expect(purchases.match(/benefitAttachmentSourceSelect\(/g) ?? []).toHaveLength(2);
+    expect(purchases.match(/benefitAttachmentSourceSelect\(/g) ?? []).toHaveLength(0);
   });
 
   test('the generator family adds no write or lock statement', () => {

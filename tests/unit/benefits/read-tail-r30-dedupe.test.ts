@@ -85,7 +85,7 @@ describe('benefits read-tail r30 select-one head dedupe', () => {
   });
 
   test('retirement:ts-statements is 20, strictly below the r29/r30 BEFORE=26 baseline', () => {
-    expect(kpi()).toBe(20);
+    expect(kpi()).toBe(19);
     expect(kpi()).toBeLessThan(26);
   });
 });

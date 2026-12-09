@@ -8,28 +8,19 @@ import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import type {AttachmentOperation,AttachmentPolicy} from "@erpx/files-server/public/attachments/types";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {workContextGuards} from '@erpx/workflow-server/public/command-guards';
 import {financeDeferredEffectStatements} from "@erpx/finance-server/public/finance-transactions";
 import {peoplePackageEnforcementMode,checkPurchasedCapability,companyPurchaseReadLocks,purchaseCommandBoundary,observePurchaseResults} from "@erpx/commercial-server/public/purchase-command-boundary";
 import {requirePeopleCurrentAuthority} from "@erpx/people-payroll-server/public/people-purchases";
 import {benefitAttachmentPeopleSources as people} from "@erpx/people-payroll-server/public/benefits-owner-facts";
 import {benefitSourceReadLocks} from "@erpx/benefits-server/adapters/purchases";
-import {benefitAttachmentSourceSelect,benefitSourceProbe,workforceActorScopeProbe} from "@erpx/benefits-server/adapters/benefits-read-sql";
-import {nativeBenefitReadFirst,nativeBenefitGuard,BENEFIT_ATTACHMENT_POLICY_KINDS,GUARD_FILE_SOURCE_PLAN_MANAGE_KINDS,GUARD_FILE_SOURCE_DEPENDENT_MANAGE_KINDS,GUARD_FILE_SOURCE_ELECTION_MANAGE_DOCUMENT_KINDS,type BenefitAttachmentPolicyVariant,RD_ATTACHMENT_DEPENDENT_SOURCE,RD_ATTACHMENT_ELECTION_SOURCE,RD_ATTACHMENT_PLAN_SOURCE} from "@erpx/benefits-server/adapters/native-benefit-read";
+import {benefitSourceProbe} from "@erpx/benefits-server/adapters/benefits-read-sql";
+import {nativeBenefitReadFirst,nativeBenefitGuard,BENEFIT_ATTACHMENT_POLICY_KINDS,GUARD_FILE_SOURCE_PLAN_MANAGE_KINDS,GUARD_FILE_SOURCE_DEPENDENT_MANAGE_KINDS,GUARD_FILE_SOURCE_ELECTION_MANAGE_DOCUMENT_KINDS,GUARD_FILE_SOURCE_ELECTION_MANAGE_OTHER_KINDS,type BenefitAttachmentPolicyVariant,RD_ATTACHMENT_DEPENDENT_SOURCE,RD_ATTACHMENT_ELECTION_SOURCE,RD_ATTACHMENT_PLAN_SOURCE} from "@erpx/benefits-server/adapters/native-benefit-read";
 const tables={benefit_plan:"benefit_plans",benefit_dependent:"benefit_dependents",benefit_election:"benefit_elections"} as const;
 type Target=keyof typeof tables;
 const scopeReads={benefit_plan:RD_ATTACHMENT_PLAN_SOURCE,benefit_dependent:RD_ATTACHMENT_DEPENDENT_SOURCE,benefit_election:RD_ATTACHMENT_ELECTION_SOURCE} as const;
 export type BenefitAttachmentPurchase={companyId:string;capability:"people.benefits";purpose:"new-work"|"settle-existing";actor:WorkContext;targetType:Target;targetId:string;purposeKey:string;witness:string};
 const target=(type:string):type is Target=>Object.hasOwn(tables,type);
-function source(type:Target){
- if(type==="benefit_plan")return benefitAttachmentSourceSelect('NULL::text branch_id','NULL::text department_id','NULL::text person_user_id',"(to_jsonb(r)-'version'-'updated_at')::text",'benefit_plans r');
- const engagement=type==="benefit_election"?`JOIN (${people.engagements}) e ON e.id=r.engagement_id AND e.company_id=r.company_id`:`LEFT JOIN LATERAL(SELECT x.* FROM (${people.engagements}) x WHERE x.person_id=p.id AND x.company_id=p.company_id ORDER BY CASE WHEN x.status='active' THEN 0 ELSE 1 END,x.start_date DESC,x.id LIMIT 1) e ON TRUE`;
- return benefitAttachmentSourceSelect('e.branch_id','e.department_id','p.user_id person_user_id',"jsonb_build_object('record',to_jsonb(r)-'version'-'updated_at','person',to_jsonb(p),'engagement',to_jsonb(e))::text",`${tables[type]} r JOIN (${people.people}) p ON p.id=r.person_id AND p.company_id=r.company_id ${engagement}`);
-}
-/** Byte-identical owner-local source probe shared by the purchase-scope read
- * and the command-boundary source assertion; generated SQL is unchanged. */
-const benefitFileSourceProbe = (type: Target) => `${benefitSourceProbe(source(type),'benefit_file_source')} WHERE`;
 function accessVariant(type:Target,purposeKey:string,read:boolean):BenefitAttachmentPolicyVariant{
  if(type==="benefit_plan")return read?"plan_read":"plan_manage";
  if(type==="benefit_dependent")return read?"dependent_read":"dependent_manage";
@@ -43,6 +34,7 @@ function access(actor:WorkContext,type:Target,purposeKey:string,read=false){
  if(variant==="dependent_manage")self=`(iam_same_person(benefit_file_source.person_user_id,?,benefit_file_source.company_id) AND benefit_file_source.status='pending')`;
  if(variant==="election_read_other")self=`(iam_same_person(benefit_file_source.person_user_id,?,benefit_file_source.company_id) AND benefit_file_source.status IN ('acknowledged','released'))`;
  if(variant==="election_manage_document")self=`(iam_same_person(benefit_file_source.person_user_id,?,benefit_file_source.company_id) AND benefit_file_source.status IN ('elected','submitted'))`;
+ if(variant==="election_manage_other")self=`(iam_same_person(benefit_file_source.person_user_id,?,benefit_file_source.company_id) AND FALSE)`;
  if(variant!=="plan_manage")args.push(actor.userId);
  return {where:`(${managerSql} OR ${self})`,args,kind:BENEFIT_ATTACHMENT_POLICY_KINDS[variant][manager?"manager":"self"],manager};
 }
@@ -68,24 +60,24 @@ export async function benefitAttachmentSourceReadLocks(database:SqlDatabase,scop
 }
 /** Exact dispatch for the native plan-manage file-source guard kinds: only
  * the plan target (placement TRUE, no self bind) with the manager-args length
- * and a census current-assignment length (16/20/22/26) selects a kind.
- * Dependent/election guard shapes keep the retained assertion builder. */
+ * and a census current-assignment length (16/20/22/26) selects a kind. */
 function planFileSourceGuardKind(targetType:Target,manager:boolean,allowedArgsLength:number,currentArgsLength:number){
  if(targetType!=="benefit_plan"||allowedArgsLength!==(manager?2:0))return "";
  const current=currentArgsLength===16?"noauth_nohr":currentArgsLength===20?"noauth_hr":currentArgsLength===22?"auth_nohr":currentArgsLength===26?"auth_hr":"";
  return current?GUARD_FILE_SOURCE_PLAN_MANAGE_KINDS[`${manager?"manager":"self"}_${current}`]:"";
 }
-/** Exact dispatch for the native dependent-manage and
- * election-manage-document file-source guard kinds: only those target
- * variants (placement binds present, self bind present) with the
- * manager/self allowed-args length and a census current-assignment
- * length (16/20/22/26) selects a kind. Election-manage-other shapes keep
- * the retained assertion builder below: their self branch renders FALSE
- * with no placeholder while `access` still pushes the user bind, so the
- * retained condition is placeholder-inexact (binds = placeholders + 1)
- * and no native kind is registered for them in this slice. */
+/** Exact dispatch for the native dependent-manage,
+ * election-manage-document and election-manage-other file-source guard
+ * kinds: only those target variants (placement binds present, self bind
+ * present) with the manager/self allowed-args length and a census
+ * current-assignment length (16/20/22/26) selects a kind. The
+ * election-manage-other self branch is the restored
+ * `(iam_same_person(?,…) AND FALSE)` form, byte-identical to the RD
+ * policy kinds, so placeholders == binds. Together with the plan-manage
+ * dispatch this covers every command-boundary variant, so no retained
+ * assertion fallback remains. */
 function manageFileSourceGuardKind(targetType:Target,purposeKey:string,manager:boolean,allowedArgsLength:number,currentArgsLength:number){
- const kinds=targetType==="benefit_dependent"?GUARD_FILE_SOURCE_DEPENDENT_MANAGE_KINDS:targetType==="benefit_election"&&purposeKey==="election_document"?GUARD_FILE_SOURCE_ELECTION_MANAGE_DOCUMENT_KINDS:null;
+ const kinds=targetType==="benefit_dependent"?GUARD_FILE_SOURCE_DEPENDENT_MANAGE_KINDS:targetType==="benefit_election"?(purposeKey==="election_document"?GUARD_FILE_SOURCE_ELECTION_MANAGE_DOCUMENT_KINDS:GUARD_FILE_SOURCE_ELECTION_MANAGE_OTHER_KINDS):null;
  if(!kinds||allowedArgsLength!==(manager?3:1))return "";
  const current=currentArgsLength===16?"noauth_nohr":currentArgsLength===20?"noauth_hr":currentArgsLength===22?"auth_nohr":currentArgsLength===26?"auth_hr":"";
  return current?kinds[`${manager?"manager":"self"}_${current}`]:"";
@@ -94,7 +86,7 @@ export async function benefitAttachmentCommandBoundary(database:SqlDatabase,scop
  const mode=await peoplePackageEnforcementMode();if(!scopes.length||mode==="disabled")return;
  const unique=[...new Map(scopes.map(scope=>[`${scope.companyId}:${scope.targetType}:${scope.targetId}:${scope.purposeKey}`,scope])).values()],boundaries=unique.map(scope=>{const key=`benefit-file-purchase:${randomUUID()}`;return {key,companyId:scope.companyId,boundary:purchaseCommandBoundary(database,mode,key,scope)!};});
  const guards=async (phase:string)=>(await Promise.all(unique.map(async scope=>{const actor=scope.actor,key=`benefit-file-${phase}:${randomUUID()}`,allowed=access(actor,scope.targetType,scope.purposeKey),current=currentAssignmentReadScope(actor,"workforce_actor_scope"),placement=scope.targetType==="benefit_plan"?{where:"TRUE",args:[]}:{where:"(?::text IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id=?)",args:[actor.branchId,actor.branchId,actor.departmentId,actor.departmentId]},guardKind=planFileSourceGuardKind(scope.targetType,allowed.manager,allowed.args.length,current.args.length)||manageFileSourceGuardKind(scope.targetType,scope.purposeKey,allowed.manager,allowed.args.length,current.args.length),guardBinds=[scope.targetId,scope.companyId,scope.witness,...allowed.args,...placement.args,actor.companyId,actor.branchId,actor.departmentId,...current.args];
- return [...workContextGuards(database,actor,key),...iamMutationGuards(database,actor,key),guardKind?nativeBenefitGuard(database,guardKind,key,"benefit-file-source",guardBinds):assertion(database,key,"benefit-file-source",`EXISTS(${benefitFileSourceProbe(scope.targetType)} image=? AND ${allowed.where} AND ${placement.where} AND EXISTS(${workforceActorScopeProbe}) workforce_actor_scope WHERE ${current.where}))`,guardBinds),await nativeClearCommandAssertions(database, actor.companyId, key)];}))).flat();
+ return [...workContextGuards(database,actor,key),...iamMutationGuards(database,actor,key),nativeBenefitGuard(database,guardKind,key,"benefit-file-source",guardBinds),await nativeClearCommandAssertions(database, actor.companyId, key)];}))).flat();
  return {before:[...boundaries.flatMap(item=>item.boundary.before),...await guards("before")],after:[...financeDeferredEffectStatements(database),...await guards("after"),...boundaries.flatMap(item=>item.boundary.after),...await Promise.all(boundaries.map(item=>nativeClearCommandAssertions(database, item.companyId, item.key)))],observe:mode==="shadow"?observePurchaseResults:undefined};
 }
 export function benefitAttachmentFailure(error:unknown){let current=error;for(let depth=0;depth<5&&current&&typeof current==="object";depth++){const failure=current as {code?:string;detail?:string;cause?:unknown};if(failure.code==="23514"&&failure.detail?.includes("benefit-file-")){const mapped=new ApiError(409,"BENEFIT_ATTACHMENT_CHANGED","The actual Benefits evidence source or selected role changed. Refresh before retrying.");mapped.cause=current;return mapped;}current=failure.cause;}return null;}

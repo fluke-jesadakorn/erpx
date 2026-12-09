@@ -73,7 +73,7 @@ describe('Benefits read-tail r24 scope-head extraction', () => {
     expect(sql.match(/benefitCompanyScopeHead/g) ?? []).toHaveLength(3);
     expect(sql).not.toContain(preDedupeWorkforce);
     expect(sql).not.toContain(preDedupeScope);
-    for (const name of ['attachment-purchases.ts', 'attachment-read.ts', 'record-purchases.ts']) {
+    for (const name of ['attachment-read.ts', 'record-purchases.ts']) {
       expect(src(name), name).toContain('workforceActorScopeProbe');
     }
     for (const [name, present] of [['package-obligations.ts', false], ['people-package-obligations.ts', true]] as const) {
@@ -98,7 +98,7 @@ describe('Benefits read-tail r24 retirement check', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(20);
+    expect(total).toBe(19);
     expect(total).toBeLessThan(37);
   });
 });

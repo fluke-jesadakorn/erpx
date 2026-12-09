@@ -425,3 +425,19 @@ export const GUARD_FILE_SOURCE_ELECTION_MANAGE_DOCUMENT_KINDS = {
   self_auth_nohr: 'benefits_guard_file_source_election_manage_document_self_auth_nohr',
   self_auth_hr: 'benefits_guard_file_source_election_manage_document_self_auth_hr',
 } as const;
+
+/** Native successors of the election-manage-other attachment
+ * file-source command guard (self branch restored to the
+ * `(iam_same_person(?,…) AND FALSE)` form byte-identical to the
+ * registered RD policy kinds). Same bind order as the
+ * dependent-manage guard kinds above. */
+export const GUARD_FILE_SOURCE_ELECTION_MANAGE_OTHER_KINDS = {
+  manager_noauth_nohr: 'benefits_guard_file_source_election_manage_other_manager_noauth_nohr',
+  manager_noauth_hr: 'benefits_guard_file_source_election_manage_other_manager_noauth_hr',
+  manager_auth_nohr: 'benefits_guard_file_source_election_manage_other_manager_auth_nohr',
+  manager_auth_hr: 'benefits_guard_file_source_election_manage_other_manager_auth_hr',
+  self_noauth_nohr: 'benefits_guard_file_source_election_manage_other_self_noauth_nohr',
+  self_noauth_hr: 'benefits_guard_file_source_election_manage_other_self_noauth_hr',
+  self_auth_nohr: 'benefits_guard_file_source_election_manage_other_self_auth_nohr',
+  self_auth_hr: 'benefits_guard_file_source_election_manage_other_self_auth_hr',
+} as const;

@@ -123,7 +123,7 @@ describe('benefits read-tail r29 exists-head extension dedupe', () => {
   });
 
   test('retirement:ts-statements is 20, strictly below the r29 BEFORE=31 baseline', () => {
-    expect(kpi()).toBe(20);
+    expect(kpi()).toBe(19);
     expect(kpi()).toBeLessThan(31);
   });
 });
@@ -305,7 +305,7 @@ describe('benefits read-tail r31 native read family', () => {
     expect(attach).toContain('RD_ATTACHMENT_DEPENDENT_SOURCE');
     expect(attach).toContain('RD_ATTACHMENT_ELECTION_SOURCE');
     expect(attach).not.toContain('database.prepare(source(');
-    expect(attach).toContain('benefitAttachmentSourceSelect');
+    expect(attach).not.toContain('benefitAttachmentSourceSelect');
 
     const image = src('attachment-read-sources.ts');
     expect(image).toContain('nativeBenefitReadFirst<{person_id:string|null;image:string}>(images[type],[id,actor.companyId],database)');
@@ -466,8 +466,11 @@ describe('benefits read-tail r31 attachment policy native read', () => {
   test('the retained command guard keeps its cross-owner current-assignment fragment', () => {
     const attach = src('attachment-purchases.ts');
     expect(attach).toContain('currentAssignmentReadScope(actor,"workforce_actor_scope")');
-    expect(attach).toContain('assertion(database,key,"benefit-file-source"');
-    expect(attach.match(/benefitFileSourceProbe\(/g) ?? []).toHaveLength(1);
+    expect(attach).not.toContain('assertion(database,key,"benefit-file-source"');
+    expect(attach.match(/benefitFileSourceProbe\(/g) ?? []).toHaveLength(0);
+    expect(attach).toContain('nativeBenefitGuard(database,guardKind,key,"benefit-file-source",guardBinds)');
+    expect(attach).toContain('GUARD_FILE_SOURCE_ELECTION_MANAGE_OTHER_KINDS');
+    expect(attach).toContain('if(variant==="election_manage_other")self=`(iam_same_person(benefit_file_source.person_user_id,?,benefit_file_source.company_id) AND FALSE)`;');
   });
 
   test('the policy registry stores select-only reads with matching binds', () => {
