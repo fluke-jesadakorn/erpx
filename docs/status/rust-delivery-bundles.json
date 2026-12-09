@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33370,
+    "revision": 33375,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -358988,6 +358988,61 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.commerce.boundary-transport-core-fix",
+        "goalId": "G4",
+        "owner": "commerce",
+        "title": "Commerce boundary transport core (corrective landing)",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/commercial/server/src/public/owner_read_http.rs",
+          "modules/commercial/server/src/adapters/purchase-command-boundary.ts",
+          "modules/commercial/server/src/adapters/native-owner-read.ts",
+          "modules/commerce/server/src/adapters/native_commerce_read_sql.rs",
+          "modules/commerce/server/src/public/native_commerce_read_sql.rs",
+          "platform/composition/src/commercial_owner_read.rs",
+          "tests/unit/commercial/**",
+          "tests/unit/commerce/**"
+        ],
+        "resources": [
+          "owner:commerce"
+        ],
+        "claim": null,
+        "baseSha": "131525115bb423a7ff8fcad478e522ec16455656",
+        "implementedCommit": "3b39bd3e194453218d10750e188ddfc3bff574fb",
+        "lastPushedSha": "3b39bd3e194453218d10750e188ddfc3bff574fb",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "3b39bd3e194453218d10750e188ddfc3bff574fb",
+            "before": 1,
+            "after": 0,
+            "note": "Corrective landing of dynamic transport core: OwnerReadBackend::plan_dynamic provided-default trait method (only Commercial backend overrides; other implementors unaffected default None). 2 dynamic kinds purchase.assertion-eval/observation-eval via plan_commerce_dynamic substituting Rust push_capability_predicate into byte-identical owner shells (5 census combos sha256-equal), capability/purpose closed-set validation. Boundary guard descriptor plans eval at run() then existing purchase.assertion write; observation/locks/decisions unchanged. STATEMENTS unchanged (dynamic separate). Files under modules/commercial (trait/boundary/bridge) + modules/commerce registry + composition backend - predecessor task migrated at wrong SHA by lead staging error, corrected here."
+          },
+          {
+            "command": "cargo test -p erpx-commerce-server --lib -p erpx-commercial-server --lib",
+            "result": "passed",
+            "sourceSha": "3b39bd3e194453218d10750e188ddfc3bff574fb",
+            "note": "commerce 127 + commercial 44 passed on committed tree content (lead re-verified post-commit)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "3b39bd3e194453218d10750e188ddfc3bff574fb",
+            "note": "worker exit 0 pre-commit on identical content; lead re-run no commercial/commerce/composition error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead (corrective).",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -358996,21 +359051,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3296,
-      "migratedPackets": 2819,
+      "totalPackets": 3297,
+      "migratedPackets": 2820,
       "statusCounts": {
         "pending": 47,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2819,
+        "migrated": 2820,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T12:45:47.172Z",
+    "updatedAt": "2026-12-09T12:46:16.978Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
