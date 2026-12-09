@@ -229,6 +229,26 @@ export const OPERATIONS_RD_EXEC_METRIC_ROUTINES_PENF_AUTH = 'operations_rd_exec_
 export const OPERATIONS_RD_EXEC_METRIC_ROUTINES_PENF_AUTH_HR = 'operations_rd_exec_metric_routines_penf_auth_hr';
 export const OPERATIONS_RD_EXEC_METRIC_ROUTINES_WENF_PENF_AUTH = 'operations_rd_exec_metric_routines_wenf_penf_auth';
 export const OPERATIONS_RD_EXEC_METRIC_ROUTINES_WENF_PENF_AUTH_HR = 'operations_rd_exec_metric_routines_wenf_penf_auth_hr';
+export const OPERATIONS_RD_EXEC_METRIC_EXCEPTION_RESOLUTION_TIME_MONTH_BSCOPE_FRAG = 'operations_rd_exec_metric_exception_resolution_time_month_bscope_frag';
+export const OPERATIONS_RD_EXEC_METRIC_EXCEPTION_RESOLUTION_TIME_MONTH_DSCOPE_FRAG = 'operations_rd_exec_metric_exception_resolution_time_month_dscope_frag';
+export const OPERATIONS_RD_EXEC_METRIC_EXCEPTION_RESOLUTION_TIME_DEFAULT_BSCOPE_FRAG = 'operations_rd_exec_metric_exception_resolution_time_default_bscope_frag';
+export const OPERATIONS_RD_EXEC_METRIC_EXCEPTION_RESOLUTION_TIME_DEFAULT_DSCOPE_FRAG = 'operations_rd_exec_metric_exception_resolution_time_default_dscope_frag';
+export const OPERATIONS_RD_EXEC_METRIC_OPEN_OPERATIONS_EXCEPTIONS_STATUS_BSCOPE_FRAG = 'operations_rd_exec_metric_open_operations_exceptions_status_bscope_frag';
+export const OPERATIONS_RD_EXEC_METRIC_OPEN_OPERATIONS_EXCEPTIONS_STATUS_DSCOPE_FRAG = 'operations_rd_exec_metric_open_operations_exceptions_status_dscope_frag';
+export const OPERATIONS_RD_EXEC_METRIC_OPEN_OPERATIONS_EXCEPTIONS_BRANCH_BSCOPE_FRAG = 'operations_rd_exec_metric_open_operations_exceptions_branch_bscope_frag';
+export const OPERATIONS_RD_EXEC_METRIC_OPEN_OPERATIONS_EXCEPTIONS_BRANCH_DSCOPE_FRAG = 'operations_rd_exec_metric_open_operations_exceptions_branch_dscope_frag';
+export const OPERATIONS_RD_EXEC_METRIC_OPEN_OPERATIONS_EXCEPTIONS_DEPARTMENT_BSCOPE_FRAG = 'operations_rd_exec_metric_open_operations_exceptions_department_bscope_frag';
+export const OPERATIONS_RD_EXEC_METRIC_OPEN_OPERATIONS_EXCEPTIONS_DEPARTMENT_DSCOPE_FRAG = 'operations_rd_exec_metric_open_operations_exceptions_department_dscope_frag';
+export const OPERATIONS_RD_EXEC_METRIC_OPEN_OPERATIONS_EXCEPTIONS_DEFAULT_BSCOPE_FRAG = 'operations_rd_exec_metric_open_operations_exceptions_default_bscope_frag';
+export const OPERATIONS_RD_EXEC_METRIC_OPEN_OPERATIONS_EXCEPTIONS_DEFAULT_DSCOPE_FRAG = 'operations_rd_exec_metric_open_operations_exceptions_default_dscope_frag';
+export const OPERATIONS_RD_EXEC_METRIC_OPERATIONS_ESCALATIONS_STATUS_BSCOPE_FRAG = 'operations_rd_exec_metric_operations_escalations_status_bscope_frag';
+export const OPERATIONS_RD_EXEC_METRIC_OPERATIONS_ESCALATIONS_STATUS_DSCOPE_FRAG = 'operations_rd_exec_metric_operations_escalations_status_dscope_frag';
+export const OPERATIONS_RD_EXEC_METRIC_OPERATIONS_ESCALATIONS_BRANCH_BSCOPE_FRAG = 'operations_rd_exec_metric_operations_escalations_branch_bscope_frag';
+export const OPERATIONS_RD_EXEC_METRIC_OPERATIONS_ESCALATIONS_BRANCH_DSCOPE_FRAG = 'operations_rd_exec_metric_operations_escalations_branch_dscope_frag';
+export const OPERATIONS_RD_EXEC_METRIC_OPERATIONS_ESCALATIONS_DEPARTMENT_BSCOPE_FRAG = 'operations_rd_exec_metric_operations_escalations_department_bscope_frag';
+export const OPERATIONS_RD_EXEC_METRIC_OPERATIONS_ESCALATIONS_DEPARTMENT_DSCOPE_FRAG = 'operations_rd_exec_metric_operations_escalations_department_dscope_frag';
+export const OPERATIONS_RD_EXEC_METRIC_OPERATIONS_ESCALATIONS_DEFAULT_BSCOPE_FRAG = 'operations_rd_exec_metric_operations_escalations_default_bscope_frag';
+export const OPERATIONS_RD_EXEC_METRIC_OPERATIONS_ESCALATIONS_DEFAULT_DSCOPE_FRAG = 'operations_rd_exec_metric_operations_escalations_default_dscope_frag';
 
 const unavailable = (): never => {
   throw new ApiError(503, 'OPERATIONS_NATIVE_READ_UNAVAILABLE', 'The native Operations read service is unavailable.');
@@ -269,10 +289,10 @@ type Planned = { sql: string; values: unknown[] };
 
 /** Ask the owner to plan one read; only the typed kind and routing values cross
  * the wire. The reply is validated to carry exactly one owner statement. */
-async function plan(kind: string, values: readonly unknown[]): Promise<Planned> {
+async function plan(kind: string, values: readonly unknown[], runtimePredicate?: string): Promise<Planned> {
   const config = configuration();
   const holding = config.holdings[0]!;
-  const key = 'ops-read-' + createHash('sha256').update(kind).update('\u0000').update(JSON.stringify(values)).digest('hex').slice(0, 32);
+  const key = 'ops-read-' + createHash('sha256').update(kind).update('\u0000').update(JSON.stringify(values)).update('\u0000').update(runtimePredicate ?? '').digest('hex').slice(0, 32);
   const url = new URL(`/api/v1/holdings/${encodeURIComponent(holding.holdingSlug)}/operations/command-plan`, config.privateBaseUrl);
   let response: Response;
   try {
@@ -287,7 +307,7 @@ async function plan(kind: string, values: readonly unknown[]): Promise<Planned> 
         'idempotency-key': key,
         'x-erpx-context-company': holding.companyId,
       },
-      body: JSON.stringify({ kind, values, now: Date.now() }),
+      body: JSON.stringify({ kind, values, now: Date.now(), ...(runtimePredicate !== undefined ? { runtimePredicate } : {}) }),
       cache: 'no-store',
       redirect: 'error',
       signal: AbortSignal.timeout(config.timeoutMs),
@@ -330,6 +350,21 @@ export async function nativeOperationsReadSql(
   values: readonly unknown[] = [],
 ): Promise<Planned> {
   return plan(kind, values);
+}
+
+/** Plan a fragment read: the Rust owner splices the validated runtime
+ * predicate (an already-computed owner where clause) into its fixed
+ * template at the registered marker. Guards mirror the Collaboration
+ * notification planner — the fragment must be non-empty and carry no `;` —
+ * and the owner revalidates before splicing; binds stay in caller order
+ * (template binds, then fragment binds). */
+export async function nativeOperationsFragmentReadSql(
+  kind: string,
+  values: readonly unknown[],
+  runtimePredicate: string,
+): Promise<Planned> {
+  if (!runtimePredicate || runtimePredicate.includes(';')) return unavailable();
+  return plan(kind, values, runtimePredicate);
 }
 
 /** Run a single-row owner read and return its first row (or null). The retired

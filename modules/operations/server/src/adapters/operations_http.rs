@@ -17,6 +17,9 @@ use std::{collections::BTreeMap, future::Future, pin::Pin, sync::Arc};
 
 const QUERY_LIMIT: usize = 2 * 1024;
 const BODY_LIMIT: usize = 64 * 1024;
+/// Read-plan bodies may carry a validated purchase fragment (the largest
+/// censused fragment is ~132 KB) alongside the binds.
+const PLAN_READ_BODY_LIMIT: usize = 256 * 1024;
 
 pub type OperationsHttpFuture<'a, T> =
     Pin<Box<dyn Future<Output = Result<T, BusinessError>> + Send + 'a>>;
@@ -423,7 +426,7 @@ async fn plan_read(
         {
             return Err(malformed());
         }
-        let bytes = to_bytes(request.into_body(), BODY_LIMIT)
+        let bytes = to_bytes(request.into_body(), PLAN_READ_BODY_LIMIT)
             .await
             .map_err(|_| malformed())?;
         let value: serde_json::Value = serde_json::from_slice(&bytes).map_err(|_| malformed())?;
@@ -437,13 +440,37 @@ async fn plan_read(
             .and_then(|value| value.as_array())
             .cloned()
             .ok_or_else(malformed)?;
+        let runtime_predicate = match object.get("runtimePredicate") {
+            None => None,
+            Some(value) => Some(value.as_str().ok_or_else(malformed)?),
+        };
         let statement = crate::adapters::native_operations_read_sql::read_statement(kind)
             .ok_or_else(malformed)?;
-        if values.len() != statement.bind_count {
+        let (sql, bind_count) = match runtime_predicate {
+            Some(fragment) => {
+                let assembled =
+                    crate::adapters::native_operations_read_sql::assembled_fragment_read(
+                        kind, fragment,
+                    )
+                    .and_then(|result| result.ok())
+                    .ok_or_else(malformed)?;
+                (
+                    assembled,
+                    statement.bind_count + fragment.matches('?').count(),
+                )
+            }
+            None => {
+                if crate::adapters::native_operations_read_sql::is_fragment_read(kind) {
+                    return Err(malformed());
+                }
+                (statement.sql.to_string(), statement.bind_count)
+            }
+        };
+        if values.len() != bind_count {
             return Err(malformed());
         }
         Ok(serde_json::json!({
-            "statements": [{ "sql": statement.sql, "values": values }]
+            "statements": [{ "sql": sql, "values": values }]
         }))
     }
     .await;

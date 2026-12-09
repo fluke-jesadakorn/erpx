@@ -4,7 +4,7 @@ import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {executeNativeAll} from '@erpx/platform-runtime-server/public/native-plan';
 import { finalRootOwnerProjectionSources as organizationProjectionSources } from "@erpx/organization-server/public/final-root-owner-projection-sources";
 import { readMetricSources } from '@erpx/platform-runtime-server/public/executive/metric-sources';
-import { nativeOperationsReadSql, OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WNOT_P0_M0_AUTH, OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WNOT_P0_M0_AUTH_HR, OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WDIS_PSHADOW_M1_AUTH, OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WDIS_PSHADOW_M1_AUTH_HR, OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WNOT_P1_M0_AUTH, OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WNOT_P1_M0_AUTH_HR, OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WNOT_P1_M1_AUTH, OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WNOT_P1_M1_AUTH_HR, OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WSHADOW_P0_M1_AUTH, OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WSHADOW_P0_M1_AUTH_HR, OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WENF_P0_M0_AUTH, OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WENF_P0_M0_AUTH_HR, OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WENF_P0_M1_AUTH, OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WENF_P0_M1_AUTH_HR, OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WENF_P1_M0_AUTH, OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WENF_P1_M0_AUTH_HR, OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WENF_P1_M1_AUTH, OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WENF_P1_M1_AUTH_HR, OPERATIONS_RD_EXEC_METRIC_ROUTINES_WENF_AUTH, OPERATIONS_RD_EXEC_METRIC_ROUTINES_WENF_AUTH_HR, OPERATIONS_RD_EXEC_METRIC_ROUTINES_PENF_AUTH, OPERATIONS_RD_EXEC_METRIC_ROUTINES_PENF_AUTH_HR, OPERATIONS_RD_EXEC_METRIC_ROUTINES_WENF_PENF_AUTH, OPERATIONS_RD_EXEC_METRIC_ROUTINES_WENF_PENF_AUTH_HR } from './native-operations-read';
+import { nativeOperationsReadSql, OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WNOT_P0_M0_AUTH, OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WNOT_P0_M0_AUTH_HR, OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WDIS_PSHADOW_M1_AUTH, OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WDIS_PSHADOW_M1_AUTH_HR, OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WNOT_P1_M0_AUTH, OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WNOT_P1_M0_AUTH_HR, OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WNOT_P1_M1_AUTH, OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WNOT_P1_M1_AUTH_HR, OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WSHADOW_P0_M1_AUTH, OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WSHADOW_P0_M1_AUTH_HR, OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WENF_P0_M0_AUTH, OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WENF_P0_M0_AUTH_HR, OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WENF_P0_M1_AUTH, OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WENF_P0_M1_AUTH_HR, OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WENF_P1_M0_AUTH, OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WENF_P1_M0_AUTH_HR, OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WENF_P1_M1_AUTH, OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WENF_P1_M1_AUTH_HR, OPERATIONS_RD_EXEC_METRIC_ROUTINES_WENF_AUTH, OPERATIONS_RD_EXEC_METRIC_ROUTINES_WENF_AUTH_HR, OPERATIONS_RD_EXEC_METRIC_ROUTINES_PENF_AUTH, OPERATIONS_RD_EXEC_METRIC_ROUTINES_PENF_AUTH_HR, OPERATIONS_RD_EXEC_METRIC_ROUTINES_WENF_PENF_AUTH, OPERATIONS_RD_EXEC_METRIC_ROUTINES_WENF_PENF_AUTH_HR, OPERATIONS_RD_EXEC_METRIC_EXCEPTION_RESOLUTION_TIME_MONTH_BSCOPE_FRAG, OPERATIONS_RD_EXEC_METRIC_EXCEPTION_RESOLUTION_TIME_MONTH_DSCOPE_FRAG, OPERATIONS_RD_EXEC_METRIC_EXCEPTION_RESOLUTION_TIME_DEFAULT_BSCOPE_FRAG, OPERATIONS_RD_EXEC_METRIC_EXCEPTION_RESOLUTION_TIME_DEFAULT_DSCOPE_FRAG, OPERATIONS_RD_EXEC_METRIC_OPEN_OPERATIONS_EXCEPTIONS_STATUS_BSCOPE_FRAG, OPERATIONS_RD_EXEC_METRIC_OPEN_OPERATIONS_EXCEPTIONS_STATUS_DSCOPE_FRAG, OPERATIONS_RD_EXEC_METRIC_OPEN_OPERATIONS_EXCEPTIONS_BRANCH_BSCOPE_FRAG, OPERATIONS_RD_EXEC_METRIC_OPEN_OPERATIONS_EXCEPTIONS_BRANCH_DSCOPE_FRAG, OPERATIONS_RD_EXEC_METRIC_OPEN_OPERATIONS_EXCEPTIONS_DEPARTMENT_BSCOPE_FRAG, OPERATIONS_RD_EXEC_METRIC_OPEN_OPERATIONS_EXCEPTIONS_DEPARTMENT_DSCOPE_FRAG, OPERATIONS_RD_EXEC_METRIC_OPEN_OPERATIONS_EXCEPTIONS_DEFAULT_BSCOPE_FRAG, OPERATIONS_RD_EXEC_METRIC_OPEN_OPERATIONS_EXCEPTIONS_DEFAULT_DSCOPE_FRAG, OPERATIONS_RD_EXEC_METRIC_OPERATIONS_ESCALATIONS_STATUS_BSCOPE_FRAG, OPERATIONS_RD_EXEC_METRIC_OPERATIONS_ESCALATIONS_STATUS_DSCOPE_FRAG, OPERATIONS_RD_EXEC_METRIC_OPERATIONS_ESCALATIONS_BRANCH_BSCOPE_FRAG, OPERATIONS_RD_EXEC_METRIC_OPERATIONS_ESCALATIONS_BRANCH_DSCOPE_FRAG, OPERATIONS_RD_EXEC_METRIC_OPERATIONS_ESCALATIONS_DEPARTMENT_BSCOPE_FRAG, OPERATIONS_RD_EXEC_METRIC_OPERATIONS_ESCALATIONS_DEPARTMENT_DSCOPE_FRAG, OPERATIONS_RD_EXEC_METRIC_OPERATIONS_ESCALATIONS_DEFAULT_BSCOPE_FRAG, OPERATIONS_RD_EXEC_METRIC_OPERATIONS_ESCALATIONS_DEFAULT_DSCOPE_FRAG, nativeOperationsFragmentReadSql } from './native-operations-read';
 import { appsPackageEnforcementMode, pmsPackageEnforcementMode, projectsPackageEnforcementMode } from '@erpx/commercial-server/public/purchase-command-boundary';
 import "server-only";
 import { type Breakdown, type Filters, type MetricId } from "@erpx/platform-shared-ui/lib/executive/canvas";
@@ -132,11 +132,55 @@ async function routinesEnforcedKind(a: WorkContext, routine: { where: string; ar
         : mode === 'enforced' && projectMode === 'enforced' && (n === 28 || n === 32) ? 'wenf_penf' : '';
     return key ? EXEC_METRIC_ROUTINES_ENFORCED_KINDS[`${key}_${hr ? 'auth_hr' : 'auth'}`] ?? '' : '';
 }
+/** Fragment kinds (20 templates: exception 4, open 8, escalations 8). The
+ *  Rust owner holds every fixed byte of each site template; the already
+ *  rendered purchase.where fragment is spliced at the marker under the
+ *  empty/semicolon guards (bridge and planner both fail closed). A fragment
+ *  kind is selected only for proved shapes: non-TRUE purchase with a proved
+ *  web-auth arg count (24/28/53/61/82/94/107/123 — base/HR counts are
+ *  disjoint and handover shifts the count out of the set), a selected web
+ *  actor, no scheduled rollout/engineering form, and outside production
+ *  (enforced fragments' scheduled text is not fixed there). Template binds
+ *  (visibility+cohort) precede the fragment binds exactly as in the retained
+ *  builder; age-band (Date.now() literals), assignment-less, base/HR,
+ *  handover and production shapes keep the retained builder below. */
+const EXEC_METRIC_EXCEPTION_FRAGMENT_KINDS: Record<string, string> = {
+    month_bscope: OPERATIONS_RD_EXEC_METRIC_EXCEPTION_RESOLUTION_TIME_MONTH_BSCOPE_FRAG,
+    month_dscope: OPERATIONS_RD_EXEC_METRIC_EXCEPTION_RESOLUTION_TIME_MONTH_DSCOPE_FRAG,
+    default_bscope: OPERATIONS_RD_EXEC_METRIC_EXCEPTION_RESOLUTION_TIME_DEFAULT_BSCOPE_FRAG,
+    default_dscope: OPERATIONS_RD_EXEC_METRIC_EXCEPTION_RESOLUTION_TIME_DEFAULT_DSCOPE_FRAG,
+};
+const EXEC_METRIC_OPEN_FRAGMENT_KINDS: Record<string, string> = {
+    status_bscope: OPERATIONS_RD_EXEC_METRIC_OPEN_OPERATIONS_EXCEPTIONS_STATUS_BSCOPE_FRAG,
+    status_dscope: OPERATIONS_RD_EXEC_METRIC_OPEN_OPERATIONS_EXCEPTIONS_STATUS_DSCOPE_FRAG,
+    branch_bscope: OPERATIONS_RD_EXEC_METRIC_OPEN_OPERATIONS_EXCEPTIONS_BRANCH_BSCOPE_FRAG,
+    branch_dscope: OPERATIONS_RD_EXEC_METRIC_OPEN_OPERATIONS_EXCEPTIONS_BRANCH_DSCOPE_FRAG,
+    department_bscope: OPERATIONS_RD_EXEC_METRIC_OPEN_OPERATIONS_EXCEPTIONS_DEPARTMENT_BSCOPE_FRAG,
+    department_dscope: OPERATIONS_RD_EXEC_METRIC_OPEN_OPERATIONS_EXCEPTIONS_DEPARTMENT_DSCOPE_FRAG,
+    default_bscope: OPERATIONS_RD_EXEC_METRIC_OPEN_OPERATIONS_EXCEPTIONS_DEFAULT_BSCOPE_FRAG,
+    default_dscope: OPERATIONS_RD_EXEC_METRIC_OPEN_OPERATIONS_EXCEPTIONS_DEFAULT_DSCOPE_FRAG,
+};
+const EXEC_METRIC_ESCALATIONS_FRAGMENT_KINDS: Record<string, string> = {
+    status_bscope: OPERATIONS_RD_EXEC_METRIC_OPERATIONS_ESCALATIONS_STATUS_BSCOPE_FRAG,
+    status_dscope: OPERATIONS_RD_EXEC_METRIC_OPERATIONS_ESCALATIONS_STATUS_DSCOPE_FRAG,
+    branch_bscope: OPERATIONS_RD_EXEC_METRIC_OPERATIONS_ESCALATIONS_BRANCH_BSCOPE_FRAG,
+    branch_dscope: OPERATIONS_RD_EXEC_METRIC_OPERATIONS_ESCALATIONS_BRANCH_DSCOPE_FRAG,
+    department_bscope: OPERATIONS_RD_EXEC_METRIC_OPERATIONS_ESCALATIONS_DEPARTMENT_BSCOPE_FRAG,
+    department_dscope: OPERATIONS_RD_EXEC_METRIC_OPERATIONS_ESCALATIONS_DEPARTMENT_DSCOPE_FRAG,
+    default_bscope: OPERATIONS_RD_EXEC_METRIC_OPERATIONS_ESCALATIONS_DEFAULT_BSCOPE_FRAG,
+    default_dscope: OPERATIONS_RD_EXEC_METRIC_OPERATIONS_ESCALATIONS_DEFAULT_DSCOPE_FRAG,
+};
+function purchaseFragmentKind(a: WorkContext, purchase: { where: string; args: unknown[] }, kinds: Record<string, string>, key: string) {
+    if (process.env.NODE_ENV === 'production' || !selectedWebActor(a)) return '';
+    if (!purchase.where || purchase.where === 'TRUE' || purchase.where.includes(';') || scheduledFormPresent(purchase.where)) return '';
+    if (![24, 28, 53, 61, 82, 94, 107, 123].includes(purchase.args.length)) return '';
+    return kinds[key] ?? '';
+}
 export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: WorkContext, id: MetricId, f: Filters, breakdown: Breakdown): Promise<MetricSnapshot> {
     const access=await workMetricHistoryAccess(sourceDb,a);if(access[id as keyof typeof access]===false)throw new ApiError(403,'METRIC_SOURCE_UNAVAILABLE','This Work metric requires its retained purchase and current original authority.');
     const purchase=await workTaskProjectionReadScope(sourceDb,a);
     const spec = specs[id], scopedAlias = (alias: string) => `${alias}.company_id=? AND (?::text IS NULL OR ${alias}.branch_id=?) AND (?::text IS NULL OR ${alias}.department_id=?)`, scopeArgs = [a.companyId, a.branchId, a.branchId, a.departmentId, a.departmentId];
-    let sql = '', values: unknown[] = [], referenceAtOverride: number | null = null, kind = '';
+    let sql = '', values: unknown[] = [], referenceAtOverride: number | null = null, kind = '', fragment = '';
     const purchaseTrue = purchase.where === 'TRUE' && purchase.args.length === 0;
     if (id === "my-tasks") {
         values = [...scopeArgs, a.userId, Date.parse(f.from), Date.parse(f.to) + 86400000,...purchase.args];
@@ -153,6 +197,9 @@ export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: Wo
         if (metric === "exception-resolution-time") {
             if (purchaseTrue && a.assignmentId) kind = EXEC_METRIC_EXCEPTION_RESOLUTION_TIME_KINDS[`${breakdown === "month" ? "month" : "default"}_${visibilityScope}`];
             else {
+                const fragKind = purchaseFragmentKind(a, purchase, EXEC_METRIC_EXCEPTION_FRAGMENT_KINDS, `${breakdown === "month" ? "month" : "default"}_${visibilityScope}`);
+                if (fragKind) { kind = fragKind; fragment = purchase.where; }
+                else {
             const label = breakdown === "month"
                 ? `to_char(to_timestamp(t.updated_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM')`
                 : "'Median overdue time to completion'";
@@ -168,6 +215,7 @@ export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: Wo
           FROM visible_tasks
         )
         SELECT grouped.label,grouped.value,overall.total,overall.count_value FROM overall LEFT JOIN grouped ON TRUE ORDER BY grouped.label`;
+                }
             }
         }
         else if (purchaseTrue && a.assignmentId && breakdown !== "age-band") {
@@ -177,6 +225,10 @@ export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: Wo
                 : EXEC_METRIC_OPEN_OPERATIONS_EXCEPTIONS_KINDS[`${labelGroup}_${visibilityScope}`];
         }
         else {
+            const labelGroup = breakdown === "status" ? "status" : breakdown === "branch" ? "branch" : breakdown === "department" ? "department" : "default";
+            const fragKind = breakdown !== "age-band" ? purchaseFragmentKind(a, purchase, metric === "operations-escalations" ? EXEC_METRIC_ESCALATIONS_FRAGMENT_KINDS : EXEC_METRIC_OPEN_FRAGMENT_KINDS, `${labelGroup}_${visibilityScope}`) : '';
+            if (fragKind) { kind = fragKind; fragment = purchase.where; }
+            else {
             const ageBand = `CASE WHEN t.due_at>=${now}-86400000 THEN 'Less than 1 day'
         WHEN t.due_at>=${now}-604800000 THEN '1–7 days'
         WHEN t.due_at>=${now}-2592000000 THEN '8–30 days' ELSE 'Over 30 days' END`;
@@ -187,6 +239,7 @@ export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: Wo
                             : metric === "operations-escalations" ? "'Overdue escalations sent to current reader'"
                                 : "'Overdue operational tasks'";
             sql = countProjectionSql(label, 'staff_tasks', `${visibility.sql} AND ${cohort.sql} AND ${purchase.where}`, '\n        ');
+            }
         }
     }
     if (id === "routines") {
@@ -198,7 +251,7 @@ export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: Wo
     }
     let plannedSql = sql, plannedValues = values, raw: RawMetricRow[];
     if (kind) {
-        const planned = await nativeOperationsReadSql(kind, values);
+        const planned = fragment ? await nativeOperationsFragmentReadSql(kind, values, fragment) : await nativeOperationsReadSql(kind, values);
         raw = (await executeNativeAll<RawMetricRow>(sourceDb, planned)).results;
         plannedSql = planned.sql;
         plannedValues = [...planned.values];
