@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32631,
+    "revision": 32636,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -351304,6 +351304,65 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.projects.exec-metric-age-band",
+        "goalId": "G4",
+        "owner": "projects",
+        "title": "Projects overdue age-band metric reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/projects/server/src/adapters/executive-metric-projections.ts",
+          "modules/projects/server/src/adapters/native_read_sql.rs",
+          "modules/projects/server/src/adapters/native-projects-read.ts",
+          "tests/unit/projects/**"
+        ],
+        "resources": [
+          "owner:projects"
+        ],
+        "claim": null,
+        "baseSha": "18d923461d929c33fc1ed448d8636e60e9c54ea5",
+        "implementedCommit": "e995af1d54b7f33f447b4323ab9ce1be725b42c1",
+        "lastPushedSha": "e995af1d54b7f33f447b4323ab9ce1be725b42c1",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "e995af1d54b7f33f447b4323ab9ce1be725b42c1",
+            "before": 2,
+            "after": 1,
+            "residual": [
+              {
+                "path": "modules/projects/server/src/adapters/executive-metric-projections.ts",
+                "writes": 1,
+                "removalTaskId": "retire.projects.exec-metric-rest",
+                "removalCondition": "Prod scheduled shapes, unhandled ids, and age-band source() drilldown literal path (GROUP BY arm cutting would misalign parameterized binds); then remove retained TS statement."
+              }
+            ],
+            "note": "2 kinds native parameterized (open/enforced age-band, READS 124 -> 126); 4 now-literals replaced by binds of single captured now (equivalence 0 mismatches over boundary mirror). Deviation noted: age-band source() drilldown keeps literal sql/values (readMetricSources GROUP BY cutting alignment) - main read fully native."
+          },
+          {
+            "command": "cargo test -p erpx-projects-server --lib",
+            "result": "passed",
+            "sourceSha": "e995af1d54b7f33f447b4323ab9ce1be725b42c1",
+            "note": "71 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "e995af1d54b7f33f447b4323ab9ce1be725b42c1",
+            "note": "worker exit 0; lead re-run no projects error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -351312,21 +351371,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3162,
-      "migratedPackets": 2701,
+      "totalPackets": 3163,
+      "migratedPackets": 2702,
       "statusCounts": {
         "pending": 31,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2701,
+        "migrated": 2702,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T09:31:29.656Z",
+    "updatedAt": "2026-12-09T09:31:51.182Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
