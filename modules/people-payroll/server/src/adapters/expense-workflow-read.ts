@@ -2,8 +2,8 @@ import{createNativeFlowReader}from '@erpx/workflow-server/public/flow-reader';
 import{requireExpensePurchasedHistory,expenseDocumentFlow}from '@erpx/people-payroll-server/public/expense-purchases';
 const expenseFlow=createNativeFlowReader('expense',{requireHistory:(db,actor)=>requireExpensePurchasedHistory(db,actor),decorate:(view,db,actor)=>expenseDocumentFlow(db,actor,view)});
 
-import { hospitalityOwnerProjectionSources as workflowProjectionSources } from "@erpx/workflow-server/public/hospitality-owner-projection-sources";
 import { createExpensePayers, createExpenseWorkflowFields } from "@erpx/people-payroll-server/application/expense-projections";
+import { nativePeoplePayrollReadAll, PEOPLE_PAYROLL_RD_EXPENSE_WORKFLOW_APPROVED_PEOPLE } from './native-people-payroll-read';
 
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import "server-only";
@@ -18,12 +18,7 @@ import {type ExpenseRow} from '@erpx/people-payroll-server/adapters/expenses';
 
 export function nativeExpensePayers(db: SqlDatabase) {
   return createExpensePayers({
-    async approvedPeople(row) { const history = await db
-    .prepare(
-      `SELECT DISTINCT s.approver_user_id FROM (${workflowProjectionSources.approval_steps}) s JOIN (${workflowProjectionSources.approval_instances}) i ON i.id=s.instance_id WHERE i.record_type='expense' AND i.record_id=? AND i.company_id=? AND s.state='approved' AND i.cycle=(SELECT MAX(cycle) FROM (${workflowProjectionSources.approval_instances}) approval_instances WHERE record_type='expense' AND record_id=?)`,
-    )
-    .bind(row.id, row.company_id, row.id)
-    .all<{ approver_user_id: string }>(); return history.results.map(row => row.approver_user_id); },
+    async approvedPeople(row) { const history = await nativePeoplePayrollReadAll<{ approver_user_id: string }>(PEOPLE_PAYROLL_RD_EXPENSE_WORKFLOW_APPROVED_PEOPLE, [row.id, row.company_id, row.id], db); return history.results.map(row => row.approver_user_id); },
     roleUsers: (scope, role) => expenseRoleUsers(db, scope, role),
   });
 }

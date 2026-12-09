@@ -1,4 +1,3 @@
-import {ppRd37IdVersionInGuard} from './pp-read-tail-r37-sources';
 import { nativePpLock, nativePpGuard, nativePpStatement } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
 import {nativePeoplePayrollReadAll,PEOPLE_PAYROLL_RD_LEAVE_DECISION_EVIDENCE_RULE,PEOPLE_PAYROLL_RD_LEAVE_DECISION_ROW,PEOPLE_PAYROLL_RD_LEAVE_CANCELLATION_ROW} from './native-people-payroll-read';
 import { PP_LOCK_LEAVE_REQUEST_ROW } from './pp-lock-tail-r68-native';
@@ -16,7 +15,6 @@ import { holdingResources } from "../../../../../platform/runtime/server/src/pub
 import { sha256 } from "@erpx/platform-runtime-server/public/crypto";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import {peopleRequestRoute} from '@erpx/organization-server/public/department-authority-reads';
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {replayCommand} from "@erpx/workflow-server/public/commands";
 import {nativePpCommit} from '@erpx/people-payroll-server/adapters/native-people-payroll-commit';
 import { activeStaff, staffGuard } from "@erpx/operations-server/public/staff-policy";
@@ -40,7 +38,7 @@ function application(provided?: SqlDatabase) {
         stageCreateLeaveEffect(...args) { return leaveLegacyEmployeeFacts(database).stageCreateLeaveEffect(...args); },
         stageCreateLeaveEffect2(...args) { return leaveLegacyEmployeeFacts(database).stageCreateLeaveEffect2(...args); },
         guard6(key: string, value: "leave-state", id: string, version: number, states: string[]) {
-            return assertion(database, key, value, ppRd37IdVersionInGuard("leave_requests", "state", states.map(() => "?").join(",")), [id, version, ...states]);
+            return nativePpGuard("pp_guard_leave_state_version", key, value, [id, version, states.join(',')]);
         },
         guard7(key: string, value: "placement", engagement_id: string, engagement_version: number) {
             return nativePpGuard("pp_guard_hr_engagement_version", key, value, [engagement_id, engagement_version]);

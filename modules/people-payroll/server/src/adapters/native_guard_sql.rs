@@ -238,6 +238,7 @@ pub const PP_GUARD_PAYSLIP_SOURCE_RUN: &str = "pp_guard_payslip_source_run";
 pub const PP_GUARD_PAYSLIPS_NOT_ISSUED: &str = "pp_guard_payslips_not_issued";
 pub const PP_GUARD_EVALUATION_AI_LEASE: &str = "pp_guard_evaluation_ai_lease";
 pub const PP_GUARD_EXPENSE_AUTHORITY_SNAPSHOT: &str = "pp_guard_expense_authority_snapshot";
+pub const PP_GUARD_LEAVE_STATE_VERSION: &str = "pp_guard_leave_state_version";
 
 /// Native successor of the payroll-remittance posted-run guard.
 pub const PP_GUARD_PAYROLL_RUN_POSTED: &str = "pp_guard_payroll_run_posted";
@@ -1355,6 +1356,11 @@ const GUARDS: &[NativeGuardStatement] = &[
 ) snapshot)=?"#,
         bind_count: 8,
     },
+    NativeGuardStatement {
+        kind: PP_GUARD_LEAVE_STATE_VERSION,
+        condition: r#"EXISTS(SELECT 1 FROM leave_requests WHERE id=? AND version=? AND state = ANY(string_to_array(?::text,',')))"#,
+        bind_count: 3,
+    },
 ];
 
 pub fn guard_statement(kind: &str) -> Option<&'static NativeGuardStatement> {
@@ -1367,7 +1373,7 @@ mod tests {
 
     #[test]
     fn guards_are_bounded_select_conditions_only() {
-        assert_eq!(GUARDS.len(), 204);
+        assert_eq!(GUARDS.len(), 205);
         for guard in GUARDS {
             let upper = guard.condition.to_ascii_uppercase();
             assert!(upper.contains("SELECT") || upper == "?=0");
@@ -1476,5 +1482,12 @@ mod tests {
             assert_eq!(guard.bind_count, binds);
             assert_eq!(guard.condition.matches('?').count(), binds);
         }
+    }
+    #[test]
+    fn pp_six_slice_leave_state_guard_matches_any_rewrite() {
+        let guard = guard_statement(PP_GUARD_LEAVE_STATE_VERSION).expect("guard kind");
+        assert_eq!(guard.condition, "EXISTS(SELECT 1 FROM leave_requests WHERE id=? AND version=? AND state = ANY(string_to_array(?::text,',')))");
+        assert_eq!(guard.bind_count, 3usize);
+        assert_eq!(guard.condition.matches('?').count(), 3usize);
     }
 }

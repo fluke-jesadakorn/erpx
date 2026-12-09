@@ -4637,6 +4637,305 @@ const READ_PROJECT_WORKER_STARTUP_ENTRY_PROD_UNBUILT_LEARN: NativeReadStatement 
 
 
 
+pub const RD_FINAL_PAY_CANCELLATION_TERMINAL: &str = "people_payroll_rd_final_pay_cancellation_terminal";
+const SQL_FINAL_PAY_CANCELLATION_TERMINAL: &str = r#"WITH scope AS(SELECT ?::text company_id) SELECT 1 FROM (WITH candidates AS MATERIALIZED(
+ SELECT p.id preparation_id,p.company_id,p.version,r.id run_id,r.version run_version,(receipt.result_json::jsonb->>'version')::bigint terminal_version
+ FROM hr_payroll_final_pay_preparations p JOIN hr_payroll_runs r ON r.id=p.run_id AND r.company_id=p.company_id AND r.scope_engagement_id=p.engagement_id
+ JOIN people_preparation_tasks t ON t.id=p.task_id AND t.company_id=p.company_id AND t.case_id=p.case_id AND t.clearance_type='payroll'
+ JOIN people_lifecycle_cases c ON c.id=p.case_id AND c.company_id=p.company_id AND c.engagement_id=p.engagement_id
+ JOIN hr_engagements e ON e.id=p.engagement_id AND e.company_id=p.company_id AND e.person_id=c.person_id
+ JOIN hr_payroll_final_pay_events event ON event.preparation_id=p.id AND event.company_id=p.company_id AND event.run_id=r.id AND event.task_id=t.id AND event.action='cancelled'
+ JOIN command_receipts receipt ON event.id='final-pay-cancel-event-'||receipt.command_id
+ CROSS JOIN scope WHERE p.company_id=scope.company_id AND to_regprocedure('hr_final_pay_cancellation_valid(text,text)') IS NOT NULL AND p.status='cancelled' AND r.status='cancelled'
+ AND p.version>=(event.evidence_json::jsonb->'preparation'->>'version')::bigint+1 AND r.version=(event.evidence_json::jsonb->'run'->>'version')::bigint+1
+ AND (to_jsonb(p)-ARRAY['status','version','updated_at'])=((event.evidence_json::jsonb->'preparation')-ARRAY['status','version','updated_at'])
+ AND (to_jsonb(r)-ARRAY['status','version','updated_at'])=((event.evidence_json::jsonb->'run')-ARRAY['status','version','updated_at'])
+ AND event.evidence_json::jsonb->'task'->>'id'=t.id AND event.evidence_json::jsonb->'task'->>'case_id'=c.id
+ AND event.evidence_json::jsonb->'task'->>'company_id'=p.company_id AND event.evidence_json::jsonb->'task'->>'status'='cancelled'
+ AND event.evidence_json::jsonb->'case'->>'id'=c.id AND event.evidence_json::jsonb->'case'->>'company_id'=p.company_id AND event.evidence_json::jsonb->'case'->>'status'='cancelled'
+ AND t.version>=(event.evidence_json::jsonb->'task'->>'version')::bigint AND c.version>=(event.evidence_json::jsonb->'case'->>'version')::bigint
+ AND EXISTS(WITH RECURSIVE versions(version) AS(SELECT 1::bigint UNION SELECT binding.next_version FROM versions JOIN (SELECT source.company_id,source.target_type,source.target_id,
+ source.expected_target_version previous_version,source.expected_target_version+1 next_version,
+ command.command_id,to_jsonb(event) event_image,to_jsonb(source) set_image
+ FROM attachment_sets source JOIN attachment_events event ON event.company_id=source.company_id AND event.set_id=source.id AND event.action='set.bound'
+ JOIN command_receipts command ON command.command_id=source.bound_command_id AND command.record_id=source.target_id AND command.actor_id=event.actor_id
+ AND command.authority_json::jsonb->>'companyId'=source.company_id
+ WHERE source.state='bound' AND event.details_json::jsonb->>'bindingId'=source.target_id AND
+ ((command.operation='attachment.record.bind' AND source.component_kind='record' AND event.details_json::jsonb->>'bindingType'='record_document'
+ AND command.result_json::jsonb->>'setId'=source.id AND command.result_json::jsonb->>'version'=(source.expected_target_version+1)::text)
+ OR(command.operation='attachment.compatibility.bind' AND event.details_json::jsonb->>'bindingType'='legacy_upload_adapter'
+ AND command.result_json::jsonb->>'attachmentSetId'=source.id AND command.result_json::jsonb->>'ownerVersion'=(source.expected_target_version+1)::text))) binding ON binding.previous_version=versions.version AND binding.company_id=p.company_id AND binding.target_type='payroll_final_pay' AND binding.target_id=p.id WHERE binding.next_version<=(event.evidence_json::jsonb->'preparation'->>'version')::bigint) SELECT 1 FROM versions WHERE version=(event.evidence_json::jsonb->'preparation'->>'version')::bigint)
+ AND receipt.operation='people.payroll.final-pay.cancel' AND receipt.record_id=p.id AND receipt.actor_id=event.actor_id AND receipt.authority_json::jsonb->>'companyId'=p.company_id
+ AND receipt.result_json::jsonb->>'id'=p.id AND receipt.result_json::jsonb->>'runId'=r.id AND receipt.result_json::jsonb->>'taskId'=t.id AND receipt.result_json::jsonb->>'caseId'=c.id
+ AND receipt.result_json::jsonb->>'status'='cancelled' AND receipt.result_json::jsonb->>'cancellationId'=event.id
+ AND (receipt.result_json::jsonb->>'version')::bigint=(event.evidence_json::jsonb->'preparation'->>'version')::bigint+1
+ AND (receipt.result_json::jsonb->>'runVersion')::bigint=(event.evidence_json::jsonb->'run'->>'version')::bigint+1
+ AND (receipt.result_json::jsonb->>'taskVersion')::bigint=(event.evidence_json::jsonb->'task'->>'version')::bigint
+ AND (receipt.result_json::jsonb->>'caseVersion')::bigint=(event.evidence_json::jsonb->'case'->>'version')::bigint
+ AND event.task_version=(event.evidence_json::jsonb->'task'->>'version')::bigint
+ AND length(btrim(event.evidence_json::jsonb->>'reason')) BETWEEN 8 AND 1000
+ AND r.mode='final_pay' AND r.submitted_by IS NULL AND r.approved_by IS NULL AND r.posted_by IS NULL
+ AND c.status='cancelled' AND t.status='cancelled' AND (iam_same_person(p.prepared_by,event.actor_id,p.company_id) OR t.assignee_id=event.actor_id)
+ AND NOT EXISTS(SELECT 1 FROM hr_payroll_postings x WHERE x.run_id=r.id)
+ AND NOT EXISTS(SELECT 1 FROM hr_issued_payslips x WHERE x.run_id=r.id)
+ AND NOT EXISTS(SELECT 1 FROM hr_payment_batches x WHERE x.company_id=r.company_id AND x.source_type='payroll' AND x.source_id=r.id)
+ AND NOT EXISTS(SELECT 1 FROM (SELECT id,company_id,source_type,source_id FROM finance_journals) x WHERE x.company_id=r.company_id AND x.source_type='payroll' AND x.source_id=r.id)
+ AND NOT EXISTS(SELECT 1 FROM hr_payroll_deduction_consumptions x WHERE x.company_id=r.company_id AND x.run_id=r.id)
+ AND NOT EXISTS(SELECT 1 FROM hr_payroll_items x WHERE x.run_id=r.id AND x.status IN ('approved','posted'))
+ AND NOT EXISTS(SELECT 1 FROM hr_payroll_corrections x WHERE x.run_id=r.id AND x.company_id=r.company_id) AND EXISTS(SELECT 1 FROM command_receipts original JOIN hr_payroll_final_pay_events born ON born.id='final-pay-event-'||original.command_id
+ WHERE original.operation='people.payroll.final-pay.prepare' AND original.record_id=p.id AND original.actor_id=p.prepared_by AND original.authority_json::jsonb->>'companyId'=p.company_id
+ AND original.result_json::jsonb->>'id'=p.id AND original.result_json::jsonb->>'taskId'=p.task_id AND original.result_json::jsonb->>'runId'=p.run_id AND original.result_json::jsonb->>'status'='prepared' AND original.result_json::jsonb->>'version'='1'
+ AND born.company_id=p.company_id AND born.preparation_id=p.id AND born.run_id=p.run_id AND born.task_id=p.task_id AND born.actor_id=p.prepared_by AND born.action='prepared') AND EXISTS(SELECT 1 FROM command_receipts parent JOIN audit_events a ON a.command_id=parent.command_id AND a.action=parent.operation AND a.record_id=c.id
+ JOIN outbox_events o ON o.command_id=parent.command_id AND o.event_type=parent.operation AND o.aggregate_id=c.id AND o.aggregate_version=a.record_version
+ WHERE parent.operation='people.lifecycle.cancel' AND parent.record_id=c.id AND parent.authority_json::jsonb->>'companyId'=c.company_id
+ AND parent.result_json::jsonb->>'id'=c.id AND parent.result_json::jsonb->>'status'='cancelled' AND a.record_version<=c.version)
+ AND EXISTS(SELECT 1 FROM audit_events audit WHERE audit.command_id=receipt.command_id AND audit.action=receipt.operation AND audit.record_id=p.id AND audit.record_version=(receipt.result_json::jsonb->>'version')::bigint AND audit.actor_id=receipt.actor_id)
+ AND EXISTS(SELECT 1 FROM outbox_events message WHERE message.command_id=receipt.command_id AND message.event_type=receipt.operation AND message.aggregate_id=p.id AND message.aggregate_version=(receipt.result_json::jsonb->>'version')::bigint)),settled AS(SELECT candidate.* FROM candidates candidate WHERE EXISTS(
+ WITH RECURSIVE versions(version) AS(SELECT candidate.terminal_version UNION
+ SELECT binding.next_version FROM versions JOIN (SELECT source.company_id,source.target_type,source.target_id,
+ source.expected_target_version previous_version,source.expected_target_version+1 next_version,
+ command.command_id,to_jsonb(event) event_image,to_jsonb(source) set_image
+ FROM attachment_sets source JOIN attachment_events event ON event.company_id=source.company_id AND event.set_id=source.id AND event.action='set.bound'
+ JOIN command_receipts command ON command.command_id=source.bound_command_id AND command.record_id=source.target_id AND command.actor_id=event.actor_id
+ AND command.authority_json::jsonb->>'companyId'=source.company_id
+ WHERE source.state='bound' AND event.details_json::jsonb->>'bindingId'=source.target_id AND
+ ((command.operation='attachment.record.bind' AND source.component_kind='record' AND event.details_json::jsonb->>'bindingType'='record_document'
+ AND command.result_json::jsonb->>'setId'=source.id AND command.result_json::jsonb->>'version'=(source.expected_target_version+1)::text)
+ OR(command.operation='attachment.compatibility.bind' AND event.details_json::jsonb->>'bindingType'='legacy_upload_adapter'
+ AND command.result_json::jsonb->>'attachmentSetId'=source.id AND command.result_json::jsonb->>'ownerVersion'=(source.expected_target_version+1)::text))) binding ON binding.previous_version=versions.version
+ AND binding.company_id=candidate.company_id AND binding.target_type='payroll_final_pay' AND binding.target_id=candidate.preparation_id WHERE binding.next_version<=candidate.version)
+ SELECT 1 FROM versions WHERE version=candidate.version)) SELECT * FROM settled) terminal WHERE terminal.preparation_id=? AND terminal.company_id=?"#;
+const READ_FINAL_PAY_CANCELLATION_TERMINAL: NativeReadStatement = NativeReadStatement { kind: RD_FINAL_PAY_CANCELLATION_TERMINAL, sql: SQL_FINAL_PAY_CANCELLATION_TERMINAL, bind_count: 3 };
+
+pub const RD_FINAL_PAY_CANCELLATION_SOURCE: &str = "people_payroll_rd_final_pay_cancellation_source";
+const SQL_FINAL_PAY_CANCELLATION_SOURCE: &str = r#"SELECT p.id,p.company_id "companyId",p.run_id "runId",p.task_id "taskId",p.case_id "caseId",p.engagement_id "engagementId",
+ p.version,r.version "runVersion",t.version "taskVersion",c.version "caseVersion",p.status,r.status "runStatus",r.mode,p.prepared_by "preparedBy",t.assignee_id "assigneeId",t.status "taskStatus",c.status "caseStatus",t.clearance_type "clearanceType",
+ (r.submitted_by IS NOT NULL OR r.approved_by IS NOT NULL OR r.posted_by IS NOT NULL) reviewed,
+ (EXISTS(SELECT 1 FROM command_receipts original JOIN hr_payroll_final_pay_events born ON born.id='final-pay-event-'||original.command_id
+ WHERE original.operation='people.payroll.final-pay.prepare' AND original.record_id=p.id AND original.actor_id=p.prepared_by AND original.authority_json::jsonb->>'companyId'=p.company_id
+ AND original.result_json::jsonb->>'id'=p.id AND original.result_json::jsonb->>'taskId'=p.task_id AND original.result_json::jsonb->>'runId'=p.run_id AND original.result_json::jsonb->>'status'='prepared' AND original.result_json::jsonb->>'version'='1'
+ AND born.company_id=p.company_id AND born.preparation_id=p.id AND born.run_id=p.run_id AND born.task_id=p.task_id AND born.actor_id=p.prepared_by AND born.action='prepared') AND EXISTS(WITH RECURSIVE versions(version) AS(SELECT 1::bigint UNION SELECT binding.next_version FROM versions JOIN (SELECT source.company_id,source.target_type,source.target_id,
+ source.expected_target_version previous_version,source.expected_target_version+1 next_version,
+ command.command_id,to_jsonb(event) event_image,to_jsonb(source) set_image
+ FROM attachment_sets source JOIN attachment_events event ON event.company_id=source.company_id AND event.set_id=source.id AND event.action='set.bound'
+ JOIN command_receipts command ON command.command_id=source.bound_command_id AND command.record_id=source.target_id AND command.actor_id=event.actor_id
+ AND command.authority_json::jsonb->>'companyId'=source.company_id
+ WHERE source.state='bound' AND event.details_json::jsonb->>'bindingId'=source.target_id AND
+ ((command.operation='attachment.record.bind' AND source.component_kind='record' AND event.details_json::jsonb->>'bindingType'='record_document'
+ AND command.result_json::jsonb->>'setId'=source.id AND command.result_json::jsonb->>'version'=(source.expected_target_version+1)::text)
+ OR(command.operation='attachment.compatibility.bind' AND event.details_json::jsonb->>'bindingType'='legacy_upload_adapter'
+ AND command.result_json::jsonb->>'attachmentSetId'=source.id AND command.result_json::jsonb->>'ownerVersion'=(source.expected_target_version+1)::text))) binding ON binding.previous_version=versions.version AND binding.company_id=p.company_id AND binding.target_type='payroll_final_pay' AND binding.target_id=p.id WHERE binding.next_version<=(CASE WHEN p.status='prepared' THEN p.version ELSE (SELECT (cancel.evidence_json::jsonb->'preparation'->>'version')::bigint FROM hr_payroll_final_pay_events cancel JOIN command_receipts command ON cancel.id='final-pay-cancel-event-'||command.command_id AND command.operation='people.payroll.final-pay.cancel' AND command.record_id=p.id AND command.authority_json::jsonb->>'companyId'=p.company_id WHERE cancel.preparation_id=p.id AND cancel.company_id=p.company_id AND cancel.action='cancelled' ORDER BY cancel.id LIMIT 1) END)) SELECT 1 FROM versions WHERE version=(CASE WHEN p.status='prepared' THEN p.version ELSE (SELECT (cancel.evidence_json::jsonb->'preparation'->>'version')::bigint FROM hr_payroll_final_pay_events cancel JOIN command_receipts command ON cancel.id='final-pay-cancel-event-'||command.command_id AND command.operation='people.payroll.final-pay.cancel' AND command.record_id=p.id AND command.authority_json::jsonb->>'companyId'=p.company_id WHERE cancel.preparation_id=p.id AND cancel.company_id=p.company_id AND cancel.action='cancelled' ORDER BY cancel.id LIMIT 1) END))) "originalPreparation",(EXISTS(SELECT 1 FROM command_receipts parent JOIN audit_events a ON a.command_id=parent.command_id AND a.action=parent.operation AND a.record_id=c.id
+ JOIN outbox_events o ON o.command_id=parent.command_id AND o.event_type=parent.operation AND o.aggregate_id=c.id AND o.aggregate_version=a.record_version
+ WHERE parent.operation='people.lifecycle.cancel' AND parent.record_id=c.id AND parent.authority_json::jsonb->>'companyId'=c.company_id
+ AND parent.result_json::jsonb->>'id'=c.id AND parent.result_json::jsonb->>'status'='cancelled' AND a.record_version<=c.version)) "originalParentCancellation",
+ to_jsonb(p)::text "preparationImage",to_jsonb(r)::text "runImage",to_jsonb(t)::text "taskImage",to_jsonb(c)::text "caseImage",to_jsonb(e)::text "engagementImage",
+ jsonb_build_object('items',COALESCE((SELECT jsonb_agg(to_jsonb(child) ORDER BY child.id) FROM hr_payroll_items child WHERE child.run_id=r.id),'[]'::jsonb),'postings',COALESCE((SELECT jsonb_agg(to_jsonb(child) ORDER BY child.id) FROM hr_payroll_postings child WHERE child.run_id=r.id),'[]'::jsonb),'payslips',COALESCE((SELECT jsonb_agg(to_jsonb(child) ORDER BY child.id) FROM hr_issued_payslips child WHERE child.run_id=r.id),'[]'::jsonb),'batches',COALESCE((SELECT jsonb_agg(to_jsonb(child) ORDER BY child.id) FROM hr_payment_batches child WHERE child.company_id=r.company_id AND child.source_type='payroll' AND child.source_id=r.id),'[]'::jsonb),'deductions',COALESCE((SELECT jsonb_agg(to_jsonb(child) ORDER BY child.id) FROM hr_payroll_deduction_consumptions child WHERE child.run_id=r.id AND child.company_id=r.company_id),'[]'::jsonb),'corrections',COALESCE((SELECT jsonb_agg(to_jsonb(child) ORDER BY child.id) FROM hr_payroll_corrections child WHERE child.run_id=r.id AND child.company_id=r.company_id),'[]'::jsonb))::text "childrenImage",
+ (COALESCE((SELECT jsonb_agg(to_jsonb(child) ORDER BY child.id) FROM hr_payroll_final_pay_events child WHERE child.preparation_id=p.id AND child.company_id=p.company_id AND child.id<>?),'[]'::jsonb))::text "eventsImage"
+ FROM hr_payroll_final_pay_preparations p JOIN hr_payroll_runs r ON r.id=p.run_id AND r.company_id=p.company_id AND r.scope_engagement_id=p.engagement_id
+ JOIN people_preparation_tasks t ON t.id=p.task_id AND t.company_id=p.company_id AND t.case_id=p.case_id
+ JOIN people_lifecycle_cases c ON c.id=p.case_id AND c.company_id=p.company_id AND c.engagement_id=p.engagement_id
+ JOIN hr_engagements e ON e.id=p.engagement_id AND e.company_id=p.company_id AND e.person_id=c.person_id
+ WHERE r.id=? AND r.company_id=?"#;
+const READ_FINAL_PAY_CANCELLATION_SOURCE: NativeReadStatement = NativeReadStatement { kind: RD_FINAL_PAY_CANCELLATION_SOURCE, sql: SQL_FINAL_PAY_CANCELLATION_SOURCE, bind_count: 3 };
+
+pub const RD_EXPENSE_WORKFLOW_APPROVED_PEOPLE: &str = "people_payroll_rd_expense_workflow_approved_people";
+const SQL_EXPENSE_WORKFLOW_APPROVED_PEOPLE: &str = r#"SELECT DISTINCT s.approver_user_id FROM (SELECT "id","instance_id","ordinal","approver_user_id","authority","state","approver_pool_json","required_role","stage","route_snapshot_json" FROM approval_steps) s JOIN (SELECT "id","company_id","branch_id","department_id","record_type","record_id","phase","cycle","requester_user_id","assignee_user_id","state","current_step","blocked_reason","version","created_at","updated_at","insertion_order" FROM approval_instances) i ON i.id=s.instance_id WHERE i.record_type='expense' AND i.record_id=? AND i.company_id=? AND s.state='approved' AND i.cycle=(SELECT MAX(cycle) FROM (SELECT "id","company_id","branch_id","department_id","record_type","record_id","phase","cycle","requester_user_id","assignee_user_id","state","current_step","blocked_reason","version","created_at","updated_at","insertion_order" FROM approval_instances) approval_instances WHERE record_type='expense' AND record_id=?)"#;
+const READ_EXPENSE_WORKFLOW_APPROVED_PEOPLE: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_WORKFLOW_APPROVED_PEOPLE, sql: SQL_EXPENSE_WORKFLOW_APPROVED_PEOPLE, bind_count: 3 };
+
+pub const RD_EXPENSE_PAYMENT_DRAFT_BY_ID_COMPANY: &str = "people_payroll_rd_expense_payment_draft_by_id_company";
+const SQL_EXPENSE_PAYMENT_DRAFT_BY_ID_COMPANY: &str = r#"SELECT * FROM expense_payment_drafts WHERE id=? AND company_id=?"#;
+const READ_EXPENSE_PAYMENT_DRAFT_BY_ID_COMPANY: NativeReadStatement = NativeReadStatement { kind: RD_EXPENSE_PAYMENT_DRAFT_BY_ID_COMPANY, sql: SQL_EXPENSE_PAYMENT_DRAFT_BY_ID_COMPANY, bind_count: 2 };
+
+pub const RD_EXECUTIVE_ENGAGEMENT_SOURCE: &str = "people_payroll_rd_executive_engagement_source";
+const SQL_EXECUTIVE_ENGAGEMENT_SOURCE: &str = r#"SELECT 1 FROM hr_people p JOIN hr_engagements e ON e.person_id=p.id AND e.company_id=p.company_id
+    JOIN (SELECT "id","company_id","code","name","rank","active","version","created_at","updated_at","level_number" FROM staff_levels) l ON l.id=e.level_id AND l.company_id=e.company_id
+    WHERE p.company_id=? AND p.user_id=? AND p.status='active' AND p.merged_into_id IS NULL
+    AND e.status='active' AND e.start_date<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD')
+    AND (e.end_date IS NULL OR e.end_date>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD'))
+    AND l.active=1 AND l.level_number IN (1,2) LIMIT 1"#;
+const READ_EXECUTIVE_ENGAGEMENT_SOURCE: NativeReadStatement = NativeReadStatement { kind: RD_EXECUTIVE_ENGAGEMENT_SOURCE, sql: SQL_EXECUTIVE_ENGAGEMENT_SOURCE, bind_count: 2 };
+
+pub const RD_COMPANY_ACCEPTANCE_INCOMPLETE_PLACEMENT: &str = "people_payroll_rd_company_acceptance_incomplete_placement";
+const SQL_COMPANY_ACCEPTANCE_INCOMPLETE_PLACEMENT: &str = r#"SELECT count(*) count FROM hr_engagements e
+    JOIN hr_people p ON p.id=e.person_id AND p.company_id=e.company_id
+    LEFT JOIN (SELECT "id","company_id","code","name","rank","active","version","created_at","updated_at","level_number" FROM staff_levels) l ON l.id=e.level_id AND l.company_id=e.company_id
+    WHERE e.company_id=? AND e.status='active' AND p.status='active' AND (l.id IS NULL OR l.active!=1 OR e.position_id IS NULL)"#;
+const READ_COMPANY_ACCEPTANCE_INCOMPLETE_PLACEMENT: NativeReadStatement = NativeReadStatement { kind: RD_COMPANY_ACCEPTANCE_INCOMPLETE_PLACEMENT, sql: SQL_COMPANY_ACCEPTANCE_INCOMPLETE_PLACEMENT, bind_count: 1 };
+
+
+pub const RD_LEAVE_EVIDENCE_TARGET: &str = "people_payroll_rd_leave_evidence_target";
+const SQL_LEAVE_EVIDENCE_TARGET: &str = r#"SELECT id,company_id,branch_id,department_id,created_by,state,version
+       FROM leave_requests WHERE id=? AND company_id=?"#;
+const READ_LEAVE_EVIDENCE_TARGET: NativeReadStatement = NativeReadStatement { kind: RD_LEAVE_EVIDENCE_TARGET, sql: SQL_LEAVE_EVIDENCE_TARGET, bind_count: 2 };
+
+pub const RD_IAM_SUBJECT_FACTS: &str = "people_payroll_rd_iam_subject_facts";
+const SQL_IAM_SUBJECT_FACTS: &str = r#"SELECT DISTINCT ON (p.id) p.id AS "personId",p.legal_name AS name,
+    COALESCE(NULLIF(p.work_email,''),p.email,'') AS email,
+    COALESCE(p.user_id,(SELECT m.user_id FROM (SELECT "company_id","user_id","principal_id","person_id","status","login_policy","connection_id","identity_id","version","emergency_until" FROM iam_members) m WHERE m.company_id=p.company_id AND m.person_id=p.id AND m.status='active' ORDER BY m.user_id LIMIT 1)) AS "userId",
+    e.department_id AS "departmentId",e.status
+    FROM hr_people p JOIN hr_engagements e ON e.person_id=p.id AND e.company_id=p.company_id
+    WHERE p.company_id=? AND p.merged_into_id IS NULL AND p.status!='archived' AND e.worker_type='employee'
+      AND e.status IN ('active','onboarding','suspended')
+    ORDER BY p.id,e.start_date DESC,e.id"#;
+const READ_IAM_SUBJECT_FACTS: NativeReadStatement = NativeReadStatement { kind: RD_IAM_SUBJECT_FACTS, sql: SQL_IAM_SUBJECT_FACTS, bind_count: 1 };
+
+pub const RD_FINANCE_AI_RECEIPT_CANDIDATES_OPEN: &str = "people_payroll_rd_finance_ai_receipt_candidates_open";
+const SQL_FINANCE_AI_RECEIPT_CANDIDATES_OPEN: &str = r#"SELECT id FROM finance_expenses e WHERE company_id=? AND TRUE AND workflow_version=2 AND cancelled_at IS NULL AND workflow_stage IN ('draft','department_approval','accounts_review','accounts_approval') AND NOT EXISTS(SELECT 1 FROM expense_ai_proposals p WHERE p.expense_id=e.id AND p.company_id=e.company_id AND p.stage=e.workflow_stage AND p.source_version=e.version) ORDER BY updated_at,id LIMIT 20"#;
+const READ_FINANCE_AI_RECEIPT_CANDIDATES_OPEN: NativeReadStatement = NativeReadStatement { kind: RD_FINANCE_AI_RECEIPT_CANDIDATES_OPEN, sql: SQL_FINANCE_AI_RECEIPT_CANDIDATES_OPEN, bind_count: 1 };
+
+pub const RD_FINANCE_AI_RECEIPT_CANDIDATES_ENFORCED: &str = "people_payroll_rd_finance_ai_receipt_candidates_enforced";
+const SQL_FINANCE_AI_RECEIPT_CANDIDATES_ENFORCED: &str = r#"SELECT id FROM finance_expenses e WHERE company_id=? AND EXISTS(WITH expense_company_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) SELECT 1 FROM expense_company_clock WHERE ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=e.company_id AND starts_at<=expense_company_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=e.company_id AND retained_at<=expense_company_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='people-expenses' AND purchase.package_version=1) AND EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=e.company_id AND starts_at<=expense_company_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=e.company_id AND retained_at<=expense_company_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') parent WHERE parent.package_id='people' AND parent.package_version IN (1))))) AND workflow_version=2 AND cancelled_at IS NULL AND workflow_stage IN ('draft','department_approval','accounts_review','accounts_approval') AND NOT EXISTS(SELECT 1 FROM expense_ai_proposals p WHERE p.expense_id=e.id AND p.company_id=e.company_id AND p.stage=e.workflow_stage AND p.source_version=e.version) ORDER BY updated_at,id LIMIT 20"#;
+const READ_FINANCE_AI_RECEIPT_CANDIDATES_ENFORCED: NativeReadStatement = NativeReadStatement { kind: RD_FINANCE_AI_RECEIPT_CANDIDATES_ENFORCED, sql: SQL_FINANCE_AI_RECEIPT_CANDIDATES_ENFORCED, bind_count: 1 };
+
+pub const RD_FINANCIAL_PRODUCT_ENTRY_DEV_EXPENSE_NOHR: &str = "people_payroll_rd_financial_product_entry_dev_expense_nohr";
+const SQL_FINANCIAL_PRODUCT_ENTRY_DEV_EXPENSE_NOHR: &str = r#"WITH people_financial_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms)
+  SELECT a.modules_json FROM assignments a CROSS JOIN(SELECT ?::text company_id,NULL::text branch_id,NULL::text department_id)workforce_actor_scope CROSS JOIN people_financial_clock
+  WHERE a.id=? AND a.user_id=? AND a.role=? AND a.company_id=workforce_actor_scope.company_id AND a.scope_kind='holding' AND a.version=?
+  AND (EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))
+  AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions revoked WHERE revoked.session_id=? AND revoked.company_id=workforce_actor_scope.company_id AND revoked.user_id=a.user_id)
+  AND TRUE AND TRUE
+  AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=workforce_actor_scope.company_id AND starts_at<=people_financial_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=workforce_actor_scope.company_id AND retained_at<=people_financial_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='people-expenses' AND purchase.package_version=1) AND EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=workforce_actor_scope.company_id AND starts_at<=people_financial_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=workforce_actor_scope.company_id AND retained_at<=people_financial_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') parent WHERE parent.package_id='people' AND parent.package_version IN (1))))
+  AND (?::text IS NULL OR EXISTS(SELECT 1 FROM finance_expenses e WHERE e.id=? AND e.company_id=workforce_actor_scope.company_id))"#;
+const READ_FINANCIAL_PRODUCT_ENTRY_DEV_EXPENSE_NOHR: NativeReadStatement = NativeReadStatement { kind: RD_FINANCIAL_PRODUCT_ENTRY_DEV_EXPENSE_NOHR, sql: SQL_FINANCIAL_PRODUCT_ENTRY_DEV_EXPENSE_NOHR, bind_count: 24 };
+
+pub const RD_FINANCIAL_PRODUCT_ENTRY_DEV_EXPENSE_HR: &str = "people_payroll_rd_financial_product_entry_dev_expense_hr";
+const SQL_FINANCIAL_PRODUCT_ENTRY_DEV_EXPENSE_HR: &str = r#"WITH people_financial_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms)
+  SELECT a.modules_json FROM assignments a CROSS JOIN(SELECT ?::text company_id,NULL::text branch_id,NULL::text department_id)workforce_actor_scope CROSS JOIN people_financial_clock
+  WHERE a.id=? AND a.user_id=? AND a.role=? AND a.company_id=workforce_actor_scope.company_id AND a.scope_kind='holding' AND a.version=?
+  AND (EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM (SELECT "company_id","kind","scope_id","version","position_id","person_id","effective_at" FROM authority_seats) s JOIN (SELECT "id", "user_id", "company_id", "legal_name", "preferred_name", "email", "phone", "country_code", "status", "version", "created_by", "created_at", "updated_at", "merged_into_id", "work_email", "work_phone" FROM hr_people) p ON p.id=s.person_id AND p.company_id=s.company_id AND p.status='active' AND p.merged_into_id IS NULL JOIN (SELECT "id", "person_id", "company_id", "branch_id", "department_id", "worker_type", "employment_type", "status", "start_date", "end_date", "manager_person_id", "job_title", "currency", "version", "created_by", "created_at", "updated_at", "pay_group_id", "level_id", "position_id", "self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id AND e.status='active' WHERE s.company_id=? AND s.kind='hr' AND s.scope_id=? AND s.version=? AND s.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND iam_same_person(p.user_id,?,s.company_id)))
+  AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions revoked WHERE revoked.session_id=? AND revoked.company_id=workforce_actor_scope.company_id AND revoked.user_id=a.user_id)
+  AND TRUE AND TRUE
+  AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=workforce_actor_scope.company_id AND starts_at<=people_financial_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=workforce_actor_scope.company_id AND retained_at<=people_financial_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='people-expenses' AND purchase.package_version=1) AND EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=workforce_actor_scope.company_id AND starts_at<=people_financial_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=workforce_actor_scope.company_id AND retained_at<=people_financial_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') parent WHERE parent.package_id='people' AND parent.package_version IN (1))))
+  AND (?::text IS NULL OR EXISTS(SELECT 1 FROM finance_expenses e WHERE e.id=? AND e.company_id=workforce_actor_scope.company_id))"#;
+const READ_FINANCIAL_PRODUCT_ENTRY_DEV_EXPENSE_HR: NativeReadStatement = NativeReadStatement { kind: RD_FINANCIAL_PRODUCT_ENTRY_DEV_EXPENSE_HR, sql: SQL_FINANCIAL_PRODUCT_ENTRY_DEV_EXPENSE_HR, bind_count: 28 };
+
+pub const RD_FINANCIAL_PRODUCT_ENTRY_DEV_PAYROLL_NOHR: &str = "people_payroll_rd_financial_product_entry_dev_payroll_nohr";
+const SQL_FINANCIAL_PRODUCT_ENTRY_DEV_PAYROLL_NOHR: &str = r#"WITH people_financial_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms)
+  SELECT a.modules_json FROM assignments a CROSS JOIN(SELECT ?::text company_id,NULL::text branch_id,NULL::text department_id)workforce_actor_scope CROSS JOIN people_financial_clock
+  WHERE a.id=? AND a.user_id=? AND a.role=? AND a.company_id=workforce_actor_scope.company_id AND a.scope_kind='holding' AND a.version=?
+  AND (EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))
+  AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions revoked WHERE revoked.session_id=? AND revoked.company_id=workforce_actor_scope.company_id AND revoked.user_id=a.user_id)
+  AND TRUE AND TRUE
+  AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=workforce_actor_scope.company_id AND starts_at<=people_financial_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=workforce_actor_scope.company_id AND retained_at<=people_financial_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='people-payroll' AND purchase.package_version=1) AND EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=workforce_actor_scope.company_id AND starts_at<=people_financial_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=workforce_actor_scope.company_id AND retained_at<=people_financial_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') parent WHERE parent.package_id='people' AND parent.package_version IN (1))))
+  AND (?::text IS NULL OR EXISTS(SELECT 1 FROM hr_payroll_runs r WHERE r.id=? AND r.company_id=workforce_actor_scope.company_id))"#;
+const READ_FINANCIAL_PRODUCT_ENTRY_DEV_PAYROLL_NOHR: NativeReadStatement = NativeReadStatement { kind: RD_FINANCIAL_PRODUCT_ENTRY_DEV_PAYROLL_NOHR, sql: SQL_FINANCIAL_PRODUCT_ENTRY_DEV_PAYROLL_NOHR, bind_count: 24 };
+
+pub const RD_FINANCIAL_PRODUCT_ENTRY_DEV_PAYROLL_HR: &str = "people_payroll_rd_financial_product_entry_dev_payroll_hr";
+const SQL_FINANCIAL_PRODUCT_ENTRY_DEV_PAYROLL_HR: &str = r#"WITH people_financial_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms)
+  SELECT a.modules_json FROM assignments a CROSS JOIN(SELECT ?::text company_id,NULL::text branch_id,NULL::text department_id)workforce_actor_scope CROSS JOIN people_financial_clock
+  WHERE a.id=? AND a.user_id=? AND a.role=? AND a.company_id=workforce_actor_scope.company_id AND a.scope_kind='holding' AND a.version=?
+  AND (EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM (SELECT "company_id","kind","scope_id","version","position_id","person_id","effective_at" FROM authority_seats) s JOIN (SELECT "id", "user_id", "company_id", "legal_name", "preferred_name", "email", "phone", "country_code", "status", "version", "created_by", "created_at", "updated_at", "merged_into_id", "work_email", "work_phone" FROM hr_people) p ON p.id=s.person_id AND p.company_id=s.company_id AND p.status='active' AND p.merged_into_id IS NULL JOIN (SELECT "id", "person_id", "company_id", "branch_id", "department_id", "worker_type", "employment_type", "status", "start_date", "end_date", "manager_person_id", "job_title", "currency", "version", "created_by", "created_at", "updated_at", "pay_group_id", "level_id", "position_id", "self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id AND e.status='active' WHERE s.company_id=? AND s.kind='hr' AND s.scope_id=? AND s.version=? AND s.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND iam_same_person(p.user_id,?,s.company_id)))
+  AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions revoked WHERE revoked.session_id=? AND revoked.company_id=workforce_actor_scope.company_id AND revoked.user_id=a.user_id)
+  AND TRUE AND TRUE
+  AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=workforce_actor_scope.company_id AND starts_at<=people_financial_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=workforce_actor_scope.company_id AND retained_at<=people_financial_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='people-payroll' AND purchase.package_version=1) AND EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=workforce_actor_scope.company_id AND starts_at<=people_financial_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=workforce_actor_scope.company_id AND retained_at<=people_financial_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') parent WHERE parent.package_id='people' AND parent.package_version IN (1))))
+  AND (?::text IS NULL OR EXISTS(SELECT 1 FROM hr_payroll_runs r WHERE r.id=? AND r.company_id=workforce_actor_scope.company_id))"#;
+const READ_FINANCIAL_PRODUCT_ENTRY_DEV_PAYROLL_HR: NativeReadStatement = NativeReadStatement { kind: RD_FINANCIAL_PRODUCT_ENTRY_DEV_PAYROLL_HR, sql: SQL_FINANCIAL_PRODUCT_ENTRY_DEV_PAYROLL_HR, bind_count: 28 };
+
+pub const RD_FINANCIAL_PRODUCT_ENTRY_PROD_UNBUILT_EXPENSE_NOHR: &str = "people_payroll_rd_financial_product_entry_prod_unbuilt_expense_nohr";
+const SQL_FINANCIAL_PRODUCT_ENTRY_PROD_UNBUILT_EXPENSE_NOHR: &str = r#"WITH people_financial_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms)
+  SELECT a.modules_json FROM assignments a CROSS JOIN(SELECT ?::text company_id,NULL::text branch_id,NULL::text department_id)workforce_actor_scope CROSS JOIN people_financial_clock
+  WHERE a.id=? AND a.user_id=? AND a.role=? AND a.company_id=workforce_actor_scope.company_id AND a.scope_kind='holding' AND a.version=?
+  AND (EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))
+  AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions revoked WHERE revoked.session_id=? AND revoked.company_id=workforce_actor_scope.company_id AND revoked.user_id=a.user_id)
+  AND EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=workforce_actor_scope.company_id AND f.module_id='people_payroll' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END)) AND EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=workforce_actor_scope.company_id AND f.module_id='finance' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END))
+  AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=workforce_actor_scope.company_id AND starts_at<=people_financial_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=workforce_actor_scope.company_id AND retained_at<=people_financial_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='people-expenses' AND purchase.package_version=1) AND EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=workforce_actor_scope.company_id AND starts_at<=people_financial_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=workforce_actor_scope.company_id AND retained_at<=people_financial_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') parent WHERE parent.package_id='people' AND parent.package_version IN (1))))
+  AND (?::text IS NULL OR EXISTS(SELECT 1 FROM finance_expenses e WHERE e.id=? AND e.company_id=workforce_actor_scope.company_id))"#;
+const READ_FINANCIAL_PRODUCT_ENTRY_PROD_UNBUILT_EXPENSE_NOHR: NativeReadStatement = NativeReadStatement { kind: RD_FINANCIAL_PRODUCT_ENTRY_PROD_UNBUILT_EXPENSE_NOHR, sql: SQL_FINANCIAL_PRODUCT_ENTRY_PROD_UNBUILT_EXPENSE_NOHR, bind_count: 24 };
+
+pub const RD_FINANCIAL_PRODUCT_ENTRY_PROD_UNBUILT_EXPENSE_HR: &str = "people_payroll_rd_financial_product_entry_prod_unbuilt_expense_hr";
+const SQL_FINANCIAL_PRODUCT_ENTRY_PROD_UNBUILT_EXPENSE_HR: &str = r#"WITH people_financial_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms)
+  SELECT a.modules_json FROM assignments a CROSS JOIN(SELECT ?::text company_id,NULL::text branch_id,NULL::text department_id)workforce_actor_scope CROSS JOIN people_financial_clock
+  WHERE a.id=? AND a.user_id=? AND a.role=? AND a.company_id=workforce_actor_scope.company_id AND a.scope_kind='holding' AND a.version=?
+  AND (EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM (SELECT "company_id","kind","scope_id","version","position_id","person_id","effective_at" FROM authority_seats) s JOIN (SELECT "id", "user_id", "company_id", "legal_name", "preferred_name", "email", "phone", "country_code", "status", "version", "created_by", "created_at", "updated_at", "merged_into_id", "work_email", "work_phone" FROM hr_people) p ON p.id=s.person_id AND p.company_id=s.company_id AND p.status='active' AND p.merged_into_id IS NULL JOIN (SELECT "id", "person_id", "company_id", "branch_id", "department_id", "worker_type", "employment_type", "status", "start_date", "end_date", "manager_person_id", "job_title", "currency", "version", "created_by", "created_at", "updated_at", "pay_group_id", "level_id", "position_id", "self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id AND e.status='active' WHERE s.company_id=? AND s.kind='hr' AND s.scope_id=? AND s.version=? AND s.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND iam_same_person(p.user_id,?,s.company_id)))
+  AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions revoked WHERE revoked.session_id=? AND revoked.company_id=workforce_actor_scope.company_id AND revoked.user_id=a.user_id)
+  AND EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=workforce_actor_scope.company_id AND f.module_id='people_payroll' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END)) AND EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=workforce_actor_scope.company_id AND f.module_id='finance' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END))
+  AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=workforce_actor_scope.company_id AND starts_at<=people_financial_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=workforce_actor_scope.company_id AND retained_at<=people_financial_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='people-expenses' AND purchase.package_version=1) AND EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=workforce_actor_scope.company_id AND starts_at<=people_financial_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=workforce_actor_scope.company_id AND retained_at<=people_financial_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') parent WHERE parent.package_id='people' AND parent.package_version IN (1))))
+  AND (?::text IS NULL OR EXISTS(SELECT 1 FROM finance_expenses e WHERE e.id=? AND e.company_id=workforce_actor_scope.company_id))"#;
+const READ_FINANCIAL_PRODUCT_ENTRY_PROD_UNBUILT_EXPENSE_HR: NativeReadStatement = NativeReadStatement { kind: RD_FINANCIAL_PRODUCT_ENTRY_PROD_UNBUILT_EXPENSE_HR, sql: SQL_FINANCIAL_PRODUCT_ENTRY_PROD_UNBUILT_EXPENSE_HR, bind_count: 28 };
+
+pub const RD_FINANCIAL_PRODUCT_ENTRY_PROD_UNBUILT_PAYROLL_NOHR: &str = "people_payroll_rd_financial_product_entry_prod_unbuilt_payroll_nohr";
+const SQL_FINANCIAL_PRODUCT_ENTRY_PROD_UNBUILT_PAYROLL_NOHR: &str = r#"WITH people_financial_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms)
+  SELECT a.modules_json FROM assignments a CROSS JOIN(SELECT ?::text company_id,NULL::text branch_id,NULL::text department_id)workforce_actor_scope CROSS JOIN people_financial_clock
+  WHERE a.id=? AND a.user_id=? AND a.role=? AND a.company_id=workforce_actor_scope.company_id AND a.scope_kind='holding' AND a.version=?
+  AND (EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))
+  AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions revoked WHERE revoked.session_id=? AND revoked.company_id=workforce_actor_scope.company_id AND revoked.user_id=a.user_id)
+  AND EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=workforce_actor_scope.company_id AND f.module_id='people_payroll' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END)) AND EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=workforce_actor_scope.company_id AND f.module_id='finance' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END))
+  AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=workforce_actor_scope.company_id AND starts_at<=people_financial_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=workforce_actor_scope.company_id AND retained_at<=people_financial_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='people-payroll' AND purchase.package_version=1) AND EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=workforce_actor_scope.company_id AND starts_at<=people_financial_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=workforce_actor_scope.company_id AND retained_at<=people_financial_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') parent WHERE parent.package_id='people' AND parent.package_version IN (1))))
+  AND (?::text IS NULL OR EXISTS(SELECT 1 FROM hr_payroll_runs r WHERE r.id=? AND r.company_id=workforce_actor_scope.company_id))"#;
+const READ_FINANCIAL_PRODUCT_ENTRY_PROD_UNBUILT_PAYROLL_NOHR: NativeReadStatement = NativeReadStatement { kind: RD_FINANCIAL_PRODUCT_ENTRY_PROD_UNBUILT_PAYROLL_NOHR, sql: SQL_FINANCIAL_PRODUCT_ENTRY_PROD_UNBUILT_PAYROLL_NOHR, bind_count: 24 };
+
+pub const RD_FINANCIAL_PRODUCT_ENTRY_PROD_UNBUILT_PAYROLL_HR: &str = "people_payroll_rd_financial_product_entry_prod_unbuilt_payroll_hr";
+const SQL_FINANCIAL_PRODUCT_ENTRY_PROD_UNBUILT_PAYROLL_HR: &str = r#"WITH people_financial_clock AS MATERIALIZED(SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms)
+  SELECT a.modules_json FROM assignments a CROSS JOIN(SELECT ?::text company_id,NULL::text branch_id,NULL::text department_id)workforce_actor_scope CROSS JOIN people_financial_clock
+  WHERE a.id=? AND a.user_id=? AND a.role=? AND a.company_id=workforce_actor_scope.company_id AND a.scope_kind='holding' AND a.version=?
+  AND (EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM (SELECT "company_id","kind","scope_id","version","position_id","person_id","effective_at" FROM authority_seats) s JOIN (SELECT "id", "user_id", "company_id", "legal_name", "preferred_name", "email", "phone", "country_code", "status", "version", "created_by", "created_at", "updated_at", "merged_into_id", "work_email", "work_phone" FROM hr_people) p ON p.id=s.person_id AND p.company_id=s.company_id AND p.status='active' AND p.merged_into_id IS NULL JOIN (SELECT "id", "person_id", "company_id", "branch_id", "department_id", "worker_type", "employment_type", "status", "start_date", "end_date", "manager_person_id", "job_title", "currency", "version", "created_by", "created_at", "updated_at", "pay_group_id", "level_id", "position_id", "self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id AND e.status='active' WHERE s.company_id=? AND s.kind='hr' AND s.scope_id=? AND s.version=? AND s.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND iam_same_person(p.user_id,?,s.company_id)))
+  AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions revoked WHERE revoked.session_id=? AND revoked.company_id=workforce_actor_scope.company_id AND revoked.user_id=a.user_id)
+  AND EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=workforce_actor_scope.company_id AND f.module_id='people_payroll' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END)) AND EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=workforce_actor_scope.company_id AND f.module_id='finance' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END))
+  AND ((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=workforce_actor_scope.company_id AND starts_at<=people_financial_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=workforce_actor_scope.company_id AND retained_at<=people_financial_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='people-payroll' AND purchase.package_version=1) AND EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=workforce_actor_scope.company_id AND starts_at<=people_financial_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=workforce_actor_scope.company_id AND retained_at<=people_financial_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') parent WHERE parent.package_id='people' AND parent.package_version IN (1))))
+  AND (?::text IS NULL OR EXISTS(SELECT 1 FROM hr_payroll_runs r WHERE r.id=? AND r.company_id=workforce_actor_scope.company_id))"#;
+const READ_FINANCIAL_PRODUCT_ENTRY_PROD_UNBUILT_PAYROLL_HR: NativeReadStatement = NativeReadStatement { kind: RD_FINANCIAL_PRODUCT_ENTRY_PROD_UNBUILT_PAYROLL_HR, sql: SQL_FINANCIAL_PRODUCT_ENTRY_PROD_UNBUILT_PAYROLL_HR, bind_count: 28 };
+
+
 const READS: &[NativeReadStatement] = &[
     READ_RD_LEAVE_REPORT_1,
     READ_RD_LEAVE_REPORT_2,
@@ -5289,6 +5588,24 @@ const READS: &[NativeReadStatement] = &[
     READ_PROJECT_WORKER_STARTUP_ENTRY_DEV_LEARN,
     READ_PROJECT_WORKER_STARTUP_ENTRY_PROD_UNBUILT_PROJECTS,
     READ_PROJECT_WORKER_STARTUP_ENTRY_PROD_UNBUILT_LEARN,
+    READ_FINAL_PAY_CANCELLATION_TERMINAL,
+    READ_FINAL_PAY_CANCELLATION_SOURCE,
+    READ_EXPENSE_WORKFLOW_APPROVED_PEOPLE,
+    READ_EXPENSE_PAYMENT_DRAFT_BY_ID_COMPANY,
+    READ_EXECUTIVE_ENGAGEMENT_SOURCE,
+    READ_COMPANY_ACCEPTANCE_INCOMPLETE_PLACEMENT,
+    READ_LEAVE_EVIDENCE_TARGET,
+    READ_IAM_SUBJECT_FACTS,
+    READ_FINANCE_AI_RECEIPT_CANDIDATES_OPEN,
+    READ_FINANCE_AI_RECEIPT_CANDIDATES_ENFORCED,
+    READ_FINANCIAL_PRODUCT_ENTRY_DEV_EXPENSE_NOHR,
+    READ_FINANCIAL_PRODUCT_ENTRY_DEV_EXPENSE_HR,
+    READ_FINANCIAL_PRODUCT_ENTRY_DEV_PAYROLL_NOHR,
+    READ_FINANCIAL_PRODUCT_ENTRY_DEV_PAYROLL_HR,
+    READ_FINANCIAL_PRODUCT_ENTRY_PROD_UNBUILT_EXPENSE_NOHR,
+    READ_FINANCIAL_PRODUCT_ENTRY_PROD_UNBUILT_EXPENSE_HR,
+    READ_FINANCIAL_PRODUCT_ENTRY_PROD_UNBUILT_PAYROLL_NOHR,
+    READ_FINANCIAL_PRODUCT_ENTRY_PROD_UNBUILT_PAYROLL_HR,
 ];
 
 /// Whether a kind is an allow-listed owner read (never a write command).
@@ -5728,7 +6045,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 651);
+        assert_eq!(READS.len(), 669);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -5753,7 +6070,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 651);
+        assert_eq!(READS.len(), 669);
     }
 
     #[test]
@@ -6147,7 +6464,7 @@ mod tests {
             assert!(read.sql.contains(needle), "{}", read.kind);
             assert!(is_read(kind), "{}", read.kind);
         }
-        assert_eq!(READS.len(), 651);
+        assert_eq!(READS.len(), 669);
     }
 
 
@@ -6197,7 +6514,7 @@ mod tests {
             assembled_fragment_read(RD_PEOPLE_CURRENT_ALLOWED_FRAG, "TRUE; DROP TABLE t"),
             Some(Err(()))
         );
-        assert_eq!(READS.len(), 651);
+        assert_eq!(READS.len(), 669);
     }
 
     #[test]
@@ -6221,6 +6538,37 @@ mod tests {
             assert!(read.sql.contains(needle), "{}", read.kind);
             assert!(is_read(kind), "{}", read.kind);
         }
-        assert_eq!(READS.len(), 651);
+        assert_eq!(READS.len(), 669);
+    }
+    #[test]
+    fn pp_g5r2_six_site_read_plans_are_ledger_free_and_bounded() {
+        for (kind, binds, needle) in [
+            (RD_LEAVE_EVIDENCE_TARGET, 2usize, "FROM leave_requests WHERE id=? AND company_id=?"),
+            (RD_IAM_SUBJECT_FACTS, 1usize, "DISTINCT ON (p.id)"),
+            (RD_FINANCE_AI_RECEIPT_CANDIDATES_OPEN, 1usize, "AND TRUE AND workflow_version=2"),
+            (RD_FINANCE_AI_RECEIPT_CANDIDATES_ENFORCED, 1usize, "expense_company_clock"),
+            (RD_FINANCIAL_PRODUCT_ENTRY_DEV_EXPENSE_NOHR, 24usize, "AND TRUE AND TRUE"),
+            (RD_FINANCIAL_PRODUCT_ENTRY_DEV_EXPENSE_HR, 28usize, "AND TRUE AND TRUE"),
+            (RD_FINANCIAL_PRODUCT_ENTRY_DEV_PAYROLL_NOHR, 24usize, "hr_payroll_runs r WHERE r.id=?"),
+            (RD_FINANCIAL_PRODUCT_ENTRY_DEV_PAYROLL_HR, 28usize, "hr_payroll_runs r WHERE r.id=?"),
+            (RD_FINANCIAL_PRODUCT_ENTRY_PROD_UNBUILT_EXPENSE_NOHR, 24usize, "company_feature_rollouts f WHERE f.company_id=workforce_actor_scope.company_id AND f.module_id='people_payroll'"),
+            (RD_FINANCIAL_PRODUCT_ENTRY_PROD_UNBUILT_EXPENSE_HR, 28usize, "company_feature_rollouts f WHERE f.company_id=workforce_actor_scope.company_id AND f.module_id='people_payroll'"),
+            (RD_FINANCIAL_PRODUCT_ENTRY_PROD_UNBUILT_PAYROLL_NOHR, 24usize, "hr_payroll_runs r WHERE r.id=?"),
+            (RD_FINANCIAL_PRODUCT_ENTRY_PROD_UNBUILT_PAYROLL_HR, 28usize, "hr_payroll_runs r WHERE r.id=?"),
+        ] {
+            let read = read_statement(kind).expect("read kind");
+            let upper = read.sql.to_ascii_uppercase();
+            assert!(!upper.contains("INSERT"), "{}", read.kind);
+            assert!(!upper.contains("UPDATE "), "{}", read.kind);
+            assert!(!upper.contains("DELETE "), "{}", read.kind);
+            assert!(!upper.contains("FOR UPDATE"), "{}", read.kind);
+            assert!(!upper.contains("FOR SHARE"), "{}", read.kind);
+            assert_eq!(read.bind_count, binds, "{}", read.kind);
+            assert_eq!(read.sql.matches('?').count(), binds, "{}", read.kind);
+            assert!(read.sql.contains(needle), "{}", read.kind);
+            assert!(is_read(kind), "{}", read.kind);
+        }
+        let payroll = read_statement(RD_FINANCIAL_PRODUCT_ENTRY_DEV_PAYROLL_NOHR).expect("read kind");
+        assert!(payroll.sql.contains("people_financial_clock"));
     }
 }

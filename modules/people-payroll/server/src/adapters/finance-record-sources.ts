@@ -1,4 +1,5 @@
 import "server-only";
+import { nativePpLock } from '@erpx/people-payroll-server/adapters/native-people-payroll-command';
 
 /** Closed owner identities for retained Payroll ledger history. Adjustments
  * and final pay post through the same run posting. Payment batches also serve
@@ -24,7 +25,7 @@ export const payrollFinanceRecordSources = {
 } as const;
 
 /** Query-free native Payroll relationships; this never purchases Payroll. */
-export function payrollFinanceRecordSourceReadLocks(database:import("@erpx/platform-runtime-server/public/runtime/types").SqlDatabase){return database.prepare('LOCK TABLE hr_payroll_postings,hr_payroll_runs,hr_payroll_payment_settlements,hr_payment_batches,hr_payment_batch_items,hr_payroll_statutory_remittances,hr_payroll_recoveries,hr_payroll_items IN SHARE ROW EXCLUSIVE MODE');}
+export function payrollFinanceRecordSourceReadLocks(database:import("@erpx/platform-runtime-server/public/runtime/types").SqlDatabase){return nativePpLock('pp_lock_payroll_finance_record_sources',[]).withContext({db:database});}
 
 /** These immutable native sources retain the same exact Company/run/item
  * conditions as the public identity reader, with their full row witnesses. */

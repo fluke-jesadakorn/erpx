@@ -17,7 +17,6 @@ describe('People Payroll read-tail r25 parameterized family dedupe', () => {
 
   test('each caller keeps no local copy and uses one shared symbol', () => {
     const callers: [string, number, string][] = [
-      ['expense-payment-read.ts', 1, 'expense_payment_drafts'],
       ['leave.ts', 1, 'leave_requests'],
       ['expenses.ts', 1, 'finance_expenses'],
     ];
@@ -26,7 +25,8 @@ describe('People Payroll read-tail r25 parameterized family dedupe', () => {
       expect(s, name).not.toContain(quoted(ppRd25ByIdCompany(calledTable)));
       expect(s.match(/ppRd25ByIdCompany/g) ?? [], name).toHaveLength(count + 1);
     }
-    expect(src('expense-payment-read.ts')).toContain("ppRd25ByIdCompany('expense_payment_drafts')");
+    expect(src('expense-payment-read.ts')).not.toContain('ppRd25ByIdCompany');
+    expect(src('expense-payment-read.ts')).toContain('PEOPLE_PAYROLL_RD_EXPENSE_PAYMENT_DRAFT_BY_ID_COMPANY');
     expect(src('expenses.ts')).toContain("ppRd25ByIdCompany('finance_expenses')");
   });
 
