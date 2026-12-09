@@ -73,6 +73,7 @@ export const MANUFACTURING_RD_PURCHASE_SOURCE_ACCOUNTING = 'purchase-source-acco
 export const MANUFACTURING_RD_PURCHASE_APPROVED_SCENARIO = 'purchase-approved-scenario';
 export const MANUFACTURING_RD_PURCHASE_APPROVED_RECOMMENDATION = 'purchase-approved-recommendation';
 export const MANUFACTURING_RD_PURCHASE_WORKSPACE_RECORDS = 'purchase-workspace-records';
+export const MANUFACTURING_RD_ATTACHMENT_PURCHASE_RECORD = 'attachment-purchase-record';
 
 /** Caller-unit guard kinds. Each plans one exact read-only assertion condition
  * through the owner registry and hands it to the Workflow assertion writer. */
@@ -130,6 +131,7 @@ export type NativeManufacturingReadScope = Readonly<{
   departmentId?: string;
   role?: string;
   limit?: number;
+  kind?: string;
 }>;
 
 export type NativeManufacturingPlan = Readonly<{
@@ -195,6 +197,7 @@ const KINDS = new Set<string>([
   MANUFACTURING_RD_PURCHASE_APPROVED_SCENARIO,
   MANUFACTURING_RD_PURCHASE_APPROVED_RECOMMENDATION,
   MANUFACTURING_RD_PURCHASE_WORKSPACE_RECORDS,
+  MANUFACTURING_RD_ATTACHMENT_PURCHASE_RECORD,
 ]);
 
 const GUARDS = new Set<string>([
@@ -254,7 +257,7 @@ function validateScope(scope: NativeManufacturingReadScope, invalidScope: () => 
   for (const value of [scope.version, scope.now, scope.ordinal, scope.fromMs, scope.toMs, scope.cursorPostedAt, scope.limit]) {
     if (value !== undefined && !Number.isSafeInteger(value)) invalidScope();
   }
-  for (const value of [scope.id, scope.companyId, scope.branchId, scope.specificationId, scope.orderId, scope.productId, scope.status, scope.userId, scope.assignmentId, scope.module, scope.commandId, scope.operation, scope.recordId, scope.actorId, scope.currency, scope.query, scope.cursorId, scope.departmentId, scope.role]) {
+  for (const value of [scope.id, scope.companyId, scope.branchId, scope.specificationId, scope.orderId, scope.productId, scope.status, scope.userId, scope.assignmentId, scope.module, scope.commandId, scope.operation, scope.recordId, scope.actorId, scope.currency, scope.query, scope.cursorId, scope.departmentId, scope.role, scope.kind]) {
     if (value !== undefined && (value.length === 0 || value.length > 200)) invalidScope();
   }
 }

@@ -11,16 +11,16 @@ import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/typ
 import type {CapabilityPurpose} from "@erpx/commercial-server/public/rules/packages";
 import type {AttachmentOperation} from "@erpx/files-server/public/attachments/types";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
-import {manufacturingPurchaseRecordRows,manufacturingPurchaseSourceReadLocks,clearCommandAssertions,type ManufacturingPurchaseTarget} from "@erpx/manufacturing-server/adapters/purchases";
+import {manufacturingPurchaseSourceReadLocks,clearCommandAssertions,type ManufacturingPurchaseTarget} from "@erpx/manufacturing-server/adapters/purchases";
 import {manufacturingSelectedAssignmentExists} from "./manufacturing-read-sql-fragments";
 import {manufacturingPurchaseScopedSelect} from "./manufacturing-read-tail-r24-sql";
-import {manufacturingPurchaseRecordSelect} from "./manufacturing-read-tail-r16-sql";
 import {manufacturingAllowedSelect} from "./manufacturing-read-tail-r31-sql";
+import {nativeManufacturingReadFirst,MANUFACTURING_RD_ATTACHMENT_PURCHASE_RECORD} from "./native-manufacturing-read";
 export type ManufacturingAttachmentPurchase={companyId:string;capability:string;purpose:CapabilityPurpose;actor:WorkContext;targetId:string;kind:ManufacturingPurchaseTarget["kind"];advanced:boolean;witness:string};
 function kind(type:string){return type==="manufacturing_spec"?"specification":type==="production_run"?"order":type==="planning_scenario"?"scenario":null;}
 export async function manufacturingAttachmentPurchaseScope(database:SqlDatabase,actor:WorkContext,type:string,id:string,purpose:CapabilityPurpose="settle-existing"):Promise<ManufacturingAttachmentPurchase|null>{
  const target=kind(type);if(!target||await manufacturingPackageEnforcementMode()==="disabled")return null;
- const row=await database.prepare(manufacturingPurchaseRecordSelect("capability,advanced,witness::text witness",manufacturingPurchaseRecordRows,"actual_production_file","id=? AND company_id=? AND kind=?")).bind(id,actor.companyId,target).first<{capability:string;advanced:boolean;witness:string}>();if(!row)throw new ApiError(404,"ATTACHMENT_TARGET_NOT_FOUND","The original production source is unavailable.");return {companyId:actor.companyId,capability:row.capability,purpose,actor,targetId:id,kind:target,advanced:row.advanced,witness:row.witness};
+ const row=await nativeManufacturingReadFirst<{capability:string;advanced:boolean;witness:string}>(MANUFACTURING_RD_ATTACHMENT_PURCHASE_RECORD,{id,companyId:actor.companyId,kind:target},database);if(!row)throw new ApiError(404,"ATTACHMENT_TARGET_NOT_FOUND","The original production source is unavailable.");return {companyId:actor.companyId,capability:row.capability,purpose,actor,targetId:id,kind:target,advanced:row.advanced,witness:row.witness};
 }
 function sourcePredicate(permission:string){const tail=`WHERE id=? AND company_id=? AND kind=? AND witness::text=? AND (branch_id IS NULL OR ?::text IS NULL OR branch_id=?) AND ${assignmentReadSql("production_file_scope",permission)} AND ?::jsonb @> jsonb_build_array(production_file_scope.module_id) AND ${manufacturingSelectedAssignmentExists("production_file_scope.module_id")}`;return `EXISTS(${manufacturingPurchaseScopedSelect("1","production_file_scope",tail)})`;}
 function sourceArgs(scope:ManufacturingAttachmentPurchase){const actor=scope.actor;return [actor.departmentId,scope.targetId,scope.companyId,scope.kind,scope.witness,actor.branchId,actor.branchId,actor.assignmentId,actor.userId,actor.role,JSON.stringify(actor.modules),actor.assignmentId];}

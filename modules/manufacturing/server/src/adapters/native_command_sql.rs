@@ -41,6 +41,7 @@ pub struct ReadScope<'a> {
     pub department_id: Option<&'a str>,
     pub role: Option<&'a str>,
     pub limit: Option<i64>,
+    pub kind: Option<&'a str>,
 }
 
 /// A plan ready for the caller to run on its existing SQL snapshot.
@@ -81,6 +82,7 @@ fn scope_required(_kind: &str, field: BindField) -> BusinessError {
         BindField::DepartmentId => "The Manufacturing read needs a department scope.",
         BindField::Role => "The Manufacturing read needs a role.",
         BindField::Limit => "The Manufacturing read needs a limit.",
+        BindField::Kind => "The Manufacturing read needs a record kind.",
     };
     BusinessError::invalid("MANUFACTURING_READ_SCOPE_REQUIRED", message)
 }
@@ -115,6 +117,7 @@ fn bind_fields(plan: &'static ReadPlan, scope: &ReadScope<'_>) -> Result<BoundPl
             BindField::DepartmentId => scope.department_id.map(str::to_owned),
             BindField::Role => scope.role.map(str::to_owned),
             BindField::Limit => scope.limit.map(|value| value.to_string()),
+            BindField::Kind => scope.kind.map(str::to_owned),
         };
         match value {
             Some(value) => binds.push(Some(value)),
@@ -185,6 +188,7 @@ mod tests {
             department_id: Some("dept-1"),
             role: Some("role-1"),
             limit: Some(26),
+            kind: Some("specification"),
         }
     }
 

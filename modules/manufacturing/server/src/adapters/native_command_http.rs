@@ -54,6 +54,7 @@ pub struct NativeReadPlanScope {
     pub department_id: Option<String>,
     pub role: Option<String>,
     pub limit: Option<i64>,
+    pub kind: Option<String>,
 }
 
 impl NativeReadPlanScope {
@@ -85,6 +86,7 @@ impl NativeReadPlanScope {
             department_id: self.department_id.as_deref(),
             role: self.role.as_deref(),
             limit: self.limit,
+            kind: self.kind.as_deref(),
         }
     }
 }
@@ -205,6 +207,7 @@ fn bounded_scope(scope: &NativeReadPlanScope) -> Result<(), BusinessError> {
         scope.cursor_id.as_deref(),
         scope.department_id.as_deref(),
         scope.role.as_deref(),
+        scope.kind.as_deref(),
     ]
     .into_iter()
     .flatten()
@@ -455,6 +458,7 @@ mod tests {
             department_id: Some("dept-1".into()),
             role: Some("role-1".into()),
             limit: Some(26),
+            kind: Some("specification".into()),
         }
     }
 
