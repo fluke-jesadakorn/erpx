@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32825,
+    "revision": 32832,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T10:49:58.135Z",
-      "expiresAt": "2026-12-09T11:19:58.135Z",
+      "heartbeatAt": "2026-12-09T10:50:36.089Z",
+      "expiresAt": "2026-12-09T11:20:36.089Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -353529,6 +353529,149 @@
         "nextAction": "3 lock literals already byte-identical to registered LK_* kinds; consumers batch via database.batch (instanceof Statement) in assets/files — cut consumers to effects-runner or add batch-compatible sync lock descriptor, then switch getters.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.misc.small-owner-sites",
+        "goalId": "G4",
+        "owner": "misc",
+        "title": "Misc small-owner one-site reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/marketing/server/src/adapters/record-purchases.ts",
+          "modules/agent/server/src/adapters/executive-metric-projections.ts",
+          "modules/agent/server/src/adapters/ai-gateway.ts",
+          "modules/billing/server/src/adapters/executive-metric-projections.ts",
+          "modules/billing/server/src/adapters/billing-jobs.ts",
+          "modules/customer-360/server/src/adapters/portal.ts",
+          "modules/learning/server/src/adapters/record-purchases.ts",
+          "modules/learning/server/src/adapters/purchases.ts",
+          "tests/unit/marketing/**",
+          "tests/unit/agent/**",
+          "tests/unit/billing/**",
+          "tests/unit/customer_360/**",
+          "tests/unit/learning/**"
+        ],
+        "resources": [
+          "owner:misc"
+        ],
+        "claim": null,
+        "baseSha": "0372e8723181cfc42927abc09133b7904108d9e3",
+        "implementedCommit": "af51df30910d745f67b1be1e951233a30c42f31e",
+        "lastPushedSha": "af51df30910d745f67b1be1e951233a30c42f31e",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "af51df30910d745f67b1be1e951233a30c42f31e",
+            "before": 12,
+            "after": 7,
+            "residual": [
+              {
+                "path": "modules/marketing/server/src/adapters/executive-metric-projections.ts",
+                "writes": 1,
+                "removalTaskId": "retire.misc.remaining-sites",
+                "removalCondition": "BindField registrations for marketing/assets exec metrics + numeric channels for assets probe + iam-db caller-level design."
+              },
+              {
+                "path": "modules/assets/server/src/adapters/executive-metric-projections.ts",
+                "writes": 1,
+                "removalTaskId": "retire.misc.remaining-sites",
+                "removalCondition": "Same BindField registration slice."
+              },
+              {
+                "path": "modules/assets/server/src/adapters/attachment-read.ts",
+                "writes": 1,
+                "removalTaskId": "retire.misc.remaining-sites",
+                "removalCondition": "Numeric BindField channels for version/revision/epoch binds."
+              },
+              {
+                "path": "modules/identity-access/server/src/adapters/iam-db.ts",
+                "writes": 1,
+                "removalTaskId": "retire.misc.remaining-sites",
+                "removalCondition": "Caller-level migration design for generic prepare(sql) proxy."
+              },
+              {
+                "path": "modules/customer-360/server/src/adapters/portal.ts",
+                "writes": 1,
+                "removalTaskId": "retire.misc.remaining-sites",
+                "removalCondition": "Engineering prod shape (deployment literals) parameterized plan."
+              },
+              {
+                "path": "modules/learning/server/src/adapters/record-purchases.ts",
+                "writes": 1,
+                "removalTaskId": "retire.misc.remaining-sites",
+                "removalCondition": "Engineering prod shape parameterized plan."
+              },
+              {
+                "path": "modules/learning/server/src/adapters/purchases.ts",
+                "writes": 1,
+                "removalTaskId": "retire.misc.remaining-sites",
+                "removalCondition": "Unknown-permission fallback retained by design (open string); close via closed-caller proof or generic kind."
+              }
+            ],
+            "note": "24 kinds native across 5 owners (marketing filter ANY 4 + agent 4 + billing 7 + c360 portal 2 + learning 7). Assets/identity census-only."
+          },
+          {
+            "command": "cargo test -p erpx-agent-server --lib -p erpx-billing-server --lib -p erpx-customer-360-server --lib -p erpx-learning-server --lib -p erpx-marketing-server --lib",
+            "result": "passed",
+            "sourceSha": "af51df30910d745f67b1be1e951233a30c42f31e",
+            "note": "agent 59, billing 71 (ERPX_BUN_BIN set), c360 14, learning 24, marketing 59 - all passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "af51df30910d745f67b1be1e951233a30c42f31e",
+            "note": "worker exit 0 x2; lead re-run no error lines in touched owners."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.misc.remaining-sites",
+        "goalId": "G4",
+        "owner": "misc",
+        "title": "Misc remaining census-only sites",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/marketing/server/src/adapters/record-purchases.ts",
+          "modules/agent/server/src/adapters/executive-metric-projections.ts",
+          "modules/agent/server/src/adapters/ai-gateway.ts",
+          "modules/billing/server/src/adapters/executive-metric-projections.ts",
+          "modules/billing/server/src/adapters/billing-jobs.ts",
+          "modules/customer-360/server/src/adapters/portal.ts",
+          "modules/learning/server/src/adapters/record-purchases.ts",
+          "modules/learning/server/src/adapters/purchases.ts",
+          "tests/unit/marketing/**",
+          "tests/unit/agent/**",
+          "tests/unit/billing/**",
+          "tests/unit/customer_360/**",
+          "tests/unit/learning/**"
+        ],
+        "resources": [
+          "owner:misc"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "marketing exec metric (16, BindField channels), assets exec (12) + attachment probe (numeric BindFields), identity iam-db generic proxy (caller-level design), c360/learning engineering shapes fallback.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -353537,21 +353680,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3200,
-      "migratedPackets": 2731,
+      "totalPackets": 3202,
+      "migratedPackets": 2732,
       "statusCounts": {
-        "pending": 39,
+        "pending": 40,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2731,
+        "migrated": 2732,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T10:49:58.142Z",
+    "updatedAt": "2026-12-09T10:50:39.370Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
