@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32147,
+    "revision": 32152,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T06:07:55.738Z",
-      "expiresAt": "2026-12-09T06:37:55.738Z",
+      "heartbeatAt": "2026-12-09T06:08:34.677Z",
+      "expiresAt": "2026-12-09T06:38:34.677Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -346371,7 +346371,7 @@
         "owner": "crm",
         "title": "CRM analytics base rows",
         "kind": "migration",
-        "status": "pending",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -346385,13 +346385,34 @@
           "owner:crm"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "d619182bda5906255da0ff559c8a4db5639c7138",
+        "implementedCommit": "01305a858d060f252cb8209c2371c30d11033879",
+        "lastPushedSha": "01305a858d060f252cb8209c2371c30d11033879",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "01305a858d060f252cb8209c2371c30d11033879",
+            "before": 1,
+            "after": 0,
+            "note": "9 base_rows kinds native (READS 25 -> 34); analytics.ts findings 0. SELECT pin 15 -> 14."
+          },
+          {
+            "command": "cargo test -p erpx-crm-server --lib",
+            "result": "passed",
+            "sourceSha": "01305a858d060f252cb8209c2371c30d11033879",
+            "note": "96 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "01305a858d060f252cb8209c2371c30d11033879",
+            "note": "exit 0 (lead re-verified)."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Register baseRows 9 variants (binds 13/16/19/33/36) from crm-analytics census with exact dispatch, then remove TS builder.",
+        "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
       },
@@ -346766,20 +346787,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 3076,
-      "migratedPackets": 2624,
+      "migratedPackets": 2625,
       "statusCounts": {
-        "pending": 22,
+        "pending": 21,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2624,
+        "migrated": 2625,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T06:07:58.593Z",
+    "updatedAt": "2026-12-09T06:08:37.099Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
