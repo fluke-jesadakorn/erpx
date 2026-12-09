@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32874,
+    "revision": 32880,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T11:02:39.795Z",
-      "expiresAt": "2026-12-09T11:32:39.795Z",
+      "heartbeatAt": "2026-12-09T11:03:50.286Z",
+      "expiresAt": "2026-12-09T11:33:50.286Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -353956,7 +353956,7 @@
         "owner": "manufacturing",
         "title": "Manufacturing package and attachment BindField sites",
         "kind": "migration",
-        "status": "pending",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -353976,13 +353976,34 @@
           "owner:manufacturing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "615b6dedcf1b9526bfc2f7391f156d18cb1e335e",
+        "implementedCommit": "02731a6cf1f4d0325e5b795efbe3d3def11d8c15",
+        "lastPushedSha": "02731a6cf1f4d0325e5b795efbe3d3def11d8c15",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "02731a6cf1f4d0325e5b795efbe3d3def11d8c15",
+            "before": 2,
+            "after": 0,
+            "note": "5 kinds native (package 1 + attachment actor 4; PLANS 79 -> 84). Honest typed fields: Full bool end-to-end; AssignmentVersion/RoleRevision/IdentityVersion/EmergencyUntil/HrAppointmentVersion nullable i64; SessionId nullable string; Revision required i64; Version untouched (required semantics preserved). package-obligations + attachment-read audit = 0."
+          },
+          {
+            "command": "cargo test -p erpx-manufacturing-server --lib",
+            "result": "passed",
+            "sourceSha": "02731a6cf1f4d0325e5b795efbe3d3def11d8c15",
+            "note": "70 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "02731a6cf1f4d0325e5b795efbe3d3def11d8c15",
+            "note": "worker exit 0; lead re-run no manufacturing error lines."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "package-obligations needs honest BindField::Full (bool, [CompanyId,Full], 5094B sha c1842b7c80cd); attachment-read needs SessionId/RoleRevision/IdentityVersion/EmergencyUntil/Revision/HrAppointmentVersion + nullable Version semantics (4 shapes censused in .scratch/dev/render/mfg-five-*); posting eng-context shape needs parameterized plan; metric unrecognized-id fallback needs fail-closed or remaining-id census.",
+        "nextAction": "Closed by lead; posting/metric remainders tracked in retire.manufacturing.gated-remainders.",
         "handoff": null,
         "scopeRefinementRequired": false
       },
@@ -354171,6 +354192,37 @@
         "nextAction": "Recent-customer metric: customerTimelineEvents union varies with service/finance/legal/support visibility + DB support policy - needs DB-dependent census/design (fragment port candidate). Posting-setup prod/engineering EXISTS-rollout shapes (service-parts, posting-setup) need prod kinds or dim-flag parameterized plan; engineering attestation stays fallback by precedent.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.manufacturing.gated-remainders",
+        "goalId": "G4",
+        "owner": "manufacturing",
+        "title": "Manufacturing posting eng and metric remainders",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/manufacturing/server/src/adapters/posting-setup-entry.ts",
+          "modules/manufacturing/server/src/adapters/executive-metric-projections.ts",
+          "modules/manufacturing/server/src/adapters/native-manufacturing-read.ts",
+          "modules/manufacturing/server/src/public/native_command.rs",
+          "tests/unit/manufacturing/**"
+        ],
+        "resources": [
+          "owner:manufacturing"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "posting-setup-entry eng-context scheduled fragment needs dim-flag parameterized plan (legal precedent); executive-metric unrecognized-id fallback needs caller census -> fail-closed empty kind (talent precedent) or remaining-id registration.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -354179,21 +354231,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3211,
-      "migratedPackets": 2738,
+      "totalPackets": 3212,
+      "migratedPackets": 2739,
       "statusCounts": {
         "pending": 43,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2738,
+        "migrated": 2739,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T11:03:41.156Z",
+    "updatedAt": "2026-12-09T11:04:39.144Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
