@@ -343,6 +343,19 @@ describe('native Operations caller-unit plans',()=>{
     expect(adapter('identity-policy-version-guard.ts')).toContain('OPERATIONS_RD_GUARD_POLICY_VERSION');
     expect(adapter('attachments-service-facts.ts')).toContain('OPERATIONS_RD_GUARD_STAFF_TASK_VERSION');
   });
+  it('plans the people-evaluation task image/rows census kinds in Rust with TS fallback retained',()=>{
+    const source=reads();
+    expect(source.split('operations_rd_people_evaluation_task_image_').length-1).toBe(20);
+    expect(source.split('operations_rd_people_evaluation_task_rows_').length-1).toBe(20);
+    const facts=adapter('people-evaluation-work-facts.ts');
+    expect(facts).toContain('OPERATIONS_RD_PEOPLE_EVALUATION_TASK_IMAGE_TRUE_TRUE');
+    expect(facts).toContain('OPERATIONS_RD_PEOPLE_EVALUATION_TASK_ROWS_WENF_PENF_AUTHHR_M1_BOTH');
+    expect(facts).toContain('nativeOperationsReadFirst');
+    expect(facts).toContain('nativeOperationsReadAll');
+    expect(facts).toContain("operationsChildJsonSql('routine_templates','template','template_id','evaluation_task')");
+    expect(facts).toContain('SELECT evaluation_task.id,evaluation_task.title');
+    expect(facts).toContain("process.env.NODE_ENV==='production'");
+  });
 });
 
 describe('closed Operations task and workforce scope variants',()=>{
