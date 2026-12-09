@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33184,
+    "revision": 33191,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T11:50:22.573Z",
-      "expiresAt": "2026-12-09T12:20:22.573Z",
+      "heartbeatAt": "2026-12-09T11:50:47.676Z",
+      "expiresAt": "2026-12-09T12:20:47.676Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -357371,6 +357371,106 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.commerce.posting-eng-cap",
+        "goalId": "G4",
+        "owner": "commerce",
+        "title": "Commerce posting eng cap design",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/commerce/server/src/adapters/posting-setup.ts",
+          "modules/commerce/server/src/adapters/service-parts-posting-setup.ts",
+          "modules/commerce/server/src/adapters/native-commerce-read.ts",
+          "modules/commerce/server/src/adapters/native_commerce_read_sql.rs",
+          "modules/commerce/server/src/adapters/order_http.rs",
+          "tests/unit/commerce/**"
+        ],
+        "resources": [
+          "owner:commerce"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Eng requests 15.5-21.3KB exceed order_http BODY_LIMIT 8192 (posting-db 15.5K/roster 18.9K, service-db 16.3K/roster 21.3K) - STOPPED census-only. Recommended: compact literal-only trailing values (run/fp/manifest/identity roster entries) with planner-side segment reconstruction (PMS pattern) fitting cap, or lead-approved cap raise with arithmetic (256KB precedent ops). Decide next slice.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.commerce.posting-built-kinds",
+        "goalId": "G4",
+        "owner": "commerce",
+        "title": "Commerce posting built kinds",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/commerce/server/src/adapters/posting-setup.ts",
+          "modules/commerce/server/src/adapters/service-parts-posting-setup.ts",
+          "modules/commerce/server/src/adapters/native-commerce-read.ts",
+          "modules/commerce/server/src/adapters/native_commerce_read_sql.rs",
+          "modules/commerce/server/src/adapters/order_http.rs",
+          "tests/unit/commerce/**"
+        ],
+        "resources": [
+          "owner:commerce"
+        ],
+        "claim": null,
+        "baseSha": "38f68e3c220c34e538952e96691d57f4f7ad10fe",
+        "implementedCommit": "6619c334984ec229d2b1ee88bff21bc5dd3d7a5c",
+        "lastPushedSha": "6619c334984ec229d2b1ee88bff21bc5dd3d7a5c",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "6619c334984ec229d2b1ee88bff21bc5dd3d7a5c",
+            "before": 4,
+            "after": 2,
+            "residual": [
+              {
+                "path": "modules/commerce/server/src/adapters/posting-setup.ts",
+                "writes": 1,
+                "removalTaskId": "retire.commerce.posting-eng-cap",
+                "removalCondition": "Eng design fits 8192 cap (compact literals + planner reconstruction) or approved cap raise, then register eng kinds."
+              },
+              {
+                "path": "modules/commerce/server/src/adapters/service-parts-posting-setup.ts",
+                "writes": 1,
+                "removalTaskId": "retire.commerce.posting-eng-cap",
+                "removalCondition": "Same."
+              }
+            ],
+            "note": "2 built kinds via dynamic planner (release substitution from compiled artifact include_str, fail-closed unbuilt; stamp x4 substituted, STATEMENTS unchanged 237 dynamic kinds separate). Built assemblies byte-verified vs census (posting 17004 sha 6f7201f9, service 19060 sha a52cb91b). Eng census complete but STOPPED on order_http BODY_LIMIT 8192 (requests 15.5-21.3KB) per no-silent-raise rule - retained fallback eng only. Counting: dev/prod-unbuilt/built/eng forms per entry (4) -> eng remains per entry (2)."
+          },
+          {
+            "command": "cargo test -p erpx-commerce-server --lib",
+            "result": "passed",
+            "sourceIa": "6619c334984ec229d2b1ee88bff21bc5dd3d7a5c",
+            "sourceSha": "6619c334984ec229d2b1ee88bff21bc5dd3d7a5c",
+            "note": "125 passed incl built-template test (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "6619c334984ec229d2b1ee88bff21bc5dd3d7a5c",
+            "note": "worker exit 0; lead re-run no commerce error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead; eng cap tracked.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -357379,21 +357479,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3268,
-      "migratedPackets": 2788,
+      "totalPackets": 3270,
+      "migratedPackets": 2789,
       "statusCounts": {
-        "pending": 50,
+        "pending": 51,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2788,
+        "migrated": 2789,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T11:50:33.083Z",
+    "updatedAt": "2026-12-09T11:51:23.016Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
