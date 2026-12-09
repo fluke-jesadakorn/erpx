@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33524,
+    "revision": 33530,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T14:37:18.317Z",
-      "expiresAt": "2026-12-09T15:07:18.317Z",
+      "heartbeatAt": "2026-12-09T14:46:14.663Z",
+      "expiresAt": "2026-12-09T15:16:14.663Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -360184,6 +360184,55 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.identity.verified-savepoint-regex",
+        "goalId": "G4",
+        "owner": "identity_access",
+        "title": "Identity verified savepoint regex fix",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/identity-access/server/src/adapters/native-control-read-plan.ts",
+          "tests/unit/identity_access/**"
+        ],
+        "resources": [
+          "owner:identity_access"
+        ],
+        "claim": null,
+        "baseSha": "eaee0f2ffb2e02ab93976c9bd68118b6ee6ef5e9",
+        "implementedCommit": "fae6414c5d6a8bd536adc8ba1f4266878a1928df",
+        "lastPushedSha": "fae6414c5d6a8bd536adc8ba1f4266878a1928df",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "fae6414c5d6a8bd536adc8ba1f4266878a1928df",
+            "before": 3,
+            "after": 0,
+            "note": "verified() first-token regex extended with SAVEPOINT/RELEASE SAVEPOINT/ROLLBACK TO SAVEPOINT alternatives (1 line, all other checks byte-identical): 3 provider_context_schema kinds previously rejected at runtime (introduced 7fc3ef6f9 without regex update) now pass. Census over 353 PLAN_SHAS-pinned kinds resolved by sha256: only pc_beta_reviewed_parent_guard remains rejected (lead ruling pending - follow-up). Negatives preserved (DROP/comments/ROLLBACKX/SAVEPOINTS/bare RELEASE/INSERT/empty)."
+          },
+          {
+            "command": "bunx vitest run --config tests/config/vitest.unit.config.mts tests/unit/identity_access/read-tail-r31-dedupe.test.ts",
+            "result": "passed",
+            "sourceSha": "fae6414c5d6a8bd536adc8ba1f4266878a1928df",
+            "note": "New savepoint regression tests pass (10 passed/4 pre-existing stale pins unchanged per worker; lead spot re-run recorded)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "fae6414c5d6a8bd536adc8ba1f4266878a1928df",
+            "note": "worker exit 0; lead re-run no identity error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -360192,21 +360241,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3319,
-      "migratedPackets": 2843,
+      "totalPackets": 3320,
+      "migratedPackets": 2844,
       "statusCounts": {
         "pending": 46,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2843,
+        "migrated": 2844,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T14:37:21.746Z",
+    "updatedAt": "2026-12-09T14:46:24.486Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
