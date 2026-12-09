@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32094,
+    "revision": 32101,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T06:02:49.067Z",
-      "expiresAt": "2026-12-09T06:32:49.067Z",
+      "heartbeatAt": "2026-12-09T06:03:21.449Z",
+      "expiresAt": "2026-12-09T06:33:21.449Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -346187,6 +346187,95 @@
         "nextAction": "Register site 47 authority (11 permission variants) + site 72 witness (12 kinds) with census from legal-purchases-census; prod/engineering scheduled variants tracked separately if needed.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.customer-360.timeline-sites-1-2",
+        "goalId": "G4",
+        "owner": "customer_360",
+        "title": "Customer-360 directory and visible customer reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/customer-360/server/src/adapters/timeline.ts",
+          "modules/customer-360/server/src/adapters/native_360_read_sql.rs",
+          "modules/customer-360/server/src/adapters/native-customer-360-read.ts",
+          "tests/unit/customer_360/**"
+        ],
+        "resources": [
+          "owner:customer_360"
+        ],
+        "claim": null,
+        "baseSha": "15ff02fbc6a14861a23912edad4759d835453505",
+        "implementedCommit": "2db872bf44574a21790c21247199d3272328364f",
+        "lastPushedSha": "2db872bf44574a21790c21247199d3272328364f",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "2db872bf44574a21790c21247199d3272328364f",
+            "before": 3,
+            "after": 1,
+            "residual": [
+              {
+                "path": "modules/customer-360/server/src/adapters/timeline.ts",
+                "writes": 1,
+                "removalTaskId": "retire.customer-360.timeline-site-3",
+                "removalCondition": "Raise 32-bind cap (bridge + HTTP) or decompose fragments, register 32 events-page variants, remove TS builder."
+              }
+            ],
+            "note": "32 kinds native (directory 16 + visible customer 16, binds 23-25 within cap); timeline sites 3 -> 1."
+          },
+          {
+            "command": "cargo test -p erpx-customer-360-server --lib",
+            "result": "passed",
+            "sourceSha": "2db872bf44574a21790c21247199d3272328364f",
+            "note": "12 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "2db872bf44574a21790c21247199d3272328364f",
+            "note": "worker: main project clean, zero errors in slice files; lead re-run: no customer-360 error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed with site-3 residual tracked.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.customer-360.timeline-site-3",
+        "goalId": "G4",
+        "owner": "customer_360",
+        "title": "Customer-360 events page read",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/customer-360/server/src/adapters/timeline.ts",
+          "modules/customer-360/server/src/adapters/native_360_read_sql.rs",
+          "modules/customer-360/server/src/adapters/native-customer-360-read.ts",
+          "tests/unit/customer_360/**"
+        ],
+        "resources": [
+          "owner:customer_360"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Site 3: 32 variants, 8 at 33 binds exceed 32 cap in bridge + native_360_read_http.rs MAX_VALUES; decide cap raise or fragment decomposition, then register.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -346195,21 +346284,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3064,
-      "migratedPackets": 2616,
+      "totalPackets": 3066,
+      "migratedPackets": 2617,
       "statusCounts": {
-        "pending": 18,
+        "pending": 19,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2616,
+        "migrated": 2617,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T06:02:53.572Z",
+    "updatedAt": "2026-12-09T06:03:25.620Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
