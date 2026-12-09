@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33364,
+    "revision": 33370,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T12:45:05.249Z",
-      "expiresAt": "2026-12-09T13:15:05.249Z",
+      "heartbeatAt": "2026-12-09T12:45:30.841Z",
+      "expiresAt": "2026-12-09T13:15:30.841Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -358933,6 +358933,61 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.commerce.boundary-transport-core",
+        "goalId": "G4",
+        "owner": "commerce",
+        "title": "Commerce purchase boundary dynamic transport core",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/commercial/server/src/public/owner_read_http.rs",
+          "modules/commerce/server/src/public/native_commerce_read_sql.rs",
+          "modules/commerce/server/src/adapters/purchase-command-boundary.ts",
+          "modules/commerce/server/src/adapters/native_commerce_read_sql.rs",
+          "modules/commerce/server/src/adapters/native-owner-read.ts",
+          "platform/composition/src/commercial_owner_read.rs",
+          "tests/unit/commerce/**",
+          "tests/unit/commercial/**"
+        ],
+        "resources": [
+          "owner:commerce"
+        ],
+        "claim": null,
+        "baseSha": "36c35090bfc9b7a5935533ad76c50dffa23cd85b",
+        "implementedCommit": "b18db6b9ff261d64f247f14d1f52119397a357c7",
+        "lastPushedSha": "b18db6b9ff261d64f247f14d1f52119397a357c7",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "b18db6b9ff261d64f247f14d1f52119397a357c7",
+            "before": 1,
+            "after": 0,
+            "note": "Transport core: OwnerReadBackend::plan_dynamic provided-default trait method (only Commercial backend overrides; Noop test default unaffected, no implementor breakage). Planner byte-identical shells + TS predicate port (5 census combos sha256-equal), capability/purpose closed-set validation. Boundary guard now descriptor planning assertion-eval at run() then existing purchase.assertion write; observation/locks/check-decisions unchanged by design. STATEMENTS unchanged (dynamic kinds separate). Route mount already exists (private_development_api.rs) - no new mount; full routeAuthority still requires consumer cutover completion."
+          },
+          {
+            "command": "cargo test -p erpx-commerce-server --lib -p erpx-commercial-server --lib",
+            "result": "passed",
+            "sourceSha": "b18db6b9ff261d64f247f14d1f52119397a357c7",
+            "note": "commerce 127 + commercial 44 passed (lead re-verified; composition 49 per worker)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "b18db6b9ff261d64f247f14d1f52119397a357c7",
+            "note": "worker exit 0; lead re-run no commercial/commerce/composition error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -358941,21 +358996,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3295,
-      "migratedPackets": 2818,
+      "totalPackets": 3296,
+      "migratedPackets": 2819,
       "statusCounts": {
         "pending": 47,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2818,
+        "migrated": 2819,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T12:45:15.217Z",
+    "updatedAt": "2026-12-09T12:45:47.172Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
