@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32288,
+    "revision": 32295,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T07:18:49.096Z",
-      "expiresAt": "2026-12-09T07:48:49.096Z",
+      "heartbeatAt": "2026-12-09T07:20:06.174Z",
+      "expiresAt": "2026-12-09T07:50:06.175Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -348094,6 +348094,95 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.people-payroll.workforce-record-probes",
+        "goalId": "G4",
+        "owner": "people_payroll",
+        "title": "People-payroll workforce record probes",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/workforce-record-purchases.ts",
+          "modules/people-payroll/server/src/adapters/native_read_sql.rs",
+          "modules/people-payroll/server/src/adapters/native-people-payroll-read.ts",
+          "tests/unit/people_payroll/**"
+        ],
+        "resources": [
+          "owner:people_payroll"
+        ],
+        "claim": null,
+        "baseSha": "2a5ad7dbe065729006a18598dcbce41dec2f837c",
+        "implementedCommit": "da72b192679feaeb7b0cf272e675110079d9b149",
+        "lastPushedSha": "da72b192679feaeb7b0cf272e675110079d9b149",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "da72b192679feaeb7b0cf272e675110079d9b149",
+            "before": 9,
+            "after": 1,
+            "residual": [
+              {
+                "path": "modules/people-payroll/server/src/adapters/workforce-record-purchases.ts",
+                "writes": 1,
+                "removalTaskId": "retire.people-payroll.workforce-read-collapse",
+                "removalCondition": "Collapse S1 read() 88 variants (permission-gated dispatch or fragment channel) and clear S3 condition taint, then remove TS builders."
+              }
+            ],
+            "note": "9 kinds native (actual probe 1 + flow assertion 8; READS 600 -> 609, SELECT pin 381 -> 377). Counting: 9 distinct variants -> 1 retained S1 builder site."
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "da72b192679feaeb7b0cf272e675110079d9b149",
+            "note": "290 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "da72b192679feaeb7b0cf272e675110079d9b149",
+            "note": "worker pass; lead re-run no PP error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed with S1 residual tracked.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.people-payroll.workforce-read-collapse",
+        "goalId": "G4",
+        "owner": "people_payroll",
+        "title": "People-payroll workforce read() collapse",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/workforce-record-purchases.ts",
+          "modules/people-payroll/server/src/adapters/native_read_sql.rs",
+          "modules/people-payroll/server/src/adapters/native-people-payroll-read.ts",
+          "tests/unit/people_payroll/**"
+        ],
+        "resources": [
+          "owner:people_payroll"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "S1 read() explodes to 88 variants (records-fragment alone 64); needs permission-gated collapse or PP fragment channel. Census .scratch/dev/render/pp-workforce-record-census.ts. Also S3 condition audit taint (line 100) tracked here.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -348102,21 +348191,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3103,
-      "migratedPackets": 2647,
+      "totalPackets": 3105,
+      "migratedPackets": 2648,
       "statusCounts": {
-        "pending": 26,
+        "pending": 27,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2647,
+        "migrated": 2648,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T07:19:55.589Z",
+    "updatedAt": "2026-12-09T07:20:46.498Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
