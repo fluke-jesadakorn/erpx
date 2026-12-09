@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33105,
+    "revision": 33110,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T11:37:32.033Z",
-      "expiresAt": "2026-12-09T12:07:32.033Z",
+      "heartbeatAt": "2026-12-09T11:38:45.207Z",
+      "expiresAt": "2026-12-09T12:08:45.207Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -354853,7 +354853,7 @@
         "owner": "operations",
         "title": "Operations parameterized scheduled plan",
         "kind": "migration",
-        "status": "pending",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -354866,13 +354866,34 @@
           "owner:operations"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "2851e49d9c6f6461924b7b44886149d11d078c9a",
+        "implementedCommit": "f071526f7e63f9a519c60545ba12039374a0f21e",
+        "lastPushedSha": "f071526f7e63f9a519c60545ba12039374a0f21e",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "f071526f7e63f9a519c60545ba12039374a0f21e",
+            "before": 10,
+            "after": 0,
+            "note": "All 10 retained prepares deleted (6 adapters): reachability proven per site - valid flows never reach prepare (flat kinds + fragment gates cover all censused dev/prod/eng forms; invalid classes empty/semicolon/eng-marker-without-context/?mismatch unreachable for helper-rendered fragments, marker presence iff context non-null by engineering-verification.ts:113-115). Final arms route kind '' through same bridge fragment helpers -> planner rejection (503 OPERATIONS_NATIVE_READ_UNAVAILABLE / resolver malformed for eng/ph classes). Error-shape changes for invalid classes only, documented per site. READS unchanged 520. All 6 files audit = 0; only ops exec-metric age-band fallback remains (outside slice)."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "f071526f7e63f9a519c60545ba12039374a0f21e",
+            "note": "150 passed unchanged (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "f071526f7e63f9a519c60545ba12039374a0f21e",
+            "note": "worker exit 0; lead re-run no operations error lines."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Prod/engineering scheduled forms across ops sites (record, people-eval, exec-evidence, work-task/staff-task, alert production gate) need dim-flag/validated-scheduled-fragment parameterized plan (legal ENG precedent); until then gated fragment classes (empty/semicolon/scheduled-marker/mismatch) stay fail-closed TS fallback. Supersedes prod part of retire.operations.gated-remainders.",
+        "nextAction": "Closed by lead. Ops fragment sites audit-clean; exec-metric age-band tracked separately.",
         "handoff": null,
         "scopeRefinementRequired": false
       },
@@ -356741,20 +356762,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 3258,
-      "migratedPackets": 2774,
+      "migratedPackets": 2775,
       "statusCounts": {
-        "pending": 54,
+        "pending": 53,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2774,
+        "migrated": 2775,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T11:38:30.513Z",
+    "updatedAt": "2026-12-09T11:39:14.194Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
