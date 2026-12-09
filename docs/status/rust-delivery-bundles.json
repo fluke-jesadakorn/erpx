@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31923,
+    "revision": 31934,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T04:59:42.727Z",
-      "expiresAt": "2026-12-09T05:29:42.727Z",
+      "heartbeatAt": "2026-12-09T05:02:41.442Z",
+      "expiresAt": "2026-12-09T05:32:41.442Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -344600,6 +344600,92 @@
         "nextAction": "Closed at helper retirement commit.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.sales.followup-list",
+        "goalId": "G4",
+        "owner": "sales",
+        "title": "Sales followup list reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/sales/server/src/adapters/followups.ts",
+          "modules/sales/server/src/adapters/native-sales-read.ts",
+          "modules/sales/server/src/adapters/native_sales_read_sql.rs",
+          "tests/unit/sales/**"
+        ],
+        "resources": [
+          "owner:sales"
+        ],
+        "claim": null,
+        "baseSha": "9ec5d8487677f1fe3c5f8721cab843105da112fc",
+        "implementedCommit": "a40a0f5781a849bfe9972839886bdfa2d0517ab0",
+        "lastPushedSha": "a40a0f5781a849bfe9972839886bdfa2d0517ab0",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "a40a0f5781a849bfe9972839886bdfa2d0517ab0",
+            "before": 1,
+            "after": 0,
+            "note": "followup list native (9/16/16 binds)"
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "a40a0f5781a849bfe9972839886bdfa2d0517ab0"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.people-payroll.attachment-scope",
+        "goalId": "G4",
+        "owner": "people_payroll",
+        "title": "People Payroll attachment actor scope read",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/attachment-read.ts",
+          "tests/unit/people_payroll/**"
+        ],
+        "resources": [
+          "owner:people_payroll"
+        ],
+        "claim": null,
+        "baseSha": "9ec5d8487677f1fe3c5f8721cab843105da112fc",
+        "implementedCommit": "5d4bf697be8e4f4d148d36c482a65c6df276140c",
+        "lastPushedSha": "5d4bf697be8e4f4d148d36c482a65c6df276140c",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "5d4bf697be8e4f4d148d36c482a65c6df276140c",
+            "before": 1,
+            "after": 0,
+            "note": "attachment scope via existing IA kinds (caller-only)"
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "5d4bf697be8e4f4d148d36c482a65c6df276140c"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -344608,21 +344694,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3030,
-      "migratedPackets": 2587,
+      "totalPackets": 3032,
+      "migratedPackets": 2589,
       "statusCounts": {
         "pending": 13,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2587,
+        "migrated": 2589,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T04:59:45.669Z",
+    "updatedAt": "2026-12-09T05:03:39.692Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "a37b177ff8f9e70166a6e804f5a8e2257d214c45",
