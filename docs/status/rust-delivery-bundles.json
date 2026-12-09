@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32723,
+    "revision": 32728,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T10:00:41.168Z",
-      "expiresAt": "2026-12-09T10:30:41.168Z",
+      "heartbeatAt": "2026-12-09T10:01:53.875Z",
+      "expiresAt": "2026-12-09T10:31:53.875Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -352181,6 +352181,44 @@
         "nextAction": "Register dev TRUE-segment kinds (2) + prod-unbuilt kinds (projects/learn FALSE + people_payroll rollout EXISTS) with exact gates from ten-site census (pp-ten-census-*.json); engineering/built shapes fallback.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.legal.exec-evidence-eng",
+        "goalId": "G4",
+        "owner": "legal",
+        "title": "Legal evidence engineering dim-flag reads",
+        "kind": "migration",
+        "status": "integrating",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/legal/server/src/adapters/executive-main-evidence-sources.ts",
+          "modules/legal/server/src/adapters/legal-read-plan-sources.json",
+          "modules/legal/server/src/adapters/native-legal-read.ts",
+          "modules/legal/server/src/adapters/native_read_plan.rs",
+          "tests/unit/legal/**"
+        ],
+        "resources": [
+          "owner:legal"
+        ],
+        "claim": {
+          "runId": "run-20261209-g5-lead-r2",
+          "agentId": "g5-lead",
+          "claimedAt": "2026-12-09T10:02:03.263Z",
+          "heartbeatAt": "2026-12-09T10:02:03.263Z",
+          "expiresAt": "2026-12-09T10:32:03.263Z",
+          "generation": 334
+        },
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Lead integrates.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -352189,13 +352227,13 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3177,
+      "totalPackets": 3178,
       "migratedPackets": 2716,
       "statusCounts": {
         "pending": 31,
         "in_progress": 0,
         "ready_for_integration": 9,
-        "integrating": 0,
+        "integrating": 1,
         "migrated": 2716,
         "blocked": 421,
         "deferred": 0,
@@ -352203,7 +352241,7 @@
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T10:01:11.369Z",
+    "updatedAt": "2026-12-09T10:02:04.350Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
