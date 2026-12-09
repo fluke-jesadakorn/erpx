@@ -1274,6 +1274,8 @@ pub const RD_AI_DUE_PERIODS: &str = "finance_rd_ai_due_periods";
 pub const FINANCE_RD_CALENDAR_SUPPLIER_BATCHES_DISABLED: &str = "finance_rd_calendar_supplier_batches_disabled";
 pub const FINANCE_RD_CALENDAR_SUPPLIER_BATCHES_SHADOW: &str = "finance_rd_calendar_supplier_batches_shadow";
 pub const FINANCE_RD_CALENDAR_SUPPLIER_BATCHES_ENFORCED: &str = "finance_rd_calendar_supplier_batches_enforced";
+pub const RD_CONTRACT_CONFIGURATION_ACCOUNTS: &str = "finance_rd_contract_configuration_accounts";
+pub const RD_INVOICE_LINE_ACCOUNTS: &str = "finance_rd_invoice_line_accounts";
 const SQL_FINANCE_RD_PMS_DAY_STOCK_LEDGER: &str = "SELECT COALESCE(SUM(l.debit_minor-l.credit_minor),0) n FROM finance_journal_lines l\n    JOIN finance_journals j ON j.id=l.journal_id\n    WHERE j.company_id=? AND j.entry_date=? AND j.source_type='pos' AND j.status='posted'\n      AND l.dimension_json::jsonb->>'branchId'=?\n      AND l.account_id IN (SELECT DISTINCT s.accounts_json::jsonb->>'inventory' FROM pos_sales s WHERE s.company_id=j.company_id AND s.branch_id=?) AND EXISTS(SELECT 1 FROM pos_registers r WHERE r.property_id=? AND (EXISTS(SELECT 1 FROM pos_sales s WHERE s.register_id=r.id AND s.company_id=j.company_id AND (s.id=j.source_id OR EXISTS(SELECT 1 FROM pos_lines li WHERE li.sale_id=s.id AND li.fulfillment_id=j.source_id) OR EXISTS(SELECT 1 FROM pos_refunds rf WHERE rf.sale_id=s.id AND rf.id=j.source_id))) OR EXISTS(SELECT 1 FROM pos_shifts sh WHERE sh.register_id=r.id AND sh.id=j.source_id AND sh.company_id=j.company_id)))";
 const SQL_FINANCE_RD_PMS_DAY_UNBALANCED_JOURNALS: &str = r#"SELECT count(*) n FROM (
       SELECT j.id FROM finance_journals j JOIN finance_journal_lines l ON l.journal_id=j.id
@@ -1432,6 +1434,10 @@ const SQL_FINANCE_RD_CALENDAR_SUPPLIER_BATCHES_ENFORCED: &str = r#"WITH finance_
     AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
     AND iam_role_allows(g.role,g.company_id,'finance.read')
     AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=finance_calendar_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=finance_calendar_scope.department_id)) FROM (SELECT b.company_id,NULL::text branch_id,NULL::text department_id) finance_calendar_scope) ORDER BY b.id LIMIT ?"#;
+const SQL_RD_CONTRACT_CONFIGURATION_ACCOUNTS: &str = "SELECT id,category,control_kind,currency,version FROM finance_accounts WHERE company_id=? AND chart_id=? AND status='active' AND id = ANY(string_to_array(?::text,',')) ORDER BY id";
+const READ_CONTRACT_CONFIGURATION_ACCOUNTS: NativeReadStatement = NativeReadStatement { kind: RD_CONTRACT_CONFIGURATION_ACCOUNTS, sql: SQL_RD_CONTRACT_CONFIGURATION_ACCOUNTS, bind_count: 3, scope: "holding" };
+const SQL_RD_INVOICE_LINE_ACCOUNTS: &str = r#"SELECT id,chart_id,code,name,category,currency,version,status FROM finance_accounts WHERE company_id=? AND id = ANY(string_to_array(?::text,','))"#;
+const READ_INVOICE_LINE_ACCOUNTS: NativeReadStatement = NativeReadStatement { kind: RD_INVOICE_LINE_ACCOUNTS, sql: SQL_RD_INVOICE_LINE_ACCOUNTS, bind_count: 2, scope: "holding" };
 const READ_FINANCE_RD_CALENDAR_SUPPLIER_BATCHES_ENFORCED: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_CALENDAR_SUPPLIER_BATCHES_ENFORCED, sql: SQL_FINANCE_RD_CALENDAR_SUPPLIER_BATCHES_ENFORCED, bind_count: 20, scope: "holding" };
 const READ_AI_DUE_PERIODS: NativeReadStatement = NativeReadStatement { kind: RD_AI_DUE_PERIODS, sql: SQL_RD_AI_DUE_PERIODS, bind_count: 4, scope: "holding" };
 const READ_PLAN_SOURCE_JOURNALS: NativeReadStatement = NativeReadStatement { kind: RD_PLAN_SOURCE_JOURNALS, sql: SQL_RD_PLAN_SOURCE_JOURNALS, bind_count: 2, scope: "holding" };
@@ -8260,6 +8266,8 @@ const READS: &[NativeReadStatement] = &[
     READ_FINANCE_RD_CALENDAR_SUPPLIER_BATCHES_DISABLED,
     READ_FINANCE_RD_CALENDAR_SUPPLIER_BATCHES_SHADOW,
     READ_FINANCE_RD_CALENDAR_SUPPLIER_BATCHES_ENFORCED,
+    READ_CONTRACT_CONFIGURATION_ACCOUNTS,
+    READ_INVOICE_LINE_ACCOUNTS,
     READ_FINANCE_RD_DOCUMENT_SERVICE_STOCK_GUARD,
     READ_FINANCE_RD_DOCUMENT_POS_STOCK_GUARD,
     READ_FINANCE_RD_DOCUMENT_MANUFACTURING_STOCK_GUARD,
@@ -9406,7 +9414,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 804);
+        assert_eq!(READS.len(), 806);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
