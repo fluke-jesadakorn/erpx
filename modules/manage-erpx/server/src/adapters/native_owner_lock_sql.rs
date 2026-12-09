@@ -82,4 +82,18 @@ mod tests {
             assert!(!sql.contains("DELETE "));
         }
     }
+    #[test]
+    fn public_accessor_matches_internal_registry_for_beta_policy_share() {
+        use crate::public::{owner_lock_statement, ME_LK_BETA_POLICY_SHARE as PUBLIC_KIND};
+        assert_eq!(PUBLIC_KIND, ME_LK_BETA_POLICY_SHARE);
+        assert_eq!(PUBLIC_KIND, "manage_lock_beta_policy_share");
+        let internal = lock_statement(ME_LK_BETA_POLICY_SHARE).expect("internal beta policy share lock");
+        let planned = owner_lock_statement(PUBLIC_KIND).expect("public beta policy share lock plan");
+        assert_eq!(planned.kind, internal.kind);
+        assert_eq!(planned.sql, internal.sql);
+        assert_eq!(planned.sql, "LOCK TABLE beta_policy IN SHARE MODE");
+        assert_eq!(planned.bind_count, internal.bind_count);
+        assert_eq!(planned.bind_count, 0);
+    }
+
 }

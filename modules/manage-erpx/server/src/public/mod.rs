@@ -36,6 +36,9 @@ pub use crate::adapters::native_owner_read_sql::{
     read_statement as owner_read_statement, NativeManageReadStatement, ME_RD_BETA_POLICY_POINT_ALL,
     ME_RD_BETA_POLICY_POINT_BRANCH, ME_RD_BETA_POLICY_POINT_MEMBER,
 };
+pub use crate::adapters::native_owner_lock_sql::{
+    lock_statement as owner_lock_statement, ME_LK_BETA_POLICY_SHARE,
+};
 pub mod native_lane_34;
 pub mod onboarding_command_http;
 
