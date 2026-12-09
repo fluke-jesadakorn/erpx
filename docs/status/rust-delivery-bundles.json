@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32362,
+    "revision": 32368,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T07:58:25.234Z",
-      "expiresAt": "2026-12-09T08:28:25.234Z",
+      "heartbeatAt": "2026-12-09T08:02:00.093Z",
+      "expiresAt": "2026-12-09T08:32:00.093Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -348903,6 +348903,65 @@
         "nextAction": "list-page outer wrapper (4 variants) composes caller-owned inner SELECTs across many owners; each caller must register inner kind in owner registry and pass kind+args to WP native list-page plan (Rust composes WITH list AS + cursor/order/limit). Also: prod-enforced calendar kind embeds unbuilt-artifact FALSE expansion (rebuild on built artifact) and engineering-context shapes unrepresented.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.projects.exec-metric-posted-cost",
+        "goalId": "G4",
+        "owner": "projects",
+        "title": "Projects posted-cost metric reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/projects/server/src/adapters/executive-metric-projections.ts",
+          "modules/projects/server/src/adapters/native_read_sql.rs",
+          "modules/projects/server/src/adapters/native-projects-read.ts",
+          "tests/unit/projects/**"
+        ],
+        "resources": [
+          "owner:projects"
+        ],
+        "claim": null,
+        "baseSha": "d5d0a6b183ac3fecaa414f11dee228e92949fefc",
+        "implementedCommit": "f4081c31ce6c801ea2f3ead40bc4768c4388dc80",
+        "lastPushedSha": "f4081c31ce6c801ea2f3ead40bc4768c4388dc80",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "f4081c31ce6c801ea2f3ead40bc4768c4388dc80",
+            "before": 6,
+            "after": 1,
+            "residual": [
+              {
+                "path": "modules/projects/server/src/adapters/executive-metric-projections.ts",
+                "writes": 1,
+                "removalTaskId": "retire.projects.exec-metric-rest",
+                "removalCondition": "Parameterize overdue age-band Date.now() literals and register prod scheduled variants, then remove retained TS builder (line 111)."
+              }
+            ],
+            "note": "6 posted-cost kinds native (READS 118 -> 124). Counting: 6 distinct variants -> 1 retained fallback site (age-band/prod/unhandled)."
+          },
+          {
+            "command": "cargo test -p erpx-projects-server --lib",
+            "result": "passed",
+            "sourceSha": "f4081c31ce6c801ea2f3ead40bc4768c4388dc80",
+            "note": "70 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "f4081c31ce6c801ea2f3ead40bc4768c4388dc80",
+            "note": "worker exit 0; lead re-run no projects error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead; age-band/prod remain in exec-metric-rest.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -348911,21 +348970,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3121,
-      "migratedPackets": 2658,
+      "totalPackets": 3122,
+      "migratedPackets": 2659,
       "statusCounts": {
         "pending": 33,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2658,
+        "migrated": 2659,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T07:59:11.993Z",
+    "updatedAt": "2026-12-09T08:02:44.403Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
