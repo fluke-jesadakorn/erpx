@@ -5,8 +5,6 @@ import { finalRootOwnerProjectionSources as legalProjectionSources } from "@erpx
 import { finalRootOwnerProjectionSources as salesProjectionSources } from "@erpx/sales-server/public/final-root-owner-projection-sources";
 import { finalRootOwnerProjectionSources as supportProjectionSources } from "@erpx/support-server/public/final-root-owner-projection-sources";
 import 'server-only';
-import {supportWorkspacePurchaseAccess} from '@erpx/support-server/public/support';
-import {supportTicketReadPredicate} from '@erpx/support-server/public/support-ticket-read';
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 import {z} from 'zod';
 import { createCustomerTimeline } from '@erpx/customer-360-server/application/timeline';
@@ -16,10 +14,7 @@ import type {WorkContext} from "@erpx/identity-access-server/public/authorizatio
 import {holdingResources} from "../../../../../platform/runtime/server/src/public/runtime";
 import {requirePermission} from "@erpx/identity-access-server/public/iam-permissions";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
-import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
-import {hasModuleAccess} from '@erpx/platform-catalogue/module-access';
-import {visibility as legalVisibility} from "@erpx/legal-server/public/legal/access";
-import { scopedProjection } from "./customer-read-sources";
+import { scopedProjection, timelineScope, timelineSupportVisible, timelinePurchasedSupport } from "./customer-read-sources";
 import { RD_TIMELINE_DIRECTORY_1, RD_TIMELINE_DIRECTORY_10, RD_TIMELINE_DIRECTORY_11, RD_TIMELINE_DIRECTORY_12, RD_TIMELINE_DIRECTORY_13, RD_TIMELINE_DIRECTORY_14, RD_TIMELINE_DIRECTORY_15, RD_TIMELINE_DIRECTORY_16, RD_TIMELINE_DIRECTORY_2, RD_TIMELINE_DIRECTORY_3, RD_TIMELINE_DIRECTORY_4, RD_TIMELINE_DIRECTORY_5, RD_TIMELINE_DIRECTORY_6, RD_TIMELINE_DIRECTORY_7, RD_TIMELINE_DIRECTORY_8, RD_TIMELINE_DIRECTORY_9, RD_TIMELINE_ORDER_EVENT, RD_TIMELINE_VISIBLE_CUSTOMER_1, RD_TIMELINE_VISIBLE_CUSTOMER_10, RD_TIMELINE_VISIBLE_CUSTOMER_11, RD_TIMELINE_VISIBLE_CUSTOMER_12, RD_TIMELINE_VISIBLE_CUSTOMER_13, RD_TIMELINE_VISIBLE_CUSTOMER_14, RD_TIMELINE_VISIBLE_CUSTOMER_15, RD_TIMELINE_VISIBLE_CUSTOMER_16, RD_TIMELINE_VISIBLE_CUSTOMER_2, RD_TIMELINE_VISIBLE_CUSTOMER_3, RD_TIMELINE_VISIBLE_CUSTOMER_4, RD_TIMELINE_VISIBLE_CUSTOMER_5, RD_TIMELINE_VISIBLE_CUSTOMER_6, RD_TIMELINE_VISIBLE_CUSTOMER_7, RD_TIMELINE_VISIBLE_CUSTOMER_8, RD_TIMELINE_VISIBLE_CUSTOMER_9, RD_TIMELINE_EVENTS_1, RD_TIMELINE_EVENTS_2, RD_TIMELINE_EVENTS_3, RD_TIMELINE_EVENTS_4, RD_TIMELINE_EVENTS_5, RD_TIMELINE_EVENTS_6, RD_TIMELINE_EVENTS_7, RD_TIMELINE_EVENTS_8, RD_TIMELINE_EVENTS_9, RD_TIMELINE_EVENTS_10, RD_TIMELINE_EVENTS_11, RD_TIMELINE_EVENTS_12, RD_TIMELINE_EVENTS_13, RD_TIMELINE_EVENTS_14, RD_TIMELINE_EVENTS_15, RD_TIMELINE_EVENTS_16, RD_TIMELINE_EVENTS_17, RD_TIMELINE_EVENTS_18, RD_TIMELINE_EVENTS_19, RD_TIMELINE_EVENTS_20, RD_TIMELINE_EVENTS_21, RD_TIMELINE_EVENTS_22, RD_TIMELINE_EVENTS_23, RD_TIMELINE_EVENTS_24, RD_TIMELINE_EVENTS_25, RD_TIMELINE_EVENTS_26, RD_TIMELINE_EVENTS_27, RD_TIMELINE_EVENTS_28, RD_TIMELINE_EVENTS_29, RD_TIMELINE_EVENTS_30, RD_TIMELINE_EVENTS_31, RD_TIMELINE_EVENTS_32, nativeC360ReadStatement } from "./native-customer-360-read";
 import {executeNativeAll,executeNativeFirst} from "@erpx/platform-runtime-server/public/native-plan";
 /** r20 directory/visible-customer native kinds; index = legal_requester*8+service*4+finance*2+legal. */
@@ -36,10 +31,9 @@ const eventSelect=(prefix:string,sourceId:string,sourceType:string,title:string,
  * (fulfillment/return/contact/invoice/CRM activity). Complements but does not alter the r6 `eventSelect`
  * helper, which stays authoritative for the fixed `e`-alias events. Callers keep their own FROM/WHERE/bindings. */
 const eventRow=(id:string,sourceId:string,sourceType:string,title:string,status:string,version:string,at:string,href:string,customerId:string)=>`SELECT ${id},${sourceId},'${sourceType}',${title},${status},${version},${at},${href},${customerId},p.name`;
-function visible(a:WorkContext){const legal=legalVisibility(a);return {sql:`WITH scoped_orders AS (${scopedProjection('id,company_id,party_id,kind,number,state,version,created_at,updated_at',`(${commerceProjectionSources.commerce_orders}) commerce_orders`,`company_id=? AND (?::text IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id=?) AND kind IN ('sales','quote')`)}),scoped_leads AS (${scopedProjection('l.id,l.title,l.status,l.version,l.created_at,l.updated_at,v.customer_id,v.stage',`(${crmProjectionSources.crm_leads}) l JOIN (${crmProjectionSources.crm_opportunities}) v ON v.lead_id=l.id`,`l.company_id=? AND (?::text IS NULL OR l.branch_id=?) AND (?::text IS NULL OR l.department_id=?)`)}),scoped_service AS (${scopedProjection('g.id,g.customer_id,g.branch_id,g.department_id','field_service_agreements g',`g.company_id=? AND (?::text IS NULL OR g.branch_id=?) AND (?::text IS NULL OR g.department_id=?)`)}),scoped_invoices AS (${scopedProjection('i.id,i.party_id',`(${financeProjectionSources.finance_invoices}) i`,'i.company_id=?')}),scoped_legal AS (${scopedProjection('i.id,i.title,i.state,i.version,i.updated_at,n.target_id order_id',`(${legalProjectionSources.legal_items}) i JOIN (${legalProjectionSources.legal_native_references}) n ON n.item_id=i.id`,`${legal.sql} AND n.target_module='commerce_order'`)})`,args:[a.companyId,a.branchId,a.branchId,a.departmentId,a.departmentId,a.companyId,a.branchId,a.branchId,a.departmentId,a.departmentId,a.companyId,a.branchId,a.branchId,a.departmentId,a.departmentId,a.companyId,...legal.values]};}
 /** Shared Customer 360 projection used by its timeline, Executive aggregates, and audited evidence reads. */
 async function timelineEvents(a:WorkContext, purchasedSupport:boolean){
- const s=visible(a),serviceVisible=hasModuleAccess(a.modules,'field_service'),financeVisible=hasPermission(a,'finance.read'),legalVisible=hasPermission(a,'legal.read'),supportVisible=hasPermission(a,'support.read')&&purchasedSupport,supportPolicy=supportTicketReadPredicate(a);
+ const s=timelineScope(a),serviceVisible=s.serviceVisible,financeVisible=s.financeVisible,legalVisible=s.legalVisible,supportVisible=timelineSupportVisible(a,purchasedSupport),supportPolicy=s.supportPolicy;
  const order=await nativeC360ReadStatement(RD_TIMELINE_ORDER_EVENT,[]);
   const events=[
   `${order.sql}`,
@@ -56,19 +50,19 @@ async function timelineEvents(a:WorkContext, purchasedSupport:boolean){
  ];
  return {sql:`${s.sql}, customers AS (${scopedProjection('id,name',`(${financeProjectionSources.finance_parties}) finance_parties`,`company_id=? AND kind='customer'`)}), events AS (${events.join(' UNION ALL ')}) SELECT e.id,e.source_id,e.source_type,e.title,e.status,e.version,e.at,e.href,e.customer_id,e.customer_name FROM events e`,values:[...s.args,a.companyId,...(supportVisible?supportPolicy.bindings:[])]};
 }
-export async function customerTimelineEvents(a:WorkContext, provided?:SqlDatabase){return await timelineEvents(a,(await supportWorkspacePurchaseAccess(a,provided)).history);}
-export async function customerDirectory(a:WorkContext){requirePermission(a,'commerce.read');const {write}=await holdingResources(a.holdingId),s=visible(a),serviceVisible=hasModuleAccess(a.modules,'field_service'),financeVisible=hasPermission(a,'finance.read'),legalVisible=hasPermission(a,'legal.read');return (await executeNativeAll<{id:string;name:string;code:string}>(write,await nativeC360ReadStatement(directoryKinds[(a.role==='legal_requester'?8:0)+(serviceVisible?4:0)+(financeVisible?2:0)+(legalVisible?1:0)],[...s.args,a.companyId]))).results;}
+export async function customerTimelineEvents(a:WorkContext, provided?:SqlDatabase){return await timelineEvents(a,await timelinePurchasedSupport(a,provided));}
+export async function customerDirectory(a:WorkContext){requirePermission(a,'commerce.read');const {write}=await holdingResources(a.holdingId),s=timelineScope(a);return (await executeNativeAll<{id:string;name:string;code:string}>(write,await nativeC360ReadStatement(directoryKinds[(s.legalRequester?8:0)+(s.serviceVisible?4:0)+(s.financeVisible?2:0)+(s.legalVisible?1:0)],[...s.args,a.companyId]))).results;}
 export async function customerTimeline(a:WorkContext,customerId:string,raw:unknown={}){
  let supportVisible=false;
  return createCustomerTimeline({
   requireRead:()=>requirePermission(a,'commerce.read'),parseQuery:raw=>querySchema.parse(raw),
   decodeCursor:value=>cursorSchema.parse(JSON.parse(Buffer.from(value,'base64url').toString('utf8'))),
   encodeCursor:value=>Buffer.from(JSON.stringify(value)).toString('base64url'),error:(status,code,message)=>new ApiError(status,code,message),
-  coverage:()=>{const serviceVisible=hasModuleAccess(a.modules,'field_service'),financeVisible=hasPermission(a,'finance.read'),legalVisible=hasPermission(a,'legal.read');return ['Sales quotations/orders','Fulfillments and customer returns','Internal contact history','Customer follow-up history','Qualified CRM lead/opportunity history','CRM follow-up activities',...(supportVisible?['Support case history']:[]),...(serviceVisible?['Field Service agreements and visits']:[]),...(financeVisible?['Finance invoice status']:[]),...(legalVisible?['Legal records linked to orders']:[])];},
+  coverage:()=>{const s=timelineScope(a);return ['Sales quotations/orders','Fulfillments and customer returns','Internal contact history','Customer follow-up history','Qualified CRM lead/opportunity history','CRM follow-up activities',...(supportVisible?['Support case history']:[]),...(s.serviceVisible?['Field Service agreements and visits']:[]),...(s.financeVisible?['Finance invoice status']:[]),...(s.legalVisible?['Legal records linked to orders']:[])];},
   repository:async()=>{
-   const {write}=await holdingResources(a.holdingId),s=visible(a),serviceVisible=hasModuleAccess(a.modules,'field_service'),financeVisible=hasPermission(a,'finance.read'),legalVisible=hasPermission(a,'legal.read');
-   supportVisible=hasPermission(a,'support.read')&&(await supportWorkspacePurchaseAccess(a,write)).history;
-   return {visibleCustomer:async customerId=>executeNativeFirst<{id:string;name:string;code:string}>(write,await nativeC360ReadStatement(visibleCustomerKinds[(a.role==='legal_requester'?8:0)+(serviceVisible?4:0)+(financeVisible?2:0)+(legalVisible?1:0)],[...s.args,customerId,a.companyId])),events:async(customerId,cursor,limit)=>{const events=await timelineEvents(a,supportVisible);return (await executeNativeAll<CustomerActivityItem>(write,await nativeC360ReadStatement(eventsKinds[(a.role==='legal_requester'?16:0)+(serviceVisible?8:0)+(financeVisible?4:0)+(legalVisible?2:0)+(supportVisible?1:0)],[...events.values,customerId,cursor?.at??null,cursor?.at??null,cursor?.at??null,cursor?.id??null,limit]))).results;}};
+   const {write}=await holdingResources(a.holdingId),s=timelineScope(a);
+   supportVisible=timelineSupportVisible(a,await timelinePurchasedSupport(a,write));
+   return {visibleCustomer:async customerId=>executeNativeFirst<{id:string;name:string;code:string}>(write,await nativeC360ReadStatement(visibleCustomerKinds[(s.legalRequester?8:0)+(s.serviceVisible?4:0)+(s.financeVisible?2:0)+(s.legalVisible?1:0)],[...s.args,customerId,a.companyId])),events:async(customerId,cursor,limit)=>{const events=await timelineEvents(a,supportVisible);return (await executeNativeAll<CustomerActivityItem>(write,await nativeC360ReadStatement(eventsKinds[(s.legalRequester?16:0)+(s.serviceVisible?8:0)+(s.financeVisible?4:0)+(s.legalVisible?2:0)+(supportVisible?1:0)],[...events.values,customerId,cursor?.at??null,cursor?.at??null,cursor?.at??null,cursor?.id??null,limit]))).results;}};
   },
  })(customerId,raw);
 }

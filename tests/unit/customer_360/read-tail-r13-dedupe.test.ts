@@ -71,8 +71,9 @@ describe('Customer 360 read-tail r13 scoped-projection head family', () => {
 
     const timeline = src('timeline.ts');
     expect(timeline).not.toContain('const scopedProjection = (');
-    expect(timeline).toContain('scopedProjection } from "./customer-read-sources"');
-    expect(timeline.match(/\$\{scopedProjection\(/g)).toHaveLength(6); // r9 five visible() CTE reads + timeline customers read; r20: the two r10 directory/visible-customer reads are native kinds
+    expect(timeline).toContain('scopedProjection, timelineScope, timelineSupportVisible, timelinePurchasedSupport } from "./customer-read-sources"');
+    expect(timeline.match(/\$\{scopedProjection\(/g)).toHaveLength(1); // timeline customers read; five scope CTE reads in customer-read-sources timelineScope
+    expect(reads.match(/\$\{scopedProjection\(/g)).toHaveLength(6); // five timelineScope CTE reads + scopedRow
   });
 
   it('r3-r12 helpers, locks, native reads and cross-owner pins stay untouched', () => {
@@ -107,7 +108,7 @@ describe('Customer 360 read-tail r13 scoped-projection head family', () => {
     expect(native.some((source) => source.includes('scopedProjection'))).toBe(false);
   });
 
-  it('retirement:ts-statements is strictly lower than BEFORE=7 (expected 5)', () => {
+  it('retirement:ts-statements is strictly lower than BEFORE=7 (expected 4)', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -117,7 +118,7 @@ describe('Customer 360 read-tail r13 scoped-projection head family', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(5);
+    expect(total).toBe(4);
     expect(total).toBeLessThan(7);
   });
 });

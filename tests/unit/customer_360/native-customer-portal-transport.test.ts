@@ -290,7 +290,7 @@ describe('Customer 360 package-obligation native plan', () => {
     expect(timeline).toContain('const eventSelect='); // r6
     expect(timeline).toContain('const eventRow='); // r7
     expect(reads).toContain('export const scopedProjection ='); // r13 head family
-    expect(timeline).toContain('scopedProjection } from "./customer-read-sources"'); // r13
+    expect(timeline).toContain('scopedProjection, timelineScope, timelineSupportVisible, timelinePurchasedSupport } from "./customer-read-sources"'); // r13
     const obligations = c360Src('package-obligations.ts');
     expect(obligations).toContain('assertPortalAuthorityPackageObligationSources');
     expect(obligations).toContain('nativeC360LockStatement(');
@@ -426,14 +426,14 @@ describe('Customer 360 package-obligation native plan', () => {
       const reads = c360Src('customer-read-sources.ts');
       expect(reads).not.toContain('companyScopeSource');
       expect(c360Src('package-obligations.ts')).not.toContain('WITH scope AS${scope.sql}');
-      expect(c360Src('portal.ts')).toContain('FROM ${scope.sql}');
+      expect(c360Src('portal.ts')).toContain('RD_PORTAL_RELEASE_ENG');
     } finally {
       if (previous === undefined) delete process.env[key];
       else process.env[key] = previous;
     }
   });
 
-  it('retirement r19:ts-statements is strictly lower than BEFORE=7 (expected 5)', () => {
+  it('retirement r19:ts-statements is strictly lower than BEFORE=7 (expected 4)', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -443,7 +443,7 @@ describe('Customer 360 package-obligation native plan', () => {
       }
     };
     walk(c360SrcRoot);
-    expect(total).toBe(5);
+    expect(total).toBe(4);
     expect(total).toBeLessThan(7);
   });
 });

@@ -328,7 +328,7 @@ describe('native Customer 360 timeline transport',()=>{
   // One source definition; both call sites render through it.
   expect(scoped).not.toContain('companyScopeSource');
   expect(facts).toContain('nativeC360ReadStatement(RD_PORTAL_PACKAGE_OBLIGATIONS,[input.companyId])');
-  expect(portal).toContain('FROM ${scope.sql}');
+  expect(portal).toContain('RD_PORTAL_RELEASE_ENG');
   expect(facts).not.toContain('WITH scope AS${scope.sql}');
   expect(portal).not.toContain('FROM (SELECT ?::text company_id) portal_release');
   // Locks and the r5/r6/r7 helpers stay native plans.
@@ -344,8 +344,8 @@ describe('native Customer 360 timeline transport',()=>{
  const read=async(path:string)=> (await import('node:fs/promises')).readFile(new URL(path,import.meta.url),'utf8');
  const timeline=await read('../../../modules/customer-360/server/src/adapters/timeline.ts');
  expect(timeline).not.toContain('const scopedProjection = ('); // r13 single head now in customer-read-sources
- expect(timeline).toContain('scopedProjection } from "./customer-read-sources"');
- expect(timeline.match(/\$\{scopedProjection\(/g)).toHaveLength(6); // r9 five visible() CTE reads + timeline customers read; r20 directory/visible-customer reads are native kinds
+ expect(timeline).toContain('scopedProjection, timelineScope, timelineSupportVisible, timelinePurchasedSupport } from "./customer-read-sources"');
+ expect(timeline.match(/\$\{scopedProjection\(/g)).toHaveLength(1); // timeline customers read; five scope CTE reads in customer-read-sources timelineScope
  for(const literal of [
   'WITH scoped_orders AS (SELECT id,company_id,party_id',
   'scoped_leads AS (SELECT l.id,l.title',
@@ -357,6 +357,7 @@ describe('native Customer 360 timeline transport',()=>{
  // r5-r8 helpers, the visibility predicate and the package-obligation lock stay authoritative.
  const scoped=await read('../../../modules/customer-360/server/src/adapters/customer-read-sources.ts');
  expect(scoped.match(/const scopedRow = \(/g)).toHaveLength(1);
+ expect(scoped.match(/\$\{scopedProjection\(/g)).toHaveLength(6); // timelineScope five CTE reads + scopedRow
  expect(scoped).not.toContain('companyScopeSource');
  expect(timeline.match(/const eventSelect=\(/g)).toHaveLength(1);
  expect(timeline.match(/const eventRow=\(/g)).toHaveLength(1);
@@ -365,7 +366,7 @@ describe('native Customer 360 timeline transport',()=>{
  expect(facts).toContain('nativeC360LockStatement(LK_PORTAL_ACTIONS_SOURCE,[])');
  expect(facts).not.toContain('LOCK TABLE customer_portal_actions');
  const portal=await read('../../../modules/customer-360/server/src/adapters/portal.ts');
- expect(portal).toContain('RD_COMPANY_SCOPE_PORTAL_RELEASE');
+ expect(portal).toContain('RD_PORTAL_RELEASE_ENG');
  });
 
   it('shares one parameterized customer-party projection with the scoped CTE family (r10)',async()=>{
@@ -383,8 +384,8 @@ describe('native Customer 360 timeline transport',()=>{
    expect(visible).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|LOCK\s+TABLE/i);
    // One definition; six composed sites (five visible() CTE reads + timeline customers read); the pre-r5 helper is gone. r20: the two r10 directory/visible-customer reads are native kinds.
    expect(timeline).not.toContain('const scopedProjection = ('); // r13: head moved to customer-read-sources
-   expect(timeline).toContain('scopedProjection } from "./customer-read-sources"');
-   expect(timeline.match(/\$\{scopedProjection\(/g)).toHaveLength(6);
+   expect(timeline).toContain('scopedProjection, timelineScope, timelineSupportVisible, timelinePurchasedSupport } from "./customer-read-sources"');
+   expect(timeline.match(/\$\{scopedProjection\(/g)).toHaveLength(1); // scope CTE reads moved to customer-read-sources timelineScope
    expect(timeline).not.toContain('customerPartySelect');
    expect(timeline).not.toContain('SELECT p.id,p.name,p.code');
    // r5-r9 helpers, the visibility predicate and every lock stay authoritative and untouched.
@@ -392,13 +393,14 @@ describe('native Customer 360 timeline transport',()=>{
    expect(timeline.match(/const eventRow=\(/g)).toHaveLength(1);
    const scoped=await read('../../../modules/customer-360/server/src/adapters/customer-read-sources.ts');
    expect(scoped.match(/const scopedRow = \(/g)).toHaveLength(1);
+   expect(scoped.match(/\$\{scopedProjection\(/g)).toHaveLength(6); // timelineScope five CTE reads + scopedRow
    expect(scoped).not.toContain('companyScopeSource');
    const facts=await read('../../../modules/customer-360/server/src/adapters/package-obligations.ts');
    expect(facts).toContain('nativeC360LockStatement(LK_PORTAL_ACTIONS_SOURCE,[])');
    expect(facts).not.toContain('LOCK TABLE customer_portal_actions');
    expect(facts).toContain('nativeC360ReadStatement(RD_PORTAL_PACKAGE_OBLIGATIONS,[input.companyId])');
    const portal=await read('../../../modules/customer-360/server/src/adapters/portal.ts');
-   expect(portal).toContain('RD_COMPANY_SCOPE_PORTAL_RELEASE');
+   expect(portal).toContain('RD_PORTAL_RELEASE_ENG');
    expect(portal).not.toContain('SELECT id,binding_id,order_id,action,status,created_at,request_hash,user_id FROM customer_portal_actions WHERE'); // r15 native plan
   expect(portal).toContain('nativeC360ReadStatement(');
    expect(timeline).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|LOCK\s+TABLE/i);
@@ -426,7 +428,7 @@ describe('native Customer 360 timeline transport',()=>{
     }
    });
 
-   it('r19 native timeline-order plan family: retirement:ts-statements is strictly below BEFORE=7 (expected 6)',async()=>{
+   it('r19 native timeline-order plan family: retirement:ts-statements is strictly below BEFORE=7 (expected 5)',async()=>{
    const fs=await import('node:fs/promises');
    const {fileURLToPath}=await import('node:url');
    const {resolve}=await import('node:path');
@@ -440,7 +442,7 @@ describe('native Customer 360 timeline transport',()=>{
     }
    };
    await walk(root);
-   expect(total).toBe(6);
+   expect(total).toBe(5);
    expect(total).toBeLessThan(7);
   });
 

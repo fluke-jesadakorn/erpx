@@ -2,16 +2,7 @@ import 'server-only';
 import { LK_PORTAL_ACTIONS_SOURCE } from './native-customer-360-lock';
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
-import { hasPermission } from '@erpx/identity-access-ui/lib/permissions';
-import { hasModuleAccess } from '@erpx/platform-catalogue/module-access';
-import { visibility as legalVisibility } from "@erpx/legal-server/public/legal/access";
-import { supportTicketReadPredicate } from '@erpx/support-server/public/support-ticket-read';
-import { supportWorkspacePurchaseAccess } from '@erpx/support-server/public/support';
-import { finalRootOwnerProjectionSources as commerceProjectionSources } from "@erpx/commerce-server/public/final-root-owner-projection-sources";
-import { finalRootOwnerProjectionSources as crmProjectionSources } from "@erpx/crm-server/public/final-root-owner-projection-sources";
-import { finalRootOwnerProjectionSources as financeProjectionSources } from "@erpx/finance-server/public/final-root-owner-projection-sources";
-import { finalRootOwnerProjectionSources as legalProjectionSources } from "@erpx/legal-server/public/final-root-owner-projection-sources";
-import { scopedProjection } from './customer-read-sources';
+import { timelinePurchasedSupport, timelineScope, timelineSupportVisible } from './customer-read-sources';
 
 /**
  * Strict transport for the native Customer 360 read-plan route.
@@ -33,6 +24,7 @@ export const RD_PORTAL_RELEASE_FALSE = 'c360_rd_portal_release_false';
 export const RD_TIMELINE_ORDER_EVENT = 'c360_rd_timeline_order_event';
 export const RD_TIMELINE_METRIC_MONTH = 'c360_rd_timeline_metric_month';
 export const RD_TIMELINE_METRIC_SOURCE = 'c360_rd_timeline_metric_source';
+export const RD_PORTAL_RELEASE_ENG = 'c360_rd_portal_release_eng';
 export const RD_TIMELINE_DIRECTORY_1 = 'c360_rd_timeline_directory_1';
 export const RD_TIMELINE_DIRECTORY_2 = 'c360_rd_timeline_directory_2';
 export const RD_TIMELINE_DIRECTORY_3 = 'c360_rd_timeline_directory_3';
@@ -103,6 +95,7 @@ const KINDS = new Set<string>([
   RD_TIMELINE_ORDER_EVENT,
   RD_TIMELINE_METRIC_MONTH,
   RD_TIMELINE_METRIC_SOURCE,
+  RD_PORTAL_RELEASE_ENG,
   RD_TIMELINE_DIRECTORY_1,
   RD_TIMELINE_DIRECTORY_2,
   RD_TIMELINE_DIRECTORY_3,
@@ -379,17 +372,6 @@ export function nativeC360ReadStatement(
   return planned(kind, values, send, false);
 }
 
-/** Scoped-CTE head shared with `timeline.ts` visible(): byte-identical
- * composition; the two must move together (Rust tests pin the assembled
- * metric SQL against the 32 registered events kinds). */
-function timelineVisible(a: WorkContext) {
-  const legal = legalVisibility(a);
-  return {
-    sql: `WITH scoped_orders AS (${scopedProjection('id,company_id,party_id,kind,number,state,version,created_at,updated_at', `(${commerceProjectionSources.commerce_orders}) commerce_orders`, `company_id=? AND (?::text IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id=?) AND kind IN ('sales','quote')`)}),scoped_leads AS (${scopedProjection('l.id,l.title,l.status,l.version,l.created_at,l.updated_at,v.customer_id,v.stage', `(${crmProjectionSources.crm_leads}) l JOIN (${crmProjectionSources.crm_opportunities}) v ON v.lead_id=l.id`, `l.company_id=? AND (?::text IS NULL OR l.branch_id=?) AND (?::text IS NULL OR l.department_id=?)`)}),scoped_service AS (${scopedProjection('g.id,g.customer_id,g.branch_id,g.department_id', 'field_service_agreements g', `g.company_id=? AND (?::text IS NULL OR g.branch_id=?) AND (?::text IS NULL OR g.department_id=?)`)}),scoped_invoices AS (${scopedProjection('i.id,i.party_id', `(${financeProjectionSources.finance_invoices}) i`, 'i.company_id=?')}),scoped_legal AS (${scopedProjection('i.id,i.title,i.state,i.version,i.updated_at,n.target_id order_id', `(${legalProjectionSources.legal_items}) i JOIN (${legalProjectionSources.legal_native_references}) n ON n.item_id=i.id`, `${legal.sql} AND n.target_module='commerce_order'`)})`,
-    args: [a.companyId, a.branchId, a.branchId, a.departmentId, a.departmentId, a.companyId, a.branchId, a.branchId, a.departmentId, a.departmentId, a.companyId, a.branchId, a.branchId, a.departmentId, a.departmentId, a.companyId, ...legal.values],
-  };
-}
-
 /** Plan the Executive recent-customer metric statement through the owner
  * dynamic planner. Axis computation mirrors `timeline.ts` timelineEvents():
  * legal_requester role, field-service module, finance.read, legal.read, and
@@ -403,17 +385,16 @@ export async function nativeC360TimelineMetricStatement(
   fromMs: number,
   toMs: number,
 ): Promise<OwnerReadStatement> {
-  const s = timelineVisible(a);
-  const supportVisible = hasPermission(a, 'support.read') && (await supportWorkspacePurchaseAccess(a, db)).history;
-  const supportPolicy = supportTicketReadPredicate(a);
+  const s = timelineScope(a);
+  const supportVisible = timelineSupportVisible(a, await timelinePurchasedSupport(a, db));
   const flags = [
-    a.role === 'legal_requester' ? 1 : 0,
-    hasModuleAccess(a.modules, 'field_service') ? 1 : 0,
-    hasPermission(a, 'finance.read') ? 1 : 0,
-    hasPermission(a, 'legal.read') ? 1 : 0,
+    s.legalRequester ? 1 : 0,
+    s.serviceVisible ? 1 : 0,
+    s.financeVisible ? 1 : 0,
+    s.legalVisible ? 1 : 0,
     supportVisible ? 1 : 0,
   ];
-  const values = [...flags, ...s.args, a.companyId, ...(supportVisible ? supportPolicy.bindings : []), fromMs, toMs];
+  const values = [...flags, ...s.args, a.companyId, ...(supportVisible ? s.supportPolicy.bindings : []), fromMs, toMs];
   return planned(month ? RD_TIMELINE_METRIC_MONTH : RD_TIMELINE_METRIC_SOURCE, values, direct, false);
 }
 

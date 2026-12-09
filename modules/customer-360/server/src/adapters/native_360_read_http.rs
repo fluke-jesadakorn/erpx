@@ -190,6 +190,17 @@ fn plan_request(
     if values.len() > MAX_VALUES || !values.iter().all(primitive) {
         return Err(invalid());
     }
+    // Dynamic portal engineering kind validates the scheduled fragment by
+    // strict reconstruction and consumes it (only the company bind returns).
+    if kind == crate::adapters::native_360_read_sql::RD_PORTAL_RELEASE_ENG {
+        return match crate::adapters::native_360_read_sql::plan_portal_release_eng(
+            values,
+            crate::adapters::native_360_read_sql::release_version(),
+        ) {
+            Some((sql, binds)) => Ok(json!({"data":{"statement":{"sql":sql,"values":binds}}})),
+            None => Err(invalid()),
+        };
+    }
     // Dynamic timeline-metric kinds assemble SQL from closed fragments and
     // return bind values only (leading axis flags are consumed, never SQL).
     if let Some((sql, binds)) =
