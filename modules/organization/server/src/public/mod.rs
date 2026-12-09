@@ -34,6 +34,13 @@ pub mod organization_setup_http;
 
 pub mod member_profile;
 pub mod organization_owner_write;
+/// Legacy lease composition planners: the org lock/read kinds the legacy
+/// lease freezes and reads, with their internal plan accessors.
+pub use crate::adapters::organization_owner_write::{
+    ORG_LOCK_LEGACY_AUTHORITY, ORG_READ_HR_TRANSITION_DEADLINE,
+    ORG_READ_SYSTEM_COMMERCIAL_COMPANIES, sql_for, unbound_read_supported,
+    unbound_statement_supported,
+};
 pub mod organization_access;
 pub mod pos_issuer;
 pub mod position;

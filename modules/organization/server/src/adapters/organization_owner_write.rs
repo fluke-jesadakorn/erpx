@@ -2171,7 +2171,7 @@ fn built_guard_sql(kind: &str, artifact: &str) -> Option<String> {
     ))
 }
 
-fn sql_for(kind: &str, values: &[Value]) -> Option<String> {
+pub fn sql_for(kind: &str, values: &[Value]) -> Option<String> {
     if let Some(lock) = lock_statement(kind) {
         return Some(lock.sql.to_owned());
     }
@@ -4811,6 +4811,68 @@ mod tests {
         .is_err());
         assert!(supported(ORG_GUARD_EXECUTIVE_WORKSPACE_ROLLOUT_ENG));
         assert!(supported(ORG_GUARD_CONVERSATION_ROLLOUT_BUILT));
+    }
+
+    /// Legacy lease composition plans through the public surface: the lock,
+    /// the bound HR-transition deadline read and the unbound commercial
+    /// companies read resolve byte-identically to the internal registry.
+    #[test]
+    fn legacy_lease_kinds_plan_identically_via_public_surface() {
+        use crate::public::{
+            ORG_LOCK_LEGACY_AUTHORITY as PUBLIC_LOCK,
+            ORG_READ_HR_TRANSITION_DEADLINE as PUBLIC_DEADLINE,
+            ORG_READ_SYSTEM_COMMERCIAL_COMPANIES as PUBLIC_COMPANIES,
+        };
+        assert_eq!(PUBLIC_LOCK, ORG_LOCK_LEGACY_AUTHORITY);
+        assert_eq!(PUBLIC_DEADLINE, ORG_READ_HR_TRANSITION_DEADLINE);
+        assert_eq!(PUBLIC_COMPANIES, ORG_READ_SYSTEM_COMMERCIAL_COMPANIES);
+
+        let lock = lock_statement(ORG_LOCK_LEGACY_AUTHORITY).expect("legacy lock registered");
+        assert_eq!(lock.bind_count, 0);
+        assert_eq!(
+            sql_for(ORG_LOCK_LEGACY_AUTHORITY, &[]).as_deref(),
+            Some(lock.sql)
+        );
+        assert_eq!(
+            crate::public::sql_for(ORG_LOCK_LEGACY_AUTHORITY, &[]),
+            sql_for(ORG_LOCK_LEGACY_AUTHORITY, &[])
+        );
+        assert!(lock_supported(ORG_LOCK_LEGACY_AUTHORITY));
+        assert!(unbound_statement_supported(ORG_LOCK_LEGACY_AUTHORITY));
+        assert!(!unbound_read_supported(ORG_LOCK_LEGACY_AUTHORITY));
+        assert!(!crate::public::unbound_read_supported(ORG_LOCK_LEGACY_AUTHORITY));
+
+        let deadline_values = vec![
+            Value::from("co-1"),
+            Value::from("co-1"),
+            Value::from(1_700_000_000_000_i64),
+        ];
+        let (statement, bound) =
+            owner_statement(ORG_READ_HR_TRANSITION_DEADLINE, &deadline_values)
+                .expect("deadline read plans");
+        assert_eq!(
+            statement,
+            sql_for(ORG_READ_HR_TRANSITION_DEADLINE, &deadline_values)
+                .expect("internal deadline plan")
+        );
+        assert_eq!(bound, deadline_values);
+        assert_eq!(statement.matches('?').count(), 3);
+        assert!(statement_supported(ORG_READ_HR_TRANSITION_DEADLINE));
+
+        let (statement, bound) =
+            owner_statement(ORG_READ_SYSTEM_COMMERCIAL_COMPANIES, &[])
+                .expect("companies read plans");
+        assert_eq!(
+            statement,
+            sql(ORG_READ_SYSTEM_COMMERCIAL_COMPANIES).expect("internal companies sql")
+        );
+        assert!(bound.is_empty());
+        assert!(crate::public::unbound_read_supported(
+            ORG_READ_SYSTEM_COMMERCIAL_COMPANIES
+        ));
+        assert!(crate::public::unbound_statement_supported(
+            ORG_READ_SYSTEM_COMMERCIAL_COMPANIES
+        ));
     }
 
 }
