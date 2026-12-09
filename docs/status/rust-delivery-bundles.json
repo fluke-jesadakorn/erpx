@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32552,
+    "revision": 32553,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -350606,7 +350606,7 @@
         "owner": "finance",
         "title": "Finance attachment facts interpolation bugfix",
         "kind": "migration",
-        "status": "integrating",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -350617,21 +350617,43 @@
         "resources": [
           "owner:finance"
         ],
-        "claim": {
-          "runId": "run-20261209-g5-lead-r2",
-          "agentId": "g5-lead",
-          "claimedAt": "2026-12-09T09:08:00.504Z",
-          "heartbeatAt": "2026-12-09T09:08:00.504Z",
-          "expiresAt": "2026-12-09T09:38:00.504Z",
-          "generation": 334
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "claim": null,
+        "baseSha": "515c1e92a8f9f393e30e6086780b39d6ab9c2d4e",
+        "implementedCommit": "987f6e2b2bd61e911e2110ac1ad3e3ca6f7acaea",
+        "lastPushedSha": "987f6e2b2bd61e911e2110ac1ad3e3ca6f7acaea",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "987f6e2b2bd61e911e2110ac1ad3e3ca6f7acaea",
+            "before": 2,
+            "after": 1,
+            "residual": [
+              {
+                "path": "modules/finance/server/src/adapters/attachments-finance-facts.ts",
+                "writes": 1,
+                "removalTaskId": "retire.finance.attachment-facts-fragment",
+                "removalCondition": "Fragment-port registration of 30 kinds; batches if needed."
+              }
+            ],
+            "note": "Correctness fix: 2 reachable render paths (finance_support purpose via UI + direct finance_business_bill purpose) emitted the single bug-affected SQL with literal dollar-brace text to PostgreSQL. Fixed to template literal (census rerun renders EXISTS(SELECT 1 FROM finance_business_billing_runs child ...)). Counting: 2 affected paths -> 1 remaining TS-composed site pending fragment port."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "987f6e2b2bd61e911e2110ac1ad3e3ca6f7acaea",
+            "note": "202 passed (lead)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "987f6e2b2bd61e911e2110ac1ad3e3ca6f7acaea",
+            "note": "lead re-run no finance error lines."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Lead integrates.",
+        "nextAction": "Closed by lead; fragment port tracked.",
         "handoff": null,
         "scopeRefinementRequired": false
       },
@@ -350671,20 +350693,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 3153,
-      "migratedPackets": 2687,
+      "migratedPackets": 2688,
       "statusCounts": {
         "pending": 35,
         "in_progress": 0,
         "ready_for_integration": 9,
-        "integrating": 1,
-        "migrated": 2687,
+        "integrating": 0,
+        "migrated": 2688,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T09:08:01.570Z",
+    "updatedAt": "2026-12-09T09:08:14.485Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
