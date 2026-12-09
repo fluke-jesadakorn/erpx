@@ -1260,6 +1260,7 @@ const SQL_FINANCE_RD_PMS_DAY_UNMATCHED_HOTEL_TRANSFERS: &str = "SELECT count(*) 
 const READ_FINANCE_RD_PMS_DAY_UNMATCHED_HOTEL_TRANSFERS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_PMS_DAY_UNMATCHED_HOTEL_TRANSFERS, sql: SQL_FINANCE_RD_PMS_DAY_UNMATCHED_HOTEL_TRANSFERS, bind_count: 3, scope: "holding" };
 pub const FINANCE_RD_PMS_DAY_STOCK_LEDGER: &str = "finance_rd_pms_day_stock_ledger";
 pub const FINANCE_RD_PMS_DAY_UNBALANCED_JOURNALS: &str = "finance_rd_pms_day_unbalanced_journals";
+pub const FINANCE_RD_PROJECT_PACKAGE_OBLIGATIONS: &str = "finance_rd_project_package_obligations";
 const SQL_FINANCE_RD_PMS_DAY_STOCK_LEDGER: &str = "SELECT COALESCE(SUM(l.debit_minor-l.credit_minor),0) n FROM finance_journal_lines l\n    JOIN finance_journals j ON j.id=l.journal_id\n    WHERE j.company_id=? AND j.entry_date=? AND j.source_type='pos' AND j.status='posted'\n      AND l.dimension_json::jsonb->>'branchId'=?\n      AND l.account_id IN (SELECT DISTINCT s.accounts_json::jsonb->>'inventory' FROM pos_sales s WHERE s.company_id=j.company_id AND s.branch_id=?) AND EXISTS(SELECT 1 FROM pos_registers r WHERE r.property_id=? AND (EXISTS(SELECT 1 FROM pos_sales s WHERE s.register_id=r.id AND s.company_id=j.company_id AND (s.id=j.source_id OR EXISTS(SELECT 1 FROM pos_lines li WHERE li.sale_id=s.id AND li.fulfillment_id=j.source_id) OR EXISTS(SELECT 1 FROM pos_refunds rf WHERE rf.sale_id=s.id AND rf.id=j.source_id))) OR EXISTS(SELECT 1 FROM pos_shifts sh WHERE sh.register_id=r.id AND sh.id=j.source_id AND sh.company_id=j.company_id)))";
 const SQL_FINANCE_RD_PMS_DAY_UNBALANCED_JOURNALS: &str = r#"SELECT count(*) n FROM (
       SELECT j.id FROM finance_journals j JOIN finance_journal_lines l ON l.journal_id=j.id
@@ -1268,6 +1269,23 @@ const SQL_FINANCE_RD_PMS_DAY_UNBALANCED_JOURNALS: &str = r#"SELECT count(*) n FR
           OR EXISTS(SELECT 1 FROM pms_postings pp WHERE pp.journal_id=j.id AND pp.property_id=?))
       GROUP BY j.id HAVING SUM(l.debit_minor)<>SUM(l.credit_minor)
     ) unbalanced"#;
+const SQL_FINANCE_RD_PROJECT_PACKAGE_OBLIGATIONS: &str = r#"WITH scope AS(SELECT ?::text company_id)
+ SELECT c.id,c.version,c.state,j.id journal_id,j.version journal_version,
+ c.state='draft' OR p.id IS NULL OR p.company_id IS DISTINCT FROM c.company_id
+ OR (c.state='approved' AND (l.id IS NULL OR j.id IS NULL OR j.company_id IS DISTINCT FROM c.company_id OR j.status<>'posted'
+ OR account.id IS NULL OR account.chart_id IS DISTINCT FROM j.chart_id OR account.category NOT IN ('expense','other_expense')
+ OR chart.company_id IS DISTINCT FROM c.company_id OR l.debit_minor<c.amount_minor OR l.credit_minor<>0
+ OR c.approved_by IS NULL OR c.approved_by=c.created_by
+ OR EXISTS(SELECT 1 FROM (SELECT * FROM staff_project_package_actuals) actual WHERE actual.source_kind='cost_allocation' AND actual.source_id=c.id
+ AND (actual.company_id IS DISTINCT FROM c.company_id OR actual.project_id IS DISTINCT FROM c.project_id
+ OR actual.source_version IS DISTINCT FROM c.version OR actual.amount_minor IS DISTINCT FROM c.amount_minor OR actual.currency IS DISTINCT FROM j.currency))
+ OR (SELECT SUM(allocation.amount_minor) FROM (SELECT * FROM staff_project_cost_allocations) allocation WHERE allocation.journal_line_id=l.id AND allocation.state IN ('draft','approved'))>l.debit_minor
+ OR (SELECT SUM(line.debit_minor)-SUM(line.credit_minor) FROM finance_journal_lines line WHERE line.journal_id=j.id)<>0)) pending
+ FROM (SELECT * FROM staff_project_cost_allocations) c CROSS JOIN scope LEFT JOIN (SELECT * FROM staff_projects) p ON p.id=c.project_id
+ LEFT JOIN finance_journal_lines l ON l.id=c.journal_line_id LEFT JOIN finance_journals j ON j.id=l.journal_id
+ LEFT JOIN finance_accounts account ON account.id=l.account_id LEFT JOIN finance_charts chart ON chart.id=j.chart_id
+ WHERE c.company_id=scope.company_id ORDER BY c.id"#;
+const READ_FINANCE_RD_PROJECT_PACKAGE_OBLIGATIONS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_PROJECT_PACKAGE_OBLIGATIONS, sql: SQL_FINANCE_RD_PROJECT_PACKAGE_OBLIGATIONS, bind_count: 1, scope: "holding" };
 const READ_FINANCE_RD_PMS_DAY_UNBALANCED_JOURNALS: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_PMS_DAY_UNBALANCED_JOURNALS, sql: SQL_FINANCE_RD_PMS_DAY_UNBALANCED_JOURNALS, bind_count: 5, scope: "holding" };
 const READ_FINANCE_RD_PMS_DAY_STOCK_LEDGER: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_PMS_DAY_STOCK_LEDGER, sql: SQL_FINANCE_RD_PMS_DAY_STOCK_LEDGER, bind_count: 5, scope: "holding" };
 pub const FINANCE_RD_DOCUMENT_INITIAL_STOCK_MARKED: &str = "finance_rd_document_initial_stock_marked";
@@ -8072,6 +8090,7 @@ const READS: &[NativeReadStatement] = &[
     READ_FINANCE_RD_PMS_DAY_UNMATCHED_HOTEL_TRANSFERS,
     READ_FINANCE_RD_PMS_DAY_STOCK_LEDGER,
     READ_FINANCE_RD_PMS_DAY_UNBALANCED_JOURNALS,
+    READ_FINANCE_RD_PROJECT_PACKAGE_OBLIGATIONS,
     READ_FINANCE_RD_DOCUMENT_SERVICE_STOCK_GUARD,
     READ_FINANCE_RD_DOCUMENT_POS_STOCK_GUARD,
     READ_FINANCE_RD_DOCUMENT_MANUFACTURING_STOCK_GUARD,
@@ -9218,7 +9237,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 790);
+        assert_eq!(READS.len(), 791);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }

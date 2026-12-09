@@ -290,6 +290,7 @@ export const FINANCE_RD_PMS_DAY_UNMATCHED_TRANSFERS = 'finance_rd_pms_day_unmatc
 export const FINANCE_RD_PMS_DAY_UNMATCHED_HOTEL_TRANSFERS = 'finance_rd_pms_day_unmatched_hotel_transfers';
 export const FINANCE_RD_PMS_DAY_STOCK_LEDGER = 'finance_rd_pms_day_stock_ledger';
 export const FINANCE_RD_PMS_DAY_UNBALANCED_JOURNALS = 'finance_rd_pms_day_unbalanced_journals';
+export const FINANCE_RD_PROJECT_PACKAGE_OBLIGATIONS = 'finance_rd_project_package_obligations';
 export const FINANCE_RD_DOCUMENT_SERVICE_STOCK_GUARD = 'finance_rd_document_service_stock_guard';
 export const FINANCE_RD_DOCUMENT_POS_STOCK_GUARD = 'finance_rd_document_pos_stock_guard';
 export const FINANCE_RD_DOCUMENT_MANUFACTURING_STOCK_GUARD = 'finance_rd_document_manufacturing_stock_guard';
