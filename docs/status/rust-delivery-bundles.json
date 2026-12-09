@@ -9214,6 +9214,12 @@
         "commit": "691e37c75aacc79bc24da48d5f3792dfc5d84ea3",
         "bundles": [],
         "evidence": "Identity Access Control read-plan pin census: 377 PC_* bridge kinds (378 Rust consts; PC_APPROVAL_DECISION_ROLE has no TS bridge const), and 24 live-planned kinds that lacked BINDS/PLAN_SHAS were pinned (+48 lines, purely additive). Each of the 24 was traced to a Rust plan() arm, a TS adapter caller and a production consumer; 11 sha values were copied from existing Rust pin tables and 13 computed from plan() SQL, with the 11 reproduced exactly in the same computed run. Self-check 377/377 BINDS/PLAN_SHAS, 0 duplicates, 0 missing, 0 orphans, all 64-hex. Identity-access lib lane 201/0/7 and identity-access/server typecheck clean; the 21 JS-suite failures are pre-existing and identical at the base file version. This closes a fail-closed 422/503 gap for live Control reads."
+      },
+      {
+        "at": "2026-12-09T22:22:39.103Z",
+        "commit": "a57b8a203daecbba0f497f45738df4766c83a2c4",
+        "bundles": [],
+        "evidence": "Files content authority prerequisite census (read-only): the native content use cases/ports/HTTP surface are complete, but composition still leaves content_by_link/content_by_attachment on the fail-closed trait default, so the Generic shared-link-content path falls back to the workplace TypeScript reader. The 2026-12-10 map covers 23 target types: 11 ready to wire (procurement, quality, organization, manufacturing, marketing, assets, planning, commerce, inventory, projects, maintenance), 11 needing owner-local public facades (crm, pos, identity const, support, records, people-payroll, finance, operations, collaboration, legal, brand), and field_service_visit intentionally non-native. The census also confirmed no owner lacks a native kind. A fail-closed placeholder authority was reviewed and reverted (not merged) because it cannot retire or close any route. Next executable slice is a composition authority for procurement/quality/organization, then owner facades. Evidence: .scratch/dev/verify/files-census-20261209.md and files-authority-map-20261210.md."
       }
     ],
     "historicalExecutionPlans": [
@@ -9305,17 +9311,17 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33547,
+    "revision": 33548,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
-      "runId": "run-20261210-g5-lead-r5",
+      "runId": "run-20261210-g5-lead-r6",
       "agentId": "g5-lead",
-      "startedAt": "2026-12-09T19:38:33.303Z",
-      "heartbeatAt": "2026-12-09T19:39:48.188Z",
-      "expiresAt": "2026-12-09T20:09:48.188Z",
-      "generation": 337,
-      "tokenHash": "e71157032edfb7490603b19fa4900d48584c07575264650daec54d3378e6a4f0"
+      "startedAt": "2026-12-09T22:22:20.865Z",
+      "heartbeatAt": "2026-12-09T22:22:20.865Z",
+      "expiresAt": "2026-12-09T22:52:20.867Z",
+      "generation": 338,
+      "tokenHash": "5c542c1d6155ee17bd183d00d472c4477da614e6c1069e8b8695f9b59ff78eb3"
     },
     "coordinationPolicy": {
       "updatedAt": "2026-12-09T16:05:00Z",
@@ -301132,7 +301138,7 @@
         "resources": [
           "cutover.files.ordinary-attachment-content"
         ],
-        "nextAction": "Measured at 9026241a9: the AttachmentContentAuthority port is blocked on native owner policy-fact reads that do not exist. The TS authority (application/attachments/policy.ts:107 + adapters/attachments/policy.ts:58-127) needs readCurrentAssignment (identity-access, TS-only; no native plan found) plus per-owner descriptors and purchase scopes for commerce, inventory, quality, assets, maintenance, planning, projects, crm, marketing, pos, support, operations, people-payroll, collaboration, legal, organization, brand and records. Only procurement RFQ (native_read_sql.rs:464), manufacturing, benefits and projects have partial native plans. Prerequisite: land the native attachment-policy fact reads per owner, then implement the authority in platform/composition/src/files.rs and dispatch content_by_attachment/content_by_link for every target type before deleting the 18 route files.",
+        "nextAction": "BLOCKED on the AttachmentContentAuthority (no native per-owner policy facts at 9026241a9). 2026-12-10 census: the owner use cases/content ports/HTTP surface are complete, but platform/composition/src/files.rs still lacks content_by_link/content_by_attachment and the 17 attachment-id content routes remain. Roadmap at .scratch/dev/verify/files-authority-map-20261210.md: 23 target types; 11 ready to wire (procurement, quality, organization, manufacturing, marketing, assets, planning, commerce, inventory, projects, maintenance); 11 need owner-local public facades (crm, pos, identity const, support, records, people-payroll, finance, operations, collaboration, legal, brand); field_service_visit is intentionally non-native. First composition slice: wire procurement/quality/organization into a new authority module (permission + descriptor + branch/department scope + require_selected_actor_current), then add owners one at a time. Do not delete route files until every reachable target type is native and parity is proven.",
         "scope": "Implement FilesBackend::content_by_attachment for GET /api/v1/holdings/{holdingSlug}/attachments/{id}/content inside platform/composition/src/files.rs: resolve the Company-scoped canonical attachment links, dispatch each link to the native owner reader (brand, messaging, supplier-bill, incident, support-ticket, project) or the generic AttachmentContentAuthority + HoldingOriginalStore reader, preserve the current variant/page/header contract, register the native route in scripts/local/native-api-paths.json, and delete the 18 Next route files once parity tests pass."
       },
       {
@@ -303532,7 +303538,7 @@
         "checks": [],
         "retainedLegacy": [],
         "scopeRefinementRequired": true,
-        "nextAction": "Measured at 7f53b6ab6: native GET /attachment-links/{linkId}/content is mounted (modules/files/server/src/adapters/attachment_http.rs:756) but FilesBackend::content_by_link still uses the trait default content_unavailable() (:212). It needs the same AttachmentContentAuthority port recorded on cutover.files.ordinary-attachment-content (current-assignment recheck plus the per-owner policy in application/attachments/policy.ts:107 and purchase scopes in adapters/attachments/policy.ts:127). After that lands: resolve the link owner via FilesBackend::content_owner (platform/composition/src/files.rs:1927), dispatch to the owner readers or read_attachment_content, register {method:GET,path:attachment-links/{linkId}/content} in scripts/local/native-api-paths.json, and delete the 18 route files. This task's allowedPaths lack platform/composition/src/files.rs and the registry, so they must be expanded first.",
+        "nextAction": "Same authority prerequisite as cutover.files.ordinary-attachment-content. 2026-12-10 mapping: the shared-link-content dispatcher (platform/composition/src/shared_link_content.rs) serves project/supplier-bill/messaging/incident/ticket/brand natively and falls back to shared-project-content for Generic; no native path exists for the other owners. After the authority lands: route Generic through content_by_link, register {method:GET,path:attachment-links/{linkId}/content} plus the 17 attachment-id content paths in scripts/local/native-api-paths.json, prove owner authorization/header/byte parity, then delete the 18 route files. Expand allowedPaths with platform/composition/src/files.rs, platform/composition/src/shared_link_content.rs and scripts/local/native-api-paths.json before claiming.",
         "blocker": null,
         "handoff": null
       },
@@ -360351,8 +360357,8 @@
         "done": 0
       }
     },
-    "lastCoordinatorGeneration": 337,
-    "updatedAt": "2026-12-09T19:39:51.382Z",
+    "lastCoordinatorGeneration": 338,
+    "updatedAt": "2026-12-09T22:22:20.877Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
@@ -360388,10 +360394,10 @@
       }
     },
     "lastRecovery": {
-      "previousRunId": "run-20261210-g5-lead-r4",
-      "runId": "run-20261210-g5-lead-r5",
-      "at": "2026-12-09T19:38:33.304Z",
-      "reason": "Lease expired while the lead reviewed the identity runtime-pin proof and the legal law-corpus census; checkout reviewed: HEAD a57b8a203, no task claims, only known preserved WIP plus two active disjoint workers (files modules, commerce test infra) editing, no ledger state changes since r4.",
+      "previousRunId": "run-20261210-g5-lead-r5",
+      "runId": "run-20261210-g5-lead-r6",
+      "at": "2026-12-09T22:22:20.867Z",
+      "reason": "Lease expired during the long Files authority census/worker phase; checkout reviewed: HEAD a09e02636, no task claims, known preserved WIP only, identity/legal/maintenance evidence merged, two workers still on disjoint read-only/owner slices.",
       "wipReviewed": true,
       "previousRunStopped": true
     },
