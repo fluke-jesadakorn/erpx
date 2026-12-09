@@ -1,5 +1,4 @@
 import "server-only";
-import {sourceScopeExists} from './read-tail-r25';
 import {randomUUID} from "node:crypto";
 import type {SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
@@ -13,7 +12,7 @@ import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {procurementSourcePredicate} from "@erpx/procurement-server/adapters/record-purchases";
 import {supplierBillSourcePredicate} from "@erpx/procurement-server/adapters/record-purchases";
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
-import {nativeProcurementGuard,nativeProcurementLock,nativeProcurementReadFirst,PROCUREMENT_LOCK_ATTACHMENT_BILL_ROW,PROCUREMENT_LOCK_ATTACHMENT_RFQ_ROW,PROCUREMENT_LOCK_ATTACHMENT_SOURCE_READ,PROCUREMENT_LOCK_ASSIGNMENT_ROW,PROCUREMENT_RD_ATTACHMENT_PURCHASE_BILL_AUTHORITY_GUARD,PROCUREMENT_RD_ATTACHMENT_PURCHASE_BILL_OWNER,PROCUREMENT_RD_ATTACHMENT_PURCHASE_BILL_WITNESS,PROCUREMENT_RD_ATTACHMENT_PURCHASE_RFQ_AUTHORITY_GUARD,PROCUREMENT_RD_ATTACHMENT_PURCHASE_RFQ_OWNER,PROCUREMENT_RD_ATTACHMENT_PURCHASE_RFQ_WITNESS} from './native-procurement-read';
+import {nativeProcurementGuard,nativeProcurementLock,nativeProcurementReadFirst,PROCUREMENT_LOCK_ATTACHMENT_BILL_ROW,PROCUREMENT_LOCK_ATTACHMENT_RFQ_ROW,PROCUREMENT_LOCK_ATTACHMENT_SOURCE_READ,PROCUREMENT_LOCK_ASSIGNMENT_ROW,PROCUREMENT_RD_ATTACHMENT_PURCHASE_BILL_AUTHORITY_GUARD,PROCUREMENT_RD_ATTACHMENT_PURCHASE_BILL_OWNER,PROCUREMENT_RD_ATTACHMENT_PURCHASE_BILL_WITNESS,PROCUREMENT_RD_ATTACHMENT_PURCHASE_RFQ_AUTHORITY_GUARD,PROCUREMENT_RD_ATTACHMENT_PURCHASE_RFQ_OWNER,PROCUREMENT_RD_ATTACHMENT_PURCHASE_RFQ_WITNESS,PROCUREMENT_RD_RECORD_BILL_DENIED,PROCUREMENT_RD_RECORD_BILL_SCOPED,PROCUREMENT_RD_RECORD_RFQ_DENIED,PROCUREMENT_RD_RECORD_RFQ_SCOPED} from './native-procurement-read';
 
 export type ProcurementAttachmentPurchase={companyId:string;capability:"supply.purchasing";purpose:CapabilityPurpose;actor:WorkContext;targetId:string;targetType:"procurement_rfq"|"supplier_bill_match";witness:string};
 /** The actual Files transaction takes these leases before its first source or
@@ -31,7 +30,8 @@ export async function procurementAttachmentPurchaseScope(database:SqlDatabase,ac
 export async function authorizeProcurementAttachmentPurchase(database:SqlDatabase,actor:WorkContext,policy:AttachmentPolicy,id:string,operation:AttachmentOperation){
  const scope=await procurementAttachmentPurchaseScope(database,actor,policy,id,operation==="read"?"history":"new-work");if(!scope)return;
  const bill=scope.targetType==="supplier_bill_match",authority=await (bill?supplierBillSourcePredicate:procurementSourcePredicate)(database,actor,"r",false);
- if(!await database.prepare(sourceScopeExists(bill,authority.where)).bind(id,...authority.args).first())throw new ApiError(404,"ATTACHMENT_TARGET_NOT_FOUND","The original Procurement source is unavailable.");
+ const kind=bill?(authority.args.length?PROCUREMENT_RD_RECORD_BILL_SCOPED:PROCUREMENT_RD_RECORD_BILL_DENIED):(authority.args.length?PROCUREMENT_RD_RECORD_RFQ_SCOPED:PROCUREMENT_RD_RECORD_RFQ_DENIED);
+ if(!await nativeProcurementReadFirst(kind,[id,...authority.args],database))throw new ApiError(404,"ATTACHMENT_TARGET_NOT_FOUND","The original Procurement source is unavailable.");
  await checkPurchasedCapability(database,await commercePackageEnforcementMode(),scope);
 }
 /** Files owns private bytes, Legal holds and its original policy/version. This

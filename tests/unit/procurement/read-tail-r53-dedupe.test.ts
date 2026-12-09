@@ -175,6 +175,6 @@ describe('Procurement read-tail r53 EXISTS source/WHERE head dedupe', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(80);
-    expect(total).toBe(47); // r46 native fixed read/guard family retired seven more TS SELECT literals (62 -> 55); calendar facts + supply package-obligations native cut retired eight more (55 -> 47).
+    expect(total).toBe(43); // r46 native fixed read/guard family retired seven more TS SELECT literals (62 -> 55); calendar facts + supply package-obligations native cut retired eight more (55 -> 47); executive/attachment seven-site cut retired four more (47 -> 43).
   });
 });

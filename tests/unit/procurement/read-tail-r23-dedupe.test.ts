@@ -28,7 +28,8 @@ describe('Procurement read-tail r23 parameterized family dedupe', () => {
 
   test('callers use the helpers and keep no inline family fragments', () => {
     expect(src('executive-main-evidence-sources.ts')).toContain('returnedWithoutReplacement("latest")');
-    expect(src('executive-metric-projections.ts')).toContain('returnedWithoutReplacement("latest")');
+    expect(src('executive-metric-projections.ts')).not.toContain('returnedWithoutReplacement("latest")'); // metric now plans in Rust
+    expect(src('executive-metric-projections.ts')).toContain('PROCUREMENT_RD_EXEC_METRIC_INVOICE_MATCH_EXCEPTIONS_DEFAULT');
     expect(src('bill-source-sql.ts')).toContain('billReceiptBinding(false,"br",alias)');
     expect(src('bill-purchases.ts')).toContain('PROCUREMENT_RD_SUPPLIER_BILL_PURCHASE_IMAGE');
     expect(src('package-obligations.ts')).not.toContain('billReceiptBinding(true,"binding","bill")'); // supplier-bill branch now plans in Rust

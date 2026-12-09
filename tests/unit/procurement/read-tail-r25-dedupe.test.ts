@@ -40,7 +40,8 @@ describe('Procurement read-tail r25 parameterized family dedupe', () => {
     expect(src('record-purchases.ts')).not.toContain('sourceScopeExists(bill,scope.where)');
     expect(src('record-purchases.ts')).toContain('PROCUREMENT_RD_RECORD_RFQ_SCOPED');
     expect(src('record-purchases.ts')).toContain('PROCUREMENT_RD_RECORD_BILL_DENIED');
-    expect(src('attachment-purchases.ts')).toContain('sourceScopeExists(bill,authority.where)');
+    expect(src('attachment-purchases.ts')).not.toContain('sourceScopeExists(bill,authority.where)'); // authorization read reuses the record-scope kinds
+    expect(src('attachment-purchases.ts')).toContain('PROCUREMENT_RD_RECORD_RFQ_SCOPED');
     expect(src('bill-source-sql.ts')).toContain('foreignBillReceiptWitness(alias)');
     expect(src('bill-purchases.ts')).toContain('PROCUREMENT_RD_SUPPLIER_BILL_PURCHASE_IMAGE');
     expect(src('record-purchases.ts')).not.toContain('`SELECT 1 FROM ${bill?"procurement_bill_matches":"procurement_rfqs"} r WHERE r.id=? AND ${scope.where}`');

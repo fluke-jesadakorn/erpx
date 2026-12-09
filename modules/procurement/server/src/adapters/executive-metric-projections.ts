@@ -1,30 +1,28 @@
-import { platformOwnerProjectionSources as organizationPlatformSources } from "@erpx/organization-server/public/platform-owner-projection-sources";
 import { readMetricSources } from '@erpx/platform-runtime-server/public/executive/metric-sources';
+import { executeNativeAll } from '@erpx/platform-runtime-server/public/native-plan';
 import "server-only";
 import { type Breakdown, type Filters, type MetricId } from "@erpx/platform-shared-ui/lib/executive/canvas";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 import { specs } from '@erpx/platform-runtime-server/public/executive/metric-projection-contract';
 import type { MetricSnapshot, RawMetricRow } from '@erpx/platform-runtime-server/public/executive/metric-projection-contract';
-import { returnedWithoutReplacement } from './read-tail-r23';
+import {nativeProcurementReadPlan,PROCUREMENT_RD_EXEC_METRIC_INVOICE_MATCH_EXCEPTIONS_DEFAULT,PROCUREMENT_RD_EXEC_METRIC_INVOICE_MATCH_EXCEPTIONS_MONTH,PROCUREMENT_RD_EXEC_METRIC_INVOICE_MATCH_EXCEPTIONS_STATUS,PROCUREMENT_RD_EXEC_METRIC_INVOICE_MATCH_EXCEPTIONS_BRANCH} from './native-procurement-read';
 export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: WorkContext, id: MetricId, f: Filters, breakdown: Breakdown): Promise<MetricSnapshot> {
-    const spec = specs[id], scopedAlias = (alias: string) => `${alias}.company_id=? AND (?::text IS NULL OR ${alias}.branch_id=?) AND (?::text IS NULL OR ${alias}.department_id=?)`, scopeArgs = [a.companyId, a.branchId, a.branchId, a.departmentId, a.departmentId];
-    let sql = '', values: unknown[] = [];
+    const spec = specs[id];
+    let sql = '', values: unknown[] = [], kind = '';
     const referenceAtOverride: number | null = null;
     if (id === "invoice-match-exceptions") {
-        const label = breakdown === "status"
-            ? "CASE WHEN latest.status='returned' THEN 'Returned for correction' WHEN NOT latest.quantity_matches THEN 'Quantity variance' ELSE 'Subtotal variance' END"
-            : breakdown === "branch" ? `COALESCE((SELECT n.display_name FROM (${organizationPlatformSources.organization_nodes}) n WHERE n.id=latest.branch_id AND n.company_id=latest.company_id),'Company-wide')`
-                : breakdown === "month" ? "substring(latest.invoice_date,1,7)" : "'Supplier invoice match exceptions'";
-        sql = `SELECT ${label} label,count(*)::text value FROM procurement_bill_matches latest
-      WHERE ${scopedAlias("latest")} AND latest.invoice_date BETWEEN ? AND ? AND latest.currency=?
-        AND (
-          (latest.status='review' AND (NOT latest.quantity_matches OR latest.subtotal_minor<>latest.expected_subtotal_minor))
-          OR ${returnedWithoutReplacement("latest")}
-        )
-      GROUP BY 1 ORDER BY 1`;
-        values = [...scopeArgs, f.from, f.to, f.currency];
+        kind = breakdown === "status" ? PROCUREMENT_RD_EXEC_METRIC_INVOICE_MATCH_EXCEPTIONS_STATUS : breakdown === "branch" ? PROCUREMENT_RD_EXEC_METRIC_INVOICE_MATCH_EXCEPTIONS_BRANCH : breakdown === "month" ? PROCUREMENT_RD_EXEC_METRIC_INVOICE_MATCH_EXCEPTIONS_MONTH : PROCUREMENT_RD_EXEC_METRIC_INVOICE_MATCH_EXCEPTIONS_DEFAULT;
+        values = [a.companyId, a.branchId, a.branchId, a.departmentId, a.departmentId, f.from, f.to, f.currency];
     }
-    const raw = (await sourceDb.prepare(sql).bind(...values).all<RawMetricRow>()).results;
-    return { raw, referenceAtOverride, source: (group, reported) => readMetricSources(sourceDb, id, sql, values, group, raw, `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported), watermarks: async () => [] };
+    let plannedSql = sql, plannedValues = values, raw: RawMetricRow[];
+    if (kind) {
+        const planned = await nativeProcurementReadPlan(kind, values);
+        raw = (await executeNativeAll<RawMetricRow>(sourceDb, planned)).results;
+        plannedSql = planned.sql;
+        plannedValues = [...planned.values];
+    } else {
+        raw = (await sourceDb.prepare(sql).bind(...values).all<RawMetricRow>()).results;
+    }
+    return { raw, referenceAtOverride, source: (group, reported) => readMetricSources(sourceDb, id, plannedSql, plannedValues, group, raw, `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported), watermarks: async () => [] };
 }

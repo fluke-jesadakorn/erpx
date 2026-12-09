@@ -61,7 +61,8 @@ describe('Procurement read-tail r30 parameterized family dedupe', () => {
   test('callers use the helpers and keep no inline family statements', () => {
     expect(src('purchases.ts')).not.toContain('assignmentScopeProbe("procurement_scope",permission)');
     expect(src('purchases.ts')).toContain('PROCUREMENT_RD_PURCHASE_SCOPE_COMMERCE_READ');
-    expect(src('bill-purchases.ts')).toContain('assignmentScopeProbe("bill_scope",permission)');
+    expect(src('bill-purchases.ts')).not.toContain('assignmentScopeProbe("bill_scope",permission)'); // bill-scope probes now plan in Rust
+    expect(src('bill-purchases.ts')).toContain('PROCUREMENT_RD_BILL_SCOPE_FINANCE_READ');
     expect(src('purchases.ts')).not.toContain('SELECT ${assignmentReadSql(');
     expect(src('bill-purchases.ts')).not.toContain('SELECT ${assignmentReadSql(');
     expect(src('rfqs.ts')).toContain('PROCUREMENT_RD_RFQ_VERSION_GUARD');

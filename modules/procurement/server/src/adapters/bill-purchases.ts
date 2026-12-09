@@ -11,13 +11,13 @@ import {commercePackageEnforcementMode,checkPurchasedCapability,readPurchasedAcc
 import type {CapabilityPurpose} from "@erpx/commercial-server/public/rules/packages";
 import {supplierBillSchema,requestedBillReceipts} from "@erpx/procurement-server/domain/supplier-bills";
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
-import {assignmentScopeProbe} from './read-tail-r30';
-import {nativeProcurementLock,nativeProcurementReadFirst,PROCUREMENT_LOCK_PURCHASE_RECEIPT_ROW,PROCUREMENT_LOCK_SUPPLIER_BILL_SOURCE_READ,PROCUREMENT_RD_COMMAND_RECEIPT_REPLAY,PROCUREMENT_RD_SUPPLIER_BILL_PURCHASE_IMAGE} from './native-procurement-read';
+import {nativeProcurementLock,nativeProcurementReadFirst,PROCUREMENT_LOCK_PURCHASE_RECEIPT_ROW,PROCUREMENT_LOCK_SUPPLIER_BILL_SOURCE_READ,PROCUREMENT_RD_BILL_SCOPE_COMMERCE_READ,PROCUREMENT_RD_BILL_SCOPE_FINANCE_APPROVE,PROCUREMENT_RD_BILL_SCOPE_FINANCE_READ,PROCUREMENT_RD_BILL_SCOPE_FINANCE_WRITE,PROCUREMENT_RD_COMMAND_RECEIPT_REPLAY,PROCUREMENT_RD_SUPPLIER_BILL_PURCHASE_IMAGE} from './native-procurement-read';
 
 const capability="supply.purchasing",foundations=[capability,"supply.receiving","finance.inventory-valuation"] as const;
 export type SupplierBillPurchase={newWork:boolean;settleExisting:boolean;history:boolean;revision:string};
+const billScopeKinds:Record<string,string>={"commerce.read":PROCUREMENT_RD_BILL_SCOPE_COMMERCE_READ,"finance.read":PROCUREMENT_RD_BILL_SCOPE_FINANCE_READ,"finance.write":PROCUREMENT_RD_BILL_SCOPE_FINANCE_WRITE,"finance.approve":PROCUREMENT_RD_BILL_SCOPE_FINANCE_APPROVE};
 async function authority(database:SqlDatabase,actor:WorkContext,permissions:readonly string[],key:string){
- for(const permission of permissions){const row=await database.prepare(assignmentScopeProbe("bill_scope",permission)).bind(actor.assignmentId,actor.userId,actor.role,actor.companyId,actor.branchId,actor.departmentId).first<{allowed:boolean}>();if(!row?.allowed)throw new ApiError(403,"SUPPLIER_BILL_ACCESS_CHANGED","Choose a current authorized supplier-invoice work role.");}
+ for(const permission of permissions){const kind=billScopeKinds[permission];if(!kind)throw new ApiError(403,"SUPPLIER_BILL_ACCESS_CHANGED","Choose a current authorized supplier-invoice work role.");const row=await nativeProcurementReadFirst<{allowed:boolean}>(kind,[actor.assignmentId,actor.userId,actor.role,actor.companyId,actor.branchId,actor.departmentId],database);if(!row?.allowed)throw new ApiError(403,"SUPPLIER_BILL_ACCESS_CHANGED","Choose a current authorized supplier-invoice work role.");}
  await database.batch([...workContextGuards(database,actor,key),...iamMutationGuards(database,actor,key),clearWorkflowCommandAssertions(database, key)]);
 }
 export async function supplierBillPurchaseAccess(database:SqlDatabase,actor:WorkContext){const mode=await commercePackageEnforcementMode();if(mode==="disabled")return undefined;await authority(database,actor,["finance.read"],`bill-read:${randomUUID()}`);return readPurchasedAccess(database,mode,{companyId:actor.companyId,capability});}

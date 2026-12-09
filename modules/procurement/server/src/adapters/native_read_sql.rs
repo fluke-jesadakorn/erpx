@@ -1591,6 +1591,273 @@ const READ_SUPPLY_PACKAGE_OBLIGATIONS: NativeReadStatement = NativeReadStatement
     scope: "holding",
 };
 
+/// Native successor of the executive metric invoice-match-exceptions (`executive-metric-projections.ts`) read. Same positional binds as the retired TypeScript literal.
+pub const RD_EXEC_METRIC_INVOICE_MATCH_EXCEPTIONS_DEFAULT: &str = "procurement_rd_exec_metric_invoice_match_exceptions_default";
+const SQL_EXEC_METRIC_INVOICE_MATCH_EXCEPTIONS_DEFAULT: &str = r#"SELECT 'Supplier invoice match exceptions' label,count(*)::text value FROM procurement_bill_matches latest
+      WHERE latest.company_id=? AND (?::text IS NULL OR latest.branch_id=?) AND (?::text IS NULL OR latest.department_id=?) AND latest.invoice_date BETWEEN ? AND ? AND latest.currency=?
+        AND (
+          (latest.status='review' AND (NOT latest.quantity_matches OR latest.subtotal_minor<>latest.expected_subtotal_minor))
+          OR (latest.status='returned' AND NOT EXISTS( SELECT 1 FROM procurement_bill_match_receipts returned_receipt JOIN procurement_bill_match_receipts replacement_receipt ON replacement_receipt.fulfillment_id=returned_receipt.fulfillment_id AND replacement_receipt.active=TRUE WHERE returned_receipt.match_id=latest.id AND replacement_receipt.match_id<>latest.id))
+        )
+      GROUP BY 1 ORDER BY 1"#;
+const READ_EXEC_METRIC_INVOICE_MATCH_EXCEPTIONS_DEFAULT: NativeReadStatement = NativeReadStatement {
+    kind: RD_EXEC_METRIC_INVOICE_MATCH_EXCEPTIONS_DEFAULT,
+    sql: SQL_EXEC_METRIC_INVOICE_MATCH_EXCEPTIONS_DEFAULT,
+    bind_count: 8,
+    scope: "holding",
+};
+
+/// Native successor of the executive metric invoice-match-exceptions (`executive-metric-projections.ts`) read. Same positional binds as the retired TypeScript literal.
+pub const RD_EXEC_METRIC_INVOICE_MATCH_EXCEPTIONS_MONTH: &str = "procurement_rd_exec_metric_invoice_match_exceptions_month";
+const SQL_EXEC_METRIC_INVOICE_MATCH_EXCEPTIONS_MONTH: &str = r#"SELECT substring(latest.invoice_date,1,7) label,count(*)::text value FROM procurement_bill_matches latest
+      WHERE latest.company_id=? AND (?::text IS NULL OR latest.branch_id=?) AND (?::text IS NULL OR latest.department_id=?) AND latest.invoice_date BETWEEN ? AND ? AND latest.currency=?
+        AND (
+          (latest.status='review' AND (NOT latest.quantity_matches OR latest.subtotal_minor<>latest.expected_subtotal_minor))
+          OR (latest.status='returned' AND NOT EXISTS( SELECT 1 FROM procurement_bill_match_receipts returned_receipt JOIN procurement_bill_match_receipts replacement_receipt ON replacement_receipt.fulfillment_id=returned_receipt.fulfillment_id AND replacement_receipt.active=TRUE WHERE returned_receipt.match_id=latest.id AND replacement_receipt.match_id<>latest.id))
+        )
+      GROUP BY 1 ORDER BY 1"#;
+const READ_EXEC_METRIC_INVOICE_MATCH_EXCEPTIONS_MONTH: NativeReadStatement = NativeReadStatement {
+    kind: RD_EXEC_METRIC_INVOICE_MATCH_EXCEPTIONS_MONTH,
+    sql: SQL_EXEC_METRIC_INVOICE_MATCH_EXCEPTIONS_MONTH,
+    bind_count: 8,
+    scope: "holding",
+};
+
+/// Native successor of the executive metric invoice-match-exceptions (`executive-metric-projections.ts`) read. Same positional binds as the retired TypeScript literal.
+pub const RD_EXEC_METRIC_INVOICE_MATCH_EXCEPTIONS_STATUS: &str = "procurement_rd_exec_metric_invoice_match_exceptions_status";
+const SQL_EXEC_METRIC_INVOICE_MATCH_EXCEPTIONS_STATUS: &str = r#"SELECT CASE WHEN latest.status='returned' THEN 'Returned for correction' WHEN NOT latest.quantity_matches THEN 'Quantity variance' ELSE 'Subtotal variance' END label,count(*)::text value FROM procurement_bill_matches latest
+      WHERE latest.company_id=? AND (?::text IS NULL OR latest.branch_id=?) AND (?::text IS NULL OR latest.department_id=?) AND latest.invoice_date BETWEEN ? AND ? AND latest.currency=?
+        AND (
+          (latest.status='review' AND (NOT latest.quantity_matches OR latest.subtotal_minor<>latest.expected_subtotal_minor))
+          OR (latest.status='returned' AND NOT EXISTS( SELECT 1 FROM procurement_bill_match_receipts returned_receipt JOIN procurement_bill_match_receipts replacement_receipt ON replacement_receipt.fulfillment_id=returned_receipt.fulfillment_id AND replacement_receipt.active=TRUE WHERE returned_receipt.match_id=latest.id AND replacement_receipt.match_id<>latest.id))
+        )
+      GROUP BY 1 ORDER BY 1"#;
+const READ_EXEC_METRIC_INVOICE_MATCH_EXCEPTIONS_STATUS: NativeReadStatement = NativeReadStatement {
+    kind: RD_EXEC_METRIC_INVOICE_MATCH_EXCEPTIONS_STATUS,
+    sql: SQL_EXEC_METRIC_INVOICE_MATCH_EXCEPTIONS_STATUS,
+    bind_count: 8,
+    scope: "holding",
+};
+
+/// Native successor of the executive metric invoice-match-exceptions (`executive-metric-projections.ts`) read. Same positional binds as the retired TypeScript literal.
+pub const RD_EXEC_METRIC_INVOICE_MATCH_EXCEPTIONS_BRANCH: &str = "procurement_rd_exec_metric_invoice_match_exceptions_branch";
+const SQL_EXEC_METRIC_INVOICE_MATCH_EXCEPTIONS_BRANCH: &str = r#"SELECT COALESCE((SELECT n.display_name FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) n WHERE n.id=latest.branch_id AND n.company_id=latest.company_id),'Company-wide') label,count(*)::text value FROM procurement_bill_matches latest
+      WHERE latest.company_id=? AND (?::text IS NULL OR latest.branch_id=?) AND (?::text IS NULL OR latest.department_id=?) AND latest.invoice_date BETWEEN ? AND ? AND latest.currency=?
+        AND (
+          (latest.status='review' AND (NOT latest.quantity_matches OR latest.subtotal_minor<>latest.expected_subtotal_minor))
+          OR (latest.status='returned' AND NOT EXISTS( SELECT 1 FROM procurement_bill_match_receipts returned_receipt JOIN procurement_bill_match_receipts replacement_receipt ON replacement_receipt.fulfillment_id=returned_receipt.fulfillment_id AND replacement_receipt.active=TRUE WHERE returned_receipt.match_id=latest.id AND replacement_receipt.match_id<>latest.id))
+        )
+      GROUP BY 1 ORDER BY 1"#;
+const READ_EXEC_METRIC_INVOICE_MATCH_EXCEPTIONS_BRANCH: NativeReadStatement = NativeReadStatement {
+    kind: RD_EXEC_METRIC_INVOICE_MATCH_EXCEPTIONS_BRANCH,
+    sql: SQL_EXEC_METRIC_INVOICE_MATCH_EXCEPTIONS_BRANCH,
+    bind_count: 8,
+    scope: "holding",
+};
+
+/// Native successor of the executive evidence supplier-bill search/read (`executive-main-evidence-sources.ts`) read. Same positional binds as the retired TypeScript literal.
+pub const RD_EXEC_EVIDENCE_SUPPLIER_BILL_BASE: &str = "procurement_rd_exec_evidence_supplier_bill_base";
+const SQL_EXEC_EVIDENCE_SUPPLIER_BILL_BASE: &str = r#"SELECT latest.id,latest.reference,latest.invoice_date,latest.due_date,latest.currency,
+      (latest.subtotal_minor::numeric+latest.tax_minor::numeric)::text total_minor,latest.status,latest.version,
+      p.name supplier_name,o.number order_number,latest.expected_subtotal_minor::text expected_subtotal_minor,
+      latest.subtotal_minor::text subtotal_minor,latest.tax_minor::text tax_minor,latest.quantity_matches
+    FROM procurement_bill_matches latest
+    JOIN (SELECT "id","company_id","kind","code","name","currency","tax_registration","payment_terms_days","credit_limit_minor","status","version","created_at","updated_at","person_id","notification_email","notification_consent","merged_into_id","merged_at","merged_by","phone","address_json" FROM finance_parties) p ON p.id=latest.supplier_id AND p.company_id=latest.company_id
+    JOIN (SELECT "id","company_id","branch_id","department_id","kind","number","party_id","warehouse_id","currency","order_date","due_date","note","state","subtotal_minor","tax_minor","source_id","version","created_by","approved_by","created_at","updated_at","price_list_id","price_list_version","discount_reason","discount_approval_required","discount_approved_by","discount_approved_at" FROM commerce_orders) o ON o.id=latest.order_id AND o.company_id=latest.company_id
+    WHERE latest.company_id=? AND (?::text IS NULL OR latest.branch_id=?) AND (?::text IS NULL OR latest.department_id=?) AND latest.invoice_date BETWEEN ? AND ? AND latest.currency=? AND ((latest.status='review' AND (NOT latest.quantity_matches OR latest.subtotal_minor<>latest.expected_subtotal_minor))
+      OR (latest.status='returned' AND NOT EXISTS( SELECT 1 FROM procurement_bill_match_receipts returned_receipt JOIN procurement_bill_match_receipts replacement_receipt ON replacement_receipt.fulfillment_id=returned_receipt.fulfillment_id AND replacement_receipt.active=TRUE WHERE returned_receipt.match_id=latest.id AND replacement_receipt.match_id<>latest.id)))
+    ORDER BY latest.invoice_date DESC,latest.id DESC LIMIT ?"#;
+const READ_EXEC_EVIDENCE_SUPPLIER_BILL_BASE: NativeReadStatement = NativeReadStatement {
+    kind: RD_EXEC_EVIDENCE_SUPPLIER_BILL_BASE,
+    sql: SQL_EXEC_EVIDENCE_SUPPLIER_BILL_BASE,
+    bind_count: 9,
+    scope: "holding",
+};
+
+/// Native successor of the executive evidence supplier-bill search/read (`executive-main-evidence-sources.ts`) read. Same positional binds as the retired TypeScript literal.
+pub const RD_EXEC_EVIDENCE_SUPPLIER_BILL_CURSOR: &str = "procurement_rd_exec_evidence_supplier_bill_cursor";
+const SQL_EXEC_EVIDENCE_SUPPLIER_BILL_CURSOR: &str = r#"SELECT latest.id,latest.reference,latest.invoice_date,latest.due_date,latest.currency,
+      (latest.subtotal_minor::numeric+latest.tax_minor::numeric)::text total_minor,latest.status,latest.version,
+      p.name supplier_name,o.number order_number,latest.expected_subtotal_minor::text expected_subtotal_minor,
+      latest.subtotal_minor::text subtotal_minor,latest.tax_minor::text tax_minor,latest.quantity_matches
+    FROM procurement_bill_matches latest
+    JOIN (SELECT "id","company_id","kind","code","name","currency","tax_registration","payment_terms_days","credit_limit_minor","status","version","created_at","updated_at","person_id","notification_email","notification_consent","merged_into_id","merged_at","merged_by","phone","address_json" FROM finance_parties) p ON p.id=latest.supplier_id AND p.company_id=latest.company_id
+    JOIN (SELECT "id","company_id","branch_id","department_id","kind","number","party_id","warehouse_id","currency","order_date","due_date","note","state","subtotal_minor","tax_minor","source_id","version","created_by","approved_by","created_at","updated_at","price_list_id","price_list_version","discount_reason","discount_approval_required","discount_approved_by","discount_approved_at" FROM commerce_orders) o ON o.id=latest.order_id AND o.company_id=latest.company_id
+    WHERE latest.company_id=? AND (?::text IS NULL OR latest.branch_id=?) AND (?::text IS NULL OR latest.department_id=?) AND latest.invoice_date BETWEEN ? AND ? AND latest.currency=? AND ((latest.status='review' AND (NOT latest.quantity_matches OR latest.subtotal_minor<>latest.expected_subtotal_minor))
+      OR (latest.status='returned' AND NOT EXISTS( SELECT 1 FROM procurement_bill_match_receipts returned_receipt JOIN procurement_bill_match_receipts replacement_receipt ON replacement_receipt.fulfillment_id=returned_receipt.fulfillment_id AND replacement_receipt.active=TRUE WHERE returned_receipt.match_id=latest.id AND replacement_receipt.match_id<>latest.id))) AND (latest.invoice_date,latest.id)<(?,?)
+    ORDER BY latest.invoice_date DESC,latest.id DESC LIMIT ?"#;
+const READ_EXEC_EVIDENCE_SUPPLIER_BILL_CURSOR: NativeReadStatement = NativeReadStatement {
+    kind: RD_EXEC_EVIDENCE_SUPPLIER_BILL_CURSOR,
+    sql: SQL_EXEC_EVIDENCE_SUPPLIER_BILL_CURSOR,
+    bind_count: 11,
+    scope: "holding",
+};
+
+/// Native successor of the executive evidence supplier-bill search/read (`executive-main-evidence-sources.ts`) read. Same positional binds as the retired TypeScript literal.
+pub const RD_EXEC_EVIDENCE_SUPPLIER_BILL_QUERY: &str = "procurement_rd_exec_evidence_supplier_bill_query";
+const SQL_EXEC_EVIDENCE_SUPPLIER_BILL_QUERY: &str = r#"SELECT latest.id,latest.reference,latest.invoice_date,latest.due_date,latest.currency,
+      (latest.subtotal_minor::numeric+latest.tax_minor::numeric)::text total_minor,latest.status,latest.version,
+      p.name supplier_name,o.number order_number,latest.expected_subtotal_minor::text expected_subtotal_minor,
+      latest.subtotal_minor::text subtotal_minor,latest.tax_minor::text tax_minor,latest.quantity_matches
+    FROM procurement_bill_matches latest
+    JOIN (SELECT "id","company_id","kind","code","name","currency","tax_registration","payment_terms_days","credit_limit_minor","status","version","created_at","updated_at","person_id","notification_email","notification_consent","merged_into_id","merged_at","merged_by","phone","address_json" FROM finance_parties) p ON p.id=latest.supplier_id AND p.company_id=latest.company_id
+    JOIN (SELECT "id","company_id","branch_id","department_id","kind","number","party_id","warehouse_id","currency","order_date","due_date","note","state","subtotal_minor","tax_minor","source_id","version","created_by","approved_by","created_at","updated_at","price_list_id","price_list_version","discount_reason","discount_approval_required","discount_approved_by","discount_approved_at" FROM commerce_orders) o ON o.id=latest.order_id AND o.company_id=latest.company_id
+    WHERE latest.company_id=? AND (?::text IS NULL OR latest.branch_id=?) AND (?::text IS NULL OR latest.department_id=?) AND latest.invoice_date BETWEEN ? AND ? AND latest.currency=? AND ((latest.status='review' AND (NOT latest.quantity_matches OR latest.subtotal_minor<>latest.expected_subtotal_minor))
+      OR (latest.status='returned' AND NOT EXISTS( SELECT 1 FROM procurement_bill_match_receipts returned_receipt JOIN procurement_bill_match_receipts replacement_receipt ON replacement_receipt.fulfillment_id=returned_receipt.fulfillment_id AND replacement_receipt.active=TRUE WHERE returned_receipt.match_id=latest.id AND replacement_receipt.match_id<>latest.id))) AND position(lower(?) in lower(latest.reference))>0
+    ORDER BY latest.invoice_date DESC,latest.id DESC LIMIT ?"#;
+const READ_EXEC_EVIDENCE_SUPPLIER_BILL_QUERY: NativeReadStatement = NativeReadStatement {
+    kind: RD_EXEC_EVIDENCE_SUPPLIER_BILL_QUERY,
+    sql: SQL_EXEC_EVIDENCE_SUPPLIER_BILL_QUERY,
+    bind_count: 10,
+    scope: "holding",
+};
+
+/// Native successor of the executive evidence supplier-bill search/read (`executive-main-evidence-sources.ts`) read. Same positional binds as the retired TypeScript literal.
+pub const RD_EXEC_EVIDENCE_SUPPLIER_BILL_QUERY_CURSOR: &str = "procurement_rd_exec_evidence_supplier_bill_query_cursor";
+const SQL_EXEC_EVIDENCE_SUPPLIER_BILL_QUERY_CURSOR: &str = r#"SELECT latest.id,latest.reference,latest.invoice_date,latest.due_date,latest.currency,
+      (latest.subtotal_minor::numeric+latest.tax_minor::numeric)::text total_minor,latest.status,latest.version,
+      p.name supplier_name,o.number order_number,latest.expected_subtotal_minor::text expected_subtotal_minor,
+      latest.subtotal_minor::text subtotal_minor,latest.tax_minor::text tax_minor,latest.quantity_matches
+    FROM procurement_bill_matches latest
+    JOIN (SELECT "id","company_id","kind","code","name","currency","tax_registration","payment_terms_days","credit_limit_minor","status","version","created_at","updated_at","person_id","notification_email","notification_consent","merged_into_id","merged_at","merged_by","phone","address_json" FROM finance_parties) p ON p.id=latest.supplier_id AND p.company_id=latest.company_id
+    JOIN (SELECT "id","company_id","branch_id","department_id","kind","number","party_id","warehouse_id","currency","order_date","due_date","note","state","subtotal_minor","tax_minor","source_id","version","created_by","approved_by","created_at","updated_at","price_list_id","price_list_version","discount_reason","discount_approval_required","discount_approved_by","discount_approved_at" FROM commerce_orders) o ON o.id=latest.order_id AND o.company_id=latest.company_id
+    WHERE latest.company_id=? AND (?::text IS NULL OR latest.branch_id=?) AND (?::text IS NULL OR latest.department_id=?) AND latest.invoice_date BETWEEN ? AND ? AND latest.currency=? AND ((latest.status='review' AND (NOT latest.quantity_matches OR latest.subtotal_minor<>latest.expected_subtotal_minor))
+      OR (latest.status='returned' AND NOT EXISTS( SELECT 1 FROM procurement_bill_match_receipts returned_receipt JOIN procurement_bill_match_receipts replacement_receipt ON replacement_receipt.fulfillment_id=returned_receipt.fulfillment_id AND replacement_receipt.active=TRUE WHERE returned_receipt.match_id=latest.id AND replacement_receipt.match_id<>latest.id))) AND position(lower(?) in lower(latest.reference))>0 AND (latest.invoice_date,latest.id)<(?,?)
+    ORDER BY latest.invoice_date DESC,latest.id DESC LIMIT ?"#;
+const READ_EXEC_EVIDENCE_SUPPLIER_BILL_QUERY_CURSOR: NativeReadStatement = NativeReadStatement {
+    kind: RD_EXEC_EVIDENCE_SUPPLIER_BILL_QUERY_CURSOR,
+    sql: SQL_EXEC_EVIDENCE_SUPPLIER_BILL_QUERY_CURSOR,
+    bind_count: 12,
+    scope: "holding",
+};
+
+/// Native successor of the executive evidence supplier-bill search/read (`executive-main-evidence-sources.ts`) read. Same positional binds as the retired TypeScript literal.
+pub const RD_EXEC_EVIDENCE_SUPPLIER_BILL_RECORD: &str = "procurement_rd_exec_evidence_supplier_bill_record";
+const SQL_EXEC_EVIDENCE_SUPPLIER_BILL_RECORD: &str = r#"SELECT latest.id,latest.reference,latest.invoice_date,latest.due_date,latest.currency,
+      (latest.subtotal_minor::numeric+latest.tax_minor::numeric)::text total_minor,latest.status,latest.version,
+      p.name supplier_name,o.number order_number,latest.expected_subtotal_minor::text expected_subtotal_minor,
+      latest.subtotal_minor::text subtotal_minor,latest.tax_minor::text tax_minor,latest.quantity_matches
+    FROM procurement_bill_matches latest
+    JOIN (SELECT "id","company_id","kind","code","name","currency","tax_registration","payment_terms_days","credit_limit_minor","status","version","created_at","updated_at","person_id","notification_email","notification_consent","merged_into_id","merged_at","merged_by","phone","address_json" FROM finance_parties) p ON p.id=latest.supplier_id AND p.company_id=latest.company_id
+    JOIN (SELECT "id","company_id","branch_id","department_id","kind","number","party_id","warehouse_id","currency","order_date","due_date","note","state","subtotal_minor","tax_minor","source_id","version","created_by","approved_by","created_at","updated_at","price_list_id","price_list_version","discount_reason","discount_approval_required","discount_approved_by","discount_approved_at" FROM commerce_orders) o ON o.id=latest.order_id AND o.company_id=latest.company_id
+    WHERE latest.company_id=? AND (?::text IS NULL OR latest.branch_id=?) AND (?::text IS NULL OR latest.department_id=?) AND latest.invoice_date BETWEEN ? AND ? AND latest.currency=? AND ((latest.status='review' AND (NOT latest.quantity_matches OR latest.subtotal_minor<>latest.expected_subtotal_minor))
+      OR (latest.status='returned' AND NOT EXISTS( SELECT 1 FROM procurement_bill_match_receipts returned_receipt JOIN procurement_bill_match_receipts replacement_receipt ON replacement_receipt.fulfillment_id=returned_receipt.fulfillment_id AND replacement_receipt.active=TRUE WHERE returned_receipt.match_id=latest.id AND replacement_receipt.match_id<>latest.id))) AND latest.id=?
+    ORDER BY latest.invoice_date DESC,latest.id DESC LIMIT ?"#;
+const READ_EXEC_EVIDENCE_SUPPLIER_BILL_RECORD: NativeReadStatement = NativeReadStatement {
+    kind: RD_EXEC_EVIDENCE_SUPPLIER_BILL_RECORD,
+    sql: SQL_EXEC_EVIDENCE_SUPPLIER_BILL_RECORD,
+    bind_count: 10,
+    scope: "holding",
+};
+
+/// Native successor of the supplier-bill assignment-scope probe (`bill-purchases.ts` authority, `assignmentScopeProbe("bill_scope", permission)`) read. Same positional binds as the retired TypeScript literal.
+pub const RD_BILL_SCOPE_COMMERCE_READ: &str = "procurement_rd_bill_scope_commerce_read";
+const SQL_BILL_SCOPE_COMMERCE_READ: &str = r#"SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=bill_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'commerce.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=bill_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=bill_scope.department_id)) allowed FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) bill_scope"#;
+const READ_BILL_SCOPE_COMMERCE_READ: NativeReadStatement = NativeReadStatement {
+    kind: RD_BILL_SCOPE_COMMERCE_READ,
+    sql: SQL_BILL_SCOPE_COMMERCE_READ,
+    bind_count: 6,
+    scope: "holding",
+};
+
+/// Native successor of the supplier-bill assignment-scope probe (`bill-purchases.ts` authority, `assignmentScopeProbe("bill_scope", permission)`) read. Same positional binds as the retired TypeScript literal.
+pub const RD_BILL_SCOPE_FINANCE_READ: &str = "procurement_rd_bill_scope_finance_read";
+const SQL_BILL_SCOPE_FINANCE_READ: &str = r#"SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=bill_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'finance.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=bill_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=bill_scope.department_id)) allowed FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) bill_scope"#;
+const READ_BILL_SCOPE_FINANCE_READ: NativeReadStatement = NativeReadStatement {
+    kind: RD_BILL_SCOPE_FINANCE_READ,
+    sql: SQL_BILL_SCOPE_FINANCE_READ,
+    bind_count: 6,
+    scope: "holding",
+};
+
+/// Native successor of the supplier-bill assignment-scope probe (`bill-purchases.ts` authority, `assignmentScopeProbe("bill_scope", permission)`) read. Same positional binds as the retired TypeScript literal.
+pub const RD_BILL_SCOPE_FINANCE_WRITE: &str = "procurement_rd_bill_scope_finance_write";
+const SQL_BILL_SCOPE_FINANCE_WRITE: &str = r#"SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=bill_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'finance.write')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=bill_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=bill_scope.department_id)) allowed FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) bill_scope"#;
+const READ_BILL_SCOPE_FINANCE_WRITE: NativeReadStatement = NativeReadStatement {
+    kind: RD_BILL_SCOPE_FINANCE_WRITE,
+    sql: SQL_BILL_SCOPE_FINANCE_WRITE,
+    bind_count: 6,
+    scope: "holding",
+};
+
+/// Native successor of the supplier-bill assignment-scope probe (`bill-purchases.ts` authority, `assignmentScopeProbe("bill_scope", permission)`) read. Same positional binds as the retired TypeScript literal.
+pub const RD_BILL_SCOPE_FINANCE_APPROVE: &str = "procurement_rd_bill_scope_finance_approve";
+const SQL_BILL_SCOPE_FINANCE_APPROVE: &str = r#"SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=bill_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'finance.approve')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=bill_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=bill_scope.department_id)) allowed FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) bill_scope"#;
+const READ_BILL_SCOPE_FINANCE_APPROVE: NativeReadStatement = NativeReadStatement {
+    kind: RD_BILL_SCOPE_FINANCE_APPROVE,
+    sql: SQL_BILL_SCOPE_FINANCE_APPROVE,
+    bind_count: 6,
+    scope: "holding",
+};
+
+/// Native successor of the private attachment current-assignment scope read (`attachment-read.ts`) read. Same positional binds as the retired TypeScript literal.
+pub const RD_ATTACHMENT_CURRENT_BASE: &str = "procurement_rd_attachment_current_base";
+const SQL_ATTACHMENT_CURRENT_BASE: &str = r#"SELECT 1 FROM(SELECT ?::text company_id,?::text branch_id,?::text department_id)workforce_actor_scope WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)"#;
+const READ_ATTACHMENT_CURRENT_BASE: NativeReadStatement = NativeReadStatement {
+    kind: RD_ATTACHMENT_CURRENT_BASE,
+    sql: SQL_ATTACHMENT_CURRENT_BASE,
+    bind_count: 19,
+    scope: "holding",
+};
+
+/// Native successor of the private attachment current-assignment scope read (`attachment-read.ts`) read. Same positional binds as the retired TypeScript literal.
+pub const RD_ATTACHMENT_CURRENT_AUTHORITY: &str = "procurement_rd_attachment_current_authority";
+const SQL_ATTACHMENT_CURRENT_AUTHORITY: &str = r#"SELECT 1 FROM(SELECT ?::text company_id,?::text branch_id,?::text department_id)workforce_actor_scope WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM active_work_contexts c WHERE c.session_id=? AND c.company_id=? AND c.user_id=? AND c.assignment_id=? AND c.revision=? AND c.assignment_version=? AND c.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)"#;
+const READ_ATTACHMENT_CURRENT_AUTHORITY: NativeReadStatement = NativeReadStatement {
+    kind: RD_ATTACHMENT_CURRENT_AUTHORITY,
+    sql: SQL_ATTACHMENT_CURRENT_AUTHORITY,
+    bind_count: 25,
+    scope: "holding",
+};
+
+/// Native successor of the private attachment current-assignment scope read (`attachment-read.ts`) read. Same positional binds as the retired TypeScript literal.
+pub const RD_ATTACHMENT_CURRENT_HR: &str = "procurement_rd_attachment_current_hr";
+const SQL_ATTACHMENT_CURRENT_HR: &str = r#"SELECT 1 FROM(SELECT ?::text company_id,?::text branch_id,?::text department_id)workforce_actor_scope WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM (SELECT "company_id","kind","scope_id","version","position_id","person_id","effective_at" FROM authority_seats) s JOIN (SELECT "id", "user_id", "company_id", "legal_name", "preferred_name", "email", "phone", "country_code", "status", "version", "created_by", "created_at", "updated_at", "merged_into_id", "work_email", "work_phone" FROM hr_people) p ON p.id=s.person_id AND p.company_id=s.company_id AND p.status='active' AND p.merged_into_id IS NULL JOIN (SELECT "id", "person_id", "company_id", "branch_id", "department_id", "worker_type", "employment_type", "status", "start_date", "end_date", "manager_person_id", "job_title", "currency", "version", "created_by", "created_at", "updated_at", "pay_group_id", "level_id", "position_id", "self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id AND e.status='active' WHERE s.company_id=? AND s.kind='hr' AND s.scope_id=? AND s.version=? AND s.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND iam_same_person(p.user_id,?,s.company_id))"#;
+const READ_ATTACHMENT_CURRENT_HR: NativeReadStatement = NativeReadStatement {
+    kind: RD_ATTACHMENT_CURRENT_HR,
+    sql: SQL_ATTACHMENT_CURRENT_HR,
+    bind_count: 23,
+    scope: "holding",
+};
+
+/// Native successor of the private attachment current-assignment scope read (`attachment-read.ts`) read. Same positional binds as the retired TypeScript literal.
+pub const RD_ATTACHMENT_CURRENT_AUTHORITY_HR: &str = "procurement_rd_attachment_current_authority_hr";
+const SQL_ATTACHMENT_CURRENT_AUTHORITY_HR: &str = r#"SELECT 1 FROM(SELECT ?::text company_id,?::text branch_id,?::text department_id)workforce_actor_scope WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM active_work_contexts c WHERE c.session_id=? AND c.company_id=? AND c.user_id=? AND c.assignment_id=? AND c.revision=? AND c.assignment_version=? AND c.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM (SELECT "company_id","kind","scope_id","version","position_id","person_id","effective_at" FROM authority_seats) s JOIN (SELECT "id", "user_id", "company_id", "legal_name", "preferred_name", "email", "phone", "country_code", "status", "version", "created_by", "created_at", "updated_at", "merged_into_id", "work_email", "work_phone" FROM hr_people) p ON p.id=s.person_id AND p.company_id=s.company_id AND p.status='active' AND p.merged_into_id IS NULL JOIN (SELECT "id", "person_id", "company_id", "branch_id", "department_id", "worker_type", "employment_type", "status", "start_date", "end_date", "manager_person_id", "job_title", "currency", "version", "created_by", "created_at", "updated_at", "pay_group_id", "level_id", "position_id", "self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id AND e.status='active' WHERE s.company_id=? AND s.kind='hr' AND s.scope_id=? AND s.version=? AND s.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND iam_same_person(p.user_id,?,s.company_id))"#;
+const READ_ATTACHMENT_CURRENT_AUTHORITY_HR: NativeReadStatement = NativeReadStatement {
+    kind: RD_ATTACHMENT_CURRENT_AUTHORITY_HR,
+    sql: SQL_ATTACHMENT_CURRENT_AUTHORITY_HR,
+    bind_count: 29,
+    scope: "holding",
+};
+
 const READS: &[NativeReadStatement] = &[
     READ_SUPPLIER_BILL_RECEIPT_LINES,
     READ_INVOICE_MATCH_FOR_FINANCE,
@@ -1703,6 +1970,23 @@ const READS: &[NativeReadStatement] = &[
     READ_CALENDAR_PROCUREMENT_RFQS_SHADOW,
     READ_CALENDAR_PROCUREMENT_RFQS_ENFORCED,
     READ_SUPPLY_PACKAGE_OBLIGATIONS,
+    READ_EXEC_METRIC_INVOICE_MATCH_EXCEPTIONS_DEFAULT,
+    READ_EXEC_METRIC_INVOICE_MATCH_EXCEPTIONS_MONTH,
+    READ_EXEC_METRIC_INVOICE_MATCH_EXCEPTIONS_STATUS,
+    READ_EXEC_METRIC_INVOICE_MATCH_EXCEPTIONS_BRANCH,
+    READ_EXEC_EVIDENCE_SUPPLIER_BILL_BASE,
+    READ_EXEC_EVIDENCE_SUPPLIER_BILL_CURSOR,
+    READ_EXEC_EVIDENCE_SUPPLIER_BILL_QUERY,
+    READ_EXEC_EVIDENCE_SUPPLIER_BILL_QUERY_CURSOR,
+    READ_EXEC_EVIDENCE_SUPPLIER_BILL_RECORD,
+    READ_BILL_SCOPE_COMMERCE_READ,
+    READ_BILL_SCOPE_FINANCE_READ,
+    READ_BILL_SCOPE_FINANCE_WRITE,
+    READ_BILL_SCOPE_FINANCE_APPROVE,
+    READ_ATTACHMENT_CURRENT_BASE,
+    READ_ATTACHMENT_CURRENT_AUTHORITY,
+    READ_ATTACHMENT_CURRENT_HR,
+    READ_ATTACHMENT_CURRENT_AUTHORITY_HR,
 ];
 
 /// Whether a kind is an allow-listed owner read (never a write command).
@@ -3068,6 +3352,200 @@ mod tests {
  OR (bill.status='posted' AND bill.invoice_id IS NULL)
  FROM procurement_bill_matches bill CROSS JOIN scope LEFT JOIN orders original ON original.id=bill.order_id WHERE bill.company_id=scope.company_id
  ORDER BY kind,id"#,
+            ),
+        ] {
+            let read = read_statement(kind).expect("read kind");
+            assert_eq!(read.sql, sql, "kind {kind}");
+            assert_eq!(read.bind_count, binds, "kind {kind}");
+            assert_eq!(read.sql.matches('?').count(), binds, "kind {kind}");
+            assert_eq!(read.scope, "holding");
+            assert!(is_read(kind));
+        }
+    }
+    #[test]
+    fn executive_and_attachment_current_reads_match_retired_typescript_literals() {
+        for (kind, binds, sql) in [
+            (
+                RD_EXEC_METRIC_INVOICE_MATCH_EXCEPTIONS_DEFAULT,
+                8usize,
+                r#"SELECT 'Supplier invoice match exceptions' label,count(*)::text value FROM procurement_bill_matches latest
+      WHERE latest.company_id=? AND (?::text IS NULL OR latest.branch_id=?) AND (?::text IS NULL OR latest.department_id=?) AND latest.invoice_date BETWEEN ? AND ? AND latest.currency=?
+        AND (
+          (latest.status='review' AND (NOT latest.quantity_matches OR latest.subtotal_minor<>latest.expected_subtotal_minor))
+          OR (latest.status='returned' AND NOT EXISTS( SELECT 1 FROM procurement_bill_match_receipts returned_receipt JOIN procurement_bill_match_receipts replacement_receipt ON replacement_receipt.fulfillment_id=returned_receipt.fulfillment_id AND replacement_receipt.active=TRUE WHERE returned_receipt.match_id=latest.id AND replacement_receipt.match_id<>latest.id))
+        )
+      GROUP BY 1 ORDER BY 1"#,
+            ),
+            (
+                RD_EXEC_METRIC_INVOICE_MATCH_EXCEPTIONS_MONTH,
+                8usize,
+                r#"SELECT substring(latest.invoice_date,1,7) label,count(*)::text value FROM procurement_bill_matches latest
+      WHERE latest.company_id=? AND (?::text IS NULL OR latest.branch_id=?) AND (?::text IS NULL OR latest.department_id=?) AND latest.invoice_date BETWEEN ? AND ? AND latest.currency=?
+        AND (
+          (latest.status='review' AND (NOT latest.quantity_matches OR latest.subtotal_minor<>latest.expected_subtotal_minor))
+          OR (latest.status='returned' AND NOT EXISTS( SELECT 1 FROM procurement_bill_match_receipts returned_receipt JOIN procurement_bill_match_receipts replacement_receipt ON replacement_receipt.fulfillment_id=returned_receipt.fulfillment_id AND replacement_receipt.active=TRUE WHERE returned_receipt.match_id=latest.id AND replacement_receipt.match_id<>latest.id))
+        )
+      GROUP BY 1 ORDER BY 1"#,
+            ),
+            (
+                RD_EXEC_METRIC_INVOICE_MATCH_EXCEPTIONS_STATUS,
+                8usize,
+                r#"SELECT CASE WHEN latest.status='returned' THEN 'Returned for correction' WHEN NOT latest.quantity_matches THEN 'Quantity variance' ELSE 'Subtotal variance' END label,count(*)::text value FROM procurement_bill_matches latest
+      WHERE latest.company_id=? AND (?::text IS NULL OR latest.branch_id=?) AND (?::text IS NULL OR latest.department_id=?) AND latest.invoice_date BETWEEN ? AND ? AND latest.currency=?
+        AND (
+          (latest.status='review' AND (NOT latest.quantity_matches OR latest.subtotal_minor<>latest.expected_subtotal_minor))
+          OR (latest.status='returned' AND NOT EXISTS( SELECT 1 FROM procurement_bill_match_receipts returned_receipt JOIN procurement_bill_match_receipts replacement_receipt ON replacement_receipt.fulfillment_id=returned_receipt.fulfillment_id AND replacement_receipt.active=TRUE WHERE returned_receipt.match_id=latest.id AND replacement_receipt.match_id<>latest.id))
+        )
+      GROUP BY 1 ORDER BY 1"#,
+            ),
+            (
+                RD_EXEC_METRIC_INVOICE_MATCH_EXCEPTIONS_BRANCH,
+                8usize,
+                r#"SELECT COALESCE((SELECT n.display_name FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) n WHERE n.id=latest.branch_id AND n.company_id=latest.company_id),'Company-wide') label,count(*)::text value FROM procurement_bill_matches latest
+      WHERE latest.company_id=? AND (?::text IS NULL OR latest.branch_id=?) AND (?::text IS NULL OR latest.department_id=?) AND latest.invoice_date BETWEEN ? AND ? AND latest.currency=?
+        AND (
+          (latest.status='review' AND (NOT latest.quantity_matches OR latest.subtotal_minor<>latest.expected_subtotal_minor))
+          OR (latest.status='returned' AND NOT EXISTS( SELECT 1 FROM procurement_bill_match_receipts returned_receipt JOIN procurement_bill_match_receipts replacement_receipt ON replacement_receipt.fulfillment_id=returned_receipt.fulfillment_id AND replacement_receipt.active=TRUE WHERE returned_receipt.match_id=latest.id AND replacement_receipt.match_id<>latest.id))
+        )
+      GROUP BY 1 ORDER BY 1"#,
+            ),
+            (
+                RD_EXEC_EVIDENCE_SUPPLIER_BILL_BASE,
+                9usize,
+                r#"SELECT latest.id,latest.reference,latest.invoice_date,latest.due_date,latest.currency,
+      (latest.subtotal_minor::numeric+latest.tax_minor::numeric)::text total_minor,latest.status,latest.version,
+      p.name supplier_name,o.number order_number,latest.expected_subtotal_minor::text expected_subtotal_minor,
+      latest.subtotal_minor::text subtotal_minor,latest.tax_minor::text tax_minor,latest.quantity_matches
+    FROM procurement_bill_matches latest
+    JOIN (SELECT "id","company_id","kind","code","name","currency","tax_registration","payment_terms_days","credit_limit_minor","status","version","created_at","updated_at","person_id","notification_email","notification_consent","merged_into_id","merged_at","merged_by","phone","address_json" FROM finance_parties) p ON p.id=latest.supplier_id AND p.company_id=latest.company_id
+    JOIN (SELECT "id","company_id","branch_id","department_id","kind","number","party_id","warehouse_id","currency","order_date","due_date","note","state","subtotal_minor","tax_minor","source_id","version","created_by","approved_by","created_at","updated_at","price_list_id","price_list_version","discount_reason","discount_approval_required","discount_approved_by","discount_approved_at" FROM commerce_orders) o ON o.id=latest.order_id AND o.company_id=latest.company_id
+    WHERE latest.company_id=? AND (?::text IS NULL OR latest.branch_id=?) AND (?::text IS NULL OR latest.department_id=?) AND latest.invoice_date BETWEEN ? AND ? AND latest.currency=? AND ((latest.status='review' AND (NOT latest.quantity_matches OR latest.subtotal_minor<>latest.expected_subtotal_minor))
+      OR (latest.status='returned' AND NOT EXISTS( SELECT 1 FROM procurement_bill_match_receipts returned_receipt JOIN procurement_bill_match_receipts replacement_receipt ON replacement_receipt.fulfillment_id=returned_receipt.fulfillment_id AND replacement_receipt.active=TRUE WHERE returned_receipt.match_id=latest.id AND replacement_receipt.match_id<>latest.id)))
+    ORDER BY latest.invoice_date DESC,latest.id DESC LIMIT ?"#,
+            ),
+            (
+                RD_EXEC_EVIDENCE_SUPPLIER_BILL_CURSOR,
+                11usize,
+                r#"SELECT latest.id,latest.reference,latest.invoice_date,latest.due_date,latest.currency,
+      (latest.subtotal_minor::numeric+latest.tax_minor::numeric)::text total_minor,latest.status,latest.version,
+      p.name supplier_name,o.number order_number,latest.expected_subtotal_minor::text expected_subtotal_minor,
+      latest.subtotal_minor::text subtotal_minor,latest.tax_minor::text tax_minor,latest.quantity_matches
+    FROM procurement_bill_matches latest
+    JOIN (SELECT "id","company_id","kind","code","name","currency","tax_registration","payment_terms_days","credit_limit_minor","status","version","created_at","updated_at","person_id","notification_email","notification_consent","merged_into_id","merged_at","merged_by","phone","address_json" FROM finance_parties) p ON p.id=latest.supplier_id AND p.company_id=latest.company_id
+    JOIN (SELECT "id","company_id","branch_id","department_id","kind","number","party_id","warehouse_id","currency","order_date","due_date","note","state","subtotal_minor","tax_minor","source_id","version","created_by","approved_by","created_at","updated_at","price_list_id","price_list_version","discount_reason","discount_approval_required","discount_approved_by","discount_approved_at" FROM commerce_orders) o ON o.id=latest.order_id AND o.company_id=latest.company_id
+    WHERE latest.company_id=? AND (?::text IS NULL OR latest.branch_id=?) AND (?::text IS NULL OR latest.department_id=?) AND latest.invoice_date BETWEEN ? AND ? AND latest.currency=? AND ((latest.status='review' AND (NOT latest.quantity_matches OR latest.subtotal_minor<>latest.expected_subtotal_minor))
+      OR (latest.status='returned' AND NOT EXISTS( SELECT 1 FROM procurement_bill_match_receipts returned_receipt JOIN procurement_bill_match_receipts replacement_receipt ON replacement_receipt.fulfillment_id=returned_receipt.fulfillment_id AND replacement_receipt.active=TRUE WHERE returned_receipt.match_id=latest.id AND replacement_receipt.match_id<>latest.id))) AND (latest.invoice_date,latest.id)<(?,?)
+    ORDER BY latest.invoice_date DESC,latest.id DESC LIMIT ?"#,
+            ),
+            (
+                RD_EXEC_EVIDENCE_SUPPLIER_BILL_QUERY,
+                10usize,
+                r#"SELECT latest.id,latest.reference,latest.invoice_date,latest.due_date,latest.currency,
+      (latest.subtotal_minor::numeric+latest.tax_minor::numeric)::text total_minor,latest.status,latest.version,
+      p.name supplier_name,o.number order_number,latest.expected_subtotal_minor::text expected_subtotal_minor,
+      latest.subtotal_minor::text subtotal_minor,latest.tax_minor::text tax_minor,latest.quantity_matches
+    FROM procurement_bill_matches latest
+    JOIN (SELECT "id","company_id","kind","code","name","currency","tax_registration","payment_terms_days","credit_limit_minor","status","version","created_at","updated_at","person_id","notification_email","notification_consent","merged_into_id","merged_at","merged_by","phone","address_json" FROM finance_parties) p ON p.id=latest.supplier_id AND p.company_id=latest.company_id
+    JOIN (SELECT "id","company_id","branch_id","department_id","kind","number","party_id","warehouse_id","currency","order_date","due_date","note","state","subtotal_minor","tax_minor","source_id","version","created_by","approved_by","created_at","updated_at","price_list_id","price_list_version","discount_reason","discount_approval_required","discount_approved_by","discount_approved_at" FROM commerce_orders) o ON o.id=latest.order_id AND o.company_id=latest.company_id
+    WHERE latest.company_id=? AND (?::text IS NULL OR latest.branch_id=?) AND (?::text IS NULL OR latest.department_id=?) AND latest.invoice_date BETWEEN ? AND ? AND latest.currency=? AND ((latest.status='review' AND (NOT latest.quantity_matches OR latest.subtotal_minor<>latest.expected_subtotal_minor))
+      OR (latest.status='returned' AND NOT EXISTS( SELECT 1 FROM procurement_bill_match_receipts returned_receipt JOIN procurement_bill_match_receipts replacement_receipt ON replacement_receipt.fulfillment_id=returned_receipt.fulfillment_id AND replacement_receipt.active=TRUE WHERE returned_receipt.match_id=latest.id AND replacement_receipt.match_id<>latest.id))) AND position(lower(?) in lower(latest.reference))>0
+    ORDER BY latest.invoice_date DESC,latest.id DESC LIMIT ?"#,
+            ),
+            (
+                RD_EXEC_EVIDENCE_SUPPLIER_BILL_QUERY_CURSOR,
+                12usize,
+                r#"SELECT latest.id,latest.reference,latest.invoice_date,latest.due_date,latest.currency,
+      (latest.subtotal_minor::numeric+latest.tax_minor::numeric)::text total_minor,latest.status,latest.version,
+      p.name supplier_name,o.number order_number,latest.expected_subtotal_minor::text expected_subtotal_minor,
+      latest.subtotal_minor::text subtotal_minor,latest.tax_minor::text tax_minor,latest.quantity_matches
+    FROM procurement_bill_matches latest
+    JOIN (SELECT "id","company_id","kind","code","name","currency","tax_registration","payment_terms_days","credit_limit_minor","status","version","created_at","updated_at","person_id","notification_email","notification_consent","merged_into_id","merged_at","merged_by","phone","address_json" FROM finance_parties) p ON p.id=latest.supplier_id AND p.company_id=latest.company_id
+    JOIN (SELECT "id","company_id","branch_id","department_id","kind","number","party_id","warehouse_id","currency","order_date","due_date","note","state","subtotal_minor","tax_minor","source_id","version","created_by","approved_by","created_at","updated_at","price_list_id","price_list_version","discount_reason","discount_approval_required","discount_approved_by","discount_approved_at" FROM commerce_orders) o ON o.id=latest.order_id AND o.company_id=latest.company_id
+    WHERE latest.company_id=? AND (?::text IS NULL OR latest.branch_id=?) AND (?::text IS NULL OR latest.department_id=?) AND latest.invoice_date BETWEEN ? AND ? AND latest.currency=? AND ((latest.status='review' AND (NOT latest.quantity_matches OR latest.subtotal_minor<>latest.expected_subtotal_minor))
+      OR (latest.status='returned' AND NOT EXISTS( SELECT 1 FROM procurement_bill_match_receipts returned_receipt JOIN procurement_bill_match_receipts replacement_receipt ON replacement_receipt.fulfillment_id=returned_receipt.fulfillment_id AND replacement_receipt.active=TRUE WHERE returned_receipt.match_id=latest.id AND replacement_receipt.match_id<>latest.id))) AND position(lower(?) in lower(latest.reference))>0 AND (latest.invoice_date,latest.id)<(?,?)
+    ORDER BY latest.invoice_date DESC,latest.id DESC LIMIT ?"#,
+            ),
+            (
+                RD_EXEC_EVIDENCE_SUPPLIER_BILL_RECORD,
+                10usize,
+                r#"SELECT latest.id,latest.reference,latest.invoice_date,latest.due_date,latest.currency,
+      (latest.subtotal_minor::numeric+latest.tax_minor::numeric)::text total_minor,latest.status,latest.version,
+      p.name supplier_name,o.number order_number,latest.expected_subtotal_minor::text expected_subtotal_minor,
+      latest.subtotal_minor::text subtotal_minor,latest.tax_minor::text tax_minor,latest.quantity_matches
+    FROM procurement_bill_matches latest
+    JOIN (SELECT "id","company_id","kind","code","name","currency","tax_registration","payment_terms_days","credit_limit_minor","status","version","created_at","updated_at","person_id","notification_email","notification_consent","merged_into_id","merged_at","merged_by","phone","address_json" FROM finance_parties) p ON p.id=latest.supplier_id AND p.company_id=latest.company_id
+    JOIN (SELECT "id","company_id","branch_id","department_id","kind","number","party_id","warehouse_id","currency","order_date","due_date","note","state","subtotal_minor","tax_minor","source_id","version","created_by","approved_by","created_at","updated_at","price_list_id","price_list_version","discount_reason","discount_approval_required","discount_approved_by","discount_approved_at" FROM commerce_orders) o ON o.id=latest.order_id AND o.company_id=latest.company_id
+    WHERE latest.company_id=? AND (?::text IS NULL OR latest.branch_id=?) AND (?::text IS NULL OR latest.department_id=?) AND latest.invoice_date BETWEEN ? AND ? AND latest.currency=? AND ((latest.status='review' AND (NOT latest.quantity_matches OR latest.subtotal_minor<>latest.expected_subtotal_minor))
+      OR (latest.status='returned' AND NOT EXISTS( SELECT 1 FROM procurement_bill_match_receipts returned_receipt JOIN procurement_bill_match_receipts replacement_receipt ON replacement_receipt.fulfillment_id=returned_receipt.fulfillment_id AND replacement_receipt.active=TRUE WHERE returned_receipt.match_id=latest.id AND replacement_receipt.match_id<>latest.id))) AND latest.id=?
+    ORDER BY latest.invoice_date DESC,latest.id DESC LIMIT ?"#,
+            ),
+            (
+                RD_BILL_SCOPE_COMMERCE_READ,
+                6usize,
+                r#"SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=bill_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'commerce.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=bill_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=bill_scope.department_id)) allowed FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) bill_scope"#,
+            ),
+            (
+                RD_BILL_SCOPE_FINANCE_READ,
+                6usize,
+                r#"SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=bill_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'finance.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=bill_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=bill_scope.department_id)) allowed FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) bill_scope"#,
+            ),
+            (
+                RD_BILL_SCOPE_FINANCE_WRITE,
+                6usize,
+                r#"SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=bill_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'finance.write')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=bill_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=bill_scope.department_id)) allowed FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) bill_scope"#,
+            ),
+            (
+                RD_BILL_SCOPE_FINANCE_APPROVE,
+                6usize,
+                r#"SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=bill_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'finance.approve')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=bill_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=bill_scope.department_id)) allowed FROM (SELECT ?::text company_id,?::text branch_id,?::text department_id) bill_scope"#,
+            ),
+            (
+                RD_ATTACHMENT_CURRENT_BASE,
+                19usize,
+                r#"SELECT 1 FROM(SELECT ?::text company_id,?::text branch_id,?::text department_id)workforce_actor_scope WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)"#,
+            ),
+            (
+                RD_ATTACHMENT_CURRENT_AUTHORITY,
+                25usize,
+                r#"SELECT 1 FROM(SELECT ?::text company_id,?::text branch_id,?::text department_id)workforce_actor_scope WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM active_work_contexts c WHERE c.session_id=? AND c.company_id=? AND c.user_id=? AND c.assignment_id=? AND c.revision=? AND c.assignment_version=? AND c.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)"#,
+            ),
+            (
+                RD_ATTACHMENT_CURRENT_HR,
+                23usize,
+                r#"SELECT 1 FROM(SELECT ?::text company_id,?::text branch_id,?::text department_id)workforce_actor_scope WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM (SELECT "company_id","kind","scope_id","version","position_id","person_id","effective_at" FROM authority_seats) s JOIN (SELECT "id", "user_id", "company_id", "legal_name", "preferred_name", "email", "phone", "country_code", "status", "version", "created_by", "created_at", "updated_at", "merged_into_id", "work_email", "work_phone" FROM hr_people) p ON p.id=s.person_id AND p.company_id=s.company_id AND p.status='active' AND p.merged_into_id IS NULL JOIN (SELECT "id", "person_id", "company_id", "branch_id", "department_id", "worker_type", "employment_type", "status", "start_date", "end_date", "manager_person_id", "job_title", "currency", "version", "created_by", "created_at", "updated_at", "pay_group_id", "level_id", "position_id", "self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id AND e.status='active' WHERE s.company_id=? AND s.kind='hr' AND s.scope_id=? AND s.version=? AND s.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND iam_same_person(p.user_id,?,s.company_id))"#,
+            ),
+            (
+                RD_ATTACHMENT_CURRENT_AUTHORITY_HR,
+                29usize,
+                r#"SELECT 1 FROM(SELECT ?::text company_id,?::text branch_id,?::text department_id)workforce_actor_scope WHERE EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=workforce_actor_scope.company_id AND (?::integer IS NULL OR g.version=?) AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=workforce_actor_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=workforce_actor_scope.department_id) AND EXISTS(SELECT 1 FROM iam_roles role WHERE role.id=g.role AND role.company_id IN ('*',g.company_id) AND role.status='active' AND (?::integer IS NULL OR role.published_revision=?)))
+ AND NOT EXISTS(SELECT 1 FROM iam_revoked_sessions WHERE session_id=? AND company_id=? AND user_id=?)
+ AND (?::integer IS NULL OR COALESCE((SELECT version FROM iam_members WHERE company_id=? AND user_id=?),0)=?)
+ AND (?::bigint IS NULL OR ?::bigint>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM active_work_contexts c WHERE c.session_id=? AND c.company_id=? AND c.user_id=? AND c.assignment_id=? AND c.revision=? AND c.assignment_version=? AND c.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND EXISTS(SELECT 1 FROM (SELECT "company_id","kind","scope_id","version","position_id","person_id","effective_at" FROM authority_seats) s JOIN (SELECT "id", "user_id", "company_id", "legal_name", "preferred_name", "email", "phone", "country_code", "status", "version", "created_by", "created_at", "updated_at", "merged_into_id", "work_email", "work_phone" FROM hr_people) p ON p.id=s.person_id AND p.company_id=s.company_id AND p.status='active' AND p.merged_into_id IS NULL JOIN (SELECT "id", "person_id", "company_id", "branch_id", "department_id", "worker_type", "employment_type", "status", "start_date", "end_date", "manager_person_id", "job_title", "currency", "version", "created_by", "created_at", "updated_at", "pay_group_id", "level_id", "position_id", "self_service_top_level" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id AND e.status='active' WHERE s.company_id=? AND s.kind='hr' AND s.scope_id=? AND s.version=? AND s.effective_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND iam_same_person(p.user_id,?,s.company_id))"#,
             ),
         ] {
             let read = read_statement(kind).expect("read kind");

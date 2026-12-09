@@ -1,25 +1,17 @@
-import { platformOwnerProjectionSources as commercePlatformSources } from "@erpx/commerce-server/public/platform-owner-projection-sources";
-import { platformOwnerProjectionSources as financePlatformSources } from "@erpx/finance-server/public/platform-owner-projection-sources";
 import "server-only";
 import { type Filters } from "@erpx/platform-shared-ui/lib/executive/canvas";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import { SupplierBillEvidenceRow } from '@erpx/platform-runtime-server/public/executive/evidence-contract';
 import { returnedWithoutReplacement } from './read-tail-r23';
+import {nativeProcurementReadAll,PROCUREMENT_RD_EXEC_EVIDENCE_SUPPLIER_BILL_BASE,PROCUREMENT_RD_EXEC_EVIDENCE_SUPPLIER_BILL_CURSOR,PROCUREMENT_RD_EXEC_EVIDENCE_SUPPLIER_BILL_QUERY,PROCUREMENT_RD_EXEC_EVIDENCE_SUPPLIER_BILL_QUERY_CURSOR,PROCUREMENT_RD_EXEC_EVIDENCE_SUPPLIER_BILL_RECORD} from './native-procurement-read';
 async function supplierBillEvidenceRows(db: SqlDatabase, actor: WorkContext, filters: Filters, query: string, cursor?: {
     invoiceDate: string;
     id: string;
 }, limit = 25, recordId?: string) {
     const scoped = supplierBillConditions(actor, filters, query, cursor, recordId);
-    return (await db.prepare(`SELECT latest.id,latest.reference,latest.invoice_date,latest.due_date,latest.currency,
-      (latest.subtotal_minor::numeric+latest.tax_minor::numeric)::text total_minor,latest.status,latest.version,
-      p.name supplier_name,o.number order_number,latest.expected_subtotal_minor::text expected_subtotal_minor,
-      latest.subtotal_minor::text subtotal_minor,latest.tax_minor::text tax_minor,latest.quantity_matches
-    FROM procurement_bill_matches latest
-    JOIN (${financePlatformSources.finance_parties}) p ON p.id=latest.supplier_id AND p.company_id=latest.company_id
-    JOIN (${commercePlatformSources.commerce_orders}) o ON o.id=latest.order_id AND o.company_id=latest.company_id
-    WHERE ${scoped.conditions.join(" AND ")}
-    ORDER BY latest.invoice_date DESC,latest.id DESC LIMIT ?`).bind(...scoped.values, recordId ? 1 : limit + 1).all<SupplierBillEvidenceRow>()).results;
+    const kind = recordId ? PROCUREMENT_RD_EXEC_EVIDENCE_SUPPLIER_BILL_RECORD : query ? (cursor ? PROCUREMENT_RD_EXEC_EVIDENCE_SUPPLIER_BILL_QUERY_CURSOR : PROCUREMENT_RD_EXEC_EVIDENCE_SUPPLIER_BILL_QUERY) : cursor ? PROCUREMENT_RD_EXEC_EVIDENCE_SUPPLIER_BILL_CURSOR : PROCUREMENT_RD_EXEC_EVIDENCE_SUPPLIER_BILL_BASE;
+    return (await nativeProcurementReadAll<SupplierBillEvidenceRow>(kind, [...scoped.values, recordId ? 1 : limit + 1], db)).results;
 }
 function supplierBillConditions(actor: WorkContext, filters: Filters, query: string, cursor?: {
     invoiceDate: string;
