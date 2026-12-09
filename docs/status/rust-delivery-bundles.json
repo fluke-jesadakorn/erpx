@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33400,
+    "revision": 33406,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T12:50:10.964Z",
-      "expiresAt": "2026-12-09T13:20:10.964Z",
+      "heartbeatAt": "2026-12-09T13:03:44.008Z",
+      "expiresAt": "2026-12-09T13:33:44.008Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -359275,6 +359275,51 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.commercial.legacy-grants-domain-port",
+        "goalId": "G4",
+        "owner": "commercial",
+        "title": "Commercial legacy-grants Rust domain port",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/commercial/server/src/domain/legacy_packages.rs",
+          "modules/commercial/server/src/domain/mod.rs",
+          "modules/commercial/server/src/adapters/package_review.rs",
+          "tests/unit/commercial/**"
+        ],
+        "resources": [
+          "owner:commercial"
+        ],
+        "claim": null,
+        "baseSha": "7e950686cc33d174cb7f86e9a723566517e40236",
+        "implementedCommit": "00b85ca7daf045b0fb94caa4f50077732f263fad",
+        "lastPushedSha": "00b85ca7daf045b0fb94caa4f50077732f263fad",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "00b85ca7daf045b0fb94caa4f50077732f263fad",
+            "before": 1,
+            "after": 0,
+            "note": "Rust domain port: legacy_package_preview byte-identical vs TS oracle 12/12 fabricated cases (JSON equality incl error codes/messages); signer legacy purpose erpx-development-commercial-review-v1 issued/verified byte-interop with TS tokens both directions, lifecycle signer rejects legacy token; catalogue hash parity 2033ac93. TS service/routes untouched this slice (forwarding is next slice)."
+          },
+          {
+            "command": "cargo test -p erpx-commercial-server --lib",
+            "result": "passed",
+            "sourceSha": "00b85ca7daf045b0fb94caa4f50077732f263fad",
+            "note": "47 passed (44 baseline + preview matrix + catalogue + signer interop; lead re-verified)."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -359283,21 +359328,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3301,
-      "migratedPackets": 2824,
+      "totalPackets": 3302,
+      "migratedPackets": 2825,
       "statusCounts": {
         "pending": 47,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2824,
+        "migrated": 2825,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T12:50:19.779Z",
+    "updatedAt": "2026-12-09T13:05:20.161Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
