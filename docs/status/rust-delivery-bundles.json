@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31781,
+    "revision": 31787,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T03:31:50.511Z",
-      "expiresAt": "2026-12-09T04:01:50.511Z",
+      "heartbeatAt": "2026-12-09T03:36:35.285Z",
+      "expiresAt": "2026-12-09T04:06:35.285Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -343258,6 +343258,68 @@
         "nextAction": "Closed at the expense prerequisites commit: audit 324 -> 323.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.engine-period-list",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance engine period list read",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/finance-engines.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "edaaf59dcf79f56790f5f454d7ed110827bdf486",
+        "implementedCommit": "7e3e9f717461780ef96c52be1e09b6c9e036b0ab",
+        "lastPushedSha": "7e3e9f717461780ef96c52be1e09b6c9e036b0ab",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "7e3e9f717461780ef96c52be1e09b6c9e036b0ab",
+            "before": 1,
+            "after": 0,
+            "note": "Scoped to retire.finance.engine-period-list: the 1-bind engine period list is the native Finance read finance_rd_engine_period_list. Global static audit 323 -> 322; read registry 796 -> 797."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "7e3e9f717461780ef96c52be1e09b6c9e036b0ab",
+            "note": "229 passed."
+          },
+          {
+            "command": "finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "7e3e9f717461780ef96c52be1e09b6c9e036b0ab",
+            "note": "190/190."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "7e3e9f717461780ef96c52be1e09b6c9e036b0ab",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "7e3e9f717461780ef96c52be1e09b6c9e036b0ab"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the engine period list commit: audit 323 -> 322.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -343266,21 +343328,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3005,
-      "migratedPackets": 2564,
+      "totalPackets": 3006,
+      "migratedPackets": 2565,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2564,
+        "migrated": 2565,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T03:35:20.977Z",
+    "updatedAt": "2026-12-09T03:39:10.837Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "bf8e551718a8720a9842c20f4e0ff3d26ee7f15a",
