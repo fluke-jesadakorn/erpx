@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32325,
+    "revision": 32331,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -348523,6 +348523,95 @@
         "nextAction": "hire-handoff-pay-group.ts leases() spreads __nativeWrite descriptors into database.batch() which validates instanceof Statement (postgres.ts) and rejects them — pre-existing (PP lock element same shape). Needs descriptor-aware runner resolving each descriptor in order on caller unit.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.projects.exec-metric-projections",
+        "goalId": "G4",
+        "owner": "projects",
+        "title": "Projects executive metric projection reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/projects/server/src/adapters/executive-metric-projections.ts",
+          "modules/projects/server/src/adapters/native_read_sql.rs",
+          "modules/projects/server/src/adapters/native-projects-read.ts",
+          "tests/unit/projects/**"
+        ],
+        "resources": [
+          "owner:projects"
+        ],
+        "claim": null,
+        "baseSha": "6b681d7f92f12f4262288aad9846bee7a80db281",
+        "implementedCommit": "0d3ddc5c3a6f458ce1622c4ababfc0ae6c09777b",
+        "lastPushedSha": "0d3ddc5c3a6f458ce1622c4ababfc0ae6c09777b",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "0d3ddc5c3a6f458ce1622c4ababfc0ae6c09777b",
+            "before": 20,
+            "after": 1,
+            "residual": [
+              {
+                "path": "modules/projects/server/src/adapters/executive-metric-projections.ts",
+                "writes": 1,
+                "removalTaskId": "retire.projects.exec-metric-rest",
+                "removalCondition": "Register posted-cost 6 kinds, age-band parameterization, and prod scheduled variants, then remove retained TS builder."
+              }
+            ],
+            "note": "20 kinds native split per metric (projects 2 + overdue 8 + dependency 4 + actual-hours 6; READS 98 -> 118). Counting: 20 distinct variants -> 1 retained fallback site."
+          },
+          {
+            "command": "cargo test -p erpx-projects-server --lib",
+            "result": "passed",
+            "sourceSha": "0d3ddc5c3a6f458ce1622c4ababfc0ae6c09777b",
+            "note": "68 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "0d3ddc5c3a6f458ce1622c4ababfc0ae6c09777b",
+            "note": "worker exit 0; lead re-run no projects error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed with posted-cost residual tracked.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.projects.exec-metric-rest",
+        "goalId": "G4",
+        "owner": "projects",
+        "title": "Projects metric posted-cost and fallback shapes",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/projects/server/src/adapters/executive-metric-projections.ts",
+          "modules/projects/server/src/adapters/native_read_sql.rs",
+          "modules/projects/server/src/adapters/native-projects-read.ts",
+          "tests/unit/projects/**"
+        ],
+        "resources": [
+          "owner:projects"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Posted-cost metric 6 kinds deferred (next slice, census .scratch/dev/render/exec-metric-r2-project-posted-cost-*.sql); overdue age-band embeds Date.now() literals (dynamic); production scheduled shapes fallback at line 109.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -348531,21 +348620,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3113,
-      "migratedPackets": 2652,
+      "totalPackets": 3115,
+      "migratedPackets": 2653,
       "statusCounts": {
-        "pending": 31,
+        "pending": 32,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2652,
+        "migrated": 2653,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T07:40:21.092Z",
+    "updatedAt": "2026-12-09T07:40:39.406Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
