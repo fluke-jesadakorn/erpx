@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33530,
+    "revision": 33536,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T14:46:14.663Z",
-      "expiresAt": "2026-12-09T15:16:14.663Z",
+      "heartbeatAt": "2026-12-09T14:47:28.988Z",
+      "expiresAt": "2026-12-09T15:17:28.988Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -360233,6 +360233,55 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.identity.beta-guard-verified",
+        "goalId": "G4",
+        "owner": "identity_access",
+        "title": "Identity beta guard verified acceptance",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/identity-access/server/src/adapters/native-control-read-plan.ts",
+          "tests/unit/identity_access/**"
+        ],
+        "resources": [
+          "owner:identity_access"
+        ],
+        "claim": null,
+        "baseSha": "78bfecc6d973bc96b6e9d6e6e729752bedebe806",
+        "implementedCommit": "da285364c1876d04b565f4fec0a0f6f0269c4b97",
+        "lastPushedSha": "da285364c1876d04b565f4fec0a0f6f0269c4b97",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "da285364c1876d04b565f4fec0a0f6f0269c4b97",
+            "before": 1,
+            "after": 0,
+            "note": "Lead ruling implemented: narrow iam_assignment_active( alternative in verified() for the single pinned guard-fragment kind pc_beta_reviewed_parent_guard (live via beta-invitation-sources -> planIdentityGuard, previously always rejecting). PLAN_SHAS sha256 remains integrity boundary (exact text). Census: 353/353 pinned kinds pass first-token classification; negatives still rejected incl evil_function(?,?). 24 PC consts without BINDS/PLAN_SHAS entries pre-existing - reported, not added this slice."
+          },
+          {
+            "command": "bunx vitest run --config tests/config/vitest.unit.config.mts tests/unit/identity_access/read-tail-r31-dedupe.test.ts",
+            "result": "passed",
+            "sourceSha": "da285364c1876d04b565f4fec0a0f6f0269c4b97",
+            "note": "11 passed / 4 pre-existing stale pins (lead re-verified counts; new beta-accept test green)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "da285364c1876d04b565f4fec0a0f6f0269c4b97",
+            "note": "scoped clean (worker); lead re-run no identity error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -360241,21 +360290,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3320,
-      "migratedPackets": 2844,
+      "totalPackets": 3321,
+      "migratedPackets": 2845,
       "statusCounts": {
         "pending": 46,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2844,
+        "migrated": 2845,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T14:46:24.486Z",
+    "updatedAt": "2026-12-09T14:47:38.869Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
