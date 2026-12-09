@@ -3607,7 +3607,72 @@ pub const RD_PERFORMANCE_RECEIPTS: &str = "people_payroll_rd_performance_receipt
 const SQL_RD_PERFORMANCE_RECEIPTS: &str = r#"SELECT to_jsonb(command)::text image FROM command_receipts command WHERE command.operation LIKE 'people.evaluation.%' AND command.authority_json::jsonb->>'companyId'=? ORDER BY command.command_id"#;
 const READ_RD_PERFORMANCE_RECEIPTS: NativeReadStatement = NativeReadStatement { kind: RD_PERFORMANCE_RECEIPTS, sql: SQL_RD_PERFORMANCE_RECEIPTS, bind_count: 1 };
 
+/// Native successors of the project package obligation facts/source reads.
+pub const RD_PROJECT_PACKAGE_FACTS: &str = "people_payroll_rd_project_package_facts";
+const SQL_RD_PROJECT_PACKAGE_FACTS: &str = r#"WITH scope AS(SELECT ?::text company_id,?::boolean is_base),
+ projects AS MATERIALIZED(SELECT p.* FROM (SELECT * FROM staff_projects) p,scope WHERE p.company_id=scope.company_id),
+ refs AS(SELECT 'project-owner' kind,p.id,p.owner_user_id user_id,p.company_id,p.lifecycle_status<>'completed' pending_reference FROM projects p,scope WHERE scope.is_base
+ UNION ALL SELECT 'work-log',l.id,l.user_id,l.company_id,l.state='submitted' FROM (SELECT * FROM staff_project_work_logs) l,scope WHERE scope.is_base AND l.company_id=scope.company_id
+ UNION ALL SELECT 'cost-allocation',c.id,c.created_by,c.company_id,c.state='draft' FROM (SELECT * FROM staff_project_cost_allocations) c,scope WHERE c.company_id=scope.company_id
+ UNION ALL SELECT 'handoff',h.id,h.recipient_id,h.company_id,h.status='pending' FROM (SELECT * FROM staff_project_handoffs) h,scope WHERE scope.is_base AND h.company_id=scope.company_id)
+ SELECT refs.kind,refs.id,refs.pending_reference,
+ refs.pending_reference AND NOT EXISTS(SELECT 1 FROM hr_people person WHERE person.company_id=refs.company_id AND (person.user_id=refs.user_id OR person.id=refs.user_id)) pending
+ FROM refs
+ UNION ALL SELECT 'worker-starter',marked.person_id,false,NOT EXISTS(SELECT 1 FROM (SELECT p.id person_id,p.company_id,e.id engagement_id,r.command_id,r.request_hash,r.result_json::jsonb->'_projectWorkerStartup' proof,r.result_json::jsonb->'_projectWorkerStartup'->>'accountId' account_id
+ FROM command_receipts r JOIN hr_people p ON p.id=r.record_id AND p.company_id=r.authority_json::jsonb->>'companyId'
+ JOIN hr_engagements e ON e.id=r.result_json::jsonb->'_projectWorkerStartup'->>'engagementId' AND e.person_id=p.id AND e.company_id=p.company_id
+ WHERE to_regclass('people_project_worker_starters') IS NOT NULL AND r.operation IN ('people.directory.create','people.directory.update') AND jsonb_exists(r.result_json::jsonb,'_projectWorkerStartup')
+ AND jsonb_typeof(r.result_json::jsonb->'_projectWorkerStartup'->'resultVersion')='number' AND r.result_json::jsonb->'_projectWorkerStartup'->>'resultVersion'~'^[1-9][0-9]*$'
+ AND r.result_json::jsonb->>'id'=p.id AND r.result_json::jsonb->>'version'=r.result_json::jsonb->'_projectWorkerStartup'->>'resultVersion'
+ AND r.result_json::jsonb->'_projectWorkerStartup'->>'kind'='project-worker-startup' AND r.result_json::jsonb->'_projectWorkerStartup'->>'personId'=p.id AND r.result_json::jsonb->'_projectWorkerStartup'->>'companyId'=p.company_id AND r.result_json::jsonb->'_projectWorkerStartup'->>'commandId'=r.command_id AND r.result_json::jsonb->'_projectWorkerStartup'->>'operation'=r.operation
+ AND ((r.operation='people.directory.create' AND r.result_json::jsonb->'_projectWorkerStartup'->>'mode'='create' AND p.id='person-'||r.command_id AND e.id='eng-'||r.command_id) OR (r.operation='people.directory.update' AND r.result_json::jsonb->'_projectWorkerStartup'->>'mode'='link'))) source WHERE source.person_id=marked.person_id AND source.company_id=marked.company_id)
+ FROM (SELECT record_id person_id,authority_json::jsonb->>'companyId' company_id FROM command_receipts WHERE jsonb_exists(result_json::jsonb,'_projectWorkerStartup')) marked CROSS JOIN scope WHERE scope.is_base AND marked.company_id=scope.company_id
+ UNION ALL SELECT 'worker-placement',c.id,c.status NOT IN ('completed','cancelled'),source.id IS NULL OR NOT EXISTS(SELECT 1 FROM (SELECT c.id,c.company_id FROM people_lifecycle_cases c WHERE
+ (c.status='completed' AND EXISTS(SELECT 1 FROM (SELECT id,company_id,actor_id,assignment_id,action,target_id,evidence FROM iam_audit) a JOIN (SELECT id,command_id,event_type,aggregate_id,aggregate_version,payload_json FROM outbox_events) o ON o.id='event-applied-'||c.id AND o.command_id='system-apply-'||c.id AND o.event_type='people.lifecycle.applied' AND o.aggregate_id=c.id AND o.aggregate_version=c.version
+ WHERE a.id='applied-'||c.id AND a.company_id=c.company_id AND a.target_id=c.id AND a.action='people.lifecycle.applied' AND a.actor_id='system:people-lifecycle' AND a.assignment_id='system:people-lifecycle' AND a.evidence->>'personId'=c.person_id AND a.evidence->>'kind'=c.kind AND a.evidence->>'effectiveAt'=c.effective_at::text AND o.payload_json::jsonb->>'companyId'=c.company_id AND o.payload_json::jsonb->>'personId'=c.person_id AND o.payload_json::jsonb->>'state'='completed'))
+ OR (c.status='cancelled' AND EXISTS(SELECT 1 FROM (SELECT command_id,operation,record_id,actor_id,authority_json,result_json FROM command_receipts) r JOIN (SELECT command_id,action,record_id,record_version FROM audit_events) a ON a.command_id=r.command_id AND a.action='people.lifecycle.cancel' AND a.record_id=c.id AND a.record_version=c.version JOIN (SELECT id,command_id,event_type,aggregate_id,aggregate_version,payload_json FROM outbox_events) o ON o.command_id=r.command_id AND o.event_type='people.lifecycle.cancel' AND o.aggregate_id=c.id AND o.aggregate_version=c.version WHERE r.operation='people.lifecycle.cancel' AND r.record_id=c.id AND r.authority_json::jsonb->>'companyId'=c.company_id AND r.result_json::jsonb->>'id'=c.id AND r.result_json::jsonb->>'status'='cancelled'))) terminal WHERE terminal.id=c.id AND terminal.company_id=c.company_id)
+ FROM people_lifecycle_cases c CROSS JOIN scope JOIN (SELECT record_id id,authority_json::jsonb->>'companyId' company_id FROM command_receipts WHERE jsonb_exists(result_json::jsonb,'_projectWorkerPlacement')) marked ON marked.id=c.id AND marked.company_id=c.company_id LEFT JOIN (SELECT c.id,c.company_id,c.person_id,c.engagement_id,starter.account_id,starter.command_id starter_command_id,r.command_id,r.request_hash,r.result_json::jsonb->'_projectWorkerPlacement' proof
+ FROM people_lifecycle_cases c JOIN command_receipts r ON r.record_id=c.id AND r.operation='people.lifecycle.submit' AND r.actor_id=c.created_by AND r.authority_json::jsonb->>'companyId'=c.company_id
+ JOIN (SELECT p.id person_id,p.company_id,e.id engagement_id,r.command_id,r.request_hash,r.result_json::jsonb->'_projectWorkerStartup' proof,r.result_json::jsonb->'_projectWorkerStartup'->>'accountId' account_id
+ FROM command_receipts r JOIN hr_people p ON p.id=r.record_id AND p.company_id=r.authority_json::jsonb->>'companyId'
+ JOIN hr_engagements e ON e.id=r.result_json::jsonb->'_projectWorkerStartup'->>'engagementId' AND e.person_id=p.id AND e.company_id=p.company_id
+ WHERE to_regclass('people_project_worker_starters') IS NOT NULL AND r.operation IN ('people.directory.create','people.directory.update') AND jsonb_exists(r.result_json::jsonb,'_projectWorkerStartup')
+ AND jsonb_typeof(r.result_json::jsonb->'_projectWorkerStartup'->'resultVersion')='number' AND r.result_json::jsonb->'_projectWorkerStartup'->>'resultVersion'~'^[1-9][0-9]*$'
+ AND r.result_json::jsonb->>'id'=p.id AND r.result_json::jsonb->>'version'=r.result_json::jsonb->'_projectWorkerStartup'->>'resultVersion'
+ AND r.result_json::jsonb->'_projectWorkerStartup'->>'kind'='project-worker-startup' AND r.result_json::jsonb->'_projectWorkerStartup'->>'personId'=p.id AND r.result_json::jsonb->'_projectWorkerStartup'->>'companyId'=p.company_id AND r.result_json::jsonb->'_projectWorkerStartup'->>'commandId'=r.command_id AND r.result_json::jsonb->'_projectWorkerStartup'->>'operation'=r.operation
+ AND ((r.operation='people.directory.create' AND r.result_json::jsonb->'_projectWorkerStartup'->>'mode'='create' AND p.id='person-'||r.command_id AND e.id='eng-'||r.command_id) OR (r.operation='people.directory.update' AND r.result_json::jsonb->'_projectWorkerStartup'->>'mode'='link'))) starter ON starter.person_id=c.person_id AND starter.engagement_id=c.engagement_id AND starter.company_id=c.company_id AND starter.command_id=r.result_json::jsonb->'_projectWorkerPlacement'->>'starterCommandId' AND starter.request_hash=r.result_json::jsonb->'_projectWorkerPlacement'->>'starterRequestHash'
+ WHERE to_regclass('people_project_worker_placements') IS NOT NULL AND jsonb_exists(r.result_json::jsonb,'_projectWorkerPlacement') AND c.id='lifecycle-'||r.command_id AND c.workflow='placement' AND c.kind='onboarding' AND c.package_id IS NULL AND c.package_revision IS NULL
+ AND r.result_json::jsonb->>'id'=c.id AND r.result_json::jsonb->>'status'='scheduled' AND r.result_json::jsonb->>'version'='1'
+ AND r.result_json::jsonb->'_projectWorkerPlacement'->>'kind'='project-worker-placement' AND r.result_json::jsonb->'_projectWorkerPlacement'->>'caseId'=c.id AND r.result_json::jsonb->'_projectWorkerPlacement'->>'commandId'=r.command_id
+ AND r.result_json::jsonb->'_projectWorkerPlacement'->>'companyId'=c.company_id AND r.result_json::jsonb->'_projectWorkerPlacement'->>'personId'=c.person_id AND r.result_json::jsonb->'_projectWorkerPlacement'->>'engagementId'=c.engagement_id AND r.result_json::jsonb->'_projectWorkerPlacement'->>'accountId'=starter.account_id
+ AND r.result_json::jsonb->'_projectWorkerPlacement'->>'authorizingAssignmentId'=c.authorizing_assignment_id AND r.result_json::jsonb->'_projectWorkerPlacement'->'definition'=c.definition AND r.result_json::jsonb->'_projectWorkerPlacement'->'reviewSnapshot'=c.review_snapshot
+ AND r.authority_json::jsonb->>'assignmentId'=c.authorizing_assignment_id AND c.definition->>'kind'='onboarding' AND c.definition->>'personId'=c.person_id AND c.definition->>'engagementId'=c.engagement_id AND c.definition->>'expectedVersion'='0' AND c.definition->>'effectiveAt'=c.effective_at::text
+ AND c.definition->>'acceptRecommendedPay'='false' AND c.definition->>'acceptRecommendedLeave'='false') source ON source.id=c.id AND source.company_id=c.company_id WHERE scope.is_base AND c.company_id=scope.company_id
+ ORDER BY kind,id"#;
+const READ_RD_PROJECT_PACKAGE_FACTS: NativeReadStatement = NativeReadStatement { kind: RD_PROJECT_PACKAGE_FACTS, sql: SQL_RD_PROJECT_PACKAGE_FACTS, bind_count: 2 };
+pub const RD_PROJECT_PACKAGE_SOURCES: &str = "people_payroll_rd_project_package_sources";
+const SQL_RD_PROJECT_PACKAGE_SOURCES: &str = r#"SELECT c.id,c.version,c.status,to_jsonb(c)::text image,source.proof FROM people_lifecycle_cases c JOIN (SELECT record_id id,authority_json::jsonb->>'companyId' company_id FROM command_receipts WHERE jsonb_exists(result_json::jsonb,'_projectWorkerPlacement')) marked ON marked.id=c.id AND marked.company_id=c.company_id LEFT JOIN (SELECT c.id,c.company_id,c.person_id,c.engagement_id,starter.account_id,starter.command_id starter_command_id,r.command_id,r.request_hash,r.result_json::jsonb->'_projectWorkerPlacement' proof
+ FROM people_lifecycle_cases c JOIN command_receipts r ON r.record_id=c.id AND r.operation='people.lifecycle.submit' AND r.actor_id=c.created_by AND r.authority_json::jsonb->>'companyId'=c.company_id
+ JOIN (SELECT p.id person_id,p.company_id,e.id engagement_id,r.command_id,r.request_hash,r.result_json::jsonb->'_projectWorkerStartup' proof,r.result_json::jsonb->'_projectWorkerStartup'->>'accountId' account_id
+ FROM command_receipts r JOIN hr_people p ON p.id=r.record_id AND p.company_id=r.authority_json::jsonb->>'companyId'
+ JOIN hr_engagements e ON e.id=r.result_json::jsonb->'_projectWorkerStartup'->>'engagementId' AND e.person_id=p.id AND e.company_id=p.company_id
+ WHERE to_regclass('people_project_worker_starters') IS NOT NULL AND r.operation IN ('people.directory.create','people.directory.update') AND jsonb_exists(r.result_json::jsonb,'_projectWorkerStartup')
+ AND jsonb_typeof(r.result_json::jsonb->'_projectWorkerStartup'->'resultVersion')='number' AND r.result_json::jsonb->'_projectWorkerStartup'->>'resultVersion'~'^[1-9][0-9]*$'
+ AND r.result_json::jsonb->>'id'=p.id AND r.result_json::jsonb->>'version'=r.result_json::jsonb->'_projectWorkerStartup'->>'resultVersion'
+ AND r.result_json::jsonb->'_projectWorkerStartup'->>'kind'='project-worker-startup' AND r.result_json::jsonb->'_projectWorkerStartup'->>'personId'=p.id AND r.result_json::jsonb->'_projectWorkerStartup'->>'companyId'=p.company_id AND r.result_json::jsonb->'_projectWorkerStartup'->>'commandId'=r.command_id AND r.result_json::jsonb->'_projectWorkerStartup'->>'operation'=r.operation
+ AND ((r.operation='people.directory.create' AND r.result_json::jsonb->'_projectWorkerStartup'->>'mode'='create' AND p.id='person-'||r.command_id AND e.id='eng-'||r.command_id) OR (r.operation='people.directory.update' AND r.result_json::jsonb->'_projectWorkerStartup'->>'mode'='link'))) starter ON starter.person_id=c.person_id AND starter.engagement_id=c.engagement_id AND starter.company_id=c.company_id AND starter.command_id=r.result_json::jsonb->'_projectWorkerPlacement'->>'starterCommandId' AND starter.request_hash=r.result_json::jsonb->'_projectWorkerPlacement'->>'starterRequestHash'
+ WHERE to_regclass('people_project_worker_placements') IS NOT NULL AND jsonb_exists(r.result_json::jsonb,'_projectWorkerPlacement') AND c.id='lifecycle-'||r.command_id AND c.workflow='placement' AND c.kind='onboarding' AND c.package_id IS NULL AND c.package_revision IS NULL
+ AND r.result_json::jsonb->>'id'=c.id AND r.result_json::jsonb->>'status'='scheduled' AND r.result_json::jsonb->>'version'='1'
+ AND r.result_json::jsonb->'_projectWorkerPlacement'->>'kind'='project-worker-placement' AND r.result_json::jsonb->'_projectWorkerPlacement'->>'caseId'=c.id AND r.result_json::jsonb->'_projectWorkerPlacement'->>'commandId'=r.command_id
+ AND r.result_json::jsonb->'_projectWorkerPlacement'->>'companyId'=c.company_id AND r.result_json::jsonb->'_projectWorkerPlacement'->>'personId'=c.person_id AND r.result_json::jsonb->'_projectWorkerPlacement'->>'engagementId'=c.engagement_id AND r.result_json::jsonb->'_projectWorkerPlacement'->>'accountId'=starter.account_id
+ AND r.result_json::jsonb->'_projectWorkerPlacement'->>'authorizingAssignmentId'=c.authorizing_assignment_id AND r.result_json::jsonb->'_projectWorkerPlacement'->'definition'=c.definition AND r.result_json::jsonb->'_projectWorkerPlacement'->'reviewSnapshot'=c.review_snapshot
+ AND r.authority_json::jsonb->>'assignmentId'=c.authorizing_assignment_id AND c.definition->>'kind'='onboarding' AND c.definition->>'personId'=c.person_id AND c.definition->>'engagementId'=c.engagement_id AND c.definition->>'expectedVersion'='0' AND c.definition->>'effectiveAt'=c.effective_at::text
+ AND c.definition->>'acceptRecommendedPay'='false' AND c.definition->>'acceptRecommendedLeave'='false') source ON source.id=c.id AND source.company_id=c.company_id WHERE c.company_id=? ORDER BY c.id"#;
+const READ_RD_PROJECT_PACKAGE_SOURCES: NativeReadStatement = NativeReadStatement { kind: RD_PROJECT_PACKAGE_SOURCES, sql: SQL_RD_PROJECT_PACKAGE_SOURCES, bind_count: 1 };
+
 const READS: &[NativeReadStatement] = &[
+    READ_RD_PROJECT_PACKAGE_FACTS,
+    READ_RD_PROJECT_PACKAGE_SOURCES,
     READ_RD_PERFORMANCE_OBLIGATIONS,
     READ_RD_PERFORMANCE_RECEIPTS,
     READ_RD_WORK_REPORT_EXPENSE_OPEN,
@@ -4481,7 +4546,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 534);
+        assert_eq!(READS.len(), 536);
         assert!(!is_read("people_payroll_stmt_1"));
     }
 
@@ -4506,7 +4571,7 @@ mod tests {
             assert!(!upper.contains("FOR SHARE"));
             assert!(is_read(kind));
         }
-        assert_eq!(READS.len(), 534);
+        assert_eq!(READS.len(), 536);
     }
 
     #[test]

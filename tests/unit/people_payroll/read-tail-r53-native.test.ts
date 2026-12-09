@@ -120,7 +120,7 @@ describe('People Payroll read-tail r53 native read tail', () => {
       expect(registry, c.name + ' registry entry').toContain(`READ_${c.rs},`);
     }
     expect(registry.match(/^const READ_[A-Z_]+: NativeReadStatement =/gm) ?? []).toHaveLength(504);
-    expect(registry).toContain('assert_eq!(READS.len(), 534);');
+    expect(registry).toContain('assert_eq!(READS.len(), 536);');
   });
 
   test('each wrapper sends its exact kind/binds and runs the planned statement on the caller unit', async () => {
@@ -186,6 +186,6 @@ describe('People Payroll read-tail r53 native read tail', () => {
     walk(root);
     const total = files.reduce((n, p) => n + (readFileSync(p, 'utf8').match(/SELECT /g) ?? []).length, 0);
     expect(total).toBeLessThan(1221);
-    expect(total).toBe(458);
+    expect(total).toBe(448);
   });
 });
