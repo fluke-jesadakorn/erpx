@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31770,
+    "revision": 31775,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -343134,6 +343134,68 @@
         "nextAction": "Closed at the package obligation family commit: audit 328 -> 325.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.assets-package-obligations",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance assets package obligation read",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/assets-package-obligations.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "783e16b13a139e953f02a86da17e20d251ed4f35",
+        "implementedCommit": "90c9f86b973940adabbb3c6f2ad758407161b407",
+        "lastPushedSha": "90c9f86b973940adabbb3c6f2ad758407161b407",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "90c9f86b973940adabbb3c6f2ad758407161b407",
+            "before": 1,
+            "after": 0,
+            "note": "Scoped to retire.finance.assets-package-obligations: the 2-bind assets package-obligation facts are the native Finance read finance_rd_assets_package_obligations. Global static audit 325 -> 324; Finance SELECT pin 683 -> 642; read registry 794 -> 795."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "90c9f86b973940adabbb3c6f2ad758407161b407",
+            "note": "229 passed."
+          },
+          {
+            "command": "finance.native-finance-read-plan.unit",
+            "result": "passed",
+            "sourceSha": "90c9f86b973940adabbb3c6f2ad758407161b407",
+            "note": "190/190."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "90c9f86b973940adabbb3c6f2ad758407161b407",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "90c9f86b973940adabbb3c6f2ad758407161b407"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the assets package obligation commit: audit 325 -> 324.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -343142,21 +343204,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3003,
-      "migratedPackets": 2562,
+      "totalPackets": 3004,
+      "migratedPackets": 2563,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2562,
+        "migrated": 2563,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T03:27:33.173Z",
+    "updatedAt": "2026-12-09T03:30:54.952Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "d3f77ecab7d2aee89bbe1012fa00594e037c9b56",
