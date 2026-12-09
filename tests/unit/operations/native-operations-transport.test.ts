@@ -369,10 +369,12 @@ describe('native Operations caller-unit plans',()=>{
   });
   it('plans the executive-main-evidence open-purchase census kinds and non-TRUE fragment kinds in Rust with TS fallback retained',()=>{
     const source=reads();
-    expect(source.split('operations_rd_exec_main_evidence_search_').length-1).toBe(48);
-    expect(source.split('operations_rd_exec_main_evidence_read_').length-1).toBe(12);
-    expect(source.split('_evidence_search_dept_open_q0c0_frag').length-1).toBe(1);
-    expect(source.split('_evidence_read_branch_esc_frag').length-1).toBe(1);
+    expect(source.split('operations_rd_exec_main_evidence_search_').length-1).toBe(72);
+    expect(source.split('operations_rd_exec_main_evidence_read_').length-1).toBe(18);
+    expect(source.split('_evidence_search_dept_open_q0c0_frag"').length-1).toBe(1);
+    expect(source.split('_evidence_read_branch_esc_frag"').length-1).toBe(1);
+    expect(source.split('_evidence_search_dept_open_q0c0_frag_na"').length-1).toBe(1);
+    expect(source.split('_evidence_read_branch_esc_frag_na"').length-1).toBe(1);
     const facts=adapter('executive-main-evidence-sources.ts');
     expect(facts).toContain('OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q0C0');
     expect(facts).toContain('OPERATIONS_RD_EXEC_MAIN_EVIDENCE_READ_BRANCH_ESC');
@@ -389,6 +391,10 @@ describe('native Operations caller-unit plans',()=>{
     expect(facts).toContain('evidenceFragmentKind');
     expect(facts).toContain('SEARCH_FRAG_KINDS');
     expect(facts).toContain('READ_FRAG_KINDS');
+    expect(facts).toContain('OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q0C0_FRAG_NA');
+    expect(facts).toContain('OPERATIONS_RD_EXEC_MAIN_EVIDENCE_READ_BRANCH_ESC_FRAG_NA');
+    expect(facts).toContain('SEARCH_FRAG_NA_KINDS');
+    expect(facts).toContain('READ_FRAG_NA_KINDS');
   });
   it('dispatches executive-main-evidence non-TRUE purchases through fragment kinds and falls back otherwise',async()=>{
     const purchaseMock=vi.mocked(workTaskProjectionReadScope) as any;
@@ -433,6 +439,13 @@ describe('native Operations caller-unit plans',()=>{
       expect(out.kinds).toEqual([]);
       expect(out.prepared[0]?.sql).toContain('FROM staff_tasks t WHERE');
       out=await run('open-operations-exceptions','',null,{...(actor as any),assignmentId:''},{where,args:[null,null]});
+      expect(out.kinds).toEqual(['operations_rd_exec_main_evidence_search_dept_open_q0c0_frag_na','operations_rd_exec_main_evidence_read_dept_open_frag_na']);
+      expect(out.runtimePredicate).toBe(where);
+      expect(out.values).toHaveLength(25);
+      out=await run('open-operations-exceptions','',null,{...(actor as any),assignmentId:''},{where:'TRUE',args:[]});
+      expect(out.kinds).toEqual([]);
+      expect(out.prepared[0]?.sql).toContain('FROM staff_tasks t WHERE');
+      out=await run('open-operations-exceptions','',null,{...(actor as any),assignmentId:''},{where,args:[null,null]},true);
       expect(out.kinds).toEqual([]);
       expect(out.prepared[0]?.sql).toContain('FROM staff_tasks t WHERE');
       out=await run('open-operations-exceptions','',null,actor,{where:'t.x=?; DROP TABLE t',args:[null]});
@@ -467,12 +480,14 @@ describe('native Operations caller-unit plans',()=>{
     expect(facts).toContain('nativeOperationsFragmentReadSql');
     expect(facts).toContain('purchaseFragmentKind');
     expect(facts).toContain('EXEC_METRIC_EXCEPTION_FRAGMENT_KINDS');
-    expect(source.split('_frag_na').length-1).toBe(20);
+    expect(source.split('_frag_na').length-1).toBe(50);
     expect(facts).toContain('OPERATIONS_RD_EXEC_METRIC_EXCEPTION_RESOLUTION_TIME_MONTH_BSCOPE_FRAG_NA');
     expect(facts).toContain('EXEC_METRIC_ESCALATIONS_FRAGMENT_NA_KINDS');
     const recordPurchases=adapter('record-purchases.ts');
     expect(source.split('operations_rd_record_work_probe_notask_').length-1).toBe(4);
-    expect(source.split('operations_rd_record_work_probe_task_').length-1).toBe(32);
+    expect(source.split('operations_rd_record_work_probe_task_').length-1).toBe(48);
+    expect(source.split('operations_rd_record_work_probe_task_base_unselected_').length-1).toBe(4);
+    expect(recordPurchases).toContain('OPERATIONS_RD_RECORD_WORK_PROBE_TASK_AUTH_HR_UNSELECTED_P1M1');
     expect(source.split('operations_rd_record_work_probe_task_base_handover_').length-1).toBe(4);
     expect(recordPurchases).toContain('OPERATIONS_RD_RECORD_WORK_PROBE_TASK_AUTH_HR_HANDOVER_P1M1');
     expect(recordPurchases).toContain('units.get(database)?.handover');
