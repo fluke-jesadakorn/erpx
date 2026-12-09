@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33115,
+    "revision": 33120,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T11:39:29.152Z",
-      "expiresAt": "2026-12-09T12:09:29.152Z",
+      "heartbeatAt": "2026-12-09T11:40:00.403Z",
+      "expiresAt": "2026-12-09T12:10:00.403Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -355058,7 +355058,7 @@
         "owner": "misc",
         "title": "POS PP built and eng kind families",
         "kind": "migration",
-        "status": "pending",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -355076,13 +355076,34 @@
           "owner:misc"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "f5bd7bcc59325acd5b131c38b5fcca16c3c2c5e9",
+        "implementedCommit": "578f30a2ce730adf6179637e96df24c41addff06",
+        "lastPushedSha": "578f30a2ce730adf6179637e96df24c41addff06",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "578f30a2ce730adf6179637e96df24c41addff06",
+            "before": 2,
+            "after": 0,
+            "note": "6 templates / 12 kinds (READS 690 -> 702, READ consts 673 -> 685): worker projects/learn + financial expense/payroll x hr/nohr, built+eng share templates (POS pattern, __PP_SCHEDULED__ slot once, stamp __PP_RELEASE__ substituted from compiled artifact fail-closed unbuilt). Dynamic intercept in native_command_http plan_read after fragment checks (assembled_fragment_read empty/semicolon guards untouched for fragment kinds). Eng validation PMS port identity-exact (segment builder module-list driven, per-family company exprs). Fallbacks deleted; both files audit = 0. Stale 834-family pins not swept (pre-existing)."
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "578f30a2ce730adf6179637e96df24c41addff06",
+            "note": "305 passed incl 2 new dynamic/validation tests (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "578f30a2ce730adf6179637e96df24c41addff06",
+            "note": "worker exit 0; lead re-run no people-payroll error lines."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "16 future built/eng kinds need release substitution in owner plan routes (PMS with_release pattern, fail-closed unbuilt) + trailing scheduled/eng fragment validation ported from PMS validate_eng_predicate; PP assembled_fragment_read currently validates only empty/semicolon. Stale PP dedupe pins (834-family) separate sweep.",
+        "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
       },
@@ -356783,20 +356804,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 3258,
-      "migratedPackets": 2776,
+      "migratedPackets": 2777,
       "statusCounts": {
-        "pending": 52,
+        "pending": 51,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2776,
+        "migrated": 2777,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T11:39:45.937Z",
+    "updatedAt": "2026-12-09T11:40:27.105Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
