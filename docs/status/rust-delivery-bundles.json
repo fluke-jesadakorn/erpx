@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31593,
+    "revision": 31599,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T00:54:34.109Z",
-      "expiresAt": "2026-12-09T01:24:34.109Z",
+      "heartbeatAt": "2026-12-09T01:01:40.507Z",
+      "expiresAt": "2026-12-09T01:31:40.507Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -340997,6 +340997,68 @@
         "nextAction": "Closed at the Talent product source commit: audit 384 -> 382.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.people-payroll.lifecycle-job-claims",
+        "goalId": "G4",
+        "owner": "people_payroll",
+        "title": "People Payroll lifecycle scheduled job claim locks",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/people-lifecycle-jobs.ts",
+          "modules/people-payroll/server/src/adapters/pp-lock-tail-r68-native.ts",
+          "modules/people-payroll/server/src/adapters/native_lock_sql.rs",
+          "tests/unit/people_payroll/**"
+        ],
+        "resources": [
+          "owner:people_payroll"
+        ],
+        "claim": null,
+        "baseSha": "b1651c1a21b0c849af3861aa1845cf719680e997",
+        "implementedCommit": "012d9efa3605484908d6bca5b91fdf67db7cb3a5",
+        "lastPushedSha": "012d9efa3605484908d6bca5b91fdf67db7cb3a5",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "012d9efa3605484908d6bca5b91fdf67db7cb3a5",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.people-payroll.lifecycle-job-claims: the open/enforced scheduled lifecycle claim statements are native People Payroll lock kinds (2 binds via duplicated clock) and both client.query branches were replaced. Global static audit 382 -> 380; People Payroll SELECT pin 393 -> 391; lock registry 93 -> 95."
+          },
+          {
+            "command": "cargo check -p erpx-people-payroll-server",
+            "result": "passed",
+            "sourceSha": "012d9efa3605484908d6bca5b91fdf67db7cb3a5"
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "012d9efa3605484908d6bca5b91fdf67db7cb3a5",
+            "note": "287 passed; both lock kinds are bounded caller-unit statements."
+          },
+          {
+            "command": "people_payroll read-plan and r21 dedupe suites",
+            "result": "passed",
+            "sourceSha": "012d9efa3605484908d6bca5b91fdf67db7cb3a5",
+            "note": "read-plan 30/30; r21 dedupe 4/4 after removing the retired clock caller."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "012d9efa3605484908d6bca5b91fdf67db7cb3a5",
+            "note": "8 passed."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the lifecycle job claim commit: audit 382 -> 380.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -341005,21 +341067,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2972,
-      "migratedPackets": 2531,
+      "totalPackets": 2973,
+      "migratedPackets": 2532,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2531,
+        "migrated": 2532,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T01:00:20.482Z",
+    "updatedAt": "2026-12-09T01:07:06.960Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "e46d1175629bda8372882c0afea53c56336c4d71",
