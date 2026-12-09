@@ -73,11 +73,12 @@ describe('Records read-tail r27 search references head', () => {
     expect(records).not.toMatch(/SELECT /);
     expect(records.match(/readRecordContextEdgesbacklinksmentionssuggestionshistory\d*\(\) \{ throw new NativeApiError\(503/g) ?? []).toHaveLength(5);
     expect(records).not.toContain('readAddReferenceCount');
-    expect(records).toContain("${purchase.clock}${projectionColumnHeadSql('module_id,id,title,status,version','workspace_records',` WHERE archived_at IS NULL AND ${scope.sql}");
-    expect(records).toContain("(module_id||'/'||id ILIKE ? OR title ILIKE ?) ORDER BY updated_at DESC LIMIT 12`)}");
-    expect(records).toContain("module_id IN (${placeholders}) AND (module_id||'/'||id ILIKE ? OR title ILIKE ?)");
-    expect(records).toContain('.bind(...args,...purchase.args,...commerce.args,');
-    expect(records).toContain('...work.args, ...modules, term, term2).all();');
+    expect(records).not.toContain("${purchase.clock}${projectionColumnHeadSql('module_id,id,title,status,version','workspace_records',` WHERE archived_at IS NULL AND ${scope.sql}");
+    expect(records).not.toContain("(module_id||'/'||id ILIKE ? OR title ILIKE ?) ORDER BY updated_at DESC LIMIT 12`)}");
+    expect(records).not.toContain("module_id IN (${placeholders}) AND (module_id||'/'||id ILIKE ? OR title ILIKE ?)");
+    expect(records).not.toContain('.bind(...args,...purchase.args,...commerce.args,');
+    expect(records).toContain('RECORDS_RD_WORKSPACE_SEARCH_CLOCK_COMPANY');
+    expect(records).toContain('nativeRecordsFragmentReadAll(kind,[...args,...frags.flatMap(f=>f.args),...modules,term,term2]');
     expect(records).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
   });
 

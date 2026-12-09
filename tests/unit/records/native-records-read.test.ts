@@ -39,6 +39,7 @@ vi.mock('@erpx/workflow-server/public/command-assertions', () => ({
 }));
 
 import {
+  nativeRecordsFragmentReadAll,
   nativeRecordsGuard,
   nativeRecordsReadPlan,
   RECORDS_GUARD_EMPLOYEE_REQUEST_OWNER_VERSION,
@@ -190,6 +191,26 @@ describe('native Records command-plan client', () => {
           badCount,
         ),
       ).rejects.toMatchObject({ status: 503, code: 'NATIVE_RECORDS_READ_UNAVAILABLE' });
+    }
+    // Retirement: without the native config the fragment read fails closed
+    // before any statement is prepared (no TS SQL path remains).
+    const previous = process.env.ERPX_NATIVE_RECORDS_CONFIG;
+    delete process.env.ERPX_NATIVE_RECORDS_CONFIG;
+    try {
+      const prepare = vi.fn(() => { throw new Error('prepare must not be called'); });
+      await expect(
+        nativeRecordsFragmentReadAll(
+          'records_rd_workspace_list_company',
+          ['m', 's', 'c'],
+          fragment,
+          'ezze-co',
+          { prepare } as never,
+        ),
+      ).rejects.toMatchObject({ status: 503, code: 'NATIVE_RECORDS_READ_UNAVAILABLE' });
+      expect(prepare).not.toHaveBeenCalled();
+    } finally {
+      if (previous === undefined) delete process.env.ERPX_NATIVE_RECORDS_CONFIG;
+      else process.env.ERPX_NATIVE_RECORDS_CONFIG = previous;
     }
     for (const unsafe of ['', 'TRUE; SELECT 1', 'x -- y', 'x/*y', 'x*/y']) {
       await expect(

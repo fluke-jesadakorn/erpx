@@ -43,7 +43,8 @@ describe('Records search/count detail generator retirement', () => {
     expect(records).not.toMatch(/SELECT /);
     expect(records).not.toContain('readAddReferenceCount');
     expect(records.match(/readRecordContextEdgesbacklinksmentionssuggestionshistory\d*\(\) \{ throw new NativeApiError\(503/g) ?? []).toHaveLength(5);
-    expect(records).toContain("${purchase.clock}${projectionColumnHeadSql('module_id,id,title,status,version','workspace_records',` WHERE archived_at IS NULL AND ${scope.sql}");
+    expect(records).not.toContain("${purchase.clock}${projectionColumnHeadSql('module_id,id,title,status,version','workspace_records',` WHERE archived_at IS NULL AND ${scope.sql}");
+    expect(records).toContain('RECORDS_RD_WORKSPACE_SEARCH_NOCLOCK_DEPARTMENT');
   });
 
   test('owner retirement:ts-statements drops 11 -> 10', () => {

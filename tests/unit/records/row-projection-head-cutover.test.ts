@@ -52,7 +52,7 @@ describe('Records row-projection head r12 cutover', () => {
     expect(records).toContain('const recordRowPageSql = (suffix: string) =>');
     expect(records).toContain('projectionColumnHeadSql(`${recordRowColumns}\\n   `, \'workspace_records\', suffix)');
     expect(records).toContain('projectionColumnHeadSql(`${recordRowColumns},updated_at::text page_key`, \'workspace_records\', suffix)');
-    expect(records.match(/database\.prepare\(recordRowSelectSql\(/g) ?? []).toHaveLength(1);
+    expect(records.match(/database\.prepare\(recordRowSelectSql\(/g) ?? []).toHaveLength(0);
     expect(records.match(/sql: recordRowPageSql\(/g) ?? []).toHaveLength(1);
     expect(records).toContain('RECORDS_RD_WORKSPACE_RECORD_COMPANY');
     expect(records).toContain('RECORDS_RD_WORKSPACE_RECORD_BRANCH');
