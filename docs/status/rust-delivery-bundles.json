@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32021,
+    "revision": 32038,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T05:48:48.602Z",
-      "expiresAt": "2026-12-09T06:18:48.602Z",
+      "heartbeatAt": "2026-12-09T05:51:48.867Z",
+      "expiresAt": "2026-12-09T06:21:48.867Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -345366,7 +345366,7 @@
         "owner": "benefits",
         "title": "Benefits active elections source variants",
         "kind": "migration",
-        "status": "pending",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -345380,13 +345380,35 @@
           "owner:benefits"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "22898fed394d03ab90560bb52dbc96fd3bf758ba",
+        "implementedCommit": "cc8e2b259a20ff0b88f789bf6d91948d499ceb0d",
+        "lastPushedSha": "cc8e2b259a20ff0b88f789bf6d91948d499ceb0d",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "cc8e2b259a20ff0b88f789bf6d91948d499ceb0d",
+            "before": 17,
+            "after": 1,
+            "note": "12 source kinds native; 4 auth_hr cap-excluded + engineering shapes remain fallback (distinct-variant counting)",
+            "residual": [
+              {
+                "path": "modules/benefits/server/src/adapters/executive-metric-projections.ts",
+                "writes": 1,
+                "removalTaskId": "retire.benefits.exec-metric-engineering-fallback",
+                "removalCondition": "Raise 64-bind cap in bridge+service or parameterize, and design platform-administration-owned engineering plan; then remove fallback."
+              }
+            ]
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "cc8e2b259a20ff0b88f789bf6d91948d499ceb0d"
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Census/register 16 enforced source variants and engineering shapes, then remove fallback.",
+        "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
       },
@@ -345478,6 +345500,125 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.manufacturing.purchases",
+        "goalId": "G4",
+        "owner": "manufacturing",
+        "title": "Manufacturing purchase reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/manufacturing/server/src/adapters/purchases.ts",
+          "modules/manufacturing/server/src/adapters/native-manufacturing-read.ts",
+          "modules/manufacturing/server/src/public/native_command.rs",
+          "tests/unit/manufacturing/**"
+        ],
+        "resources": [
+          "owner:manufacturing"
+        ],
+        "claim": null,
+        "baseSha": "22898fed394d03ab90560bb52dbc96fd3bf758ba",
+        "implementedCommit": "67799799d2985118e3d909db3c068cca944662cf",
+        "lastPushedSha": "67799799d2985118e3d909db3c068cca944662cf",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "67799799d2985118e3d909db3c068cca944662cf",
+            "before": 4,
+            "after": 0,
+            "note": "12 purchase kinds native (3 allowed + 6 source + 2 approved + 1 workspace)"
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "67799799d2985118e3d909db3c068cca944662cf"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.marketing.main-reads",
+        "goalId": "G4",
+        "owner": "marketing",
+        "title": "Marketing work and evidence reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/marketing/server/src/adapters/marketing.ts",
+          "modules/marketing/server/src/adapters/native-marketing-read.ts",
+          "modules/marketing/server/src/public/native_read.rs",
+          "tests/unit/marketing/**"
+        ],
+        "resources": [
+          "owner:marketing"
+        ],
+        "claim": null,
+        "baseSha": "22898fed394d03ab90560bb52dbc96fd3bf758ba",
+        "implementedCommit": "b1b29994accebdd8b50a321eb3e8945f5254c74f",
+        "lastPushedSha": "b1b29994accebdd8b50a321eb3e8945f5254c74f",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "b1b29994accebdd8b50a321eb3e8945f5254c74f",
+            "before": 3,
+            "after": 0,
+            "note": "work pending x2 + evidence x2 native"
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "b1b29994accebdd8b50a321eb3e8945f5254c74f"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.benefits.exec-metric-engineering-fallback",
+        "goalId": "G4",
+        "owner": "benefits",
+        "title": "Benefits engineering scheduled fallback shapes",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/benefits/server/src/adapters/executive-metric-projections.ts",
+          "modules/benefits/server/src/adapters/native-benefit-read.ts",
+          "modules/benefits/server/src/adapters/native_owner_read_sql.rs",
+          "modules/benefits/server/src/adapters/native_command_http.rs",
+          "tests/unit/benefits/**"
+        ],
+        "resources": [
+          "owner:benefits"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead after parallel slice review.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -345486,21 +345627,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3049,
-      "migratedPackets": 2604,
+      "totalPackets": 3052,
+      "migratedPackets": 2607,
       "statusCounts": {
         "pending": 15,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2604,
+        "migrated": 2607,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T05:49:01.058Z",
+    "updatedAt": "2026-12-09T05:52:17.575Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
