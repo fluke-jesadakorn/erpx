@@ -226,9 +226,13 @@ pub const LEGAL_RD_SERVICE_COUNTS_R_OPEN: &str = "legal_rd_service_counts_r_open
 pub const LEGAL_RD_SERVICE_COUNTS_R_ENF: &str = "legal_rd_service_counts_r_enf";
 pub const LEGAL_RD_SERVICE_HOLDS_R: &str = "legal_rd_service_holds_r";
 pub const LEGAL_RD_SERVICE_LINKS_R: &str = "legal_rd_service_links_r";
+pub const LEGAL_RD_OPS_HOLD_PREVIEW_N_OPEN: &str = "legal_rd_ops_hold_preview_n_open";
+pub const LEGAL_RD_OPS_HOLD_PREVIEW_N_ENF: &str = "legal_rd_ops_hold_preview_n_enf";
+pub const LEGAL_RD_OPS_HOLD_PREVIEW_R_OPEN: &str = "legal_rd_ops_hold_preview_r_open";
+pub const LEGAL_RD_OPS_HOLD_PREVIEW_R_ENF: &str = "legal_rd_ops_hold_preview_r_enf";
 
 /// Every fixed read kind in contract order.
-pub const LEGAL_RD_KINDS: [&str; 176] = [
+pub const LEGAL_RD_KINDS: [&str; 180] = [
     LEGAL_RD_PORTAL_DOCUMENT_SUMMARY,
     LEGAL_RD_PORTAL_COMMENTS,
     LEGAL_RD_PORTAL_ENVELOPES,
@@ -405,6 +409,10 @@ pub const LEGAL_RD_KINDS: [&str; 176] = [
     LEGAL_RD_SERVICE_COUNTS_R_ENF,
     LEGAL_RD_SERVICE_HOLDS_R,
     LEGAL_RD_SERVICE_LINKS_R,
+    LEGAL_RD_OPS_HOLD_PREVIEW_N_OPEN,
+    LEGAL_RD_OPS_HOLD_PREVIEW_N_ENF,
+    LEGAL_RD_OPS_HOLD_PREVIEW_R_OPEN,
+    LEGAL_RD_OPS_HOLD_PREVIEW_R_ENF,
 ];
 
 static LEGAL_READS: OnceLock<BTreeMap<String, String>> = OnceLock::new();
@@ -684,13 +692,16 @@ mod tests {
     fn fixed_read_contract_is_complete_bounded_and_read_only() {
         assert_eq!(
             digest(LEGAL_READ_PLAN_SOURCES_JSON),
-            "b918f6fd1427d346098de9f909b5f03b189856fc39a428031e8336b9fbbbea1b"
+            "3bc9ada5ac52fb4bd0fc35d5d6ea323b6e9bf4772a40f6084e476fa9bc83e941"
         );
         let reads = legal_reads();
         assert_eq!(reads.len(), LEGAL_RD_KINDS.len());
         for kind in LEGAL_RD_KINDS {
             let sql = legal_read_plan_sql(kind).unwrap_or_else(|| panic!("{kind}"));
-            assert!(sql.starts_with("SELECT "), "{kind}");
+            assert!(
+                sql.starts_with("SELECT ") || sql.starts_with("WITH RECURSIVE "),
+                "{kind}"
+            );
             assert!(!sql.ends_with(';'), "{kind}");
             let binds = legal_read_plan_bind_count(kind).unwrap();
             if [LEGAL_RD_CANONICAL_ATTACHMENT_IMAGE].contains(&kind) {
@@ -765,6 +776,20 @@ mod tests {
             } else if [LEGAL_RD_SERVICE_LINKS_N].contains(&kind) {
                 assert_eq!(binds, 7, "{kind}");
             } else if [LEGAL_RD_SERVICE_LINKS_R].contains(&kind) {
+                assert_eq!(binds, 8, "{kind}");
+            } else if [
+                LEGAL_RD_OPS_HOLD_PREVIEW_N_OPEN,
+                LEGAL_RD_OPS_HOLD_PREVIEW_N_ENF,
+            ]
+            .contains(&kind)
+            {
+                assert_eq!(binds, 7, "{kind}");
+            } else if [
+                LEGAL_RD_OPS_HOLD_PREVIEW_R_OPEN,
+                LEGAL_RD_OPS_HOLD_PREVIEW_R_ENF,
+            ]
+            .contains(&kind)
+            {
                 assert_eq!(binds, 8, "{kind}");
             } else {
                 assert!((1..=5).contains(&binds), "{kind}:{binds}");

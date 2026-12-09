@@ -650,7 +650,10 @@ it("keeps the operations register, recursive hold preview and rule-impact reads 
   expect(shared.match(/SELECT /g) ?? []).toHaveLength(0);
   expect(shared).toContain("legal-operations-sources.json");
   expect(shared).toContain("fill(contract.registerRows");
-  expect(shared).toContain("fill(contract.holdPreview");
+  expect(shared).toContain("LEGAL_RD_OPS_HOLD_PREVIEW_N_OPEN");
+  expect(shared).toContain("LEGAL_RD_OPS_HOLD_PREVIEW_N_ENF");
+  expect(shared).toContain("LEGAL_RD_OPS_HOLD_PREVIEW_R_OPEN");
+  expect(shared).toContain("LEGAL_RD_OPS_HOLD_PREVIEW_R_ENF");
   expect(operationsContract.registerRows).toBe(
     "SELECT i.*,t.data FROM legal_items i JOIN {table} t ON t.item_id=i.id WHERE {visibility} AND {purchase} AND i.kind=? ORDER BY i.id LIMIT 10001",
   );

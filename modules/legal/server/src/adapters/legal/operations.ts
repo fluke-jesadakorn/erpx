@@ -17,7 +17,7 @@ import type {LegalWrite} from "@erpx/legal-server/application/service";
 import {createLegalOperationsApplication,type LegalOperationUnit,type LegalOperationsRepository} from "@erpx/legal-server/application/operations";
 import { legalOperations } from '@erpx/collaboration-server/public/native/native-legal-operations';
 import {nativeLegalAuxiliaryRead} from '../native-legal-auxiliary';
-import {nativeLegalReadAll,nativeLegalReadFirst,LEGAL_RD_NEXT_DOCUMENT_VERSION,LEGAL_RD_OPS_ACCESSES,LEGAL_RD_OPS_DOCUMENTS,LEGAL_RD_OPS_ENVELOPES,LEGAL_RD_OPS_EVENTS,LEGAL_RD_OPS_FEATURE_HISTORY,LEGAL_RD_OPS_PROPOSED_AI,LEGAL_RD_OPS_RETENTION} from '../native-legal-read';
+import {nativeLegalReadAll,nativeLegalReadFirst,LEGAL_RD_NEXT_DOCUMENT_VERSION,LEGAL_RD_OPS_ACCESSES,LEGAL_RD_OPS_DOCUMENTS,LEGAL_RD_OPS_ENVELOPES,LEGAL_RD_OPS_EVENTS,LEGAL_RD_OPS_FEATURE_HISTORY,LEGAL_RD_OPS_HOLD_PREVIEW_N_ENF,LEGAL_RD_OPS_HOLD_PREVIEW_N_OPEN,LEGAL_RD_OPS_HOLD_PREVIEW_R_ENF,LEGAL_RD_OPS_HOLD_PREVIEW_R_OPEN,LEGAL_RD_OPS_PROPOSED_AI,LEGAL_RD_OPS_RETENTION} from '../native-legal-read';
 import contract from '../legal-operations-sources.json' with {type:'json'};
 const fill = (template: string, values: Record<string, string>) => {
   let rendered = template;
@@ -49,12 +49,7 @@ accesses:(facts:{id:string;})=>nativeLegalReadAll(LEGAL_RD_OPS_ACCESSES,[facts.i
 async evidenceRead(facts){return (await nativeOps.accessEvent({identifier:facts.identifier,id:facts.id,actorId:facts.actorId,action:facts.fact4,now:facts.now})).run();},
 featureHistory:(facts:{id:string;})=>nativeLegalReadAll(LEGAL_RD_OPS_FEATURE_HISTORY,[facts.id],db),
 retention:(facts:{id:string;})=>nativeLegalReadAll(LEGAL_RD_OPS_RETENTION,[facts.id],db),
-holdPreview:async(id)=>db
-      .prepare(
-        fill(contract.holdPreview,{visibility:v.sql,purchase:(await purchase()).where}),
-      )
-      .bind(id, ...v.values)
-      .all(),
+holdPreview:async(id)=>{const enforced=!!(await purchase()).purchases&&await legalPackageEnforcementMode()==='enforced';return nativeLegalReadAll(a.role==='legal_requester'?(enforced?LEGAL_RD_OPS_HOLD_PREVIEW_R_ENF:LEGAL_RD_OPS_HOLD_PREVIEW_R_OPEN):(enforced?LEGAL_RD_OPS_HOLD_PREVIEW_N_ENF:LEGAL_RD_OPS_HOLD_PREVIEW_N_OPEN),[id,...v.values],db);},
 proposedAi:(facts:{proposalId:string;id:string;actorId:string;})=>nativeLegalReadFirst<{ source_version: number; source_hash: string; proposal: string }>(LEGAL_RD_OPS_PROPOSED_AI,[facts.proposalId,facts.id,facts.actorId],db),
 nextDocumentVersion:(facts:{id:string;})=>nativeLegalReadFirst<{ n: number }>(LEGAL_RD_NEXT_DOCUMENT_VERSION,[facts.id],db),
 async reviewedAiDocument(facts){return stage(await nativeOps.aiDocument({documentId:facts.documentId,itemId:facts.id,version:facts.next,name:facts.name,checksum:facts.checksum,bytes:facts.bytes,body:facts.body,actorId:facts.actorId,now:facts.now}));},

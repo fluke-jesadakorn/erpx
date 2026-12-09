@@ -191,6 +191,10 @@ export const LEGAL_RD_RETENTION_EXECUTION_SOURCE = 'legal_rd_retention_execution
 export const LEGAL_RD_DESTRUCTION_DRAIN = 'legal_rd_destruction_drain';
 export const LEGAL_RD_EVIDENCE_ATTACHMENT_LINK = 'legal_rd_evidence_attachment_link';
 export const LEGAL_RD_PORTAL_ACCESS_AUDIT = 'legal_rd_portal_access_audit';
+export const LEGAL_RD_OPS_HOLD_PREVIEW_N_OPEN = 'legal_rd_ops_hold_preview_n_open';
+export const LEGAL_RD_OPS_HOLD_PREVIEW_N_ENF = 'legal_rd_ops_hold_preview_n_enf';
+export const LEGAL_RD_OPS_HOLD_PREVIEW_R_OPEN = 'legal_rd_ops_hold_preview_r_open';
+export const LEGAL_RD_OPS_HOLD_PREVIEW_R_ENF = 'legal_rd_ops_hold_preview_r_enf';
 
 /** Caller-unit guard kinds. Each value is the exact assertion condition the
  * retired TypeScript built; the Workflow assertion writer keeps the audit row
