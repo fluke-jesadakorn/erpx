@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32427,
+    "revision": 32432,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T08:25:13.219Z",
-      "expiresAt": "2026-12-09T08:55:13.219Z",
+      "heartbeatAt": "2026-12-09T08:28:09.791Z",
+      "expiresAt": "2026-12-09T08:58:09.791Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -349516,7 +349516,7 @@
         "owner": "procurement",
         "title": "Procurement attachment version-step writes",
         "kind": "migration",
-        "status": "pending",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -349537,13 +349537,34 @@
           "owner:procurement"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "4f0c45727482bd79e7ad22eebb497b00edf89f10",
+        "implementedCommit": "ce1d948936c6413083fe5ecbb0d837ae8e90b0ef",
+        "lastPushedSha": "ce1d948936c6413083fe5ecbb0d837ae8e90b0ef",
+        "checks": [
+          {
+            "command": "retirement:ts-writes",
+            "result": "passed",
+            "sourceSha": "ce1d948936c6413083fe5ecbb0d837ae8e90b0ef",
+            "before": 2,
+            "after": 0,
+            "note": "2 planned-write kinds native (rfq + bill version steps) in separate PLANNED_WRITES registry outside read READS (128 unchanged) and outside ledger STATEMENTS (21 unchanged); write branch in existing command-plan route with exclusive discrimination; sync deferred descriptor preserves null fallthrough + unchecked rowcount."
+          },
+          {
+            "command": "cargo test -p erpx-procurement-server --lib",
+            "result": "passed",
+            "sourceSha": "ce1d948936c6413083fe5ecbb0d837ae8e90b0ef",
+            "note": "79 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "ce1d948936c6413083fe5ecbb0d837ae8e90b0ef",
+            "note": "worker exit 0; lead re-run no procurement error lines."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Two versionStep UPDATEs (rfqs + bill_matches, 3 binds each) need sync deferred write descriptor + write kinds in native_command_sql.rs registry (talent/projects precedent); files operational sync chain preserved.",
+        "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
       }
@@ -349555,20 +349576,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 3133,
-      "migratedPackets": 2668,
+      "migratedPackets": 2669,
       "statusCounts": {
-        "pending": 35,
+        "pending": 34,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2668,
+        "migrated": 2669,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T08:25:39.057Z",
+    "updatedAt": "2026-12-09T08:28:22.533Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
