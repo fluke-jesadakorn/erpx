@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31996,
+    "revision": 31997,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -345161,7 +345161,7 @@
         "owner": "operations",
         "title": "Operations executive metric projection reads",
         "kind": "migration",
-        "status": "integrating",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -345173,21 +345173,43 @@
         "resources": [
           "owner:operations"
         ],
-        "claim": {
-          "runId": "run-20261209-g5-lead-r2",
-          "agentId": "g5-lead",
-          "claimedAt": "2026-12-09T05:38:47.280Z",
-          "heartbeatAt": "2026-12-09T05:38:47.280Z",
-          "expiresAt": "2026-12-09T06:08:47.280Z",
-          "generation": 334
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "claim": null,
+        "baseSha": "736a7238700de7278858eb69feb6d48f3465ed26",
+        "implementedCommit": "3e9c6ea20a92e1386cef2e00c5e65536dd9d1a5b",
+        "lastPushedSha": "3e9c6ea20a92e1386cef2e00c5e65536dd9d1a5b",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "3e9c6ea20a92e1386cef2e00c5e65536dd9d1a5b",
+            "before": 22,
+            "after": 1,
+            "residual": [
+              {
+                "path": "modules/operations/server/src/adapters/executive-metric-projections.ts",
+                "writes": 1,
+                "removalTaskId": "retire.operations.exec-metric-fallback",
+                "removalCondition": "Census enforced/shadow purchase and routine scope shapes and age-band bind parameterization, then register remaining variants and remove TS builder fallback."
+              }
+            ],
+            "note": "22 fixed kinds registered with gated dispatch (counting basis: distinct TS-composed statements retired 22 -> 1 retained fallback site for age-band/enforced shapes). READS 49 -> 71."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "3e9c6ea20a92e1386cef2e00c5e65536dd9d1a5b",
+            "note": "123 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "3e9c6ea20a92e1386cef2e00c5e65536dd9d1a5b",
+            "note": "exit 0 (lead re-verified)."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Lead integrates.",
+        "nextAction": "Closed with residual fallback tracked.",
         "handoff": null,
         "scopeRefinementRequired": false
       },
@@ -345228,20 +345250,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 3044,
-      "migratedPackets": 2599,
+      "migratedPackets": 2600,
       "statusCounts": {
         "pending": 14,
         "in_progress": 0,
         "ready_for_integration": 9,
-        "integrating": 1,
-        "migrated": 2599,
+        "integrating": 0,
+        "migrated": 2600,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T05:39:00.985Z",
+    "updatedAt": "2026-12-09T05:39:22.086Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
