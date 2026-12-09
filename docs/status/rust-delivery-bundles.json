@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32541,
+    "revision": 32546,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T09:04:02.879Z",
-      "expiresAt": "2026-12-09T09:34:02.879Z",
+      "heartbeatAt": "2026-12-09T09:06:53.654Z",
+      "expiresAt": "2026-12-09T09:36:53.654Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -346765,7 +346765,7 @@
         "owner": "legal",
         "title": "Legal purchases unknown discriminator fallbacks",
         "kind": "migration",
-        "status": "pending",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -346780,13 +346780,34 @@
           "owner:legal"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "1bbeccec3a020cefd7913a8cbcf3555ee3a58462",
+        "implementedCommit": "88a60132a8a8aa3bcf33e80fef50f47901f5f906",
+        "lastPushedSha": "88a60132a8a8aa3bcf33e80fef50f47901f5f906",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "88a60132a8a8aa3bcf33e80fef50f47901f5f906",
+            "before": 2,
+            "after": 0,
+            "note": "Both fallbacks deleted after closure proofs: authority permission union = exactly 11 registered (all production callers enumerated); witness kind closed by LegalKind union + DB CHECK constraint (12). Unknown-permission outcome preserved (403 LEGAL_ACCESS_CHANGED throw); unknown-kind preserves old DB-throw semantics via explicit Error (verified old garbled-SQL behavior empirically)."
+          },
+          {
+            "command": "cargo test -p erpx-legal-server --lib",
+            "result": "passed",
+            "sourceSha": "88a60132a8a8aa3bcf33e80fef50f47901f5f906",
+            "note": "176 passed (lead re-verified); registry untouched."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "88a60132a8a8aa3bcf33e80fef50f47901f5f906",
+            "note": "worker exit 0; lead re-run no legal error lines."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Lines 50/76 fallbacks reachable-by-type (unknown permission/kind); prove closed callers or register generic kinds, then remove TS builders.",
+        "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
       },
@@ -350587,20 +350608,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 3151,
-      "migratedPackets": 2686,
+      "migratedPackets": 2687,
       "statusCounts": {
-        "pending": 35,
+        "pending": 34,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2686,
+        "migrated": 2687,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T09:04:02.886Z",
+    "updatedAt": "2026-12-09T09:07:04.081Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
