@@ -155,9 +155,10 @@ describe('pms read-tail r45 relation-arm, point-head and join-anchor dedupe', ()
     expect(rr).toContain('PMS_RD_RECORD_DETAIL, [facts.propertyId, facts.id, facts.propertyId2], db');
 
     const mev = await src('adapters/executive-main-evidence-sources.ts');
-    expect(calls(mev, 'pmsRecordPropertyJoinSql')).toBe(1);
+    expect(calls(mev, 'pmsRecordPropertyJoinSql')).toBe(0); // native exec-evidence reads
     expect(mev.split(HEAD.joinOccupancyEvidence).length - 1).toBe(0);
-    expect(mev).toContain('.bind(...values, recordId ? 1 : limit + 1)');
+    expect(mev).not.toContain('.bind(...values, recordId ? 1 : limit + 1)');
+    expect(mev).toContain('PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH');
 
     const emp = await src('adapters/executive-metric-projections.ts');
     expect(calls(emp, 'pmsRecordPropertyJoinSql')).toBe(1);
@@ -199,7 +200,7 @@ describe('pms read-tail r45 relation-arm, point-head and join-anchor dedupe', ()
       p += calls(text, 'pmsChosenKindPointSql');
       j += calls(text, 'pmsRecordPropertyJoinSql');
     }
-    expect([a, p, j]).toEqual([0, 0, 4]);
+    expect([a, p, j]).toEqual([0, 0, 3]);
   });
 
   it('leaves locks, feature availability, native reads and r18-r44 helpers untouched', async () => {
@@ -228,8 +229,8 @@ describe('pms read-tail r45 relation-arm, point-head and join-anchor dedupe', ()
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(124);
-    expect(bare).toBe(125);
+    expect(spaced).toBe(122);
+    expect(bare).toBe(123);
     expect(spaced).toBeLessThan(292);
     expect(bare).toBeLessThan(294);
   });

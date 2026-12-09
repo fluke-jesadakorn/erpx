@@ -90,8 +90,8 @@ describe('pms read-tail r47 native read retirement', () => {
     const block = lines.slice(start + 1, end);
     expect(block.map((l) => l.trim())).toContain('READ_HOTEL_SOURCES,');
     expect(block.map((l) => l.trim())).toContain('READ_HOUSEKEEPING_COMMAND,');
-    expect(block.length).toBe(129);
-    expect(block[block.length - 1].trim()).toBe('READ_PMS_RD_COMMAND_MONEY_SNAPSHOT,');
+    expect(block.length).toBe(149);
+    expect(block[block.length - 1].trim()).toBe('READ_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_READ,');
   });
 
   it('routes both call sites through the native transport and removes the inline SQL', async () => {
@@ -194,8 +194,8 @@ describe('pms read-tail r47 native read retirement', () => {
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(124);
-    expect(bare).toBe(125);
+    expect(spaced).toBe(122);
+    expect(bare).toBe(123);
     expect(spaced).toBeLessThan(283);
     expect(bare).toBeLessThan(285);
   });

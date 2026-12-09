@@ -304,6 +304,29 @@ export const PMS_RD_COMMAND_INVENTORY_LEDGER = 'pms_rd_command_inventory_ledger'
 export const PMS_RD_COMMAND_FX_RATE = 'pms_rd_command_fx_rate';
 export const PMS_RD_COMMAND_MARKETING_CAMPAIGN = 'pms_rd_command_marketing_campaign';
 export const PMS_RD_COMMAND_MONEY_SNAPSHOT = 'pms_rd_command_money_snapshot';
+/** Native successors of the owner-local `hotelOccupancyRows` executive evidence reads. Fixed SQL expanding the retired template byte-identically (occupancy head, currency/query/cursor/record closed variants); binds in retired order; no ledger/receipt/outbox and no lock path; the caller runs them on its already-open unit. Search variants are `.all()` and read variants are `.first()` in the caller, as before. */
+export const PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH = 'pms_rd_exec_evidence_hotel_occupancy_search';
+export const PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_QUERY = 'pms_rd_exec_evidence_hotel_occupancy_search_query';
+export const PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURSOR = 'pms_rd_exec_evidence_hotel_occupancy_search_cursor';
+export const PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_QUERY_CURSOR = 'pms_rd_exec_evidence_hotel_occupancy_search_query_cursor';
+export const PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY = 'pms_rd_exec_evidence_hotel_occupancy_search_currency';
+export const PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY_QUERY = 'pms_rd_exec_evidence_hotel_occupancy_search_currency_query';
+export const PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY_CURSOR = 'pms_rd_exec_evidence_hotel_occupancy_search_currency_cursor';
+export const PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY_QUERY_CURSOR = 'pms_rd_exec_evidence_hotel_occupancy_search_currency_query_cursor';
+export const PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_READ = 'pms_rd_exec_evidence_hotel_occupancy_read';
+export const PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_READ_CURRENCY = 'pms_rd_exec_evidence_hotel_occupancy_read_currency';
+/** Native successors of the owner-local `hotelGuestAccountBalanceRows` executive evidence reads. Fixed SQL expanding the retired template byte-identically (finance journal/line projections inlined, query/cursor/record closed variants); binds in retired order; no ledger/receipt/outbox and no lock path; the caller runs them on its already-open unit. Search variants are `.all()` and the read variant is `.first()` in the caller, as before. */
+export const PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH = 'pms_rd_exec_evidence_hotel_guest_account_balance_search';
+export const PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH_QUERY = 'pms_rd_exec_evidence_hotel_guest_account_balance_search_query';
+export const PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH_CURSOR = 'pms_rd_exec_evidence_hotel_guest_account_balance_search_cursor';
+export const PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH_QUERY_CURSOR = 'pms_rd_exec_evidence_hotel_guest_account_balance_search_query_cursor';
+export const PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_READ = 'pms_rd_exec_evidence_hotel_guest_account_balance_read';
+/** Native successors of the owner-local `hotelNightAuditBlockerRows` executive evidence reads. Fixed SQL expanding the retired template byte-identically (query/cursor/record closed variants); binds in retired order; no ledger/receipt/outbox and no lock path; the caller runs them on its already-open unit. Search variants are `.all()` and the read variant is `.first()` in the caller, as before. */
+export const PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH = 'pms_rd_exec_evidence_hotel_night_audit_blockers_search';
+export const PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH_QUERY = 'pms_rd_exec_evidence_hotel_night_audit_blockers_search_query';
+export const PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH_CURSOR = 'pms_rd_exec_evidence_hotel_night_audit_blockers_search_cursor';
+export const PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH_QUERY_CURSOR = 'pms_rd_exec_evidence_hotel_night_audit_blockers_search_query_cursor';
+export const PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_READ = 'pms_rd_exec_evidence_hotel_night_audit_blockers_read';
 
 /** Native caller-unit guards for owner-local assertion conditions. The guard
  * condition is selected by the Rust allow-list and handed to the unchanged

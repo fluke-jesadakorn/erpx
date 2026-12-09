@@ -110,6 +110,26 @@ import {
   PMS_RD_ADDON_PACKAGE_FACTS_POS,
   PMS_RD_ADDON_PACKAGE_FACTS_LINEN,
   PMS_RD_EXECUTIVE_NIGHT_ROOM_REVENUE,
+  PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH,
+  PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_QUERY,
+  PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURSOR,
+  PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_QUERY_CURSOR,
+  PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY,
+  PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY_QUERY,
+  PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY_CURSOR,
+  PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY_QUERY_CURSOR,
+  PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_READ,
+  PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_READ_CURRENCY,
+  PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH,
+  PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH_QUERY,
+  PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH_CURSOR,
+  PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH_QUERY_CURSOR,
+  PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_READ,
+  PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH,
+  PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH_QUERY,
+  PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH_CURSOR,
+  PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH_QUERY_CURSOR,
+  PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_READ,
   PMS_GUARD_ROLLOUT_VERSION,
   PMS_GUARD_ATTACHMENT_RECORD_VERSION,
   PMS_GUARD_ATTACHMENT_PROPERTY_VERSION,
@@ -2475,6 +2495,26 @@ const nextFixedSql = {
   [PMS_RD_ADDON_PACKAGE_FACTS_POS]: 'SELECT addon pos facts',
   [PMS_RD_ADDON_PACKAGE_FACTS_LINEN]: 'SELECT addon linen facts',
   [PMS_RD_EXECUTIVE_NIGHT_ROOM_REVENUE]: 'SELECT executive night revenue',
+  [PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH]: 'SELECT hotel occupancy evidence search',
+  [PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_QUERY]: 'SELECT hotel occupancy evidence search query',
+  [PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURSOR]: 'SELECT hotel occupancy evidence search cursor',
+  [PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_QUERY_CURSOR]: 'SELECT hotel occupancy evidence search query cursor',
+  [PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY]: 'SELECT hotel occupancy evidence search currency',
+  [PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY_QUERY]: 'SELECT hotel occupancy evidence search currency query',
+  [PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY_CURSOR]: 'SELECT hotel occupancy evidence search currency cursor',
+  [PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY_QUERY_CURSOR]: 'SELECT hotel occupancy evidence search currency query cursor',
+  [PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_READ]: 'SELECT hotel occupancy evidence read',
+  [PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_READ_CURRENCY]: 'SELECT hotel occupancy evidence read currency',
+  [PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH]: 'SELECT hotel guest account balance evidence search',
+  [PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH_QUERY]: 'SELECT hotel guest account balance evidence search query',
+  [PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH_CURSOR]: 'SELECT hotel guest account balance evidence search cursor',
+  [PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH_QUERY_CURSOR]: 'SELECT hotel guest account balance evidence search query cursor',
+  [PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_READ]: 'SELECT hotel guest account balance evidence read',
+  [PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH]: 'SELECT hotel night audit blockers evidence search',
+  [PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH_QUERY]: 'SELECT hotel night audit blockers evidence search query',
+  [PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH_CURSOR]: 'SELECT hotel night audit blockers evidence search cursor',
+  [PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH_QUERY_CURSOR]: 'SELECT hotel night audit blockers evidence search query cursor',
+  [PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_READ]: 'SELECT hotel night audit blockers evidence read',
 } as const;
 
 describe('native PMS remaining fixed read/guard retirement', () => {
@@ -2515,6 +2555,23 @@ describe('native PMS remaining fixed read/guard retirement', () => {
     const executive = await source('executive-main-evidence-sources.ts');
     expect(executive).not.toContain('count(*) FILTER (WHERE e.net_raw IS NULL');
     expect(executive).toContain('PMS_RD_EXECUTIVE_NIGHT_ROOM_REVENUE');
+    expect(executive).not.toContain('pmsRecordPropertyJoinSql');
+    expect(executive).not.toContain('financeProjectionSources');
+    expect(executive).not.toContain('.bind(...values, recordId ? 1 : limit + 1)');
+    expect(executive).not.toContain('SELECT f.id,p.id property_id');
+    expect(executive).not.toContain('SELECT j.id,p.id property_id');
+    for (const kind of [
+      'PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH', 'PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_QUERY',
+      'PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURSOR', 'PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_QUERY_CURSOR',
+      'PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY', 'PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY_QUERY',
+      'PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY_CURSOR', 'PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY_QUERY_CURSOR',
+      'PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_READ', 'PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_READ_CURRENCY',
+      'PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH', 'PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH_QUERY',
+      'PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH_CURSOR', 'PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH_QUERY_CURSOR',
+      'PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_READ', 'PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH',
+      'PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH_QUERY', 'PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH_CURSOR',
+      'PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH_QUERY_CURSOR', 'PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_READ',
+    ]) expect(executive).toContain(kind);
 
     const attachments = await source('attachments-finance-facts.ts');
     expect(attachments).not.toContain('pmsRecordPropertyPointHeadSql');
@@ -2545,6 +2602,26 @@ describe('native PMS remaining fixed read/guard retirement', () => {
       [PMS_RD_ADDON_PACKAGE_FACTS_POS, ['company-1', 'pos-hotel-charge']],
       [PMS_RD_ADDON_PACKAGE_FACTS_LINEN, ['company-1', 'pms-minibar-linen']],
       [PMS_RD_EXECUTIVE_NIGHT_ROOM_REVENUE, ['property-1', 'company-1', 'branch-1', 'branch-1', '2026-12-05']],
+      [PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH, ['company-1', 'branch-1', 'branch-1', '2026-01-01', '2026-12-31', 26]],
+      [PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_QUERY, ['company-1', 'branch-1', 'branch-1', '2026-01-01', '2026-12-31', 'abc', 26]],
+      [PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURSOR, ['company-1', 'branch-1', 'branch-1', '2026-01-01', '2026-12-31', '2026-06-15', 'occ-cursor-1', 26]],
+      [PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_QUERY_CURSOR, ['company-1', 'branch-1', 'branch-1', '2026-01-01', '2026-12-31', 'abc', '2026-06-15', 'occ-cursor-1', 26]],
+      [PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY, ['company-1', 'branch-1', 'branch-1', '2026-01-01', '2026-12-31', 'THB', 26]],
+      [PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY_QUERY, ['company-1', 'branch-1', 'branch-1', '2026-01-01', '2026-12-31', 'THB', 'abc', 26]],
+      [PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY_CURSOR, ['company-1', 'branch-1', 'branch-1', '2026-01-01', '2026-12-31', 'THB', '2026-06-15', 'occ-cursor-1', 26]],
+      [PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY_QUERY_CURSOR, ['company-1', 'branch-1', 'branch-1', '2026-01-01', '2026-12-31', 'THB', 'abc', '2026-06-15', 'occ-cursor-1', 26]],
+      [PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_READ, ['company-1', 'branch-1', 'branch-1', '2026-01-01', '2026-12-31', 'rec-1', 1]],
+      [PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_READ_CURRENCY, ['company-1', 'branch-1', 'branch-1', '2026-01-01', '2026-12-31', 'THB', 'rec-1', 1]],
+      [PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH, ['company-1', 'branch-1', 'branch-1', 'THB', 26]],
+      [PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH_QUERY, ['company-1', 'branch-1', 'branch-1', 'THB', 'abc', 26]],
+      [PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH_CURSOR, ['company-1', 'branch-1', 'branch-1', 'THB', 'prop-cursor-1', 'bal-cursor-1', 26]],
+      [PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH_QUERY_CURSOR, ['company-1', 'branch-1', 'branch-1', 'THB', 'abc', 'prop-cursor-1', 'bal-cursor-1', 26]],
+      [PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_READ, ['company-1', 'branch-1', 'branch-1', 'THB', 'rec-1', 1]],
+      [PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH, ['company-1', 'branch-1', 'branch-1', '2026-01-01', '2026-12-31', 26]],
+      [PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH_QUERY, ['company-1', 'branch-1', 'branch-1', '2026-01-01', '2026-12-31', 'abc', 26]],
+      [PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH_CURSOR, ['company-1', 'branch-1', 'branch-1', '2026-01-01', '2026-12-31', '2026-06-15', 'blk-cursor-1', 26]],
+      [PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH_QUERY_CURSOR, ['company-1', 'branch-1', 'branch-1', '2026-01-01', '2026-12-31', 'abc', '2026-06-15', 'blk-cursor-1', 26]],
+      [PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_READ, ['company-1', 'branch-1', 'branch-1', '2026-01-01', '2026-12-31', 'rec-1', 1]],
     ];
     for (const [kind, values] of cases) await nativePmsReadAll(kind, values, db as never);
     expect(prepared).toEqual(cases.map(([kind]) => nextFixedSql[kind as keyof typeof nextFixedSql]));

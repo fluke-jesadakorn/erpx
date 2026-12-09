@@ -1851,6 +1851,320 @@ const READ_PMS_RD_COMMAND_MONEY_SNAPSHOT: NativeReadStatement = NativeReadStatem
     bind_count: 4,
 };
 
+/// Native successors of the owner-local `hotelOccupancyRows` executive evidence reads. Fixed SQL expanding the retired template byte-identically (occupancy head, currency/query/cursor/record closed variants); binds in retired order; no ledger/receipt/outbox and no lock path; the caller runs them on its already-open unit. Search variants are `.all()` and read variants are `.first()` in the caller, as before.
+pub const PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH: &str =
+    "pms_rd_exec_evidence_hotel_occupancy_search";
+const SQL_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH: &str = r#"SELECT r.id,r.property_id,p.name property_name,p.config_json::jsonb->>'currency' property_currency,r.data_json::jsonb->>'date' business_date,
+      r.data_json::jsonb->>'state' state,r.data_json::jsonb->'roomMetrics'->>'capacity' capacity,
+      r.data_json::jsonb->'roomMetrics'->>'sold' sold,r.version
+    FROM pms_records r JOIN pms_properties p ON p.id=r.property_id
+    WHERE p.company_id=? AND (?::text IS NULL OR p.branch_id=?) AND r.kind='night' AND r.data_json::jsonb->>'state'='completed' AND r.data_json::jsonb->>'date' BETWEEN ? AND ? AND (CASE WHEN (r.data_json::jsonb->'roomMetrics'->>'capacity') ~ '^[1-9][0-9]{0,8}$' AND (r.data_json::jsonb->'roomMetrics'->>'sold') ~ '^(0|[1-9][0-9]{0,8})$' THEN CASE WHEN (r.data_json::jsonb->'roomMetrics'->>'capacity')::numeric>0 THEN (r.data_json::jsonb->'roomMetrics'->>'sold')::numeric<=(r.data_json::jsonb->'roomMetrics'->>'capacity')::numeric ELSE FALSE END ELSE FALSE END)
+    ORDER BY r.data_json::jsonb->>'date' DESC,r.id DESC LIMIT ?"#;
+const READ_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH: NativeReadStatement = NativeReadStatement {
+    kind: PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH,
+    sql: SQL_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH,
+    bind_count: 6,
+};
+pub const PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_QUERY: &str =
+    "pms_rd_exec_evidence_hotel_occupancy_search_query";
+const SQL_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_QUERY: &str = r#"SELECT r.id,r.property_id,p.name property_name,p.config_json::jsonb->>'currency' property_currency,r.data_json::jsonb->>'date' business_date,
+      r.data_json::jsonb->>'state' state,r.data_json::jsonb->'roomMetrics'->>'capacity' capacity,
+      r.data_json::jsonb->'roomMetrics'->>'sold' sold,r.version
+    FROM pms_records r JOIN pms_properties p ON p.id=r.property_id
+    WHERE p.company_id=? AND (?::text IS NULL OR p.branch_id=?) AND r.kind='night' AND r.data_json::jsonb->>'state'='completed' AND r.data_json::jsonb->>'date' BETWEEN ? AND ? AND (CASE WHEN (r.data_json::jsonb->'roomMetrics'->>'capacity') ~ '^[1-9][0-9]{0,8}$' AND (r.data_json::jsonb->'roomMetrics'->>'sold') ~ '^(0|[1-9][0-9]{0,8})$' THEN CASE WHEN (r.data_json::jsonb->'roomMetrics'->>'capacity')::numeric>0 THEN (r.data_json::jsonb->'roomMetrics'->>'sold')::numeric<=(r.data_json::jsonb->'roomMetrics'->>'capacity')::numeric ELSE FALSE END ELSE FALSE END) AND position(lower(?) in lower(concat_ws(' ',r.id,p.name,r.data_json::jsonb->>'date'))) > 0
+    ORDER BY r.data_json::jsonb->>'date' DESC,r.id DESC LIMIT ?"#;
+const READ_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_QUERY: NativeReadStatement = NativeReadStatement {
+    kind: PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_QUERY,
+    sql: SQL_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_QUERY,
+    bind_count: 7,
+};
+pub const PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURSOR: &str =
+    "pms_rd_exec_evidence_hotel_occupancy_search_cursor";
+const SQL_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURSOR: &str = r#"SELECT r.id,r.property_id,p.name property_name,p.config_json::jsonb->>'currency' property_currency,r.data_json::jsonb->>'date' business_date,
+      r.data_json::jsonb->>'state' state,r.data_json::jsonb->'roomMetrics'->>'capacity' capacity,
+      r.data_json::jsonb->'roomMetrics'->>'sold' sold,r.version
+    FROM pms_records r JOIN pms_properties p ON p.id=r.property_id
+    WHERE p.company_id=? AND (?::text IS NULL OR p.branch_id=?) AND r.kind='night' AND r.data_json::jsonb->>'state'='completed' AND r.data_json::jsonb->>'date' BETWEEN ? AND ? AND (CASE WHEN (r.data_json::jsonb->'roomMetrics'->>'capacity') ~ '^[1-9][0-9]{0,8}$' AND (r.data_json::jsonb->'roomMetrics'->>'sold') ~ '^(0|[1-9][0-9]{0,8})$' THEN CASE WHEN (r.data_json::jsonb->'roomMetrics'->>'capacity')::numeric>0 THEN (r.data_json::jsonb->'roomMetrics'->>'sold')::numeric<=(r.data_json::jsonb->'roomMetrics'->>'capacity')::numeric ELSE FALSE END ELSE FALSE END) AND (r.data_json::jsonb->>'date',r.id)<(?,?)
+    ORDER BY r.data_json::jsonb->>'date' DESC,r.id DESC LIMIT ?"#;
+const READ_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURSOR: NativeReadStatement = NativeReadStatement {
+    kind: PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURSOR,
+    sql: SQL_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURSOR,
+    bind_count: 8,
+};
+pub const PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_QUERY_CURSOR: &str =
+    "pms_rd_exec_evidence_hotel_occupancy_search_query_cursor";
+const SQL_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_QUERY_CURSOR: &str = r#"SELECT r.id,r.property_id,p.name property_name,p.config_json::jsonb->>'currency' property_currency,r.data_json::jsonb->>'date' business_date,
+      r.data_json::jsonb->>'state' state,r.data_json::jsonb->'roomMetrics'->>'capacity' capacity,
+      r.data_json::jsonb->'roomMetrics'->>'sold' sold,r.version
+    FROM pms_records r JOIN pms_properties p ON p.id=r.property_id
+    WHERE p.company_id=? AND (?::text IS NULL OR p.branch_id=?) AND r.kind='night' AND r.data_json::jsonb->>'state'='completed' AND r.data_json::jsonb->>'date' BETWEEN ? AND ? AND (CASE WHEN (r.data_json::jsonb->'roomMetrics'->>'capacity') ~ '^[1-9][0-9]{0,8}$' AND (r.data_json::jsonb->'roomMetrics'->>'sold') ~ '^(0|[1-9][0-9]{0,8})$' THEN CASE WHEN (r.data_json::jsonb->'roomMetrics'->>'capacity')::numeric>0 THEN (r.data_json::jsonb->'roomMetrics'->>'sold')::numeric<=(r.data_json::jsonb->'roomMetrics'->>'capacity')::numeric ELSE FALSE END ELSE FALSE END) AND position(lower(?) in lower(concat_ws(' ',r.id,p.name,r.data_json::jsonb->>'date'))) > 0 AND (r.data_json::jsonb->>'date',r.id)<(?,?)
+    ORDER BY r.data_json::jsonb->>'date' DESC,r.id DESC LIMIT ?"#;
+const READ_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_QUERY_CURSOR: NativeReadStatement =
+    NativeReadStatement {
+        kind: PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_QUERY_CURSOR,
+        sql: SQL_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_QUERY_CURSOR,
+        bind_count: 9,
+    };
+pub const PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY: &str =
+    "pms_rd_exec_evidence_hotel_occupancy_search_currency";
+const SQL_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY: &str = r#"SELECT r.id,r.property_id,p.name property_name,p.config_json::jsonb->>'currency' property_currency,r.data_json::jsonb->>'date' business_date,
+      r.data_json::jsonb->>'state' state,r.data_json::jsonb->'roomMetrics'->>'capacity' capacity,
+      r.data_json::jsonb->'roomMetrics'->>'sold' sold,r.version
+    FROM pms_records r JOIN pms_properties p ON p.id=r.property_id
+    WHERE p.company_id=? AND (?::text IS NULL OR p.branch_id=?) AND r.kind='night' AND r.data_json::jsonb->>'state'='completed' AND r.data_json::jsonb->>'date' BETWEEN ? AND ? AND (CASE WHEN (r.data_json::jsonb->'roomMetrics'->>'capacity') ~ '^[1-9][0-9]{0,8}$' AND (r.data_json::jsonb->'roomMetrics'->>'sold') ~ '^(0|[1-9][0-9]{0,8})$' THEN CASE WHEN (r.data_json::jsonb->'roomMetrics'->>'capacity')::numeric>0 THEN (r.data_json::jsonb->'roomMetrics'->>'sold')::numeric<=(r.data_json::jsonb->'roomMetrics'->>'capacity')::numeric ELSE FALSE END ELSE FALSE END) AND p.config_json::jsonb->>'currency'=?
+    ORDER BY r.data_json::jsonb->>'date' DESC,r.id DESC LIMIT ?"#;
+const READ_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY: NativeReadStatement =
+    NativeReadStatement {
+        kind: PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY,
+        sql: SQL_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY,
+        bind_count: 7,
+    };
+pub const PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY_QUERY: &str =
+    "pms_rd_exec_evidence_hotel_occupancy_search_currency_query";
+const SQL_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY_QUERY: &str = r#"SELECT r.id,r.property_id,p.name property_name,p.config_json::jsonb->>'currency' property_currency,r.data_json::jsonb->>'date' business_date,
+      r.data_json::jsonb->>'state' state,r.data_json::jsonb->'roomMetrics'->>'capacity' capacity,
+      r.data_json::jsonb->'roomMetrics'->>'sold' sold,r.version
+    FROM pms_records r JOIN pms_properties p ON p.id=r.property_id
+    WHERE p.company_id=? AND (?::text IS NULL OR p.branch_id=?) AND r.kind='night' AND r.data_json::jsonb->>'state'='completed' AND r.data_json::jsonb->>'date' BETWEEN ? AND ? AND (CASE WHEN (r.data_json::jsonb->'roomMetrics'->>'capacity') ~ '^[1-9][0-9]{0,8}$' AND (r.data_json::jsonb->'roomMetrics'->>'sold') ~ '^(0|[1-9][0-9]{0,8})$' THEN CASE WHEN (r.data_json::jsonb->'roomMetrics'->>'capacity')::numeric>0 THEN (r.data_json::jsonb->'roomMetrics'->>'sold')::numeric<=(r.data_json::jsonb->'roomMetrics'->>'capacity')::numeric ELSE FALSE END ELSE FALSE END) AND p.config_json::jsonb->>'currency'=? AND position(lower(?) in lower(concat_ws(' ',r.id,p.name,r.data_json::jsonb->>'date'))) > 0
+    ORDER BY r.data_json::jsonb->>'date' DESC,r.id DESC LIMIT ?"#;
+const READ_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY_QUERY: NativeReadStatement =
+    NativeReadStatement {
+        kind: PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY_QUERY,
+        sql: SQL_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY_QUERY,
+        bind_count: 8,
+    };
+pub const PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY_CURSOR: &str =
+    "pms_rd_exec_evidence_hotel_occupancy_search_currency_cursor";
+const SQL_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY_CURSOR: &str = r#"SELECT r.id,r.property_id,p.name property_name,p.config_json::jsonb->>'currency' property_currency,r.data_json::jsonb->>'date' business_date,
+      r.data_json::jsonb->>'state' state,r.data_json::jsonb->'roomMetrics'->>'capacity' capacity,
+      r.data_json::jsonb->'roomMetrics'->>'sold' sold,r.version
+    FROM pms_records r JOIN pms_properties p ON p.id=r.property_id
+    WHERE p.company_id=? AND (?::text IS NULL OR p.branch_id=?) AND r.kind='night' AND r.data_json::jsonb->>'state'='completed' AND r.data_json::jsonb->>'date' BETWEEN ? AND ? AND (CASE WHEN (r.data_json::jsonb->'roomMetrics'->>'capacity') ~ '^[1-9][0-9]{0,8}$' AND (r.data_json::jsonb->'roomMetrics'->>'sold') ~ '^(0|[1-9][0-9]{0,8})$' THEN CASE WHEN (r.data_json::jsonb->'roomMetrics'->>'capacity')::numeric>0 THEN (r.data_json::jsonb->'roomMetrics'->>'sold')::numeric<=(r.data_json::jsonb->'roomMetrics'->>'capacity')::numeric ELSE FALSE END ELSE FALSE END) AND p.config_json::jsonb->>'currency'=? AND (r.data_json::jsonb->>'date',r.id)<(?,?)
+    ORDER BY r.data_json::jsonb->>'date' DESC,r.id DESC LIMIT ?"#;
+const READ_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY_CURSOR: NativeReadStatement =
+    NativeReadStatement {
+        kind: PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY_CURSOR,
+        sql: SQL_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY_CURSOR,
+        bind_count: 9,
+    };
+pub const PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY_QUERY_CURSOR: &str =
+    "pms_rd_exec_evidence_hotel_occupancy_search_currency_query_cursor";
+const SQL_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY_QUERY_CURSOR: &str = r#"SELECT r.id,r.property_id,p.name property_name,p.config_json::jsonb->>'currency' property_currency,r.data_json::jsonb->>'date' business_date,
+      r.data_json::jsonb->>'state' state,r.data_json::jsonb->'roomMetrics'->>'capacity' capacity,
+      r.data_json::jsonb->'roomMetrics'->>'sold' sold,r.version
+    FROM pms_records r JOIN pms_properties p ON p.id=r.property_id
+    WHERE p.company_id=? AND (?::text IS NULL OR p.branch_id=?) AND r.kind='night' AND r.data_json::jsonb->>'state'='completed' AND r.data_json::jsonb->>'date' BETWEEN ? AND ? AND (CASE WHEN (r.data_json::jsonb->'roomMetrics'->>'capacity') ~ '^[1-9][0-9]{0,8}$' AND (r.data_json::jsonb->'roomMetrics'->>'sold') ~ '^(0|[1-9][0-9]{0,8})$' THEN CASE WHEN (r.data_json::jsonb->'roomMetrics'->>'capacity')::numeric>0 THEN (r.data_json::jsonb->'roomMetrics'->>'sold')::numeric<=(r.data_json::jsonb->'roomMetrics'->>'capacity')::numeric ELSE FALSE END ELSE FALSE END) AND p.config_json::jsonb->>'currency'=? AND position(lower(?) in lower(concat_ws(' ',r.id,p.name,r.data_json::jsonb->>'date'))) > 0 AND (r.data_json::jsonb->>'date',r.id)<(?,?)
+    ORDER BY r.data_json::jsonb->>'date' DESC,r.id DESC LIMIT ?"#;
+const READ_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY_QUERY_CURSOR: NativeReadStatement =
+    NativeReadStatement {
+        kind: PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY_QUERY_CURSOR,
+        sql: SQL_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY_QUERY_CURSOR,
+        bind_count: 10,
+    };
+pub const PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_READ: &str =
+    "pms_rd_exec_evidence_hotel_occupancy_read";
+const SQL_EXEC_EVIDENCE_HOTEL_OCCUPANCY_READ: &str = r#"SELECT r.id,r.property_id,p.name property_name,p.config_json::jsonb->>'currency' property_currency,r.data_json::jsonb->>'date' business_date,
+      r.data_json::jsonb->>'state' state,r.data_json::jsonb->'roomMetrics'->>'capacity' capacity,
+      r.data_json::jsonb->'roomMetrics'->>'sold' sold,r.version
+    FROM pms_records r JOIN pms_properties p ON p.id=r.property_id
+    WHERE p.company_id=? AND (?::text IS NULL OR p.branch_id=?) AND r.kind='night' AND r.data_json::jsonb->>'state'='completed' AND r.data_json::jsonb->>'date' BETWEEN ? AND ? AND (CASE WHEN (r.data_json::jsonb->'roomMetrics'->>'capacity') ~ '^[1-9][0-9]{0,8}$' AND (r.data_json::jsonb->'roomMetrics'->>'sold') ~ '^(0|[1-9][0-9]{0,8})$' THEN CASE WHEN (r.data_json::jsonb->'roomMetrics'->>'capacity')::numeric>0 THEN (r.data_json::jsonb->'roomMetrics'->>'sold')::numeric<=(r.data_json::jsonb->'roomMetrics'->>'capacity')::numeric ELSE FALSE END ELSE FALSE END) AND r.id=?
+    ORDER BY r.data_json::jsonb->>'date' DESC,r.id DESC LIMIT ?"#;
+const READ_EXEC_EVIDENCE_HOTEL_OCCUPANCY_READ: NativeReadStatement = NativeReadStatement {
+    kind: PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_READ,
+    sql: SQL_EXEC_EVIDENCE_HOTEL_OCCUPANCY_READ,
+    bind_count: 7,
+};
+pub const PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_READ_CURRENCY: &str =
+    "pms_rd_exec_evidence_hotel_occupancy_read_currency";
+const SQL_EXEC_EVIDENCE_HOTEL_OCCUPANCY_READ_CURRENCY: &str = r#"SELECT r.id,r.property_id,p.name property_name,p.config_json::jsonb->>'currency' property_currency,r.data_json::jsonb->>'date' business_date,
+      r.data_json::jsonb->>'state' state,r.data_json::jsonb->'roomMetrics'->>'capacity' capacity,
+      r.data_json::jsonb->'roomMetrics'->>'sold' sold,r.version
+    FROM pms_records r JOIN pms_properties p ON p.id=r.property_id
+    WHERE p.company_id=? AND (?::text IS NULL OR p.branch_id=?) AND r.kind='night' AND r.data_json::jsonb->>'state'='completed' AND r.data_json::jsonb->>'date' BETWEEN ? AND ? AND (CASE WHEN (r.data_json::jsonb->'roomMetrics'->>'capacity') ~ '^[1-9][0-9]{0,8}$' AND (r.data_json::jsonb->'roomMetrics'->>'sold') ~ '^(0|[1-9][0-9]{0,8})$' THEN CASE WHEN (r.data_json::jsonb->'roomMetrics'->>'capacity')::numeric>0 THEN (r.data_json::jsonb->'roomMetrics'->>'sold')::numeric<=(r.data_json::jsonb->'roomMetrics'->>'capacity')::numeric ELSE FALSE END ELSE FALSE END) AND p.config_json::jsonb->>'currency'=? AND r.id=?
+    ORDER BY r.data_json::jsonb->>'date' DESC,r.id DESC LIMIT ?"#;
+const READ_EXEC_EVIDENCE_HOTEL_OCCUPANCY_READ_CURRENCY: NativeReadStatement = NativeReadStatement {
+    kind: PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_READ_CURRENCY,
+    sql: SQL_EXEC_EVIDENCE_HOTEL_OCCUPANCY_READ_CURRENCY,
+    bind_count: 8,
+};
+/// Native successors of the owner-local `hotelGuestAccountBalanceRows` executive evidence reads. Fixed SQL expanding the retired template byte-identically (finance journal/line projections inlined, query/cursor/record closed variants); binds in retired order; no ledger/receipt/outbox and no lock path; the caller runs them on its already-open unit. Search variants are `.all()` and the read variant is `.first()` in the caller, as before.
+pub const PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH: &str =
+    "pms_rd_exec_evidence_hotel_guest_account_balance_search";
+const SQL_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH: &str = r#"SELECT f.id,p.id property_id,p.name property_name,
+      p.config_json::jsonb->>'currency' currency,f.data_json::jsonb->>'state' state,
+      sum(l.debit_minor::numeric-l.credit_minor::numeric)::text balance_minor,f.version
+    FROM pms_records f
+    JOIN pms_properties p ON p.id=f.property_id
+    JOIN pms_records e ON e.property_id=p.id AND e.kind='entry' AND e.data_json::jsonb->>'guestAccountId'=f.id
+    JOIN pms_postings pp ON pp.property_id=p.id AND pp.record_id=e.id
+    JOIN (SELECT "id","company_id","chart_id","period_id","journal_number","entry_date","currency","fx_rate_micros","source_type","source_id","memo","status","is_opening","version","created_by","posted_by","posted_at","reversed_by","reversed_at","created_at","updated_at" FROM finance_journals) j ON j.id=pp.journal_id
+    JOIN (SELECT "id","journal_id","account_id","description","debit_minor","credit_minor","base_debit_minor","base_credit_minor","dimension_json","ordinal" FROM finance_journal_lines) l ON l.journal_id=j.id
+    WHERE p.company_id=? AND (?::text IS NULL OR p.branch_id=?) AND p.config_json::jsonb->>'currency'=? AND f.kind='guest_account' AND f.data_json::jsonb->>'state' IN ('open','credit') AND e.kind='entry' AND j.company_id=p.company_id AND j.status='posted' AND l.account_id=p.config_json::jsonb->'accounts'->>'receivable'
+    GROUP BY f.id,p.id,p.name,p.config_json,f.data_json,f.version
+    HAVING sum(l.debit_minor::numeric-l.credit_minor::numeric)<>0
+    ORDER BY p.id ASC,f.id ASC LIMIT ?"#;
+const READ_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH: NativeReadStatement =
+    NativeReadStatement {
+        kind: PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH,
+        sql: SQL_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH,
+        bind_count: 5,
+    };
+pub const PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH_QUERY: &str =
+    "pms_rd_exec_evidence_hotel_guest_account_balance_search_query";
+const SQL_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH_QUERY: &str = r#"SELECT f.id,p.id property_id,p.name property_name,
+      p.config_json::jsonb->>'currency' currency,f.data_json::jsonb->>'state' state,
+      sum(l.debit_minor::numeric-l.credit_minor::numeric)::text balance_minor,f.version
+    FROM pms_records f
+    JOIN pms_properties p ON p.id=f.property_id
+    JOIN pms_records e ON e.property_id=p.id AND e.kind='entry' AND e.data_json::jsonb->>'guestAccountId'=f.id
+    JOIN pms_postings pp ON pp.property_id=p.id AND pp.record_id=e.id
+    JOIN (SELECT "id","company_id","chart_id","period_id","journal_number","entry_date","currency","fx_rate_micros","source_type","source_id","memo","status","is_opening","version","created_by","posted_by","posted_at","reversed_by","reversed_at","created_at","updated_at" FROM finance_journals) j ON j.id=pp.journal_id
+    JOIN (SELECT "id","journal_id","account_id","description","debit_minor","credit_minor","base_debit_minor","base_credit_minor","dimension_json","ordinal" FROM finance_journal_lines) l ON l.journal_id=j.id
+    WHERE p.company_id=? AND (?::text IS NULL OR p.branch_id=?) AND p.config_json::jsonb->>'currency'=? AND f.kind='guest_account' AND f.data_json::jsonb->>'state' IN ('open','credit') AND e.kind='entry' AND j.company_id=p.company_id AND j.status='posted' AND l.account_id=p.config_json::jsonb->'accounts'->>'receivable' AND position(lower(?) in lower(concat_ws(' ',f.id,p.name,p.config_json::jsonb->>'currency',f.data_json::jsonb->>'state'))) > 0
+    GROUP BY f.id,p.id,p.name,p.config_json,f.data_json,f.version
+    HAVING sum(l.debit_minor::numeric-l.credit_minor::numeric)<>0
+    ORDER BY p.id ASC,f.id ASC LIMIT ?"#;
+const READ_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH_QUERY: NativeReadStatement =
+    NativeReadStatement {
+        kind: PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH_QUERY,
+        sql: SQL_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH_QUERY,
+        bind_count: 6,
+    };
+pub const PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH_CURSOR: &str =
+    "pms_rd_exec_evidence_hotel_guest_account_balance_search_cursor";
+const SQL_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH_CURSOR: &str = r#"SELECT f.id,p.id property_id,p.name property_name,
+      p.config_json::jsonb->>'currency' currency,f.data_json::jsonb->>'state' state,
+      sum(l.debit_minor::numeric-l.credit_minor::numeric)::text balance_minor,f.version
+    FROM pms_records f
+    JOIN pms_properties p ON p.id=f.property_id
+    JOIN pms_records e ON e.property_id=p.id AND e.kind='entry' AND e.data_json::jsonb->>'guestAccountId'=f.id
+    JOIN pms_postings pp ON pp.property_id=p.id AND pp.record_id=e.id
+    JOIN (SELECT "id","company_id","chart_id","period_id","journal_number","entry_date","currency","fx_rate_micros","source_type","source_id","memo","status","is_opening","version","created_by","posted_by","posted_at","reversed_by","reversed_at","created_at","updated_at" FROM finance_journals) j ON j.id=pp.journal_id
+    JOIN (SELECT "id","journal_id","account_id","description","debit_minor","credit_minor","base_debit_minor","base_credit_minor","dimension_json","ordinal" FROM finance_journal_lines) l ON l.journal_id=j.id
+    WHERE p.company_id=? AND (?::text IS NULL OR p.branch_id=?) AND p.config_json::jsonb->>'currency'=? AND f.kind='guest_account' AND f.data_json::jsonb->>'state' IN ('open','credit') AND e.kind='entry' AND j.company_id=p.company_id AND j.status='posted' AND l.account_id=p.config_json::jsonb->'accounts'->>'receivable' AND (p.id,f.id)>(?,?)
+    GROUP BY f.id,p.id,p.name,p.config_json,f.data_json,f.version
+    HAVING sum(l.debit_minor::numeric-l.credit_minor::numeric)<>0
+    ORDER BY p.id ASC,f.id ASC LIMIT ?"#;
+const READ_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH_CURSOR: NativeReadStatement =
+    NativeReadStatement {
+        kind: PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH_CURSOR,
+        sql: SQL_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH_CURSOR,
+        bind_count: 7,
+    };
+pub const PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH_QUERY_CURSOR: &str =
+    "pms_rd_exec_evidence_hotel_guest_account_balance_search_query_cursor";
+const SQL_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH_QUERY_CURSOR: &str = r#"SELECT f.id,p.id property_id,p.name property_name,
+      p.config_json::jsonb->>'currency' currency,f.data_json::jsonb->>'state' state,
+      sum(l.debit_minor::numeric-l.credit_minor::numeric)::text balance_minor,f.version
+    FROM pms_records f
+    JOIN pms_properties p ON p.id=f.property_id
+    JOIN pms_records e ON e.property_id=p.id AND e.kind='entry' AND e.data_json::jsonb->>'guestAccountId'=f.id
+    JOIN pms_postings pp ON pp.property_id=p.id AND pp.record_id=e.id
+    JOIN (SELECT "id","company_id","chart_id","period_id","journal_number","entry_date","currency","fx_rate_micros","source_type","source_id","memo","status","is_opening","version","created_by","posted_by","posted_at","reversed_by","reversed_at","created_at","updated_at" FROM finance_journals) j ON j.id=pp.journal_id
+    JOIN (SELECT "id","journal_id","account_id","description","debit_minor","credit_minor","base_debit_minor","base_credit_minor","dimension_json","ordinal" FROM finance_journal_lines) l ON l.journal_id=j.id
+    WHERE p.company_id=? AND (?::text IS NULL OR p.branch_id=?) AND p.config_json::jsonb->>'currency'=? AND f.kind='guest_account' AND f.data_json::jsonb->>'state' IN ('open','credit') AND e.kind='entry' AND j.company_id=p.company_id AND j.status='posted' AND l.account_id=p.config_json::jsonb->'accounts'->>'receivable' AND position(lower(?) in lower(concat_ws(' ',f.id,p.name,p.config_json::jsonb->>'currency',f.data_json::jsonb->>'state'))) > 0 AND (p.id,f.id)>(?,?)
+    GROUP BY f.id,p.id,p.name,p.config_json,f.data_json,f.version
+    HAVING sum(l.debit_minor::numeric-l.credit_minor::numeric)<>0
+    ORDER BY p.id ASC,f.id ASC LIMIT ?"#;
+const READ_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH_QUERY_CURSOR: NativeReadStatement =
+    NativeReadStatement {
+        kind: PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH_QUERY_CURSOR,
+        sql: SQL_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH_QUERY_CURSOR,
+        bind_count: 8,
+    };
+pub const PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_READ: &str =
+    "pms_rd_exec_evidence_hotel_guest_account_balance_read";
+const SQL_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_READ: &str = r#"SELECT f.id,p.id property_id,p.name property_name,
+      p.config_json::jsonb->>'currency' currency,f.data_json::jsonb->>'state' state,
+      sum(l.debit_minor::numeric-l.credit_minor::numeric)::text balance_minor,f.version
+    FROM pms_records f
+    JOIN pms_properties p ON p.id=f.property_id
+    JOIN pms_records e ON e.property_id=p.id AND e.kind='entry' AND e.data_json::jsonb->>'guestAccountId'=f.id
+    JOIN pms_postings pp ON pp.property_id=p.id AND pp.record_id=e.id
+    JOIN (SELECT "id","company_id","chart_id","period_id","journal_number","entry_date","currency","fx_rate_micros","source_type","source_id","memo","status","is_opening","version","created_by","posted_by","posted_at","reversed_by","reversed_at","created_at","updated_at" FROM finance_journals) j ON j.id=pp.journal_id
+    JOIN (SELECT "id","journal_id","account_id","description","debit_minor","credit_minor","base_debit_minor","base_credit_minor","dimension_json","ordinal" FROM finance_journal_lines) l ON l.journal_id=j.id
+    WHERE p.company_id=? AND (?::text IS NULL OR p.branch_id=?) AND p.config_json::jsonb->>'currency'=? AND f.kind='guest_account' AND f.data_json::jsonb->>'state' IN ('open','credit') AND e.kind='entry' AND j.company_id=p.company_id AND j.status='posted' AND l.account_id=p.config_json::jsonb->'accounts'->>'receivable' AND f.id=?
+    GROUP BY f.id,p.id,p.name,p.config_json,f.data_json,f.version
+    HAVING sum(l.debit_minor::numeric-l.credit_minor::numeric)<>0
+    ORDER BY p.id ASC,f.id ASC LIMIT ?"#;
+const READ_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_READ: NativeReadStatement =
+    NativeReadStatement {
+        kind: PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_READ,
+        sql: SQL_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_READ,
+        bind_count: 6,
+    };
+/// Native successors of the owner-local `hotelNightAuditBlockerRows` executive evidence reads. Fixed SQL expanding the retired template byte-identically (query/cursor/record closed variants); binds in retired order; no ledger/receipt/outbox and no lock path; the caller runs them on its already-open unit. Search variants are `.all()` and the read variant is `.first()` in the caller, as before.
+pub const PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH: &str =
+    "pms_rd_exec_evidence_hotel_night_audit_blockers_search";
+const SQL_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH: &str = r#"SELECT j.id,p.id property_id,p.name property_name,j.business_date,j.state,
+      COALESCE(j.error_code,'PMS_JOB_FAILED') error_code,r.version
+    FROM pms_jobs j JOIN pms_properties p ON p.id=j.property_id
+    JOIN pms_records r ON r.id=j.id AND r.property_id=j.property_id
+    WHERE p.company_id=? AND (?::text IS NULL OR p.branch_id=?) AND j.business_date BETWEEN ? AND ? AND j.state='blocked' AND r.kind='night' AND r.data_json::jsonb->>'date'=j.business_date AND r.data_json::jsonb->>'state'='blocked'
+    ORDER BY j.business_date DESC,j.id DESC LIMIT ?"#;
+const READ_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH: NativeReadStatement =
+    NativeReadStatement {
+        kind: PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH,
+        sql: SQL_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH,
+        bind_count: 6,
+    };
+pub const PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH_QUERY: &str =
+    "pms_rd_exec_evidence_hotel_night_audit_blockers_search_query";
+const SQL_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH_QUERY: &str = r#"SELECT j.id,p.id property_id,p.name property_name,j.business_date,j.state,
+      COALESCE(j.error_code,'PMS_JOB_FAILED') error_code,r.version
+    FROM pms_jobs j JOIN pms_properties p ON p.id=j.property_id
+    JOIN pms_records r ON r.id=j.id AND r.property_id=j.property_id
+    WHERE p.company_id=? AND (?::text IS NULL OR p.branch_id=?) AND j.business_date BETWEEN ? AND ? AND j.state='blocked' AND r.kind='night' AND r.data_json::jsonb->>'date'=j.business_date AND r.data_json::jsonb->>'state'='blocked' AND position(lower(?) in lower(concat_ws(' ',p.name,j.business_date,j.error_code,j.id))) > 0
+    ORDER BY j.business_date DESC,j.id DESC LIMIT ?"#;
+const READ_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH_QUERY: NativeReadStatement =
+    NativeReadStatement {
+        kind: PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH_QUERY,
+        sql: SQL_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH_QUERY,
+        bind_count: 7,
+    };
+pub const PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH_CURSOR: &str =
+    "pms_rd_exec_evidence_hotel_night_audit_blockers_search_cursor";
+const SQL_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH_CURSOR: &str = r#"SELECT j.id,p.id property_id,p.name property_name,j.business_date,j.state,
+      COALESCE(j.error_code,'PMS_JOB_FAILED') error_code,r.version
+    FROM pms_jobs j JOIN pms_properties p ON p.id=j.property_id
+    JOIN pms_records r ON r.id=j.id AND r.property_id=j.property_id
+    WHERE p.company_id=? AND (?::text IS NULL OR p.branch_id=?) AND j.business_date BETWEEN ? AND ? AND j.state='blocked' AND r.kind='night' AND r.data_json::jsonb->>'date'=j.business_date AND r.data_json::jsonb->>'state'='blocked' AND (j.business_date,j.id)<(?,?)
+    ORDER BY j.business_date DESC,j.id DESC LIMIT ?"#;
+const READ_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH_CURSOR: NativeReadStatement =
+    NativeReadStatement {
+        kind: PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH_CURSOR,
+        sql: SQL_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH_CURSOR,
+        bind_count: 8,
+    };
+pub const PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH_QUERY_CURSOR: &str =
+    "pms_rd_exec_evidence_hotel_night_audit_blockers_search_query_cursor";
+const SQL_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH_QUERY_CURSOR: &str = r#"SELECT j.id,p.id property_id,p.name property_name,j.business_date,j.state,
+      COALESCE(j.error_code,'PMS_JOB_FAILED') error_code,r.version
+    FROM pms_jobs j JOIN pms_properties p ON p.id=j.property_id
+    JOIN pms_records r ON r.id=j.id AND r.property_id=j.property_id
+    WHERE p.company_id=? AND (?::text IS NULL OR p.branch_id=?) AND j.business_date BETWEEN ? AND ? AND j.state='blocked' AND r.kind='night' AND r.data_json::jsonb->>'date'=j.business_date AND r.data_json::jsonb->>'state'='blocked' AND position(lower(?) in lower(concat_ws(' ',p.name,j.business_date,j.error_code,j.id))) > 0 AND (j.business_date,j.id)<(?,?)
+    ORDER BY j.business_date DESC,j.id DESC LIMIT ?"#;
+const READ_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH_QUERY_CURSOR: NativeReadStatement =
+    NativeReadStatement {
+        kind: PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH_QUERY_CURSOR,
+        sql: SQL_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH_QUERY_CURSOR,
+        bind_count: 9,
+    };
+pub const PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_READ: &str =
+    "pms_rd_exec_evidence_hotel_night_audit_blockers_read";
+const SQL_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_READ: &str = r#"SELECT j.id,p.id property_id,p.name property_name,j.business_date,j.state,
+      COALESCE(j.error_code,'PMS_JOB_FAILED') error_code,r.version
+    FROM pms_jobs j JOIN pms_properties p ON p.id=j.property_id
+    JOIN pms_records r ON r.id=j.id AND r.property_id=j.property_id
+    WHERE p.company_id=? AND (?::text IS NULL OR p.branch_id=?) AND j.business_date BETWEEN ? AND ? AND j.state='blocked' AND r.kind='night' AND r.data_json::jsonb->>'date'=j.business_date AND r.data_json::jsonb->>'state'='blocked' AND j.id=?
+    ORDER BY j.business_date DESC,j.id DESC LIMIT ?"#;
+const READ_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_READ: NativeReadStatement =
+    NativeReadStatement {
+        kind: PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_READ,
+        sql: SQL_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_READ,
+        bind_count: 7,
+    };
+
 const READS: &[NativeReadStatement] = &[
     READ_INVENTORY_COMMAND,
     READ_BOOKING_CHANGE,
@@ -1981,6 +2295,26 @@ const READS: &[NativeReadStatement] = &[
     READ_PMS_RD_COMMAND_FX_RATE,
     READ_PMS_RD_COMMAND_MARKETING_CAMPAIGN,
     READ_PMS_RD_COMMAND_MONEY_SNAPSHOT,
+    READ_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH,
+    READ_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_QUERY,
+    READ_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURSOR,
+    READ_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_QUERY_CURSOR,
+    READ_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY,
+    READ_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY_QUERY,
+    READ_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY_CURSOR,
+    READ_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY_QUERY_CURSOR,
+    READ_EXEC_EVIDENCE_HOTEL_OCCUPANCY_READ,
+    READ_EXEC_EVIDENCE_HOTEL_OCCUPANCY_READ_CURRENCY,
+    READ_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH,
+    READ_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH_QUERY,
+    READ_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH_CURSOR,
+    READ_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH_QUERY_CURSOR,
+    READ_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_READ,
+    READ_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH,
+    READ_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH_QUERY,
+    READ_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH_CURSOR,
+    READ_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH_QUERY_CURSOR,
+    READ_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_READ,
 ];
 
 /// Whether a kind is an allow-listed owner read (never a write command).
@@ -2517,7 +2851,7 @@ ORDER BY id"
         assert!(!upper.contains("PG_ADVISORY"));
         assert!(is_read(read.kind));
         assert!(!is_read("pms_rd_section_related_records_v2"));
-        assert_eq!(READS.len(), 129);
+        assert_eq!(READS.len(), 149);
     }
 
     #[test]
@@ -2542,7 +2876,7 @@ ORDER BY id"
         assert!(!upper.contains("PG_ADVISORY"));
         assert!(is_read(read.kind));
         assert!(!is_read("pms_rd_guest_booking_document_v2"));
-        assert_eq!(READS.len(), 129);
+        assert_eq!(READS.len(), 149);
     }
 
     #[test]
@@ -2565,7 +2899,7 @@ ORDER BY id"
         assert!(!upper.contains("PG_ADVISORY"));
         assert!(is_read(read.kind));
         assert!(!is_read("pms_rd_hotel_metrics_v2"));
-        assert_eq!(READS.len(), 129);
+        assert_eq!(READS.len(), 149);
     }
 
     #[test]
@@ -2595,7 +2929,7 @@ ORDER BY id"
             assert!(is_read(read.kind));
         }
         assert!(!is_read("pms_rd_booking_receipt_by_key_v2"));
-        assert_eq!(READS.len(), 129);
+        assert_eq!(READS.len(), 149);
     }
 
     #[test]
@@ -2629,7 +2963,7 @@ ORDER BY id"
         }
         assert!(!is_read("pms_rd_booking_documents_v2"));
         assert!(!is_read("pms_rd_change_payment_pending_v2"));
-        assert_eq!(READS.len(), 129);
+        assert_eq!(READS.len(), 149);
     }
 
     #[test]
@@ -2664,7 +2998,7 @@ ORDER BY id"
         }
         assert!(!is_read("pms_rd_booking_allocations_v2"));
         assert!(!is_read("pms_rd_refund_request_allocations_v2"));
-        assert_eq!(READS.len(), 129);
+        assert_eq!(READS.len(), 149);
     }
 
     #[test]
@@ -2697,7 +3031,7 @@ ORDER BY id"
         }
         assert!(!is_read("pms_rd_transfer_requests_v2"));
         assert!(!is_read("pms_rd_guest_documents_v2"));
-        assert_eq!(READS.len(), 129);
+        assert_eq!(READS.len(), 149);
     }
 
     #[test]
@@ -2731,7 +3065,7 @@ ORDER BY id"
         }
         assert!(!is_read("pms_rd_booking_allocation_exists_v2"));
         assert!(!is_read("pms_rd_pending_jobs_v2"));
-        assert_eq!(READS.len(), 129);
+        assert_eq!(READS.len(), 149);
     }
 
     #[test]
@@ -2775,7 +3109,7 @@ ORDER BY id"
             assert!(is_read(read.kind));
         }
         assert!(!is_read("pms_rd_booking_records_search_v2"));
-        assert_eq!(READS.len(), 129);
+        assert_eq!(READS.len(), 149);
     }
 
     #[test]
@@ -2815,7 +3149,7 @@ ORDER BY id"
             assert!(is_read(read.kind));
         }
         assert!(!is_read("pms_rd_charge_corrections_front_v2"));
-        assert_eq!(READS.len(), 129);
+        assert_eq!(READS.len(), 149);
     }
 
     #[test]
@@ -2854,7 +3188,7 @@ ORDER BY id"
             assert!(is_read(read.kind));
         }
         assert!(!is_read("pms_rd_booking_token_v2"));
-        assert_eq!(READS.len(), 129);
+        assert_eq!(READS.len(), 149);
     }
 
     #[test]
@@ -2878,7 +3212,7 @@ ORDER BY id"
         assert!(!upper.contains("LOCK TABLE"));
         assert!(is_read(read.kind));
         assert!(!is_read("pms_rd_failed_counter_refunds_v2"));
-        assert_eq!(READS.len(), 129);
+        assert_eq!(READS.len(), 149);
     }
 
     #[test]
@@ -2911,7 +3245,7 @@ ORDER BY id"
             assert!(is_read(read.kind));
         }
         assert!(!is_read("pms_rd_rollout_setup_ready_v2"));
-        assert_eq!(READS.len(), 129);
+        assert_eq!(READS.len(), 149);
     }
 
     #[test]
@@ -2945,7 +3279,7 @@ ORDER BY id"
             assert!(is_read(read.kind));
         }
         assert!(!is_read("pms_rd_attachment_owner_fact_v2"));
-        assert_eq!(READS.len(), 129);
+        assert_eq!(READS.len(), 149);
     }
 
     #[test]
@@ -2976,7 +3310,7 @@ ORDER BY id"
         assert!(!upper.contains("LOCK TABLE"));
         assert!(is_read(read.kind));
         assert!(!is_read("pms_rd_dashboard_records_v2"));
-        assert_eq!(READS.len(), 129);
+        assert_eq!(READS.len(), 149);
     }
 
     #[test]
@@ -3011,7 +3345,7 @@ ORDER BY id"
             assert!(is_read(read.kind));
         }
         assert!(!is_read("pms_rd_pms_choices_v2"));
-        assert_eq!(READS.len(), 129);
+        assert_eq!(READS.len(), 149);
     }
 
     #[test]
@@ -3036,7 +3370,7 @@ ORDER BY id"
         assert!(!upper.contains("LOCK TABLE"));
         assert!(is_read(read.kind));
         assert!(!is_read("pms_rd_operation_related_records_v2"));
-        assert_eq!(READS.len(), 129);
+        assert_eq!(READS.len(), 149);
     }
 
     #[test]
@@ -3074,7 +3408,7 @@ ORDER BY id"
             assert!(is_read(read.kind));
         }
         assert!(!is_read("pms_rd_operations_page_v2"));
-        assert_eq!(READS.len(), 129);
+        assert_eq!(READS.len(), 149);
     }
 
     #[test]
@@ -3541,5 +3875,130 @@ ORDER BY id"
             assert!(is_guard(kind), "{kind}");
             assert!(!is_read(kind), "{kind}");
         }
+    }
+
+    #[test]
+    fn exec_evidence_hotel_family_matches_retired_typescript_hashes() {
+        use sha2::{Digest, Sha256};
+        for (kind, hash, binds) in [
+            (
+                PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH,
+                "466e5a691506792360adbba5d13f91d640e4880b0123c60f316fdc3f368121c5",
+                6,
+            ),
+            (
+                PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_QUERY,
+                "4bd0303fc824696b3031f81a1f7b544422342b50e577e4d2997681cd69ef974e",
+                7,
+            ),
+            (
+                PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURSOR,
+                "7f1feee63158bd6554f6d0bbc2423127e6553d12294a33de61769c89cb939287",
+                8,
+            ),
+            (
+                PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_QUERY_CURSOR,
+                "531e9347a614abd45003041e93f1487a878641986f070b567ff917327bfcaba7",
+                9,
+            ),
+            (
+                PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY,
+                "21653a2730b54e3a896b5d4abefac7f94da317ca169a241fe23d004ec2bb87f2",
+                7,
+            ),
+            (
+                PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY_QUERY,
+                "3bbf1f16c005dc6d866714f491b6139c2923c978d771e98f76b5822853549c6e",
+                8,
+            ),
+            (
+                PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY_CURSOR,
+                "cf03ebc34f8c4362a52627cc02a4686436813076a150106341fe64c3f9a4c5c0",
+                9,
+            ),
+            (
+                PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_SEARCH_CURRENCY_QUERY_CURSOR,
+                "e16475af263ce9997d606d6276e008ce117b8b75dd195240dd21b43d0fdb6524",
+                10,
+            ),
+            (
+                PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_READ,
+                "28b38fa05df058421db14c5a032b6c122db3ee666db7ab6c409fb2753a134726",
+                7,
+            ),
+            (
+                PMS_RD_EXEC_EVIDENCE_HOTEL_OCCUPANCY_READ_CURRENCY,
+                "96601fa518dbe7fa3bdce28e92115f0d82f70a29c60d297dd1fd82c9fefd8e9a",
+                8,
+            ),
+            (
+                PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH,
+                "781e8301ed2a01cee159881b87865eb25112a66a540c4703665f72a34987774d",
+                5,
+            ),
+            (
+                PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH_QUERY,
+                "69e84e230ef47ff039bfe7c7c5a0c32a2bedf46dbe54292b1a92bbee7c64dabe",
+                6,
+            ),
+            (
+                PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH_CURSOR,
+                "1e9fd6dc943a145df51f8e7d279995d6b049b213fa1871c7242f6544f8ec180d",
+                7,
+            ),
+            (
+                PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_SEARCH_QUERY_CURSOR,
+                "102d4c4e04f504cf097644f362624f4470bb6cd6d340a58f8a6e4a856d316bc7",
+                8,
+            ),
+            (
+                PMS_RD_EXEC_EVIDENCE_HOTEL_GUEST_ACCOUNT_BALANCE_READ,
+                "d1d6fe03ae9f0ea3cc169cbd20be5121b942c5f9c00cf2cb055573a7a01d33fe",
+                6,
+            ),
+            (
+                PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH,
+                "a324c028a4b47b10923e3a8ee3541db806df16489b726c7d0a792c4f64ac9248",
+                6,
+            ),
+            (
+                PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH_QUERY,
+                "769b24f5d0670cbdf52c5015891e0680be1ebbfff57f217f99551c0aabfa2980",
+                7,
+            ),
+            (
+                PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH_CURSOR,
+                "74eba7343abbb85bab1e0d36d102cc34af970e774582002d623e2a7ce6dfd4a1",
+                8,
+            ),
+            (
+                PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_SEARCH_QUERY_CURSOR,
+                "de150d799f720439b2d863edea5a7d91859381708e3dd8ddb6aa2151d9d66617",
+                9,
+            ),
+            (
+                PMS_RD_EXEC_EVIDENCE_HOTEL_NIGHT_AUDIT_BLOCKERS_READ,
+                "6a59405b74b3b11e621b7de9a05028e03898236c32089258554d1b4fb12d2a15",
+                7,
+            ),
+        ] {
+            let read = read_statement(kind).expect("exec evidence hotel read");
+            assert_eq!(
+                hex::encode(Sha256::digest(read.sql.as_bytes())),
+                hash,
+                "{kind}"
+            );
+            assert_eq!(read.bind_count, binds, "{kind}");
+            assert_eq!(read.sql.matches('?').count(), binds, "{kind}");
+            let upper = read.sql.to_ascii_uppercase();
+            assert!(!upper.contains("INSERT INTO"), "{kind}");
+            assert!(!upper.contains("DELETE FROM"), "{kind}");
+            assert!(!upper.contains("UPDATE "), "{kind}");
+            assert!(!upper.contains("FOR UPDATE"), "{kind}");
+            assert!(!upper.contains("FOR SHARE"), "{kind}");
+            assert!(!upper.contains("LOCK TABLE"), "{kind}");
+            assert!(is_read(kind), "{kind}");
+        }
+        assert_eq!(READS.len(), 149);
     }
 }
