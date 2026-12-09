@@ -287,9 +287,105 @@ pub const LEGAL_RD_INTEGRATIONS_CALENDAR_N_MGR: &str = "legal_rd_integrations_ca
 pub const LEGAL_RD_INTEGRATIONS_CALENDAR_R_OPEN: &str = "legal_rd_integrations_calendar_r_open";
 pub const LEGAL_RD_INTEGRATIONS_CALENDAR_R_ENF: &str = "legal_rd_integrations_calendar_r_enf";
 pub const LEGAL_RD_INTEGRATIONS_CALENDAR_R_MGR: &str = "legal_rd_integrations_calendar_r_mgr";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_OPEN: &str =
+    "legal_rd_evidence_obligation_search_n_open";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_OPEN_Q: &str =
+    "legal_rd_evidence_obligation_search_n_open_q";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_OPEN_C: &str =
+    "legal_rd_evidence_obligation_search_n_open_c";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_OPEN_QC: &str =
+    "legal_rd_evidence_obligation_search_n_open_qc";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENF: &str =
+    "legal_rd_evidence_obligation_search_n_enf";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENF_Q: &str =
+    "legal_rd_evidence_obligation_search_n_enf_q";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENF_C: &str =
+    "legal_rd_evidence_obligation_search_n_enf_c";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENF_QC: &str =
+    "legal_rd_evidence_obligation_search_n_enf_qc";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_MGR: &str =
+    "legal_rd_evidence_obligation_search_n_mgr";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_MGR_Q: &str =
+    "legal_rd_evidence_obligation_search_n_mgr_q";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_MGR_C: &str =
+    "legal_rd_evidence_obligation_search_n_mgr_c";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_MGR_QC: &str =
+    "legal_rd_evidence_obligation_search_n_mgr_qc";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_OPEN: &str =
+    "legal_rd_evidence_obligation_search_r_open";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_OPEN_Q: &str =
+    "legal_rd_evidence_obligation_search_r_open_q";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_OPEN_C: &str =
+    "legal_rd_evidence_obligation_search_r_open_c";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_OPEN_QC: &str =
+    "legal_rd_evidence_obligation_search_r_open_qc";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENF: &str =
+    "legal_rd_evidence_obligation_search_r_enf";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENF_Q: &str =
+    "legal_rd_evidence_obligation_search_r_enf_q";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENF_C: &str =
+    "legal_rd_evidence_obligation_search_r_enf_c";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENF_QC: &str =
+    "legal_rd_evidence_obligation_search_r_enf_qc";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_MGR: &str =
+    "legal_rd_evidence_obligation_search_r_mgr";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_MGR_Q: &str =
+    "legal_rd_evidence_obligation_search_r_mgr_q";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_MGR_C: &str =
+    "legal_rd_evidence_obligation_search_r_mgr_c";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_MGR_QC: &str =
+    "legal_rd_evidence_obligation_search_r_mgr_qc";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_POINT_N_OPEN: &str =
+    "legal_rd_evidence_obligation_point_n_open";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_POINT_N_ENF: &str =
+    "legal_rd_evidence_obligation_point_n_enf";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_POINT_N_MGR: &str =
+    "legal_rd_evidence_obligation_point_n_mgr";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_POINT_R_OPEN: &str =
+    "legal_rd_evidence_obligation_point_r_open";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_POINT_R_ENF: &str =
+    "legal_rd_evidence_obligation_point_r_enf";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_POINT_R_MGR: &str =
+    "legal_rd_evidence_obligation_point_r_mgr";
+pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_OPEN: &str = "legal_rd_evidence_hold_search_n_open";
+pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_OPEN_Q: &str = "legal_rd_evidence_hold_search_n_open_q";
+pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_OPEN_C: &str = "legal_rd_evidence_hold_search_n_open_c";
+pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_OPEN_QC: &str =
+    "legal_rd_evidence_hold_search_n_open_qc";
+pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENF: &str = "legal_rd_evidence_hold_search_n_enf";
+pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENF_Q: &str = "legal_rd_evidence_hold_search_n_enf_q";
+pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENF_C: &str = "legal_rd_evidence_hold_search_n_enf_c";
+pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENF_QC: &str =
+    "legal_rd_evidence_hold_search_n_enf_qc";
+pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_MGR: &str = "legal_rd_evidence_hold_search_n_mgr";
+pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_MGR_Q: &str = "legal_rd_evidence_hold_search_n_mgr_q";
+pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_MGR_C: &str = "legal_rd_evidence_hold_search_n_mgr_c";
+pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_MGR_QC: &str =
+    "legal_rd_evidence_hold_search_n_mgr_qc";
+pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_OPEN: &str = "legal_rd_evidence_hold_search_r_open";
+pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_OPEN_Q: &str = "legal_rd_evidence_hold_search_r_open_q";
+pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_OPEN_C: &str = "legal_rd_evidence_hold_search_r_open_c";
+pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_OPEN_QC: &str =
+    "legal_rd_evidence_hold_search_r_open_qc";
+pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENF: &str = "legal_rd_evidence_hold_search_r_enf";
+pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENF_Q: &str = "legal_rd_evidence_hold_search_r_enf_q";
+pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENF_C: &str = "legal_rd_evidence_hold_search_r_enf_c";
+pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENF_QC: &str =
+    "legal_rd_evidence_hold_search_r_enf_qc";
+pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_MGR: &str = "legal_rd_evidence_hold_search_r_mgr";
+pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_MGR_Q: &str = "legal_rd_evidence_hold_search_r_mgr_q";
+pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_MGR_C: &str = "legal_rd_evidence_hold_search_r_mgr_c";
+pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_MGR_QC: &str =
+    "legal_rd_evidence_hold_search_r_mgr_qc";
+pub const LEGAL_RD_EVIDENCE_HOLD_POINT_N_OPEN: &str = "legal_rd_evidence_hold_point_n_open";
+pub const LEGAL_RD_EVIDENCE_HOLD_POINT_N_ENF: &str = "legal_rd_evidence_hold_point_n_enf";
+pub const LEGAL_RD_EVIDENCE_HOLD_POINT_N_MGR: &str = "legal_rd_evidence_hold_point_n_mgr";
+pub const LEGAL_RD_EVIDENCE_HOLD_POINT_R_OPEN: &str = "legal_rd_evidence_hold_point_r_open";
+pub const LEGAL_RD_EVIDENCE_HOLD_POINT_R_ENF: &str = "legal_rd_evidence_hold_point_r_enf";
+pub const LEGAL_RD_EVIDENCE_HOLD_POINT_R_MGR: &str = "legal_rd_evidence_hold_point_r_mgr";
 
 /// Every fixed read kind in contract order.
-pub const LEGAL_RD_KINDS: [&str; 225] = [
+pub const LEGAL_RD_KINDS: [&str; 285] = [
     LEGAL_RD_PORTAL_DOCUMENT_SUMMARY,
     LEGAL_RD_PORTAL_COMMENTS,
     LEGAL_RD_PORTAL_ENVELOPES,
@@ -515,6 +611,66 @@ pub const LEGAL_RD_KINDS: [&str; 225] = [
     LEGAL_RD_INTEGRATIONS_CALENDAR_R_OPEN,
     LEGAL_RD_INTEGRATIONS_CALENDAR_R_ENF,
     LEGAL_RD_INTEGRATIONS_CALENDAR_R_MGR,
+    LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_OPEN,
+    LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_OPEN_Q,
+    LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_OPEN_C,
+    LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_OPEN_QC,
+    LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENF,
+    LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENF_Q,
+    LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENF_C,
+    LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENF_QC,
+    LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_MGR,
+    LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_MGR_Q,
+    LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_MGR_C,
+    LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_MGR_QC,
+    LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_OPEN,
+    LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_OPEN_Q,
+    LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_OPEN_C,
+    LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_OPEN_QC,
+    LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENF,
+    LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENF_Q,
+    LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENF_C,
+    LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENF_QC,
+    LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_MGR,
+    LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_MGR_Q,
+    LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_MGR_C,
+    LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_MGR_QC,
+    LEGAL_RD_EVIDENCE_OBLIGATION_POINT_N_OPEN,
+    LEGAL_RD_EVIDENCE_OBLIGATION_POINT_N_ENF,
+    LEGAL_RD_EVIDENCE_OBLIGATION_POINT_N_MGR,
+    LEGAL_RD_EVIDENCE_OBLIGATION_POINT_R_OPEN,
+    LEGAL_RD_EVIDENCE_OBLIGATION_POINT_R_ENF,
+    LEGAL_RD_EVIDENCE_OBLIGATION_POINT_R_MGR,
+    LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_OPEN,
+    LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_OPEN_Q,
+    LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_OPEN_C,
+    LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_OPEN_QC,
+    LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENF,
+    LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENF_Q,
+    LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENF_C,
+    LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENF_QC,
+    LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_MGR,
+    LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_MGR_Q,
+    LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_MGR_C,
+    LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_MGR_QC,
+    LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_OPEN,
+    LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_OPEN_Q,
+    LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_OPEN_C,
+    LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_OPEN_QC,
+    LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENF,
+    LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENF_Q,
+    LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENF_C,
+    LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENF_QC,
+    LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_MGR,
+    LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_MGR_Q,
+    LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_MGR_C,
+    LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_MGR_QC,
+    LEGAL_RD_EVIDENCE_HOLD_POINT_N_OPEN,
+    LEGAL_RD_EVIDENCE_HOLD_POINT_N_ENF,
+    LEGAL_RD_EVIDENCE_HOLD_POINT_N_MGR,
+    LEGAL_RD_EVIDENCE_HOLD_POINT_R_OPEN,
+    LEGAL_RD_EVIDENCE_HOLD_POINT_R_ENF,
+    LEGAL_RD_EVIDENCE_HOLD_POINT_R_MGR,
 ];
 
 static LEGAL_READS: OnceLock<BTreeMap<String, String>> = OnceLock::new();
@@ -794,7 +950,7 @@ mod tests {
     fn fixed_read_contract_is_complete_bounded_and_read_only() {
         assert_eq!(
             digest(LEGAL_READ_PLAN_SOURCES_JSON),
-            "9a643c2a5f3a2b16777d493bf7baa345e687f74830598761b6c4127870110a51"
+            "6554593e3200c715d12193d92288f8d93cef1aecb74f6f067a43d1a5bec14fdd"
         );
         let reads = legal_reads();
         assert_eq!(reads.len(), LEGAL_RD_KINDS.len());
@@ -956,6 +1112,86 @@ mod tests {
             .contains(&kind)
             {
                 assert_eq!(binds, 6, "{kind}");
+            } else if [
+                LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_OPEN_QC,
+                LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENF_QC,
+                LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_MGR_QC,
+                LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_OPEN_QC,
+                LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENF_QC,
+                LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_MGR_QC,
+            ]
+            .contains(&kind)
+            {
+                assert_eq!(binds, 10, "{kind}");
+            } else if [
+                LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_OPEN_QC,
+                LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENF_QC,
+                LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_MGR_QC,
+                LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_OPEN_Q,
+                LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_OPEN_C,
+                LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENF_Q,
+                LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENF_C,
+                LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_MGR_Q,
+                LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_MGR_C,
+                LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_OPEN_QC,
+                LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENF_QC,
+                LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_MGR_QC,
+                LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_OPEN_Q,
+                LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_OPEN_C,
+                LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENF_Q,
+                LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENF_C,
+                LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_MGR_Q,
+                LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_MGR_C,
+            ]
+            .contains(&kind)
+            {
+                assert_eq!(binds, 9, "{kind}");
+            } else if [
+                LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_OPEN_Q,
+                LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_OPEN_C,
+                LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENF_Q,
+                LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENF_C,
+                LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_MGR_Q,
+                LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_MGR_C,
+                LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_OPEN,
+                LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENF,
+                LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_MGR,
+                LEGAL_RD_EVIDENCE_OBLIGATION_POINT_R_OPEN,
+                LEGAL_RD_EVIDENCE_OBLIGATION_POINT_R_ENF,
+                LEGAL_RD_EVIDENCE_OBLIGATION_POINT_R_MGR,
+                LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_OPEN_Q,
+                LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_OPEN_C,
+                LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENF_Q,
+                LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENF_C,
+                LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_MGR_Q,
+                LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_MGR_C,
+                LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_OPEN,
+                LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENF,
+                LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_MGR,
+                LEGAL_RD_EVIDENCE_HOLD_POINT_R_OPEN,
+                LEGAL_RD_EVIDENCE_HOLD_POINT_R_ENF,
+                LEGAL_RD_EVIDENCE_HOLD_POINT_R_MGR,
+            ]
+            .contains(&kind)
+            {
+                assert_eq!(binds, 8, "{kind}");
+            } else if [
+                LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_OPEN,
+                LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENF,
+                LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_MGR,
+                LEGAL_RD_EVIDENCE_OBLIGATION_POINT_N_OPEN,
+                LEGAL_RD_EVIDENCE_OBLIGATION_POINT_N_ENF,
+                LEGAL_RD_EVIDENCE_OBLIGATION_POINT_N_MGR,
+                LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_OPEN,
+                LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENF,
+                LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_MGR,
+                LEGAL_RD_EVIDENCE_HOLD_POINT_N_OPEN,
+                LEGAL_RD_EVIDENCE_HOLD_POINT_N_ENF,
+                LEGAL_RD_EVIDENCE_HOLD_POINT_N_MGR,
+            ]
+            .contains(&kind)
+            {
+                assert_eq!(binds, 7, "{kind}");
             } else {
                 assert!((1..=5).contains(&binds), "{kind}:{binds}");
             }

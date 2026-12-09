@@ -590,6 +590,66 @@ const fixedKinds = [
   'legal_rd_integrations_calendar_r_open',
   'legal_rd_integrations_calendar_r_enf',
   'legal_rd_integrations_calendar_r_mgr',
+  'legal_rd_evidence_obligation_search_n_open',
+  'legal_rd_evidence_obligation_search_n_open_q',
+  'legal_rd_evidence_obligation_search_n_open_c',
+  'legal_rd_evidence_obligation_search_n_open_qc',
+  'legal_rd_evidence_obligation_search_n_enf',
+  'legal_rd_evidence_obligation_search_n_enf_q',
+  'legal_rd_evidence_obligation_search_n_enf_c',
+  'legal_rd_evidence_obligation_search_n_enf_qc',
+  'legal_rd_evidence_obligation_search_n_mgr',
+  'legal_rd_evidence_obligation_search_n_mgr_q',
+  'legal_rd_evidence_obligation_search_n_mgr_c',
+  'legal_rd_evidence_obligation_search_n_mgr_qc',
+  'legal_rd_evidence_obligation_search_r_open',
+  'legal_rd_evidence_obligation_search_r_open_q',
+  'legal_rd_evidence_obligation_search_r_open_c',
+  'legal_rd_evidence_obligation_search_r_open_qc',
+  'legal_rd_evidence_obligation_search_r_enf',
+  'legal_rd_evidence_obligation_search_r_enf_q',
+  'legal_rd_evidence_obligation_search_r_enf_c',
+  'legal_rd_evidence_obligation_search_r_enf_qc',
+  'legal_rd_evidence_obligation_search_r_mgr',
+  'legal_rd_evidence_obligation_search_r_mgr_q',
+  'legal_rd_evidence_obligation_search_r_mgr_c',
+  'legal_rd_evidence_obligation_search_r_mgr_qc',
+  'legal_rd_evidence_obligation_point_n_open',
+  'legal_rd_evidence_obligation_point_n_enf',
+  'legal_rd_evidence_obligation_point_n_mgr',
+  'legal_rd_evidence_obligation_point_r_open',
+  'legal_rd_evidence_obligation_point_r_enf',
+  'legal_rd_evidence_obligation_point_r_mgr',
+  'legal_rd_evidence_hold_search_n_open',
+  'legal_rd_evidence_hold_search_n_open_q',
+  'legal_rd_evidence_hold_search_n_open_c',
+  'legal_rd_evidence_hold_search_n_open_qc',
+  'legal_rd_evidence_hold_search_n_enf',
+  'legal_rd_evidence_hold_search_n_enf_q',
+  'legal_rd_evidence_hold_search_n_enf_c',
+  'legal_rd_evidence_hold_search_n_enf_qc',
+  'legal_rd_evidence_hold_search_n_mgr',
+  'legal_rd_evidence_hold_search_n_mgr_q',
+  'legal_rd_evidence_hold_search_n_mgr_c',
+  'legal_rd_evidence_hold_search_n_mgr_qc',
+  'legal_rd_evidence_hold_search_r_open',
+  'legal_rd_evidence_hold_search_r_open_q',
+  'legal_rd_evidence_hold_search_r_open_c',
+  'legal_rd_evidence_hold_search_r_open_qc',
+  'legal_rd_evidence_hold_search_r_enf',
+  'legal_rd_evidence_hold_search_r_enf_q',
+  'legal_rd_evidence_hold_search_r_enf_c',
+  'legal_rd_evidence_hold_search_r_enf_qc',
+  'legal_rd_evidence_hold_search_r_mgr',
+  'legal_rd_evidence_hold_search_r_mgr_q',
+  'legal_rd_evidence_hold_search_r_mgr_c',
+  'legal_rd_evidence_hold_search_r_mgr_qc',
+  'legal_rd_evidence_hold_point_n_open',
+  'legal_rd_evidence_hold_point_n_enf',
+  'legal_rd_evidence_hold_point_n_mgr',
+  'legal_rd_evidence_hold_point_r_open',
+  'legal_rd_evidence_hold_point_r_enf',
+  'legal_rd_evidence_hold_point_r_mgr',
 ];
 
 describe('native Legal fixed read cutover', () => {
@@ -635,6 +695,14 @@ describe('native Legal fixed read cutover', () => {
       else if (kind.startsWith('legal_rd_integrations_calendar_n_')) expect(binds).toBe(13);
       else if (kind.startsWith('legal_rd_integrations_calendar_r_')) expect(binds).toBe(14);
       else if (kind.startsWith('legal_rd_purchase_authority_')) expect(binds).toBe(6);
+      else if (kind.startsWith('legal_rd_evidence_') && kind.includes('_search_r_') && kind.endsWith('_qc')) expect(binds).toBe(10);
+      else if (kind.startsWith('legal_rd_evidence_') && kind.includes('_search_') && kind.endsWith('_qc')) expect(binds).toBe(9);
+      else if (kind.startsWith('legal_rd_evidence_') && kind.includes('_search_r_') && (kind.endsWith('_q') || kind.endsWith('_c'))) expect(binds).toBe(9);
+      else if (kind.startsWith('legal_rd_evidence_') && kind.includes('_search_') && (kind.endsWith('_q') || kind.endsWith('_c'))) expect(binds).toBe(8);
+      else if (kind.startsWith('legal_rd_evidence_') && kind.includes('_search_r_')) expect(binds).toBe(8);
+      else if (kind.startsWith('legal_rd_evidence_') && kind.includes('_search_n_')) expect(binds).toBe(7);
+      else if (kind.startsWith('legal_rd_evidence_') && kind.includes('_point_r_')) expect(binds).toBe(8);
+      else if (kind.startsWith('legal_rd_evidence_') && kind.includes('_point_n_')) expect(binds).toBe(7);
       else expect(binds).toBeLessThanOrEqual(5);
       expect(sql).not.toContain(';');
     }
@@ -1076,7 +1144,7 @@ describe('native Legal fixed read cutover', () => {
       ),
     ]);
     expect(plan).toContain('include_str!("legal-read-plan-sources.json")');
-    expect(plan).toContain('pub const LEGAL_RD_KINDS: [&str; 225]');
+    expect(plan).toContain('pub const LEGAL_RD_KINDS: [&str; 285]');
     expect(plan).toContain('pub fn legal_read_plan_sql');
     expect(publicRead).toContain('LEGAL_RD_PORTAL_DOCUMENT_SUMMARY');
     expect(publicRead).toContain('legal_read_plan_sql');

@@ -6,8 +6,12 @@ import { visibility as legalVisibility } from "@erpx/legal-server/public/legal/a
 import { LegalEvidenceRow, LegalHoldEvidenceRow } from '@erpx/platform-runtime-server/public/executive/evidence-contract';
 import { legalExecutiveObligationSpineHead, legalExecutiveHoldSpineHead } from './legal-read-tail-r46-sources';
 import contract from './executive-main-evidence-sources.json' with { type: 'json' };
+import { hasPermission } from "@erpx/identity-access-ui/lib/permissions";
+import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-availability";
+import { nativeLegalReadAll, nativeLegalReadFirst, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_OPEN, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_OPEN_Q, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_OPEN_C, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_OPEN_QC, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENF, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENF_Q, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENF_C, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENF_QC, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_MGR, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_MGR_Q, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_MGR_C, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_MGR_QC, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_OPEN, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_OPEN_Q, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_OPEN_C, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_OPEN_QC, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENF, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENF_Q, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENF_C, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENF_QC, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_MGR, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_MGR_Q, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_MGR_C, LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_MGR_QC, LEGAL_RD_EVIDENCE_OBLIGATION_POINT_N_OPEN, LEGAL_RD_EVIDENCE_OBLIGATION_POINT_N_ENF, LEGAL_RD_EVIDENCE_OBLIGATION_POINT_N_MGR, LEGAL_RD_EVIDENCE_OBLIGATION_POINT_R_OPEN, LEGAL_RD_EVIDENCE_OBLIGATION_POINT_R_ENF, LEGAL_RD_EVIDENCE_OBLIGATION_POINT_R_MGR, LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_OPEN, LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_OPEN_Q, LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_OPEN_C, LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_OPEN_QC, LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENF, LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENF_Q, LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENF_C, LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENF_QC, LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_MGR, LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_MGR_Q, LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_MGR_C, LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_MGR_QC, LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_OPEN, LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_OPEN_Q, LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_OPEN_C, LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_OPEN_QC, LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENF, LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENF_Q, LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENF_C, LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENF_QC, LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_MGR, LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_MGR_Q, LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_MGR_C, LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_MGR_QC, LEGAL_RD_EVIDENCE_HOLD_POINT_N_OPEN, LEGAL_RD_EVIDENCE_HOLD_POINT_N_ENF, LEGAL_RD_EVIDENCE_HOLD_POINT_N_MGR, LEGAL_RD_EVIDENCE_HOLD_POINT_R_OPEN, LEGAL_RD_EVIDENCE_HOLD_POINT_R_ENF, LEGAL_RD_EVIDENCE_HOLD_POINT_R_MGR } from './native-legal-read';
 /** Native-owned evidence projections shared by the search and point reads.
- * Every call site still prepares and executes its own complete statement. */
+ * Frozen shapes dispatch to the native Legal read contract; every other
+ * shape keeps the retained TypeScript statement below verbatim. */
 const evidenceObligationSelect = legalExecutiveObligationSpineHead(
     contract.obligationProjection, '        ');
 const evidenceHoldSelect = legalExecutiveHoldSpineHead(
@@ -16,6 +20,53 @@ function activeSchedulePredicate() {
     return `i.kind IN ('contract','obligation','license','ip','matter')
     AND i.state NOT IN ('archived','closed','cancelled','terminated','expired','completed')
     AND s.state NOT IN ('completed','waived','cancelled','closed','acknowledged','accepted','billed')`;
+}
+const SEARCH_KINDS = {
+    obligation: {
+        n: {
+            open: { plain: LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_OPEN, q: LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_OPEN_Q, c: LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_OPEN_C, qc: LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_OPEN_QC },
+            enf: { plain: LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENF, q: LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENF_Q, c: LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENF_C, qc: LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENF_QC },
+            mgr: { plain: LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_MGR, q: LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_MGR_Q, c: LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_MGR_C, qc: LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_MGR_QC },
+        },
+        r: {
+            open: { plain: LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_OPEN, q: LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_OPEN_Q, c: LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_OPEN_C, qc: LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_OPEN_QC },
+            enf: { plain: LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENF, q: LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENF_Q, c: LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENF_C, qc: LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENF_QC },
+            mgr: { plain: LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_MGR, q: LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_MGR_Q, c: LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_MGR_C, qc: LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_MGR_QC },
+        },
+    },
+    hold: {
+        n: {
+            open: { plain: LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_OPEN, q: LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_OPEN_Q, c: LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_OPEN_C, qc: LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_OPEN_QC },
+            enf: { plain: LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENF, q: LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENF_Q, c: LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENF_C, qc: LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENF_QC },
+            mgr: { plain: LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_MGR, q: LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_MGR_Q, c: LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_MGR_C, qc: LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_MGR_QC },
+        },
+        r: {
+            open: { plain: LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_OPEN, q: LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_OPEN_Q, c: LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_OPEN_C, qc: LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_OPEN_QC },
+            enf: { plain: LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENF, q: LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENF_Q, c: LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENF_C, qc: LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENF_QC },
+            mgr: { plain: LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_MGR, q: LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_MGR_Q, c: LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_MGR_C, qc: LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_MGR_QC },
+        },
+    },
+} as const;
+const POINT_KINDS = {
+    obligation: {
+        n: { open: LEGAL_RD_EVIDENCE_OBLIGATION_POINT_N_OPEN, enf: LEGAL_RD_EVIDENCE_OBLIGATION_POINT_N_ENF, mgr: LEGAL_RD_EVIDENCE_OBLIGATION_POINT_N_MGR },
+        r: { open: LEGAL_RD_EVIDENCE_OBLIGATION_POINT_R_OPEN, enf: LEGAL_RD_EVIDENCE_OBLIGATION_POINT_R_ENF, mgr: LEGAL_RD_EVIDENCE_OBLIGATION_POINT_R_MGR },
+    },
+    hold: {
+        n: { open: LEGAL_RD_EVIDENCE_HOLD_POINT_N_OPEN, enf: LEGAL_RD_EVIDENCE_HOLD_POINT_N_ENF, mgr: LEGAL_RD_EVIDENCE_HOLD_POINT_N_MGR },
+        r: { open: LEGAL_RD_EVIDENCE_HOLD_POINT_R_OPEN, enf: LEGAL_RD_EVIDENCE_HOLD_POINT_R_ENF, mgr: LEGAL_RD_EVIDENCE_HOLD_POINT_R_MGR },
+    },
+} as const;
+// Exact gated dispatch (Legal precedent: kinds freeze the non-production
+// scheduled render). Any other purchase/scheduled shape keeps the retained
+// TypeScript builders below verbatim.
+function evidencePurchaseMode(actor: WorkContext, purchase: { where: string }) {
+    if (purchase.where === 'TRUE') return 'open';
+    if (scheduledFeaturePredicate('i.company_id', 'legal') !== 'TRUE') return null;
+    const manager = !actor.branchId && !actor.departmentId && hasPermission(actor, 'legal.manage');
+    if (manager && purchase.where.endsWith("OR i.kind IN ('rule','template'))")) return 'mgr';
+    if (!manager && purchase.where.endsWith('AND TRUE')) return 'enf';
+    return null;
 }
 export function executiveMainEvidenceSources(db: SqlDatabase) {
     return { async factsSearchLegalEvidence(actor: WorkContext, isObligation: boolean, cursor: {
@@ -48,6 +99,11 @@ export function executiveMainEvidenceSources(db: SqlDatabase) {
                 conditions.push(`${isObligation ? "s" : "h"}.id>?`);
                 values.push(cursor.id);
             }
+            const mode = evidencePurchaseMode(actor, purchase);
+            const kind = mode ? SEARCH_KINDS[isObligation ? 'obligation' : 'hold'][actor.role === 'legal_requester' ? 'r' : 'n'][mode][input.query ? (cursor ? 'qc' : 'q') : (cursor ? 'c' : 'plain')] : null;
+            const nativeValues = [...values, input.limit + 1] as (string | number | null)[];
+            if (kind && isObligation) return { rows: (await nativeLegalReadAll<LegalEvidenceRow>(kind, nativeValues, db)).results };
+            if (kind) return { rows: (await nativeLegalReadAll<LegalHoldEvidenceRow>(kind, nativeValues, db)).results };
             const rows = isObligation
                 ? (await db.prepare(`${evidenceObligationSelect}${conditions.join(" AND ")} ORDER BY s.id LIMIT ?`).bind(...values, input.limit + 1).all<LegalEvidenceRow>()).results
                 : (await db.prepare(`${evidenceHoldSelect}${conditions.join(" AND ")} ORDER BY h.id LIMIT ?`).bind(...values, input.limit + 1).all<LegalHoldEvidenceRow>()).results;
@@ -56,6 +112,11 @@ export function executiveMainEvidenceSources(db: SqlDatabase) {
             row: LegalEvidenceRow | LegalHoldEvidenceRow | null;
         }> {
             const visibility = legalVisibility(actor),purchase=await legalMetricReadScope(db,actor,isObligation?"active-legal-obligations":"active-legal-holds");
+            const mode = evidencePurchaseMode(actor, purchase);
+            const kind = mode ? POINT_KINDS[isObligation ? 'obligation' : 'hold'][actor.role === 'legal_requester' ? 'r' : 'n'][mode] : null;
+            const nativeValues = [recordId, ...visibility.values] as (string | number | null)[];
+            if (kind && isObligation) return { row: await nativeLegalReadFirst<LegalEvidenceRow>(kind, nativeValues, db) };
+            if (kind) return { row: await nativeLegalReadFirst<LegalHoldEvidenceRow>(kind, nativeValues, db) };
             const row = isObligation
                 ? await db.prepare(`${evidenceObligationSelect}s.id=? AND ${visibility.sql} AND ${purchase.where} AND ${activeSchedulePredicate()}`)
                     .bind(recordId, ...visibility.values).first<LegalEvidenceRow>()
