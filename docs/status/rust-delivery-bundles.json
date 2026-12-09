@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31934,
+    "revision": 31960,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T05:02:41.442Z",
-      "expiresAt": "2026-12-09T05:32:41.442Z",
+      "heartbeatAt": "2026-12-09T05:15:38.077Z",
+      "expiresAt": "2026-12-09T05:45:38.077Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -344686,6 +344686,232 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.marketing.attachment-version-steps",
+        "goalId": "G4",
+        "owner": "marketing",
+        "title": "Marketing attachment version steps and CRM lock",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/marketing/server/src/adapters/attachments-operational-facts.ts",
+          "modules/marketing/server/src/adapters/attachments-service-facts.ts",
+          "modules/marketing/server/src/adapters/crm-purchase-sources.ts",
+          "modules/marketing/server/src/adapters/native-marketing-read.ts",
+          "modules/marketing/server/src/adapters/native_guard.rs",
+          "modules/marketing/server/src/adapters/native_read_http.rs",
+          "modules/marketing/server/src/adapters/purchases.ts",
+          "modules/crm/server/src/adapters/purchases.ts",
+          "modules/marketing/server/src/public/native_read.rs",
+          "tests/unit/marketing/**"
+        ],
+        "resources": [
+          "owner:marketing"
+        ],
+        "claim": null,
+        "baseSha": "9ec5d8487677f1fe3c5f8721cab843105da112fc",
+        "implementedCommit": "e09c96ee8d3159461d953d52e18c3c45b380c006",
+        "lastPushedSha": "e09c96ee8d3159461d953d52e18c3c45b380c006",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "e09c96ee8d3159461d953d52e18c3c45b380c006",
+            "before": 3,
+            "after": 0,
+            "note": "marketing version steps + crm lock native"
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "e09c96ee8d3159461d953d52e18c3c45b380c006"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.collaboration.social-published-post",
+        "goalId": "G4",
+        "owner": "collaboration",
+        "title": "Collaboration published post reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/collaboration/server/src/adapters/social-source.ts",
+          "modules/collaboration/server/src/adapters/native-owner-read.ts",
+          "modules/collaboration/server/src/adapters/notification_statement.rs",
+          "tests/unit/collaboration/**"
+        ],
+        "resources": [
+          "owner:collaboration"
+        ],
+        "claim": null,
+        "baseSha": "9ec5d8487677f1fe3c5f8721cab843105da112fc",
+        "implementedCommit": "c44089b0837aa585cf570da275a67d5d54cfb3df",
+        "lastPushedSha": "c44089b0837aa585cf570da275a67d5d54cfb3df",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "c44089b0837aa585cf570da275a67d5d54cfb3df",
+            "before": 1,
+            "after": 0,
+            "note": "published post native kinds (splice design noted)"
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "c44089b0837aa585cf570da275a67d5d54cfb3df"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.sales.customer-followups",
+        "goalId": "G4",
+        "owner": "sales",
+        "title": "Sales customer followups reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/sales/server/src/adapters/customers.ts",
+          "modules/sales/server/src/adapters/native-sales-read.ts",
+          "modules/sales/server/src/adapters/native_sales_read_sql.rs",
+          "tests/unit/sales/**"
+        ],
+        "resources": [
+          "owner:sales"
+        ],
+        "claim": null,
+        "baseSha": "9ec5d8487677f1fe3c5f8721cab843105da112fc",
+        "implementedCommit": "101eac40e12df8e8837e076814b7a18e2c943e57",
+        "lastPushedSha": "101eac40e12df8e8837e076814b7a18e2c943e57",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "101eac40e12df8e8837e076814b7a18e2c943e57",
+            "before": 1,
+            "after": 0,
+            "note": "customer followups site native (followupHeads remains)"
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "101eac40e12df8e8837e076814b7a18e2c943e57"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.manufacturing.attachment-images",
+        "goalId": "G4",
+        "owner": "manufacturing",
+        "title": "Manufacturing attachment image reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/manufacturing/server/src/adapters/attachment-read-sources.ts",
+          "modules/manufacturing/server/src/adapters/native-manufacturing-read.ts",
+          "modules/manufacturing/server/src/public/native_command.rs",
+          "tests/unit/manufacturing/**"
+        ],
+        "resources": [
+          "owner:manufacturing"
+        ],
+        "claim": null,
+        "baseSha": "9ec5d8487677f1fe3c5f8721cab843105da112fc",
+        "implementedCommit": "79bd27a16fc64735f816989c92f22877f763c856",
+        "lastPushedSha": "79bd27a16fc64735f816989c92f22877f763c856",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "79bd27a16fc64735f816989c92f22877f763c856",
+            "before": 1,
+            "after": 0,
+            "note": "attachment images native (3 kinds)"
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "79bd27a16fc64735f816989c92f22877f763c856"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.people-payroll.benefits-package-obligations",
+        "goalId": "G4",
+        "owner": "people_payroll",
+        "title": "People Payroll benefits package obligations read",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/benefits-package-obligations.ts",
+          "modules/people-payroll/server/src/adapters/native_read_sql.rs",
+          "modules/people-payroll/server/src/adapters/native-people-payroll-read.ts",
+          "tests/unit/people_payroll/**"
+        ],
+        "resources": [
+          "owner:people_payroll"
+        ],
+        "claim": null,
+        "baseSha": "9ec5d8487677f1fe3c5f8721cab843105da112fc",
+        "implementedCommit": "43c0f0a1b773659f203aa19f2a8163c5dae7bd06",
+        "lastPushedSha": "43c0f0a1b773659f203aa19f2a8163c5dae7bd06",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "43c0f0a1b773659f203aa19f2a8163c5dae7bd06",
+            "before": 1,
+            "after": 0,
+            "note": "benefits obligations native (1 bind)"
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "43c0f0a1b773659f203aa19f2a8163c5dae7bd06"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -344694,21 +344920,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3032,
-      "migratedPackets": 2589,
+      "totalPackets": 3037,
+      "migratedPackets": 2594,
       "statusCounts": {
         "pending": 13,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2589,
+        "migrated": 2594,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T05:03:39.692Z",
+    "updatedAt": "2026-12-09T05:16:29.346Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "a37b177ff8f9e70166a6e804f5a8e2257d214c45",
