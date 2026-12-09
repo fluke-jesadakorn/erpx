@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32242,
+    "revision": 32249,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T06:47:05.080Z",
-      "expiresAt": "2026-12-09T07:17:05.080Z",
+      "heartbeatAt": "2026-12-09T06:51:49.198Z",
+      "expiresAt": "2026-12-09T07:21:49.198Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -347592,6 +347592,87 @@
         "nextAction": "Retained TS builders for production scheduled shapes at records/approvals/calendar + tasks site (per-category tables); register prod variants or decompose tasks, then remove fallbacks.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.supplier-payment-money",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance supplier payment money reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/supplier-payment-money.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "ba39d73201980ee5be04bc38e87866acef76be90",
+        "implementedCommit": "b742ec3ffc70dccb93e1804dc51ab9491270f9ac",
+        "lastPushedSha": "b742ec3ffc70dccb93e1804dc51ab9491270f9ac",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "b742ec3ffc70dccb93e1804dc51ab9491270f9ac",
+            "before": 3,
+            "after": 0,
+            "note": "20 kinds native (references 8 + sources 5 + receipt 1 + money/books/receipts 3 + journals/lines/events ANY 3); READS 991 -> 1011, SELECT pin 590 -> 581. Variable IN lists rewritten to ANY(string_to_array(?::text,',')) single joined bind (finance account-read precedent); journalIds always non-empty (reversal id). Generic rows/one helpers deleted; audit-file 0."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "b742ec3ffc70dccb93e1804dc51ab9491270f9ac",
+            "note": "230 passed (lead)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "b742ec3ffc70dccb93e1804dc51ab9491270f9ac",
+            "note": "exit 0 (lead)."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.read-tail-pins-sweep",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance read-tail stale pin sweep",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/supplier-payment-money.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "r44-r64 dedupe suites carry pre-existing stale pins (SELECT totals 1140/1125 vs actual 581, delegation counts for already-migrated families). Recompute actuals per suite and update legitimately; verified pre-existing at ba39d7320 (r58 failures reference files untouched by supplier slice).",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -347600,21 +347681,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3092,
-      "migratedPackets": 2640,
+      "totalPackets": 3094,
+      "migratedPackets": 2641,
       "statusCounts": {
-        "pending": 22,
+        "pending": 23,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2640,
+        "migrated": 2641,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T06:47:12.818Z",
+    "updatedAt": "2026-12-09T06:52:00.046Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
