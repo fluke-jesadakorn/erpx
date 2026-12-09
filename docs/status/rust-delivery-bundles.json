@@ -9220,6 +9220,19 @@
         "commit": "a57b8a203daecbba0f497f45738df4766c83a2c4",
         "bundles": [],
         "evidence": "Files content authority prerequisite census (read-only): the native content use cases/ports/HTTP surface are complete, but composition still leaves content_by_link/content_by_attachment on the fail-closed trait default, so the Generic shared-link-content path falls back to the workplace TypeScript reader. The 2026-12-10 map covers 23 target types: 11 ready to wire (procurement, quality, organization, manufacturing, marketing, assets, planning, commerce, inventory, projects, maintenance), 11 needing owner-local public facades (crm, pos, identity const, support, records, people-payroll, finance, operations, collaboration, legal, brand), and field_service_visit intentionally non-native. The census also confirmed no owner lacks a native kind. A fail-closed placeholder authority was reviewed and reverted (not merged) because it cannot retire or close any route. Next executable slice is a composition authority for procurement/quality/organization, then owner facades. Evidence: .scratch/dev/verify/files-census-20261209.md and files-authority-map-20261210.md."
+      },
+      {
+        "at": "2026-12-09T22:45:15.775Z",
+        "commit": "80a47a72a7157e1f266763d0b4c40e7b80fda4c0",
+        "bundles": [
+          "cutover.collaboration.inbox-notifications-route",
+          "cutover.commerce.oasis-quote-writes",
+          "cutover.crm.oasis-link-quote",
+          "cutover.identity_access.assignments-active",
+          "cutover.marketing.selected-candidate-read",
+          "cutover.pms.imports-post-write"
+        ],
+        "evidence": "Bulk closure HOLD after a route-existence audit of the 509-blocker plan: 9 cutover blockers still carry an existing route.ts in allowedPaths, and 6 non-files ones have explicit live-work blockers (collaboration inbox notifications fallback, commerce/crm oasis quote verification, identity assignments-active manage-authority prerequisite, marketing selected-candidate native activation, PMS imports full flows). The bulk executor's synthesized retirement checks would fabricate closure for them, so it was not run; only per-task verified closures proceed. The files content/bind authority remains the other verified-open family (authority map: 11 owners ready to wire, 11 need owner-local facades, field_service_visit intentionally non-native). Owner-local API facades for identity-access (PC_CURRENT_ASSIGNMENT_POLICY/SQL consts), CRM (attachment account/opportunity policy statements) and POS (ATTACHMENT_POLICY_PRODUCT) were merged at 80a47a72a with cargo check and lib lanes green (identity 201/0/7, crm 97/0, pos 123/0)."
       }
     ],
     "historicalExecutionPlans": [
