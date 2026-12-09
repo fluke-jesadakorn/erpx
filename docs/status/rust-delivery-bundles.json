@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33028,
+    "revision": 33035,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T11:27:32.564Z",
-      "expiresAt": "2026-12-09T11:57:32.564Z",
+      "heartbeatAt": "2026-12-09T11:29:38.074Z",
+      "expiresAt": "2026-12-09T11:59:38.074Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -355971,6 +355971,97 @@
         "nextAction": "Closed by lead; purchase/finance locks tracked.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.projects.collab2-eng-templates",
+        "goalId": "G4",
+        "owner": "projects",
+        "title": "Projects collab site2 ENG templates",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/projects/server/src/adapters/collaboration-home-sources.ts",
+          "modules/projects/server/src/adapters/native_read_plan.rs",
+          "modules/projects/server/src/adapters/native-projects-read.ts",
+          "tests/unit/projects/**"
+        ],
+        "resources": [
+          "owner:projects"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Collab site2 (socialProjectAudienceSource) eng templates (8) mirroring site1 ENG planner landed this slice (native_read_plan.rs + lane27 route); expr p.company_id; site2 fallback prepare deleted once covered.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.projects.eng-exec-collab1",
+        "goalId": "G4",
+        "owner": "projects",
+        "title": "Projects ENG exec and collab site1 planner",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/projects/server/src/adapters/native_read_plan.rs",
+          "modules/projects/server/src/adapters/native_lane_27/http.rs",
+          "modules/projects/server/src/adapters/native-projects-read.ts",
+          "modules/projects/server/src/adapters/executive-metric-projections.ts",
+          "modules/projects/server/src/adapters/collaboration-home-sources.ts",
+          "tests/unit/projects/**"
+        ],
+        "resources": [
+          "owner:projects"
+        ],
+        "claim": null,
+        "baseSha": "698a79a16d1d59fb5b26ee790401d0db90592b5c",
+        "implementedCommit": "b9f1e17df267fe89d2a9112cb9abd355a7f80c20",
+        "lastPushedSha": "b9f1e17df267fe89d2a9112cb9abd355a7f80c20",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "b9f1e17df267fe89d2a9112cb9abd355a7f80c20",
+            "before": 2,
+            "after": 1,
+            "residual": [
+              {
+                "path": "modules/projects/server/src/adapters/collaboration-home-sources.ts",
+                "writes": 1,
+                "removalTaskId": "retire.projects.collab2-eng-templates",
+                "removalCondition": "Site2 ENG templates (8) via landed dynamic planner; delete site2 fallback once covered."
+              }
+            ],
+            "note": "22 ENG templates (exec enforced 14 expr project_metric_owned.company_id + collab site1 8 expr p.company_id) in new native_read_plan.rs separate ENG_TEMPLATES; READS unchanged 156. Legal-mirror strict reconstruction incl compiled-artifact version equality. Exec + site1 fallbacks deleted (drift -> planner rejection / 503 bridge shape). Bridge statement-sql cap 4096 -> 16384 justified: existing enforced kinds already 4501-4555B pre-existing fail-closed, ENG reaches ~6.5KB. Exec audit = 0; collab site2 only remains."
+          },
+          {
+            "command": "cargo test -p erpx-projects-server --lib",
+            "result": "passed",
+            "sourceSha": "b9f1e17df267fe89d2a9112cb9abd355a7f80c20",
+            "note": "77 passed incl 3 planner tests (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "b9f1e17df267fe89d2a9112cb9abd355a7f80c20",
+            "note": "worker exit 0; lead re-run no projects error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead; site2 eng tracked.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -355979,21 +356070,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3243,
-      "migratedPackets": 2762,
+      "totalPackets": 3245,
+      "migratedPackets": 2763,
       "statusCounts": {
-        "pending": 51,
+        "pending": 52,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2762,
+        "migrated": 2763,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T11:29:23.214Z",
+    "updatedAt": "2026-12-09T11:30:03.187Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
