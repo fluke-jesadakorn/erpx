@@ -1782,4 +1782,175 @@ mod legacy_lease_tests {
             "cd5d4bd1669a88964b3f0cc954766dec74e21293125be5f0b4137d698aa9267b"
         );
     }
+    /// PG-backed lease parity: seeded minimal lease schema (owner with
+    /// commerce/iam/people labels + claimant) must snapshot and preview
+    /// exactly as the TS integration expectations
+    /// (legacy-module-preview.test.ts): owner modules become
+    /// [commerce, iam, people, people_payroll], compatibility proves
+    /// commerce/iam/people owners, coverage is complete, and mutating the
+    /// assignment mid-lease fails assertCurrent with STALE_LEGACY_PREVIEW.
+    /// Skips when ERPX_TEST_ADMIN_URL is absent (unit-only environments).
+    #[tokio::test]
+    async fn legacy_lease_snapshot_and_preview_match_seeded_expectations() {
+        use erpx_platform_runtime_server::public::postgres::{
+            load_migrations, migrate_database, DatabasePool, MigrationTrack,
+        };
+        use sqlx::{Connection, Row};
+        use std::str::FromStr as _;
+        let Ok(admin_url) = std::env::var("ERPX_TEST_ADMIN_URL") else {
+            return;
+        };
+        let admin_options = sqlx::postgres::PgConnectOptions::from_str(&admin_url)
+            .expect("valid test admin URL");
+        assert_eq!(admin_options.get_host(), "127.0.0.1");
+        assert_eq!(admin_options.get_port(), 5432);
+        assert_eq!(admin_options.get_database(), Some("postgres"));
+        assert_eq!(admin_options.get_username(), "erpx_test_admin");
+        let token = uuid::Uuid::new_v4().simple().to_string();
+        let name = format!("erpx_dev_rust_{token}");
+        assert!(name.starts_with("erpx_dev_rust_") && token.bytes().all(|b| b.is_ascii_hexdigit()));
+        let mut admin = sqlx::postgres::PgConnection::connect_with(&admin_options)
+            .await
+            .expect("test administrator unavailable");
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!("CREATE DATABASE \"{name}\" TEMPLATE template0")))
+            .execute(&mut admin)
+            .await
+            .unwrap();
+        let run = async {
+            let config = erpx_platform_runtime_server::public::postgres::DatabaseConfig::from_options(
+                admin_options.clone().database(&name),
+            )
+            .unwrap();
+            let pool = erpx_platform_runtime_server::public::postgres::connect_pool(
+                &config,
+                erpx_platform_runtime_server::public::postgres::PoolLimits {
+                    max_connections: 4,
+                    acquire_timeout: std::time::Duration::from_secs(5),
+                },
+            )
+            .await
+            .unwrap();
+            let files = load_migrations(
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../migrations/postgres"),
+                MigrationTrack::HoldingWrite,
+            )
+            .await
+            .unwrap();
+            migrate_database(&pool, MigrationTrack::HoldingWrite, &files).await.unwrap();
+            let now: i64 = 1735689600000;
+            let mut unit = pool.raw().begin().await.unwrap();
+            sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE").execute(&mut *unit).await.unwrap();
+            sqlx::query("SET LOCAL lock_timeout='5s'").execute(&mut *unit).await.unwrap();
+            // Seed mirrors fixtures/expenses/company.ts seedExpenseCompany
+            // (ids fixed instead of generated): 8 members with HR profiles
+            // plus reviewer/manager/payer/owner/it grant assignments = 13
+            // assignment witnesses, exactly as the TS oracle snapshot.
+            for sql_text in [
+                "INSERT INTO organization_nodes(id,kind,slug,display_name,company_id) VALUES('legacy-co','company','legacy-co','Legacy Co','legacy-co')",
+                "INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,branch_id) VALUES('legacy-co-branch','branch','legacy-co-branch','Branch','legacy-co','legacy-co','legacy-co-branch')",
+                "INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,branch_id) VALUES('legacy-co-team','department','legacy-co-team','Department','legacy-co-branch','legacy-co','legacy-co-branch')",
+                "INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,branch_id) VALUES('legacy-co-accounts','department','legacy-co-accounts','Accounts','legacy-co-branch','legacy-co','legacy-co-branch')",
+                "INSERT INTO staff_levels(id,company_id,code,name,rank,created_at,updated_at) VALUES('legacy-co-level-1','legacy-co','1','Level 1',1,1,1)",
+                "INSERT INTO staff_levels(id,company_id,code,name,rank,created_at,updated_at) VALUES('legacy-co-level-5','legacy-co','5','Level 5',5,1,1)",
+                "INSERT INTO staff_levels(id,company_id,code,name,rank,created_at,updated_at) VALUES('legacy-co-level-10','legacy-co','10','Level 10',10,1,1)",
+                "INSERT INTO assignments(id,user_id,role,modules_json,company_id,valid_from,valid_until,scope_kind) VALUES('grant-legacy-co-claimant','legacy-co-claimant','employee','[]','legacy-co',0,9999999999999,'holding')",
+                "INSERT INTO assignments(id,user_id,role,modules_json,company_id,valid_from,valid_until,scope_kind) VALUES('grant-legacy-co-head','legacy-co-head','people_manager','[]','legacy-co',0,9999999999999,'holding')",
+                "INSERT INTO assignments(id,user_id,role,modules_json,company_id,valid_from,valid_until,scope_kind) VALUES('grant-legacy-co-tie','legacy-co-tie','people_manager','[]','legacy-co',0,9999999999999,'holding')",
+                "INSERT INTO assignments(id,user_id,role,modules_json,company_id,valid_from,valid_until,scope_kind) VALUES('grant-legacy-co-reviewer','legacy-co-reviewer','employee','[]','legacy-co',0,9999999999999,'holding')",
+                "INSERT INTO assignments(id,user_id,role,modules_json,company_id,valid_from,valid_until,scope_kind) VALUES('grant-legacy-co-manager','legacy-co-manager','employee','[]','legacy-co',0,9999999999999,'holding')",
+                "INSERT INTO assignments(id,user_id,role,modules_json,company_id,valid_from,valid_until,scope_kind) VALUES('grant-legacy-co-payer','legacy-co-payer','employee','[]','legacy-co',0,9999999999999,'holding')",
+                "INSERT INTO assignments(id,user_id,role,modules_json,company_id,valid_from,valid_until,scope_kind) VALUES('grant-legacy-co-owner','legacy-co-owner','holding_owner','[\"commerce\",\"iam\",\"people\"]','legacy-co',0,9999999999999,'holding')",
+                "INSERT INTO assignments(id,user_id,role,modules_json,company_id,valid_from,valid_until,scope_kind) VALUES('grant-legacy-co-it','legacy-co-it','employee','[]','legacy-co',0,9999999999999,'holding')",
+                "INSERT INTO assignments(id,user_id,role,modules_json,company_id,valid_from,valid_until,scope_kind) VALUES('grant-legacy-co-reviewer-finance_preparer','legacy-co-reviewer','finance_preparer','[]','legacy-co',0,9999999999999,'holding')",
+                "INSERT INTO assignments(id,user_id,role,modules_json,company_id,valid_from,valid_until,scope_kind) VALUES('grant-legacy-co-manager-finance_approver','legacy-co-manager','finance_approver','[]','legacy-co',0,9999999999999,'holding')",
+                "INSERT INTO assignments(id,user_id,role,modules_json,company_id,valid_from,valid_until,scope_kind) VALUES('grant-legacy-co-payer-treasury','legacy-co-payer','treasury','[]','legacy-co',0,9999999999999,'holding')",
+                "INSERT INTO assignments(id,user_id,role,modules_json,company_id,valid_from,valid_until,scope_kind) VALUES('grant-legacy-co-owner-people_manager','legacy-co-owner','people_manager','[]','legacy-co',0,9999999999999,'holding')",
+                "INSERT INTO assignments(id,user_id,role,modules_json,company_id,valid_from,valid_until,scope_kind) VALUES('grant-legacy-co-it-it_admin','legacy-co-it','it_admin','[]','legacy-co',0,9999999999999,'holding')",
+                "INSERT INTO hr_people(id,user_id,company_id,legal_name,country_code,created_by,created_at,updated_at) VALUES('person-legacy-co-claimant','legacy-co-claimant','legacy-co','claimant','TH','fixture',1,1)",
+                "INSERT INTO hr_engagements(id,person_id,company_id,branch_id,department_id,worker_type,employment_type,status,start_date,job_title,currency,created_by,created_at,updated_at,level_id) VALUES('eng-legacy-co-claimant','person-legacy-co-claimant','legacy-co','legacy-co-branch','legacy-co-team','employee','salaried','active','2020-01-01','Team','THB','fixture',1,1,'legacy-co-level-1')",
+                "INSERT INTO hr_people(id,user_id,company_id,legal_name,country_code,created_by,created_at,updated_at) VALUES('person-legacy-co-head','legacy-co-head','legacy-co','head','TH','fixture',1,1)",
+                "INSERT INTO hr_engagements(id,person_id,company_id,branch_id,department_id,worker_type,employment_type,status,start_date,job_title,currency,created_by,created_at,updated_at,level_id) VALUES('eng-legacy-co-head','person-legacy-co-head','legacy-co','legacy-co-branch','legacy-co-team','employee','salaried','active','2020-01-01','Team','THB','fixture',1,1,'legacy-co-level-5')",
+                "INSERT INTO hr_people(id,user_id,company_id,legal_name,country_code,created_by,created_at,updated_at) VALUES('person-legacy-co-tie','legacy-co-tie','legacy-co','tie','TH','fixture',1,1)",
+                "INSERT INTO hr_engagements(id,person_id,company_id,branch_id,department_id,worker_type,employment_type,status,start_date,job_title,currency,created_by,created_at,updated_at,level_id) VALUES('eng-legacy-co-tie','person-legacy-co-tie','legacy-co','legacy-co-branch','legacy-co-team','employee','salaried','active','2020-01-01','Team','THB','fixture',1,1,'legacy-co-level-5')",
+                "INSERT INTO hr_people(id,user_id,company_id,legal_name,country_code,created_by,created_at,updated_at) VALUES('person-legacy-co-reviewer','legacy-co-reviewer','legacy-co','reviewer','TH','fixture',1,1)",
+                "INSERT INTO hr_engagements(id,person_id,company_id,branch_id,department_id,worker_type,employment_type,status,start_date,job_title,currency,created_by,created_at,updated_at,level_id) VALUES('eng-legacy-co-reviewer','person-legacy-co-reviewer','legacy-co','legacy-co-branch','legacy-co-accounts','employee','salaried','active','2020-01-01','Team','THB','fixture',1,1,'legacy-co-level-1')",
+                "INSERT INTO hr_people(id,user_id,company_id,legal_name,country_code,created_by,created_at,updated_at) VALUES('person-legacy-co-manager','legacy-co-manager','legacy-co','manager','TH','fixture',1,1)",
+                "INSERT INTO hr_engagements(id,person_id,company_id,branch_id,department_id,worker_type,employment_type,status,start_date,job_title,currency,created_by,created_at,updated_at,level_id) VALUES('eng-legacy-co-manager','person-legacy-co-manager','legacy-co','legacy-co-branch','legacy-co-accounts','employee','salaried','active','2020-01-01','Team','THB','fixture',1,1,'legacy-co-level-1')",
+                "INSERT INTO hr_people(id,user_id,company_id,legal_name,country_code,created_by,created_at,updated_at) VALUES('person-legacy-co-payer','legacy-co-payer','legacy-co','payer','TH','fixture',1,1)",
+                "INSERT INTO hr_engagements(id,person_id,company_id,branch_id,department_id,worker_type,employment_type,status,start_date,job_title,currency,created_by,created_at,updated_at,level_id) VALUES('eng-legacy-co-payer','person-legacy-co-payer','legacy-co','legacy-co-branch','legacy-co-accounts','employee','salaried','active','2020-01-01','Team','THB','fixture',1,1,'legacy-co-level-1')",
+                "INSERT INTO hr_people(id,user_id,company_id,legal_name,country_code,created_by,created_at,updated_at) VALUES('person-legacy-co-owner','legacy-co-owner','legacy-co','owner','TH','fixture',1,1)",
+                "INSERT INTO hr_engagements(id,person_id,company_id,branch_id,department_id,worker_type,employment_type,status,start_date,job_title,currency,created_by,created_at,updated_at,level_id) VALUES('eng-legacy-co-owner','person-legacy-co-owner','legacy-co','legacy-co-branch','legacy-co-accounts','employee','salaried','active','2020-01-01','Team','THB','fixture',1,1,'legacy-co-level-10')",
+                "INSERT INTO hr_people(id,user_id,company_id,legal_name,country_code,created_by,created_at,updated_at) VALUES('person-legacy-co-it','legacy-co-it','legacy-co','it','TH','fixture',1,1)",
+                "INSERT INTO hr_engagements(id,person_id,company_id,branch_id,department_id,worker_type,employment_type,status,start_date,job_title,currency,created_by,created_at,updated_at,level_id) VALUES('eng-legacy-co-it','person-legacy-co-it','legacy-co','legacy-co-branch','legacy-co-accounts','employee','salaried','active','2020-01-01','Team','THB','fixture',1,1,'legacy-co-level-1')",
+            ] {
+                sqlx::query(sql_text).execute(&mut *unit).await.unwrap();
+            }
+            lock_legacy_module_access(&mut unit).await.expect("locks");
+            let lease = legacy_lease_snapshot(&mut unit, "legacy-co", now).await.expect("snapshot");
+            let owner = lease
+                .facts
+                .witnesses
+                .iter()
+                .find(|witness| witness.assignment_id == "grant-legacy-co-owner")
+                .expect("owner witness");
+            assert_eq!(owner.modules, vec!["commerce", "iam", "people", "people_payroll"]);
+            assert!(owner.compatibility.iter().any(|proof| proof.label == "commerce" && proof.modules == vec!["sales", "procurement", "inventory"]));
+            assert!(owner.compatibility.iter().any(|proof| proof.label == "iam" && proof.modules == vec!["identity_access"]));
+            assert!(owner.compatibility.iter().any(|proof| proof.label == "people" && proof.modules == vec!["people_payroll"]));
+            assert_eq!(owner.routine_access.as_ref().map(|access| access.active_staff), Some(true));
+            let catalogue = current_package_catalogue().unwrap();
+            let preview = erpx_commercial_server::public::purchases::legacy_package_preview(
+                &catalogue,
+                &lease.facts,
+                &[],
+                &erpx_commercial_server::public::purchases::LegacyPackagePreviewInput {
+                    starts_at: now,
+                    now,
+                    reason: "Review actual published owner access".into(),
+                    evidence: "test:historical-groups".into(),
+                },
+            )
+            .expect("preview");
+            assert!(preview.required_packages.iter().any(|id| id == "sales"));
+            assert!(preview.required_packages.iter().any(|id| id == "supply"));
+            assert!(preview.required_packages.iter().any(|id| id == "people-payroll"));
+            assert!(!preview.required_packages.iter().any(|id| id == "legal"));
+            assert!(preview.required_packages.iter().any(|id| id == "work-routines"));
+            assert_eq!(lease.facts.witnesses.len(), 13);
+            let owner_role = preview
+                .roles
+                .iter()
+                .find(|role| role.assignment_id == "grant-legacy-co-owner")
+                .expect("owner role");
+            assert_eq!(
+                owner_role.purchase_coverage_modules,
+                vec!["identity_access", "inventory", "people_payroll", "procurement", "sales"]
+            );
+            assert!(owner_role.missing_purchased_coverage.is_empty());
+            sqlx::query("UPDATE assignments SET modules_json='[\"finance\"]',version=version+1 WHERE id='grant-legacy-co-owner'")
+                .execute(&mut *unit)
+                .await
+                .unwrap();
+            let stale = legacy_lease_assert_current(&mut unit, &lease, now).await;
+            match stale {
+                Err(error) => {
+                    let business = match &error {
+                        PgTransactionError::Business(error) => error.clone(),
+                        PgTransactionError::Persistence(error) => panic!("persistence error: {error:?}"),
+                    };
+                    assert_eq!(business.code, "STALE_LEGACY_PREVIEW");
+                }
+                Ok(()) => panic!("expected stale lease rejection"),
+            }
+            unit.rollback().await.unwrap();
+            pool.close().await;
+        };
+        let outcome = run.await;
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!("DROP DATABASE \"{name}\"")))
+            .execute(&mut admin)
+            .await
+            .unwrap();
+        outcome;
+    }
+
 }
