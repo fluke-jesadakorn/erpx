@@ -341722,9 +341722,9 @@
     "updatedAt": "2026-12-09T01:58:36.911Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
-      "verifiedPushedCheckpoint": "babc02c0b9f88d47516f1798985893786ce51ca1",
-      "remoteVerifiedAt": "origin/codex/rust-backend-migration matched babc02c0b9f88d47516f1798985893786ce51ca1 (code) with a849920a9 (ledger) before the final docs commit.",
-      "summary": "Under run-20261209-g5-lead-r2, babc02c0b retired the Identity active decision-role approval guard into a native control-plan kind. Strict audit 369 -> 368 with executeCommand 0; identity SELECT tail 129. Identity lib 199 passed + 1 pre-existing env-dependent failure + 7 ignored; native lane 12 13/13; workflow approval suites 9/9+5/5; runtime executive-connections 8/8; typecheck passes. Migrated 2604, blocked 453, open retire.* 340. G5/integration.final remains open because 368 static TypeScript SQL sites and 340 open retire.* bindings remain. A1 acceptance, staging and production traffic remain deferred.",
+      "verifiedPushedCheckpoint": "1ba5676156f179cfecd3c245cdde9db42bf1c8ff",
+      "remoteVerifiedAt": "origin/codex/rust-backend-migration matched 1ba5676156f179cfecd3c245cdde9db42bf1c8ff (code) with ce6985588 (ledger) before the final docs commit.",
+      "summary": "Under run-20261209-g5-lead-r2, 8ba8bac42 retired the Support portal preview source lock into the existing native Support lock kind, and 1ba567615 retired the 17-table queued command authority lock into native Identity control-plan statement pc_lock_queued_authority_share. Strict audit 368 -> 366 with executeCommand 0. Support lib 135/135; service-team-native-read 36/36; Customer-Authority r23 4/4; portal support 4/4. Identity lib 199 passed + 1 pre-existing env-dependent failure + 7 ignored; native lane 12 13/13; r45 8/8; runtime executive-connections 8/8; typecheck passes. Migrated 2606, blocked 453, open retire.* 340. G5/integration.final remains open because 366 static TypeScript SQL sites and 340 open retire.* bindings remain. A1 acceptance, staging and production traffic remain deferred.",
       "retained": "TypeScript presentation/transport and owner adapters that still appear in the strict audit; no SQL-text plan or separate-transaction facade is counted as native execution.",
       "blockers": [
         "G5 strict audit: 1317 static TypeScript SQL call sites remain across 551 files; 814 are dynamic renderers and 35 are caller-unit sql-value transports.",
@@ -341734,16 +341734,16 @@
       ],
       "nextAction": "Pick one bounded owner slice whose native registry and caller parity already exist, convert only fixed literal/lock/guard sites first, run the scoped audit and owner tests, then hand off to the lead for review, commit and push. Do not claim integration.final until the 1317 static sites and the 433 open retire.* bindings are closed.",
       "checks": {
-        "strictSqlAudit": "TS_SQL_EXECUTION_AUDIT:368 at babc02c0b (global static inventory); --check still fails because the G5 target is 0.",
-        "executionKpi": "TOTAL 5568 TS files, 0 executeCommand/nativeExecuteCommand call sites at babc02c0b.",
-        "typecheck": "bun run typecheck exit 0 at babc02c0b.",
-        "identity_access": "cargo test -p erpx-identity-access-server --lib 199 passed + 1 pre-existing env-dependent PostgreSQL failure + 7 ignored; identity SELECT tail 129; native lane 12 13/13; r45 8/8; workflow approval suites 9/9+5/5; stale r36 iamServiceNodeSubquerySql oracle documented.",
+        "strictSqlAudit": "TS_SQL_EXECUTION_AUDIT:366 at 1ba567615 (global static inventory); --check still fails because the G5 target is 0.",
+        "executionKpi": "TOTAL 5568 TS files, 0 executeCommand/nativeExecuteCommand call sites at 1ba567615.",
+        "typecheck": "bun run typecheck exit 0 at 1ba567615.",
+        "identity_access": "cargo test -p erpx-identity-access-server --lib 199 passed + 1 pre-existing env-dependent PostgreSQL failure + 7 ignored; native lane 12 13/13; r45 8/8; identity SELECT tail 129; stale r36 iamServiceNodeSubquerySql oracle documented.",
         "legal": "Earlier checks remain: cargo test -p erpx-legal-server --lib 176/176; read kinds 158; guard kinds 31; package-obligations-native 15/15; legal application 73/73; SELECT pin 22.",
         "people_payroll": "Earlier checks remain: cargo test -p erpx-people-payroll-server --lib 287/287; SELECT pin 391; read registry 593; lock registry 95; guard registry 204; read-plan 30/30; r21 dedupe 4/4; accounting 103/103; rust-payroll-accounting passed.",
         "talent": "Earlier checks remain: cargo test -p erpx-talent-server --lib 33/33; read registry 57; SELECT pin 5; requisition transport 41/41.",
         "finance": "Earlier checks remain: cargo test -p erpx-finance-server --lib 229/229; read registry 789; SELECT pin 697; native read-plan 190/190.",
         "projects": "Earlier checks remain: cargo test -p erpx-projects-server --lib 61/61; SELECT pin 48; native-lane-27 29/29; semantic-services 120/120.",
-        "support": "cargo test -p erpx-support-server --lib 135/135; support SELECT tail 9; 14 read-tail pin suites pass; native-support-read 35/35; transport 5/5; portal/service-team Rust 4/4+4/4; three pre-existing shared failures documented.",
+        "support": "cargo test -p erpx-support-server --lib 135/135; service-team-native-read 36/36; Customer-Authority r23 dedupe 4/4; Rust portal support 4/4; support SELECT tail 9.",
         "organization": "Earlier checks remain: cargo test -p erpx-organization-server --lib 119/119; SELECT pin 108; native-read-tail 55/55; staff-defaults integration pre-existing native People Payroll failure reproduced at base.",
         "inventory": "Earlier checks remain: cargo test -p erpx-inventory-server --lib 118/118; SELECT pin 191; guard registry 25; residual 14/14; r52 5/5.",
         "commerce": "Earlier checks remain: statement registry 201; native-commerce-read 55/55; native-lane-14 13/13; pre-existing r24 noop and CommercePage headers failures remain.",
@@ -341762,7 +341762,7 @@
       "wipReviewed": true,
       "previousRunStopped": true
     },
-    "lastPushedSha": "babc02c0b9f88d47516f1798985893786ce51ca1",
+    "lastPushedSha": "1ba5676156f179cfecd3c245cdde9db42bf1c8ff",
     "lastKpi": 0,
     "statusCounts": {
       "done": 51,
@@ -341831,5 +341831,5 @@
       }
     ]
   },
-  "lastPushedSha": "babc02c0b9f88d47516f1798985893786ce51ca1"
+  "lastPushedSha": "1ba5676156f179cfecd3c245cdde9db42bf1c8ff"
 }
