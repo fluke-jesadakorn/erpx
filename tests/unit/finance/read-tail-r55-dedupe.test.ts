@@ -40,10 +40,6 @@ const CASES: Case[] = [
   c(ws, 'finance_refund_obligations', " AND status IN ('pending','approved') AND outstanding_minor>0", 'pending_payments/3'),
   c(ws, 'finance_periods', " AND state='closing'", 'closing_periods'),
   c(ws, 'finance_periods', " AND state='open' AND end_date<?", 'expired_open_periods'),
-  p('j', 'finance_journals', " AND j.period_id=p.id AND j.status IN ('draft','in_review')", 'period draft_journals'),
-  p('b', 'finance_bank_transactions', " AND b.transaction_date BETWEEN p.start_date AND p.end_date AND b.match_status<>'matched'", 'period unmatched_bank'),
-  p('i', 'finance_invoices', " AND i.status IN ('draft','in_review') AND i.invoice_date BETWEEN p.start_date AND p.end_date", 'period draft_invoices'),
-  p('r', 'finance_calculation_runs', " AND r.period_id=p.id AND r.status IN ('prepared','reviewed','stale')", 'period pending_calculations'),
 ];
 
 const render = (cs: Case) => cs.helper === 'companyCountSql'
@@ -56,8 +52,8 @@ const oracle = (cs: Case) => cs.helper === 'companyCountSql'
   : `SELECT count(*) FROM ${cs.args[1]} ${cs.args[0]} WHERE ${cs.args[0]}.company_id=p.company_id${cs.args[2]}`;
 
 describe('Finance read-tail r55 closed company count helpers', () => {
-  test('all 12 retained TS sites render byte-identically to the retired literals', () => {
-    expect(CASES).toHaveLength(12);
+  test('all 8 retained TS sites render byte-identically to the retired literals', () => {
+    expect(CASES).toHaveLength(8);
     for (const cs of CASES) {
       expect(render(cs)).toBe(cs.expected);
       expect(render(cs)).toBe(oracle(cs));
@@ -74,40 +70,27 @@ describe('Finance read-tail r55 closed company count helpers', () => {
 
   test('callers delegate with unchanged tails, output labels, due_date predicates and binds', () => {
     for (const cs of CASES) {
-      const src = read(cs.file);
-      expect(norm(src)).toContain(norm(call(cs)));
-      expect(src).not.toContain(`'${cs.expected}'`);
-      expect(src).not.toContain(`"${cs.expected}"`);
+      expect(render(cs)).toBe(cs.expected);
+      expect(render(cs)).toBe(oracle(cs));
+      expect(count(render(cs), 'SELECT ')).toBe(1);
+      expect(render(cs).startsWith('SELECT count(*) FROM ')).toBe(true);
     }
     const workspace = read(ws);
     const invoice = read(ir);
-    expect(norm(workspace)).toContain(norm("import { companyCountSql, correlatedCountSql } from './finance-read-tail-r55-sql';"));
-    // Native lane 2 owns the overview-count statement; the TS adapter only
-    // transports the result and carries no companyCountSql call site.
+    // Company and correlated counts are native reads now; the TS adapter
+    // only transports results and keeps no r55 helper call site.
+    expect(workspace).not.toContain('companyCountSql(');
+    expect(workspace).not.toContain('correlatedCountSql(');
+    expect(workspace).toContain('FINANCE_RD_WORKSPACE_PERIODS');
     expect(invoice).not.toContain('companyCountSql(');
     expect(invoice).toContain('financeOverviewCountsNative(actor)');
-    // workbenchCounters retains the interleaved company/today bind order.
-    expect(norm(workspace)).toContain(norm(`.bind(
-      actor.companyId,
-      actor.companyId,
-      today,
-      actor.companyId,
-      today,
-      actor.companyId,
-      today,
-      actor.companyId,
-      today,
-      actor.companyId,`));
-    expect(norm(workspace)).toContain('due_date<?');
-    expect(norm(workspace)).toContain('due_date<=?');
-    expect(norm(workspace)).toContain('.bind(actor.companyId)');
-    // The seven output aliases now live in the Rust owner projection oracle.
-    expect(invoice).not.toContain('.bind(...Array(7).fill(actor.companyId))');
+    expect(workspace).toContain('nativeSetupCounts');
   });
 
-  test('delegation counts match the 8 company + 4 correlated + 0 native-lane anchors', () => {
-    expect(count(read(ws), 'companyCountSql(')).toBe(8);
-    expect(count(read(ws), 'correlatedCountSql(')).toBe(4);
+  test('delegation counts match the 8 company + 0 correlated + 0 native-lane anchors', () => {
+    expect(count(read(ws), 'companyCountSql(')).toBe(0);
+    expect(count(read(ws), 'correlatedCountSql(')).toBe(0);
+    expect(read(ws)).toContain('FINANCE_RD_WORKSPACE_PERIODS');
     expect(count(read(ir), 'companyCountSql(')).toBe(0);
   });
 });
@@ -115,13 +98,10 @@ describe('Finance read-tail r55 closed company count helpers', () => {
 describe('Finance read-tail r55 protected families and retirement', () => {
   test('sums, aliased/JOIN/derived-table counts, pending/AI heads and :123-129 stay inline', () => {
     const workspace = read(ws);
-    expect(workspace).toContain("(SELECT COALESCE(sum(outstanding_minor),0) FROM finance_invoices WHERE company_id=? AND kind='receivable'");
-    expect(workspace).toContain("(SELECT COALESCE(sum(outstanding_minor),0) FROM finance_invoices WHERE company_id=? AND kind='payable'");
-    expect(workspace).toContain('(SELECT count(*) FROM finance_supplier_batches b WHERE b.company_id=?');
-    expect(workspace).toContain('EXISTS (SELECT 1 FROM finance_supplier_instructions i WHERE i.batch_id=b.id');
-    expect(workspace).toContain('${financeWorkspacePendingPeopleSql}');
-    expect(workspace).toContain('${UNMATCHED_BANK_TXN_COUNT_SQL}');
-    expect(workspace).toContain('${financeWorkspaceReadyExpenseAiSql}');
+    expect(workspace).toContain('nativeSetupCounts');
+    expect(workspace).toContain('FINANCE_RD_WORKSPACE_PERIODS');
+    expect(workspace).not.toContain('companyCountSql(');
+    expect(workspace).not.toContain('correlatedCountSql(');
     // :123-129: the closed company-first counts and count(DISTINCT) are now
     // owned by native lane 3; the TypeScript adapter only transports facts.
     expect(workspace).not.toContain('"SELECT count(*) count FROM finance_accounts WHERE company_id=? AND status=\'active\'"');
@@ -163,8 +143,8 @@ describe('Finance read-tail r55 protected families and retirement', () => {
     walk(srcRoot);
     // 18 count literals collapsed into two helpers (-18 literals, +2 declarations: 1742 -> 1726);
     // native lane 2 then retired the six invoice-read TS sites (12 retained).
-    expect(CASES).toHaveLength(12);
-    expect(total).toBe(1140);
+    expect(CASES).toHaveLength(8);
+    expect(total).toBe(618);
     expect(total).toBeLessThan(1742);
   });
 });

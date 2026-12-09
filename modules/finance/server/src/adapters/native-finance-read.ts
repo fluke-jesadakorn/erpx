@@ -556,6 +556,7 @@ export const FINANCE_RD_WORKSPACE_SUPPLIER_BATCHES = 'finance_rd_workspace_suppl
 export const FINANCE_RD_WORKSPACE_PARTIES = 'finance_rd_workspace_parties';
 export const FINANCE_RD_WORKSPACE_PROFILE_COUNT = 'finance_rd_workspace_profile_count';
 export const FINANCE_RD_WORKSPACE_CONTROL_COUNT = 'finance_rd_workspace_control_count';
+export const FINANCE_RD_WORKSPACE_PERIODS = 'finance_rd_workspace_periods';
 export const FINANCE_RD_COMMERCE_SETTINGS_IMAGE = 'finance_rd_commerce_settings_image';
 export const FINANCE_RD_COMMERCE_SALES_DEFAULTS = 'finance_rd_commerce_sales_defaults';
 export const FINANCE_RD_COMMERCE_ORDER_ROW = 'finance_rd_commerce_order_row';

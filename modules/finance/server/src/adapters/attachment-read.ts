@@ -3,7 +3,7 @@ import {posInitialStockJournalMarked} from '@erpx/finance-server/adapters/pos-in
 import 'server-only';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import {privateFileDenialAuthorityWitness,privateFileDenialAuthoritySourceLocks} from '@erpx/identity-access-server/public/private-file-denial-authority';
-import {currentAssignmentReadScope} from '@erpx/identity-access-server/public/record-source-authority';
+import {identityAccessWorkforceActorScope} from '@erpx/identity-access-server/public/record-source-authority';
 import {lockQueuedCommandAuthority} from '@erpx/identity-access-server/public/queued-command-authority';
 import {lockScheduledFeatureSources} from '@erpx/pms-server/public/scheduled-feature-source-locks';
 import {lockPackageSettlementSources} from '@erpx/commercial-server/public/package-locks';
@@ -15,7 +15,6 @@ import {attachmentReadSource,attachmentPrivateReadSourceLocks,assertAttachmentRe
 import {attachmentDeniedReadAudits} from '@erpx/files-server/public/attachment-denied-read-audits';
 import {isFinanceAttachmentReadTarget,financeAttachmentReadSourceLocks,serviceInitialStockJournalReadSourceLocks,manufacturingInitialStockJournalReadSourceLocks,financeAttachmentReadSourceImage} from '@erpx/finance-server/adapters/attachment-read-sources';
 import {manufacturingInitialStockJournalMarked} from '@erpx/finance-server/adapters/manufacturing-initial-stock-journal-sources';
-import {WORKFORCE_ACTOR_SCOPE_SQL} from './finance-read-tail-r35-sql';
 const identity=(actor:WorkContext)=>JSON.stringify([actor.holdingId,actor.companyId,actor.userId,actor.email,actor.assignmentId,actor.role,actor.branchId,actor.departmentId,actor.assignmentScope,actor.scope,actor.modules,actor.authority??null,actor.iam??null]);
 /** Exact native Finance owners keep their original complete File policy and
  * actual included-owner purchase decisions. This constructor adds no Finance
@@ -40,7 +39,7 @@ export async function withFinanceAttachmentContentRead<Result extends {object:St
   const assertOwnerSelection=async()=>{const actual=target==='finance_journal'&&await manufacturingInitialStockJournalMarked(database,actor.companyId,selected.targetId),actualService=target==='finance_journal'&&await serviceInitialStockJournalMarked(database,actor.companyId,selected.targetId),actualPos=target==='finance_journal'&&await posInitialStockJournalMarked(database,actor.companyId,selected.targetId);if(actual!==manufacturingSelected||actualPos!==posSelected||actualService!==serviceSelected)throw attachmentReadChanged();};
   await assertOwnerSelection();
   const source=await attachmentReadSource(database,actor.companyId,linkId);assertAttachmentReadRoute(selected,source);if(!source)throw attachmentReadChanged();
-  const before=await financeAttachmentReadSourceImage(database,actor.companyId,target,source.targetId),current=currentAssignmentReadScope(actor,'workforce_actor_scope'),initiallyCurrent=!!await database.prepare(`${WORKFORCE_ACTOR_SCOPE_SQL}${current.where}`).bind(actor.companyId,actor.branchId,actor.departmentId,...current.args).first();
+  const before=await financeAttachmentReadSourceImage(database,actor.companyId,target,source.targetId),initiallyCurrent=!!await (await identityAccessWorkforceActorScope(database,actor)).first();
   const invalidAuthority=initiallyCurrent?null:await privateFileDenialAuthorityWitness(database,actor);
   const check=async(authorizeSource:boolean)=>{
    await assertOwnerSelection();

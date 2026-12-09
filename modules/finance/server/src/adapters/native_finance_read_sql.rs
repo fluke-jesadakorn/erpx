@@ -4268,6 +4268,16 @@ const READ_WORKSPACE_CONTROL_COUNT: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
+/// Native successor of the retired workspace period list with close counters. Caller binds `[companyId]`.
+pub const RD_WORKSPACE_PERIODS: &str = "finance_rd_workspace_periods";
+const SQL_RD_WORKSPACE_PERIODS: &str = "SELECT p.*,\n      (SELECT count(*) FROM finance_journals j WHERE j.company_id=p.company_id AND j.period_id=p.id AND j.status IN ('draft','in_review')) draft_journals,\n      (SELECT count(*) FROM finance_bank_transactions b WHERE b.company_id=p.company_id AND b.transaction_date BETWEEN p.start_date AND p.end_date AND b.match_status<>'matched') unmatched_bank,\n      (SELECT count(*) FROM finance_invoices i WHERE i.company_id=p.company_id AND i.status IN ('draft','in_review') AND i.invoice_date BETWEEN p.start_date AND p.end_date) draft_invoices,\n      (SELECT count(*) FROM finance_calculation_runs r WHERE r.company_id=p.company_id AND r.period_id=p.id AND r.status IN ('prepared','reviewed','stale')) pending_calculations\n      FROM finance_periods p WHERE p.company_id=? ORDER BY p.start_date DESC";
+const READ_WORKSPACE_PERIODS: NativeReadStatement = NativeReadStatement {
+    kind: RD_WORKSPACE_PERIODS,
+    sql: SQL_RD_WORKSPACE_PERIODS,
+    bind_count: 1,
+    scope: "holding",
+};
+
 /// Native successor of the commerce-settings image read. Caller binds `[companyId]` and takes the first row.
 pub const RD_COMMERCE_SETTINGS_IMAGE: &str = "finance_rd_commerce_settings_image";
 const SQL_RD_COMMERCE_SETTINGS_IMAGE: &str = "SELECT s.*,c.base_currency,d.id approved_sales_defaults_id,COALESCE(d.receivable_account_id,s.receivable_account_id) receivable_account_id,COALESCE(d.revenue_account_id,s.revenue_account_id) revenue_account_id,CASE WHEN d.id IS NOT NULL THEN d.tax_account_id ELSE s.output_tax_account_id END output_tax_account_id FROM (SELECT \"company_id\",\"chart_id\",\"currency\",\"receivable_account_id\",\"payable_account_id\",\"revenue_account_id\",\"inventory_account_id\",\"clearing_account_id\",\"cogs_account_id\",\"input_tax_account_id\",\"output_tax_account_id\",\"cash_account_id\" FROM commerce_settings) s JOIN finance_charts c ON c.id=s.chart_id AND c.company_id=s.company_id AND c.status='active' LEFT JOIN finance_sales_defaults d ON d.company_id=s.company_id AND d.chart_id=s.chart_id AND d.currency=s.currency AND d.status='approved' AND EXISTS(SELECT 1 FROM finance_accounts ar WHERE ar.id=d.receivable_account_id AND ar.company_id=d.company_id AND ar.chart_id=d.chart_id AND ar.currency=d.currency AND ar.control_kind='receivable' AND ar.status='active') AND EXISTS(SELECT 1 FROM finance_accounts rev WHERE rev.id=d.revenue_account_id AND rev.company_id=d.company_id AND rev.chart_id=d.chart_id AND rev.currency=d.currency AND rev.category='revenue' AND rev.status='active') AND (d.tax_account_id IS NULL OR EXISTS(SELECT 1 FROM finance_accounts vat WHERE vat.id=d.tax_account_id AND vat.company_id=d.company_id AND vat.chart_id=d.chart_id AND vat.currency=d.currency AND vat.category='liability' AND vat.control_kind='none' AND vat.status='active')) WHERE s.company_id=?";
@@ -7764,6 +7774,7 @@ const READS: &[NativeReadStatement] = &[
     READ_WORKSPACE_PARTIES,
     READ_WORKSPACE_PROFILE_COUNT,
     READ_WORKSPACE_CONTROL_COUNT,
+    READ_WORKSPACE_PERIODS,
     READ_RD_COMMERCE_SETTINGS_IMAGE,
     READ_RD_COMMERCE_SALES_DEFAULTS,
     READ_RD_COMMERCE_ORDER_ROW,
@@ -9386,6 +9397,7 @@ mod tests {
             RD_WORKSPACE_PARTIES,
             RD_WORKSPACE_PROFILE_COUNT,
             RD_WORKSPACE_CONTROL_COUNT,
+            RD_WORKSPACE_PERIODS,
             RD_COMMERCE_SETTINGS_IMAGE,
             RD_COMMERCE_SALES_DEFAULTS,
             RD_COMMERCE_ORDER_ROW,
@@ -9481,7 +9493,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 810);
+        assert_eq!(READS.len(), 811);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
