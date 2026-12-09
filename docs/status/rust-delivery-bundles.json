@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32355,
+    "revision": 32362,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T07:57:38.270Z",
-      "expiresAt": "2026-12-09T08:27:38.270Z",
+      "heartbeatAt": "2026-12-09T07:58:25.234Z",
+      "expiresAt": "2026-12-09T08:28:25.234Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -348820,6 +348820,89 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.work-projection.calendar-reminders",
+        "goalId": "G4",
+        "owner": "work_projection",
+        "title": "Work-projection calendar reminder candidates",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/work-projection/server/src/adapters/calendar-reminders-facts.ts",
+          "modules/work-projection/server/src/adapters/native-work-plan.ts",
+          "modules/work-projection/server/src/domain/native_read_registry.rs",
+          "modules/work-projection/server/src/adapters/list-page.ts",
+          "tests/unit/work_projection/**"
+        ],
+        "resources": [
+          "owner:work_projection"
+        ],
+        "claim": null,
+        "baseSha": "854345c55c0f52e8f096731d8f5dbaa7df62bf74",
+        "implementedCommit": "8c376e56b35ad9f96598780a07b044582764f93e",
+        "lastPushedSha": "8c376e56b35ad9f96598780a07b044582764f93e",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "8c376e56b35ad9f96598780a07b044582764f93e",
+            "before": 1,
+            "after": 0,
+            "note": "3 kinds native (open/enforced-dev/enforced-prod, 3 binds each). list-page census-only stop: caller-composed inner SQL needs inner-kind composition contract, tracked separately. Prod kind embeds unbuilt FALSE expansion; engineering shapes unrepresented (PMS NODE_ENV precedent)."
+          },
+          {
+            "command": "cargo test -p erpx-work-projection-server --lib",
+            "result": "passed",
+            "sourceSha": "8c376e56b35ad9f96598780a07b044582764f93e",
+            "note": "146 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "8c376e56b35ad9f96598780a07b044582764f93e",
+            "note": "worker exit 0 twice; lead re-run no work-projection error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.work-projection.list-page-contract",
+        "goalId": "G4",
+        "owner": "work_projection",
+        "title": "Work-projection list-page inner-kind composition contract",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/work-projection/server/src/adapters/calendar-reminders-facts.ts",
+          "modules/work-projection/server/src/adapters/native-work-plan.ts",
+          "modules/work-projection/server/src/domain/native_read_registry.rs",
+          "modules/work-projection/server/src/adapters/list-page.ts",
+          "tests/unit/work_projection/**"
+        ],
+        "resources": [
+          "owner:work_projection"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "list-page outer wrapper (4 variants) composes caller-owned inner SELECTs across many owners; each caller must register inner kind in owner registry and pass kind+args to WP native list-page plan (Rust composes WITH list AS + cursor/order/limit). Also: prod-enforced calendar kind embeds unbuilt-artifact FALSE expansion (rebuild on built artifact) and engineering-context shapes unrepresented.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -348828,21 +348911,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3119,
-      "migratedPackets": 2657,
+      "totalPackets": 3121,
+      "migratedPackets": 2658,
       "statusCounts": {
-        "pending": 32,
+        "pending": 33,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2657,
+        "migrated": 2658,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T07:58:06.631Z",
+    "updatedAt": "2026-12-09T07:59:11.993Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
