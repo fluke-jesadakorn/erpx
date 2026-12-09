@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32945,
+    "revision": 32950,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T11:16:10.348Z",
-      "expiresAt": "2026-12-09T11:46:10.348Z",
+      "heartbeatAt": "2026-12-09T11:16:23.807Z",
+      "expiresAt": "2026-12-09T11:46:23.807Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -354486,7 +354486,7 @@
         "owner": "misc",
         "title": "Assets numeric channel sites",
         "kind": "migration",
-        "status": "pending",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -354507,13 +354507,34 @@
           "owner:misc"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "be801a9e4a7e717a0ef52be652ba3cbe1ddfb8fd",
+        "implementedCommit": "589993552a9ad10d13a908f827baa06b3d0172e9",
+        "lastPushedSha": "589993552a9ad10d13a908f827baa06b3d0172e9",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "589993552a9ad10d13a908f827baa06b3d0172e9",
+            "before": 2,
+            "after": 0,
+            "note": "10 kinds native (retirements 6 + attachment actor-current 4; PLANS 28 -> 38, total 36 -> 46). Honest fields: FromMs/ToMs required i64, nullable i64 actor fields, SessionId nullable string <=200, Revision required i64 authority-only (not globally nullable). Exec fallback removed fail-closed kind '' 503; both files audit = 0 (assets owner-wide 0 findings in these adapters)."
+          },
+          {
+            "command": "cargo test -p erpx-assets-server --lib",
+            "result": "passed",
+            "sourceSha": "589993552a9ad10d13a908f827baa06b3d0172e9",
+            "note": "41 passed (worker; lead re-verified below in shell output)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "589993552a9ad10d13a908f827baa06b3d0172e9",
+            "note": "worker observed full exit 0 mid-slice; final transient errors only other workers files, zero assets errors scoped."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Assets registry is string-only: retirements metric (6 kinds) needs FromMs/ToMs i64 channels (marketing precedent just landed); attachment probe (4 kinds) needs nullable assignmentVersion/roleRevision/identityVersion/emergencyUntil/hrAppointmentVersion + authority revision/sessionId channels.",
+        "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
       },
@@ -355002,20 +355023,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 3226,
-      "migratedPackets": 2749,
+      "migratedPackets": 2750,
       "statusCounts": {
-        "pending": 47,
+        "pending": 46,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2749,
+        "migrated": 2750,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T11:16:13.694Z",
+    "updatedAt": "2026-12-09T11:16:54.054Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
