@@ -1309,6 +1309,8 @@ describe('native Procurement caller-unit read plan', () => {
   it('plans the four invoice-match metric reads and retires the TypeScript literal', async () => {
     const source = readFileSync(new URL('../../../modules/procurement/server/src/adapters/executive-metric-projections.ts', import.meta.url), 'utf8');
     expect(source).not.toContain("label,count(*)::text value FROM procurement_bill_matches latest");
+    expect(source).not.toContain('prepare(sql)');
+    expect(source).toContain("'PROCUREMENT_NATIVE_READ_UNAVAILABLE'");
     const scoped = (n: number) => Array.from({ length: n }, (_, i) => `v${i}`);
     const reads = [
       [PROCUREMENT_RD_EXEC_METRIC_INVOICE_MATCH_EXCEPTIONS_DEFAULT, scoped(8)],

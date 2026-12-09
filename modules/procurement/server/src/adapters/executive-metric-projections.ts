@@ -1,3 +1,4 @@
+import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import { readMetricSources } from '@erpx/platform-runtime-server/public/executive/metric-sources';
 import { executeNativeAll } from '@erpx/platform-runtime-server/public/native-plan';
 import "server-only";
@@ -22,7 +23,13 @@ export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: Wo
         plannedSql = planned.sql;
         plannedValues = [...planned.values];
     } else {
-        raw = (await sourceDb.prepare(sql).bind(...values).all<RawMetricRow>()).results;
+        // Fail closed: the executive dispatcher routes only
+        // `invoice-match-exceptions` to this owner (metricOwner in
+        // platform/runtime executive metrics; sole importer), so no other
+        // id has a statement here. Mirrors the native Procurement bridge
+        // unavailable shape (native-procurement-read.ts) instead of
+        // preparing the empty string.
+        throw new ApiError(503, 'PROCUREMENT_NATIVE_READ_UNAVAILABLE', 'The native Procurement read service is unavailable.');
     }
     return { raw, referenceAtOverride, source: (group, reported) => readMetricSources(sourceDb, id, plannedSql, plannedValues, group, raw, `${spec.dateBasis} · ${f.from} to ${f.to} · ${f.currency}`, reported), watermarks: async () => [] };
 }
