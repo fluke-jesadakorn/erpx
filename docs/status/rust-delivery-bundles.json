@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33265,
+    "revision": 33271,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T12:04:13.658Z",
-      "expiresAt": "2026-12-09T12:34:13.658Z",
+      "heartbeatAt": "2026-12-09T12:04:35.341Z",
+      "expiresAt": "2026-12-09T12:34:35.341Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -358049,6 +358049,54 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.people-payroll.dedupe-pin-sweeps",
+        "goalId": "G4",
+        "owner": "people_payroll",
+        "title": "PP dedupe pin sweeps waves 1-2",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "tests/unit/people_payroll/**"
+        ],
+        "resources": [
+          "owner:people_payroll"
+        ],
+        "claim": null,
+        "baseSha": "0a0e14f4874fde3b017d3afb742e07215299769a",
+        "implementedCommit": "89cad698b018cd51b1cecde7c40ed69689cb319f",
+        "lastPushedSha": "89cad698b018cd51b1cecde7c40ed69689cb319f",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "89cad698b018cd51b1cecde7c40ed69689cb319f",
+            "before": 127,
+            "after": 0,
+            "note": "Test-only: wave1 74 baseline failures (16 files re-pinned, overlap/mixed left) + wave2 53 failures (25 files incl loop-restructure r51/r55 expense oracles + overlap r57/r61/r62 after clientDatabase merge) all re-pinned from current-tree grep evidence; KPI 834/366->278 recomputed by walking PP sources. Combined 40 files green per workers (wave1 edited set 90 passed; wave2 116 passed). No assertions deleted without paired native-presence (except helper-list/KPI exact-count mechanics)."
+          },
+          {
+            "command": "bunx vitest run --config tests/config/vitest.unit.config.mts tests/unit/people_payroll/read-tail-r50-dedupe.test.ts tests/unit/people_payroll/read-tail-r24-dedupe.test.ts tests/unit/people_payroll/read-tail-r61-dedupe.test.ts",
+            "result": "passed",
+            "sourceSha": "89cad698b018cd51b1cecde7c40ed69689cb319f",
+            "note": "Spot re-run 3 files/13 tests green (lead); workers full wave runs green."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "89cad698b018cd51b1cecde7c40ed69689cb319f",
+            "note": "lead re-run no people_payroll test error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -358057,21 +358105,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3279,
-      "migratedPackets": 2802,
+      "totalPackets": 3280,
+      "migratedPackets": 2803,
       "statusCounts": {
         "pending": 47,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2802,
+        "migrated": 2803,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T12:04:23.792Z",
+    "updatedAt": "2026-12-09T12:04:51.769Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
