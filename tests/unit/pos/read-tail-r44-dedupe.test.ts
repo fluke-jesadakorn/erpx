@@ -106,7 +106,7 @@ describe('POS read-tail r44 catalog aggregate head dedupe', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(127);
+    expect(total).toBe(126);
     expect(total).toBeLessThan(172);
   });
 });

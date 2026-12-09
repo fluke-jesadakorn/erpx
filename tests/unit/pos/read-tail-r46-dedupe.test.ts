@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
 
@@ -13,16 +13,15 @@ const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 
 // Verbatim pre-r46 oracles recorded from HEAD 20d6b0f21 (BEFORE=170). Byte-identity
 // oracles only, never live query sources. The folded head is a 21-byte existence
-// guard prefix shared by the POS record-source authority assertion and the POS
-// attachment owner version guard (both POS-owned, SELECT-only, lock-free at the
-// head). Each caller keeps its own interpolated source and WHERE tail, so the
-// zero-arg owner-local renderer preserves the exact rendered byte sequence, bind
-// count and locks. No r35-r45 native/lock/renderer head, registry, advisory lock,
-// PMS fragment, settlement mirror or cross-owner projection is touched.
+// guard prefix formerly shared by the POS record-source authority assertion and
+// the POS attachment owner version guard (both POS-owned, SELECT-only, lock-free
+// at the head). Both sites now delegate to native POS guards, so the TS helper
+// is retired and the head survives only as this byte-identity oracle for the
+// rendered native SQL. No r35-r45 native/lock/renderer head, registry, advisory
+// lock, PMS fragment, settlement mirror or cross-owner projection is touched.
 const HEAD = 'EXISTS(SELECT 1 FROM ';
 const HEAD_SHA = '36027c1d8601019571af9f4e21d4f5d6f9711bb9a956b0d131d22cbe57398aa1';
 const RENDERER_FILE = 'read-tail-r46-exists-source-head-sql.ts';
-const RENDERER = "export const posExistsSourceHeadSql = (): string => 'EXISTS(SELECT 1 FROM ';";
 const CALL = '${posExistsSourceHeadSql()}';
 const NEW_RECORD = '${posExistsSourceHeadSql()}${d.table} s WHERE s.id=? AND s.company_id=? AND s.version=? AND (?::text IS NULL OR s.branch_id=?) AND (?::text IS NULL OR ${department}=?) AND ${assignmentReadSql("s", d.permission).replaceAll("s.department_id", department)})';
 const NEW_ATTACH = '${posExistsSourceHeadSql()}${item.table} WHERE id=? AND company_id=? AND ${column}=?${item.extra ? ` AND ${item.extra}` : ""})';
@@ -41,11 +40,8 @@ const ORACLE_ATTACH = {
 const rendered = (body: string): string => body.split(CALL).join(HEAD);
 
 describe('POS read-tail r46 existence-guard head dedupe', () => {
-  test('fold: byte-identical head is authored once in a zero-arg owner-local renderer', () => {
-    const helper = read(RENDERER_FILE);
-    expect(helper).toContain("import 'server-only';");
-    expect(helper).toContain(RENDERER);
-    expect(occurrences(helper, HEAD)).toBe(1);
+  test('retired: byte-identical head is no longer authored in TS; native guards render it', () => {
+    expect(existsSync(resolve(adapters, RENDERER_FILE))).toBe(false);
     expect(sha(HEAD)).toBe(HEAD_SHA);
     expect(HEAD.length).toBe(21);
     expect(selects(HEAD)).toBe(1);
@@ -126,7 +122,7 @@ describe('POS read-tail r46 existence-guard head dedupe', () => {
     expect(read('addon-package-obligations.ts')).toContain('UNION SELECT s.package_id,s.company_id,');
   });
 
-  test('retirement:ts-statements decreased to 127 (strictly lower than the r46 BEFORE=170 baseline)', () => {
+  test('retirement:ts-statements decreased to 126 (strictly lower than the r46 BEFORE=170 baseline)', () => {
     let total = 0;
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -136,7 +132,7 @@ describe('POS read-tail r46 existence-guard head dedupe', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(127);
+    expect(total).toBe(126);
     expect(total).toBeLessThan(170);
   });
 });

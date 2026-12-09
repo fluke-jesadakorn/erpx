@@ -101,7 +101,7 @@ describe('POS read-tail r40 refund-payment subquery dedupe', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(127);
+    expect(total).toBe(126);
     expect(total).toBeLessThan(176);
   });
 });
