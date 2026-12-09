@@ -72,7 +72,7 @@ describe('Customer 360 read-tail r13 scoped-projection head family', () => {
     const timeline = src('timeline.ts');
     expect(timeline).not.toContain('const scopedProjection = (');
     expect(timeline).toContain('scopedProjection } from "./customer-read-sources"');
-    expect(timeline.match(/\$\{scopedProjection\(/g)).toHaveLength(8); // r9 six + r10 two, unchanged
+    expect(timeline.match(/\$\{scopedProjection\(/g)).toHaveLength(6); // r9 five visible() CTE reads + timeline customers read; r20: the two r10 directory/visible-customer reads are native kinds
   });
 
   it('r3-r12 helpers, locks, native reads and cross-owner pins stay untouched', () => {

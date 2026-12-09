@@ -9,7 +9,11 @@ import {
   type NativeCustomerTimelinePageContext,
 } from '../../../modules/sales/ui/src/public/native-customer-timeline';
 import {
+  RD_TIMELINE_DIRECTORY_1,
+  RD_TIMELINE_DIRECTORY_16,
   RD_TIMELINE_ORDER_EVENT,
+  RD_TIMELINE_VISIBLE_CUSTOMER_9,
+  RD_TIMELINE_VISIBLE_CUSTOMER_16,
   nativeC360ReadStatement,
 } from '../../../modules/customer-360/server/src/adapters/native-customer-360-read';
 
@@ -291,10 +295,10 @@ describe('native Customer 360 timeline transport',()=>{
   expect(customerVisiblePredicate(false,false,false)).toBe("(EXISTS(SELECT 1 FROM scoped_orders o WHERE o.party_id=p.id) OR EXISTS(SELECT 1 FROM scoped_leads l WHERE l.customer_id=p.id) OR FALSE OR FALSE OR FALSE)");
   expect(customerVisiblePredicate(true,true,true).match(/SELECT /g)).toHaveLength(6);
   const source=await (await import('node:fs/promises')).readFile(new URL('../../../modules/customer-360/server/src/adapters/timeline.ts',import.meta.url),'utf8');
-  expect(source.match(/customerVisiblePredicate\(serviceVisible, financeVisible, legalVisible\)/g)).toHaveLength(2);
+  expect(source.match(/customerVisiblePredicate\(serviceVisible, financeVisible, legalVisible\)/g) ?? []).toHaveLength(0); // r20: directory/visible-customer dispatch to native kinds
   // r10: the customer-party projection now composes through the shared scopedProjection helper.
   expect(source).not.toContain('SELECT p.id,p.name,p.code');
-  expect(source.match(/scopedProjection\('p\.id,p\.name,p\.code'/g)).toHaveLength(2);
+  expect(source.match(/scopedProjection\('p\.id,p\.name,p\.code'/g) ?? []).toHaveLength(0); // r20
  });
 
  it('shares one parameterized projection across the non-alias timeline event family',async()=>{
@@ -339,7 +343,7 @@ describe('native Customer 360 timeline transport',()=>{
  const timeline=await read('../../../modules/customer-360/server/src/adapters/timeline.ts');
  expect(timeline).not.toContain('const scopedProjection = ('); // r13 single head now in customer-read-sources
  expect(timeline).toContain('scopedProjection } from "./customer-read-sources"');
- expect(timeline.match(/\$\{scopedProjection\(/g)).toHaveLength(8); // r9 six scoped CTE reads + r10 two directory/visible-customer reads
+ expect(timeline.match(/\$\{scopedProjection\(/g)).toHaveLength(6); // r9 five visible() CTE reads + timeline customers read; r20 directory/visible-customer reads are native kinds
  for(const literal of [
   'WITH scoped_orders AS (SELECT id,company_id,party_id',
   'scoped_leads AS (SELECT l.id,l.title',
@@ -375,10 +379,10 @@ describe('native Customer 360 timeline transport',()=>{
    expect(scopedProjection('p.id,p.name,p.code',parties,`p.id=? AND p.company_id=? AND p.kind='customer' AND ${pred}`)).toBe(visible);
    expect(directory).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|LOCK\s+TABLE/i);
    expect(visible).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|LOCK\s+TABLE/i);
-   // One definition; eight composed sites (six r9 + two r10); the pre-r5 helper is gone.
+   // One definition; six composed sites (five visible() CTE reads + timeline customers read); the pre-r5 helper is gone. r20: the two r10 directory/visible-customer reads are native kinds.
    expect(timeline).not.toContain('const scopedProjection = ('); // r13: head moved to customer-read-sources
    expect(timeline).toContain('scopedProjection } from "./customer-read-sources"');
-   expect(timeline.match(/\$\{scopedProjection\(/g)).toHaveLength(8);
+   expect(timeline.match(/\$\{scopedProjection\(/g)).toHaveLength(6);
    expect(timeline).not.toContain('customerPartySelect');
    expect(timeline).not.toContain('SELECT p.id,p.name,p.code');
    // r5-r9 helpers, the visibility predicate and every lock stay authoritative and untouched.
@@ -437,4 +441,30 @@ describe('native Customer 360 timeline transport',()=>{
    expect(total).toBe(6);
    expect(total).toBeLessThan(7);
   });
+
+   it('r20 native directory/visible-customer plans are admitted and dispatched (site 3 stays on TS)',async()=>{
+    const key='ERPX_NATIVE_CUSTOMER_360_READ_CONFIG';
+    const previous=process.env[key];
+    process.env[key]=config({
+      privateBaseUrl:'http://127.0.0.1:44998',
+      holdings:[{origin:'https://acme.example.com',holdingSlug:'acme',holdingId:'h001',companyId:'company'}],
+    });
+    try{
+      const send=async()=>new Response(JSON.stringify({data:{statement:{sql:'SELECT 1',values:[]}}}),{status:200,headers:{'content-type':'application/json'}});
+      for(const kind of [RD_TIMELINE_DIRECTORY_1,RD_TIMELINE_DIRECTORY_16,RD_TIMELINE_VISIBLE_CUSTOMER_9,RD_TIMELINE_VISIBLE_CUSTOMER_16]){
+        const planned=await nativeC360ReadStatement(kind,[],send);
+        expect(planned.sql).toBe('SELECT 1');
+      }
+      await expect(nativeC360ReadStatement('c360_rd_timeline_directory_17',[],send)).rejects.toThrow();
+      const source=await (await import('node:fs/promises')).readFile(new URL('../../../modules/customer-360/server/src/adapters/timeline.ts',import.meta.url),'utf8');
+      expect(source).toContain('executeNativeAll<{id:string;name:string;code:string}>(write,await nativeC360ReadStatement(directoryKinds[');
+      expect(source).toContain('executeNativeFirst<{id:string;name:string;code:string}>(write,await nativeC360ReadStatement(visibleCustomerKinds[');
+      expect(source).not.toContain('ORDER BY p.name,p.id LIMIT 201');
+      expect(source).not.toContain('customerVisiblePredicate(');
+      // r20 leaves the events page on TypeScript pending a bind-cap decision.
+      expect(source).toContain('write.prepare(`${events.sql} WHERE e.customer_id=?');
+    }finally{
+      if(previous===undefined)delete process.env[key];else process.env[key]=previous;
+    }
+   });
 });

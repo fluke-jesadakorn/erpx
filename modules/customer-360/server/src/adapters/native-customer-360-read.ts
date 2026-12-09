@@ -17,10 +17,74 @@ export const RD_PORTAL_ACTION_BY_BINDING = 'c360_rd_portal_action_by_binding';
 export const RD_PORTAL_PACKAGE_OBLIGATIONS = 'c360_rd_portal_package_obligations';
 export const RD_COMPANY_SCOPE_PORTAL_RELEASE = 'c360_rd_company_scope_portal_release';
 export const RD_TIMELINE_ORDER_EVENT = 'c360_rd_timeline_order_event';
+export const RD_TIMELINE_DIRECTORY_1 = 'c360_rd_timeline_directory_1';
+export const RD_TIMELINE_DIRECTORY_2 = 'c360_rd_timeline_directory_2';
+export const RD_TIMELINE_DIRECTORY_3 = 'c360_rd_timeline_directory_3';
+export const RD_TIMELINE_DIRECTORY_4 = 'c360_rd_timeline_directory_4';
+export const RD_TIMELINE_DIRECTORY_5 = 'c360_rd_timeline_directory_5';
+export const RD_TIMELINE_DIRECTORY_6 = 'c360_rd_timeline_directory_6';
+export const RD_TIMELINE_DIRECTORY_7 = 'c360_rd_timeline_directory_7';
+export const RD_TIMELINE_DIRECTORY_8 = 'c360_rd_timeline_directory_8';
+export const RD_TIMELINE_DIRECTORY_9 = 'c360_rd_timeline_directory_9';
+export const RD_TIMELINE_DIRECTORY_10 = 'c360_rd_timeline_directory_10';
+export const RD_TIMELINE_DIRECTORY_11 = 'c360_rd_timeline_directory_11';
+export const RD_TIMELINE_DIRECTORY_12 = 'c360_rd_timeline_directory_12';
+export const RD_TIMELINE_DIRECTORY_13 = 'c360_rd_timeline_directory_13';
+export const RD_TIMELINE_DIRECTORY_14 = 'c360_rd_timeline_directory_14';
+export const RD_TIMELINE_DIRECTORY_15 = 'c360_rd_timeline_directory_15';
+export const RD_TIMELINE_DIRECTORY_16 = 'c360_rd_timeline_directory_16';
+export const RD_TIMELINE_VISIBLE_CUSTOMER_1 = 'c360_rd_timeline_visible_customer_1';
+export const RD_TIMELINE_VISIBLE_CUSTOMER_2 = 'c360_rd_timeline_visible_customer_2';
+export const RD_TIMELINE_VISIBLE_CUSTOMER_3 = 'c360_rd_timeline_visible_customer_3';
+export const RD_TIMELINE_VISIBLE_CUSTOMER_4 = 'c360_rd_timeline_visible_customer_4';
+export const RD_TIMELINE_VISIBLE_CUSTOMER_5 = 'c360_rd_timeline_visible_customer_5';
+export const RD_TIMELINE_VISIBLE_CUSTOMER_6 = 'c360_rd_timeline_visible_customer_6';
+export const RD_TIMELINE_VISIBLE_CUSTOMER_7 = 'c360_rd_timeline_visible_customer_7';
+export const RD_TIMELINE_VISIBLE_CUSTOMER_8 = 'c360_rd_timeline_visible_customer_8';
+export const RD_TIMELINE_VISIBLE_CUSTOMER_9 = 'c360_rd_timeline_visible_customer_9';
+export const RD_TIMELINE_VISIBLE_CUSTOMER_10 = 'c360_rd_timeline_visible_customer_10';
+export const RD_TIMELINE_VISIBLE_CUSTOMER_11 = 'c360_rd_timeline_visible_customer_11';
+export const RD_TIMELINE_VISIBLE_CUSTOMER_12 = 'c360_rd_timeline_visible_customer_12';
+export const RD_TIMELINE_VISIBLE_CUSTOMER_13 = 'c360_rd_timeline_visible_customer_13';
+export const RD_TIMELINE_VISIBLE_CUSTOMER_14 = 'c360_rd_timeline_visible_customer_14';
+export const RD_TIMELINE_VISIBLE_CUSTOMER_15 = 'c360_rd_timeline_visible_customer_15';
+export const RD_TIMELINE_VISIBLE_CUSTOMER_16 = 'c360_rd_timeline_visible_customer_16';
 export { LK_PORTAL_ACTIONS_SOURCE } from './native-customer-360-lock';
 
 const KINDS = new Set<string>([
   RD_TIMELINE_ORDER_EVENT,
+  RD_TIMELINE_DIRECTORY_1,
+  RD_TIMELINE_DIRECTORY_2,
+  RD_TIMELINE_DIRECTORY_3,
+  RD_TIMELINE_DIRECTORY_4,
+  RD_TIMELINE_DIRECTORY_5,
+  RD_TIMELINE_DIRECTORY_6,
+  RD_TIMELINE_DIRECTORY_7,
+  RD_TIMELINE_DIRECTORY_8,
+  RD_TIMELINE_DIRECTORY_9,
+  RD_TIMELINE_DIRECTORY_10,
+  RD_TIMELINE_DIRECTORY_11,
+  RD_TIMELINE_DIRECTORY_12,
+  RD_TIMELINE_DIRECTORY_13,
+  RD_TIMELINE_DIRECTORY_14,
+  RD_TIMELINE_DIRECTORY_15,
+  RD_TIMELINE_DIRECTORY_16,
+  RD_TIMELINE_VISIBLE_CUSTOMER_1,
+  RD_TIMELINE_VISIBLE_CUSTOMER_2,
+  RD_TIMELINE_VISIBLE_CUSTOMER_3,
+  RD_TIMELINE_VISIBLE_CUSTOMER_4,
+  RD_TIMELINE_VISIBLE_CUSTOMER_5,
+  RD_TIMELINE_VISIBLE_CUSTOMER_6,
+  RD_TIMELINE_VISIBLE_CUSTOMER_7,
+  RD_TIMELINE_VISIBLE_CUSTOMER_8,
+  RD_TIMELINE_VISIBLE_CUSTOMER_9,
+  RD_TIMELINE_VISIBLE_CUSTOMER_10,
+  RD_TIMELINE_VISIBLE_CUSTOMER_11,
+  RD_TIMELINE_VISIBLE_CUSTOMER_12,
+  RD_TIMELINE_VISIBLE_CUSTOMER_13,
+  RD_TIMELINE_VISIBLE_CUSTOMER_14,
+  RD_TIMELINE_VISIBLE_CUSTOMER_15,
+  RD_TIMELINE_VISIBLE_CUSTOMER_16,
   RD_COMPANY_SCOPE_PORTAL_RELEASE,
   RD_PORTAL_ACTION_BY_KEY,
   RD_PORTAL_ACTION_BY_BINDING,
