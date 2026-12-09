@@ -341221,9 +341221,9 @@
     "updatedAt": "2026-12-09T01:16:15.064Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
-      "verifiedPushedCheckpoint": "88442c37aeb1b52bf741b0ad04fbfd5d2a0f0598",
-      "remoteVerifiedAt": "origin/codex/rust-backend-migration matched 88442c37aeb1b52bf741b0ad04fbfd5d2a0f0598 (code) with 56aa818ea (ledger) before the final docs commit.",
-      "summary": "Under run-20261209-g5-lead-r2, 88442c37a retired the Legal attachment purchase source read and guard into native kinds. Strict audit 380 -> 378 with executeCommand 0; legal reads 153; legal guards 31; Legal SELECT pin 22. Legal lib 176/176; package-obligations-native 15/15; legal application 73/73; runtime executive-connections 8/8; typecheck passes. Migrated 2598, blocked 453, open retire.* 340. G5/integration.final remains open because 378 static TypeScript SQL sites and 340 open retire.* bindings remain. A1 acceptance, staging and production traffic remain deferred.",
+      "verifiedPushedCheckpoint": "cadb67ce704853b3f80cf39ea557da12ae025dd8",
+      "remoteVerifiedAt": "origin/codex/rust-backend-migration matched cadb67ce704853b3f80cf39ea557da12ae025dd8 (code) with 92a47f6e0 (ledger) before the final docs commit.",
+      "summary": "Under run-20261209-g5-lead-r2, cadb67ce7 retired the Legal canonical attachment image and current-assignment scope variants into native kinds. Strict audit 378 -> 376 with executeCommand 0; legal reads 158; Legal SELECT pin 22. Legal lib 176/176; package-obligations-native 15/15; legal application 73/73; runtime executive-connections 8/8; typecheck passes. Migrated 2599, blocked 453, open retire.* 340. G5/integration.final remains open because 376 static TypeScript SQL sites and 340 open retire.* bindings remain. A1 acceptance, staging and production traffic remain deferred.",
       "retained": "TypeScript presentation/transport and owner adapters that still appear in the strict audit; no SQL-text plan or separate-transaction facade is counted as native execution.",
       "blockers": [
         "G5 strict audit: 1317 static TypeScript SQL call sites remain across 551 files; 814 are dynamic renderers and 35 are caller-unit sql-value transports.",
@@ -341233,10 +341233,10 @@
       ],
       "nextAction": "Pick one bounded owner slice whose native registry and caller parity already exist, convert only fixed literal/lock/guard sites first, run the scoped audit and owner tests, then hand off to the lead for review, commit and push. Do not claim integration.final until the 1317 static sites and the 433 open retire.* bindings are closed.",
       "checks": {
-        "strictSqlAudit": "TS_SQL_EXECUTION_AUDIT:378 at 88442c37a (global static inventory); --check still fails because the G5 target is 0.",
-        "executionKpi": "TOTAL 5568 TS files, 0 executeCommand/nativeExecuteCommand call sites at 88442c37a.",
-        "typecheck": "bun run typecheck exit 0 at 88442c37a.",
-        "legal": "cargo test -p erpx-legal-server --lib 176/176; read kinds 153; guard kinds 31; package-obligations-native 15/15; legal application 73/73; SELECT pin 22.",
+        "strictSqlAudit": "TS_SQL_EXECUTION_AUDIT:376 at cadb67ce7 (global static inventory); --check still fails because the G5 target is 0.",
+        "executionKpi": "TOTAL 5568 TS files, 0 executeCommand/nativeExecuteCommand call sites at cadb67ce7.",
+        "typecheck": "bun run typecheck exit 0 at cadb67ce7.",
+        "legal": "cargo test -p erpx-legal-server --lib 176/176; read kinds 158; guard kinds 31; package-obligations-native 15/15; legal application 73/73; SELECT pin 22.",
         "people_payroll": "Earlier checks remain: cargo test -p erpx-people-payroll-server --lib 287/287; SELECT pin 391; read registry 593; lock registry 95; guard registry 204; read-plan 30/30; r21 dedupe 4/4; accounting 103/103; rust-payroll-accounting passed.",
         "talent": "Earlier checks remain: cargo test -p erpx-talent-server --lib 33/33; read registry 57; SELECT pin 5; requisition transport 41/41.",
         "finance": "Earlier checks remain: cargo test -p erpx-finance-server --lib 229/229; read registry 789; SELECT pin 697; native read-plan 190/190.",
@@ -341260,7 +341260,7 @@
       "wipReviewed": true,
       "previousRunStopped": true
     },
-    "lastPushedSha": "88442c37aeb1b52bf741b0ad04fbfd5d2a0f0598",
+    "lastPushedSha": "cadb67ce704853b3f80cf39ea557da12ae025dd8",
     "lastKpi": 0,
     "statusCounts": {
       "done": 51,
@@ -341329,5 +341329,5 @@
       }
     ]
   },
-  "lastPushedSha": "88442c37aeb1b52bf741b0ad04fbfd5d2a0f0598"
+  "lastPushedSha": "cadb67ce704853b3f80cf39ea557da12ae025dd8"
 }
