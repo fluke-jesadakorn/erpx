@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32950,
+    "revision": 32957,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T11:16:23.807Z",
-      "expiresAt": "2026-12-09T11:46:23.807Z",
+      "heartbeatAt": "2026-12-09T11:17:11.427Z",
+      "expiresAt": "2026-12-09T11:47:11.427Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -355014,6 +355014,121 @@
         "nextAction": "16 future built/eng kinds need release substitution in owner plan routes (PMS with_release pattern, fail-closed unbuilt) + trailing scheduled/eng fragment validation ported from PMS validate_eng_predicate; PP assembled_fragment_read currently validates only empty/semicolon. Stale PP dedupe pins (834-family) separate sweep.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.operations.prod-gate-widening",
+        "goalId": "G4",
+        "owner": "operations",
+        "title": "Operations prod rollout fragment gate widening",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/operations/server/src/adapters/record-purchases.ts",
+          "modules/operations/server/src/adapters/people-evaluation-work-facts.ts",
+          "modules/operations/server/src/adapters/work-task-purchases.ts",
+          "modules/operations/server/src/adapters/staff-task-read.ts",
+          "modules/operations/server/src/adapters/executive-main-evidence-sources.ts",
+          "tests/unit/operations/**"
+        ],
+        "resources": [
+          "owner:operations"
+        ],
+        "claim": null,
+        "baseSha": "eba4a694434ddde3f077ba16297f072c9d6e61a8",
+        "implementedCommit": "80206a4298367d12740cc85053b076b42ef29ed5",
+        "lastPushedSha": "80206a4298367d12740cc85053b076b42ef29ed5",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "80206a4298367d12740cc85053b076b42ef29ed5",
+            "before": 348,
+            "after": 9,
+            "residual": [
+              {
+                "path": "modules/operations/server/src/adapters/record-purchases.ts",
+                "writes": 3,
+                "removalTaskId": "retire.operations.eng-alert-dimflag",
+                "removalCondition": "Eng dim-flag admission for attested fragments; empty/semicolon/mismatch stay fail-closed."
+              },
+              {
+                "path": "modules/operations/server/src/adapters/people-evaluation-work-facts.ts",
+                "writes": 2,
+                "removalTaskId": "retire.operations.eng-alert-dimflag",
+                "removalCondition": "Same eng dim-flag admission."
+              },
+              {
+                "path": "modules/operations/server/src/adapters/work-task-purchases.ts",
+                "writes": 1,
+                "removalTaskId": "retire.operations.eng-alert-dimflag",
+                "removalCondition": "Same."
+              },
+              {
+                "path": "modules/operations/server/src/adapters/staff-task-read.ts",
+                "writes": 1,
+                "removalTaskId": "retire.operations.eng-alert-dimflag",
+                "removalCondition": "Same."
+              },
+              {
+                "path": "modules/operations/server/src/adapters/executive-main-evidence-sources.ts",
+                "writes": 2,
+                "removalTaskId": "retire.operations.eng-alert-dimflag",
+                "removalCondition": "Same eng admission for frag dispatch."
+              }
+            ],
+            "note": "Gate widening only, 0 new kinds (READS 519 unchanged). Prod form proof: release modules render EXISTS-rollout (build-varying stamp in real builds), projects fixed FALSE; scheduled slots live INSIDE verbatim fragments so existing templates are byte-identical dev/prod — prod admitted iff engineeringVerificationPredicate==='FALSE' (legal precedent form check), engineering_subject marker still rejected. Counting: 348 assembly-check renders across prior censuses -> 9 retained gated prepares (eng/unsafe classes). Alert census-only (build-varying rollout templates cannot freeze)."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "80206a4298367d12740cc85053b076b42ef29ed5",
+            "note": "149 passed (lead re-verified; no Rust change)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "80206a4298367d12740cc85053b076b42ef29ed5",
+            "note": "worker exit 0; lead re-run no operations error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead; eng/alert tracked.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.operations.eng-alert-dimflag",
+        "goalId": "G4",
+        "owner": "operations",
+        "title": "Operations eng dim-flag and alert fragmentization",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/operations/server/src/adapters/work-task-alert-purchases.ts",
+          "modules/operations/server/src/adapters/native_operations_read_sql.rs",
+          "modules/operations/server/src/adapters/native-operations-read.ts",
+          "tests/unit/operations/**"
+        ],
+        "resources": [
+          "owner:operations"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Eng-attested fragments (run-varying literals) admitted via legal ENG dim-flag validated scheduled bind per fragment site; work-task-alert needs fragment-ization (prefix+where two-marker splice) + prod rollout templates are build-varying (stamp literals) so alert prod stays fallback until scheduled-fragment validation channel covers it.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -355022,21 +355137,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3226,
-      "migratedPackets": 2750,
+      "totalPackets": 3228,
+      "migratedPackets": 2751,
       "statusCounts": {
-        "pending": 46,
+        "pending": 47,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2750,
+        "migrated": 2751,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T11:16:54.054Z",
+    "updatedAt": "2026-12-09T11:17:21.211Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
