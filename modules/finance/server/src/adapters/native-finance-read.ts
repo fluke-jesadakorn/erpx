@@ -294,6 +294,7 @@ export const FINANCE_RD_PROJECT_PACKAGE_OBLIGATIONS = 'finance_rd_project_packag
 export const FINANCE_RD_MARKETING_PACKAGE_OBLIGATIONS = 'finance_rd_marketing_package_obligations';
 export const FINANCE_RD_POS_PACKAGE_OBLIGATIONS = 'finance_rd_pos_package_obligations';
 export const FINANCE_RD_PMS_PACKAGE_OBLIGATIONS = 'finance_rd_pms_package_obligations';
+export const FINANCE_RD_ASSETS_PACKAGE_OBLIGATIONS = 'finance_rd_assets_package_obligations';
 export const FINANCE_RD_DOCUMENT_SERVICE_STOCK_GUARD = 'finance_rd_document_service_stock_guard';
 export const FINANCE_RD_DOCUMENT_POS_STOCK_GUARD = 'finance_rd_document_pos_stock_guard';
 export const FINANCE_RD_DOCUMENT_MANUFACTURING_STOCK_GUARD = 'finance_rd_document_manufacturing_stock_guard';
