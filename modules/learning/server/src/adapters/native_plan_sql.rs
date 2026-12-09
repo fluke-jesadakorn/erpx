@@ -172,6 +172,7 @@ pub const LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_ENG_DEPARTMENT: &str = "lear
 pub const LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_ENG_TITLE: &str = "learning_rd_exec_metric_overdue_scheduled_eng_title";
 pub const LEARNING_RD_RECORD_READ_SCHEDULED_ENG_PERMITTED: &str = "learning_rd_record_read_scheduled_eng_permitted";
 pub const LEARNING_RD_RECORD_READ_SCHEDULED_ENG_DENIED: &str = "learning_rd_record_read_scheduled_eng_denied";
+pub const LEARNING_RD_CURRENT_ASSIGNMENT_RECORDS_ANY_PERMISSION: &str = "learning_rd_current_assignment_records_any_permission";
 
 const KINDS: &[&str] = &[
     LEARNING_RD_ATTACHMENT_PURCHASE_COURSE_SOURCE,
@@ -267,6 +268,7 @@ const KINDS: &[&str] = &[
     LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_ENG_TITLE,
     LEARNING_RD_RECORD_READ_SCHEDULED_ENG_PERMITTED,
     LEARNING_RD_RECORD_READ_SCHEDULED_ENG_DENIED,
+    LEARNING_RD_CURRENT_ASSIGNMENT_RECORDS_ANY_PERMISSION,
 ];
 
 /// Every allow-listed owner plan kind in registry order.
@@ -634,7 +636,7 @@ mod tests {
 
     #[test]
     fn registry_has_exactly_the_retired_owner_kinds() {
-        assert_eq!(kinds().len(), 93);
+        assert_eq!(kinds().len(), 94);
         assert_eq!(sources().statements.len(), kinds().len() + 1); // +1 built segment template entry (not a plan kind)
         for kind in kinds() {
             assert!(statement(kind).is_some(), "{kind}");
@@ -825,6 +827,7 @@ mod tests {
             (LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_ENG_TITLE, 2395usize, 8usize, "b85a36361b216b54d2a7e5b15dd0e4aced1be56f925923bd35902881fb759568"),
             (LEARNING_RD_RECORD_READ_SCHEDULED_ENG_PERMITTED, 5070usize, 11usize, "2ebdc44a5a8e0367a4e9841917138ee3af84cb39437df863d1323f358164c255"),
             (LEARNING_RD_RECORD_READ_SCHEDULED_ENG_DENIED, 5071usize, 11usize, "76d957a0feeda1f11ae4451182ffacf820ebe26412b8ebc0809a35ee60aed7e7"),
+            (LEARNING_RD_CURRENT_ASSIGNMENT_RECORDS_ANY_PERMISSION, 962usize, 10usize, "feb3466378199f21d65d59840fcda9fc7d3ffc87976c6cfdd694460a32c28fd9"),
         ] {
             let sql = statement(kind).expect("kind");
             assert_eq!(sql.len(), bytes, "{kind}");
@@ -1013,7 +1016,7 @@ mod tests {
         // purchase read witness carried one. Every kind now balances.
         assert_eq!(
             digest(LEARNING_PLAN_SOURCES_JSON),
-            "ba7fcfd1aacbab4493e12b375a56f64b85352675217f13f088df6f1bd4bd6d56"
+            "0fc20ea4d6c0fcf9d458ef0baaa2b670683678980aa5ec3f66691d26ca01a97f"
         );
     }
 }

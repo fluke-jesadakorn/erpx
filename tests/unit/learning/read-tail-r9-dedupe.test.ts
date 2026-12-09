@@ -27,11 +27,11 @@ describe('Learning read-tail r9 current assignment read-scope head', () => {
     readOnly(prePurchase);
   });
 
-  test('family is defined once and composed at both callers', () => {
+  test('family is defined once and composed at no TypeScript caller', () => {
     const shared = src('learning-read-sql.ts');
     expect(shared.match(/export const currentAssignmentScopeHead =/g) ?? []).toHaveLength(1);
     const purchases = src('purchases.ts');
-    expect(purchases.match(/currentAssignmentScopeHead\(/g) ?? []).toHaveLength(1);
+    expect(purchases.match(/currentAssignmentScopeHead\(/g) ?? []).toHaveLength(0);
     expect(purchases).not.toContain('allowed FROM\n ${actorScopeProbe}) learning_scope');
     // d638334fc moved the metric current-assignment head into the native owner plan.
     const metric = src('metric-purchases.ts');

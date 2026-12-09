@@ -130,12 +130,13 @@ describe('Learning read-tail r22 module-grant head fold', () => {
   test('both callers, their binds and every lock/native source stay untouched', () => {
     const purchases = src('purchases.ts');
     const evaluation = src('evaluation-source-policy.ts');
-    for (const name of ['purchases.ts', 'evaluation-source-policy.ts']) {
+    for (const [name, count] of [['purchases.ts', 0], ['evaluation-source-policy.ts', 1]] as const) {
       const text = src(name);
-      expect(text.match(/moduleGrantAssignmentProbe\(/g) ?? []).toHaveLength(1);
+      expect(text.match(/moduleGrantAssignmentProbe\(/g) ?? []).toHaveLength(count);
       expect(text).not.toContain('SELECT 1 FROM erpx_json_each(');
     }
-    expect(purchases).toContain('moduleGrantAssignmentProbe(');
+    expect(purchases).not.toContain('moduleGrantAssignmentProbe(');
+    expect(purchases).toContain('LEARNING_RD_CURRENT_ASSIGNMENT_RECORDS_ANY_PERMISSION');
     expect(evaluation).toContain('moduleGrantAssignmentProbe(');
 
     const shared = src('learning-read-sql.ts');

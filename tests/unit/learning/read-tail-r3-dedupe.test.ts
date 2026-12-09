@@ -72,9 +72,11 @@ describe('Learning read-tail r3 byte-identical / parameterized family dedupe', (
     for (const name of ['purchases.ts', 'evaluation-source-policy.ts']) {
       const text = src(name);
       expect(text).not.toContain("SELECT 1 FROM erpx_json_each(");
-      // r7 composes it through moduleGrantAssignmentProbe; no inline grant survives.
-      expect(text).toContain('moduleGrantAssignmentProbe(');
     }
+    // r7 composes it through moduleGrantAssignmentProbe; no inline grant survives.
+    // The purchases caller is native-planned now; the policy caller still composes it.
+    expect(src('purchases.ts')).not.toContain('moduleGrantAssignmentProbe(');
+    expect(src('evaluation-source-policy.ts')).toContain('moduleGrantAssignmentProbe(');
     const shared = src('learning-read-sql.ts');
     expect(shared.match(/export const learningModuleGrantProbe =/g) ?? []).toHaveLength(1);
     expect(src('native_lane_31/postgres.rs')).toContain('SELECT a.id,a.version,a.status,a.due_date,a.updated_at,c.title course_title,c.required_for');

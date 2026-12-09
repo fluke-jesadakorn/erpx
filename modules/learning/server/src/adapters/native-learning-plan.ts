@@ -67,6 +67,11 @@ export const LEARNING_RD_RECORD_READ_DEV_DENIED = 'learning_rd_record_read_dev_d
 export const LEARNING_RD_RECORD_READ_PROD_PERMITTED = 'learning_rd_record_read_prod_permitted';
 export const LEARNING_RD_RECORD_READ_PROD_DENIED = 'learning_rd_record_read_prod_denied';
 export const LEARNING_RD_CURRENT_ASSIGNMENT_RECORDS_READ = 'learning_rd_current_assignment_records_read';
+/** Bind-parameterized current-assignment kind for any other permission: the
+ * permission rides the iam_role_allows bind slot (bind index 3, after the
+ * assignment/user/role triple), byte-identical to the closed kinds with the
+ * literal swapped for a bind. */
+export const LEARNING_RD_CURRENT_ASSIGNMENT_RECORDS_ANY_PERMISSION = 'learning_rd_current_assignment_records_any_permission';
 export const LEARNING_RD_CURRENT_ASSIGNMENT_RECORDS_WRITE = 'learning_rd_current_assignment_records_write';
 export const LEARNING_RD_CURRENT_ASSIGNMENT_RECORDS_REVIEW = 'learning_rd_current_assignment_records_review';
 export const LEARNING_RD_ATTACHMENT_CURRENT_PLAIN = 'learning_rd_attachment_current_plain';
