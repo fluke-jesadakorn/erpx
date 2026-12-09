@@ -1276,6 +1276,9 @@ pub const FINANCE_RD_CALENDAR_SUPPLIER_BATCHES_SHADOW: &str = "finance_rd_calend
 pub const FINANCE_RD_CALENDAR_SUPPLIER_BATCHES_ENFORCED: &str = "finance_rd_calendar_supplier_batches_enforced";
 pub const RD_CONTRACT_CONFIGURATION_ACCOUNTS: &str = "finance_rd_contract_configuration_accounts";
 pub const RD_INVOICE_LINE_ACCOUNTS: &str = "finance_rd_invoice_line_accounts";
+pub const FINANCE_RD_CALENDAR_REFUNDS_DISABLED: &str = "finance_rd_calendar_refunds_disabled";
+pub const FINANCE_RD_CALENDAR_REFUNDS_SHADOW: &str = "finance_rd_calendar_refunds_shadow";
+pub const FINANCE_RD_CALENDAR_REFUNDS_ENFORCED: &str = "finance_rd_calendar_refunds_enforced";
 const SQL_FINANCE_RD_PMS_DAY_STOCK_LEDGER: &str = "SELECT COALESCE(SUM(l.debit_minor-l.credit_minor),0) n FROM finance_journal_lines l\n    JOIN finance_journals j ON j.id=l.journal_id\n    WHERE j.company_id=? AND j.entry_date=? AND j.source_type='pos' AND j.status='posted'\n      AND l.dimension_json::jsonb->>'branchId'=?\n      AND l.account_id IN (SELECT DISTINCT s.accounts_json::jsonb->>'inventory' FROM pos_sales s WHERE s.company_id=j.company_id AND s.branch_id=?) AND EXISTS(SELECT 1 FROM pos_registers r WHERE r.property_id=? AND (EXISTS(SELECT 1 FROM pos_sales s WHERE s.register_id=r.id AND s.company_id=j.company_id AND (s.id=j.source_id OR EXISTS(SELECT 1 FROM pos_lines li WHERE li.sale_id=s.id AND li.fulfillment_id=j.source_id) OR EXISTS(SELECT 1 FROM pos_refunds rf WHERE rf.sale_id=s.id AND rf.id=j.source_id))) OR EXISTS(SELECT 1 FROM pos_shifts sh WHERE sh.register_id=r.id AND sh.id=j.source_id AND sh.company_id=j.company_id)))";
 const SQL_FINANCE_RD_PMS_DAY_UNBALANCED_JOURNALS: &str = r#"SELECT count(*) n FROM (
       SELECT j.id FROM finance_journals j JOIN finance_journal_lines l ON l.journal_id=j.id
@@ -1437,6 +1440,46 @@ const SQL_FINANCE_RD_CALENDAR_SUPPLIER_BATCHES_ENFORCED: &str = r#"WITH finance_
 const SQL_RD_CONTRACT_CONFIGURATION_ACCOUNTS: &str = "SELECT id,category,control_kind,currency,version FROM finance_accounts WHERE company_id=? AND chart_id=? AND status='active' AND id = ANY(string_to_array(?::text,',')) ORDER BY id";
 const READ_CONTRACT_CONFIGURATION_ACCOUNTS: NativeReadStatement = NativeReadStatement { kind: RD_CONTRACT_CONFIGURATION_ACCOUNTS, sql: SQL_RD_CONTRACT_CONFIGURATION_ACCOUNTS, bind_count: 3, scope: "holding" };
 const SQL_RD_INVOICE_LINE_ACCOUNTS: &str = r#"SELECT id,chart_id,code,name,category,currency,version,status FROM finance_accounts WHERE company_id=? AND id = ANY(string_to_array(?::text,','))"#;
+const SQL_FINANCE_RD_CALENDAR_REFUNDS_DISABLED: &str = r#"
+ SELECT i.id,i.obligation_id,i.planned_date,i.status,i.version,i.prepared_by,o.branch_id,o.department_id,COALESCE(r.number,c.number) number,coalesce((SELECT legal_name FROM hr_people WHERE user_id=i.prepared_by AND company_id=o.company_id AND merged_into_id IS NULL LIMIT 1),'Treasury') owner_name
+ FROM finance_refund_instructions i JOIN finance_refund_obligations o ON o.id=i.obligation_id LEFT JOIN commerce_returns r ON r.id=o.return_id AND r.company_id=o.company_id LEFT JOIN finance_billing_corrections c ON c.id=o.billing_correction_id AND c.company_id=o.company_id
+ WHERE (r.id IS NOT NULL OR c.id IS NOT NULL) AND o.company_id=? AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?)
+ AND coalesce(o.department_id,o.branch_id,o.company_id) IN (SELECT jsonb_array_elements_text(?::jsonb))
+ AND i.planned_date>=? AND i.planned_date<? AND i.status NOT IN ('cancelled','failed')
+ AND (?='team' OR i.prepared_by=? OR o.created_by=? OR o.approved_by=?)
+ AND (?::text IS NULL OR i.prepared_by IN (SELECT user_id FROM hr_people WHERE id=? AND company_id=o.company_id))
+ AND (?='' OR COALESCE(r.number,c.number) ILIKE '%'||?||'%') AND TRUE ORDER BY i.id LIMIT ?"#;
+const READ_FINANCE_RD_CALENDAR_REFUNDS_DISABLED: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_CALENDAR_REFUNDS_DISABLED, sql: SQL_FINANCE_RD_CALENDAR_REFUNDS_DISABLED, bind_count: 17, scope: "holding" };
+const SQL_FINANCE_RD_CALENDAR_REFUNDS_SHADOW: &str = r#"WITH finance_calendar_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) 
+ SELECT i.id,i.obligation_id,i.planned_date,i.status,i.version,i.prepared_by,o.branch_id,o.department_id,COALESCE(r.number,c.number) number,coalesce((SELECT legal_name FROM hr_people WHERE user_id=i.prepared_by AND company_id=o.company_id AND merged_into_id IS NULL LIMIT 1),'Treasury') owner_name
+ FROM finance_refund_instructions i JOIN finance_refund_obligations o ON o.id=i.obligation_id LEFT JOIN commerce_returns r ON r.id=o.return_id AND r.company_id=o.company_id LEFT JOIN finance_billing_corrections c ON c.id=o.billing_correction_id AND c.company_id=o.company_id
+ WHERE (r.id IS NOT NULL OR c.id IS NOT NULL) AND o.company_id=? AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?)
+ AND coalesce(o.department_id,o.branch_id,o.company_id) IN (SELECT jsonb_array_elements_text(?::jsonb))
+ AND i.planned_date>=? AND i.planned_date<? AND i.status NOT IN ('cancelled','failed')
+ AND (?='team' OR i.prepared_by=? OR o.created_by=? OR o.approved_by=?)
+ AND (?::text IS NULL OR i.prepared_by IN (SELECT user_id FROM hr_people WHERE id=? AND company_id=o.company_id))
+ AND (?='' OR COALESCE(r.number,c.number) ILIKE '%'||?||'%') AND TRUE AND o.company_id=? AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?) AND (SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=finance_calendar_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'finance.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=finance_calendar_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=finance_calendar_scope.department_id)) FROM (SELECT o.company_id,o.branch_id branch_id,o.department_id department_id) finance_calendar_scope) ORDER BY i.id LIMIT ?"#;
+const READ_FINANCE_RD_CALENDAR_REFUNDS_SHADOW: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_CALENDAR_REFUNDS_SHADOW, sql: SQL_FINANCE_RD_CALENDAR_REFUNDS_SHADOW, bind_count: 25, scope: "holding" };
+const SQL_FINANCE_RD_CALENDAR_REFUNDS_ENFORCED: &str = r#"WITH finance_calendar_clock AS MATERIALIZED (SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint now_ms) 
+ SELECT i.id,i.obligation_id,i.planned_date,i.status,i.version,i.prepared_by,o.branch_id,o.department_id,COALESCE(r.number,c.number) number,coalesce((SELECT legal_name FROM hr_people WHERE user_id=i.prepared_by AND company_id=o.company_id AND merged_into_id IS NULL LIMIT 1),'Treasury') owner_name
+ FROM finance_refund_instructions i JOIN finance_refund_obligations o ON o.id=i.obligation_id LEFT JOIN commerce_returns r ON r.id=o.return_id AND r.company_id=o.company_id LEFT JOIN finance_billing_corrections c ON c.id=o.billing_correction_id AND c.company_id=o.company_id
+ WHERE (r.id IS NOT NULL OR c.id IS NOT NULL) AND o.company_id=? AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?)
+ AND coalesce(o.department_id,o.branch_id,o.company_id) IN (SELECT jsonb_array_elements_text(?::jsonb))
+ AND i.planned_date>=? AND i.planned_date<? AND i.status NOT IN ('cancelled','failed')
+ AND (?='team' OR i.prepared_by=? OR o.created_by=? OR o.approved_by=?)
+ AND (?::text IS NULL OR i.prepared_by IN (SELECT user_id FROM hr_people WHERE id=? AND company_id=o.company_id))
+ AND (?='' OR COALESCE(r.number,c.number) ILIKE '%'||?||'%') AND (SELECT (((EXISTS(SELECT 1 FROM (SELECT package_id,package_version FROM company_package_grants WHERE company_id=o.company_id AND starts_at<=finance_calendar_clock.now_ms AND state<>'inactive'
+      UNION SELECT package_id,package_version FROM company_package_history_rights WHERE company_id=o.company_id AND retained_at<=finance_calendar_clock.now_ms
+        AND retained_at>=0 AND retained_at<=9007199254740991 AND source_grant_version>0 AND source_event_id<>'') purchase WHERE purchase.package_id='finance' AND purchase.package_version=1)))) FROM finance_calendar_clock) AND o.company_id=? AND (?::text IS NULL OR o.branch_id=?) AND (?::text IS NULL OR o.department_id=?) AND (SELECT EXISTS(SELECT 1 FROM assignments g WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=finance_calendar_scope.company_id
+    AND iam_assignment_active(g.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_principal_active(g.user_id,g.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+    AND iam_role_allows(g.role,g.company_id,'finance.read')
+    AND (g.scope_kind='holding' OR g.scope_kind='branch' AND g.scope_node_id=finance_calendar_scope.branch_id OR g.scope_kind='department' AND g.scope_node_id=finance_calendar_scope.department_id)) FROM (SELECT o.company_id,o.branch_id branch_id,o.department_id department_id) finance_calendar_scope) ORDER BY i.id LIMIT ?"#;
+const READ_FINANCE_RD_CALENDAR_REFUNDS_ENFORCED: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_CALENDAR_REFUNDS_ENFORCED, sql: SQL_FINANCE_RD_CALENDAR_REFUNDS_ENFORCED, bind_count: 25, scope: "holding" };
 const READ_INVOICE_LINE_ACCOUNTS: NativeReadStatement = NativeReadStatement { kind: RD_INVOICE_LINE_ACCOUNTS, sql: SQL_RD_INVOICE_LINE_ACCOUNTS, bind_count: 2, scope: "holding" };
 const READ_FINANCE_RD_CALENDAR_SUPPLIER_BATCHES_ENFORCED: NativeReadStatement = NativeReadStatement { kind: FINANCE_RD_CALENDAR_SUPPLIER_BATCHES_ENFORCED, sql: SQL_FINANCE_RD_CALENDAR_SUPPLIER_BATCHES_ENFORCED, bind_count: 20, scope: "holding" };
 const READ_AI_DUE_PERIODS: NativeReadStatement = NativeReadStatement { kind: RD_AI_DUE_PERIODS, sql: SQL_RD_AI_DUE_PERIODS, bind_count: 4, scope: "holding" };
@@ -8268,6 +8311,9 @@ const READS: &[NativeReadStatement] = &[
     READ_FINANCE_RD_CALENDAR_SUPPLIER_BATCHES_ENFORCED,
     READ_CONTRACT_CONFIGURATION_ACCOUNTS,
     READ_INVOICE_LINE_ACCOUNTS,
+    READ_FINANCE_RD_CALENDAR_REFUNDS_DISABLED,
+    READ_FINANCE_RD_CALENDAR_REFUNDS_SHADOW,
+    READ_FINANCE_RD_CALENDAR_REFUNDS_ENFORCED,
     READ_FINANCE_RD_DOCUMENT_SERVICE_STOCK_GUARD,
     READ_FINANCE_RD_DOCUMENT_POS_STOCK_GUARD,
     READ_FINANCE_RD_DOCUMENT_MANUFACTURING_STOCK_GUARD,
@@ -9414,7 +9460,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 806);
+        assert_eq!(READS.len(), 809);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
