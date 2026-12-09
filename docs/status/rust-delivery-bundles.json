@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32892,
+    "revision": 32899,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T11:05:28.695Z",
-      "expiresAt": "2026-12-09T11:35:28.695Z",
+      "heartbeatAt": "2026-12-09T11:06:39.697Z",
+      "expiresAt": "2026-12-09T11:36:39.697Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -354357,6 +354357,115 @@
         "nextAction": "Prod/engineering scheduled forms everywhere need parameterized scheduled plan (dim-flag precedent); exec-evidence TRUE+assignment-absent (30 combos, assemblable via FRAG_NA) blocked only by r53 byte-oracle expecting captured prepare - needs oracle harness redesign to mock native plan (lead-approved test change candidate); alert production-only gate.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.marketing-assets.exec-metrics",
+        "goalId": "G4",
+        "owner": "misc",
+        "title": "Marketing and assets exec metric reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/marketing/server/src/adapters/executive-metric-projections.ts",
+          "modules/marketing/server/src/adapters/native-marketing-read.ts",
+          "modules/marketing/server/src/adapters/native_read.rs",
+          "modules/marketing/server/src/adapters/native_read_http.rs",
+          "modules/marketing/server/src/public/native_read.rs",
+          "modules/assets/server/src/adapters/executive-metric-projections.ts",
+          "modules/assets/server/src/adapters/native-assets-read.ts",
+          "modules/assets/server/src/public/native_read.rs",
+          "modules/assets/server/src/adapters/attachment-read.ts",
+          "tests/unit/marketing/**",
+          "tests/unit/assets/**"
+        ],
+        "resources": [
+          "owner:misc"
+        ],
+        "claim": null,
+        "baseSha": "8589612dfe9d739067f82b573299094777fb97f0",
+        "implementedCommit": "aae3576badd8322313bc1f72f6dfbea9880af0f8",
+        "lastPushedSha": "aae3576badd8322313bc1f72f6dfbea9880af0f8",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "aae3576badd8322313bc1f72f6dfbea9880af0f8",
+            "before": 3,
+            "after": 2,
+            "residual": [
+              {
+                "path": "modules/assets/server/src/adapters/executive-metric-projections.ts",
+                "writes": 1,
+                "removalTaskId": "retire.assets.numeric-channels",
+                "removalCondition": "Add assets FromMs/ToMs i64 channels, register 6 retirement kinds, switch fallback."
+              },
+              {
+                "path": "modules/assets/server/src/adapters/attachment-read.ts",
+                "writes": 1,
+                "removalTaskId": "retire.assets.numeric-channels",
+                "removalCondition": "Add nullable numeric channels, register 4 probe kinds."
+              }
+            ],
+            "note": "22 kinds native (marketing exec 16 with new honest FromMs/ToMs i64 Option fields, PLANS 63 -> 79; assets in-service 6, PLANS 22 -> 28). Marketing exec audit = 0."
+          },
+          {
+            "command": "cargo test -p erpx-marketing-server --lib -p erpx-assets-server --lib",
+            "result": "passed",
+            "sourceSha": "aae3576badd8322313bc1f72f6dfbea9880af0f8",
+            "note": "marketing 61, assets 38 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "aae3576badd8322313bc1f72f6dfbea9880af0f8",
+            "note": "lead re-run grep marketing/assets = no error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead; assets numeric tracked.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.assets.numeric-channels",
+        "goalId": "G4",
+        "owner": "misc",
+        "title": "Assets numeric channel sites",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/marketing/server/src/adapters/executive-metric-projections.ts",
+          "modules/marketing/server/src/adapters/native-marketing-read.ts",
+          "modules/marketing/server/src/adapters/native_read.rs",
+          "modules/marketing/server/src/adapters/native_read_http.rs",
+          "modules/marketing/server/src/public/native_read.rs",
+          "modules/assets/server/src/adapters/executive-metric-projections.ts",
+          "modules/assets/server/src/adapters/native-assets-read.ts",
+          "modules/assets/server/src/public/native_read.rs",
+          "modules/assets/server/src/adapters/attachment-read.ts",
+          "tests/unit/marketing/**",
+          "tests/unit/assets/**"
+        ],
+        "resources": [
+          "owner:misc"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Assets registry is string-only: retirements metric (6 kinds) needs FromMs/ToMs i64 channels (marketing precedent just landed); attachment probe (4 kinds) needs nullable assignmentVersion/roleRevision/identityVersion/emergencyUntil/hrAppointmentVersion + authority revision/sessionId channels.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -354365,21 +354474,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3214,
-      "migratedPackets": 2741,
+      "totalPackets": 3216,
+      "migratedPackets": 2742,
       "statusCounts": {
-        "pending": 43,
+        "pending": 44,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2741,
+        "migrated": 2742,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T11:05:28.704Z",
+    "updatedAt": "2026-12-09T11:06:43.363Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
