@@ -115,7 +115,8 @@ describe('work_projection read-tail r35 fixed caller-unit reads', () => {
     expect(facts).toContain('nativeWorkAll<Row>(WP_RD_CALENDAR_REMINDER_CANDIDATES,[facts.value1,facts.value2,facts.value3],db)');
     expect(facts).toContain("process.env.NODE_ENV==='production'?WP_RD_CALENDAR_REMINDER_CANDIDATES_ENFORCED_PROD:WP_RD_CALENDAR_REMINDER_CANDIDATES_ENFORCED");
     const listPage = await readFile(src('list-page.ts'), 'utf8');
-    expect(listPage).toContain('WITH list AS (${options.sql})');
+    expect(listPage).not.toContain('WITH list AS (${options.sql})');
+    expect(listPage).not.toContain('db.prepare(');
   });
 
   it('keeps the four list-page outer templates byte-identical and the dispatch guarded', async () => {
@@ -152,11 +153,14 @@ describe('work_projection read-tail r35 fixed caller-unit reads', () => {
     expect(listPage).toContain('WP_RD_LIST_PAGE_CURSOR_DESC:WP_RD_LIST_PAGE_CURSOR_ASC');
     expect(listPage).toContain('listPageNativeValid');
     expect(listPage).toContain('validListPageFragment');
-    // Retained verbatim fallback for guard failures.
-    expect(listPage).toContain('WITH list AS (${options.sql}) SELECT * FROM list ${cursor?`WHERE (page_key,id) ${descending?"<":">"} (?,?)`:""} ORDER BY page_key ${descending?"DESC":"ASC"},id ${descending?"DESC":"ASC"} LIMIT ?');
+    // Native-only dispatch: guard failures fail closed with the bridge's 503;
+    // no TS statement composition remains in list-page.ts.
+    expect(listPage).not.toContain('db.prepare(');
+    expect(listPage).not.toContain('WITH list AS (${options.sql}) SELECT * FROM list');
+    expect(listPage).toContain('throw new ApiError(503,"NATIVE_WORK_PLAN_UNAVAILABLE","The native Work plan is unavailable.")');
   });
 
-  it('keeps the owner SELECT statement count unchanged at 17', () => {
+  it('keeps the owner SELECT statement count unchanged at 15', () => {
     const count = Number(
       execFileSync(
         'git',
@@ -167,6 +171,6 @@ describe('work_projection read-tail r35 fixed caller-unit reads', () => {
         .split('\n')
         .filter(Boolean).length,
     );
-    expect(count).toBe(16);
+    expect(count).toBe(15);
   });
 });
