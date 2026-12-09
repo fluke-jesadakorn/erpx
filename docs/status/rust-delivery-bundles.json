@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33047,
+    "revision": 33054,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T11:30:56.501Z",
-      "expiresAt": "2026-12-09T12:00:56.501Z",
+      "heartbeatAt": "2026-12-09T11:31:23.625Z",
+      "expiresAt": "2026-12-09T12:01:23.625Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -356165,6 +356165,98 @@
         "nextAction": "ENG forms of pre-existing 12 drilldown shapes (noauth_nohr/noauth_hr/auth_nohr x perm/noperm x rev/norev) retained TS composition executed via platform readMetricSources (not a benefits prepare site). Register 2-slot ENG templates generalized from auth_hr slice (company_exprs [workforce, benefit_source]) to complete drilldown coverage; mixed-category scheduled forms unreachable same-process.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.customer360.timeline-shared-helper-portal-eng",
+        "goalId": "G4",
+        "owner": "customer-360",
+        "title": "Customer360 timeline shared helper and portal eng",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/customer-360/server/src/adapters/timeline.ts",
+          "modules/customer-360/server/src/adapters/native-customer-360-read.ts",
+          "modules/customer-360/server/src/adapters/portal.ts",
+          "modules/customer-360/server/src/adapters/native_360_read_sql.rs",
+          "tests/unit/customer_360/**"
+        ],
+        "resources": [
+          "owner:customer_360"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Bridge duplicates timeline.ts visible()/axis logic (timeline.ts outside prior claim) - extract shared axis helper into timeline.ts and delete bridge duplicate. Portal.ts eng shape (scheduledFeaturePredicate customer_authority inline attestation literals) different family - validated scheduled-fragment template per legal/PMS precedent. Commerce exec defensive prepare(sql) shared line disposition after recent branch deletion.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.customer360.recent-timeline-planner",
+        "goalId": "G4",
+        "owner": "customer_360",
+        "title": "Customer360 recent-customer timeline dynamic planner",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/customer-360/server/src/adapters/native_360_read_sql.rs",
+          "modules/customer-360/server/src/adapters/native_360_read_http.rs",
+          "modules/customer-360/server/src/adapters/native-customer-360-read.ts",
+          "modules/commerce/server/src/adapters/executive-metric-projections.ts",
+          "tests/unit/commerce/**",
+          "tests/unit/customer_360/**"
+        ],
+        "resources": [
+          "owner:customer_360"
+        ],
+        "claim": null,
+        "baseSha": "6be0bfb22b830f28a4b3654cccc794b92d30193b",
+        "implementedCommit": "cd55705fe07bdcb6b2cabca8075b618969ed1cfa",
+        "lastPushedSha": "cd55705fe07bdcb6b2cabca8075b618969ed1cfa",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "cd55705fe07bdcb6b2cabca8075b618969ed1cfa",
+            "before": 64,
+            "after": 1,
+            "residual": [
+              {
+                "path": "modules/commerce/server/src/adapters/executive-metric-projections.ts",
+                "writes": 1,
+                "removalTaskId": "retire.customer360.timeline-shared-helper-portal-eng",
+                "removalCondition": "Shared defensive prepare(sql) line disposition + timeline helper extraction (bridge duplication) follow-up."
+              }
+            ],
+            "note": "Dynamic planner: 6 validated fragments (2 heads + 4 arms, closed Rust consts) + 2 template kinds; flags layout [req,svc,fin,leg,sup,...binds] 0/1 validated, placeholder==binds. Exhaustive assembly == direct renders 32/32 shapes, metric templates 64/64. DB support axis already native today (nativeCommercialOwnerRead purchase facts; only boolean computed TS-side, now planner flag). Commerce retained composition+import deleted for recent branch. Counting: 64 flat-equivalent shapes -> 1 shared defensive prepare site remains in commerce exec file."
+          },
+          {
+            "command": "cargo test -p erpx-customer-360-server --lib -p erpx-commerce-server --lib",
+            "result": "passed",
+            "sourceSha": "cd55705fe07bdcb6b2cabca8075b618969ed1cfa",
+            "note": "customer-360 16 + commerce 124 passed incl planner exhaustive tests (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "cd55705fe07bdcb6b2cabca8075b618969ed1cfa",
+            "note": "worker exit 0; lead re-run no customer-360/commerce error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead; helper extraction tracked.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -356173,21 +356265,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3247,
-      "migratedPackets": 2765,
+      "totalPackets": 3249,
+      "migratedPackets": 2766,
       "statusCounts": {
-        "pending": 52,
+        "pending": 53,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2765,
+        "migrated": 2766,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T11:31:07.924Z",
+    "updatedAt": "2026-12-09T11:31:52.568Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
