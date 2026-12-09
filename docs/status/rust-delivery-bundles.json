@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32159,
+    "revision": 32165,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T06:08:59.678Z",
-      "expiresAt": "2026-12-09T06:38:59.678Z",
+      "heartbeatAt": "2026-12-09T06:14:21.589Z",
+      "expiresAt": "2026-12-09T06:44:21.589Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -346859,6 +346859,57 @@
         "nextAction": "factsSearchProjectActualEvidence 16 variants (hours/posted x open/enforced x query x cursor); census in .scratch/dev/render/projects-exec-main-evidence-census.json. Currently audit-blind TS prepare.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.quality.exec-metric-projections",
+        "goalId": "G4",
+        "owner": "quality",
+        "title": "Quality executive metric projection reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/quality/server/src/adapters/executive-metric-projections.ts",
+          "modules/quality/server/src/adapters/native_quality_read_sql.rs",
+          "modules/quality/server/src/adapters/native-quality-read.ts",
+          "tests/unit/quality/**"
+        ],
+        "resources": [
+          "owner:quality"
+        ],
+        "claim": null,
+        "baseSha": "1c1d8ddcc556f3129faa1cd36ec5044119ce7511",
+        "implementedCommit": "99c61fa21bfe761a4848885a0fdd186a9714d71a",
+        "lastPushedSha": "99c61fa21bfe761a4848885a0fdd186a9714d71a",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "99c61fa21bfe761a4848885a0fdd186a9714d71a",
+            "before": 1,
+            "after": 0,
+            "note": "10 kinds native (3 metrics x label groups, scope-invariant census 228 combos verified 228/228)."
+          },
+          {
+            "command": "cargo test -p erpx-quality-server --lib",
+            "result": "passed",
+            "sourceSha": "99c61fa21bfe761a4848885a0fdd186a9714d71a",
+            "note": "53 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "99c61fa21bfe761a4848885a0fdd186a9714d71a",
+            "note": "worker: zero quality errors (only CRM WIP error at the time); lead re-run no quality error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -346867,21 +346918,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3078,
-      "migratedPackets": 2626,
+      "totalPackets": 3079,
+      "migratedPackets": 2627,
       "statusCounts": {
         "pending": 22,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2626,
+        "migrated": 2627,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T06:09:03.078Z",
+    "updatedAt": "2026-12-09T06:14:35.503Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
