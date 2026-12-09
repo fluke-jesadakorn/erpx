@@ -676,7 +676,7 @@ describe('Operations active-delegation clock window dedupe',()=>{
   expect(window('1','delegation','x','y','z').match(/SELECT /g)).toHaveLength(1);
  });
  test('all four readers compose the canonical window and keep no local literal',()=>{
-  for(const name of ['executive-task-cohort.ts','project-task-record-policy.ts','task-attachment-purchases.ts','staff-task-read.ts']){
+  for(const name of ['executive-task-cohort.ts','project-task-record-policy.ts','staff-task-read.ts']){
    const source=readFileSync(new URL(`../../../modules/operations/server/src/adapters/${name}`,import.meta.url),'utf8');
    expect(source).toContain('operationsActiveDelegationSql(');
    expect(source).not.toContain('FROM staff_task_delegations sd WHERE sd.task_id=');
@@ -752,7 +752,8 @@ describe('Operations bound-parameter child JSON and viewer clock dedupe',()=>{
   const src=readFileSync(new URL('../../../modules/operations/server/src/adapters/record-purchases.ts',import.meta.url),'utf8');
   const attachment=readFileSync(new URL('../../../modules/operations/server/src/adapters/task-attachment-purchases.ts',import.meta.url),'utf8');
   expect(src).toContain("operationsViewerClockHead(viewer,' ')");
-  expect(attachment).toContain('operationsViewerClockHead(viewer)');
+  expect(attachment).not.toContain('operationsViewerClockHead(viewer)');
+  expect(attachment).toContain('OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_CREATOR_BASE');
   expect(src).not.toContain('MATERIALIZED(SELECT ?::text user_id,?::text assignment_id,floor(');
   expect(attachment).not.toContain('MATERIALIZED(SELECT ?::text user_id,?::text assignment_id,floor(');
  });
@@ -774,7 +775,8 @@ describe('Operations read-tail r38 dedupe',()=>{
   expect(operationsActorScopeInputExists('x').match(/SELECT /g)).toHaveLength(2);
  });
  test('the retained actor-scope readers compose the canonical clauses and keep no local literal',()=>{
-  expect(source('task-attachment-purchases.ts')).toContain('operationsActorScopeInputExists(current.where)');
+  expect(source('task-attachment-purchases.ts')).toContain("nativeOperationsGuard(database,key,'work-task-file-source'");
+  expect(source('task-attachment-purchases.ts')).not.toContain('operationsActorScopeInputExists(current.where)');
   expect(source('work-task-purchases.ts')).toContain('operationsActorScopeInputExists(');
   const purchases=source('record-purchases.ts');
   expect(purchases).toContain("operationsActorScopeInput('a.company_id','?::text branch_id','?::text department_id')");

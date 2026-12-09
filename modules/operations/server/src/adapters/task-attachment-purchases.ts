@@ -1,6 +1,4 @@
 import 'server-only';
-import {operationsActiveDelegationSql} from './task-delegation-source';
-import {operationsActorScopeInputExists,operationsViewerClockHead} from './workforce-actor-scope-source';
 import {randomUUID} from 'node:crypto';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
 import {currentAssignmentReadScope} from '@erpx/identity-access-server/public/record-source-authority';
@@ -21,13 +19,36 @@ import {isTransactionalSqlDatabase,type SqlDatabase} from '@erpx/platform-runtim
 import type {AttachmentOperation} from '@erpx/files-server/public/attachments/types';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {staffGuard} from '@erpx/operations-server/adapters/staff-policy';
-import {projectTaskRecordPolicy} from '@erpx/operations-server/adapters/project-task-record-policy';
 import {workTaskOwnsAttachmentAction} from '@erpx/operations-server/adapters/work-task-purchases';
 import {clearWorkflowCommandAssertions} from "@erpx/workflow-server/public/command-assertion-effects";
 import {
+  nativeOperationsGuard,
   nativeOperationsReadFirst,
-  nativeOperationsReadSql,
   OPERATIONS_RD_TASK_ATTACHMENT_ASSIGNEE,
+  OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_ASSIGNEE_AUTHORITY,
+  OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_ASSIGNEE_AUTHORITY_HR,
+  OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_ASSIGNEE_BASE,
+  OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_ASSIGNEE_HR,
+  OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_CREATOR_AUTHORITY,
+  OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_CREATOR_AUTHORITY_HR,
+  OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_CREATOR_BASE,
+  OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_CREATOR_HR,
+  OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_DELEGATE_AUTHORITY,
+  OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_DELEGATE_AUTHORITY_HR,
+  OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_DELEGATE_BASE,
+  OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_DELEGATE_HR,
+  OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_OWNED_ASSIGNEE_AUTHORITY,
+  OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_OWNED_ASSIGNEE_AUTHORITY_HR,
+  OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_OWNED_ASSIGNEE_BASE,
+  OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_OWNED_ASSIGNEE_HR,
+  OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_OWNED_CREATOR_AUTHORITY,
+  OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_OWNED_CREATOR_AUTHORITY_HR,
+  OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_OWNED_CREATOR_BASE,
+  OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_OWNED_CREATOR_HR,
+  OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_OWNED_DELEGATE_AUTHORITY,
+  OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_OWNED_DELEGATE_AUTHORITY_HR,
+  OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_OWNED_DELEGATE_BASE,
+  OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_OWNED_DELEGATE_HR,
   OPERATIONS_RD_TASK_ATTACHMENT_PURCHASE_WITNESS,
   OPERATIONS_RD_TASK_ATTACHMENT_PURCHASE_WITNESS_OWNED,
 } from './native-operations-read';
@@ -44,6 +65,36 @@ const witness=(database:SqlDatabase,ownedAction:boolean,id:string,companyId:stri
   database,
 );
 const fileUnits=new WeakSet<SqlDatabase>();
+/** Exact native dispatch for the work-task-file-source guard (24 census
+ * statements: owned-action x writer x current-scope args 16/20/22/26).
+ * Production rendering is byte-identical (no scheduled-feature fragment
+ * in this tree), so every shape is owner-planned; binds/order unchanged. */
+const TASK_ATTACHMENT_FILE_SOURCE_KINDS=new Map<string,string>([
+ ['false:creator:16',OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_CREATOR_BASE],
+ ['false:creator:20',OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_CREATOR_HR],
+ ['false:creator:22',OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_CREATOR_AUTHORITY],
+ ['false:creator:26',OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_CREATOR_AUTHORITY_HR],
+ ['false:assignee:16',OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_ASSIGNEE_BASE],
+ ['false:assignee:20',OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_ASSIGNEE_HR],
+ ['false:assignee:22',OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_ASSIGNEE_AUTHORITY],
+ ['false:assignee:26',OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_ASSIGNEE_AUTHORITY_HR],
+ ['false:delegate:16',OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_DELEGATE_BASE],
+ ['false:delegate:20',OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_DELEGATE_HR],
+ ['false:delegate:22',OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_DELEGATE_AUTHORITY],
+ ['false:delegate:26',OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_DELEGATE_AUTHORITY_HR],
+ ['true:creator:16',OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_OWNED_CREATOR_BASE],
+ ['true:creator:20',OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_OWNED_CREATOR_HR],
+ ['true:creator:22',OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_OWNED_CREATOR_AUTHORITY],
+ ['true:creator:26',OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_OWNED_CREATOR_AUTHORITY_HR],
+ ['true:assignee:16',OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_OWNED_ASSIGNEE_BASE],
+ ['true:assignee:20',OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_OWNED_ASSIGNEE_HR],
+ ['true:assignee:22',OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_OWNED_ASSIGNEE_AUTHORITY],
+ ['true:assignee:26',OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_OWNED_ASSIGNEE_AUTHORITY_HR],
+ ['true:delegate:16',OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_OWNED_DELEGATE_BASE],
+ ['true:delegate:20',OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_OWNED_DELEGATE_HR],
+ ['true:delegate:22',OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_OWNED_DELEGATE_AUTHORITY],
+ ['true:delegate:26',OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_OWNED_DELEGATE_AUTHORITY_HR],
+]);
 export async function workTaskAttachmentPurchaseScope(database:SqlDatabase,actor:WorkContext,type:string,id:string,operation?:AttachmentOperation):Promise<WorkTaskAttachmentPurchase|null>{
  const mode=await appsPackageEnforcementMode();if(type!=='staff_task'||mode==='disabled')return null;
  const ownedAction=workTaskOwnsAttachmentAction(database,actor,id),row=await witness(database,ownedAction,id,actor.companyId);
@@ -71,13 +122,16 @@ export async function workTaskAttachmentCommandBoundary(database:SqlDatabase,sco
  const mode=await appsPackageEnforcementMode();if(!scopes.length||mode==='disabled')return;
  const unique=[...new Map(scopes.map(scope=>[`${scope.companyId}:${scope.targetId}:${scope.purpose}:${scope.actor.userId}`,scope])).values()],boundaries=unique.flatMap(scope=>scope.capabilities.map(capability=>{const key=`work-task-file-purchase:${randomUUID()}`;return {key,boundary:purchaseCommandBoundary(database,mode,key,{companyId:scope.companyId,capability,purpose:scope.purpose})!};}));
  const social=await Promise.all(unique.map(scope=>workTaskSocialReadPolicy(database,scope.actor,scope.targetId)));
- const planSources=await Promise.all(unique.map(scope=>nativeOperationsReadSql(scope.ownedAction?OPERATIONS_RD_TASK_ATTACHMENT_PURCHASE_WITNESS_OWNED:OPERATIONS_RD_TASK_ATTACHMENT_PURCHASE_WITNESS,[scope.targetId,scope.companyId])));
+ /** The social-source guard keeps its retained TS assertion: its census is
+  * 36 fixed shapes in non-production (29 selected-actor + 7 unselected),
+  * plus production/engineering and handover-unit shapes that are not fixed
+  * text, exceeding this slice's 24-kind budget. Dispatch stays the exact
+  * social[index].where/args pair; binds/order unchanged. */
  const guards=(phase:string)=>unique.flatMap((scope,index)=>{
-  const actor=scope.actor,key=`work-task-file-${phase}:${randomUUID()}`,viewer='work_task_file_actor',current=currentAssignmentReadScope(actor,'workforce_actor_scope');
-  const writer=scope.writer==='creator'?`iam_same_person(work_task_file_source.creator_user_id,${viewer}.user_id,work_task_file_source.company_id)`:scope.writer==='assignee'?`iam_same_person(work_task_file_source.assignee_user_id,${viewer}.user_id,work_task_file_source.company_id)`:`EXISTS(${operationsActiveDelegationSql('1','delegation','work_task_file_source.id','work_task_file_source.company_id',`${viewer}.now_ms`,` AND iam_same_person(delegation.delegate_user_id,${viewer}.user_id,delegation.company_id)`)})`;
-  return [...workContextGuards(database,actor,key),...iamMutationGuards(database,actor,key),staffGuard(database,key,actor.companyId,actor.userId,'work-task-file-staff'),assertion(database,key,'work-task-file-source',`${operationsViewerClockHead(viewer)}(${planSources[index].sql}) work_task_file_source CROSS JOIN ${viewer} WHERE work_task_file_source.project_id IS NULL AND witness=? AND ${writer}
- AND ${projectTaskRecordPolicy('work_task_file_source.id','work_task_file_source.company_id',viewer)}
- AND EXISTS(${operationsActorScopeInputExists(current.where)}))`,[actor.userId,actor.assignmentId,...(planSources[index].values as (string|number|null)[]),scope.witness,actor.companyId,actor.branchId,actor.departmentId,...current.args]),assertion(database,key,'work-task-file-social-source',social[index].where,social[index].args),clearWorkflowCommandAssertions(database, key)];
+  const actor=scope.actor,key=`work-task-file-${phase}:${randomUUID()}`,current=currentAssignmentReadScope(actor,'workforce_actor_scope');
+  const fileSourceKind=TASK_ATTACHMENT_FILE_SOURCE_KINDS.get(`${scope.ownedAction}:${scope.writer}:${current.args.length}`);
+  if(!fileSourceKind)throw new ApiError(503,'OPERATIONS_NATIVE_PLAN_UNAVAILABLE','The native Operations plan is unavailable.');
+  return [...workContextGuards(database,actor,key),...iamMutationGuards(database,actor,key),staffGuard(database,key,actor.companyId,actor.userId,'work-task-file-staff'),nativeOperationsGuard(database,key,'work-task-file-source',fileSourceKind,[actor.userId,actor.assignmentId,scope.targetId,scope.companyId,scope.witness,actor.companyId,actor.branchId,actor.departmentId,...current.args]),assertion(database,key,'work-task-file-social-source',social[index].where,social[index].args),clearWorkflowCommandAssertions(database, key)];
  });
  return {before:[...boundaries.flatMap(item=>item.boundary.before),...guards('before')],after:[...financeDeferredEffectStatements(database),...guards('after'),...boundaries.flatMap(item=>item.boundary.after),...boundaries.map(item=>clearWorkflowCommandAssertions(database, item.key))],observe:mode==='shadow'?observePurchaseResults:undefined};
 }

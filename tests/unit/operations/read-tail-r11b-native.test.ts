@@ -15,6 +15,10 @@ import {
   OPERATIONS_RD_TASK_ATTACHMENT_PURCHASE_WITNESS_OWNED,
   nativeOperationsReadFirst,
 } from '../../../modules/operations/server/src/adapters/native-operations-read';
+import { operationsActiveDelegationSql } from '../../../modules/operations/server/src/adapters/task-delegation-source';
+import { operationsActorScopeInputExists, operationsViewerClockHead } from '../../../modules/operations/server/src/adapters/workforce-actor-scope-source';
+import { projectTaskRecordPolicy } from '../../../modules/operations/server/src/adapters/project-task-record-policy';
+import { currentAssignmentReadScope } from '../../../modules/identity-access/server/src/adapters/record-source-authority';
 
 const srcRoot = resolve(__dirname, '../../../modules/operations/server/src');
 const src = (name: string) => readFile(new URL(`../../../modules/operations/server/src/adapters/${name}`, import.meta.url), 'utf8');
@@ -68,7 +72,7 @@ describe('operations read-tail r11b attachment purchase witness native cutover',
 
   it('grows the native allow-list from 25 to 26 kinds with no duplicate entry', async () => {
     const native = await registry();
-    expect(native.match(/const READ_[A-Z_]+: NativeReadStatement/g) ?? []).toHaveLength(71);
+    expect(native.match(/const READ_[A-Z_]+: NativeReadStatement/g) ?? []).toHaveLength(112);
     for (const v of variants) {
       expect(native.match(new RegExp(`\\bRD_${v.kind}\\b`, 'g')) ?? []).toHaveLength(4);
     }
@@ -154,5 +158,51 @@ describe('operations read-tail r11b attachment purchase witness native cutover',
     await walk(srcRoot);
     expect(total).toBe(39);
     expect(total).toBeLessThan(59);
+  });
+});
+
+describe('operations task-attachment file-source guard native cutover', () => {
+  const rawLiteral = (native: string, kind: string) => {
+    const match = native.match(new RegExp(`const SQL_${kind}: &str = r#"(.*?)"#;`, 's'));
+    if (!match) throw new Error(`missing SQL literal for ${kind}`);
+    return match[1]!;
+  };
+  it('pins all 24 census variants byte-identical in Rust with exact binds', async () => {
+    const [native, adapter] = await Promise.all([registry(), src('task-attachment-purchases.ts')]);
+    const witnessOrdinary = ownerLiteral(native, 'TASK_ATTACHMENT_PURCHASE_WITNESS');
+    const witnessOwned = ownerLiteral(native, 'TASK_ATTACHMENT_PURCHASE_WITNESS_OWNED');
+    const viewer = 'work_task_file_actor';
+    const base: any = { userId: 'user-1', assignmentId: 'assignment-1', role: 'holding_owner', companyId: 'company-1', branchId: 'branch-1', departmentId: 'dept-1', iam: { identityVersion: 1, roleRevision: 1 } };
+    const shapes: Record<string, any> = {
+      base,
+      hr: { ...base, iam: { ...base.iam, hrAppointmentVersion: 3 } },
+      authority: { ...base, authority: { sessionId: 's1', revision: 1, assignmentVersion: 1 } },
+      authority_hr: { ...base, iam: { ...base.iam, hrAppointmentVersion: 3 }, authority: { sessionId: 's1', revision: 1, assignmentVersion: 1 } },
+    };
+    let count = 0;
+    for (const owned of [false, true]) for (const writer of ['creator', 'assignee', 'delegate'] as const) for (const [shapeName, actor] of Object.entries(shapes)) {
+      const current = currentAssignmentReadScope(actor as never, 'workforce_actor_scope');
+      const writerSql = writer === 'creator'
+        ? `iam_same_person(work_task_file_source.creator_user_id,${viewer}.user_id,work_task_file_source.company_id)`
+        : writer === 'assignee'
+          ? `iam_same_person(work_task_file_source.assignee_user_id,${viewer}.user_id,work_task_file_source.company_id)`
+          : `EXISTS(${operationsActiveDelegationSql('1', 'delegation', 'work_task_file_source.id', 'work_task_file_source.company_id', `${viewer}.now_ms`, ` AND iam_same_person(delegation.delegate_user_id,${viewer}.user_id,delegation.company_id)`)})`;
+      const live = `${operationsViewerClockHead(viewer)}(${owned ? witnessOwned : witnessOrdinary}) work_task_file_source CROSS JOIN ${viewer} WHERE work_task_file_source.project_id IS NULL AND witness=? AND ${writerSql}\n AND ${projectTaskRecordPolicy('work_task_file_source.id', 'work_task_file_source.company_id', viewer)}\n AND EXISTS(${operationsActorScopeInputExists(current.where)}))`;
+      const kind = `TASK_ATTACHMENT_FILE_SOURCE_${owned ? 'OWNED_' : ''}${writer.toUpperCase()}_${shapeName.toUpperCase()}`;
+      const binds = 8 + current.args.length;
+      expect(live.match(/\?/g)).toHaveLength(binds);
+      expect(rawLiteral(native, kind)).toBe(live);
+      expect(native).toContain(`pub const RD_${kind}: &str`);
+      expect(native.split(`const READ_${kind}:`).at(1)?.split('};')[0]).toContain(`bind_count: ${binds}`);
+      count++;
+    }
+    expect(count).toBe(24);
+    expect(adapter).toContain("nativeOperationsGuard(database,key,'work-task-file-source'");
+    expect(adapter).toContain('TASK_ATTACHMENT_FILE_SOURCE_KINDS');
+    expect(adapter).not.toContain('operationsViewerClockHead(viewer)');
+    expect(adapter).not.toContain('planSources');
+    expect(adapter).not.toContain("projectTaskRecordPolicy('work_task_file_source.id'");
+    // The social-source guard stays on its retained TS assertion this slice.
+    expect(adapter).toContain("assertion(database,key,'work-task-file-social-source',social[index].where,social[index].args)");
   });
 });

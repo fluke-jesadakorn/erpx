@@ -67,7 +67,7 @@ describe('operations read-tail r49 EXISTS/CTE-head retirement', () => {
     expect(evaluation.match(/operationsViewerClockHead\(/g)).toHaveLength(1);
     expect(evaluation).not.toContain('EXISTS(WITH ${viewer} AS MATERIALIZED');
     expect(evaluation).not.toContain('OPERATIONS_VIEWER_CLOCK_SQL');
-    expect(attachment.match(/operationsViewerClockHead\(/g)).toHaveLength(1);
+    expect(attachment.match(/operationsViewerClockHead\(/g) ?? []).toHaveLength(0);
     expect(attachment).not.toContain('EXISTS(WITH ${viewer} AS MATERIALIZED');
     expect(attachment).not.toContain('OPERATIONS_VIEWER_CLOCK_SQL');
     expect(purchases).toContain('${operationsViewerClockHead(viewer,\' \')}${viewer} CROSS JOIN LATERAL');

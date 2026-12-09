@@ -55,7 +55,7 @@ describe('operations read-tail r54 viewer-clock head retirement', () => {
     expect(purchases).toContain('args:[...work.args,...social.args,actor.userId,actor.assignmentId,...current.args]');
     // r49-r53 callers keep their one-argument, newline-space rendering.
     expect(evaluation.match(/operationsViewerClockHead\(viewer\)/g)).toHaveLength(1);
-    expect(attachment.match(/operationsViewerClockHead\(viewer\)/g)).toHaveLength(1);
+    expect(attachment.match(/operationsViewerClockHead\(viewer\)/g) ?? []).toHaveLength(0);
     expect(evaluation).not.toContain("operationsViewerClockHead(viewer, ");
     expect(attachment).not.toContain("operationsViewerClockHead(viewer, ");
     // Native-read kinds, LOCK and row-locking SQL stay untouched.
