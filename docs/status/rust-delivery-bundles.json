@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33072,
+    "revision": 33074,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T11:32:57.520Z",
-      "expiresAt": "2026-12-09T12:02:57.520Z",
+      "heartbeatAt": "2026-12-09T11:33:12.215Z",
+      "expiresAt": "2026-12-09T12:03:12.215Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -355156,7 +355156,7 @@
         "owner": "operations",
         "title": "Operations eng dim-flag and alert fragmentization",
         "kind": "migration",
-        "status": "integrating",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -355169,21 +355169,31 @@
         "resources": [
           "owner:operations"
         ],
-        "claim": {
-          "runId": "run-20261209-g5-lead-r2",
-          "agentId": "g5-lead",
-          "claimedAt": "2026-12-09T11:32:58.614Z",
-          "heartbeatAt": "2026-12-09T11:32:58.614Z",
-          "expiresAt": "2026-12-09T12:02:58.614Z",
-          "generation": 334
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "claim": null,
+        "baseSha": "9fe112b46c62f09efbb36d6732eea419a475e124",
+        "implementedCommit": "bc8c68cfd60d76725f45773bdb0ddeefd452568d",
+        "lastPushedSha": "bc8c68cfd60d76725f45773bdb0ddeefd452568d",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "bc8c68cfd60d76725f45773bdb0ddeefd452568d",
+            "before": 112,
+            "after": 1,
+            "note": "Coverage closure: eng admission (prior slice, gate widening) + alert frag2 (this SHA) together cover all censused ops fragment forms; retry with this SHA checks.",
+            "residual": [
+              {
+                "path": "modules/operations/server/src/adapters/work-task-alert-purchases.ts",
+                "writes": 1,
+                "removalTaskId": "retire.operations.alert-fallback-deletion",
+                "removalCondition": "Retained alert prepare serves fail-closed classes only; delete after planner-side validation covers them or keep as drift guard (lead G4 decision)."
+              }
+            ]
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Lead closes coverage.",
+        "nextAction": "Closed by lead (coverage via admission + frag2).",
         "handoff": null,
         "scopeRefinementRequired": false
       },
@@ -356452,20 +356462,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 3253,
-      "migratedPackets": 2768,
+      "migratedPackets": 2769,
       "statusCounts": {
         "pending": 54,
         "in_progress": 0,
         "ready_for_integration": 9,
-        "integrating": 1,
-        "migrated": 2768,
+        "integrating": 0,
+        "migrated": 2769,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T11:32:59.717Z",
+    "updatedAt": "2026-12-09T11:33:12.782Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
