@@ -1,7 +1,7 @@
 import 'server-only';
 import { createHash } from 'node:crypto';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
-import { executeNativeBatch, nativeStatement } from '@erpx/platform-runtime-server/public/native-plan';
+import { executeNativeBatch, executeNativeRun, nativeStatement } from '@erpx/platform-runtime-server/public/native-plan';
 import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 import { assertionPlan } from '@erpx/workflow-server/public/command-assertions';
 import lockContract from './lock-plan-sources.json' with { type: 'json' };
@@ -149,6 +149,10 @@ export const PROCUREMENT_RD_ATTACHMENT_CURRENT_BASE = 'procurement_rd_attachment
 export const PROCUREMENT_RD_ATTACHMENT_CURRENT_AUTHORITY = 'procurement_rd_attachment_current_authority';
 export const PROCUREMENT_RD_ATTACHMENT_CURRENT_HR = 'procurement_rd_attachment_current_hr';
 export const PROCUREMENT_RD_ATTACHMENT_CURRENT_AUTHORITY_HR = 'procurement_rd_attachment_current_authority_hr';
+
+/** Caller-unit planned-write kinds shared with the Rust planned-write registry in `native_command_sql.rs` (separate from the read registry and from the ledger command statements). */
+export const PROCUREMENT_WRITE_ATTACHMENT_VERSION_RFQ = 'procurement_write_attachment_version_rfq';
+export const PROCUREMENT_WRITE_ATTACHMENT_VERSION_BILL = 'procurement_write_attachment_version_bill';
 
 /** Lock kinds shared with `native_lock_plan.rs` and `lock-plan-sources.json`. */
 export const PROCUREMENT_LOCK_ATTACHMENT_SOURCE_READ = 'procurement_lock_attachment_source_read';
@@ -331,6 +335,42 @@ export function nativeProcurementGuard(
     async first<T>() { await execute(); return null as T | null; },
     async all<T>() { await execute(); return { results: [] as T[], success: true, meta: { changes: 0, duration: 0 } } as SqlResult<T>; },
     async raw<T>() { return [] as T[]; },
+  };
+  return descriptor as unknown as SqlStatement;
+}
+
+/** One owner-planned caller-unit write descriptor. Planning happens at
+ * execution time (through the command-plan route's planned-write branch) so
+ * a retained synchronous repository contract can still hand the descriptor
+ * to its native effect runner on the caller's open unit; no SQL is composed
+ * here and row counts stay unchecked exactly as the retired literal's batch
+ * semantics. Unknown or mismatched kinds fail closed at creation. */
+export function nativeProcurementWriteStatement(
+  db: SqlDatabase,
+  kind: string,
+  values: readonly unknown[],
+): SqlStatement {
+  if (!/^procurement_write_[a-z0-9_]{1,100}$/.test(kind)) return unavailable();
+  let context: GuardContext | undefined;
+  const bound = [...values];
+  const execute = async (): Promise<SqlResult<Record<string, unknown>>> => {
+    const planned = await nativeProcurementReadPlan(kind, bound);
+    return executeNativeRun<Record<string, unknown>>(context?.db ?? db, planned);
+  };
+  const descriptor = {
+    __nativeWrite: true as const,
+    kind,
+    values: bound,
+    withContext(next: GuardContext) { context = { ...context, ...next }; return descriptor; },
+    bind(...extra: unknown[]) { bound.push(...extra); return descriptor; },
+    run() { return execute(); },
+    async first<T = Record<string, unknown>>(): Promise<T | null> {
+      return ((await execute()).results[0] as T | undefined) ?? null;
+    },
+    async all<T = Record<string, unknown>>(): Promise<SqlResult<T>> {
+      return (await execute()) as unknown as SqlResult<T>;
+    },
+    async raw<T = unknown[]>(): Promise<T[]> { return []; },
   };
   return descriptor as unknown as SqlStatement;
 }

@@ -151,6 +151,63 @@ pub fn supported(kind: &str) -> bool {
     statement(kind).is_some()
 }
 
+/// Caller-unit planned writes, planned through the command-plan route's
+/// write branch and executed by the caller on its own already-open unit at
+/// batch time (the Files command batch ignores row counts, preserving the
+/// retired semantics exactly). Separate from the ledger `STATEMENTS` above:
+/// these kinds carry no receipt/audit/outbox envelope and use `?` positional
+/// binds like the caller-unit read/lock plans. The statement is
+/// holding-scoped via the route target; the binds carry no company
+/// predicate, byte-identical to the retired literals.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct NativePlannedWrite {
+    pub kind: &'static str,
+    pub sql: &'static str,
+    pub bind_count: usize,
+    pub scope: &'static str,
+}
+
+/// Native successor of the TypeScript `ownerVersionStep` attachment version
+/// step retired from `attachments-service-facts.ts`; binds are
+/// `[now, targetId, expectedVersion]`.
+pub const WRITE_ATTACHMENT_VERSION_RFQ: &str = "procurement_write_attachment_version_rfq";
+const SQL_WRITE_ATTACHMENT_VERSION_RFQ: &str =
+    "UPDATE procurement_rfqs SET version=version+1,updated_at=? WHERE id=? AND version=?";
+const PLANNED_WRITE_ATTACHMENT_VERSION_RFQ: NativePlannedWrite = NativePlannedWrite {
+    kind: WRITE_ATTACHMENT_VERSION_RFQ,
+    sql: SQL_WRITE_ATTACHMENT_VERSION_RFQ,
+    bind_count: 3,
+    scope: "holding",
+};
+
+/// Native successor of the TypeScript `remainingOperationalAttachmentRecordVersionStep`
+/// retired from `attachments-operational-facts.ts`; same bind order.
+pub const WRITE_ATTACHMENT_VERSION_BILL: &str = "procurement_write_attachment_version_bill";
+const SQL_WRITE_ATTACHMENT_VERSION_BILL: &str =
+    "UPDATE procurement_bill_matches SET version=version+1,updated_at=? WHERE id=? AND version=?";
+const PLANNED_WRITE_ATTACHMENT_VERSION_BILL: NativePlannedWrite = NativePlannedWrite {
+    kind: WRITE_ATTACHMENT_VERSION_BILL,
+    sql: SQL_WRITE_ATTACHMENT_VERSION_BILL,
+    bind_count: 3,
+    scope: "holding",
+};
+
+const PLANNED_WRITES: &[NativePlannedWrite] = &[
+    PLANNED_WRITE_ATTACHMENT_VERSION_RFQ,
+    PLANNED_WRITE_ATTACHMENT_VERSION_BILL,
+];
+
+/// Whether a kind is an allow-listed caller-unit planned write (never a read).
+pub fn is_planned_write(kind: &str) -> bool {
+    planned_write_statement(kind).is_some()
+}
+
+/// Resolve an allow-listed planned write kind. Any unregistered kind —
+/// including every read/guard/lock and ledger statement kind — fails closed.
+pub fn planned_write_statement(kind: &str) -> Option<&'static NativePlannedWrite> {
+    PLANNED_WRITES.iter().find(|statement| statement.kind == kind)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -183,5 +240,36 @@ mod tests {
     #[test]
     fn covers_every_distinct_retired_statement() {
         assert_eq!(STATEMENTS.len(), 21);
+    }
+
+    #[test]
+    fn planned_writes_match_retired_version_step_literals() {
+        for (kind, sql) in [
+            (
+                WRITE_ATTACHMENT_VERSION_RFQ,
+                "UPDATE procurement_rfqs SET version=version+1,updated_at=? WHERE id=? AND version=?",
+            ),
+            (
+                WRITE_ATTACHMENT_VERSION_BILL,
+                "UPDATE procurement_bill_matches SET version=version+1,updated_at=? WHERE id=? AND version=?",
+            ),
+        ] {
+            let write = planned_write_statement(kind).expect("planned write kind");
+            assert_eq!(write.sql, sql, "kind {kind}");
+            assert_eq!(write.bind_count, 3, "kind {kind}");
+            assert_eq!(write.sql.matches('?').count(), write.bind_count, "kind {kind}");
+            assert_eq!(write.scope, "holding");
+            assert!(is_planned_write(kind));
+            assert!(statement(kind).is_none(), "planned write must not enter the ledger registry: {kind}");
+        }
+        assert_eq!(PLANNED_WRITES.len(), 2);
+        for forged in [
+            "procurement_rd_invoice_match_finance",
+            "procurement_stmt_1",
+            "procurement_write_attachment_version",
+            "",
+        ] {
+            assert!(planned_write_statement(forged).is_none(), "forged write kind must fail closed: {forged}");
+        }
     }
 }

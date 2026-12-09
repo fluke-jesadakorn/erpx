@@ -285,10 +285,11 @@ fn read_command(value: Value) -> Result<NativeCommand, BusinessError> {
     Ok(c)
 }
 
-/// Browser-facing caller-unit read plan. The kind is resolved against the
-/// Procurement native read registry; the exact SQL is returned for the caller
-/// to prepare and run on its own already-open unit. No SQL is accepted from the
-/// wire, no write ledger is touched and nothing is executed here.
+/// Browser-facing caller-unit read/write plan. The kind is resolved against
+/// the Procurement native read or planned-write registry; the exact SQL is
+/// returned for the caller to prepare and run on its own already-open unit.
+/// No SQL is accepted from the wire, no write ledger is touched and nothing
+/// is executed here.
 async fn plan_read(
     State(state): State<Arc<AppState>>,
     Path(slug): Path<String>,
@@ -305,16 +306,12 @@ async fn plan_read(
             .map_err(|_| invalid())?;
         let value: serde_json::Value = serde_json::from_slice(&bytes).map_err(|_| invalid())?;
         let command = read_command(value)?;
-        if !crate::adapters::native_read_sql::is_read(&command.kind) {
-            return Err(invalid());
-        }
-        let statement =
-            crate::adapters::native_read_sql::read_statement(&command.kind).ok_or_else(invalid)?;
-        if command.values.len() != statement.bind_count {
+        let (sql, bind_count) = planned_statement(&command.kind).ok_or_else(invalid)?;
+        if command.values.len() != bind_count {
             return Err(invalid());
         }
         Ok(serde_json::json!({
-            "statements": [{ "sql": statement.sql, "values": command.values }]
+            "statements": [{ "sql": sql, "values": command.values }]
         }))
     }
     .await;
@@ -322,6 +319,18 @@ async fn plan_read(
         Ok(data) => bounded(serde_json::json!({ "data": data })),
         Err(error) => error_response(error),
     }
+}
+
+/// Resolve an allow-listed owner statement for the command-plan route.
+/// Reads resolve only from the read registry and caller-unit planned writes
+/// only from the planned-write registry; discrimination is exclusive and
+/// unknown kinds (including ledger statement kinds) fail closed.
+fn planned_statement(kind: &str) -> Option<(&'static str, usize)> {
+    if let Some(read) = crate::adapters::native_read_sql::read_statement(kind) {
+        return Some((read.sql, read.bind_count));
+    }
+    crate::adapters::native_command_sql::planned_write_statement(kind)
+        .map(|write| (write.sql, write.bind_count))
 }
 
 /// Browser-facing data-returning read. The kind is resolved, bind-count-checked
@@ -497,5 +506,24 @@ mod tests {
         too_many.insert("kind".to_owned(), json!("x"));
         too_many.insert("values".to_owned(), json!((0..65).collect::<Vec<_>>()));
         assert!(read_command(Value::Object(too_many)).is_err());
+    }
+
+    #[test]
+    fn planned_statement_resolves_reads_and_planned_writes_exclusively() {
+        let (read_sql, read_binds) =
+            planned_statement("procurement_rd_invoice_match_finance").expect("read kind");
+        assert_eq!(read_binds, 2);
+        assert!(read_sql.starts_with("SELECT"));
+        for kind in [
+            "procurement_write_attachment_version_rfq",
+            "procurement_write_attachment_version_bill",
+        ] {
+            let (sql, binds) = planned_statement(kind).expect("planned write kind");
+            assert_eq!(binds, 3, "kind {kind}");
+            assert!(sql.starts_with("UPDATE procurement_"), "kind {kind}");
+        }
+        for forged in ["procurement_stmt_1", "procurement_lock_source_rfq", "bogus", ""] {
+            assert!(planned_statement(forged).is_none(), "forged kind must fail closed: {forged}");
+        }
     }
 }

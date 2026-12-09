@@ -8,6 +8,7 @@ import {
   nativeProcurementReadAll,
   nativeProcurementReadFirst,
   nativeProcurementReadPlan,
+  nativeProcurementWriteStatement,
   PROCUREMENT_RD_INVOICE_MATCH_FOR_FINANCE,
   PROCUREMENT_RD_REQUEST_QUOTATION,
   PROCUREMENT_RD_OPERATIONAL_ATTACHMENT_BILL_MATCH,
@@ -114,6 +115,8 @@ import {
   PROCUREMENT_RD_ATTACHMENT_CURRENT_AUTHORITY,
   PROCUREMENT_RD_ATTACHMENT_CURRENT_HR,
   PROCUREMENT_RD_ATTACHMENT_CURRENT_AUTHORITY_HR,
+  PROCUREMENT_WRITE_ATTACHMENT_VERSION_BILL,
+  PROCUREMENT_WRITE_ATTACHMENT_VERSION_RFQ,
   nativeProcurementLock,
   nativeProcurementLockStatement,
   PROCUREMENT_LOCK_ATTACHMENT_SOURCE_READ,
@@ -368,6 +371,8 @@ describe('native Procurement caller-unit read plan', () => {
     expect(PROCUREMENT_RD_ATTACHMENT_CURRENT_AUTHORITY).toBe('procurement_rd_attachment_current_authority');
     expect(PROCUREMENT_RD_ATTACHMENT_CURRENT_HR).toBe('procurement_rd_attachment_current_hr');
     expect(PROCUREMENT_RD_ATTACHMENT_CURRENT_AUTHORITY_HR).toBe('procurement_rd_attachment_current_authority_hr');
+    expect(PROCUREMENT_WRITE_ATTACHMENT_VERSION_RFQ).toBe('procurement_write_attachment_version_rfq');
+    expect(PROCUREMENT_WRITE_ATTACHMENT_VERSION_BILL).toBe('procurement_write_attachment_version_bill');
     for (const kind of [PROCUREMENT_RD_INVOICE_MATCH_FOR_FINANCE, PROCUREMENT_RD_REQUEST_QUOTATION, PROCUREMENT_RD_OPERATIONAL_ATTACHMENT_BILL_MATCH, PROCUREMENT_RD_DOCUMENT_POSTING_MATCHED_BILL, PROCUREMENT_RD_BILL_MATCH_RECEIPTS, PROCUREMENT_RD_ACTIVE_QUOTATION_COUNT, PROCUREMENT_RD_REQUEST_ALLOCATIONS, PROCUREMENT_RD_REQUEST_ORDER_LINK, PROCUREMENT_RD_BILL_MATCH_VARIANCE, PROCUREMENT_RD_BILL_MATCH_RECEIPT_HISTORY, PROCUREMENT_RD_INVOICE_POLICY_MATCHING_REQUIRED, PROCUREMENT_RD_RECORD_BILL_MATCH_EXISTS, PROCUREMENT_RD_RECORD_RFQ_EXISTS, PROCUREMENT_RD_BILL_MATCH_EVENTS, PROCUREMENT_RD_BILL_MATCH_LINES_FOR_INVOICE, PROCUREMENT_RD_POSTED_BILL_MATCH_FOR_INVOICE, PROCUREMENT_RD_EMPLOYEE_REQUEST_ORDERED_QUOTATION, PROCUREMENT_RD_HANDOFF_APPROVED_QUOTATION, PROCUREMENT_RD_PROGRESS_REQUEST_RFQS, PROCUREMENT_RD_RFQ_BY_ORDER, PROCUREMENT_RD_BILL_BY_INVOICE, PROCUREMENT_RD_LATEST_BILL_BY_FULFILLMENT, PROCUREMENT_RD_PROMISE_HISTORY_BY_ORDER, PROCUREMENT_RD_PROMISE_SCHEDULE_BY_ORDER, PROCUREMENT_RD_OPEN_PROMISE_LINES_BY_ORDER, PROCUREMENT_RD_RFQ_OFFER_LINES, PROCUREMENT_RD_RFQ_SCOPED_DETAIL, PROCUREMENT_RD_RFQ_SCOPED_LIST, PROCUREMENT_RD_ATTACHMENT_RFQ_SOURCE_IMAGE, PROCUREMENT_RD_ATTACHMENT_BILL_SOURCE_IMAGE, PROCUREMENT_RD_RFQ_DETAIL_LINES, PROCUREMENT_RD_RFQ_DETAIL_EVENTS, PROCUREMENT_RD_ATTACHMENT_POLICY_RFQ_DESCRIPTOR]) {
       expect(kind).not.toMatch(/SELECT|INSERT|UPDATE|DELETE/);
     }
@@ -1417,6 +1422,47 @@ describe('native Procurement caller-unit read plan', () => {
     expect(source).toContain('PROCUREMENT_RD_RECORD_RFQ_DENIED');
     expect(source).toContain('PROCUREMENT_RD_RECORD_BILL_SCOPED');
     expect(source).toContain('PROCUREMENT_RD_RECORD_BILL_DENIED');
+  });
+
+  it('plans the two attachment version-step writes through deferred descriptors and retires both UPDATE literals', async () => {
+    const service = readFileSync(new URL('../../../modules/procurement/server/src/adapters/attachments-service-facts.ts', import.meta.url), 'utf8');
+    expect(service).not.toContain('UPDATE ${descriptor.table}');
+    expect(service).toContain('PROCUREMENT_WRITE_ATTACHMENT_VERSION_RFQ');
+    const operational = readFileSync(new URL('../../../modules/procurement/server/src/adapters/attachments-operational-facts.ts', import.meta.url), 'utf8');
+    expect(operational).not.toContain('UPDATE ${table}');
+    expect(operational).toContain('PROCUREMENT_WRITE_ATTACHMENT_VERSION_BILL');
+    const writes = [
+      [PROCUREMENT_WRITE_ATTACHMENT_VERSION_RFQ, 'UPDATE procurement_rfqs SET version=version+1,updated_at=? WHERE id=? AND version=?'],
+      [PROCUREMENT_WRITE_ATTACHMENT_VERSION_BILL, 'UPDATE procurement_bill_matches SET version=version+1,updated_at=? WHERE id=? AND version=?'],
+    ] as const;
+    for (const [kind, sql] of writes) {
+      expect(sql.split('?').length - 1).toBe(3);
+      const fetchMock = stubFetch({ data: { statements: [{ sql, values: [99, 'tgt-1', 3] }] } });
+      const prepared: string[] = [];
+      const bound: unknown[][] = [];
+      const db = {
+        prepare(statement: string) {
+          prepared.push(statement);
+          const stmt = {
+            bind(...values: unknown[]) { bound.push(values); return stmt; },
+            async run() { return { results: [], success: true, meta: { changes: 1, duration: 0 } }; },
+          };
+          return stmt;
+        },
+      };
+      const descriptor = nativeProcurementWriteStatement(db as never, kind, [99, 'tgt-1', 3]);
+      expect(fetchMock).not.toHaveBeenCalled();
+      const result = await descriptor.run();
+      expect(result.meta.changes).toBe(1);
+      expect(prepared).toEqual([sql]);
+      expect(bound).toEqual([[99, 'tgt-1', 3]]);
+      const [, init] = fetchMock.mock.calls[0] as unknown as [URL, RequestInit];
+      const body = JSON.parse(init.body as string) as { kind: string; values: unknown[] };
+      expect(body.kind).toBe(kind);
+      expect(body.values).toEqual([99, 'tgt-1', 3]);
+      expect(JSON.stringify(body)).not.toContain('UPDATE');
+    }
+    expect(() => nativeProcurementWriteStatement({} as never, PROCUREMENT_RD_INVOICE_MATCH_FOR_FINANCE, [])).toThrowError(expect.objectContaining({ status: 503 }));
   });
 
   it('fails closed when the native transport is not configured', async () => {

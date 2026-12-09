@@ -2,7 +2,7 @@ import "server-only";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
-import {nativeProcurementGuard,PROCUREMENT_RD_ATTACHMENT_SERVICE_RFQ_VERSION_GUARD} from './native-procurement-read';
+import {nativeProcurementGuard,nativeProcurementWriteStatement,PROCUREMENT_RD_ATTACHMENT_SERVICE_RFQ_VERSION_GUARD,PROCUREMENT_WRITE_ATTACHMENT_VERSION_RFQ} from './native-procurement-read';
 const allowedTargets = new Set<string>(["procurement_rfq"]);
 const recordVersionTables: Record<string, {
     table: string;
@@ -27,8 +27,7 @@ function ownerVersionStep(db: SqlDatabase, targetType: string, targetId: string,
     const descriptor = recordVersionTables[targetType];
     if (!descriptor)
         throw new ApiError(422, "RECORD_ATTACHMENT_BIND_UNSUPPORTED", "This record does not support standalone document binding.");
-    return db.prepare(`UPDATE ${descriptor.table} SET version=version+1${["inventory_lots", "commerce_products", "marketing_campaigns"].includes(descriptor.table) ? "" : ",updated_at=?"} WHERE id=? AND version=?${descriptor.extra ? ` AND ${descriptor.extra}` : ""}`)
-        .bind(...(["inventory_lots", "commerce_products", "marketing_campaigns"].includes(descriptor.table) ? [targetId, expectedVersion] : [now, targetId, expectedVersion]));
+    return nativeProcurementWriteStatement(db, PROCUREMENT_WRITE_ATTACHMENT_VERSION_RFQ, [now, targetId, expectedVersion]);
 }
 export function attachmentServiceProcurementFacts(db: SqlDatabase) {
     return { versionGuard: (...args: Parameters<typeof ownerVersionGuard> extends [
