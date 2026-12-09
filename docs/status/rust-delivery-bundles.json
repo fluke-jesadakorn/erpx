@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33283,
+    "revision": 33289,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T12:07:38.332Z",
-      "expiresAt": "2026-12-09T12:37:38.332Z",
+      "heartbeatAt": "2026-12-09T12:08:14.223Z",
+      "expiresAt": "2026-12-09T12:38:14.223Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -358198,6 +358198,55 @@
         "nextAction": "Closed by lead. Legal audit-clean.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.people-payroll.lifecycle-jobs-unwrap",
+        "goalId": "G4",
+        "owner": "people_payroll",
+        "title": "PP lifecycle-jobs pool unwrap",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/people-lifecycle-jobs.ts",
+          "tests/unit/people_payroll/**"
+        ],
+        "resources": [
+          "owner:people_payroll"
+        ],
+        "claim": null,
+        "baseSha": "be9d0fce3dcc10ee0ead177a0321d14e0e7b1f96",
+        "implementedCommit": "6465d8ba4253c55899033c7e1229d02013e11197",
+        "lastPushedSha": "6465d8ba4253c55899033c7e1229d02013e11197",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "6465d8ba4253c55899033c7e1229d02013e11197",
+            "before": 1,
+            "after": 0,
+            "note": "Pool proxy removed (raw PoolClient); local parses for relied JSONB (LifecycleCase definition in claim rows, review_snapshot in readSaved - typeof-object guard would silently null on raw strings). All other PP reads scalar/text/parse-tolerant; cross-owner effects proven decode-insensitive (native descriptors client-unused, rowCount-only, scalar-consumed). Startup-binding alias WeakMaps keyed by wrapper objects not PoolClient - unaffected (census proof, file untouched)."
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "6465d8ba4253c55899033c7e1229d02013e11197",
+            "note": "305 passed (lead re-verified; no Rust changes)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "6465d8ba4253c55899033c7e1229d02013e11197",
+            "note": "worker exit 0; lead re-run no people-payroll error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -358206,21 +358255,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3282,
-      "migratedPackets": 2805,
+      "totalPackets": 3283,
+      "migratedPackets": 2806,
       "statusCounts": {
         "pending": 47,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2805,
+        "migrated": 2806,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T12:07:49.923Z",
+    "updatedAt": "2026-12-09T12:08:23.364Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
