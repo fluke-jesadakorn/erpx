@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32991,
+    "revision": 32996,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T11:20:56.354Z",
-      "expiresAt": "2026-12-09T11:50:56.354Z",
+      "heartbeatAt": "2026-12-09T11:21:18.368Z",
+      "expiresAt": "2026-12-09T11:51:18.368Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -354270,7 +354270,7 @@
         "owner": "manufacturing",
         "title": "Manufacturing posting eng and metric remainders",
         "kind": "migration",
-        "status": "pending",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -354285,13 +354285,34 @@
           "owner:manufacturing"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "727c8b904cef4cf609173e671e45c3a52a961e6c",
+        "implementedCommit": "45fa2bdbe6694f19f29e798242b46ae041e49284",
+        "lastPushedSha": "45fa2bdbe6694f19f29e798242b46ae041e49284",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "45fa2bdbe6694f19f29e798242b46ae041e49284",
+            "before": 1,
+            "after": 0,
+            "note": "1 ENG template kind (PLANS 84 -> 85), slot __ENG_SCHEDULED__ once, engScheduled scope field <=32768 end-to-end. Rust authoritative reconstruction (3 fixed-order module fragments, cross-eq literals, db-list XOR roster 1-3 entries unique token/oid, per-fragment byte rebuild); TS mirror equivalent cheap checks. Documented deviation accepted: artifact-equality leg skipped only when compiled artifact unbuilt (eng contexts cannot form upstream then). Fallback deleted (3 scheduled return paths all reach kinds; drift fails closed 503). Length caps: roster assembled 14688 < 16384 bridge cap, no raises. Posting audit = 0; manufacturing fallbacks now none in claimed files."
+          },
+          {
+            "command": "cargo test -p erpx-manufacturing-server --lib",
+            "result": "passed",
+            "sourceSha": "45fa2bdbe6694f19f29e798242b46ae041e49284",
+            "note": "73 passed incl template/fixture/rejection tests (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "45fa2bdbe6694f19f29e798242b46ae041e49284",
+            "note": "worker exit 0; lead re-run no manufacturing error lines."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "posting-setup-entry eng-context scheduled fragment needs dim-flag parameterized plan (legal precedent); executive-metric unrecognized-id fallback needs caller census -> fail-closed empty kind (talent precedent) or remaining-id registration.",
+        "nextAction": "Closed by lead. Manufacturing claimed files audit-clean.",
         "handoff": null,
         "scopeRefinementRequired": false
       },
@@ -355603,20 +355624,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 3237,
-      "migratedPackets": 2756,
+      "migratedPackets": 2757,
       "statusCounts": {
-        "pending": 51,
+        "pending": 50,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2756,
+        "migrated": 2757,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T11:21:07.371Z",
+    "updatedAt": "2026-12-09T11:21:28.867Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
