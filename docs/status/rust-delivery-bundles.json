@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33307,
+    "revision": 33313,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T12:13:24.052Z",
-      "expiresAt": "2026-12-09T12:43:24.052Z",
+      "heartbeatAt": "2026-12-09T12:13:44.211Z",
+      "expiresAt": "2026-12-09T12:43:44.211Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -358411,6 +358411,66 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.identity.test-harness-iamdb",
+        "goalId": "G4",
+        "owner": "identity_access",
+        "title": "Identity test harness iamDb migration",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "tests/support/iam-json.ts",
+          "tests/support/legacy-directory/**",
+          "tests/integration/identity_access/**",
+          "tests/integration/people_payroll/**",
+          "tests/integration/shared.evidence/**"
+        ],
+        "resources": [
+          "owner:identity_access"
+        ],
+        "claim": null,
+        "baseSha": "fc0a2e5ae1efc1c91d0f2a7a392ceb754b6491d1",
+        "implementedCommit": "513cac6efeb748f85d1ff3dcc267521ea8d7dc01",
+        "lastPushedSha": "513cac6efeb748f85d1ff3dcc267521ea8d7dc01",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "513cac6efeb748f85d1ff3dcc267521ea8d7dc01",
+            "before": 5,
+            "after": 1,
+            "residual": [
+              {
+                "path": "modules/identity-access/server/src/adapters/iam-db.ts",
+                "writes": 1,
+                "removalTaskId": "retire.identity.proxy-remaining-callers",
+                "removalCondition": "Production proxy deletion after core unwrap (PP lifecycle actions + calendarCommand port surface dispositions)."
+              }
+            ],
+            "note": "Test-only: 5 iamDb caller files migrated to raw handles (grep iamDb in tests/support+integration = 0; remaining mentions are architecture-boundary detector fixtures). New tests/support/iam-json.ts mirror byte-identical to production pattern; parses only at relied points (config, grantable_json, snapshot_json, hierarchy_json). Integration suites env-gated failures identical counts before/after (native services unavailable in this env); unit identity-directory-services 47/47 green."
+          },
+          {
+            "command": "bunx vitest run --config tests/config/vitest.unit.config.mts tests/unit/identity_access/identity-directory-services.test.ts",
+            "result": "passed",
+            "sourceSha": "513cac6efeb748f85d1ff3dcc267521ea8d7dc01",
+            "note": "47 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "513cac6efeb748f85d1ff3dcc267521ea8d7dc01",
+            "note": "PASS both projects (worker); lead re-run no tests/support|integration error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -358419,21 +358479,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3286,
-      "migratedPackets": 2809,
+      "totalPackets": 3287,
+      "migratedPackets": 2810,
       "statusCounts": {
         "pending": 47,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2809,
+        "migrated": 2810,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T12:13:33.237Z",
+    "updatedAt": "2026-12-09T12:14:03.570Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
