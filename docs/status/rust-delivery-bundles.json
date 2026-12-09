@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32128,
+    "revision": 32135,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T06:06:36.304Z",
-      "expiresAt": "2026-12-09T06:36:36.304Z",
+      "heartbeatAt": "2026-12-09T06:07:06.993Z",
+      "expiresAt": "2026-12-09T06:37:06.993Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -346556,6 +346556,95 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.document-post-source",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance document post source reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/document-purchases.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": "fa06d841fe5227b52deb14612fe26ef512de47d0",
+        "implementedCommit": "c8bc21d94cd1f1fe139f8fa98211af826e3bc7bc",
+        "lastPushedSha": "c8bc21d94cd1f1fe139f8fa98211af826e3bc7bc",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "c8bc21d94cd1f1fe139f8fa98211af826e3bc7bc",
+            "before": 4,
+            "after": 3,
+            "residual": [
+              {
+                "path": "modules/finance/server/src/adapters/document-purchases.ts",
+                "writes": 3,
+                "removalTaskId": "retire.finance.document-purchases-rest",
+                "removalCondition": "Register L122 (32), L141 (32 via assertionPlan), L247 (59) variants in bounded slices, then remove TS builders."
+              }
+            ],
+            "note": "17 post-source kinds native (READS 851 -> 868, binds [id,companyId] x2)."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "c8bc21d94cd1f1fe139f8fa98211af826e3bc7bc",
+            "note": "230 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "c8bc21d94cd1f1fe139f8fa98211af826e3bc7bc",
+            "note": "worker exit 0; lead re-run no finance error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed with residual tracked.",
+        "handoff": null,
+        "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.document-purchases-rest",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance document purchases remaining sites",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/document-purchases.ts",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "L122 foundations loop (32 variants), L141 guards assertion (32, via assertionPlan precedent), L247/l253 product document record (59 variants); census in .scratch/dev/render/finance-doc-purchases-census.ts.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -346564,21 +346653,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3072,
-      "migratedPackets": 2621,
+      "totalPackets": 3074,
+      "migratedPackets": 2622,
       "statusCounts": {
-        "pending": 21,
+        "pending": 22,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2621,
+        "migrated": 2622,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T06:06:39.963Z",
+    "updatedAt": "2026-12-09T06:07:10.438Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
