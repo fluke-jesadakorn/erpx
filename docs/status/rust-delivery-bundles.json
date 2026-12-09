@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32368,
+    "revision": 32373,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T08:02:00.093Z",
-      "expiresAt": "2026-12-09T08:32:00.093Z",
+      "heartbeatAt": "2026-12-09T08:03:43.822Z",
+      "expiresAt": "2026-12-09T08:33:43.822Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -346282,7 +346282,7 @@
         "owner": "customer_360",
         "title": "Customer-360 events page read",
         "kind": "migration",
-        "status": "pending",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -346296,13 +346296,34 @@
           "owner:customer_360"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "0bfd972f399e4509dabdd2b74f4511db058c83ce",
+        "implementedCommit": "a66b74ff0bbcdf97d75e4ec38d48d85d9c652738",
+        "lastPushedSha": "a66b74ff0bbcdf97d75e4ec38d48d85d9c652738",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "a66b74ff0bbcdf97d75e4ec38d48d85d9c652738",
+            "before": 32,
+            "after": 0,
+            "note": "32 events-page kinds native (binds 29/30/32/33); bind cap raised 32 -> 64 in TS bridge (2 sites) + HTTP MAX_VALUES. timeline.ts audit sites 0 (all 3 sites native)."
+          },
+          {
+            "command": "cargo test -p erpx-customer-360-server --lib",
+            "result": "passed",
+            "sourceSha": "a66b74ff0bbcdf97d75e4ec38d48d85d9c652738",
+            "note": "14 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "a66b74ff0bbcdf97d75e4ec38d48d85d9c652738",
+            "note": "worker exit 0; lead re-run no customer-360 error lines."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Site 3: 32 variants, 8 at 33 binds exceed 32 cap in bridge + native_360_read_http.rs MAX_VALUES; decide cap raise or fragment decomposition, then register.",
+        "nextAction": "Closed by lead; timeline.ts fully native.",
         "handoff": null,
         "scopeRefinementRequired": false
       },
@@ -348971,20 +348992,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 3122,
-      "migratedPackets": 2659,
+      "migratedPackets": 2660,
       "statusCounts": {
-        "pending": 33,
+        "pending": 32,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2659,
+        "migrated": 2660,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T08:02:44.403Z",
+    "updatedAt": "2026-12-09T08:03:57.764Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
