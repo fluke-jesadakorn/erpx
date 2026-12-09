@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32899,
+    "revision": 32905,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T11:06:39.697Z",
-      "expiresAt": "2026-12-09T11:36:39.697Z",
+      "heartbeatAt": "2026-12-09T11:06:52.171Z",
+      "expiresAt": "2026-12-09T11:36:52.171Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -353011,7 +353011,7 @@
         "owner": "finance",
         "title": "Finance legal-setup capability fragment port",
         "kind": "migration",
-        "status": "pending",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -353036,13 +353036,42 @@
           "owner:finance"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "e6462cc073653b4ebd8d6c95f126db35236d4776",
+        "implementedCommit": "59477e7cdefa734d964d204f983b704218ae61e1",
+        "lastPushedSha": "59477e7cdefa734d964d204f983b704218ae61e1",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "59477e7cdefa734d964d204f983b704218ae61e1",
+            "before": 766,
+            "after": 1,
+            "residual": [
+              {
+                "path": "modules/finance/server/src/adapters/legal-setup.ts",
+                "writes": 1,
+                "removalTaskId": "retire.finance.legal-setup-cd-shapes",
+                "removalCondition": "Validated scheduled-fragment branch for prod-built/engineering shapes (legal ENG precedent), then delete retained prepare."
+              }
+            ],
+            "note": "Fragment channel added owner-locally: 8 capability fragment consts (closed Rust allow-list) + 2 outer templates (dev TRUE, prod-unbuilt EXISTS) in separate FRAGMENT_TEMPLATES (READS unchanged 1054). Planner validates non-empty/no-separators-comments/allow-list/single-marker/placeholder==binds(8). Exhaustive census 512 subsets x {A,B} assembly == census SQL, fail=0. Counting: 383x2 distinct non-empty SQLs -> 1 retained C/D fallback site."
+          },
+          {
+            "command": "cargo test -p erpx-finance-server --lib",
+            "result": "passed",
+            "sourceSha": "59477e7cdefa734d964d204f983b704218ae61e1",
+            "note": "233 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "59477e7cdefa734d964d204f983b704218ae61e1",
+            "note": "worker exit 0 both projects; lead re-run no finance error lines."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "legal-setup: 511 subsets -> 383 distinct SQL (8 capability fragments, asset-recognition=disposal); needs package-level fragment port or per-package kinds with permission-subset dispatch design.",
+        "nextAction": "Closed by lead; C/D shapes tracked.",
         "handoff": null,
         "scopeRefinementRequired": false
       },
@@ -354466,6 +354495,37 @@
         "nextAction": "Assets registry is string-only: retirements metric (6 kinds) needs FromMs/ToMs i64 channels (marketing precedent just landed); attachment probe (4 kinds) needs nullable assignmentVersion/roleRevision/identityVersion/emergencyUntil/hrAppointmentVersion + authority revision/sessionId channels.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.finance.legal-setup-cd-shapes",
+        "goalId": "G4",
+        "owner": "finance",
+        "title": "Finance legal-setup C/D scheduled shapes",
+        "kind": "migration",
+        "status": "pending",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/finance/server/src/adapters/legal-setup.ts",
+          "modules/finance/server/src/adapters/native_finance_read_sql.rs",
+          "modules/finance/server/src/adapters/finance_owner_write_http.rs",
+          "modules/finance/server/src/adapters/native-finance-read.ts",
+          "tests/unit/finance/**"
+        ],
+        "resources": [
+          "owner:finance"
+        ],
+        "claim": null,
+        "baseSha": null,
+        "implementedCommit": null,
+        "lastPushedSha": null,
+        "checks": [],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "C prod-built stamp-literal and D engineering scheduled shapes retained fallback in legal-setup.ts; retire via validated scheduled-fragment planner branch (legal dim-flag/ENG precedent: strict template reconstruction both sides) or parameterized scheduled plan.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -354474,21 +354534,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3216,
-      "migratedPackets": 2742,
+      "totalPackets": 3217,
+      "migratedPackets": 2743,
       "statusCounts": {
         "pending": 44,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2742,
+        "migrated": 2743,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T11:06:43.363Z",
+    "updatedAt": "2026-12-09T11:07:21.590Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
