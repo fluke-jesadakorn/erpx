@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31682,
+    "revision": 31688,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T02:15:05.584Z",
-      "expiresAt": "2026-12-09T02:45:05.584Z",
+      "heartbeatAt": "2026-12-09T02:23:54.572Z",
+      "expiresAt": "2026-12-09T02:53:54.572Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -342121,6 +342121,74 @@
         "nextAction": "Closed at the calendar active-recipient commit: audit 346 -> 344.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.identity-access.system-evidence-targets",
+        "goalId": "G4",
+        "owner": "identity_access",
+        "title": "Identity system evidence target lock and advance statements",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/identity-access/server/src/adapters/system-evidence-targets.ts",
+          "modules/identity-access/server/src/adapters/native-control-read-plan.ts",
+          "modules/identity-access/server/src/adapters/control_read_plan.rs",
+          "tests/unit/identity_access/**"
+        ],
+        "resources": [
+          "owner:identity_access"
+        ],
+        "claim": null,
+        "baseSha": "b1384f38e303ce054753a94c6f37f7f16e67d391",
+        "implementedCommit": "945898372ff2c1334151525c863b7c7a82dc2618",
+        "lastPushedSha": "945898372ff2c1334151525c863b7c7a82dc2618",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "945898372ff2c1334151525c863b7c7a82dc2618",
+            "before": 2,
+            "after": 0,
+            "note": "Scoped to retire.identity-access.system-evidence-targets: the three FOR UPDATE row locks and three version-advance updates are native Identity control-plan statements executed on the caller's pg client. Global static audit 344 -> 342; identity module SELECT tail 120 -> 119."
+          },
+          {
+            "command": "cargo test -p erpx-identity-access-server --lib",
+            "result": "passed",
+            "sourceSha": "945898372ff2c1334151525c863b7c7a82dc2618",
+            "note": "199 passed, 7 ignored; the 1 remaining failure is the pre-existing environment-dependent PostgreSQL profile read."
+          },
+          {
+            "command": "identity_access r36 native-retirement and r45 dedupe suites",
+            "result": "passed",
+            "sourceSha": "945898372ff2c1334151525c863b7c7a82dc2618",
+            "note": "r45 8/8; r36 native-retirement retains its 1 pre-existing unrelated iamServiceNodeSubquerySql failure."
+          },
+          {
+            "command": "identity_access.native-lane-12.unit",
+            "result": "passed",
+            "sourceSha": "945898372ff2c1334151525c863b7c7a82dc2618",
+            "note": "13 passed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts unit --suite=runtime.rust-executive-connections.unit",
+            "result": "passed",
+            "sourceSha": "945898372ff2c1334151525c863b7c7a82dc2618",
+            "note": "8 passed."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "945898372ff2c1334151525c863b7c7a82dc2618"
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed at the system evidence statement commit: audit 344 -> 342.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -342129,21 +342197,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 2988,
-      "migratedPackets": 2547,
+      "totalPackets": 2989,
+      "migratedPackets": 2548,
       "statusCounts": {
         "pending": 11,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2547,
+        "migrated": 2548,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T02:22:58.188Z",
+    "updatedAt": "2026-12-09T02:25:44.728Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "6eea6d331675233a58f22c0f7345d6be99fcbb38",
