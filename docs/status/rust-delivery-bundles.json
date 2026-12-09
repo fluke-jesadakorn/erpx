@@ -9291,7 +9291,7 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 31887,
+    "revision": 31898,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
@@ -343950,7 +343950,7 @@
         "owner": "projects",
         "title": "Projects optional reference readiness read",
         "kind": "migration",
-        "status": "integrating",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -343963,21 +343963,28 @@
         "resources": [
           "owner:projects"
         ],
-        "claim": {
-          "runId": "run-20261209-g5-lead-r2",
-          "agentId": "g5-qwen-worker",
-          "claimedAt": "2026-12-09T04:31:12.815Z",
-          "heartbeatAt": "2026-12-09T04:49:34.600Z",
-          "expiresAt": "2026-12-09T05:19:34.600Z",
-          "generation": 334
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "claim": null,
+        "baseSha": "54ff535ddccc45e03cd20711583489e57aff92c3",
+        "implementedCommit": "a37b177ff8f9e70166a6e804f5a8e2257d214c45",
+        "lastPushedSha": "a37b177ff8f9e70166a6e804f5a8e2257d214c45",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "a37b177ff8f9e70166a6e804f5a8e2257d214c45",
+            "before": 1,
+            "after": 0,
+            "note": "optional project reference native (1 bind)"
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "a37b177ff8f9e70166a6e804f5a8e2257d214c45"
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Lead integrates.",
+        "nextAction": "Closed by lead (parallel worker slice).",
         "handoff": null,
         "scopeRefinementRequired": false
       },
@@ -344079,7 +344086,7 @@
         "owner": "identity_access",
         "title": "Identity finance attachment actor scope read",
         "kind": "migration",
-        "status": "pending",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -344094,13 +344101,27 @@
           "owner:identity_access"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "54ff535ddccc45e03cd20711583489e57aff92c3",
+        "implementedCommit": "7a4f2f80be9f306cab90913c902e54d089956a31",
+        "lastPushedSha": "7a4f2f80be9f306cab90913c902e54d089956a31",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "7a4f2f80be9f306cab90913c902e54d089956a31",
+            "before": 1,
+            "after": 0,
+            "note": "attachment actor scope via existing IA kinds (caller-only)"
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "7a4f2f80be9f306cab90913c902e54d089956a31"
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Register the finance attachment actor-scope current read (base/authority/HR variants as applicable) as native Identity control-plan kinds and switch the caller; run identity tests plus audit/typecheck, then stop and hand off.",
+        "nextAction": "Closed by lead (parallel worker slice).",
         "handoff": null,
         "scopeRefinementRequired": false
       },
@@ -344167,7 +344188,7 @@
         "owner": "projects",
         "title": "Projects product entry record read",
         "kind": "migration",
-        "status": "pending",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -344181,13 +344202,27 @@
           "owner:projects"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "54ff535ddccc45e03cd20711583489e57aff92c3",
+        "implementedCommit": "a37b177ff8f9e70166a6e804f5a8e2257d214c45",
+        "lastPushedSha": "a37b177ff8f9e70166a6e804f5a8e2257d214c45",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "a37b177ff8f9e70166a6e804f5a8e2257d214c45",
+            "before": 1,
+            "after": 0,
+            "note": "product entry record native (9 binds)"
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "a37b177ff8f9e70166a6e804f5a8e2257d214c45"
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Register the 9-bind product-entry record read as a native Projects read and switch projectTaskProductRecord; run projects tests plus audit/typecheck, then stop and hand off.",
+        "nextAction": "Closed by lead (parallel worker slice).",
         "handoff": null,
         "scopeRefinementRequired": false
       },
@@ -344254,7 +344289,7 @@
         "owner": "finance",
         "title": "Finance attachment purchase scope guard",
         "kind": "migration",
-        "status": "integrating",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -344267,21 +344302,28 @@
         "resources": [
           "owner:finance"
         ],
-        "claim": {
-          "runId": "run-20261209-g5-lead-r2",
-          "agentId": "g5-lead",
-          "claimedAt": "2026-12-09T04:50:38.143Z",
-          "heartbeatAt": "2026-12-09T04:50:38.143Z",
-          "expiresAt": "2026-12-09T05:20:38.143Z",
-          "generation": 334
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "claim": null,
+        "baseSha": "54ff535ddccc45e03cd20711583489e57aff92c3",
+        "implementedCommit": "6538ac9a75b2e102449896a667836313e44303e9",
+        "lastPushedSha": "6538ac9a75b2e102449896a667836313e44303e9",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "6538ac9a75b2e102449896a667836313e44303e9",
+            "before": 1,
+            "after": 0,
+            "note": "attachment purchase scope guard native (6 binds, assertionPlan deferred)"
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "6538ac9a75b2e102449896a667836313e44303e9"
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Lead integrates.",
+        "nextAction": "Closed by lead (parallel worker slice).",
         "handoff": null,
         "scopeRefinementRequired": false
       },
@@ -344291,7 +344333,7 @@
         "owner": "support",
         "title": "Support workforce actor scope read",
         "kind": "migration",
-        "status": "integrating",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -344302,21 +344344,28 @@
         "resources": [
           "owner:support"
         ],
-        "claim": {
-          "runId": "run-20261209-g5-lead-r2",
-          "agentId": "g5-lead",
-          "claimedAt": "2026-12-09T04:50:39.257Z",
-          "heartbeatAt": "2026-12-09T04:50:39.257Z",
-          "expiresAt": "2026-12-09T05:20:39.257Z",
-          "generation": 334
-        },
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "claim": null,
+        "baseSha": "54ff535ddccc45e03cd20711583489e57aff92c3",
+        "implementedCommit": "fefaec2fff39f371180c4b55f3dddfe9bce8e926",
+        "lastPushedSha": "fefaec2fff39f371180c4b55f3dddfe9bce8e926",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "fefaec2fff39f371180c4b55f3dddfe9bce8e926",
+            "before": 1,
+            "after": 0,
+            "note": "workforce actor scope via existing IA kinds (caller-only)"
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "fefaec2fff39f371180c4b55f3dddfe9bce8e926"
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Lead integrates.",
+        "nextAction": "Closed by lead (parallel worker slice).",
         "handoff": null,
         "scopeRefinementRequired": false
       },
@@ -344358,20 +344407,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 3026,
-      "migratedPackets": 2578,
+      "migratedPackets": 2583,
       "statusCounts": {
-        "pending": 15,
+        "pending": 13,
         "in_progress": 0,
         "ready_for_integration": 9,
-        "integrating": 3,
-        "migrated": 2578,
+        "integrating": 0,
+        "migrated": 2583,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T04:51:08.318Z",
+    "updatedAt": "2026-12-09T04:51:41.516Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "12045485d424de27ed10182d5302a9953eef7bf9",
