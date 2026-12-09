@@ -124,6 +124,7 @@ async fn verify_audience_session(
             AND pb.authenticated_at<=$4 AND pb.authenticated_at=cb.authenticated_at
             AND pb.absolute_expires_at>$4 AND pb.absolute_expires_at<=pb.authenticated_at+$5
             AND pb.absolute_expires_at>=cb.absolute_expires_at
+            AND s."expiresAt"::timestamptz>to_timestamp($4::double precision/1000)
             AND parent."expiresAt"::timestamptz>to_timestamp($4::double precision/1000)
             AND COALESCE(p.status,'active')='active'"#,
     )
