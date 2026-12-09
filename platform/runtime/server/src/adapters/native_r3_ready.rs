@@ -170,10 +170,16 @@ async fn ready<S: ReadySource>(State(state): State<Arc<ReadyState<S>>>) -> Respo
 /// Loopback ingress for the gateway to distinguish jobs readiness from
 /// foundation migration diagnostics.
 pub const OPERATOR_READINESS_PATH: &str = "/internal/operator-readiness";
+/// Public operator-readiness path, byte-identical contract to the legacy Next
+/// `/api/ready` handler (maintenance + jobs-heartbeat freshness, `no-store`).
+/// Assemblies mounting this router must not also register the foundation
+/// migration-inventory probe at this path.
+pub const PUBLIC_READY_PATH: &str = "/api/ready";
 
 pub fn r3_ready_router<S: ReadySource>(source: S) -> Router {
     Router::new()
         .route(OPERATOR_READINESS_PATH, get(ready::<S>).options(options))
+        .route(PUBLIC_READY_PATH, get(ready::<S>).options(options))
         .with_state(Arc::new(ReadyState { source }))
 }
 
@@ -318,5 +324,116 @@ mod tests {
             .unwrap();
         assert_eq!(options.status(), StatusCode::NO_CONTENT);
         assert_eq!(options.headers()[header::ALLOW], "GET, HEAD, OPTIONS");
+    }
+
+    #[tokio::test]
+    async fn public_path_returns_the_exact_operator_envelope() {
+        for (status, code, body) in [
+            (
+                ReadyStatus::Ready,
+                StatusCode::OK,
+                br#"{"status":"ready"}"#.as_slice(),
+            ),
+            (
+                ReadyStatus::Unavailable,
+                StatusCode::SERVICE_UNAVAILABLE,
+                br#"{"status":"unavailable"}"#.as_slice(),
+            ),
+        ] {
+            let response = r3_ready_router(Fixed(snapshot(status)))
+                .oneshot(
+                    Request::builder()
+                        .uri(PUBLIC_READY_PATH)
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(response.status(), code);
+            assert_eq!(response.headers()["cache-control"], "no-store");
+            assert_eq!(
+                &to_bytes(response.into_body(), 65_536).await.unwrap()[..],
+                body
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn public_path_preserves_method_contract() {
+        let router = r3_ready_router(Fixed(snapshot(ReadyStatus::Ready)));
+        let head = router
+            .clone()
+            .oneshot(
+                Request::head(PUBLIC_READY_PATH)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(head.status(), StatusCode::OK);
+        assert_eq!(head.headers()[header::CACHE_CONTROL], "no-store");
+        assert!(to_bytes(head.into_body(), 0).await.unwrap().is_empty());
+
+        let options = router
+            .clone()
+            .oneshot(
+                Request::options(PUBLIC_READY_PATH)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(options.status(), StatusCode::NO_CONTENT);
+        assert_eq!(options.headers()[header::ALLOW], "GET, HEAD, OPTIONS");
+
+        for method in ["POST", "PUT", "PATCH", "DELETE"] {
+            let response = router
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method(method)
+                        .uri(PUBLIC_READY_PATH)
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::METHOD_NOT_ALLOWED, "{method}");
+        }
+    }
+
+    #[tokio::test]
+    async fn public_mount_takes_precedence_over_foundation_probe() {
+        // The assembly that mounts operator readiness uses the foundation
+        // router without its migration-inventory probe; public /api/ready then
+        // answers operator semantics while /api/health stays foundation-owned.
+        let router = crate::public::foundation_router_without_ready()
+            .merge(r3_ready_router(Fixed(snapshot(ReadyStatus::Ready))));
+        let ready = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri(PUBLIC_READY_PATH)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(ready.status(), StatusCode::OK);
+        assert_eq!(ready.headers()["cache-control"], "no-store");
+        assert_eq!(
+            &to_bytes(ready.into_body(), 65_536).await.unwrap()[..],
+            br#"{"status":"ready"}"#
+        );
+        let health = router
+            .oneshot(
+                Request::builder()
+                    .uri("/api/health")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(health.status(), StatusCode::OK);
     }
 }

@@ -118,7 +118,7 @@ use erpx_identity_access_server::public::{
     effective_authority::HoldingWorkAuthorizer,
 };
 use erpx_platform_runtime_server::public::{
-    foundation_router,
+    foundation_router, foundation_router_without_ready,
     postgres::{
         DatabaseConfig, DatabasePool, LeasedDevelopmentDatabase, MigrationTrack, PgRequestLease,
         PgTransactionError, PgUnitOfWork, PoolLimits, TransactionOptions,
@@ -3090,7 +3090,18 @@ async fn assemble_checked(
     let directory_sign_in_mounted = directory_sign_in.is_some();
     let directory_source_mounted = directory_source.is_some();
     let directory_connection_mounted = directory_connection.is_some();
-    let mut router = foundation_router().merge(
+    let operator_data_dir = std::env::var_os("ERPX_DATA_DIR")
+        .map(std::path::PathBuf::from)
+        .filter(|data_dir| data_dir.is_absolute());
+    // With an operator data dir, native operator readiness owns public
+    // /api/ready; the foundation migration probe must not also register it
+    // (axum merge panics on the duplicate method route).
+    let mut router = (if operator_data_dir.is_some() {
+        foundation_router_without_ready()
+    } else {
+        foundation_router()
+    })
+    .merge(
         crate::account_time_preference_http::browser_time_preference_router(
             pools[0].clone(),
             config.policy.clone(),
@@ -3098,9 +3109,7 @@ async fn assemble_checked(
             Arc::new(SharedClock(clock.clone())),
         ),
     );
-    if let Some(data_dir) = std::env::var_os("ERPX_DATA_DIR").map(std::path::PathBuf::from)
-        && data_dir.is_absolute()
-    {
+    if let Some(data_dir) = operator_data_dir {
         use erpx_platform_runtime_server::public::native_r3_ready::{
             ControlReadySource, r3_ready_router,
         };

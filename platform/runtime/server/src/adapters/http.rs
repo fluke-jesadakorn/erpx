@@ -28,10 +28,24 @@ pub fn foundation_router() -> Router {
 pub fn foundation_router_with_inventory(
     reader: impl MigrationInventoryReader + Send + Sync + 'static,
 ) -> Router {
+    foundation_router_inner(reader, true)
+}
+/// Foundation router without the migration-inventory `/api/ready` probe, for
+/// assemblies that mount native operator readiness at the public path instead
+/// (registering both would panic on the duplicate method route when merged).
+pub fn foundation_router_without_ready() -> Router {
+    foundation_router_inner(EmbeddedMigrationInventory, false)
+}
+fn foundation_router_inner(
+    reader: impl MigrationInventoryReader + Send + Sync + 'static,
+    include_ready: bool,
+) -> Router {
     let composition = compose_business_owners();
-    Router::new()
-        .route("/api/health", get(health))
-        .route("/api/ready", get(ready))
+    let mut router = Router::new().route("/api/health", get(health));
+    if include_ready {
+        router = router.route("/api/ready", get(ready));
+    }
+    router
         .fallback(not_found)
         .with_state(FoundationState {
             inventory: Arc::new(reader),

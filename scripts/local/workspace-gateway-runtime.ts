@@ -290,7 +290,7 @@ const server = createServer(async (req, res) => {
   }catch(error){failed(res,error);return;}
   const nativeBase = nativeApiBase(environment);
   const requestUrl = req.url ?? "/";
-  if (nativeBase && readinessPath(requestUrl) && nativeApiPath(environment, requestUrl, req.headers.host, 'GET')) {
+  if (nativeBase && readinessPath(requestUrl)) {
     try { target(req); } catch (error) { failed(res, error); return; }
     await proxyOperatorReadiness(nativeBase, req.method, res);
     return;

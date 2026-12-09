@@ -12,6 +12,7 @@ import {existsSync} from 'node:fs';
 import {resolve,join,dirname} from 'node:path';
 import {createHash,randomBytes} from 'node:crypto';
 import {spawn,spawnSync} from 'node:child_process';
+import {createInterface} from 'node:readline';
 import {createServer} from 'node:net';
 import {Pool} from 'pg';
 import {PostgresDatabase} from "@erpx/platform-runtime-server/adapters/runtime/postgres";
@@ -56,7 +57,7 @@ const tracks={CONTROL_DB:'control',CONTROL_READ_DB:'control-read',H001_DB:'holdi
 const mode=process.argv[2],diagnostic=mode==='prepare-diagnostic',run=mode==='prepare'||diagnostic?(process.env.ERPX_BROWSER_SIMULATION_RUN_ID??randomBytes(6).toString('hex')):process.argv[3];
 if(!run||!/^([a-f0-9]{12})$/.test(run))throw new Error('EXACT_BROWSER_RUN_ID_REQUIRED');
 const directory=join(parent,run),app=join(directory,'app'),manifestPath=join(directory,'databases.json'),statePath=join(directory,'state.json');
-type State={nativeAccount?:{pid:number;port:number;bin:string};workspaceFixtureProfile?:WorkspaceFixtureProfile;executionMode?:"development-smoke";workspaceApps?:string[];workspaceBundler?:"webpack"|"turbopack";workspaceConsoleRetired?:boolean;run:string;prefix:string;createdAt:string;origin:string;port?:number;profile?:string;providerFixture?:boolean;templateRun?:string;ready?:boolean;diagnostic?:boolean;pid?:number;applicationPoolMax?:number;controlPoolMax?:number;jobsPid?:number|null;jobsStartedAt?:string;jobsPaused?:boolean;sourceFingerprint?:string;softwareVersion?:string;webEntrypoint?:string;jobsEntrypoint?:string;productHosts?:boolean;executiveWorkHosts?:boolean;formsHosts?:boolean;release?:{id:string;fileManifestSha256:string};fixture?:Record<string,unknown>};
+type State={nativeAccount?:{pid:number;port:number;bin:string};workspaceFixtureProfile?:WorkspaceFixtureProfile;executionMode?:"development-smoke";workspaceApps?:string[];workspaceBundler?:"webpack"|"turbopack";workspaceConsoleRetired?:boolean;run:string;prefix:string;createdAt:string;origin:string;port?:number;profile?:string;providerFixture?:boolean;templateRun?:string;ready?:boolean;diagnostic?:boolean;pid?:number;applicationPoolMax?:number;controlPoolMax?:number;jobsPid?:number|null;jobsStartedAt?:string;readinessPid?:number;readinessEntrypoint?:string;jobsPaused?:boolean;sourceFingerprint?:string;softwareVersion?:string;webEntrypoint?:string;jobsEntrypoint?:string;productHosts?:boolean;executiveWorkHosts?:boolean;formsHosts?:boolean;release?:{id:string;fileManifestSha256:string};fixture?:Record<string,unknown>};
 const productHosts=process.env.ERPX_BROWSER_SIMULATION_PRODUCT_HOSTS==='1';
 if(productHosts&&(port!==3104||!process.env.ERPX_PRODUCT_HOST_PLAN||!process.env.ERPX_PRODUCT_HOST_PLAN_SHA256))throw Error('EXPLICIT_PRODUCT_HOST_ARM_REQUIRED');
 const executiveWorkHosts=process.env.ERPX_BROWSER_SIMULATION_EXECUTIVE_WORK_HOSTS==='1';
@@ -706,7 +707,28 @@ if(mode==='prepare'||diagnostic){
   }
  }
  if(pmsProviderFixtureEnabled)environment.NODE_OPTIONS+=` --import=${join(workingDirectory,'tools/pms-provider-fixture.mjs')}`;
- const log=await open(join(directory,'server.log'),'a',0o600);
+  if(suppliedRelease){
+  const readinessBin=join(workingDirectory,'tools/erpx-operator-readiness');
+  if(existsSync(readinessBin)){
+   const readinessLog=await open(join(directory,'readiness.log'),'a',0o600);
+   const readiness=spawn(readinessBin,[],{cwd:workingDirectory,env:environment,detached:true,stdio:['ignore','pipe',readinessLog.fd]});
+   if(!readiness.pid){await readinessLog.close();throw new Error('BROWSER_OPERATOR_READINESS_FAILED');}
+   const readinessPid=readiness.pid;await readinessLog.close();
+   try{
+    const readinessOrigin=await new Promise<string>((resolve,reject)=>{
+     const lines=createInterface({input:readiness.stdout!});
+     let timer:ReturnType<typeof setTimeout>|undefined;let settled=false;
+     const fail=(error:Error)=>{if(settled)return;settled=true;if(timer)clearTimeout(timer);reject(error);};
+     timer=setTimeout(()=>fail(new Error('OPERATOR_READINESS_START_TIMEOUT')),5000);
+     lines.once('line',line=>{const match=/^http:\/\/127\.0\.0\.1:([1-9]\d{0,4})$/.exec(line);if(match&&Number(match[1])>1023&&Number(match[1])<=65535){if(!settled){settled=true;if(timer)clearTimeout(timer);resolve(line);}}else fail(new Error('OPERATOR_READINESS_INVALID_ADDRESS'));});
+     readiness.once('error',()=>fail(new Error('OPERATOR_READINESS_SPAWN_FAILED')));
+     readiness.once('exit',()=>fail(new Error('OPERATOR_READINESS_EXITED')));
+    });
+    Object.assign(environment,{ERPX_OPERATOR_READINESS_ORIGIN:readinessOrigin});state.readinessPid=readinessPid;state.readinessEntrypoint=readinessBin;await writePrivate(statePath,state);readiness.unref();
+   }catch(error){try{process.kill(-readinessPid,'SIGTERM');}catch{}throw error;}
+  }
+ }
+  const log=await open(join(directory,'server.log'),'a',0o600);
  const child=spawn(node,webArgs,{cwd:workingDirectory,env:environment,detached:true,stdio:['ignore',log.fd,log.fd]});if(!child.pid)throw new Error('BROWSER_SERVER_FAILED');state.pid=child.pid;state.applicationPoolMax=Number(environment.ERPX_APP_PG_POOL_MAX??1);state.controlPoolMax=Number(environment.ERPX_CONTROL_PG_POOL_MAX??5);state.webEntrypoint=webEntrypoint;await writePrivate(statePath,state);child.unref();await log.close();
  if(localJobsEnabled){
   const jobsLog=await open(join(directory,'jobs.log'),'a',0o600);
@@ -772,14 +794,14 @@ if(mode==='prepare'||diagnostic){
    ...(!state.workspaceApps?[join(state.release?join(directory,'release'):app,'.runtime/browser-sso-gateway/gateway.mjs')]:[]),
    ...(state.workspaceApps&&state.executionMode==='development-smoke'&&!state.release?[join(app,'.runtime/workspace-gateway/gateway.mjs')]:[])].includes(webMarker)||
    ![join(app,'.runtime/jobs/jobs.mjs'),join(directory,'release/tools/jobs.mjs')].includes(jobsMarker))throw new Error('BROWSER_ENTRYPOINT_MISMATCH');
- for(const [key,pid,marker,group] of [['pid',state.pid,webMarker,!state.workspaceApps],['jobsPid',state.jobsPid,jobsMarker,true]] as const){
+ for(const [key,pid,marker,group] of [['pid',state.pid,webMarker,!state.workspaceApps],['jobsPid',state.jobsPid,jobsMarker,true],['readinessPid',state.readinessPid,state.readinessEntrypoint??join(directory,'release/tools/erpx-operator-readiness'),true]] as const){
   if(!pid)continue;
   const command=Bun.spawnSync(['ps','-p',String(pid),'-o','command=']).stdout.toString();
   if(command.trim()){
    const expectedCwd=marker.startsWith(join(directory,'release')+'/')?join(directory,'release'):app;
    const actualCwd=Bun.spawnSync(['lsof','-a','-p',String(pid),'-d','cwd','-Fn']).stdout.toString().split('\n').find(line=>line.startsWith('n'))?.slice(1);
    const ownedNextTitle=key==='pid'&&/^next-server(?:\s|$)/.test(command.trim())&&actualCwd===expectedCwd;
-   if(!(command.includes(marker)||ownedNextTitle)||actualCwd!==expectedCwd)throw new Error(key==='pid'?'BROWSER_PROCESS_IDENTITY_CHANGED':'BROWSER_JOBS_IDENTITY_CHANGED');
+   if(!(command.includes(marker)||ownedNextTitle)||actualCwd!==expectedCwd)throw new Error(key==='pid'?'BROWSER_PROCESS_IDENTITY_CHANGED':key==='readinessPid'?'BROWSER_READINESS_IDENTITY_CHANGED':'BROWSER_JOBS_IDENTITY_CHANGED');
    process.kill(group?-pid:pid,'SIGTERM');stopped=true;if(state.workspaceApps)continue;
   }
   delete state[key];

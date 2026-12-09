@@ -263,8 +263,18 @@ async fn session_only_router_keeps_anonymous_null_and_closed_host_proxy_method_c
             if path == "/api/ready" {
                 let bytes = to_bytes(response.into_body(), 65536).await.unwrap();
                 let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-                assert_eq!(body["acceptance"], false);
-                assert_eq!(body["error"]["code"], "RUST_MIGRATION_INCOMPLETE");
+                if std::env::var_os("ERPX_DATA_DIR")
+                    .map(std::path::PathBuf::from)
+                    .is_some_and(|data_dir| data_dir.is_absolute())
+                {
+                    // Native operator readiness owns public /api/ready when an
+                    // operator data dir is configured (no jobs heartbeat row in
+                    // this fixture yet, so unavailable).
+                    assert_eq!(body, serde_json::json!({"status": "unavailable"}));
+                } else {
+                    assert_eq!(body["acceptance"], false);
+                    assert_eq!(body["error"]["code"], "RUST_MIGRATION_INCOMPLETE");
+                }
             }
         }
         if std::env::var_os("ERPX_TEST_OPERATOR_READINESS").is_some() {
@@ -285,6 +295,13 @@ async fn session_only_router_keeps_anonymous_null_and_closed_host_proxy_method_c
                 assert_eq!(response.status(), status);
                 assert_eq!(response.headers()["cache-control"], "private, no-store");
                 assert_eq!(to_bytes(response.into_body(), 4096).await.unwrap().as_ref(), body);
+                let public_request = Request::get("/api/ready")
+                    .header("host", loopback)
+                    .body(Body::empty()).unwrap();
+                let public_response = router.clone().oneshot(public_request).await.unwrap();
+                assert_eq!(public_response.status(), status);
+                assert_eq!(public_response.headers()["cache-control"], "private, no-store");
+                assert_eq!(to_bytes(public_response.into_body(), 4096).await.unwrap().as_ref(), body);
             }
         }
         for key in [
