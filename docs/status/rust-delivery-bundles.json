@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32501,
+    "revision": 32507,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T08:55:10.166Z",
-      "expiresAt": "2026-12-09T09:25:10.166Z",
+      "heartbeatAt": "2026-12-09T08:56:40.467Z",
+      "expiresAt": "2026-12-09T09:26:40.467Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -350168,6 +350168,65 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.operations.record-handover113",
+        "goalId": "G4",
+        "owner": "operations",
+        "title": "Operations record handover probes site 113",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/operations/server/src/adapters/record-purchases.ts",
+          "modules/operations/server/src/adapters/native_operations_read_sql.rs",
+          "modules/operations/server/src/adapters/native-operations-read.ts",
+          "tests/unit/operations/**"
+        ],
+        "resources": [
+          "owner:operations"
+        ],
+        "claim": null,
+        "baseSha": "5e77725ee3bcb9dcc06da8362e8b9ebc2c36772a",
+        "implementedCommit": "17e4d91dc4aa95312c6108a24f314fd732b0c38e",
+        "lastPushedSha": "17e4d91dc4aa95312c6108a24f314fd732b0c38e",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "17e4d91dc4aa95312c6108a24f314fd732b0c38e",
+            "before": 16,
+            "after": 3,
+            "residual": [
+              {
+                "path": "modules/operations/server/src/adapters/record-purchases.ts",
+                "writes": 3,
+                "removalTaskId": "retire.operations.record-purchases-rest",
+                "removalCondition": "Register unselected-actor variants (site83 16 + site113 37) and unmodeled shapes, then remove retained probes at all three sites."
+              }
+            ],
+            "note": "16 handover kinds native (site113 Wenf x 4 shapes; READS 316 -> 332). Positive handover witness + exact nargs {87,103,111,127}; existing branches priority unchanged."
+          },
+          {
+            "command": "cargo test -p erpx-operations-server --lib",
+            "result": "passed",
+            "sourceSha": "17e4d91dc4aa95312c6108a24f314fd732b0c38e",
+            "note": "136 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "17e4d91dc4aa95312c6108a24f314fd732b0c38e",
+            "note": "worker exit 0; lead re-run no operations error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -350176,21 +350235,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3143,
-      "migratedPackets": 2680,
+      "totalPackets": 3144,
+      "migratedPackets": 2681,
       "statusCounts": {
         "pending": 33,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2680,
+        "migrated": 2681,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T08:55:10.173Z",
+    "updatedAt": "2026-12-09T08:56:57.528Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
