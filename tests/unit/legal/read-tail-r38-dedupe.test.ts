@@ -65,7 +65,7 @@ describe('legal read-tail r38 fragment families', () => {
     expect(rust).toContain('538df0300bdb6b8e92b9db02530fe0effa6a5ce97f1951468862f55489199b1e');
     expect(purchases).toContain('LEGAL_RD_PURCHASE_RELEASED_ITEM');
     expect(purchases).not.toContain("legalReleasedItemGuardSql('company_id')");
-    expect(purchases).toContain("legalFactDataSql(table,'i.id')");
+    expect(purchases).not.toContain('legalFactDataSql'); // witness fallback retired to the native source-witness kinds
     expect(access).not.toContain("legalReleasedItemGuardSql('version')");
     expect(access).toContain('LEGAL_RD_MEMBER_EDIT_POINT');
     expect(access).not.toContain('legalMemberEditPointSql');

@@ -3,10 +3,8 @@ export{requireLegalAttachmentReadPreparation,deferLegalAttachmentReadCheck};
 import 'server-only';
 import { nativeClearCommandAssertions } from '@erpx/collaboration-server/public/native/native-command-assertions';
 import {randomUUID} from 'node:crypto';
-import {featureSpecs} from '@erpx/legal-ui/lib/legal/features';
 import {hasPermission} from '@erpx/identity-access-ui/lib/permissions';
 import type {WorkContext} from '@erpx/identity-access-server/public/authorization';
-import {assignmentReadSql} from '@erpx/identity-access-server/public/record-source-authority';
 import {iamMutationGuards} from '@erpx/identity-access-server/public/iam-store';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {isTransactionalSqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
@@ -15,31 +13,17 @@ import {workContextGuards,financialConstraintError} from '@erpx/workflow-server/
 import {flushFinanceDeferredEffects} from '@erpx/finance-server/public/finance-transactions';
 import {legalPackageEnforcementMode,readPurchasedAccesses,checkPurchasedCapability,companyPurchaseReadLocks,purchaseCommandBoundary,purchaseCommandFailure} from '@erpx/commercial-server/public/purchase-command-boundary';
 import {purchasedCapabilityPredicate} from '@erpx/commercial-server/public/purchased-capability-sql';
-import {legalActorScopeProjectionSql} from './legal-read-tail-r18-sources';
 import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-availability";
 import type {CapabilityPurpose} from '@erpx/commercial-server/public/rules/packages';
 import type {LegalKind} from '@erpx/legal-server/domain/model';
 import type {LegalEvidenceSource} from '@erpx/legal-server/adapters/evidence-attachment-read';
-import {legalMembersAggSql} from './legal-read-tail-r9-sources';
 import {legalPurchaseClockExistsSql} from './legal-read-tail-r29-sources';
-import {legalJsonbAggByItemSql} from './legal-read-tail-r25-sources';
-import {legalFactDataSql} from './legal-read-tail-r38-sources';
-import {legalItemsByIdCompanyHead} from './legal-read-tail-r45-sources';
-import contract from './legal-purchases-sources.json' with {type:'json'};
 import {nativeLegalReadFirst,LEGAL_RD_COMMAND_RECEIPT,LEGAL_RD_CONFIGURATION_INTAKE_FORM,LEGAL_RD_CONFIGURATION_RETENTION_POLICY,LEGAL_RD_CONFIGURATION_SETTINGS,LEGAL_RD_ITEM_IMAGE,LEGAL_RD_PURCHASE_RELEASED_ITEM,LEGAL_RD_PURCHASE_RELEASED_ITEM_HOLDING_MANAGER,LEGAL_RD_PURCHASE_AUTHORITY_AI,LEGAL_RD_PURCHASE_AUTHORITY_APPROVE,LEGAL_RD_PURCHASE_AUTHORITY_CREATE,LEGAL_RD_PURCHASE_AUTHORITY_DESTROY,LEGAL_RD_PURCHASE_AUTHORITY_EDIT,LEGAL_RD_PURCHASE_AUTHORITY_HOLD,LEGAL_RD_PURCHASE_AUTHORITY_HOLD_RELEASE,LEGAL_RD_PURCHASE_AUTHORITY_MANAGE,LEGAL_RD_PURCHASE_AUTHORITY_READ,LEGAL_RD_PURCHASE_AUTHORITY_REVIEW,LEGAL_RD_PURCHASE_AUTHORITY_SHARE,LEGAL_RD_PURCHASE_SOURCE_WITNESS_REQUEST,LEGAL_RD_PURCHASE_SOURCE_WITNESS_MATTER,LEGAL_RD_PURCHASE_SOURCE_WITNESS_CONTRACT,LEGAL_RD_PURCHASE_SOURCE_WITNESS_OBLIGATION,LEGAL_RD_PURCHASE_SOURCE_WITNESS_COMPLIANCE,LEGAL_RD_PURCHASE_SOURCE_WITNESS_LICENSE,LEGAL_RD_PURCHASE_SOURCE_WITNESS_CORPORATE,LEGAL_RD_PURCHASE_SOURCE_WITNESS_IP,LEGAL_RD_PURCHASE_SOURCE_WITNESS_PRIVACY,LEGAL_RD_PURCHASE_SOURCE_WITNESS_COUNSEL,LEGAL_RD_PURCHASE_SOURCE_WITNESS_TEMPLATE,LEGAL_RD_PURCHASE_SOURCE_WITNESS_RULE} from './native-legal-read';
 import {nativeLegalLock,LEGAL_LOCK_COMPANY_ADVISORY,LEGAL_LOCK_OWNER_SOURCES} from './native-legal-lock';
 import {requireQueuedCommandAuthority,requireQueuedAccountAuthority} from '@erpx/identity-access-server/public/queued-command-authority';
 import {legalKindCapability,type LegalPurchaseCapability,type LegalPurchaseControls} from '@erpx/legal-server/domain/purchases';
 export type {LegalPurchaseCapability,LegalPurchaseControls} from '@erpx/legal-server/domain/purchases';
-const fill = (template: string, values: Record<string, string>) => {
-  let rendered = template;
-  for (const [name, value] of Object.entries(values)) {
-    const token = `{${name}}`;
-    if (!rendered.includes(token)) throw new Error('LEGAL_PURCHASES_CONTRACT_INVALID');
-    rendered = rendered.split(token).join(value);
-  }
-  return rendered;
-};
+
 const capabilities:LegalPurchaseCapability[]=['legal.contracts','legal.documents','legal.matters','legal.obligations','legal.access'];
 const kinds:Record<LegalPurchaseCapability,string[]>={'legal.contracts':['contract','template'],'legal.documents':[],'legal.matters':['request','matter','counsel','ip'],'legal.obligations':['obligation','compliance','license','corporate','privacy','rule'],'legal.access':[]};
 export function legalItemPurchasePredicate(alias:string,purpose:CapabilityPurpose='history',clock?:string){const sampled=clock??'legal_purchase_clock.now_ms',predicate=`(${capabilities.filter(code=>kinds[code].length).map(code=>`(${alias}.kind IN (${kinds[code].map(kind=>`'${kind}'`).join(',')}) AND ${purchasedCapabilityPredicate(`${alias}.company_id`,code,purpose,sampled)})`).join(' OR ')})`;return clock?predicate:legalPurchaseClockExistsSql('legal_purchase_clock',predicate);}
@@ -47,7 +31,7 @@ const purchaseAuthorityKinds:Record<string,string>={'legal.ai':LEGAL_RD_PURCHASE
 export async function requireCurrentLegalCommandAuthority(database:SqlDatabase,actor:WorkContext,key:string,permission:string){
  const kind=purchaseAuthorityKinds[permission];let row:unknown;
  if(kind){const found=await nativeLegalReadFirst<{allowed?:unknown}>(kind,[actor.assignmentId,actor.userId,actor.role,actor.companyId,actor.branchId,actor.departmentId],database);row=found?.allowed??null;}
- else{row=await database.prepare(fill(contract.authority,{assignment:assignmentReadSql('legal_current_scope',permission),actorScope:legalActorScopeProjectionSql})).bind(actor.assignmentId,actor.userId,actor.role,actor.companyId,actor.branchId,actor.departmentId).first('allowed');}
+ else throw new ApiError(403,'LEGAL_ACCESS_CHANGED','Choose a current Legal assignment.');
  if(!row)throw new ApiError(403,'LEGAL_ACCESS_CHANGED','Choose a current Legal assignment.');
  await database.batch([...workContextGuards(database,actor,key),...iamMutationGuards(database,actor,key),await nativeClearCommandAssertions(database, actor.companyId, key)]);
 }
@@ -73,7 +57,7 @@ export function inLegalOwnerUnit<Result>(owner:SqlDatabase,companyId:string,run:
  * constraint errors. This never adopts an arbitrary caller SQL transaction. */
 export function inLegacyLegalOperationsUnit<Result>(owner:SqlDatabase,companyId:string,run:(database:SqlDatabase)=>Promise<Result>,beforeSnapshot?:(database:SqlDatabase)=>Promise<void>){return inLegalUnit(owner,companyId,run,beforeSnapshot,false);}
 const purchaseSourceWitnessKinds:Partial<Record<LegalKind,string>>={request:LEGAL_RD_PURCHASE_SOURCE_WITNESS_REQUEST,matter:LEGAL_RD_PURCHASE_SOURCE_WITNESS_MATTER,contract:LEGAL_RD_PURCHASE_SOURCE_WITNESS_CONTRACT,obligation:LEGAL_RD_PURCHASE_SOURCE_WITNESS_OBLIGATION,compliance:LEGAL_RD_PURCHASE_SOURCE_WITNESS_COMPLIANCE,license:LEGAL_RD_PURCHASE_SOURCE_WITNESS_LICENSE,corporate:LEGAL_RD_PURCHASE_SOURCE_WITNESS_CORPORATE,ip:LEGAL_RD_PURCHASE_SOURCE_WITNESS_IP,privacy:LEGAL_RD_PURCHASE_SOURCE_WITNESS_PRIVACY,counsel:LEGAL_RD_PURCHASE_SOURCE_WITNESS_COUNSEL,template:LEGAL_RD_PURCHASE_SOURCE_WITNESS_TEMPLATE,rule:LEGAL_RD_PURCHASE_SOURCE_WITNESS_RULE};
-export async function legalSourceWitness(database:SqlDatabase,actor:Pick<WorkContext,"companyId">,id:string){const item=await source(database,actor,id);if(!item)return null;const table=({request:'legal_requests',matter:'legal_matters',contract:'legal_contracts',obligation:'legal_obligations',compliance:'legal_compliance',license:'legal_licenses',corporate:'legal_corporate',ip:'legal_ip_assets',privacy:'legal_privacy',counsel:'legal_counsel',template:'legal_templates',rule:'legal_rules'} as const)[item.kind as LegalKind];const nativeKind=purchaseSourceWitnessKinds[item.kind as LegalKind];if(nativeKind){const row=await nativeLegalReadFirst<{image:string}>(nativeKind,[id,actor.companyId],database);return row?.image??null;}return database.prepare(`${legalItemsByIdCompanyHead(fill(contract.sourceWitness,{factData:legalFactDataSql(table,'i.id'),members:legalMembersAggSql,documents:legalJsonbAggByItemSql("d","legal_documents"),shares:legalJsonbAggByItemSql("s","legal_shares"),executed:legalJsonbAggByItemSql("e","legal_executed_copies"),approvals:legalJsonbAggByItemSql("ap","legal_approvals","cycle"),authorities:legalJsonbAggByItemSql("au","legal_authorities"),destructions:legalJsonbAggByItemSql("dx","legal_destructions"),features:Object.values(featureSpecs).map(spec=>fill(contract.featureImage,{table:spec.table})).join(' UNION ALL ')}),'i.')}`).bind(id,actor.companyId).first<string>('image');}
+export async function legalSourceWitness(database:SqlDatabase,actor:Pick<WorkContext,"companyId">,id:string){const item=await source(database,actor,id);if(!item)return null;const nativeKind=purchaseSourceWitnessKinds[item.kind as LegalKind];if(nativeKind){const row=await nativeLegalReadFirst<{image:string}>(nativeKind,[id,actor.companyId],database);return row?.image??null;}throw new Error('LEGAL_SOURCE_WITNESS_KIND_UNKNOWN');}
 async function source(database:SqlDatabase,actor:Pick<WorkContext,"companyId">,id:string){return nativeLegalReadFirst<{image:Record<string,unknown>}>(LEGAL_RD_ITEM_IMAGE,[id,actor.companyId],database).then(row=>row?typeof row.image==='string'?JSON.parse(row.image) as Record<string,unknown>:row.image:null);}
 const identity=(row:Record<string,unknown>)=>JSON.stringify(['id','company_id','branch_id','department_id','kind','created_by','created_at'].map(key=>[key,row[key]]));
 export async function withLegalPurchasedCommand<Result>(owner:SqlDatabase,actor:WorkContext,command:{key:string;operation:string;id?:string;createKind?:LegalKind;purpose:CapabilityPurpose;permission:string;additionalPermissions?:string[];additional?:LegalPurchaseCapability[];configuration?:boolean;ownerSource?:ConfigurationSource},run:(database:SqlDatabase)=>Promise<Result>){

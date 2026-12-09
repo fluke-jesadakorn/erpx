@@ -773,14 +773,15 @@ it("keeps the purchase authority, configuration, witness and replay reads in the
     readFile(new URL("../../../modules/legal/server/src/adapters/legal_purchases_sources.rs", import.meta.url), "utf8"),
   ]);
   expect(shared.match(/SELECT /g) ?? []).toHaveLength(0);
-  expect(shared).toContain("legal-purchases-sources.json");
-  expect(shared).toContain("fill(contract.authority");
-  expect(shared).toContain("fill(contract.sourceWitness");
-  expect(shared).toContain("fill(contract.featureImage");
+  expect(shared).not.toContain("legal-purchases-sources.json");
+  expect(shared).not.toContain("fill(contract.authority");
+  expect(shared).not.toContain("fill(contract.sourceWitness");
+  expect(shared).not.toContain("fill(contract.featureImage");
+  expect(shared).toContain("LEGAL_SOURCE_WITNESS_KIND_UNKNOWN");
   expect(shared).toContain("LEGAL_RD_CONFIGURATION_SETTINGS");
   expect(shared).toContain("LEGAL_RD_ITEM_IMAGE");
   expect(shared).toContain("LEGAL_RD_COMMAND_RECEIPT");
-  expect((shared.match(/legalItemsByIdCompanyHead\(/g) ?? [])).toHaveLength(1);
+  expect((shared.match(/legalItemsByIdCompanyHead\(/g) ?? [])).toHaveLength(0);
   expect(purchasesContract.authority).toBe(
     "SELECT {assignment} allowed FROM ({actorScope}) legal_current_scope",
   );
