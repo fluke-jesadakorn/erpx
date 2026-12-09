@@ -10,7 +10,9 @@ import {legalKindCapability} from "@erpx/legal-server/domain/purchases";
 import type {LegalKind} from "@erpx/legal-server/domain/model";
 import {visibility} from "@erpx/legal-server/adapters/legal/access";
 import {legalItemPurchasePredicate,legalReleasePredicate} from "@erpx/legal-server/adapters/purchases";
-import {nativeLegalReadFirst,LEGAL_RD_ITEM_KIND} from './native-legal-read';
+import {scheduledFeaturePredicate} from "@erpx/pms-server/public/feature-availability";
+import {nativeLegalReadFirst,LEGAL_RD_ITEM_KIND,LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENF,LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_ENF,LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_MGR,LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_MGR,LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_ENF,LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_ENF,LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_MGR,LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_MGR} from './native-legal-read';
+const RECORD_GUARD_KINDS={n:{true:{enf:LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENF,mgr:LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_MGR},false:{enf:LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_ENF,mgr:LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_MGR}},r:{true:{enf:LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_ENF,mgr:LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_MGR},false:{enf:LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_ENF,mgr:LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_MGR}}} as const;
 import contract from './legal-record-sources.json' with {type:'json'};
 const fill = (template: string, values: Record<string, string>) => {
   let rendered = template;
@@ -33,6 +35,9 @@ export async function legalSourceReadScope(database:SqlDatabase,actor:WorkContex
 export async function requireLegalWorkspaceRecordRead(database:SqlDatabase,actor:WorkContext,moduleId:string,id:string){
  const mode=await legalPackageEnforcementMode();if(mode==="disabled"||moduleId!=="legal")return;
  const native=await nativeLegalReadFirst<{kind:LegalKind}>(LEGAL_RD_ITEM_KIND,[id],database);if(!native)return;
- const scope=nativeSource(actor,"workspace_records.id","workspace_records.company_id",false);if(!await database.prepare(fill(contract.workspaceGuard,{scope:scope.where})).bind(id,...scope.args).first())throw new ApiError(404,"LEGAL_SOURCE_NOT_FOUND","The actual Legal source is unavailable in this workspace.");
+ const scope=nativeSource(actor,"workspace_records.id","workspace_records.company_id",false);
+ const guardVis=actor.role==='legal_requester'?'r':'n',guardPerm=hasModuleAccess(actor.modules,"legal")&&hasPermission(actor,"legal.read")?'true':'false',guardMgr=!actor.branchId&&!actor.departmentId&&hasPermission(actor,"legal.manage")?'mgr':'enf';
+ const guardKind=scheduledFeaturePredicate('legal_native.company_id','legal')==='TRUE'?RECORD_GUARD_KINDS[guardVis][guardPerm][guardMgr]:null;
+ if(guardKind){if(!await nativeLegalReadFirst(guardKind,[id,...scope.args],database))throw new ApiError(404,"LEGAL_SOURCE_NOT_FOUND","The actual Legal source is unavailable in this workspace.");}else if(!await database.prepare(fill(contract.workspaceGuard,{scope:scope.where})).bind(id,...scope.args).first())throw new ApiError(404,"LEGAL_SOURCE_NOT_FOUND","The actual Legal source is unavailable in this workspace.");
  await checkPurchasedCapability(database,mode,{companyId:actor.companyId,capability:legalKindCapability(native.kind),purpose:"history"});
 }

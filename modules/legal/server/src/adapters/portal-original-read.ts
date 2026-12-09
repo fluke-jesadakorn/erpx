@@ -6,20 +6,23 @@ import {attachmentPrivateReadSourceLocks,attachmentReadSource} from '@erpx/files
 import {lockScheduledFeatureSources} from '@erpx/pms-server/public/scheduled-feature-source-locks';
 import {flushFinanceDeferredEffects} from '@erpx/finance-server/public/finance-transactions';
 import type {PortalActor} from '@erpx/legal-server/domain/portal';
-import {legalPortalPurchasePredicate,legalPortalSourceImageFields} from '@erpx/legal-server/adapters/portal-purchases';
-import {legalShareDocumentImageHead} from './legal-read-tail-r49-sources';
+import {legalPortalPurchasePredicate} from '@erpx/legal-server/adapters/portal-purchases';
+import {scheduledFeaturePredicate} from "@erpx/pms-server/public/feature-availability";
+import {engineeringVerificationPredicate,engineeringVerificationContext} from "@erpx/platform-administration-server/public/engineering-verification";
 import {nativeLegalLock,LEGAL_LOCK_PORTAL_SOURCES} from './native-legal-lock';
-import {nativeLegalReadAll,LEGAL_RD_PORTAL_ACCESS_AUDIT} from './native-legal-read';
+import {nativeLegalReadAll,nativeLegalReadFirst,LEGAL_RD_PORTAL_ACCESS_AUDIT,LEGAL_RD_PORTAL_ORIGINAL_IMAGE,LEGAL_RD_PORTAL_ORIGINAL_IMAGE_ENF,LEGAL_RD_PORTAL_ORIGINAL_IMAGE_PROD,LEGAL_RD_PORTAL_ORIGINAL_IMAGE_ENG} from './native-legal-read';
 
 async function originalImage(database:SqlDatabase,actor:PortalActor,id:string){
- const projection=`i.company_id,d.attachment_link_id,
- jsonb_build_object('share',to_jsonb(s),'item',to_jsonb(i),'document',to_jsonb(d),
- ${legalPortalSourceImageFields()})::text image
-`;
- const row=await database.prepare(`${legalShareDocumentImageHead(projection)}
- WHERE s.id=? AND lower(s.email)=? AND (s.user_id IS NULL OR s.user_id=?) AND s.revoked_at IS NULL
- AND s.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND ${await legalPortalPurchasePredicate()}`)
- .bind(actor.userId,actor.userId,id,actor.email,actor.userId).first<{company_id:string;attachment_link_id:string|null;image:string}>();
+ const purchase=await legalPortalPurchasePredicate();
+ const scheduled=scheduledFeaturePredicate('i.company_id','legal');
+ const engContext=engineeringVerificationContext();
+ let kind:string|null=null;let extra:(string|number|null)[]=[];
+ if(purchase==='TRUE')kind=LEGAL_RD_PORTAL_ORIGINAL_IMAGE;
+ else if(scheduled==='TRUE')kind=LEGAL_RD_PORTAL_ORIGINAL_IMAGE_ENF;
+ else if(process.env.NODE_ENV==='production'&&engineeringVerificationPredicate('engineering_subject.company_id')==='FALSE'&&scheduled.startsWith('EXISTS(')&&scheduled.includes("FROM company_feature_rollouts f WHERE f.company_id=i.company_id AND f.module_id='legal'")&&purchase.endsWith(`${scheduled})`))kind=LEGAL_RD_PORTAL_ORIGINAL_IMAGE_PROD;
+ else if(engContext&&scheduled.includes('engineering_verification_contexts')&&purchase.endsWith(`${scheduled})`)){kind=LEGAL_RD_PORTAL_ORIGINAL_IMAGE_ENG;extra=['enf',scheduled];}
+ if(!kind)throw new ApiError(500,'NATIVE_LEGAL_READ_PLAN_INVALID','The native Legal read plan was invalid.');
+ const row=await nativeLegalReadFirst<{company_id:string;attachment_link_id:string|null;image:string}>(kind,[actor.userId,actor.userId,id,actor.email,actor.userId,...extra],database);
  if(!row)throw new ApiError(404,'LEGAL_SHARE_UNAVAILABLE','This share expired or is unavailable.');
  const file=row.attachment_link_id?await attachmentReadSource(database,row.company_id,row.attachment_link_id):null;
  return {image:JSON.stringify([row,file]),linkId:row.attachment_link_id};

@@ -569,6 +569,26 @@ pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENG: &str = "legal_rd_evidence_hold_se
 pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENG_Q: &str = "legal_rd_evidence_hold_search_r_eng_q";
 pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENG_C: &str = "legal_rd_evidence_hold_search_r_eng_c";
 pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENG_QC: &str = "legal_rd_evidence_hold_search_r_eng_qc";
+pub const LEGAL_RD_RUNTIME_MUTATION_HELD: &str = "legal_rd_runtime_mutation_held";
+pub const LEGAL_RD_RUNTIME_MINIO_HELD: &str = "legal_rd_runtime_minio_held";
+pub const LEGAL_RD_RETENTION_SOURCE_ACCESS_N: &str = "legal_rd_retention_source_access_n";
+pub const LEGAL_RD_RETENTION_SOURCE_ACCESS_R: &str = "legal_rd_retention_source_access_r";
+pub const LEGAL_RD_RETENTION_SOURCE_ACCESS_N_PROD: &str = "legal_rd_retention_source_access_n_prod";
+pub const LEGAL_RD_RETENTION_SOURCE_ACCESS_R_PROD: &str = "legal_rd_retention_source_access_r_prod";
+pub const LEGAL_RD_RETENTION_SOURCE_ACCESS_N_ENG: &str = "legal_rd_retention_source_access_n_eng";
+pub const LEGAL_RD_RETENTION_SOURCE_ACCESS_R_ENG: &str = "legal_rd_retention_source_access_r_eng";
+pub const LEGAL_RD_PORTAL_ORIGINAL_IMAGE: &str = "legal_rd_portal_original_image_open";
+pub const LEGAL_RD_PORTAL_ORIGINAL_IMAGE_ENF: &str = "legal_rd_portal_original_image_enf";
+pub const LEGAL_RD_PORTAL_ORIGINAL_IMAGE_PROD: &str = "legal_rd_portal_original_image_prod";
+pub const LEGAL_RD_PORTAL_ORIGINAL_IMAGE_ENG: &str = "legal_rd_portal_original_image_eng";
+pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENF: &str = "legal_rd_record_workspace_guard_n_true_enf";
+pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_ENF: &str = "legal_rd_record_workspace_guard_r_true_enf";
+pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_MGR: &str = "legal_rd_record_workspace_guard_n_true_mgr";
+pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_MGR: &str = "legal_rd_record_workspace_guard_r_true_mgr";
+pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_ENF: &str = "legal_rd_record_workspace_guard_n_false_enf";
+pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_ENF: &str = "legal_rd_record_workspace_guard_r_false_enf";
+pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_MGR: &str = "legal_rd_record_workspace_guard_n_false_mgr";
+pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_MGR: &str = "legal_rd_record_workspace_guard_r_false_mgr";
 pub const LEGAL_RD_INTEGRATIONS_RECORDS_N_ENF_PROD: &str = "legal_rd_integrations_records_n_enf_prod";
 pub const LEGAL_RD_INTEGRATIONS_RECORDS_N_MGR_PROD: &str = "legal_rd_integrations_records_n_mgr_prod";
 pub const LEGAL_RD_INTEGRATIONS_RECORDS_R_ENF_PROD: &str = "legal_rd_integrations_records_r_enf_prod";
@@ -583,7 +603,7 @@ pub const LEGAL_RD_INTEGRATIONS_CALENDAR_R_ENF_PROD: &str = "legal_rd_integratio
 pub const LEGAL_RD_INTEGRATIONS_CALENDAR_R_MGR_PROD: &str = "legal_rd_integrations_calendar_r_mgr_prod";
 
 /// Every fixed read kind in contract order.
-pub const LEGAL_RD_KINDS: [&str; 483] = [
+pub const LEGAL_RD_KINDS: [&str; 503] = [
     LEGAL_RD_PORTAL_DOCUMENT_SUMMARY,
     LEGAL_RD_PORTAL_COMMENTS,
     LEGAL_RD_PORTAL_ENVELOPES,
@@ -1067,6 +1087,26 @@ pub const LEGAL_RD_KINDS: [&str; 483] = [
     LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENG_Q,
     LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENG_C,
     LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENG_QC,
+    LEGAL_RD_RUNTIME_MUTATION_HELD,
+    LEGAL_RD_RUNTIME_MINIO_HELD,
+    LEGAL_RD_RETENTION_SOURCE_ACCESS_N,
+    LEGAL_RD_RETENTION_SOURCE_ACCESS_R,
+    LEGAL_RD_RETENTION_SOURCE_ACCESS_N_PROD,
+    LEGAL_RD_RETENTION_SOURCE_ACCESS_R_PROD,
+    LEGAL_RD_RETENTION_SOURCE_ACCESS_N_ENG,
+    LEGAL_RD_RETENTION_SOURCE_ACCESS_R_ENG,
+    LEGAL_RD_PORTAL_ORIGINAL_IMAGE,
+    LEGAL_RD_PORTAL_ORIGINAL_IMAGE_ENF,
+    LEGAL_RD_PORTAL_ORIGINAL_IMAGE_PROD,
+    LEGAL_RD_PORTAL_ORIGINAL_IMAGE_ENG,
+    LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENF,
+    LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_ENF,
+    LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_MGR,
+    LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_MGR,
+    LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_ENF,
+    LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_ENF,
+    LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_MGR,
+    LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_MGR,
 ];
 
 static LEGAL_READS: OnceLock<BTreeMap<String, String>> = OnceLock::new();
@@ -1205,7 +1245,7 @@ fn invalid() -> BusinessError {
 /// `engineeringVerificationPredicate` in the caller, never by caller SQL;
 /// this planner re-validates its fixed segments and literal formats and
 /// reconstructs it before substitution (fail-closed on any mismatch).
-const ENG_KINDS: [&str; 46] = [
+const ENG_KINDS: [&str; 49] = [
     LEGAL_RD_INTEGRATIONS_RECORDS_N_ENG,
     LEGAL_RD_INTEGRATIONS_RECORDS_R_ENG,
     LEGAL_RD_INTEGRATIONS_APPROVALS_N_ENG,
@@ -1252,6 +1292,9 @@ const ENG_KINDS: [&str; 46] = [
     LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENG_Q,
     LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENG_C,
     LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENG_QC,
+    LEGAL_RD_RETENTION_SOURCE_ACCESS_N_ENG,
+    LEGAL_RD_RETENTION_SOURCE_ACCESS_R_ENG,
+    LEGAL_RD_PORTAL_ORIGINAL_IMAGE_ENG,
 ];
 
 fn artifact_version() -> &'static str {
@@ -1602,7 +1645,7 @@ mod tests {
     fn fixed_read_contract_is_complete_bounded_and_read_only() {
         assert_eq!(
             digest(LEGAL_READ_PLAN_SOURCES_JSON),
-            "d00219cd5ca2699dd93352449d201c96aa31453cf7e5e496d2972f64e53c93aa"
+            "609db26638b7684eda26f5d1a4dfc374a126dd2c5e40e3d139bb42f917f02a28"
         );
         let reads = legal_reads();
         assert_eq!(reads.len(), LEGAL_RD_KINDS.len());
@@ -2052,6 +2095,40 @@ mod tests {
             .contains(&kind)
             {
                 assert_eq!(binds, 7, "{kind}");
+            } else if [
+                LEGAL_RD_RETENTION_SOURCE_ACCESS_N,
+                LEGAL_RD_RETENTION_SOURCE_ACCESS_N_PROD,
+                LEGAL_RD_RETENTION_SOURCE_ACCESS_N_ENG,
+            ]
+            .contains(&kind)
+            {
+                assert_eq!(binds, 7, "{kind}");
+            } else if [
+                LEGAL_RD_RETENTION_SOURCE_ACCESS_R,
+                LEGAL_RD_RETENTION_SOURCE_ACCESS_R_PROD,
+                LEGAL_RD_RETENTION_SOURCE_ACCESS_R_ENG,
+            ]
+            .contains(&kind)
+            {
+                assert_eq!(binds, 8, "{kind}");
+            } else if [
+                LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENF,
+                LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_MGR,
+                LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_ENF,
+                LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_MGR,
+            ]
+            .contains(&kind)
+            {
+                assert_eq!(binds, 10, "{kind}");
+            } else if [
+                LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_ENF,
+                LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_MGR,
+                LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_ENF,
+                LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_MGR,
+            ]
+            .contains(&kind)
+            {
+                assert_eq!(binds, 11, "{kind}");
             } else {
                 assert!((1..=5).contains(&binds), "{kind}:{binds}");
             }

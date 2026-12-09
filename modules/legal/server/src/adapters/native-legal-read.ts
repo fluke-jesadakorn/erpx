@@ -446,6 +446,26 @@ export const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENG = 'legal_rd_evidence_hold_searc
 export const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENG_Q = 'legal_rd_evidence_hold_search_r_eng_q';
 export const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENG_C = 'legal_rd_evidence_hold_search_r_eng_c';
 export const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENG_QC = 'legal_rd_evidence_hold_search_r_eng_qc';
+export const LEGAL_RD_RUNTIME_MUTATION_HELD = 'legal_rd_runtime_mutation_held';
+export const LEGAL_RD_RUNTIME_MINIO_HELD = 'legal_rd_runtime_minio_held';
+export const LEGAL_RD_RETENTION_SOURCE_ACCESS_N = 'legal_rd_retention_source_access_n';
+export const LEGAL_RD_RETENTION_SOURCE_ACCESS_R = 'legal_rd_retention_source_access_r';
+export const LEGAL_RD_RETENTION_SOURCE_ACCESS_N_PROD = 'legal_rd_retention_source_access_n_prod';
+export const LEGAL_RD_RETENTION_SOURCE_ACCESS_R_PROD = 'legal_rd_retention_source_access_r_prod';
+export const LEGAL_RD_RETENTION_SOURCE_ACCESS_N_ENG = 'legal_rd_retention_source_access_n_eng';
+export const LEGAL_RD_RETENTION_SOURCE_ACCESS_R_ENG = 'legal_rd_retention_source_access_r_eng';
+export const LEGAL_RD_PORTAL_ORIGINAL_IMAGE = 'legal_rd_portal_original_image_open';
+export const LEGAL_RD_PORTAL_ORIGINAL_IMAGE_ENF = 'legal_rd_portal_original_image_enf';
+export const LEGAL_RD_PORTAL_ORIGINAL_IMAGE_PROD = 'legal_rd_portal_original_image_prod';
+export const LEGAL_RD_PORTAL_ORIGINAL_IMAGE_ENG = 'legal_rd_portal_original_image_eng';
+export const LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENF = 'legal_rd_record_workspace_guard_n_true_enf';
+export const LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_ENF = 'legal_rd_record_workspace_guard_r_true_enf';
+export const LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_MGR = 'legal_rd_record_workspace_guard_n_true_mgr';
+export const LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_MGR = 'legal_rd_record_workspace_guard_r_true_mgr';
+export const LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_ENF = 'legal_rd_record_workspace_guard_n_false_enf';
+export const LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_ENF = 'legal_rd_record_workspace_guard_r_false_enf';
+export const LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_MGR = 'legal_rd_record_workspace_guard_n_false_mgr';
+export const LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_MGR = 'legal_rd_record_workspace_guard_r_false_mgr';
 export const LEGAL_RD_EVIDENCE_OBLIGATION_POINT_N_ENF_PROD = 'legal_rd_evidence_obligation_point_n_enf_prod';
 export const LEGAL_RD_EVIDENCE_OBLIGATION_POINT_N_MGR_PROD = 'legal_rd_evidence_obligation_point_n_mgr_prod';
 export const LEGAL_RD_EVIDENCE_OBLIGATION_POINT_R_ENF_PROD = 'legal_rd_evidence_obligation_point_r_enf_prod';
@@ -588,6 +608,9 @@ const ENG_KINDS = new Set([
   LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENG_Q,
   LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENG_C,
   LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENG_QC,
+  LEGAL_RD_RETENTION_SOURCE_ACCESS_N_ENG,
+  LEGAL_RD_RETENTION_SOURCE_ACCESS_R_ENG,
+  LEGAL_RD_PORTAL_ORIGINAL_IMAGE_ENG,
 ]);
 
 function invalid(): never {

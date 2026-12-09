@@ -333,7 +333,7 @@ describe('native Legal package-obligation cutover', () => {
     expect(sources).toContain(' ORDER BY kind,id,fact');
   });
 
-  it('retirement:ts-statements is BEFORE=41 -> AFTER=21', async () => {
+  it('retirement:ts-statements is BEFORE=41 -> AFTER=19', async () => {
     const [adapter, client] = await Promise.all([
       readFile(
         new URL('../../../modules/legal/server/src/adapters/package-obligations.ts', import.meta.url),
@@ -360,7 +360,7 @@ describe('native Legal package-obligation cutover', () => {
     };
     await walk(resolve(__dirname, '../../../modules/legal/server/src'));
     expect(total).toBeLessThan(41);
-    expect(total).toBe(21);
+    expect(total).toBe(19);
   });
 });
 
@@ -848,6 +848,26 @@ const fixedKinds = [
   'legal_rd_evidence_hold_search_r_eng_q',
   'legal_rd_evidence_hold_search_r_eng_c',
   'legal_rd_evidence_hold_search_r_eng_qc',
+  'legal_rd_runtime_mutation_held',
+  'legal_rd_runtime_minio_held',
+  'legal_rd_retention_source_access_n',
+  'legal_rd_retention_source_access_r',
+  'legal_rd_retention_source_access_n_prod',
+  'legal_rd_retention_source_access_r_prod',
+  'legal_rd_retention_source_access_n_eng',
+  'legal_rd_retention_source_access_r_eng',
+  'legal_rd_portal_original_image_open',
+  'legal_rd_portal_original_image_enf',
+  'legal_rd_portal_original_image_prod',
+  'legal_rd_portal_original_image_eng',
+  'legal_rd_record_workspace_guard_n_true_enf',
+  'legal_rd_record_workspace_guard_r_true_enf',
+  'legal_rd_record_workspace_guard_n_true_mgr',
+  'legal_rd_record_workspace_guard_r_true_mgr',
+  'legal_rd_record_workspace_guard_n_false_enf',
+  'legal_rd_record_workspace_guard_r_false_enf',
+  'legal_rd_record_workspace_guard_n_false_mgr',
+  'legal_rd_record_workspace_guard_r_false_mgr',
 ];
 
 describe('native Legal fixed read cutover', () => {
@@ -913,6 +933,10 @@ describe('native Legal fixed read cutover', () => {
       else if (kind.startsWith('legal_rd_evidence_') && kind.includes('_search_n_')) expect(binds).toBe(7);
       else if (kind.startsWith('legal_rd_evidence_') && kind.includes('_point_r_')) expect(binds).toBe(8);
       else if (kind.startsWith('legal_rd_evidence_') && kind.includes('_point_n_')) expect(binds).toBe(7);
+      else if (kind.startsWith('legal_rd_retention_source_access_r')) expect(binds).toBe(8);
+      else if (kind.startsWith('legal_rd_retention_source_access_n')) expect(binds).toBe(7);
+      else if (kind.startsWith('legal_rd_record_workspace_guard_r_')) expect(binds).toBe(11);
+      else if (kind.startsWith('legal_rd_record_workspace_guard_n_')) expect(binds).toBe(10);
       else expect(binds).toBeLessThanOrEqual(5);
       expect(sql).not.toContain(';');
     }
@@ -1354,7 +1378,7 @@ describe('native Legal fixed read cutover', () => {
       ),
     ]);
     expect(plan).toContain('include_str!("legal-read-plan-sources.json")');
-    expect(plan).toContain('pub const LEGAL_RD_KINDS: [&str; 483]');
+    expect(plan).toContain('pub const LEGAL_RD_KINDS: [&str; 503]');
     expect(plan).toContain('pub fn legal_read_plan_sql');
     expect(publicRead).toContain('LEGAL_RD_PORTAL_DOCUMENT_SUMMARY');
     expect(publicRead).toContain('legal_read_plan_sql');
