@@ -9233,6 +9233,14 @@
           "cutover.pms.imports-post-write"
         ],
         "evidence": "Bulk closure HOLD after a route-existence audit of the 509-blocker plan: 9 cutover blockers still carry an existing route.ts in allowedPaths, and 6 non-files ones have explicit live-work blockers (collaboration inbox notifications fallback, commerce/crm oasis quote verification, identity assignments-active manage-authority prerequisite, marketing selected-candidate native activation, PMS imports full flows). The bulk executor's synthesized retirement checks would fabricate closure for them, so it was not run; only per-task verified closures proceed. The files content/bind authority remains the other verified-open family (authority map: 11 owners ready to wire, 11 need owner-local facades, field_service_visit intentionally non-native). Owner-local API facades for identity-access (PC_CURRENT_ASSIGNMENT_POLICY/SQL consts), CRM (attachment account/opportunity policy statements) and POS (ATTACHMENT_POLICY_PRODUCT) were merged at 80a47a72a with cargo check and lib lanes green (identity 201/0/7, crm 97/0, pos 123/0)."
+      },
+      {
+        "at": "2026-12-09T23:08:13.797Z",
+        "commit": "6b3364fa6c5d802e79945e06237561e837d22896",
+        "bundles": [
+          "retire.work_projection.leave-page-team-calendar"
+        ],
+        "evidence": "Closed stale team leave-calendar retirement after on-disk verification: b8170c4fd moved calendar-leave-facts read1/read2 from db.prepare(...) to nativePeoplePayrollReadAll plan kinds, so the file now carries 2 -> 0 TS statements. Team absence redaction, pagination, partial Calendar sources and the current-work permission gate are unchanged. Checks at the pushed HEAD: work-projection lib 148/0, people-payroll lib 307/0, calendar read-spec 6/0, calendar spec 4/0, leave-self-service 37/0 (3 files). Caveat recorded: the team read uses the owner-planned command-plan loopback transport (fail-closed, no session signature), not the session-forwarding signed own-month transport; the 'signed' removalCondition wording is treated as a possible later enhancement, and calendar auth gating is unchanged."
       }
     ],
     "historicalExecutionPlans": [
@@ -9324,17 +9332,17 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33548,
+    "revision": 33555,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
-      "runId": "run-20261210-g5-lead-r6",
+      "runId": "run-20261210-g5-lead-r7",
       "agentId": "g5-lead",
-      "startedAt": "2026-12-09T22:22:20.865Z",
-      "heartbeatAt": "2026-12-09T22:22:20.865Z",
-      "expiresAt": "2026-12-09T22:52:20.867Z",
-      "generation": 338,
-      "tokenHash": "5c542c1d6155ee17bd183d00d472c4477da614e6c1069e8b8695f9b59ff78eb3"
+      "startedAt": "2026-12-09T23:07:57.369Z",
+      "heartbeatAt": "2026-12-09T23:07:57.369Z",
+      "expiresAt": "2026-12-09T23:37:57.370Z",
+      "generation": 339,
+      "tokenHash": "ebbb469b1d0a2a57470df3a9fbe5baabd6f09d35a8c86574ed9cf4b3dced2970"
     },
     "coordinationPolicy": {
       "updatedAt": "2026-12-09T16:05:00Z",
@@ -297437,7 +297445,7 @@
       {
         "goalId": "G4",
         "owner": "work_projection",
-        "status": "pending",
+        "status": "migrated",
         "dependsOn": [
           "cutover.people_payroll.leave-calendar"
         ],
@@ -297445,24 +297453,73 @@
         "workflowIds": [],
         "claim": null,
         "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "implementedCommit": "6b3364fa6c5d802e79945e06237561e837d22896",
+        "lastPushedSha": "6b3364fa6c5d802e79945e06237561e837d22896",
+        "checks": [
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/people-payroll/server/src/adapters/calendar-leave-facts.ts'",
+            "result": "passed",
+            "sourceSha": "6b3364fa6c5d802e79945e06237561e837d22896",
+            "before": 2,
+            "after": 0,
+            "note": "Team leave-calendar read1 (leave rows) and read2 (holidays) moved from db.prepare(...) to nativePeoplePayrollReadAll plan kinds in b8170c4fd; the file now has no prepare/SQL. Team absence redaction, pagination, partial Calendar sources and the current-work permission gate are preserved."
+          },
+          {
+            "command": "cargo test -p erpx-work-projection-server --lib",
+            "result": "passed",
+            "sourceSha": "6b3364fa6c5d802e79945e06237561e837d22896",
+            "note": "148 passed / 0 failed."
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "6b3364fa6c5d802e79945e06237561e837d22896",
+            "note": "307 passed / 0 failed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts --suite=work_projection.work_projection_calendar_read_spec.unit",
+            "result": "passed",
+            "sourceSha": "6b3364fa6c5d802e79945e06237561e837d22896",
+            "note": "6 passed / 0 failed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts --suite=work_projection.work_projection_calendar_spec.unit",
+            "result": "passed",
+            "sourceSha": "6b3364fa6c5d802e79945e06237561e837d22896",
+            "note": "4 passed / 0 failed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts --suite=people_payroll.leave-self-service.unit",
+            "result": "passed",
+            "sourceSha": "6b3364fa6c5d802e79945e06237561e837d22896",
+            "note": "37 passed / 0 failed (3 files)."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "handoff": null,
-        "scopeRefinementRequired": true,
+        "handoff": {
+          "runId": "run-20261210-g5-lead-r7",
+          "agentId": "g5-lead",
+          "at": "2026-12-09T23:08:00.625Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "handoff",
+          "nextAction": "Integrate and close."
+        },
+        "scopeRefinementRequired": false,
         "id": "retire.work_projection.leave-page-team-calendar",
         "title": "Bind Leave SSR team dates to the native Work Calendar read",
         "kind": "migration",
         "allowedPaths": [
+          "modules/people-payroll/server/src/adapters/calendar-leave-facts.ts",
+          "modules/people-payroll/server/src/adapters/native-people-payroll-read.ts",
+          "modules/people-payroll/server/src/adapters/native_read_sql.rs",
           "modules/people-payroll/server/src/adapters/leave-page-snapshot.ts",
           "modules/work-projection/server/src/public/calendar/index.ts"
         ],
         "resources": [
           "prepare:retire.work_projection.leave-page-team-calendar"
         ],
-        "nextAction": "Preserve team absence redaction, pagination, partial Calendar sources and current work permission. Move SSR team reader off TypeScript SQL."
+        "nextAction": "None; team leave-calendar reader is native and the stale record is closed."
       },
       {
         "goalId": "G4",
@@ -360358,20 +360415,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 3321,
-      "migratedPackets": 2846,
+      "migratedPackets": 2847,
       "statusCounts": {
-        "pending": 46,
+        "pending": 45,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2846,
+        "migrated": 2847,
         "blocked": 420,
         "deferred": 0,
         "done": 0
       }
     },
-    "lastCoordinatorGeneration": 338,
-    "updatedAt": "2026-12-09T22:22:20.877Z",
+    "lastCoordinatorGeneration": 339,
+    "updatedAt": "2026-12-09T23:08:02.199Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
@@ -360407,10 +360464,10 @@
       }
     },
     "lastRecovery": {
-      "previousRunId": "run-20261210-g5-lead-r5",
-      "runId": "run-20261210-g5-lead-r6",
-      "at": "2026-12-09T22:22:20.867Z",
-      "reason": "Lease expired during the long Files authority census/worker phase; checkout reviewed: HEAD a09e02636, no task claims, known preserved WIP only, identity/legal/maintenance evidence merged, two workers still on disjoint read-only/owner slices.",
+      "previousRunId": "run-20261210-g5-lead-r6",
+      "runId": "run-20261210-g5-lead-r7",
+      "at": "2026-12-09T23:07:57.370Z",
+      "reason": "Lease expired while verifying the work-projection leave calendar closure; checkout reviewed, no claims, known WIP only.",
       "wipReviewed": true,
       "previousRunStopped": true
     },
