@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32413,
+    "revision": 32419,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T08:19:05.466Z",
-      "expiresAt": "2026-12-09T08:49:05.466Z",
+      "heartbeatAt": "2026-12-09T08:20:02.019Z",
+      "expiresAt": "2026-12-09T08:50:02.019Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -349389,6 +349389,60 @@
         "nextAction": "startup-entry production shape embeds deployment attestation literals (run/fingerprint/version/manifest) via scheduledFeaturePredicate; needs deployment-parameterized plan or cross-owner segment migration, then remove retained TS builder at line 32.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.procurement.calendar-package-sites",
+        "goalId": "G4",
+        "owner": "procurement",
+        "title": "Procurement calendar and package obligation reads",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/procurement/server/src/adapters/calendar-supplier-promises-facts.ts",
+          "modules/procurement/server/src/adapters/calendar-supplier-bills-facts.ts",
+          "modules/procurement/server/src/adapters/calendar-procurement-rfqs-facts.ts",
+          "modules/procurement/server/src/adapters/package-obligations.ts",
+          "modules/procurement/server/src/adapters/native_read_sql.rs",
+          "modules/procurement/server/src/adapters/native-procurement-read.ts",
+          "tests/unit/procurement/**"
+        ],
+        "resources": [
+          "owner:procurement"
+        ],
+        "claim": null,
+        "baseSha": "60620c5e4fb5711766680883559d5eecbbe4f99f",
+        "implementedCommit": "6f5907008eecdba428bd9e3f248ad1bda5bf7807",
+        "lastPushedSha": "6f5907008eecdba428bd9e3f248ad1bda5bf7807",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "6f5907008eecdba428bd9e3f248ad1bda5bf7807",
+            "before": 4,
+            "after": 0,
+            "note": "13 kinds native (calendar x4 modes x3 sites + package obligations 1; READS 98 -> 111). Pre-existing r26/r51-r54 supplier-bills sha pin failures noted, untouched (separate owner)."
+          },
+          {
+            "command": "cargo test -p erpx-procurement-server --lib",
+            "result": "passed",
+            "sourceSha": "6f5907008eecdba428bd9e3f248ad1bda5bf7807",
+            "note": "76 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "6f5907008eecdba428bd9e3f248ad1bda5bf7807",
+            "note": "worker exit 0; lead re-run no procurement error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -349397,21 +349451,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3130,
-      "migratedPackets": 2666,
+      "totalPackets": 3131,
+      "migratedPackets": 2667,
       "statusCounts": {
         "pending": 34,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2666,
+        "migrated": 2667,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T08:19:29.401Z",
+    "updatedAt": "2026-12-09T08:20:24.230Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
