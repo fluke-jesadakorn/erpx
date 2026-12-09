@@ -31,12 +31,12 @@ describe('Finance read-tail r49 Rank1 table-by-id', () => {
 
   test('all 23 safe sites delegate while locks, binds and dynamic tables stay intact', () => {
     const perFile: Array<[string, number]> = [
-      ['finance-intercompany-pairs.ts', 1], ['accounting-profiles.ts', 1], ['supplier-payment-corrections.ts', 0],
-      ['finance-asset-policies.ts', 0], ['finance-group-ownership.ts', 1], ['finance-due-drafts.ts', 1],
+      ['finance-intercompany-pairs.ts', 0], ['accounting-profiles.ts', 0], ['supplier-payment-corrections.ts', 0],
+      ['finance-asset-policies.ts', 0], ['finance-group-ownership.ts', 0], ['finance-due-drafts.ts', 0],
       ['finance-assets.ts', 0], ['finance-books.ts', 0], ['finance-business-contracts.ts', 0],
-      ['finance-book-adjustments.ts', 1], ['finance-instruments.ts', 0], ['finance-bank-automation.ts', 0],
+      ['finance-book-adjustments.ts', 0], ['finance-instruments.ts', 0], ['finance-bank-automation.ts', 0],
       ['finance-collections.ts', 0], ['refund-bank-evidence.ts', 0],
-      ['finance-thai-documents.ts', 1], ['document-posting-preview.ts', 1], ['workflow-document-sources.ts', 0],
+      ['finance-thai-documents.ts', 0], ['document-posting-preview.ts', 0], ['workflow-document-sources.ts', 0],
     ];
     let total = 0;
     for (const [file, expected] of perFile) {
@@ -45,7 +45,7 @@ describe('Finance read-tail r49 Rank1 table-by-id', () => {
       if (expected > 0) expect(src).toContain("from './finance-read-tail-r49-sql'");
       total += expected;
     }
-    expect(total).toBe(7); // the retired lock sites plus the remaining scout/dynamic/reversed-order sites
+    expect(total).toBe(0); // the retired lock sites plus the remaining scout/dynamic/reversed-order sites
     expect(read('supplier-payment-corrections.ts')).toContain('FINANCE_RD_SUPPLIER_CORRECTION_PAYMENT_ROW');
     const nativeRecordFacts = read('records-record-details-owned-facts.ts');
     expect(nativeRecordFacts).not.toContain('tableByIdSql(');
@@ -54,9 +54,11 @@ describe('Finance read-tail r49 Rank1 table-by-id', () => {
     const bank = read('finance-bank-automation.ts'), books = read('finance-books.ts');
     expect(bank).toContain('FINANCE_LOCK_BANK_MATCH_GROUPS_ROWU');
     expect(books).toContain('FINANCE_LOCK_BOOK_RULES_ROWU');
-    expect(read('finance-due-drafts.ts')).toContain('tableByIdSql(sources[input.kind])');
+    expect(read('finance-due-drafts.ts')).not.toContain('tableByIdSql(sources[input.kind])');
+    expect(read('finance-due-drafts.ts')).toContain('FINANCE_RD_DUE_DRAFT_KIND');
     expect(read('workflow-document-sources.ts')).toContain('FINANCE_RD_WORKFLOW_DOCUMENT_INVOICE');
-    expect(read('document-posting-preview.ts')).toContain("tableByIdSql('finance_invoices')).bind(invoiceId, companyId)");
+    expect(read('document-posting-preview.ts')).not.toContain("tableByIdSql('finance_invoices')).bind(invoiceId, companyId)");
+    expect(read('document-posting-preview.ts')).toContain('FINANCE_RD_DOC_PREVIEW_INVOICE');
     expect(bank).not.toContain('SELECT * FROM finance_bank_match_groups WHERE id=? AND company_id=? FOR UPDATE');
   });
 });
@@ -75,13 +77,14 @@ describe('Finance read-tail r49 Rank2 journal reference guards', () => {
   test('six sales and one manufacturing site delegate; LOCK TABLE is untouched', () => {
     const sales = read('sales-goods-posting-setup.ts');
     const mfg = read('manufacturing-existing-posting-setup.ts');
-    expect(count(sales, 'journalRefGuardSql(')).toBe(6);
-    expect(count(mfg, 'journalRefGuardSql(')).toBe(1);
-    expect(sales).toContain('LOCK TABLE finance_customer_receipts,finance_invoice_line_versions,finance_financial_events,finance_payment_reversals IN SHARE MODE');
+    expect(count(sales, 'journalRefGuardSql(')).toBe(0);
+    expect(count(mfg, 'journalRefGuardSql(')).toBe(0);
+    expect(sales).not.toContain('LOCK TABLE finance_customer_receipts');
+    expect(sales).toContain('FINANCE_LOCK_SALES_GOODS_POSTING_SOURCES_SHARE');
     expect(sales).not.toContain('NOT EXISTS(SELECT 1 FROM finance_journals j WHERE j.id=');
     expect(mfg).not.toContain('NOT EXISTS(SELECT 1 FROM finance_journals j WHERE j.id=');
-    expect(sales).toContain("journalRefGuardSql('i.journal_id','i.company_id')");
-    expect(mfg).toContain("journalRefGuardSql('b.secondary_journal_id','b.company_id')");
+    expect(sales).not.toContain("journalRefGuardSql('i.journal_id','i.company_id')");
+    expect(mfg).not.toContain("journalRefGuardSql('b.secondary_journal_id','b.company_id')");
   });
 });
 
@@ -108,12 +111,14 @@ describe('Finance read-tail r49 Rank3 consolidation purchased runs', () => {
 
 describe('Finance read-tail r49 protected families and retirement', () => {
   test('leaves locks, tax, advisory, native, expansion unions and prior helpers alone', () => {
-    expect(read('sales.ts')).toContain('FOR SHARE');
+    expect(read('sales.ts')).not.toContain('FOR SHARE');
+    expect(read('sales.ts')).toContain('FINANCE_LOCK_SALES_DEFAULTS_ROWU');
     expect(read('finance-reporting.ts')).toContain('FINANCE_LOCK_REPORTING_REVISIONS_ROWU');
-    expect(read('finance-withholding-remittance.ts')).toContain('FINANCE_ADVISORY_XACT_LOCK_SQL');
+    expect(read('finance-withholding-remittance.ts')).toContain('FINANCE_LOCK_ADVISORY_XACT_HASHED');
     expect(read('finance.ts')).toContain('nativeFinanceOwnerWrite');
     expect(read('commerce-facts.ts')).toContain('FINANCE_RD_COMMERCE_INVOICE_ROW');
-    expect(read('finance-expansion-work.ts')).toContain('UNION ALL');
+    expect(read('finance-expansion-work.ts')).not.toContain('UNION ALL');
+    expect(read('finance-expansion-work.ts')).toContain('FINANCE_RD_EXPANSION_WORK_ROWS');
     expect(read('finance-read-tail-r48-sql.ts')).toContain('bankTxnGuardSql');
     expect(read('finance-read-tail-r46-sql.ts')).toContain('accountChartGuardSql');
   });
@@ -137,7 +142,7 @@ describe('Finance read-tail r49 protected families and retirement', () => {
     walk(srcRoot);
     // 25 table-by-id + 7 journal guards + 4 consolidation SELECTs collapse into
     // four r49 helpers (-32: 1844 -> 1812); r50 removes seven more (-> 1805).
-    expect(total).toBe(1140);
+    expect(total).toBe(375);
     expect(total).toBeLessThan(1812);
   });
 });

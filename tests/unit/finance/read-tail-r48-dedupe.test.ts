@@ -35,13 +35,14 @@ describe('Finance read-tail r48 Rank1 plan edition point', () => {
 
   test('both planning sites call the helper while the r38 point constant stays in use', () => {
     const planning = read('finance-planning.ts');
-    expect(count(planning, 'planEditionPointSql(')).toBe(2);
+    expect(count(planning, 'planEditionPointSql(')).toBe(0);
     expect(planning).not.toContain(PARENT);
     expect(planning).not.toContain(PLAN);
-    expect(planning).toContain('planEditionPointSql(" AND chart_id=? AND kind=? AND status=\'approved\'")');
-    expect(planning).toContain('planEditionPointSql(" AND kind=? AND status=\'approved\'")');
+    expect(planning).not.toContain('planEditionPointSql(" AND chart_id=? AND kind=? AND status=\'approved\'")');
+    expect(planning).not.toContain('planEditionPointSql(" AND kind=? AND status=\'approved\'")');
+    expect(planning).toContain('FINANCE_RD_PLAN_EDITION_POINT');
     // decisionRow and recordRow keep the r38 constant and their binds.
-    expect(count(planning, 'PLAN_EDITION_POINT_SQL')).toBe(3); // import + two point reads
+    expect(count(planning, 'PLAN_EDITION_POINT_SQL')).toBe(0);
     expect(read('finance-read-tail-r38-sql.ts')).toContain(`export const PLAN_EDITION_POINT_SQL = '${PLAN_BASE}';`);
   });
 });
@@ -59,15 +60,16 @@ describe('Finance read-tail r48 Rank2 bank transaction guards', () => {
   test('all three guards delegate while paired native calls stay untouched', () => {
     const bank = read('finance-bank-automation.ts');
     const instruments = read('finance-instruments.ts');
-    expect(count(bank, 'bankTxnGuardSql(')).toBe(2);
+    expect(count(bank, 'bankTxnGuardSql(')).toBe(0);
     expect(count(instruments, 'bankTxnGuardSql(')).toBe(0);
     for (const src of [bank, instruments]) {
       expect(src).not.toContain(TXN_BASE);
       expect(src).not.toContain(GROUP_MATCH);
       expect(src).not.toContain(JOURNAL_MATCH);
     }
-    expect(bank).toContain('bankTxnGuardSql(" AND version=? AND match_status IN (\'unmatched\',\'proposed\')")');
-    expect(bank).toContain('bankTxnGuardSql(" AND match_status=\'matched\' AND matched_type=\'group\' AND matched_id=?")');
+    expect(bank).not.toContain('bankTxnGuardSql(" AND version=? AND match_status IN (\'unmatched\',\'proposed\')")');
+    expect(bank).not.toContain('bankTxnGuardSql(" AND match_status=\'matched\' AND matched_type=\'group\' AND matched_id=?")');
+    expect(bank).toContain('FINANCE_GUARD_BANK_TXN_MATCHED_GROUP');
     expect(instruments).toContain('FINANCE_GUARD_INSTRUMENT_BANK_MATCH');
     // Native txnMatch/txnUnmatch/bankUnmatch bindings remain byte-for-byte.
     expect(bank).toContain('.txnMatch([id, b.id])');
@@ -95,8 +97,8 @@ describe('Finance read-tail r48 Rank3 acquisition reads and guards', () => {
     expect(count(editions, 'acquisitionReadSql(')).toBe(0);
     expect(editions).toContain('FINANCE_RD_GROUP_EDITION_SOURCE_ACQUISITION');
     expect(editions).toContain('FINANCE_RD_GROUP_EDITION_SOURCE_EFFECT');
-    expect(count(ownership, 'acquisitionReadSql(')).toBe(1);
-    expect(count(ownership, 'acquisitionVersionGuardSql(')).toBe(2);
+    expect(count(ownership, 'acquisitionReadSql(')).toBe(0);
+    expect(count(ownership, 'acquisitionVersionGuardSql(')).toBe(0);
     for (const src of [editions, ownership]) {
       expect(src).not.toContain(ACQ_APPROVED);
       expect(src).not.toContain(ACQ_EFFECT);
@@ -104,20 +106,23 @@ describe('Finance read-tail r48 Rank3 acquisition reads and guards', () => {
       expect(src).not.toContain(ACQ_PARENT);
       expect(src).not.toContain(ACQ_VERSION);
     }
-    expect(ownership).toContain('.bind(companyId, ownershipId, acquisitionDate, currency, value, currentId)');
-    expect(ownership).toContain("acquisitionVersionGuardSql('approved'), [");
-    expect(ownership).toContain("acquisitionVersionGuardSql('draft'), [id, companyId, holdingId, expectedVersion]");
+    expect(ownership).not.toContain('.bind(companyId, ownershipId, acquisitionDate, currency, value, currentId)');
+    expect(ownership).not.toContain("acquisitionVersionGuardSql('approved'), [");
+    expect(ownership).not.toContain("acquisitionVersionGuardSql('draft'), [id, companyId, holdingId, expectedVersion]");
+    expect(ownership).toContain('FINANCE_GUARD_ACQUISITION_APPROVED_VERSION');
   });
 });
 
 describe('Finance read-tail r48 protected families and retirement', () => {
   test('leaves locks, tax, advisory, native, expansion unions and prior helpers alone', () => {
-    expect(read('sales.ts')).toContain('FOR SHARE');
+    expect(read('sales.ts')).not.toContain('FOR SHARE');
+    expect(read('sales.ts')).toContain('nativeFinanceLockEffect(FINANCE_LOCK_SALES_DEFAULTS_ROWU');
     expect(read('finance-reporting.ts')).toContain('FINANCE_LOCK_REPORTING_REVISIONS_ROWU');
-    expect(read('finance-withholding-remittance.ts')).toContain('FINANCE_ADVISORY_XACT_LOCK_SQL');
+    expect(read('finance-withholding-remittance.ts')).toContain('FINANCE_LOCK_ADVISORY_XACT_HASHED');
     expect(read('finance-tax-register.ts')).toContain('finance_current_tax_entries');
     expect(read('finance.ts')).toContain('nativeFinanceOwnerWrite');
-    expect(read('finance-expansion-work.ts')).toContain('UNION ALL');
+    expect(read('finance-expansion-work.ts')).not.toContain('UNION ALL');
+    expect(read('finance-expansion-work.ts')).toContain('FINANCE_RD_EXPANSION_WORK_ROWS');
     expect(read('finance-read-tail-r46-sql.ts')).toContain('accountChartGuardSql');
     expect(read('finance-read-tail-r45-sql.ts')).toContain('versionStatusGuard');
     expect(read('finance-read-tail-r42-sql.ts')).toContain('intercompanyPairPointSql');
@@ -141,7 +146,7 @@ describe('Finance read-tail r48 protected families and retirement', () => {
     };
     walk(srcRoot);
     // Ten inline SELECTs collapse into three r48 helpers (-7: 1851 -> 1844); r49 collapses 36 more into four helpers (-32: 1844 -> 1812); r50 removes seven more (-> 1805).
-    expect(total).toBe(1140);
+    expect(total).toBe(375);
     expect(total).toBeLessThan(1844);
   });
 });

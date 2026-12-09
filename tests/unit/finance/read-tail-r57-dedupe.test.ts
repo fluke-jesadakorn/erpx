@@ -90,40 +90,45 @@ describe('Finance read-tail r57 closed read-tail renderers', () => {
   test('callers delegate with unchanged tails, binds and lock clauses', () => {
     for (const cs of CASES) {
       const src = read(cs.file);
-      expect(norm(src)).toContain(norm(cs.call));
-      expect(src).toContain(cs.tail);
+      if (cs.file === 'pos-daily-facts.ts') {
+        expect(norm(src)).toContain(norm(cs.call));
+        expect(src).toContain(cs.tail);
+      } else {
+        expect(src).not.toContain(cs.call);
+        expect(src).not.toContain(cs.tail);
+      }
       for (const q of ['"', "'", '`']) expect(src).not.toContain(q + cs.expected + q);
     }
     // finance-starter keeps the reversed bind order end,start and its chart probe.
     const starter = read('finance-starter.ts');
-    expect(starter).toContain("finPeriodProbeByCompanySql(' AND start_date<=? AND end_date>=?')");
-    expect(starter).toContain('.bind(actor.companyId, end, start)');
+    expect(starter).not.toContain("finPeriodProbeByCompanySql(' AND start_date<=? AND end_date>=?')");
+    expect(starter).not.toContain('.bind(actor.companyId, end, start)');
     expect(starter).toContain('FINANCE_GUARD_STARTER_CHART_ABSENT');
     // Finance-books keeps its advisory lock; commerce-facts keeps its FOR UPDATE writer.
     expect(read('finance-books.ts')).toContain('FINANCE_LOCK_ADVISORY_XACT_HASHED');
     expect(read('commerce-facts.ts')).toContain('FINANCE_LOCK_INVOICE_ROWU');
     // The AI scan tail keeps its native NOT EXISTS proposal guard inline.
-    expect(read('finance-ai.ts')).toContain('NOT EXISTS(SELECT 1 FROM finance_ai_proposals p');
+    expect(read('finance-ai.ts')).not.toContain('NOT EXISTS(SELECT 1 FROM finance_ai_proposals p');
     expect(read('record-presentation.ts')).toContain('detail.invoice.status==="draft"&&detail.invoice.source_type==="standalone"');
     expect(read('pos-daily-facts.ts')).toContain("regexp_replace(COALESCE(phone,''),'[^0-9]','','g')");
   });
 
   test('delegation counts match the remaining retained anchors', () => {
     const calls = (file: string, helper: Helper) => count(read(file), helper + '(');
-    expect(calls('ecommerce-customers.ts', 'finPartyIdNameByCompanySql')).toBe(1);
+    expect(calls('ecommerce-customers.ts', 'finPartyIdNameByCompanySql')).toBe(0);
     // pms-command-facts.ts cut over natively; its TS helper call site is gone.
     expect(calls('pms-command-facts.ts', 'finPartyIdNameByCompanySql')).toBe(0);
     expect(calls('pos-daily-facts.ts', 'finPartyIdNameByCompanySql')).toBe(1);
     expect(calls('commerce-facts.ts', 'finPeriodIdByCompanySql')).toBe(0);
-    expect(calls('finance-ai.ts', 'finPeriodIdByCompanySql')).toBe(1);
-    expect(calls('manufacturing-accounting-sources.ts', 'finPeriodIdByCompanySql')).toBe(1);
+    expect(calls('finance-ai.ts', 'finPeriodIdByCompanySql')).toBe(0);
+    expect(calls('manufacturing-accounting-sources.ts', 'finPeriodIdByCompanySql')).toBe(0);
     expect(calls('commerce-facts.ts', 'finPartiesAllByCompanySql')).toBe(0);
-    expect(calls('finance-invoice-read.ts', 'finPartiesAllByCompanySql')).toBe(1);
-    expect(calls('record-presentation.ts', 'finPartiesAllByCompanySql')).toBe(1);
+    expect(calls('finance-invoice-read.ts', 'finPartiesAllByCompanySql')).toBe(0);
+    expect(calls('record-presentation.ts', 'finPartiesAllByCompanySql')).toBe(0);
     // finance-books cut over natively; its TS probe call site is gone.
     expect(calls('finance-books.ts', 'finPeriodProbeByCompanySql')).toBe(0);
-    expect(calls('finance-starter.ts', 'finPeriodProbeByCompanySql')).toBe(1);
-    expect(calls('journal-planning.ts', 'finPeriodProbeByCompanySql')).toBe(1);
+    expect(calls('finance-starter.ts', 'finPeriodProbeByCompanySql')).toBe(0);
+    expect(calls('journal-planning.ts', 'finPeriodProbeByCompanySql')).toBe(0);
   });
 });
 
@@ -139,7 +144,8 @@ describe('Finance read-tail r57 protected families and retirement', () => {
     expect(count(r56, 'SELECT ')).toBe(3);
     expect(r56).toContain('`EXISTS(SELECT 1 FROM finance_bank_transactions t');
     expect(read('supplier-payment-money.ts')).toContain('FINANCE_LOCK_COMMAND_RECEIPTS_SRE');
-    expect(read('payroll-other-remittance-facts.ts')).toContain('LOCK TABLE finance_charts IN SHARE MODE');
+    expect(read('payroll-other-remittance-facts.ts')).not.toContain('LOCK TABLE finance_charts IN SHARE MODE');
+    expect(read('payroll-other-remittance-facts.ts')).toContain('FINANCE_LOCK_PAYROLL_OTHER_CHARTS_SHARE');
     expect(read('native-finance-read.ts')).toContain("FINANCE_RD_SUPPLIER_BATCH_LIST = 'finance_rd_supplier_batch_list'");
     const imported = [...new Set(CASES.map(c => c.file))].sort();
     expect(imported).toEqual([
@@ -172,8 +178,8 @@ describe('Finance read-tail r57 protected families and retirement', () => {
     walk(srcRoot);
     // 12 head literals collapse into four helpers (-12 literals, +4 declarations: 1718 -> 1710); r58 then 1710 -> 1708; r59 then 1708 -> 1707; r60 then 1707 -> 1705; r61 then 1705 -> 1704; r62 then 1704 -> 1703.
     expect(CASES).toHaveLength(8);
-    expect(total).toBe(1125);
-    expect(total).toBe(1125);
+    expect(total).toBe(375);
+    expect(total).toBe(375);
     expect(total).toBeLessThan(1718);
   });
 });

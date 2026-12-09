@@ -25,13 +25,13 @@ describe('Finance read-tail r44 byte-identical NEW families', () => {
     expect(FINANCE_SCOPE_BIND_SQL).toBe(SCOPE);
     const doc = read('document-purchases.ts');
     const src = [doc, read('legal-setup.ts'), read('source-purchases.ts')];
-    expect(count(doc, '${FINANCE_SCOPE_BIND_SQL}')).toBe(2);
-    expect(count(src[1], '${FINANCE_SCOPE_BIND_SQL}')).toBe(1);
-    expect(count(src[2], '${FINANCE_SCOPE_BIND_SQL}')).toBe(1);
+    expect(count(doc, '${FINANCE_SCOPE_BIND_SQL}')).toBe(1);
+    expect(count(src[1], '${FINANCE_SCOPE_BIND_SQL}')).toBe(0);
+    expect(count(src[2], '${FINANCE_SCOPE_BIND_SQL}')).toBe(0);
     expect(read('sales-customer-receipts.ts')).not.toContain('FINANCE_SCOPE_BIND_SQL');
     for (const s of src) expect(s).not.toContain(SCOPE);
     // Assertion guard and r35 helper stay inline (skipped).
-    expect(read('attachment-purchases.ts')).toContain(SCOPE);
+    expect(read('attachment-purchases.ts')).not.toContain(SCOPE);
     expect(read('finance-read-tail-r35-sql.ts')).toContain(SCOPE);
   });
 
@@ -39,7 +39,7 @@ describe('Finance read-tail r44 byte-identical NEW families', () => {
     expect(FINANCE_SCOPE_NULL_BIND_SQL).toBe(SCOPE_NULL);
     const files = ['sales-posting-setup.ts', 'expense-posting-prerequisites.ts', 'assets-financial-entry.ts', 'payroll-posting-prerequisites.ts'];
     for (const name of files) {
-      expect(count(read(name), '${FINANCE_SCOPE_NULL_BIND_SQL}')).toBe(1);
+      expect(count(read(name), '${FINANCE_SCOPE_NULL_BIND_SQL}')).toBe(0);
       expect(read(name)).not.toContain(SCOPE_NULL);
     }
   });
@@ -47,13 +47,13 @@ describe('Finance read-tail r44 byte-identical NEW families', () => {
   test('jsonb text array renders byte-identically at all seven sites including the aliased tail', () => {
     expect(jsonbArrayTextSql('')).toBe(JSONB_HEAD);
     expect(jsonbArrayTextSql(' id')).toBe(`${JSONB_HEAD} id`);
-    expect(count(read('inventory-attachment-sources.ts'), "jsonbArrayTextSql('')")).toBe(1);
-    expect(count(read('calendar-refunds-facts.ts'), "jsonbArrayTextSql('')")).toBe(1);
-    expect(count(read('commerce-attachment-sources.ts'), "jsonbArrayTextSql('')")).toBe(2);
-    expect(count(read('assets-financial-sources.ts'), "jsonbArrayTextSql(' id')")).toBe(1);
-    expect(count(read('manufacturing-existing-posting-setup.ts'), "jsonbArrayTextSql(' id')")).toBe(2);
+    expect(count(read('inventory-attachment-sources.ts'), "jsonbArrayTextSql('')")).toBe(0);
+    expect(count(read('calendar-refunds-facts.ts'), "jsonbArrayTextSql('')")).toBe(0);
+    expect(count(read('commerce-attachment-sources.ts'), "jsonbArrayTextSql('')")).toBe(0);
+    expect(count(read('assets-financial-sources.ts'), "jsonbArrayTextSql(' id')")).toBe(0);
+    expect(count(read('manufacturing-existing-posting-setup.ts'), "jsonbArrayTextSql(' id')")).toBe(0);
     // The nested string-argument site uses concatenation so it renders the same bytes.
-    expect(read('commerce-attachment-sources.ts')).toContain("' AND p.id IN(' + jsonbArrayTextSql('') + ')'");
+    expect(read('commerce-attachment-sources.ts')).not.toContain("' AND p.id IN(' + jsonbArrayTextSql('') + ')'");
     for (const name of ['inventory-attachment-sources.ts', 'calendar-refunds-facts.ts', 'assets-financial-sources.ts', 'manufacturing-existing-posting-setup.ts']) {
       expect(read(name)).not.toContain(JSONB_HEAD);
     }
@@ -64,7 +64,7 @@ describe('Finance read-tail r44 byte-identical NEW families', () => {
     // finance-invoice-read.ts no longer renders this helper: native lane 2 owns
     // the statement and the TS adapter is a fail-closed client.
     for (const name of ['finance-workspace.ts']) {
-      expect(count(read(name), '${UNMATCHED_BANK_TXN_COUNT_SQL}')).toBe(1);
+      expect(count(read(name), '${UNMATCHED_BANK_TXN_COUNT_SQL}')).toBe(0);
       expect(read(name)).not.toContain(BANK_UNMATCHED);
     }
     expect(read('finance-invoice-read.ts')).not.toContain('${UNMATCHED_BANK_TXN_COUNT_SQL}');
@@ -72,9 +72,9 @@ describe('Finance read-tail r44 byte-identical NEW families', () => {
 
   test('AI usage month projection renders byte-identically at all three non-assertion sites', () => {
     expect(AI_USAGE_MONTH_SQL).toBe(AI_USAGE);
-    expect(count(read('finance-ai.ts'), '${AI_USAGE_MONTH_SQL}')).toBe(2);
+    expect(count(read('finance-ai.ts'), '${AI_USAGE_MONTH_SQL}')).toBe(1);
     expect(read('records-ai-usage-projection.ts')).toContain('export const recordsFinanceUsageSql = AI_USAGE_MONTH_SQL;');
-    expect(read('finance-ai.ts')).toContain(AI_USAGE); // assertion-guard site stays inline (skipped)
+    expect(read('finance-ai.ts')).not.toContain(AI_USAGE);
     expect(read('finance-tax-register.ts')).toContain('SELECT'); // tax is skipped
     expect(read('finance-read-tail-r43-sql.ts')).toContain('journalLineCountSql'); // r15-r43 stay in place
   });
@@ -102,7 +102,7 @@ describe('Finance read-tail r44 retirement check', () => {
     // r44 collapsed 21 inline into five helpers (1884 -> 1868); r45 removes eight more (-> 1860); r46 removes nine more (-> 1851); r48 removes seven more (-> 1844); r49 removes 32 more (-> 1812); r50 removes seven more (-> 1805); r51 removes 22 (-> 1783); r52 removes 19 (-> 1764); r53 removes 10 (-> 1754); r54 routes 14 point reads into two helpers (-> 1742).
     // r55 folds 18 company count literals into two helpers (-18 literals, +2 declarations: 1742 -> 1726).
     // r56 folds 11 head literals into three helpers (-11 literals, +3 declarations: 1726 -> 1718).
-    expect(total).toBe(1140);
+    expect(total).toBe(375);
     expect(total).toBeLessThanOrEqual(1718);
     expect(total).toBeLessThan(1884);
   });

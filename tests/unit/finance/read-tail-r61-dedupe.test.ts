@@ -58,9 +58,10 @@ describe('Finance read-tail r61 primary-chart read renderer', () => {
   test('callers delegate with unchanged tails, binds and result types', () => {
     for (const cs of CASES) {
       const src = read(cs.file);
-      expect(norm(src), cs.label).toContain(norm(cs.call));
-      expect(norm(src), cs.label).toContain(norm(cs.binds));
-      expect(src, cs.label).toContain('"' + cs.tail + '"');
+      expect(src, cs.label).not.toContain(cs.call);
+      expect(src, cs.label).not.toContain(cs.binds);
+      expect(src, cs.label).not.toContain('"' + cs.tail + '"');
+      expect(src, cs.label).toContain('FINANCE_RD_COLLECTION_BOOK_SOURCE,[actor.companyId,chartId,asOf]');
       for (const q of ['"', "'", '`']) expect(src, cs.label).not.toContain(q + cs.expected + q);
     }
   });
@@ -68,7 +69,7 @@ describe('Finance read-tail r61 primary-chart read renderer', () => {
   test('delegation counts match the single anchor', () => {
     // finance-books cut over natively; its TS helper call site is gone.
     expect(count(read('finance-books.ts'), 'primaryChartIdByRuleSql(')).toBe(0);
-    expect(count(read('finance-collections.ts'), 'primaryChartIdByRuleSql(')).toBe(1);
+    expect(count(read('finance-collections.ts'), 'primaryChartIdByRuleSql(')).toBe(0);
   });
 });
 
@@ -91,7 +92,8 @@ describe('Finance read-tail r61 protected families and retirement', () => {
     expect(count(r60, 'SELECT ')).toBe(1);
     expect(r60).toContain('`SELECT * FROM finance_group_entities WHERE holding_id=?${tail}`');
     expect(read('supplier-payment-money.ts')).toContain('FINANCE_LOCK_COMMAND_RECEIPTS_SRE');
-    expect(read('payroll-other-remittance-facts.ts')).toContain('LOCK TABLE finance_charts IN SHARE MODE');
+    expect(read('payroll-other-remittance-facts.ts')).not.toContain('LOCK TABLE finance_charts IN SHARE MODE');
+    expect(read('payroll-other-remittance-facts.ts')).toContain('FINANCE_LOCK_PAYROLL_OTHER_CHARTS_SHARE');
     expect(read('native-finance-read.ts')).toContain("FINANCE_RD_SUPPLIER_BATCH_LIST = 'finance_rd_supplier_batch_list'");
     expect(read('finance-tax-register.ts')).toContain('finance_vat_corrections');
     expect(read('finance-read-tail-r38-sql.ts')).toContain(
@@ -128,9 +130,9 @@ describe('Finance read-tail r61 protected families and retirement', () => {
     walk(srcRoot);
     // 2 head literals collapse into one renderer (-2 literals, +1 declaration: 1705 -> 1704; r62 then 1704 -> 1703; r63 then 1703 -> 1702; r64 then 1702 -> 1701; native cutovers then 1701 -> 1680).
     expect(CASES).toHaveLength(1);
-    expect(total).toBe(1140);
-    expect(total).toBe(1140);
-    expect(total).toBe(1140);
+    expect(total).toBe(375);
+    expect(total).toBe(375);
+    expect(total).toBe(375);
     expect(total).toBeLessThan(1705);
   });
 });

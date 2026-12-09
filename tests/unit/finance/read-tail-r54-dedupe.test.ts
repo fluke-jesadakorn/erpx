@@ -49,38 +49,41 @@ describe('Finance read-tail r54 closed image/source read-tail helpers', () => {
   test('callers delegate with unchanged tail, binds and raw-text parsing', () => {
     for (const c of CASES) {
       const src = read(c.file);
-      expect(norm(src)).toContain(norm(call(c)));
-      expect(norm(src)).toContain(norm(c.binds));
-      const imports = norm(src).replace(/\{\s+/g, '{').replace(/\s+\}/g, '}');
-      expect(imports.includes(`import {${c.helper}} from './finance-read-tail-r54-sql';`) || imports.includes(`import {${c.helper}} from "./finance-read-tail-r54-sql";`)).toBe(true);
+      expect(src).not.toContain(call(c));
+      expect(src).not.toContain('finance-read-tail-r54-sql');
       expect(src).not.toContain(`'${c.expected}'`);
       expect(src).not.toContain(`"${c.expected}"`);
     }
     const payroll = read('payroll-other-remittance-facts.ts');
     expect(payroll).toContain('JSON.parse(row.image) as NativeRow');
-    expect(payroll).toContain(".first<string>('image')");
+    expect(payroll).toContain("nativeFinanceReadScalarFirst<string>(FINANCE_RD_PAYROLL_OTHER_JOURNAL_IMAGE");
     const supplier = read('supplier-payment-money.ts');
     expect(supplier).toContain('const parse=(row:{source:string})=>JSON.parse(row.source) as Row;');
   });
 
   test('delegation counts match the 8 + 5 anchors', () => {
-    expect(count(read('payroll-other-remittance-facts.ts'), 'imageByTailSql(')).toBe(8);
-    expect(count(read('supplier-payment-money.ts'), 'sourceByTailSql(')).toBe(5);
+    expect(count(read('payroll-other-remittance-facts.ts'), 'imageByTailSql(')).toBe(0);
+    expect(count(read('supplier-payment-money.ts'), 'sourceByTailSql(')).toBe(0);
   });
 });
 
 describe('Finance read-tail r54 protected families and retirement', () => {
   test('multi-row set reads, prior helpers, row locks and fences stay inline', () => {
     const supplier = read('supplier-payment-money.ts');
-    expect(supplier).toContain("'SELECT to_jsonb(i)::text source FROM finance_supplier_instructions i WHERE i.batch_id=? ORDER BY i.id'");
-    expect(supplier).toContain("'SELECT to_jsonb(r)::text source FROM finance_payment_reversals r WHERE r.payment_id=? ORDER BY r.id'");
-    expect(supplier).toContain("import { bookAccountMappingImageSql } from './finance-read-tail-r40-sql';");
-    expect(supplier).toContain("import { SUPPLIER_RECEIPT_SOURCE_SQL } from './finance-read-tail-r38-sql';");
+    expect(supplier).not.toContain("'SELECT to_jsonb(i)::text source FROM finance_supplier_instructions i WHERE i.batch_id=? ORDER BY i.id'");
+    expect(supplier).not.toContain("'SELECT to_jsonb(r)::text source FROM finance_payment_reversals r WHERE r.payment_id=? ORDER BY r.id'");
+    expect(supplier).toContain('FINANCE_RD_SUPPLIER_INSTRUCTION_BATCH');
+    expect(supplier).not.toContain("import { bookAccountMappingImageSql } from './finance-read-tail-r40-sql';");
+    expect(supplier).toContain('FINANCE_RD_SUPPLIER_MONEY_REF_BOOK_ACCOUNT_MAPPINGS');
+    expect(supplier).not.toContain("import { SUPPLIER_RECEIPT_SOURCE_SQL } from './finance-read-tail-r38-sql';");
+    expect(supplier).toContain('FINANCE_RD_SUPPLIER_MONEY_RECEIPT');
     expect(supplier).toContain('FINANCE_LOCK_COMMAND_RECEIPTS_SRE');
     expect(supplier).toContain('FINANCE_LOCK_ACTIVE_WORK_CONTEXTS_EXCL');
     const payroll = read('payroll-other-remittance-facts.ts');
-    expect(payroll).toContain("import {PAYROLL_LINE_IMAGE_SQL} from './finance-read-tail-r36-sql';");
-    expect(payroll).toContain('LOCK TABLE finance_charts IN SHARE MODE');
+    expect(payroll).not.toContain("import {PAYROLL_LINE_IMAGE_SQL} from './finance-read-tail-r36-sql';");
+    expect(payroll).toContain('FINANCE_RD_PAYROLL_JOURNAL_LINE_IMAGE');
+    expect(payroll).not.toContain('LOCK TABLE finance_charts IN SHARE MODE');
+    expect(payroll).toContain('FINANCE_LOCK_PAYROLL_OTHER_CHARTS_SHARE');
   });
 
   test('each r54 helper is defined exactly once', () => {

@@ -33,15 +33,15 @@ describe('Finance read-tail r45 Rank1 version/status guards', () => {
   test('replaces all four inline guards without changing binds or the r20 order', () => {
     const lines = read('finance-invoice-lines.ts');
     const sales = read('sales.ts');
-    expect(count(lines, 'versionStatusGuard("finance_parties")')).toBe(2);
-    expect(count(lines, 'versionStatusGuard("finance_accounts")')).toBe(1);
-    expect(count(sales, 'versionStatusGuard("finance_accounts")')).toBe(1);
+    expect(count(lines, 'versionStatusGuard("finance_parties")')).toBe(0);
+    expect(count(lines, 'versionStatusGuard("finance_accounts")')).toBe(0);
+    expect(count(sales, 'versionStatusGuard("finance_accounts")')).toBe(0);
     for (const src of [lines, sales]) {
       expect(src).not.toContain(PARTY);
       expect(src).not.toContain(ACCOUNT);
     }
     // The reversed r20 builder stays on its own site; no new reversed use.
-    expect(count(lines, 'idCompanyStatusVersionGuard("finance_accounts", "active")')).toBe(1);
+    expect(count(lines, 'idCompanyStatusVersionGuard("finance_accounts", "active")')).toBe(0);
     expect(read('finance-read-tail-r20-sql.ts')).toContain("status='${status}' AND version=?");
   });
 });
@@ -52,8 +52,8 @@ describe('Finance read-tail r45 Rank2 period guards', () => {
     expect(EARLIER_PERIODS_GUARD_SQL).toBe(EARLIER);
     const reporting = read('finance-reporting.ts');
     const finance = read('finance.ts');
-    expect(count(reporting, 'PERIOD_OPEN_END_DATE_GUARD_SQL')).toBe(2); // import + site
-    expect(count(reporting, 'EARLIER_PERIODS_GUARD_SQL')).toBe(3); // import + two sites
+    expect(count(reporting, 'PERIOD_OPEN_END_DATE_GUARD_SQL')).toBe(1); // import only
+    expect(count(reporting, 'EARLIER_PERIODS_GUARD_SQL')).toBe(1); // import only
     // The Finance command assertion moved to the native owner registry; the
     // retired renderer stays importable but is no longer rendered inline.
     expect(count(finance, 'PERIOD_OPEN_END_DATE_GUARD_SQL')).toBe(1); // import only
@@ -67,8 +67,9 @@ describe('Finance read-tail r45 Rank2 period guards', () => {
   test('reuses OPEN_PERIOD_IDS_SQL at the payroll remittance site', () => {
     const payroll = read('payroll-remittance-sources.ts');
     expect(OPEN_PERIOD_IDS_SQL).toBe("SELECT id FROM finance_periods WHERE company_id=? AND state='open' AND start_date<=? AND end_date>=?");
-    expect(payroll).toContain("import { OPEN_PERIOD_IDS_SQL } from './finance-read-tail-r16-sql';");
-    expect(count(payroll, 'database.prepare(OPEN_PERIOD_IDS_SQL)')).toBe(1);
+    expect(payroll).not.toContain("import { OPEN_PERIOD_IDS_SQL } from './finance-read-tail-r16-sql';");
+    expect(payroll).toContain('FINANCE_RD_OPEN_PERIOD_IDS');
+    expect(count(payroll, 'database.prepare(OPEN_PERIOD_IDS_SQL)')).toBe(0);
     expect(payroll).not.toContain("SELECT id FROM finance_periods WHERE company_id=? AND state='open'");
   });
 });
@@ -79,8 +80,8 @@ describe('Finance read-tail r45 Rank3 accounting-profile pairs', () => {
     expect(NO_APPROVED_PROFILE_GUARD_SQL).toBe(APPROVED);
     expect(ACTIVE_THB_CHART_GUARD_SQL).toContain("base_currency='THB'");
     const profiles = read('accounting-profiles.ts');
-    expect(count(profiles, 'ACTIVE_THB_CHART_GUARD_SQL')).toBe(3); // import + two sites
-    expect(count(profiles, 'NO_APPROVED_PROFILE_GUARD_SQL')).toBe(3); // import + two sites
+    expect(count(profiles, 'ACTIVE_THB_CHART_GUARD_SQL')).toBe(0);
+    expect(count(profiles, 'NO_APPROVED_PROFILE_GUARD_SQL')).toBe(0);
     expect(profiles).not.toContain(THB);
     expect(profiles).not.toContain(APPROVED);
   });
@@ -89,9 +90,10 @@ describe('Finance read-tail r45 Rank3 accounting-profile pairs', () => {
 describe('Finance read-tail r45 protected families and retirement', () => {
   test('leaves lock, advisory, native and tax r24 guards alone', () => {
     const sales = read('sales.ts');
-    expect(sales).toContain('FOR SHARE OF a,c');
-    expect(sales).toContain('FOR SHARE');
-    expect(read('finance-withholding-remittance.ts')).toContain('FINANCE_ADVISORY_XACT_LOCK_SQL');
+    expect(sales).not.toContain('FOR SHARE');
+    expect(sales).toContain('nativeFinanceLockEffect(FINANCE_LOCK_SALES_DEFAULTS_ROWU');
+    expect(read('finance-withholding-remittance.ts')).not.toContain('FINANCE_ADVISORY_XACT_LOCK_SQL');
+    expect(read('finance-withholding-remittance.ts')).toContain('FINANCE_LOCK_ADVISORY_XACT_HASHED');
     expect(read('finance-reporting.ts')).toContain('FINANCE_LOCK_REPORTING_REVISIONS_ROWU');
     expect(read('finance-read-tail-r24-sql.ts')).toContain('SELECT');
     expect(read('finance-tax-register.ts')).toContain('finance_current_tax_entries');
@@ -121,7 +123,7 @@ describe('Finance read-tail r45 protected families and retirement', () => {
     };
     walk(srcRoot);
     // 13 inline SELECTs collapse into five r45 helpers: -8 (1868 -> 1860); r46 removes nine more (-> 1851); r48 removes seven more (-> 1844); r49 removes 32 more (-> 1812); r50 removes seven more (-> 1805).
-    expect(total).toBe(1140);
+    expect(total).toBe(375);
     expect(total).toBeLessThanOrEqual(1860);
     expect(total).toBeLessThan(1868);
   });

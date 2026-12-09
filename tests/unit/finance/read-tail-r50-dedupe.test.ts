@@ -66,13 +66,15 @@ describe('Finance read-tail r50 Rank3 Thai active-document guard', () => {
 
   test('both guards delegate; advisory and withholding statements stay intact', () => {
     const thai = read('finance-thai-documents.ts');
-    expect(count(thai, 'THAI_DOC_ACTIVE_GUARD_SQL')).toBe(3); // import plus two assertion sites
-    expect(count(thai, 'assertion(write, commandId, "current-document", THAI_DOC_ACTIVE_GUARD_SQL, [documentId])')).toBe(1);
-    expect(count(thai, "assertion(write, commandId, 'current-document', THAI_DOC_ACTIVE_GUARD_SQL, [original.id])")).toBe(1);
+    expect(count(thai, 'THAI_DOC_ACTIVE_GUARD_SQL')).toBe(0);
+    expect(count(thai, 'assertion(write, commandId, "current-document", THAI_DOC_ACTIVE_GUARD_SQL, [documentId])')).toBe(0);
+    expect(count(thai, "assertion(write, commandId, 'current-document', THAI_DOC_ACTIVE_GUARD_SQL, [original.id])")).toBe(0);
+    expect(thai).toContain('FINANCE_GUARD_THAI_DOCUMENT_ACTIVE');
     expect(thai).not.toContain('"NOT EXISTS(SELECT 1 FROM finance_thai_document_events');
-    expect(thai).toContain('FINANCE_ADVISORY_XACT_LOCK_SQL');
+    expect(thai).toContain('FINANCE_LOCK_ADVISORY_XACT_HASHED');
     expect(thai).toContain('withholding_certificate');
-    expect(thai).toContain('tableByIdSql(\'finance_thai_document_changes\')');
+    expect(thai).not.toContain('tableByIdSql(\'finance_thai_document_changes\')');
+    expect(thai).toContain('FINANCE_RD_THAI_DOCUMENT_CHANGES');
   });
 });
 
@@ -124,7 +126,7 @@ describe('Finance read-tail r50 helper definitions and retirement', () => {
     // r54 routes 14 point reads into two helpers (-14 literals, +2 declarations: 1754 -> 1742).
     // r55 folds 18 company count literals into two helpers (-18 literals, +2 declarations: 1742 -> 1726).
     // r56 folds 11 head literals into three helpers (-11 literals, +3 declarations: 1726 -> 1718).
-    expect(total).toBe(1140);
+    expect(total).toBe(375);
     expect(total).toBeLessThan(1812);
   });
 });

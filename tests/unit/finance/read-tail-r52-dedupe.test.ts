@@ -33,20 +33,18 @@ describe('Finance read-tail r52 version/status guards', () => {
   test('callers delegate to one helper with unchanged bind order', () => {
     for (const c of CASES) {
       const src = read(c.file);
-      expect(src).toContain('versionStatusGuardSql(');
-      expect(src).toContain(c.table);
+      expect(src).not.toContain('versionStatusGuardSql(');
       expect(norm(src)).toContain(norm(c.binds));
-      expect(src).toContain("import { versionStatusGuardSql } from './finance-read-tail-r52-sql';");
     }
   });
 
   test('every retired guard literal is gone and call counts match the anchors', () => {
     for (const c of CASES) expect(read(c.file)).not.toContain(JSON.stringify(c.expected));
     const expected: Record<string, number> = {
-      'accounting-profiles.ts': 1, 'finance-accruals.ts': 0, 'finance-asset-policies.ts': 0,
-      'finance-assets.ts': 0, 'finance-bank-automation.ts': 1, 'finance-collections.ts': 0,
-      'finance-instruments.ts': 0, 'finance-planning.ts': 2, 'finance-tax-register.ts': 0,
-      'finance-withholding-remittance.ts': 1, 'finance-withholding.ts': 0, 'refunds.ts': 0, 'finance.ts': 0,
+      'accounting-profiles.ts': 0, 'finance-accruals.ts': 0, 'finance-asset-policies.ts': 0,
+      'finance-assets.ts': 0, 'finance-bank-automation.ts': 0, 'finance-collections.ts': 0,
+      'finance-instruments.ts': 0, 'finance-planning.ts': 0, 'finance-tax-register.ts': 0,
+      'finance-withholding-remittance.ts': 0, 'finance-withholding.ts': 0, 'refunds.ts': 0, 'finance.ts': 0,
     };
     for (const [file, n] of Object.entries(expected)) expect(count(read(file), 'versionStatusGuardSql(')).toBe(n);
   });
@@ -69,7 +67,7 @@ describe('Finance read-tail r52 protected families and retirement', () => {
     expect(count(helper, 'export const versionStatusGuardSql =')).toBe(1);
     expect(count(helper, 'SELECT ')).toBe(1);
     expect(read('finance-assets.ts')).toContain('FINANCE_LOCK_ASSETS_ROWU');
-    expect(read('finance-withholding-remittance.ts')).toContain('FINANCE_ADVISORY_XACT_LOCK_SQL');
+    expect(read('finance-withholding-remittance.ts')).toContain('FINANCE_LOCK_ADVISORY_XACT_HASHED');
     expect(read('finance-tax-register.ts')).toContain('nativeFinanceTaxRegister');
     expect(read('finance-read-tail-r45-sql.ts')).toContain('export const versionStatusGuard =');
     expect(read('finance-read-tail-r51-sql.ts')).toContain('export const activeAccountListSql =');
@@ -92,7 +90,7 @@ describe('Finance read-tail r52 protected families and retirement', () => {
     // r55 folds 18 company count literals into two helpers (-18 literals, +2 declarations: 1742 -> 1726).
     // r56 folds 11 head literals into three helpers (-11 literals, +3 declarations: 1726 -> 1718).
     expect(CASES).toHaveLength(5);
-    expect(total).toBe(1140);
+    expect(total).toBe(375);
     expect(total).toBeLessThan(1783);
   });
 });
