@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 32171,
+    "revision": 32176,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T06:15:34.090Z",
-      "expiresAt": "2026-12-09T06:45:34.090Z",
+      "heartbeatAt": "2026-12-09T06:16:57.942Z",
+      "expiresAt": "2026-12-09T06:46:57.942Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -346836,7 +346836,7 @@
         "owner": "projects",
         "title": "Projects actual evidence search reads",
         "kind": "migration",
-        "status": "pending",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -346850,13 +346850,34 @@
           "owner:projects"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "5f0aa2d0f5029e4daaa5986e68b04eb643b1d08e",
+        "implementedCommit": "03834a7cfa1c4249f999244c5ed031190e2e54bb",
+        "lastPushedSha": "03834a7cfa1c4249f999244c5ed031190e2e54bb",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "03834a7cfa1c4249f999244c5ed031190e2e54bb",
+            "before": 1,
+            "after": 0,
+            "note": "16 kinds native (READS 62 -> 78); executive-main-evidence-sources.ts now contains zero TS SQL (grep-verified). SELECT total unchanged 35 (verified delta 0)."
+          },
+          {
+            "command": "cargo test -p erpx-projects-server --lib",
+            "result": "passed",
+            "sourceSha": "03834a7cfa1c4249f999244c5ed031190e2e54bb",
+            "note": "66 passed (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "03834a7cfa1c4249f999244c5ed031190e2e54bb",
+            "note": "worker exit 0 twice; lead re-run no projects error lines."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "factsSearchProjectActualEvidence 16 variants (hours/posted x open/enforced x query x cursor); census in .scratch/dev/render/projects-exec-main-evidence-census.json. Currently audit-blind TS prepare.",
+        "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
       },
@@ -346970,20 +346991,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 3080,
-      "migratedPackets": 2628,
+      "migratedPackets": 2629,
       "statusCounts": {
-        "pending": 22,
+        "pending": 21,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2628,
+        "migrated": 2629,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T06:15:46.448Z",
+    "updatedAt": "2026-12-09T06:17:02.719Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
