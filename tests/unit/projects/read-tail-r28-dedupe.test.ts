@@ -21,10 +21,11 @@ describe('Projects read-tail r28 assignment-viewer select-head dedupe', () => {
     expect(`${assignmentViewerSelect}\${packageClockSql} now_ms FROM assignments g WHERE g.id=?`).toBe(alertAuthority);
   });
 
-  test('all three call sites compose the helper and keep their outer SQL unchanged', () => {
+  test('scheduled call sites compose the helper; product-entry is a native read', () => {
     const entry = src('product-entry.ts');
-    expect(entry).toContain("import {assignmentViewerSelect} from './read-tail-r28';");
-    expect(entry).toContain('(${assignmentViewerSelect}clock.now_ms FROM assignments g CROSS JOIN project_entry_clock clock');
+    expect(entry).toContain('PROJECTS_RD_TASK_PRODUCT_ENTRY');
+    expect(entry).toContain('[scope.assignmentId,scope.userId,scope.role,scope.companyId,scope.assignmentVersion,scope.branchId,scope.departmentId,target.id,scope.companyId]');
+    expect(entry).not.toContain("import {assignmentViewerSelect} from './read-tail-r28';");
     expect(entry).not.toContain('(SELECT g.id assignment_id,g.user_id,g.role,clock.now_ms');
 
     const alert = src('scheduled-tasks.ts');
@@ -78,7 +79,7 @@ describe('Projects read-tail r28 assignment-viewer select-head dedupe', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(88);
-    expect(total).toBe(48); // Native allocation decisions resolve the project in Rust.
+    expect(total).toBe(45); // Native allocation decisions resolve the project in Rust.
   });
 });
 

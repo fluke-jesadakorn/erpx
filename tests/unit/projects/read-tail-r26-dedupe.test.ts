@@ -77,7 +77,7 @@ describe('Projects read-tail r26 package-actual proof guard family dedupe', () =
     };
     walk(srcRoot);
     expect(total).toBeLessThan(88);
-    expect(total).toBe(48); // Native allocation decisions resolve the project in Rust.
+    expect(total).toBe(45); // Native allocation decisions resolve the project in Rust.
   });
 });
 

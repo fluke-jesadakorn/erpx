@@ -65,12 +65,16 @@ describe('Projects read-tail r39 closed scope-bind and point-read dedupe', () =>
     expect(src('package-obligations.ts'))
       .toContain("export const projectAssignmentScopeSql=(alias:string)=>scopeBindProjection('company-branch-department',alias);");
     const opt = src('optional-project-options.ts');
-    expect(opt).toContain("import {scopeBindProjection} from './read-tail-r39';");
-    expect(opt).toContain("FROM ${scopeBindProjection('company','project_reference')}");
+    expect(opt).toContain('PROJECTS_RD_OPTIONAL_PROJECT_REFERENCE');
+    expect(opt).toContain('nativeProjectReadFirst<{allowed:boolean}>(PROJECTS_RD_OPTIONAL_PROJECT_REFERENCE,[actor.companyId],database)');
+    expect(opt).not.toContain('scopeBindProjection');
+    expect(opt).not.toContain('scheduledFeaturePredicate');
     expect(opt).not.toContain('FROM (SELECT ?::text company_id) project_reference');
     const rec = src('record-purchases.ts');
-    expect(rec).toContain("import {scopeBindProjection} from './read-tail-r39';");
-    expect(rec).toContain("FROM ${scopeBindProjection('id-company','record')}");
+    expect(rec).toContain('PROJECTS_RD_RECORD_SOURCE_VISIBILITY');
+    expect(rec).toContain('nativeProjectReadFirst<{allowed:boolean}>(PROJECTS_RD_RECORD_SOURCE_VISIBILITY,[...visible.args,id,actor.companyId],database)');
+    expect(rec).not.toContain('scopeBindProjection');
+    expect(rec).not.toContain("FROM ${scopeBindProjection('id-company','record')}");
     expect(rec).not.toContain('FROM (SELECT ?::text id,?::text company_id) record');
     const evp = src('evaluation-source-policy.ts');
     expect(evp).toContain("import {scopeBindProjection} from './read-tail-r39';");
@@ -126,9 +130,10 @@ describe('Projects read-tail r39 closed scope-bind and point-read dedupe', () =>
     // evaluation-source-policy.ts:22 EXISTS(SELECT 1 ... viewer column refs + native.company_id
     expect(ep).toContain('EXISTS(SELECT 1 FROM assignments g WHERE g.id=${viewer}.assignment_id');
     expect(ep).toContain('g.company_id=native.company_id');
-    // product-entry.ts:22-26 MATERIALIZED viewer + spaced CROSS JOIN clock + ? binds
-    expect(pe).toContain('project_entry_viewer AS MATERIALIZED (${assignmentViewerSelect}clock.now_ms FROM assignments g CROSS JOIN project_entry_clock clock');
-    expect(pe).toContain('WHERE g.id=? AND g.user_id=? AND g.role=? AND g.company_id=? AND g.version=?');
+    // product-entry.ts: native task product-entry read, 9 binds in scope order
+    expect(pe).toContain('PROJECTS_RD_TASK_PRODUCT_ENTRY');
+    expect(pe).toContain('[scope.assignmentId,scope.userId,scope.role,scope.companyId,scope.assignmentVersion,scope.branchId,scope.departmentId,target.id,scope.companyId]');
+    expect(pe).not.toContain('project_entry_viewer AS MATERIALIZED');
     // scheduled-tasks.ts:24 MATERIALIZED viewer + clock, then authority outside the CTE
     expect(st).toContain('WITH project_alert_viewer AS MATERIALIZED (${assignmentViewerSelect}${packageClockSql} now_ms FROM assignments g WHERE g.id=? AND g.user_id=? AND g.company_id=? AND g.version=?)');
     expect(st).toContain('FROM staff_tasks t CROSS JOIN project_alert_viewer WHERE t.id=? AND t.company_id=?');
@@ -189,7 +194,7 @@ describe('Projects read-tail r39 closed scope-bind and point-read dedupe', () =>
     // r38 left 81. r39 folds four scope bind heads into one closed helper (-3)
     // and three aliased point-read tails into one closed helper (-2): 81-5 = 76.
     // The assignment-viewer authority tail (S3) is not a byte-identical family.
-    expect(total).toBe(48); // Native allocation decisions resolve the project in Rust.
+    expect(total).toBe(45); // Native allocation decisions resolve the project in Rust.
     expect(total).toBeLessThan(81);
   });
 });

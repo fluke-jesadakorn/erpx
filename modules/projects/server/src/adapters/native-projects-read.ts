@@ -43,6 +43,9 @@ export const PROJECTS_RD_PURCHASE_ASSIGNMENT_AUTHORITY = 'projects_rd_purchase_a
 export const PROJECTS_RD_METRIC_ASSIGNMENT_AUTHORITY = 'projects_rd_metric_assignment_authority';
 export const PROJECTS_RD_TASK_SOURCE = 'projects_rd_task_source';
 export const PROJECTS_RD_NATIVE_SOURCE_IDENTITY = 'projects_rd_native_source_identity';
+export const PROJECTS_RD_OPTIONAL_PROJECT_REFERENCE = 'projects_rd_optional_project_reference';
+export const PROJECTS_RD_TASK_PRODUCT_ENTRY = 'projects_rd_task_product_entry';
+export const PROJECTS_RD_RECORD_SOURCE_VISIBILITY = 'projects_rd_record_source_visibility';
 
 /** Lock-kind ids shared with the Rust lock registry in `native_lock_sql.rs`. */
 export const PROJECTS_LOCK_ALERT_SOURCE = 'projects_lock_alert_source';

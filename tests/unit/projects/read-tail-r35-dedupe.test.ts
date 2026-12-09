@@ -75,7 +75,7 @@ describe('Projects read-tail r35 point-read family merge', () => {
     walk(srcRoot);
     // r34 left 96. r35 removes the standalone projectIdSql literal (1->0) by
     // composing the r33 point-read head; its two call sites emit unchanged SQL.
-    expect(total).toBe(48); // Native allocation decisions resolve the project in Rust.
+    expect(total).toBe(45); // Native allocation decisions resolve the project in Rust.
     expect(total).toBeLessThan(88);
   });
 });

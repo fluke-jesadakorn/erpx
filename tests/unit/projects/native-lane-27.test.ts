@@ -320,7 +320,7 @@ describe("native lane 27 projects actuals transport", () => {
     walk(root);
     // Before lane 27: 71. Actuals (2), handoff list/work (2) and the r30
     // visible-row head (1) are native; other owners keep the shared heads (66).
-    expect(total).toBe(48); // Native allocation decisions resolve the project in Rust.
+    expect(total).toBe(45); // Native allocation decisions resolve the project in Rust.
   });
 
   it("pins the native SQL and result oracle", () => {
@@ -716,8 +716,10 @@ describe("native lane 27 SSR origin binding", () => {
   });
 });
 
-/** Extract one single-line Rust `&str` constant and unescape its newlines. */
+/** Extract one Rust `&str` constant (single-line or raw) and unescape its newlines. */
 function nativeLiteral(source: string, name: string): string {
+  const raw = source.match(new RegExp(`const ${name}: &str = r#"([\\s\\S]*?)"#;`));
+  if (raw) return raw[1]!;
   const match = source.match(new RegExp(`const ${name}: &str = "([^"]*)";`));
   expect(match, name).not.toBeNull();
   return match![1]!.replaceAll('\\\\', '\\').replaceAll('\\n', '\n');
@@ -781,6 +783,9 @@ describe("native Projects r9 read and lock cutover", () => {
       SQL_RD_METRIC_ASSIGNMENT_AUTHORITY: "e5d2abe6082b76f6597efac95c11b6dbd63ea7b90064fdc80ae4831820835d4e",
       SQL_RD_NATIVE_SOURCE_IDENTITY: "891b39859ad725f728f61f95d193e052d9863e1b7a5a8d42264d02c1fd6b1070",
       SQL_RD_TASK_SOURCE: "75726364af3f066a102fccbfb44f9a38063b0942184f443c015f41e3392322fe",
+      SQL_RD_OPTIONAL_PROJECT_REFERENCE: "c4cde2b233d177e0e984fd6215133f438eb0c7e9d339978e57e1f6736ffdf2e0",
+      SQL_RD_TASK_PRODUCT_ENTRY: "1eac07bbdf88c8a9468a123b17d1615d3673f2b8f3f275aab7291fc75310fa6d",
+      SQL_RD_RECORD_SOURCE_VISIBILITY: "b89a22754f9a1635fab49db64bd9bc34af23dcbb12fd208e1fb15dc3e3c704b4",
     };
     for (const [name, hash] of Object.entries(oracle)) {
       expect(sha256(nativeLiteral(reads, name)), name).toBe(hash);

@@ -4,13 +4,12 @@ import type {StaffActor} from '@erpx/operations-server/public/staff-policy';
 import {projectsPackageEnforcementMode} from '@erpx/commercial-server/public/purchase-command-boundary';
 import {projectPurchaseControls} from '@erpx/projects-server/adapters/purchases';
 import {listProjects} from '@erpx/projects-server/adapters/staff-projects';
-import { scheduledFeaturePredicate } from "@erpx/pms-server/public/feature-availability";
 import {betaAccess} from '@erpx/identity-access-server/public/beta-access';
-import {scopeBindProjection} from './read-tail-r39';
+import {nativeProjectReadFirst,PROJECTS_RD_OPTIONAL_PROJECT_REFERENCE} from './native-projects-read';
 
 async function strictReferenceReady(database:SqlDatabase,actor:StaffActor){
  if(await betaAccess(database,actor.companyId,new Headers()))return false;
- const readiness=await database.prepare(`SELECT (${scheduledFeaturePredicate('project_reference.company_id','projects')} AND ${scheduledFeaturePredicate('project_reference.company_id','operations')}) allowed FROM ${scopeBindProjection('company','project_reference')}`).bind(actor.companyId).first<{allowed:boolean}>();
+ const readiness=await nativeProjectReadFirst<{allowed:boolean}>(PROJECTS_RD_OPTIONAL_PROJECT_REFERENCE,[actor.companyId],database);
  return readiness?.allowed===true;
 }
 
