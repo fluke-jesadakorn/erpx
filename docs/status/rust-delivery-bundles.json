@@ -9291,15 +9291,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33208,
+    "revision": 33218,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261209-g5-lead-r2",
       "agentId": "g5-lead",
       "startedAt": "2026-12-08T21:15:50.463Z",
-      "heartbeatAt": "2026-12-09T11:52:30.679Z",
-      "expiresAt": "2026-12-09T12:22:30.679Z",
+      "heartbeatAt": "2026-12-09T11:52:54.516Z",
+      "expiresAt": "2026-12-09T12:22:54.516Z",
       "generation": 334,
       "tokenHash": "c6338d0e2d25862d264e301f41a00e15ea77b36970e8fef9aaaa2608c1f3955d"
     },
@@ -357156,7 +357156,7 @@
         "owner": "legal",
         "title": "Legal work-purchases ENG templates",
         "kind": "migration",
-        "status": "pending",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
@@ -357171,13 +357171,34 @@
           "owner:legal"
         ],
         "claim": null,
-        "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "baseSha": "a7ca5cf8f46c2c9627fc52c8aa708ddd27ea5e1f",
+        "implementedCommit": "8ab8d6cfb1b4a9af12a18a037bba16b41bab622e",
+        "lastPushedSha": "8ab8d6cfb1b4a9af12a18a037bba16b41bab622e",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "8ab8d6cfb1b4a9af12a18a037bba16b41bab622e",
+            "before": 2,
+            "after": 0,
+            "note": "12 kinds native (LEGAL_RD_KINDS 552 -> 564, ENG_KINDS 55 -> 59): knowledge prod x4 fixed + built x4 templates + eng x2 templates (dim trailing, subject i.company_id) + work eng x2 templates (idsText token exception in ENG branches, binds[1] validated). Fallbacks deleted both files (FALSE/TRUE/prod/built/eng-db/eng-roster covered; FALSE unreachable scheduled since legal always release module). Knowledge + work audit = 0. Known r25 pin legitimately moved (work contract deleted with fallback) - lead re-pin at integration."
+          },
+          {
+            "command": "cargo test -p erpx-legal-server --lib",
+            "result": "passed",
+            "sourceSha": "8ab8d6cfb1b4a9af12a18a037bba16b41bab622e",
+            "note": "186 passed incl knowledge/work eng+built assembly test (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "8ab8d6cfb1b4a9af12a18a037bba16b41bab622e",
+            "note": "worker PASS both projects; lead re-run no legal error lines."
+          }
+        ],
         "retainedLegacy": [],
         "blocker": null,
-        "nextAction": "Work ENG templates (dim-flag, subject i.company_id already supported by generalized ENG validator) derived from ANY prod kinds slot replacement; delete work retained fallback (eng last uncovered form).",
+        "nextAction": "Closed by lead (same SHA).",
         "handoff": null,
         "scopeRefinementRequired": false
       },
@@ -357611,6 +357632,59 @@
         "nextAction": "Closed by lead.",
         "handoff": null,
         "scopeRefinementRequired": false
+      },
+      {
+        "id": "retire.legal.knowledge-work-eng",
+        "goalId": "G4",
+        "owner": "legal",
+        "title": "Legal knowledge and work ENG kinds",
+        "kind": "migration",
+        "status": "migrated",
+        "dependsOn": [],
+        "requiredPorts": [],
+        "workflowIds": [],
+        "allowedPaths": [
+          "modules/legal/server/src/adapters/legal/knowledge.ts",
+          "modules/legal/server/src/adapters/work-purchases.ts",
+          "modules/legal/server/src/adapters/legal-read-plan-sources.json",
+          "modules/legal/server/src/adapters/native_read_plan.rs",
+          "modules/legal/server/src/adapters/native-legal-read.ts",
+          "tests/unit/legal/**"
+        ],
+        "resources": [
+          "owner:legal"
+        ],
+        "claim": null,
+        "baseSha": "a7ca5cf8f46c2c9627fc52c8aa708ddd27ea5e1f",
+        "implementedCommit": "8ab8d6cfb1b4a9af12a18a037bba16b41bab622e",
+        "lastPushedSha": "8ab8d6cfb1b4a9af12a18a037bba16b41bab622e",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "8ab8d6cfb1b4a9af12a18a037bba16b41bab622e",
+            "before": 2,
+            "after": 0,
+            "note": "12 kinds native (LEGAL_RD_KINDS 552 -> 564, ENG_KINDS 55 -> 59): knowledge prod x4 fixed + built x4 templates + eng x2 templates (dim trailing, subject i.company_id) + work eng x2 templates (idsText token exception in ENG branches, binds[1] validated). Fallbacks deleted both files (FALSE/TRUE/prod/built/eng-db/eng-roster covered; FALSE unreachable scheduled since legal always release module). Knowledge + work audit = 0. Known r25 pin legitimately moved (work contract deleted with fallback) - lead re-pin at integration."
+          },
+          {
+            "command": "cargo test -p erpx-legal-server --lib",
+            "result": "passed",
+            "sourceSha": "8ab8d6cfb1b4a9af12a18a037bba16b41bab622e",
+            "note": "186 passed incl knowledge/work eng+built assembly test (lead re-verified)."
+          },
+          {
+            "command": "bun run typecheck",
+            "result": "passed",
+            "sourceSha": "8ab8d6cfb1b4a9af12a18a037bba16b41bab622e",
+            "note": "worker PASS both projects; lead re-run no legal error lines."
+          }
+        ],
+        "retainedLegacy": [],
+        "blocker": null,
+        "nextAction": "Closed by lead.",
+        "handoff": null,
+        "scopeRefinementRequired": false
       }
     ],
     "migrationProgress": {
@@ -357619,21 +357693,21 @@
       "surfaceDenominator": 7,
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
-      "totalPackets": 3272,
-      "migratedPackets": 2792,
+      "totalPackets": 3273,
+      "migratedPackets": 2794,
       "statusCounts": {
-        "pending": 50,
+        "pending": 49,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2792,
+        "migrated": 2794,
         "blocked": 421,
         "deferred": 0,
         "done": 0
       }
     },
     "lastCoordinatorGeneration": 334,
-    "updatedAt": "2026-12-09T11:52:40.523Z",
+    "updatedAt": "2026-12-09T11:53:09.841Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
