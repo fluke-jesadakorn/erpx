@@ -513,6 +513,7 @@ impl<C: Clock + Send + Sync + 'static> OperationsService<C> {
                         let mut sources = erpx_operations_server::public::queue_read::PgOperationsSourceVisibility::new(
                             &actor,
                             current.selection().assignment().id.as_str(),
+                            current.selection().assignment().role.clone(),
                             now,
                         );
                         let mut people = OperationsPeopleSnapshot(
@@ -586,6 +587,7 @@ impl<C: Clock + Send + Sync + 'static> OperationsService<C> {
                         let mut sources = erpx_operations_server::public::queue_read::PgOperationsSourceVisibility::new(
                             &actor,
                             current.selection().assignment().id.as_str(),
+                            current.selection().assignment().role.clone(),
                             now,
                         );
                         let mut people = OperationsPeopleSnapshot(
