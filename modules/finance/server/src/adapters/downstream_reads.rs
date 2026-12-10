@@ -17,8 +17,10 @@
 //! `application/finance-reads.ts` `statements`/`trialBalance`. The
 //! trial-balance read instead binds a supplied period into the same plan
 //! after an existence check, exactly like the TypeScript `trialBalance`
-//! entry point behind `route.ts:211` (no date override, no
-//! `excludeYearClose` route option).
+//! entry point behind `route.ts:211` (no date override; `excludeYearClose`
+//! is not a route option, so the route-shaped read stays `false` while
+//! [`read_trial_balance_excluding_year_close`] is the downstream variant
+//! the records income leg mounts).
 use erpx_platform_runtime_server::public::postgres::{PersistenceError, PgTransactionError};
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use serde::{Deserialize, Serialize};
@@ -63,9 +65,16 @@ pub struct StatementsQuery {
     pub end_date: Option<String>,
 }
 
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
 /// Query for `GET /finance/trial-balance`, mirroring `route.ts:211`
 /// (`trialBalance(actor, periodId, chartId, dates)` with no options):
-/// `excludeYearClose` is not a route parameter and stays `false`.
+/// `excludeYearClose` is not a route parameter and stays `false` there.
+/// Downstream (non-route) callers may set it — the TypeScript
+/// `options.excludeYearClose` — as records does for its income leg;
+/// [`read_trial_balance_excluding_year_close`] forces it `true`.
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 #[serde(default)]
@@ -78,6 +87,8 @@ pub struct TrialBalanceQuery {
     pub start_date: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub end_date: Option<String>,
+    #[serde(skip_serializing_if = "is_false")]
+    pub exclude_year_close: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
@@ -495,10 +506,36 @@ async fn period_exists(
     Ok(!rows.is_empty())
 }
 
-/// Trial rows on the `finance_rd_invoice_trial_balance` plan with the exact
-/// TypeScript bind order: company, period (twice), exclude-year-close,
-/// chart (twice), from (twice), to (twice). Statements calls it three
-/// times with period `None`; `read_trial_balance` binds the supplied period.
+/// Exact TypeScript bind order for the trial-balance plan: company,
+/// period (twice), exclude-year-close, chart (twice), from (twice),
+/// to (twice).
+fn trial_binds<'a>(
+    company: &'a str,
+    period_id: Option<&'a str>,
+    chart_id: Option<&'a str>,
+    dates: &'a ReportDates,
+    exclude_year_close: bool,
+) -> [Option<&'a str>; 10] {
+    let from = dates.start_date.as_deref();
+    let to = dates.end_date.as_deref();
+    let exclude = if exclude_year_close { "true" } else { "false" };
+    [
+        Some(company),
+        period_id,
+        period_id,
+        Some(exclude),
+        chart_id,
+        chart_id,
+        from,
+        from,
+        to,
+        to,
+    ]
+}
+
+/// Trial rows on the `finance_rd_invoice_trial_balance` plan. Statements
+/// calls it three times with period `None`; `read_trial_balance` binds
+/// the supplied period.
 async fn trial_rows(
     c: &mut PgConnection,
     company: &str,
@@ -507,26 +544,8 @@ async fn trial_rows(
     dates: &ReportDates,
     exclude_year_close: bool,
 ) -> Result<Vec<Value>, Error> {
-    let from = dates.start_date.as_deref();
-    let to = dates.end_date.as_deref();
-    let exclude = if exclude_year_close { "true" } else { "false" };
-    json_rows(
-        c,
-        FINANCE_RD_INVOICE_TRIAL_BALANCE,
-        &[
-            Some(company),
-            period_id,
-            period_id,
-            Some(exclude),
-            chart_id,
-            chart_id,
-            from,
-            from,
-            to,
-            to,
-        ],
-    )
-    .await
+    let binds = trial_binds(company, period_id, chart_id, dates, exclude_year_close);
+    json_rows(c, FINANCE_RD_INVOICE_TRIAL_BALANCE, &binds).await
 }
 
 fn minor_to_decimal(minor: i64) -> String {
@@ -570,6 +589,23 @@ fn with_trial_amounts(rows: &[Value]) -> Vec<Value> {
         .collect()
 }
 
+/// Profit-and-loss leg over the year-close-excluded trial rows (raw
+/// minor-integer `debit`/`credit`). Field formulas mirror the TypeScript
+/// `statements` composition exactly.
+fn profit_and_loss(income: &[Value]) -> ProfitAndLoss {
+    let net_profit = -category_balance_minor(income, "revenue")
+        - category_balance_minor(income, "expense")
+        - category_balance_minor(income, "other_income")
+        - category_balance_minor(income, "other_expense");
+    ProfitAndLoss {
+        revenue: minor_to_decimal(-category_balance_minor(income, "revenue")),
+        expenses: minor_to_decimal(category_balance_minor(income, "expense")),
+        other_income: minor_to_decimal(-category_balance_minor(income, "other_income")),
+        other_expenses: minor_to_decimal(category_balance_minor(income, "other_expense")),
+        net_profit: minor_to_decimal(net_profit),
+    }
+}
+
 /// Pure aggregation behind `statements`: balance sheet from the cumulative
 /// rows, profit and loss from the year-close-excluded rows. Field formulas
 /// mirror `finance-reads.ts` exactly, including the unclosed-profit equity
@@ -585,10 +621,6 @@ fn build_statements(
         - category_balance_minor(balance, "other_income")
         - category_balance_minor(balance, "expense")
         - category_balance_minor(balance, "other_expense");
-    let net_profit = -category_balance_minor(income, "revenue")
-        - category_balance_minor(income, "expense")
-        - category_balance_minor(income, "other_income")
-        - category_balance_minor(income, "other_expense");
     Statements {
         dates,
         balance_sheet: BalanceSheet {
@@ -598,13 +630,7 @@ fn build_statements(
             recorded_equity: minor_to_decimal(recorded_equity),
             unclosed_profit: minor_to_decimal(unclosed_profit),
         },
-        profit_and_loss: ProfitAndLoss {
-            revenue: minor_to_decimal(-category_balance_minor(income, "revenue")),
-            expenses: minor_to_decimal(category_balance_minor(income, "expense")),
-            other_income: minor_to_decimal(-category_balance_minor(income, "other_income")),
-            other_expenses: minor_to_decimal(category_balance_minor(income, "other_expense")),
-            net_profit: minor_to_decimal(net_profit),
-        },
+        profit_and_loss: profit_and_loss(income),
         trial_balance: with_trial_amounts(trial),
     }
 }
@@ -650,16 +676,15 @@ pub async fn read_statements(
 }
 
 /// Trial balance for one Company on the `finance_rd_invoice_trial_balance`
-/// plan: the route-shaped counterpart of the TypeScript `trialBalance`
-/// entry point (`route.ts:211`), with no `excludeYearClose` option. Checks
-/// run permission, then purchase, then dates, then chart resolution and
-/// existence, then period existence — the TypeScript guard order. Rows
-/// render debit/credit/balance as scale-two decimal strings.
-pub async fn read_trial_balance(
+/// plan. Checks run permission, then purchase, then dates, then chart
+/// resolution and existence, then period existence — the TypeScript guard
+/// order. Rows render debit/credit/balance as scale-two decimal strings.
+async fn read_trial_balance_with_exclude(
     c: &mut PgConnection,
     company: &str,
     facts: &ReadFacts,
     query: &TrialBalanceQuery,
+    exclude_year_close: bool,
 ) -> Result<Vec<Value>, Error> {
     serializable(c).await?;
     valid_company(company)?;
@@ -682,8 +707,40 @@ pub async fn read_trial_balance(
         let exists = period_exists(c, company, period_id).await?;
         ensure_period_found(Some(period_id), exists)?;
     }
-    let rows = trial_rows(c, company, period_id, chart_id.as_deref(), &dates, false).await?;
+    let rows =
+        trial_rows(c, company, period_id, chart_id.as_deref(), &dates, exclude_year_close)
+            .await?;
     Ok(with_trial_amounts(&rows))
+}
+
+/// Trial balance for one Company: the route-shaped counterpart of the
+/// TypeScript `trialBalance` entry point (`route.ts:211`). Honours
+/// `query.exclude_year_close` (default `false`, so the route-shaped read
+/// is unchanged); downstream callers that need the flag unconditionally
+/// use [`read_trial_balance_excluding_year_close`].
+pub async fn read_trial_balance(
+    c: &mut PgConnection,
+    company: &str,
+    facts: &ReadFacts,
+    query: &TrialBalanceQuery,
+) -> Result<Vec<Value>, Error> {
+    read_trial_balance_with_exclude(c, company, facts, query, query.exclude_year_close).await
+}
+
+/// Exclude-year-close variant of [`read_trial_balance`]: the TypeScript
+/// `trialBalance(..., { excludeYearClose: true })` counterpart used by the
+/// records income leg (`record-details.ts:278,301`) and by `statements`
+/// for its profit-and-loss rows. Forces the flag `true` regardless of
+/// `query.exclude_year_close`; every other check, failure and decimal
+/// rendering is identical to [`read_trial_balance`]. The plan then drops
+/// `fiscal_close` journals and their `book_projection` follow-ups.
+pub async fn read_trial_balance_excluding_year_close(
+    c: &mut PgConnection,
+    company: &str,
+    facts: &ReadFacts,
+    query: &TrialBalanceQuery,
+) -> Result<Vec<Value>, Error> {
+    read_trial_balance_with_exclude(c, company, facts, query, true).await
 }
 
 #[cfg(test)]
@@ -983,5 +1040,152 @@ mod tests {
         assert_eq!(rendered[1]["category"], json!("revenue"));
         assert_eq!(rendered[1]["balance"], json!("-0.05"));
         assert!(with_trial_amounts(&[]).is_empty());
+    }
+
+    #[test]
+    fn trial_binds_match_typescript_order_for_both_exclude_flags() {
+        let dates = ReportDates {
+            start_date: Some("2026-01-01".into()),
+            end_date: Some("2026-01-31".into()),
+        };
+        let included = trial_binds("co-1", Some("period-1"), Some("chart-1"), &dates, false);
+        assert_eq!(
+            included,
+            [
+                Some("co-1"),
+                Some("period-1"),
+                Some("period-1"),
+                Some("false"),
+                Some("chart-1"),
+                Some("chart-1"),
+                Some("2026-01-01"),
+                Some("2026-01-01"),
+                Some("2026-01-31"),
+                Some("2026-01-31"),
+            ]
+        );
+        let excluded = trial_binds("co-1", Some("period-1"), Some("chart-1"), &dates, true);
+        assert_eq!(excluded[3], Some("true"));
+        for index in [0, 1, 2, 4, 5, 6, 7, 8, 9] {
+            assert_eq!(excluded[index], included[index], "bind {index}");
+        }
+        let empty_dates = ReportDates::default();
+        let bare = trial_binds("co-1", None, None, &empty_dates, true);
+        assert_eq!(
+            bare,
+            [
+                Some("co-1"),
+                None,
+                None,
+                Some("true"),
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+            ]
+        );
+    }
+
+    #[test]
+    fn trial_balance_query_exclude_flag_defaults_false_and_round_trips() {
+        let plain: TrialBalanceQuery = serde_json::from_str(r#"{"periodId":"p1"}"#).unwrap();
+        assert!(!plain.exclude_year_close);
+        assert_eq!(plain.period_id.as_deref(), Some("p1"));
+        let rendered = serde_json::to_value(&plain).unwrap();
+        assert!(
+            rendered.get("excludeYearClose").is_none(),
+            "default false keeps the previous wire shape: {rendered}"
+        );
+
+        let excluded: TrialBalanceQuery =
+            serde_json::from_str(r#"{"excludeYearClose":true}"#).unwrap();
+        assert!(excluded.exclude_year_close);
+        let rendered = serde_json::to_value(&excluded).unwrap();
+        assert_eq!(rendered["excludeYearClose"], json!(true));
+    }
+
+    fn rendered_balance_minor(row: &Value) -> i64 {
+        let text = row["balance"].as_str().unwrap();
+        let (sign, text) = match text.strip_prefix('-') {
+            Some(rest) => (-1i64, rest),
+            None => (1, text),
+        };
+        let mut parts = text.split('.');
+        let whole: i64 = parts.next().unwrap().parse().unwrap();
+        let fraction: i64 = parts.next().unwrap().parse().unwrap();
+        sign * (whole * 100 + fraction)
+    }
+
+    #[test]
+    fn income_leg_aggregation_matches_statements_profit_and_loss() {
+        let income = vec![
+            row("revenue", 0, 30000),
+            row("expense", 12000, 0),
+            row("other_income", 0, 1000),
+            row("other_expense", 500, 0),
+        ];
+        let statements =
+            build_statements(ReportDates::default(), &[], &[], &income);
+        // The extracted income-leg helper is the one `read_statements` uses.
+        assert_eq!(profit_and_loss(&income), statements.profit_and_loss);
+        // Aggregating the rendered exclude-year-close rows the TypeScript
+        // way (decimal balance back to minor, per category) agrees too.
+        let rendered = with_trial_amounts(&income);
+        let category = |name: &str| -> i64 {
+            rendered
+                .iter()
+                .filter(|item| item["category"].as_str() == Some(name))
+                .map(rendered_balance_minor)
+                .sum()
+        };
+        let pnl = &statements.profit_and_loss;
+        assert_eq!(pnl.revenue, minor_to_decimal(-category("revenue")));
+        assert_eq!(pnl.expenses, minor_to_decimal(category("expense")));
+        assert_eq!(pnl.other_income, minor_to_decimal(-category("other_income")));
+        assert_eq!(pnl.other_expenses, minor_to_decimal(category("other_expense")));
+        assert_eq!(
+            pnl.net_profit,
+            minor_to_decimal(
+                -category("revenue")
+                    - category("expense")
+                    - category("other_income")
+                    - category("other_expense")
+            )
+        );
+    }
+
+    #[test]
+    fn exclude_flag_does_not_change_trial_balance_failures() {
+        for exclude_year_close in [false, true] {
+            let invalid = TrialBalanceQuery {
+                start_date: Some("2026-02-30".into()),
+                exclude_year_close,
+                ..TrialBalanceQuery::default()
+            };
+            assert_eq!(
+                err_code(&trial_balance_dates(&invalid).map(|_| ())),
+                "FINANCE_TRIAL_BALANCE_QUERY_INVALID"
+            );
+            let reversed = TrialBalanceQuery {
+                start_date: Some("2026-02-01".into()),
+                end_date: Some("2026-01-31".into()),
+                exclude_year_close,
+                ..TrialBalanceQuery::default()
+            };
+            assert_eq!(
+                err_code(&trial_balance_dates(&reversed).map(|_| ())),
+                "FINANCE_TRIAL_BALANCE_QUERY_INVALID"
+            );
+        }
+        assert_eq!(
+            err_code(&ensure_period_found(Some("period-1"), false)),
+            "PERIOD_NOT_FOUND"
+        );
+        assert_eq!(
+            err_code(&resolve_chart(Some("chart-x"), &["chart-a".to_owned()]).map(|_| ())),
+            "CHART_NOT_FOUND"
+        );
     }
 }
