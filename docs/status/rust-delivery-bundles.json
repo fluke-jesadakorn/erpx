@@ -9733,6 +9733,12 @@
         "commit": "2dedd2d41f7f5e70aa7eb8c57ddaa0510e9f0f08",
         "bundles": [],
         "evidence": "Organization nativeOrgGuard db-override fix: withContext now accepts the full workflow descriptor contract and forwards the merged context to both assertionPlan and the inner descriptor, with creation defaults forwarded when withContext was never called (org's own run()-only flush preserved; deliberate deviation from identity's untouched fallback, documented and tested). Org guard-context suite 7/7 under the official runner after catalogue registration; full organization unit dir 431/431; tsc clean. Talent nativeTalentGuard forwarding is the sequential follow-up on the same session; support guard remains after it."
+      },
+      {
+        "at": "2026-12-10T07:23:41.832Z",
+        "commit": "5748c00b21356cb3f81ea715344aebcc3f153937",
+        "bundles": [],
+        "evidence": "Talent guard context forwarding: nativeTalentGuard now forwards the merged caller context ({...context, db ?? db, key ?? key, now ?? Date.now()}) to its inner workflow descriptor when withContext was supplied, leaving the exact prior wave3-execute fallback untouched otherwise; GuardContext widened with optional holdingId (additive for statement/write helpers). New guard-context suite 7/7 under the official runner after catalogue registration; talent unit dir 116 passed (one pre-existing read-tail-r42 pin failure unrelated to this slice); talent tsc clean. Support guard forwarding is the sequential follow-up closing this guard family."
       }
     ],
     "historicalExecutionPlans": [
