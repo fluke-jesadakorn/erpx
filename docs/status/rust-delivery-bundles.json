@@ -9597,6 +9597,14 @@
         "commit": "c953e8663cd6c9dbeca74d7f990e45d6d7f43889",
         "bundles": [],
         "evidence": "Commerce suite takeover progress (uncommitted test-infra WIP preserved on disk, not merged): the meta takeover worker fixed the Test-profile boot (registered holding host + Host-rewriting loopback proxy, productOrigins, matrix keys, CONTROL_READ_DB no longer pre-migrated) and a routine-detail scalar helper bug; suite improved 8/41 -> 15/41 under the official runner. It is deliberately NOT committed/registered while red: the largest blocker (17/26) is modules-side - nativeReviewEvidence uses the direct owner-write route inside the TS transaction so the change_set_id FK fails 503 (proved 200 once committed). A modules follow-up is in progress to switch it to the caller-transaction plan route; legacy-grant-migration.ts deletion stays gated on a green suite."
+      },
+      {
+        "at": "2026-12-10T06:14:59.992Z",
+        "commit": "dfe26cd1d7d520538bef59080dc5893b3d138993",
+        "bundles": [
+          "cutover.work_projection.feed-navigation-runtime"
+        ],
+        "evidence": "Workflow invoice resolver: PgInvoiceFlowResolver with the finance legacy fence (Unavailable fails the batch), strict spendingPolicy parsing from the records approval snapshot, draft/posted pools (payable always spendingUsers), exact exclusion sets, remaps in_review->draft / partially_paid->posted and the posted-zero-outstanding terminal rule. Workflow lib 108/0 and the DB-gated pg_invoice_flow_resolver_derivation passes under the dotenv lane (1/1). Expense is the last guarded kind; its workflow resolver follow-up is in progress on the same session while the people-payroll route-stack ports land in parallel."
       }
     ],
     "historicalExecutionPlans": [
