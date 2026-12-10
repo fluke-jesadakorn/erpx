@@ -1,5 +1,6 @@
-//! Owner-local signed reads for the nested Finance payments list and the
-//! financial statements (`GET /finance/payments`, `GET /finance/statements`).
+//! Owner-local signed reads for the nested Finance payments list, financial
+//! statements and trial balance (`GET /finance/payments`,
+//! `GET /finance/statements`, `GET /finance/trial-balance`).
 //!
 //! These execute the existing `native_finance_read_sql` plans natively on the
 //! caller's `PgConnection` instead of returning SQL for a TypeScript caller to
@@ -13,7 +14,11 @@
 //! is the authorised Company). Statements resolve an optional period to its
 //! dates, resolve the ledger (single-chart default, explicit chart required
 //! when several exist) and aggregate three trial-balance row sets, mirroring
-//! `application/finance-reads.ts` `statements`/`trialBalance`.
+//! `application/finance-reads.ts` `statements`/`trialBalance`. The
+//! trial-balance read instead binds a supplied period into the same plan
+//! after an existence check, exactly like the TypeScript `trialBalance`
+//! entry point behind `route.ts:211` (no date override, no
+//! `excludeYearClose` route option).
 use erpx_platform_runtime_server::public::postgres::{PersistenceError, PgTransactionError};
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use serde::{Deserialize, Serialize};
@@ -22,7 +27,7 @@ use sqlx::{Connection, PgConnection};
 
 use super::native_finance_read_sql::{
     FINANCE_RD_INVOICE_TRIAL_BALANCE, RD_INVOICE_CHART_EXISTS, RD_INVOICE_PERIOD_DATES,
-    RD_INVOICE_REPORT_CHARTS, RD_INVOICE2_PAYMENTS, read_statement,
+    RD_INVOICE_PERIOD_EXISTS, RD_INVOICE_REPORT_CHARTS, RD_INVOICE2_PAYMENTS, read_statement,
 };
 
 type Error = PgTransactionError<BusinessError>;
@@ -48,6 +53,23 @@ pub struct PaymentsListQuery {
 #[serde(rename_all = "camelCase")]
 #[serde(default)]
 pub struct StatementsQuery {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub period_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub chart_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub start_date: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub end_date: Option<String>,
+}
+
+/// Query for `GET /finance/trial-balance`, mirroring `route.ts:211`
+/// (`trialBalance(actor, periodId, chartId, dates)` with no options):
+/// `excludeYearClose` is not a route parameter and stays `false`.
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[serde(default)]
+pub struct TrialBalanceQuery {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub period_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -168,6 +190,13 @@ pub fn payments_list_authorized(facts: &ReadFacts) -> Result<(), Error> {
 
 /// Statements gate (`finance.accounting` purchase).
 pub fn statements_authorized(facts: &ReadFacts) -> Result<(), Error> {
+    authorize_read(facts)
+}
+
+/// Trial-balance gate (`finance.accounting` purchase), the same witness the
+/// TypeScript route-side `purchasedFinanceRead` defaults to for statements
+/// and trial balance alike.
+pub fn trial_balance_authorized(facts: &ReadFacts) -> Result<(), Error> {
     authorize_read(facts)
 }
 
@@ -297,6 +326,64 @@ fn invalid_dates() -> Error {
     .into()
 }
 
+fn invalid_trial_balance_dates() -> Error {
+    BusinessError::invalid(
+        "FINANCE_TRIAL_BALANCE_QUERY_INVALID",
+        "Use valid report dates.",
+    )
+    .into()
+}
+
+fn period_not_found() -> Error {
+    BusinessError::new(
+        FailureKind::NotFound,
+        "PERIOD_NOT_FOUND",
+        "Report period not found in this Company.",
+    )
+    .into()
+}
+
+/// Empty query values count as omitted, matching the TypeScript
+/// `search.get(...) ?? undefined` route reads plus the `value || null`
+/// binds in the trial-rows adapter.
+fn present(value: &Option<String>) -> Option<&str> {
+    value.as_deref().filter(|value| !value.is_empty())
+}
+
+/// Mirrors `reportDateSchema.parse` in the TypeScript `trialBalance`:
+/// calendar-valid optional dates with start not after end. Unlike
+/// `statements`, a period does not replace these dates here; the period id
+/// is existence-checked and bound into the trial SQL as its own filter.
+fn trial_balance_dates(query: &TrialBalanceQuery) -> Result<ReportDates, Error> {
+    let start_date = present(&query.start_date).map(ToOwned::to_owned);
+    let end_date = present(&query.end_date).map(ToOwned::to_owned);
+    for value in [&start_date, &end_date] {
+        if let Some(value) = value {
+            if !valid_calendar_date(value) {
+                return Err(invalid_trial_balance_dates());
+            }
+        }
+    }
+    if let (Some(start), Some(end)) = (&start_date, &end_date) {
+        if start > end {
+            return Err(invalid_trial_balance_dates());
+        }
+    }
+    Ok(ReportDates {
+        start_date,
+        end_date,
+    })
+}
+
+/// A supplied period must exist in the Company (the TypeScript
+/// `reportPeriod` guard in `trialBalance`).
+fn ensure_period_found(requested: Option<&str>, exists: bool) -> Result<(), Error> {
+    if requested.is_some() && !exists {
+        return Err(period_not_found());
+    }
+    Ok(())
+}
+
 /// Mirrors `reportDateSchema.parse` followed by the period override in
 /// `statements`: query dates are validated first, then a resolved period
 /// replaces them; an unknown period is a 404.
@@ -312,13 +399,7 @@ fn resolve_dates(
         }
     }
     if query.period_id.is_some() {
-        let (start_date, end_date) = period.ok_or_else(|| {
-            BusinessError::new(
-                FailureKind::NotFound,
-                "PERIOD_NOT_FOUND",
-                "Report period not found in this Company.",
-            )
-        })?;
+        let (start_date, end_date) = period.ok_or_else(period_not_found)?;
         return Ok(ReportDates {
             start_date: Some(start_date),
             end_date: Some(end_date),
@@ -400,9 +481,24 @@ async fn period_dates(
     }))
 }
 
+async fn period_exists(
+    c: &mut PgConnection,
+    company: &str,
+    period_id: &str,
+) -> Result<bool, Error> {
+    let rows = json_rows(
+        c,
+        RD_INVOICE_PERIOD_EXISTS,
+        &[Some(period_id), Some(company)],
+    )
+    .await?;
+    Ok(!rows.is_empty())
+}
+
 /// Trial rows on the `finance_rd_invoice_trial_balance` plan with the exact
-/// TypeScript bind order. Kept internal: the trial-balance route itself is a
-/// separate lead decision; statements only needs the rows.
+/// TypeScript bind order: company, period (twice), exclude-year-close,
+/// chart (twice), from (twice), to (twice). Statements calls it three
+/// times with period `None`; `read_trial_balance` binds the supplied period.
 async fn trial_rows(
     c: &mut PgConnection,
     company: &str,
@@ -553,6 +649,43 @@ pub async fn read_statements(
     Ok(build_statements(dates, &trial, &balance, &income))
 }
 
+/// Trial balance for one Company on the `finance_rd_invoice_trial_balance`
+/// plan: the route-shaped counterpart of the TypeScript `trialBalance`
+/// entry point (`route.ts:211`), with no `excludeYearClose` option. Checks
+/// run permission, then purchase, then dates, then chart resolution and
+/// existence, then period existence — the TypeScript guard order. Rows
+/// render debit/credit/balance as scale-two decimal strings.
+pub async fn read_trial_balance(
+    c: &mut PgConnection,
+    company: &str,
+    facts: &ReadFacts,
+    query: &TrialBalanceQuery,
+) -> Result<Vec<Value>, Error> {
+    serializable(c).await?;
+    valid_company(company)?;
+    trial_balance_authorized(facts)?;
+    let dates = trial_balance_dates(query)?;
+    let charts = chart_ids(c, company).await?;
+    let chart_id = resolve_chart(present(&query.chart_id), &charts)?;
+    if let Some(chart_id) = &chart_id {
+        if !chart_exists(c, company, chart_id).await? {
+            return Err(BusinessError::new(
+                FailureKind::NotFound,
+                "CHART_NOT_FOUND",
+                "Ledger not found in this Company.",
+            )
+            .into());
+        }
+    }
+    let period_id = present(&query.period_id);
+    if let Some(period_id) = period_id {
+        let exists = period_exists(c, company, period_id).await?;
+        ensure_period_found(Some(period_id), exists)?;
+    }
+    let rows = trial_rows(c, company, period_id, chart_id.as_deref(), &dates, false).await?;
+    Ok(with_trial_amounts(&rows))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -581,6 +714,7 @@ mod tests {
             (RD_INVOICE_REPORT_CHARTS, 1),
             (RD_INVOICE_CHART_EXISTS, 2),
             (RD_INVOICE_PERIOD_DATES, 2),
+            (RD_INVOICE_PERIOD_EXISTS, 2),
         ] {
             let plan = read_statement(kind).unwrap_or_else(|| panic!("missing plan {kind}"));
             assert_eq!(plan.bind_count, binds, "bind count for {kind}");
@@ -746,5 +880,108 @@ mod tests {
         assert_eq!(minor_to_decimal(-5), "-0.05");
         assert_eq!(minor_to_decimal(100000), "1000.00");
         assert_eq!(minor_to_decimal(-123456), "-1234.56");
+    }
+
+    #[test]
+    fn trial_balance_authorization_requires_permission_then_purchase() {
+        let no_permission = ReadFacts {
+            has_permission: false,
+            ..granted()
+        };
+        assert_eq!(
+            err_code(&trial_balance_authorized(&no_permission)),
+            "FINANCE_PERMISSION_REQUIRED"
+        );
+        let unpurchased = ReadFacts {
+            purchased: false,
+            ..granted()
+        };
+        assert_eq!(
+            err_code(&trial_balance_authorized(&unpurchased)),
+            "PACKAGE_REQUIRED"
+        );
+        let enforcement_off = ReadFacts {
+            purchased: false,
+            enforcement_disabled: true,
+            ..granted()
+        };
+        assert!(trial_balance_authorized(&enforcement_off).is_ok());
+        assert!(trial_balance_authorized(&granted()).is_ok());
+    }
+
+    #[test]
+    fn trial_balance_dates_validate_calendar_order_and_empty() {
+        let query = TrialBalanceQuery {
+            start_date: Some("2026-01-01".into()),
+            end_date: Some("2026-01-31".into()),
+            ..TrialBalanceQuery::default()
+        };
+        let dates = trial_balance_dates(&query).unwrap();
+        assert_eq!(dates.start_date.as_deref(), Some("2026-01-01"));
+        assert_eq!(dates.end_date.as_deref(), Some("2026-01-31"));
+
+        let bad_calendar = TrialBalanceQuery {
+            start_date: Some("2026-02-30".into()),
+            ..TrialBalanceQuery::default()
+        };
+        assert_eq!(
+            err_code(&trial_balance_dates(&bad_calendar).map(|_| ())),
+            "FINANCE_TRIAL_BALANCE_QUERY_INVALID"
+        );
+        let reversed = TrialBalanceQuery {
+            start_date: Some("2026-02-01".into()),
+            end_date: Some("2026-01-31".into()),
+            ..TrialBalanceQuery::default()
+        };
+        assert_eq!(
+            err_code(&trial_balance_dates(&reversed).map(|_| ())),
+            "FINANCE_TRIAL_BALANCE_QUERY_INVALID"
+        );
+
+        let empty = Some(String::new());
+        assert_eq!(present(&empty), None);
+        let present_value = Some("chart-a".to_owned());
+        assert_eq!(present(&present_value), Some("chart-a"));
+        let blank = TrialBalanceQuery {
+            start_date: empty.clone(),
+            ..TrialBalanceQuery::default()
+        };
+        assert_eq!(trial_balance_dates(&blank).unwrap().start_date, None);
+    }
+
+    #[test]
+    fn trial_balance_period_must_exist_when_supplied() {
+        assert_eq!(
+            err_code(&ensure_period_found(Some("period-1"), false)),
+            "PERIOD_NOT_FOUND"
+        );
+        assert!(ensure_period_found(Some("period-1"), true).is_ok());
+        assert!(ensure_period_found(None, false).is_ok());
+        let not_found: Result<(), Error> = Err(period_not_found());
+        assert_eq!(err_code(&not_found), "PERIOD_NOT_FOUND");
+    }
+
+    #[test]
+    fn trial_balance_rendering_converts_minor_and_keeps_category() {
+        let rows = vec![
+            json!({
+                "id": "a1", "code": "1000", "name": "Cash", "category": "asset",
+                "debit": 150050, "credit": 50025, "balance": "999"
+            }),
+            json!({
+                "id": "r1", "code": "4000", "name": "Revenue", "category": "revenue",
+                "debit": 0, "credit": 5
+            }),
+        ];
+        let rendered = with_trial_amounts(&rows);
+        assert_eq!(rendered[0]["id"], json!("a1"));
+        assert_eq!(rendered[0]["code"], json!("1000"));
+        assert_eq!(rendered[0]["category"], json!("asset"));
+        assert_eq!(rendered[0]["debit"], json!("1500.50"));
+        assert_eq!(rendered[0]["credit"], json!("500.25"));
+        assert_eq!(rendered[0]["balance"], json!("1000.25"));
+        assert_eq!(rendered[1]["category"], json!("revenue"));
+        assert_eq!(rendered[1]["balance"], json!("-0.05"));
+        assert!(with_trial_amounts(&[]).is_empty());
     }
 }
