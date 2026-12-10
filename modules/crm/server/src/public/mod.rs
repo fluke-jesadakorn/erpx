@@ -10,6 +10,7 @@ pub mod commands_http;
 pub mod crm_case_event_history;
 pub mod crm_marketing_report_http;
 pub mod guest_history;
+pub mod intake;
 pub mod leads_http;
 pub mod leads_intake_http;
 pub mod leads_native;

@@ -352,6 +352,75 @@ impl<'a> PgCrmIdentityFamily<'a> {
         .await?;
         Ok(())
     }
+
+    /// Read-only account-source preparation for `create-contact`: the
+    /// account must be visible in the actor's selected scope. A missing or
+    /// out-of-scope account fails closed with the retained scoped-source
+    /// 404 before any contact row is written.
+    pub async fn prepare_contact(
+        &mut self,
+        company_id: &str,
+        actor_user_id: &str,
+        branch_id: Option<&str>,
+        department_id: Option<&str>,
+        plan: &ContactCreatePlan,
+    ) -> Result<(), Error> {
+        crate::adapters::intake::require_account_source(
+            &mut *self.connection,
+            company_id,
+            actor_user_id,
+            branch_id,
+            department_id,
+            &plan.account_id,
+        )
+        .await
+    }
+
+    /// Read-only contact-source preparation for `link-guest`: the retained
+    /// purchase target is the contact, so it must be visible in the
+    /// selected scope before the link row is written. Guest and property
+    /// existence are not checked here, matching the retained writer.
+    pub async fn prepare_guest_link(
+        &mut self,
+        company_id: &str,
+        actor_user_id: &str,
+        branch_id: Option<&str>,
+        department_id: Option<&str>,
+        plan: &GuestLinkPlan,
+    ) -> Result<(), Error> {
+        crate::adapters::intake::require_contact_source(
+            &mut *self.connection,
+            company_id,
+            actor_user_id,
+            branch_id,
+            department_id,
+            &plan.contact_id,
+        )
+        .await
+    }
+
+    /// Read-only guest-link source preparation for `guest-sharing`: the
+    /// linked PMS guest, property branch and account visibility must still
+    /// resolve in the selected scope. The CAS version guard stays in
+    /// `change_guest_sharing`.
+    pub async fn prepare_guest_sharing(
+        &mut self,
+        company_id: &str,
+        actor_user_id: &str,
+        branch_id: Option<&str>,
+        department_id: Option<&str>,
+        plan: &GuestSharingPlan,
+    ) -> Result<(), Error> {
+        crate::adapters::intake::require_guest_link_source(
+            &mut *self.connection,
+            company_id,
+            actor_user_id,
+            branch_id,
+            department_id,
+            &plan.link_id,
+        )
+        .await
+    }
 }
 
 impl IdentityFamilyRepository for PgCrmIdentityFamily<'_> {

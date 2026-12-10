@@ -234,6 +234,68 @@ fn lead_change_plan_snapshot_omits_absent_fields_like_the_retained_wire() {
 }
 
 #[test]
+fn intake_descriptors_carry_retained_create_and_qualify_contracts() {
+    use erpx_crm_server::public::intake::{
+        CrmPurpose, CrmTargetKind, IntakeDescriptor, require_selected_branch,
+    };
+    let plan = validate_lead_create(&actor(), &create_input()).unwrap();
+    let create = IntakeDescriptor::lead_create("key-1", &plan);
+    assert_eq!(create.operation, "crm.lead.create");
+    assert_eq!(create.record_id, "lead-key-1");
+    assert_eq!(create.target, CrmTargetKind::Lead);
+    assert!(!create.existing);
+    assert_eq!(create.purpose, CrmPurpose::NewWork);
+    assert_eq!(create.capabilities, ["sales.crm"]);
+    assert_eq!(create.permissions, ["commerce.read", "commerce.sales"]);
+    assert_eq!(
+        create.receipt(),
+        json!({"id": "lead-key-1", "version": 1})
+    );
+
+    let mut pms_input = create_input();
+    pms_input.source_kind = Some("pms".into());
+    pms_input.source_id = Some("reservation-1".into());
+    let pms_plan = validate_lead_create(&actor(), &pms_input).unwrap();
+    let pms = IntakeDescriptor::lead_create("key-2", &pms_plan);
+    assert_eq!(pms.capabilities, ["sales.crm", "pms.reservations"]);
+    assert_eq!(
+        pms.permissions,
+        ["commerce.read", "commerce.sales", "pms.read"]
+    );
+
+    let qualify_plan = validate_lead_change(
+        &actor(),
+        &LeadChangeInput {
+            action: "qualify".into(),
+            expected_version: 1,
+            owner_id: None,
+            due_date: None,
+            reason: "Confirmed customer".into(),
+            customer_id: Some("customer".into()),
+            expected_value: Some("100.00".into()),
+            close_date: Some("2026-12-01".into()),
+        },
+    )
+    .unwrap();
+    let qualify = IntakeDescriptor::lead_qualify("key-3", "lead-1", &qualify_plan).unwrap();
+    assert_eq!(qualify.operation, "crm.lead.qualify");
+    assert!(qualify.existing);
+    assert_eq!(
+        qualify.receipt(),
+        json!({"id": "lead-1", "version": 2, "opportunityId": "opportunity-key-3"})
+    );
+    assert_eq!(
+        qualify.canonical_input,
+        r#"{"action":"qualify","expectedVersion":1,"customerId":"customer","expectedValue":"100.00","closeDate":"2026-12-01","reason":"Confirmed customer"}"#
+    );
+
+    assert!(require_selected_branch(None, "branch").is_ok());
+    assert!(require_selected_branch(Some("branch"), "branch").is_ok());
+    let denied = require_selected_branch(Some("other"), "branch").unwrap_err();
+    assert_eq!(denied.code, "CRM_SOURCE_NOT_FOUND");
+}
+
+#[test]
 fn opportunity_change_plan_snapshot_retains_default_loss_reason_and_stage() {
     let plan = validate_opportunity_change(
         &actor(),

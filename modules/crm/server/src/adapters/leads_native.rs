@@ -1409,6 +1409,125 @@ impl<'a> PgCrmLeadCommands<'a> {
     }
 }
 
+/// Persisted facts of a newly created lead. Not an authorization,
+/// entitlement or recipient-eligibility witness.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RetainedCrmLeadCreateFacts {
+    pub company_id: String,
+    pub lead_id: String,
+    pub account_id: String,
+    pub contact_id: String,
+    pub command_key: String,
+    pub updated_at: i64,
+}
+
+/// Retained after-image of one lead create: the lead row plus its
+/// `create` case event. Composition revalidates it in its Workflow retain
+/// phase after independently retaining authority, purchase and recipient
+/// eligibility.
+pub struct RetainedCrmLeadCreate {
+    facts: RetainedCrmLeadCreateFacts,
+    image: String,
+}
+
+impl RetainedCrmLeadCreate {
+    pub fn facts(&self) -> &RetainedCrmLeadCreateFacts {
+        &self.facts
+    }
+
+    pub async fn require_current(&self, c: &mut PgConnection) -> Result<(), Error> {
+        if lead_create_image(c, &self.facts).await?.as_deref() != Some(self.image.as_str()) {
+            return Err(changed("CRM_LEAD_CREATE_CHANGED"));
+        }
+        Ok(())
+    }
+}
+
+async fn lead_create_image(
+    c: &mut PgConnection,
+    f: &RetainedCrmLeadCreateFacts,
+) -> Result<Option<String>, Error> {
+    Ok(sqlx::query_scalar(
+        "SELECT encode(sha256(convert_to(jsonb_build_array(to_jsonb(l),to_jsonb(e))::text,'UTF8')),'hex') FROM public.crm_leads l JOIN public.crm_case_events e ON e.id=$3 AND e.lead_id=l.id AND e.opportunity_id IS NULL AND e.version=1 AND e.action='create' WHERE l.company_id=$1 AND l.id=$2 AND l.account_id=$4 AND l.contact_id=$5 AND l.version=1 AND l.updated_at=$6",
+    )
+    .bind(&f.company_id)
+    .bind(&f.lead_id)
+    .bind(lead_event_id(&f.command_key))
+    .bind(&f.account_id)
+    .bind(&f.contact_id)
+    .bind(f.updated_at)
+    .fetch_optional(c)
+    .await?)
+}
+
+impl PgCrmLeadCommands<'_> {
+    /// Read-only lead-create preparation: selected-branch scope plus the
+    /// retained campaign / form-candidate / PMS-reservation reference
+    /// probes (`adapters/intake.rs`). No owner row is written.
+    pub async fn prepare_lead_create(
+        &mut self,
+        company_id: &str,
+        selected_branch_id: Option<&str>,
+        selected_department_id: Option<&str>,
+        plan: &crate::domain::leads_native::LeadCreatePlan,
+    ) -> Result<(), Error> {
+        crate::adapters::intake::prepare_lead_create(
+            &mut *self.connection,
+            company_id,
+            selected_branch_id,
+            selected_department_id,
+            plan,
+        )
+        .await
+    }
+
+    /// Apply the lead-create owner effect (account/contact creation or
+    /// reference verification, lead row, create case event) and capture
+    /// its retained after-image in the same unit.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn apply_lead_create_retained(
+        &mut self,
+        company_id: &str,
+        record_id: &str,
+        command_key: &str,
+        created_by: &str,
+        plan: &crate::domain::leads_native::LeadCreatePlan,
+        input: &LeadCreateInput,
+        account_id: &str,
+        contact_id: &str,
+        department_id: Option<&str>,
+        now: i64,
+    ) -> Result<RetainedCrmLeadCreate, Error> {
+        self.insert_lead(
+            company_id,
+            record_id,
+            command_key,
+            created_by,
+            plan,
+            input,
+            account_id,
+            contact_id,
+            department_id,
+            now,
+        )
+        .await?;
+        let facts = RetainedCrmLeadCreateFacts {
+            company_id: company_id.into(),
+            lead_id: record_id.into(),
+            account_id: account_id.into(),
+            contact_id: contact_id.into(),
+            command_key: command_key.into(),
+            updated_at: now,
+        };
+        let image = lead_create_image(&mut *self.connection, &facts)
+            .await?
+            .ok_or_else(|| changed("CRM_LEAD_CREATE_CHANGED"))?;
+        let retained = RetainedCrmLeadCreate { facts, image };
+        retained.require_current(&mut *self.connection).await?;
+        Ok(retained)
+    }
+}
+
 impl LeadRepository for PgCrmLeadCommands<'_> {
     type Error = Error;
 

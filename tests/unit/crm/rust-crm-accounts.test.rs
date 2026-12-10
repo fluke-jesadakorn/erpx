@@ -347,6 +347,102 @@ impl IdentityFamilyRepository for IdentityFake {
     }
 }
 
+#[test]
+fn intake_identity_descriptors_carry_retained_contracts() {
+    use erpx_crm_server::public::intake::{CrmPurpose, CrmTargetKind, IntakeDescriptor};
+
+    let account = IntakeDescriptor::create_account(
+        "key-account",
+        &validate_account_create(&input("business", "Acme Pty Ltd")).unwrap(),
+    );
+    assert_eq!(account.operation, "crm.identity.create-account");
+    assert_eq!(account.record_id, "account-key-account");
+    assert_eq!(account.target, CrmTargetKind::Account);
+    assert!(!account.existing);
+    assert_eq!(account.purpose, CrmPurpose::NewWork);
+    assert_eq!(account.capabilities, ["sales.crm"]);
+    assert_eq!(
+        account.canonical_input,
+        r#"{"action":"create-account","kind":"business","name":"Acme Pty Ltd"}"#
+    );
+
+    let link = IntakeDescriptor::link_finance(
+        &validate_account_link_finance(&reviewer(), &link_input()).unwrap(),
+    );
+    assert_eq!(link.operation, "crm.identity.link-finance");
+    assert_eq!(link.record_id, "account-1");
+    assert!(link.existing);
+    assert_eq!(link.purpose, CrmPurpose::SettleExisting);
+    assert_eq!(link.receipt_version, 2);
+    assert_eq!(
+        link.permissions,
+        ["commerce.read", "commerce.sales", "commerce.approve"]
+    );
+    assert_eq!(
+        link.canonical_input,
+        r#"{"action":"link-finance","accountId":"account-1","customerId":"customer-1","expectedVersion":1,"evidence":"Independent customer review"}"#
+    );
+
+    let contact = IntakeDescriptor::create_contact(
+        "key-contact",
+        &validate_contact_create(&serde_json::from_value(json!({
+            "action":"create-contact","accountId":"account-1",
+            "name":"Front Desk","detail":"Reception contact"
+        }))
+        .unwrap())
+        .unwrap(),
+    );
+    assert_eq!(contact.operation, "crm.identity.create-contact");
+    assert_eq!(contact.record_id, "contact-key-contact");
+    assert_eq!(contact.target, CrmTargetKind::Contact);
+    assert!(!contact.existing);
+    assert_eq!(contact.purpose, CrmPurpose::NewWork);
+
+    // Retained quirk: link-guest's Workflow record/receipt id is the
+    // contact id; the created row id (`guest-link-{key}`) is derived by
+    // the application layer, not the descriptor.
+    let guest = IntakeDescriptor::link_guest(
+        "key-guest",
+        &validate_guest_link(&serde_json::from_value(json!({
+            "action":"link-guest","contactId":"contact-1","guestId":"guest-1",
+            "propertyId":"property-1","evidence":"Confirmed stay"
+        }))
+        .unwrap())
+        .unwrap(),
+    );
+    assert_eq!(guest.operation, "crm.identity.link-guest");
+    assert_eq!(guest.record_id, "contact-1");
+    assert_eq!(guest.target, CrmTargetKind::Contact);
+    assert!(guest.existing);
+    assert_eq!(guest.purpose, CrmPurpose::NewWork);
+    assert_eq!(guest.capabilities, ["sales.crm", "pms.reservations"]);
+    assert_eq!(
+        guest.receipt(),
+        json!({"id": "contact-1", "version": 1})
+    );
+
+    for (state, purpose) in [
+        ("granted", CrmPurpose::NewWork),
+        ("revoked", CrmPurpose::SettleExisting),
+    ] {
+        let sharing = IntakeDescriptor::guest_sharing(
+            &validate_guest_sharing(&serde_json::from_value(json!({
+                "action":"guest-sharing","linkId":"guest-link-1","expectedVersion":1,
+                "state":state,"evidence":"Review completed"
+            }))
+            .unwrap())
+            .unwrap(),
+        );
+        assert_eq!(sharing.operation, "crm.identity.guest-sharing");
+        assert_eq!(sharing.record_id, "guest-link-1");
+        assert_eq!(sharing.target, CrmTargetKind::GuestLink);
+        assert!(sharing.existing);
+        assert_eq!(sharing.purpose, purpose, "{state}");
+        assert_eq!(sharing.capabilities, ["sales.crm", "pms.reservations"]);
+        assert_eq!(sharing.receipt_version, 2);
+    }
+}
+
 #[tokio::test]
 async fn identity_family_application_delegates_all_actions() {
     let mut repo = IdentityFake::default();
