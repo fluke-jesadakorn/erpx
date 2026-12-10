@@ -288,26 +288,42 @@ fn transfer_target<C: Clock + Send + Sync + 'static>(
     holding_slug: &str,
 ) -> Result<Arc<InventoryTransferCommand<C>>, BusinessError> {
     let host = common_host(headers)?;
+    let requested =
+        erpx_identity_access_server::public::account_inbound_http::unique_request_header(
+            headers,
+            "x-erpx-context-company",
+        )?;
     match selected_company_target(&state.targets, &host, holding_slug, headers) {
-        Ok(target) => return Ok(target.clone()),
+        Ok(target) => {
+            if state.allow_default
+                && let Some(requested) = requested.as_deref()
+                && requested != target.company.as_str()
+            {
+                let mut command = InventoryTransferCommand {
+                    authorizer: target.authorizer.clone(),
+                    holding: target.holding.clone(),
+                    company: erpx_platform_shared_server::public::CompanyId::new(
+                        requested.to_owned(),
+                    )
+                    .map_err(|_| {
+                        BusinessError::new(FailureKind::NotFound, "NOT_FOUND", "Not found.")
+                    })?,
+                    catalogue: target.catalogue.clone(),
+                    clock: target.clock.clone(),
+                };
+                return Ok(Arc::new(command));
+            }
+            return Ok(target.clone());
+        }
         Err(error) => {
             if !state.allow_default || error.code != "NOT_FOUND" {
                 return Err(error);
             }
         }
     }
-    let requested =
-        erpx_identity_access_server::public::account_inbound_http::unique_request_header(
-            headers,
-            "x-erpx-context-company",
-        )?
-        .ok_or_else(|| {
-            BusinessError::new(
-                FailureKind::NotFound,
-                "NOT_FOUND",
-                "Not found.",
-            )
-        })?;
+    let requested = requested.ok_or_else(|| {
+        BusinessError::new(FailureKind::NotFound, "NOT_FOUND", "Not found.")
+    })?;
     let mut candidates = state
         .targets
         .iter()
