@@ -9304,6 +9304,15 @@
           "cutover.files.link-content"
         ],
         "evidence": "Two more owner-local Files-authority facades merged. Records 69ed130d3: read_employee_request_attachment_facts + require_employee_request_attachment_current expose the retained scoped FOR SHARE source read (now selecting category/team_id) plus a pure upload-policy/purpose decision, leaving visibility/approver semantics to composition's request_access (records lib 121/0, native-records-read 11/11, composition check clean; the one pre-existing commerce CTE PG failure is unrelated). Brand 15685afc1: read_brand_attachment_scope covers holding equality, active-branch check and storefront equality-only exactly like the TS oracle, reusing the shared FOR SHARE target queries; brand lib 36/0, brand_identity_policy 8/8, and both DB-gated brand_attachment/files_brand_authority tests pass. Composition wiring of these facades into the generic AttachmentContentAuthority remains lead-side."
+      },
+      {
+        "at": "2026-12-10T02:08:17.528Z",
+        "commit": "9a4e955ca53e63666d0eedf7c5d613d3b6903515",
+        "bundles": [
+          "cutover.files.ordinary-attachment-content",
+          "cutover.files.link-content"
+        ],
+        "evidence": "Two more owner-local Files-authority facades merged. Legal 5c77d62d8: authorize_legal_item_attachment_read + require_current prove legal.read and selected-work visibility through the existing legal visible-item plan (no duplicated SQL), with the registered legal_document/legal_portal_submission purposes and exact target facts; legal lib 192/0, targeted 4/4 with leased PG, record_policy 7/7; purchase/release and Files route/audit duties stay composition-side. Payroll 9a4e955ca: authorize_expense_claim_attachment_read / authorize_expense_payment_attachment_read reuse PgExpenseReader and may_edit for claim/payment facts, purposes and current-recheck; payroll lib 318/0, expense_attachment 11/11, expense 13/13; fresh-assignment, purchased-new-work and treasury roster gates stay composition-side. Both APIs are ready for the generic AttachmentContentAuthority wiring."
       }
     ],
     "historicalExecutionPlans": [
