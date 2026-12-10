@@ -9339,6 +9339,16 @@
           "cutover.crm.oasis-link-quote"
         ],
         "evidence": "CRM oasis link-quote census (read-only): link-quote authority/purchase/scope guards are implemented in the mounted native opportunity-changes router, the OASIS browser transport and native assignments/active; the TS link-quote writer is gone. The task is blocked only on live isolated-sample replay evidence, and the shared CRM route still carries live TS GET workspace/detail and POST create/identity branches (link-quote is fail-closed 503). CRM lib 97/0, sales lib 83/0, native-crm-command-transport 17/17. Slices 0-4 recorded in the task nextAction, with composition/gateway/deletion marked lead-only."
+      },
+      {
+        "at": "2026-12-10T02:23:45.959Z",
+        "commit": "51b6201c03903ae3b8cb90a55f8ad873129aa87b",
+        "bundles": [
+          "cutover.pms.imports-post-write",
+          "cutover.files.ordinary-attachment-content",
+          "cutover.identity_access.assignments-active"
+        ],
+        "evidence": "PMS 03110217b wired the property cutover gate into preview/approve/applied with TS-exact precedence (gate before the batch transition) and extended BatchFacts with property_id/expected_version/cutover_date; the command repository delegates to PgPmsPropertyCutover, and the INTEGER version decode bug is fixed. Checks: PMS lib 192/0 with env, native-pms-imports-cutover 5/5, PG property-cutover 2/2. Files 51b6201c0 ported finance-operations-policy to Rust (12 target families, 60-entry registry, sanitized-metadata attestation, 10 owner ports; files lib 183/0, finance_operations 16/16), completing 3 of 4 internal policies. Identity assignments/active census: not deletable; manage-authority port, exact-wire handler, lead mount and deletion are recorded as slices 1-4 in the task nextAction."
       }
     ],
     "historicalExecutionPlans": [
@@ -316355,7 +316365,7 @@
         "checks": [],
         "retainedLegacy": [],
         "blocker": "The shared Erpx manage authority (holding work role + Account access + Platform authority) is still TypeScript; the destination-link projection also needs a Rust wire parity check.",
-        "nextAction": "Wait for the Erpx manage authority port, then move GET/POST and the destination-link projection to Axum and delete the three Next entries. Do not delete the route while the manage authority is TS-only.",
+        "nextAction": "Verified at a3d2bdadf: the platform assignments/active GET/POST routes and their destination-link wire are still TS, and the Erpx manage authority (h003/holding-scope/manage_erpx.access, account-access fallback, user-match, 409 CAS-header guards) has no Rust equivalent; account_sessions require_platform_destination lacks those checks. Slices: (1) owner-local Rust manage-authority port in modules/identity-access/server/src/**; (2) owner-local exact-wire platform handler (GET selected / POST manage-gated provider-context select) in the same crate; (3) lead-only mount/routing in platform/composition/src/provider_context_http.rs + private_development_api.rs + scripts/local/native-api-paths.json + workspace-gateway-runtime.ts; (4) delete the admin/product routes + package export after parity cases pass. Destination-link /platform/* href pinning needs a wire test, not a blocker. Do not delete the route before slice 3 parity.",
         "handoff": null,
         "scopeRefinementRequired": false
       },
@@ -317923,7 +317933,7 @@
         "checks": [],
         "retainedLegacy": [],
         "blocker": "Recovery: Lease r26 expired at 08:08Z while investigating cutover.pms.imports-post-write; same g5 lead session resumes, reviewed WIP (no code edits were made in r26), previous run stopped.",
-        "nextAction": "Verified at 2be4b99c; preview trust gap closed at 4f6a47595 and the property cutover/snapshot facts port+gate landed at a7b6e2783 (CutoverFacts from the existing room-board property read, exact TS order/codes PMS_IMPORT_STALE/CUTOVER/ACCOUNTING, PG adapter, registered pms_property_cutover_postgres test passing; PMS lib 183/0 with env). The BatchFacts + preview/approve/apply wiring is the next active slice. Still open before route retirement: (1) PMS-engine simulate port (existing-record lookup + per-command validation) or an approved engine contract; (2) native permission interpretation for pms.configure/pms.reservations/pms.accounting.approve/finance.read; (3) batch-id derivation from company+key instead of caller-supplied; (4) approve expectedVersion/created_by/independence plus a Finance verifyOpening facts port; (5) apply orchestration for snapshot/party/payment/balance/document writes and the {propertyId,propertyVersion} result; (6) lead cutover of the POST handler, native-api-paths registration, client repoint and route deletion.",
+        "nextAction": "Cutover gate is now wired at 03110217b: BatchFacts carries property_id/expected_version/cutover_date from the Company-scoped batch row, the command repository delegates to the merged PgPmsPropertyCutover port (no duplicated SQL), and preview/approve/applied run the gate after replay but before the batch transition, matching TS precedence; PMS lib 192/0 with env, native-pms-imports-cutover 5/5, PG property-cutover 2/2. Still open before route retirement: (1) Finance verifyOpening facts port (customer, opening journal by chart/businessDate, opening invoices, schedules, GL balances); (2) PMS-engine simulate port or approved engine contract; (3) approve independence + expectedVersion input check; (4) native permission interpretation for pms.configure/pms.reservations/pms.accounting.approve/finance.read; (5) batch-id derivation from company+key; (6) apply orchestration for snapshot/party/payment/balance/document writes and {propertyId,propertyVersion}; (7) lead cutover of the POST handler, native-api-paths, client repoint and route deletion.",
         "handoff": {
           "runId": "run-20261207-g5-lead-r26",
           "agentId": "g5-lead",
