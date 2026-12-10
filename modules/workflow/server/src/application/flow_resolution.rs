@@ -25,8 +25,8 @@
 //! Reads are sequential: one transaction on one client stays
 //! deterministic (the retained pooled fan-out observes the same facts).
 use crate::domain::flow_resolution::{
-    FlowResolutionActor, FlowResolutionRef, InvoiceRequestFact, OrderFlowFacts, PurchasedAccess,
-    ResolvedFlowFact, RoutingFlowFact, assemble,
+    ExpenseRouteFact, FlowResolutionActor, FlowResolutionRef, InvoiceRequestFact, OrderFlowFacts,
+    PurchasedAccess, ResolvedFlowFact, RoutingFlowFact, assemble,
 };
 use crate::domain::routing_attention::FlowKind;
 use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
@@ -190,6 +190,60 @@ pub trait InvoiceFlowFactsPort: Send + Sync {
     ) -> PgWorkFuture<'a, Option<String>, BusinessError>;
 
     fn invoice_spending_users<'a>(
+        &'a self,
+        connection: &'a mut sqlx::PgConnection,
+        actor: &'a FlowResolutionActor,
+        branch_id: Option<&'a str>,
+        department_id: Option<&'a str>,
+        role: &'a str,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Vec<String>, BusinessError>;
+}
+
+/// The People Payroll expense purchase guard the retained
+/// flow-routing adapter runs before resolving `expense`
+/// (`requireExpensePurchasedHistory`, actor-scoped): disabled
+/// enforcement admits with `None`; otherwise the `history` purpose
+/// must be granted (`Forbidden` catalogue denial) and the current
+/// assignment must still be valid. Composition binds the People
+/// Payroll owner port here.
+pub trait ExpenseFlowGuard: Send + Sync {
+    fn expense_access<'a>(
+        &'a self,
+        connection: &'a mut sqlx::PgConnection,
+        actor: &'a FlowResolutionActor,
+        id: &'a str,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Option<PurchasedAccess>, BusinessError>;
+}
+
+/// The expense route-stack reads the retained `definitions()`
+/// expense branch consumes: the fresh spending route (only when no
+/// approval steps are saved), pool-candidate revalidation for saved
+/// steps carrying an approver pool, and strict `spendingUsers`
+/// pools. Composition binds the People Payroll route ports here.
+pub trait ExpenseFlowFactsPort: Send + Sync {
+    fn expense_route<'a>(
+        &'a self,
+        connection: &'a mut sqlx::PgConnection,
+        actor: &'a FlowResolutionActor,
+        company: &'a str,
+        owner_user_id: &'a str,
+        excluded: &'a [&'a str],
+        payment: bool,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, ExpenseRouteFact, BusinessError>;
+
+    fn expense_pool_candidates<'a>(
+        &'a self,
+        connection: &'a mut sqlx::PgConnection,
+        actor: &'a FlowResolutionActor,
+        record_id: &'a str,
+        ordinal: i64,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Vec<String>, BusinessError>;
+
+    fn expense_spending_users<'a>(
         &'a self,
         connection: &'a mut sqlx::PgConnection,
         actor: &'a FlowResolutionActor,

@@ -273,10 +273,29 @@ pub struct ApprovalStepFact {
     pub approver_user_id: String,
     pub state: String,
     pub authority: Option<String>,
+    pub has_approver_pool: bool,
+    pub snapshot_spending_policy: bool,
     pub has_department_policy: bool,
     /// Snapshot carries `departmentPolicyVersion` (any value) or a
     /// truthy `appointedPersonId`: the step is a personal approver.
     pub personal_approver: bool,
+}
+
+/// One fresh-route step fact (`expenseRoute` output subset).
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct ExpenseRouteStepFact {
+    pub user_id: String,
+    pub authority: String,
+    pub candidate_user_ids: Vec<String>,
+    pub stage: Option<String>,
+    pub snapshot_department_policy: bool,
+}
+
+/// The fresh expense route for one record with no saved steps.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct ExpenseRouteFact {
+    pub steps: Vec<ExpenseRouteStepFact>,
+    pub blocked_reason: Option<String>,
 }
 
 /// Owner facts `definitions()` reads for the four unguarded kinds,
@@ -318,6 +337,14 @@ pub struct DefinitionInputs {
     pub invoice_spending_accountants: Vec<String>,
     pub invoice_spending_treasurers: Vec<String>,
     pub invoice_outstanding_minor: Option<i64>,
+    /// Whether an approval instance row was found (expense pool
+    /// candidates only run against a saved instance).
+    pub has_instance: bool,
+    pub expense_route: Option<ExpenseRouteFact>,
+    pub expense_pool_candidates: std::collections::BTreeMap<i64, Vec<String>>,
+    pub expense_spending_finance: Vec<String>,
+    pub expense_spending_treasury: Vec<String>,
+    pub expense_journal_posted_by: Option<String>,
 }
 
 /// The commerce facts of one `order` flow item (workflow mirror of
@@ -791,6 +818,202 @@ pub fn definitions(
             }
             terminal = terminal || inputs.payment_batch_status.as_deref() == Some("settled");
         }
+        FlowKind::Expense => {
+            let status = field(row, "status");
+            if field(row, "workflow_version").parse::<i64>().unwrap_or(0) != 2 {
+                current = match status {
+                    "draft" | "rejected" => "draft",
+                    "in_review" => "department_approval",
+                    "approved" => "gl_posting",
+                    "posted" => "payment",
+                    "reimbursed" => "completed",
+                    _ => current.as_str(),
+                }
+                .to_owned();
+            }
+            steps.push(step(
+                "draft",
+                "requester",
+                vec![draft_owner.clone()],
+                Some(draft_owner.clone()),
+            ));
+            let saved = &inputs.approval_steps;
+            let fresh = inputs.expense_route.as_ref();
+            let policy_saved: Vec<&ApprovalStepFact> = saved
+                .iter()
+                .filter(|s| {
+                    s.stage.as_deref() == Some("department_approval") && s.has_department_policy
+                })
+                .collect();
+            let proposed: Vec<&ExpenseRouteStepFact> = fresh
+                .map(|fresh| {
+                    fresh
+                        .steps
+                        .iter()
+                        .filter(|s| {
+                            s.stage.as_deref() == Some("department_approval")
+                                && s.snapshot_department_policy
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            if !policy_saved.is_empty() || !proposed.is_empty() {
+                let named = |user: &str| -> (Vec<String>, Option<String>) {
+                    if user.is_empty() {
+                        (Vec::new(), None)
+                    } else {
+                        (vec![user.to_owned()], Some(user.to_owned()))
+                    }
+                };
+                if !policy_saved.is_empty() {
+                    for (index, saved_step) in policy_saved.iter().enumerate() {
+                        let (ids, preferred) = named(&saved_step.approver_user_id);
+                        steps.push(step(
+                            &format!("department_approval_{index}"),
+                            "personal_approver",
+                            ids,
+                            preferred,
+                        ));
+                    }
+                } else {
+                    for (index, proposed_step) in proposed.iter().enumerate() {
+                        let (ids, preferred) = named(&proposed_step.user_id);
+                        steps.push(step(
+                            &format!("department_approval_{index}"),
+                            "personal_approver",
+                            ids,
+                            preferred,
+                        ));
+                    }
+                }
+                if current == "department_approval" {
+                    current = format!(
+                        "department_approval_{}",
+                        inputs.instance_current_step.unwrap_or(0)
+                    );
+                }
+            }
+            for (index, key, role) in [
+                (0, "department_approval", "people_manager"),
+                (1, "accounts_review", "finance_preparer"),
+                (2, "accounts_approval", "finance_approver"),
+            ] {
+                if key == "department_approval"
+                    && (!policy_saved.is_empty() || !proposed.is_empty())
+                {
+                    continue;
+                }
+                let saved_step = saved
+                    .iter()
+                    .find(|s| s.stage.as_deref() == Some(key))
+                    .or_else(|| {
+                        if saved
+                            .iter()
+                            .any(|s| s.stage.as_ref().is_some_and(|stage| !stage.is_empty()))
+                        {
+                            None
+                        } else {
+                            saved.get(index)
+                        }
+                    });
+                let proposed_step = fresh
+                    .and_then(|fresh| fresh.steps.iter().find(|s| s.stage.as_deref() == Some(key)));
+                if key == "department_approval" && saved_step.is_none() {
+                    let skip = !saved.is_empty()
+                        || (fresh.is_some_and(|fresh| {
+                            fresh.blocked_reason.is_none() && proposed_step.is_none()
+                        }));
+                    if skip {
+                        continue;
+                    }
+                }
+                let (ids, preferred) = if let Some(saved_step) = saved_step {
+                    let ids = if saved_step.state == "approved" {
+                        vec![saved_step.approver_user_id.clone()]
+                    } else if saved_step.has_approver_pool && inputs.has_instance {
+                        inputs
+                            .expense_pool_candidates
+                            .get(&saved_step.ordinal)
+                            .cloned()
+                            .unwrap_or_default()
+                    } else {
+                        vec![saved_step.approver_user_id.clone()]
+                    };
+                    let preferred = if !saved_step.has_approver_pool {
+                        Some(saved_step.approver_user_id.clone())
+                    } else {
+                        None
+                    };
+                    (ids, preferred)
+                } else if let Some(proposed_step) = proposed_step {
+                    let ids = if proposed_step.candidate_user_ids.is_empty() {
+                        vec![proposed_step.user_id.clone()]
+                    } else {
+                        proposed_step.candidate_user_ids.clone()
+                    };
+                    (ids, None)
+                } else {
+                    (Vec::new(), None)
+                };
+                let mut definition = step(key, role, ids.clone(), preferred);
+                if ids.is_empty() {
+                    definition.blocker = fresh.and_then(|fresh| fresh.blocked_reason.clone());
+                }
+                steps.push(definition);
+            }
+            let prepared_by =
+                serde_json::from_str::<serde_json::Value>(field(row, "accounting_json"))
+                    .ok()
+                    .and_then(|value| {
+                        value
+                            .get("preparedBy")
+                            .and_then(serde_json::Value::as_str)
+                            .map(str::to_owned)
+                    })
+                    .unwrap_or_default();
+            let strict = saved.iter().any(|s| s.snapshot_spending_policy);
+            let decisions: std::collections::HashSet<&str> = saved
+                .iter()
+                .filter(|s| s.state == "approved")
+                .map(|s| s.approver_user_id.as_str())
+                .collect();
+            let posters: Vec<String> = (if strict {
+                inputs.expense_spending_finance.clone()
+            } else {
+                role_ids(&["finance_approver"], true)
+            })
+            .into_iter()
+            .filter(|id| id != &prepared_by)
+            .collect();
+            let approved_by = field(row, "approved_by");
+            steps.push(step(
+                "gl_posting",
+                "finance_approver",
+                posters,
+                if approved_by.is_empty() {
+                    None
+                } else {
+                    Some(approved_by.to_owned())
+                },
+            ));
+            let mut payers: Vec<String> = (if strict {
+                inputs.expense_spending_treasury.clone()
+            } else {
+                role_ids(&["treasury"], true)
+            })
+            .into_iter()
+            .filter(|id| {
+                id != &prepared_by && id != approved_by && !decisions.contains(id.as_str())
+            })
+            .collect();
+            if let Some(posted_by) = &inputs.expense_journal_posted_by {
+                payers.retain(|id| id != posted_by);
+            }
+            steps.push(step("payment", "treasury", payers, None));
+            if status == "rejected" {
+                current = "draft".to_owned();
+            }
+        }
         FlowKind::Leave => {
             steps.push(step(
                 "draft",
@@ -1064,7 +1287,6 @@ pub fn definitions(
                 current = "draft".to_owned();
             }
         }
-        _ => return Err(document_invalid()),
     }
     Ok(Definitions {
         steps,
@@ -1248,6 +1470,8 @@ mod tests {
                 approver_user_id: "rerouted".into(),
                 state: "pending".into(),
                 authority: None,
+                has_approver_pool: false,
+                snapshot_spending_policy: false,
                 has_department_policy: true,
                 personal_approver: false,
             }],
@@ -1515,6 +1739,8 @@ mod tests {
                     approver_user_id: "mgr".into(),
                     state: "approved".into(),
                     authority: Some("named".into()),
+                    has_approver_pool: false,
+                    snapshot_spending_policy: false,
                     has_department_policy: true,
                     personal_approver: true,
                 },
@@ -1524,6 +1750,8 @@ mod tests {
                     approver_user_id: "hr".into(),
                     state: "pending".into(),
                     authority: Some("hr_admin".into()),
+                    has_approver_pool: false,
+                    snapshot_spending_policy: false,
                     has_department_policy: false,
                     personal_approver: false,
                 },
@@ -1926,6 +2154,153 @@ mod tests {
         let error = parse_invoice_approval(Some("not-json")).unwrap_err();
         assert_eq!(error.kind, FailureKind::Unavailable);
         assert_eq!(error.code, "FLOW_DOCUMENT_INVALID");
+    }
+
+    #[test]
+    fn expense_definitions_route_policy_pool_and_exclusions() {
+        let step_fact =
+            |stage: &str, user: &str, candidates: Vec<&str>, policy: bool| ExpenseRouteStepFact {
+                user_id: user.into(),
+                authority: "named".into(),
+                candidate_user_ids: candidates.into_iter().map(str::to_owned).collect(),
+                stage: Some(stage.into()),
+                snapshot_department_policy: policy,
+            };
+        // V1 in_review remaps to department_approval; the proposed
+        // policy department becomes department_approval_0.
+        let row = row_of(vec![
+            ("status", "in_review"),
+            ("workflow_version", "1"),
+            ("created_by", "owner"),
+        ]);
+        let inputs = DefinitionInputs {
+            expense_route: Some(ExpenseRouteFact {
+                steps: vec![
+                    step_fact("department_approval", "mgr", vec!["mgr"], true),
+                    step_fact("accounts_review", "prep", vec!["prep"], false),
+                ],
+                blocked_reason: None,
+            }),
+            role_pools: pools(vec![
+                ("finance_approver", vec!["fin", "fin2"]),
+                ("treasury", vec!["treasurer"]),
+            ]),
+            ..DefinitionInputs::default()
+        };
+        let resolved = definitions(FlowKind::Expense, &row, &inputs).unwrap();
+        assert_eq!(resolved.current, "department_approval_0");
+        assert!(resolved
+            .steps
+            .iter()
+            .any(|step| step.key == "department_approval_0" && step.role == "personal_approver"));
+        assert!(
+            !resolved
+                .steps
+                .iter()
+                .any(|step| step.key == "department_approval")
+        );
+
+        // Saved pool candidates win over the saved approver; the
+        // approved step keeps its approver; exclusions apply to
+        // gl_posting/payment pools.
+        let saved =
+            |stage: &str, ordinal: i64, user: &str, state: &str, pool: bool| ApprovalStepFact {
+                stage: Some(stage.into()),
+                ordinal,
+                approver_user_id: user.into(),
+                state: state.into(),
+                authority: Some("named".into()),
+                has_approver_pool: pool,
+                snapshot_spending_policy: false,
+                has_department_policy: false,
+                personal_approver: false,
+            };
+        let row = row_of(vec![
+            ("status", "approved"),
+            ("workflow_version", "1"),
+            ("created_by", "owner"),
+            ("approved_by", "fin"),
+            ("accounting_json", "{\"preparedBy\":\"fin2\"}"),
+        ]);
+        let mut inputs = DefinitionInputs {
+            has_instance: true,
+            approval_steps: vec![
+                saved("department_approval", 0, "mgr", "approved", false),
+                saved("accounts_review", 1, "prep", "pending", true),
+            ],
+            expense_pool_candidates: [(1, vec!["prep".to_owned(), "prep2".to_owned()])]
+                .into_iter()
+                .collect(),
+            role_pools: pools(vec![
+                ("finance_approver", vec!["fin", "fin2"]),
+                ("treasury", vec!["treasurer", "fin"]),
+            ]),
+            expense_journal_posted_by: Some("treasurer".into()),
+            ..DefinitionInputs::default()
+        };
+        let resolved = definitions(FlowKind::Expense, &row, &inputs).unwrap();
+        assert_eq!(resolved.current, "gl_posting");
+        let review = resolved
+            .steps
+            .iter()
+            .find(|step| step.key == "accounts_review")
+            .unwrap();
+        assert_eq!(review.ids, ["prep", "prep2"]);
+        assert_eq!(review.preferred, None);
+        let payment = resolved
+            .steps
+            .iter()
+            .find(|step| step.key == "payment")
+            .unwrap();
+        // treasurer excluded as journal poster; fin2 prepared payment
+        // preparation is filtered from gl_posting, not payment.
+        assert_eq!(payment.ids, Vec::<String>::new());
+        let gl = resolved
+            .steps
+            .iter()
+            .find(|step| step.key == "gl_posting")
+            .unwrap();
+        assert_eq!(gl.ids, ["fin"]);
+
+        // Strict snapshots read the spending pools instead of roles.
+        inputs.approval_steps[0].snapshot_spending_policy = true;
+        inputs.expense_spending_finance = vec!["strict-fin".into()];
+        inputs.expense_spending_treasury = vec!["strict-treasurer".into()];
+        inputs.expense_journal_posted_by = None;
+        let resolved = definitions(FlowKind::Expense, &row, &inputs).unwrap();
+        let gl = resolved
+            .steps
+            .iter()
+            .find(|step| step.key == "gl_posting")
+            .unwrap();
+        assert_eq!(gl.ids, ["strict-fin"]);
+        let payment = resolved
+            .steps
+            .iter()
+            .find(|step| step.key == "payment")
+            .unwrap();
+        assert_eq!(payment.ids, ["strict-treasurer"]);
+
+        // Fresh blockedReason becomes the empty step's blocker.
+        let row = row_of(vec![
+            ("status", "in_review"),
+            ("workflow_version", "1"),
+            ("created_by", "owner"),
+        ]);
+        let inputs = DefinitionInputs {
+            expense_route: Some(ExpenseRouteFact {
+                steps: vec![],
+                blocked_reason: Some("No route.".into()),
+            }),
+            ..DefinitionInputs::default()
+        };
+        let resolved = definitions(FlowKind::Expense, &row, &inputs).unwrap();
+        let department = resolved
+            .steps
+            .iter()
+            .find(|step| step.key == "department_approval")
+            .unwrap();
+        assert_eq!(department.blocker.as_deref(), Some("No route."));
     }
 
     #[test]
