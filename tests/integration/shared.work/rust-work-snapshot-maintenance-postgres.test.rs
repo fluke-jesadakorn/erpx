@@ -14,13 +14,21 @@ mod fixture;
 
 use auth::*;
 use erpx_identity_access_server::public::effective_authority::{
-    HoldingWorkSourcePreparation, WorkAuthorizationRequest,
+    AuthorizedWorkContext, HoldingWorkSourcePreparation, WorkAuthorizationRequest,
 };
 use erpx_identity_access_server::public::work_context::HoldingWorkspaceRequest;
-use erpx_platform_runtime_server::public::postgres::{DatabasePool, PgWorkFuture};
-use erpx_platform_shared_server::public::{BusinessError, Clock};
+use erpx_platform_runtime_server::public::postgres::{
+    DatabasePool, PgTransactionError, PgWorkFuture,
+};
+use erpx_platform_shared_server::public::{BusinessError, Clock, FailureKind, TimestampMillis};
+use erpx_work_projection_server::public::other_flow_work::{
+    OtherFlowKind, OtherFlowResolved, OtherFlowWorkRow,
+};
 use erpx_work_projection_server::public::work_card_availability::WorkQueue;
-use erpx_work_projection_server::public::work_snapshot_read::read_native_work_snapshot;
+use erpx_work_projection_server::public::work_snapshot_read::{
+    DomainWorkProbe, read_native_work_snapshot, read_native_work_snapshot_with_domain_probe,
+};
+use erpx_workflow_server::public::flow_work::{EnrichedFlowFact, EnrichedPrimary};
 use sqlx::PgConnection;
 
 #[derive(Clone, Copy)]
@@ -148,6 +156,285 @@ async fn composes_real_owner_reads_and_reports_unavailable_sources() {
                             );
                             assert!(!snapshot.unavailable_sources.contains(&"maintenanceWork"));
                             assert!(!snapshot.unavailable_sources.contains(&"preventivePlanWork"));
+                            Ok(())
+                        })
+                    },
+                )
+                .await
+                .unwrap();
+        })
+        .await;
+    })
+    .await;
+}
+
+/// Every required `DomainWorkProbe` method defaults to the retained
+/// unbound error; a binding overrides only the reads it serves.
+macro_rules! unbound_probe_rows {
+    ($name:ident, $ret:ty) => {
+        fn $name<'a>(
+            &'a self,
+            _connection: &'a mut PgConnection,
+            _current: &'a AuthorizedWorkContext,
+            _now: TimestampMillis,
+        ) -> PgWorkFuture<'a, $ret, BusinessError> {
+            Box::pin(async {
+                Err(PgTransactionError::Business(BusinessError::new(
+                    FailureKind::Unavailable,
+                    "WORK_PROJECTION_SOURCE_UNBOUND",
+                    "The Work Projection probe is not bound for this source.",
+                )))
+            })
+        }
+    };
+}
+
+#[derive(Clone)]
+struct OtherFlowStub {
+    bound: bool,
+}
+
+impl DomainWorkProbe for OtherFlowStub {
+    unbound_probe_rows!(
+        expense_rows,
+        Vec<erpx_work_projection_server::public::work_snapshot_sources::ExpenseWorkRow>
+    );
+    unbound_probe_rows!(
+        stock_count_rows,
+        Vec<erpx_work_projection_server::public::work_snapshot_sources::StockCountWorkRow>
+    );
+    unbound_probe_rows!(
+        transfer_rows,
+        Vec<erpx_work_projection_server::public::work_snapshot_sources::TransferWorkRow>
+    );
+    unbound_probe_rows!(
+        staff_task_rows,
+        Vec<erpx_work_projection_server::public::work_snapshot_sources::StaffTaskWorkRow>
+    );
+    unbound_probe_rows!(
+        leave_rows,
+        Vec<erpx_work_projection_server::public::work_snapshot_sources::LeaveWorkRow>
+    );
+    unbound_probe_rows!(
+        support_ticket_rows,
+        Vec<erpx_support_server::public::ticket::TicketWorkItem>
+    );
+    unbound_probe_rows!(
+        support_incident_rows,
+        Vec<erpx_support_server::public::incident::IncidentWorkItem>
+    );
+    unbound_probe_rows!(
+        support_session_rows,
+        Vec<erpx_support_server::public::session::SessionWorkItem>
+    );
+    unbound_probe_rows!(
+        field_service_rows,
+        Vec<erpx_field_service_server::public::work::FieldServiceWorkItem>
+    );
+    unbound_probe_rows!(
+        learning_assignment_rows,
+        Vec<erpx_learning_server::public::learning::AssignmentRow>
+    );
+    unbound_probe_rows!(
+        benefit_rows,
+        erpx_work_projection_server::public::work_snapshot_sources::BenefitWorkRows
+    );
+    unbound_probe_rows!(
+        marketing_candidate_rows,
+        Vec<erpx_marketing_server::public::lead_candidate::MarketingLeadCandidateRow>
+    );
+    unbound_probe_rows!(
+        customer_duplicate_rows,
+        Vec<erpx_customer_authority_server::public::duplicates::DuplicateReviewRow>
+    );
+    unbound_probe_rows!(
+        quality_hold_rows,
+        Vec<erpx_quality_server::public::quality_read::QualityHold>
+    );
+    unbound_probe_rows!(
+        collaboration_action_rows,
+        Vec<erpx_collaboration_server::public::collaboration_work::ActionWork>
+    );
+    unbound_probe_rows!(
+        operations_exception_rows,
+        Vec<erpx_operations_server::public::field_exceptions::ExceptionWork>
+    );
+    unbound_probe_rows!(
+        customer_access_rows,
+        erpx_work_projection_server::public::work_snapshot_sources::CustomerAccessWorkRows
+    );
+    unbound_probe_rows!(
+        customer_identity_rows,
+        Vec<erpx_customer_authority_server::public::identity::IdentityChangeRow>
+    );
+    unbound_probe_rows!(
+        quality_alert_rows,
+        Vec<erpx_work_projection_server::public::work_snapshot_sources::QualityAlertWorkRow>
+    );
+    unbound_probe_rows!(
+        legal_rows,
+        erpx_work_projection_server::public::work_snapshot_sources::LegalWorkRows
+    );
+    unbound_probe_rows!(
+        support_alert_rows,
+        erpx_work_projection_server::public::work_snapshot_sources::SupportAlertWorkRows
+    );
+    unbound_probe_rows!(
+        support_policy_rows,
+        Vec<erpx_support_server::public::sla_policy_read::SlaPolicyWorkItem>
+    );
+
+    fn other_flow_rows<'a>(
+        &'a self,
+        _connection: &'a mut PgConnection,
+        _current: &'a AuthorizedWorkContext,
+        _now: TimestampMillis,
+        kind: OtherFlowKind,
+        _reference: bool,
+    ) -> PgWorkFuture<'a, Vec<OtherFlowWorkRow>, BusinessError> {
+        Box::pin(async move {
+            if !self.bound {
+                // The trait default path: owner unavailability, which
+                // the snapshot degrades by label (deduped vs the
+                // retained static gap entry).
+                return Err(PgTransactionError::Business(BusinessError::new(
+                    FailureKind::Unavailable,
+                    "WORK_PROJECTION_SOURCE_UNBOUND",
+                    "The Work Projection probe is not bound for this source.",
+                )));
+            }
+            if kind != OtherFlowKind::Order {
+                return Ok(Vec::new());
+            }
+            Ok(vec![OtherFlowWorkRow {
+                kind: OtherFlowKind::Order,
+                id: "order-1".into(),
+                title: "SO-1".into(),
+                updated_at: 7,
+                archived_at: None,
+                source_type: None,
+                created_by: Some("user".into()),
+            }])
+        })
+    }
+
+    fn other_flow_facts<'a>(
+        &'a self,
+        _connection: &'a mut PgConnection,
+        _current: &'a AuthorizedWorkContext,
+        _now: TimestampMillis,
+        refs: &'a [(OtherFlowKind, String)],
+    ) -> PgWorkFuture<'a, Vec<OtherFlowResolved>, BusinessError> {
+        Box::pin(async move {
+            Ok(refs
+                .iter()
+                .map(|_| OtherFlowResolved {
+                    fact: EnrichedFlowFact {
+                        can_act: true,
+                        has_current: true,
+                        current_action: Some("Approve order".into()),
+                        current_team_name: Some("Sales".into()),
+                        current_primary: Some(EnrichedPrimary {
+                            user_id: "user".into(),
+                            name: "Synthetic".into(),
+                        }),
+                        blocker: None,
+                        step_primary_user_ids: vec!["user".into()],
+                        history_actor_names: Vec::new(),
+                        history_actor_user_ids: Vec::new(),
+                        can_manage: false,
+                    },
+                    current_key: Some("submitted".into()),
+                    state: "submitted".into(),
+                })
+                .collect())
+        })
+    }
+}
+
+/// The `otherFlowWork` wiring: a bound stub probe flows one order
+/// item into the snapshot; an unbound probe (all defaults) leaves
+/// no item and reports `otherFlowWork` exactly once (static gap
+/// entry retained until the composition binding checklist closes).
+#[tokio::test]
+async fn other_flow_stub_probe_flows_and_unbound_reports_once() {
+    fixture::with_database(2, |control| async move {
+        fixture::with_database(2, move |holding| async move {
+            let (authorizer, clock) = setup(&control, &holding).await;
+            seed(&holding).await;
+            let now = clock.now();
+
+            let bound = OtherFlowStub { bound: true };
+            authorizer
+                .execute_with_sources(
+                    "acme.example.test",
+                    proof(),
+                    input(),
+                    read_request(),
+                    ReadSources,
+                    move |connection, current| {
+                        Box::pin(async move {
+                            let snapshot = read_native_work_snapshot_with_domain_probe(
+                                connection,
+                                current,
+                                now,
+                                Some(&bound),
+                            )
+                            .await?;
+                            let item = snapshot
+                                .items
+                                .iter()
+                                .find(|item| item.id == "order-1")
+                                .expect("otherFlowWork order item");
+                            assert_eq!(item.kind, "order");
+                            assert_eq!(item.queue, WorkQueue::Todo);
+                            assert_eq!(item.can_act, Some(true));
+                            assert_eq!(item.action_kind.as_deref(), Some("approval"));
+                            assert_eq!(item.href, "/commerce/orders/order-1");
+                            assert_eq!(
+                                snapshot
+                                    .unavailable_sources
+                                    .iter()
+                                    .filter(|label| **label == "otherFlowWork")
+                                    .count(),
+                                1
+                            );
+                            Ok(())
+                        })
+                    },
+                )
+                .await
+                .unwrap();
+
+            let unbound = OtherFlowStub { bound: false };
+            authorizer
+                .execute_with_sources(
+                    "acme.example.test",
+                    proof(),
+                    input(),
+                    read_request(),
+                    ReadSources,
+                    move |connection, current| {
+                        Box::pin(async move {
+                            let snapshot = read_native_work_snapshot_with_domain_probe(
+                                connection,
+                                current,
+                                now,
+                                Some(&unbound),
+                            )
+                            .await?;
+                            assert!(
+                                !snapshot.items.iter().any(|item| item.id == "order-1"),
+                                "unbound probe must not fabricate otherFlowWork items"
+                            );
+                            assert_eq!(
+                                snapshot
+                                    .unavailable_sources
+                                    .iter()
+                                    .filter(|label| **label == "otherFlowWork")
+                                    .count(),
+                                1
+                            );
                             Ok(())
                         })
                     },
