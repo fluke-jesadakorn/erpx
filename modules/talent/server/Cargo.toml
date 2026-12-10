@@ -63,3 +63,11 @@ workspace = true
 [[test]]
 name = "talent_evidence_read"
 path = "../../../tests/unit/talent/rust-talent-evidence-read.test.rs"
+
+[[test]]
+name = "talent_work"
+path = "../../../tests/unit/talent/rust-talent-work.test.rs"
+
+[[test]]
+name = "talent_work_postgres"
+path = "../../../tests/integration/talent/rust-talent-work-postgres.test.rs"

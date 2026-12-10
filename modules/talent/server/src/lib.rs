@@ -14,7 +14,10 @@
 //! - application detail read (application, history, proposal, offer and hire
 //!   handoff) executed by a native sqlx adapter behind an axum owner route;
 //! - executive-evidence point read (open requisition and bounded application
-//!   row) executed by a native sqlx adapter behind an axum owner route.
+//!   row) executed by a native sqlx adapter behind an axum owner route;
+//! - talent work-queue rows (`talent_rd_work_applications` plan) exposed as
+//!   a bounded public port on a caller `PgConnection` for Work Projection
+//!   binding, with the retained presentation and purchase redaction.
 //!
 //! Interview material, attachments, package obligations, the talent workspace
 //! merge, offer documents and the People hire intake itself remain with their
