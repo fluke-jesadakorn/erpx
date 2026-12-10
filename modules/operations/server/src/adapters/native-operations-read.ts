@@ -649,12 +649,16 @@ export async function nativeOperationsReadFirst<T>(
   return result.results[0] ?? null;
 }
 
-type GuardContext = Readonly<{ companyId?: string; db?: SqlDatabase; now?: number; key?: string }>;
+type GuardContext = Readonly<{ holdingId?: string; companyId?: string; db?: SqlDatabase; key?: string; now?: number }>;
 
 /** Plan one allow-listed Operations guard and hand it to the Workflow
  * assertion writer on the caller's open unit. Planning is deferred until the
  * descriptor runs so retained synchronous owner guard ports keep their shape;
- * no guard SQL is composed in TypeScript. */
+ * no guard SQL is composed in TypeScript. Caller-unit flushes supply
+ * `{holdingId, companyId, db, key, now}` through withContext; forward it
+ * merged with the creation defaults to the Workflow assertion so it executes
+ * on that unit. Without a caller context the inner descriptor is left
+ * untouched, preserving the prior fallback exactly. */
 export function nativeOperationsGuard(
   db: SqlDatabase,
   key: string,
@@ -665,15 +669,21 @@ export function nativeOperationsGuard(
   let context: GuardContext | undefined;
   const execute = async (): Promise<SqlResult<Record<string, unknown>>> => {
     const statement = await plan(kind, values);
-    const guard = assertionPlan(db, key, step, { sql: statement.sql, values: statement.values });
-    return (context ? guard.withContext(context) : guard).run();
+    const guard = assertionPlan(context?.db ?? db, context?.key ?? key, step, { sql: statement.sql, values: statement.values });
+    if (!context) return guard.run();
+    return guard.withContext({
+      ...context,
+      db: context.db ?? db,
+      key: context.key ?? key,
+      now: context.now ?? Date.now(),
+    }).run();
   };
   const descriptor = {
     __nativeWrite: true,
     kind,
     values,
     withContext(next: GuardContext) {
-      context = next;
+      context = { ...context, ...next };
       return descriptor;
     },
     bind() {
