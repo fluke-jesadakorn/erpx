@@ -4,11 +4,23 @@
 //! serializable Holding transaction. Sources without a native owner read are
 //! reported as unavailable; they are never replaced by an empty list.
 use crate::adapters::work_snapshot_sources::{
-    ExpenseWorkAuthority, ExpenseWorkRow, LeaveWorkRow, StaffTaskWorkRow, StockCountWorkAuthority,
-    StockCountWorkRow, TransferWorkAuthority, TransferWorkRow, approval_items, expense_items,
-    leave_items, maintenance_items, organization_workspace_change_items, preventive_plan_items,
-    staff_task_items, stock_count_items, transfer_items,
+    BenefitWorkRows, CustomerDuplicateAuthority, ExpenseWorkAuthority, ExpenseWorkRow,
+    LeaveWorkRow, QualityWorkAuthority, StaffTaskWorkRow, StockCountWorkAuthority,
+    StockCountWorkRow, TransferWorkAuthority, TransferWorkRow, approval_items,
+    benefit_election_items, customer_duplicate_items, expense_items, field_service_items,
+    leave_items, learning_assignment_items, maintenance_items, marketing_candidate_items,
+    organization_workspace_change_items, preventive_plan_items, quality_hold_items,
+    redact_benefit_items, staff_task_items, stock_count_items, support_incident_items,
+    support_session_items, support_ticket_items, transfer_items,
 };
+use erpx_customer_authority_server::public::duplicates::DuplicateReviewRow;
+use erpx_field_service_server::public::work::FieldServiceWorkItem;
+use erpx_learning_server::public::learning::AssignmentRow;
+use erpx_marketing_server::public::lead_candidate::MarketingLeadCandidateRow;
+use erpx_quality_server::public::quality_read::QualityHold;
+use erpx_support_server::public::incident::IncidentWorkItem;
+use erpx_support_server::public::session::SessionWorkItem;
+use erpx_support_server::public::ticket::TicketWorkItem;
 use crate::domain::work_card_availability::{WorkItemFact, merge_work_items};
 use erpx_identity_access_server::public::command_metadata::project_command_iam;
 use erpx_identity_access_server::public::effective_authority::AuthorizedWorkContext;
@@ -49,21 +61,13 @@ const UNAVAILABLE_SOURCES: &[&str] = &[
     "posWork",
     "crmWork",
     "supportAlertWork",
-    "incidentWork",
     "supportPolicyWork",
-    "supportWork",
-    "supportSessionWork",
     "projectHandoffWork",
-    "fieldServiceWork",
     "collaborationActionWork",
     "operationsExceptionWork",
-    "learningWork",
-    "benefitWork",
     "talentWork",
-    "marketingWork",
     "manufacturingWork",
     "customerAccessWork",
-    "customerDuplicateWork",
     "customerIdentityWork",
     "customerFollowupWork",
     "supplierBillWork",
@@ -71,7 +75,6 @@ const UNAVAILABLE_SOURCES: &[&str] = &[
     "rfqWork",
     "supplierPromiseWork",
     "transitWork",
-    "qualityWork",
     "qualityAlertWork",
     "supplierBatchWork",
     "refundWork",
@@ -138,12 +141,73 @@ fn domain_unavailable_labels(beta: bool, modules: &[String], probe_bound: bool) 
     labels
 }
 
+/// Retained `WorkSource` readers composed through [`DomainWorkProbe`]
+/// (F4 batch 1), in retained job order: `(source name, production module,
+/// beta skips the job)`. Their unavailable identity is the `WorkSource`
+/// name itself, unlike the F3 domain labels. `legalWork` is deliberately
+/// not here: its retained mapper covers only the records branch, while the
+/// TypeScript source also emits per-category tasks and approvals.
+const PROBE_WORK_SOURCES: &[(&str, &str, bool)] = &[
+    ("incidentWork", "support", true),
+    ("supportWork", "support", true),
+    ("supportSessionWork", "support", true),
+    ("fieldServiceWork", "field_service", true),
+    ("learningWork", "learning", true),
+    ("benefitWork", "benefits", true),
+    ("marketingWork", "marketing", true),
+    ("customerDuplicateWork", "customer_authority", true),
+    ("qualityWork", "quality", true),
+];
+
+/// The probe-composed source names an unbound probe leaves unavailable:
+/// exactly the applicable ones. A bound probe leaves no registry gap; a
+/// failed read degrades by its exact name instead.
+fn probe_work_unavailable_labels(
+    beta: bool,
+    modules: &[String],
+    probe_bound: bool,
+) -> Vec<&'static str> {
+    if probe_bound {
+        return Vec::new();
+    }
+    PROBE_WORK_SOURCES
+        .iter()
+        .filter(|(_, module, beta_skips)| domain_source_applicable(beta, modules, module, *beta_skips))
+        .map(|(name, _, _)| *name)
+        .collect()
+}
+
+/// Applies the snapshot degradation policy to one bound probe read: rows on
+/// success, an exact-label degradation on owner unavailability, and a
+/// fail-closed error for every other failure (the binding contract maps
+/// owner 403/404 refusals to empty rows before they reach here).
+async fn probe_rows<T, Fut>(
+    call: Fut,
+    label: &'static str,
+    degraded_sources: &mut Vec<&'static str>,
+) -> Result<Vec<T>, Error>
+where
+    Fut: std::future::Future<Output = Result<Vec<T>, Error>>,
+{
+    match call.await {
+        Ok(rows) => Ok(rows),
+        Err(error) if source_unavailable(&error) => {
+            degraded_sources.push(label);
+            Ok(Vec::new())
+        }
+        Err(error) => Err(error),
+    }
+}
+
 /// Cross-owner domain reads bound by composition on the caller's own Holding
 /// connection, analogous to `ExpenseCreationProbe` /
 /// `RoutingAttentionProbe`. Work Projection owns applicability, the
 /// inclusion filters and the fact mapping (`work_snapshot_sources`); the
 /// binding owns only the owner reads (People expense/leave, Inventory
-/// counts/transfers, Operations staff tasks) and their purchase axes.
+/// counts/transfers, Operations staff tasks, and the F4 owners: Support
+/// tickets/incidents/sessions, Field Service, Learning, Benefits,
+/// Marketing, Customer Authority duplicates, Quality holds) and their
+/// purchase axes.
 ///
 /// Exact contract: return the owner-visible rows for the selected context.
 /// An owner refusal the retained TypeScript adapters skip (403/404, e.g. a
@@ -182,6 +246,60 @@ pub trait DomainWorkProbe: Send + Sync {
         current: &'a AuthorizedWorkContext,
         now: TimestampMillis,
     ) -> PgWorkFuture<'a, Vec<LeaveWorkRow>, BusinessError>;
+    fn support_ticket_rows<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        current: &'a AuthorizedWorkContext,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Vec<TicketWorkItem>, BusinessError>;
+    fn support_incident_rows<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        current: &'a AuthorizedWorkContext,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Vec<IncidentWorkItem>, BusinessError>;
+    fn support_session_rows<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        current: &'a AuthorizedWorkContext,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Vec<SessionWorkItem>, BusinessError>;
+    fn field_service_rows<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        current: &'a AuthorizedWorkContext,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Vec<FieldServiceWorkItem>, BusinessError>;
+    fn learning_assignment_rows<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        current: &'a AuthorizedWorkContext,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Vec<AssignmentRow>, BusinessError>;
+    fn benefit_rows<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        current: &'a AuthorizedWorkContext,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, BenefitWorkRows, BusinessError>;
+    fn marketing_candidate_rows<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        current: &'a AuthorizedWorkContext,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Vec<MarketingLeadCandidateRow>, BusinessError>;
+    fn customer_duplicate_rows<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        current: &'a AuthorizedWorkContext,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Vec<DuplicateReviewRow>, BusinessError>;
+    fn quality_hold_rows<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        current: &'a AuthorizedWorkContext,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Vec<QualityHold>, BusinessError>;
 }
 
 fn approval_actor(current: &AuthorizedWorkContext) -> ApprovalOversightActor {
@@ -449,6 +567,121 @@ pub async fn read_native_work_snapshot_with_domain_probe(
                 Err(error) => return Err(error),
             }
         }
+
+        if domain_source_applicable(beta, modules, "support", true) {
+            let tickets = probe_rows(
+                probe.support_ticket_rows(connection, current, now),
+                "supportWork",
+                &mut degraded_sources,
+            )
+            .await?;
+            items.extend(support_ticket_items(&tickets));
+            let incidents = probe_rows(
+                probe.support_incident_rows(connection, current, now),
+                "incidentWork",
+                &mut degraded_sources,
+            )
+            .await?;
+            items.extend(support_incident_items(&incidents));
+            let sessions = probe_rows(
+                probe.support_session_rows(connection, current, now),
+                "supportSessionWork",
+                &mut degraded_sources,
+            )
+            .await?;
+            items.extend(support_session_items(&sessions));
+        }
+        if domain_source_applicable(beta, modules, "field_service", true) {
+            let rows = probe_rows(
+                probe.field_service_rows(connection, current, now),
+                "fieldServiceWork",
+                &mut degraded_sources,
+            )
+            .await?;
+            items.extend(field_service_items(&rows));
+        }
+        // The retained Learning and Marketing owner reads return an empty
+        // queue without `records.read`; the bound probe is not consulted.
+        let can_read_records = current.has_permission("records.read");
+        if can_read_records && domain_source_applicable(beta, modules, "learning", true) {
+            let rows = probe_rows(
+                probe.learning_assignment_rows(connection, current, now),
+                "learningWork",
+                &mut degraded_sources,
+            )
+            .await?;
+            items.extend(learning_assignment_items(
+                &rows,
+                actor_user_id,
+                current.has_permission("records.review"),
+            ));
+        }
+        if domain_source_applicable(beta, modules, "benefits", true) {
+            match probe.benefit_rows(connection, current, now).await {
+                Ok(work) => {
+                    let actor_person_id = current
+                        .person_id()
+                        .map(|id| id.as_str())
+                        .unwrap_or_default();
+                    let mut facts = benefit_election_items(
+                        &work.rows,
+                        actor_person_id,
+                        actor_user_id,
+                        current.has_permission("benefits.review"),
+                    );
+                    redact_benefit_items(&mut facts, work.settle_existing);
+                    items.extend(facts);
+                }
+                Err(error) if source_unavailable(&error) => {
+                    degraded_sources.push("benefitWork");
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        if can_read_records && domain_source_applicable(beta, modules, "marketing", true) {
+            let rows = probe_rows(
+                probe.marketing_candidate_rows(connection, current, now),
+                "marketingWork",
+                &mut degraded_sources,
+            )
+            .await?;
+            items.extend(marketing_candidate_items(&rows, actor_user_id));
+        }
+        if domain_source_applicable(beta, modules, "customer_authority", true) {
+            let rows = probe_rows(
+                probe.customer_duplicate_rows(connection, current, now),
+                "customerDuplicateWork",
+                &mut degraded_sources,
+            )
+            .await?;
+            items.extend(customer_duplicate_items(
+                &rows,
+                actor_user_id,
+                &CustomerDuplicateAuthority {
+                    can_read: current.has_permission("commerce.read"),
+                    can_sales: current.has_permission("commerce.sales"),
+                    can_approve: current.has_permission("commerce.approve"),
+                },
+            ));
+        }
+        if domain_source_applicable(beta, modules, "quality", true) {
+            let rows = probe_rows(
+                probe.quality_hold_rows(connection, current, now),
+                "qualityWork",
+                &mut degraded_sources,
+            )
+            .await?;
+            items.extend(quality_hold_items(
+                &rows,
+                &QualityWorkAuthority {
+                    can_read: current.has_permission("quality.read"),
+                    department_scope: department_id.is_some(),
+                    can_inspect: current.has_permission("quality.inspect"),
+                    can_release: current.has_permission("quality.release"),
+                    same_person: &same_person,
+                },
+            ));
+        }
     }
 
     let mut unavailable_sources = UNAVAILABLE_SOURCES.to_vec();
@@ -459,6 +692,11 @@ pub async fn read_native_work_snapshot_with_domain_probe(
         )
     });
     unavailable_sources.extend(domain_unavailable_labels(
+        current.beta(),
+        current.modules(),
+        probe.is_some(),
+    ));
+    unavailable_sources.extend(probe_work_unavailable_labels(
         current.beta(),
         current.modules(),
         probe.is_some(),
@@ -554,7 +792,18 @@ mod tests {
             .filter(|source| {
                 !matches!(
                     *source,
-                    "maintenanceWork" | "preventivePlanWork" | "organizationChangeWork"
+                    "maintenanceWork"
+                        | "preventivePlanWork"
+                        | "organizationChangeWork"
+                        | "incidentWork"
+                        | "supportWork"
+                        | "supportSessionWork"
+                        | "fieldServiceWork"
+                        | "learningWork"
+                        | "benefitWork"
+                        | "marketingWork"
+                        | "customerDuplicateWork"
+                        | "qualityWork"
                 )
             })
             .collect::<Vec<_>>();
@@ -623,5 +872,91 @@ mod tests {
         for label in domain_unavailable_labels(false, &all, false) {
             assert!(!UNAVAILABLE_SOURCES.contains(&label), "{label}");
         }
+    }
+
+    #[test]
+    fn unbound_probe_leaves_only_applicable_work_sources_unavailable() {
+        let all = modules(&[
+            "support",
+            "field_service",
+            "learning",
+            "benefits",
+            "marketing",
+            "customer_authority",
+            "quality",
+        ]);
+        assert_eq!(
+            probe_work_unavailable_labels(false, &all, false),
+            vec![
+                "incidentWork",
+                "supportWork",
+                "supportSessionWork",
+                "fieldServiceWork",
+                "learningWork",
+                "benefitWork",
+                "marketingWork",
+                "customerDuplicateWork",
+                "qualityWork",
+            ]
+        );
+        // Every F4 batch-1 job is skipped for beta actors: absent, not gaps.
+        assert!(probe_work_unavailable_labels(true, &all, false).is_empty());
+        // Disabled modules leave no gap for their sources.
+        assert_eq!(
+            probe_work_unavailable_labels(false, &modules(&["quality"]), false),
+            vec!["qualityWork"]
+        );
+        assert!(probe_work_unavailable_labels(false, &[], false).is_empty());
+        assert!(probe_work_unavailable_labels(false, &all, true).is_empty());
+        // Registry names never sit in the static gap list any more.
+        for name in probe_work_unavailable_labels(false, &all, false) {
+            assert!(!UNAVAILABLE_SOURCES.contains(&name), "{name}");
+        }
+    }
+
+    #[tokio::test]
+    async fn bound_probe_rows_degrade_only_on_owner_unavailability() {
+        // Fake probe futures (the F1/F2 resolve_* pattern): success rows
+        // pass through, owner unavailability degrades by exact label with
+        // empty rows, and tenant failures propagate unchanged.
+        let mut degraded = Vec::new();
+        let rows: Vec<i32> = probe_rows(async { Ok(vec![1, 2]) }, "supportWork", &mut degraded)
+            .await
+            .unwrap();
+        assert_eq!(rows, [1, 2]);
+        assert!(degraded.is_empty());
+        let rows: Vec<i32> = probe_rows(
+            async {
+                Err(PgTransactionError::Business(BusinessError::new(
+                    FailureKind::Unavailable,
+                    "OWNER_DOWN",
+                    "owner down",
+                )))
+            },
+            "supportWork",
+            &mut degraded,
+        )
+        .await
+        .unwrap();
+        assert!(rows.is_empty());
+        assert_eq!(degraded, ["supportWork"]);
+        let denied = probe_rows::<i32, _>(
+            async {
+                Err(PgTransactionError::Business(BusinessError::new(
+                    FailureKind::Forbidden,
+                    "TENANT_FAILURE",
+                    "tenant failure",
+                )))
+            },
+            "supportWork",
+            &mut degraded,
+        )
+        .await
+        .unwrap_err();
+        match denied {
+            PgTransactionError::Business(error) => assert_eq!(error.code, "TENANT_FAILURE"),
+            PgTransactionError::Persistence(_) => panic!("tenant failure must stay business"),
+        }
+        assert_eq!(degraded, ["supportWork"], "failures must not degrade twice");
     }
 }

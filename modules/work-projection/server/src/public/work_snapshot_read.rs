@@ -5,6 +5,6 @@ pub use crate::adapters::work_snapshot_read::{
     STOCK_COUNT_WORK_LABEL, TRANSFER_WORK_LABEL,
 };
 pub use crate::adapters::work_snapshot_sources::{
-    ExpenseWorkAuthority, ExpenseWorkRow, LeaveWorkRow, StaffTaskWorkRow, StockCountWorkAuthority,
-    StockCountWorkRow, TransferWorkAuthority, TransferWorkRow,
+    BenefitWorkRows, ExpenseWorkAuthority, ExpenseWorkRow, LeaveWorkRow, StaffTaskWorkRow,
+    StockCountWorkAuthority, StockCountWorkRow, TransferWorkAuthority, TransferWorkRow,
 };

@@ -430,17 +430,15 @@ pub struct QualityWorkAuthority<'a> {
     pub department_scope: bool,
     pub can_inspect: bool,
     pub can_release: bool,
-    /// The selected actor's exact user id and reviewed person aliases.
-    pub actor_user_ids: &'a [&'a str],
-    /// The owner read's independent-recipient availability fact.
-    pub eligible_independent: bool,
+    /// Identity same-person predicate (exact user id or reviewed alias),
+    /// injected exactly like the Quality owner's own work projection
+    /// (`quality_work_from_workspace`): the alias set cannot be enumerated
+    /// from the authorized context, only queried.
+    pub same_person: &'a dyn Fn(&str) -> bool,
 }
 
 fn same_quality_person(authority: &QualityWorkAuthority<'_>, user: &str) -> bool {
-    authority
-        .actor_user_ids
-        .iter()
-        .any(|candidate| *candidate == user)
+    (authority.same_person)(user)
 }
 
 /// Mirrors the availability-affecting branches of `qualityWork`.
@@ -757,6 +755,28 @@ pub fn benefit_election_items(
             }
         })
         .collect()
+}
+
+/// One bound benefit read: the active election rows (the retained
+/// `benefitWork` filters out `released`/`cancelled` before mapping) plus
+/// the workspace purchase settle-existing fact. `None` is disabled mode or
+/// no purchase requirement, which the retained redaction leaves untouched.
+pub struct BenefitWorkRows {
+    pub rows: Vec<BenefitElectionWorkRow>,
+    pub settle_existing: Option<bool>,
+}
+
+/// Mirrors the retained purchase redaction in `benefitWork`: without
+/// settle-existing authority the items stay visible as history but lose
+/// their action fact, their todo queue and their approval relationship.
+pub fn redact_benefit_items(items: &mut [WorkItemFact], settle_existing: Option<bool>) {
+    if settle_existing == Some(false) {
+        for item in items {
+            item.can_act = Some(false);
+            item.queue = WorkQueue::Waiting;
+            item.relationships.retain(|value| value != "approval");
+        }
+    }
 }
 
 /// Percent-encodes one path segment exactly like the retained
@@ -1453,11 +1473,14 @@ pub fn leave_items(rows: &[LeaveWorkRow], actor_user_id: &str) -> Vec<WorkItemFa
 pub struct CustomerDuplicateAuthority {
     pub can_read: bool,
     pub can_sales: bool,
-    pub can_review: bool,
-    pub can_merge: bool,
+    pub can_approve: bool,
 }
 
-/// Mirrors `customerDuplicateWork`.
+/// Mirrors `customerDuplicateWork`: review/merge eligibility is per-row
+/// (pending/duplicate status, active unmerged pair, independence from the
+/// creator, and the owner row's actor-eligible fact), gated globally by
+/// `commerce.approve`. This matches both the retained TypeScript workspace
+/// mapping and the Rust owner's own `can_review`/`can_merge` row methods.
 pub fn customer_duplicate_items(
     rows: &[DuplicateReviewRow],
     actor_user_id: &str,
@@ -1468,7 +1491,15 @@ pub fn customer_duplicate_items(
     }
     rows.iter()
         .map(|row| {
-            let can_act = authority.can_review || authority.can_merge;
+            let eligible = authority.can_approve && row.actor_eligible;
+            let independent = row.created_by != actor_user_id;
+            let can_review = row.status == "pending" && independent && eligible;
+            let pair_active = row.left_status == "active"
+                && row.right_status == "active"
+                && row.left_merged_into_id.is_none()
+                && row.right_merged_into_id.is_none();
+            let can_merge = row.status == "duplicate" && pair_active && independent && eligible;
+            let can_act = can_review || can_merge;
             let completed = row.status != "pending";
             WorkItemFact {
                 id: format!("customer_duplicate:{}", row.id),
@@ -1481,11 +1512,7 @@ pub fn customer_duplicate_items(
                     WorkQueue::Completed
                 },
                 can_act: Some(can_act),
-                action_kind: Some(if row.status == "pending" && authority.can_review {
-                    "approval".into()
-                } else {
-                    "work".into()
-                }),
+                action_kind: Some(if can_review { "approval" } else { "work" }.into()),
                 relationships: vec![if row.created_by == actor_user_id {
                     "requested".to_owned()
                 } else if can_act {
@@ -1950,8 +1977,7 @@ mod tests {
         let authority = CustomerDuplicateAuthority {
             can_read: true,
             can_sales: true,
-            can_review: true,
-            can_merge: false,
+            can_approve: true,
         };
         let reviewer = customer_duplicate_items(
             &[duplicate_review("pending", "creator")],
@@ -1973,6 +1999,20 @@ mod tests {
             &authority,
         );
         assert_eq!(closed[0].queue, WorkQueue::Todo);
+        // Eligibility is per-row: the creator is never independent, and an
+        // inactive pair can never merge even for an eligible approver.
+        let own_duplicate = customer_duplicate_items(
+            &[duplicate_review("duplicate", "creator")],
+            "creator",
+            &authority,
+        );
+        assert_eq!(own_duplicate[0].can_act, Some(false));
+        assert_eq!(own_duplicate[0].queue, WorkQueue::Completed);
+        let mut inactive = duplicate_review("duplicate", "creator");
+        inactive.left_status = "blocked".into();
+        let blocked_merge =
+            customer_duplicate_items(&[inactive], "reviewer", &authority);
+        assert_eq!(blocked_merge[0].can_act, Some(false));
         let denied = customer_duplicate_items(
             &[duplicate_review("pending", "creator")],
             "reviewer",
@@ -2007,6 +2047,23 @@ mod tests {
         let same_reviewer = benefit_election_items(&[row], "person-1", "reviewer", true);
         assert_eq!(same_reviewer[0].queue, WorkQueue::Waiting);
         assert_eq!(same_reviewer[0].can_act, Some(false));
+    }
+
+    #[test]
+    fn benefit_purchase_redaction_strips_actions_without_settle_existing() {
+        let row = BenefitElectionWorkRow {
+            election: benefit_election("submitted", "person-2"),
+            acknowledged_by: None,
+        };
+        let mut items = benefit_election_items(&[row], "person-1", "reviewer", true);
+        redact_benefit_items(&mut items, Some(true));
+        assert_eq!(items[0].can_act, Some(true));
+        redact_benefit_items(&mut items, None);
+        assert_eq!(items[0].can_act, Some(true));
+        redact_benefit_items(&mut items, Some(false));
+        assert_eq!(items[0].can_act, Some(false));
+        assert_eq!(items[0].queue, WorkQueue::Waiting);
+        assert_eq!(items[0].relationships, ["team"]);
     }
 
     #[test]
@@ -2072,8 +2129,7 @@ mod tests {
             department_scope: false,
             can_inspect: true,
             can_release: true,
-            actor_user_ids: &["inspector"],
-            eligible_independent: true,
+            same_person: &|id: &str| id == "inspector",
         };
         let items = quality_hold_items(&[quality_hold(HoldStatus::Held)], &authority);
         assert_eq!(items[0].id, "quality_hold:hold-1");
