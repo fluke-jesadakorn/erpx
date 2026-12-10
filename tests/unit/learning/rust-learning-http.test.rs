@@ -311,6 +311,16 @@ async fn executive_metric_router_maps_bounded_aggregate_and_source_requests() {
     assert_eq!(status, 200);
     assert_eq!(body["data"], serde_json::json!({"available": true}));
 
+    for body in [
+        r#"{"metric":"learning-completions","breakdown":"month","from":100,"toExclusive":200}"#,
+        r#"{"metric":"learning-completions","breakdown":"branch","from":100,"toExclusive":200}"#,
+        r#"{"metric":"learning-completions","breakdown":"department","from":100,"toExclusive":200,"source":{"label":"Ops","page":1}}"#,
+        r#"{"metric":"overdue-required-learning","breakdown":"branch"}"#,
+        r#"{"metric":"overdue-required-learning","breakdown":"department","source":{"label":"Ops","page":1}}"#,
+    ] {
+        assert_eq!(http(addr, post(PATH, HOST, None, body)).await.0, 200, "{body}");
+    }
+
     for invalid in [
         r#"{"metric":"learning-completions","breakdown":"default","from":100,"toExclusive":100}"#,
         r#"{"metric":"learning-completions","breakdown":"status","from":100,"toExclusive":200}"#,
@@ -362,6 +372,11 @@ async fn executive_metric_router_maps_bounded_aggregate_and_source_requests() {
             "metric|completions|100|200|Month",
             "metric|overdue|Status|assigned||2|assignment-1",
             "metric-access|overdue|Course",
+            "metric|completions|100|200|Month",
+            "metric|completions|100|200|Branch",
+            "metric|completions|100|200|Department|Ops||1|",
+            "metric|overdue|Branch",
+            "metric|overdue|Department|Ops||1|",
         ]
     );
     let (status, body, _) = http(

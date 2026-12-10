@@ -8,6 +8,7 @@
     "./adapters/executive-evidence-sources": "./src/adapters/executive-evidence-sources.ts",
     "./adapters/learning": "./src/adapters/learning.ts",
     "./adapters/executive-metric-projections": "./src/adapters/executive-metric-projections.ts",
+  "./adapters/executive-metric-http": "./src/adapters/executive-metric-http.ts",
     "./adapters/attachment-purchases": "./src/adapters/attachment-purchases.ts",
     "./adapters/benefit-source-facts": "./src/adapters/benefit-source-facts.ts",
     "./adapters/attachment-read": "./src/adapters/attachment-read.ts",
