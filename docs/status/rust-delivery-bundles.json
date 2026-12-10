@@ -9377,6 +9377,16 @@
           "cutover.learning.executive-metric-caller"
         ],
         "evidence": "PMS S2 b2e77cce0: expectedVersion in TS order after the cutover gate, iam_same_person independence (PMS_IMPORT_INDEPENDENT), actor-bound approved_by, BatchFacts created_by/approved_by/opening_journal_id, derive_batch_id golden-tested; PMS lib 198/0, unit 6/6, PG 2/2. Commerce 7d2500e8d: purchase capability enforced on native quote save/transition with OrderKind capabilities, fail-closed port and the ComposedCommerceOrders PgCapabilityDecisionReader override in Enforced mode; commerce lib 127/0, order 44/0 (pinned Node), orders transport 19/0. Learning census: 6 of 9 executive cutovers stale/closable (projection, PG parity, sources, authenticated HTTP, transport proof, signed proof) and 3 real (metric-caller, generation-authority enqueue sub-scope, generation-worker drain); targeted learning lanes all green (lib 28/28, learning_http 4/4, signed PG 1/1, postgres 15/15, transport 19/19)."
+      },
+      {
+        "at": "2026-12-10T02:47:13.663Z",
+        "commit": "e225117e7b5d0e7c06f890c20a891a59d8c674ab",
+        "bundles": [
+          "cutover.pms.imports-post-write",
+          "cutover.learning.executive-metric-caller",
+          "retire.finance.root-downstream-reads"
+        ],
+        "evidence": "PMS applied mirror e225117e7: AppliedInput expectedVersion plus TS-order PMS_IMPORT_APPROVAL (version/state/approved_by), replay bypass and legacy planner transition preserved; PMS lib 204/0, native cutover unit 7/7, PG property-cutover 2/2. Learning caller adapter 481ff235d: owner-local metric query/snapshot/access adapter with package export, 23/23 transport tests, learning lib 28/0, learning_http 4/4, tsc clean; the workplace wrapper and metrics.ts binding remain lead-side. Finance root census: the SQL retirement is already met (0 exclusive statements) but the signed payments/statements routes and consumer cutover are real remaining work, so the task stays open with slices and a stale register blocker noted."
       }
     ],
     "historicalExecutionPlans": [
@@ -294259,7 +294269,7 @@
           "shared-integration"
         ],
         "scopeRefinementRequired": false,
-        "nextAction": "Census at 1f7d8a2dd: REAL - the live Learning executive metrics path is still TS (metrics.ts owner25 + learningMetricHistoryAccess; executive-metric-projections.ts planned SQL) and the native client has zero production callers. Slices: (1) owner-local Learning executive HTTP adapter + authenticated caller wiring in modules/learning/server; (2) workplace executive wrapper + metrics.ts binding for the two Learning metrics only (lead-side if the file is under platform/workplace); (3) same-snapshot parity added to the signed fixture before any TS retirement. Generation mount/worker stay separate slices.",
+        "nextAction": "Owner-local caller adapter landed at 481ff235d: modules/learning/server/src/adapters/executive-metric-http.ts maps the generic executive signature to the native authenticated client for learning-completions and overdue-required-learning (range math, breakdown allowlists, source drill-down, access booleans with the Dev/Test gate, CAS-context fail-closed), re-exported through public/executive-metric-projections and the package export map; learning.transport 23/23, cargo lib 28/0, learning_http 4/4, tsc clean. Lead-side remaining: add the workplace wrapper (native-learning.ts) + bind metrics.ts learning reader/history to the native adapter (drop owner25), run same-snapshot TS-vs-native parity including enforced-purchase mode, then retire the TS metric path. Generation authority/worker stay separate.",
         "claim": null,
         "baseSha": null,
         "implementedCommit": null,
@@ -299435,7 +299445,7 @@
         "resources": [
           "retire.finance.root-downstream-reads"
         ],
-        "nextAction": "Migrate the independent nested Finance payments and statements API branches to signed Axum. Preserve their query and purchase distinction, remove the corresponding TypeScript consumers and then measure exclusive retired SQL."
+        "nextAction": "Census at 0ff6f2bd5: REAL but narrower than the title - both allowedPaths execute zero TS SQL and all reads run through the Rust command-plan transport, but the nextAction's signed-Axum surface does not exist: payments list and statements have no signed native route, payments detail has a config-gated signed route with a live TS fallback, and trial-balance remains TS-only. Slices: (1) signed native Axum read routes (lead-only composition+Rust, outside current allowedPaths); (2) cut the route.ts payments/statements branches and delete the detail fallback; (3) remove the TS consumers; (4) measure retired SQL (expect 0); (5) refresh the stale next-api-route-retirement blocker 2 (route.ts:416 inline SQL is already gone, allPeriods is native). Finance lib 234/0, read-plan 206/206, navigation 67/67. Keep the task open with scopeRefinementRequired until the sign-off decision to close on the command-plan precedent."
       },
       {
         "goalId": "G4",
@@ -317961,7 +317971,7 @@
         "checks": [],
         "retainedLegacy": [],
         "blocker": "Recovery: Lease r26 expired at 08:08Z while investigating cutover.pms.imports-post-write; same g5 lead session resumes, reviewed WIP (no code edits were made in r26), previous run stopped.",
-        "nextAction": "Cutover gate wired at 03110217b and approve-input integrity landed at b2e77cce0: ApproveInput carries expectedVersion (enforced when sent) in TS order after the cutover gate, Finance approval independence uses the existing iam_same_person probe (403 PMS_IMPORT_INDEPENDENT), approved_by is bound to the composition actor, BatchFacts carries created_by/approved_by/opening_journal_id, and derive_batch_id is exported (not yet enforced). PMS lib 198/0 with env, native-pms-imports-cutover 6/6, PG property-cutover 2/2. Still open: (1) S1 Finance verifyOpening facts port (customer, opening journal by chart/businessDate, opening invoices, schedules, GL balances - five native Finance SQLs exist, Rust port missing); (2) S3 PMS-engine simulate port (rate.save/guest.save planners + snapshot-aware validation); (3) applied() TS mirror (PMS_IMPORT_APPROVAL with expectedVersion/approved_by); (4) native permission interpretation; (5) lead composition injection of derive_batch_id; (6) apply orchestration and lead route cutover. Plan: .scratch/dev/verify/pms-verify-opening-plan-20261210.md",
+        "nextAction": "Cutover gate 03110217b, approve-input integrity b2e77cce0 and the applied approval mirror e225117e7 are wired: AppliedInput/ApproveInput expectedVersion (Option compat), TS-order PMS_IMPORT_STALE/APPROVAL checks, iam_same_person independence, actor-bound approved_by and derive_batch_id. PMS lib 204/0 with env, native-pms-imports-cutover 7/7, PG property-cutover 2/2. Still open: (1) S1 Finance verifyOpening port (five native Finance SQLs exist; needs a Finance-owned read port + pms pure checks + CutoverFacts.accounts); (2) S3 PMS-engine simulate port (rate.save/guest.save planners + snapshot-aware validation); (3) native permission interpretation; (4) lead composition injection of derive_batch_id; (5) apply orchestration and lead route cutover. Plan: .scratch/dev/verify/pms-verify-opening-plan-20261210.md",
         "handoff": {
           "runId": "run-20261207-g5-lead-r26",
           "agentId": "g5-lead",
