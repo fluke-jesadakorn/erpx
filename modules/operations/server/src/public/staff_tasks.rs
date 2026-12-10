@@ -12,15 +12,14 @@ pub use crate::application::staff_tasks::{
     RouteFact, RoutineTaskWrite, SaveTaskMode, SaveTaskPlan, StaffFact, StaffTaskFuture,
     StaffTaskRepository, StaffTaskSources, TransitionTaskPlan, can_attach_task, delegate_task,
     escalate_staff_tasks, list_tasks, revoke_task_delegation, save_task, save_task_mode,
-    task_detail, task_is_assigned, transition_task,
+    staff_task_work_rows, task_detail, task_is_assigned, transition_task,
 };
 pub use crate::domain::staff_tasks::{
     ActiveDelegation, AlertTask, ApprovalView, AttachmentRow, DecisionFact, DelegateTaskCommand,
     DelegationHistoryRow, MAX_ALERTS, MAX_APPROVERS, MAX_DESCRIPTION, MAX_LIST, MAX_TITLE,
     RevokeTaskDelegationCommand, SaveTaskCommand, StaffTaskActor, StaffTaskAlertResult,
-    TaskSourceWitness,
-    StoredTaskReceipt, TaskAccessFacts, TaskAction, TaskDetail, TaskReceipt, TaskRow, TaskScope,
-    TransitionPlan, TransitionTaskCommand, can_attach, can_configure, delegation_record_id,
-    fingerprint_json, is_assigned, permitted_actions, plan_transition, require_scope,
-    task_record_id,
+    StaffTaskWorkRow, StoredTaskReceipt, TaskAccessFacts, TaskAction, TaskDetail, TaskReceipt,
+    TaskRow, TaskScope, TaskSourceWitness, TransitionPlan, TransitionTaskCommand, can_attach,
+    can_configure, current_approver_name, delegation_record_id, fingerprint_json, is_assigned,
+    permitted_actions, plan_transition, require_scope, staff_task_work_row, task_record_id,
 };

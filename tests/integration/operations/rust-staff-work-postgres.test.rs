@@ -3,10 +3,10 @@
 #[path = "../../support/operations/rust-operations-database.rs"]
 mod fixture;
 use erpx_operations_server::public::staff_tasks::{
-    AlertPlan, PgStaffTaskSources, PgStaffTasks, SaveTaskCommand, SaveTaskPlan, StaffTaskActor,
-    StaffTaskFactDelegates, StaffTaskFuture, StaffTaskRepository, TaskReceipt,
-    TransitionTaskCommand, TransitionTaskPlan, list_tasks, lock_staff_task_sources,
-    plan_transition,
+    AlertPlan, ApprovalView, PgStaffTaskSources, PgStaffTasks, ProjectFact, RouteFact,
+    SaveTaskCommand, SaveTaskPlan, StaffTaskActor, StaffTaskFactDelegates, StaffTaskFuture,
+    StaffTaskRepository, TaskReceipt, TaskScope, TransitionTaskCommand, TransitionTaskPlan,
+    list_tasks, lock_staff_task_sources, plan_transition, staff_task_work_rows,
 };
 use erpx_platform_runtime_server::public::postgres::{
     DatabasePool, MigrationTrack, load_migrations, migrate_database,
@@ -17,7 +17,8 @@ use std::sync::atomic::{AtomicI64, Ordering};
 static NOW: AtomicI64 = AtomicI64::new(1_790_000_000_000);
 
 async fn migrate(pool: &DatabasePool) {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
+    let root =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
     let migrations = load_migrations(&root, MigrationTrack::HoldingWrite)
         .await
         .unwrap();
@@ -294,6 +295,159 @@ async fn alerts_are_deduplicated_by_owner_notification_identity() {
             !repository.stage_alert(plan).await.unwrap(),
             "the same task/version/user alert is emitted once"
         );
+        tx.rollback().await.unwrap();
+    })
+    .await;
+}
+
+struct WorkDelegates;
+
+impl StaffTaskFactDelegates for WorkDelegates {
+    fn same_person<'a>(
+        &'a mut self,
+        unit: Option<&'a mut sqlx::PgConnection>,
+        actor: &'a StaffTaskActor,
+        user_id: &'a str,
+    ) -> StaffTaskFuture<'a, bool, erpx_platform_shared_server::public::BusinessError> {
+        Box::pin(async move {
+            let Some(connection) = unit else {
+                return Ok(actor.user_id == user_id);
+            };
+            Ok(sqlx::query_scalar::<_, bool>("SELECT iam_same_person($1, $2, $3)")
+                .bind(user_id)
+                .bind(&actor.user_id)
+                .bind(&actor.company_id)
+                .fetch_one(&mut *connection)
+                .await
+                .unwrap())
+        })
+    }
+
+    fn project<'a>(
+        &'a mut self,
+        _unit: Option<&'a mut sqlx::PgConnection>,
+        _company_id: &'a str,
+        project_id: &'a str,
+    ) -> StaffTaskFuture<'a, Option<ProjectFact>, erpx_platform_shared_server::public::BusinessError>
+    {
+        Box::pin(async move {
+            Ok(match project_id {
+                "proj-1" => Some(ProjectFact {
+                    owner_user_id: "proj-owner".into(),
+                    title: "Website relaunch".into(),
+                }),
+                _ => None,
+            })
+        })
+    }
+
+    fn approval_view<'a>(
+        &'a mut self,
+        _unit: Option<&'a mut sqlx::PgConnection>,
+        actor: &'a StaffTaskActor,
+        _task: &'a erpx_operations_server::public::staff_tasks::TaskRow,
+    ) -> StaffTaskFuture<'a, ApprovalView, erpx_platform_shared_server::public::BusinessError> {
+        Box::pin(async move {
+            Ok(ApprovalView {
+                state: "pending".into(),
+                phase: Some("start".into()),
+                can_decide: actor.user_id == "approver",
+                blocked_reason: None,
+                steps: serde_json::json!([
+                    {"state": "pending", "approverName": "Olga Approver"}
+                ]),
+            })
+        })
+    }
+
+    fn task_route<'a>(
+        &'a mut self,
+        _unit: Option<&'a mut sqlx::PgConnection>,
+        _scope: &'a TaskScope,
+        _creator_user_id: &'a str,
+        _assignee_user_id: &'a str,
+        phase: &'a str,
+        _approvers: &'a [String],
+        _service_task: bool,
+    ) -> StaffTaskFuture<'a, RouteFact, erpx_platform_shared_server::public::BusinessError> {
+        Box::pin(async move {
+            Ok(RouteFact {
+                blocked_reason: (phase == "start").then(|| "Start route blocked".to_owned()),
+            })
+        })
+    }
+
+    fn person_name<'a>(
+        &'a mut self,
+        _unit: Option<&'a mut sqlx::PgConnection>,
+        _company_id: &'a str,
+        user_id: &'a str,
+    ) -> StaffTaskFuture<'a, Option<String>, erpx_platform_shared_server::public::BusinessError>
+    {
+        Box::pin(async move {
+            Ok(match user_id {
+                "creator" => Some("Creator Name".into()),
+                "worker" => Some("Worker Name".into()),
+                _ => None,
+            })
+        })
+    }
+}
+
+#[tokio::test]
+async fn staff_task_work_rows_scope_actions_and_blocked_over_postgres() {
+    fixture::with_database(2, |holding| async move {
+        migrate(&holding).await;
+        sqlx::raw_sql(
+            "INSERT INTO staff_projects(id,company_id,title,owner_user_id,version,created_at,updated_at) VALUES\
+             ('proj-1','company','Website relaunch','proj-owner',1,0,0);\
+             INSERT INTO staff_tasks(id,company_id,branch_id,department_id,title,creator_user_id,\
+             assignee_user_id,due_at,project_id,start_approvers_json,completion_approvers_json,state,version,created_at,updated_at) VALUES\
+             ('task-own','company','branch','department','Own ready task','creator','creator',1790000000000,'proj-1','[]','[]','ready',1,0,300),\
+             ('task-draft','company','branch','department','Draft task','creator','worker',1790000000000,NULL,'[\"approver\"]','[]','draft',1,0,200),\
+             ('task-done','company','branch','department','Done task','other','creator',1790000000000,NULL,'[]','[]','completed',1,0,100);",
+        )
+        .execute(holding.raw())
+        .await
+        .unwrap();
+
+        let mut tx = serializable(&holding).await;
+        lock_staff_task_sources(&mut tx).await.unwrap();
+        let mut repository = PgStaffTasks::new(&mut tx);
+        let mut sources = PgStaffTaskSources::new(WorkDelegates);
+        let now = NOW.load(Ordering::SeqCst);
+        let rows = staff_task_work_rows(&actor(), &mut repository, &mut sources, now)
+            .await
+            .unwrap();
+        let by_id = |id: &str| rows.iter().find(|row| row.id == id).unwrap().clone();
+        assert_eq!(rows.len(), 3);
+        let own = by_id("task-own");
+        assert_eq!(own.assignee_name, "Creator Name");
+        assert_eq!(own.project_title.as_deref(), Some("Website relaunch"));
+        assert!(own.permitted_actions.iter().any(|action| action == "start"));
+        assert!(own.permitted_actions.iter().any(|action| action == "complete"));
+        assert_eq!(own.blocked_reason, None);
+        // Ordinary tasks have no approval view, hence no current approver.
+        assert_eq!(own.current_approver_name, None);
+        let draft = by_id("task-draft");
+        assert_eq!(draft.current_approver_name.as_deref(), Some("Olga Approver"));
+        assert_eq!(draft.blocked_reason.as_deref(), Some("Start route blocked"));
+        assert!(draft.permitted_actions.iter().any(|action| action == "edit"));
+        assert!(!draft.permitted_actions.iter().any(|action| action == "submit"));
+        let done = by_id("task-done");
+        assert_eq!(done.state, "completed");
+        assert!(done.permitted_actions.is_empty());
+
+        // Denied actors (no records.read) read empty, never an error.
+        let mut denied = actor();
+        denied.permissions.clear();
+        assert!(
+            staff_task_work_rows(&denied, &mut repository, &mut sources, now)
+                .await
+                .unwrap()
+                .is_empty()
+        );
+
         tx.rollback().await.unwrap();
     })
     .await;

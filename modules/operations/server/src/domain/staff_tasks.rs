@@ -259,6 +259,69 @@ pub struct TaskDetail {
     pub attachments: Vec<AttachmentRow>,
 }
 
+/// One decorated staff-task work row: exactly the facts the retained
+/// `getStaffWork` projection reads (permitted actions, blocked
+/// reason and current approver name resolved by the application).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct StaffTaskWorkRow {
+    pub id: String,
+    pub title: String,
+    pub state: String,
+    pub assignee_name: String,
+    pub assignee_user_id: String,
+    pub creator_user_id: String,
+    pub project_title: Option<String>,
+    pub due_at: Option<i64>,
+    pub updated_at: i64,
+    pub permitted_actions: Vec<String>,
+    pub blocked_reason: Option<String>,
+    pub current_approver_name: Option<String>,
+}
+
+/// Derive the current approver display name from the approval view's
+/// steps JSON: the first pending step's `approverName`, exactly the
+/// field the Workflow staff-approval view serializes per step.
+pub fn current_approver_name(steps: &serde_json::Value) -> Option<String> {
+    let steps = steps.as_array()?;
+    let pending = steps
+        .iter()
+        .find(|step| step.get("state").and_then(serde_json::Value::as_str) == Some("pending"))?;
+    let name = pending.get("approverName")?.as_str()?;
+    (!name.trim().is_empty()).then(|| name.to_owned())
+}
+
+/// Pure per-row decoration shared by the staff-task work read:
+/// permitted actions from the retained domain policy over the
+/// resolved access/approval facts and the final blocked reason.
+pub fn staff_task_work_row(
+    task: &TaskRow,
+    facts: &TaskAccessFacts,
+    approval: &ApprovalView,
+    blocked_reason: Option<String>,
+    assignee_name: String,
+    project_title: Option<String>,
+) -> Result<StaffTaskWorkRow, BusinessError> {
+    Ok(StaffTaskWorkRow {
+        id: task.id.clone(),
+        title: task.title.clone(),
+        state: task.state.clone(),
+        assignee_name,
+        assignee_user_id: task.assignee_user_id.clone(),
+        creator_user_id: task.creator_user_id.clone(),
+        project_title,
+        due_at: task.due_at,
+        updated_at: task.updated_at,
+        permitted_actions: permitted_actions(
+            task,
+            facts,
+            Some(approval),
+            blocked_reason.as_deref(),
+        )?,
+        blocked_reason,
+        current_approver_name: current_approver_name(&approval.steps),
+    })
+}
+
 /// Cross-owner facts resolved by composition for one task. `same_person` uses
 /// the current IAM mapping, not a raw string comparison.
 #[derive(Clone, Debug, Default)]
@@ -904,4 +967,141 @@ fn user(value: &str) -> Result<(), BusinessError> {
         ));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn task(state: &str) -> TaskRow {
+        TaskRow {
+            id: "task-1".into(),
+            company_id: "company".into(),
+            branch_id: Some("branch".into()),
+            department_id: Some("department".into()),
+            title: "Inspect deliveries".into(),
+            description: String::new(),
+            creator_user_id: "creator".into(),
+            assignee_user_id: "assignee".into(),
+            due_at: Some(1_790_000_000_000),
+            project_id: Some("proj-1".into()),
+            start_approvers_json: "[]".into(),
+            completion_approvers_json: "[]".into(),
+            state: state.into(),
+            blocked_reason: None,
+            revision: 1,
+            version: 2,
+            template_id: None,
+            template_version: None,
+            schedule_id: None,
+            occurrence_at: None,
+            completion_note: String::new(),
+            active_delegation_id: None,
+            active_delegate_user_id: None,
+            active_delegate_name: None,
+            active_delegate_expires_at: None,
+            active_delegate_reason: None,
+            active_delegate_version: None,
+            created_at: 10,
+            updated_at: 100,
+        }
+    }
+
+    fn facts() -> TaskAccessFacts {
+        TaskAccessFacts {
+            same_creator: false,
+            same_assignee: true,
+            same_delegate: false,
+            same_project_owner: false,
+            approver: false,
+            project_member: false,
+        }
+    }
+
+    fn approval(can_decide: bool) -> ApprovalView {
+        ApprovalView {
+            state: "pending".into(),
+            phase: Some("start".into()),
+            can_decide,
+            blocked_reason: None,
+            steps: serde_json::json!([
+                {"state": "approved", "approverName": "Done Person"},
+                {"state": "pending", "approverName": "Olga Approver"},
+                {"state": "pending", "approverName": "Second"},
+            ]),
+        }
+    }
+
+    #[test]
+    fn work_row_carries_permitted_actions_and_current_approver() {
+        let shown = staff_task_work_row(
+            &task("ready"),
+            &facts(),
+            &approval(true),
+            None,
+            "Assignee Name".into(),
+            Some("Website relaunch".into()),
+        )
+        .unwrap();
+        assert_eq!(shown.id, "task-1");
+        assert_eq!(shown.title, "Inspect deliveries");
+        assert_eq!(shown.state, "ready");
+        assert_eq!(shown.assignee_name, "Assignee Name");
+        assert_eq!(shown.assignee_user_id, "assignee");
+        assert_eq!(shown.creator_user_id, "creator");
+        assert_eq!(shown.project_title.as_deref(), Some("Website relaunch"));
+        assert_eq!(shown.due_at, Some(1_790_000_000_000));
+        assert_eq!(shown.updated_at, 100);
+        // Ordinary ready task for the assignee: complete + start, plus
+        // approve/reject from the decidable approval view.
+        assert_eq!(
+            shown.permitted_actions,
+            ["complete", "start", "approve", "reject"]
+        );
+        assert_eq!(shown.blocked_reason, None);
+        assert_eq!(
+            shown.current_approver_name.as_deref(),
+            Some("Olga Approver")
+        );
+    }
+
+    #[test]
+    fn blocked_reason_suppresses_submit_and_actions() {
+        let shown = staff_task_work_row(
+            &task("draft"),
+            &TaskAccessFacts {
+                same_creator: true,
+                ..facts()
+            },
+            &approval(false),
+            Some("Route blocked".into()),
+            "Assignee Name".into(),
+            None,
+        )
+        .unwrap();
+        assert_eq!(shown.blocked_reason.as_deref(), Some("Route blocked"));
+        assert_eq!(
+            shown.permitted_actions,
+            ["edit", "revise", "cancel", "delegate"]
+        );
+        assert_eq!(
+            shown.current_approver_name.as_deref(),
+            Some("Olga Approver")
+        );
+    }
+
+    #[test]
+    fn current_approver_name_skips_non_pending_and_blank_steps() {
+        assert_eq!(
+            current_approver_name(
+                &serde_json::json!([{"state": "approved", "approverName": "Done"}])
+            ),
+            None
+        );
+        assert_eq!(
+            current_approver_name(&serde_json::json!([{"state": "pending", "approverName": "  "}])),
+            None
+        );
+        assert_eq!(current_approver_name(&serde_json::Value::Null), None);
+    }
 }

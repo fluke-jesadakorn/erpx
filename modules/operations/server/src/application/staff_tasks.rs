@@ -8,13 +8,12 @@
 use crate::domain::staff_tasks::{
     ActiveDelegation, ApprovalView, AttachmentRow, DecisionFact, DelegateTaskCommand,
     DelegationHistoryRow, MAX_ALERTS, MAX_LIST, RevokeTaskDelegationCommand, SaveTaskCommand,
-    TaskSourceWitness,
     StaffTaskActor, StaffTaskAlertResult, StoredTaskReceipt, TaskAccessFacts, TaskAction,
-    TaskDetail, TaskReceipt, TaskRow, TaskScope, TransitionPlan, TransitionTaskCommand, can_attach,
-    can_configure, delegation_record_id, delegation_required, fingerprint_json,
-    idempotency_conflict, incomplete_receipt, invalid_receipt, is_assigned, missing_delegation,
-    permitted_actions, plan_transition, require_scope, task_access_denied, task_not_found,
-    task_record_id,
+    TaskDetail, TaskReceipt, TaskRow, TaskScope, TaskSourceWitness, TransitionPlan,
+    TransitionTaskCommand, can_attach, can_configure, delegation_record_id, delegation_required,
+    fingerprint_json, idempotency_conflict, incomplete_receipt, invalid_receipt, is_assigned,
+    missing_delegation, permitted_actions, plan_transition, require_scope, task_access_denied,
+    task_not_found, task_record_id,
 };
 use erpx_platform_shared_server::public::{BusinessError, CommandKey, FailureKind};
 use std::future::Future;
@@ -561,6 +560,108 @@ where
     Ok(visible)
 }
 
+/// Decorated staff-task work rows for Work Projection: the retained
+/// `listTasks` visibility read, then per row the retained
+/// `taskWorkState` facts (approval view, route-phase blocked
+/// reasons for non-terminal rows, permitted actions) plus the
+/// assignee/project display names. A `Forbidden`/`NotFound` read
+/// refusal (no `records.read` / no `operations` module) returns an
+/// empty queue; a stale context propagates. Source-row readability
+/// (`readablePost`) is not applied: the native task row carries no
+/// source-post field, so collaboration-sourced rows cannot be
+/// filtered here — composition retains that check with its richer
+/// row source.
+pub async fn staff_task_work_rows<R, S>(
+    actor: &StaffTaskActor,
+    repository: &mut R,
+    sources: &mut S,
+    now: i64,
+) -> Result<Vec<crate::domain::staff_tasks::StaffTaskWorkRow>, R::Error>
+where
+    R: StaffTaskRepository,
+    S: StaffTaskSources,
+    R::Error: From<S::Error> + From<BusinessError>,
+{
+    match actor.require_read(now) {
+        Ok(()) => {}
+        Err(error)
+            if matches!(
+                error.kind,
+                erpx_platform_shared_server::public::FailureKind::Forbidden
+                    | erpx_platform_shared_server::public::FailureKind::NotFound
+            ) =>
+        {
+            return Ok(Vec::new());
+        }
+        Err(error) => return Err(error.into()),
+    }
+    let rows = list_tasks(actor, repository, sources, None, now).await?;
+    let mut out = Vec::with_capacity(rows.len());
+    for row in rows {
+        let access = facts(actor, &row, repository, sources).await?;
+        let approval = sources
+            .approval_view(repository.connection(), actor, &row)
+            .await?;
+        let mut blocked = approval
+            .blocked_reason
+            .clone()
+            .or_else(|| row.blocked_reason.clone());
+        if !row.is_terminal() {
+            let phases: &[&str] = match row.state.as_str() {
+                "draft" => &["start", "completion"],
+                "ready" | "in_progress" | "rework" | "start_approval" => &["completion"],
+                _ => &[],
+            };
+            for phase in phases {
+                if blocked.is_some() {
+                    break;
+                }
+                let approvers = if *phase == "start" {
+                    row.start_approvers()?
+                } else {
+                    row.completion_approvers()?
+                };
+                let route = sources
+                    .task_route(
+                        repository.connection(),
+                        &row.scope(),
+                        &row.creator_user_id,
+                        &row.assignee_user_id,
+                        phase,
+                        &approvers,
+                        false,
+                    )
+                    .await?;
+                blocked = route.blocked_reason;
+            }
+        }
+        let assignee_name = sources
+            .person_name(
+                repository.connection(),
+                &actor.company_id,
+                &row.assignee_user_id,
+            )
+            .await?
+            .unwrap_or_else(|| row.assignee_user_id.clone());
+        let project_title = match row.project_id.as_deref() {
+            Some(project_id) => sources
+                .project(repository.connection(), &actor.company_id, project_id)
+                .await?
+                .map(|project| project.title),
+            None => None,
+        };
+        out.push(crate::domain::staff_tasks::staff_task_work_row(
+            &row,
+            &access,
+            &approval,
+            blocked,
+            assignee_name,
+            project_title,
+        )?);
+    }
+    Ok(out)
+}
+
 pub async fn task_detail<R, S>(
     actor: &StaffTaskActor,
     repository: &mut R,
@@ -977,7 +1078,13 @@ where
         .await?;
     if let Some(witness) = input.source.as_ref() {
         sources
-            .bind_task_source(repository.connection(), actor, &record_id, &source_key, witness)
+            .bind_task_source(
+                repository.connection(),
+                actor,
+                &record_id,
+                &source_key,
+                witness,
+            )
             .await?;
     }
     check_receipt(receipt, &record_id, state, version).map_err(Into::into)
@@ -1002,10 +1109,12 @@ fn routine_task_row(
         assignee_user_id: input.assignee_user_id.clone(),
         due_at: routine.due_at_millis.or(input.due_millis()?),
         project_id: input.project_id.clone(),
-        start_approvers_json: serde_json::to_string(&input.start_approvers)
-            .map_err(|_| BusinessError::invalid("TASK_FIELDS_INVALID", "The approval route is invalid."))?,
-        completion_approvers_json: serde_json::to_string(&input.completion_approvers)
-            .map_err(|_| BusinessError::invalid("TASK_FIELDS_INVALID", "The approval route is invalid."))?,
+        start_approvers_json: serde_json::to_string(&input.start_approvers).map_err(|_| {
+            BusinessError::invalid("TASK_FIELDS_INVALID", "The approval route is invalid.")
+        })?,
+        completion_approvers_json: serde_json::to_string(&input.completion_approvers).map_err(
+            |_| BusinessError::invalid("TASK_FIELDS_INVALID", "The approval route is invalid."),
+        )?,
         state: routine.state.clone(),
         blocked_reason: routine.blocked_reason.clone(),
         revision: 1,
