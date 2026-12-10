@@ -25,14 +25,29 @@ import {
   type NativeCollaborationFollowup,
 } from '@erpx/collaboration-server/adapters/native-collaboration-command';
 
-async function runGuardEffects(database: SqlDatabase, effects: SqlStatement[], actor: CommandActor, key: string): Promise<void> {
+/**
+ * Run guard effects in their original order on the caller's unit. Lazy
+ * native descriptors (no `sql` string, e.g. the identity plan guards)
+ * execute through their own `run()`, which captures the caller database
+ * at creation; they are not driver statements and must never enter a
+ * batch. Real prepared statements batch on the caller database, so a
+ * statement bound to another database still fails closed with
+ * `CROSS_DATABASE_TRANSACTION`. Marker descriptors receive the caller
+ * database explicitly through `withContext` before they run.
+ */
+export async function runGuardEffects(database: SqlDatabase, effects: SqlStatement[], actor: CommandActor, key: string): Promise<void> {
   const pending: SqlStatement[] = [];
   const flush = async () => { if (pending.length) await database.batch(pending.splice(0)); };
-  for (const effect of effects) {
-    const candidate = effect as SqlStatement & { __nativeWrite?: boolean; __nativeGuard?: boolean; withContext?: (context: { companyId: string; db: SqlDatabase; key: string; now: number }) => SqlStatement };
+  for (const item of effects) {
+    const effect = (item && typeof (item as { then?: unknown }).then === 'function' ? await item : item) as SqlStatement;
+    if (!effect) continue;
+    const candidate = effect as SqlStatement & { sql?: unknown; __nativeWrite?: boolean; __nativeGuard?: boolean; withContext?: (context: { companyId: string; db: SqlDatabase; key: string; now: number }) => SqlStatement };
     if ((candidate.__nativeWrite === true || candidate.__nativeGuard === true) && typeof candidate.withContext === 'function') {
       await flush();
       await candidate.withContext({ companyId: actor.companyId, db: database, key, now: Date.now() }).run();
+    } else if (typeof candidate.run === 'function' && typeof candidate.sql !== 'string') {
+      await flush();
+      await candidate.run();
     } else pending.push(effect);
   }
   await flush();

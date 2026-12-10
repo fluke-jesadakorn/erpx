@@ -1,14 +1,121 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
+import type { SqlDatabase, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 vi.mock('server-only', () => ({}));
+// Fakes for the nativeCollaborationCommit guard-flush tests below. A fake
+// database reproduces the driver batch contract: only statements prepared
+// on that same database instance may batch, anything else is cross-db.
+const guardFx = vi.hoisted(() => {
+  const state = {
+    order: [] as string[],
+    nativeCalls: [] as Array<{ kind: string; values: readonly unknown[] }>,
+    failLabel: null as string | null,
+    failError: null as Error | null,
+  };
+  const result = () => ({ results: [] as Array<Record<string, unknown>>, success: true, meta: { changes: 1, duration: 0 } });
+  const maybeFail = (label: string) => {
+    if (state.failLabel === label) throw state.failError ?? new Error(label);
+  };
+  function db(label: string) {
+    const database = {
+      label,
+      prepare(sql: string) {
+        const statement = {
+          sql,
+          database,
+          bind(...args: unknown[]) {
+            return { ...statement, args };
+          },
+          async run() { state.order.push(`run:${label}:${sql}`); maybeFail(sql); return result(); },
+          async first() { return null; },
+          async all() { return result(); },
+          async raw() { return []; },
+        };
+        return statement;
+      },
+      async batch(statements: Array<{ sql?: unknown; database?: unknown }>) {
+        if (statements.some((statement) => typeof statement.sql !== 'string' || statement.database !== database)) throw new Error('CROSS_DATABASE_TRANSACTION');
+        state.order.push(`batch:${label}:${statements.map((statement) => String(statement.sql)).join(',')}`);
+        return statements.map(() => result());
+      },
+      async exec() { return { count: 1, duration: 0 }; },
+    };
+    return database;
+  }
+  function lazy(captured: { label: string }, label: string) {
+    const descriptor = {
+      bind() { return descriptor; },
+      async run() { state.order.push(`lazy:${label}@${captured.label}`); maybeFail(label); return result(); },
+      async first() { await descriptor.run(); return null; },
+      async all() { return descriptor.run(); },
+      async raw() { return []; },
+    };
+    return descriptor;
+  }
+  function marker(label: string) {
+    let context: { db?: { label: string } } | undefined;
+    const descriptor = {
+      __nativeWrite: true,
+      kind: label,
+      values: [] as unknown[],
+      withContext(next: { db?: { label: string } }) { context = next; return descriptor; },
+      bind() { return descriptor; },
+      async run() { state.order.push(`marker:${label}@${context?.db?.label}`); maybeFail(label); return result(); },
+      async first() { await descriptor.run(); return null; },
+      async all() { return descriptor.run(); },
+      async raw() { return []; },
+    };
+    return descriptor;
+  }
+  return { state, result, db, lazy, marker };
+});
+vi.mock('@erpx/identity-access-server/public/iam-store', () => ({
+  iamMutationGuards: (database: { label: string }) => [guardFx.lazy(database, 'iam-lazy')],
+}));
+vi.mock('@erpx/identity-access-server/public/workflow-command-authority', () => ({
+  createWorkflowCommandGuards: () => ({
+    workflowWorkContextGuards: () => [],
+    workflowAssignmentGuard: () => guardFx.marker('assignment-marker'),
+  }),
+  workflowActiveContext: async () => null,
+  workflowActiveGrant: async () => false,
+}));
+vi.mock('@erpx/workflow-server/public/command-guards', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@erpx/workflow-server/public/command-guards')>();
+  return { ...actual, workContextGuards: (database: { label: string }) => [guardFx.lazy(database, 'work-context-lazy')] };
+});
+vi.mock('@erpx/workflow-server/public/command-policies', () => ({
+  prepareOwnerCommandStatements: async (_db: unknown, _actor: unknown, _key: string, _operation: string, _input: unknown, _recordId: string, _version: number, effects: unknown) => effects,
+}));
+vi.mock('@erpx/workflow-server/public/commands', () => ({
+  replayCommand: async () => null,
+}));
+vi.mock('@erpx/workflow-server/public/command-assertion-effects', () => ({
+  clearWorkflowCommandAssertions: () => ({
+    run: async () => { guardFx.state.order.push('clear-assertions'); return guardFx.result(); },
+  }),
+}));
+vi.mock('@erpx/collaboration-server/adapters/native-owner-write', () => ({
+  isNativeOwnerWrite: (value: unknown) => !!value && typeof value === 'object' && (value as { __collabWrite?: unknown }).__collabWrite === true,
+}));
+vi.mock('@erpx/collaboration-server/adapters/native-collaboration-command', () => ({
+  nativeCollaborationCommand: async (_actor: unknown, kind: string, values: readonly unknown[]) => {
+    guardFx.state.nativeCalls.push({ kind, values });
+    guardFx.state.order.push(`native:${kind}`);
+    return {};
+  },
+}));
 import {
   nativeCollaborationGuard,
   nativeOwnerReadAll,
   nativeOwnerReadFirst,
   nativeOwnerReadPlan,
 } from '../../../modules/collaboration/server/src/adapters/native-owner-read';
+import {
+  nativeCollaborationCommit,
+  runGuardEffects,
+} from '../../../modules/collaboration/server/src/adapters/native-command-commit';
 import { planSql } from '../../support/collaboration/native-plan';
 
 const root = resolve(process.cwd(), 'modules/collaboration/server/src');
@@ -285,5 +392,93 @@ describe('Collaboration native read family 4', () => {
   expect(purchases).toContain("'work_social_unclaimable_pick'");
   expect(purchases).not.toContain('requestedSourcesSelect(');
   expect(purchases).toContain('sourceAccessSql');
+  });
+});
+
+describe('nativeCollaborationCommit guard flush on the caller unit', () => {
+  const actor = {
+    userId: 'user-1',
+    assignmentId: 'assignment-1',
+    role: 'member',
+    companyId: 'company-1',
+    branchId: null,
+    departmentId: null,
+  } as unknown as Parameters<typeof nativeCollaborationCommit>[1];
+  const effects = (values: unknown[]) => values as unknown as SqlStatement[];
+  const asDb = (value: ReturnType<typeof guardFx.db>) => value as unknown as SqlDatabase;
+
+  beforeEach(() => {
+    guardFx.state.order.length = 0;
+    guardFx.state.nativeCalls.length = 0;
+    guardFx.state.failLabel = null;
+    guardFx.state.failError = null;
+  });
+
+  it('runs lazy and marker guards on the caller unit in order, batching real statements between them', async () => {
+    const caller = guardFx.db('caller');
+    const write = { __collabWrite: true, __nativeWrite: true, kind: 'social_home_draft_prepare', values: ['draft-1'] };
+    const result = await nativeCollaborationCommit(
+      asDb(caller), actor, 'guard-flush-key-1', 'social.draft.save', { body: 'hi' }, 'draft-1', 1, { id: 'draft-1' },
+      effects([caller.prepare('sql-1'), guardFx.lazy(caller, 'repo-lazy'), write]),
+    );
+    expect(result).toEqual({ id: 'draft-1' });
+    expect(guardFx.state.order).toEqual([
+      'lazy:work-context-lazy@caller',
+      'lazy:iam-lazy@caller',
+      'marker:assignment-marker@caller',
+      'batch:caller:sql-1',
+      'lazy:repo-lazy@caller',
+      'native:social_home_draft_prepare',
+      'clear-assertions',
+    ]);
+    expect(guardFx.state.nativeCalls).toEqual([{ kind: 'social_home_draft_prepare', values: ['draft-1'] }]);
+  });
+
+  it('resolves thenable effects and gives marker guards the caller database through withContext', async () => {
+    const caller = guardFx.db('caller');
+    await runGuardEffects(asDb(caller), effects([
+      Promise.resolve(guardFx.lazy(caller, 'thenable-lazy')),
+      guardFx.marker('foreign-marker'),
+    ]), actor, 'guard-flush-key-1');
+    expect(guardFx.state.order).toEqual([
+      'lazy:thenable-lazy@caller',
+      'marker:foreign-marker@caller',
+    ]);
+  });
+
+  it('still refuses a real statement prepared on another database and never reaches the native command', async () => {
+    const caller = guardFx.db('caller');
+    const foreign = guardFx.db('foreign');
+    await expect(runGuardEffects(asDb(caller), effects([
+      foreign.prepare('foreign-sql'),
+      guardFx.lazy(caller, 'after-foreign'),
+    ]), actor, 'guard-flush-key-1')).rejects.toThrow('CROSS_DATABASE_TRANSACTION');
+    expect(guardFx.state.order).toEqual([]);
+
+    await expect(nativeCollaborationCommit(
+      asDb(caller), actor, 'guard-flush-key-2', 'social.draft.save', { body: 'hi' }, 'draft-1', 1, { id: 'draft-1' },
+      effects([foreign.prepare('foreign-sql'), { __collabWrite: true, __nativeWrite: true, kind: 'social_home_draft_prepare', values: ['draft-1'] }]),
+    )).rejects.toThrow('CROSS_DATABASE_TRANSACTION');
+    expect(guardFx.state.nativeCalls).toEqual([]);
+    expect(guardFx.state.order).not.toContain('clear-assertions');
+  });
+
+  it('keeps the retained failure mapping: financial guard failures map, other failures propagate unchanged', async () => {
+    const caller = guardFx.db('caller');
+    guardFx.state.failLabel = 'repo-lazy';
+    guardFx.state.failError = new Error('PERIOD_CLOSED');
+    await expect(nativeCollaborationCommit(
+      asDb(caller), actor, 'guard-flush-key-3', 'social.draft.save', { body: 'hi' }, 'draft-1', 1, { id: 'draft-1' },
+      effects([guardFx.lazy(caller, 'repo-lazy')]),
+    )).rejects.toMatchObject({ status: 409, code: 'PERIOD_CLOSED' });
+    expect(guardFx.state.nativeCalls).toEqual([]);
+
+    guardFx.state.order.length = 0;
+    guardFx.state.failError = new Error('BOOM_UNMAPPED');
+    await expect(nativeCollaborationCommit(
+      asDb(caller), actor, 'guard-flush-key-4', 'social.draft.save', { body: 'hi' }, 'draft-1', 1, { id: 'draft-1' },
+      effects([guardFx.lazy(caller, 'repo-lazy')]),
+    )).rejects.toThrow('BOOM_UNMAPPED');
+    expect(guardFx.state.nativeCalls).toEqual([]);
   });
 });
