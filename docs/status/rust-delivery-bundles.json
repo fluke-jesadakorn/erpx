@@ -9739,6 +9739,12 @@
         "commit": "5748c00b21356cb3f81ea715344aebcc3f153937",
         "bundles": [],
         "evidence": "Talent guard context forwarding: nativeTalentGuard now forwards the merged caller context ({...context, db ?? db, key ?? key, now ?? Date.now()}) to its inner workflow descriptor when withContext was supplied, leaving the exact prior wave3-execute fallback untouched otherwise; GuardContext widened with optional holdingId (additive for statement/write helpers). New guard-context suite 7/7 under the official runner after catalogue registration; talent unit dir 116 passed (one pre-existing read-tail-r42 pin failure unrelated to this slice); talent tsc clean. Support guard forwarding is the sequential follow-up closing this guard family."
+      },
+      {
+        "at": "2026-12-10T07:24:44.735Z",
+        "commit": "6508a05581dca90a46a39d73e5013ce38db59956",
+        "bundles": [],
+        "evidence": "Directory freshness census: no identity fix needed. The preview exclusion is deterministic fixture provenance: temporalFixture('directory') seeds config '{}' with no ldaps selection/observation rows, so iam_principal_active excludes the member at any time (iam_principal_active_before_external=true in the new pinning test). Plan binds (PC_LEGACY_DIRECTORY_STALE 300s window, transition deadline) are correct. Pinning test merged (identity lib 223/0, effective_authority PG incl. the new boundary test, account_auth 12/12); the fixture-provenance fix (ldaps config + selection/observation rows with observed_at equal to the identity's, arm() updates both stamps) is in progress on the meta commerce session."
       }
     ],
     "historicalExecutionPlans": [
