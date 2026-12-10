@@ -9533,6 +9533,14 @@
           "cutover.work_projection.feed-navigation-runtime"
         ],
         "evidence": "PMS booking policy f4f1d12ba: published-policy quotes price and stamp reservation/stay records exactly like TS (presence-only config.booking, earliest-deadline mutation aliasing, collection overrides, feeTaxBps), with FixedOffset deadlines exact for UTC/GMT/Bangkok and fail-closed elsewhere; PMS lib 260/0, cutover unit 9/9 (lead fixed the brittle simulation_input count pin), PG 4/4. Jiff dependency 9b14083e3 added; tzdb port in progress. Workflow leave 812f14974: owner-local workforce guard (people-payroll) plus leave resolution (saved route/instance, reporting chain, decoration-blocked can_manage, 409 route failures); workflow lib 101/0, DB-gated derivations pass. Inventory marked counts 08b73202b: MarkedCountAuthorityPort with the exact queued-authority/proof/purchase contract (service/POS/manufacturing/initial), inventory lib 123/0, service initial count 5/5 + PG 11/11; composition binding (identity queued-authority + PMS module conjunction) remains lead-side."
+      },
+      {
+        "at": "2026-12-10T05:20:43.894Z",
+        "commit": "ac3c03e4747e88f9d0340b4f0de427136b81d053",
+        "bundles": [
+          "cutover.learning.executive-generation-worker"
+        ],
+        "evidence": "Runtime executive drain: drain_executive_generation claims (with the interruption sweep), runs the injected prepare port on the same connection, settles Ready/Failed under the lease, and maps lease loss to Ok(LeaseLost) mirroring TS true-on-0-row settle; runtime lib 77/0, new drain PG suite 1/1, executive-connections PG 6/6, composition queue PG 2/2. Composition must supply the prepare port on the caller connection (its authorizer prepare cannot nest), decide the single settler for receipt/usage parity, and mount the drain in jobs.rs before the three TS drain call sites are retired."
       }
     ],
     "historicalExecutionPlans": [
@@ -294551,7 +294559,7 @@
           "nextAction": "Wire native provider and metric orchestration, then mount the native queue/worker and delete covered TypeScript execution. Terminal settlement proof pushed."
         },
         "scopeRefinementRequired": false,
-        "nextAction": "Wire native provider and metric orchestration, then mount the native queue/worker and delete covered TypeScript execution. Terminal settlement proof pushed. The native drain remains lead-side: claim_native/prepare/settle exist in the runtime crate, but the drain is still scheduled in platform/runtime/server/src/adapters/runtime/jobs.ts:110 and no executive worker is mounted in composition jobs.rs. Land the drain with the native cancel mount, then retire the TS drain after parity receipts."
+        "nextAction": "Wire native provider and metric orchestration, then mount the native queue/worker and delete covered TypeScript execution. Terminal settlement proof pushed. The native drain remains lead-side: claim_native/prepare/settle exist in the runtime crate, but the drain is still scheduled in platform/runtime/server/src/adapters/runtime/jobs.ts:110 and no executive worker is mounted in composition jobs.rs. Land the drain with the native cancel mount, then retire the TS drain after parity receipts. Owner-local drain landed at ac3c03e47: drain_executive_generation (claim->prepare port->settle on the caller's serializable unit, LeaseLost parity, fresh token per pass) plus a registered PG drain suite; runtime lib 77/0, drain PG 1/1, connections PG 6/6, queue PG 2/2. Lead still owes: composition prepare port (owner reads on the same connection; authorizer-based prepare cannot nest), settle-effects/receipt+usage parity decision (single settler, no double-settle), jobs.rs mount, and only then retiring the three TS drain call sites. Talent work-rows port is in progress as the next WP source."
       },
       {
         "id": "retire.files.non-field-attachment-scan",
