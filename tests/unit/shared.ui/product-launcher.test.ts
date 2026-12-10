@@ -23,6 +23,10 @@ it("opens the Apps Feed for a collaboration role without requiring Operations re
   expect(productOfficeLanding("apps", employee)).toBe("home");
   expect(productDestinationAvailable("apps", "home", employee)).toBe(true);
   expect(productDestinationAvailable("apps", "home", sales)).toBe(false);
+  // Original module-free staff keep the operations landing even with
+  // the social capability purchased (no module grant was ever made).
+  const moduleFree = { ...scope, modules: [] as string[], readyModules: ["operations"] };
+  expect(productOfficeLanding("apps", moduleFree)).toBe("home");
 });
 
 const choices = (): WorkspaceChoice[] => [buildWorkspaceHoldingChoice("acme", "Acme Holding", [

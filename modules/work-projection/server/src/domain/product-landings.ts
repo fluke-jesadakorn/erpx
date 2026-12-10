@@ -78,7 +78,11 @@ export function productOfficeLanding(id: ProductId, input: ProductLandingContext
   if (!definition) return null;
   if (id === "apps") {
     if (feedAvailable(input)) return definition.landing;
-    if (input.capabilities.includes("work.social") && !input.commercialAdmissionDeferred) return null;
+    // Module-holding social actors land on the feed only. Original
+    // module-free staff/retained-history roles keep the operations
+    // landing below (their home predates module grants), exactly as
+    // the standalone Routines destination treats them.
+    if (input.capabilities.includes("work.social") && !input.commercialAdmissionDeferred && input.modules.length) return null;
     return input.readyModules.includes("operations") &&
       (input.commercialAdmissionDeferred || input.capabilities.includes("work.today")) ? definition.landing : null;
   }
