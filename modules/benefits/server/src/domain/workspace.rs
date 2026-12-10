@@ -18,7 +18,7 @@ pub const PLAN_LIMIT: usize = 500;
 pub const WINDOW_LIMIT: usize = 500;
 pub const DEPENDENT_LIMIT: usize = 200;
 pub const ELECTION_LIMIT: usize = 1_000;
-const NAME_LIMIT: usize = 160;
+pub(crate) const NAME_LIMIT: usize = 160;
 const PROVIDER_LIMIT: usize = 160;
 const RELATIONSHIP_LIMIT: usize = 80;
 const ELIGIBILITY_LIMIT: usize = 120;
@@ -180,7 +180,7 @@ pub(crate) fn source_invalid() -> BusinessError {
     )
 }
 
-fn too_large() -> BusinessError {
+pub(crate) fn too_large() -> BusinessError {
     BusinessError::invalid(
         "BENEFITS_WORKSPACE_TOO_LARGE",
         "Narrow the Benefits workspace before reading it.",
@@ -813,7 +813,7 @@ pub struct BenefitsWorkspace {
     pub purchase: Option<BenefitsPurchaseControls>,
 }
 
-fn ordered<T>(rows: &[T], updated_at: impl Fn(&T) -> i64, id: impl Fn(&T) -> &str) -> bool {
+pub(crate) fn ordered<T>(rows: &[T], updated_at: impl Fn(&T) -> i64, id: impl Fn(&T) -> &str) -> bool {
     let mut previous: Option<(i64, &str)> = None;
     for row in rows {
         let current = (updated_at(row), id(row));

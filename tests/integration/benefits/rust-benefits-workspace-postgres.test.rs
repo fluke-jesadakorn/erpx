@@ -847,3 +847,97 @@ async fn native_executive_evidence_is_source_bound_and_audited_on_one_owner_unit
     })
     .await;
 }
+
+// ---------------------------------------------------------------------------
+// Benefits election work-queue port over real PostgreSQL: the shared
+// workspace elections read with per-election acknowledged_by, the
+// released/cancelled pre-filter, reviewer/self scope and deny-to-empty.
+use erpx_benefits_server::public::benefit_work::{benefit_work, BenefitWorkRows};
+
+async fn run_benefit_work(
+    pool: &DatabasePool,
+    current: BenefitsActor,
+    people: People,
+) -> BenefitWorkRows {
+    let mut people = Some(people);
+    PgUnitOfWork::new(pool.clone())
+        .run::<BenefitWorkRows, BusinessError, _>(
+            TransactionOptions::default(),
+            move |connection| {
+                let current = current.clone();
+                let mut people = people.take().expect("people port consumed once");
+                Box::pin(async move {
+                    let mut reader = PgBenefitsWorkspaceRead::new(connection);
+                    let mut packages = Packages;
+                    benefit_work(&current, &mut reader, &mut people, &mut packages, NOW)
+                        .await
+                        .map_err(PgTransactionError::from)
+                })
+            },
+        )
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn benefit_work_reads_active_company_elections_with_acknowledgement() {
+    fixture::with_database(2, |pool| async move {
+        setup(&pool).await;
+        sqlx::raw_sql(
+            "UPDATE benefit_elections SET status='acknowledged',submitted_by='other',provider_reference='SIM-ACK-1',acknowledged_by='owner',version=3,updated_at=450 WHERE id='election-other';\
+             INSERT INTO benefit_elections(id,company_id,person_id,engagement_id,plan_id,plan_version,window_id,window_version,coverage_type,dependent_ids_json,currency,employee_deduction_minor,employer_cost_minor,effective_from,effective_to,status,created_by,submitted_by,provider_reference,acknowledged_by,released_by,version,created_at,updated_at) VALUES \
+             ('election-released-work','company','person-owner','engagement-owner','plan-b',2,'window-closed',1,'family','[]','THB',12550,30000,'2027-01-01','2027-12-31','released','owner','owner','SIM-ACK-2','owner','releaser',2,12,600),\
+             ('election-cancelled-work','company','person-owner','engagement-owner','plan-b',2,'window-open',1,'family','[]','THB',12550,30000,'2027-01-01','2027-12-31','cancelled','owner',NULL,NULL,NULL,NULL,1,13,350);",
+        )
+        .execute(pool.raw())
+        .await
+        .unwrap();
+
+        let both_people = People {
+            worker: Some(owner_worker()),
+            names: vec![
+                ("person-owner".into(), "Owner Worker".into()),
+                ("person-other".into(), "Other Worker".into()),
+            ],
+        };
+        // Reviewer: every active Company election in workspace order; the
+        // released/cancelled rows and the foreign election are excluded.
+        let reviewer = actor("company", &["records.read", "benefits.review"]);
+        let work = run_benefit_work(&pool, reviewer, both_people).await;
+        assert_eq!(work.settle_existing, Some(true));
+        assert_eq!(
+            work.rows.iter().map(|row| row.election.id.as_str()).collect::<Vec<_>>(),
+            vec!["election-other", "election-owner"]
+        );
+        let ack = &work.rows[0];
+        assert_eq!(ack.acknowledged_by.as_deref(), Some("owner"));
+        assert_eq!(ack.election.person_id, "person-other");
+        assert_eq!(ack.election.employee_name, "Other Worker");
+        assert_eq!(ack.election.plan_name, "Plan A");
+        assert_eq!(ack.election.updated_at, 450);
+        assert_eq!(ack.presentation().title, "Benefits · Plan A");
+        assert_eq!(ack.presentation().detail, "Other Worker · acknowledged");
+        assert_eq!(ack.presentation().next_action, "Release payroll input");
+        assert_eq!(ack.presentation().href, "/benefits/election-other");
+        // Actor "owner" already acknowledged: not actionable, still approval.
+        assert!(!ack.can_act("person-owner", "owner", true));
+        assert_eq!(ack.relationships("person-owner"), vec!["team", "approval"]);
+        assert_eq!(work.rows[1].election.status, "elected");
+        assert_eq!(work.rows[1].acknowledged_by, None);
+
+        // Employee scope: only the actor's own Person rows.
+        let employee = actor("company", &["records.read"]);
+        let work = run_benefit_work(&pool, employee, owner_people()).await;
+        assert_eq!(
+            work.rows.iter().map(|row| row.election.id.as_str()).collect::<Vec<_>>(),
+            vec!["election-owner"]
+        );
+
+        // Deny is an empty queue, not an error.
+        let denied = actor("company", &[]);
+        let work = run_benefit_work(&pool, denied, owner_people()).await;
+        assert!(work.rows.is_empty());
+        assert_eq!(work.settle_existing, None);
+    })
+    .await;
+}

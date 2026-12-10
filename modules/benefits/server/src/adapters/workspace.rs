@@ -9,6 +9,7 @@
 use crate::application::workspace::{
     BenefitsDetailRepository, BenefitsFuture, BenefitsWorkspaceRepository,
 };
+use crate::domain::benefit_work::BenefitWorkElectionRow;
 use crate::domain::workspace::{
     BenefitDependentRow, BenefitElectionDetailSource, BenefitElectionEventRow, BenefitElectionRow,
     BenefitPayrollInputRow, BenefitPlanRow, BenefitWindowRow, source_invalid,
@@ -177,13 +178,18 @@ impl<'a> PgBenefitsWorkspaceRead<'a> {
         .await?)
     }
 
-    pub async fn elections(
+    /// The one Company-scoped elections list read shared by the workspace
+    /// list and the work-queue port: joined plan name, workspace order and
+    /// the per-election `acknowledged_by` the work mapping consumes. The
+    /// People legal name stays the empty placeholder the use cases fill
+    /// through the People port.
+    async fn election_rows(
         &mut self,
         company: &CompanyId,
         person_id: Option<&str>,
         reviewer: bool,
         limit: usize,
-    ) -> Result<Vec<BenefitElectionRow>, Error> {
+    ) -> Result<Vec<(BenefitElectionRow, Option<String>)>, Error> {
         self.ready().await?;
         if !reviewer && person_id.is_none() {
             return Ok(Vec::new());
@@ -192,7 +198,7 @@ impl<'a> PgBenefitsWorkspaceRead<'a> {
             "SELECT e.id,e.company_id,e.person_id,e.engagement_id,e.plan_id,p.name AS plan_name,\
              ''::text AS employee_name,e.plan_version,e.window_id,e.window_version,\
              e.coverage_type,e.currency,e.employee_deduction_minor,e.employer_cost_minor,\
-             e.effective_from,e.effective_to,e.status,e.version,e.created_at,e.updated_at \
+             e.effective_from,e.effective_to,e.status,e.acknowledged_by,e.version,e.created_at,e.updated_at \
              FROM benefit_elections e \
              JOIN benefit_plans p ON p.id=e.plan_id AND p.company_id=e.company_id \
              WHERE e.company_id=$1 AND ($2::text IS NULL OR e.person_id=$2) \
@@ -209,30 +215,70 @@ impl<'a> PgBenefitsWorkspaceRead<'a> {
                 if !employee_name.is_empty() {
                     return Err(source_invalid().into());
                 }
-                Ok(BenefitElectionRow {
-                    id: row.try_get("id")?,
-                    company_id: row.try_get("company_id")?,
-                    person_id: row.try_get("person_id")?,
-                    engagement_id: row.try_get("engagement_id")?,
-                    plan_id: row.try_get("plan_id")?,
-                    plan_name: row.try_get("plan_name")?,
-                    employee_name,
-                    plan_version: row.try_get("plan_version")?,
-                    window_id: row.try_get("window_id")?,
-                    window_version: row.try_get("window_version")?,
-                    coverage_type: row.try_get("coverage_type")?,
-                    currency: row.try_get("currency")?,
-                    employee_deduction_minor: row.try_get("employee_deduction_minor")?,
-                    employer_cost_minor: row.try_get("employer_cost_minor")?,
-                    effective_from: row.try_get("effective_from")?,
-                    effective_to: row.try_get("effective_to")?,
-                    status: row.try_get("status")?,
-                    version: row.try_get("version")?,
-                    created_at: row.try_get("created_at")?,
-                    updated_at: row.try_get("updated_at")?,
-                })
+                Ok((
+                    BenefitElectionRow {
+                        id: row.try_get("id")?,
+                        company_id: row.try_get("company_id")?,
+                        person_id: row.try_get("person_id")?,
+                        engagement_id: row.try_get("engagement_id")?,
+                        plan_id: row.try_get("plan_id")?,
+                        plan_name: row.try_get("plan_name")?,
+                        employee_name,
+                        plan_version: row.try_get("plan_version")?,
+                        window_id: row.try_get("window_id")?,
+                        window_version: row.try_get("window_version")?,
+                        coverage_type: row.try_get("coverage_type")?,
+                        currency: row.try_get("currency")?,
+                        employee_deduction_minor: row.try_get("employee_deduction_minor")?,
+                        employer_cost_minor: row.try_get("employer_cost_minor")?,
+                        effective_from: row.try_get("effective_from")?,
+                        effective_to: row.try_get("effective_to")?,
+                        status: row.try_get("status")?,
+                        version: row.try_get("version")?,
+                        created_at: row.try_get("created_at")?,
+                        updated_at: row.try_get("updated_at")?,
+                    },
+                    row.try_get("acknowledged_by")?,
+                ))
             })
             .collect()
+    }
+
+    pub async fn elections(
+        &mut self,
+        company: &CompanyId,
+        person_id: Option<&str>,
+        reviewer: bool,
+        limit: usize,
+    ) -> Result<Vec<BenefitElectionRow>, Error> {
+        Ok(self
+            .election_rows(company, person_id, reviewer, limit)
+            .await?
+            .into_iter()
+            .map(|(row, _acknowledged_by)| row)
+            .collect())
+    }
+
+    /// The same list read with each election's `acknowledged_by`, for the
+    /// work-queue port. Status filtering stays in the application/domain
+    /// layer so the workspace bound and validation keep their exact
+    /// pre-filter meaning.
+    pub async fn work_elections(
+        &mut self,
+        company: &CompanyId,
+        person_id: Option<&str>,
+        reviewer: bool,
+        limit: usize,
+    ) -> Result<Vec<BenefitWorkElectionRow>, Error> {
+        Ok(self
+            .election_rows(company, person_id, reviewer, limit)
+            .await?
+            .into_iter()
+            .map(|(election, acknowledged_by)| BenefitWorkElectionRow {
+                election,
+                acknowledged_by,
+            })
+            .collect())
     }
     /// One Company-scoped election detail with the joined current plan version
     /// and status. Reviewers read any Company election; an employee is limited

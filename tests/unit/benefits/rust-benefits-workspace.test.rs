@@ -1632,3 +1632,203 @@ async fn payroll_source_rejects_foreign_scope_invalid_selection_and_unbounded_or
     .unwrap_err();
     assert_eq!(error.code, "BENEFITS_PAYROLL_SOURCE_INVALID");
 }
+
+// ---------------------------------------------------------------------------
+// Benefits election work-queue port (`public::benefit_work`): the public
+// surface Work Projection binds. Pins reviewer/self scope, the
+// released/cancelled pre-filter, per-election acknowledged_by, exact
+// presentation/purchase facts and the deny-to-empty convention.
+use erpx_benefits_server::public::benefit_work::{
+    benefit_work, purchase_visible, BenefitWorkElectionRow, BenefitsWorkRepository,
+};
+
+struct WorkRepo {
+    rows: Vec<BenefitWorkElectionRow>,
+    calls: usize,
+    last_person: Option<String>,
+    last_reviewer: bool,
+    last_limit: usize,
+}
+
+impl WorkRepo {
+    fn new(rows: Vec<BenefitWorkElectionRow>) -> Self {
+        Self {
+            rows,
+            calls: 0,
+            last_person: None,
+            last_reviewer: false,
+            last_limit: 0,
+        }
+    }
+}
+
+impl BenefitsWorkRepository for WorkRepo {
+    fn work_elections<'a>(
+        &'a mut self,
+        _: &'a CompanyId,
+        person_id: Option<&'a str>,
+        reviewer: bool,
+        limit: usize,
+    ) -> BenefitsFuture<'a, Vec<BenefitWorkElectionRow>, BusinessError> {
+        self.calls += 1;
+        self.last_person = person_id.map(str::to_owned);
+        self.last_reviewer = reviewer;
+        self.last_limit = limit;
+        Box::pin(async move { Ok(self.rows.clone()) })
+    }
+}
+
+fn work_row(
+    id: &str,
+    person_id: &str,
+    status: &str,
+    acknowledged_by: Option<&str>,
+    updated_at: i64,
+) -> BenefitWorkElectionRow {
+    let mut election = election(id, person_id, updated_at);
+    election.status = status.into();
+    BenefitWorkElectionRow {
+        election,
+        acknowledged_by: acknowledged_by.map(str::to_owned),
+    }
+}
+
+fn work_people() -> People {
+    People::new(
+        Some(worker()),
+        vec![
+            ("person-owner".into(), "Synthetic Owner".into()),
+            ("person-other".into(), "Synthetic Other".into()),
+        ],
+    )
+}
+
+#[tokio::test]
+async fn benefit_work_reviewer_allow_filters_terminal_and_carries_acknowledgement() {
+    let mut repo = WorkRepo::new(vec![
+        work_row(
+            "election-ack",
+            "person-other",
+            "acknowledged",
+            Some("owner"),
+            60,
+        ),
+        work_row("election-submitted", "person-owner", "submitted", None, 50),
+        work_row(
+            "election-released",
+            "person-owner",
+            "released",
+            Some("owner"),
+            40,
+        ),
+        work_row("election-cancelled", "person-other", "cancelled", None, 30),
+    ]);
+    let mut people = work_people();
+    let mut packages = allowed(true);
+    let work = benefit_work(&actor(), &mut repo, &mut people, &mut packages, NOW)
+        .await
+        .unwrap();
+    assert_eq!(repo.calls, 1);
+    assert_eq!(repo.last_person, None);
+    assert!(repo.last_reviewer);
+    assert_eq!(repo.last_limit, ELECTION_LIMIT + 1);
+    assert_eq!(work.settle_existing, Some(false));
+    assert_eq!(
+        work.rows
+            .iter()
+            .map(|row| row.election.id.as_str())
+            .collect::<Vec<_>>(),
+        vec!["election-ack", "election-submitted"]
+    );
+    let ack = &work.rows[0];
+    assert_eq!(ack.acknowledged_by.as_deref(), Some("owner"));
+    assert_eq!(ack.election.employee_name, "Synthetic Other");
+    assert_eq!(ack.presentation().title, "Benefits · Family medical plan");
+    assert_eq!(ack.presentation().detail, "Synthetic Other · acknowledged");
+    assert_eq!(ack.presentation().next_action, "Release payroll input");
+    // The actor ("owner", reviewer) already acknowledged this election.
+    assert!(!ack.can_act("person-owner", "owner", true));
+    assert_eq!(ack.relationships("person-owner"), vec!["team", "approval"]);
+    let submitted = &work.rows[1];
+    assert!(submitted.can_act("person-owner", "owner", true));
+    assert_eq!(
+        submitted.purchase_can_act("person-owner", "owner", true, None),
+        true
+    );
+    assert!(purchase_visible(None));
+}
+
+#[tokio::test]
+async fn benefit_work_employee_scope_and_deny_to_empty() {
+    // Employee scope: bound to the current worker Person, not reviewer.
+    let mut repo = WorkRepo::new(vec![work_row(
+        "election-owner",
+        "person-owner",
+        "elected",
+        None,
+        50,
+    )]);
+    let mut people = People::new(
+        Some(worker()),
+        vec![("person-owner".into(), "Synthetic Owner".into())],
+    );
+    let mut packages = allowed(false);
+    let mut employee = actor();
+    employee.permissions = vec!["records.read".into(), "records.write".into()];
+    let work = benefit_work(&employee, &mut repo, &mut people, &mut packages, NOW)
+        .await
+        .unwrap();
+    assert_eq!(repo.last_person.as_deref(), Some("person-owner"));
+    assert!(!repo.last_reviewer);
+    assert_eq!(work.rows.len(), 1);
+    assert_eq!(work.settle_existing, None);
+
+    // Deny: no records.read (and no module) is an empty queue, no reads.
+    let mut repo = WorkRepo::new(vec![work_row("e1", "person-owner", "elected", None, 1)]);
+    let mut people = work_people();
+    let mut packages = allowed(true);
+    let mut denied = actor();
+    denied.permissions.clear();
+    denied.modules.clear();
+    let work = benefit_work(&denied, &mut repo, &mut people, &mut packages, NOW)
+        .await
+        .unwrap();
+    assert!(work.rows.is_empty());
+    assert_eq!(work.settle_existing, None);
+    assert_eq!(repo.calls, 0);
+    assert_eq!(packages.calls, 0);
+    assert_eq!(people.worker_calls, 0);
+
+    // History denied: empty queue before any owner row is read.
+    let mut repo = WorkRepo::new(vec![work_row("e1", "person-owner", "elected", None, 1)]);
+    let mut people = work_people();
+    let mut packages = Packages {
+        entitlement: BenefitsEntitlement {
+            enforced: true,
+            history_allowed: false,
+            new_work: false,
+            settle_existing: false,
+            revision: "9".into(),
+        },
+        calls: 0,
+    };
+    let work = benefit_work(&actor(), &mut repo, &mut people, &mut packages, NOW)
+        .await
+        .unwrap();
+    assert!(work.rows.is_empty());
+    assert_eq!(work.settle_existing, Some(false));
+    assert_eq!(repo.calls, 0);
+}
+
+#[tokio::test]
+async fn benefit_work_empty_scope_is_empty_not_an_error() {
+    let mut repo = WorkRepo::new(Vec::new());
+    let mut people = work_people();
+    let mut packages = allowed(true);
+    let work = benefit_work(&actor(), &mut repo, &mut people, &mut packages, NOW)
+        .await
+        .unwrap();
+    assert!(work.rows.is_empty());
+    assert_eq!(repo.calls, 1);
+    assert_eq!(people.name_calls, 0);
+}
