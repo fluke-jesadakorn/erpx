@@ -193,6 +193,14 @@ pub struct EnrichedFlowFact {
     /// Direct per-item calls therefore return the pre-authority
     /// upper bound, not the final value.
     pub can_manage: bool,
+    /// Retained `flow.current.key`: the current step's key, `None`
+    /// exactly when there is no current step (terminal or unmatched).
+    pub current_key: Option<String>,
+    /// Retained `flow.state`: `row.status` for expense, otherwise
+    /// the first truthy of `row.state`/`row.status` (the empty
+    /// string when both are absent — the producer always sets
+    /// `Some`, preserving the retained string shape).
+    pub state: Option<String>,
 }
 
 /// Retained otherFlowWork participation (`flow-work.ts` line 36):
@@ -384,6 +392,8 @@ mod tests {
             history_actor_names: Vec::new(),
             history_actor_user_ids: Vec::new(),
             can_manage: false,
+            current_key: Some("review".to_owned()),
+            state: Some("submitted".to_owned()),
         }
     }
 

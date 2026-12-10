@@ -2240,6 +2240,7 @@ async fn resolve_document_inner(
     let mut current_blocker: Option<String> = None;
     // Enriched-fact capture for the current step (parallel producer;
     // the routing facts below are unchanged).
+    let mut current_key: Option<String> = None;
     let mut current_action: Option<String> = None;
     let mut current_role: Option<String> = None;
     let mut current_allowed_roles: Vec<String> = Vec::new();
@@ -2334,6 +2335,7 @@ async fn resolve_document_inner(
         if is_current {
             has_current = true;
             current_blocker = blocker;
+            current_key = Some(step.key.clone());
             current_action = Some(step.action.clone());
             current_role = Some(step.role.clone());
             current_allowed_roles = step.allowed_roles.clone();
@@ -2412,6 +2414,21 @@ async fn resolve_document_inner(
             .find(|value| !value.is_empty())
             .unwrap_or("")
     };
+    // Retained `flow.state` (`readFlow`): expense reads the row
+    // status verbatim; every other kind takes the first truthy of
+    // row state/status. Distinct from `view_state` above, which
+    // additionally prefers workflow_stage for the decoration
+    // purpose derivation.
+    let flow_state = if kind == FlowKind::Expense {
+        field(&row, "status").to_owned()
+    } else {
+        let state = field(&row, "state");
+        if state.is_empty() {
+            field(&row, "status").to_owned()
+        } else {
+            state.to_owned()
+        }
+    };
     let manage_blocked = if kind == FlowKind::Payroll {
         // Retained decoration order: the purchased-access read runs
         // after derivation, so a missing record 404s first and a
@@ -2471,6 +2488,8 @@ async fn resolve_document_inner(
             // Pre-authority value; the enriched batch ANDs the live
             // `companyAuthority` fact (see `EnrichedFlowFact`).
             can_manage: !manage_blocked,
+            current_key,
+            state: Some(flow_state),
         }
     };
     Ok((
@@ -3616,6 +3635,8 @@ mod tests {
                     history_actor_names: vec!["owner-user".into(), "Assignee User".into()],
                     history_actor_user_ids: vec!["owner-user".into(), "assignee-user".into()],
                     can_manage: true,
+                    current_key: Some("work".into()),
+                    state: Some("ready".into()),
                 }
             );
             // v2 gate inputs over the same fact: participant via a
@@ -3732,6 +3753,8 @@ mod tests {
                     history_actor_names: Vec::new(),
                     history_actor_user_ids: Vec::new(),
                     can_manage: true,
+                    current_key: None,
+                    state: Some("completed".into()),
                 }
             );
             // blocked_reason overrides the step derivation verbatim.
@@ -3828,6 +3851,20 @@ mod tests {
                     manage_blocked: false,
                 }
             );
+            // Enriched v3: payroll state falls back state->status,
+            // and the current key is the preview step verbatim.
+            let enriched = payroll_resolver
+                .resolve_enriched_item(
+                    &mut transaction,
+                    &actor("a-owner"),
+                    FlowKind::Payroll,
+                    "run-preview",
+                    now(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(enriched.state.as_deref(), Some("preview"));
+            assert_eq!(enriched.current_key.as_deref(), Some("preview"));
             let empty_actor = FlowResolutionActor {
                 company_id: "empty-co".into(),
                 ..actor("a-owner")
@@ -6389,6 +6426,20 @@ mod tests {
                     manage_blocked: false,
                 }
             );
+            // Enriched v3: expense `flow.state` is the row status
+            // (in_review), never the workflow_stage (draft).
+            let enriched = expense
+                .resolve_enriched_item(
+                    &mut transaction,
+                    &actor("a-owner"),
+                    FlowKind::Expense,
+                    "exp-pending",
+                    now(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(enriched.state.as_deref(), Some("in_review"));
+            assert!(enriched.has_current && enriched.current_key.is_some());
             // Saved instance: v1 approved remaps to gl_posting, whose
             // preferred approver is seeded.
             let fact = expense

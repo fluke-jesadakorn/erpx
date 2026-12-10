@@ -908,6 +908,8 @@ mod tests {
             history_actor_names: Vec::new(),
             history_actor_user_ids: Vec::new(),
             can_manage: true,
+            current_key: Some("review".to_owned()),
+            state: Some("submitted".to_owned()),
         }
     }
 
