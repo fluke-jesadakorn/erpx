@@ -7,10 +7,14 @@
 #[path = "../../support/rust-postgres.rs"]
 mod fixture;
 use erpx_platform_runtime_server::public::postgres::{
-    DatabasePool, MigrationTrack, PgTransactionError, PgUnitOfWork, TransactionOptions,
-    load_migrations, migrate_database,
+    DatabasePool, MigrationTrack, PgTransactionError, PgUnitOfWork, PgWorkFuture,
+    TransactionOptions, load_migrations, migrate_database,
 };
 use erpx_platform_shared_server::public::BusinessError;
+use erpx_workflow_server::public::approval_open_guards::{
+    ApprovalGuardConditions, ApprovalOpenGuardFacts, ApprovalOpenGuardPort, RouteGuardCheck,
+    execute_approval_open_statements, plan_open_approval_notifications, stage_open_approval_guards,
+};
 use erpx_workflow_server::public::approval_planning::{
     OpenOwnerApproval, StaffApprovalStep, StaffApprovalView, StaffDecision, close_owner_approvals,
     open_owner_approval, owner_approval_view, prepare_owner_decision,
@@ -788,6 +792,184 @@ async fn blocked_route_refuses_before_any_write_and_before_replay() {
         let opened = open(&pool, "expense-blocked", empty).await.unwrap();
         assert_eq!(instance(&pool, &opened).await, ("pending".into(), 0, 1));
         assert_eq!(instance(&pool, &incumbent).await.0, "superseded");
+    })
+    .await;
+}
+
+/// Stub owner-registry conditions with retained arities: staff
+/// EXISTS over hr_people on the first two binds (rest dummy-not-null),
+/// role permission membership, appointed presence.
+struct StubGuardPort;
+
+impl ApprovalOpenGuardPort for StubGuardPort {
+    fn guard_conditions<'a>(
+        &'a self,
+        _connection: &'a mut sqlx::PgConnection,
+        _company_id: &'a str,
+    ) -> PgWorkFuture<'a, ApprovalGuardConditions, BusinessError> {
+        Box::pin(async move {
+            Ok(ApprovalGuardConditions {
+                staff: "EXISTS(SELECT 1 FROM hr_people WHERE user_id=? AND company_id=? AND status='active') AND ?::text IS NOT NULL AND ?::text IS NOT NULL AND ?::bigint IS NOT NULL AND ?::bigint IS NOT NULL".into(),
+                role: "?::text IS NOT NULL AND ?::text IS NOT NULL AND ? IN ('people_manager','hr_admin','holding_owner') AND ?::bigint IS NOT NULL AND ?::bigint IS NOT NULL AND ?::text IS NOT NULL AND (?::text IS NULL OR TRUE) AND (?::text IS NULL OR TRUE)".into(),
+                appointed: Some(
+                    "?::text IS NOT NULL AND ?::text IS NOT NULL AND ?::text IS NOT NULL".into(),
+                ),
+            })
+        })
+    }
+}
+
+#[tokio::test]
+async fn open_guards_and_notifications_stage_in_unit() {
+    fixture::with_database(3, |pool| async move {
+        setup(&pool).await;
+        let steps = vec![
+            step_with_snapshot("alice", &["alice", "bob"], None),
+            StaffApprovalStep {
+                authority: "hr_admin".into(),
+                ..step_with_snapshot(
+                    "bob",
+                    &["bob"],
+                    Some("{\"appointmentKind\":\"hr\",\"appointedPersonId\":\"person-bob\"}"),
+                )
+            },
+        ];
+        let checks = vec![RouteGuardCheck {
+            query: "EXISTS(SELECT 1 FROM hr_people WHERE user_id=? AND company_id=?)".into(),
+            args: vec![
+                serde_json::Value::String("alice".into()),
+                serde_json::Value::String("company".into()),
+            ],
+        }];
+        let facts = ApprovalOpenGuardFacts {
+            key: "open:guards:0001",
+            company_id: "company",
+            branch_id: None,
+            department_id: None,
+            kind: "expense",
+            record_id: "expense-guarded",
+            phase: "request",
+            record_version: 1,
+            now: 100,
+            checks: &checks,
+            steps: &steps,
+        };
+        let notifications = plan_open_approval_notifications(&facts, &["notice-1".into(), "notice-2".into()])
+            .unwrap();
+        assert_eq!(notifications.len(), 2);
+        let steps_in = steps.clone();
+        let checks_in = checks.clone();
+        let opened = PgUnitOfWork::new(pool.clone())
+            .run(TransactionOptions::default(), move |c| {
+                let notifications = notifications.clone();
+                let steps = steps_in.clone();
+                let checks = checks_in.clone();
+                let port = StubGuardPort;
+                Box::pin(async move {
+                    let facts = ApprovalOpenGuardFacts {
+                        key: "open:guards:0001",
+                        company_id: "company",
+                        branch_id: None,
+                        department_id: None,
+                        kind: "expense",
+                        record_id: "expense-guarded",
+                        phase: "request",
+                        record_version: 1,
+                        now: 100,
+                        checks: &checks,
+                        steps: &steps,
+                    };
+                    let guards = stage_open_approval_guards(c, &port, &facts).await?;
+                    execute_approval_open_statements(c, &guards).await?;
+                    let id = open_owner_approval(
+                        c,
+                        OpenOwnerApproval {
+                            key: facts.key,
+                            company_id: "company",
+                            branch_id: None,
+                            department_id: None,
+                            record_id: "expense-guarded",
+                            phase: "request",
+                            requester_user_id: "requester",
+                            assignee_user_id: None,
+                            record_version: 1,
+                            steps: &steps,
+                            now: 100,
+                            kind: "expense",
+                            blocked_reason: None,
+                        },
+                    )
+                    .await?;
+                    execute_approval_open_statements(c, &notifications).await?;
+                    // Labels read in-unit: assertions are cleaned at commit.
+                    let labels: Vec<String> = sqlx::query_scalar(
+                        "SELECT step FROM command_assertions WHERE command_id='open:guards:0001' ORDER BY step",
+                    )
+                    .fetch_all(&mut *c)
+                    .await?;
+                    Ok((id, labels))
+                })
+            })
+            .await
+            .unwrap();
+        let (opened, labels) = opened;
+        assert_eq!(instance(&pool, &opened).await, ("pending".into(), 0, 1));
+        assert_eq!(
+            labels,
+            [
+                "route-role-1",
+                "route-snapshot-0",
+                "route-staff-0",
+                "route-staff-1",
+            ]
+        );
+        let notices: Vec<(String, String, i64, String)> = sqlx::query_as(
+            "SELECT user_id,message,record_version,record_type FROM staff_notifications \
+             WHERE id IN ('notice-1','notice-2') ORDER BY id",
+        )
+        .fetch_all(pool.raw())
+        .await
+        .unwrap();
+        assert_eq!(notices.len(), 2);
+        assert_eq!(notices[0].2, 1);
+        assert_eq!(notices[0].3, "expense");
+        assert_eq!(notices[0].1, "Request approval needs your decision");
+
+        // Denied staff guard (ghost user): the assertions trigger
+        // raises 23514 in-unit — the retained denial mechanism.
+        let ghost_steps = vec![step_with_snapshot("ghost", &["ghost"], None)];
+        let ghost_steps_in = ghost_steps.clone();
+        let denied = PgUnitOfWork::new(pool.clone())
+            .run(TransactionOptions::default(), move |c| {
+                let ghost_steps = ghost_steps_in.clone();
+                let port = StubGuardPort;
+                Box::pin(async move {
+                    let ghost_facts = ApprovalOpenGuardFacts {
+                        key: "open:guards:0002",
+                        company_id: "company",
+                        branch_id: None,
+                        department_id: None,
+                        kind: "expense",
+                        record_id: "expense-guarded",
+                        phase: "request",
+                        record_version: 1,
+                        now: 100,
+                        checks: &[],
+                        steps: &ghost_steps,
+                    };
+                    let guards = stage_open_approval_guards(c, &port, &ghost_facts).await?;
+                    execute_approval_open_statements(c, &guards).await?;
+                    Ok(())
+                })
+            })
+            .await
+            .expect_err("ghost staff guard must deny in-unit");
+        match denied {
+            PgTransactionError::Persistence(error) => {
+                assert_eq!(error.sql_state().as_deref(), Some("23514"), "{error:?}");
+            }
+            other => panic!("expected persistence denial, got {other:?}"),
+        }
     })
     .await;
 }

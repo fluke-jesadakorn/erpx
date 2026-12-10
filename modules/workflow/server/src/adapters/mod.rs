@@ -1,9 +1,9 @@
 pub mod agent_bootstrap_assertions;
-pub(crate) mod native_workflow_assertion_conditions;
-pub(crate) mod native_workflow_read_sources;
-pub mod native_command;
 pub mod command_guards;
 pub mod job_projector;
+pub mod native_command;
+pub(crate) mod native_workflow_assertion_conditions;
+pub(crate) mod native_workflow_read_sources;
 pub mod pms_social_event_facts;
 pub mod pms_social_projector;
 pub mod postgres_commands;
@@ -12,6 +12,7 @@ pub mod request_ai_effects;
 pub(crate) mod workflow_wave3_http;
 pub(crate) mod workflow_wave3_postgres;
 
+pub mod approval_open_guards;
 pub mod approval_oversight_http;
 pub mod approval_oversight_postgres;
 
@@ -38,14 +39,15 @@ pub(crate) mod field_journal_flow;
 
 pub mod asset_purchase_receipt;
 pub(crate) mod customer_portal_events;
+pub mod flow_resolution;
+pub(crate) mod flow_resolution_sql;
+pub mod native_lane_32;
 pub(crate) mod quality_return_receipts;
 pub(crate) mod rfq_command_receipt;
 pub mod staff_approval;
+pub mod legacy_approval_init;
+pub mod staff_override;
 pub(crate) mod task_cancel;
 pub(crate) mod task_decision;
 pub(crate) mod task_reroute;
 pub(crate) mod task_revise;
-pub mod native_lane_32;
-pub mod flow_resolution;
-pub mod staff_override;
-pub(crate) mod flow_resolution_sql;

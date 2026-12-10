@@ -2,13 +2,14 @@ pub mod agent_bootstrap_assertions;
 pub mod approval_planning;
 pub mod command_guards;
 pub mod commands;
-pub mod native_command;
 pub mod job_projector;
+pub mod native_command;
 pub mod record_origin;
 pub mod request_ai_effects;
 pub mod routing_attention;
 pub mod workflow_wave3;
 
+pub mod approval_open_guards;
 pub mod approval_oversight;
 pub mod approval_oversight_http;
 
@@ -40,14 +41,15 @@ pub mod customer_portal_events;
 pub mod flow_command_target;
 pub mod quality_return_receipts;
 pub mod staff_approval;
+pub mod legacy_approval_init;
 pub mod task_cancel;
 pub mod task_decision;
 pub mod task_reroute;
 pub mod task_revise;
 
-pub mod rfq_command_receipt;
-pub mod source_ordered_json;
-pub mod native_lane_32;
 pub mod flow_resolution;
 pub mod flow_work;
+pub mod native_lane_32;
+pub mod rfq_command_receipt;
+pub mod source_ordered_json;
 pub mod staff_override;
