@@ -160,7 +160,11 @@ pub(crate) fn presented(
             if name == active_name {
                 // A malformed or retired legacy session cookie is not a
                 // credential. Treat it as absent; never authenticate or 500.
-                proof.active = OpaqueSecret::new(value.into()).ok();
+                // `presented_session` accepts both live session wires (native
+                // hex64 and retained TS base64url43 product); the Session
+                // digest dispatch in `account_crypto` maps each to its exact
+                // stored form. Device/saved cookies below stay strict hex64.
+                proof.active = OpaqueSecret::presented_session(value.into()).ok();
             }
             if matches!(audience, RequestAudience::Account) {
                 if name == DEVICE_COOKIE {

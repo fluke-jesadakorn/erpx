@@ -222,6 +222,46 @@ fn issued_secrets_are_random_and_domain_separated() {
     assert_ne!(session.as_str(), a.expose());
     assert_eq!(source.identifier().unwrap().len(), 36);
 }
+#[test]
+fn session_digest_interconverts_native_and_oracle_product_wires() {
+    // Vectors computed independently of the implementation (sha256 of the
+    // exact wire text / labelled preimage), pinning both stored forms.
+    let source = SystemAuthenticationSecrets;
+    let native_wire = OpaqueSecret::new("0123456789abcdef".repeat(4)).unwrap();
+    assert_eq!(
+        source
+            .digest(SecretPurpose::Session, &native_wire)
+            .as_str(),
+        "77b6759adc214ee2a3f9deabdd98e65abf4033910263ea89767fa03ef7f4c905"
+    );
+    let oracle_wire_text = format!("{}Ab3", "Ab3_-".repeat(8));
+    assert_eq!(oracle_wire_text.len(), 43);
+    let oracle_wire = OpaqueSecret::presented_session(oracle_wire_text.clone()).unwrap();
+    assert_eq!(
+        source
+            .digest(SecretPurpose::Session, &oracle_wire)
+            .as_str(),
+        "C2nI53ndwuRmYtfEG2rEuf2qm2bXxqyeEp_DUV7HKas"
+    );
+    // Other purposes keep the labelled hex form even for a product-shaped
+    // secret, and the strict constructor still rejects that shape.
+    let device = source.digest(SecretPurpose::DeviceBrowser, &oracle_wire);
+    assert_eq!(
+        device.as_str(),
+        "1d4fffc9a20c1a15e3544ca6f8836e4dcb42e69f256e68f353b98cdd2e7e88fb"
+    );
+    assert!(OpaqueSecret::new(oracle_wire_text.clone()).is_err());
+    // Tampered and malformed presented wires never reuse the stored digest.
+    let tampered = OpaqueSecret::presented_session(format!("{}AbA", "Ab3_-".repeat(8))).unwrap();
+    assert_ne!(
+        source.digest(SecretPurpose::Session, &tampered),
+        source.digest(SecretPurpose::Session, &oracle_wire)
+    );
+    for malformed in ["", "short", &"a".repeat(44), &"a".repeat(63), &"A".repeat(64)] {
+        assert!(OpaqueSecret::presented_session(malformed.to_owned()).is_err(), "{malformed:?}");
+    }
+    assert!(OpaqueSecret::presented_session(format!("{}+", "a".repeat(42))).is_err());
+}
 #[tokio::test]
 async fn unknown_credentials_do_bounded_password_work_and_release_the_nonce() {
     let (service, repository, passwords) = probe();

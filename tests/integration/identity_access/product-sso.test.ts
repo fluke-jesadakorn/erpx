@@ -3,7 +3,7 @@ import { beforeAll, expect, it } from "vitest";
 import { env, applyMigrations } from "../../support/runtime-env";
 import { productSsoFixture, ssoHash } from "../../support/product-sso-store-oracle";
 import { revokeSsoFamily } from "./sso-family-oracle";
-import { randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 
 const db = env.CONTROL_DB;
 const origins = { pms:"https://pms-dev-erpx.jesadakorn.com", account: "https://account-dev-erpx.jesadakorn.com", finance: "https://finance-dev-erpx.jesadakorn.com", people: "https://people-dev-erpx.jesadakorn.com" };
@@ -46,6 +46,24 @@ it("mints a host-bound child with original authentication time, hashed token and
   expect(await store.session(child.token, "people")).toBeNull();
   expect(await store.session(child.token, "account")).toBeNull();
   expect((await db.prepare('SELECT token,"createdAt" FROM session WHERE id=?').bind(child.sessionId).first<{ token: string; createdAt: string }>())!).toEqual({ token: ssoHash(child.token), createdAt: p.createdAt.toISOString() });
+});
+it("resolves a Rust-native child through the retained TS reader and rejects tampered or missing wires", async () => {
+  const p = await parent();
+  // Independently computed native stored form: labelled SHA-256 hex
+  // (`account_crypto.rs` Session purpose) of a hex64 wire.
+  const wire = randomBytes(32).toString("hex");
+  const digest = createHash("sha256").update("erpx-account-v1\0session\0").update(wire).digest("hex");
+  const childId = randomUUID();
+  await db.prepare('INSERT INTO session(id,token,"userId","createdAt","updatedAt","expiresAt") VALUES(?,?,?,?,?,?)').bind(childId, digest, p.user, p.createdAt.toISOString(), new Date(instant).toISOString(), p.expiresAt.toISOString()).run();
+  await db.prepare("INSERT INTO sso_session_bindings(session_id,audience,environment,parent_session_id,authenticated_at,absolute_expires_at) VALUES(?,?,?,?,?,?)").bind(childId, "finance", "development", p.id, p.createdAt.getTime(), p.expiresAt.getTime()).run();
+  expect((await store.session(wire, "finance"))?.session.id).toBe(childId);
+  expect((await store.session(wire, "finance"))?.user.id).toBe(p.user);
+  expect(await store.session(wire, "people")).toBeNull();
+  const tampered = wire.slice(0, -1) + (wire.endsWith("0") ? "1" : "0");
+  expect(await store.session(tampered, "finance")).toBeNull();
+  expect(await store.session(randomBytes(32).toString("hex"), "finance")).toBeNull();
+  expect(await store.session("", "finance")).toBeNull();
+  expect(await store.session("not-a-wire", "finance")).toBeNull();
 });
 it("atomically consumes both browser transaction and authorization grant under concurrency", async () => {
   const p = await parent(), f = await flow(p.id);

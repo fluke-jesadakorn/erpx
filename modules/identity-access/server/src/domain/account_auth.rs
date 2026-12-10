@@ -138,22 +138,52 @@ impl PasswordHash {
     }
 }
 
+fn hex64(value: &str) -> bool {
+    value.len() == 64
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+/// Retained TS product-session wire shape: 32 random bytes as unpadded
+/// base64url (the `ssoHash` oracle's wire). Kept distinct from the native
+/// hex64 wire so each stored form stays byte-exactly reproducible; see
+/// `SystemAuthenticationSecrets::digest` for the Session-purpose dispatch.
+pub(crate) fn base64url43(value: &str) -> bool {
+    value.len() == 43
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+}
+
 /// The raw browser secret exists only at the adapter/application boundary.
 #[derive(Clone)]
 pub struct OpaqueSecret(String);
 impl OpaqueSecret {
     pub fn new(value: String) -> Result<Self, BusinessError> {
-        if value.len() != 64
-            || !value
-                .bytes()
-                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-        {
+        if !hex64(&value) {
             return Err(BusinessError::invalid(
                 "INVALID_SESSION_PROOF",
                 "This session proof is invalid.",
             ));
         }
         Ok(Self(value))
+    }
+    /// Presented session cookie only, at the HTTP boundary: accepts the
+    /// native hex64 wire or the retained wider TS product wire
+    /// (base64url43). Every other secret flow (device browser, reservation,
+    /// mail and invitation proofs) keeps the strict `new` above, so widening
+    /// this constructor cannot mint or validate another purpose.
+    pub fn presented_session(value: String) -> Result<Self, BusinessError> {
+        if !hex64(&value) && !base64url43(&value) {
+            return Err(BusinessError::invalid(
+                "INVALID_SESSION_PROOF",
+                "This session proof is invalid.",
+            ));
+        }
+        Ok(Self(value))
+    }
+    pub fn is_base64url_wire(&self) -> bool {
+        base64url43(&self.0)
     }
     pub fn expose(&self) -> &str {
         &self.0
@@ -163,12 +193,12 @@ impl OpaqueSecret {
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct SecretDigest(String);
 impl SecretDigest {
+    /// A stored secret digest in either live stored form: native labelled
+    /// SHA-256 hex64, or the retained oracle plain SHA-256 base64url43 of a
+    /// TS product wire. Both must round-trip, because existing Control rows
+    /// hold each form and readers compare against `session.token` verbatim.
     pub fn new(value: String) -> Result<Self, BusinessError> {
-        if value.len() != 64
-            || !value
-                .bytes()
-                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-        {
+        if !hex64(&value) && !base64url43(&value) {
             return Err(BusinessError::invalid(
                 "INVALID_SECRET_DIGEST",
                 "The session digest is invalid.",

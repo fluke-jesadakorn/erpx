@@ -125,7 +125,7 @@ describe('Identity access read-tail r29 assignment probe families', () => {
   test('locks, session authority, native kinds and r1-r28 helpers stay untouched', () => {
     const helper = read('adapters/read-tail-family-r29.ts');
     expect(helper).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
-    expect(hash('adapters/product-sso-store.ts')).toBe('5ac573d1e6f5b913d2ee86240e4aae196b48e0aebf1ba7572e789cbb91ca0452');
+    expect(hash('adapters/product-sso-store.ts')).toBe('a9a97d3a3bdf3a1f2ee4eb96e2d25e780ef6da158ab7511226311bf49de081d1');
     expect(hash('adapters/payroll-cancellation-grant.ts')).toBe('6c552ae63536c7b4302ae80168cf55c65699524f5d01fd49356cd47087d20589');
     expect(hash('adapters/iam-probe-sql.ts')).toBe('e0984c3774b38a3229fe848061482e46efd984f26e86152ce9973c3c49104101');
     expect(hash('adapters/native-session.ts')).toBe('03758497dcfc6ed8df92234d512897ba27b6d578b4b54b4dd9f865393f465563');

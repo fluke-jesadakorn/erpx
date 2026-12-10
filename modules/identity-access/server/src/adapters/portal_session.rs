@@ -18,14 +18,18 @@ use sqlx::Row;
 
 use crate::{
     adapters::{
+        account_crypto::SystemAuthenticationSecrets,
         account_holding_bindings::ConfiguredHoldingRegistry,
         account_inbound_http::parse_inbound_account_request,
         account_sessions::{lock_session_reads, verify_session_in_transaction},
     },
-    domain::account_auth::{AccountPolicy, OpaqueSecret},
+    application::account_ports::AuthenticationSecrets,
+    domain::account_auth::{AccountPolicy, OpaqueSecret, SecretPurpose},
 };
 use axum::http::HeaderMap;
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use erpx_platform_shared_server::public::HoldingId;
+use sha2::{Digest, Sha256};
 
 /// Resolve the presented Holding cookie within the caller's Control transaction.
 pub async fn verify_holding_portal_session(
@@ -45,9 +49,10 @@ pub async fn verify_holding_portal_session(
     {
         return Ok(None);
     }
-    // Native secrets have a distinct wire shape. A failed or revoked native
-    // credential must never retry against the installed raw-token namespace.
-    if OpaqueSecret::new(request.token.to_owned()).is_err() {
+    // Native secrets have a distinct wire shape (hex64, or the retained TS
+    // product base64url43 wire). A failed or revoked native credential must
+    // never retry against the installed raw-token namespace.
+    if OpaqueSecret::presented_session(request.token.to_owned()).is_err() {
         lock_session_reads(connection).await?;
         return verify_portal_session(connection, request, now).await;
     }
@@ -92,15 +97,49 @@ pub async fn verify_portal_session(
         if !valid_audience(audience) {
             return Ok(None);
         }
-        return verify_audience_session(connection, request, audience, now).await;
     }
-    verify_direct_session(connection, request, now).await
+    // Interconversion: this owner's contract historically took the stored
+    // `session.token` verbatim (callers pre-digest native wires). Existing
+    // rows hold three live forms, so also try the deterministic stored
+    // forms of the presented wire itself, in order: the retained oracle
+    // plain SHA-256 base64url (`ssoHash`) for TS-minted children, then the
+    // native labelled hex digest for Rust-minted children. Each candidate
+    // is a hash of a secret the caller already presented, so a tampered or
+    // missing wire still resolves to no session.
+    for stored in stored_candidates(request.token) {
+        let proof = match request.audience {
+            Some(audience) => {
+                verify_audience_session(connection, request, audience, &stored, now).await?
+            }
+            None => verify_direct_session(connection, request, &stored, now).await?,
+        };
+        if proof.is_some() {
+            return Ok(proof);
+        }
+    }
+    Ok(None)
+}
+
+fn stored_candidates(token: &str) -> Vec<String> {
+    let mut candidates = vec![token.to_owned()];
+    candidates.push(URL_SAFE_NO_PAD.encode(Sha256::digest(token.as_bytes())));
+    if let Ok(secret) = OpaqueSecret::new(token.to_owned()) {
+        candidates.push(
+            SystemAuthenticationSecrets
+                .digest(SecretPurpose::Session, &secret)
+                .as_str()
+                .to_owned(),
+        );
+    }
+    candidates.dedup();
+    candidates
 }
 
 async fn verify_audience_session(
     connection: &mut PgConnection,
     request: &PortalSessionReadRequest<'_>,
     audience: &str,
+    stored: &str,
     now: i64,
 ) -> Result<Option<PortalSessionProof>, PgTransactionError<BusinessError>> {
     let row = sqlx::query(
@@ -128,7 +167,7 @@ async fn verify_audience_session(
             AND parent."expiresAt"::timestamptz>to_timestamp($4::double precision/1000)
             AND COALESCE(p.status,'active')='active'"#,
     )
-    .bind(request.token)
+    .bind(stored)
     .bind(audience)
     .bind(request.environment)
     .bind(now)
@@ -152,6 +191,7 @@ async fn verify_audience_session(
 async fn verify_direct_session(
     connection: &mut PgConnection,
     request: &PortalSessionReadRequest<'_>,
+    stored: &str,
     now: i64,
 ) -> Result<Option<PortalSessionProof>, PgTransactionError<BusinessError>> {
     let row = sqlx::query(
@@ -166,7 +206,7 @@ async fn verify_direct_session(
             AND COALESCE(p.status,'active')='active'
             AND NOT EXISTS(SELECT 1 FROM sso_session_bindings b WHERE b.session_id=s.id)"#,
     )
-    .bind(request.token)
+    .bind(stored)
     .bind(now)
     .fetch_optional(&mut *connection)
     .await?;
@@ -383,6 +423,78 @@ mod tests {
                 .is_none(),
                 "an SSO child session is not a direct Account session"
             );
+        })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn verifies_both_stored_wire_forms_and_rejects_tampered_wires() {
+        if std::env::var_os("ERPX_TEST_ADMIN_URL").is_none() {
+            return;
+        }
+        fixture::with_database(2, |pool| async move {
+            setup(&pool).await;
+            use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+            use sha2::{Digest, Sha256};
+            let oracle_wire = format!("{}Ab3", "Ab3_-".repeat(8));
+            let oracle_stored = URL_SAFE_NO_PAD.encode(Sha256::digest(oracle_wire.as_bytes()));
+            let native_wire = "0123456789abcdef".repeat(4);
+            let native_stored = SystemAuthenticationSecrets
+                .digest(
+                    SecretPurpose::Session,
+                    &OpaqueSecret::new(native_wire.clone()).unwrap(),
+                )
+                .as_str()
+                .to_owned();
+            sqlx::raw_sql(
+                r#"
+                INSERT INTO "user"(id,name,email,"emailVerified","createdAt","updatedAt") VALUES
+                  ('user-hash','Hash','hash@example.test',1,100,100);
+                INSERT INTO session(id,"expiresAt",token,"createdAt","updatedAt","ipAddress","userAgent","userId") VALUES
+                  ('parent-hash',to_char(to_timestamp(1800000060.0) AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),'parent-hash-token','2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z',NULL,NULL,'user-hash');
+                INSERT INTO sso_session_bindings(session_id,audience,environment,parent_session_id,authenticated_at,absolute_expires_at) VALUES
+                  ('parent-hash','account','development',NULL,1799999999000,1800000060000);
+                INSERT INTO account_device_browsers(id,active_session_id,revision,updated_at) VALUES
+                  ('browser-hash','parent-hash',1,100);
+                INSERT INTO account_device_accounts(session_id,browser_id,handle) VALUES
+                  ('parent-hash','browser-hash','handle-hash');
+                "#,
+            )
+            .execute(pool.raw())
+            .await
+            .unwrap();
+            for (id, stored) in [
+                ("child-oracle", &oracle_stored),
+                ("child-native", &native_stored),
+            ] {
+                sqlx::query(
+                    r#"INSERT INTO session(id,"expiresAt",token,"createdAt","updatedAt","ipAddress","userAgent","userId") VALUES($1,to_char(to_timestamp(1800000060.0) AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),$2,'2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z',NULL,NULL,'user-hash')"#,
+                )
+                .bind(id)
+                .bind(stored)
+                .execute(pool.raw())
+                .await
+                .unwrap();
+                sqlx::query(
+                    "INSERT INTO sso_session_bindings(session_id,audience,environment,parent_session_id,authenticated_at,absolute_expires_at) VALUES($1,'portal','development','parent-hash',1799999999000,1800000060000)",
+                )
+                .bind(id)
+                .execute(pool.raw())
+                .await
+                .unwrap();
+            }
+            assert_eq!(
+                resolve(&pool, &oracle_wire).await.expect("TS wire resolves").session_id,
+                "child-oracle"
+            );
+            assert_eq!(
+                resolve(&pool, &native_wire).await.expect("native wire resolves").session_id,
+                "child-native"
+            );
+            assert!(resolve(&pool, &format!("{}AbA", "Ab3_-".repeat(8))).await.is_none());
+            assert!(resolve(&pool, &"fedcba9876543210".repeat(4)).await.is_none());
+            assert!(resolve(&pool, &"Z".repeat(43)).await.is_none());
+            assert!(resolve(&pool, "").await.is_none());
         })
         .await;
     }

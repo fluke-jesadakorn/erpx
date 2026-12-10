@@ -89,7 +89,7 @@ describe('Identity access read-tail r40 wiring', () => {
       ['adapters/iam-probe-sql.ts', 'e0984c3774b38a3229fe848061482e46efd984f26e86152ce9973c3c49104101'],
       ['adapters/payroll-cancellation-grant.ts', '6c552ae63536c7b4302ae80168cf55c65699524f5d01fd49356cd47087d20589'],
       ['adapters/native-session.ts', '03758497dcfc6ed8df92234d512897ba27b6d578b4b54b4dd9f865393f465563'],
-      ['adapters/product-sso-store.ts', '5ac573d1e6f5b913d2ee86240e4aae196b48e0aebf1ba7572e789cbb91ca0452'],
+      ['adapters/product-sso-store.ts', 'a9a97d3a3bdf3a1f2ee4eb96e2d25e780ef6da158ab7511226311bf49de081d1'],
       ['adapters/workflow-command-authority.ts', '40d3c2d0726bbcf3133e6b613fe18688fbb7d35e07fb978c9f7c8eedbf4cbdc0'],
       ['adapters/executive-metric-projections.ts', '953f0be5a83fcf5c91ef56fb2a80d434c101f7c64c516a7ba8f9b60cf584f0bc'],
     ];

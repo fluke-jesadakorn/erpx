@@ -6,6 +6,7 @@ use argon2::{
     Algorithm, Argon2, Params, Version,
     password_hash::{PasswordHasher, PasswordVerifier},
 };
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use erpx_platform_shared_server::public::{BusinessError, Clock, FailureKind, TimestampMillis};
 use sha2::{Digest, Sha256};
 use std::{
@@ -38,6 +39,22 @@ impl AuthenticationSecrets for SystemAuthenticationSecrets {
         OpaqueSecret::new(hex::encode(bytes))
     }
     fn digest(&self, purpose: SecretPurpose, secret: &OpaqueSecret) -> SecretDigest {
+        // Interconversion decision (commerce-suite Messages blocker): both
+        // stored forms already exist in Control (`session.token`), so minting
+        // is unchanged and every reader accepts both. A native hex64 session
+        // wire stores the labelled hex digest below. A retained TS product
+        // wire (base64url43, `product-sso-store.ts` `ssoHash`) stores the
+        // plain SHA-256 base64url of the wire text. Dispatching on the wire
+        // shape here makes Rust-native reads of TS-minted children (and any
+        // caller that digests a presented wire via this port) land on the
+        // exact stored string, for Session only; all other purposes keep the
+        // labelled form and their strict issuers.
+        if matches!(purpose, SecretPurpose::Session) && secret.is_base64url_wire() {
+            return SecretDigest::new(
+                URL_SAFE_NO_PAD.encode(Sha256::digest(secret.expose().as_bytes())),
+            )
+            .expect("SHA-256 has a fixed base64url representation");
+        }
         let label = match purpose {
             SecretPurpose::Session => "session",
             SecretPurpose::DeviceBrowser => "device",

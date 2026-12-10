@@ -172,6 +172,56 @@ async fn real_cross_holding_children_preserve_parent_time_expiry_hashing_and_exa
 }
 
 #[tokio::test]
+async fn ts_oracle_child_resolves_through_native_session_and_tampered_wire_does_not() {
+    database::with_database(2, |pool| async move {
+        let scenario = setup(&pool, Arc::new(UnavailableInvitationCredentialAuthority)).await;
+        let (parent, _account) = login(&scenario, "a@example.test").await;
+        // A TS-oracle-minted child: wire is base64url43 and the stored
+        // `session.token` is its plain SHA-256 base64url (`ssoHash` vector
+        // for this wire, computed independently of both implementations).
+        let oracle_wire = format!("{}Ab3", "Ab3_-".repeat(8));
+        let oracle_stored = "C2nI53ndwuRmYtfEG2rEuf2qm2bXxqyeEp_DUV7HKas";
+        let child_id = "22222222-2222-4222-8222-222222222222";
+        sqlx::query(r#"INSERT INTO session(id,token,"userId","createdAt","updatedAt","expiresAt") VALUES($1,$2,$3,to_char(to_timestamp($4::double precision/1000) AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),to_char(to_timestamp($5::double precision/1000) AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),to_char(to_timestamp($6::double precision/1000) AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'))"#)
+            .bind(child_id).bind(oracle_stored).bind(&parent.user.id)
+            .bind(parent.authenticated_at).bind(fixture::account::NOW).bind(parent.expires_at)
+            .execute(pool.raw()).await.unwrap();
+        sqlx::query("INSERT INTO sso_session_bindings(session_id,audience,environment,parent_session_id,authenticated_at,absolute_expires_at) VALUES($1,$2,'development',$3,$4,$5)")
+            .bind(child_id).bind(ACME).bind(&parent.id).bind(parent.authenticated_at).bind(parent.expires_at)
+            .execute(pool.raw()).await.unwrap();
+        let presented = proof(OpaqueSecret::presented_session(oracle_wire).unwrap());
+        let current = scenario
+            .auth
+            .session(&presented, holding(ACME))
+            .await
+            .unwrap()
+            .expect("TS-minted child must resolve natively");
+        assert_eq!(current.id, child_id);
+        assert_eq!(current.user.id, parent.user.id);
+        let tampered = proof(
+            OpaqueSecret::presented_session(format!("{}AbA", "Ab3_-".repeat(8))).unwrap(),
+        );
+        assert!(
+            scenario
+                .auth
+                .session(&tampered, holding(ACME))
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            scenario
+                .auth
+                .session(&fixture::account::empty(), holding(ACME))
+                .await
+                .unwrap()
+                .is_none()
+        );
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn malformed_state_browser_pkce_and_foreign_grant_leave_the_valid_exchange_unconsumed() {
     database::with_database(2, |pool| async move {
         let scenario = setup(&pool, Arc::new(UnavailableInvitationCredentialAuthority)).await;
