@@ -543,6 +543,20 @@ pub const KINDS: &[&str] = &[
 
 pub fn supported(kind: &str) -> bool { KINDS.contains(&kind) }
 
+/// Exact positional-value count for an allow-listed kind: dynamic
+/// startup-entry kinds carry their planner binds (plus the eng predicate),
+/// every other kind carries one value per `?` in its fixed owner SQL — the
+/// same count `owner_write_statement` enforces. Arity-0 lock kinds (e.g.
+/// `pos_lock_package_obligation_sources`) legitimately carry no values.
+pub fn expected_arity(kind: &str) -> Option<usize> {
+    if let Some((binds, eng)) =
+        crate::adapters::read_tail_r34_reads::dynamic_binds(kind)
+    {
+        return Some(binds + usize::from(eng));
+    }
+    sql(kind).map(|statement| statement.matches('?').count())
+}
+
 fn invalid() -> BusinessError { BusinessError::new(FailureKind::InvalidInput, "POS_OWNER_WRITE_INVALID", "Review the POS owner write request.") }
 
 /// Authoritative SQL for one owner write kind, plus the retired read-only
@@ -804,6 +818,23 @@ mod tests {
     fn unknown_kind_fails_closed() {
         assert!(!supported("not_a_pos_owner_write"));
         assert!(sql("not_a_pos_owner_write").is_none());
+    }
+    #[test]
+    fn expected_arity_matches_owner_sql_placeholder_counts() {
+        use crate::adapters::read_tail_r34_reads::{
+            PACKAGE_OBLIGATION_LOCK, PRODUCT_IMAGE_LOCK, PRODUCT_IMAGE_READ,
+            STARTUP_ENTRY_PROD_BUILT_BRANCH, STARTUP_ENTRY_PROD_ENG_BRANCH,
+        };
+        // Arity-0 lock kinds carry no values (LOCK TABLE ... IN SHARE MODE).
+        assert_eq!(expected_arity(PACKAGE_OBLIGATION_LOCK), Some(0));
+        assert_eq!(expected_arity(PRODUCT_IMAGE_LOCK), Some(0));
+        // Fixed kinds count their `?` placeholders.
+        assert_eq!(expected_arity(PRODUCT_IMAGE_READ), Some(2));
+        assert_eq!(expected_arity(CORE_LINKREGISTER_44), Some(2));
+        // Dynamic startup-entry kinds carry planner binds (+1 eng predicate).
+        assert_eq!(expected_arity(STARTUP_ENTRY_PROD_BUILT_BRANCH), Some(12));
+        assert_eq!(expected_arity(STARTUP_ENTRY_PROD_ENG_BRANCH), Some(13));
+        assert_eq!(expected_arity("not_a_pos_owner_write"), None);
     }
     /// The retired approval-queue read port is read-only: fixed `SELECT`
     /// statements with Company/branch scope and independence filters, never a

@@ -672,16 +672,28 @@ fn eng_segment(fragment: &str) -> String {
 /// attestation predicate as the trailing value (consumed by the planner,
 /// never executed as a bind). Fails closed (None) while the compiled
 /// artifact is unbuilt or the fragment does not reconstruct identity-exact.
+/// (SQL bind count, carries the trailing eng attestation predicate) for the
+/// dynamic startup-entry kinds; the single source for their expected arity.
+pub fn dynamic_binds(kind: &str) -> Option<(usize, bool)> {
+    Some(match kind {
+        STARTUP_ENTRY_PROD_BUILT_BRANCH => (12usize, false),
+        STARTUP_ENTRY_PROD_BUILT_NONBRANCH => (21usize, false),
+        STARTUP_ENTRY_PROD_ENG_BRANCH => (12usize, true),
+        STARTUP_ENTRY_PROD_ENG_NONBRANCH => (21usize, true),
+        _ => return None,
+    })
+}
+
 pub fn dynamic_statement(kind: &str, values: &[Value]) -> Option<(String, Vec<Value>)> {
     if release_version() == "unbuilt" {
         return None;
     }
-    let (template, binds, eng) = match kind {
-        STARTUP_ENTRY_PROD_BUILT_BRANCH => (SQL_STARTUP_ENTRY_PROD_BRANCH_TEMPLATE, 12usize, false),
-        STARTUP_ENTRY_PROD_BUILT_NONBRANCH => (SQL_STARTUP_ENTRY_PROD_NONBRANCH_TEMPLATE, 21usize, false),
-        STARTUP_ENTRY_PROD_ENG_BRANCH => (SQL_STARTUP_ENTRY_PROD_BRANCH_TEMPLATE, 12usize, true),
-        STARTUP_ENTRY_PROD_ENG_NONBRANCH => (SQL_STARTUP_ENTRY_PROD_NONBRANCH_TEMPLATE, 21usize, true),
-        _ => return None,
+    let (binds, eng) = dynamic_binds(kind)?;
+    let template = match kind {
+        STARTUP_ENTRY_PROD_BUILT_BRANCH | STARTUP_ENTRY_PROD_ENG_BRANCH => {
+            SQL_STARTUP_ENTRY_PROD_BRANCH_TEMPLATE
+        }
+        _ => SQL_STARTUP_ENTRY_PROD_NONBRANCH_TEMPLATE,
     };
     if values.len() != binds + usize::from(eng) {
         return None;

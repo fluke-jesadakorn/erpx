@@ -5,7 +5,7 @@
 //! bounded body. The router never mints a session or authority; composition
 //! resolves the current Company and opens the serializable owner unit. The
 //! returned owner statement is executed there together with receipt/audit/outbox.
-use crate::adapters::owner_writes::{supported, PosOwnerStatement};
+use crate::adapters::owner_writes::{expected_arity, supported, PosOwnerStatement};
 use erpx_platform_runtime_server::public::http_support::{
     header, routing::post, HeaderMap, IntoResponse, Json, Path, Request, Response, Router,
     State, StatusCode, body::to_bytes,
@@ -106,11 +106,14 @@ fn decode(body: &[u8]) -> Result<PosOwnerWriteCommand, BusinessError> {
         return Err(invalid());
     }
     let command: PosOwnerWriteCommand = serde_json::from_slice(body).map_err(|_| invalid())?;
+    // Exact-arity gate: arity-0 lock kinds carry no values; every other kind
+    // must carry exactly its owner-SQL placeholder count (the same count the
+    // statement planner enforces). Unknown kinds fail closed here too.
     if command.company.is_empty()
         || command.company.len() > 200
         || !supported(&command.kind)
-        || command.values.is_empty()
         || command.values.len() > 64
+        || expected_arity(&command.kind) != Some(command.values.len())
     {
         return Err(invalid());
     }
@@ -314,4 +317,48 @@ pub fn pos_owner_write_company_router(
             targets: BTreeMap::new(),
             company_backends,
         })))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn body(kind: &str, values: &str) -> Vec<u8> {
+        format!(r#"{{"company":"acme-co","kind":"{kind}","values":{values}}}"#).into_bytes()
+    }
+
+    #[test]
+    fn arity_zero_kinds_accept_empty_values() {
+        let command =
+            decode(&body("pos_lock_package_obligation_sources", "[]")).unwrap();
+        assert!(command.values.is_empty());
+        assert_eq!(command.kind, "pos_lock_package_obligation_sources");
+        assert!(decode(&body("pos_lock_product_image_read", "[]")).is_ok());
+    }
+
+    #[test]
+    fn arity_zero_kind_rejects_values() {
+        let error = decode(&body("pos_lock_package_obligation_sources", r#"["x"]"#))
+            .unwrap_err();
+        assert_eq!(error.code, "POS_OWNER_WRITE_INVALID");
+    }
+
+    #[test]
+    fn arity_positive_kind_rejects_empty_and_wrong_counts() {
+        // pos_read_product_image carries exactly two binds (id, company).
+        for values in ["[]", r#"["a"]"#, r#"["a","b","c"]"#] {
+            let error = decode(&body("pos_read_product_image", values)).unwrap_err();
+            assert_eq!(error.code, "POS_OWNER_WRITE_INVALID", "values={values}");
+        }
+        assert!(decode(&body("pos_read_product_image", r#"["a","b"]"#)).is_ok());
+    }
+
+    #[test]
+    fn unknown_kind_fails_closed() {
+        assert_eq!(
+            decode(&body("not_a_pos_owner_write_kind", "[]")).unwrap_err().code,
+            "POS_OWNER_WRITE_INVALID"
+        );
+        assert!(decode(&body("not_a_pos_owner_write_kind", r#"["a"]"#)).is_err());
+    }
 }
