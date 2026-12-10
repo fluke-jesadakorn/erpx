@@ -118,10 +118,18 @@ pub struct AppliedWrite<'a> {
     pub version: i64,
 }
 
-#[derive(Clone, Copy, Debug)]
+/// The stored batch facts approve/applied need before their transition: the
+/// batch state/version plus the property the definition was previewed
+/// against and that definition's expected property version / cutover date
+/// (the `property_id`, `property_version` and `cutover_date` columns written
+/// by preview). The cutover gate consumes exactly these fields.
+#[derive(Clone, Debug)]
 pub struct BatchFacts {
     pub state: BatchState,
     pub version: i64,
+    pub property_id: String,
+    pub expected_version: i64,
+    pub cutover_date: String,
 }
 
 pub trait PmsImportCommandRepository: Send {
@@ -149,6 +157,20 @@ pub trait PmsImportCommandRepository: Send {
         company: &'a CompanyId,
         id: &'a str,
     ) -> PmsImportCommandFuture<'a, Option<BatchFacts>, Self::Error>;
+    /// Apply the retained property-cutover gate (`checkCutover`) for one
+    /// Company-scoped property on this repository's own unit. Real adapters
+    /// resolve the merged property-cutover port on the same connection
+    /// (`PgPmsPropertyCutover::new(connection)`); no SQL lives here. Preview
+    /// calls it after the replay lookup; approve/applied after the batch
+    /// load but before the batch version/state comparison, matching the
+    /// retained `checkCutover` position. Replays never reach it.
+    fn check_property_cutover<'a>(
+        &'a mut self,
+        company: &'a str,
+        property_id: &'a str,
+        expected_version: i64,
+        cutover_date: &'a str,
+    ) -> PmsImportCommandFuture<'a, (), Self::Error>;
     fn preview<'a>(
         &'a mut self,
         command: &'a PreviewWrite<'a>,
@@ -325,6 +347,11 @@ pub async fn preview<R: PmsImportCommandRepository>(
         }
         return replay(Some(result)).map_err(R::Error::from);
     }
+    // Retained order (`application/import.ts:270`): replay first, then the
+    // cutover gate, before any ledger or batch write.
+    repository
+        .check_property_cutover(company.as_str(), property_id, expected_version, cutover_date)
+        .await?;
     let result = json!({"id": batch_id, "state": "preview", "version": 1, "report": report_value});
     write_ledger(
         repository,
@@ -389,6 +416,17 @@ pub async fn approve<R: PmsImportCommandRepository>(
     let batch = repository.batch(&company, id).await?.ok_or_else(|| {
         crate::domain::pms_import::conflict("PMS_IMPORT_NOT_FOUND", "Import batch not found.")
     })?;
+    // Retained gate (`application/import.ts:330`): `checkCutover` runs
+    // before the batch version/state comparison below, so a stale,
+    // cutover-mismatched or unapproved property wins over a state error.
+    repository
+        .check_property_cutover(
+            company.as_str(),
+            &batch.property_id,
+            batch.expected_version,
+            &batch.cutover_date,
+        )
+        .await?;
     let version = plan_batch_transition(batch.state, batch.version, BatchState::Approved)
         .map_err(R::Error::from)?;
     let result = json!({"id": id, "state": "approved", "version": version});
@@ -609,6 +647,17 @@ pub async fn applied<R: PmsImportCommandRepository>(
     let batch = repository.batch(&company, id).await?.ok_or_else(|| {
         crate::domain::pms_import::conflict("PMS_IMPORT_NOT_FOUND", "Import batch not found.")
     })?;
+    // Retained gate (`application/import.ts:353`): `checkCutover` runs
+    // before the batch version/state comparison below, so a stale,
+    // cutover-mismatched or unapproved property wins over a state error.
+    repository
+        .check_property_cutover(
+            company.as_str(),
+            &batch.property_id,
+            batch.expected_version,
+            &batch.cutover_date,
+        )
+        .await?;
     let version = plan_batch_transition(batch.state, batch.version, BatchState::Applied)
         .map_err(R::Error::from)?;
     let result = json!({"id": id, "state": "applied", "version": version});
@@ -634,12 +683,60 @@ pub async fn applied<R: PmsImportCommandRepository>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::application::property_cutover::{
+        PmsPropertyCutoverFuture, PmsPropertyCutoverRepository,
+    };
+    use crate::domain::property_cutover::CutoverFacts;
     use serde_json::json;
 
     #[derive(Default)]
     struct Fake {
         previews: Vec<String>,
         ledgers: usize,
+        approves: usize,
+        applieds: usize,
+        cutover_calls: usize,
+        batch: Option<BatchFacts>,
+        cutover: Option<CutoverFacts>,
+        receipt: Option<StoredImportReceipt>,
+    }
+
+    /// The passing cutover facts for `raw` below: property `p`, expected
+    /// version 1, open business date 2026-01-01, THB + approved.
+    fn cutover_facts() -> CutoverFacts {
+        CutoverFacts {
+            property_version: 1,
+            business_date: "2026-01-01".into(),
+            state: "open".into(),
+            currency: Some("THB".into()),
+            chart_id: Some("chart-1".into()),
+            approved_by: Some("reviewer".into()),
+            branch_id: "north".into(),
+        }
+    }
+
+    fn batch(state: BatchState, version: i64) -> BatchFacts {
+        BatchFacts {
+            state,
+            version,
+            property_id: "p".into(),
+            expected_version: 1,
+            cutover_date: "2026-01-01".into(),
+        }
+    }
+
+    impl PmsPropertyCutoverRepository for Fake {
+        type Error = BusinessError;
+
+        fn cutover_facts<'a>(
+            &'a mut self,
+            _company_id: &'a str,
+            _property_id: &'a str,
+        ) -> PmsPropertyCutoverFuture<'a, Option<CutoverFacts>, Self::Error> {
+            self.cutover_calls += 1;
+            let facts = self.cutover.clone();
+            Box::pin(async move { Ok(facts) })
+        }
     }
 
     macro_rules! stub {
@@ -675,7 +772,8 @@ mod tests {
             &'a mut self,
             _key: &'a str,
         ) -> PmsImportCommandFuture<'a, Option<StoredImportReceipt>, Self::Error> {
-            Box::pin(async move { Ok(None) })
+            let receipt = self.receipt.clone();
+            Box::pin(async move { Ok(receipt) })
         }
         fn ledger<'a>(
             &'a mut self,
@@ -689,7 +787,27 @@ mod tests {
             _company: &'a CompanyId,
             _id: &'a str,
         ) -> PmsImportCommandFuture<'a, Option<BatchFacts>, Self::Error> {
-            Box::pin(async move { Ok(None) })
+            let batch = self.batch.clone();
+            Box::pin(async move { Ok(batch) })
+        }
+        fn check_property_cutover<'a>(
+            &'a mut self,
+            company: &'a str,
+            property_id: &'a str,
+            expected_version: i64,
+            cutover_date: &'a str,
+        ) -> PmsImportCommandFuture<'a, (), Self::Error> {
+            Box::pin(async move {
+                crate::application::property_cutover::check_property_cutover(
+                    company,
+                    property_id,
+                    expected_version,
+                    cutover_date,
+                    &mut *self,
+                )
+                .await
+                .map(|_| ())
+            })
         }
         fn preview<'a>(
             &'a mut self,
@@ -698,11 +816,23 @@ mod tests {
             self.previews.push(command.report_json.to_owned());
             Box::pin(async move { Ok(()) })
         }
-        stub!(approve, ApproveWrite);
+        fn approve<'a>(
+            &'a mut self,
+            _command: &'a ApproveWrite<'a>,
+        ) -> PmsImportCommandFuture<'a, (), Self::Error> {
+            self.approves += 1;
+            Box::pin(async move { Ok(()) })
+        }
         stub!(balance, BalanceWrite);
         stub!(document, DocumentWrite);
         stub!(property, PropertyWrite);
-        stub!(applied, AppliedWrite);
+        fn applied<'a>(
+            &'a mut self,
+            _command: &'a AppliedWrite<'a>,
+        ) -> PmsImportCommandFuture<'a, (), Self::Error> {
+            self.applieds += 1;
+            Box::pin(async move { Ok(()) })
+        }
     }
 
     fn actor() -> PmsImportActor {
@@ -735,7 +865,10 @@ mod tests {
 
     #[tokio::test]
     async fn preview_returns_and_persists_the_validated_report() {
-        let mut repo = Fake::default();
+        let mut repo = Fake {
+            cutover: Some(cutover_facts()),
+            ..Fake::default()
+        };
         let result = preview(&actor(), &raw(valid_report()), "key", &mut repo)
             .await
             .unwrap();
@@ -743,6 +876,7 @@ mod tests {
         assert_eq!(result["state"], "preview");
         assert_eq!(result["version"], 1);
         assert_eq!(result["report"]["canApprove"], true);
+        assert_eq!(repo.cutover_calls, 1);
         assert_eq!(repo.ledgers, 1);
         assert_eq!(repo.previews.len(), 1);
         let stored: Value = serde_json::from_str(&repo.previews[0]).unwrap();
@@ -759,7 +893,223 @@ mod tests {
             .await
             .unwrap_err();
         assert_eq!(error.code, "PMS_IMPORT_WRITE_INVALID");
+        assert_eq!(repo.cutover_calls, 0);
         assert!(repo.previews.is_empty());
         assert_eq!(repo.ledgers, 0);
+    }
+
+    /// Preview after the replay lookup, before any write: every retained
+    /// `checkCutover` failure (and a missing property) writes nothing.
+    #[tokio::test]
+    async fn preview_cutover_gate_rejects_stale_mismatch_unapproved_and_missing() {
+        let mut stale = cutover_facts();
+        stale.property_version = 2;
+        let mut mismatch = cutover_facts();
+        mismatch.business_date = "2026-01-02".into();
+        let mut unapproved = cutover_facts();
+        unapproved.approved_by = None;
+        let mut wrong_currency = cutover_facts();
+        wrong_currency.currency = Some("USD".into());
+        for (facts, code) in [
+            (Some(stale), "PMS_IMPORT_STALE"),
+            (Some(mismatch), "PMS_IMPORT_CUTOVER"),
+            (Some(unapproved), "PMS_IMPORT_ACCOUNTING"),
+            (Some(wrong_currency), "PMS_IMPORT_ACCOUNTING"),
+            (None, "PMS_NOT_FOUND"),
+        ] {
+            let mut repo = Fake {
+                cutover: facts,
+                ..Fake::default()
+            };
+            let error = preview(&actor(), &raw(valid_report()), "key", &mut repo)
+                .await
+                .unwrap_err();
+            assert_eq!(error.code, code);
+            assert_eq!(repo.cutover_calls, 1);
+            assert!(repo.previews.is_empty());
+            assert_eq!(repo.ledgers, 0);
+        }
+    }
+
+    #[tokio::test]
+    async fn preview_replay_bypasses_the_cutover_gate() {
+        let mut repo = Fake {
+            // Even a missing property must not gate an exact replay.
+            cutover: None,
+            receipt: Some(StoredImportReceipt {
+                request_hash: "hash".into(),
+                result: Some(json!({"id": "b", "state": "preview", "version": 1})),
+            }),
+            ..Fake::default()
+        };
+        let result = preview(&actor(), &raw(valid_report()), "key", &mut repo)
+            .await
+            .unwrap();
+        assert_eq!(result["id"], "b");
+        assert_eq!(result["report"]["canApprove"], true);
+        assert_eq!(repo.cutover_calls, 0);
+        assert!(repo.previews.is_empty());
+        assert_eq!(repo.ledgers, 0);
+    }
+
+    fn approve_raw() -> Value {
+        json!({"userId": "user", "openingJournalId": null, "now": 1, "id": "b"})
+    }
+
+    fn applied_raw() -> Value {
+        json!({"now": 1, "id": "b"})
+    }
+
+    #[tokio::test]
+    async fn approve_passes_the_gate_from_the_stored_batch_facts() {
+        let mut repo = Fake {
+            batch: Some(batch(BatchState::Preview, 1)),
+            cutover: Some(cutover_facts()),
+            ..Fake::default()
+        };
+        let result = approve(&actor(), &approve_raw(), "key", &mut repo)
+            .await
+            .unwrap();
+        assert_eq!(result["id"], "b");
+        assert_eq!(result["state"], "approved");
+        assert_eq!(result["version"], 2);
+        assert_eq!(repo.cutover_calls, 1);
+        assert_eq!(repo.ledgers, 1);
+        assert_eq!(repo.approves, 1);
+    }
+
+    #[tokio::test]
+    async fn approve_cutover_gate_rejects_a_stale_batch_definition() {
+        let mut stale = cutover_facts();
+        stale.property_version = 2;
+        let mut repo = Fake {
+            batch: Some(batch(BatchState::Preview, 1)),
+            cutover: Some(stale),
+            ..Fake::default()
+        };
+        let error = approve(&actor(), &approve_raw(), "key", &mut repo)
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, "PMS_IMPORT_STALE");
+        assert_eq!(repo.cutover_calls, 1);
+        assert_eq!(repo.ledgers, 0);
+        assert_eq!(repo.approves, 0);
+    }
+
+    /// TS precedence (`application/import.ts:330`): `checkCutover` runs
+    /// before the batch version/state comparison, so a gate failure wins
+    /// over the state error when both would fail.
+    #[tokio::test]
+    async fn approve_cutover_gate_wins_over_wrong_state() {
+        let mut stale = cutover_facts();
+        stale.property_version = 2;
+        let mut repo = Fake {
+            batch: Some(batch(BatchState::Applied, 3)),
+            cutover: Some(stale),
+            ..Fake::default()
+        };
+        let error = approve(&actor(), &approve_raw(), "key", &mut repo)
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, "PMS_IMPORT_STALE");
+        assert_eq!(repo.cutover_calls, 1);
+        assert_eq!(repo.ledgers, 0);
+        assert_eq!(repo.approves, 0);
+
+        // With the gate passing, the transition check still rejects.
+        let mut repo = Fake {
+            batch: Some(batch(BatchState::Applied, 3)),
+            cutover: Some(cutover_facts()),
+            ..Fake::default()
+        };
+        let error = approve(&actor(), &approve_raw(), "key", &mut repo)
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, "PMS_IMPORT_STATE");
+        assert_eq!(repo.cutover_calls, 1);
+        assert_eq!(repo.ledgers, 0);
+        assert_eq!(repo.approves, 0);
+    }
+
+    /// TS precedence (`application/import.ts:353`): as in approve, the
+    /// gate failure wins over the applied transition's state error.
+    #[tokio::test]
+    async fn applied_cutover_gate_wins_over_wrong_state() {
+        let mut mismatch = cutover_facts();
+        mismatch.business_date = "2026-01-02".into();
+        let mut repo = Fake {
+            batch: Some(batch(BatchState::Preview, 1)),
+            cutover: Some(mismatch),
+            ..Fake::default()
+        };
+        let error = applied(&actor(), &applied_raw(), "key", &mut repo)
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, "PMS_IMPORT_CUTOVER");
+        assert_eq!(repo.cutover_calls, 1);
+        assert_eq!(repo.ledgers, 0);
+        assert_eq!(repo.applieds, 0);
+
+        // With the gate passing, the transition check still rejects.
+        let mut repo = Fake {
+            batch: Some(batch(BatchState::Preview, 1)),
+            cutover: Some(cutover_facts()),
+            ..Fake::default()
+        };
+        let error = applied(&actor(), &applied_raw(), "key", &mut repo)
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, "PMS_IMPORT_STATE");
+        assert_eq!(repo.cutover_calls, 1);
+        assert_eq!(repo.ledgers, 0);
+        assert_eq!(repo.applieds, 0);
+    }
+
+    #[tokio::test]
+    async fn applied_passes_the_gate_from_the_stored_batch_facts() {
+        let mut repo = Fake {
+            batch: Some(batch(BatchState::Approved, 2)),
+            cutover: Some(cutover_facts()),
+            ..Fake::default()
+        };
+        let result = applied(&actor(), &applied_raw(), "key", &mut repo)
+            .await
+            .unwrap();
+        assert_eq!(result["id"], "b");
+        assert_eq!(result["state"], "applied");
+        assert_eq!(result["version"], 3);
+        assert_eq!(repo.cutover_calls, 1);
+        assert_eq!(repo.ledgers, 1);
+        assert_eq!(repo.applieds, 1);
+    }
+
+    #[tokio::test]
+    async fn applied_cutover_gate_rejects_a_cutover_mismatch() {
+        let mut mismatch = cutover_facts();
+        mismatch.business_date = "2026-01-02".into();
+        let mut repo = Fake {
+            batch: Some(batch(BatchState::Approved, 2)),
+            cutover: Some(mismatch),
+            ..Fake::default()
+        };
+        let error = applied(&actor(), &applied_raw(), "key", &mut repo)
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, "PMS_IMPORT_CUTOVER");
+        assert_eq!(repo.cutover_calls, 1);
+        assert_eq!(repo.ledgers, 0);
+        assert_eq!(repo.applieds, 0);
+    }
+
+    #[tokio::test]
+    async fn applied_missing_batch_is_rejected_before_the_cutover_gate() {
+        let mut repo = Fake::default();
+        let error = applied(&actor(), &applied_raw(), "key", &mut repo)
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, "PMS_IMPORT_NOT_FOUND");
+        assert_eq!(repo.cutover_calls, 0);
+        assert_eq!(repo.ledgers, 0);
+        assert_eq!(repo.applieds, 0);
     }
 }

@@ -60,6 +60,20 @@ describe('PMS import-batch list Next route retirement', () => {
     expect(presenter).toContain('/pms/imports');
   });
 
+  it('wires the property cutover gate into the native preview, approve and applied commands', () => {
+    const application = read('modules/pms/server/src/application/pms_import.rs');
+    expect(application).toContain('.check_property_cutover(company.as_str(), property_id, expected_version, cutover_date)');
+    expect(application).toContain('&batch.property_id');
+    expect(application).toContain('batch.expected_version');
+    expect(application).toContain('&batch.cutover_date');
+    const postgres = read('modules/pms/server/src/adapters/pms_import_postgres.rs');
+    expect(postgres).toContain('SELECT state,version,property_id,cutover_date,property_version');
+    expect(postgres).toContain('FROM pms_import_batches WHERE id=$1 AND company_id=$2');
+    expect(postgres).toContain('expected_version = i64::from(row.try_get::<i32, _>("property_version")?)');
+    expect(postgres).toContain('PgPmsPropertyCutover::new(&mut *self.connection)');
+    expect(postgres).toContain('crate::application::property_cutover::check_property_cutover(');
+  });
+
   it('routes only the bounded GET read through the proposed native path entry', () => {
     const environment = {
       ERPX_DEV_NATIVE_PATHS: 'acme.jesadakorn.com|GET|/api/v1/holdings/acme/pms/imports',

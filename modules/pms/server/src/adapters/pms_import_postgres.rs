@@ -5,6 +5,7 @@
 //! balance, document and property facts plus the standard command
 //! receipt/audit/outbox ledger. All Finance opening facts, workflow receipts
 //! and PMS snapshot rows stay with their own owners/consumers.
+use crate::adapters::property_cutover_postgres::PgPmsPropertyCutover;
 use crate::application::pms_import::{
     AppliedWrite, ApproveWrite, BalanceWrite, BatchFacts, DocumentWrite, ImportLedgerEntry,
     PmsImportActor, PmsImportCommandFuture, PmsImportCommandRepository, PreviewWrite,
@@ -227,7 +228,8 @@ impl PmsImportCommandRepository for PgPmsImportCommand<'_> {
         Box::pin(async move {
             self.read_ready().await?;
             let row = sqlx::query(
-                "SELECT state,version FROM pms_import_batches WHERE id=$1 AND company_id=$2",
+                "SELECT state,version,property_id,cutover_date,property_version \
+                 FROM pms_import_batches WHERE id=$1 AND company_id=$2",
             )
             .bind(id)
             .bind(company.as_str())
@@ -237,8 +239,42 @@ impl PmsImportCommandRepository for PgPmsImportCommand<'_> {
                 return Ok(None);
             };
             let state = BatchState::parse(&row.try_get::<String, _>("state")?)?;
-            let version = row.try_get::<i64, _>("version")?;
-            Ok(Some(BatchFacts { state, version }))
+            // `version` and `property_version` are INTEGER columns.
+            let version = i64::from(row.try_get::<i32, _>("version")?);
+            let property_id = row.try_get::<String, _>("property_id")?;
+            let cutover_date = row.try_get::<String, _>("cutover_date")?;
+            let expected_version = i64::from(row.try_get::<i32, _>("property_version")?);
+            Ok(Some(BatchFacts {
+                state,
+                version,
+                property_id,
+                expected_version,
+                cutover_date,
+            }))
+        })
+    }
+
+    fn check_property_cutover<'a>(
+        &'a mut self,
+        company: &'a str,
+        property_id: &'a str,
+        expected_version: i64,
+        cutover_date: &'a str,
+    ) -> PmsImportCommandFuture<'a, (), Self::Error> {
+        Box::pin(async move {
+            self.read_ready().await?;
+            // The merged property-cutover port on this command's own
+            // connection/unit; its read reuses the room-board property row.
+            let mut cutover = PgPmsPropertyCutover::new(&mut *self.connection);
+            crate::application::property_cutover::check_property_cutover(
+                company,
+                property_id,
+                expected_version,
+                cutover_date,
+                &mut cutover,
+            )
+            .await
+            .map(|_| ())
         })
     }
 

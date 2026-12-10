@@ -10,6 +10,10 @@ mod fixture;
 use erpx_platform_runtime_server::public::postgres::{
     DatabasePool, MigrationTrack, PgTransactionError, load_migrations, migrate_database,
 };
+use erpx_platform_shared_server::public::CompanyId;
+use erpx_pms_server::public::pms_import::{
+    PgPmsImportCommand, PmsImportActor, PmsImportCommandRepository,
+};
 use erpx_pms_server::public::property_cutover::*;
 
 async fn migrate(pool: &DatabasePool) {
@@ -123,6 +127,81 @@ async fn cutover_facts_and_gate_read_the_property_row() {
             .unwrap_err()
         {
             PgTransactionError::Business(error) => assert_eq!(error.code, "PMS_IMPORT_STALE"),
+            other => panic!("unexpected error: {other:?}"),
+        }
+    })
+    .await;
+}
+
+/// The import command's stored-batch read carries the definition's
+/// property/version/cutover date, and its gate delegation resolves the
+/// merged cutover port on the command connection.
+#[tokio::test]
+async fn import_batch_facts_and_gate_delegation_read_the_stored_rows() {
+    fixture::with_database(2, |holding| async move {
+        migrate(&holding).await;
+        sqlx::query(
+            "INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,branch_id,status) VALUES('company','company','acme','Acme',NULL,'company',NULL,'active')",
+        )
+        .execute(holding.raw())
+        .await
+        .unwrap();
+        property(
+            &holding,
+            "property-1",
+            "company",
+            "north",
+            config(Some("reviewer")),
+        )
+        .await;
+        property(&holding, "property-2", "company", "south", config(None)).await;
+        sqlx::query(
+            "INSERT INTO pms_import_batches(id,company_id,property_id,cutover_date,property_version,definition_json,report_json,state,created_by,created_at,updated_at) VALUES('batch-1','company','property-1','2026-11-01',3,'{}','{}','preview','maker',1,1)",
+        )
+        .execute(holding.raw())
+        .await
+        .unwrap();
+
+        let mut tx = holding.raw().begin().await.unwrap();
+        let actor = PmsImportActor::new("maker", "assignment", "company", "{}");
+        let mut repo = PgPmsImportCommand::new(&mut tx, &actor);
+        let company = CompanyId::new("company").unwrap();
+
+        let batch = repo.batch(&company, "batch-1").await.unwrap().unwrap();
+        assert_eq!(batch.state.as_str(), "preview");
+        assert_eq!(batch.version, 1);
+        assert_eq!(batch.property_id, "property-1");
+        assert_eq!(batch.expected_version, 3);
+        assert_eq!(batch.cutover_date, "2026-11-01");
+        assert!(repo.batch(&company, "batch-x").await.unwrap().is_none());
+
+        repo.check_property_cutover("company", "property-1", 3, "2026-11-01")
+            .await
+            .unwrap();
+        match repo
+            .check_property_cutover("company", "property-1", 2, "2026-11-01")
+            .await
+            .unwrap_err()
+        {
+            PgTransactionError::Business(error) => assert_eq!(error.code, "PMS_IMPORT_STALE"),
+            other => panic!("unexpected error: {other:?}"),
+        }
+        match repo
+            .check_property_cutover("company", "property-2", 3, "2026-11-01")
+            .await
+            .unwrap_err()
+        {
+            PgTransactionError::Business(error) => {
+                assert_eq!(error.code, "PMS_IMPORT_ACCOUNTING")
+            }
+            other => panic!("unexpected error: {other:?}"),
+        }
+        match repo
+            .check_property_cutover("company", "property-x", 3, "2026-11-01")
+            .await
+            .unwrap_err()
+        {
+            PgTransactionError::Business(error) => assert_eq!(error.code, "PMS_NOT_FOUND"),
             other => panic!("unexpected error: {other:?}"),
         }
     })
