@@ -66,6 +66,7 @@ pub mod counts;
 pub mod transfers;
 pub mod landed_costs;
 pub mod landed_cost_work;
+pub mod landed_cost_attachment_purchase;
 pub mod reorder_policies;
 
 pub mod sales_reservation;

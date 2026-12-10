@@ -57,6 +57,7 @@ pub(crate) mod counts;
 pub(crate) mod transfers;
 pub(crate) mod landed_costs;
 pub(crate) mod landed_cost_work;
+pub(crate) mod landed_cost_attachment_purchase;
 pub(crate) mod reorder_policies;
 
 pub(crate) mod sales_reservation;
