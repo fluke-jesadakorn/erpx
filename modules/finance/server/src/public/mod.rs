@@ -142,7 +142,9 @@ pub mod sales_invoice_edit;
 
 pub mod finance_invoice_read;
 pub mod invoice_flow;
+pub mod invoice_evidence_guard;
 pub mod invoice_payment_owner;
+pub mod document_history;
 pub mod invoice_payment_flow;
 pub mod journal_flow_guard;
 

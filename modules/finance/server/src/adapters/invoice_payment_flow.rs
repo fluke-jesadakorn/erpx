@@ -283,6 +283,7 @@ mod tests {
             emergency_until: None,
             hr_appointment_version: None,
             permissions: Some(vec!["workflow.treasury".into()]),
+            display_name: None,
         }
     }
 
@@ -337,6 +338,8 @@ mod tests {
             history_actor_names: vec![],
             history_actor_user_ids: vec![],
             can_manage: true,
+            current_key: Some("invoicing".into()),
+            state: Some("posted".into()),
         });
         assert!(outcome.can_act);
         assert_eq!(outcome.blocker, None);
