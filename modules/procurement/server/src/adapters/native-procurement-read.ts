@@ -306,12 +306,16 @@ export async function nativeProcurementReadFirst<T>(
   return result.results[0] ?? null;
 }
 
-type GuardContext = Readonly<{ companyId?: string; db?: SqlDatabase; now?: number; key?: string }>;
+type GuardContext = Readonly<{ holdingId?: string; companyId?: string; db?: SqlDatabase; key?: string; now?: number }>;
 
 /** Plan one allow-listed Procurement guard and hand it to the Workflow
  * assertion writer on the caller's open unit. Planning is deferred until the
  * descriptor runs so retained synchronous guard lists keep their shape; no
- * guard SQL is composed in TypeScript. */
+ * guard SQL is composed in TypeScript. Caller-unit flushes supply
+ * `{holdingId, companyId, db, key, now}` through withContext; forward it
+ * merged with the creation defaults to the Workflow assertion so it executes
+ * on that unit. Without a caller context the inner descriptor is left
+ * untouched, preserving the prior fallback exactly. */
 export function nativeProcurementGuard(
   db: SqlDatabase,
   key: string,
@@ -322,14 +326,20 @@ export function nativeProcurementGuard(
   let context: GuardContext | undefined;
   const execute = async (): Promise<SqlResult<Record<string, unknown>>> => {
     const statement = await nativeProcurementReadPlan(kind, values);
-    const guard = assertionPlan(db, key, step, { sql: statement.sql, values: statement.values });
-    return (context ? guard.withContext(context) : guard).run();
+    const guard = assertionPlan(context?.db ?? db, context?.key ?? key, step, { sql: statement.sql, values: statement.values });
+    if (!context) return guard.run();
+    return guard.withContext({
+      ...context,
+      db: context.db ?? db,
+      key: context.key ?? key,
+      now: context.now ?? Date.now(),
+    }).run();
   };
   const descriptor = {
     __nativeWrite: true,
     kind,
     values,
-    withContext(next: GuardContext) { context = next; return descriptor; },
+    withContext(next: GuardContext) { context = { ...context, ...next }; return descriptor; },
     bind() { return descriptor; },
     run() { return execute(); },
     async first<T>() { await execute(); return null as T | null; },
@@ -344,7 +354,9 @@ export function nativeProcurementGuard(
  * a retained synchronous repository contract can still hand the descriptor
  * to its native effect runner on the caller's open unit; no SQL is composed
  * here and row counts stay unchecked exactly as the retired literal's batch
- * semantics. Unknown or mismatched kinds fail closed at creation. */
+ * semantics. Unknown or mismatched kinds fail closed at creation. Caller-unit
+ * flushes supply their context through withContext (spread-merged); the write
+ * executes on `context.db` when supplied, else the creation db. */
 export function nativeProcurementWriteStatement(
   db: SqlDatabase,
   kind: string,
