@@ -15,7 +15,7 @@ use crate::{
     domain::account_auth::{
         CredentialSnapshot, DeviceAccounts, EmailAddress, MAX_DEVICE_REVISION,
         MAXIMUM_SAVED_ACCOUNTS, PasswordHash, RequestAudience, SESSION_LIFETIME_MS,
-        SIGN_IN_RESERVATION_MS, SecretDigest, denied, stale_device,
+        SIGN_IN_RESERVATION_MS, SecretDigest, SessionRenewalMode, denied, stale_device,
     },
 };
 use erpx_platform_runtime_server::public::postgres::{
@@ -478,7 +478,7 @@ impl AccountRepository for PostgresAccountRepository {
                         if current.id!=prepared.id || expiry<=clock.now().get(){return Err(stale_device().into());}
                     }
                     proof.browser=Some(prepared.cookie);
-                    Ok((device_snapshot(connection,&proof,&environment,clock.now().get()).await?,prepared.created||prepared.recovery_expires_at.is_some()))
+                    Ok((device_snapshot(connection,&proof,&environment,clock.now().get(),SessionRenewalMode::Renew).await?,prepared.created||prepared.recovery_expires_at.is_some()))
                 })
             }).await)
         })
@@ -501,12 +501,17 @@ impl AccountRepository for PostgresAccountRepository {
                                 .ok_or_else(denied)?;
                             let row = browser(connection, &id).await?.ok_or_else(denied)?;
                             revision(&row, Some(input.expected_revision), now)?;
-                            let selected =
-                                live_accounts(connection, &input.proof, &environment, now)
-                                    .await?
-                                    .into_iter()
-                                    .find(|account| account.handle == input.handle)
-                                    .ok_or_else(denied)?;
+                            let selected = live_accounts(
+                                connection,
+                                &input.proof,
+                                &environment,
+                                now,
+                                SessionRenewalMode::Renew,
+                            )
+                            .await?
+                            .into_iter()
+                            .find(|account| account.handle == input.handle)
+                            .ok_or_else(denied)?;
                             if row.active.as_deref() == Some(selected.session.id.as_str()) {
                                 return Ok(SelectedDevice {
                                     devices: device_snapshot(
@@ -514,6 +519,7 @@ impl AccountRepository for PostgresAccountRepository {
                                         &input.proof,
                                         &environment,
                                         now,
+                                        SessionRenewalMode::Renew,
                                     )
                                     .await?,
                                     session_digest: SecretDigest::new(selected.digest)?,
@@ -540,10 +546,16 @@ impl AccountRepository for PostgresAccountRepository {
                                 return Err(stale_device().into());
                             }
                             let now = clock.now().get();
-                            if !live_accounts(connection, &input.proof, &environment, now)
-                                .await?
-                                .iter()
-                                .any(|account| account.session.id == selected.session.id)
+                            if !live_accounts(
+                                connection,
+                                &input.proof,
+                                &environment,
+                                now,
+                                SessionRenewalMode::Renew,
+                            )
+                            .await?
+                            .iter()
+                            .any(|account| account.session.id == selected.session.id)
                             {
                                 return Err(stale_device().into());
                             }
@@ -553,6 +565,7 @@ impl AccountRepository for PostgresAccountRepository {
                                     &input.proof,
                                     &environment,
                                     now,
+                                    SessionRenewalMode::Renew,
                                 )
                                 .await?,
                                 session_digest: SecretDigest::new(selected.digest)?,
@@ -580,7 +593,7 @@ impl AccountRepository for PostgresAccountRepository {
                             let row = browser(connection, &id).await?.ok_or_else(denied)?;
                             revision(&row, Some(input.expected_revision), now)?;
                             let target =
-                                live_accounts(connection, &input.proof, &environment, now)
+                                live_accounts(connection, &input.proof, &environment, now, SessionRenewalMode::Renew)
                                     .await?
                                     .into_iter()
                                     .find(|account| account.handle == input.handle)
@@ -595,7 +608,7 @@ impl AccountRepository for PostgresAccountRepository {
                                 if changed != 1 {return Err(stale_device().into());}
                             }
                             Ok(
-                                device_snapshot(connection, &input.proof, &environment, clock.now().get())
+                                device_snapshot(connection, &input.proof, &environment, clock.now().get(), SessionRenewalMode::Renew)
                                     .await?,
                             )
                         })
@@ -713,7 +726,14 @@ pub(crate) async fn issue_account_session(
     proof.browser = Some(input.cookie_digest);
     proof.active = Some(input.session_digest.clone());
     proof.saved.push((input.handle, input.session_digest));
-    let devices = device_snapshot(connection, &proof, environment, now).await?;
+    let devices = device_snapshot(
+        connection,
+        &proof,
+        environment,
+        now,
+        SessionRenewalMode::Renew,
+    )
+    .await?;
     let session = read_session(
         connection,
         &proof,

@@ -4,7 +4,8 @@ use crate::{
     adapters::{account_postgres::TxResult, account_sessions::proven_accounts},
     application::account_ports::DeviceProof,
     domain::account_auth::{
-        DeviceAccount, DeviceAccounts, MAXIMUM_SAVED_ACCOUNTS, SecretDigest, stale_device,
+        DeviceAccount, DeviceAccounts, MAXIMUM_SAVED_ACCOUNTS, SecretDigest, SessionRenewalMode,
+        stale_device,
     },
 };
 use sqlx::{PgConnection, Row};
@@ -44,7 +45,14 @@ pub(crate) async fn browser_discovery(
     environment: &str,
     now: i64,
 ) -> TxResult<BrowserDiscovery> {
-    let accounts = proven_accounts(connection, proof, environment, now).await?;
+    let accounts = proven_accounts(
+        connection,
+        proof,
+        environment,
+        now,
+        SessionRenewalMode::Renew,
+    )
+    .await?;
     if let Some(active) = accounts.iter().find(|account| {
         account.selected
             && proof
@@ -144,26 +152,37 @@ pub(crate) async fn recovery_snapshot(
         .await?
         .is_some()
     {
-        return Ok(
-            super::account_sessions::device_snapshot(connection, proof, environment, now).await?,
-        );
+        return Ok(super::account_sessions::device_snapshot(
+            connection,
+            proof,
+            environment,
+            now,
+            SessionRenewalMode::Renew,
+        )
+        .await?);
     }
     let Some(group) = recoverable_browser(connection, proof, environment, now).await? else {
         return Ok(DeviceAccounts::empty());
     };
     let revision = current_revision(connection, &group.id).await?;
-    let accounts = proven_accounts(connection, proof, environment, now)
-        .await?
-        .into_iter()
-        .filter(|account| account.browser_id == group.id.as_str())
-        .map(|account| DeviceAccount {
-            handle: account.handle,
-            name: account.session.user.name,
-            email: account.session.user.email,
-            image: account.session.user.image,
-            current: account.selected,
-        })
-        .collect();
+    let accounts = proven_accounts(
+        connection,
+        proof,
+        environment,
+        now,
+        SessionRenewalMode::Renew,
+    )
+    .await?
+    .into_iter()
+    .filter(|account| account.browser_id == group.id.as_str())
+    .map(|account| DeviceAccount {
+        handle: account.handle,
+        name: account.session.user.name,
+        email: account.session.user.email,
+        image: account.session.user.image,
+        current: account.selected,
+    })
+    .collect();
     Ok(DeviceAccounts {
         initialized: false,
         revision,

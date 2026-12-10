@@ -11,6 +11,32 @@ pub const SESSION_LIFETIME_MS: i64 = 12 * 60 * 60 * 1000;
 /// <= now`, i.e. last-update + updateAge for uncapped rows).
 pub const SESSION_UPDATE_AGE_MS: i64 = 30 * 60 * 1000;
 
+/// Whether a central session read may write a sliding renewal:
+/// BA `deferSessionRefresh` enabled + non-POST (GET-equivalent)
+/// reads defer the write to the next non-GET session call; every
+/// other read renews when due. ERPX's BA config does not enable
+/// deferral today, so production reads are `Renew`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SessionRenewalMode {
+    #[default]
+    Renew,
+    Defer,
+}
+
+/// BA derivation: `deferSessionRefresh && ctx.method !== "POST"`.
+pub fn session_renewal_mode(defer_enabled: bool, is_post: bool) -> SessionRenewalMode {
+    if defer_enabled && !is_post {
+        SessionRenewalMode::Defer
+    } else {
+        SessionRenewalMode::Renew
+    }
+}
+
+/// Full renewal decision: age-due and not deferred.
+pub fn should_renew_session(updated_at_ms: i64, now_ms: i64, mode: SessionRenewalMode) -> bool {
+    mode == SessionRenewalMode::Renew && session_renewal_due(updated_at_ms, now_ms)
+}
+
 /// Sliding-renewal due check (BA `shouldBeUpdated`, inclusive
 /// boundary): due once `now` reaches `updated_at + updateAge`.
 pub fn session_renewal_due(updated_at_ms: i64, now_ms: i64) -> bool {
@@ -560,6 +586,41 @@ mod tests {
             Some(now + SESSION_LIFETIME_MS)
         );
         assert_eq!(renewed_session_expiry(i64::MAX, i64::MAX), None);
+    }
+
+    #[test]
+    fn renewal_defer_matrix_matches_ba() {
+        let updated = 1_700_000_000_000;
+        let due_at = updated + SESSION_UPDATE_AGE_MS;
+        // Config off (ERPX today): every read renews once due.
+        assert_eq!(
+            session_renewal_mode(false, false),
+            SessionRenewalMode::Renew
+        );
+        assert_eq!(session_renewal_mode(false, true), SessionRenewalMode::Renew);
+        // Defer on: GET skips the write, POST renews.
+        assert_eq!(session_renewal_mode(true, false), SessionRenewalMode::Defer);
+        assert_eq!(session_renewal_mode(true, true), SessionRenewalMode::Renew);
+        assert!(should_renew_session(
+            updated,
+            due_at,
+            SessionRenewalMode::Renew
+        ));
+        assert!(!should_renew_session(
+            updated,
+            due_at,
+            SessionRenewalMode::Defer
+        ));
+        assert!(!should_renew_session(
+            updated,
+            due_at - 1,
+            SessionRenewalMode::Renew
+        ));
+        assert!(!should_renew_session(
+            updated,
+            due_at - 1,
+            SessionRenewalMode::Defer
+        ));
     }
 
     #[test]

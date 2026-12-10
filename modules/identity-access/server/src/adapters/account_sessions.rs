@@ -5,7 +5,7 @@ use crate::{
     application::account_ports::DeviceProof,
     domain::account_auth::{
         AccountSession, AccountUser, DeviceAccount, DeviceAccounts, MAXIMUM_SAVED_ACCOUNTS,
-        RequestAudience, renewed_session_expiry, session_renewal_due,
+        RequestAudience, SessionRenewalMode, renewed_session_expiry, should_renew_session,
     },
 };
 use erpx_platform_runtime_server::public::postgres::PgTransactionError;
@@ -82,8 +82,9 @@ pub(crate) async fn renew_central_session_expiry(
     updated_at_ms: i64,
     absolute_expires_at_ms: i64,
     now: i64,
+    mode: SessionRenewalMode,
 ) -> Result<bool, sqlx::Error> {
-    if !session_renewal_due(updated_at_ms, now) {
+    if !should_renew_session(updated_at_ms, now, mode) {
         return Ok(false);
     }
     let Some(new_expiry) = renewed_session_expiry(now, absolute_expires_at_ms) else {
@@ -111,6 +112,7 @@ pub(crate) async fn proven_accounts(
     proof: &DeviceProof,
     environment: &str,
     now: i64,
+    renewal: SessionRenewalMode,
 ) -> Result<Vec<LiveAccount>, sqlx::Error> {
     let tokens = proof
         .active
@@ -159,6 +161,7 @@ pub(crate) async fn proven_accounts(
             row.try_get::<i64, _>("session_updated_at")?,
             row.try_get::<i64, _>("absolute_expires_at")?,
             now,
+            renewal,
         )
         .await?;
         accounts.push(LiveAccount {
@@ -177,15 +180,18 @@ pub(crate) async fn live_accounts(
     proof: &DeviceProof,
     environment: &str,
     now: i64,
+    renewal: SessionRenewalMode,
 ) -> Result<Vec<LiveAccount>, sqlx::Error> {
     let Some(id) = browser_key(connection, proof.browser.as_ref()).await? else {
         return Ok(Vec::new());
     };
-    Ok(proven_accounts(connection, proof, environment, now)
-        .await?
-        .into_iter()
-        .filter(|account| account.browser_id == id.as_str())
-        .collect())
+    Ok(
+        proven_accounts(connection, proof, environment, now, renewal)
+            .await?
+            .into_iter()
+            .filter(|account| account.browser_id == id.as_str())
+            .collect(),
+    )
 }
 
 pub(crate) async fn device_snapshot(
@@ -193,6 +199,7 @@ pub(crate) async fn device_snapshot(
     proof: &DeviceProof,
     environment: &str,
     now: i64,
+    renewal: SessionRenewalMode,
 ) -> Result<DeviceAccounts, sqlx::Error> {
     let Some(browser) = browser_key(connection, proof.browser.as_ref()).await? else {
         return Ok(DeviceAccounts::empty());
@@ -205,7 +212,7 @@ pub(crate) async fn device_snapshot(
     let Some(row) = row else {
         return Ok(DeviceAccounts::empty());
     };
-    let accounts = live_accounts(connection, proof, environment, now).await?;
+    let accounts = live_accounts(connection, proof, environment, now, renewal).await?;
     let active: Option<String> = row.try_get("active_session_id")?;
     Ok(DeviceAccounts {
         initialized: true,
@@ -252,14 +259,20 @@ pub(crate) async fn read_session(
             .fetch_optional(&mut *connection)
             .await?
             .flatten();
-            Ok(live_accounts(connection, proof, environment, now)
-                .await?
-                .into_iter()
-                .find(|account| {
-                    account.digest == active.as_str()
-                        && selected.as_deref() == Some(account.session.id.as_str())
-                })
-                .map(|account| account.session))
+            Ok(live_accounts(
+                connection,
+                proof,
+                environment,
+                now,
+                SessionRenewalMode::Renew,
+            )
+            .await?
+            .into_iter()
+            .find(|account| {
+                account.digest == active.as_str()
+                    && selected.as_deref() == Some(account.session.id.as_str())
+            })
+            .map(|account| account.session))
         }
         RequestAudience::Holding { audience } => {
             let row = sqlx::query(r#"SELECT child.id session_id,child."userId" user_id,u.name,u.email,u."emailVerified" email_verified,u.image,
@@ -420,20 +433,24 @@ mod tests {
             seed_session(&pool, "sess-fresh", NOW - UPDATE_AGE, NOW - UPDATE_AGE + 1_000, NOW + 3_600_000).await;
             // Already expired row: never renewed.
             seed_session(&pool, "sess-expired", NOW - UPDATE_AGE, NOW - UPDATE_AGE, NOW - 1_000).await;
+            // Due, but a deferred (GET-equivalent) read must not write.
+            seed_session(&pool, "sess-deferred", NOW - UPDATE_AGE, NOW - UPDATE_AGE, NOW + 3_600_000).await;
 
             let mut connection = pool.raw().acquire().await.unwrap();
             let mut tx = connection.begin().await.unwrap();
             let absolute = NOW + 7_200_000;
-            assert!(renew_central_session_expiry(&mut tx, "sess-due", NOW - UPDATE_AGE, absolute, NOW).await.unwrap());
+            assert!(renew_central_session_expiry(&mut tx, "sess-due", NOW - UPDATE_AGE, absolute, NOW, crate::domain::account_auth::SessionRenewalMode::Renew).await.unwrap());
             // Second call at the same instant: fresh updatedAt, no churn.
-            assert!(!renew_central_session_expiry(&mut tx, "sess-due", NOW, absolute, NOW).await.unwrap());
-            assert!(!renew_central_session_expiry(&mut tx, "sess-fresh", NOW - UPDATE_AGE + 1_000, absolute, NOW).await.unwrap());
-            assert!(!renew_central_session_expiry(&mut tx, "sess-expired", NOW - UPDATE_AGE, absolute, NOW).await.unwrap());
+            assert!(!renew_central_session_expiry(&mut tx, "sess-due", NOW, absolute, NOW, crate::domain::account_auth::SessionRenewalMode::Renew).await.unwrap());
+            assert!(!renew_central_session_expiry(&mut tx, "sess-fresh", NOW - UPDATE_AGE + 1_000, absolute, NOW, crate::domain::account_auth::SessionRenewalMode::Renew).await.unwrap());
+            assert!(!renew_central_session_expiry(&mut tx, "sess-expired", NOW - UPDATE_AGE, absolute, NOW, crate::domain::account_auth::SessionRenewalMode::Renew).await.unwrap());
+            assert!(!renew_central_session_expiry(&mut tx, "sess-deferred", NOW - UPDATE_AGE, absolute, NOW, crate::domain::account_auth::SessionRenewalMode::Defer).await.unwrap());
             tx.commit().await.unwrap();
 
             assert_eq!(expiry(&pool, "sess-due").await, (absolute, NOW));
             assert_eq!(expiry(&pool, "sess-fresh").await.1, NOW - UPDATE_AGE + 1_000);
             assert_eq!(expiry(&pool, "sess-expired").await, (NOW - 1_000, NOW - UPDATE_AGE));
+            assert_eq!(expiry(&pool, "sess-deferred").await, (NOW + 3_600_000, NOW - UPDATE_AGE));
         })
         .await;
     }
