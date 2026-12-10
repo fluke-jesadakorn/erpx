@@ -5,6 +5,7 @@
 //! path), beside `support_ticket_read_postgres`.
 #[path = "../../support/finance/review-composition.rs"]
 mod review;
+use erpx_platform_shared_server::public::Clock;
 use erpx_support_server::public::sla_alert_work::{load_sla_alert_work, SlaAlertWorkScope};
 
 fn scope(
