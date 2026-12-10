@@ -107,6 +107,7 @@ use erpx_work_projection_server::public::work_capability_probes::{
 };
 use erpx_work_projection_server::public::work_snapshot_read::{
     BenefitWorkRows, CrmWorkPresentationRow, CustomerAccessWorkRows,
+    EmployeeRequestWorkPresentationRow,
     CustomerFollowupWorkPresentationRow, DomainWorkProbe, ExpenseWorkRow,
     FinanceExpansionWorkRows, LandedCostWorkPresentationRow, LeaveWorkRow, LegalWorkRows,
     ManufacturingWorkPresentationRow, OvertimeWorkPresentationRow,
@@ -2702,6 +2703,18 @@ impl DomainWorkProbe for WorkSnapshotProbe {
                         .collect(),
                 })
                 .collect())
+        })
+    }
+
+
+    fn employee_request_rows<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        current: &'a AuthorizedWorkContext,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Vec<EmployeeRequestWorkPresentationRow>, BusinessError> {
+        Box::pin(async move {
+            crate::employee_request_probe::employee_request_rows(connection, current, now).await
         })
     }
 
