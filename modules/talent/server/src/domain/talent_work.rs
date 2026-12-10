@@ -205,6 +205,73 @@ pub fn purchase_visible(purchase: Option<&TalentApplicationsPurchase>) -> bool {
     purchase.is_none_or(|purchase| purchase.history)
 }
 
+/// The WorkItem `type` the retained mapper stamps on every row.
+pub const TALENT_WORK_TYPE: &str = "talent_application";
+
+/// The exact presentation row of the retained `talentWorkItems` mapping
+/// plus the retained `talentWork` purchase overlay, consolidated so a
+/// Work Projection binding cannot drop a field: `queue`/`can_act` are
+/// the purchase-redacted facts ([`TalentWorkRow::purchase_queue`] /
+/// [`TalentWorkRow::purchase_can_act`]). The retained item carries no
+/// `dueAt`, `responsibleQueue` or `actionKind`, so none is invented.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TalentWorkItem {
+    pub id: String,
+    pub kind: &'static str,
+    pub title: String,
+    pub detail: String,
+    pub href: String,
+    pub status: String,
+    pub updated_at: i64,
+    pub queue: &'static str,
+    pub can_act: bool,
+    pub blocker: Option<&'static str>,
+    pub next_action: &'static str,
+    pub relationships: Vec<&'static str>,
+}
+
+/// Byte-exact mapping of one row to its work item. `purchase` is the
+/// resolved `recruit.applications` fact (`None` = enforcement disabled);
+/// callers gate on [`purchase_visible`] first (see [`talent_work_items`]).
+pub fn talent_work_item(
+    row: &TalentWorkRow,
+    actor_user_id: &str,
+    purchase: Option<&TalentApplicationsPurchase>,
+) -> TalentWorkItem {
+    let presentation = row.presentation();
+    TalentWorkItem {
+        id: row.id.clone(),
+        kind: TALENT_WORK_TYPE,
+        title: presentation.title,
+        detail: presentation.detail,
+        href: presentation.href,
+        status: presentation.status,
+        updated_at: row.updated_at,
+        queue: row.purchase_queue(actor_user_id, purchase),
+        can_act: row.purchase_can_act(actor_user_id, purchase),
+        blocker: row.blocker(),
+        next_action: row.next_action(),
+        relationships: vec![row.relationship(actor_user_id)],
+    }
+}
+
+/// Map scoped rows to work items, applying the retained history gate:
+/// a purchase without `history` contributes no items at all (the
+/// retained `talentWork` returned `[]` before reading rows). Row
+/// order is preserved exactly as the owner read returned it.
+pub fn talent_work_items(
+    rows: &[TalentWorkRow],
+    actor_user_id: &str,
+    purchase: Option<&TalentApplicationsPurchase>,
+) -> Vec<TalentWorkItem> {
+    if !purchase_visible(purchase) {
+        return Vec::new();
+    }
+    rows.iter()
+        .map(|row| talent_work_item(row, actor_user_id, purchase))
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -292,6 +359,60 @@ mod tests {
         // No purchase requirement leaves both facts untouched.
         assert!(applied.purchase_can_act("recruiter", None));
         assert_eq!(applied.purchase_queue("recruiter", None), "todo");
+    }
+
+    #[test]
+    fn consolidated_item_matches_the_retained_mapping_and_purchase_overlay() {
+        let own = row("selected", "recruiter", true);
+        let item = talent_work_item(&own, "recruiter", None);
+        assert_eq!(item.id, "app-1");
+        assert_eq!(item.kind, "talent_application");
+        assert_eq!(item.title, "Talent · Anong Candidate");
+        assert_eq!(item.detail, "Service specialist · selected");
+        assert_eq!(item.href, "/talent/app-1");
+        assert_eq!(item.status, "selected");
+        assert_eq!(item.updated_at, 100);
+        assert_eq!(item.queue, "todo");
+        assert!(item.can_act);
+        assert_eq!(item.blocker, None);
+        assert_eq!(item.next_action, "Complete offer");
+        assert_eq!(item.relationships, ["assigned"]);
+
+        let team = talent_work_item(&own, "reviewer", None);
+        assert_eq!(team.queue, "waiting");
+        assert!(!team.can_act);
+        assert_eq!(team.relationships, ["team"]);
+
+        // Draining purchase: applied loses action+todo, offered settles
+        // existing work and keeps both.
+        let draining = TalentApplicationsPurchase {
+            new_work: false,
+            settle_existing: true,
+            history: true,
+        };
+        let applied = talent_work_item(
+            &row("applied", "recruiter", true),
+            "recruiter",
+            Some(&draining),
+        );
+        assert_eq!(applied.queue, "waiting");
+        assert!(!applied.can_act);
+        let offered = talent_work_item(
+            &row("offered", "recruiter", true),
+            "recruiter",
+            Some(&draining),
+        );
+        assert_eq!(offered.queue, "todo");
+        assert!(offered.can_act);
+        assert_eq!(offered.next_action, "Complete offer");
+
+        // History gate: no items at all without history.
+        let historyless = TalentApplicationsPurchase {
+            history: false,
+            ..draining
+        };
+        assert!(talent_work_items(&[own.clone()], "recruiter", Some(&historyless)).is_empty());
+        assert_eq!(talent_work_items(&[own], "recruiter", None).len(), 1);
     }
 
     #[test]

@@ -11,8 +11,8 @@ use erpx_platform_shared_server::public::{
 use erpx_talent_server::public::native_talent_read_sql::{RD_WORK_APPLICATIONS, read_statement};
 use erpx_talent_server::public::requisition::TalentActor;
 use erpx_talent_server::public::talent_work::{
-    OWNER_INELIGIBLE_BLOCKER, TalentApplicationsPurchase, TalentWorkFuture, TalentWorkRead,
-    TalentWorkRow, purchase_visible, talent_work,
+    OWNER_INELIGIBLE_BLOCKER, TALENT_WORK_TYPE, TalentApplicationsPurchase, TalentWorkFuture,
+    TalentWorkRead, TalentWorkRow, purchase_visible, talent_work, talent_work_items,
 };
 use std::sync::Mutex;
 
@@ -131,6 +131,56 @@ async fn allow_returns_owner_and_team_rows_with_exact_presentation() {
     // The ineligible owner themself queues todo but cannot act.
     assert_eq!(rows[1].queue("revoked-owner"), "todo");
     assert!(!rows[1].can_act("revoked-owner"));
+}
+
+#[tokio::test]
+async fn department_scope_propagates_to_owner_read() {
+    let mut fake = Fake::new(Ok(vec![row("app-1", "applied", "recruiter", true, 1)]));
+    let dept_actor = actor(
+        "recruiter",
+        None,
+        Some("dept-1"),
+        &["records.read", "records.review"],
+    );
+    let rows = talent_work(&mut fake, &dept_actor, NOW).await.unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(
+        fake.scopes.lock().unwrap().as_slice(),
+        &[("company-1".into(), None, Some("dept-1".into()))]
+    );
+}
+
+#[test]
+fn consolidated_items_apply_history_gate_and_purchase_overlay() {
+    let rows = vec![
+        row("app-1", "applied", "recruiter", true, 100),
+        row("app-2", "offered", "recruiter", true, 90),
+    ];
+    let draining = TalentApplicationsPurchase {
+        new_work: false,
+        settle_existing: true,
+        history: true,
+    };
+    let items = talent_work_items(&rows, "recruiter", Some(&draining));
+    assert_eq!(items.len(), 2);
+    assert_eq!(items[0].kind, TALENT_WORK_TYPE);
+    assert_eq!(items[0].kind, "talent_application");
+    assert_eq!(items[0].title, "Talent · Anong Candidate");
+    assert_eq!(items[0].detail, "Service specialist · applied");
+    assert_eq!(items[0].href, "/talent/app-1");
+    assert_eq!(items[0].queue, "waiting");
+    assert!(!items[0].can_act);
+    assert_eq!(items[0].relationships, ["assigned"]);
+    assert_eq!(items[1].queue, "todo");
+    assert!(items[1].can_act);
+    assert_eq!(items[1].next_action, "Complete offer");
+
+    let historyless = TalentApplicationsPurchase {
+        history: false,
+        ..draining
+    };
+    assert!(talent_work_items(&rows, "recruiter", Some(&historyless)).is_empty());
+    assert_eq!(talent_work_items(&rows, "recruiter", None).len(), 2);
 }
 
 #[tokio::test]

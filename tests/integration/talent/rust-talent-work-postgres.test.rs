@@ -6,7 +6,7 @@
 //! Fixture DDL is owner-local and minimal: the registered plan joins
 //! `talent_applications`/`talent_requisitions`/`talent_candidates`
 //! and the `assignments` IAM witness behind the two owner IAM
-//! functions. Asserts scope filtering (Company/branch), the open-only
+//! functions. Asserts scope filtering (Company/branch/department), the open-only
 //! status filter, owner-eligibility witness (revoked owner), row
 //! order, exact presentation fields, the deny→empty convention and
 //! the empty-source case. Skips when `ERPX_TEST_ADMIN_URL` is absent.
@@ -47,7 +47,9 @@ INSERT INTO talent_applications VALUES \
  ('app-1','company-1','req-1','cand-1','recruiter',1,'applied',100,2,'recruiter',1),\
  ('app-2','company-1','req-1','cand-2','revoked-owner',2,'interview',90,2,'reviewer',1),\
  ('app-3','company-1','req-1','cand-1','recruiter',2,'accepted',110,2,'recruiter',1),\
- ('app-4','company-1','req-2','cand-2','recruiter',1,'applied',95,2,'recruiter',1);";
+ ('app-4','company-1','req-2','cand-2','recruiter',1,'applied',95,2,'recruiter',1),\
+ ('app-5','company-1','req-1','cand-2','recruiter',2,'selected',105,2,'recruiter',1),\
+ ('app-6','company-1','req-1','cand-1','recruiter',2,'offered',85,2,'recruiter',1);";
 
 fn actor(user: &str, company: &str, branch: Option<&str>, permissions: &[&str]) -> TalentActor {
     TalentActor {
@@ -65,6 +67,19 @@ fn actor(user: &str, company: &str, branch: Option<&str>, permissions: &[&str]) 
             .map(|value| (*value).to_owned())
             .collect(),
         expires_at: NOW + 60_000,
+    }
+}
+
+fn scoped_actor(
+    user: &str,
+    company: &str,
+    branch: Option<&str>,
+    department: Option<&str>,
+    permissions: &[&str],
+) -> TalentActor {
+    TalentActor {
+        department_id: department.map(|value| RecordId::new(value).unwrap()),
+        ..actor(user, company, branch, permissions)
     }
 }
 
@@ -112,35 +127,47 @@ async fn work_rows_scope_eligibility_and_presentation_on_one_unit() {
             .await
             .unwrap();
 
-        // Branch-scoped reviewer: open rows only, updated_at DESC,
-        // terminal app-3 and other-branch app-4 excluded.
+        // Branch-scoped reviewer: open rows only (terminal app-3
+        // excluded; selected/offered included), updated_at DESC,
+        // other-branch app-4 excluded.
         let rows = read(&pool, reviewer()).await;
         assert_eq!(
             rows.iter().map(|row| row.id.as_str()).collect::<Vec<_>>(),
-            ["app-1", "app-2"]
+            ["app-5", "app-1", "app-2", "app-6"]
         );
-        assert_eq!(rows[0].candidate_name, "Anong Candidate");
-        assert_eq!(rows[0].job_title, "Service specialist");
-        assert_eq!(rows[0].status, "applied");
-        assert_eq!(rows[0].updated_at, 100);
-        assert!(rows[0].owner_eligible);
-        assert_eq!(rows[0].presentation().title, "Talent · Anong Candidate");
+        let by_id = |id: &str| rows.iter().find(|row| row.id == id).unwrap();
+        let applied = by_id("app-1");
+        assert_eq!(applied.candidate_name, "Anong Candidate");
+        assert_eq!(applied.job_title, "Service specialist");
+        assert_eq!(applied.status, "applied");
+        assert_eq!(applied.updated_at, 100);
+        assert!(applied.owner_eligible);
+        assert_eq!(applied.presentation().title, "Talent · Anong Candidate");
         assert_eq!(
-            rows[0].presentation().detail,
+            applied.presentation().detail,
             "Service specialist · applied"
         );
-        assert_eq!(rows[0].presentation().href, "/talent/app-1");
-        assert_eq!(rows[0].queue("recruiter"), "todo");
-        assert!(rows[0].can_act("recruiter"));
+        assert_eq!(applied.presentation().href, "/talent/app-1");
+        assert_eq!(applied.queue("recruiter"), "todo");
+        assert!(applied.can_act("recruiter"));
 
-        assert_eq!(rows[1].status, "interview");
-        assert!(!rows[1].owner_eligible);
+        let stuck = by_id("app-2");
+        assert_eq!(stuck.status, "interview");
+        assert!(!stuck.owner_eligible);
         assert_eq!(
-            rows[1].blocker(),
+            stuck.blocker(),
             Some("Owner is no longer eligible; a Talent reviewer must reassign this application.")
         );
-        assert_eq!(rows[1].next_action(), "Record proposal");
-        assert_eq!(rows[1].relationship("reviewer"), "team");
+        assert_eq!(stuck.next_action(), "Record proposal");
+        assert_eq!(stuck.relationship("reviewer"), "team");
+
+        // Selected/offered rows pass the plan's open filter and take
+        // the retained "Complete offer" next action.
+        assert_eq!(by_id("app-5").status, "selected");
+        assert_eq!(by_id("app-5").next_action(), "Complete offer");
+        assert_eq!(by_id("app-6").status, "offered");
+        assert_eq!(by_id("app-6").next_action(), "Complete offer");
+        assert_eq!(by_id("app-6").queue("recruiter"), "todo");
 
         // Unscoped (holding) actor sees the other branch's open row too.
         let holding = actor(
@@ -152,8 +179,50 @@ async fn work_rows_scope_eligibility_and_presentation_on_one_unit() {
         let rows = read(&pool, holding).await;
         assert_eq!(
             rows.iter().map(|row| row.id.as_str()).collect::<Vec<_>>(),
-            ["app-1", "app-4", "app-2"]
+            ["app-5", "app-1", "app-4", "app-2", "app-6"]
         );
+
+        // Department scope comes from the retained plan's binds:
+        // dept-1 keeps only req-1 rows (with or without a branch),
+        // dept-2 sees none.
+        let dept = scoped_actor(
+            "recruiter",
+            "company-1",
+            Some("branch-1"),
+            Some("dept-1"),
+            &["records.read", "records.review"],
+        );
+        assert_eq!(
+            read(&pool, dept)
+                .await
+                .iter()
+                .map(|row| row.id.as_str())
+                .collect::<Vec<_>>(),
+            ["app-5", "app-1", "app-2", "app-6"]
+        );
+        let dept_unbranched = scoped_actor(
+            "recruiter",
+            "company-1",
+            None,
+            Some("dept-1"),
+            &["records.read", "records.review"],
+        );
+        assert_eq!(
+            read(&pool, dept_unbranched)
+                .await
+                .iter()
+                .map(|row| row.id.as_str())
+                .collect::<Vec<_>>(),
+            ["app-5", "app-1", "app-2", "app-6"]
+        );
+        let wrong_dept = scoped_actor(
+            "recruiter",
+            "company-1",
+            Some("branch-1"),
+            Some("dept-2"),
+            &["records.read", "records.review"],
+        );
+        assert!(read(&pool, wrong_dept).await.is_empty());
 
         // Deny (no records.review) arrives as an empty queue, not an error.
         let claimant = actor(
