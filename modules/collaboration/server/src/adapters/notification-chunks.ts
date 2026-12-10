@@ -254,7 +254,7 @@ export function expandNotificationScope(scope: NotificationScope, budget = NOTIF
   return alternatives.map(alt => ({ where: alt.text, args: alt.marks.map(index => scope.args[index]) }));
 }
 
-export type NotificationOrder = 'list' | 'page-desc' | 'page-asc';
+export type NotificationOrder = 'list' | 'page-desc' | 'page-asc' | 'inbox-desc';
 
 function compareRows(order: NotificationOrder, a: Record<string, unknown>, b: Record<string, unknown>): number {
   const by = (x: unknown, y: unknown) => {
@@ -264,6 +264,7 @@ function compareRows(order: NotificationOrder, a: Record<string, unknown>, b: Re
     return String(x) < String(y) ? -1 : String(x) > String(y) ? 1 : 0;
   };
   if (order === 'list') return by(b.created_at, a.created_at) || by(a.id, b.id);
+  if (order === 'inbox-desc') return by(b.delivered_at, a.delivered_at) || by(b.id, a.id);
   if (order === 'page-desc') return by(b.page_key, a.page_key) || by(b.id, a.id);
   return by(a.page_key, b.page_key) || by(a.id, b.id);
 }

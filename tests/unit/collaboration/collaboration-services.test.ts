@@ -688,3 +688,18 @@ describe('notification chunked read combo pruning',()=>{
   expect(merged).toEqual([]);
  });
 });
+
+describe('inbox candidate chunked ordering',()=>{
+ test('unions alternatives and sorts by delivered_at desc, id desc',async()=>{
+  const { notificationChunkedRead: chunkedRead } = await import("../../../modules/collaboration/server/src/adapters/notification-chunks");
+  const scopes = [{ where: 'big', args: [], alternatives: [
+    { where: 'alt-a', args: [] },
+    { where: 'alt-b', args: [] },
+  ]}];
+  const read = async (predicate: string) => predicate === 'alt-a'
+    ? [{ id: 'b-row', delivered_at: 10 }, { id: 'a-row', delivered_at: 20 }]
+    : [{ id: 'b-row', delivered_at: 10 }, { id: 'c-row', delivered_at: 20 }];
+  const merged = await chunkedRead(read, scopes, ['json'], [], 'inbox-desc');
+  expect(merged.map(row => row.id)).toEqual(['c-row', 'a-row', 'b-row']);
+ });
+});
