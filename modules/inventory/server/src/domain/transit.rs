@@ -568,9 +568,43 @@ pub fn plan_dispatch(
     })
 }
 
+/// Retained `samePerson(actor, candidate)`: user-id equality or the
+/// actor's captured `iam.personUserIds` aliases; a null persisted
+/// candidate is never the same person.
+fn same_person(actor_user_id: &str, person_user_ids: &[String], candidate: Option<&str>) -> bool {
+    candidate.is_some_and(|candidate| {
+        actor_user_id == candidate || person_user_ids.iter().any(|id| id == candidate)
+    })
+}
+
+/// Retained `receiver(a, d)` independence half: the receiving operator
+/// must not be the dispatcher or the transit creator (the transfer
+/// preparer stamped at post time) — `403 INDEPENDENT_RECEIVER_REQUIRED`.
+/// Permission/branch halves of the retained `receiver()` stay at the
+/// composition admission boundary.
+pub fn require_independent_receiver(
+    actor_user_id: &str,
+    person_user_ids: &[String],
+    dispatched_by: Option<&str>,
+    created_by: &str,
+) -> Result<(), BusinessError> {
+    if same_person(actor_user_id, person_user_ids, dispatched_by)
+        || same_person(actor_user_id, person_user_ids, Some(created_by))
+    {
+        return Err(BusinessError::new(
+            FailureKind::Forbidden,
+            "INDEPENDENT_RECEIVER_REQUIRED",
+            "An independent receiving operator must record the physical outcome.",
+        ));
+    }
+    Ok(())
+}
+
 pub fn plan_receive(
     source: &TransitSource,
     input: &TransitReceiveInput,
+    actor_user_id: &str,
+    person_user_ids: &[String],
 ) -> Result<TransitReceivePlan, BusinessError> {
     require_attachments(&input.attachment_set_ids)?;
     if input.lines.is_empty() || input.lines.len() > MAX_RECEIVE_LINES {
@@ -581,6 +615,15 @@ pub fn plan_receive(
     }
     require_identity(&input.evidence, 5, MAX_EVIDENCE, "EVIDENCE_REQUIRED")?;
     let transit = &source.transit;
+    // Retained order: `receiver(a, d)` runs right after the scoped detail
+    // read and schema validation, before the dispatch-date, duplicate-line
+    // and version-guard checks.
+    require_independent_receiver(
+        actor_user_id,
+        person_user_ids,
+        transit.dispatched_by.as_deref(),
+        &transit.created_by,
+    )?;
     require_version(input.expected_version, transit.version)?;
     require_dispatch_date(
         &transit.status,
@@ -911,7 +954,7 @@ mod tests {
                 allocations: vec![allocation("a", "1.000"), allocation("b", "3.000")],
             }],
         };
-        let plan = plan_receive(&source, &input).unwrap();
+        let plan = plan_receive(&source, &input, "receiver", &[]).unwrap();
         assert_eq!(plan.lines[0].quantity_milli, 4_000);
         assert_eq!(plan.lines[0].lots.len(), 2);
         // Each transport lot carries its own cumulative value: 1,000/4,000 of
@@ -923,16 +966,66 @@ mod tests {
         let mut mismatch = input;
         mismatch.lines[0].quantity = "5.000".into();
         assert_eq!(
-            plan_receive(&source, &mismatch).unwrap_err().code,
+            plan_receive(&source, &mismatch, "receiver", &[]).unwrap_err().code,
             "TRANSIT_LOT_TOTAL_MISMATCH"
         );
         assert_eq!(
-            plan_receive(&source, &TransitReceiveInput {
-                date: "2026-10-31".into(),
-                ..mismatch
-            })
+            plan_receive(
+                &source,
+                &TransitReceiveInput {
+                    date: "2026-10-31".into(),
+                    ..mismatch
+                },
+                "receiver",
+                &[],
+            )
             .unwrap_err()
             .code,
+            "RECEIPT_DATE_INVALID"
+        );
+    }
+
+    /// Retained `receiver(a, d)` runs before dispatch-date and version
+    /// checks: the dispatcher, the transit creator (transfer preparer),
+    /// and their captured aliases are refused; an independent receiver
+    /// passes the same input otherwise unchanged.
+    #[test]
+    fn receive_requires_an_independent_receiver() {
+        let mut source = source("in_transit");
+        source.transit.dispatch_date = Some("2026-11-01".into());
+        source.transit.dispatched_by = Some("dispatcher".into());
+        let input = TransitReceiveInput {
+            expected_version: 2,
+            expected_transfer_version: None,
+            attachment_set_ids: vec![],
+            date: "2026-11-03".into(),
+            evidence: "Received in good condition".into(),
+            lines: vec![TransitReceiveLineInput {
+                line_id: "line-1".into(),
+                quantity: "4.000".into(),
+                allocations: vec![allocation("a", "1.000"), allocation("b", "3.000")],
+            }],
+        };
+        for (actor, aliases) in [
+            ("dispatcher", vec![]),
+            ("creator", vec![]),
+            ("receiver", vec!["creator".to_string()]),
+            ("receiver", vec!["dispatcher".to_string()]),
+        ] {
+            let error = plan_receive(&source, &input, actor, &aliases).unwrap_err();
+            assert_eq!(error.code, "INDEPENDENT_RECEIVER_REQUIRED", "{actor} {aliases:?}");
+            assert_eq!(error.kind, super::FailureKind::Forbidden, "{actor}");
+        }
+        assert!(plan_receive(&source, &input, "receiver", &[]).is_ok());
+
+        // Order: independence refuses before the dispatch-date check.
+        let early = TransitReceiveInput { date: "2026-10-31".into(), ..input };
+        assert_eq!(
+            plan_receive(&source, &early, "creator", &[]).unwrap_err().code,
+            "INDEPENDENT_RECEIVER_REQUIRED"
+        );
+        assert_eq!(
+            plan_receive(&source, &early, "receiver", &[]).unwrap_err().code,
             "RECEIPT_DATE_INVALID"
         );
     }

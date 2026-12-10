@@ -167,7 +167,7 @@ async fn dispatch_receive_and_cancel_apply_native_stock_and_audit_effects() {
                             }],
                         }],
                     };
-                    let plan = plan_receive(&source, &input)?;
+                    let plan = plan_receive(&source, &input, "receiver", &[])?;
                     apply_transit_receive(c, "transit-1", &plan, "receive-key", "receiver", 20).await?;
                     Ok(()) 
                 })

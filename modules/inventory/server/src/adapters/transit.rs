@@ -899,3 +899,95 @@ pub async fn apply_transit_loss_decision(
     .await?;
     settle_transit(c, transit_id, plan.version - 1, now).await
 }
+
+#[cfg(test)]
+#[path = "../../../../../tests/support/rust-postgres.rs"]
+mod fixture;
+
+#[cfg(test)]
+mod tests {
+    use super::fixture;
+    use super::read_transit_source;
+    use crate::domain::transit::{
+        plan_receive, TransitReceiveInput, TransitReceiveLineInput,
+    };
+    use erpx_platform_shared_server::public::FailureKind;
+    use sqlx::Connection;
+
+    /// Retained `receiver(a, d)` over a real read source: dispatcher and
+    /// creator (transfer preparer) are refused with
+    /// `INDEPENDENT_RECEIVER_REQUIRED`; an independent receiver plans
+    /// successfully. Permission/branch halves stay composition-side.
+    #[tokio::test]
+    async fn receive_denies_dispatcher_and_creator_over_postgres() {
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            return;
+        }
+        fixture::with_database(2, |pool| async move {
+            let root =
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
+            let files = erpx_platform_runtime_server::public::postgres::load_migrations(
+                &root,
+                erpx_platform_runtime_server::public::postgres::MigrationTrack::HoldingWrite,
+            )
+            .await
+            .unwrap();
+            erpx_platform_runtime_server::public::postgres::migrate_database(
+                &pool,
+                erpx_platform_runtime_server::public::postgres::MigrationTrack::HoldingWrite,
+                &files,
+            )
+            .await
+            .unwrap();
+            sqlx::raw_sql(
+                "INSERT INTO organization_nodes(id,kind,slug,display_name,company_id,branch_id) VALUES \
+                 ('company','company','main-company','Company','company',NULL),\
+                 ('branch-source','branch','source-branch','Source branch','company','branch-source'),\
+                 ('branch-target','branch','target-branch','Target branch','company','branch-target');\
+                 INSERT INTO commerce_warehouses(id,company_id,branch_id,code,name,status,version) VALUES \
+                 ('wh-source','company','branch-source','WH-S','Source','active',1),\
+                 ('wh-target','company','branch-target','WH-T','Target','active',1);\
+                 INSERT INTO commerce_products(id,company_id,sku,name,price_minor,tracking_mode) VALUES \
+                 ('product-1','company','P-1','Widget',100,'none');\
+                 INSERT INTO inventory_transfers(id,company_id,source_warehouse_id,target_warehouse_id,source_branch_id,target_branch_id,source_warehouse_version,target_warehouse_version,number,transfer_date,reason,status,version,total_value_minor,created_by,prepared_by,approved_by,delivery_mode,arrival_due_date,created_at,updated_at) VALUES \
+                 ('transfer-1','company','wh-source','wh-target','branch-source','branch-target',1,1,'TF-1','2026-11-01','Replenishment','posted',2,1000,'preparer','preparer','approver','transit','2026-11-10',0,0);\
+                 INSERT INTO inventory_transfer_lines(id,transfer_id,product_id,product_version,description,unit,quantity_milli,value_minor,source_quantity_milli,source_value_minor,source_version,ordinal) VALUES \
+                 ('line-1','transfer-1','product-1',1,'Widget','each',3000,1000,3000,1000,1,1);\
+                 INSERT INTO inventory_transit(id,transfer_id,company_id,source_warehouse_id,target_warehouse_id,source_branch_id,target_branch_id,status,due_date,currency,chart_id,inventory_account_id,created_by,approved_by,dispatched_by,dispatch_date,version,created_at,updated_at) VALUES \
+                 ('transit-1','transfer-1','company','wh-source','wh-target','branch-source','branch-target','in_transit','2026-11-10','THB','chart','inventory-account','preparer','approver','dispatcher','2026-11-02',2,0,0);\
+                 INSERT INTO inventory_transit_lines(id,transit_id,source_line_id,product_id,quantity_milli,value_minor) VALUES \
+                 ('tline-1','transit-1','line-1','product-1',3000,1000)",
+            )
+            .execute(pool.raw())
+            .await
+            .unwrap();
+
+            let mut connection = pool.raw().acquire().await.unwrap();
+            let mut tx = connection
+                .begin_with("BEGIN ISOLATION LEVEL SERIALIZABLE")
+                .await
+                .unwrap();
+            let source = read_transit_source(&mut *tx, "company", None, "transit-1").await.unwrap();
+            let input = TransitReceiveInput {
+                expected_version: 2,
+                expected_transfer_version: None,
+                attachment_set_ids: vec![],
+                date: "2026-11-03".into(),
+                evidence: "Received in full".into(),
+                lines: vec![TransitReceiveLineInput {
+                    line_id: "tline-1".into(),
+                    quantity: "3.000".into(),
+                    allocations: vec![],
+                }],
+            };
+            for actor in ["dispatcher", "preparer"] {
+                let error = plan_receive(&source, &input, actor, &[]).unwrap_err();
+                assert_eq!(error.code, "INDEPENDENT_RECEIVER_REQUIRED", "{actor}");
+                assert_eq!(error.kind, FailureKind::Forbidden, "{actor}");
+            }
+            assert!(plan_receive(&source, &input, "receiver", &[]).is_ok());
+            tx.rollback().await.unwrap();
+        })
+        .await;
+    }
+}
