@@ -521,6 +521,9 @@ async fn pg_source_visibility_proves_owner_kinds_and_hides_foreign_or_out_of_sco
               ('company','user','local:user','person-user','active','local',1) ON CONFLICT DO NOTHING;\
              INSERT INTO assignments(id,user_id,role,modules_json,company_id,valid_from,valid_until,version,scope_kind,scope_node_id)VALUES\
               ('assignment-1','user','ops_agent','[\"support\",\"operations\",\"assets\",\"field_service\",\"maintenance\"]','company',0,9007199254740991,3,'holding',NULL) ON CONFLICT DO NOTHING;\
+             INSERT INTO assignments(id,user_id,role,modules_json,company_id,valid_from,valid_until,version,scope_kind,scope_node_id,revoked_at)VALUES\
+              ('assignment-revoked','user','ops_agent','[]','company',0,9007199254740991,3,'holding',NULL,1),\
+              ('assignment-foreign','other-user','ops_agent','[]','company',0,9007199254740991,3,'holding',NULL,NULL) ON CONFLICT DO NOTHING;\
              INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,branch_id,status)VALUES\
               ('company','company','company','Company',NULL,'company',NULL,'active'),\
               ('branch','branch','branch','Branch One','company','company',NULL,'active'),\
@@ -770,6 +773,38 @@ async fn pg_source_visibility_proves_owner_kinds_and_hides_foreign_or_out_of_sco
             }
             erpx_platform_runtime_server::public::postgres::PgTransactionError::Persistence(_) => {
                 panic!("business error must stay business")
+            }
+        }
+
+        // Capture-kind assignment re-proof: the snapshot actor snapshot
+        // still passes gate(), but a revoked, foreign-user or absent
+        // DB assignment hides commerce/asset/maintenance rows (the
+        // registered source plans re-prove assignment-current).
+        for assignment in ["assignment-revoked", "assignment-foreign", "assignment-absent"] {
+            let mut stale = PgOperationsSourceVisibility::new(
+                &owner_actor(),
+                assignment,
+                "ops_agent",
+                200,
+            )
+            .with_purchase_history(PurchaseHistory::granting());
+            for (kind, source_id) in [
+                ("commerce_order", "order-visible"),
+                ("asset", "asset-visible"),
+                ("maintenance_plan", "plan-visible"),
+                ("maintenance_work", "work-visible"),
+            ] {
+                let hidden = stale
+                    .visible(
+                        Some(&mut tx),
+                        &exception_row("e-stale", kind, source_id, "company"),
+                    )
+                    .await
+                    .unwrap();
+                assert!(
+                    hidden.is_none(),
+                    "{assignment} ({kind}/{source_id}) must hide on stale assignment"
+                );
             }
         }
         tx.rollback().await.unwrap();

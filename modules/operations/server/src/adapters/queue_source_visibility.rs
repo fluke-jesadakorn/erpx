@@ -22,24 +22,25 @@
 //! | kind | actor gates (403/404 → hidden) | owner proof |
 //! |---|---|---|
 //! | `staff_task` | `records.read` | owner-local reads above |
-//! | `commerce_order` | `commerce.read` | commerce `read_record_source` + selected-scope post-check |
+//! | `commerce_order` | `commerce.read` | commerce `read_record_source` + selected-scope post-check + `RD_RECORD_SOURCE_ORDER` assignment re-proof (commerce.read, assignment-current) |
 //! | `support_ticket` | none at the application layer | support ticket detail read predicate |
 //! | `field_service_order` | `records.read` + `field_service` module | field-service `read_source_record` (scoped binds; also excluded from queue candidates upstream) |
 //! | `pos_sale` | `pos.read`; department-selected actor → hidden | pos assignment visibility predicate + `read_record_source` |
 //! | `pms_record` | `pms.read`; department-selected actor → hidden | pms source-visible predicate + `read_record_source` |
-//! | `asset` | `records.read` + `assets` module | assets `read_record_source` + selected-scope post-check |
-//! | `maintenance_plan` / `maintenance_work` | `records.read` + `maintenance` module | maintenance `read_record_source` + selected-scope post-check |
+//! | `asset` | `records.read` + `assets` module | assets `read_record_source` + selected-scope post-check + `RD_RECORD_ASSET_SOURCE` assignment re-proof (records.read) |
+//! | `maintenance_plan` / `maintenance_work` | `records.read` + `maintenance` module | maintenance `read_record_source` + selected-scope post-check + `RD_RECORD_PLAN_SOURCE` / `RD_RECORD_WORK_SOURCE` assignment re-proof (records.read) |
 //! | unknown kind | — | hidden |
 //!
 //! Documented gaps versus the TypeScript oracle: the DB-current
-//! assignment re-proofs inside the registered source plans
-//! (`records_rd_source_policy_assignment_grant` for staff tasks,
-//! commerce's assignment predicate for orders, and the asset/maintenance
-//! scoped-detail assignment checks) are not re-run for the
-//! capture-based kinds — composition's authorizer already proves the
-//! selected assignment current at both call sites, and the selected
-//! branch/department null-or-equal post-check covers the row-scope half;
-//! pos and pms do re-prove via their dedicated predicates. Purchase
+//! assignment re-proof inside the staff-task grant plan
+//! (`records_rd_source_policy_assignment_grant`) is not re-run for
+//! staff tasks — composition's authorizer already proves the selected
+//! assignment current at both call sites, and the owner-local
+//! participant read covers the row half. The capture-based kinds
+//! (commerce/asset/maintenance) re-prove the DB-current assignment
+//! behind their snapshot proofs by executing the owners' registered
+//! source plans verbatim (see `capture_assignment_proven`); pos, pms
+//! and support re-prove via their dedicated predicates. Purchase
 //! history gates (`support.tickets`, `pos.sales`, `pms.front-desk`,
 //! project/work task capabilities) run behind the existing owner
 //! proofs through an [`OperationsPurchaseHistory`] delegate bound with
@@ -68,6 +69,27 @@ use sqlx::PgConnection;
 use std::future::Future;
 
 type Error = PgTransactionError<BusinessError>;
+
+/// Registered Commerce order source plan kind. Commerce publicly
+/// exports `read_statement` but not this constant; the literal is the
+/// registered kind the TS caller binds (9 binds, verified below).
+const COMMERCE_RD_RECORD_SOURCE_ORDER: &str = "commerce_rd_record_source_order";
+
+/// Renumber `?` placeholders to `$1..$n` in bind order.
+fn renumber(sql: &str) -> String {
+    let mut out = String::with_capacity(sql.len() + 8);
+    let mut index = 0usize;
+    for ch in sql.chars() {
+        if ch == '?' {
+            index += 1;
+            out.push('$');
+            out.push_str(&index.to_string());
+        } else {
+            out.push(ch);
+        }
+    }
+    out
+}
 
 /// Actor-local `visibleSourceRecord` gates (403/404 collapse to hidden).
 /// `support_ticket` intentionally has no application-layer permission
@@ -492,6 +514,84 @@ impl PgOperationsSourceVisibility {
         }
         Ok(Some(view_from_snapshot(&source)))
     }
+
+    /// DB-current assignment re-proof for the capture-based kinds,
+    /// executing the owner's registered source plan verbatim
+    /// (renumbered) behind the snapshot proof — the same posture as
+    /// the POS/PMS dedicated predicates and the support detail read:
+    ///
+    /// - `commerce_order`: Commerce `RD_RECORD_SOURCE_ORDER` (9 binds:
+    ///   `[id, company, branch, branch, department, department,
+    ///   assignment, user, role]`; assignment active + principal
+    ///   active + `commerce.read` + holding/branch/department scope
+    ///   matching the order row).
+    /// - `asset` / `maintenance_plan` / `maintenance_work`: Assets
+    ///   `RD_RECORD_ASSET_SOURCE` / `RD_RECORD_PLAN_SOURCE` /
+    ///   `RD_RECORD_WORK_SOURCE` (same 9-bind shapes; `records.read`).
+    ///
+    /// A stale, revoked, foreign-assignment or scope-mismatched
+    /// assignment yields no plan row → hidden. A missing/unexpected
+    /// plan fails loud with `OPERATIONS_CAPTURE_ASSIGNMENT_PLAN_UNAVAILABLE`
+    /// (Unavailable); database errors propagate unchanged.
+    async fn capture_assignment_proven(
+        &mut self,
+        connection: &mut PgConnection,
+        kind: &str,
+        source_id: &str,
+    ) -> Result<bool, Error> {
+        let unavailable = || {
+            BusinessError::new(
+                FailureKind::Unavailable,
+                "OPERATIONS_CAPTURE_ASSIGNMENT_PLAN_UNAVAILABLE",
+                "The Operations capture-kind assignment re-proof plan is unavailable.",
+            )
+        };
+        let sql = match kind {
+            "commerce_order" => {
+                let statement =
+                    erpx_commerce_server::public::native_commerce_read_sql::read_statement(
+                        COMMERCE_RD_RECORD_SOURCE_ORDER,
+                    )
+                    .ok_or_else(unavailable)?;
+                if statement.bind_count != 9 {
+                    return Err(unavailable().into());
+                }
+                statement.sql.to_owned()
+            }
+            "asset" | "maintenance_plan" | "maintenance_work" => {
+                let plan_kind = match kind {
+                    "asset" => erpx_assets_server::public::native_read::RD_RECORD_ASSET_SOURCE,
+                    "maintenance_plan" => {
+                        erpx_assets_server::public::native_read::RD_RECORD_PLAN_SOURCE
+                    }
+                    _ => erpx_assets_server::public::native_read::RD_RECORD_WORK_SOURCE,
+                };
+                let plan = erpx_assets_server::public::native_read::plan(plan_kind)
+                    .ok_or_else(unavailable)?;
+                if plan.binds.len() != 9 {
+                    return Err(unavailable().into());
+                }
+                plan.sql.to_owned()
+            }
+            _ => return Ok(false),
+        };
+        // Row existence only: the commerce plan projects order columns
+        // while the asset/maintenance plans project `SELECT 1`.
+        let proven = sqlx::query(sqlx::AssertSqlSafe(renumber(&sql)))
+            .bind(source_id)
+            .bind(&self.actor.company_id)
+            .bind(self.actor.branch_id.as_deref())
+            .bind(self.actor.branch_id.as_deref())
+            .bind(self.actor.department_id.as_deref())
+            .bind(self.actor.department_id.as_deref())
+            .bind(&self.assignment_id)
+            .bind(&self.actor.user_id)
+            .bind(&self.role)
+            .fetch_optional(connection)
+            .await?
+            .is_some();
+        Ok(proven)
+    }
 }
 
 impl OperationsSourceVisibility for PgOperationsSourceVisibility {
@@ -531,7 +631,16 @@ impl OperationsSourceVisibility for PgOperationsSourceVisibility {
                         .await?
                         .map(|current| current.data().clone()))
                     };
-                    self.captured(read).await
+                    let Some(view) = self.captured(read).await? else {
+                        return Ok(None);
+                    };
+                    if !self
+                        .capture_assignment_proven(connection, "commerce_order", &row.source_id)
+                        .await?
+                    {
+                        return Ok(None);
+                    }
+                    Ok(Some(view))
                 }
                 "asset" => {
                     let read = async {
@@ -543,7 +652,16 @@ impl OperationsSourceVisibility for PgOperationsSourceVisibility {
                         .await?
                         .map(|current| current.data().clone()))
                     };
-                    self.captured(read).await
+                    let Some(view) = self.captured(read).await? else {
+                        return Ok(None);
+                    };
+                    if !self
+                        .capture_assignment_proven(connection, "asset", &row.source_id)
+                        .await?
+                    {
+                        return Ok(None);
+                    }
+                    Ok(Some(view))
                 }
                 "maintenance_plan" | "maintenance_work" => {
                     let kind = SourceKind::parse(&row.source_kind)
@@ -558,7 +676,16 @@ impl OperationsSourceVisibility for PgOperationsSourceVisibility {
                         .await?
                         .map(|current| current.data().clone()))
                     };
-                    self.captured(read).await
+                    let Some(view) = self.captured(read).await? else {
+                        return Ok(None);
+                    };
+                    if !self
+                        .capture_assignment_proven(connection, &row.source_kind, &row.source_id)
+                        .await?
+                    {
+                        return Ok(None);
+                    }
+                    Ok(Some(view))
                 }
                 "support_ticket" => {
                     let scope = erpx_support_server::public::support_ticket_read::SupportReadScope {
@@ -770,7 +897,7 @@ impl OperationsSourceVisibility for PgOperationsSourceVisibility {
 mod tests {
     use super::{
         PgOperationsSourceVisibility, encode_component, form_component, gate, href_for, label_for,
-        pms_href, staff_task_purchase_is_project, staff_task_view, view_from_snapshot,
+        pms_href, renumber, staff_task_purchase_is_project, staff_task_view, view_from_snapshot,
     };
     use erpx_pms_server::public::record_source::PmsRecordSourceLink;
     use erpx_platform_shared_server::public::record_source_contract::{SourceKind, SourceRecord};
@@ -836,6 +963,12 @@ mod tests {
         assert!(!gate(&department, "pos_sale"));
         assert!(!gate(&department, "pms_record"));
         assert!(gate(&department, "staff_task"));
+    }
+
+    #[test]
+    fn renumber_rewrites_placeholders_in_bind_order() {
+        assert_eq!(renumber("a=? AND b=?::text"), "a=$1 AND b=$2::text");
+        assert_eq!(renumber("no binds"), "no binds");
     }
 
     #[test]
