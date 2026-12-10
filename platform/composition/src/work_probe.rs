@@ -86,6 +86,7 @@ use erpx_inventory_server::public::transfer_work::{
 use erpx_people_payroll_server::public::expense_work::{
     ExpenseWorkActor, ExpenseWorkPurchase, read_expense_work_rows_pg,
 };
+use erpx_customer_authority_server::public::access::AccessActor;
 use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
 use erpx_procurement_server::public::procurement_work::{
     PgProcurementWork, ProcurementPurchasingAccess, ProcurementWorkActor, rfq_work,
@@ -461,6 +462,25 @@ async fn procurement_purchasing(
                 history,
             }))
         }
+    }
+}
+
+fn customer_access_actor(current: &AuthorizedWorkContext) -> AccessActor {
+    let selected = current.selection();
+    let workspace = selected.workspace();
+    let assignment = selected.assignment();
+    AccessActor {
+        user_id: current.user_id().clone(),
+        holding_id: current.holding_id().clone(),
+        company_id: workspace.company_id.clone(),
+        branch_id: workspace.branch_id.clone(),
+        department_id: workspace.department_id.clone(),
+        assignment_id: assignment.id.clone(),
+        role: Some(assignment.role.clone()),
+        authority_revision: Some(selected.revision()),
+        assignment_version: Some(assignment.version),
+        permissions: current.command_iam_metadata().permissions.clone(),
+        expires_at: current.expires_at(),
     }
 }
 
@@ -3225,6 +3245,128 @@ impl DomainWorkProbe for WorkSnapshotProbe {
         })
     }
 
+    fn customer_access_rows<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        current: &'a AuthorizedWorkContext,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, CustomerAccessWorkRows, BusinessError> {
+        Box::pin(async move {
+            let actor = customer_access_actor(current);
+            if !actor.has("commerce.sales") || !actor.has("commerce.read") {
+                return Ok(CustomerAccessWorkRows {
+                    rows: Vec::new(),
+                    purchase_new_work: None,
+                });
+            }
+            actor.require_read(now.get())?;
+            actor.require_sales(now.get())?;
+            let workspace = current.selection().workspace();
+            let mode = package_mode("ERPX_COMMERCE_PACKAGE_ENFORCEMENT")
+                .map_err(PgTransactionError::Business)?;
+            let purchase_new_work = match mode {
+                PackageEnforcementMode::Disabled => None,
+                _ => {
+                    let axes = purchase_axes(
+                        connection,
+                        current.holding_id(),
+                        &workspace.company_id,
+                        &["sales.portal"],
+                        &[CapabilityPurpose::NewWork, CapabilityPurpose::History],
+                        mode,
+                        now,
+                    )
+                    .await?;
+                    if !axis(&axes, "sales.portal", CapabilityPurpose::History) {
+                        return Ok(CustomerAccessWorkRows {
+                            rows: Vec::new(),
+                            purchase_new_work: Some(false),
+                        });
+                    }
+                    Some(axis(&axes, "sales.portal", CapabilityPurpose::NewWork))
+                }
+            };
+            let mut repository =
+                erpx_customer_authority_server::public::access::PgCustomerAccess::new(connection);
+            let rows = {
+                use erpx_customer_authority_server::public::access::CustomerAccessReadRepository as _AccessReadRepo;
+                repository.workspace(&actor).await?
+            };
+            let mut visible = Vec::with_capacity(rows.len());
+            for row in rows {
+                row.validate_source()?;
+                if !actor.in_scope(
+                    &row.company_id,
+                    row.branch_id.as_deref(),
+                    row.department_id.as_deref(),
+                ) {
+                    continue;
+                }
+                visible.push(row);
+            }
+            Ok(CustomerAccessWorkRows {
+                rows: visible,
+                purchase_new_work,
+            })
+        })
+    }
+
+    fn customer_duplicate_rows<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        current: &'a AuthorizedWorkContext,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Vec<DuplicateReviewRow>, BusinessError> {
+        Box::pin(async move {
+            let actor = customer_access_actor(current);
+            if !actor.has("commerce.sales") || !actor.has("commerce.read") {
+                return Ok(Vec::new());
+            }
+            actor.require_read(now.get())?;
+            actor.require_sales(now.get())?;
+            let mut repository =
+                erpx_customer_authority_server::public::duplicates::PgCustomerDuplicateReview::new(
+                    connection,
+                );
+            let rows = {
+                use erpx_customer_authority_server::public::duplicates::DuplicateReviewReadRepository as _DupReadRepo;
+                repository.workspace(&actor).await?
+            };
+            Ok(rows
+                .into_iter()
+                .filter(|row| row.company_id == actor.company_id.as_str())
+                .collect())
+        })
+    }
+
+    fn customer_identity_rows<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        current: &'a AuthorizedWorkContext,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Vec<IdentityChangeRow>, BusinessError> {
+        Box::pin(async move {
+            let actor = customer_access_actor(current);
+            if !actor.has("commerce.sales") || !actor.has("commerce.read") {
+                return Ok(Vec::new());
+            }
+            actor.require_read(now.get())?;
+            actor.require_sales(now.get())?;
+            let mut repository =
+                erpx_customer_authority_server::public::identity::PgCustomerIdentity::new(
+                    connection,
+                );
+            let rows = {
+                use erpx_customer_authority_server::public::identity::IdentityReadRepository as _IdentityReadRepo;
+                repository.workspace(&actor).await?
+            };
+            Ok(rows
+                .into_iter()
+                .filter(|row| row.company_id == actor.company_id.as_str())
+                .collect())
+        })
+    }
+
     fn benefit_rows<'a>(
         &'a self,
         connection: &'a mut PgConnection,
@@ -3273,15 +3415,6 @@ impl DomainWorkProbe for WorkSnapshotProbe {
                 settle_existing: rows.settle_existing,
             })
         })
-    }
-
-    fn customer_duplicate_rows<'a>(
-        &'a self,
-        _connection: &'a mut PgConnection,
-        _current: &'a AuthorizedWorkContext,
-        _now: TimestampMillis,
-    ) -> PgWorkFuture<'a, Vec<DuplicateReviewRow>, BusinessError> {
-        Box::pin(async move { unavailable() })
     }
 
     fn quality_hold_rows<'a>(
@@ -3350,24 +3483,6 @@ impl DomainWorkProbe for WorkSnapshotProbe {
         _current: &'a AuthorizedWorkContext,
         _now: TimestampMillis,
     ) -> PgWorkFuture<'a, Vec<ExceptionWork>, BusinessError> {
-        Box::pin(async move { unavailable() })
-    }
-
-    fn customer_access_rows<'a>(
-        &'a self,
-        _connection: &'a mut PgConnection,
-        _current: &'a AuthorizedWorkContext,
-        _now: TimestampMillis,
-    ) -> PgWorkFuture<'a, CustomerAccessWorkRows, BusinessError> {
-        Box::pin(async move { unavailable() })
-    }
-
-    fn customer_identity_rows<'a>(
-        &'a self,
-        _connection: &'a mut PgConnection,
-        _current: &'a AuthorizedWorkContext,
-        _now: TimestampMillis,
-    ) -> PgWorkFuture<'a, Vec<IdentityChangeRow>, BusinessError> {
         Box::pin(async move { unavailable() })
     }
 
