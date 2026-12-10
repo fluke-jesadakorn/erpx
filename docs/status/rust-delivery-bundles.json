@@ -9567,6 +9567,14 @@
           "cutover.work_projection.feed-navigation-runtime"
         ],
         "evidence": "Manufacturing work port 3ba27a327 (typed rows/presentation/purchase overlay over RD_OPEN_ORDERS, serializable guard, deny-to-empty; manufacturing lib 86/0) plus catalogue registration 25ac171bd (manufacturing_work unit 5/5 and postgres 4/4 under the official runner; files committed before catalogue so TEST_INVENTORY_MISMATCH stays clear). POS work port 3e9bd17d0: typed Cash/Refund/Shift/Job rows over the four existing owner plans with purchase drain semantics and deny-to-empty; pos lib 136/0, pos_work_reads_postgres 6/6, workspace 12/12. Ramp refilled +1 per provider on disjoint crates (meta finance money-snapshot, opencode CRM create/identity backends); no rate-limit errors observed."
+      },
+      {
+        "at": "2026-12-10T05:48:26.299Z",
+        "commit": "826c8ed6d2f3b73c69a06eb2f993613a827b68f5",
+        "bundles": [
+          "cutover.work_projection.feed-navigation-runtime"
+        ],
+        "evidence": "Workflow journal resolver: finance-owned legacy-field-journal fence (require_journal_flow_read via erpx_finance_field_journal_owned) plus PgJournalFlowResolver (fence -> finance_journals record -> commerce delivery read -> bounded depth-one stock-GL derivation -> decoration-free fact) wired into the combined resolver; workflow lib 103/0, finance legacy fence PG passes, journal derivation DB tests pass. Staging was surgical: the finance mod.rs invoice_flow lines of a concurrent worker were temporarily excluded from this commit and restored as uncommitted WIP. Order resolver is the sequential follow-up on the same session."
       }
     ],
     "historicalExecutionPlans": [
