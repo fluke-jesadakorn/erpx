@@ -113,5 +113,9 @@ name = "executive_connections_postgres"
 path = "../../../tests/integration/shared.executive/rust-executive-connections-postgres.test.rs"
 
 [[test]]
+name = "executive_generation_drain_postgres"
+path = "../../../tests/integration/shared.executive/rust-executive-generation-drain-postgres.test.rs"
+
+[[test]]
 name = "control_plane_read_port_postgres"
 path = "../../../tests/integration/shared.runtime/rust-control-plane-read-port-postgres.test.rs"

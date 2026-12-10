@@ -16,6 +16,7 @@ use crate::{
 use erpx_platform_shared_server::public::{BusinessError, CompanyId, FailureKind, RecordId};
 use serde_json::{Value, json};
 use sqlx::{AssertSqlSafe, Connection, PgConnection, Row, postgres::PgRow};
+use std::{future::Future, pin::Pin};
 
 type Error = PgTransactionError<BusinessError>;
 
@@ -105,7 +106,7 @@ pub struct CurrentExecutiveGenerationSource {
     expected: Option<ExecutiveGenerationTerminal>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ExecutiveGenerationTerminal {
     Ready { proposal_json: String },
     Failed { message: &'static str },
@@ -574,4 +575,221 @@ pub async fn cancel_executive_generation(
     PgExecutiveGeneration::new(connection)
         .cancel(request, now)
         .await
+}
+
+/// The retained TypeScript drain's injected prepare step
+/// (`application/executive/generation.ts` `drainExecutiveGeneration`):
+/// revalidate report/provider authority, read the authorized metric context
+/// through the caller's callback, run the provider, and validate the
+/// proposal. Composition implements this port; the owner drain only owns
+/// claim, lease and settlement.
+///
+/// The port runs on the caller's connection inside the caller's transaction:
+/// it must not open a second transaction, commit, or settle the job itself.
+/// It returns the terminal the drain then settles under the lease guard, or
+/// a business error whose message the drain records verbatim (the retained
+/// `BusinessRuleError` pass-through). Non-business provider failures must be
+/// mapped by the port to the retained generic failure message before they
+/// reach this port, exactly as composition maps
+/// `InvalidProposal`/`ProviderUnavailable`.
+pub trait ExecutiveGenerationDrainPort: Send + Sync {
+    fn prepare<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        lease: &'a ExecutiveGenerationLease,
+        job: &'a QueuedExecutiveGeneration,
+    ) -> ExecutiveGenerationPrepareFuture<'a>;
+}
+
+pub type ExecutiveGenerationPrepareFuture<'a> =
+    Pin<Box<dyn Future<Output = Result<ExecutiveGenerationTerminal, BusinessError>> + Send + 'a>>;
+
+/// Outcome of one bounded drain of a single Company's native queue. Mirrors
+/// the retained boolean: `Empty` is `false`; every claimed job is `true`
+/// (`worked`), whether it settled ready, settled failed, or lost its lease.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ExecutiveGenerationDrainOutcome {
+    /// The interruption sweep ran, but no due native job was claimed for this
+    /// Company (empty queue, another worker's live lease, or only legacy /
+    /// foreign-company rows).
+    Empty,
+    Ready {
+        job_id: RecordId,
+    },
+    Failed {
+        job_id: RecordId,
+        message: &'static str,
+    },
+    /// A job was claimed but its lease, report ownership or job row changed
+    /// before settlement, so nothing was settled. The claim and sweep commit;
+    /// the job stays `running` under whatever lease remains until expiry,
+    /// then the next drain's sweep fails it as interrupted.
+    LeaseLost {
+        job_id: RecordId,
+    },
+}
+
+impl ExecutiveGenerationDrainOutcome {
+    pub fn worked(&self) -> bool {
+        !matches!(self, Self::Empty)
+    }
+
+    pub fn job_id(&self) -> Option<&RecordId> {
+        match self {
+            Self::Empty => None,
+            Self::Ready { job_id } | Self::Failed { job_id, .. } | Self::LeaseLost { job_id } => {
+                Some(job_id)
+            }
+        }
+    }
+}
+
+fn failure_terminal(error: &BusinessError) -> ExecutiveGenerationTerminal {
+    ExecutiveGenerationTerminal::Failed {
+        message: error.message,
+    }
+}
+
+fn is_lease_changed(error: &Error) -> bool {
+    matches!(error, Error::Business(error) if error.code == "EXECUTIVE_GENERATION_LEASE_CHANGED")
+}
+
+/// Drain one due native Executive generation job for one Company on the
+/// caller's connection, inside the caller's transaction. `token` is the
+/// caller's fresh lease identity for this pass (the retained worker's
+/// `identifiers.next()`): settled rows retain their token, so reusing a
+/// settled pass's token claims nothing further.
+///
+/// The transaction must be serializable (`PgUnitOfWork`): the claim runs
+/// `claim_native`, which first sweeps this Company's expired native
+/// `running` jobs to `failed` with the retained interruption message, then
+/// claims the oldest `queued` native job under `token` with a 120s lease
+/// (`FOR UPDATE SKIP LOCKED`). No due job returns `Empty` after the sweep.
+///
+/// On a claim, the current source is reloaded (report `FOR SHARE` + leased
+/// job), the injected port prepares a terminal on this connection, and the
+/// settlement source settles exactly that terminal under
+/// `id + company + lease_token + state='running' + lease_until > now`.
+/// A port business error settles `failed` with the error's message
+/// verbatim. A lease/report change before settlement returns `LeaseLost`
+/// instead of an error, matching the retained drain returning `true` when
+/// its failure update matched no row; persistence errors abort the caller's
+/// transaction.
+pub async fn drain_executive_generation<P: ExecutiveGenerationDrainPort>(
+    connection: &mut PgConnection,
+    policy: &FeaturePredicateConfig,
+    company_id: CompanyId,
+    token: RecordId,
+    now: i64,
+    port: &P,
+) -> Result<ExecutiveGenerationDrainOutcome, Error> {
+    if now < 0 {
+        return Err(BusinessError::invalid(
+            "EXECUTIVE_GENERATION_DRAIN_INVALID",
+            "Provide a valid Executive generation drain clock.",
+        )
+        .into());
+    }
+    let lease = match PgExecutiveGeneration::new(&mut *connection)
+        .claim_native(policy, company_id, token, now)
+        .await?
+    {
+        Some(lease) => lease,
+        None => return Ok(ExecutiveGenerationDrainOutcome::Empty),
+    };
+    let job_id = lease.job_id.clone();
+    let source =
+        match load_current_executive_generation_source(connection, lease.clone(), now).await {
+            Ok(source) => source,
+            Err(error) if is_lease_changed(&error) => {
+                return Ok(ExecutiveGenerationDrainOutcome::LeaseLost { job_id });
+            }
+            Err(error) => return Err(error),
+        };
+    let terminal = match port.prepare(connection, &lease, source.job()).await {
+        Ok(terminal) => terminal,
+        Err(error) => failure_terminal(&error),
+    };
+    drop(source);
+    let settlement = match load_executive_generation_settlement(
+        connection,
+        lease,
+        terminal.clone(),
+        now,
+    )
+    .await
+    {
+        Ok(settlement) => settlement,
+        Err(error) if is_lease_changed(&error) => {
+            return Ok(ExecutiveGenerationDrainOutcome::LeaseLost { job_id });
+        }
+        Err(error) => return Err(error),
+    };
+    match settlement.settle(connection, now).await {
+        Ok(()) => Ok(match terminal {
+            ExecutiveGenerationTerminal::Ready { .. } => {
+                ExecutiveGenerationDrainOutcome::Ready { job_id }
+            }
+            ExecutiveGenerationTerminal::Failed { message } => {
+                ExecutiveGenerationDrainOutcome::Failed { job_id, message }
+            }
+        }),
+        Err(error) if is_lease_changed(&error) => {
+            Ok(ExecutiveGenerationDrainOutcome::LeaseLost { job_id })
+        }
+        Err(error) => Err(error),
+    }
+}
+
+#[cfg(test)]
+mod drain_tests {
+    use super::*;
+
+    #[test]
+    fn outcome_worked_and_job_id_mirror_the_retained_boolean() {
+        let job = RecordId::new("job-1").unwrap();
+        for outcome in [
+            ExecutiveGenerationDrainOutcome::Ready {
+                job_id: job.clone(),
+            },
+            ExecutiveGenerationDrainOutcome::Failed {
+                job_id: job.clone(),
+                message: "failed",
+            },
+            ExecutiveGenerationDrainOutcome::LeaseLost {
+                job_id: job.clone(),
+            },
+        ] {
+            assert!(outcome.worked(), "{outcome:?}");
+            assert_eq!(outcome.job_id(), Some(&job));
+        }
+        assert!(!ExecutiveGenerationDrainOutcome::Empty.worked());
+        assert_eq!(ExecutiveGenerationDrainOutcome::Empty.job_id(), None);
+    }
+
+    #[test]
+    fn port_business_error_message_is_recorded_verbatim() {
+        let error = BusinessError::new(
+            FailureKind::Conflict,
+            "REPORT_CHANGED",
+            "The report changed. Retry with its current design.",
+        );
+        assert_eq!(
+            failure_terminal(&error),
+            ExecutiveGenerationTerminal::Failed {
+                message: "The report changed. Retry with its current design.",
+            }
+        );
+    }
+
+    #[test]
+    fn only_the_lease_changed_business_error_is_a_lost_lease() {
+        let lost: Error = source_changed();
+        assert!(is_lease_changed(&lost));
+        let other: Error = BusinessError::invalid("AI_METRIC_INVALID", "metric").into();
+        assert!(!is_lease_changed(&other));
+        let persistence: Error =
+            PersistenceError::new("EXECUTIVE_GENERATION_SERIALIZABLE_REQUIRED").into();
+        assert!(!is_lease_changed(&persistence));
+    }
 }
