@@ -19,12 +19,12 @@ pub struct IncidentTicketSnapshot {
 pub trait IncidentPorts {
     fn now(&self) -> i64;
     fn authorize<'a>(
-        &'a self,
+        &'a mut self,
         actor: &'a IncidentActor,
         manage: bool,
     ) -> impl std::future::Future<Output = Result<(), BusinessError>> + Send + 'a;
     fn replay<'a>(
-        &'a self,
+        &'a mut self,
         actor: &'a IncidentActor,
         key: &'a str,
         operation: &'a str,
@@ -32,42 +32,42 @@ pub trait IncidentPorts {
         input: &'a Value,
     ) -> impl std::future::Future<Output = Result<Option<Value>, BusinessError>> + Send + 'a;
     fn incident<'a>(
-        &'a self,
+        &'a mut self,
         actor: &'a IncidentActor,
         id: &'a str,
     ) -> impl std::future::Future<Output = Result<IncidentSnapshot, BusinessError>> + Send + 'a;
     fn ticket<'a>(
-        &'a self,
+        &'a mut self,
         actor: &'a IncidentActor,
         id: &'a str,
     ) -> impl std::future::Future<Output = Result<IncidentTicketSnapshot, BusinessError>> + Send + 'a;
     fn link_count<'a>(
-        &'a self,
+        &'a mut self,
         actor: &'a IncidentActor,
         id: &'a str,
     ) -> impl std::future::Future<Output = Result<i64, BusinessError>> + Send + 'a;
     fn commit_create<'a>(
-        &'a self,
+        &'a mut self,
         actor: &'a IncidentActor,
         key: &'a str,
         plan: &'a IncidentCreatePlan,
         input: &'a Value,
     ) -> impl std::future::Future<Output = Result<Value, BusinessError>> + Send + 'a;
     fn commit_change<'a>(
-        &'a self,
+        &'a mut self,
         actor: &'a IncidentActor,
         key: &'a str,
         plan: &'a IncidentChangePlan,
         input: &'a Value,
     ) -> impl std::future::Future<Output = Result<Value, BusinessError>> + Send + 'a;
     fn workspace_rows<'a>(
-        &'a self,
+        &'a mut self,
         actor: &'a IncidentActor,
     ) -> impl std::future::Future<Output = Result<Vec<(IncidentSnapshot, String)>, BusinessError>> + Send + 'a;
 }
 
 pub async fn create_incident<P: IncidentPorts>(
-    ports: &P,
+    ports: &mut P,
     actor: &IncidentActor,
     input: &IncidentCreate,
     key: &str,
@@ -106,7 +106,7 @@ pub async fn create_incident<P: IncidentPorts>(
 }
 
 pub async fn change_incident<P: IncidentPorts>(
-    ports: &P,
+    ports: &mut P,
     actor: &IncidentActor,
     id: &str,
     input: &IncidentChange,
@@ -149,7 +149,7 @@ pub async fn change_incident<P: IncidentPorts>(
 }
 
 pub async fn get_incident<P: IncidentPorts>(
-    ports: &P,
+    ports: &mut P,
     actor: &IncidentActor,
     id: &str,
 ) -> Result<IncidentSnapshot, BusinessError> {
@@ -214,11 +214,11 @@ impl IncidentRead {
 /// scoped row; portable callers never open a transaction or build SQL.
 pub trait IncidentReadPorts {
     fn authorize<'a>(
-        &'a self,
+        &'a mut self,
         actor: &'a IncidentActor,
     ) -> impl std::future::Future<Output = Result<(), BusinessError>> + Send + 'a;
     fn incident<'a>(
-        &'a self,
+        &'a mut self,
         actor: &'a IncidentActor,
         id: &'a str,
     ) -> impl std::future::Future<Output = Result<Option<IncidentRead>, BusinessError>> + Send + 'a;
@@ -227,7 +227,7 @@ pub trait IncidentReadPorts {
 /// Native `get_incident` by-id read. Authority and Company/scope filtering stay
 /// in the port; the bounded projection is validated before it is returned.
 pub async fn get_incident_read<P: IncidentReadPorts>(
-    ports: &P,
+    ports: &mut P,
     actor: &IncidentActor,
     id: &str,
 ) -> Result<IncidentRead, BusinessError> {
@@ -250,7 +250,7 @@ pub async fn get_incident_read<P: IncidentReadPorts>(
 }
 
 pub async fn workspace<P: IncidentPorts>(
-    ports: &P,
+    ports: &mut P,
     actor: &IncidentActor,
 ) -> Result<Vec<(IncidentSnapshot, String)>, BusinessError> {
     ports.authorize(actor, false).await?;
@@ -262,7 +262,7 @@ pub async fn workspace<P: IncidentPorts>(
 }
 
 pub async fn work<P: IncidentPorts>(
-    ports: &P,
+    ports: &mut P,
     actor: &IncidentActor,
 ) -> Result<Vec<IncidentWorkItem>, BusinessError> {
     if !actor.permissions.can_read && !actor.permissions.can_work {
@@ -302,7 +302,7 @@ mod tests {
         fn now(&self) -> i64 {
             10
         }
-        async fn authorize(&self, _: &IncidentActor, _: bool) -> Result<(), BusinessError> {
+        async fn authorize(&mut self, _: &IncidentActor, _: bool) -> Result<(), BusinessError> {
             if self.denied {
                 return Err(BusinessError::new(
                     FailureKind::Forbidden,
@@ -313,7 +313,7 @@ mod tests {
             Ok(())
         }
         async fn replay(
-            &self,
+            &mut self,
             _: &IncidentActor,
             key: &str,
             _: &str,
@@ -323,7 +323,7 @@ mod tests {
             Ok(self.replay.lock().unwrap().get(key).cloned())
         }
         async fn incident(
-            &self,
+            &mut self,
             _: &IncidentActor,
             _: &str,
         ) -> Result<IncidentSnapshot, BusinessError> {
@@ -336,7 +336,7 @@ mod tests {
             })
         }
         async fn ticket(
-            &self,
+            &mut self,
             _: &IncidentActor,
             _: &str,
         ) -> Result<IncidentTicketSnapshot, BusinessError> {
@@ -348,11 +348,11 @@ mod tests {
                 )
             })
         }
-        async fn link_count(&self, _: &IncidentActor, _: &str) -> Result<i64, BusinessError> {
+        async fn link_count(&mut self, _: &IncidentActor, _: &str) -> Result<i64, BusinessError> {
             Ok(*self.links.lock().unwrap())
         }
         async fn commit_create(
-            &self,
+            &mut self,
             _: &IncidentActor,
             key: &str,
             plan: &IncidentCreatePlan,
@@ -362,7 +362,7 @@ mod tests {
             Ok(serde_json::json!({"id": plan.id, "status": "open", "version": 1}))
         }
         async fn commit_change(
-            &self,
+            &mut self,
             _: &IncidentActor,
             key: &str,
             plan: &IncidentChangePlan,
@@ -372,7 +372,7 @@ mod tests {
             Ok(serde_json::json!({"id": plan.id, "status": plan.status.as_str(), "version": plan.version}))
         }
         async fn workspace_rows(
-            &self,
+            &mut self,
             _: &IncidentActor,
         ) -> Result<Vec<(IncidentSnapshot, String)>, BusinessError> {
             Ok(Vec::new())
@@ -417,7 +417,7 @@ mod tests {
 
     #[test]
     fn creates_once_and_replays_the_original_result() {
-        let fake = Fake::default();
+        let mut fake = Fake::default();
         *fake.ticket.lock().unwrap() = Some(ticket());
         let input = IncidentCreate {
             ticket_id: "ticket-1".into(),
@@ -428,18 +428,18 @@ mod tests {
             owner_id: "agent".into(),
             due_date: "2026-11-10".into(),
         };
-        let first = block_on(create_incident(&fake, &actor(), &input, "key")).unwrap();
+        let first = block_on(create_incident(&mut fake, &actor(), &input, "key")).unwrap();
         assert_eq!(first["id"], "incident-key");
         assert_eq!(fake.committed.lock().unwrap().len(), 1);
         fake.replay.lock().unwrap().insert("key".into(), first.clone());
-        let second = block_on(create_incident(&fake, &actor(), &input, "key")).unwrap();
+        let second = block_on(create_incident(&mut fake, &actor(), &input, "key")).unwrap();
         assert_eq!(second, first);
         assert_eq!(fake.committed.lock().unwrap().len(), 1);
     }
 
     #[test]
     fn rejects_a_non_order_source_and_stale_ticket() {
-        let fake = Fake::default();
+        let mut fake = Fake::default();
         *fake.ticket.lock().unwrap() = Some(IncidentTicketSnapshot {
             source_kind: "general".into(),
             ..ticket()
@@ -454,14 +454,14 @@ mod tests {
             due_date: "2026-11-10".into(),
         };
         assert_eq!(
-            block_on(create_incident(&fake, &actor(), &input, "key"))
+            block_on(create_incident(&mut fake, &actor(), &input, "key"))
                 .unwrap_err()
                 .code,
             "SUPPORT_INCIDENT_SOURCE_REQUIRED"
         );
         *fake.ticket.lock().unwrap() = Some(IncidentTicketSnapshot { version: 2, ..ticket() });
         assert_eq!(
-            block_on(create_incident(&fake, &actor(), &input, "key"))
+            block_on(create_incident(&mut fake, &actor(), &input, "key"))
                 .unwrap_err()
                 .code,
             "SUPPORT_INCIDENT_SOURCE_CHANGED"
@@ -470,12 +470,12 @@ mod tests {
 
     #[test]
     fn change_loads_the_current_incident_and_commits_the_plan() {
-        let fake = Fake::default();
+        let mut fake = Fake::default();
         *fake.incident.lock().unwrap() = Some(snapshot());
         let mut agent = actor();
         agent.user_id = "agent".into();
         let result = block_on(change_incident(
-            &fake,
+            &mut fake,
             &agent,
             "incident-1",
             &IncidentChange::Start {
@@ -491,7 +491,7 @@ mod tests {
 
     #[test]
     fn authority_denial_and_last_unlink_fail_closed() {
-        let fake = Fake {
+        let mut fake = Fake {
             denied: true,
             ..Default::default()
         };
@@ -505,17 +505,17 @@ mod tests {
             due_date: "2026-11-10".into(),
         };
         assert_eq!(
-            block_on(create_incident(&fake, &actor(), &input, "key"))
+            block_on(create_incident(&mut fake, &actor(), &input, "key"))
                 .unwrap_err()
                 .code,
             "SUPPORT_INCIDENT_AUTHORITY_REQUIRED"
         );
-        let fake = Fake::default();
+        let mut fake = Fake::default();
         *fake.incident.lock().unwrap() = Some(snapshot());
         *fake.links.lock().unwrap() = 1;
         assert_eq!(
             block_on(change_incident(
-                &fake,
+                &mut fake,
                 &actor(),
                 "incident-1",
                 &IncidentChange::Unlink {
@@ -577,7 +577,7 @@ mod read_tests {
         seen: std::sync::Mutex<Vec<String>>,
     }
     impl IncidentReadPorts for Fake {
-        async fn authorize(&self, _: &IncidentActor) -> Result<(), BusinessError> {
+        async fn authorize(&mut self, _: &IncidentActor) -> Result<(), BusinessError> {
             if self.denied {
                 Err(BusinessError::new(
                     FailureKind::Forbidden,
@@ -589,7 +589,7 @@ mod read_tests {
             }
         }
         async fn incident(
-            &self,
+            &mut self,
             actor: &IncidentActor,
             id: &str,
         ) -> Result<Option<IncidentRead>, BusinessError> {
@@ -600,37 +600,37 @@ mod read_tests {
 
     #[test]
     fn get_incident_read_authorizes_and_returns_the_bounded_projection() {
-        let fake = Fake {
+        let mut fake = Fake {
             denied: false,
             row: Some(row()),
             seen: std::sync::Mutex::new(Vec::new()),
         };
-        let read = block_on(get_incident_read(&fake, &actor(), "incident-1")).unwrap();
+        let read = block_on(get_incident_read(&mut fake, &actor(), "incident-1")).unwrap();
         assert_eq!(read, row());
         assert_eq!(fake.seen.lock().unwrap().as_slice(), &["company:incident-1"]);
     }
 
     #[test]
     fn get_incident_read_fails_closed_on_denial_and_absence() {
-        let denied = Fake {
+        let mut denied = Fake {
             denied: true,
             row: Some(row()),
             seen: std::sync::Mutex::new(Vec::new()),
         };
         assert_eq!(
-            block_on(get_incident_read(&denied, &actor(), "incident-1"))
+            block_on(get_incident_read(&mut denied, &actor(), "incident-1"))
                 .unwrap_err()
                 .code,
             "SUPPORT_INCIDENT_READ_REQUIRED"
         );
         assert!(denied.seen.lock().unwrap().is_empty());
-        let absent = Fake {
+        let mut absent = Fake {
             denied: false,
             row: None,
             seen: std::sync::Mutex::new(Vec::new()),
         };
         assert_eq!(
-            block_on(get_incident_read(&absent, &actor(), "incident-1"))
+            block_on(get_incident_read(&mut absent, &actor(), "incident-1"))
                 .unwrap_err()
                 .code,
             "SUPPORT_INCIDENT_NOT_FOUND"
@@ -652,13 +652,13 @@ mod read_tests {
 
     #[test]
     fn get_incident_read_rejects_an_unbounded_id_before_the_port() {
-        let fake = Fake {
+        let mut fake = Fake {
             denied: false,
             row: Some(row()),
             seen: std::sync::Mutex::new(Vec::new()),
         };
         assert_eq!(
-            block_on(get_incident_read(&fake, &actor(), ""))
+            block_on(get_incident_read(&mut fake, &actor(), ""))
                 .unwrap_err()
                 .code,
             "SUPPORT_INCIDENT_ID_INVALID"

@@ -15,6 +15,7 @@ pub(crate) mod field_ticket_read;
 pub(crate) mod sla_drain;
 
 pub(crate) mod support_ticket_read;
+pub(crate) mod support_work_ports;
 
 pub(crate) mod support_attachment_pg;
 

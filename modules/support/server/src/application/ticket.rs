@@ -10,12 +10,12 @@ use serde_json::Value;
 pub trait TicketPorts {
     fn now(&self) -> i64;
     fn authorize<'a>(
-        &'a self,
+        &'a mut self,
         actor: &'a TicketActor,
         write: bool,
     ) -> impl std::future::Future<Output = Result<(), BusinessError>> + Send + 'a;
     fn replay<'a>(
-        &'a self,
+        &'a mut self,
         actor: &'a TicketActor,
         key: &'a str,
         operation: &'a str,
@@ -23,32 +23,32 @@ pub trait TicketPorts {
         input: &'a Value,
     ) -> impl std::future::Future<Output = Result<Option<Value>, BusinessError>> + Send + 'a;
     fn ticket<'a>(
-        &'a self,
+        &'a mut self,
         actor: &'a TicketActor,
         id: &'a str,
     ) -> impl std::future::Future<Output = Result<TicketSnapshot, BusinessError>> + Send + 'a;
     fn commit_create<'a>(
-        &'a self,
+        &'a mut self,
         actor: &'a TicketActor,
         key: &'a str,
         plan: &'a TicketCreatePlan,
         input: &'a Value,
     ) -> impl std::future::Future<Output = Result<Value, BusinessError>> + Send + 'a;
     fn commit_change<'a>(
-        &'a self,
+        &'a mut self,
         actor: &'a TicketActor,
         key: &'a str,
         plan: &'a TicketChangePlan,
         input: &'a Value,
     ) -> impl std::future::Future<Output = Result<Value, BusinessError>> + Send + 'a;
     fn workspace_rows<'a>(
-        &'a self,
+        &'a mut self,
         actor: &'a TicketActor,
     ) -> impl std::future::Future<Output = Result<Vec<(TicketSnapshot, String)>, BusinessError>> + Send + 'a;
 }
 
 pub async fn create_ticket<P: TicketPorts>(
-    ports: &P,
+    ports: &mut P,
     actor: &TicketActor,
     input: &TicketCreate,
     key: &str,
@@ -73,7 +73,7 @@ pub async fn create_ticket<P: TicketPorts>(
 }
 
 pub async fn change_ticket<P: TicketPorts>(
-    ports: &P,
+    ports: &mut P,
     actor: &TicketActor,
     id: &str,
     input: &TicketChange,
@@ -116,7 +116,7 @@ pub async fn change_ticket<P: TicketPorts>(
 }
 
 pub async fn get_ticket<P: TicketPorts>(
-    ports: &P,
+    ports: &mut P,
     actor: &TicketActor,
     id: &str,
 ) -> Result<TicketSnapshot, BusinessError> {
@@ -125,7 +125,7 @@ pub async fn get_ticket<P: TicketPorts>(
 }
 
 pub async fn workspace<P: TicketPorts>(
-    ports: &P,
+    ports: &mut P,
     actor: &TicketActor,
 ) -> Result<Vec<(TicketSnapshot, String)>, BusinessError> {
     ports.authorize(actor, false).await?;
@@ -137,7 +137,7 @@ pub async fn workspace<P: TicketPorts>(
 }
 
 pub async fn work<P: TicketPorts>(
-    ports: &P,
+    ports: &mut P,
     actor: &TicketActor,
 ) -> Result<Vec<TicketWorkItem>, BusinessError> {
     if !actor.permissions.can_read && !actor.permissions.can_work {
@@ -148,7 +148,7 @@ pub async fn work<P: TicketPorts>(
 }
 
 pub async fn closed_rows<P: TicketPorts>(
-    ports: &P,
+    ports: &mut P,
     actor: &TicketActor,
 ) -> Result<Vec<(TicketSnapshot, String)>, BusinessError> {
     ports.authorize(actor, false).await?;
@@ -204,7 +204,7 @@ mod tests {
             10
         }
         async fn authorize(
-            &self,
+            &mut self,
             _: &TicketActor,
             _: bool,
         ) -> Result<(), BusinessError> {
@@ -218,7 +218,7 @@ mod tests {
             Ok(())
         }
         async fn replay(
-            &self,
+            &mut self,
             _: &TicketActor,
             key: &str,
             _: &str,
@@ -228,7 +228,7 @@ mod tests {
             Ok(self.replay.lock().unwrap().get(key).cloned())
         }
         async fn ticket(
-            &self,
+            &mut self,
             _: &TicketActor,
             _: &str,
         ) -> Result<TicketSnapshot, BusinessError> {
@@ -241,7 +241,7 @@ mod tests {
             })
         }
         async fn commit_create(
-            &self,
+            &mut self,
             _: &TicketActor,
             key: &str,
             plan: &TicketCreatePlan,
@@ -251,7 +251,7 @@ mod tests {
             Ok(result_value(&plan.id, plan.status.as_str(), 1))
         }
         async fn commit_change(
-            &self,
+            &mut self,
             _: &TicketActor,
             key: &str,
             plan: &TicketChangePlan,
@@ -261,7 +261,7 @@ mod tests {
             Ok(result_value(&plan.id, plan.status.as_str(), plan.version))
         }
         async fn workspace_rows(
-            &self,
+            &mut self,
             _: &TicketActor,
         ) -> Result<Vec<(TicketSnapshot, String)>, BusinessError> {
             Ok(Vec::new())
@@ -302,29 +302,29 @@ mod tests {
 
     #[test]
     fn create_commits_once_and_replays_the_original_result() { block_on(async {
-        let fake = Fake::default();
+        let mut fake = Fake::default();
         let input = TicketCreate::General {
             title: "Printer offline".into(),
             issue: "The front desk printer is offline.".into(),
         };
-        let first = create_ticket(&fake, &actor(), &input, "key").await.unwrap();
+        let first = create_ticket(&mut fake, &actor(), &input, "key").await.unwrap();
         assert_eq!(first["id"], "ticket-key");
         assert_eq!(fake.committed.lock().unwrap().len(), 1);
         fake.replay
             .lock()
             .unwrap()
             .insert("key".into(), first.clone());
-        let second = create_ticket(&fake, &actor(), &input, "key").await.unwrap();
+        let second = create_ticket(&mut fake, &actor(), &input, "key").await.unwrap();
         assert_eq!(second, first);
         assert_eq!(fake.committed.lock().unwrap().len(), 1);
     }) }
 
     #[test]
     fn change_loads_the_current_ticket_and_commits_the_plan() { block_on(async {
-        let fake = Fake::default();
+        let mut fake = Fake::default();
         *fake.ticket.lock().unwrap() = Some(snapshot());
         let result = change_ticket(
-            &fake,
+            &mut fake,
             &actor(),
             "ticket-1",
             &TicketChange::Start {
@@ -341,13 +341,13 @@ mod tests {
 
     #[test]
     fn authority_denial_and_missing_ticket_fail_closed() { block_on(async {
-        let fake = Fake {
+        let mut fake = Fake {
             denied: true,
             ..Default::default()
         };
         assert_eq!(
             create_ticket(
-                &fake,
+                &mut fake,
                 &actor(),
                 &TicketCreate::General {
                     title: "Title".into(),
@@ -360,9 +360,9 @@ mod tests {
             .code,
             "SUPPORT_AUTHORITY_REQUIRED"
         );
-        let fake = Fake::default();
+        let mut fake = Fake::default();
         assert_eq!(
-            get_ticket(&fake, &actor(), "missing").await.unwrap_err().code,
+            get_ticket(&mut fake, &actor(), "missing").await.unwrap_err().code,
             "SUPPORT_TICKET_NOT_FOUND"
         );
     }) }

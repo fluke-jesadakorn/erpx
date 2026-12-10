@@ -13,6 +13,7 @@ pub mod field_service_source_record;
 pub mod field_ticket_read;
 
 pub mod ticket;
+pub mod support_work_ports;
 
 pub mod incident;
 

@@ -101,7 +101,7 @@ impl IncidentReader {
 }
 
 impl IncidentReadPorts for IncidentReader {
-    async fn authorize(&self, actor: &IncidentActor) -> Result<(), BusinessError> {
+    async fn authorize(&mut self, actor: &IncidentActor) -> Result<(), BusinessError> {
         if !actor.permissions.can_read {
             return Err(BusinessError::new(
                 FailureKind::Forbidden,
@@ -120,7 +120,7 @@ impl IncidentReadPorts for IncidentReader {
     }
 
     async fn incident(
-        &self,
+        &mut self,
         actor: &IncidentActor,
         id: &str,
     ) -> Result<Option<IncidentRead>, BusinessError> {
@@ -178,7 +178,7 @@ mod tests {
 
     #[tokio::test]
     async fn reader_authorize_fails_closed_on_permission_and_company() {
-        let reader = reader();
+        let mut reader = reader();
         reader.authorize(&actor("company", true)).await.unwrap();
         assert_eq!(
             reader

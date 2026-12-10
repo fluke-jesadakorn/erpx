@@ -31,12 +31,12 @@ impl SessionTicketSnapshot {
 pub trait SessionPorts {
     fn now(&self) -> i64;
     fn authorize<'a>(
-        &'a self,
+        &'a mut self,
         actor: &'a SessionActor,
         manage: bool,
     ) -> impl std::future::Future<Output = Result<(), BusinessError>> + Send + 'a;
     fn replay<'a>(
-        &'a self,
+        &'a mut self,
         actor: &'a SessionActor,
         key: &'a str,
         operation: &'a str,
@@ -44,37 +44,37 @@ pub trait SessionPorts {
         input: &'a Value,
     ) -> impl std::future::Future<Output = Result<Option<Value>, BusinessError>> + Send + 'a;
     fn ticket<'a>(
-        &'a self,
+        &'a mut self,
         actor: &'a SessionActor,
         id: &'a str,
     ) -> impl std::future::Future<Output = Result<SessionTicketSnapshot, BusinessError>> + Send + 'a;
     fn session<'a>(
-        &'a self,
+        &'a mut self,
         actor: &'a SessionActor,
         id: &'a str,
     ) -> impl std::future::Future<Output = Result<SessionSnapshot, BusinessError>> + Send + 'a;
     fn target_eligible<'a>(
-        &'a self,
+        &'a mut self,
         actor: &'a SessionActor,
         requested_for: &'a str,
         ticket: &'a SessionTicketSnapshot,
     ) -> impl std::future::Future<Output = Result<bool, BusinessError>> + Send + 'a;
     fn capability_active<'a>(
-        &'a self,
+        &'a mut self,
         actor: &'a SessionActor,
         session_id: &'a str,
         capability_id: &'a str,
         version: i64,
     ) -> impl std::future::Future<Output = Result<bool, BusinessError>> + Send + 'a;
     fn commit_request<'a>(
-        &'a self,
+        &'a mut self,
         actor: &'a SessionActor,
         key: &'a str,
         plan: &'a SessionRequestPlan,
         input: &'a Value,
     ) -> impl std::future::Future<Output = Result<Value, BusinessError>> + Send + 'a;
     fn commit_change<'a>(
-        &'a self,
+        &'a mut self,
         actor: &'a SessionActor,
         key: &'a str,
         plan: &'a SessionChangePlan,
@@ -95,7 +95,7 @@ fn not_found() -> BusinessError {
 }
 
 pub async fn request_session<P: SessionPorts>(
-    ports: &P,
+    ports: &mut P,
     actor: &SessionActor,
     input: &SessionRequest,
     key: &str,
@@ -161,7 +161,7 @@ pub async fn request_session<P: SessionPorts>(
 }
 
 pub async fn change_session<P: SessionPorts>(
-    ports: &P,
+    ports: &mut P,
     actor: &SessionActor,
     id: &str,
     input: &SessionAction,
@@ -272,7 +272,7 @@ mod tests {
         fn now(&self) -> i64 {
             100
         }
-        async fn authorize(&self, _: &SessionActor, _: bool) -> Result<(), BusinessError> {
+        async fn authorize(&mut self, _: &SessionActor, _: bool) -> Result<(), BusinessError> {
             if self.denied {
                 return Err(BusinessError::new(
                     FailureKind::Forbidden,
@@ -283,7 +283,7 @@ mod tests {
             Ok(())
         }
         async fn replay(
-            &self,
+            &mut self,
             _: &SessionActor,
             key: &str,
             _: &str,
@@ -293,21 +293,21 @@ mod tests {
             Ok(self.replay.lock().unwrap().get(key).cloned())
         }
         async fn ticket(
-            &self,
+            &mut self,
             _: &SessionActor,
             _: &str,
         ) -> Result<SessionTicketSnapshot, BusinessError> {
             self.ticket.lock().unwrap().clone().ok_or_else(not_found)
         }
         async fn session(
-            &self,
+            &mut self,
             _: &SessionActor,
             _: &str,
         ) -> Result<SessionSnapshot, BusinessError> {
             self.session.lock().unwrap().clone().ok_or_else(not_found)
         }
         async fn target_eligible(
-            &self,
+            &mut self,
             _: &SessionActor,
             _: &str,
             _: &SessionTicketSnapshot,
@@ -315,7 +315,7 @@ mod tests {
             Ok(*self.eligible.lock().unwrap())
         }
         async fn capability_active(
-            &self,
+            &mut self,
             _: &SessionActor,
             _: &str,
             _: &str,
@@ -324,7 +324,7 @@ mod tests {
             Ok(*self.capability.lock().unwrap())
         }
         async fn commit_request(
-            &self,
+            &mut self,
             _: &SessionActor,
             key: &str,
             plan: &SessionRequestPlan,
@@ -334,7 +334,7 @@ mod tests {
             Ok(serde_json::json!({"id": plan.id, "status": "pending", "version": 1}))
         }
         async fn commit_change(
-            &self,
+            &mut self,
             _: &SessionActor,
             key: &str,
             plan: &SessionChangePlan,
@@ -398,27 +398,27 @@ mod tests {
 
     #[test]
     fn requests_once_and_replays_the_original_result() {
-        let fake = Fake::default();
+        let mut fake = Fake::default();
         *fake.ticket.lock().unwrap() = Some(ticket());
         *fake.eligible.lock().unwrap() = true;
-        let first = block_on(request_session(&fake, &actor(), &request(), "key")).unwrap();
+        let first = block_on(request_session(&mut fake, &actor(), &request(), "key")).unwrap();
         assert_eq!(first["id"], "support-session-key");
         assert_eq!(fake.committed.lock().unwrap().len(), 1);
         fake.replay.lock().unwrap().insert("key".into(), first.clone());
-        let second = block_on(request_session(&fake, &actor(), &request(), "key")).unwrap();
+        let second = block_on(request_session(&mut fake, &actor(), &request(), "key")).unwrap();
         assert_eq!(second, first);
         assert_eq!(fake.committed.lock().unwrap().len(), 1);
     }
 
     #[test]
     fn rejects_a_general_ticket_a_foreign_owner_and_an_ineligible_target() {
-        let fake = Fake::default();
+        let mut fake = Fake::default();
         *fake.ticket.lock().unwrap() = Some(SessionTicketSnapshot {
             source_kind: "general".into(),
             ..ticket()
         });
         assert_eq!(
-            block_on(request_session(&fake, &actor(), &request(), "key"))
+            block_on(request_session(&mut fake, &actor(), &request(), "key"))
                 .unwrap_err()
                 .code,
             "SUPPORT_SESSION_SOURCE_REQUIRED"
@@ -428,7 +428,7 @@ mod tests {
             ..ticket()
         });
         assert_eq!(
-            block_on(request_session(&fake, &actor(), &request(), "key"))
+            block_on(request_session(&mut fake, &actor(), &request(), "key"))
                 .unwrap_err()
                 .code,
             "SUPPORT_SESSION_TICKET_OWNER_REQUIRED"
@@ -436,7 +436,7 @@ mod tests {
         *fake.ticket.lock().unwrap() = Some(ticket());
         *fake.eligible.lock().unwrap() = false;
         assert_eq!(
-            block_on(request_session(&fake, &actor(), &request(), "key"))
+            block_on(request_session(&mut fake, &actor(), &request(), "key"))
                 .unwrap_err()
                 .code,
             "SUPPORT_SESSION_TARGET_INELIGIBLE"
@@ -445,7 +445,7 @@ mod tests {
 
     #[test]
     fn approves_and_revokes_a_capability() {
-        let fake = Fake::default();
+        let mut fake = Fake::default();
         *fake.ticket.lock().unwrap() = Some(ticket());
         *fake.eligible.lock().unwrap() = true;
         *fake.capability.lock().unwrap() = true;
@@ -454,7 +454,7 @@ mod tests {
         approved.reviewed_by = Some("manager".into());
         *fake.session.lock().unwrap() = Some(approved);
         let result = block_on(change_session(
-            &fake,
+            &mut fake,
             &actor(),
             "support-session-1",
             &SessionAction::IssueCapability {
@@ -472,22 +472,22 @@ mod tests {
 
     #[test]
     fn authority_denial_and_stale_capability_fail_closed() {
-        let fake = Fake {
+        let mut fake = Fake {
             denied: true,
             ..Default::default()
         };
         assert_eq!(
-            block_on(request_session(&fake, &actor(), &request(), "key"))
+            block_on(request_session(&mut fake, &actor(), &request(), "key"))
                 .unwrap_err()
                 .code,
             "SUPPORT_SESSION_AUTHORITY_REQUIRED"
         );
-        let fake = Fake::default();
+        let mut fake = Fake::default();
         *fake.session.lock().unwrap() = Some(snapshot());
         *fake.capability.lock().unwrap() = false;
         assert_eq!(
             block_on(change_session(
-                &fake,
+                &mut fake,
                 &actor(),
                 "support-session-1",
                 &SessionAction::RevokeCapability {
