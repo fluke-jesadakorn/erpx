@@ -36,7 +36,8 @@
 //! persistence failures propagate as transaction errors.
 use crate::adapters::leave_flow_guard::{people_enforcement_mode, purchased_decisions};
 use crate::adapters::native_read_sql::{
-    RD_EXPENSE_AUTHORITY_SNAPSHOT, RD_EXPENSE_ROUTE_CLAIM, read_statement,
+    RD_EXPENSE_AUTHORITY_SNAPSHOT, RD_EXPENSE_PURCHASE_AUTHORITY,
+    RD_EXPENSE_PURCHASE_AUTHORITY_CONTEXT, RD_EXPENSE_ROUTE_CLAIM, read_statement,
 };
 use crate::adapters::spending_users::{
     SpendingScope, reporting_issues, roster_facts, spending_users, today_of, workflow_role_users,
@@ -221,6 +222,32 @@ pub struct ExpensePurchasedAccess {
     pub new_work: bool,
     pub settle_existing: bool,
     pub history: bool,
+}
+
+/// The actor facts the retained expense purchase-authority image binds
+/// (`expense-purchases.ts` `authority()` over
+/// `currentAssignmentReadScope(actor, 'workforce_actor_scope')` with no
+/// permission). Composition projects its authorized context onto these
+/// fields: `assignment_version` is
+/// `authority.assignmentVersion ?? iam.queuedAssignmentVersion`,
+/// `has_authority_context` is whether `actor.authority` is present
+/// (selecting the `_CONTEXT` plan), and `session_id` is
+/// `authority.sessionId` (`None` without an authority context).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ExpensePurchaseAuthorityActor {
+    pub user_id: String,
+    pub assignment_id: String,
+    pub role: String,
+    pub company_id: String,
+    pub branch_id: Option<String>,
+    pub department_id: Option<String>,
+    pub has_authority_context: bool,
+    pub session_id: Option<String>,
+    pub authority_revision: Option<i64>,
+    pub assignment_version: Option<i64>,
+    pub role_revision: Option<i64>,
+    pub identity_version: Option<i64>,
+    pub emergency_until: Option<i64>,
 }
 
 // ---------------------------------------------------------------------------
@@ -1453,7 +1480,9 @@ pub async fn expense_pool_candidates<D: ExpenseDepartmentPort, I: ExpenseIdentit
 /// This is the decoration/guard *input* only. The retained
 /// `requireExpensePurchasedHistory` also revalidates the actor's
 /// current assignment image (`RD_EXPENSE_PURCHASE_AUTHORITY*` plans);
-/// composition binds that actor check beside this fact.
+/// composition binds that actor check beside this fact — or calls
+/// [`require_expense_purchased_history`], which composes both halves
+/// in the retained order.
 pub async fn expense_purchased_access(
     connection: &mut PgConnection,
     company_id: &str,
@@ -1499,6 +1528,143 @@ async fn expense_purchased_access_with_mode(
         settle_existing,
         history: true,
     }))
+}
+
+/// The retained `authority()` plan selection: the `_CONTEXT` plan
+/// iff the actor carries an authority context.
+fn expense_purchase_authority_kind(actor: &ExpensePurchaseAuthorityActor) -> &'static str {
+    if actor.has_authority_context {
+        RD_EXPENSE_PURCHASE_AUTHORITY_CONTEXT
+    } else {
+        RD_EXPENSE_PURCHASE_AUTHORITY
+    }
+}
+
+/// The actor's current assignment image on the caller's connection:
+/// the retained `authority()` read (`expense-purchases.ts`) over the
+/// registered `RD_EXPENSE_PURCHASE_AUTHORITY[_CONTEXT]` plans — no
+/// SQL is retyped here. Binds are the retained prefix
+/// `[companyId, branchId, departmentId, assignmentId,
+/// authority?.sessionId]` followed by the
+/// `currentAssignmentReadScope` args (assignment/user/role, the
+/// coalesced assignment version twice, the role revision twice, the
+/// session/company/user revoked-session probe, the identity version
+/// twice around the member-version probe, and the emergency bound
+/// twice), plus — for the context plan only — the retained
+/// `active_work_contexts` revalidation binds. The purchase plans
+/// carry no HR-seat clause, so no HR binds follow. Returns `None`
+/// when the image no longer resolves (stale assignment, foreign
+/// company, revoked session, ...); this probe never throws the
+/// retained `403` itself — see [`require_expense_purchase_authority`].
+pub async fn expense_purchase_authority_image(
+    connection: &mut PgConnection,
+    actor: &ExpensePurchaseAuthorityActor,
+) -> TxResult<Option<String>> {
+    let statement = read_statement(expense_purchase_authority_kind(actor))
+        .expect("expense purchase authority plan must be registered");
+    let sql = numbered(statement.sql);
+    let mut query = sqlx::query_scalar::<_, String>(sqlx::AssertSqlSafe(sql.as_str()));
+    // Retained prefix: workforce_actor_scope + assignment join + the
+    // selected work-context left join.
+    query = query
+        .bind(&actor.company_id)
+        .bind(actor.branch_id.as_deref())
+        .bind(actor.department_id.as_deref())
+        .bind(&actor.assignment_id)
+        .bind(actor.session_id.as_deref());
+    // `currentAssignmentReadScope` args (no permission, no HR arm).
+    query = query
+        .bind(&actor.assignment_id)
+        .bind(&actor.user_id)
+        .bind(&actor.role)
+        .bind(actor.assignment_version)
+        .bind(actor.assignment_version)
+        .bind(actor.role_revision)
+        .bind(actor.role_revision)
+        .bind(actor.session_id.as_deref())
+        .bind(&actor.company_id)
+        .bind(&actor.user_id)
+        .bind(actor.identity_version)
+        .bind(&actor.company_id)
+        .bind(&actor.user_id)
+        .bind(actor.identity_version)
+        .bind(actor.emergency_until)
+        .bind(actor.emergency_until);
+    if actor.has_authority_context {
+        query = query
+            .bind(actor.session_id.as_deref())
+            .bind(&actor.company_id)
+            .bind(&actor.user_id)
+            .bind(&actor.assignment_id)
+            .bind(actor.authority_revision)
+            .bind(actor.assignment_version);
+    }
+    debug_assert_eq!(
+        if actor.has_authority_context { 27 } else { 21 },
+        statement.bind_count,
+        "expense purchase authority binds must match the registered plan"
+    );
+    Ok(query.fetch_optional(&mut *connection).await?)
+}
+
+/// The retained `authority()` throw: the current image, or the exact
+/// retained `403 EXPENSE_ACCESS_CHANGED` when the assignment/session
+/// is no longer current. Mode-free like the retained helper —
+/// enforcement-mode gating lives in
+/// [`require_expense_purchased_history`]; callers that bind this
+/// check directly beside [`expense_purchased_access`] must run the
+/// catalogue-history check first (retained order) and skip this
+/// check only when enforcement is disabled (shadow still runs it).
+pub async fn require_expense_purchase_authority(
+    connection: &mut PgConnection,
+    actor: &ExpensePurchaseAuthorityActor,
+) -> TxResult<String> {
+    expense_purchase_authority_image(connection, actor)
+        .await?
+        .ok_or_else(|| {
+            PgTransactionError::from(BusinessError::new(
+                FailureKind::Forbidden,
+                "EXPENSE_ACCESS_CHANGED",
+                "The original Expense assignment or session is no longer current.",
+            ))
+        })
+}
+
+/// Exact Rust port of the retained `requireExpensePurchasedHistory`
+/// guard composition: disabled enforcement admits with `None` and
+/// runs no check; otherwise the `people.expenses` history purpose is
+/// evaluated first ([`expense_purchased_access`] — shadow admits,
+/// enforced throws the catalogue decision code), then the actor's
+/// current assignment image is revalidated
+/// ([`require_expense_purchase_authority`] — runs under shadow and
+/// enforced alike, throwing `403 EXPENSE_ACCESS_CHANGED`).
+pub async fn require_expense_purchased_history(
+    connection: &mut PgConnection,
+    actor: &ExpensePurchaseAuthorityActor,
+    now: TimestampMillis,
+) -> TxResult<Option<ExpensePurchasedAccess>> {
+    require_expense_purchased_history_with_mode(
+        connection,
+        actor,
+        now,
+        people_enforcement_mode().map_err(PgTransactionError::from)?,
+    )
+    .await
+}
+
+async fn require_expense_purchased_history_with_mode(
+    connection: &mut PgConnection,
+    actor: &ExpensePurchaseAuthorityActor,
+    now: TimestampMillis,
+    mode: PackageEnforcementMode,
+) -> TxResult<Option<ExpensePurchasedAccess>> {
+    let access =
+        expense_purchased_access_with_mode(connection, &actor.company_id, now, mode).await?;
+    if access.is_none() {
+        return Ok(None);
+    }
+    require_expense_purchase_authority(connection, actor).await?;
+    Ok(access)
 }
 
 #[cfg(test)]
@@ -2272,6 +2438,268 @@ mod tests {
             .await
             .unwrap();
             assert_eq!(access, None);
+
+            transaction.rollback().await.unwrap();
+        })
+        .await;
+    }
+
+    fn purchase_authority_actor() -> ExpensePurchaseAuthorityActor {
+        ExpensePurchaseAuthorityActor {
+            user_id: "expense-user".into(),
+            assignment_id: "a-expense".into(),
+            role: "expense_actor".into(),
+            company_id: "company".into(),
+            branch_id: None,
+            department_id: None,
+            has_authority_context: false,
+            session_id: None,
+            authority_revision: None,
+            assignment_version: None,
+            role_revision: None,
+            identity_version: None,
+            emergency_until: None,
+        }
+    }
+
+    #[test]
+    fn purchase_authority_plan_selection_matches_registered_binds() {
+        // Retained `authority()`: the _CONTEXT plan iff an authority
+        // context is present, with exactly the registered bind counts
+        // (21 base / 27 context = prefix 5 + scope 16 [+ context 6]).
+        let actor = purchase_authority_actor();
+        assert_eq!(
+            expense_purchase_authority_kind(&actor),
+            RD_EXPENSE_PURCHASE_AUTHORITY
+        );
+        assert_eq!(
+            read_statement(expense_purchase_authority_kind(&actor))
+                .unwrap()
+                .bind_count,
+            21
+        );
+        let contextual = ExpensePurchaseAuthorityActor {
+            has_authority_context: true,
+            session_id: Some("session-1".into()),
+            authority_revision: Some(1),
+            assignment_version: Some(1),
+            ..actor
+        };
+        assert_eq!(
+            expense_purchase_authority_kind(&contextual),
+            RD_EXPENSE_PURCHASE_AUTHORITY_CONTEXT
+        );
+        assert_eq!(
+            read_statement(expense_purchase_authority_kind(&contextual))
+                .unwrap()
+                .bind_count,
+            27
+        );
+    }
+
+    #[tokio::test]
+    async fn expense_purchase_authority_modes_and_ordering() {
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            return;
+        }
+        fixture::with_database(2, |pool| async move {
+            let root =
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
+            let files = load_migrations(&root, MigrationTrack::HoldingWrite)
+                .await
+                .unwrap();
+            migrate_database(&pool, MigrationTrack::HoldingWrite, &files)
+                .await
+                .unwrap();
+            sqlx::raw_sql(
+                "INSERT INTO organization_nodes(id,kind,slug,display_name,company_id,branch_id) VALUES \
+                 ('company','company','main-company','Company','company',NULL),\
+                 ('branch-1','branch','main','Main branch','company','branch-1');\
+                 INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status) VALUES \
+                 ('*','expense_actor','Expense Actor',true,1,'active');\
+                 INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at) VALUES \
+                 ('*','expense_actor',1,'[]','[]','[\"holding\",\"branch\",\"department\"]','system',0);\
+                 INSERT INTO hr_people(id,user_id,company_id,legal_name,country_code,status,version,created_by,created_at,updated_at) VALUES \
+                 ('p-expense','expense-user','company','Expense User','TH','active',1,'system',0,0);\
+                 INSERT INTO assignments(id,user_id,role,modules_json,company_id,branch_id,valid_from,valid_until,revoked_at,version,scope_kind,scope_node_id,parent_id,source,source_id) VALUES \
+                 ('a-expense','expense-user','expense_actor','[]','company',NULL,0,9000000000000,NULL,1,'holding',NULL,NULL,'manual',NULL);\
+                 INSERT INTO active_work_contexts(session_id,user_id,company_id,assignment_id,assignment_version,revision,expires_at,updated_at) VALUES \
+                 ('session-1','expense-user','company','a-expense',1,1,9000000000000,0);",
+            )
+            .execute(pool.raw())
+            .await
+            .unwrap();
+
+            let mut connection = pool.raw().acquire().await.unwrap();
+            let mut transaction = connection.begin().await.unwrap();
+            let actor = purchase_authority_actor();
+            let contextual = ExpensePurchaseAuthorityActor {
+                has_authority_context: true,
+                session_id: Some("session-1".into()),
+                authority_revision: Some(1),
+                assignment_version: Some(1),
+                ..actor.clone()
+            };
+
+            // Valid images resolve on both plans (base + context).
+            let image = expense_purchase_authority_image(&mut transaction, &actor)
+                .await
+                .unwrap()
+                .expect("valid base image");
+            assert!(image.contains("a-expense"), "image: {image}");
+            let context_image = expense_purchase_authority_image(&mut transaction, &contextual)
+                .await
+                .unwrap()
+                .expect("valid context image");
+            assert!(context_image.contains("a-expense"), "image: {context_image}");
+            let required = require_expense_purchase_authority(&mut transaction, &actor)
+                .await
+                .unwrap();
+            assert_eq!(required, image);
+
+            // Stale assignment version, foreign company and a stale
+            // context revision all fail to resolve an image, and the
+            // requiring form throws the exact retained 403 contract.
+            let mut stale = actor.clone();
+            stale.assignment_version = Some(999);
+            assert_eq!(
+                expense_purchase_authority_image(&mut transaction, &stale)
+                    .await
+                    .unwrap(),
+                None
+            );
+            let mut foreign = actor.clone();
+            foreign.company_id = "other-co".into();
+            assert_eq!(
+                expense_purchase_authority_image(&mut transaction, &foreign)
+                    .await
+                    .unwrap(),
+                None
+            );
+            let mut stale_context = contextual.clone();
+            stale_context.authority_revision = Some(999);
+            assert_eq!(
+                expense_purchase_authority_image(&mut transaction, &stale_context)
+                    .await
+                    .unwrap(),
+                None
+            );
+            let error = require_expense_purchase_authority(&mut transaction, &stale)
+                .await
+                .unwrap_err();
+            match error {
+                PgTransactionError::Business(error) => {
+                    assert_eq!(error.kind, FailureKind::Forbidden);
+                    assert_eq!(error.code, "EXPENSE_ACCESS_CHANGED");
+                    assert_eq!(
+                        error.message,
+                        "The original Expense assignment or session is no longer current."
+                    );
+                }
+                PgTransactionError::Persistence(_) => panic!("business error must stay business"),
+            }
+
+            // Disabled enforcement admits with no fact and no image
+            // check — even for a stale, foreign actor.
+            let access = require_expense_purchased_history_with_mode(
+                &mut transaction,
+                &foreign,
+                now(),
+                PackageEnforcementMode::Disabled,
+            )
+            .await
+            .unwrap();
+            assert_eq!(access, None);
+
+            // Shadow admits every purpose but still revalidates the
+            // current assignment image.
+            let access = require_expense_purchased_history_with_mode(
+                &mut transaction,
+                &actor,
+                now(),
+                PackageEnforcementMode::Shadow,
+            )
+            .await
+            .unwrap()
+            .expect("shadow fact");
+            assert!(access.history && access.new_work && access.settle_existing);
+            let error = require_expense_purchased_history_with_mode(
+                &mut transaction,
+                &stale,
+                now(),
+                PackageEnforcementMode::Shadow,
+            )
+            .await
+            .unwrap_err();
+            match error {
+                PgTransactionError::Business(error) => {
+                    assert_eq!(error.code, "EXPENSE_ACCESS_CHANGED")
+                }
+                PgTransactionError::Persistence(_) => panic!("business error must stay business"),
+            }
+
+            // Enforced without grants: the catalogue history denial
+            // wins over the authority image (retained order), for a
+            // valid and a stale actor alike.
+            for candidate in [&actor, &stale] {
+                let error = require_expense_purchased_history_with_mode(
+                    &mut transaction,
+                    candidate,
+                    now(),
+                    PackageEnforcementMode::Enforced,
+                )
+                .await
+                .unwrap_err();
+                match error {
+                    PgTransactionError::Business(error) => {
+                        assert_eq!(error.kind, FailureKind::Forbidden);
+                        assert_eq!(error.code, "PACKAGE_REQUIRED");
+                        assert_eq!(
+                            error.message,
+                            "This package does not permit the requested work."
+                        );
+                    }
+                    PgTransactionError::Persistence(_) => {
+                        panic!("business error must stay business")
+                    }
+                }
+            }
+
+            // Enforced with seeded grants (deferred audit trigger
+            // never fires: this unit rolls back): valid passes,
+            // stale throws EXPENSE_ACCESS_CHANGED.
+            sqlx::raw_sql(
+                "INSERT INTO company_package_grants(company_id,package_id,package_version,state,starts_at,ends_at,version,reason,evidence,updated_at) VALUES \
+                 ('company','people-expenses',1,'active',0,NULL,1,'test','test',0),\
+                 ('company','people',1,'active',0,NULL,1,'test','test',0);",
+            )
+            .execute(&mut *transaction)
+            .await
+            .unwrap();
+            let access = require_expense_purchased_history_with_mode(
+                &mut transaction,
+                &contextual,
+                now(),
+                PackageEnforcementMode::Enforced,
+            )
+            .await
+            .unwrap()
+            .expect("enforced grant");
+            assert!(access.history && access.new_work && access.settle_existing);
+            let error = require_expense_purchased_history_with_mode(
+                &mut transaction,
+                &stale,
+                now(),
+                PackageEnforcementMode::Enforced,
+            )
+            .await
+            .unwrap_err();
+            match error {
+                PgTransactionError::Business(error) => {
+                    assert_eq!(error.code, "EXPENSE_ACCESS_CHANGED")
+                }
+                PgTransactionError::Persistence(_) => panic!("business error must stay business"),
+            }
 
             transaction.rollback().await.unwrap();
         })
