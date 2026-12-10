@@ -176,3 +176,81 @@ fn retained_union_keeps_three_branches() {
     assert!(PMS_SOURCES_SQL.contains("FROM pms_transfer_requests t"));
     assert!(PMS_SOURCES_SQL.contains("FROM pms_charge_corrections c"));
 }
+
+#[tokio::test]
+async fn record_source_snapshot_carries_inner_kind_property_and_guest() {
+    use erpx_pms_server::public::record_source::read_record_source;
+    use erpx_platform_shared_server::public::CompanyId;
+    use sqlx::Connection;
+    fixture::with_database(2, |pool| async move {
+        setup(&pool).await;
+        let mut tx = pool.raw().begin().await.unwrap();
+        sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        let company = CompanyId::new("company").unwrap();
+
+        // Reservation: inner kind, property identity and guest link ride
+        // alongside the unchanged portable pms_record snapshot.
+        let reservation = read_record_source(&mut tx, &company, "reservation")
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(reservation.data().kind.as_str(), "pms_record");
+        assert_eq!(reservation.data().title, "Grand Hotel · Reservation");
+        assert_eq!(reservation.inner_kind(), "reservation");
+        assert_eq!(reservation.property_id(), "property");
+        assert_eq!(reservation.property_name(), "Grand Hotel");
+        assert_eq!(reservation.guest_account_id(), Some("guest"));
+        assert_eq!(reservation.link().kind, "reservation");
+        assert_eq!(reservation.link().property_id, "property");
+        assert_eq!(reservation.link().guest_account_id.as_deref(), Some("guest"));
+        reservation.require_current(&mut tx).await.unwrap();
+
+        // Guest-account record: kind exposes the self-guest mapping the
+        // TS link derives (guestAccount = record id) without inventing one.
+        let folio = read_record_source(&mut tx, &company, "folio")
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(folio.inner_kind(), "guest_account");
+        assert_eq!(folio.property_id(), "property");
+        assert_eq!(folio.guest_account_id(), None);
+
+        // Transfer/correction branches carry their guest account columns.
+        let transfer = read_record_source(&mut tx, &company, "transfer")
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(transfer.inner_kind(), "transfer");
+        assert_eq!(transfer.guest_account_id(), Some("folio"));
+        let correction = read_record_source(&mut tx, &company, "correction")
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(correction.inner_kind(), "correction");
+        assert_eq!(correction.property_id(), "property");
+        assert_eq!(correction.guest_account_id(), Some("folio"));
+
+        // Absent and foreign-company records stay hidden (None), unchanged.
+        assert!(
+            read_record_source(&mut tx, &company, "absent-record")
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            read_record_source(
+                &mut tx,
+                &CompanyId::new("other").unwrap(),
+                "reservation",
+            )
+            .await
+            .unwrap()
+            .is_none()
+        );
+        tx.rollback().await.unwrap();
+    })
+    .await;
+}
