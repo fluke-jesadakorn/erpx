@@ -720,4 +720,119 @@ mod db_tests {
         })
         .await;
     }
+
+    #[tokio::test]
+    async fn followup_work_department_scope_and_terminal_statuses_on_postgres() {
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            return;
+        }
+        fixture::with_database(4, |pool| async move {
+            migrate(&pool).await;
+            seed(&pool).await;
+            sqlx::raw_sql(
+                "INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,branch_id,status,hierarchy_revision) \
+                 VALUES('dept','department','dept','Dept','branch','company','branch','active',1);\
+                 INSERT INTO commerce_orders(id,company_id,branch_id,department_id,kind,number,party_id,warehouse_id,currency,order_date,due_date,note,state,subtotal_minor,tax_minor,source_id,version,created_by,approved_by,created_at,updated_at) \
+                 VALUES('dept-order','company','branch','dept','quote','Q-DEPT','party-1','warehouse-1','THB','2026-09-02','2026-09-03','','confirmed',1000,0,NULL,3,'owner','owner',100,300);\
+                 INSERT INTO customer_followups(id,company_id,order_id,owner_id,due_date,next_action,status,version,created_by,created_at,updated_at) \
+                 VALUES('dept-followup','company','dept-order','owner','2026-09-30','Dept call','open',1,'owner',1,1),\
+                 ('done-followup','company','order-1','owner','2026-09-25','Wrapped up','completed',1,'owner',1,1),\
+                 ('cancelled-followup','company','sale-1','owner','2026-09-26','Dropped','cancelled',1,'owner',1,1)",
+            )
+            .execute(pool.raw())
+            .await
+            .unwrap();
+
+            // Branch actor with no department sees every department's
+            // rows in due-date order, with terminal statuses completed.
+            let branch_actor = db_actor(Some("branch"), &["commerce.read", "commerce.sales"]);
+            let items = run(&pool, &branch_actor, PackageEnforcementMode::Disabled).await;
+            let ids: Vec<&str> = items
+                .iter()
+                .map(|item| item.presentation.id.as_str())
+                .collect();
+            assert_eq!(
+                ids,
+                [
+                    "done-followup",
+                    "cancelled-followup",
+                    "dept-followup",
+                    "quote-followup",
+                    "sale-followup"
+                ]
+            );
+            for terminal in ["done-followup", "cancelled-followup"] {
+                let shown = items
+                    .iter()
+                    .find(|item| item.presentation.id == terminal)
+                    .unwrap()
+                    .presentation
+                    .clone();
+                assert_eq!(shown.queue, "completed", "{terminal}");
+                assert!(!shown.can_act, "{terminal}");
+                assert_eq!(shown.next_action, "Contact outcome recorded", "{terminal}");
+                assert_eq!(shown.blocker, None, "{terminal}");
+            }
+            assert_eq!(
+                items
+                    .iter()
+                    .find(|item| item.presentation.id == "done-followup")
+                    .unwrap()
+                    .presentation
+                    .detail,
+                "Wrapped up"
+            );
+
+            // Department scope narrows to the department's own rows.
+            let mut dept_actor = db_actor(Some("branch"), &["commerce.read", "commerce.sales"]);
+            dept_actor.department_id = Some("dept".to_owned());
+            let items = run(&pool, &dept_actor, PackageEnforcementMode::Disabled).await;
+            assert_eq!(items.len(), 1);
+            assert_eq!(items[0].presentation.id, "dept-followup");
+            assert_eq!(items[0].presentation.queue, "todo");
+        })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn followup_work_enforced_redaction_and_shadow_on_postgres() {
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            return;
+        }
+        fixture::with_database(4, |pool| async move {
+            migrate(&pool).await;
+            seed(&pool).await;
+            grant(&pool, "active").await;
+            // Read-only actor (no commerce.sales): the enforced filter
+            // plan variant redacts every row it returns.
+            let reader = db_actor(Some("branch"), &["commerce.read"]);
+            let items = run(&pool, &reader, PackageEnforcementMode::Enforced).await;
+            assert_eq!(items.len(), 2);
+            for item in &items {
+                assert!(!item.presentation.can_act);
+                assert_eq!(item.presentation.action_kind, Some("work"));
+                assert_eq!(item.presentation.queue, "waiting");
+                assert_eq!(
+                    item.presentation.next_action,
+                    "Review retained customer follow-up"
+                );
+                assert!(item.presentation.relationships.is_empty());
+                assert_eq!(item.presentation.due_at, Some(1_790_812_800_000));
+            }
+
+            // Shadow mode never applies the filter: the same actor
+            // gets the base presentation (waiting only because the
+            // base canAct requires commerce.sales).
+            let items = run(&pool, &reader, PackageEnforcementMode::Shadow).await;
+            assert_eq!(items.len(), 2);
+            for item in &items {
+                assert!(!item.presentation.can_act);
+                assert_eq!(item.presentation.action_kind, None);
+                assert_eq!(item.presentation.queue, "waiting");
+                assert_eq!(item.presentation.next_action, "Call customer");
+                assert_eq!(item.presentation.relationships, vec!["assigned"]);
+            }
+        })
+        .await;
+    }
 }
