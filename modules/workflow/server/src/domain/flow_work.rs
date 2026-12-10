@@ -201,6 +201,15 @@ pub struct EnrichedFlowFact {
     /// string when both are absent — the producer always sets
     /// `Some`, preserving the retained string shape).
     pub state: Option<String>,
+    /// Retained route-computation `blockedReason` (`ApprovalRoute`),
+    /// **distinct** from the view `blocker` above: populated only
+    /// when this read consumed a fresh-route fact (expense/request
+    /// fresh routes with no saved steps). `None` elsewhere —
+    /// including leave, whose route failures propagate as errors
+    /// in this producer. Composition feeds its open-time route
+    /// reason to the open gate directly; this field mirrors the
+    /// read-time fresh route for parity/diagnostics.
+    pub route_blocked_reason: Option<String>,
 }
 
 /// Retained otherFlowWork participation (`flow-work.ts` line 36):
@@ -394,6 +403,7 @@ mod tests {
             can_manage: false,
             current_key: Some("review".to_owned()),
             state: Some("submitted".to_owned()),
+            route_blocked_reason: None,
         }
     }
 

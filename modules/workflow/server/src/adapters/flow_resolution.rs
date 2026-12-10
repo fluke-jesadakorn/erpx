@@ -2481,6 +2481,20 @@ async fn resolve_document_inner(
         current_blocker.as_deref(),
         has_current,
     );
+    // Route-computation blocked reason, carried only when this
+    // read consumed a fresh route (expense / non-service request
+    // with no saved route); distinct from the view blocker.
+    let route_blocked_reason = match kind {
+        FlowKind::Expense => inputs
+            .expense_route
+            .as_ref()
+            .and_then(|route| route.blocked_reason.clone()),
+        FlowKind::Request => inputs
+            .request_fresh_route
+            .as_ref()
+            .and_then(|route| route.blocked_reason.clone()),
+        _ => None,
+    };
     let enriched = {
         let primary_id = current_primary.as_ref().map(|p| p.user_id.as_str());
         crate::domain::flow_work::EnrichedFlowFact {
@@ -2514,6 +2528,7 @@ async fn resolve_document_inner(
             can_manage: !manage_blocked,
             current_key,
             state: Some(flow_state),
+            route_blocked_reason,
         }
     };
     Ok((
@@ -3661,6 +3676,7 @@ mod tests {
                     can_manage: true,
                     current_key: Some("work".into()),
                     state: Some("ready".into()),
+                    route_blocked_reason: None,
                 }
             );
             // v2 gate inputs over the same fact: participant via a
@@ -3779,6 +3795,7 @@ mod tests {
                     can_manage: true,
                     current_key: None,
                     state: Some("completed".into()),
+                    route_blocked_reason: None,
                 }
             );
             // blocked_reason overrides the step derivation verbatim.
@@ -6489,6 +6506,42 @@ mod tests {
                 .unwrap();
             assert_eq!(enriched.state.as_deref(), Some("in_review"));
             assert!(enriched.has_current && enriched.current_key.is_some());
+            // Route blockedReason is distinct from the view blocker:
+            // a fresh route carrying steps AND a blocked reason
+            // surfaces the reason here while the view stays unblocked.
+            assert_eq!(enriched.route_blocked_reason, None);
+            let blocked_route_resolver = PgExpenseFlowResolver::new(
+                make_guard(),
+                FakeExpenseFacts::default().route(
+                    "owner-user",
+                    crate::domain::flow_resolution::ExpenseRouteFact {
+                        steps: vec![crate::domain::flow_resolution::ExpenseRouteStepFact {
+                            user_id: "mgr-user".into(),
+                            authority: "named".into(),
+                            candidate_user_ids: vec!["mgr-user".into()],
+                            required_role: None,
+                            stage: Some("department_approval".into()),
+                            snapshot_department_policy: true,
+                        }],
+                        blocked_reason: Some("No eligible department manager.".into()),
+                    },
+                ),
+            );
+            let enriched = blocked_route_resolver
+                .resolve_enriched_item(
+                    &mut transaction,
+                    &actor("a-owner"),
+                    FlowKind::Expense,
+                    "exp-pending",
+                    now(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(
+                enriched.route_blocked_reason.as_deref(),
+                Some("No eligible department manager.")
+            );
+            assert_eq!(enriched.blocker, None);
             // Saved instance: v1 approved remaps to gl_posting, whose
             // preferred approver is seeded.
             let fact = expense

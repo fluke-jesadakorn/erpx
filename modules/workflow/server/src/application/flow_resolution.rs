@@ -928,6 +928,7 @@ mod tests {
             can_manage: true,
             current_key: Some("review".to_owned()),
             state: Some("submitted".to_owned()),
+            route_blocked_reason: None,
         }
     }
 
