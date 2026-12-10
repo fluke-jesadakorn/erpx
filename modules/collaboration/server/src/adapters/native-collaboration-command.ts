@@ -86,6 +86,8 @@ export async function nativeCollaborationCommand(
    * the caller's share locks taken by enforced purchase/guard steps.
    */
   database?: SqlDatabase,
+  /** Typed table selector for target-clause main kinds (room/team/social_draft). */
+  target?: string,
 ): Promise<Reply['data']> {
   const config = configuration();
   const holding = config.holdings.find(
@@ -133,6 +135,7 @@ export async function nativeCollaborationCommand(
     kind,
     values,
     now,
+    ...(target ? { target } : {}),
     ...(receipt ? fields(receipt) : {}),
     ...(followups.length ? { statements: followups.map(item => ({ kind: item.kind, values: item.values, ...(item.target ? { target: item.target } : {}) })) } : {}),
   });
