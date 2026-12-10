@@ -20,3 +20,8 @@ pub fn permission_catalog() -> Result<&'static PermissionCatalog, BusinessError>
         .as_ref()
         .map_err(Clone::clone)
 }
+pub fn permission_for_roles(roles: &[&str]) -> String {
+    permission_catalog()
+        .map(|catalog| catalog.permission_for_roles(roles))
+        .unwrap_or_else(|_| "unavailable".to_owned())
+}

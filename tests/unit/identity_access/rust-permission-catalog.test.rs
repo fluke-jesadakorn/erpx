@@ -60,3 +60,103 @@ fn unknown_preview_and_scope_restricted_permissions_never_use_role_name_fallback
     assert!(catalog.allows_current_permissions("iam.self", "department", true, &empty));
     assert!(!catalog.allows_current_permissions("iam.self", "department", false, &empty));
 }
+#[test]
+fn permission_for_roles_matches_first_exact_customer_role_set() {
+    // First customer entry in catalog order with exactly {holding_owner}
+    // (seven entries share that set; manage_erpx.access is first).
+    assert_eq!(
+        permission_for_roles(&["holding_owner"]),
+        "manage_erpx.access"
+    );
+    assert_eq!(
+        permission_for_roles(&["finance_preparer"]),
+        "expense.prepare"
+    );
+    assert_eq!(
+        permission_for_roles(&["holding_owner", "operations_manager"]),
+        "billing.usage.read"
+    );
+    assert_eq!(
+        permission_for_roles(&["support_agent", "support_manager", "holding_owner"]),
+        "support.work"
+    );
+    assert_eq!(
+        permission_for_roles(&["auditor", "holding_owner"]),
+        "iam.export"
+    );
+}
+#[test]
+fn permission_for_roles_dedupes_and_sorts_input_roles() {
+    assert_eq!(
+        permission_for_roles(&["holding_owner", "holding_owner"]),
+        "manage_erpx.access"
+    );
+    assert_eq!(
+        permission_for_roles(&["it_admin", "holding_owner"]),
+        permission_for_roles(&["holding_owner", "it_admin"])
+    );
+    assert_eq!(
+        permission_for_roles(&["it_admin", "holding_owner"]),
+        "iam.manage"
+    );
+    assert_eq!(
+        permission_for_roles(&["operations_manager", "holding_owner", "operations_manager"]),
+        "billing.usage.read"
+    );
+}
+#[test]
+fn permission_for_roles_is_exact_set_customer_only_without_caller_special_cases() {
+    // Caller-side TS companyAuthority maps any it_admin set to ai.manage and
+    // length-2 hr_admin sets to organization.manage; the catalog lookup
+    // itself does neither beyond the exact-set customer match.
+    assert_eq!(permission_for_roles(&["it_admin"]), "workflow.it_admin");
+    assert_eq!(
+        permission_for_roles(&["holding_owner", "it_admin"]),
+        "iam.manage"
+    );
+    assert_eq!(
+        permission_for_roles(&["holding_owner", "hr_admin"]),
+        "organization.manage"
+    );
+    assert_eq!(
+        permission_for_roles(&["holding_owner", "hr_admin", "it_admin"]),
+        "people.relationships.read"
+    );
+    // Subsets, supersets, and unknown sets never match.
+    assert_eq!(
+        permission_for_roles(&["support_agent", "holding_owner"]),
+        "unavailable"
+    );
+    assert_eq!(
+        permission_for_roles(&["it_admin", "hr_admin"]),
+        "unavailable"
+    );
+    assert_eq!(
+        permission_for_roles(&["holding_owner", "unknown_role"]),
+        "unavailable"
+    );
+    assert_eq!(permission_for_roles(&["unknown_role"]), "unavailable");
+    // Platform-namespace entries never match, even on an exact role set.
+    assert_eq!(permission_for_roles(&["platform_admin"]), "unavailable");
+    assert_eq!(
+        permission_for_roles(&["platform_admin", "platform_auditor"]),
+        "unavailable"
+    );
+    // No availability filter in TS: the empty set matches the first
+    // empty-roles customer entry in catalog order.
+    assert_eq!(permission_for_roles(&[]), "preview.brand");
+}
+#[test]
+fn permission_catalog_matches_generated_frontend_catalog() {
+    // TS permissionForRoles reads the generated catalog; the Rust owner
+    // reads resources/permissions.v1.json. They must not drift.
+    let generated: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../platform/contracts/src/permission-catalog.generated.json"
+    ))
+    .unwrap();
+    let catalog = permission_catalog().unwrap();
+    assert_eq!(
+        serde_json::to_value(catalog.definitions()).unwrap(),
+        generated
+    );
+}
