@@ -9,7 +9,9 @@
 
 use erpx_benefits_server::public::benefit_work::benefit_work;
 use erpx_benefits_server::public::workspace::PgBenefitsWorkspaceRead;
-use erpx_collaboration_server::public::collaboration_work::ActionWork;
+use erpx_collaboration_server::public::collaboration_work::{
+    ActionWork, ActionWorkInput, action_cards_statement, action_work,
+};
 use erpx_commercial_server::public::purchases::{
     CapabilityPurpose, PackageEnforcementMode, PgCompanyPurchaseReader, PurchaseRequest,
     current_package_catalogue,
@@ -3025,11 +3027,53 @@ impl DomainWorkProbe for WorkSnapshotProbe {
 
     fn collaboration_action_rows<'a>(
         &'a self,
-        _connection: &'a mut PgConnection,
-        _current: &'a AuthorizedWorkContext,
-        _now: TimestampMillis,
+        connection: &'a mut PgConnection,
+        current: &'a AuthorizedWorkContext,
+        now: TimestampMillis,
     ) -> PgWorkFuture<'a, Vec<ActionWork>, BusinessError> {
-        Box::pin(async move { unavailable() })
+        Box::pin(async move {
+            let _ = now;
+            let selected = current.selection();
+            let workspace = selected.workspace();
+            let statement = action_cards_statement(
+                workspace.company_id.as_str(),
+                workspace.branch_id.as_ref().map(|id| id.as_str()),
+                workspace.department_id.as_ref().map(|id| id.as_str()),
+            )?;
+            let mut query = sqlx::query(sqlx::AssertSqlSafe(renumber(&statement.sql)));
+            for value in &statement.values {
+                query = match value {
+                    serde_json::Value::Null => query.bind(Option::<String>::None),
+                    serde_json::Value::Bool(flag) => query.bind(*flag),
+                    serde_json::Value::Number(number) => match number.as_i64() {
+                        Some(int) => query.bind(int),
+                        None => query.bind(number.as_f64().unwrap_or_default()),
+                    },
+                    serde_json::Value::String(text) => query.bind(text.clone()),
+                    other => query.bind(other.to_string()),
+                };
+            }
+            let rows = query.fetch_all(&mut *connection).await?;
+            let user_id = current.user_id().as_str().to_owned();
+            let can_review = current.has_permission("records.review");
+            let mut items = Vec::with_capacity(rows.len());
+            for row in &rows {
+                let input = ActionWorkInput {
+                    id: row.try_get("id")?,
+                    title: row.try_get("title")?,
+                    source_type: row.try_get("source_type")?,
+                    source_id: row.try_get("source_id")?,
+                    status: row.try_get("status")?,
+                    owner_id: row.try_get("owner_id")?,
+                    created_by: row.try_get("created_by")?,
+                    owner_eligible: row.try_get("owner_eligible")?,
+                    due_at: row.try_get("due_at")?,
+                    updated_at: row.try_get("updated_at")?,
+                };
+                items.push(action_work(&input, &user_id, can_review));
+            }
+            Ok(items)
+        })
     }
 
     fn operations_exception_rows<'a>(
