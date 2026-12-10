@@ -1,6 +1,7 @@
 pub mod accounts;
 pub mod activities_native;
 pub mod crm_case_event_history;
+pub mod crm_work;
 pub mod guest_history;
 pub mod intake;
 pub mod activity_workspace;

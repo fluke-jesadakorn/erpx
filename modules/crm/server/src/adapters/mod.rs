@@ -4,6 +4,7 @@ pub mod activities_http;
 pub mod activities_native;
 pub mod activity_source;
 pub mod activity_workspace;
+pub mod crm_work;
 pub mod activity_workspace_http;
 pub mod collaboration_lead_http;
 pub mod collaboration_lead_postgres;

@@ -12,12 +12,14 @@ use erpx_crm_server::public::activity_workspace::{
     ActivityActor, PgActivityDirectory, PgActivityWorkspace, activity_work, activity_workspace,
     due_date_millis,
 };
+use erpx_crm_server::public::crm_work::{CrmSalesPurchase, PgCrmWork, crm_work};
 use erpx_platform_runtime_server::public::postgres::{
     DatabasePool, MigrationTrack, PgTransactionError, load_migrations, migrate_database,
 };
 
 async fn setup(pool: &DatabasePool) {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
+    let root =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
     let files = load_migrations(root, MigrationTrack::HoldingWrite)
         .await
         .unwrap();
@@ -84,25 +86,34 @@ async fn native_workspace_and_work_match_the_retained_reader_shape() {
             .unwrap();
 
         let value = serde_json::to_value(&data).unwrap();
-        assert_eq!(value["lead"], serde_json::json!({
-            "id": "lead", "title": "Lead", "status": "open", "stage": null, "version": 1
-        }));
+        assert_eq!(
+            value["lead"],
+            serde_json::json!({
+                "id": "lead", "title": "Lead", "status": "open", "stage": null, "version": 1
+            })
+        );
         assert_eq!(value["canCreate"], true);
         assert_eq!(value["canManage"], true);
         assert_eq!(value["items"].as_array().unwrap().len(), 1);
-        assert_eq!(value["items"][0], serde_json::json!({
-            "id": "activity", "company_id": "company", "lead_id": "lead",
-            "activity_type": "call", "subject": "Call", "details": "Discuss",
-            "owner_id": "owner", "due_date": "2026-11-20", "status": "open", "outcome": null,
-            "version": 1, "created_by": "owner", "created_at": 1, "updated_at": 2,
-            "lead_title": "Lead", "lead_status": "open", "lead_stage": null,
-            "branch_id": "branch", "department_id": null, "owner_name": "Owner Name",
-            "owner_eligible": 1, "ownerEligible": true, "canComplete": true,
-            "canManage": true, "canChange": true
-        }));
-        assert_eq!(value["recipients"], serde_json::json!([
-            {"id": "owner", "name": "Owner Name"}
-        ]));
+        assert_eq!(
+            value["items"][0],
+            serde_json::json!({
+                "id": "activity", "company_id": "company", "lead_id": "lead",
+                "activity_type": "call", "subject": "Call", "details": "Discuss",
+                "owner_id": "owner", "due_date": "2026-11-20", "status": "open", "outcome": null,
+                "version": 1, "created_by": "owner", "created_at": 1, "updated_at": 2,
+                "lead_title": "Lead", "lead_status": "open", "lead_stage": null,
+                "branch_id": "branch", "department_id": null, "owner_name": "Owner Name",
+                "owner_eligible": 1, "ownerEligible": true, "canComplete": true,
+                "canManage": true, "canChange": true
+            })
+        );
+        assert_eq!(
+            value["recipients"],
+            serde_json::json!([
+                {"id": "owner", "name": "Owner Name"}
+            ])
+        );
         assert_eq!(data.history.len(), 1);
         assert_eq!(data.history[0]["action"], "create");
 
@@ -158,21 +169,27 @@ async fn scoped_read_requires_current_unit_and_in_scope_lead() {
             .unwrap();
         let mut foreign = actor();
         foreign.branch_id = Some("other".into());
-        assert!(PgActivityWorkspace::new(&mut connection)
-            .lead(&foreign, "lead")
-            .await
-            .unwrap()
-            .is_none());
-        assert!(PgActivityWorkspace::new(&mut connection)
-            .activities(&foreign, "lead")
-            .await
-            .unwrap()
-            .is_empty());
-        assert!(PgActivityWorkspace::new(&mut connection)
-            .work_rows(&foreign)
-            .await
-            .unwrap()
-            .is_empty());
+        assert!(
+            PgActivityWorkspace::new(&mut connection)
+                .lead(&foreign, "lead")
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            PgActivityWorkspace::new(&mut connection)
+                .activities(&foreign, "lead")
+                .await
+                .unwrap()
+                .is_empty()
+        );
+        assert!(
+            PgActivityWorkspace::new(&mut connection)
+                .work_rows(&foreign)
+                .await
+                .unwrap()
+                .is_empty()
+        );
         connection.rollback().await.unwrap();
     })
     .await;
@@ -244,6 +261,136 @@ async fn site_measurement_tracks_the_committed_activity_version() {
         assert!(PgActivityWorkspace::new(&mut connection)
             .next_site_measurement(&actor()).await.unwrap().is_none());
         connection.rollback().await.unwrap();
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn combined_crm_work_scope_presentation_and_purchase_gates() {
+    fixture::with_database(2, |pool| async move {
+        setup(&pool).await;
+        sqlx::raw_sql(
+            "INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,branch_id,status,hierarchy_revision) VALUES \
+             ('dept','department','dept','Dept','branch','company','branch','active',1);\
+             INSERT INTO finance_parties(id,company_id,kind,code,name,currency,status,version,created_at,updated_at) VALUES \
+             ('customer','company','customer','C1','Acme Customer','THB','active',1,10,10);\
+             INSERT INTO crm_leads(id,company_id,branch_id,department_id,title,contact_name,contact_detail,source,brief,owner_id,due_date,status,version,created_by,created_at,updated_at) VALUES \
+             ('lead-opp','company','branch','dept','Deal lead','Customer','Contact','Staff','Qualified brief','owner','2026-12-10','open',1,'maker',1,50),\
+             ('lead-won','company','branch',NULL,'Won lead','Customer','Contact','Staff','Won brief','owner','2026-12-05','open',1,'maker',1,40),\
+             ('lead-disq','company','branch',NULL,'Dead lead','Customer','Contact','Staff','Dead brief','stranger','2026-12-03','disqualified',1,'maker',1,30);\
+             INSERT INTO crm_opportunities(id,lead_id,customer_id,stage,expected_minor,currency,close_date,version,created_by,created_at,updated_at) VALUES \
+             ('opp-deal','lead-opp','customer','discovery',100,'THB','2026-12-24',1,'owner',1,1),\
+             ('opp-won','lead-won','customer','won',100,'THB','2026-12-20',1,'owner',1,1);\
+             INSERT INTO crm_lead_activities(id,company_id,lead_id,activity_type,subject,details,owner_id,due_date,status,version,created_by,created_at,updated_at) VALUES \
+             ('activity-done','company','lead-opp','call','Wrapped','Done notes','owner','2026-11-19','completed',1,'owner',1,2);",
+        )
+        .execute(pool.raw())
+        .await
+        .unwrap();
+
+        let mut transaction = pool.raw().begin().await.unwrap();
+        sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE")
+            .execute(&mut *transaction)
+            .await
+            .unwrap();
+        let mut repository = PgCrmWork::new(&mut transaction);
+
+        // Branch actor, enforcement disabled: leads (updated_at DESC)
+        // then activities (due_date, updated_at DESC).
+        let entries = crm_work(&mut repository, &actor(), None).await.unwrap();
+        let ids: Vec<(&str, &str)> = entries
+            .iter()
+            .map(|entry| (entry.kind, entry.id.as_str()))
+            .collect();
+        assert_eq!(
+            ids,
+            [
+                ("crm_lead", "lead-opp"),
+                ("crm_lead", "lead-won"),
+                ("crm_lead", "lead-disq"),
+                ("crm_lead", "lead"),
+                ("crm_lead", "lead2"),
+                ("crm_activity", "activity-done"),
+                ("crm_activity", "activity"),
+                ("crm_activity", "other-activity"),
+            ]
+        );
+        let by_id = |id: &str| entries.iter().find(|entry| entry.id == id).unwrap();
+        let deal = by_id("lead-opp");
+        assert_eq!(deal.title, "Opportunity · Deal lead");
+        assert_eq!(deal.status, "discovery");
+        assert_eq!(deal.queue, "todo");
+        assert_eq!(deal.can_act, Some(true));
+        assert_eq!(deal.due_at, due_date_millis("2026-12-24"));
+        assert_eq!(deal.next_action, "Review quotation and next sales action");
+        let won = by_id("lead-won");
+        assert_eq!(won.queue, "completed");
+        assert_eq!(won.can_act, Some(false));
+        assert_eq!(won.status, "won");
+        assert_eq!(won.blocker, None);
+        let dead = by_id("lead-disq");
+        assert_eq!(dead.queue, "completed");
+        assert_eq!(dead.blocker, None);
+        let second = by_id("lead2");
+        assert_eq!(second.queue, "waiting");
+        assert_eq!(
+            second.blocker.as_deref(),
+            Some("Assigned salesperson is no longer eligible; a sales manager must reassign with a reason")
+        );
+        // Activity entries keep the retained canAct absence pre-stage.
+        assert_eq!(by_id("activity").can_act, None);
+        assert_eq!(by_id("activity").queue, "todo");
+        assert_eq!(by_id("activity-done").queue, "completed");
+        assert_eq!(by_id("activity-done").next_action, "Activity outcome recorded");
+
+        // Department scope narrows both halves to the dept lead/activity.
+        let mut dept_actor = actor();
+        dept_actor.branch_id = None;
+        dept_actor.department_id = Some("dept".into());
+        let entries = crm_work(&mut repository, &dept_actor, None).await.unwrap();
+        assert_eq!(
+            entries
+                .iter()
+                .map(|entry| (entry.kind, entry.id.as_str()))
+                .collect::<Vec<_>>(),
+            [("crm_lead", "lead-opp"), ("crm_activity", "activity-done")]
+        );
+
+        // Deny + history gate: empty without error.
+        let mut denied = actor();
+        denied.has_read = false;
+        assert!(crm_work(&mut repository, &denied, None).await.unwrap().is_empty());
+        let historyless = CrmSalesPurchase {
+            new_work: true,
+            settle_existing: true,
+            history: false,
+        };
+        assert!(
+            crm_work(&mut repository, &actor(), Some(&historyless))
+                .await
+                .unwrap()
+                .is_empty()
+        );
+
+        // Draining purchase selects the filtered lead plan (no grant
+        // fixtures here, so lead visibility is the plan's to decide)
+        // and drains every entry: activity entries gain canAct=false.
+        let draining = CrmSalesPurchase {
+            new_work: false,
+            settle_existing: false,
+            history: true,
+        };
+        let entries = crm_work(&mut repository, &actor(), Some(&draining))
+            .await
+            .unwrap();
+        let done = entries.iter().find(|entry| entry.id == "activity-done").unwrap();
+        assert_eq!(done.can_act, Some(false));
+        assert_eq!(done.queue, "completed");
+        let open_activity = entries.iter().find(|entry| entry.id == "activity").unwrap();
+        assert_eq!(open_activity.can_act, Some(false));
+        assert_eq!(open_activity.queue, "waiting");
+
+        transaction.rollback().await.unwrap();
     })
     .await;
 }
