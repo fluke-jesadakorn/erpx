@@ -9541,6 +9541,16 @@
           "cutover.learning.executive-generation-worker"
         ],
         "evidence": "Runtime executive drain: drain_executive_generation claims (with the interruption sweep), runs the injected prepare port on the same connection, settles Ready/Failed under the lease, and maps lease loss to Ok(LeaseLost) mirroring TS true-on-0-row settle; runtime lib 77/0, new drain PG suite 1/1, executive-connections PG 6/6, composition queue PG 2/2. Composition must supply the prepare port on the caller connection (its authorizer prepare cannot nest), decide the single settler for receipt/usage parity, and mount the drain in jobs.rs before the three TS drain call sites are retired."
+      },
+      {
+        "at": "2026-12-10T05:33:52.928Z",
+        "commit": "9f1df7706eabf0a540f6d458b79a56d1a954c55b",
+        "bundles": [
+          "cutover.pms.imports-post-write",
+          "cutover.work_projection.feed-navigation-runtime",
+          "retire.finance.root-downstream-reads"
+        ],
+        "evidence": "Catalogue registration 9040b49bc adds the executive-generation drain suite to suite-manifest (clone of the connections suite shape) so the official runner validates again. Finance 11c73a28a: exclude-year-close trial-balance variant (flag in TrialBalanceQuery, read_trial_balance_excluding_year_close, trial_binds/profit_and_loss seams); finance lib 253/0. WP F4 batch 4 18dc48a3d: legalWork (records+tasks+approvals fan-out), supportAlertWork (owner JSON rows, manage/ack/settle rules) and supportPolicyWork (owner SlaPolicyWorkItem translation) wired through the probe; unavailable 26 -> 23, WP lib 182/0. PMS jiff 16b3ba67c: tzdb-backed LocalDeadlinePort replacing the fixed-offset port (NY overlap/gap goldens, general IANA fail-closed only for unknown zones); PMS lib 261/0, cutover unit 9/9 after a lead pin fix (simulation_input count), PG 4/4. Commerce order-flow 9f1df7706: require_order_flow_read + read_order_flow_facts + decoration helpers reusing registered plans, contract commerce.order-flow.v1; commerce lib 130/0, order_flow DB tests 2/2, order 48/48. Ramp refilled +1 per muse provider with no rate-limit errors observed."
       }
     ],
     "historicalExecutionPlans": [
