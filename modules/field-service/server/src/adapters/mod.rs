@@ -41,3 +41,5 @@ pub mod native_lane_39;
 pub(crate) mod reservation_part_http;
 
 pub(crate) mod reservation_part_source;
+
+pub(crate) mod field_financial_work;

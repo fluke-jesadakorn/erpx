@@ -9,6 +9,8 @@ pub(crate) mod detail;
 
 pub(crate) mod work;
 
+pub(crate) mod field_financial_work;
+
 pub(crate) mod source_record;
 
 pub(crate) mod executive;
