@@ -1,0 +1,15 @@
+//! Owner-local overtime flow facts (route + saved-step pool).
+//!
+//! Composition binds [`PgOvertimeFlowFacts`] wherever the
+//! retained overtime facts are consumed (setup/preview/submit
+//! route, approvalView eligible-seed expansion): inherent reads
+//! mirroring the TS `ApprovalRoute` step shape, mapped 1:1 —
+//! the expense/leave `*_flow_facts` precedent. Overtime is
+//! exempt from workflow flow enrichment and has no workflow
+//! flow kind, so there is no workflow trait to bind yet.
+pub use crate::adapters::overtime_flow_facts::{
+    OvertimeFlowFactsActor, OvertimeFlowRouteFact, OvertimeFlowRouteStepFact, PgOvertimeFlowFacts,
+};
+
+/// Contract version of this owner-local port.
+pub const CONTRACT_VERSION: &str = "people-payroll.overtime-flow-facts.v1";

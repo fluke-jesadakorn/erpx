@@ -18,6 +18,7 @@ pub(crate) mod native_command_sql;
 pub(crate) mod native_guard_sql;
 pub(crate) mod native_lock_sql;
 pub(crate) mod native_read_sql;
+pub(crate) mod overtime_flow_facts;
 pub(crate) mod overtime_work;
 pub(crate) mod people_lifecycle_work;
 pub(crate) mod expense_ports;
