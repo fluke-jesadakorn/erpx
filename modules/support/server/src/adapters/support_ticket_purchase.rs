@@ -162,11 +162,7 @@ pub fn support_package_enforcement_mode() -> Result<SupportPackageEnforcementMod
     )
 }
 
-/// Pure `requirePurchase(capability)` history-purpose decision
-/// over already-mode-applied facts: `disabled`/`shadow` grant,
-/// `enforced` denies with the history decision's closed code and
-/// the retained message.
-pub fn support_ticket_purchase_decision(
+fn purchase_history_decision(
     mode: SupportPackageEnforcementMode,
     facts: &SupportTicketPurchaseFacts,
 ) -> Result<(), BusinessError> {
@@ -181,6 +177,39 @@ pub fn support_ticket_purchase_decision(
         facts.history.code.as_str(),
         "This package does not permit the requested work.",
     ))
+}
+
+/// Pure `requirePurchase("support.tickets")` history-purpose
+/// decision over already-mode-applied facts: `disabled`/`shadow`
+/// grant, `enforced` denies with the history decision's closed
+/// code and the retained message.
+pub fn support_ticket_purchase_decision(
+    mode: SupportPackageEnforcementMode,
+    facts: &SupportTicketPurchaseFacts,
+) -> Result<(), BusinessError> {
+    purchase_history_decision(mode, facts)
+}
+
+/// Pure `requirePurchase("support.evidence")` history-purpose
+/// decision (TS `supportEvidence` adapter gate before the
+/// evidence read): identical axis/code/message semantics to the
+/// ticket gate, capability `support.evidence`.
+pub fn support_evidence_purchase_decision(
+    mode: SupportPackageEnforcementMode,
+    facts: &SupportTicketPurchaseFacts,
+) -> Result<(), BusinessError> {
+    purchase_history_decision(mode, facts)
+}
+
+/// Pure settle-existing post-map axis (`access.settleExisting`
+/// after mode forcing): `disabled`/`shadow` grant, `enforced`
+/// reads the raw settle decision. The evidence adapter ANDs
+/// this into `canChange`/`canShare` exactly as retained.
+pub fn support_evidence_settle_existing(
+    mode: SupportPackageEnforcementMode,
+    facts: &SupportTicketPurchaseFacts,
+) -> bool {
+    mode != SupportPackageEnforcementMode::Enforced || facts.settle_existing.allowed
 }
 
 /// Require the `support.tickets` history purchase under an
@@ -235,6 +264,135 @@ where
 {
     require_support_ticket_purchase_with_mode(c, purchases, &actor.company_id, mode).await?;
     facts.read_ticket(c, actor, target_id).await
+}
+
+/// Purchased-access port for capability `support.evidence`
+/// (same raw-facts shape as the ticket port; composition binds
+/// the Commercial reader for this capability).
+pub trait SupportEvidencePurchasePort: Sync {
+    fn purchased_access<'a>(
+        &'a self,
+        c: &'a mut PgConnection,
+        company_id: &'a str,
+    ) -> PgWorkFuture<'a, SupportTicketPurchaseFacts, BusinessError>;
+}
+
+impl<V: SupportEvidencePurchasePort + ?Sized> SupportEvidencePurchasePort for &V {
+    fn purchased_access<'a>(
+        &'a self,
+        c: &'a mut PgConnection,
+        company_id: &'a str,
+    ) -> PgWorkFuture<'a, SupportTicketPurchaseFacts, BusinessError> {
+        (**self).purchased_access(c, company_id)
+    }
+}
+
+fn evidence_port_unavailable() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Unavailable,
+        "SUPPORT_EVIDENCE_PURCHASE_PORT_UNAVAILABLE",
+        "The Support evidence purchase access is unavailable.",
+    )
+}
+
+/// Fail-loud default evidence purchase port for unbound
+/// compositions. `disabled` mode never consults it.
+pub struct NoSupportEvidencePurchasePort;
+
+impl SupportEvidencePurchasePort for NoSupportEvidencePurchasePort {
+    fn purchased_access<'a>(
+        &'a self,
+        _c: &'a mut PgConnection,
+        _company_id: &'a str,
+    ) -> PgWorkFuture<'a, SupportTicketPurchaseFacts, BusinessError> {
+        Box::pin(async move { Err(Error::from(evidence_port_unavailable())) })
+    }
+}
+
+/// Require the `support.evidence` history purchase under an
+/// explicitly resolved mode (TS `requirePurchase("support.evidence")`
+/// in the evidence adapter, before the ticket read).
+pub async fn require_support_evidence_purchase_with_mode<P: SupportEvidencePurchasePort>(
+    c: &mut PgConnection,
+    purchases: &P,
+    company_id: &str,
+    mode: SupportPackageEnforcementMode,
+) -> Result<(), Error> {
+    if mode == SupportPackageEnforcementMode::Disabled {
+        return Ok(());
+    }
+    let facts = purchases
+        .purchased_access(c, company_id)
+        .await
+        .map_err(Error::from)?;
+    support_evidence_purchase_decision(mode, &facts).map_err(Error::from)
+}
+
+/// `requirePurchase("support.evidence")` with the process-env
+/// mode resolved at call time.
+pub async fn require_support_evidence_purchase<P: SupportEvidencePurchasePort>(
+    c: &mut PgConnection,
+    purchases: &P,
+    company_id: &str,
+) -> Result<(), Error> {
+    let mode = support_package_enforcement_mode().map_err(Error::from)?;
+    require_support_evidence_purchase_with_mode(c, purchases, company_id, mode).await
+}
+
+/// Mode-applied settle-existing fact for the evidence post-map:
+/// `disabled` grants without consulting the port, otherwise the
+/// port's raw facts decide through
+/// [`support_evidence_settle_existing`].
+pub async fn support_evidence_settle_allowed_with_mode<P: SupportEvidencePurchasePort>(
+    c: &mut PgConnection,
+    purchases: &P,
+    company_id: &str,
+    mode: SupportPackageEnforcementMode,
+) -> Result<bool, Error> {
+    if mode == SupportPackageEnforcementMode::Disabled {
+        return Ok(true);
+    }
+    let facts = purchases
+        .purchased_access(c, company_id)
+        .await
+        .map_err(Error::from)?;
+    Ok(support_evidence_settle_existing(mode, &facts))
+}
+
+/// Evidence gate-then-read composition mirroring the retained
+/// `supportEvidence` adapter order: `support.evidence` history
+/// gate → `support.tickets` history gate → landed
+/// `read_evidence_ticket`. Either denial refuses before the
+/// ticket SQL runs; a grant returns the read unchanged (`None`
+/// when the ticket is absent in scope). The settle-existing
+/// post-map stays the caller's (`support_evidence_settle_allowed_with_mode`).
+pub async fn read_support_evidence_ticket_after_gates<E, T>(
+    c: &mut PgConnection,
+    evidence_purchases: &E,
+    ticket_purchases: &T,
+    scope: &crate::adapters::support_ticket_read::SupportReadScope,
+    target_id: &str,
+    mode: SupportPackageEnforcementMode,
+) -> Result<Option<serde_json::Value>, Error>
+where
+    E: SupportEvidencePurchasePort,
+    T: SupportTicketPurchasePort,
+{
+    require_support_evidence_purchase_with_mode(
+        c,
+        evidence_purchases,
+        scope.company_id.as_str(),
+        mode,
+    )
+    .await?;
+    require_support_ticket_purchase_with_mode(
+        c,
+        ticket_purchases,
+        scope.company_id.as_str(),
+        mode,
+    )
+    .await?;
+    crate::adapters::support_ticket_read::read_evidence_ticket(c, scope, target_id).await
 }
 
 #[cfg(test)]
@@ -508,6 +666,213 @@ mod tests {
                 Error::Business(error) => {
                     assert_eq!(error.kind, FailureKind::Unavailable);
                     assert_eq!(error.code, "SUPPORT_TICKET_PURCHASE_PORT_UNAVAILABLE");
+                }
+                other => panic!("expected business unavailable, got {other:?}"),
+            }
+            transaction.rollback().await.unwrap();
+        })
+        .await;
+    }
+    impl SupportEvidencePurchasePort for StubPurchases {
+        fn purchased_access<'a>(
+            &'a self,
+            _c: &'a mut PgConnection,
+            _company_id: &'a str,
+        ) -> PgWorkFuture<'a, SupportTicketPurchaseFacts, BusinessError> {
+            Box::pin(async move {
+                self.calls.fetch_add(1, Ordering::SeqCst);
+                Ok(self.facts.clone())
+            })
+        }
+    }
+
+    #[test]
+    fn evidence_settle_existing_matrix_matches_mode_forcing() {
+        use SupportPackageEnforcementMode::*;
+        let mut denied_settle = granted();
+        denied_settle.settle_existing = SupportTicketPurchaseDecision {
+            allowed: false,
+            code: SupportTicketPurchaseCode::PackageRequired,
+        };
+        // Disabled/shadow grant the settle axis regardless.
+        assert!(support_evidence_settle_existing(Disabled, &denied_settle));
+        assert!(support_evidence_settle_existing(Shadow, &denied_settle));
+        assert!(!support_evidence_settle_existing(Enforced, &denied_settle));
+        assert!(support_evidence_settle_existing(Enforced, &granted()));
+        // History decision is axis-identical to the ticket gate.
+        assert!(support_evidence_purchase_decision(Shadow, &denied_history(
+            SupportTicketPurchaseCode::PackageInactive
+        ))
+        .is_ok());
+        let error = support_evidence_purchase_decision(
+            Enforced,
+            &denied_history(SupportTicketPurchaseCode::PackageInactive),
+        )
+        .unwrap_err();
+        assert_eq!(error.code, "PACKAGE_INACTIVE");
+        assert_eq!(error.kind, FailureKind::Forbidden);
+    }
+
+    #[tokio::test]
+    async fn evidence_gates_deny_in_order_before_read_over_postgres() {
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            return;
+        }
+        fixture::with_database(2, |pool| async move {
+            setup(&pool).await;
+            let mut connection = pool.raw().acquire().await.unwrap();
+            let mut transaction = connection.begin().await.unwrap();
+            let scope = crate::adapters::support_ticket_read::SupportReadScope {
+                company_id: erpx_platform_shared_server::public::CompanyId::new("company")
+                    .unwrap(),
+                branch_id: Some("branch-1".into()),
+                department_id: Some("dept-1".into()),
+                user_id: "owner-user".into(),
+                assignment_id: "a-owner".into(),
+                role: "support_agent".into(),
+                support_read: true,
+                records_read: true,
+                support_create: false,
+                support_work: true,
+                support_manage: false,
+                commerce_read: false,
+            };
+
+            // Evidence-history denial fires first: ticket port and
+            // read never run despite the ticket existing.
+            let evidence_denied = StubPurchases {
+                facts: denied_history(SupportTicketPurchaseCode::PackageRequired),
+                calls: AtomicUsize::new(0),
+            };
+            let ticket_port = StubPurchases {
+                facts: granted(),
+                calls: AtomicUsize::new(0),
+            };
+            let error = read_support_evidence_ticket_after_gates(
+                &mut transaction,
+                &evidence_denied,
+                &ticket_port,
+                &scope,
+                "ticket-general",
+                SupportPackageEnforcementMode::Enforced,
+            )
+            .await
+            .unwrap_err();
+            match error {
+                Error::Business(error) => {
+                    assert_eq!(error.kind, FailureKind::Forbidden);
+                    assert_eq!(error.code, "PACKAGE_REQUIRED");
+                }
+                other => panic!("expected business refusal, got {other:?}"),
+            }
+            assert_eq!(evidence_denied.calls.load(Ordering::SeqCst), 1);
+            assert_eq!(ticket_port.calls.load(Ordering::SeqCst), 0);
+
+            // Tickets-history denial fires second, still pre-read.
+            let evidence_granted = StubPurchases {
+                facts: granted(),
+                calls: AtomicUsize::new(0),
+            };
+            let ticket_denied = StubPurchases {
+                facts: denied_history(SupportTicketPurchaseCode::DependencyRequired),
+                calls: AtomicUsize::new(0),
+            };
+            let error = read_support_evidence_ticket_after_gates(
+                &mut transaction,
+                &evidence_granted,
+                &ticket_denied,
+                &scope,
+                "ticket-general",
+                SupportPackageEnforcementMode::Enforced,
+            )
+            .await
+            .unwrap_err();
+            match error {
+                Error::Business(error) => assert_eq!(error.code, "DEPENDENCY_REQUIRED"),
+                other => panic!("expected business refusal, got {other:?}"),
+            }
+            assert_eq!(evidence_granted.calls.load(Ordering::SeqCst), 1);
+            assert_eq!(ticket_denied.calls.load(Ordering::SeqCst), 1);
+
+            // Both granted: landed evidence read unchanged.
+            let row = read_support_evidence_ticket_after_gates(
+                &mut transaction,
+                &evidence_granted,
+                &ticket_port,
+                &scope,
+                "ticket-general",
+                SupportPackageEnforcementMode::Enforced,
+            )
+            .await
+            .unwrap()
+            .expect("granted gates admit the landed read");
+            assert_eq!(row["id"], "ticket-general");
+            assert_eq!(row["owner_id"], "owner-user");
+
+            // Disabled: fail-loud defaults stay silent, read runs.
+            let row = read_support_evidence_ticket_after_gates(
+                &mut transaction,
+                &NoSupportEvidencePurchasePort,
+                &NoSupportTicketPurchasePort,
+                &scope,
+                "ticket-general",
+                SupportPackageEnforcementMode::Disabled,
+            )
+            .await
+            .unwrap()
+            .expect("disabled gates admit without ports");
+            assert_eq!(row["id"], "ticket-general");
+
+            // Settle-existing facts: enforced reads the raw axis,
+            // shadow forces grant, disabled skips the port.
+            let mut settle_denied = granted();
+            settle_denied.settle_existing = SupportTicketPurchaseDecision {
+                allowed: false,
+                code: SupportTicketPurchaseCode::PackageRequired,
+            };
+            let settle_port = StubPurchases {
+                facts: settle_denied,
+                calls: AtomicUsize::new(0),
+            };
+            assert!(!support_evidence_settle_allowed_with_mode(
+                &mut transaction,
+                &settle_port,
+                "company",
+                SupportPackageEnforcementMode::Enforced,
+            )
+            .await
+            .unwrap());
+            assert!(support_evidence_settle_allowed_with_mode(
+                &mut transaction,
+                &settle_port,
+                "company",
+                SupportPackageEnforcementMode::Shadow,
+            )
+            .await
+            .unwrap());
+            assert!(support_evidence_settle_allowed_with_mode(
+                &mut transaction,
+                &NoSupportEvidencePurchasePort,
+                "company",
+                SupportPackageEnforcementMode::Disabled,
+            )
+            .await
+            .unwrap());
+            assert_eq!(settle_port.calls.load(Ordering::SeqCst), 2);
+
+            // Fail-loud evidence default under enforced.
+            let error = require_support_evidence_purchase_with_mode(
+                &mut transaction,
+                &NoSupportEvidencePurchasePort,
+                "company",
+                SupportPackageEnforcementMode::Enforced,
+            )
+            .await
+            .unwrap_err();
+            match error {
+                Error::Business(error) => {
+                    assert_eq!(error.kind, FailureKind::Unavailable);
+                    assert_eq!(error.code, "SUPPORT_EVIDENCE_PURCHASE_PORT_UNAVAILABLE");
                 }
                 other => panic!("expected business unavailable, got {other:?}"),
             }
