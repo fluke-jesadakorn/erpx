@@ -177,7 +177,9 @@ pub mod control_read_plan {
         SQL_WORKFLOW_ACTIVE_CONTEXT,
         SQL_REVOKED_SESSION, SQL_WORKSPACE_PREFERENCE, list_employee_request_candidate_ids,
         require_queued_permission_authority, QueuedPermissionAuthority, QueuedWorkAuthority,
+        require_queued_permission_authority_pre_version, queued_assignment_version,
         require_queued_account_authority, QueuedAccountAuthority,
+        require_queued_account_authority_pre_version,
     };
 }
 

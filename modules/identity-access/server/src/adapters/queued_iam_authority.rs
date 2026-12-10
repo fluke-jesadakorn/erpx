@@ -15,14 +15,13 @@
 //! `crate::domain::queued_iam_authority`.
 //!
 //! Pairing with the landed queued steps 1–2/8
-//! ([`require_queued_permission_authority`] /
-//! [`require_queued_account_authority`]): composition runs this fn
-//! in retained order — after the queued plan + active-context
-//! checks, before the assignment-version stamp. The landed fns
-//! currently run the version step internally, so exact
-//! multi-failure precedence needs their pre-version phase split
-//! (see the module docs of both); acceptance is the conjunction
-//! either way.
+//! (`require_queued_permission_authority_pre_version` /
+//! `require_queued_account_authority_pre_version`, then
+//! `queued_assignment_version`): composition runs this fn in
+//! retained order between the pre-version phase and the version
+//! stamp, giving exact TS precedence (plan → context → IAM fields
+//! → permission → version). The combined landed fns keep their
+//! landed plan → context → version order for existing callers.
 use super::control_read_plan::{SQL_IAM_AUTHORITY_COMPANY, SQL_IAM_AUTHORITY_PLATFORM, renumber};
 use super::permission_catalog::permission_catalog;
 use crate::domain::effective_authority::effective_authority_permissions;

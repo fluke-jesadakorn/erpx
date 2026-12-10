@@ -856,7 +856,14 @@ async fn require_queued_work_context(
 /// user_id, role]`; a missing (retained falsy, so also `0`) version is
 /// `403 QUEUED_AUTHORITY_CHANGED` ("The original queued assignment is
 /// unavailable."). Returns the current version for the caller to stamp.
-async fn queued_assignment_version(
+///
+/// This is the retained final step (step 8) of both queued branches,
+/// exposed for phased composition: call it **after** the pre-version
+/// phase and steps 6–7 (`super::queued_iam_authority`) so retained
+/// TS precedence holds (plan → context → IAM fields → permission →
+/// version). The combined `require_queued_*_authority` fns call it
+/// last internally, preserving their landed order.
+pub async fn queued_assignment_version(
     connection: &mut PgConnection,
     assignment_id: &str,
     company_id: &str,
@@ -921,6 +928,23 @@ pub async fn require_queued_permission_authority(
     input: &QueuedPermissionAuthority<'_>,
     now: i64,
 ) -> Result<i64, PgTransactionError<BusinessError>> {
+    require_queued_permission_authority_pre_version(connection, input, now).await?;
+    queued_assignment_version(connection, input.assignment_id, input.company_id, input.user_id, input.role).await
+}
+
+/// Phase 1 of [`require_queued_permission_authority`]: scope
+/// validation, the queued permission plan (step 1), and the shared
+/// active-context revalidation (step 2) — **without** the version
+/// stamp. Phased composition runs steps 6–7
+/// (`super::queued_iam_authority`) after this phase and
+/// [`queued_assignment_version`] last, reproducing retained TS
+/// multi-failure precedence exactly; the combined fn above keeps
+/// its landed plan → context → version order for existing callers.
+pub async fn require_queued_permission_authority_pre_version(
+    connection: &mut PgConnection,
+    input: &QueuedPermissionAuthority<'_>,
+    now: i64,
+) -> Result<(), PgTransactionError<BusinessError>> {
     validate_queued_permission_scope(input)?;
     let session_id = input.authority.map(|authority| authority.session_id);
     let allowed: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(renumber(SQL_QUEUED_PERMISSION_AUTHORITY)))
@@ -953,7 +977,7 @@ pub async fn require_queued_permission_authority(
         )
         .await?;
     }
-    queued_assignment_version(connection, input.assignment_id, input.company_id, input.user_id, input.role).await
+    Ok(())
 }
 
 /// Inputs of the retained `requireQueuedAccountAuthority(db, actor)`
@@ -1031,6 +1055,22 @@ pub async fn require_queued_account_authority(
     input: &QueuedAccountAuthority<'_>,
     now: i64,
 ) -> Result<i64, PgTransactionError<BusinessError>> {
+    require_queued_account_authority_pre_version(connection, input, now).await?;
+    queued_assignment_version(connection, input.assignment_id, input.company_id, input.user_id, input.role).await
+}
+
+/// Phase 1 of [`require_queued_account_authority`]: scope
+/// validation, the selected queued account plan, and the shared
+/// active-context revalidation — **without** the version stamp.
+/// Phased composition runs steps 6–7
+/// (`super::queued_iam_authority`, permission-free) after this
+/// phase and [`queued_assignment_version`] last; the combined fn
+/// above keeps its landed plan → context → version order.
+pub async fn require_queued_account_authority_pre_version(
+    connection: &mut PgConnection,
+    input: &QueuedAccountAuthority<'_>,
+    now: i64,
+) -> Result<(), PgTransactionError<BusinessError>> {
     validate_queued_account_scope(input)?;
     let session_id = input.authority.map(|authority| authority.session_id);
     let version_fact = input
@@ -1117,7 +1157,7 @@ pub async fn require_queued_account_authority(
         )
         .await?;
     }
-    queued_assignment_version(connection, input.assignment_id, input.company_id, input.user_id, input.role).await
+    Ok(())
 }
 pub const SQL_IAM_AUTHORITY_PLATFORM: &str = r#"WITH requested AS (
         SELECT ?::text company_id, ?::text user_id, ?::text role_id, ?::text session_id, ?::bigint observed_now
@@ -5050,9 +5090,12 @@ mod employee_request_candidate_tests {
 #[cfg(test)]
 mod queued_permission_authority_tests {
     use super::{
-        require_queued_permission_authority, validate_queued_permission_scope, QueuedPermissionAuthority,
-        QueuedWorkAuthority,
+        queued_assignment_version, require_queued_permission_authority,
+        require_queued_permission_authority_pre_version, validate_queued_permission_scope,
+        QueuedPermissionAuthority, QueuedWorkAuthority,
     };
+    use crate::adapters::queued_iam_authority::{QueuedIamAuthority, require_queued_iam_authority};
+    use crate::domain::queued_iam_authority::CapturedIamAuthority;
     use crate::people_fixture as fixture;
     use erpx_platform_runtime_server::public::postgres::{
         DatabasePool, MigrationTrack, PgTransactionError, load_migrations, migrate_database,
@@ -5228,13 +5271,86 @@ mod queued_permission_authority_tests {
         })
         .await;
     }
+
+    #[tokio::test]
+    async fn queued_phases_precedence_context_then_iam_then_version_over_postgres() {
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            return;
+        }
+        fixture::with_database(2, |pool| async move {
+            setup(&pool).await;
+            let mut connection = pool.raw().acquire().await.unwrap();
+            let now = now_ms();
+
+            // Triple fault (stale context + IAM mismatch + version
+            // unreachable for the wrong role): the pre-version phase
+            // refuses first, with the retained context message.
+            let mut stale_context = input("a-1", "user-1", "queued-counter");
+            stale_context.authority = Some(QueuedWorkAuthority { session_id: "sess-stale", revision: 7, assignment_version: 3 });
+            assert_eq!(
+                changed(require_queued_permission_authority_pre_version(&mut connection, &stale_context, now).await.unwrap_err()),
+                (FailureKind::Forbidden, "QUEUED_AUTHORITY_CHANGED", "The original queued Work context changed.")
+            );
+
+            // Context current: phase 1 passes, then steps 6–7 refuse
+            // on the captured IAM mismatch — before any version read.
+            let mut current = input("a-1", "user-1", "queued-counter");
+            current.authority = Some(QueuedWorkAuthority { session_id: "sess-ok", revision: 7, assignment_version: 3 });
+            require_queued_permission_authority_pre_version(&mut connection, &current, now).await.unwrap();
+            let iam = QueuedIamAuthority {
+                company_id: "company",
+                user_id: "user-1",
+                role: "queued-counter",
+                session_id: Some("sess-ok"),
+                captured: CapturedIamAuthority { identity_version: Some(99), ..Default::default() },
+                permission: Some("inventory.read"),
+                scope: Some("holding"),
+            };
+            assert_eq!(
+                changed(require_queued_iam_authority(&mut connection, &iam, now).await.unwrap_err()),
+                (FailureKind::Forbidden, "QUEUED_AUTHORITY_CHANGED", "The original queued IAM authority changed.")
+            );
+
+            // Matching captured snapshot (no iam_members row ->
+            // identity 0; role revision 1): steps 6–7 pass, then the
+            // version stamp is last — wrong role refuses there, the
+            // correct role returns the current version.
+            let iam = QueuedIamAuthority {
+                captured: CapturedIamAuthority {
+                    identity_version: Some(0),
+                    role_revision: Some(1),
+                    hr_appointment_version: None,
+                    emergency_until: Some(None),
+                },
+                ..iam
+            };
+            require_queued_iam_authority(&mut connection, &iam, now).await.unwrap();
+            assert_eq!(
+                changed(queued_assignment_version(&mut connection, "a-1", "company", "user-1", "queued-reader").await.unwrap_err()),
+                (FailureKind::Forbidden, "QUEUED_AUTHORITY_CHANGED", "The original queued assignment is unavailable.")
+            );
+            assert_eq!(
+                queued_assignment_version(&mut connection, "a-1", "company", "user-1", "queued-counter").await.unwrap(),
+                3
+            );
+
+            // Combined fn behavior is unchanged: stale context still
+            // refuses with the context message (no phases interleaved).
+            assert_eq!(
+                changed(require_queued_permission_authority(&mut connection, &stale_context, now).await.unwrap_err()),
+                (FailureKind::Forbidden, "QUEUED_AUTHORITY_CHANGED", "The original queued Work context changed.")
+            );
+        })
+        .await;
+    }
 }
 
 #[cfg(test)]
 mod queued_account_authority_tests {
     use super::{
-        require_queued_account_authority, validate_queued_account_scope, QueuedAccountAuthority,
-        QueuedWorkAuthority,
+        queued_assignment_version, require_queued_account_authority,
+        require_queued_account_authority_pre_version, validate_queued_account_scope,
+        QueuedAccountAuthority, QueuedWorkAuthority,
     };
     use crate::people_fixture as fixture;
     use erpx_platform_runtime_server::public::postgres::{
@@ -5427,6 +5543,41 @@ mod queued_account_authority_tests {
             assert_eq!(
                 require_queued_account_authority(&mut connection, &context_hr, now).await.unwrap(),
                 3
+            );
+        })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn queued_account_phases_pre_version_then_version_over_postgres() {
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            return;
+        }
+        fixture::with_database(2, |pool| async move {
+            setup(&pool).await;
+            let mut connection = pool.raw().acquire().await.unwrap();
+            let now = now_ms();
+
+            // Phase 1 passes without any version read; the public
+            // version fn is the last step and refuses for a foreign
+            // company while returning the current version otherwise.
+            require_queued_account_authority_pre_version(&mut connection, &input(), now).await.unwrap();
+            assert_eq!(
+                changed(queued_assignment_version(&mut connection, "a-1", "other-co", "user-1", "queued-counter").await.unwrap_err()),
+                (FailureKind::Forbidden, "QUEUED_AUTHORITY_CHANGED", "The original queued assignment is unavailable.")
+            );
+            assert_eq!(
+                queued_assignment_version(&mut connection, "a-1", "company", "user-1", "queued-counter").await.unwrap(),
+                3
+            );
+
+            // Stale captured context refuses inside phase 1 (plan
+            // step, principal message) before the version stamp.
+            let mut stale_context = input();
+            stale_context.authority = Some(QueuedWorkAuthority { session_id: "sess-stale", revision: 7, assignment_version: 3 });
+            assert_eq!(
+                changed(require_queued_account_authority_pre_version(&mut connection, &stale_context, now).await.unwrap_err()),
+                PRINCIPAL_DENIED
             );
         })
         .await;
