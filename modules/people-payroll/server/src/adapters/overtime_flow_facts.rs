@@ -90,7 +90,7 @@
 use crate::adapters::expense_approval::{SQL_ELIGIBLE_ROLE_USERS, SQL_HR_SEAT};
 use crate::adapters::native_read_sql::{
     RD_OVERTIME_ELIGIBILITY, RD_OVERTIME_OVERLAP, RD_OVERTIME_PREVIEW_TIME, RD_OVERTIME_REVIEWER,
-    RD_OVERTIME_ROSTER_SHIFT_EFFECT, read_statement,
+    RD_OVERTIME_ROSTER_SHIFT_EFFECT, RD_OVERTIME_TIME_CONFLICT, read_statement,
 };
 use erpx_platform_shared_server::public::FailureKind;
 use crate::adapters::expense_flow_facts::ExpenseFlowFactsActor;
@@ -978,6 +978,295 @@ impl PgOvertimeFlowFacts {
     }
 }
 
+/// Workflow prepare-decision request (field-for-field the workflow
+/// `prepare_owner_decision` inputs with `kind = "overtime"` fixed,
+/// plus the retained TS `override` flag — see the port docs on the
+/// workflow port's current override gap).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct OvertimePrepareRequest {
+    pub key: String,
+    pub company_id: String,
+    pub user_id: String,
+    pub assignment_id: String,
+    pub role: String,
+    pub record_id: String,
+    pub approve: bool,
+    pub note: String,
+    pub expected_version: i64,
+    pub override_decision: bool,
+    pub now: i64,
+}
+
+/// Workflow prepare-decision outcome: the TS `decision.final` /
+/// `decision.next?.stage` pair plus the instance phase. The landed
+/// workflow port returns only `final_decision`/`phase`; composition
+/// derives `next_stage` from the advanced instance's next pending
+/// step when binding.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct OvertimePrepareOutcome {
+    pub final_decision: bool,
+    pub next_stage: Option<String>,
+    pub phase: String,
+}
+
+/// Workflow-owned prepare-decision port. People Payroll has no
+/// workflow dependency; composition binds this to the landed
+/// workflow `prepare_owner_decision`. Errors propagate unchanged.
+pub trait OvertimeApprovalPreparePort: Send + Sync {
+    fn prepare_decision<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        request: &'a OvertimePrepareRequest,
+    ) -> PgWorkFuture<'a, OvertimePrepareOutcome, BusinessError>;
+}
+
+/// Workflow close-approvals request (the retained `cancel` arm the
+/// withdraw path uses; field-for-field the workflow
+/// `close_owner_approvals` inputs with `kind = "overtime"`).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct OvertimeCloseRequest {
+    pub key: String,
+    pub company_id: String,
+    pub record_id: String,
+    pub user_id: String,
+    pub reason: String,
+    pub expected_version: i64,
+    pub now: i64,
+}
+
+/// Workflow-owned close-approvals port; composition binds the
+/// landed workflow `close_owner_approvals`.
+pub trait OvertimeApprovalClosePort: Send + Sync {
+    fn close_approvals<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        request: &'a OvertimeCloseRequest,
+    ) -> PgWorkFuture<'a, (), BusinessError>;
+}
+
+/// Overtime row facts the retained decide arm gates on
+/// (`OvertimeRow` subset).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct OvertimeDecisionRowFacts {
+    pub state: String,
+    pub version: i64,
+    pub engagement_id: String,
+    pub start_local: String,
+    pub end_local: String,
+    pub ends_at: i64,
+    pub minutes: i64,
+    pub timezone: String,
+    pub actuals_snapshot_present: bool,
+}
+
+/// Result of a people-side decision application.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct OvertimeDecisionApplication {
+    pub next_state: &'static str,
+    pub final_decision: bool,
+    pub phase: String,
+}
+
+/// Retained decide-arm transition (`applyCommand` else-branch):
+/// reject from authorization → `rejected`, otherwise `returned`;
+/// approve from authorization → `authorized` when final else stays
+/// `pending_authorization`; approve elsewhere → `approved` when
+/// final, `pending_hr` when the next step is the HR stage, else
+/// `pending_verification`.
+pub fn overtime_decision_next_state(
+    row_state: &str,
+    approve: bool,
+    final_decision: bool,
+    next_stage: Option<&str>,
+) -> &'static str {
+    if !approve {
+        if row_state == "pending_authorization" {
+            "rejected"
+        } else {
+            "returned"
+        }
+    } else if row_state == "pending_authorization" {
+        if final_decision {
+            "authorized"
+        } else {
+            "pending_authorization"
+        }
+    } else if final_decision {
+        "approved"
+    } else if next_stage == Some("hr_approval") {
+        "pending_hr"
+    } else {
+        "pending_verification"
+    }
+}
+
+fn overtime_stmt(kind: &str) -> &'static crate::adapters::native_command_sql::NativeStatement {
+    crate::adapters::native_command_sql::statement(kind)
+        .expect("overtime statement must be registered")
+}
+
+impl PgOvertimeFlowFacts {
+    /// Apply one overtime decision in retained effect order:
+    /// workflow prepare (port) → approved gates + handoff insert
+    /// when the transition lands `approved` → decision-note update
+    /// (`pp_overtime_stmt_5`) → state update
+    /// (`pp_overtime_stmt_6`, version+1). The approved gates mirror
+    /// TS exactly: final + actuals snapshot present + interval
+    /// ended (`OVERTIME_REVIEW`), then no manual time-entry
+    /// conflict on the worked dates (`OVERTIME_RECONCILIATION`, via
+    /// `RD_OVERTIME_TIME_CONFLICT`). All writes run on the caller's
+    /// transaction; a gate failure after the port prepare relies on
+    /// that transaction rolling back, exactly as the retained
+    /// staged-effects commit discards the whole command.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn apply_overtime_decision<P>(
+        &self,
+        connection: &mut PgConnection,
+        port: &P,
+        actor: &OvertimeFlowFactsActor,
+        key: &str,
+        record_id: &str,
+        row: &OvertimeDecisionRowFacts,
+        approve: bool,
+        note: &str,
+        override_decision: bool,
+        now: TimestampMillis,
+    ) -> TxResult<OvertimeDecisionApplication>
+    where
+        P: OvertimeApprovalPreparePort,
+    {
+        let request = OvertimePrepareRequest {
+            key: key.to_owned(),
+            company_id: actor.company_id.clone(),
+            user_id: actor.user_id.clone(),
+            assignment_id: actor.assignment_id.clone(),
+            role: actor.role.clone(),
+            record_id: record_id.to_owned(),
+            approve,
+            note: note.to_owned(),
+            expected_version: row.version,
+            override_decision,
+            now: now.get(),
+        };
+        let prepared = port.prepare_decision(connection, &request).await?;
+        let next_state = overtime_decision_next_state(
+            &row.state,
+            approve,
+            prepared.final_decision,
+            prepared.next_stage.as_deref(),
+        );
+
+        if next_state == "approved" {
+            if !prepared.final_decision
+                || !row.actuals_snapshot_present
+                || row.ends_at > now.get()
+            {
+                return Err(BusinessError::new(
+                    FailureKind::Conflict,
+                    "OVERTIME_REVIEW",
+                    "Complete independent actual-hours reviews before handoff.",
+                )
+                .into());
+            }
+            let start_date = row.start_local.get(..10).unwrap_or(&row.start_local);
+            let end_date = row.end_local.get(..10).unwrap_or(&row.end_local);
+            let conflict: Option<String> = sqlx::query_scalar::<_, String>(sqlx::AssertSqlSafe(
+                preview_plan_sql(RD_OVERTIME_TIME_CONFLICT),
+            ))
+            .bind(&actor.company_id)
+            .bind(&row.engagement_id)
+            .bind(start_date)
+            .bind(end_date)
+            .fetch_optional(&mut *connection)
+            .await?;
+            if conflict.is_some() {
+                return Err(BusinessError::new(
+                    FailureKind::Conflict,
+                    "OVERTIME_RECONCILIATION",
+                    "Manual overtime exists on these dates. Ask Payroll to reconcile that entry before final approval; an approved time entry cannot be overwritten.",
+                )
+                .into());
+            }
+            let stmt = overtime_stmt("pp_overtime_stmt_4");
+            sqlx::query(sqlx::AssertSqlSafe(stmt.sql))
+                .bind(format!("handoff-{record_id}"))
+                .bind(record_id)
+                .bind(&actor.company_id)
+                .bind(&row.engagement_id)
+                .bind(row.version + 1)
+                .bind(start_date)
+                .bind(row.minutes)
+                .bind(&row.timezone)
+                .bind(&actor.user_id)
+                .bind(now.get())
+                .execute(&mut *connection)
+                .await?;
+        }
+
+        let note_stmt = overtime_stmt("pp_overtime_stmt_5");
+        sqlx::query(sqlx::AssertSqlSafe(note_stmt.sql))
+            .bind(note)
+            .bind(record_id)
+            .execute(&mut *connection)
+            .await?;
+
+        let state_stmt = overtime_stmt("pp_overtime_stmt_6");
+        sqlx::query(sqlx::AssertSqlSafe(state_stmt.sql))
+            .bind(next_state)
+            .bind(row.version + 1)
+            .bind(now.get())
+            .bind(record_id)
+            .execute(&mut *connection)
+            .await?;
+
+        Ok(OvertimeDecisionApplication {
+            next_state,
+            final_decision: prepared.final_decision,
+            phase: prepared.phase,
+        })
+    }
+
+    /// Withdraw one overtime request in retained effect order:
+    /// workflow close (`cancel`) first, then the state update to
+    /// `withdrawn` at version+1 (`pp_overtime_stmt_6`). No
+    /// decision-note write on this arm, exactly as retained.
+    pub async fn close_overtime_withdrawal<C>(
+        &self,
+        connection: &mut PgConnection,
+        port: &C,
+        actor: &OvertimeFlowFactsActor,
+        key: &str,
+        record_id: &str,
+        row_version: i64,
+        note: &str,
+        now: TimestampMillis,
+    ) -> TxResult<()>
+    where
+        C: OvertimeApprovalClosePort,
+    {
+        let request = OvertimeCloseRequest {
+            key: key.to_owned(),
+            company_id: actor.company_id.clone(),
+            record_id: record_id.to_owned(),
+            user_id: actor.user_id.clone(),
+            reason: note.to_owned(),
+            expected_version: row_version,
+            now: now.get(),
+        };
+        port.close_approvals(connection, &request).await?;
+
+        let stmt = overtime_stmt("pp_overtime_stmt_6");
+        sqlx::query(sqlx::AssertSqlSafe(stmt.sql))
+            .bind("withdrawn")
+            .bind(row_version + 1)
+            .bind(now.get())
+            .bind(record_id)
+            .execute(&mut *connection)
+            .await?;
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 #[path = "../../../../../tests/support/rust-postgres.rs"]
 mod fixture;
@@ -1703,6 +1992,60 @@ mod tests {
     }
 
     #[test]
+    fn decision_next_state_matrix_matches_retained_arms() {
+        // Reject arms.
+        assert_eq!(
+            overtime_decision_next_state("pending_authorization", false, true, None),
+            "rejected"
+        );
+        assert_eq!(
+            overtime_decision_next_state("pending_verification", false, true, None),
+            "returned"
+        );
+        assert_eq!(
+            overtime_decision_next_state("pending_hr", false, false, None),
+            "returned"
+        );
+        // Authorization arm.
+        assert_eq!(
+            overtime_decision_next_state("pending_authorization", true, true, None),
+            "authorized"
+        );
+        assert_eq!(
+            overtime_decision_next_state(
+                "pending_authorization",
+                true,
+                false,
+                Some("department_approval")
+            ),
+            "pending_authorization"
+        );
+        // Verification/HR arms.
+        assert_eq!(
+            overtime_decision_next_state(
+                "pending_verification",
+                true,
+                false,
+                Some("hr_approval")
+            ),
+            "pending_hr"
+        );
+        assert_eq!(
+            overtime_decision_next_state(
+                "pending_verification",
+                true,
+                false,
+                Some("department_approval")
+            ),
+            "pending_verification"
+        );
+        assert_eq!(
+            overtime_decision_next_state("pending_hr", true, true, None),
+            "approved"
+        );
+    }
+
+    #[test]
     fn submission_open_request_maps_verdict_verbatim() {
         let actor = actor("company");
         let row = submit_row("advance", "draft");
@@ -2033,6 +2376,367 @@ mod tests {
             .await
             .unwrap();
             assert_eq!(planned_final, planned);
+
+            transaction.rollback().await.unwrap();
+        })
+        .await;
+    }
+
+    fn decision_row(state: &str, actuals: bool) -> OvertimeDecisionRowFacts {
+        OvertimeDecisionRowFacts {
+            state: state.into(),
+            version: 1,
+            engagement_id: "e-req".into(),
+            start_local: "2026-02-01T09:00".into(),
+            end_local: "2026-02-01T11:00".into(),
+            ends_at: 1000,
+            minutes: 120,
+            timezone: "UTC".into(),
+            actuals_snapshot_present: actuals,
+        }
+    }
+
+    /// Scripted workflow prepare double: writes the decision/step/
+    /// instance transition from its scripted outcome (the real
+    /// binding is the workflow `prepare_owner_decision` port).
+    struct FakePreparePort {
+        outcome: OvertimePrepareOutcome,
+        fail: Option<BusinessError>,
+    }
+
+    impl OvertimeApprovalPreparePort for FakePreparePort {
+        fn prepare_decision<'a>(
+            &'a self,
+            connection: &'a mut PgConnection,
+            request: &'a OvertimePrepareRequest,
+        ) -> PgWorkFuture<'a, OvertimePrepareOutcome, BusinessError> {
+            Box::pin(async move {
+                if let Some(error) = &self.fail {
+                    return Err(error.clone().into());
+                }
+                let instance: (String, i64, String) = sqlx::query_as(
+                    "SELECT id,current_step,phase FROM approval_instances WHERE record_type='overtime' AND record_id=$1 AND company_id=$2 ORDER BY insertion_order DESC LIMIT 1",
+                )
+                .bind(&request.record_id)
+                .bind(&request.company_id)
+                .fetch_one(&mut *connection)
+                .await?;
+                let step_id: String = sqlx::query_scalar(
+                    "SELECT id FROM approval_steps WHERE instance_id=$1 AND ordinal=$2",
+                )
+                .bind(&instance.0)
+                .bind(instance.1)
+                .fetch_one(&mut *connection)
+                .await?;
+                let step_state = if request.approve { "approved" } else { "rejected" };
+                sqlx::query(
+                    "UPDATE approval_steps SET state=$1,approver_user_id=$2 WHERE instance_id=$3 AND ordinal=$4",
+                )
+                .bind(step_state)
+                .bind(&request.user_id)
+                .bind(&instance.0)
+                .bind(instance.1)
+                .execute(&mut *connection)
+                .await?;
+                let (instance_state, current_step) = if !request.approve {
+                    ("rejected", instance.1)
+                } else if self.outcome.final_decision {
+                    ("approved", instance.1)
+                } else {
+                    ("pending", instance.1 + 1)
+                };
+                sqlx::query(
+                    "UPDATE approval_instances SET state=$1,current_step=$2,version=version+1,updated_at=$3 WHERE id=$4",
+                )
+                .bind(instance_state)
+                .bind(current_step)
+                .bind(request.now)
+                .bind(&instance.0)
+                .execute(&mut *connection)
+                .await?;
+                sqlx::query(
+                    "INSERT INTO approval_decisions(id,instance_id,step_id,action,actor_user_id,approver_user_id,reason,reviewed_version,command_id,created_at) VALUES($1,$2,$3,$4,$5,$5,$6,$7,$8,$9) ON CONFLICT (id) DO NOTHING",
+                )
+                .bind(format!("decision-{}", request.key))
+                .bind(&instance.0)
+                .bind(&step_id)
+                .bind(if request.approve { "approve" } else { "reject" })
+                .bind(&request.user_id)
+                .bind(&request.note)
+                .bind(request.expected_version)
+                .bind(&request.key)
+                .bind(request.now)
+                .execute(&mut *connection)
+                .await?;
+                Ok(self.outcome.clone())
+            })
+        }
+    }
+
+    struct FakeClosePort;
+
+    impl OvertimeApprovalClosePort for FakeClosePort {
+        fn close_approvals<'a>(
+            &'a self,
+            connection: &'a mut PgConnection,
+            request: &'a OvertimeCloseRequest,
+        ) -> PgWorkFuture<'a, (), BusinessError> {
+            Box::pin(async move {
+                let prior: Option<String> = sqlx::query_scalar(
+                    "SELECT action FROM approval_decisions WHERE command_id=$1 ORDER BY insertion_order DESC LIMIT 1",
+                )
+                .bind(&request.key)
+                .fetch_optional(&mut *connection)
+                .await?;
+                if prior.as_deref() == Some("cancel") {
+                    return Ok(());
+                }
+                sqlx::query(
+                    "UPDATE approval_instances SET state='superseded',version=version+1,updated_at=$1 WHERE record_type='overtime' AND record_id=$2 AND company_id=$3 AND state IN ('pending','blocked','approved')",
+                )
+                .bind(request.now)
+                .bind(&request.record_id)
+                .bind(&request.company_id)
+                .execute(&mut *connection)
+                .await?;
+                sqlx::query(
+                    "INSERT INTO approval_decisions(id,instance_id,action,actor_user_id,reason,reviewed_version,command_id,created_at) SELECT $1||'-'||id,id,'cancel',$2,$3,$4,$1,$5 FROM approval_instances WHERE record_type='overtime' AND record_id=$6 AND company_id=$7 ON CONFLICT (id) DO NOTHING",
+                )
+                .bind(&request.key)
+                .bind(&request.user_id)
+                .bind(&request.reason)
+                .bind(request.expected_version)
+                .bind(request.now)
+                .bind(&request.record_id)
+                .bind(&request.company_id)
+                .execute(&mut *connection)
+                .await?;
+                Ok(())
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn decision_chain_and_withdraw_over_postgres() {
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            return;
+        }
+        fixture::with_database(2, |pool| async move {
+            setup(&pool).await;
+            let mut connection = pool.raw().acquire().await.unwrap();
+            let mut transaction = connection.begin().await.unwrap();
+            let facts = PgOvertimeFlowFacts;
+            let actor = actor("company");
+
+            // Second record/instance for the verify->approve chain.
+            sqlx::raw_sql(
+                "INSERT INTO overtime_requests(id,company_id,engagement_id,person_id,branch_id,department_id,created_by,mode,state,timezone,start_local,end_local,starts_at,ends_at,break_minutes,minutes,reason,version,created_at,updated_at) VALUES \
+                 ('ot-verify','company','e-req','p-req','branch-1','dept-a','requester-user','retrospective','pending_verification','UTC','2026-02-01T09:00','2026-02-01T11:00',1000,2000,0,120,'Reason',1,1,1); \
+                 INSERT INTO approval_instances(id,company_id,record_type,record_id,phase,cycle,requester_user_id,state,current_step,created_at,updated_at) VALUES \
+                 ('inst-ot-verify','company','overtime','ot-verify','request',1,'requester-user','pending',0,1,1); \
+                 INSERT INTO approval_steps(id,instance_id,ordinal,approver_user_id,authority,state,stage) VALUES \
+                 ('step-otv1','inst-ot-verify',0,'head-user','department','pending','department_approval'),\
+                 ('step-otv2','inst-ot-verify',1,'hr-user','hr_admin','pending','hr_approval')",
+            )
+            .execute(&mut *transaction)
+            .await
+            .unwrap();
+
+            // Authorize (final from pending_authorization).
+            let authorize = FakePreparePort {
+                outcome: OvertimePrepareOutcome {
+                    final_decision: true,
+                    next_stage: None,
+                    phase: "start".into(),
+                },
+                fail: None,
+            };
+            let applied = facts
+                .apply_overtime_decision(
+                    &mut transaction,
+                    &authorize,
+                    &actor,
+                    "dec-1",
+                    "ot-pending",
+                    &decision_row("pending_authorization", false),
+                    true,
+                    "ok",
+                    false,
+                    now(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(applied.next_state, "authorized");
+            let (state, version, note): (String, i64, String) = sqlx::query_as(
+                "SELECT state,version::bigint,decision_note FROM overtime_requests WHERE id='ot-pending'",
+            )
+            .fetch_one(&mut *transaction)
+            .await
+            .unwrap();
+            assert_eq!((state.as_str(), version, note.as_str()), ("authorized", 2, "ok"));
+
+            // Verify (non-final, HR next) -> pending_hr.
+            let verify = FakePreparePort {
+                outcome: OvertimePrepareOutcome {
+                    final_decision: false,
+                    next_stage: Some("hr_approval".into()),
+                    phase: "request".into(),
+                },
+                fail: None,
+            };
+            let applied = facts
+                .apply_overtime_decision(
+                    &mut transaction,
+                    &verify,
+                    &actor,
+                    "dec-2",
+                    "ot-verify",
+                    &decision_row("pending_verification", true),
+                    true,
+                    "",
+                    false,
+                    now(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(applied.next_state, "pending_hr");
+
+            // Approve finals gate: no actuals snapshot -> review denial.
+            let approve_final = FakePreparePort {
+                outcome: OvertimePrepareOutcome {
+                    final_decision: true,
+                    next_stage: None,
+                    phase: "request".into(),
+                },
+                fail: None,
+            };
+            let error = facts
+                .apply_overtime_decision(
+                    &mut transaction,
+                    &approve_final,
+                    &actor,
+                    "dec-3",
+                    "ot-verify",
+                    &decision_row("pending_hr", false),
+                    true,
+                    "",
+                    false,
+                    now(),
+                )
+                .await
+                .unwrap_err();
+            match error {
+                PgTransactionError::Business(error) => {
+                    assert_eq!(error.kind, FailureKind::Conflict);
+                    assert_eq!(error.code, "OVERTIME_REVIEW");
+                }
+                PgTransactionError::Persistence(_) => panic!("business error must stay business"),
+            }
+
+            // Approve final with actuals: approved + handoff row.
+            let applied = facts
+                .apply_overtime_decision(
+                    &mut transaction,
+                    &approve_final,
+                    &actor,
+                    "dec-4",
+                    "ot-verify",
+                    &decision_row("pending_hr", true),
+                    true,
+                    "",
+                    false,
+                    now(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(applied.next_state, "approved");
+            let handoff: (String, i64, String, i64) = sqlx::query_as(
+                "SELECT id,request_version::bigint,work_date::text,minutes::bigint FROM overtime_payroll_handoffs WHERE request_id='ot-verify'",
+            )
+            .fetch_one(&mut *transaction)
+            .await
+            .unwrap();
+            assert_eq!(
+                handoff,
+                (
+                    "handoff-ot-verify".to_owned(),
+                    2,
+                    "2026-02-01".to_owned(),
+                    120
+                )
+            );
+
+            // Stale decision: port denial propagates, row untouched.
+            let stale = FakePreparePort {
+                outcome: OvertimePrepareOutcome {
+                    final_decision: true,
+                    next_stage: None,
+                    phase: "start".into(),
+                },
+                fail: Some(BusinessError::new(
+                    FailureKind::Conflict,
+                    "TASK_APPROVAL_CHANGED",
+                    "The task approval changed; reload before deciding.",
+                )),
+            };
+            let error = facts
+                .apply_overtime_decision(
+                    &mut transaction,
+                    &stale,
+                    &actor,
+                    "dec-5",
+                    "ot-pending",
+                    &decision_row("authorized", false),
+                    true,
+                    "",
+                    false,
+                    now(),
+                )
+                .await
+                .unwrap_err();
+            match error {
+                PgTransactionError::Business(error) => {
+                    assert_eq!(error.code, "TASK_APPROVAL_CHANGED");
+                }
+                PgTransactionError::Persistence(_) => panic!("business error must stay business"),
+            }
+            let state: String = sqlx::query_scalar(
+                "SELECT state FROM overtime_requests WHERE id='ot-pending'",
+            )
+            .fetch_one(&mut *transaction)
+            .await
+            .unwrap();
+            assert_eq!(state, "authorized");
+
+            // Withdraw: close supersedes, state -> withdrawn.
+            let close = FakeClosePort;
+            facts
+                .close_overtime_withdrawal(
+                    &mut transaction,
+                    &close,
+                    &actor,
+                    "wd-1",
+                    "ot-pending",
+                    2,
+                    "no longer needed",
+                    now(),
+                )
+                .await
+                .unwrap();
+            let (state, version): (String, i64) = sqlx::query_as(
+                "SELECT state,version::bigint FROM overtime_requests WHERE id='ot-pending'",
+            )
+            .fetch_one(&mut *transaction)
+            .await
+            .unwrap();
+            assert_eq!((state.as_str(), version), ("withdrawn", 3));
+            let instance_state: String = sqlx::query_scalar(
+                "SELECT state FROM approval_instances WHERE id='inst-ot-1'",
+            )
+            .fetch_one(&mut *transaction)
+            .await
+            .unwrap();
+            assert_eq!(instance_state, "superseded");
 
             transaction.rollback().await.unwrap();
         })
