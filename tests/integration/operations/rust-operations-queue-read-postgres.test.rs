@@ -184,6 +184,64 @@ impl OperationsPurchaseHistory for PurchaseHistory {
     }
 }
 
+/// Stub assignment-grant delegate. `DbProbe` mirrors the Records
+/// grant plan's assignment-current half against the seeded
+/// assignments (the production delegate executes that registered
+/// plan verbatim; this harness proves the wiring semantics).
+struct GrantStub(u8);
+
+impl GrantStub {
+    const DB_PROBE: u8 = 0;
+    const ALWAYS_TRUE: u8 = 1;
+    const ALWAYS_FALSE: u8 = 2;
+    const INFRA: u8 = 3;
+}
+
+impl OperationsAssignmentGrant for GrantStub {
+    fn assignment_grant<'a>(
+        &'a mut self,
+        unit: Option<&'a mut sqlx::PgConnection>,
+        assignment_id: &'a str,
+        company_id: &'a str,
+        user_id: &'a str,
+        role: &'a str,
+        now: i64,
+    ) -> OperationsReadFuture<'a, bool, BusinessError> {
+        let mode = self.0;
+        Box::pin(async move {
+            match mode {
+                GrantStub::ALWAYS_TRUE => Ok(true),
+                GrantStub::ALWAYS_FALSE => Ok(false),
+                GrantStub::INFRA => Err(BusinessError::new(
+                    FailureKind::Unavailable,
+                    "TEST_GRANT_INFRA",
+                    "Synthetic grant infrastructure failure.",
+                )),
+                _ => {
+                    let connection = unit.expect("grant probe requires the lent unit");
+                    sqlx::query_scalar::<_, bool>(
+                        "SELECT EXISTS(SELECT 1 FROM assignments WHERE id=$1 AND company_id=$2 AND user_id=$3 AND role=$4 AND revoked_at IS NULL AND valid_from<=$5 AND valid_until>$5)",
+                    )
+                    .bind(assignment_id)
+                    .bind(company_id)
+                    .bind(user_id)
+                    .bind(role)
+                    .bind(now)
+                    .fetch_one(connection)
+                    .await
+                    .map_err(|_| {
+                        BusinessError::new(
+                            FailureKind::Unavailable,
+                            "TEST_GRANT_PROBE_FAILED",
+                            "Synthetic grant probe failure.",
+                        )
+                    })
+                }
+            }
+        })
+    }
+}
+
 struct People;
 impl OperationsPeopleDirectory for People {
     type Error = BusinessError;
@@ -400,7 +458,8 @@ async fn pg_source_visibility_proves_staff_tasks_and_hides_unproven_sources() {
         .unwrap();
         let mut tx = serializable(&holding).await;
         let mut port = PgOperationsSourceVisibility::new(&actor(), "assignment-1", "ops_agent", 200)
-            .with_purchase_history(PurchaseHistory::granting());
+            .with_purchase_history(PurchaseHistory::granting())
+            .with_assignment_grant(GrantStub(GrantStub::ALWAYS_TRUE));
 
         // Visible: assignee participant in the selected branch scope.
         let visible = port
@@ -671,7 +730,8 @@ async fn pg_source_visibility_proves_owner_kinds_and_hides_foreign_or_out_of_sco
         project_denied.project = false;
         let mut routing_port =
             PgOperationsSourceVisibility::new(&owner_actor(), "assignment-1", "ops_agent", 200)
-                .with_purchase_history(project_denied);
+                .with_purchase_history(project_denied)
+                .with_assignment_grant(GrantStub(GrantStub::DB_PROBE));
         assert!(
             routing_port
                 .visible(
@@ -696,7 +756,8 @@ async fn pg_source_visibility_proves_owner_kinds_and_hides_foreign_or_out_of_sco
         work_denied.work = false;
         let mut routing_port =
             PgOperationsSourceVisibility::new(&owner_actor(), "assignment-1", "ops_agent", 200)
-                .with_purchase_history(work_denied);
+                .with_purchase_history(work_denied)
+                .with_assignment_grant(GrantStub(GrantStub::DB_PROBE));
         assert!(
             routing_port
                 .visible(
@@ -717,6 +778,70 @@ async fn pg_source_visibility_proves_owner_kinds_and_hides_foreign_or_out_of_sco
                 .unwrap()
                 .is_some()
         );
+
+        // Assignment-grant re-proof behind the participant proof:
+        // revoked / foreign-user / absent DB assignments hide the
+        // participant-proven task; unbound refuses loudly; infra
+        // propagates.
+        for assignment in ["assignment-revoked", "assignment-foreign", "assignment-absent"] {
+            let mut stale_grant = PgOperationsSourceVisibility::new(
+                &owner_actor(),
+                assignment,
+                "ops_agent",
+                200,
+            )
+            .with_purchase_history(PurchaseHistory::granting())
+            .with_assignment_grant(GrantStub(GrantStub::DB_PROBE));
+            assert!(
+                stale_grant
+                    .visible(
+                        Some(&mut tx),
+                        &exception_row("e-grant-stale", "staff_task", "task-work", "company"),
+                    )
+                    .await
+                    .unwrap()
+                    .is_none(),
+                "{assignment} must hide on stale grant"
+            );
+        }
+        let mut unbound_grant =
+            PgOperationsSourceVisibility::new(&owner_actor(), "assignment-1", "ops_agent", 200)
+                .with_purchase_history(PurchaseHistory::granting());
+        match unbound_grant
+            .visible(
+                Some(&mut tx),
+                &exception_row("e-grant-unbound", "staff_task", "task-work", "company"),
+            )
+            .await
+            .unwrap_err()
+        {
+            erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(e) => {
+                assert_eq!(e.kind, FailureKind::Unavailable);
+                assert_eq!(e.code, "OPERATIONS_ASSIGNMENT_GRANT_SOURCE_REQUIRED");
+            }
+            erpx_platform_runtime_server::public::postgres::PgTransactionError::Persistence(_) => {
+                panic!("business error must stay business")
+            }
+        }
+        let mut infra_grant =
+            PgOperationsSourceVisibility::new(&owner_actor(), "assignment-1", "ops_agent", 200)
+                .with_purchase_history(PurchaseHistory::granting())
+                .with_assignment_grant(GrantStub(GrantStub::INFRA));
+        match infra_grant
+            .visible(
+                Some(&mut tx),
+                &exception_row("e-grant-infra", "staff_task", "task-work", "company"),
+            )
+            .await
+            .unwrap_err()
+        {
+            erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(e) => {
+                assert_eq!(e.code, "TEST_GRANT_INFRA");
+            }
+            erpx_platform_runtime_server::public::postgres::PgTransactionError::Persistence(_) => {
+                panic!("business error must stay business")
+            }
+        }
 
         // Delegate infra errors propagate (never collapse to hidden).
         let mut infra = PurchaseHistory::granting();
@@ -769,7 +894,8 @@ async fn pg_source_visibility_proves_owner_kinds_and_hides_foreign_or_out_of_sco
             .unwrap_err()
         {
             erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(e) => {
-                assert_eq!(e.code, "OPERATIONS_WORK_TASK_PURCHASE_SOURCE_REQUIRED");
+                // Grant re-proof runs before the purchase gate.
+                assert_eq!(e.code, "OPERATIONS_ASSIGNMENT_GRANT_SOURCE_REQUIRED");
             }
             erpx_platform_runtime_server::public::postgres::PgTransactionError::Persistence(_) => {
                 panic!("business error must stay business")
@@ -868,7 +994,8 @@ async fn pg_source_visibility_readable_post_witness_gates_social_origin_tasks() 
         // Unbound delegate: social-origin task hides fail-closed, plain
         // task (no origin post) is unchanged and visible.
         let mut unbound = PgOperationsSourceVisibility::new(&actor(), "assignment-1", "ops_agent", 200)
-            .with_purchase_history(PurchaseHistory::granting());
+            .with_purchase_history(PurchaseHistory::granting())
+            .with_assignment_grant(GrantStub(GrantStub::ALWAYS_TRUE));
         assert!(
             unbound.visible(Some(&mut tx), &social).await.unwrap().is_none(),
             "unbound delegate must hide social-origin tasks"
@@ -889,7 +1016,8 @@ async fn pg_source_visibility_readable_post_witness_gates_social_origin_tasks() 
             200,
         )
         .with_readable_post(PostWitness(0))
-        .with_purchase_history(PurchaseHistory::granting());
+        .with_purchase_history(PurchaseHistory::granting())
+        .with_assignment_grant(GrantStub(GrantStub::ALWAYS_TRUE));
         let view = readable
             .visible(Some(&mut tx), &social)
             .await
@@ -908,7 +1036,8 @@ async fn pg_source_visibility_readable_post_witness_gates_social_origin_tasks() 
                 200,
             )
             .with_readable_post(PostWitness(mode))
-            .with_purchase_history(PurchaseHistory::granting());
+            .with_purchase_history(PurchaseHistory::granting())
+            .with_assignment_grant(GrantStub(GrantStub::ALWAYS_TRUE));
             assert!(
                 denied
                     .visible(Some(&mut tx), &social)
@@ -927,9 +1056,60 @@ async fn pg_source_visibility_readable_post_witness_gates_social_origin_tasks() 
             200,
         )
         .with_readable_post(PostWitness(3))
-        .with_purchase_history(PurchaseHistory::granting());
+        .with_purchase_history(PurchaseHistory::granting())
+        .with_assignment_grant(GrantStub(GrantStub::ALWAYS_TRUE));
         let error = infra.visible(Some(&mut tx), &social).await.unwrap_err();
         assert!(format!("{error:?}").contains("TEST_POST_INFRA"));
+        tx.rollback().await.unwrap();
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn queue_people_read_executes_identity_assignment_plan_verbatim() {
+    fixture::with_database(1, |holding| async move {
+        migrate(&holding).await;
+        seed(&holding).await;
+        sqlx::raw_sql(
+            "INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status)VALUES('*','ops_agent','Synthetic ops agent',false,1,'active') ON CONFLICT DO NOTHING;\
+             INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at)VALUES\
+              ('*','ops_agent',1,'[\"records.read\"]','[]','[\"holding\"]','synthetic-fixture',0) ON CONFLICT DO NOTHING;\
+             INSERT INTO hr_people(id,user_id,company_id,legal_name,country_code,status,version,created_by,created_at,updated_at,merged_into_id)VALUES\
+              ('person-alice','alice','company','Alice A','TH','active',1,'synthetic-fixture',0,0,NULL),\
+              ('person-bob','bob','company','Bob B','TH','active',1,'synthetic-fixture',0,0,NULL),\
+              ('person-carol','carol','company','Carol C','TH','inactive',1,'synthetic-fixture',0,0,NULL),\
+              ('person-dave','dave','company','Dave D','TH','active',1,'synthetic-fixture',0,0,'person-alice'),\
+              ('person-erin','erin','other','Erin E','TH','active',1,'synthetic-fixture',0,0,NULL) ON CONFLICT DO NOTHING;\
+             INSERT INTO assignments(id,user_id,role,modules_json,company_id,valid_from,valid_until,revoked_at,version,scope_kind,scope_node_id)VALUES\
+              ('assign-alice','alice','ops_agent','[\"operations\"]','company',0,9007199254740991,NULL,3,'holding',NULL),\
+              ('assign-bob','bob','ops_agent','[\"operations\"]','company',0,9007199254740991,100,3,'holding',NULL),\
+              ('assign-carol','carol','ops_agent','[\"operations\"]','company',0,9007199254740991,NULL,3,'holding',NULL),\
+              ('assign-dave','dave','ops_agent','[\"operations\"]','company',0,9007199254740991,NULL,3,'holding',NULL),\
+              ('assign-erin','erin','ops_agent','[\"operations\"]','other',0,9007199254740991,NULL,3,'holding',NULL),\
+              ('assign-frank','frank','ops_agent','[\"operations\"]','company',0,9007199254740991,NULL,3,'holding',NULL) ON CONFLICT DO NOTHING;",
+        )
+        .execute(holding.raw())
+        .await
+        .unwrap();
+        let mut tx = serializable(&holding).await;
+        // Only alice survives every plan predicate: bob's assignment is
+        // revoked at the read instant, carol's person is inactive, dave
+        // is merged, erin is another company, frank has no people row.
+        let people = read_operations_queue_people(&mut tx, "company", 200)
+            .await
+            .unwrap();
+        assert_eq!(
+            people,
+            vec![PersonOption {
+                id: "alice".into(),
+                name: "Alice A".into(),
+            }]
+        );
+        // An empty company bind is refused by the registered plan itself.
+        let refused = read_operations_queue_people(&mut tx, "", 200)
+            .await
+            .unwrap_err();
+        assert!(format!("{refused:?}").contains("IDENTITY_CONTROL_READ_PLAN_INVALID"));
         tx.rollback().await.unwrap();
     })
     .await;

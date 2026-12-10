@@ -31,12 +31,15 @@
 //! | `maintenance_plan` / `maintenance_work` | `records.read` + `maintenance` module | maintenance `read_record_source` + selected-scope post-check + `RD_RECORD_PLAN_SOURCE` / `RD_RECORD_WORK_SOURCE` assignment re-proof (records.read) |
 //! | unknown kind | — | hidden |
 //!
-//! Documented gaps versus the TypeScript oracle: the DB-current
-//! assignment re-proof inside the staff-task grant plan
-//! (`records_rd_source_policy_assignment_grant`) is not re-run for
-//! staff tasks — composition's authorizer already proves the selected
-//! assignment current at both call sites, and the owner-local
-//! participant read covers the row half. The capture-based kinds
+//! Documented gaps versus the TypeScript oracle: the staff-task
+//! assignment-grant re-proof (`records_rd_source_policy_assignment_grant`,
+//! binds `[assignment, company, user, role, now, now]`) runs behind
+//! the participant proof through an [`OperationsAssignmentGrant`]
+//! delegate bound with `with_assignment_grant` — records' public
+//! surface does not yet re-export the plan resolver, so composition
+//! mounts the execution (see the trait documentation); unbound,
+//! participant-proven tasks refuse loudly with
+//! `OPERATIONS_ASSIGNMENT_GRANT_SOURCE_REQUIRED`. The capture-based kinds
 //! (commerce/asset/maintenance) re-prove the DB-current assignment
 //! behind their snapshot proofs by executing the owners' registered
 //! source plans verbatim (see `capture_assignment_proven`); pos, pms
@@ -55,8 +58,8 @@
 //! reads actually executed. (The PMS href is exact since the owner
 //! snapshot exposed its link facts; see `pms_href`.)
 use crate::application::queue_read::{
-    OperationsPurchaseHistory, OperationsReadFuture, OperationsReadablePost,
-    OperationsSourceVisibility,
+    OperationsAssignmentGrant, OperationsPurchaseHistory, OperationsReadFuture,
+    OperationsReadablePost, OperationsSourceVisibility,
 };
 use crate::domain::queue_read::{OperationsReadActor, QueueException, SourceView};
 use crate::domain::staff_tasks::{StaffTaskActor, TaskRow};
@@ -298,6 +301,7 @@ pub struct PgOperationsSourceVisibility {
     now: i64,
     readable_post: Option<Box<dyn OperationsReadablePost + Send>>,
     purchase_history: Option<Box<dyn OperationsPurchaseHistory + Send>>,
+    assignment_grant: Option<Box<dyn OperationsAssignmentGrant + Send>>,
 }
 
 impl PgOperationsSourceVisibility {
@@ -314,6 +318,7 @@ impl PgOperationsSourceVisibility {
             now,
             readable_post: None,
             purchase_history: None,
+            assignment_grant: None,
         }
     }
 
@@ -340,6 +345,40 @@ impl PgOperationsSourceVisibility {
     ) -> Self {
         self.purchase_history = Some(Box::new(delegate));
         self
+    }
+
+    /// Bind the staff-task assignment-grant re-proof (additive:
+    /// existing constructions keep compiling and behave fail-loud —
+    /// participant-proven tasks refuse with
+    /// `OPERATIONS_ASSIGNMENT_GRANT_SOURCE_REQUIRED` — until bound).
+    /// Composition executes the Records
+    /// `records_rd_source_policy_assignment_grant` plan here; see
+    /// [`OperationsAssignmentGrant`] for the locus.
+    pub fn with_assignment_grant(
+        mut self,
+        delegate: impl OperationsAssignmentGrant + Send + 'static,
+    ) -> Self {
+        self.assignment_grant = Some(Box::new(delegate));
+        self
+    }
+
+    async fn assignment_grant(&mut self, connection: &mut PgConnection) -> Result<bool, Error> {
+        let Some(delegate) = self.assignment_grant.as_mut() else {
+            return Err(self.purchase_required(
+                "OPERATIONS_ASSIGNMENT_GRANT_SOURCE_REQUIRED",
+                "Operations source visibility requires the current Records assignment-grant port, which composition has not mounted.",
+            ));
+        };
+        Ok(delegate
+            .assignment_grant(
+                Some(connection),
+                &self.assignment_id,
+                &self.actor.company_id,
+                &self.actor.user_id,
+                &self.role,
+                self.now,
+            )
+            .await?)
     }
 
     fn purchase_required(&self, code: &'static str, message: &'static str) -> Error {
@@ -460,6 +499,12 @@ impl PgOperationsSourceVisibility {
         match participant {
             Some(source) if source.preview_participant => {}
             _ => return Ok(None),
+        }
+        // Assignment-grant re-proof behind the participant proof (TS
+        // `taskGrant` via the Records grant plan): a stale/foreign
+        // DB assignment hides the task; delegate errors propagate.
+        if !self.assignment_grant(connection).await? {
+            return Ok(None);
         }
         // TS getTask readablePost witness: a social-origin task whose
         // post the actor cannot currently read (or, unbound, cannot be

@@ -65,6 +65,41 @@ pub trait OperationsReadablePost: Send {
     ) -> OperationsReadFuture<'a, Option<()>, BusinessError>;
 }
 
+/// DB-current assignment-grant re-proof for staff tasks (TS
+/// `taskGrant` in `visibleSourceRecord`: the registered Records plan
+/// `records_rd_source_policy_assignment_grant` binds
+/// `[assignment, company, user, role, now, now]` and requires the
+/// assignment active, the principal active, and `records.read` on the
+/// role). `Ok(true)` proves the selected assignment is still current
+/// in the database; `Ok(false)` hides the task; errors propagate
+/// unchanged. The default refuses loudly until composition mounts the
+/// Records plan execution — records' public surface does not yet
+/// re-export `native_records_read_sql::{read_statement,
+/// RD_SOURCE_POLICY_ASSIGNMENT_GRANT}`, so the delegate locus is
+/// composition (one-line records public export, then execute the plan
+/// verbatim renumbered); operations carries the records dependency
+/// for the owner-side executor once that export lands.
+pub trait OperationsAssignmentGrant: Send {
+    fn assignment_grant<'a>(
+        &'a mut self,
+        unit: Option<&'a mut sqlx::PgConnection>,
+        assignment_id: &'a str,
+        company_id: &'a str,
+        user_id: &'a str,
+        role: &'a str,
+        now: i64,
+    ) -> OperationsReadFuture<'a, bool, BusinessError> {
+        let _ = (unit, assignment_id, company_id, user_id, role, now);
+        Box::pin(async {
+            Err(BusinessError::new(
+                FailureKind::Unavailable,
+                "OPERATIONS_ASSIGNMENT_GRANT_SOURCE_REQUIRED",
+                "Operations source visibility requires the current Records assignment-grant port, which composition has not mounted.",
+            ))
+        })
+    }
+}
+
 /// History-purpose Commercial capability for the support-ticket source
 /// read (TS `getSupportTicket` `requirePurchase`, purpose `history`).
 pub const SUPPORT_TICKET_CAPABILITY: &str = "support.tickets";
