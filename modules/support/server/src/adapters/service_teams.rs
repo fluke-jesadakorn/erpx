@@ -3,6 +3,7 @@
 //! The caller owns the Holding transaction, current IAM/Organization/People
 //! authority and command receipt/audit/outbox. This adapter writes only Support
 //! service-team rows and never checks out a pool or commits independently.
+use crate::adapters::native_support_read_sql;
 use crate::application::service_teams::{
     OrgNode, RecordScope, ServiceTeamActor, ServiceTeamPlan, ServiceTeamRow,
 };
@@ -131,26 +132,120 @@ pub async fn organization_node(
     .transpose()
 }
 
+/// Renumber a registered plan's `?` markers to Postgres `$n` binds,
+/// in placeholder order (the registered-plan style used across the
+/// native read adapters).
+fn numbered(sql: &str) -> String {
+    let mut out = String::with_capacity(sql.len() + 8);
+    let mut index = 0_usize;
+    for ch in sql.chars() {
+        if ch == '?' {
+            index += 1;
+            out.push('$');
+            out.push_str(&index.to_string());
+        } else {
+            out.push(ch);
+        }
+    }
+    out
+}
+
+/// Retained `serviceMember(scope, userId)`: an unrevoked,
+/// time-valid assignment in the Company covers the requested scope
+/// (holding scope covers all; branch/department scopes match their
+/// node). Executes the registered `support_rd_service_member` plan
+/// verbatim on the caller's connection; binds are
+/// `[company_id, user_id, branch_id, department_id]` (scope binds
+/// null-or-equal through the plan's scope predicates).
 pub async fn service_member(
     c: &mut PgConnection,
     scope: &RecordScope,
     user_id: &str,
 ) -> Result<bool, Error> {
-    Ok(sqlx::query_scalar::<_, i32>(
-        "SELECT 1 FROM assignments a WHERE a.company_id=$1 AND a.user_id=$2 \
-         AND a.revoked_at IS NULL \
-         AND a.valid_from<=(floor(extract(epoch FROM clock_timestamp())*1000)::bigint) \
-         AND a.valid_until>(floor(extract(epoch FROM clock_timestamp())*1000)::bigint) \
-         AND (a.scope_kind='holding' OR (a.scope_kind='branch' AND a.scope_node_id=$3) \
-           OR (a.scope_kind='department' AND a.scope_node_id=$4))",
+    let statement = native_support_read_sql::read_statement(
+        native_support_read_sql::RD_SERVICE_MEMBER,
     )
-    .bind(scope.company_id.as_str())
-    .bind(user_id)
-    .bind(scope.branch_id.as_deref())
-    .bind(scope.department_id.as_deref())
-    .fetch_optional(&mut *c)
-    .await?
-    .is_some())
+    .expect("service member read statement must be registered");
+    assert_eq!(
+        statement.sql.matches('?').count(),
+        statement.bind_count,
+        "service member plan bind count drift"
+    );
+    Ok(sqlx::query_scalar::<_, i32>(sqlx::AssertSqlSafe(numbered(statement.sql)))
+        .bind(scope.company_id.as_str())
+        .bind(user_id)
+        .bind(scope.branch_id.as_deref())
+        .bind(scope.department_id.as_deref())
+        .fetch_optional(&mut *c)
+        .await?
+        .is_some())
+}
+
+/// One retained service-team handler (`ServiceHandler`): the member's
+/// canonical principal user id, responsibility and display name.
+/// Support-owned transport shape; composition maps it 1:1 onto the
+/// Records `RequestAccessHandlerFact`.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ServiceHandlerFact {
+    pub user_id: String,
+    pub responsibility: String,
+    pub name: String,
+}
+
+/// Retained `teamHandlers(scope, teamId)` (Records request-access
+/// binding): active-team members named via the registered
+/// `support_rd_service_team_members_named` plan (binds
+/// `[team_id, company_id]`), deduplicated by canonical principal
+/// (`principals` maps a member user id to its current principal;
+/// unmapped ids are their own principal — composition resolves the
+/// map from the Identity principals read), first-seen order, then
+/// filtered to members holding an active assignment covering
+/// `scope` ([`service_member`]). No team (`None`) returns no
+/// handlers without a read, exactly as retained.
+pub async fn team_handlers(
+    c: &mut PgConnection,
+    scope: &RecordScope,
+    team_id: Option<&str>,
+    principals: &std::collections::BTreeMap<String, String>,
+) -> Result<Vec<ServiceHandlerFact>, Error> {
+    let Some(team_id) = team_id else {
+        return Ok(Vec::new());
+    };
+    let statement = native_support_read_sql::read_statement(
+        native_support_read_sql::RD_SERVICE_TEAM_MEMBERS_NAMED,
+    )
+    .expect("service team members named read statement must be registered");
+    assert_eq!(
+        statement.sql.matches('?').count(),
+        statement.bind_count,
+        "service team members named plan bind count drift"
+    );
+    let rows = sqlx::query(sqlx::AssertSqlSafe(numbered(statement.sql)))
+        .bind(team_id)
+        .bind(scope.company_id.as_str())
+        .fetch_all(&mut *c)
+        .await?;
+    let mut seen: Vec<String> = Vec::new();
+    let mut handlers = Vec::new();
+    for row in rows {
+        let member_user_id: String = row.try_get("user_id")?;
+        let canonical = principals
+            .get(&member_user_id)
+            .cloned()
+            .unwrap_or(member_user_id);
+        if seen.contains(&canonical) {
+            continue;
+        }
+        seen.push(canonical.clone());
+        if service_member(c, scope, &canonical).await? {
+            handlers.push(ServiceHandlerFact {
+                user_id: canonical,
+                responsibility: row.try_get("responsibility")?,
+                name: row.try_get("name")?,
+            });
+        }
+    }
+    Ok(handlers)
 }
 
 /// Exact ordered scope validation used by the TypeScript adapter.
@@ -514,4 +609,168 @@ pub async fn service_team_options(
         "members": members,
         "teams": projected,
     }))
+}
+
+#[cfg(test)]
+#[path = "../../../../../tests/support/rust-postgres.rs"]
+mod fixture;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use erpx_platform_runtime_server::public::postgres::{
+        DatabasePool, MigrationTrack, load_migrations, migrate_database,
+    };
+    use sqlx::Connection;
+    use std::collections::BTreeMap;
+
+    fn scope(branch: Option<&str>, department: Option<&str>) -> RecordScope {
+        RecordScope {
+            company_id: "company".into(),
+            branch_id: branch.map(str::to_owned),
+            department_id: department.map(str::to_owned),
+        }
+    }
+
+    async fn setup(pool: &DatabasePool) {
+        let root =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
+        let files = load_migrations(root, MigrationTrack::HoldingWrite)
+            .await
+            .unwrap();
+        migrate_database(pool, MigrationTrack::HoldingWrite, &files)
+            .await
+            .unwrap();
+        sqlx::raw_sql(
+            "INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status) VALUES \
+             ('*','custom_native_authority','Native authority',false,1,'active');\
+             INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at) VALUES \
+             ('*','custom_native_authority',1,'[]','[]','[\"holding\",\"branch\",\"department\"]','fixture',0);\
+             INSERT INTO assignments(id,user_id,role,modules_json,company_id,branch_id,valid_from,valid_until,version,scope_kind,scope_node_id,revoked_at) VALUES \
+             ('a-holding','holding-user','custom_native_authority','[]','company',NULL,0,9999999999999,1,'holding',NULL,NULL),\
+             ('a-branch','branch-user','custom_native_authority','[]','company','branch-1',0,9999999999999,1,'branch','branch-1',NULL),\
+             ('a-revoked','revoked-user','custom_native_authority','[]','company',NULL,0,9999999999999,1,'holding',NULL,1),\
+             ('a-expired','expired-user','custom_native_authority','[]','company',NULL,9999999999998,9999999999999,1,'holding',NULL,NULL),\
+             ('a-lead','lead-user','custom_native_authority','[]','company',NULL,0,9999999999999,1,'holding',NULL,NULL),\
+             ('a-alias','alias-user','custom_native_authority','[]','company',NULL,0,9999999999999,1,'holding',NULL,NULL);\
+             INSERT INTO hr_people(id,user_id,company_id,legal_name,country_code,status,version,created_by,created_at,updated_at) VALUES \
+             ('person-lead','lead-user','company','Lead Person','TH','active',1,'fixture',0,0),\
+             ('person-alias','alias-user','company','Alias Person','TH','active',1,'fixture',0,0),\
+             ('person-principal','principal-user','company','Principal Person','TH','active',1,'fixture',0,0);\
+             INSERT INTO service_teams(id,company_id,name,active,version,configuration_json,created_by,created_at,updated_at) VALUES \
+             ('team-1','company','Team One',1,1,'{}','fixture',0,0),\
+             ('team-inactive','company','Team Off',0,1,'{}','fixture',0,0);\
+             INSERT INTO service_team_members(company_id,team_id,user_id,responsibility) VALUES \
+             ('company','team-1','lead-user','lead'),\
+             ('company','team-1','alias-user','member'),\
+             ('company','team-1','revoked-user','member'),\
+             ('company','team-inactive','lead-user','lead')",
+        )
+        .execute(pool.raw())
+        .await
+        .unwrap();
+    }
+
+    #[test]
+    fn numbered_renumbers_placeholders_in_bind_order() {
+        assert_eq!(numbered("a=? AND b=? AND c=?"), "a=$1 AND b=$2 AND c=$3");
+        assert_eq!(numbered("no binds"), "no binds");
+    }
+
+    #[tokio::test]
+    async fn service_member_scope_and_team_handlers_over_postgres() {
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            return;
+        }
+        fixture::with_database(2, |pool| async move {
+            setup(&pool).await;
+            let mut connection = pool.raw().acquire().await.unwrap();
+            let mut tx = connection
+                .begin_with("BEGIN ISOLATION LEVEL SERIALIZABLE")
+                .await
+                .unwrap();
+
+            // Holding scope covers any branch/department scope.
+            assert!(
+                service_member(&mut tx, &scope(Some("branch-9"), Some("dept-9")), "holding-user")
+                    .await
+                    .unwrap()
+            );
+            // Branch assignment covers only its own branch.
+            assert!(
+                service_member(&mut tx, &scope(Some("branch-1"), None), "branch-user")
+                    .await
+                    .unwrap()
+            );
+            assert!(
+                !service_member(&mut tx, &scope(Some("branch-2"), None), "branch-user")
+                    .await
+                    .unwrap()
+            );
+            // Revoked and not-yet-valid assignments never read member.
+            assert!(
+                !service_member(&mut tx, &scope(None, None), "revoked-user")
+                    .await
+                    .unwrap()
+            );
+            assert!(
+                !service_member(&mut tx, &scope(None, None), "expired-user")
+                    .await
+                    .unwrap()
+            );
+
+            // No team: no handlers, no read.
+            assert!(
+                team_handlers(&mut tx, &scope(None, None), None, &BTreeMap::new())
+                    .await
+                    .unwrap()
+                    .is_empty()
+            );
+            // Inactive team: the named plan requires active=1.
+            assert!(
+                team_handlers(
+                    &mut tx,
+                    &scope(None, None),
+                    Some("team-inactive"),
+                    &BTreeMap::new()
+                )
+                .await
+                .unwrap()
+                .is_empty()
+            );
+            // Active team: lead (member) kept, revoked member filtered
+            // by service_member; alias member dedupes onto its
+            // canonical principal (whose own membership is then
+            // checked — principal-user has no assignment: dropped).
+            let mut principals = BTreeMap::new();
+            principals.insert("alias-user".to_owned(), "principal-user".to_owned());
+            let handlers = team_handlers(
+                &mut tx,
+                &scope(None, None),
+                Some("team-1"),
+                &principals,
+            )
+            .await
+            .unwrap();
+            assert_eq!(handlers.len(), 1);
+            assert_eq!(handlers[0].user_id, "lead-user");
+            assert_eq!(handlers[0].responsibility, "lead");
+            assert_eq!(handlers[0].name, "Lead Person");
+            // Without the principal mapping the alias member (active
+            // holding assignment) survives under its own id.
+            let handlers = team_handlers(
+                &mut tx,
+                &scope(None, None),
+                Some("team-1"),
+                &BTreeMap::new(),
+            )
+            .await
+            .unwrap();
+            let ids: Vec<&str> = handlers.iter().map(|h| h.user_id.as_str()).collect();
+            assert_eq!(ids, ["alias-user", "lead-user"]);
+
+            tx.rollback().await.unwrap();
+        })
+        .await;
+    }
 }

@@ -8,9 +8,9 @@ pub const CONTRACT_VERSION: &str = "support.service-teams.v1";
 pub use crate::adapters::service_teams_pg::PgServiceTeams;
 
 pub use crate::adapters::service_teams::{
-    apply_plan, authority_snapshot, company_member, current_team, lock_service_team_sources,
-    organization_node, overlapping_teams, replay, service_member, service_team_options,
-    validate_service_scope,
+    ServiceHandlerFact, apply_plan, authority_snapshot, company_member, current_team,
+    lock_service_team_sources, organization_node, overlapping_teams, replay, service_member,
+    service_team_options, team_handlers, validate_service_scope,
 };
 
 pub use crate::application::service_teams::{
