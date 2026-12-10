@@ -21,16 +21,21 @@
 //! The count quality-disposal branch is included (its combined
 //! settle/history semantics over `sales.orders` +
 //! `inventory.stock-core`). The four marked initial-physical-stock
-//! branches (service/POS/manufacturing/initial) are detected exactly
-//! and refused loudly with `FLOW_COUNT_MARKED_PORT_UNAVAILABLE`
-//! instead of falling through to the standard branch: their
-//! queued-authority/source-proof machinery is not yet bound here.
+//! branches (service/POS/manufacturing/initial) run through
+//! `marked_count_authority::require_marked_count_flow_read` before the
+//! enforcement-mode check, exactly like the retained TS guard: marker
+//! detection, scope/permission, the composition-bound
+//! `MarkedCountAuthorityPort` (queued authority + production modules),
+//! the scoped native source proof, and enforced purchase history.
 //! Command guards (`workContextGuards`/`iamMutationGuards` batches)
 //! are write-path assertions and are not part of this read.
+use crate::adapters::marked_count_authority::{
+    MarkedCountAuthorityPort, require_marked_count_flow_read,
+};
 use crate::adapters::native_command_sql::{
     INVENTORY_RD_COUNT_SCOPE_ALLOWED, INVENTORY_RD_QUALITY_COUNT_SOURCE,
-    INVENTORY_RD_TRANSFER_SCOPE_ALLOWED, RD_COUNT_MARKED_EXISTS, RD_COUNT_SOURCE_ROW,
-    RD_TRANSFER_PURCHASE_SOURCE, read_statement,
+    INVENTORY_RD_TRANSFER_SCOPE_ALLOWED, RD_COUNT_SOURCE_ROW, RD_TRANSFER_PURCHASE_SOURCE,
+    read_statement,
 };
 use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
 use erpx_platform_shared_server::public::{BusinessError, FailureKind, TimestampMillis};
@@ -85,15 +90,7 @@ pub trait InventoryPurchaseAccessPort: Send + Sync {
     ) -> PgWorkFuture<'a, BTreeMap<String, InventoryPurchasedAccess>, BusinessError>;
 }
 
-/// The four marked-count markers (`*-initial-physical-stock-count-source-sql.ts`).
-const COUNT_MARKERS: [&str; 4] = [
-    "_initialPhysicalStockCount",
-    "_manufacturingInitialPhysicalStockCount",
-    "_posInitialPhysicalStockCount",
-    "_serviceInitialPhysicalStockCount",
-];
-
-fn numbered(sql: &str) -> String {
+pub(crate) fn numbered(sql: &str) -> String {
     let mut out = String::with_capacity(sql.len() + 8);
     let mut index = 0_usize;
     for ch in sql.chars() {
@@ -108,7 +105,7 @@ fn numbered(sql: &str) -> String {
     out
 }
 
-fn statement_sql(kind: &str) -> String {
+pub(crate) fn statement_sql(kind: &str) -> String {
     let statement =
         read_statement(kind).expect("inventory flow guard statement must be registered");
     numbered(statement.sql)
@@ -214,12 +211,16 @@ async fn require_transfer_current(
 }
 
 /// Retained `requireCountPurchasedRead(database, actor, id)` read half.
+/// Marked initial-physical counts are proven through
+/// `require_marked_count_flow_read` before the enforcement-mode check,
+/// exactly like the retained TS guard; `authority` is composition-bound.
 pub async fn require_count_flow_read(
     connection: &mut PgConnection,
     actor: &InventoryFlowActor,
     id: &str,
     now: TimestampMillis,
     facts: &dyn InventoryPurchaseAccessPort,
+    authority: &dyn MarkedCountAuthorityPort,
 ) -> TxResult<Option<InventoryPurchasedAccess>> {
     count_flow_read(
         connection,
@@ -228,6 +229,7 @@ pub async fn require_count_flow_read(
         now,
         commerce_enforcement_mode()?,
         facts,
+        authority,
     )
     .await
 }
@@ -239,23 +241,12 @@ async fn count_flow_read(
     now: TimestampMillis,
     mode: InventoryEnforcementMode,
     facts: &dyn InventoryPurchaseAccessPort,
+    authority: &dyn MarkedCountAuthorityPort,
 ) -> TxResult<Option<InventoryPurchasedAccess>> {
-    for marker in COUNT_MARKERS {
-        let marked: Option<i32> = sqlx::query_scalar(AssertSqlSafe(
-            statement_sql(RD_COUNT_MARKED_EXISTS).as_str(),
-        ))
-        .bind(marker)
-        .bind(id)
-        .fetch_optional(&mut *connection)
-        .await?;
-        if marked.is_some() {
-            return Err(BusinessError::new(
-                FailureKind::Unavailable,
-                "FLOW_COUNT_MARKED_PORT_UNAVAILABLE",
-                "Marked initial physical stock counts are not covered by this flow port yet.",
-            )
-            .into());
-        }
+    if let Some(access) =
+        require_marked_count_flow_read(connection, actor, id, now, facts, authority).await?
+    {
+        return Ok(Some(access));
     }
     if mode == InventoryEnforcementMode::Disabled {
         return Ok(None);
@@ -445,6 +436,22 @@ mod tests {
         }
     }
 
+    /// Scripted queued authority: the marked branch's composition-bound
+    /// port, allowing here so the flow test exercises proof/purchase.
+    struct FakeAuthority;
+
+    impl MarkedCountAuthorityPort for FakeAuthority {
+        fn require_marked_authority<'a>(
+            &'a self,
+            _connection: &'a mut PgConnection,
+            _actor: &'a InventoryFlowActor,
+            _kind: crate::adapters::marked_count_authority::MarkedCountKind,
+            _now: TimestampMillis,
+        ) -> PgWorkFuture<'a, (), BusinessError> {
+            Box::pin(async move { Ok(()) })
+        }
+    }
+
     async fn setup(pool: &erpx_platform_runtime_server::public::postgres::DatabasePool) {
         let root =
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
@@ -501,6 +508,7 @@ mod tests {
                 .unwrap();
             let denied = FakeFacts { history: false };
             let granted = FakeFacts { history: true };
+            let authority = FakeAuthority;
 
             // Disabled admits without any source read.
             let access = count_flow_read(
@@ -510,6 +518,7 @@ mod tests {
                 now,
                 InventoryEnforcementMode::Disabled,
                 &denied,
+                &authority,
             )
             .await
             .unwrap();
@@ -526,7 +535,9 @@ mod tests {
             .unwrap();
             assert_eq!(access, None);
 
-            // Marked counts are detected before every other branch.
+            // Marked counts are detected before every other branch —
+            // even in disabled mode — and then need their scoped source
+            // proof, which this marker-only receipt does not carry.
             let error = count_flow_read(
                 &mut transaction,
                 &actor(),
@@ -534,13 +545,14 @@ mod tests {
                 now,
                 InventoryEnforcementMode::Disabled,
                 &denied,
+                &authority,
             )
             .await
             .unwrap_err();
             match error {
                 PgTransactionError::Business(error) => {
-                    assert_eq!(error.kind, FailureKind::Unavailable);
-                    assert_eq!(error.code, "FLOW_COUNT_MARKED_PORT_UNAVAILABLE");
+                    assert_eq!(error.kind, FailureKind::NotFound);
+                    assert_eq!(error.code, "COUNT_NOT_FOUND");
                 }
                 PgTransactionError::Persistence(_) => panic!("business error must stay business"),
             }
@@ -556,6 +568,7 @@ mod tests {
                 now,
                 InventoryEnforcementMode::Enforced,
                 &granted,
+                &authority,
             )
             .await
             .unwrap_err();
@@ -593,6 +606,7 @@ mod tests {
                     now,
                     InventoryEnforcementMode::Enforced,
                     &denied,
+                    &authority,
                 )
                 .await,
                 transfer_flow_read(
@@ -625,6 +639,7 @@ mod tests {
                 now,
                 InventoryEnforcementMode::Enforced,
                 &granted,
+                &authority,
             )
             .await
             .unwrap();
@@ -645,6 +660,7 @@ mod tests {
                         now,
                         InventoryEnforcementMode::Enforced,
                         &granted,
+                        &authority,
                     )
                     .await
                 } else {
