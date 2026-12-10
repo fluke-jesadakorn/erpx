@@ -3,7 +3,10 @@
 //! Composition retains this Control unit through the Holding's final checks.
 use super::account_control_scope::{HoldingAccountControlScope, verify_holding_account_control};
 use super::account_holding_bindings::ConfiguredHoldingRegistry;
-use crate::{application::account_ports::DeviceProof, domain::account_auth::AccountPolicy};
+use crate::{
+    application::account_ports::DeviceProof,
+    domain::account_auth::{AccountPolicy, RequestAudience},
+};
 use erpx_platform_runtime_server::public::postgres::{PersistenceError, PgTransactionError};
 use erpx_platform_shared_server::public::{BusinessError, FailureKind, HoldingId};
 use sqlx::{Connection, PgConnection, Row};
@@ -161,6 +164,50 @@ fn commercial_session_current(
         && parent_absolute_expires_at
             <= authenticated_at + crate::domain::account_auth::SESSION_LIFETIME_MS
         && authenticated_at == parent_authenticated_at
+}
+
+/// TS binding step of `withPlatformCommercialAuthority`: the
+/// binding read must resolve a parent session for the selected
+/// session, else `401 PRODUCT_SESSION_REQUIRED` ("Sign in to
+/// Administration through ERPX Account.") — distinct from a
+/// revoked/expired session. Runs after source locks and before the
+/// account-control session proof, exactly as TS reads the binding
+/// before `assertCurrent`. The `verify_current_*` resolver needs
+/// no probe: its selection is built from the already-proven
+/// account session.
+///
+/// Deviation from the registered plan text, deliberate: TS binds
+/// the plan's hardcoded `audience='admin', environment=
+/// 'development'`, while this Rust entry proves sessions under the
+/// policy-derived Holding audience/environment (the same binds
+/// `read_session` uses). The probe therefore parameterizes
+/// audience/environment from the caller policy instead of executing
+/// the hardcoded literals — same parent-existence decision, same
+/// error, generalized audience contract.
+async fn require_commercial_parent_binding(
+    c: &mut PgConnection,
+    session_id: &str,
+    audience: &str,
+    environment: &str,
+) -> Result<(), Error> {
+    let parent: Option<Option<String>> = sqlx::query_scalar(
+        "SELECT parent_session_id FROM sso_session_bindings \
+         WHERE session_id=$1 AND audience=$2 AND environment=$3",
+    )
+    .bind(session_id)
+    .bind(audience)
+    .bind(environment)
+    .fetch_optional(&mut *c)
+    .await?;
+    match parent {
+        Some(Some(parent_id)) if !parent_id.is_empty() => Ok(()),
+        _ => Err(denied(
+            FailureKind::Unauthenticated,
+            "PRODUCT_SESSION_REQUIRED",
+            "Sign in to Administration through ERPX Account.",
+        )
+        .into()),
+    }
 }
 
 #[cfg(test)]
@@ -566,6 +613,86 @@ mod tests {
         })
         .await;
     }
+
+    #[tokio::test]
+    async fn parent_binding_probe_distinguishes_missing_binding_over_postgres() {
+        use crate::people_fixture as fixture;
+        use erpx_platform_runtime_server::public::postgres::{
+            MigrationTrack, PgTransactionError, load_migrations, migrate_database,
+        };
+        use sqlx::Acquire as _;
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            return;
+        }
+        fixture::with_database(2, |pool| async move {
+            let root =
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
+            let files = load_migrations(root, MigrationTrack::Control).await.unwrap();
+            migrate_database(&pool, MigrationTrack::Control, &files).await.unwrap();
+            let now = NOW;
+            sqlx::raw_sql(
+                "INSERT INTO \"user\"(id,name,email,\"createdAt\",\"updatedAt\") VALUES('user-1','Worker','user@example.test',0,0)",
+            )
+            .execute(pool.raw())
+            .await
+            .unwrap();
+            for id in ["sess-child", "sess-parent"] {
+                sqlx::query(
+                    "INSERT INTO session(id,token,\"userId\",\"createdAt\",\"updatedAt\",\"expiresAt\") \
+                     VALUES($1,$2,'user-1',to_char(to_timestamp($3::double precision/1000) AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"'),to_char(to_timestamp($3::double precision/1000) AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"'),to_char(to_timestamp($4::double precision/1000) AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"'))",
+                )
+                .bind(id)
+                .bind(format!("tok-{id}"))
+                .bind(now - 60_000)
+                .bind(now + 3_600_000)
+                .execute(pool.raw())
+                .await
+                .unwrap();
+            }
+            sqlx::raw_sql(
+                "INSERT INTO sso_session_bindings(session_id,audience,environment,parent_session_id,authenticated_at,absolute_expires_at) VALUES \
+                 ('sess-child','admin','development','sess-parent',1699999940000,1700003600000),\
+                 ('sess-parent','account','development',NULL,1699999940000,1700003600000)",
+            )
+            .execute(pool.raw())
+            .await
+            .unwrap();
+
+            let mut connection = pool.raw().acquire().await.unwrap();
+            let mut tx = connection.begin().await.unwrap();
+            // Bound child session passes the probe.
+            super::require_commercial_parent_binding(
+                &mut tx,
+                "sess-child",
+                "admin",
+                "development",
+            )
+            .await
+            .unwrap();
+            // Unknown session and the parentless account binding both
+            // refuse with the exact TS binding refusal.
+            for (session_id, audience) in
+                [("sess-unknown", "admin"), ("sess-parent", "account")]
+            {
+                let error =
+                    super::require_commercial_parent_binding(&mut tx, session_id, audience, "development")
+                        .await
+                        .unwrap_err();
+                match error {
+                    PgTransactionError::Business(error) => {
+                        assert_eq!(error.code, "PRODUCT_SESSION_REQUIRED");
+                        assert_eq!(
+                            error.message,
+                            "Sign in to Administration through ERPX Account."
+                        );
+                    }
+                    other => panic!("expected business refusal, got {other:?}"),
+                }
+            }
+            tx.rollback().await.unwrap();
+        })
+        .await;
+    }
 }
 
 /// The provider-entry Holding is exact composition configuration, never a
@@ -597,11 +724,19 @@ pub async fn verify_platform_commercial_authority(
     {
         return Err(authority().into());
     }
+    if let Some(RequestAudience::Holding { audience }) = policy.audience(host) {
+        require_commercial_parent_binding(c, &selected.session_id, &audience, &policy.environment)
+            .await?;
+    }
     let account = verify_holding_account_control(c, host, proof, policy, registry, now).await?;
     if account.holding_id() != provider_holding
         || account.user_id().as_str() != selected.user_id
         || account.session().id != selected.session_id
     {
+        // Selected-vs-proven-account mismatch stays the Rust
+        // composition contract (403 authority-required, pinned by
+        // the collaboration integration suite); the TS row-user
+        // mismatch inside `inspect` is 401 SESSION_REVOKED.
         return Err(authority().into());
     }
     let (source, can_manage) = inspect(c, &selected, operation, now).await?;
