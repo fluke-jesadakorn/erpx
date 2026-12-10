@@ -9295,6 +9295,15 @@
           "cutover.marketing.selected-candidate-read"
         ],
         "evidence": "Marketing owner slice merged: modules/marketing/server/src/adapters/lead_candidate.rs now binds the original-form provenance on candidate point/list reads (form kind/version, captured activate at c.form_version, immutable version-1 form_submit, non-trivial consent), so unprovenanced candidates return no row/404 like the TypeScript purchase-source witness. Four new wire tests cover unsigned/opaque denial, unprovenanced/missing candidates, enforced purchase detail denial and retired-form activation; the campaign PG suite seeds the new provenance. Checks: cargo check clean, marketing lib 63/0, lead HTTP 10/0, campaign 18/0. Composition affordances, existence ordering, config and cutover remain open."
+      },
+      {
+        "at": "2026-12-10T02:04:40.414Z",
+        "commit": "15685afc1343c8365624d836e38049c842c95cf5",
+        "bundles": [
+          "cutover.files.ordinary-attachment-content",
+          "cutover.files.link-content"
+        ],
+        "evidence": "Two more owner-local Files-authority facades merged. Records 69ed130d3: read_employee_request_attachment_facts + require_employee_request_attachment_current expose the retained scoped FOR SHARE source read (now selecting category/team_id) plus a pure upload-policy/purpose decision, leaving visibility/approver semantics to composition's request_access (records lib 121/0, native-records-read 11/11, composition check clean; the one pre-existing commerce CTE PG failure is unrelated). Brand 15685afc1: read_brand_attachment_scope covers holding equality, active-branch check and storefront equality-only exactly like the TS oracle, reusing the shared FOR SHARE target queries; brand lib 36/0, brand_identity_policy 8/8, and both DB-gated brand_attachment/files_brand_authority tests pass. Composition wiring of these facades into the generic AttachmentContentAuthority remains lead-side."
       }
     ],
     "historicalExecutionPlans": [
