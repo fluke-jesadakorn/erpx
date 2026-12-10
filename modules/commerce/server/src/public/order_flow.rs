@@ -10,8 +10,9 @@
 pub use crate::adapters::order_flow::{
     CommerceEnforcementMode, CommerceFlowActor, CommerceHistoryDenial, CommerceOrderFlowFacts,
     CommerceOrderFlowRecord, CommercePurchaseAccessPort, CommercePurchasedAccess,
-    commerce_flow_can_act, commerce_flow_manage_blocked, commerce_flow_new_work,
-    commerce_kind_capability, read_order_flow_facts, require_order_flow_read,
+    PgCommerceOrderFlowFacts, commerce_flow_can_act, commerce_flow_manage_blocked,
+    commerce_flow_new_work, commerce_kind_capability, read_order_flow_facts,
+    require_order_flow_read,
 };
 
 /// Contract version of this owner-local port.

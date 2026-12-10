@@ -43,6 +43,7 @@ use crate::adapters::native_commerce_read_sql::{
 use crate::adapters::native_lane_14::domain::{expected_columns, unavailable};
 use crate::adapters::native_lane_14::{LaneKind, render, statement_for};
 use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
+use erpx_workflow_server::public::flow_resolution::FlowResolutionActor;
 use erpx_platform_shared_server::public::{BusinessError, FailureKind, TimestampMillis};
 use sqlx::{AssertSqlSafe, Column, PgConnection, Row};
 use std::collections::{BTreeMap, BTreeSet};
@@ -482,6 +483,42 @@ pub async fn read_order_flow_facts(
     })
 }
 
+/// Workflow `CommerceOrderFlowFactsPort` binding (adapter shape):
+/// the commerce facts read above, projected by composition onto
+/// the workflow `OrderFlowFacts` (1:1 field copy) in the trait
+/// impl it writes. `None` mirrors the absent-record arm exactly
+/// (missing or foreign-company order id); actor branch/department
+/// scope does not filter the facts read — the retained
+/// `workflowDocument` record read is company-scoped only, and
+/// scope enforcement lives in the resolver's purchase guard, as
+/// retained. The workflow trait itself cannot be implemented
+/// outside the workflow crate today because `OrderFlowFacts` is
+/// not re-exported from workflow's public surface (see the public
+/// module docs); this inherent method carries the identical
+/// inputs/outputs minus the workflow fact type name.
+pub struct PgCommerceOrderFlowFacts;
+
+impl PgCommerceOrderFlowFacts {
+    /// Read the workflow order facts for one order id under the
+    /// actor's company: `None` when the record is absent or
+    /// foreign-company, otherwise the commerce facts (whose
+    /// `record` is present by construction).
+    pub async fn order_facts(
+        &self,
+        connection: &mut PgConnection,
+        actor: &FlowResolutionActor,
+        id: &str,
+        _now: TimestampMillis,
+    ) -> TxResult<Option<CommerceOrderFlowFacts>> {
+        let facts = read_order_flow_facts(connection, &actor.company_id, id).await?;
+        Ok(if facts.record.is_none() {
+            None
+        } else {
+            Some(facts)
+        })
+    }
+}
+
 #[cfg(test)]
 #[path = "../../../../../tests/support/rust-postgres.rs"]
 mod fixture;
@@ -860,6 +897,114 @@ mod tests {
                     .unwrap();
                 assert_eq!(facts, CommerceOrderFlowFacts::default(), "{company}/{id}");
             }
+            transaction.rollback().await.unwrap();
+        })
+        .await;
+    }
+
+    fn flow_actor(company: &str, branch: Option<&str>) -> FlowResolutionActor {
+        FlowResolutionActor {
+            user_id: "creator".into(),
+            company_id: company.into(),
+            assignment_id: "assignment-creator".into(),
+            role: "sales_operator".into(),
+            branch_id: branch.map(str::to_owned),
+            department_id: None,
+            has_inventory_read: false,
+            has_commerce_read: true,
+            has_leave_evidence_read: false,
+            has_authority_context: false,
+            session_id: None,
+            authority_revision: None,
+            assignment_version: None,
+            role_revision: None,
+            identity_version: None,
+            emergency_until: None,
+            hr_appointment_version: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn workflow_trait_facts_option_semantics_over_postgres() {
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            return;
+        }
+        fixture::with_database(2, |pool| async move {
+            setup(&pool).await;
+            let mut connection = pool.raw().acquire().await.unwrap();
+            let mut transaction = connection.begin().await.unwrap();
+            let now = TimestampMillis::new(NOW);
+            let port = PgCommerceOrderFlowFacts;
+
+            // Service-lines order with fulfillment witnesses: all true.
+            let facts = port
+                .order_facts(
+                    &mut transaction,
+                    &flow_actor("company", Some("branch")),
+                    "order-sales",
+                    now,
+                )
+                .await
+                .unwrap()
+                .expect("sales order facts");
+            assert!(facts.has_service_lines);
+            assert!(facts.fulfillment_pending);
+            assert!(facts.fulfillment_ready);
+            assert!(facts.fulfillment_stock_gl);
+
+            // Stock-only purchase order: present, every witness false.
+            let facts = port
+                .order_facts(
+                    &mut transaction,
+                    &flow_actor("company", Some("branch")),
+                    "order-purchase",
+                    now,
+                )
+                .await
+                .unwrap()
+                .expect("purchase order facts");
+            assert!(!facts.has_service_lines);
+            assert!(!facts.fulfillment_pending);
+            assert!(!facts.fulfillment_ready);
+            assert!(!facts.fulfillment_stock_gl);
+
+            // Other-branch order still reads: the facts read is
+            // company-scoped only (guard owns scope enforcement).
+            let facts = port
+                .order_facts(
+                    &mut transaction,
+                    &flow_actor("company", Some("branch")),
+                    "order-other-branch",
+                    now,
+                )
+                .await
+                .unwrap()
+                .expect("other-branch order facts");
+            assert!(facts.has_service_lines);
+
+            // Absent and foreign-company ids resolve to None.
+            assert!(
+                port.order_facts(
+                    &mut transaction,
+                    &flow_actor("company", Some("branch")),
+                    "order-missing",
+                    now,
+                )
+                .await
+                .unwrap()
+                .is_none()
+            );
+            assert!(
+                port.order_facts(
+                    &mut transaction,
+                    &flow_actor("foreign", Some("branch")),
+                    "order-sales",
+                    now,
+                )
+                .await
+                .unwrap()
+                .is_none()
+            );
             transaction.rollback().await.unwrap();
         })
         .await;
