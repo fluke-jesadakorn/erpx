@@ -9559,6 +9559,14 @@
           "cutover.work_projection.feed-navigation-runtime"
         ],
         "evidence": "Talent work-rows port 79f8ab44a: typed TalentWorkRow + presentation helpers + pure purchase redaction + PgTalentWork reusing talent_rd_work_applications (talent lib 47/0, talent_work 6/6, PG 1/1 live, evidence/requisition suites green). Catalogue registration f03de0721 adds talent.rust-talent-work.unit and talent.rust-talent-work-postgres.integration (TEST_INVENTORY_MISMATCH from the new test files cleared; talent_work.unit 6/6 under the official runner). WP binding (mapper/probe/purchase supply) remains lead-side; procurement rfq/supplierPromise port in progress on the refilled opencode-go slot. Agents: meta 1 (sales followup), opencode 1 (invoice ports), opencode-go 4 (journal, WP F4b4 follow-on via talent done -> procurement, PMS jiff done -> leave-evidence was go? see ramp note), local 2 finishing; no rate-limit errors observed."
+      },
+      {
+        "at": "2026-12-10T05:44:45.867Z",
+        "commit": "3e9bd17d0ce6b7d50c497964020924f5efb998aa",
+        "bundles": [
+          "cutover.work_projection.feed-navigation-runtime"
+        ],
+        "evidence": "Manufacturing work port 3ba27a327 (typed rows/presentation/purchase overlay over RD_OPEN_ORDERS, serializable guard, deny-to-empty; manufacturing lib 86/0) plus catalogue registration 25ac171bd (manufacturing_work unit 5/5 and postgres 4/4 under the official runner; files committed before catalogue so TEST_INVENTORY_MISMATCH stays clear). POS work port 3e9bd17d0: typed Cash/Refund/Shift/Job rows over the four existing owner plans with purchase drain semantics and deny-to-empty; pos lib 136/0, pos_work_reads_postgres 6/6, workspace 12/12. Ramp refilled +1 per provider on disjoint crates (meta finance money-snapshot, opencode CRM create/identity backends); no rate-limit errors observed."
       }
     ],
     "historicalExecutionPlans": [
