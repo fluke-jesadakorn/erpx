@@ -162,6 +162,7 @@ export async function nativeAgentReadFirst<T = Record<string, unknown>>(
 }
 
 type GuardContext = Readonly<{
+  holdingId?: string;
   companyId?: string;
   db?: SqlDatabase;
   key?: string;
@@ -171,7 +172,13 @@ type GuardContext = Readonly<{
 /**
  * One owner-planned caller-unit guard. Planning and the unchanged Workflow
  * assertion run at execution time on the caller's own unit, so no guard SQL is
- * composed in TypeScript and caller locks stay in place.
+ * composed in TypeScript and caller locks stay in place. Caller-unit flushes
+ * supply `{holdingId, companyId, db, key, now}` through withContext
+ * (spread-merged); forward it merged with the creation defaults so the
+ * assertion executes on that unit. Without a caller context the creation
+ * defaults are forwarded unchanged, as before — this descriptor's prior
+ * fallback was forced forwarding (direct `run()` callers stay on the creation
+ * unit), unlike the identity/operations untouched fallback.
  */
 export function nativeAgentGuard(
   kind: string,
@@ -182,29 +189,24 @@ export function nativeAgentGuard(
   companyId: string,
 ): SqlStatement {
   const bound = [...values];
-  const context: {
-    companyId?: string;
-    db?: SqlDatabase;
-    key?: string;
-    now?: number;
-  } = {};
+  let context: GuardContext | undefined;
   const execute = async (): Promise<SqlResult<Record<string, unknown>>> => {
     const planned = await nativeAgentReadPlan(kind, bound);
-    const target = context.db ?? db;
-    const effect = assertionPlan(target, context.key ?? key, step, planned);
+    const effect = assertionPlan(context?.db ?? db, context?.key ?? key, step, planned);
     return effect
       .withContext({
-        db: target,
-        companyId: context.companyId ?? companyId,
-        key: context.key ?? key,
-        now: context.now ?? Date.now(),
+        ...context,
+        db: context?.db ?? db,
+        companyId: context?.companyId ?? companyId,
+        key: context?.key ?? key,
+        now: context?.now ?? Date.now(),
       })
       .run();
   };
   const descriptor = {
     __nativeWrite: true as const,
     withContext(next: GuardContext) {
-      Object.assign(context, next);
+      context = { ...context, ...next };
       return descriptor;
     },
     bind(...extra: unknown[]) {

@@ -23,6 +23,7 @@ export const AGENT_LOCK_REQUEST_BUDGET = 'ag_lock_request_budget';
 export const AGENT_LOCK_PROVIDER_SOURCES = 'ag_lock_provider_sources';
 
 type LockContext = Readonly<{
+  holdingId?: string;
   companyId?: string;
   db?: SqlDatabase;
   key?: string;
@@ -39,7 +40,10 @@ const record = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
 
 /** Owner-planned caller-unit lock descriptor. Plans on execution so callers can
- * keep synchronous effect arrays and batch the returned statement in order. */
+ * keep synchronous effect arrays and batch the returned statement in order.
+ * Caller-unit flushes supply `{holdingId, companyId, db, key, now}` through
+ * withContext (spread-merged); the lock executes on `context.db` when
+ * supplied, else the creation db, exactly as before. */
 export function nativeAgentLock(
   kind: string,
   values: readonly unknown[],
@@ -47,7 +51,7 @@ export function nativeAgentLock(
 ): SqlStatement {
   if (!/^ag_lock_[a-z0-9_]{1,100}$/.test(kind)) return unavailable();
   const bound = [...values];
-  const context: { companyId?: string; db?: SqlDatabase; key?: string; now?: number } = {};
+  let context: LockContext | undefined;
   const load = async (): Promise<SqlResult<Record<string, unknown>>> => {
     let config;
     try {
@@ -110,7 +114,7 @@ export function nativeAgentLock(
       statement.values.length !== bound.length
     )
       return invalidResponse();
-    const result = await executeNativePlan(context.db ?? db, [
+    const result = await executeNativePlan(context?.db ?? db, [
       { sql: statement.sql, values: statement.values },
     ]);
     return result[0] ?? { results: [], success: true, meta: { changes: 0, duration: 0 } };
@@ -118,7 +122,7 @@ export function nativeAgentLock(
   const descriptor = {
     __nativeWrite: true as const,
     withContext(next: LockContext) {
-      Object.assign(context, next);
+      context = { ...context, ...next };
       return descriptor;
     },
     bind(...extra: unknown[]) {
