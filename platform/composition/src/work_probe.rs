@@ -77,6 +77,15 @@ use erpx_people_payroll_server::public::people_work_source::{
 use erpx_people_payroll_server::public::retirement_work::{
     RetirementWorkActor, filter_retirement_work_items, read_retirement_work_items,
 };
+use erpx_inventory_server::public::stock_count_work::{
+    StockCountSourceAccess, StockCountWorkActor, read_stock_count_work_rows,
+};
+use erpx_inventory_server::public::transfer_work::{
+    TransferSourceAccess, TransferWorkActor, read_transfer_work_rows,
+};
+use erpx_people_payroll_server::public::expense_work::{
+    ExpenseWorkActor, ExpenseWorkPurchase, read_expense_work_rows_pg,
+};
 use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
 use erpx_procurement_server::public::procurement_work::{
     PgProcurementWork, ProcurementPurchasingAccess, ProcurementWorkActor, rfq_work,
@@ -563,33 +572,6 @@ fn people_package_mode() -> Result<PackageEnforcementMode, Error> {
 }
 
 impl DomainWorkProbe for WorkSnapshotProbe {
-    fn expense_rows<'a>(
-        &'a self,
-        _connection: &'a mut PgConnection,
-        _current: &'a AuthorizedWorkContext,
-        _now: TimestampMillis,
-    ) -> PgWorkFuture<'a, Vec<ExpenseWorkRow>, BusinessError> {
-        Box::pin(async move { unavailable() })
-    }
-
-    fn stock_count_rows<'a>(
-        &'a self,
-        _connection: &'a mut PgConnection,
-        _current: &'a AuthorizedWorkContext,
-        _now: TimestampMillis,
-    ) -> PgWorkFuture<'a, Vec<StockCountWorkRow>, BusinessError> {
-        Box::pin(async move { unavailable() })
-    }
-
-    fn transfer_rows<'a>(
-        &'a self,
-        _connection: &'a mut PgConnection,
-        _current: &'a AuthorizedWorkContext,
-        _now: TimestampMillis,
-    ) -> PgWorkFuture<'a, Vec<TransferWorkRow>, BusinessError> {
-        Box::pin(async move { unavailable() })
-    }
-
     fn staff_task_rows<'a>(
         &'a self,
         _connection: &'a mut PgConnection,
@@ -2954,6 +2936,292 @@ impl DomainWorkProbe for WorkSnapshotProbe {
                 now,
             )
             .await
+        })
+    }
+
+    fn stock_count_rows<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        current: &'a AuthorizedWorkContext,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Vec<StockCountWorkRow>, BusinessError> {
+        Box::pin(async move {
+            let selected = current.selection();
+            let workspace = selected.workspace();
+            let assignment = selected.assignment();
+            let actor = StockCountWorkActor {
+                user_id: current.user_id().as_str().to_owned(),
+                company_id: workspace.company_id.as_str().to_owned(),
+                branch_id: workspace
+                    .branch_id
+                    .as_ref()
+                    .map(|id| id.as_str().to_owned()),
+                department_id: workspace
+                    .department_id
+                    .as_ref()
+                    .map(|id| id.as_str().to_owned()),
+                person_user_ids: current
+                    .command_iam_metadata()
+                    .person_user_ids
+                    .iter()
+                    .map(|id| id.as_str().to_owned())
+                    .collect(),
+                has_inventory_read: current.has_permission("inventory.read"),
+                has_inventory_prepare: current.has_permission("inventory.prepare"),
+                has_inventory_approve: current.has_permission("inventory.approve"),
+            };
+            // Retained queued-command current-assignment verdict for
+            // `inventory.read` (INVENTORY_RD_COUNT_SCOPE_ALLOWED).
+            let statement =
+                erpx_inventory_server::public::native_command::read_statement(
+                    "inventory_rd_count_scope_allowed",
+                )
+                .ok_or_else(|| -> Error { unavailable::<()>().unwrap_err() })?;
+            let verdict_row = sqlx::query(sqlx::AssertSqlSafe(renumber(statement.sql)))
+                .bind(assignment.id.as_str())
+                .bind(current.user_id().as_str())
+                .bind(assignment.role.as_str())
+                .bind("inventory.read")
+                .bind(workspace.company_id.as_str())
+                .bind(
+                    workspace
+                        .branch_id
+                        .as_ref()
+                        .map(|id| id.as_str()),
+                )
+                .fetch_one(&mut *connection)
+                .await?;
+            let current_verdict: bool = verdict_row.try_get("allowed")?;
+            let mode = package_mode("ERPX_COMMERCE_PACKAGE_ENFORCEMENT")
+                .map_err(PgTransactionError::Business)?;
+            let access = match mode {
+                PackageEnforcementMode::Disabled => None,
+                _ => {
+                    let axes = purchase_axes(
+                        connection,
+                        current.holding_id(),
+                        &workspace.company_id,
+                        &["supply.counts"],
+                        &[
+                            CapabilityPurpose::NewWork,
+                            CapabilityPurpose::SettleExisting,
+                            CapabilityPurpose::History,
+                        ],
+                        mode,
+                        now,
+                    )
+                    .await?;
+                    let (new_work, settle_existing, history) =
+                        axes_of(&axes, "supply.counts");
+                    Some(StockCountSourceAccess {
+                        new_work,
+                        settle_existing,
+                        history,
+                        enforced: mode == PackageEnforcementMode::Enforced,
+                    })
+                }
+            };
+            // Per-row marked-source overrides (countSourceAccess(id)
+            // capability sets for initial-physical rows) are not yet
+            // composition-resolved; rows carry the aggregate axes,
+            // the documented port seam.
+            let rows = read_stock_count_work_rows(
+                connection,
+                &actor,
+                access.as_ref(),
+                current_verdict,
+            )
+            .await?;
+            Ok(rows
+                .into_iter()
+                .map(|row| StockCountWorkRow {
+                    id: row.id,
+                    number: row.number,
+                    warehouse_name: row.warehouse_name,
+                    status: row.status,
+                    created_by: row.created_by,
+                    prepared_by: row.prepared_by,
+                    approved_by: row.approved_by,
+                    initial_physical_source: row.initial_physical_source,
+                    manufacturing_initial_physical_source: row
+                        .manufacturing_initial_physical_source,
+                    purchase_new_work: row.purchase_new_work,
+                    purchase_settle_existing: row.purchase_settle_existing,
+                    updated_at: row.updated_at,
+                })
+                .collect())
+        })
+    }
+
+    fn transfer_rows<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        current: &'a AuthorizedWorkContext,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Vec<TransferWorkRow>, BusinessError> {
+        Box::pin(async move {
+            let selected = current.selection();
+            let workspace = selected.workspace();
+            let actor = TransferWorkActor {
+                user_id: current.user_id().as_str().to_owned(),
+                company_id: workspace.company_id.as_str().to_owned(),
+                branch_id: workspace
+                    .branch_id
+                    .as_ref()
+                    .map(|id| id.as_str().to_owned()),
+                department_id: workspace
+                    .department_id
+                    .as_ref()
+                    .map(|id| id.as_str().to_owned()),
+                person_user_ids: current
+                    .command_iam_metadata()
+                    .person_user_ids
+                    .iter()
+                    .map(|id| id.as_str().to_owned())
+                    .collect(),
+                has_inventory_read: current.has_permission("inventory.read"),
+            };
+            let mode = package_mode("ERPX_COMMERCE_PACKAGE_ENFORCEMENT")
+                .map_err(PgTransactionError::Business)?;
+            let access = match mode {
+                PackageEnforcementMode::Disabled => None,
+                _ => {
+                    let axes = purchase_axes(
+                        connection,
+                        current.holding_id(),
+                        &workspace.company_id,
+                        &["supply.transfers", "finance.inventory-valuation"],
+                        &[
+                            CapabilityPurpose::NewWork,
+                            CapabilityPurpose::SettleExisting,
+                            CapabilityPurpose::History,
+                        ],
+                        mode,
+                        now,
+                    )
+                    .await?;
+                    let in_scope = finance_current_scope(connection, current).await?;
+                    let scoped = |cap: &str, purpose: CapabilityPurpose| {
+                        in_scope && axis(&axes, cap, purpose)
+                    };
+                    Some(TransferSourceAccess {
+                        new_work: scoped("supply.transfers", CapabilityPurpose::NewWork),
+                        settle_existing: scoped(
+                            "supply.transfers",
+                            CapabilityPurpose::SettleExisting,
+                        ),
+                        history: scoped("supply.transfers", CapabilityPurpose::History),
+                    })
+                }
+            };
+            let _ = &access;
+            let rows = read_transfer_work_rows(connection, &actor, access.as_ref()).await?;
+            Ok(rows
+                .into_iter()
+                .map(|row| TransferWorkRow {
+                    id: row.id,
+                    number: row.number,
+                    source_warehouse_name: row.source_warehouse_name,
+                    target_warehouse_name: row.target_warehouse_name,
+                    source_branch_id: row.source_branch_id,
+                    target_branch_id: row.target_branch_id,
+                    delivery_mode: row.delivery_mode,
+                    status: row.status,
+                    created_by: row.created_by,
+                    prepared_by: row.prepared_by,
+                    approved_by: row.approved_by,
+                    purchase_new_work: row.purchase_new_work,
+                    purchase_settle_existing: row.purchase_settle_existing,
+                    updated_at: row.updated_at,
+                })
+                .collect())
+        })
+    }
+
+    fn expense_rows<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        current: &'a AuthorizedWorkContext,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Vec<ExpenseWorkRow>, BusinessError> {
+        Box::pin(async move {
+            let selected = current.selection();
+            let workspace = selected.workspace();
+            let assignment = selected.assignment();
+            let actor = ExpenseWorkActor {
+                user_id: current.user_id().as_str().to_owned(),
+                company_id: workspace.company_id.as_str().to_owned(),
+                branch_id: workspace
+                    .branch_id
+                    .as_ref()
+                    .map(|id| id.as_str().to_owned()),
+                department_id: workspace
+                    .department_id
+                    .as_ref()
+                    .map(|id| id.as_str().to_owned()),
+                assignment_id: assignment.id.as_str().to_owned(),
+                role: assignment.role.clone(),
+                permissions: current
+                    .command_iam_metadata()
+                    .permissions
+                    .clone(),
+            };
+            let mode = people_package_mode()?;
+            let purchase = match mode {
+                PackageEnforcementMode::Disabled => None,
+                _ => {
+                    let axes = purchase_axes(
+                        connection,
+                        current.holding_id(),
+                        &workspace.company_id,
+                        &["people.expenses"],
+                        &[
+                            CapabilityPurpose::NewWork,
+                            CapabilityPurpose::SettleExisting,
+                            CapabilityPurpose::History,
+                        ],
+                        mode,
+                        now,
+                    )
+                    .await?;
+                    let (new_work, settle_existing, history) =
+                        axes_of(&axes, "people.expenses");
+                    Some(ExpenseWorkPurchase {
+                        new_work,
+                        settle_existing,
+                        history,
+                    })
+                }
+            };
+            let rows = read_expense_work_rows_pg(connection, &actor, purchase.as_ref(), now).await?;
+            Ok(rows
+                .into_iter()
+                .map(|row| ExpenseWorkRow {
+                    id: row.id,
+                    legal_name: row.legal_name,
+                    merchant: row.merchant,
+                    currency: row.currency,
+                    amount_minor: row.amount_minor,
+                    tax_minor: row.tax_minor,
+                    outstanding_minor: row.outstanding_minor,
+                    status: row.status,
+                    workflow_version: row.workflow_version,
+                    workflow_stage: row.workflow_stage,
+                    created_by: row.created_by,
+                    prepared_by: row.prepared_by,
+                    claimant_user_id: row.claimant_user_id,
+                    approved_by: row.approved_by,
+                    cancelled_at: row.cancelled_at,
+                    current_approver_id: row.current_approver_id,
+                    can_decide: row.can_decide,
+                    can_post: row.can_post,
+                    can_pay: row.can_pay,
+                    approval_blocked_reason: row.approval_blocked_reason,
+                    expense_purchase_new_work: row.expense_purchase_new_work,
+                    expense_purchase_settle_existing: row.expense_purchase_settle_existing,
+                    updated_at: row.updated_at,
+                })
+                .collect())
         })
     }
 
