@@ -933,6 +933,82 @@ async fn pg_source_visibility_proves_owner_kinds_and_hides_foreign_or_out_of_sco
                 );
             }
         }
+
+        // Asset digest recheck (TS double-read): absent first read
+        // hides; drift or deletion before the recheck propagates
+        // SOURCE_RECORD_CHANGED (409) through the assets owner
+        // digest surface the asset branch now calls.
+        assert!(
+            port.visible(
+                Some(&mut tx),
+                &exception_row("e-asset-absent", "asset", "asset-absent", "company"),
+            )
+            .await
+            .unwrap()
+            .is_none(),
+            "absent first asset read must hide"
+        );
+        let asset_company = erpx_platform_shared_server::public::CompanyId::new("company").unwrap();
+        for drift in ["update", "delete"] {
+            // The delete case needs an unreferenced row (maintenance
+            // work orders FK the seeded visible asset).
+            let target_id = if drift == "delete" {
+                sqlx::query(
+                    "INSERT INTO operational_assets(id,company_id,branch_id,department_id,code,name,category,currency,cost_minor,condition,lifecycle_status,version,created_by,created_at,updated_at) VALUES ('asset-drift','company','branch',NULL,'AST-DRIFT','Drift asset','equipment','THB',0,'good','registered',1,'maker',0,0)",
+                )
+                .execute(&mut *tx)
+                .await
+                .unwrap();
+                "asset-drift"
+            } else {
+                "asset-visible"
+            };
+            let current = erpx_assets_server::public::record_source::read_record_source(
+                &mut tx,
+                &asset_company,
+                target_id,
+            )
+            .await
+            .unwrap()
+            .unwrap();
+            // The asset history guard forbids DELETE; disable it only
+            // around this test-side drift mutation.
+            sqlx::query("ALTER TABLE operational_assets DISABLE TRIGGER operational_asset_guard")
+                .execute(&mut *tx)
+                .await
+                .unwrap();
+            if drift == "update" {
+                sqlx::query("UPDATE operational_assets SET name='Drifted asset' WHERE id='asset-visible'")
+                    .execute(&mut *tx)
+                    .await
+                    .unwrap();
+            } else {
+                sqlx::query("DELETE FROM operational_assets WHERE id='asset-drift'")
+                    .execute(&mut *tx)
+                    .await
+                    .unwrap();
+            }
+            match current.require_current(&mut tx).await.unwrap_err() {
+                erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(e) => {
+                    assert_eq!(e.kind, FailureKind::Conflict, "{drift}");
+                    assert_eq!(e.code, "SOURCE_RECORD_CHANGED", "{drift}");
+                }
+                erpx_platform_runtime_server::public::postgres::PgTransactionError::Persistence(_) => {
+                    panic!("business error must stay business")
+                }
+            }
+            sqlx::query("ALTER TABLE operational_assets ENABLE TRIGGER operational_asset_guard")
+                .execute(&mut *tx)
+                .await
+                .unwrap();
+            // Restore the seeded row for any later assertion in this tx.
+            sqlx::query(
+                "INSERT INTO operational_assets(id,company_id,branch_id,department_id,code,name,category,currency,cost_minor,condition,lifecycle_status,version,created_by,created_at,updated_at) VALUES ('asset-visible','company','branch',NULL,'AST-VIS','Visible asset','equipment','THB',0,'good','registered',3,'maker',0,0) ON CONFLICT (id) DO NOTHING",
+            )
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        }
         tx.rollback().await.unwrap();
     })
     .await;
@@ -1099,11 +1175,11 @@ async fn queue_people_read_executes_identity_assignment_plan_verbatim() {
             .await
             .unwrap();
         assert_eq!(
-            people,
-            vec![PersonOption {
-                id: "alice".into(),
-                name: "Alice A".into(),
-            }]
+            people
+                .iter()
+                .map(|person| (person.id.as_str(), person.name.as_str()))
+                .collect::<Vec<_>>(),
+            vec![("alice", "Alice A")]
         );
         // An empty company bind is refused by the registered plan itself.
         let refused = read_operations_queue_people(&mut tx, "", 200)

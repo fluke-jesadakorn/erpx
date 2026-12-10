@@ -4,11 +4,13 @@
 //! owned by their crates.
 use crate::application::queue_read::{OperationsReadFuture, OperationsReadRepository};
 use crate::domain::queue_read::{
-    MAX_EXCEPTIONS, MAX_HISTORY, MAX_POLICIES, OperationsEventRow, WorkspaceData, read_limit,
+    MAX_EXCEPTIONS, MAX_HISTORY, MAX_POLICIES, OperationsEventRow, PersonOption, WorkspaceData,
+    read_limit,
 };
 use erpx_platform_runtime_server::public::postgres::{PersistenceError, PgTransactionError};
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
-use sqlx::{Connection, PgConnection};
+use serde_json::Value;
+use sqlx::{Connection, PgConnection, Row};
 
 type Error = PgTransactionError<BusinessError>;
 
@@ -82,6 +84,65 @@ pub async fn read_operations_workspace(
         return Err(read_limit("The Operations queue exceeds its bounded read.").into());
     }
     Ok(data)
+}
+
+fn renumber(sql: &str) -> String {
+    let mut out = String::with_capacity(sql.len() + 8);
+    let mut index = 0usize;
+    for ch in sql.chars() {
+        if ch == '?' {
+            index += 1;
+            out.push('$');
+            out.push_str(&index.to_string());
+        } else {
+            out.push(ch);
+        }
+    }
+    out
+}
+
+/// Inherent workspace recipient roster: executes the Identity Access
+/// registered plan `pc_operations_workspace_candidates` verbatim on the
+/// caller's serializable unit (the TS workspace
+/// `readOperationsWorkspaceCandidatespoliciespeople3` read): DISTINCT
+/// users with a currently-active assignment and principal and an active,
+/// unmerged people row, `COALESCE(legal_name, user_id)`, ordered by
+/// name. Binds `[company_id, now, now]` exactly as the TS application
+/// sends. No assignment scope or role-permission filter is applied by
+/// the plan itself (selection currency only), matching the oracle.
+pub async fn read_operations_queue_people(
+    c: &mut PgConnection,
+    company_id: &str,
+    now: i64,
+) -> Result<Vec<PersonOption>, Error> {
+    serializable(c).await?;
+    let plan = erpx_identity_access_server::public::control_read_plan::plan(
+        "pc_operations_workspace_candidates",
+        &[
+            Value::String(company_id.to_owned()),
+            Value::from(now),
+            Value::from(now),
+        ],
+    )
+    .map_err(PgTransactionError::Business)?;
+    let mut query = sqlx::query(sqlx::AssertSqlSafe(renumber(plan.sql)));
+    for value in &plan.values {
+        query = match value {
+            Value::String(text) => query.bind(text.clone()),
+            Value::Number(number) => query.bind(number.as_i64().unwrap_or_default()),
+            Value::Bool(flag) => query.bind(*flag),
+            _ => query.bind(None::<String>),
+        };
+    }
+    let rows = query.fetch_all(&mut *c).await?;
+    rows.into_iter()
+        .map(|row| {
+            Ok(PersonOption {
+                id: row.try_get("id")?,
+                name: row.try_get("name")?,
+            })
+        })
+        .collect()
 }
 
 pub async fn read_operations_history(
