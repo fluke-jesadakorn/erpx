@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, test, vi } from 'vitest';
 
@@ -63,11 +63,12 @@ import { workflowDocument, workflowDocumentPage } from '../../../modules/records
 import { createFlowRoutingSourceRepository } from '../../../modules/records/server/src/adapters/workflow-flow-routing-facts';
 import { commerceEntrypointRecordFacts } from '../../../modules/records/server/src/adapters/commerce-entrypoint-facts';
 import { attachmentServiceRecordsFacts } from '../../../modules/records/server/src/adapters/attachments-service-facts';
-import { legalRequestAttachmentSourceLocks } from '../../../modules/records/server/src/adapters/legal-attachment-read-sources';
 import { commerceOwnerRequestSourceReadLocks } from '../../../modules/records/server/src/adapters/commerce-owner-sources';
 import {
   recordsCallerUnitPlan,
+  recordsCallerUnitStatement,
   RECORDS_PLAN_ATTACHMENT_VERSION_STEP,
+  RECORDS_PLAN_LEGAL_APPROVAL_SOURCE_LOCK,
   RECORDS_PLAN_LEGAL_REQUEST_SOURCE_LOCK,
 } from '../../../modules/records/server/src/adapters/native-caller-unit';
 import { requestVersionGuard } from '../../../modules/records/server/src/adapters/employee-requests';
@@ -458,7 +459,8 @@ describe('Records native owner read expansion', () => {
 
     bound.length = 0;
     for (const lock of [
-      ...legalRequestAttachmentSourceLocks(db as never),
+      recordsCallerUnitStatement(db as never, RECORDS_PLAN_LEGAL_REQUEST_SOURCE_LOCK),
+      recordsCallerUnitStatement(db as never, RECORDS_PLAN_LEGAL_APPROVAL_SOURCE_LOCK),
       ...commerceOwnerRequestSourceReadLocks(db as never),
     ]) await lock.run();
     expect(bound).toEqual([
@@ -469,9 +471,55 @@ describe('Records native owner read expansion', () => {
     for (const path of [
       'modules/records/server/src/adapters/attachments-service-facts.ts',
       'modules/records/server/src/adapters/commerce-owner-sources.ts',
-      'modules/records/server/src/adapters/legal-attachment-read-sources.ts',
+      'modules/files/server/src/adapters/employee-evidence-read.ts',
+      'modules/legal/server/src/adapters/evidence-attachment-read.ts',
     ]) {
       expect(read(path), path).not.toMatch(/LOCK TABLE|version=version\+1|\.prepare\(/);
     }
+  });
+});
+
+describe('legal attachment callers bind directly to the Records plan bridge', () => {
+  const readRepo = (path: string) => readFileSync(resolve(__dirname, '../../..', path), 'utf8');
+
+  it('plans the employee_request image in both TS callers with the unchanged binds', () => {
+    const employee = readRepo('modules/files/server/src/adapters/employee-evidence-read.ts');
+    const legal = readRepo('modules/legal/server/src/adapters/evidence-attachment-read.ts');
+    for (const [name, source, binds] of [
+      ['employee-evidence-read', employee, '[id,companyId],companyId,database'],
+      ['evidence-attachment-read', legal, '[source.ownerId,actor.companyId],actor.companyId,database'],
+    ] as const) {
+      expect(source, name).toContain(
+        `nativeRecordsReadFirst<string>(RECORDS_RD_LEGAL_REQUEST_SOURCE_IMAGE,${binds},'image')`,
+      );
+      expect(source, name).toContain("from '@erpx/records-server/public/native-records-read'");
+      expect(source, name).toContain("from '@erpx/records-server/public/native-caller-unit'");
+      expect(source, name).toContain('recordsCallerUnitStatement(database,RECORDS_PLAN_LEGAL_REQUEST_SOURCE_LOCK)');
+      expect(source, name).toContain('recordsCallerUnitStatement(database,RECORDS_PLAN_LEGAL_APPROVAL_SOURCE_LOCK)');
+      expect(source, name).not.toContain('@erpx/records-server/public/legal-attachment-read-sources');
+      expect(source, name).not.toContain('legalRequestAttachmentSource');
+      expect(source, name).not.toContain('LOCK TABLE');
+      expect(source, name).not.toContain('SELECT ');
+    }
+  });
+
+  it('retires the Records legal-attachment wrapper and its package exports', () => {
+    expect(existsSync(resolve(__dirname, '../../../modules/records/server/src/adapters/legal-attachment-read-sources.ts'))).toBe(false);
+    expect(existsSync(resolve(__dirname, '../../../modules/records/server/src/public/legal-attachment-read-sources.ts'))).toBe(false);
+    const pkg = readRepo('modules/records/server/package.json');
+    expect(pkg).not.toContain('legal-attachment-read-sources');
+    expect(pkg).toContain('"./public/native-records-read"');
+    expect(pkg).toContain('"./public/native-caller-unit"');
+  });
+
+  it('keeps the TS content orchestration until composition mounts the content_owner kinds', () => {
+    // BLOCKED (lead-only): platform/composition content_owner has no
+    // employee_request / legal-preservation kind, so service.ts cannot yet
+    // fail closed to a native signed reader like supplier_bill/brand.
+    const service = readRepo('modules/files/server/src/adapters/attachments/service.ts');
+    expect(service).toContain('hasLegalEvidenceAttachmentReadParent(db)');
+    expect(service).toContain('withLegalEvidenceAttachmentContentRead(db,actor,linkId,selected,read,authorize)');
+    expect(service).toContain('isEmployeeEvidenceAttachmentType(selected.targetType)');
+    expect(service).toContain('withEmployeeEvidenceAttachmentContentRead(db,actor,linkId,selected,read,authorize)');
   });
 });

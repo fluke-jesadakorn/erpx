@@ -4,7 +4,8 @@ import type {WorkContext} from '@erpx/identity-access-server/public/authorizatio
 import type {SqlDatabase,StoredFile} from '@erpx/platform-runtime-server/public/runtime/types';
 import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {attachmentReadSource,assertAttachmentReadRoute,attachmentReadChanged,requirePrivateAttachmentReaderCurrent,bufferedAttachmentRead,type AttachmentReadRoute,type AttachmentReadSource} from '@erpx/files-server/public/private-attachment-reads';
-import {legalRequestAttachmentSourceLocks,legalRequestAttachmentSourceImage} from '@erpx/records-server/public/legal-attachment-read-sources';
+import {nativeRecordsReadFirst,RECORDS_RD_LEGAL_REQUEST_SOURCE_IMAGE} from '@erpx/records-server/public/native-records-read';
+import {recordsCallerUnitStatement,RECORDS_PLAN_LEGAL_APPROVAL_SOURCE_LOCK,RECORDS_PLAN_LEGAL_REQUEST_SOURCE_LOCK} from '@erpx/records-server/public/native-caller-unit';
 import {legalPeopleAttachmentSourceLocks,legalPeopleAttachmentSourceImage} from '@erpx/people-payroll-server/public/legal-attachment-read-sources';
 import {legalInvoiceAttachmentSourceLocks,legalInvoiceAttachmentSourceImage} from '@erpx/finance-server/public/legal-attachment-read-sources';
 import {requireLegalAttachmentReadPreparation,deferLegalAttachmentReadCheck} from '@erpx/legal-server/public/attachment-read-parent';
@@ -22,10 +23,10 @@ export function hasLegalEvidenceAttachmentReadParent(database:SqlDatabase){retur
  * selected source is re-read under leases before any bytes are accepted. */
 export async function prepareLegalEvidenceAttachmentParentRead(database:SqlDatabase,actor:WorkContext,source:LegalEvidenceSource){
  requireLegalAttachmentReadPreparation(database,actor.companyId);
- const locks=source.ownerType==='employee_request'?legalRequestAttachmentSourceLocks(database):source.ownerType==='invoice_payment'?legalInvoiceAttachmentSourceLocks(database,actor.companyId):legalPeopleAttachmentSourceLocks(database,source.ownerType);
+ const locks=source.ownerType==='employee_request'?[recordsCallerUnitStatement(database,RECORDS_PLAN_LEGAL_REQUEST_SOURCE_LOCK),recordsCallerUnitStatement(database,RECORDS_PLAN_LEGAL_APPROVAL_SOURCE_LOCK)]:source.ownerType==='invoice_payment'?legalInvoiceAttachmentSourceLocks(database,actor.companyId):legalPeopleAttachmentSourceLocks(database,source.ownerType);
  await executeWithNativeEffects(database,locks,{db:database,companyId:actor.companyId});parents.set(database,{identity:identity(actor),source});
 }
-async function image(database:SqlDatabase,actor:WorkContext,source:LegalEvidenceSource){return source.ownerType==='employee_request'?legalRequestAttachmentSourceImage(database,actor.companyId,source.ownerId):source.ownerType==='invoice_payment'?legalInvoiceAttachmentSourceImage(database,actor.companyId,source.ownerId):legalPeopleAttachmentSourceImage(database,actor.companyId,source.ownerType,source.ownerId);}
+async function image(database:SqlDatabase,actor:WorkContext,source:LegalEvidenceSource){return source.ownerType==='employee_request'?nativeRecordsReadFirst<string>(RECORDS_RD_LEGAL_REQUEST_SOURCE_IMAGE,[source.ownerId,actor.companyId],actor.companyId,database,'image'):source.ownerType==='invoice_payment'?legalInvoiceAttachmentSourceImage(database,actor.companyId,source.ownerId):legalPeopleAttachmentSourceImage(database,actor.companyId,source.ownerType,source.ownerId);}
 function changed(){return new ApiError(409,'LEGAL_EVIDENCE_FILE_READ_CHANGED','The original preserved evidence or selected authority changed before Legal completed its copy.');}
 export async function withLegalEvidenceAttachmentContentRead<Result extends {object:StoredFile}>(database:SqlDatabase,actor:WorkContext,linkId:string,selected:AttachmentReadRoute,
  read:(database:SqlDatabase)=>Promise<Result>,authorize:(database:SqlDatabase,source:AttachmentReadSource)=>Promise<unknown>):Promise<Result>{

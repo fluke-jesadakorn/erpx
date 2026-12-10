@@ -74,7 +74,10 @@ describe('Records read-tail r28 reference-edge shapes after generator retirement
     expect(records).toContain("import {withExpenseWorkspaceRecordRead} from '@erpx/people-payroll-server/public/record-purchases';");
     expect(records).toContain('financeWorkspaceSearchScope} from "@erpx/finance-server/public/document-purchases"');
     expect(records).toContain("import { RecordsIdentityAccessOwnedFacts } from '@erpx/identity-access-server/public/records-records-owned-facts';");
-    const legal = readFileSync(resolve(srcRoot, 'adapters/legal-attachment-read-sources.ts'), 'utf8');
+    const legal = [
+      readFileSync(resolve(srcRoot, '../../../files/server/src/adapters/employee-evidence-read.ts'), 'utf8'),
+      readFileSync(resolve(srcRoot, '../../../legal/server/src/adapters/evidence-attachment-read.ts'), 'utf8'),
+    ].join('\n');
     expect(legal).toContain('RECORDS_PLAN_LEGAL_REQUEST_SOURCE_LOCK');
     expect(legal).toContain('RECORDS_PLAN_LEGAL_APPROVAL_SOURCE_LOCK');
     expect(legal).not.toContain('LOCK TABLE');

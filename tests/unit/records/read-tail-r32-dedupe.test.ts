@@ -148,7 +148,11 @@ describe('Records read-tail r32 shared column-projection head', () => {
 
     // Prior rounds, registry fallback, locks, native and cross-owner ports stay pinned.
     const records = read('adapters/records.ts');
-    const legal = read('adapters/legal-attachment-read-sources.ts');
+    const legal = [
+      read('../../../files/server/src/adapters/employee-evidence-read.ts'),
+      read('../../../legal/server/src/adapters/evidence-attachment-read.ts'),
+    ].join('\n');
+    expect(existsSync(resolve(srcRoot, 'adapters/legal-attachment-read-sources.ts'))).toBe(false);
     expect(records).not.toContain('const recordContextDetailSql =');
     expect(records).not.toContain('const referenceEdgesSql =');
     expect(records).toContain('Removal task for the retained Field partition below: retire.records.registry-fallback.');

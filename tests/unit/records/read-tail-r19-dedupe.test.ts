@@ -78,7 +78,10 @@ describe('Records read-tail r19 existsGuardSql family', () => {
     expect(ai).toContain('export const requestAiUsageProjection ='); // r16
     expect(existsSync(resolve(srcRoot, 'adapters/read-tail-sql.ts'))).toBe(false);
     expect(existsSync(resolve(srcRoot, 'adapters/read-tail-count-sql.ts'))).toBe(false);
-    const locks = readFileSync(resolve(srcRoot, 'adapters/legal-attachment-read-sources.ts'), 'utf8');
+    const locks = [
+      readFileSync(resolve(srcRoot, '../../../files/server/src/adapters/employee-evidence-read.ts'), 'utf8'),
+      readFileSync(resolve(srcRoot, '../../../legal/server/src/adapters/evidence-attachment-read.ts'), 'utf8'),
+    ].join('\n');
     expect(locks).toContain('RECORDS_PLAN_LEGAL_REQUEST_SOURCE_LOCK');
     expect(locks).toContain('RECORDS_PLAN_LEGAL_APPROVAL_SOURCE_LOCK');
     expect(locks).not.toContain('LOCK TABLE');

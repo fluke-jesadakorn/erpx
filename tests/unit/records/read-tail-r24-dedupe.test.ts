@@ -3,30 +3,27 @@ import { resolve } from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
-vi.mock('../../../modules/records/server/src/adapters/native-records-read', () => ({
-  RECORDS_RD_LEGAL_REQUEST_SOURCE_IMAGE: 'records_rd_legal_request_source_image',
-  nativeRecordsReadFirst: vi.fn(async () => null),
-}));
-
-import { nativeRecordsReadFirst } from '../../../modules/records/server/src/adapters/native-records-read';
-import {
-  legalRequestAttachmentSourceImage,
-} from '../../../modules/records/server/src/adapters/legal-attachment-read-sources';
 
 const srcRoot = resolve(__dirname, '../../../modules/records/server/src');
-const shared = readFileSync(resolve(srcRoot, 'adapters/legal-attachment-read-sources.ts'), 'utf8');
+const employee = readFileSync(
+  resolve(srcRoot, '../../../files/server/src/adapters/employee-evidence-read.ts'),
+  'utf8',
+);
+const legalEvidence = readFileSync(
+  resolve(srcRoot, '../../../legal/server/src/adapters/evidence-attachment-read.ts'),
+  'utf8',
+);
+const shared = `${employee}\n${legalEvidence}`;
 
 describe('Records request attachment source image native cutover', () => {
-  test('routes the whole request image through the allow-listed native plan', async () => {
-    const db = {};
-    await legalRequestAttachmentSourceImage(db as never, 'c1', 'r1');
-    expect(nativeRecordsReadFirst).toHaveBeenCalledWith(
-      'records_rd_legal_request_source_image',
-      ['r1', 'c1'],
-      'c1',
-      db,
-      'image',
+  test('routes the whole request image through the allow-listed native plan', () => {
+    expect(employee).toContain(
+      "nativeRecordsReadFirst<string>(RECORDS_RD_LEGAL_REQUEST_SOURCE_IMAGE,[id,companyId],companyId,database,'image')",
     );
+    expect(legalEvidence).toContain(
+      "nativeRecordsReadFirst<string>(RECORDS_RD_LEGAL_REQUEST_SOURCE_IMAGE,[source.ownerId,actor.companyId],actor.companyId,database,'image')",
+    );
+    expect(existsSync(resolve(srcRoot, 'adapters/legal-attachment-read-sources.ts'))).toBe(false);
   });
 
   test('keeps source leases and removes the TypeScript child aggregate SQL', () => {

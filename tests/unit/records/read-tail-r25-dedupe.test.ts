@@ -77,7 +77,10 @@ describe('Records read-tail r25 projectionSourceGuardSql family', () => {
     expect(existsSync(resolve(srcRoot, 'adapters/read-tail-exists-sql.ts'))).toBe(false); // r19
     expect(existsSync(resolve(srcRoot, 'adapters/read-tail-select-all.ts'))).toBe(false); // r20
     expect(existsSync(resolve(srcRoot, 'adapters/read-tail-employee-request-columns.ts'))).toBe(false); // r21
-    const legal = readFileSync(resolve(srcRoot, 'adapters/legal-attachment-read-sources.ts'), 'utf8');
+    const legal = [
+      readFileSync(resolve(srcRoot, '../../../files/server/src/adapters/employee-evidence-read.ts'), 'utf8'),
+      readFileSync(resolve(srcRoot, '../../../legal/server/src/adapters/evidence-attachment-read.ts'), 'utf8'),
+    ].join('\n');
     expect(legal).toContain('nativeRecordsReadFirst<string>'); // native image plan
     expect(legal).toContain('RECORDS_PLAN_LEGAL_REQUEST_SOURCE_LOCK');
     expect(legal).toContain('RECORDS_PLAN_LEGAL_APPROVAL_SOURCE_LOCK');

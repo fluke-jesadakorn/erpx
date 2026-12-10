@@ -141,7 +141,11 @@ describe('Records read-tail r30 shared-head folds', () => {
     expect(read('adapters/attachments-service-facts.ts')).toContain('RECORDS_PLAN_ATTACHMENT_VERSION_STEP');
     expect(read('adapters/attachments-service-facts.ts')).toContain('[now, targetId, expectedVersion]');
     expect(read('adapters/attachments-service-facts.ts')).not.toContain('UPDATE ');
-    const locks = read('adapters/legal-attachment-read-sources.ts');
+    const locks = [
+      read('../../../files/server/src/adapters/employee-evidence-read.ts'),
+      read('../../../legal/server/src/adapters/evidence-attachment-read.ts'),
+    ].join('\n');
+    expect(existsSync(resolve(srcRoot, 'adapters/legal-attachment-read-sources.ts'))).toBe(false);
     expect(locks).toContain('RECORDS_PLAN_LEGAL_REQUEST_SOURCE_LOCK');
     expect(locks).toContain('RECORDS_PLAN_LEGAL_APPROVAL_SOURCE_LOCK');
     expect(locks).not.toContain('LOCK TABLE');
