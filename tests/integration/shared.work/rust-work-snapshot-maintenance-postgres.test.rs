@@ -1109,3 +1109,346 @@ async fn other_flow_decoration_setup_category_and_none_passthrough() {
     })
     .await;
 }
+
+/// Combined-leg probe: one domain expense row, stub other-flow
+/// order+journal rows, source facts for both, and a blocking
+/// decoration fact for the order item only. Every other required
+/// probe method defaults to the retained unbound error.
+#[derive(Clone)]
+struct CombinedProbe;
+
+impl DomainWorkProbe for CombinedProbe {
+    unbound_probe_rows!(
+        stock_count_rows,
+        Vec<erpx_work_projection_server::public::work_snapshot_read::StockCountWorkRow>
+    );
+    unbound_probe_rows!(
+        transfer_rows,
+        Vec<erpx_work_projection_server::public::work_snapshot_read::TransferWorkRow>
+    );
+    unbound_probe_rows!(
+        staff_task_rows,
+        Vec<erpx_work_projection_server::public::work_snapshot_read::StaffTaskWorkRow>
+    );
+    unbound_probe_rows!(
+        leave_rows,
+        Vec<erpx_work_projection_server::public::work_snapshot_read::LeaveWorkRow>
+    );
+    unbound_probe_rows!(
+        support_ticket_rows,
+        Vec<erpx_support_server::public::ticket::TicketWorkItem>
+    );
+    unbound_probe_rows!(
+        support_incident_rows,
+        Vec<erpx_support_server::public::incident::IncidentWorkItem>
+    );
+    unbound_probe_rows!(
+        support_session_rows,
+        Vec<erpx_support_server::public::session::SessionWorkItem>
+    );
+    unbound_probe_rows!(
+        field_service_rows,
+        Vec<erpx_field_service_server::public::work::FieldServiceWorkItem>
+    );
+    unbound_probe_rows!(
+        learning_assignment_rows,
+        Vec<erpx_learning_server::public::learning::AssignmentRow>
+    );
+    unbound_probe_rows!(
+        benefit_rows,
+        erpx_work_projection_server::public::work_snapshot_read::BenefitWorkRows
+    );
+    unbound_probe_rows!(
+        marketing_candidate_rows,
+        Vec<erpx_marketing_server::public::lead_candidate::MarketingLeadCandidateRow>
+    );
+    unbound_probe_rows!(
+        customer_duplicate_rows,
+        Vec<erpx_customer_authority_server::public::duplicates::DuplicateReviewRow>
+    );
+    unbound_probe_rows!(
+        quality_hold_rows,
+        Vec<erpx_quality_server::public::quality_read::QualityHold>
+    );
+    unbound_probe_rows!(
+        collaboration_action_rows,
+        Vec<erpx_collaboration_server::public::collaboration_work::ActionWork>
+    );
+    unbound_probe_rows!(
+        operations_exception_rows,
+        Vec<erpx_operations_server::public::field_exceptions::ExceptionWork>
+    );
+    unbound_probe_rows!(
+        customer_access_rows,
+        erpx_work_projection_server::public::work_snapshot_read::CustomerAccessWorkRows
+    );
+    unbound_probe_rows!(
+        customer_identity_rows,
+        Vec<erpx_customer_authority_server::public::identity::IdentityChangeRow>
+    );
+    unbound_probe_rows!(
+        quality_alert_rows,
+        Vec<erpx_work_projection_server::public::work_snapshot_read::QualityAlertWorkRow>
+    );
+    unbound_probe_rows!(
+        legal_rows,
+        erpx_work_projection_server::public::work_snapshot_read::LegalWorkRows
+    );
+    unbound_probe_rows!(
+        support_alert_rows,
+        erpx_work_projection_server::public::work_snapshot_read::SupportAlertWorkRows
+    );
+    unbound_probe_rows!(
+        support_policy_rows,
+        Vec<erpx_support_server::public::sla_policy_read::SlaPolicyWorkItem>
+    );
+
+    fn expense_rows<'a>(
+        &'a self,
+        _connection: &'a mut PgConnection,
+        _current: &'a AuthorizedWorkContext,
+        _now: TimestampMillis,
+    ) -> PgWorkFuture<
+        'a,
+        Vec<erpx_work_projection_server::public::work_snapshot_read::ExpenseWorkRow>,
+        BusinessError,
+    > {
+        Box::pin(async move {
+            Ok(vec![
+                erpx_work_projection_server::public::work_snapshot_read::ExpenseWorkRow {
+                    id: "expense-1".into(),
+                    legal_name: "Fixture person".into(),
+                    merchant: None,
+                    currency: Some("THB".into()),
+                    amount_minor: Some(1000),
+                    tax_minor: 0,
+                    outstanding_minor: Some(1000),
+                    status: "draft".into(),
+                    workflow_version: 1,
+                    workflow_stage: None,
+                    created_by: "user".into(),
+                    prepared_by: None,
+                    claimant_user_id: None,
+                    approved_by: None,
+                    cancelled_at: None,
+                    current_approver_id: None,
+                    can_decide: 0,
+                    can_post: 0,
+                    can_pay: 0,
+                    approval_blocked_reason: None,
+                    expense_purchase_new_work: None,
+                    expense_purchase_settle_existing: None,
+                    updated_at: 11,
+                },
+            ])
+        })
+    }
+
+    fn other_flow_rows<'a>(
+        &'a self,
+        _connection: &'a mut PgConnection,
+        _current: &'a AuthorizedWorkContext,
+        _now: TimestampMillis,
+        kind: OtherFlowKind,
+        _reference: bool,
+    ) -> PgWorkFuture<'a, Vec<OtherFlowWorkRow>, BusinessError> {
+        Box::pin(async move {
+            let row = match kind {
+                OtherFlowKind::Order => Some(OtherFlowWorkRow {
+                    kind: OtherFlowKind::Order,
+                    id: "order-1".into(),
+                    title: "SO-1".into(),
+                    updated_at: 7,
+                    archived_at: None,
+                    source_type: None,
+                    created_by: Some("user".into()),
+                }),
+                OtherFlowKind::Journal => Some(OtherFlowWorkRow {
+                    kind: OtherFlowKind::Journal,
+                    id: "jrn-1".into(),
+                    title: "JV-1".into(),
+                    updated_at: 4,
+                    archived_at: None,
+                    source_type: Some("manual".into()),
+                    created_by: Some("user".into()),
+                }),
+                _ => None,
+            };
+            Ok(row.into_iter().collect())
+        })
+    }
+
+    fn other_flow_facts<'a>(
+        &'a self,
+        _connection: &'a mut PgConnection,
+        _current: &'a AuthorizedWorkContext,
+        _now: TimestampMillis,
+        refs: &'a [(OtherFlowKind, String)],
+    ) -> PgWorkFuture<'a, Vec<OtherFlowResolved>, BusinessError> {
+        Box::pin(async move {
+            Ok(refs
+                .iter()
+                .map(|(kind, _)| OtherFlowResolved {
+                    fact: EnrichedFlowFact {
+                        can_act: *kind == OtherFlowKind::Order,
+                        has_current: true,
+                        current_action: Some(
+                            match kind {
+                                OtherFlowKind::Order => "Approve order",
+                                _ => "Review journal",
+                            }
+                            .into(),
+                        ),
+                        current_team_name: Some("Finance".into()),
+                        current_primary: Some(EnrichedPrimary {
+                            user_id: "user".into(),
+                            name: "Synthetic".into(),
+                        }),
+                        blocker: None,
+                        step_primary_user_ids: vec!["user".into()],
+                        history_actor_names: Vec::new(),
+                        history_actor_user_ids: Vec::new(),
+                        can_manage: false,
+                        current_key: Some(
+                            match kind {
+                                OtherFlowKind::Order => "submitted",
+                                _ => "in_review",
+                            }
+                            .into(),
+                        ),
+                        state: Some(
+                            match kind {
+                                OtherFlowKind::Order => "submitted",
+                                _ => "in_review",
+                            }
+                            .into(),
+                        ),
+                        route_blocked_reason: None,
+                    },
+                })
+                .collect())
+        })
+    }
+
+    fn enriched_flow_facts<'a>(
+        &'a self,
+        _connection: &'a mut PgConnection,
+        _current: &'a AuthorizedWorkContext,
+        _now: TimestampMillis,
+        refs: &'a [(String, String)],
+    ) -> PgWorkFuture<'a, Vec<Option<EnrichedFlowFact>>, BusinessError> {
+        Box::pin(async move {
+            Ok(refs
+                .iter()
+                .map(|(kind, _)| {
+                    if kind == "order" {
+                        Some(blocking_decoration_fact())
+                    } else {
+                        None
+                    }
+                })
+                .collect())
+        })
+    }
+}
+
+/// Combined leg: domain expense + other-flow order/journal items
+/// coexist in one snapshot in merge order; only the order item is
+/// decorated (setup category from its blocking fact), expense (no
+/// decoration fact) and journal (no decoration fact) stay
+/// undecorated, and the static `otherFlowWork` label remains
+/// single-reported while bound.
+#[tokio::test]
+async fn other_flow_combined_domain_and_decorated_items_coexist() {
+    fixture::with_database(2, |control| async move {
+        fixture::with_database(2, move |holding| async move {
+            let (authorizer, clock) = setup(&control, &holding).await;
+            seed(&holding).await;
+            // Custom-role effective modules derive from module grants:
+            // add people_payroll so the expense domain source flows.
+            sqlx::raw_sql(
+                "UPDATE iam_role_revisions SET permissions_json='[\"records.read\",\"records.write\",\"records.review\",\"module.maintenance.read\",\"module.organization.read\",\"module.support.read\",\"module.people_payroll.read\",\"organization.manage\"]' WHERE company_id='*' AND role_id='custom_native_authority';\
+                 UPDATE assignments SET modules_json='[\"maintenance\",\"organization\",\"people_payroll\"]' WHERE id='grant';",
+            )
+            .execute(holding.raw())
+            .await
+            .unwrap();
+            let now = clock.now();
+            let probe = CombinedProbe;
+            authorizer
+                .execute_with_sources(
+                    "acme.example.test",
+                    proof(),
+                    input(),
+                    read_request(),
+                    ReadSources,
+                    move |connection, current| {
+                        let probe = probe.clone();
+                        Box::pin(async move {
+                            let snapshot = read_native_work_snapshot_with_domain_probe(
+                                connection,
+                                current,
+                                now,
+                                Some(&probe),
+                            )
+                            .await?;
+                            let combined: Vec<&str> = snapshot
+                                .items
+                                .iter()
+                                .map(|item| item.id.as_str())
+                                .filter(|id| {
+                                    matches!(*id, "expense:expense-1" | "order-1" | "jrn-1")
+                                })
+                                .collect();
+                            assert_eq!(combined, ["expense:expense-1", "jrn-1", "order-1"]);
+
+                            let expense = snapshot
+                                .items
+                                .iter()
+                                .find(|item| item.id == "expense:expense-1")
+                                .unwrap();
+                            assert_eq!(expense.kind, "expense");
+                            assert_eq!(expense.category, None);
+                            assert_eq!(expense.setup_reason, None);
+                            assert_eq!(expense.relationships, vec!["requested".to_owned()]);
+
+                            let journal = snapshot
+                                .items
+                                .iter()
+                                .find(|item| item.id == "jrn-1")
+                                .unwrap();
+                            assert_eq!(journal.kind, "journal");
+                            assert_eq!(journal.category, None);
+                            assert_eq!(journal.queue, WorkQueue::Waiting);
+
+                            let order = snapshot
+                                .items
+                                .iter()
+                                .find(|item| item.id == "order-1")
+                                .unwrap();
+                            assert_eq!(order.category.as_deref(), Some("setup"));
+                            assert_eq!(
+                                order.setup_reason.as_deref(),
+                                Some("Finance period is closed")
+                            );
+                            assert_eq!(order.relationships, vec!["requested".to_owned()]);
+
+                            assert_eq!(
+                                snapshot
+                                    .unavailable_sources
+                                    .iter()
+                                    .filter(|label| **label == "otherFlowWork")
+                                    .count(),
+                                1
+                            );
+                            Ok(())
+                        })
+                    },
+                )
+                .await
+                .unwrap();
+        })
+        .await;
+    })
+    .await;
+}
