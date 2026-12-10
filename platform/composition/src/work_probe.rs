@@ -592,15 +592,6 @@ fn people_package_mode() -> Result<PackageEnforcementMode, Error> {
 }
 
 impl DomainWorkProbe for WorkSnapshotProbe {
-    fn staff_task_rows<'a>(
-        &'a self,
-        _connection: &'a mut PgConnection,
-        _current: &'a AuthorizedWorkContext,
-        _now: TimestampMillis,
-    ) -> PgWorkFuture<'a, Vec<StaffTaskWorkRow>, BusinessError> {
-        Box::pin(async move { unavailable() })
-    }
-
     fn leave_rows<'a>(
         &'a self,
         _connection: &'a mut PgConnection,
@@ -3417,6 +3408,52 @@ impl DomainWorkProbe for WorkSnapshotProbe {
                             .is_some_and(|id| current.same_person_user_raw(id)),
                     };
                     exception_work(row, &actor, data.can_write)
+                })
+                .collect())
+        })
+    }
+
+    fn staff_task_rows<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        current: &'a AuthorizedWorkContext,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Vec<StaffTaskWorkRow>, BusinessError> {
+        Box::pin(async move {
+            let actor = crate::operations::current_staff_actor(current);
+            let mut repository =
+                erpx_operations_server::public::staff_tasks::PgStaffTasks::new(connection);
+            let mut sources =
+                erpx_operations_server::public::staff_tasks::PgStaffTaskSources::new(
+                    crate::operations::StaffWorkFactDelegates {
+                        now: now.get(),
+                        actor_user_id: actor.user_id.clone(),
+                        actor_assignment_id: actor.assignment_id.clone(),
+                        actor_company_id: actor.company_id.clone(),
+                    },
+                );
+            let rows = erpx_operations_server::public::staff_tasks::staff_task_work_rows(
+                &actor,
+                &mut repository,
+                &mut sources,
+                now.get(),
+            )
+            .await?;
+            Ok(rows
+                .into_iter()
+                .map(|row| StaffTaskWorkRow {
+                    id: row.id,
+                    title: row.title,
+                    state: row.state,
+                    assignee_name: row.assignee_name,
+                    assignee_user_id: row.assignee_user_id,
+                    creator_user_id: row.creator_user_id,
+                    project_title: row.project_title,
+                    due_at: row.due_at,
+                    updated_at: row.updated_at,
+                    permitted_actions: row.permitted_actions,
+                    blocked_reason: row.blocked_reason,
+                    current_approver_name: row.current_approver_name,
                 })
                 .collect())
         })

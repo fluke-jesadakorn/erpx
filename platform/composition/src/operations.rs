@@ -1479,11 +1479,11 @@ fn staff_source_required(code: &'static str, message: &'static str) -> BusinessE
 /// delegate refuses with the same named source-required code as the trait
 /// default, so a fact is never fabricated.
 #[derive(Clone, Debug, Default)]
-struct StaffWorkFactDelegates {
-    now: i64,
-    actor_user_id: String,
-    actor_assignment_id: String,
-    actor_company_id: String,
+pub(crate) struct StaffWorkFactDelegates {
+    pub(crate) now: i64,
+    pub(crate) actor_user_id: String,
+    pub(crate) actor_assignment_id: String,
+    pub(crate) actor_company_id: String,
 }
 
 struct ComputedRoute {
@@ -2060,7 +2060,7 @@ fn staff_work_actor(
     }
 }
 
-fn current_staff_actor(current: &AuthorizedWorkContext) -> StaffTaskActor {
+pub(crate) fn current_staff_actor(current: &AuthorizedWorkContext) -> StaffTaskActor {
     let selected = current.selection();
     staff_work_actor(
         current.user_id().as_str(),
