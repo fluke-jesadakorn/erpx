@@ -26,7 +26,9 @@
 //! admits, mirroring `access?.<axis> !== false`). Composition may
 //! override the axes of initial-physical marked rows afterwards
 //! with the per-row `countSourceAccess(id)` facts (marked source
-//! capability sets), exactly the seam the WP transport documents.
+//! capability sets), exactly the seam the WP transport documents;
+//! the owner port for those facts is
+//! `count_source_access::count_source_access_pg`.
 //!
 //! Beta-skip and the production `inventory` module gate are Work
 //! Projection job-construction concerns; they are not re-decided

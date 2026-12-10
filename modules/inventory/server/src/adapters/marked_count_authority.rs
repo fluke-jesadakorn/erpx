@@ -148,7 +148,7 @@ pub trait MarkedCountAuthorityPort: Send + Sync {
     ) -> PgWorkFuture<'a, (), BusinessError>;
 }
 
-fn scope_required() -> BusinessError {
+pub(crate) fn scope_required() -> BusinessError {
     BusinessError::new(
         FailureKind::Forbidden,
         "INVENTORY_SCOPE_REQUIRED",
@@ -156,7 +156,7 @@ fn scope_required() -> BusinessError {
     )
 }
 
-fn permission_required() -> BusinessError {
+pub(crate) fn permission_required() -> BusinessError {
     BusinessError::new(
         FailureKind::Forbidden,
         "PERMISSION_REQUIRED",
@@ -164,7 +164,7 @@ fn permission_required() -> BusinessError {
     )
 }
 
-fn package_required() -> BusinessError {
+pub(crate) fn package_required() -> BusinessError {
     BusinessError::new(
         FailureKind::Forbidden,
         "PACKAGE_REQUIRED",
@@ -172,7 +172,7 @@ fn package_required() -> BusinessError {
     )
 }
 
-fn proof_missing() -> BusinessError {
+pub(crate) fn proof_missing() -> BusinessError {
     BusinessError::new(
         FailureKind::NotFound,
         "COUNT_NOT_FOUND",

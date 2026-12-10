@@ -152,7 +152,7 @@ fn count_access_changed() -> BusinessError {
     )
 }
 
-async fn require_count_current(
+pub(crate) async fn require_count_current(
     connection: &mut PgConnection,
     actor: &InventoryFlowActor,
 ) -> TxResult<()> {
