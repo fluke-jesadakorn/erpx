@@ -126,6 +126,37 @@ fn domain_source_applicable(beta: bool, modules: &[String], module: &str, beta_s
     (!beta || !beta_skips) && modules.iter().any(|enabled| enabled == module)
 }
 
+/// Additive snapshot inputs. `tenant_enabled_modules` is the retained
+/// production module filter's tenant set (`enabledModules(actor)` in
+/// `work-items.ts`): when supplied, production applicability (the
+/// unavailable-label computation and the field-financial/other-flow
+/// job gates) consumes it instead of the actor's effective modules.
+/// `None` preserves today's behavior exactly (actor modules), so
+/// existing bindings need no change.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct WorkSnapshotOptions<'a> {
+    pub tenant_enabled_modules: Option<&'a [String]>,
+}
+
+/// Field-financial job gate, mirroring the retained construction:
+/// both finance permissions, behind the production `finance`
+/// module. With a tenant set supplied, production applicability is
+/// the tenant set (beta actors load when the tenant enables
+/// finance); without one, today's actor-module gate is preserved.
+fn field_financial_applicable(
+    beta: bool,
+    actor_modules: &[String],
+    tenant_modules: Option<&[String]>,
+    has_finance_read: bool,
+    has_module_finance_read: bool,
+) -> bool {
+    let production = match tenant_modules {
+        Some(tenant) => tenant.iter().any(|enabled| enabled == "finance"),
+        None => domain_source_applicable(beta, actor_modules, "finance", false),
+    };
+    production && has_finance_read && has_module_finance_read
+}
+
 /// Retained construction of `departmentOverrideWork`, exactly: the TS
 /// job is built unconditionally (no beta skip, `work-items.ts`), but
 /// the retained production module map has **no** `Department overrides`
@@ -1057,6 +1088,28 @@ pub async fn read_native_work_snapshot_with_domain_probe(
     now: TimestampMillis,
     probe: Option<&dyn DomainWorkProbe>,
 ) -> Result<NativeWorkSnapshot, Error> {
+    read_native_work_snapshot_with_options(
+        connection,
+        current,
+        now,
+        probe,
+        WorkSnapshotOptions::default(),
+    )
+    .await
+}
+
+/// Same composition with additive snapshot options. The tenant
+/// module set, when supplied, drives production applicability for
+/// the unavailable-label computation and the field-financial /
+/// other-flow job gates; per-source actor semantics (beta
+/// construction, module gates on owner reads) are unchanged.
+pub async fn read_native_work_snapshot_with_options(
+    connection: &mut PgConnection,
+    current: &AuthorizedWorkContext,
+    now: TimestampMillis,
+    probe: Option<&dyn DomainWorkProbe>,
+    options: WorkSnapshotOptions<'_>,
+) -> Result<NativeWorkSnapshot, Error> {
     let actor = approval_actor(current);
     let mut degraded_sources: Vec<&'static str> = Vec::new();
     let approvals = if actor.has("organization.manage")
@@ -1779,6 +1832,11 @@ pub async fn read_native_work_snapshot_with_domain_probe(
         // binds every kind plus the producer current-key/state
         // projection; the assembly dedupe keeps the label single
         // meanwhile (bound success still reports the static entry).
+        // With a tenant set supplied, the retained production splice
+        // (`Commercial and financial workflows: finance`) applies.
+        if options
+            .tenant_enabled_modules
+            .is_none_or(|tenant| tenant.iter().any(|module| module == "finance"))
         {
             let adapter = DomainOtherFlowProbe { probe, current };
             match other_flow_work(connection, &adapter, &other_flow_actor(current), now, false)
@@ -1795,9 +1853,13 @@ pub async fn read_native_work_snapshot_with_domain_probe(
         // both `finance.read` and `module.finance.read`, behind the
         // production `finance` module. Owner mapper Conflicts propagate
         // fail-closed below; they are never degraded to an empty source.
-        if domain_source_applicable(beta, modules, "finance", false)
-            && current.has_permission("finance.read")
-            && current.has_permission("module.finance.read")
+        if field_financial_applicable(
+            beta,
+            modules,
+            options.tenant_enabled_modules,
+            current.has_permission("finance.read"),
+            current.has_permission("module.finance.read"),
+        )
         {
             match probe.field_financial_rows(connection, current, now).await {
                 Ok(work) => {
@@ -1880,14 +1942,20 @@ pub async fn read_native_work_snapshot_with_domain_probe(
                 | "peopleLifecycleWork"
         )
     });
+    // Production applicability consumes the tenant set when supplied
+    // (retained production filter); otherwise today's actor-module
+    // behavior is preserved exactly.
+    let label_modules: &[String] = options
+        .tenant_enabled_modules
+        .unwrap_or_else(|| current.modules());
     unavailable_sources.extend(domain_unavailable_labels(
         current.beta(),
-        current.modules(),
+        label_modules,
         probe.is_some(),
     ));
     unavailable_sources.extend(probe_work_unavailable_labels(
         current.beta(),
-        current.modules(),
+        label_modules,
         probe.is_some(),
     ));
     // Read failures stay visible as the exact source gap. The caller renders an
@@ -2300,6 +2368,72 @@ mod tests {
         );
     }
 
+    #[test]
+    fn field_financial_gate_consumes_tenant_set_when_supplied() {
+        let tenant_finance = modules(&["finance"]);
+        let tenant_empty: Vec<String> = Vec::new();
+        let actor_finance = modules(&["finance"]);
+        let actor_empty: Vec<String> = Vec::new();
+        // Beta + tenant finance + both permissions: loads (the TS
+        // production filter keeps the job; beta construction never
+        // skipped field-financial).
+        assert!(field_financial_applicable(
+            true,
+            &actor_empty,
+            Some(&tenant_finance),
+            true,
+            true
+        ));
+        // Beta + tenant without finance: spliced out.
+        assert!(!field_financial_applicable(
+            true,
+            &actor_empty,
+            Some(&tenant_empty),
+            true,
+            true
+        ));
+        // Unset tenant preserves today's actor-module behavior:
+        // beta actors (empty effective modules) skip, non-beta loads.
+        assert!(field_financial_applicable(
+            false,
+            &actor_finance,
+            None,
+            true,
+            true
+        ));
+        assert!(!field_financial_applicable(
+            true,
+            &actor_empty,
+            None,
+            true,
+            true
+        ));
+        // Either permission missing denies in every mode.
+        assert!(!field_financial_applicable(
+            true,
+            &actor_empty,
+            Some(&tenant_finance),
+            false,
+            true
+        ));
+        assert!(!field_financial_applicable(
+            true,
+            &actor_empty,
+            Some(&tenant_finance),
+            true,
+            false
+        ));
+        // Label side: beta + tenant finance surfaces the field-
+        // financial gap when unbound; beta + empty tenant does not.
+        assert!(
+            probe_work_unavailable_labels(true, &tenant_finance, false)
+                .contains(&"fieldFinancialWork")
+        );
+        assert!(
+            !probe_work_unavailable_labels(true, &tenant_empty, false)
+                .contains(&"fieldFinancialWork")
+        );
+    }
     fn modules(names: &[&str]) -> Vec<String> {
         names.iter().map(|name| (*name).to_owned()).collect()
     }

@@ -29,7 +29,8 @@ use erpx_work_projection_server::public::other_flow_work::{
 };
 use erpx_work_projection_server::public::work_card_availability::WorkQueue;
 use erpx_work_projection_server::public::work_snapshot_read::{
-    DomainWorkProbe, read_native_work_snapshot, read_native_work_snapshot_with_domain_probe,
+    DomainWorkProbe, WorkSnapshotOptions, read_native_work_snapshot,
+    read_native_work_snapshot_with_domain_probe, read_native_work_snapshot_with_options,
 };
 use erpx_workflow_server::public::flow_work::{EnrichedFlowFact, EnrichedPrimary};
 use sqlx::PgConnection;
@@ -1451,6 +1452,106 @@ async fn other_flow_combined_domain_and_decorated_items_coexist() {
                 )
                 .await
                 .unwrap();
+        })
+        .await;
+    })
+    .await;
+}
+
+/// Tenant-enabled plumbing: a beta context whose tenant enables
+/// finance loads the field-financial job (degraded by its exact
+/// label against the unbound probe default), while otherFlowWork
+/// still returns before any probe read and its static gap label
+/// remains single-reported.
+#[tokio::test]
+async fn other_flow_beta_tenant_finance_loads_field_financial() {
+    fixture::with_database(2, |control| async move {
+        fixture::with_database(2, move |holding| async move {
+            let (authorizer, clock) = setup(&control, &holding).await;
+            seed(&holding).await;
+            sqlx::raw_sql(
+                "INSERT INTO beta_policy(company_id,member_limit,branch_limit,ai_monthly_limit,storage_bytes,created_at) VALUES \
+                 ('company',1,1,1,1,0);\
+                 INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at) VALUES('*','custom_native_authority',5,'[\"records.read\",\"records.write\",\"records.review\",\"module.maintenance.read\",\"module.organization.read\",\"module.support.read\",\"finance.read\",\"module.finance.read\",\"organization.manage\"]','[]','[\"holding\",\"branch\",\"department\"]','fixture',0);\
+                 UPDATE iam_roles SET published_revision=5 WHERE id='custom_native_authority';",
+            )
+            .execute(holding.raw())
+            .await
+            .unwrap();
+            let now = clock.now();
+            let probe = CountingOtherFlowProbe {
+                rows_calls: std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+                facts_calls: std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+            };
+            let rows_calls = probe.rows_calls.clone();
+            let facts_calls = probe.facts_calls.clone();
+            let tenant = vec!["finance".to_string()];
+            authorizer
+                .execute_with_sources(
+                    "acme.example.test",
+                    proof(),
+                    input(),
+                    WorkAuthorizationRequest {
+                        permission: "records.read".into(),
+                        module: None,
+                        destination: "work".into(),
+                        api: false,
+                    },
+                    ReadSources,
+                    move |connection, current| {
+                        Box::pin(async move {
+                            assert!(current.beta(), "fixture company must derive beta");
+                            let snapshot = read_native_work_snapshot_with_options(
+                                connection,
+                                current,
+                                now,
+                                Some(&probe),
+                                WorkSnapshotOptions {
+                                    tenant_enabled_modules: Some(&tenant),
+                                },
+                            )
+                            .await?;
+                            assert_eq!(
+                                snapshot
+                                    .unavailable_sources
+                                    .iter()
+                                    .filter(|label| **label == "fieldFinancialWork")
+                                    .count(),
+                                1,
+                                "tenant finance must load the field-financial job (degraded once)"
+                            );
+                            assert_eq!(
+                                snapshot
+                                    .unavailable_sources
+                                    .last()
+                                    .copied(),
+                                Some("fieldFinancialWork"),
+                                "field-financial is last in retained job order"
+                            );
+                            assert_eq!(
+                                snapshot
+                                    .unavailable_sources
+                                    .iter()
+                                    .filter(|label| **label == "otherFlowWork")
+                                    .count(),
+                                1
+                            );
+                            Ok(())
+                        })
+                    },
+                )
+                .await
+                .unwrap();
+            assert_eq!(
+                rows_calls.load(std::sync::atomic::Ordering::SeqCst),
+                0,
+                "beta must return before any other-flow rows read"
+            );
+            assert_eq!(
+                facts_calls.load(std::sync::atomic::Ordering::SeqCst),
+                0,
+                "beta must return before any flow resolution"
+            );
         })
         .await;
     })
