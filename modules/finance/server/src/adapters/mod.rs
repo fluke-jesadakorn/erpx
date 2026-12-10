@@ -33,6 +33,7 @@ pub(crate) mod sales_order_credit;
 pub(crate) mod sales_receipts;
 pub(crate) mod supplier_bill;
 pub(crate) mod supplier_bill_attachment_source;
+pub(crate) mod refund_work;
 pub(crate) mod supplier_bill_work;
 
 pub(crate) mod postgres_inventory_consumption;
