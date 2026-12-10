@@ -176290,6 +176290,102 @@
     "@erpx/platform-shared-server",
     "@erpx/talent-server"
    ]
+  },
+  {
+   "id": "manufacturing.rust-manufacturing-work.unit",
+   "lane": "unit",
+   "owner": "manufacturing",
+   "modules": [
+    "manufacturing"
+   ],
+   "files": [
+    "tests/unit/manufacturing/rust-manufacturing-work.test.rs"
+   ],
+   "fixture": "none",
+   "requires": {
+    "jobs": false,
+    "scanner": false
+   },
+   "ci": {
+    "critical": true,
+    "reason": "Native manufacturing work-rows port must retain presentation, purchase filtering and denial-to-empty parity with the TS manufacturingWork contract."
+   },
+   "framework": "cargo",
+   "cargo": {
+    "package": "erpx-manufacturing-server",
+    "targets": [
+     "manufacturing_work"
+    ]
+   },
+   "verificationInputs": [
+    "Cargo.toml",
+    "Cargo.lock",
+    "rust-toolchain.toml",
+    "modules/manufacturing/server/Cargo.toml"
+   ],
+   "apps": [
+    "manufacturing"
+   ],
+   "packages": [
+    "@erpx/manufacturing-server",
+    "@erpx/platform-runtime-server",
+    "@erpx/platform-shared-server"
+   ]
+  },
+  {
+   "id": "manufacturing.rust-manufacturing-work-postgres.integration",
+   "lane": "integration",
+   "owner": "manufacturing",
+   "modules": [
+    "manufacturing"
+   ],
+   "files": [
+    "tests/integration/manufacturing/rust-manufacturing-work-postgres.test.rs"
+   ],
+   "fixture": "postgres",
+   "requires": {
+    "jobs": false,
+    "scanner": false
+   },
+   "ci": {
+    "critical": true,
+    "reason": "Native manufacturing work rows over migrated PostgreSQL must retain scope isolation, presentation and transaction-guard semantics."
+   },
+   "framework": "cargo",
+   "cargo": {
+    "package": "erpx-manufacturing-server",
+    "targets": [
+     "manufacturing_work_postgres"
+    ]
+   },
+   "verificationInputs": [
+    "Cargo.toml",
+    "Cargo.lock",
+    "rust-toolchain.toml",
+    "modules/manufacturing/server/Cargo.toml"
+   ],
+   "apps": [
+    "manufacturing"
+   ],
+   "packages": [
+    "@erpx/manufacturing-server",
+    "@erpx/platform-runtime-server",
+    "@erpx/platform-shared-server"
+   ],
+   "postgres": {
+    "mode": "raw",
+    "slots": [
+     "CONTROL_DB",
+     "CONTROL_READ_DB",
+     "H001_DB",
+     "H001_READ_DB",
+     "H002_DB",
+     "H002_READ_DB",
+     "H003_DB",
+     "H003_READ_DB"
+    ],
+    "migratedSlots": []
+   }
   }
  ]
 }
