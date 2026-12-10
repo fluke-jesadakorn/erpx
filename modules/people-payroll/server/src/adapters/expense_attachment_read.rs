@@ -676,7 +676,7 @@ mod tests {
 
     const NOW: TimestampMillis = TimestampMillis::new(1_800_000_000_000);
 
-    fn actor(user: &str, permissions: &[&str]) -> WorkforceCommandActor {
+    fn actor_with(user: &str, permissions: &[&str]) -> WorkforceCommandActor {
         WorkforceCommandActor {
             user_id: user.into(),
             holding_id: HoldingId::new("holding").unwrap(),
@@ -693,11 +693,11 @@ mod tests {
     }
 
     fn owner() -> WorkforceCommandActor {
-        actor("owner", &["expense.prepare", "expense.read"])
+        actor_with("owner", &["expense.prepare", "expense.read"])
     }
 
     fn reviewer() -> WorkforceCommandActor {
-        actor("reviewer", &["expense.approve", "expense.read"])
+        actor_with("reviewer", &["expense.approve", "expense.read"])
     }
 
     fn row() -> ExpenseRow {
@@ -795,7 +795,7 @@ mod tests {
 
     #[test]
     fn purpose_is_rejected_before_permission_and_expiry() {
-        let mut expired = actor("outsider", &[]);
+        let mut expired = actor_with("outsider", &[]);
         expired.expires_at = NOW.get();
         let error =
             authorize_expense_claim_attachment_purpose(&expired, "payment_slip", NOW).unwrap_err();
@@ -804,7 +804,7 @@ mod tests {
 
     #[test]
     fn reader_permission_and_current_context_are_required() {
-        let outsider = actor("outsider", &["expense.prepare"]);
+        let outsider = actor_with("outsider", &["expense.prepare"]);
         let error =
             authorize_expense_claim_attachment_purpose(&outsider, "receipt", NOW).unwrap_err();
         assert_eq!(error.code, "PERMISSION_REQUIRED");
@@ -823,13 +823,13 @@ mod tests {
         let record = row();
         assert!(expense_claim_attachment_eligible(&owner(), &record));
         assert!(expense_claim_attachment_eligible(
-            &actor("preparer", &["expense.prepare"]),
+            &actor_with("preparer", &["expense.prepare"]),
             &record
         ));
         let mut approved = row();
         approved.approved_by = Some("approver".into());
         assert!(expense_claim_attachment_eligible(
-            &actor("approver", &["expense.prepare"]),
+            &actor_with("approver", &["expense.prepare"]),
             &approved
         ));
     }
@@ -840,18 +840,18 @@ mod tests {
         // Any reader-permission holder (finance reviewer) sees the claim.
         assert!(expense_claim_attachment_eligible(&reviewer(), &record));
         assert!(expense_claim_attachment_eligible(
-            &actor("payer", &["expense.pay"]),
+            &actor_with("payer", &["expense.pay"]),
             &record
         ));
         // A prepare-only colleague in the same selected branch or
         // department scope remains eligible, mirroring the read plan.
-        let mut branch_colleague = actor("colleague", &["expense.prepare"]);
+        let mut branch_colleague = actor_with("colleague", &["expense.prepare"]);
         branch_colleague.branch_id = Some(RecordId::new("branch").unwrap());
         assert!(expense_claim_attachment_eligible(
             &branch_colleague,
             &record
         ));
-        let mut department_colleague = actor("colleague", &["expense.prepare"]);
+        let mut department_colleague = actor_with("colleague", &["expense.prepare"]);
         department_colleague.department_id = Some(RecordId::new("department").unwrap());
         assert!(expense_claim_attachment_eligible(
             &department_colleague,
@@ -863,16 +863,16 @@ mod tests {
     fn outsider_and_wrong_scope_are_denied() {
         let record = row();
         assert!(!expense_claim_attachment_eligible(
-            &actor("outsider", &["expense.prepare"]),
+            &actor_with("outsider", &["expense.prepare"]),
             &record
         ));
-        let mut wrong_branch = actor("outsider", &["expense.prepare"]);
+        let mut wrong_branch = actor_with("outsider", &["expense.prepare"]);
         wrong_branch.branch_id = Some(RecordId::new("other-branch").unwrap());
         assert!(!expense_claim_attachment_eligible(&wrong_branch, &record));
         let mut unscoped = row();
         unscoped.branch_id = None;
         unscoped.department_id = None;
-        let mut scoped = actor("outsider", &["expense.prepare"]);
+        let mut scoped = actor_with("outsider", &["expense.prepare"]);
         scoped.branch_id = Some(RecordId::new("branch").unwrap());
         assert!(!expense_claim_attachment_eligible(&scoped, &unscoped));
     }
@@ -883,7 +883,7 @@ mod tests {
         assert!(expense_claim_can_edit(&owner(), &record));
         assert!(!expense_claim_can_edit(&reviewer(), &record));
         assert!(!expense_claim_can_edit(
-            &actor("preparer", &["expense.prepare"]),
+            &actor_with("preparer", &["expense.prepare"]),
             &record
         ));
         let mut in_review = row();
@@ -924,7 +924,7 @@ mod tests {
         assert!(!claim_facts(&reviewer(), &record, true, &[]).can_edit);
         assert!(!claim_facts(&reviewer(), &record, false, &[]).can_edit);
         // Preparer sees the claim but may_edit excludes them.
-        let preparer = actor("preparer", &["expense.prepare"]);
+        let preparer = actor_with("preparer", &["expense.prepare"]);
         assert!(!claim_facts(&preparer, &record, true, &[]).can_edit);
         // Rejected claims stay editable by their requester; in-review
         // and cancelled claims never are (any new_work value).
@@ -943,7 +943,7 @@ mod tests {
         let mut aliased = row();
         aliased.claimant_user_id = Some("alias-user".into());
         aliased.created_by = "alias-user".into();
-        let main = actor("main-user", &[]);
+        let main = actor_with("main-user", &[]);
         let aliases = vec!["alias-user".to_string()];
         assert!(claim_facts(&main, &aliased, true, &aliases).can_edit);
         assert!(!claim_facts(&main, &aliased, true, &[]).can_edit);
@@ -955,7 +955,7 @@ mod tests {
         let mut expense = row();
         expense.status = "posted".into();
         expense.workflow_stage = "payment".into();
-        let payer = actor("payer", &["expense.pay", "expense.read"]);
+        let payer = actor_with("payer", &["expense.pay", "expense.read"]);
         assert!(expense_payment_treasury_candidate(
             &payer,
             &expense,
@@ -968,7 +968,7 @@ mod tests {
             &draft()
         ));
         assert!(!expense_payment_treasury_candidate(
-            &actor("preparer", &["expense.pay"]),
+            &actor_with("preparer", &["expense.pay"]),
             &expense,
             &draft()
         ));
@@ -1096,7 +1096,7 @@ mod tests {
         expense.status = "posted".into();
         expense.workflow_stage = "payment".into();
         expense.version = 9;
-        let payer = actor("payer", &["expense.pay", "expense.read"]);
+        let payer = actor_with("payer", &["expense.pay", "expense.read"]);
         let facts = payment_facts(&payer, &expense, &draft());
         assert_eq!(facts.id, "draft-1");
         assert_eq!(facts.expense_id, "expense-1");
@@ -1166,10 +1166,10 @@ mod tests {
         if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
             return;
         }
-        let payer = actor("payer-user", &["expense.read", "expense.pay"]);
-        let claimant = actor("owner-user", &["expense.read"]);
-        let outsider_no_reader = actor("outsider", &[]);
-        let outsider_prepare_only = actor("outsider", &["expense.prepare"]);
+        let payer = actor_with("payer-user", &["expense.read", "expense.pay"]);
+        let claimant = actor_with("owner-user", &["expense.read"]);
+        let outsider_no_reader = actor_with("outsider", &[]);
+        let outsider_prepare_only = actor_with("outsider", &["expense.prepare"]);
         super::fixture::with_database(2, |pool| async move {
             payment_setup(&pool).await;
             let mut connection = pool.raw().acquire().await.unwrap();
@@ -1383,18 +1383,18 @@ mod tests {
         if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
             return;
         }
-        let owner_claimant = actor("owner-user", &["expense.read"]);
-        let outsider_no_reader = actor("outsider", &[]);
-        let preparer = actor("preparer-user", &["expense.prepare"]);
-        let reviewer = actor("reviewer-x", &["expense.read"]);
-        let mut branch_colleague = actor("colleague", &["expense.prepare"]);
+        let owner_claimant = actor_with("owner-user", &["expense.read"]);
+        let outsider_no_reader = actor_with("outsider", &[]);
+        let preparer = actor_with("preparer-user", &["expense.prepare"]);
+        let reviewer = actor_with("reviewer-x", &["expense.read"]);
+        let mut branch_colleague = actor_with("colleague", &["expense.prepare"]);
         branch_colleague.branch_id = Some(RecordId::new("branch-1").unwrap());
-        let main_claim = actor("main-claim", &["expense.read"]);
-        let approver4 = actor("approver4-user", &[]);
-        let mut reviewer7 = actor("reviewer7-user", &["workflow.people_manager"]);
+        let main_claim = actor_with("main-claim", &["expense.read"]);
+        let approver4 = actor_with("approver4-user", &[]);
+        let mut reviewer7 = actor_with("reviewer7-user", &["workflow.people_manager"]);
         reviewer7.assignment_id = "a-reviewer7".into();
         reviewer7.role = "expense_reviewer".into();
-        let mut reviewer9 = actor("reviewer9-user", &[]);
+        let mut reviewer9 = actor_with("reviewer9-user", &[]);
         reviewer9.assignment_id = "a-reviewer9".into();
         super::fixture::with_database(2, |pool| async move {
             claim_setup(&pool).await;
