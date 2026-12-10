@@ -10,8 +10,10 @@ use crate::adapters::work_navigation_http::{
     WorkNavigationMarkHttpResponse, WorkNavigationReadHttpRequest,
     WorkNavigationReadHttpResponse,
 };
-use crate::adapters::work_capability_probes::InventoryPreparation;
-use crate::adapters::work_navigation_read::UNAVAILABLE_WORK_OWNER_FACTS;
+use crate::adapters::work_capability_probes::{
+    ExpenseCreationProbe, InventoryPreparation, expense_creation_available,
+};
+use crate::adapters::work_navigation_read::unavailable_work_owner_facts;
 use crate::application::work_navigation::{
     MarkHomeReadCommand, NavigationFacts, NavigationQuery, WorkNavigationPort,
     mark_home_read as execute_mark_home_read, navigation_workspace_base, read_navigation,
@@ -109,6 +111,7 @@ pub struct WorkNavigationBackend {
     authorizer: Arc<HoldingWorkAuthorizer>,
     holding_id: HoldingId,
     holding_slug: String,
+    expense_probe: Option<Arc<dyn ExpenseCreationProbe>>,
 }
 
 impl WorkNavigationBackend {
@@ -123,7 +126,19 @@ impl WorkNavigationBackend {
             authorizer,
             holding_id,
             holding_slug: holding_slug.into(),
+            expense_probe: None,
         }
+    }
+
+    /// Binds the Commercial `people.expenses` new-work observation on the
+    /// caller's Holding connection. Until bound, the expense creation fact
+    /// stays the explicit `expenseCreationWork` source gap (never a
+    /// fabricated admission); once bound, the probe decision is exact:
+    /// disabled mode admits without a purchase read, shadow/enforced
+    /// delegate to the Commercial reader, and a probe error fails the read.
+    pub fn with_expense_probe(mut self, probe: Arc<dyn ExpenseCreationProbe>) -> Self {
+        self.expense_probe = Some(probe);
+        self
     }
 
     fn context(
@@ -246,6 +261,7 @@ impl WorkNavigationHttpBackend for WorkNavigationBackend {
             let (proof, selection) = self.context(request.headers, false)?;
             let holding = self.holding_id.clone();
             let holding_slug = self.holding_slug.clone();
+            let expense_probe = self.expense_probe.clone();
             let include_attention = request.include_attention;
             let now = request.read_through;
             let data = self
@@ -259,6 +275,7 @@ impl WorkNavigationHttpBackend for WorkNavigationBackend {
                     move |connection, current| {
                         let holding = holding.clone();
                         let holding_slug = holding_slug.clone();
+                        let expense_probe = expense_probe.clone();
                         Box::pin(async move {
                             if current.holding_id() != &holding {
                                 return Err(scope_error().into());
@@ -272,6 +289,27 @@ impl WorkNavigationHttpBackend for WorkNavigationBackend {
                             );
                             let can_prepare_inventory = workspace.department_id.is_none()
                                 && current.has_permission("inventory.prepare");
+                            // Expense creation admission is the bound
+                            // Commercial `people.expenses` new-work decision
+                            // on this same Holding transaction. Unbound, it
+                            // stays the explicit `expenseCreationWork` gap;
+                            // a probe/mode error fails the read exactly like
+                            // the retained TypeScript gate. Cross-owner flow
+                            // routing has no wired native port yet (F2).
+                            let (expense_available, unavailable_owner_facts) =
+                                match expense_probe.as_deref() {
+                                    Some(probe) => (
+                                        expense_creation_available(
+                                            probe,
+                                            &mut *connection,
+                                            workspace.company_id.as_str(),
+                                            TimestampMillis::new(now),
+                                        )
+                                        .await?,
+                                        unavailable_work_owner_facts(true),
+                                    ),
+                                    None => (false, unavailable_work_owner_facts(false)),
+                                };
                             let mut port = PgWorkNavigation { connection };
                             read_navigation(
                                 &mut port,
@@ -287,11 +325,8 @@ impl WorkNavigationHttpBackend for WorkNavigationBackend {
                                         can_prepare_counts: can_prepare_inventory,
                                         can_prepare_transfers: can_prepare_inventory,
                                     },
-                                    // Expense creation admission and cross-owner flow
-                                    // routing have no wired native port yet. They stay
-                                    // explicit source gaps rather than fabricated facts.
-                                    expense_available: false,
-                                    unavailable_owner_facts: UNAVAILABLE_WORK_OWNER_FACTS,
+                                    expense_available,
+                                    unavailable_owner_facts,
                                     routing_attention: false,
                                 },
                             )

@@ -12,20 +12,36 @@ use crate::domain::work_card_availability::WorkSnapshotFact;
 use crate::domain::work_navigation::{WorkNavigationFact, WorkNavigationFacts, work_navigation};
 use crate::domain::work_navigation_wire::navigation_snapshot_json;
 use erpx_identity_access_server::public::effective_authority::AuthorizedWorkContext;
-use erpx_platform_runtime_server::public::postgres::PgTransactionError;
 use erpx_platform_runtime_server::public::http_support::serde_json::Value;
+use erpx_platform_runtime_server::public::postgres::PgTransactionError;
 use erpx_platform_shared_server::public::{BusinessError, TimestampMillis};
 use sqlx::PgConnection;
 
 type Error = PgTransactionError<BusinessError>;
 
-/// Owner facts the composition gate cannot yet supply. Publishing a fabricated
-/// expense admission or routing flag would turn an unavailable owner into a
-/// successful-looking Work count, so they remain explicit source gaps.
-pub const UNAVAILABLE_WORK_OWNER_FACTS: &'static [&'static str] = &[
-    "expenseCreationWork",
-    "workflowRoutingWork",
-];
+/// Owner facts still unwired when composition has bound the Expense
+/// creation probe (see `work_capability_probes::ExpenseCreationProbe`):
+/// only cross-owner flow routing remains an explicit source gap (F2).
+pub const UNAVAILABLE_WORK_OWNER_FACTS_WITH_EXPENSE_PROBE: &'static [&'static str] =
+    &["workflowRoutingWork"];
+
+/// The same gap list while no Expense creation probe is bound. Publishing
+/// a fabricated expense admission would turn an unavailable owner into a
+/// successful-looking Work count, so the expense fact stays an explicit
+/// source gap until the probe is bound on the caller's connection.
+pub const UNAVAILABLE_WORK_OWNER_FACTS_WITHOUT_EXPENSE_PROBE: &'static [&'static str] =
+    &["expenseCreationWork", "workflowRoutingWork"];
+
+/// Selects the exact retained gap list for the bound-probe state. A bound
+/// probe that returns `false` drops the `expense` creation kind inside the
+/// capability facts; it does not re-add the expense source gap.
+pub fn unavailable_work_owner_facts(expense_probe_bound: bool) -> &'static [&'static str] {
+    if expense_probe_bound {
+        UNAVAILABLE_WORK_OWNER_FACTS_WITH_EXPENSE_PROBE
+    } else {
+        UNAVAILABLE_WORK_OWNER_FACTS_WITHOUT_EXPENSE_PROBE
+    }
+}
 
 /// Keep unwired owner facts in the explicit gap list. An absent owner is never
 /// converted into an empty successful read.
@@ -112,12 +128,28 @@ mod tests {
     #[test]
     fn unwired_owner_facts_remain_explicit_source_gaps() {
         assert_eq!(
-            extend_unavailable_sources(vec!["supportWork"], UNAVAILABLE_WORK_OWNER_FACTS),
+            extend_unavailable_sources(
+                vec!["supportWork"],
+                UNAVAILABLE_WORK_OWNER_FACTS_WITHOUT_EXPENSE_PROBE
+            ),
             vec!["supportWork", "expenseCreationWork", "workflowRoutingWork"]
         );
         assert_eq!(
             extend_unavailable_sources(vec!["supportWork"], &[]),
             vec!["supportWork"]
+        );
+    }
+
+    #[test]
+    fn bound_expense_probe_closes_only_the_expense_gap() {
+        assert_eq!(unavailable_work_owner_facts(true), &["workflowRoutingWork"]);
+        assert_eq!(
+            unavailable_work_owner_facts(false),
+            &["expenseCreationWork", "workflowRoutingWork"]
+        );
+        assert!(
+            !unavailable_work_owner_facts(true).contains(&"expenseCreationWork"),
+            "a bound probe must never leave the expense source gap open"
         );
     }
 }

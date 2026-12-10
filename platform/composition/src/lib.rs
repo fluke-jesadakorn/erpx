@@ -69,6 +69,7 @@ pub mod asset_http;
 pub mod native_work_snapshot;
 pub mod native_work_report;
 mod work_card_preferences;
+mod work_expense_probe;
 #[cfg(feature = "existing-business")]
 pub mod workflow_projection_worker;
 

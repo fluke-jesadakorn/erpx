@@ -1,6 +1,7 @@
 //! Explicit private development assembly. No environment discovery, migrations,
 //! public listener, installed service, business readiness or legacy backend proxy.
 use crate::runtime_database::RuntimeDatabase;
+use crate::work_expense_probe::CommercialExpenseProbe;
 #[cfg(feature = "files-scan-worker")]
 use crate::support_files::{SupportFilesBackend, SupportFilesService};
 #[cfg(feature = "finance-field-write")]
@@ -10598,6 +10599,10 @@ async fn assemble_checked(
         let mut work_home_unread_targets = Vec::new();
         let mut work_report_targets = Vec::new();
         let mut work_navigation_targets = Vec::new();
+        let expense_catalogue = Arc::new(
+            current_package_catalogue()
+                .map_err(|_| "PRIVATE_API_WORK_PROJECTION_CONFIGURATION_INVALID")?,
+        );
         for (i, holding) in config.holdings.iter().enumerate() {
             let authorizer = Arc::new(
                 HoldingWorkAuthorizer::new(
@@ -10733,7 +10738,10 @@ async fn assemble_checked(
                             navigation_authorizer,
                             holding.registration.holding_id.clone(),
                             holding.registration.slug.clone(),
-                        ),
+                        )
+                        .with_expense_probe(Arc::new(CommercialExpenseProbe::new(
+                            expense_catalogue.clone(),
+                        ))),
                     ),
                 },
             );
