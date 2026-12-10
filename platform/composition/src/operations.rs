@@ -158,33 +158,6 @@ impl HoldingWorkSourcePreparation for OperationsSources {
     }
 }
 
-impl OperationsSourceVisibility for OperationsSources {
-    type Error = BusinessError;
-    fn visible<'a>(
-        &'a mut self,
-        row: &'a QueueException,
-    ) -> erpx_operations_server::public::queue_read::OperationsReadFuture<
-        'a,
-        Option<SourceView>,
-        Self::Error,
-    > {
-        Box::pin(async move {
-            Ok(Some(SourceView {
-                kind: row.source_kind.clone(),
-                id: row.source_id.clone(),
-                version: row.source_version,
-                title: row.title.clone(),
-                href: format!("/records/{}", row.source_id),
-                label: format!("Source · {}", row.title),
-                company_id: row.company_id.clone(),
-                branch_id: row.branch_id.clone(),
-                department_id: row.department_id.clone(),
-                status: row.status.clone(),
-            }))
-        })
-    }
-}
-
 pub(crate) struct OperationsPeopleSnapshot(pub(crate) Vec<PersonOption>);
 
 impl OperationsPeopleDirectory for OperationsPeopleSnapshot {
@@ -537,7 +510,11 @@ impl<C: Clock + Send + Sync + 'static> OperationsService<C> {
                             erpx_operations_server::public::queue_read::PgOperationsRead::new(
                                 connection,
                             );
-                        let mut sources = OperationsSources;
+                        let mut sources = erpx_operations_server::public::queue_read::PgOperationsSourceVisibility::new(
+                            &actor,
+                            current.selection().assignment().id.as_str(),
+                            now,
+                        );
                         let mut people = OperationsPeopleSnapshot(
                             directory
                                 .into_iter()
@@ -606,7 +583,11 @@ impl<C: Clock + Send + Sync + 'static> OperationsService<C> {
                             erpx_operations_server::public::queue_read::PgOperationsRead::new(
                                 connection,
                             );
-                        let mut sources = OperationsSources;
+                        let mut sources = erpx_operations_server::public::queue_read::PgOperationsSourceVisibility::new(
+                            &actor,
+                            current.selection().assignment().id.as_str(),
+                            now,
+                        );
                         let mut people = OperationsPeopleSnapshot(
                             directory
                                 .into_iter()

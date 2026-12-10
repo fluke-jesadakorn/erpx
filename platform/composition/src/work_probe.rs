@@ -3596,7 +3596,12 @@ impl DomainWorkProbe for WorkSnapshotProbe {
             .await?;
             let mut repository =
                 erpx_operations_server::public::queue_read::PgOperationsRead::new(connection);
-            let mut sources = crate::operations::OperationsSources;
+            let mut sources =
+                erpx_operations_server::public::queue_read::PgOperationsSourceVisibility::new(
+                    &actor,
+                    current.selection().assignment().id.as_str(),
+                    now.get(),
+                );
             let mut people = crate::operations::OperationsPeopleSnapshot(
                 directory
                     .into_iter()
