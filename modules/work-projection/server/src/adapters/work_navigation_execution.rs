@@ -11,7 +11,7 @@ use crate::adapters::work_navigation_http::{
     WorkNavigationReadHttpResponse,
 };
 use crate::adapters::work_capability_probes::{
-    ExpenseCreationProbe, InventoryPreparation, expense_creation_available,
+    ExpenseCreationProbe, InventoryPreparation, RoutingAttentionProbe, expense_creation_available,
 };
 use crate::adapters::work_navigation_read::unavailable_work_owner_facts;
 use crate::application::work_navigation::{
@@ -112,6 +112,7 @@ pub struct WorkNavigationBackend {
     holding_id: HoldingId,
     holding_slug: String,
     expense_probe: Option<Arc<dyn ExpenseCreationProbe>>,
+    routing_probe: Option<Arc<dyn RoutingAttentionProbe>>,
 }
 
 impl WorkNavigationBackend {
@@ -127,6 +128,7 @@ impl WorkNavigationBackend {
             holding_id,
             holding_slug: holding_slug.into(),
             expense_probe: None,
+            routing_probe: None,
         }
     }
 
@@ -138,6 +140,19 @@ impl WorkNavigationBackend {
     /// delegate to the Commercial reader, and a probe error fails the read.
     pub fn with_expense_probe(mut self, probe: Arc<dyn ExpenseCreationProbe>) -> Self {
         self.expense_probe = Some(probe);
+        self
+    }
+
+    /// Binds cross-owner flow resolution on the caller's Holding
+    /// connection. Until bound, routing attention stays `false` and the
+    /// explicit `workflowRoutingWork` source gap (never a fabricated
+    /// admission); once bound, the owner aggregates the probe's per-item
+    /// flow facts over the composed snapshot items with the exact
+    /// retained routing rule, and a probe error fails the read. The
+    /// binding must resolve flows (never refuse scoped actors outright):
+    /// see `RoutingAttentionProbe` for the exact contract.
+    pub fn with_routing_probe(mut self, probe: Arc<dyn RoutingAttentionProbe>) -> Self {
+        self.routing_probe = Some(probe);
         self
     }
 
@@ -169,6 +184,9 @@ impl WorkNavigationBackend {
 /// One caller-held transaction implementing the application's owner port.
 struct PgWorkNavigation<'c> {
     connection: &'c mut PgConnection,
+    /// Bound routing probe for the navigation read; `None` on the
+    /// read-home command path, which never resolves routing.
+    routing_probe: Option<Arc<dyn RoutingAttentionProbe>>,
 }
 
 impl WorkNavigationPort for PgWorkNavigation<'_> {
@@ -199,10 +217,11 @@ impl WorkNavigationPort for PgWorkNavigation<'_> {
         request: crate::adapters::work_navigation_read::NativeWorkNavigationRequest,
         now: TimestampMillis,
     ) -> Result<crate::domain::work_navigation::WorkNavigationFact, Self::Error> {
-        crate::adapters::work_navigation_read::read_native_work_navigation(
+        crate::adapters::work_navigation_read::read_native_work_navigation_with_routing_probe(
             &mut *self.connection,
             current,
             request,
+            self.routing_probe.as_deref(),
             now,
         )
         .await
@@ -262,6 +281,7 @@ impl WorkNavigationHttpBackend for WorkNavigationBackend {
             let holding = self.holding_id.clone();
             let holding_slug = self.holding_slug.clone();
             let expense_probe = self.expense_probe.clone();
+            let routing_probe = self.routing_probe.clone();
             let include_attention = request.include_attention;
             let now = request.read_through;
             let data = self
@@ -276,6 +296,7 @@ impl WorkNavigationHttpBackend for WorkNavigationBackend {
                         let holding = holding.clone();
                         let holding_slug = holding_slug.clone();
                         let expense_probe = expense_probe.clone();
+                        let routing_probe = routing_probe.clone();
                         Box::pin(async move {
                             if current.holding_id() != &holding {
                                 return Err(scope_error().into());
@@ -294,23 +315,32 @@ impl WorkNavigationHttpBackend for WorkNavigationBackend {
                             // on this same Holding transaction. Unbound, it
                             // stays the explicit `expenseCreationWork` gap;
                             // a probe/mode error fails the read exactly like
-                            // the retained TypeScript gate. Cross-owner flow
-                            // routing has no wired native port yet (F2).
-                            let (expense_available, unavailable_owner_facts) =
-                                match expense_probe.as_deref() {
-                                    Some(probe) => (
-                                        expense_creation_available(
-                                            probe,
-                                            &mut *connection,
-                                            workspace.company_id.as_str(),
-                                            TimestampMillis::new(now),
-                                        )
-                                        .await?,
-                                        unavailable_work_owner_facts(true),
-                                    ),
-                                    None => (false, unavailable_work_owner_facts(false)),
-                                };
-                            let mut port = PgWorkNavigation { connection };
+                            // the retained TypeScript gate. Routing attention
+                            // is resolved by the bound routing probe over the
+                            // composed snapshot items inside the port read;
+                            // unbound, it stays `false` with the explicit
+                            // `workflowRoutingWork` gap. Each bound probe
+                            // closes only its own gap.
+                            let expense_available = match expense_probe.as_deref() {
+                                Some(probe) => {
+                                    expense_creation_available(
+                                        probe,
+                                        &mut *connection,
+                                        workspace.company_id.as_str(),
+                                        TimestampMillis::new(now),
+                                    )
+                                    .await?
+                                }
+                                None => false,
+                            };
+                            let unavailable_owner_facts = unavailable_work_owner_facts(
+                                expense_probe.is_some(),
+                                routing_probe.is_some(),
+                            );
+                            let mut port = PgWorkNavigation {
+                                connection,
+                                routing_probe,
+                            };
                             read_navigation(
                                 &mut port,
                                 NavigationQuery {
@@ -327,6 +357,9 @@ impl WorkNavigationHttpBackend for WorkNavigationBackend {
                                     },
                                     expense_available,
                                     unavailable_owner_facts,
+                                    // Caller-supplied fact for the unbound
+                                    // path only; a bound routing probe
+                                    // overrides it over the snapshot items.
                                     routing_attention: false,
                                 },
                             )
@@ -388,7 +421,10 @@ impl WorkNavigationHttpBackend for WorkNavigationBackend {
                                 read_through,
                                 workspace_base: base,
                             };
-                            let mut port = PgWorkNavigation { connection };
+                            let mut port = PgWorkNavigation {
+                                connection,
+                                routing_probe: None,
+                            };
                             let data = execute_mark_home_read(
                                 &mut port,
                                 &command,

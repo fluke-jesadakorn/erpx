@@ -6,7 +6,8 @@
 //! scope and inventory booleans; this module performs no HTTP or session work.
 use crate::domain::guided_intake_ports::GuidedIntakeCapabilities;
 use crate::domain::work_capabilities::{CapabilityProbe, WorkCapabilityFacts, work_capabilities};
-use crate::domain::work_card_availability::WorkCapabilitiesFact;
+use crate::domain::work_card_availability::{WorkCapabilitiesFact, WorkItemFact};
+use erpx_identity_access_server::public::effective_authority::AuthorizedWorkContext;
 use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
 use erpx_platform_shared_server::public::{BusinessError, FailureKind, TimestampMillis};
 use sqlx::{PgConnection, Row};
@@ -138,6 +139,182 @@ pub fn retain_expense_creation(creation: &mut Vec<String>, expense_available: bo
     if !expense_available {
         creation.retain(|kind| kind != "expense");
     }
+}
+
+/// Item types `enrichFlowWork` returns unchanged (retained
+/// `modules/workflow/server/src/application/flow-work.ts`), so the
+/// navigation routing rule can never be satisfied through flow resolution
+/// for them: a native snapshot item carries no pre-attached flow, hence
+/// their resolved fact is `None`. The list is copied exactly, in order.
+pub const ROUTING_EXEMPT_ITEM_KINDS: &[&str] = &[
+    "finance_review",
+    "customer_identity",
+    "customer_duplicate",
+    "customer_access",
+    "support_incident",
+    "support_policy",
+    "support_sla_alert",
+    "support_ticket",
+    "support_session",
+    "maintenance_work",
+    "maintenance_plan",
+    "project_handoff",
+    "field_service",
+    "collaboration_action",
+    "operational_exception",
+    "learning_assignment",
+    "benefit_enrollment",
+    "talent_application",
+    "marketing_candidate",
+    "manufacturing_order",
+    "crm_lead",
+    "crm_activity",
+    "customer_followup",
+    "legal",
+    "people_lifecycle",
+    "organization_change",
+    "company_business_acceptance",
+    "pos",
+    "pms",
+    "overtime",
+    "refund",
+    "supplier_batch",
+    "quality_hold",
+    "quality_alert",
+    "inventory_transit",
+    "supplier_promise",
+    "procurement_rfq",
+    "supplier_bill",
+];
+
+/// The retained `workFlowKind` (`modules/workflow/server/src/domain/flow-work.ts`):
+/// service/equipment/purchase requests route as `request`; every other
+/// non-exempt type casts to itself as a `FlowKind`. `None` is the exact
+/// exempt arm above. (The retained cast also lets `landed_cost` through as
+/// its own kind; a resolver then fails per item and the owner skips it.)
+pub fn routing_flow_kind(item_kind: &str) -> Option<String> {
+    if ROUTING_EXEMPT_ITEM_KINDS.contains(&item_kind) {
+        return None;
+    }
+    match item_kind {
+        "service_request" | "equipment_request" | "purchase_request" => Some("request".to_owned()),
+        kind => Some(kind.to_owned()),
+    }
+}
+
+/// One snapshot item the routing probe must resolve a flow for: the mapped
+/// flow kind and the record id, exactly the retained
+/// `resolveFlow(actor, workFlowKind(item.type), item.id)` arguments.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RoutingItemRef {
+    pub flow_kind: String,
+    pub id: String,
+}
+
+/// Keeps only the items flow enrichment would resolve, in snapshot order.
+pub fn routing_item_refs(items: &[WorkItemFact]) -> Vec<RoutingItemRef> {
+    items
+        .iter()
+        .filter_map(|item| {
+            routing_flow_kind(&item.kind).map(|flow_kind| RoutingItemRef {
+                flow_kind,
+                id: item.id.clone(),
+            })
+        })
+        .collect()
+}
+
+/// The routing subset of one resolved `FlowView`
+/// (`platform/contracts/src/command-flow.ts`): `canManage` is the retained
+/// `companyAuthority(actor)` result, `has_current` is `current != null`,
+/// and `blocker` keeps the retained string-or-null shape.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RoutingFlowFact {
+    pub can_manage: bool,
+    pub has_current: bool,
+    pub blocker: Option<String>,
+}
+
+/// Exact retained routing-view match
+/// (`workMatchesView(item, "routing")` in
+/// `modules/work-projection/ui/src/lib/work-item.ts`):
+/// `!!(item.flow?.canManage && item.flow.current && item.flow.blocker)`.
+/// JavaScript truthiness applies: an empty-string blocker never matches.
+pub fn work_matches_routing(flow: Option<&RoutingFlowFact>) -> bool {
+    matches!(flow, Some(flow) if flow.can_manage && flow.has_current && flow.blocker.as_deref().is_some_and(|blocker| !blocker.is_empty()))
+}
+
+/// Exact retained navigation fact
+/// (`work.items.some(item => workMatchesView(item, "routing"))` in
+/// `modules/work-projection/server/src/adapters/navigation-snapshot.ts`)
+/// over the aligned per-item flow facts. `None` facts (unresolved or
+/// denied items) never match.
+pub fn routing_attention_from_facts(facts: &[Option<RoutingFlowFact>]) -> bool {
+    facts.iter().any(|flow| work_matches_routing(flow.as_ref()))
+}
+
+/// Cross-owner flow resolution bound by composition on the caller's own
+/// Holding connection, analogous to [`ExpenseCreationProbe`]. Work
+/// Projection owns the item selection (exempt kinds, `workFlowKind`
+/// mapping) and the aggregation rule above; the binding owns only flow
+/// resolution.
+///
+/// Exact contract: return one fact per `items` entry, aligned by index —
+/// `can_manage` from the retained `companyAuthority(actor)` read,
+/// `has_current`/`blocker` from the item's resolved flow. An item whose
+/// flow read is refused (`Forbidden`/`NotFound`, the retained 403/404
+/// skip) yields `None`; any other error fails the whole navigation read.
+/// The result is a plain availability boolean, never the Workflow
+/// routing-attention scan's manager refusal: a branch/department-scoped
+/// or non-`organization.manage` actor simply resolves `can_manage=false`
+/// on every flow (the retained `FlowView.canManage`), so routing is
+/// `false`, not an error. The scan in
+/// `modules/workflow/server/src/application/routing_attention.rs` is
+/// deliberately not reused: it scans one named kind company-wide, refuses
+/// scoped actors with `ROUTING_MANAGER_REQUIRED`, and drops the
+/// `flow.current` conjunct (its `RoutingAttentionFlow` carries only
+/// `state`), so it is not equivalent to the per-item rule over the
+/// actor's enriched snapshot.
+pub trait RoutingAttentionProbe: Send + Sync {
+    fn routing_item_flows<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        current: &'a AuthorizedWorkContext,
+        items: &'a [RoutingItemRef],
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Vec<Option<RoutingFlowFact>>, BusinessError>;
+}
+
+/// Applies the exact aggregation to the bound probe's observations; a
+/// probe error propagates unchanged and is never converted into an
+/// admission (the `resolve_expense_creation` contract).
+pub async fn resolve_routing_attention<Fut>(
+    probe_call: Fut,
+) -> Result<bool, PgTransactionError<BusinessError>>
+where
+    Fut: std::future::Future<
+            Output = Result<Vec<Option<RoutingFlowFact>>, PgTransactionError<BusinessError>>,
+        >,
+{
+    probe_call
+        .await
+        .map(|facts| routing_attention_from_facts(&facts))
+}
+
+/// Resolves routing attention for the already-selected snapshot refs on
+/// the caller's connection. An empty selection is `false` without
+/// consulting the probe, exactly like `.some(...)` over no items.
+pub async fn routing_attention_available(
+    probe: &dyn RoutingAttentionProbe,
+    connection: &mut PgConnection,
+    current: &AuthorizedWorkContext,
+    items: &[RoutingItemRef],
+    now: TimestampMillis,
+) -> Result<bool, PgTransactionError<BusinessError>> {
+    if items.is_empty() {
+        return Ok(false);
+    }
+    resolve_routing_attention(probe.routing_item_flows(connection, current, items, now)).await
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -378,5 +555,174 @@ mod tests {
     #[test]
     fn expense_creation_capability_is_the_retained_people_expenses_gate() {
         assert_eq!(EXPENSE_CREATION_CAPABILITY, "people.expenses");
+    }
+
+    fn routing_fact(can_manage: bool, has_current: bool, blocker: Option<&str>) -> RoutingFlowFact {
+        RoutingFlowFact {
+            can_manage,
+            has_current,
+            blocker: blocker.map(str::to_owned),
+        }
+    }
+
+    #[test]
+    fn routing_match_requires_manage_current_and_a_truthy_blocker() {
+        // `!!(flow?.canManage && flow.current && flow.blocker)` truth table.
+        assert!(!work_matches_routing(None), "no flow never matches");
+        assert!(!work_matches_routing(Some(&routing_fact(
+            false,
+            true,
+            Some("Blocked.")
+        ))));
+        assert!(!work_matches_routing(Some(&routing_fact(
+            true,
+            false,
+            Some("Blocked.")
+        ))));
+        assert!(!work_matches_routing(Some(&routing_fact(true, true, None))));
+        assert!(!work_matches_routing(Some(&routing_fact(
+            true,
+            true,
+            Some("")
+        ))));
+        assert!(work_matches_routing(Some(&routing_fact(
+            true,
+            true,
+            Some("Blocked.")
+        ))));
+    }
+
+    #[test]
+    fn routing_flow_kind_mirrors_the_retained_mapping_and_exemptions() {
+        for kind in ["service_request", "equipment_request", "purchase_request"] {
+            assert_eq!(
+                routing_flow_kind(kind).as_deref(),
+                Some("request"),
+                "{kind}"
+            );
+        }
+        for kind in [
+            "expense",
+            "leave",
+            "staff_task",
+            "stock_count",
+            "transfer",
+            "order",
+            "invoice",
+            "journal",
+            "payroll",
+        ] {
+            assert_eq!(routing_flow_kind(kind).as_deref(), Some(kind), "{kind}");
+        }
+        // The exact `enrichFlowWork` exemption list: no resolution, no match.
+        assert_eq!(ROUTING_EXEMPT_ITEM_KINDS.len(), 38);
+        for kind in [
+            "maintenance_work",
+            "maintenance_plan",
+            "organization_change",
+            "legal",
+            "finance_review",
+            "supplier_bill",
+        ] {
+            assert_eq!(routing_flow_kind(kind), None, "{kind}");
+        }
+        // Retained cast edge: `landed_cost` is not exempt and maps to itself.
+        assert_eq!(
+            routing_flow_kind("landed_cost").as_deref(),
+            Some("landed_cost")
+        );
+    }
+
+    #[test]
+    fn routing_refs_keep_only_resolvable_items_in_snapshot_order() {
+        fn item(id: &str, kind: &str) -> WorkItemFact {
+            WorkItemFact {
+                id: id.into(),
+                kind: kind.into(),
+                queue: crate::domain::work_card_availability::WorkQueue::Todo,
+                can_act: None,
+                action_kind: None,
+                relationships: Vec::new(),
+                updated_at: 1,
+                source_id: None,
+                presentation: None,
+                href: format!("/work/{id}"),
+            }
+        }
+        let refs = routing_item_refs(&[
+            item("task-1", "staff_task"),
+            item("work-1", "maintenance_work"),
+            item("svc-1", "service_request"),
+            item("legal-1", "legal"),
+            item("exp-1", "expense"),
+        ]);
+        assert_eq!(
+            refs,
+            vec![
+                RoutingItemRef {
+                    flow_kind: "staff_task".into(),
+                    id: "task-1".into()
+                },
+                RoutingItemRef {
+                    flow_kind: "request".into(),
+                    id: "svc-1".into()
+                },
+                RoutingItemRef {
+                    flow_kind: "expense".into(),
+                    id: "exp-1".into()
+                },
+            ]
+        );
+        assert!(routing_item_refs(&[]).is_empty());
+    }
+
+    #[test]
+    fn routing_aggregation_is_any_match_over_aligned_facts() {
+        assert!(!routing_attention_from_facts(&[]));
+        assert!(!routing_attention_from_facts(&[None, None]));
+        assert!(!routing_attention_from_facts(&[
+            Some(routing_fact(true, false, Some("No current step."))),
+            Some(routing_fact(true, true, None)),
+        ]));
+        assert!(routing_attention_from_facts(&[
+            None,
+            Some(routing_fact(true, true, Some("No eligible staff member."))),
+        ]));
+    }
+
+    #[tokio::test]
+    async fn routing_probe_allow_and_deny_delegate_to_the_facts() {
+        assert!(
+            resolve_routing_attention(async {
+                Ok(vec![Some(routing_fact(true, true, Some("Blocked.")))])
+            })
+            .await
+            .unwrap()
+        );
+        assert!(
+            !resolve_routing_attention(async {
+                Ok(vec![Some(routing_fact(false, true, Some("Blocked.")))])
+            })
+            .await
+            .unwrap()
+        );
+        assert!(
+            !resolve_routing_attention(async { Ok(vec![]) })
+                .await
+                .unwrap()
+        );
+    }
+
+    #[tokio::test]
+    async fn routing_probe_error_propagates_unchanged() {
+        let denied = resolve_routing_attention(async { Err(probe_error()) })
+            .await
+            .unwrap_err();
+        match denied {
+            PgTransactionError::Business(error) => {
+                assert_eq!(error.code, "EXPENSE_PROBE_UNAVAILABLE");
+            }
+            PgTransactionError::Persistence(_) => panic!("probe error must stay business"),
+        }
     }
 }
