@@ -4,7 +4,9 @@ pub const CONTRACT_VERSION: &str = "support.ticket-read.v1";
 pub use crate::adapters::support_ticket_read::{
     SupportOrderSource, SupportReadScope, SupportRecipient, SupportSlaPolicyChoice,
     SupportSlaPolicyRecord, SupportSlaTicketRecord, SupportSourceReference,
-    SupportTicketWorkspaceRow, parse_source_link, read_customer_contact_notes,
+    SupportTicketAttachmentReadFacts, SupportTicketWorkspaceRow,
+    authorize_support_ticket_attachment_purpose, authorize_support_ticket_attachment_read,
+    parse_source_link, read_customer_contact_notes,
     read_evidence_items, read_evidence_ticket, read_incident_candidates, read_incident_detail,
     read_incident_history, read_incident_links, read_incident_workspace,
     read_incident_workspace_tickets, read_order_recipients, read_order_sources,

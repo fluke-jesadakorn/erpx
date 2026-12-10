@@ -928,9 +928,146 @@ pub async fn read_evidence_items(
     json_rows(rows)
 }
 
+/// Typed Support-ticket facts for one Files attachment-content read.
+/// `owner_eligible` and `reviewer_count` are the retained detail-read facts;
+/// `actor_eligible` is the evidence-change eligibility witness for the
+/// requesting user (`SUPPORT_RD_EVIDENCE_ELIGIBILITY` equivalent) and is
+/// informational on a read. `source` is the typed linked source when the
+/// stored JSON parses as one; `source_record_json` is retained verbatim so
+/// the caller can still apply the Records owner visibility rule.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SupportTicketAttachmentReadFacts {
+    pub id: String,
+    pub company_id: String,
+    pub branch_id: Option<String>,
+    pub department_id: Option<String>,
+    pub status: String,
+    pub source_kind: String,
+    pub owner_id: Option<String>,
+    pub version: i64,
+    pub owner_eligible: bool,
+    pub reviewer_count: i64,
+    pub actor_eligible: bool,
+    pub source: Option<SupportSourceReference>,
+    pub source_record_json: Option<String>,
+}
+
+fn facts_from_row(row: &Value) -> Result<SupportTicketAttachmentReadFacts, Error> {
+    let text = |key: &str| row[key].as_str().map(str::to_owned).ok_or_else(limited);
+    let opt = |key: &str| match &row[key] {
+        Value::Null => Ok(None),
+        Value::String(value) => Ok(Some(value.clone())),
+        _ => Err(limited()),
+    };
+    let num = |key: &str| row[key].as_i64().ok_or_else(limited);
+    let source_record_json = opt("source_record_json")?;
+    let source = source_record_json
+        .as_deref()
+        .filter(|raw| !raw.is_empty())
+        .and_then(parse_source_link);
+    Ok(SupportTicketAttachmentReadFacts {
+        id: text("id")?,
+        company_id: text("company_id")?,
+        branch_id: opt("branch_id")?,
+        department_id: opt("department_id")?,
+        status: text("status")?,
+        source_kind: text("source_kind")?,
+        owner_id: opt("owner_id")?,
+        version: num("version")?,
+        owner_eligible: num("owner_eligible")? > 0,
+        reviewer_count: num("reviewer_count")?,
+        actor_eligible: false,
+        source,
+        source_record_json,
+    })
+}
+
+/// Purpose rule for a Support-ticket attachment *read*, mirroring the
+/// TypeScript Files policy: the purpose must be registered for
+/// `support_ticket`, and `internal_evidence` is limited to a Support manager
+/// or the current eligible assigned owner. The customer-shareable manager
+/// restriction and the evidence version/status guard are write-only and do
+/// not apply here; ticket visibility itself is the SQL read predicate.
+pub fn authorize_support_ticket_attachment_purpose(
+    scope: &SupportReadScope,
+    facts: &SupportTicketAttachmentReadFacts,
+    purpose: &str,
+) -> Result<(), BusinessError> {
+    if !crate::domain::support_attachment::valid_purpose(purpose) {
+        return Err(BusinessError::invalid(
+            "ATTACHMENT_POLICY_UNKNOWN",
+            "This file purpose is not registered for the selected record and context.",
+        ));
+    }
+    let assigned = scope.support_work
+        && facts.owner_id.as_deref() == Some(scope.user_id.as_str())
+        && facts.owner_eligible;
+    if purpose == "internal_evidence" && !scope.support_manage && !assigned {
+        return Err(BusinessError::new(
+            FailureKind::Forbidden,
+            "ATTACHMENT_FORBIDDEN",
+            "Internal evidence is limited to the current assigned Support colleague and Support managers.",
+        ));
+    }
+    Ok(())
+}
+
+/// Authorize one Support-ticket attachment read on the caller's connection
+/// and return the exact typed ticket facts. Visibility reuses the retained
+/// detail read (selected Company/branch/department scope plus the assignment
+/// read predicate), so the caller connection must be SERIALIZABLE like that
+/// read. Linked-source authority stays with the caller: inspect
+/// `facts.source` / `facts.source_record_json` on this same connection.
+/// Failures: unregistered purpose is invalid; a reader with neither
+/// `support.read` nor `records.read`, or an invisible ticket without
+/// `support.read`, fails Forbidden `SUPPORT_TICKET_NOT_FOUND`; an invisible
+/// ticket with `support.read` fails NotFound `SUPPORT_TICKET_NOT_FOUND`.
+pub async fn authorize_support_ticket_attachment_read(
+    c: &mut PgConnection,
+    scope: &SupportReadScope,
+    id: &str,
+    purpose: &str,
+) -> Result<SupportTicketAttachmentReadFacts, Error> {
+    if !crate::domain::support_attachment::valid_purpose(purpose) {
+        return Err(BusinessError::invalid(
+            "ATTACHMENT_POLICY_UNKNOWN",
+            "This file purpose is not registered for the selected record and context.",
+        )
+        .into());
+    }
+    if !scope.support_read && !scope.records_read {
+        return Err(BusinessError::new(
+            FailureKind::Forbidden,
+            "SUPPORT_TICKET_NOT_FOUND",
+            "Ticket not found in this scope.",
+        )
+        .into());
+    }
+    let Some(row) = read_ticket_detail(c, scope, id).await? else {
+        return Err(BusinessError::new(
+            if scope.support_read {
+                FailureKind::NotFound
+            } else {
+                FailureKind::Forbidden
+            },
+            "SUPPORT_TICKET_NOT_FOUND",
+            "Ticket not found in this scope.",
+        )
+        .into());
+    };
+    let mut facts = facts_from_row(&row)?;
+    authorize_support_ticket_attachment_purpose(scope, &facts, purpose)?;
+    facts.actor_eligible = read_ticket_actor_eligible(c, id, &scope.user_id).await?;
+    Ok(facts)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{parse_source_link, SupportSourceReference};
+    use super::{
+        SupportTicketAttachmentReadFacts, SupportReadScope, authorize_support_ticket_attachment_purpose,
+        parse_source_link, SupportSourceReference,
+    };
+    use erpx_platform_shared_server::public::{CompanyId, FailureKind};
 
     #[test]
     fn source_links_require_a_bounded_typed_reference() {
@@ -946,5 +1083,105 @@ mod tests {
         assert_eq!(parse_source_link(r#"{"kind":"asset","id":"","version":1}"#), None);
         assert_eq!(parse_source_link(r#"{"kind":"asset","id":"a","version":0}"#), None);
         assert_eq!(parse_source_link("not-json"), None);
+    }
+
+    fn scope() -> SupportReadScope {
+        SupportReadScope {
+            company_id: CompanyId::new("company".to_owned()).expect("company"),
+            branch_id: Some("branch".into()),
+            department_id: None,
+            user_id: "agent".into(),
+            assignment_id: "assignment-1".into(),
+            role: "support".into(),
+            support_read: true,
+            records_read: false,
+            support_create: false,
+            support_work: true,
+            support_manage: false,
+            commerce_read: false,
+        }
+    }
+    fn facts() -> SupportTicketAttachmentReadFacts {
+        SupportTicketAttachmentReadFacts {
+            id: "ticket-1".into(),
+            company_id: "company".into(),
+            branch_id: Some("branch".into()),
+            department_id: None,
+            status: "open".into(),
+            source_kind: "manual".into(),
+            owner_id: Some("agent".into()),
+            version: 3,
+            owner_eligible: true,
+            reviewer_count: 2,
+            actor_eligible: true,
+            source: None,
+            source_record_json: None,
+        }
+    }
+
+    #[test]
+    fn internal_evidence_read_requires_manager_or_eligible_assigned_owner() {
+        let scope = scope();
+        assert_eq!(
+            authorize_support_ticket_attachment_purpose(&scope, &facts(), "internal_evidence"),
+            Ok(())
+        );
+        let mut manager = scope.clone();
+        manager.support_manage = true;
+        manager.user_id = "manager".into();
+        assert_eq!(
+            authorize_support_ticket_attachment_purpose(&manager, &facts(), "internal_evidence"),
+            Ok(())
+        );
+        let mut other = scope.clone();
+        other.user_id = "other".into();
+        let denied = authorize_support_ticket_attachment_purpose(&other, &facts(), "internal_evidence")
+            .unwrap_err();
+        assert_eq!(denied.kind, FailureKind::Forbidden);
+        assert_eq!(denied.code, "ATTACHMENT_FORBIDDEN");
+        let mut stale = facts();
+        stale.owner_eligible = false;
+        assert_eq!(
+            authorize_support_ticket_attachment_purpose(&scope, &stale, "internal_evidence")
+                .unwrap_err()
+                .code,
+            "ATTACHMENT_FORBIDDEN"
+        );
+        let mut not_working = scope;
+        not_working.support_work = false;
+        assert_eq!(
+            authorize_support_ticket_attachment_purpose(&not_working, &facts(), "internal_evidence")
+                .unwrap_err()
+                .code,
+            "ATTACHMENT_FORBIDDEN"
+        );
+    }
+
+    #[test]
+    fn non_internal_and_closed_ticket_reads_are_not_write_gated() {
+        let mut other = scope();
+        other.user_id = "reporter".into();
+        other.support_work = false;
+        for purpose in ["support_evidence", "customer_shareable"] {
+            assert_eq!(
+                authorize_support_ticket_attachment_purpose(&other, &facts(), purpose),
+                Ok(())
+            );
+        }
+        let mut resolved = facts();
+        resolved.status = "resolved".into();
+        assert_eq!(
+            authorize_support_ticket_attachment_purpose(&other, &resolved, "support_evidence"),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn unregistered_purpose_is_invalid_before_assignment_rules() {
+        let error =
+            authorize_support_ticket_attachment_purpose(&scope(), &facts(), "unknown_purpose")
+                .unwrap_err();
+        assert_eq!(error.kind, FailureKind::InvalidInput);
+        assert_eq!(error.code, "ATTACHMENT_POLICY_UNKNOWN");
     }
 }
