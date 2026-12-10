@@ -4,6 +4,7 @@ pub(crate) mod expense_attachment_authority;
 pub(crate) mod expense_flow_facts;
 pub(crate) mod expense_posting;
 pub(crate) mod expense_payment;
+pub(crate) mod expense_payment_save;
 pub(crate) mod expense_purchased_read;
 pub(crate) mod expense_accounting;
 pub(crate) mod expense_route;
