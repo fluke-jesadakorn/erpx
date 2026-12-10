@@ -9,6 +9,7 @@ pub(crate) mod rfq_award;
 pub(crate) mod rfq_transition;
 pub(crate) mod rfq_request_status;
 pub(crate) mod rfq_transition_normalization;
+pub(crate) mod procurement_work;
 
 fn valid_date(value: &str) -> bool {
     let bytes = value.as_bytes();

@@ -44,6 +44,14 @@ name = "supplier_promise_history_postgres"
 path = "../../../tests/integration/procurement/rust-supplier-promise-history-postgres.test.rs"
 
 [[test]]
+name = "procurement_work"
+path = "../../../tests/unit/procurement/rust-procurement-work.test.rs"
+
+[[test]]
+name = "procurement_work_postgres"
+path = "../../../tests/integration/procurement/rust-procurement-work-postgres.test.rs"
+
+[[test]]
 name = "supplier_promise_detail"
 path = "../../../tests/unit/procurement/rust-supplier-promise-detail.test.rs"
 
