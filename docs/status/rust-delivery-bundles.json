@@ -9400,6 +9400,15 @@
           "cutover.learning.executive-signed-postgres-proof"
         ],
         "evidence": "Learning stale-closure audit: all six executive cutover tasks are functionally complete at HEAD (projection/sources/auth-http/signed-PG evidence reruns green: learning lib 28/0, learning_http 4/4, transport 19/19, signed PG 1/1, learning postgres 15/15), but their implementation commits touch zero TS/route files and the route count is unchanged (1225->1225). Closing them with the successor-before number or the unrelated 1225->866 fleet drop would double-count other tasks, so all six stay open until the caller TS-deletion HEAD with recounted retirement evidence. The owner-local learning caller adapter (481ff235d) is the prerequisite that landed; lead wiring and same-snapshot parity remain."
+      },
+      {
+        "at": "2026-12-10T03:05:36.915Z",
+        "commit": "b4f892c6a4ad66489cdc332a3732e8375ab45b3c",
+        "bundles": [
+          "cutover.pms.imports-post-write",
+          "cutover.learning.executive-generation-authority"
+        ],
+        "evidence": "PMS S1 b96d17266: the Finance opening-facts port (five existing native SQL literals) and pms verify_opening checks landed with fake-driven tests and CutoverFacts.accounts; finance lib 236/0, pms lib 215/0, pms cutover unit 7/7, finance read-plan 206/206; wiring waits for S3 totals. Runtime b4f892c6a: the executive-generation cancel effect was relocated from Learning to platform/runtime/server (Learning crate restored byte-identical), with validation, company-bound SQL, tx-required guard and outcome contract; runtime lib 74/0 and the executive-connections PG suite 6/0 (its pre-existing manifest-path assertion fixed). Composition route/ledger/mount and the native drain remain lead-side."
       }
     ],
     "historicalExecutionPlans": [
@@ -294353,7 +294362,7 @@
           "nextAction": "Native producer pushed and verified in a signed PostgreSQL fixture. Implement native worker source and claim discrimination before mounting production caller; TS worker still drains historical jobs."
         },
         "scopeRefinementRequired": false,
-        "nextAction": "Native producer pushed and verified in a signed PostgreSQL fixture. Implement native worker source and claim discrimination before mounting production caller; TS worker still drains historical jobs."
+        "nextAction": "Native producer pushed and verified in a signed PostgreSQL fixture. Implement native worker source and claim discrimination before mounting production caller; TS worker still drains historical jobs. Native cancel effect landed at b4f892c6a in platform/runtime/server (validation, company-bound runtime_stmt_13 shape, transaction-required, outcome/result contract; runtime lib 74/0 and the executive-connections PG suite 6/0 after fixing its stale manifest-path assertion). Lead still owes the composition cancel route + ledger effects + router mount (TS parity recommendation: reportAccess, not editable_report) before retiring the TS cancel branch; keep runtime_stmt_13 until the executive-canvas cancelled-job test passes natively."
       },
       {
         "id": "cutover.learning.executive-generation-worker",
@@ -294408,7 +294417,7 @@
           "nextAction": "Wire native provider and metric orchestration, then mount the native queue/worker and delete covered TypeScript execution. Terminal settlement proof pushed."
         },
         "scopeRefinementRequired": false,
-        "nextAction": "Wire native provider and metric orchestration, then mount the native queue/worker and delete covered TypeScript execution. Terminal settlement proof pushed."
+        "nextAction": "Wire native provider and metric orchestration, then mount the native queue/worker and delete covered TypeScript execution. Terminal settlement proof pushed. The native drain remains lead-side: claim_native/prepare/settle exist in the runtime crate, but the drain is still scheduled in platform/runtime/server/src/adapters/runtime/jobs.ts:110 and no executive worker is mounted in composition jobs.rs. Land the drain with the native cancel mount, then retire the TS drain after parity receipts."
       },
       {
         "id": "retire.files.non-field-attachment-scan",
@@ -317984,7 +317993,7 @@
         "checks": [],
         "retainedLegacy": [],
         "blocker": "Recovery: Lease r26 expired at 08:08Z while investigating cutover.pms.imports-post-write; same g5 lead session resumes, reviewed WIP (no code edits were made in r26), previous run stopped.",
-        "nextAction": "Cutover gate 03110217b, approve-input integrity b2e77cce0 and the applied approval mirror e225117e7 are wired: AppliedInput/ApproveInput expectedVersion (Option compat), TS-order PMS_IMPORT_STALE/APPROVAL checks, iam_same_person independence, actor-bound approved_by and derive_batch_id. PMS lib 204/0 with env, native-pms-imports-cutover 7/7, PG property-cutover 2/2. Still open: (1) S1 Finance verifyOpening port (five native Finance SQLs exist; needs a Finance-owned read port + pms pure checks + CutoverFacts.accounts); (2) S3 PMS-engine simulate port (rate.save/guest.save planners + snapshot-aware validation); (3) native permission interpretation; (4) lead composition injection of derive_batch_id; (5) apply orchestration and lead route cutover. Plan: .scratch/dev/verify/pms-verify-opening-plan-20261210.md",
+        "nextAction": "S1 landed at b96d17266: Finance-owned PmsImportOpeningFactsRepository/PgFinancePmsImportOpeningFacts (customer/journal/invoice/schedule/GL facts reusing the five existing Finance SQL literals) plus pms verify_opening pure checks and CutoverFacts.accounts; finance lib 236/0, pms lib 215/0, pms cutover unit 7/7, finance read-plan 206/206. Wiring point: bind the facts port on the import unit's connection and call verify_opening in approve after the canApprove check and in applied after re-simulate (needs S3 totals/rows). Still open: S3 simulate port (rate.save/guest.save planners, snapshot-aware validation; phase 1 in progress), native permission interpretation, lead composition injection of derive_batch_id, apply orchestration and lead route cutover.",
         "handoff": {
           "runId": "run-20261207-g5-lead-r26",
           "agentId": "g5-lead",
