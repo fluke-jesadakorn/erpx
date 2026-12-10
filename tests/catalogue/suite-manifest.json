@@ -177426,6 +177426,31 @@
     "tests/unit/identity_access/native-control-assertion-context.test.ts"
    ],
    "framework": "vitest"
+  },
+  {
+   "id": "organization.native-organization-guard-context.unit",
+   "lane": "unit",
+   "owner": "organization",
+   "modules": [
+    "organization"
+   ],
+   "files": [
+    "tests/unit/organization/native-organization-guard-context.test.ts"
+   ],
+   "fixture": "none",
+   "requires": {
+    "jobs": false,
+    "scanner": false
+   },
+   "ci": {
+    "critical": true,
+    "reason": "Organization commits must route the workflow receipt through the native owner ledger with replay, purchase guards and all effect ordering intact and no TypeScript executeCommand."
+   },
+   "framework": "vitest",
+   "apps": [
+    "admin"
+   ],
+   "packages": []
   }
  ]
 }
