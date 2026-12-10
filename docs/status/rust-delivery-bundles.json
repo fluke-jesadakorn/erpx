@@ -9745,6 +9745,12 @@
         "commit": "6508a05581dca90a46a39d73e5013ce38db59956",
         "bundles": [],
         "evidence": "Directory freshness census: no identity fix needed. The preview exclusion is deterministic fixture provenance: temporalFixture('directory') seeds config '{}' with no ldaps selection/observation rows, so iam_principal_active excludes the member at any time (iam_principal_active_before_external=true in the new pinning test). Plan binds (PC_LEGACY_DIRECTORY_STALE 300s window, transition deadline) are correct. Pinning test merged (identity lib 223/0, effective_authority PG incl. the new boundary test, account_auth 12/12); the fixture-provenance fix (ldaps config + selection/observation rows with observed_at equal to the identity's, arm() updates both stamps) is in progress on the meta commerce session."
+      },
+      {
+        "at": "2026-12-10T07:25:12.773Z",
+        "commit": "f5fe83ac49e1ef9e18ea882b21d01d07236135a6",
+        "bundles": [],
+        "evidence": "Support guard context forwarding completes the guard family census: nativeSupportGuardEffect widens to the full workflow descriptor contract and forwards merged caller context to the inner descriptor when withContext was supplied (creation defaults fill db/key/now), untouched fallback otherwise; suite 7/7 under the official runner after catalogue registration, support unit dir 283/283, tsc clean. A repo-wide census of assertionPlan sites found no remaining never-forwards guards; Customer-Authority/Benefits subset forwarding ({db,companyId,now}, holdingId/key dropped) is the normalization follow-up in progress on the refilled opencode-go slot."
       }
     ],
     "historicalExecutionPlans": [
