@@ -10,21 +10,23 @@
 //! its expense through the same visibility, with the independent-Treasury
 //! payer gate only for non-read operations).
 //!
-//! Visibility itself is the existing owner read plan
-//! (`PgExpenseReader::expense_row` / `payment_draft` in
-//! `adapters/expense.rs`); no SQL is duplicated here. Its predicate is the
-//! retained native equivalent of the TS visibility rule: same-company
-//! claimant/creator/preparer/approver, a reader-permission holder
-//! (`is_reader`), or a shared selected branch/department scope. The TS
-//! `iam_same_person` alias resolution, workflow-participant/audit-reader
-//! recheck and assignment `expense.review.read` scope predicate are
-//! landed owner-side in `expense_attachment_authority` (registered
-//! visible-row/audit/participant plans verbatim plus the pure
-//! same-person comparison) for composition to bind 1:1 alongside this
-//! facade; they remain composition-orchestrated, as does
-//! current-assignment
-//! freshness (the composition `SelectedAssignment` authorizer) and the
-//! purchased-capability gates (the `people.expenses` purchased-read
+//! Visibility is the TS-exact `getExpense` chain landed in
+//! `expense_attachment_authority`: the registered visible-row plan
+//! (`people_payroll_rd_expense_visible_row`, whose predicate carries
+//! the `iam_same_person` claimant/creator/approver clauses, the
+//! workflow-participant clause, the `expense.read` +
+//! Branch/Department clause gated on reviewable statuses, the
+//! `expense.review.read` assignment-scope clause and the
+//! cancelled-expense Treasury-duty clause) followed by the
+//! current-reader recheck (shortcut/audit/participant/`can_decide`).
+//! The draft read still uses `PgExpenseReader::payment_draft`; no SQL
+//! is duplicated here. This replaces the former native `expense_row`
+//! predicate (claimant/creator/preparer/approver equality, the
+//! broader `is_reader` set, or shared scope at any status), whose
+//! verdicts differ in the cases enumerated on
+//! `authorize_expense_claim_attachment_read`. Current-assignment
+//! freshness (the composition `SelectedAssignment` authorizer) and
+//! the purchased-capability gates (the `people.expenses` purchased-read
 //! wrapper around the whole `paymentDraft` read; the purchased
 //! new-work outcome behind `canEditExpense`, which the claim owner fn
 //! now takes as the explicit `new_work` input composition derives from
@@ -34,10 +36,15 @@
 //!
 //! The claim owner fn (`authorize_expense_claim_attachment_read`) now
 //! follows the retained `expenseOwner`/`getExpense` order exactly:
-//! visibility read first (missing/invisible/no-longer-readable ->
-//! 404 `EXPENSE_NOT_FOUND`, "Expense claim not found in your
-//! workspace."), then the `canEditExpense` derivation
-//! (`may_edit` AND the explicit `new_work` input). No purpose or
+//! visible-row read, then current-reader recheck (missing/invisible/
+//! no-longer-readable -> 404 `EXPENSE_NOT_FOUND`, "Expense claim not
+//! found in your workspace."), then the `canEditExpense` derivation
+//! (alias-aware `may_edit` AND the explicit `new_work` input; aliases
+//! resolve from `iam_members` on this connection via
+//! `read_expense_person_aliases`, the DB equivalent of the oracle's
+//! `actor.iam.personUserIds` snapshot). The claim signature carries
+//! no `now`: like the oracle's `Date.now()` the instant is derived
+//! at call time and bound into both helper plans. No purpose or
 //! reader-permission pre-gate exists in the oracle — the Files caller
 //! validates the registered purpose before calling, so an invisible
 //! expense surfaces the 404 even for a reason-less actor or an
@@ -74,6 +81,10 @@
 //! The caller connection must be in a transaction, as for the other
 //! People owner reads; no transaction is opened or committed here.
 use crate::adapters::expense::PgExpenseReader;
+use crate::adapters::expense_attachment_authority::{
+    expense_same_person, read_expense_current_reader, read_expense_person_aliases,
+    read_expense_visible_row,
+};
 use crate::adapters::expense_route::role_user_ids;
 use crate::adapters::native_read_sql::{RD_EXPENSE_WORKFLOW_APPROVED_PEOPLE, read_statement};
 use crate::adapters::spending_users::SpendingScope;
@@ -257,11 +268,14 @@ pub fn authorize_expense_payment_attachment_purpose(
     authorize_purpose(actor, is_registered_payment_purpose(purpose), now)
 }
 
-/// Pure mirror of the `PgExpenseReader::expense_row` visibility predicate:
-/// claimant, creator, preparer or recorded approver; a reader-permission
-/// holder; or a shared selected branch/department scope. The SQL plan
-/// already enforces it; this re-derives it from the proven row so a
-/// caller-supplied (or fake) row is never trusted on its own.
+/// Pure mirror of the *former native* `PgExpenseReader::expense_row`
+/// visibility predicate: claimant, creator, preparer or recorded
+/// approver; a reader-permission holder; or a shared selected
+/// branch/department scope. Retained as a named pure helper for
+/// callers/tests that need the native predicate shape; the facade
+/// reads no longer gate on it — they execute the TS-exact visible-row
+/// plan + current-reader chain instead (whose verdicts differ, e.g.
+/// preparer-only and broader-reader admissions no longer hold).
 pub fn expense_claim_attachment_eligible(actor: &WorkforceCommandActor, row: &ExpenseRow) -> bool {
     row.claimant_user_id.as_deref() == Some(actor.user_id.as_str())
         || row.created_by == actor.user_id
@@ -278,14 +292,23 @@ pub fn expense_claim_attachment_eligible(actor: &WorkforceCommandActor, row: &Ex
             .is_some_and(|department| row.department_id.as_deref() == Some(department.as_str()))
 }
 
-/// Retained `mayEditExpense` part of claim editability: claimant or
-/// creator (`samePerson` in the oracle; plain identity here — alias
-/// resolution stays composition-side) on a non-cancelled
-/// draft/rejected claim. The full TS `canEditExpense` outcome ANDs
-/// this with purchased new work; `authorize_expense_claim_attachment_read`
-/// applies that second term from its explicit `new_work` input.
+/// Retained plain-identity `mayEditExpense` part of claim
+/// editability: claimant or creator, non-cancelled draft/rejected.
+/// The facade's `can_edit` uses the alias-aware form
+/// (`expense_same_person` over the DB-resolved alias set, the
+/// `iam_same_person` semantics the visible plan already applies);
+/// this helper remains the exported plain-identity mirror.
 pub fn expense_claim_can_edit(actor: &WorkforceCommandActor, row: &ExpenseRow) -> bool {
     may_edit(actor, row)
+}
+
+/// Alias-aware `mayEditExpense`: non-cancelled draft/rejected claim
+/// whose creator or claimant is the actor's person (exact user id or
+/// DB-resolved alias set).
+fn claim_may_edit(actor: &WorkforceCommandActor, row: &ExpenseRow, aliases: &[String]) -> bool {
+    row.editable()
+        && (expense_same_person(&actor.user_id, Some(row.created_by.as_str()), aliases)
+            || expense_same_person(&actor.user_id, row.claimant_user_id.as_deref(), aliases))
 }
 
 /// Pure status/stage/independence part of the retained `paymentDraft`
@@ -361,6 +384,7 @@ fn claim_facts(
     actor: &WorkforceCommandActor,
     row: &ExpenseRow,
     new_work: bool,
+    aliases: &[String],
 ) -> ExpenseClaimAttachmentReadFacts {
     ExpenseClaimAttachmentReadFacts {
         id: row.id.clone(),
@@ -377,8 +401,9 @@ fn claim_facts(
         approved_by: row.approved_by.clone(),
         // Retained `canEditExpense`: `row.expense_purchase_new_work !== 0
         // && mayEditExpense(actor, row)` — the purchased term is the
-        // caller's explicit `new_work` input (see module header).
-        can_edit: new_work && expense_claim_can_edit(actor, row),
+        // caller's explicit `new_work` input and `mayEditExpense` is
+        // alias-aware here (see module header).
+        can_edit: new_work && claim_may_edit(actor, row, aliases),
     }
 }
 
@@ -403,52 +428,78 @@ fn payment_facts(
     }
 }
 
-/// Visibility read only: the existing owner plan, whose predicate is the
-/// retained native expense visibility rule. `None` means missing,
-/// foreign-company, or invisible to this actor.
-async fn read_visible_claim(
+/// Wall-clock instant for the signatures that carry no `now`
+/// (claim read/revalidation), mirroring the oracle's `Date.now()`
+/// at scope construction. The payment owner fn keeps its explicit
+/// `now` parameter unchanged.
+fn wall_now() -> TimestampMillis {
+    let millis = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_millis() as i64)
+        .unwrap_or(0);
+    TimestampMillis::new(millis)
+}
+
+/// The retained `getExpense` chain: visible-row plan, then
+/// current-reader recheck. `None` collapses missing,
+/// foreign-company, invisible and no-longer-readable into the one
+/// outcome the callers map to their denial, exactly as
+/// `createExpenseReads.get` does.
+async fn read_get_expense(
     connection: &mut PgConnection,
     actor: &WorkforceCommandActor,
     id: &str,
+    now: TimestampMillis,
 ) -> Result<Option<ExpenseRow>, Error> {
-    PgExpenseReader::new(connection)
-        .expense_row(
-            &actor.company_id,
-            id,
-            &actor.user_id,
-            is_reader(actor),
-            actor.branch_id.as_ref().map(|value| value.as_str()),
-            actor.department_id.as_ref().map(|value| value.as_str()),
-        )
-        .await
+    let Some(row) = read_expense_visible_row(connection, actor, id, now).await? else {
+        return Ok(None);
+    };
+    if !read_expense_current_reader(connection, actor, &row, now).await? {
+        return Ok(None);
+    }
+    Ok(Some(row))
 }
 
 /// The retained `expenseOwner` outcome read, in exact TypeScript
-/// order on the caller's connection: the `getExpense` visibility
-/// read first — a missing, foreign-company, invisible or
-/// no-longer-readable claim is NotFound `EXPENSE_NOT_FOUND`
-/// ("Expense claim not found in your workspace."), ahead of every
-/// other denial (no purpose or reader-permission pre-gate exists in
-/// the oracle; the Files caller validates the registered purpose
-/// before calling) — then the `canEditExpense` derivation
-/// (`expense_claim_can_edit` AND the explicit `new_work` input).
-/// A caller connection outside a transaction is a Persistence error
-/// from the owner reader (`PEOPLE_EXPENSE_TRANSACTION_REQUIRED`).
-/// Replaces the former `(purpose, now)` pre-gated signature; see the
-/// module header for the breaking-change note.
+/// order on the caller's connection: the `getExpense` chain first
+/// (visible-row plan, then current-reader recheck — missing,
+/// foreign-company, invisible or no-longer-readable is NotFound
+/// `EXPENSE_NOT_FOUND`, "Expense claim not found in your workspace.",
+/// ahead of every other denial; no purpose or reader-permission
+/// pre-gate exists in the oracle, and the Files caller validates the
+/// registered purpose before calling) — then the `canEditExpense`
+/// derivation (alias-aware `may_edit` AND the explicit `new_work`
+/// input; aliases resolve from `iam_members` here). Signature
+/// preserved from the previous slice; `now` is derived internally
+/// (see `wall_now`).
+///
+/// Behavior deltas vs the former native-predicate facade (exact
+/// verdict changes): a preparer-only actor (former `prepared_by`
+/// clause) is now denied unless another TS clause admits them; a
+/// broader reader (`expense.approve/pay`, `people.manage` via
+/// `is_reader`) without `expense.read` is denied; a shared-scope
+/// reader on a non-reviewable status (e.g. draft) is denied;
+/// same-person alias claimant/creator/approver (different user id,
+/// same `person_id`) is now admitted and can edit; workflow
+/// participants and `expense.review.read` assignment-scope holders
+/// on workflow v2 are now admitted at the visible-row step; audit/
+/// participant/`can_decide` actors pass the current-reader recheck
+/// where the visible plan admitted them. A caller connection
+/// outside a transaction is a Persistence error from the owner
+/// reader (`PEOPLE_EXPENSE_TRANSACTION_REQUIRED`).
 pub async fn authorize_expense_claim_attachment_read(
     connection: &mut PgConnection,
     actor: &WorkforceCommandActor,
     id: &str,
     new_work: bool,
 ) -> Result<ExpenseClaimAttachmentReadFacts, Error> {
-    let row = read_visible_claim(connection, actor, id)
+    let now = wall_now();
+    let row = read_get_expense(connection, actor, id, now)
         .await?
         .ok_or_else(|| Error::Business(claim_not_found()))?;
-    if !expense_claim_attachment_eligible(actor, &row) {
-        return Err(Error::Business(claim_not_found()));
-    }
-    Ok(claim_facts(actor, &row, new_work))
+    let aliases =
+        read_expense_person_aliases(connection, actor.company_id.as_str(), &actor.user_id).await?;
+    Ok(claim_facts(actor, &row, new_work, &aliases))
 }
 
 /// Retained `?` -> `$n` bind renumbering for the registered native
@@ -511,8 +562,10 @@ async fn read_expense_payment_payers(
 ///    company."), ahead of every other denial (no purpose or
 ///    reader-permission pre-gate exists in the oracle; the Files
 ///    caller validates the registered purpose before calling);
-/// 2. the parent expense through the same visibility plan as a claim
-///    read — missing/invisible expense is NotFound `EXPENSE_NOT_FOUND`;
+/// 2. the parent expense through the same `getExpense` chain as a
+///    claim read (visible-row plan, then current-reader recheck) —
+///    missing/invisible/no-longer-readable expense is NotFound
+///    `EXPENSE_NOT_FOUND`;
 /// 3. only for non-read operations (`editable`), the Treasury gate
 ///    verbatim ([`expense_payment_treasury_gate`] over the live
 ///    roster from [`read_expense_payment_payers`]) — failure is
@@ -520,9 +573,10 @@ async fn read_expense_payment_payers(
 ///    only read when the draft status and expense stage already pass.
 ///
 /// Reads (`editable == false`) carry no payer gate. The surrounding
-/// `people.expenses` purchased-read wrapper, same-person alias
-/// resolution and the workflow-participant/audit-reader recheck
-/// remain composition duties (see the module header). This replaces
+/// `people.expenses` purchased-read wrapper remains a composition
+/// duty (see the module header); same-person alias resolution and
+/// the participant/audit recheck are inherent via the authority
+/// helpers. This replaces
 /// the former `authorize_expense_payment_attachment_read`, whose
 /// purpose/reader pre-gate ran before the draft read; it had no
 /// production callers (composition wiring had not landed), so the
@@ -538,12 +592,9 @@ pub async fn authorize_expense_payment_attachment(
         .payment_draft(&actor.company_id, id)
         .await?
         .ok_or_else(|| Error::Business(draft_not_found()))?;
-    let expense = read_visible_claim(connection, actor, &draft.expense_id)
+    let expense = read_get_expense(connection, actor, &draft.expense_id, now)
         .await?
         .ok_or_else(|| Error::Business(claim_not_found()))?;
-    if !expense_claim_attachment_eligible(actor, &expense) {
-        return Err(Error::Business(claim_not_found()));
-    }
     if editable {
         // TypeScript short-circuits: the roster is only consulted
         // when the draft status and expense stage already pass.
@@ -575,10 +626,12 @@ pub async fn require_expense_claim_attachment_read_current(
     facts: &ExpenseClaimAttachmentReadFacts,
     new_work: bool,
 ) -> Result<(), Error> {
-    let row = read_visible_claim(connection, actor, &facts.id)
+    let row = read_get_expense(connection, actor, &facts.id, wall_now())
         .await?
         .ok_or_else(|| Error::Business(changed()))?;
-    if claim_facts(actor, &row, new_work) != *facts {
+    let aliases =
+        read_expense_person_aliases(connection, actor.company_id.as_str(), &actor.user_id).await?;
+    if claim_facts(actor, &row, new_work, &aliases) != *facts {
         return Err(Error::Business(changed()));
     }
     Ok(())
@@ -601,7 +654,7 @@ pub async fn require_expense_payment_attachment_read_current(
         .payment_draft(&actor.company_id, &facts.id)
         .await?
         .ok_or_else(|| Error::Business(changed()))?;
-    let expense = match read_visible_claim(connection, actor, &draft.expense_id).await? {
+    let expense = match read_get_expense(connection, actor, &draft.expense_id, wall_now()).await? {
         Some(expense) => expense,
         None => return Err(Error::Business(changed())),
     };
@@ -844,7 +897,7 @@ mod tests {
 
     #[test]
     fn claim_facts_carry_exact_proven_tuple() {
-        let facts = claim_facts(&owner(), &row(), true);
+        let facts = claim_facts(&owner(), &row(), true, &[]);
         assert_eq!(facts.id, "expense-1");
         assert_eq!(facts.company_id, "company");
         assert_eq!(facts.branch_id.as_deref(), Some("branch"));
@@ -857,7 +910,7 @@ mod tests {
         assert_eq!(facts.created_by, "owner");
         assert_eq!(facts.prepared_by.as_deref(), Some("preparer"));
         assert!(facts.can_edit);
-        assert!(!claim_facts(&reviewer(), &row(), true).can_edit);
+        assert!(!claim_facts(&reviewer(), &row(), true, &[]).can_edit);
     }
 
     #[test]
@@ -866,25 +919,35 @@ mod tests {
         // mayEditExpense (claimant/creator on non-cancelled
         // draft/rejected). `may_edit` itself never consults new_work.
         let record = row();
-        assert!(claim_facts(&owner(), &record, true).can_edit);
-        assert!(!claim_facts(&owner(), &record, false).can_edit);
-        assert!(!claim_facts(&reviewer(), &record, true).can_edit);
-        assert!(!claim_facts(&reviewer(), &record, false).can_edit);
+        assert!(claim_facts(&owner(), &record, true, &[]).can_edit);
+        assert!(!claim_facts(&owner(), &record, false, &[]).can_edit);
+        assert!(!claim_facts(&reviewer(), &record, true, &[]).can_edit);
+        assert!(!claim_facts(&reviewer(), &record, false, &[]).can_edit);
         // Preparer sees the claim but may_edit excludes them.
         let preparer = actor("preparer", &["expense.prepare"]);
-        assert!(!claim_facts(&preparer, &record, true).can_edit);
+        assert!(!claim_facts(&preparer, &record, true, &[]).can_edit);
         // Rejected claims stay editable by their requester; in-review
         // and cancelled claims never are (any new_work value).
         let mut rejected = row();
         rejected.status = "rejected".into();
-        assert!(claim_facts(&owner(), &rejected, true).can_edit);
+        assert!(claim_facts(&owner(), &rejected, true, &[]).can_edit);
         let mut in_review = row();
         in_review.status = "in_review".into();
         in_review.workflow_stage = "department_approval".into();
-        assert!(!claim_facts(&owner(), &in_review, true).can_edit);
+        assert!(!claim_facts(&owner(), &in_review, true, &[]).can_edit);
         let mut cancelled = row();
         cancelled.cancelled_at = Some(NOW.get());
-        assert!(!claim_facts(&owner(), &cancelled, true).can_edit);
+        assert!(!claim_facts(&owner(), &cancelled, true, &[]).can_edit);
+        // Alias-aware may_edit: the claimant's person-alias user id
+        // may edit (with new_work), a stranger alias never does.
+        let mut aliased = row();
+        aliased.claimant_user_id = Some("alias-user".into());
+        aliased.created_by = "alias-user".into();
+        let main = actor("main-user", &[]);
+        let aliases = vec!["alias-user".to_string()];
+        assert!(claim_facts(&main, &aliased, true, &aliases).can_edit);
+        assert!(!claim_facts(&main, &aliased, true, &[]).can_edit);
+        assert!(!claim_facts(&main, &aliased, false, &aliases).can_edit);
     }
 
     #[test]
@@ -1271,10 +1334,41 @@ mod tests {
         sqlx::raw_sql(
             "INSERT INTO organization_nodes(id,kind,slug,display_name,company_id,branch_id) VALUES \
              ('company','company','main-company','Company','company',NULL),\
-             ('branch-1','branch','main','Main branch','company','branch-1');\
-             INSERT INTO finance_expenses(id,company_id,created_by,prepared_by,status,version,created_at,updated_at,claimant_user_id,branch_id,workflow_version,workflow_stage,accounting_json) VALUES \
-             ('expense-1','company','owner-user','preparer-user','draft',3,1,1,'owner-user','branch-1',1,'draft','{}'),\
-             ('expense-2','company','owner-user','preparer-user','in_review',5,1,1,'owner-user',NULL,1,'department_approval','{}');",
+             ('branch-1','branch','main','Main branch','company','branch-1'),\
+             ('branch-9','branch','other','Other branch','company','branch-9'),\
+             ('dept-1','department','ops','Operations','company','branch-1');\
+             INSERT INTO hr_people(id,user_id,company_id,legal_name,country_code,status,version,created_by,created_at,updated_at) VALUES \
+             ('p-claim','claimant4-user','company','Claimant Four','TH','active',1,'system',0,0);\
+             INSERT INTO hr_engagements(id,person_id,company_id,branch_id,department_id,worker_type,employment_type,status,start_date,end_date,manager_person_id,job_title,currency,version,created_by,created_at,updated_at) VALUES \
+             ('e-claim','p-claim','company','branch-1','dept-1','employee','salaried','active','2020-01-01',NULL,NULL,'Finance','THB',1,'system',0,0);\
+             INSERT INTO finance_charts(id,company_id,name,base_currency,created_by,created_at,updated_at) VALUES \
+             ('chart-1','company','Main chart','THB','system',0,0);\
+             INSERT INTO finance_accounts(id,chart_id,company_id,code,name,category,created_at,updated_at) VALUES \
+             ('account-1','chart-1','company','5000','Office expenses','expense',0,0);\
+             INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status) VALUES \
+             ('company','expense_reviewer','Expense Reviewer',true,1,'active');\
+             INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at) VALUES \
+             ('company','expense_reviewer',1,'[\"expense.review.read\"]','[]','[\"holding\",\"branch\",\"department\"]','system',0);\
+             INSERT INTO iam_members(company_id,user_id,principal_id,person_id) VALUES \
+             ('company','main-claim','principal-main-claim','person-9'),\
+             ('company','alias-claim','principal-alias-claim','person-9');\
+             INSERT INTO assignments(id,user_id,role,modules_json,company_id,branch_id,valid_from,valid_until,revoked_at,version,scope_kind,scope_node_id,parent_id,source,source_id) VALUES \
+             ('a-reviewer7','reviewer7-user','expense_reviewer','[]','company',NULL,0,9000000000000,NULL,1,'holding',NULL,NULL,'manual',NULL),\
+             ('a-reviewer9','reviewer9-user','expense_reviewer','[]','company',NULL,0,9000000000000,NULL,1,'branch','branch-9',NULL,'manual',NULL);\
+             INSERT INTO finance_expenses(id,company_id,employee_id,engagement_id,expense_date,merchant,currency,amount_minor,category_account_id,receipt_reference,business_purpose,created_by,prepared_by,status,version,created_at,updated_at,claimant_user_id,branch_id,department_id,workflow_version,workflow_stage,accounting_json) VALUES \
+             ('expense-1','company',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,'Team reference books','owner-user','preparer-user','draft',3,1,1,'owner-user','branch-1',NULL,1,'draft','{}'),\
+             ('expense-2','company',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,'Team reference books','owner-user','preparer-user','in_review',5,1,1,'owner-user',NULL,NULL,1,'department_approval','{}'),\
+             ('expense-6','company',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,'Team reference books','alias-claim',NULL,'draft',7,1,1,'alias-claim','branch-1',NULL,1,'draft','{}'),\
+             ('expense-4','company','p-claim','e-claim','2026-02-01','Bookshop','THB',120000,'account-1','RCPT-1','Team reference books','claimant4-user',NULL,'in_review',4,1,1,'claimant4-user','branch-1','dept-1',2,'department_approval','{}'),\
+             ('expense-7','company','p-claim','e-claim','2026-02-01','Bookshop','THB',120000,'account-1','RCPT-2','Team reference books','claimant4-user',NULL,'in_review',4,1,1,'claimant4-user','branch-1','dept-1',2,'department_approval','{}');\
+             INSERT INTO approval_instances(id,company_id,record_type,record_id,phase,cycle,requester_user_id,assignee_user_id,state,current_step,blocked_reason,version,created_at,updated_at) VALUES \
+             ('inst-4','company','expense','expense-4','request',1,'claimant4-user',NULL,'pending',0,NULL,1,1,1),\
+             ('inst-7','company','expense','expense-7','request',1,'claimant4-user',NULL,'pending',0,NULL,1,1,1);\
+             INSERT INTO approval_steps(id,instance_id,ordinal,approver_user_id,authority,state,stage,route_snapshot_json) VALUES \
+             ('step-4','inst-4',0,'approver4-user','named','pending','department_approval','{\"departmentPolicyVersion\":1}'),\
+             ('step-7','inst-7',0,'reviewer7-user','named','pending',NULL,NULL);\
+             INSERT INTO approval_decisions(id,instance_id,step_id,action,actor_user_id,reason,reviewed_version,command_id,created_at) VALUES \
+             ('dec-4','inst-4','step-4','approve','approver4-user','ok',1,'cmd-4',1);",
         )
         .execute(pool.raw())
         .await
@@ -1293,6 +1387,12 @@ mod tests {
         let reviewer = actor("reviewer-x", &["expense.read"]);
         let mut branch_colleague = actor("colleague", &["expense.prepare"]);
         branch_colleague.branch_id = Some(RecordId::new("branch-1").unwrap());
+        let main_claim = actor("main-claim", &["expense.read"]);
+        let approver4 = actor("approver4-user", &[]);
+        let mut reviewer7 = actor("reviewer7-user", &[]);
+        reviewer7.assignment_id = "a-reviewer7".into();
+        let mut reviewer9 = actor("reviewer9-user", &[]);
+        reviewer9.assignment_id = "a-reviewer9".into();
         super::fixture::with_database(2, |pool| async move {
             claim_setup(&pool).await;
             let mut connection = pool.raw().acquire().await.unwrap();
@@ -1349,19 +1449,28 @@ mod tests {
             .unwrap();
             assert!(!facts.can_edit);
 
-            // (4) Visible non-requesters: preparer (prepared_by
-            // bind), reviewer (reader permission) and same-branch
-            // colleague (shared scope bind) all read; none can edit.
-            for visible_actor in [&preparer, &reviewer, &branch_colleague] {
-                let facts = authorize_expense_claim_attachment_read(
+            // (4) REGRESSION PINS vs the former native predicate:
+            // preparer-only (former prepared_by clause), broader
+            // reader (expense.read but draft status fails the TS
+            // status gate) and same-branch colleague without
+            // expense.read (former shared-scope clause) are all now
+            // denied by the TS-exact visible-row plan.
+            for denied_actor in [&preparer, &reviewer, &branch_colleague] {
+                let error = authorize_expense_claim_attachment_read(
                     &mut transaction,
-                    visible_actor,
+                    denied_actor,
                     "expense-1",
                     true,
                 )
                 .await
-                .unwrap();
-                assert!(!facts.can_edit, "actor={}", visible_actor.user_id);
+                .unwrap_err();
+                let (code, message, _) = business_code(&error);
+                assert_eq!(code, "EXPENSE_NOT_FOUND", "actor={}", denied_actor.user_id);
+                assert_eq!(
+                    message, "Expense claim not found in your workspace.",
+                    "actor={}",
+                    denied_actor.user_id
+                );
             }
 
             // (5) In-review claim: claimant still reads, never edits.
@@ -1404,6 +1513,62 @@ mod tests {
             .await
             .unwrap_err();
             assert_eq!(business_code(&error).0, "ATTACHMENT_FILE_READ_CHANGED");
+
+            // (7) Same-person alias claimant: visible through the
+            // plan's iam_same_person clause and can_edit through the
+            // DB-resolved alias set (former plain-identity facade
+            // denied both).
+            let facts = authorize_expense_claim_attachment_read(
+                &mut transaction,
+                &main_claim,
+                "expense-6",
+                true,
+            )
+            .await
+            .unwrap();
+            assert_eq!(facts.id, "expense-6");
+            assert_eq!(facts.version, 7);
+            assert!(facts.can_edit);
+
+            // (8) Workflow participant/approver on a v2 row: visible
+            // through the plan's participant clause (department
+            // stage snapshot) and current-readable via the recorded
+            // participant decision; not the requester, so no edit.
+            let facts = authorize_expense_claim_attachment_read(
+                &mut transaction,
+                &approver4,
+                "expense-4",
+                true,
+            )
+            .await
+            .unwrap();
+            assert_eq!(facts.id, "expense-4");
+            assert_eq!(facts.status, "in_review");
+            assert!(!facts.can_edit);
+
+            // (9) expense.review.read assignment scope: holding
+            // scope admits at the visible-row step (and the pending
+            // approver step passes can_decide); branch-9 scope does
+            // not cover the branch-1 expense.
+            let facts = authorize_expense_claim_attachment_read(
+                &mut transaction,
+                &reviewer7,
+                "expense-7",
+                true,
+            )
+            .await
+            .unwrap();
+            assert_eq!(facts.id, "expense-7");
+            assert!(!facts.can_edit);
+            let error = authorize_expense_claim_attachment_read(
+                &mut transaction,
+                &reviewer9,
+                "expense-7",
+                true,
+            )
+            .await
+            .unwrap_err();
+            assert_eq!(business_code(&error).0, "EXPENSE_NOT_FOUND");
 
             transaction.rollback().await.unwrap();
         })
