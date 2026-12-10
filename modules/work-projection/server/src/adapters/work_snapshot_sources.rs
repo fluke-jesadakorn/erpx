@@ -2104,6 +2104,62 @@ pub fn supplier_batch_items(rows: &[SupplierBatchWorkPresentationRow]) -> Vec<Wo
         .collect()
 }
 
+/// One already-presented people-lifecycle row. Work Projection does
+/// not depend on the People Payroll crate: the composition binding
+/// projects the actor, binds the Identity reviews read, reads the
+/// owner items, applies the enforced purchase filter stage, and
+/// converts field-for-field into this transport row. The retained
+/// item's `category` and `setupReason` have no availability-fact
+/// slot and are dropped here (exactly as `fieldFinancialWork`);
+/// queue/canAct/blocker/responsible already encode their retained
+/// decisions.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PeopleLifecycleWorkPresentationRow {
+    pub id: String,
+    pub kind: String,
+    pub title: String,
+    pub detail: String,
+    pub href: String,
+    pub status: String,
+    pub updated_at: i64,
+    pub queue: String,
+    pub can_act: Option<bool>,
+    pub action_kind: Option<String>,
+    pub responsible_queue: String,
+    pub next_action: Option<String>,
+    pub due_at: Option<i64>,
+    pub blocker: Option<String>,
+    pub relationships: Vec<String>,
+}
+
+/// Mirrors `peopleLifecycleWork` presentation rows into availability facts.
+pub fn people_lifecycle_items(
+    rows: &[PeopleLifecycleWorkPresentationRow],
+) -> Vec<WorkItemFact> {
+    rows.iter()
+        .map(|row| WorkItemFact {
+            id: format!("{}:{}", row.kind, row.id),
+            kind: row.kind.clone(),
+            queue: queue(&row.queue),
+            can_act: row.can_act,
+            action_kind: row.action_kind.clone(),
+            relationships: row.relationships.clone(),
+            updated_at: row.updated_at,
+            source_id: Some(row.id.clone()),
+            presentation: Some(WorkItemPresentation {
+                title: row.title.clone(),
+                detail: row.detail.clone(),
+                status: row.status.clone(),
+                due_at: row.due_at,
+                responsible_queue: row.responsible_queue.clone(),
+                next_action: row.next_action.clone().unwrap_or_default(),
+                blocker: row.blocker.clone(),
+            }),
+            href: row.href.clone(),
+        })
+        .collect()
+}
+
 pub struct BenefitElectionWorkRow {
     pub election: BenefitElectionRow,
     /// Owner read fact; the workspace election row does not carry it.
@@ -4257,6 +4313,59 @@ mod tests {
         assert_eq!(presentation.due_at, Some(1_795_132_800_000));
         assert_eq!(presentation.next_action, "Follow up delivery");
         assert_eq!(presentation.blocker, None);
+    }
+
+    #[test]
+    fn people_lifecycle_rows_follow_presented_facts() {
+        let task = PeopleLifecycleWorkPresentationRow {
+            id: "task-1".into(),
+            kind: "people_lifecycle".into(),
+            title: "Prepare laptop".into(),
+            detail: "IT preparation".into(),
+            href: "/people?case=case-1".into(),
+            status: "pending".into(),
+            updated_at: 42,
+            queue: "todo".into(),
+            can_act: Some(true),
+            action_kind: Some("work".into()),
+            responsible_queue: "IT preparation".into(),
+            next_action: Some("Prepare directory account".into()),
+            due_at: Some(1_795_132_800_000),
+            blocker: None,
+            relationships: vec!["assigned".into()],
+        };
+        let mut review = task.clone();
+        review.id = "review-1".into();
+        review.title = "Access review".into();
+        review.queue = "waiting".into();
+        review.can_act = None;
+        review.action_kind = None;
+        review.next_action = None;
+        review.due_at = None;
+        review.responsible_queue = "Access reviewers".into();
+        review.relationships = vec!["approval".into()];
+        let items = people_lifecycle_items(&[task, review]);
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[0].id, "people_lifecycle:task-1");
+        assert_eq!(items[0].kind, "people_lifecycle");
+        assert_eq!(items[0].queue, WorkQueue::Todo);
+        assert_eq!(items[0].can_act, Some(true));
+        assert_eq!(items[0].action_kind.as_deref(), Some("work"));
+        assert_eq!(items[0].relationships, ["assigned"]);
+        let presentation = items[0].presentation.as_ref().unwrap();
+        assert_eq!(presentation.title, "Prepare laptop");
+        assert_eq!(presentation.due_at, Some(1_795_132_800_000));
+        assert_eq!(presentation.next_action, "Prepare directory account");
+        assert_eq!(presentation.blocker, None);
+        // Review rows carry no canAct/actionKind pre-filter; the
+        // transported values pass through verbatim.
+        assert_eq!(items[1].can_act, None);
+        assert_eq!(items[1].action_kind, None);
+        assert_eq!(items[1].queue, WorkQueue::Waiting);
+        assert_eq!(
+            items[1].presentation.as_ref().unwrap().responsible_queue,
+            "Access reviewers"
+        );
     }
 
     #[test]

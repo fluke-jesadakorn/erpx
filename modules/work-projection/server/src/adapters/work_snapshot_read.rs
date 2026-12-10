@@ -9,8 +9,9 @@ use crate::adapters::work_snapshot_sources::{
     CrmWorkPresentationRow, CustomerFollowupWorkPresentationRow, EmployeeRequestWorkPresentationRow,
     ExpenseWorkRow, FieldFinancialWorkRows, FinanceExpansionWorkRows,
     LandedCostWorkPresentationRow, LeaveWorkRow, LegalWorkAuthority, LegalWorkRows,
-    ManufacturingWorkPresentationRow, OvertimeWorkPresentationRow, PmsWorkRows, PosWorkRows,
-    ProjectHandoffWorkPresentationRow, QualityAlertAuthority, RetirementWorkPresentationRow,
+    ManufacturingWorkPresentationRow, OvertimeWorkPresentationRow, PeopleLifecycleWorkPresentationRow,
+    PmsWorkRows, PosWorkRows, ProjectHandoffWorkPresentationRow, QualityAlertAuthority,
+    RetirementWorkPresentationRow,
     RfqWorkPresentationRow,
     SupplierBatchWorkPresentationRow, SupplierPromiseWorkPresentationRow,
     TransitWorkPresentationRow,
@@ -25,7 +26,8 @@ use crate::adapters::work_snapshot_sources::{
     leave_items,
     learning_assignment_items, legal_items, maintenance_items, manufacturing_items,
     marketing_candidate_items, operation_exception_items, organization_workspace_change_items,
-    overtime_items, pms_items, pos_items, preventive_plan_items, project_handoff_items,
+    overtime_items, people_lifecycle_items, pms_items, pos_items, preventive_plan_items,
+    project_handoff_items,
     quality_alert_items, quality_hold_items, redact_benefit_items, redact_customer_access_items,
     refund_items, rfq_items, staff_task_items, stock_count_items, supplier_bill_items,
     supplier_promise_items, support_alert_items, support_incident_items, support_policy_items,
@@ -85,10 +87,7 @@ fn source_unavailable(error: &Error) -> bool {
 
 /// Sources whose TypeScript work readers have no native owner public read yet.
 /// They are explicit gaps, not empty results.
-const UNAVAILABLE_SOURCES: &[&str] = &[
-    "peopleLifecycleWork",
-    "otherFlowWork",
-];
+const UNAVAILABLE_SOURCES: &[&str] = &["otherFlowWork"];
 
 /// One native snapshot plus the sources that could not be read natively.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -177,6 +176,7 @@ const PROBE_WORK_SOURCES: &[(&str, &str, bool)] = &[
     // `department_override_applicable`.
     ("departmentOverrideWork", "", false),
     ("retirementWork", "people_payroll", true),
+    ("peopleLifecycleWork", "identity_access", true),
     ("posWork", "pos", true),
     ("crmWork", "crm", true),
     ("supportAlertWork", "support", true),
@@ -663,6 +663,22 @@ pub trait DomainWorkProbe: Send + Sync {
     ) -> PgWorkFuture<'a, Vec<RetirementWorkPresentationRow>, BusinessError> {
         unbound_work_source()
     }
+    /// `peopleLifecycleWork` read. Default: unbound (degrades by
+    /// label); a binding projects the actor (scope + permissions),
+    /// binds `PeopleLifecycleReviewPort` to the Identity
+    /// `pc_lifecycle_work_reviews` plan execution on the same
+    /// connection, reads items, applies the enforced people-work
+    /// purchase filter stage (`peopleWorkSourceAccess` equivalent;
+    /// `None` in disabled/shadow mode), and returns
+    /// already-presented transport rows.
+    fn people_lifecycle_rows<'a>(
+        &'a self,
+        _connection: &'a mut PgConnection,
+        _current: &'a AuthorizedWorkContext,
+        _now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Vec<PeopleLifecycleWorkPresentationRow>, BusinessError> {
+        unbound_work_source()
+    }
     /// `supplierBatchWork` read. Default: unbound (degrades by
     /// label); a binding resolves the aggregate purchase fact +
     /// source-only flag, reads the owner rows, applies
@@ -1088,6 +1104,15 @@ pub async fn read_native_work_snapshot_with_domain_probe(
             .await?;
             items.extend(retirement_items(&rows));
         }
+        if domain_source_applicable(beta, modules, "identity_access", true) {
+            let rows = probe_rows(
+                probe.people_lifecycle_rows(connection, current, now),
+                "peopleLifecycleWork",
+                &mut degraded_sources,
+            )
+            .await?;
+            items.extend(people_lifecycle_items(&rows));
+        }
         if domain_source_applicable(beta, modules, "pos", true) {
             match probe.pos_rows(connection, current, now).await {
                 Ok(work) => items.extend(pos_items(&work)),
@@ -1491,6 +1516,7 @@ pub async fn read_native_work_snapshot_with_domain_probe(
                 | "supplierPromiseWork"
                 | "retirementWork"
                 | "supplierBatchWork"
+                | "peopleLifecycleWork"
         )
     });
     unavailable_sources.extend(domain_unavailable_labels(
@@ -1618,6 +1644,7 @@ mod tests {
                         | "supplierPromiseWork"
                         | "retirementWork"
                         | "supplierBatchWork"
+                        | "peopleLifecycleWork"
                         | "legalWork"
                         | "supportAlertWork"
                         | "supportPolicyWork"
@@ -1729,6 +1756,7 @@ mod tests {
             "manufacturing",
             "pms",
             "crm",
+            "identity_access",
         ]);
         assert_eq!(
             probe_work_unavailable_labels(false, &all, false),
@@ -1739,6 +1767,7 @@ mod tests {
                 "pmsWork",
                 "employeeRequestWork",
                 "retirementWork",
+                "peopleLifecycleWork",
                 "posWork",
                 "crmWork",
                 "supportAlertWork",
@@ -2061,6 +2090,23 @@ mod tests {
         assert!(
             probe_work_unavailable_labels(true, &modules(&["procurement"]), false).is_empty()
         );
+    }
+
+    #[test]
+    fn people_lifecycle_follows_retained_gate() {
+        // Retained: beta-skip, production `identity_access` module,
+        // right after retirementWork. Composed: absent from the
+        // static gap list (only otherFlowWork remains there).
+        let enabled = modules(&["identity_access"]);
+        assert!(domain_source_applicable(false, &enabled, "identity_access", true));
+        assert!(!domain_source_applicable(true, &enabled, "identity_access", true));
+        assert!(!UNAVAILABLE_SOURCES.contains(&"peopleLifecycleWork"));
+        assert_eq!(UNAVAILABLE_SOURCES, &["otherFlowWork"]);
+        assert_eq!(
+            probe_work_unavailable_labels(false, &enabled, false),
+            vec!["peopleLifecycleWork"]
+        );
+        assert!(probe_work_unavailable_labels(true, &enabled, false).is_empty());
     }
 
     #[tokio::test]
