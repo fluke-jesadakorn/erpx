@@ -319,7 +319,7 @@ async fn pg_source_visibility_proves_staff_tasks_and_hides_unproven_sources() {
         .await
         .unwrap();
         let mut tx = serializable(&holding).await;
-        let mut port = PgOperationsSourceVisibility::new(&actor(), "assignment-1", 200);
+        let mut port = PgOperationsSourceVisibility::new(&actor(), "assignment-1", "ops_agent", 200);
 
         // Visible: assignee participant in the selected branch scope.
         let visible = port
@@ -367,7 +367,7 @@ async fn pg_source_visibility_proves_staff_tasks_and_hides_unproven_sources() {
         // Without records.read the staff_task gate hides even a participant task.
         let mut no_read = actor();
         no_read.permissions.retain(|p| p != "records.read");
-        let mut gated = PgOperationsSourceVisibility::new(&no_read, "assignment-1", 200);
+        let mut gated = PgOperationsSourceVisibility::new(&no_read, "assignment-1", "ops_agent", 200);
         assert!(
             gated
                 .visible(
@@ -402,6 +402,156 @@ async fn pg_source_visibility_proves_staff_tasks_and_hides_unproven_sources() {
             .unwrap();
         assert_eq!(lent.id, "task-visible");
         drop(repository);
+        tx.rollback().await.unwrap();
+    })
+    .await;
+}
+
+/// Full-grant actor for the owner-kind visibility cases below.
+fn owner_actor() -> OperationsReadActor {
+    let mut actor = actor();
+    actor.permissions.extend(
+        ["commerce.read", "support.read", "pos.read", "pms.read", "pms.frontdesk"]
+            .map(str::to_owned),
+    );
+    actor.modules.extend(
+        ["assets", "field_service", "maintenance"].map(str::to_owned),
+    );
+    actor
+}
+
+#[tokio::test]
+async fn pg_source_visibility_proves_owner_kinds_and_hides_foreign_or_out_of_scope() {
+    fixture::with_database(1, |holding| async move {
+        migrate(&holding).await;
+        seed(&holding).await;
+        // Current-authority fixture for the assignment predicates (support
+        // detail, POS/PMS visibility): one published role granting every
+        // per-kind permission, one holding-scope assignment for `user`.
+        sqlx::raw_sql(
+            "INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status)VALUES('*','ops_agent','Synthetic ops agent',false,1,'active') ON CONFLICT DO NOTHING;\
+             INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at)VALUES\
+              ('*','ops_agent',1,'[\"records.read\",\"records.write\",\"records.review\",\"support.read\",\"pos.read\",\"pms.read\",\"pms.frontdesk\",\"commerce.read\"]','[]','[\"holding\",\"branch\",\"department\"]','synthetic-fixture',0) ON CONFLICT DO NOTHING;\
+             INSERT INTO hr_people(id,user_id,company_id,legal_name,country_code,status,version,created_by,created_at,updated_at)VALUES\
+              ('person-user','user','company','Synthetic User','TH','active',1,'synthetic-fixture',0,0) ON CONFLICT DO NOTHING;\
+             INSERT INTO hr_engagements(id,person_id,company_id,worker_type,employment_type,status,start_date,end_date,job_title,currency,version,created_by,created_at,updated_at)VALUES\
+              ('engagement-user','person-user','company','employee','salaried','active','2026-01-01',NULL,'Operations','THB',1,'synthetic-fixture',0,0) ON CONFLICT DO NOTHING;\
+             INSERT INTO iam_members(company_id,user_id,principal_id,person_id,status,login_policy,version)VALUES\
+              ('company','user','local:user','person-user','active','local',1) ON CONFLICT DO NOTHING;\
+             INSERT INTO assignments(id,user_id,role,modules_json,company_id,valid_from,valid_until,version,scope_kind,scope_node_id)VALUES\
+              ('assignment-1','user','ops_agent','[\"support\",\"operations\",\"assets\",\"field_service\",\"maintenance\"]','company',0,9007199254740991,3,'holding',NULL) ON CONFLICT DO NOTHING;\
+             INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,branch_id,status)VALUES\
+              ('company','company','company','Company',NULL,'company',NULL,'active'),\
+              ('branch','branch','branch','Branch One','company','company',NULL,'active'),\
+              ('south','branch','south','Branch South','company','company',NULL,'active') ON CONFLICT DO NOTHING;",
+        )
+        .execute(holding.raw())
+        .await
+        .unwrap();
+        sqlx::raw_sql(
+            "INSERT INTO finance_parties(id,company_id,kind,code,name,currency,created_at,updated_at)VALUES\
+              ('party-1','company','customer','CUS-1','Visible Customer','THB',0,0),\
+              ('party-other','other','customer','CUS-2','Foreign Customer','THB',0,0);\
+             INSERT INTO commerce_warehouses(id,company_id,branch_id,code,name,status,version)VALUES\
+              ('wh-1','company','branch','WH-1','Main Warehouse','active',1),\
+              ('wh-other','other','branch','WH-2','Foreign Warehouse','active',1);\
+             INSERT INTO commerce_orders(id,company_id,branch_id,department_id,kind,number,party_id,warehouse_id,currency,order_date,due_date,state,subtotal_minor,tax_minor,version,created_by,created_at,updated_at)VALUES\
+              ('order-visible','company','branch',NULL,'sales','SO-VIS','party-1','wh-1','THB','2026-11-01','2026-11-10','confirmed',0,0,2,'maker',0,0),\
+              ('order-south','company','south',NULL,'sales','SO-SOU','party-1','wh-1','THB','2026-11-01','2026-11-10','confirmed',0,0,1,'maker',0,0),\
+              ('order-foreign','other','branch',NULL,'sales','SO-FOR','party-other','wh-other','THB','2026-11-01','2026-11-10','confirmed',0,0,1,'maker',0,0);\
+             INSERT INTO operational_assets(id,company_id,branch_id,department_id,code,name,category,currency,cost_minor,condition,lifecycle_status,version,created_by,created_at,updated_at)VALUES\
+              ('asset-visible','company','branch',NULL,'AST-VIS','Visible asset','equipment','THB',0,'good','registered',3,'maker',0,0),\
+              ('asset-south','company','south',NULL,'AST-SOU','South asset','equipment','THB',0,'good','registered',1,'maker',0,0),\
+              ('asset-foreign','other','branch',NULL,'AST-FOR','Foreign asset','equipment','THB',0,'good','registered',1,'maker',0,0);\
+             INSERT INTO support_tickets(id,company_id,branch_id,department_id,title,issue,owner_id,due_date,status,version,created_by,created_at,updated_at,source_kind)VALUES\
+              ('ticket-visible','company','branch',NULL,'Visible support case','Visible issue.','user','2026-11-15','open',2,'maker',0,0,'general'),\
+              ('ticket-south','company','south',NULL,'South support case','South issue.','user','2026-11-15','open',1,'maker',0,0,'general'),\
+              ('ticket-foreign','other','branch',NULL,'Foreign support case','Foreign issue.','user','2026-11-15','open',1,'maker',0,0,'general');\
+             INSERT INTO field_service_agreements(id,company_id,branch_id,customer_id,asset_id,title,start_date,end_date,currency,visit_rate_minor,warranty_discount_bps,status,created_by,reviewed_by,reviewed_at,version,created_at,updated_at)VALUES\
+              ('fs-agreement','company','branch','party-1',NULL,'Visible agreement','2026-01-01','2027-12-31','THB',10000,0,'draft','maker','reviewer',1,2,0,0),\
+              ('fs-agreement-other','other','branch','party-other',NULL,'Foreign agreement','2026-01-01','2027-12-31','THB',10000,0,'draft','maker','reviewer',1,2,0,0);\
+             INSERT INTO field_service_orders(id,company_id,branch_id,ticket_id,ticket_version,agreement_id,agreement_version,issue,site,technician_id,scheduled_at,status,created_by,version,created_at,updated_at)VALUES\
+              ('fs-visible','company','branch','ticket-visible',2,'fs-agreement',2,'Visible field issue','Visible site','tech',1790000000000,'scheduled','maker',4,0,0),\
+              ('fs-foreign','other','branch','ticket-foreign',1,'fs-agreement-other',2,'Foreign field issue','Foreign site','tech',1790000000000,'scheduled','maker',1,0,0);\
+             INSERT INTO pos_registers(id,company_id,branch_id,warehouse_id,name,mode,active)VALUES\
+              ('pos-reg-1','company','branch','wh-1','Register One','retail',true),\
+              ('pos-reg-other','other','branch','wh-other','Foreign Register','retail',true);\
+             INSERT INTO pos_shifts(id,register_id,company_id,branch_id,opened_by,opened_at,opening_minor)VALUES\
+              ('pos-shift-1','pos-reg-1','company','branch','maker',0,0),\
+              ('pos-shift-other','pos-reg-other','other','branch','maker',0,0);\
+             INSERT INTO pos_sales(id,company_id,branch_id,register_id,shift_id,number,currency,business_date,state,version,created_by,created_at,updated_at,accounts_json)VALUES\
+              ('sale-visible','company','branch','pos-reg-1','pos-shift-1','S-VIS','THB','2026-11-01','completed',5,'maker',0,0,'{}'),\
+              ('sale-foreign','other','branch','pos-reg-other','pos-shift-other','S-FOR','THB','2026-11-01','completed',1,'maker',0,0,'{}');\
+             INSERT INTO pms_properties(id,company_id,branch_id,name,business_date,state,config_json,created_by,updated_at)VALUES\
+              ('prop-1','company','branch','Hotel One','2026-11-01','open','{}','maker',0),\
+              ('prop-other','other','branch','Foreign Hotel','2026-11-01','open','{}','maker',0);\
+             INSERT INTO pms_records(id,property_id,kind,data_json,updated_at)VALUES\
+              ('stay-visible','prop-1','stay','{\"state\":\"open\",\"number\":\"101\"}',0),\
+              ('stay-foreign','prop-other','stay','{\"state\":\"open\",\"number\":\"102\"}',0);\
+             INSERT INTO maintenance_preventive_plans(id,company_id,branch_id,asset_id,title,priority,owner_id,interval_days,time_zone,first_due_local,next_due_local,next_due_at,created_by,edited_by,created_at,updated_at)VALUES\
+              ('plan-visible','company','branch','asset-visible','Visible plan','normal','user',30,'Asia/Bangkok','2026-12-01','2026-12-31',1790000000000,'maker','maker',0,0),\
+              ('plan-foreign','other','branch','asset-foreign','Foreign plan','normal','user',30,'Asia/Bangkok','2026-12-01','2026-12-31',1790000000000,'maker','maker',0,0);\
+             INSERT INTO maintenance_work_orders(id,company_id,branch_id,asset_id,title,priority,owner_id,created_by,created_at,updated_at)VALUES\
+              ('work-visible','company','branch','asset-visible','Visible work','normal','user','maker',0,0),\
+              ('work-foreign','other','branch','asset-foreign','Foreign work','normal','user','maker',0,0);\
+             INSERT INTO maintenance_preventive_events(id,plan_id,version,action,actor_id,reason,snapshot_json,created_at) SELECT 'plan-event-1',id,version,'create','maker','Seed plan created',to_jsonb(p),1 FROM maintenance_preventive_plans p WHERE id='plan-visible';\
+             INSERT INTO maintenance_preventive_events(id,plan_id,version,action,actor_id,reason,snapshot_json,created_at) SELECT 'plan-event-2',id,version,'create','maker','Seed plan created',to_jsonb(p),1 FROM maintenance_preventive_plans p WHERE id='plan-foreign';",
+        )
+        .execute(holding.raw())
+        .await
+        .unwrap();
+        let mut tx = serializable(&holding).await;
+        let mut port =
+            PgOperationsSourceVisibility::new(&owner_actor(), "assignment-1", "ops_agent", 200);
+        for (kind, source_id, href, label, version, status) in [
+            ("commerce_order", "order-visible", "/commerce/orders/order-visible", "Commerce order · SO-VIS", 2, "confirmed"),
+            ("support_ticket", "ticket-visible", "/support/ticket-visible", "Support ticket · Visible support case", 2, "open"),
+            ("field_service_order", "fs-visible", "/field-service/fs-visible", "Field service order · Visible field issue", 4, "scheduled"),
+            ("pos_sale", "sale-visible", "/pos?sale=sale-visible", "Pos sale · S-VIS", 5, "completed"),
+            ("pms_record", "stay-visible", "/pms?record=stay-visible", "Hotel work · Hotel One · Stay 101", 1, "open"),
+            ("asset", "asset-visible", "/assets/asset-visible", "Asset · Visible asset", 3, "registered"),
+            ("maintenance_plan", "plan-visible", "/maintenance/plans/plan-visible", "Preventive maintenance · Visible plan", 1, "draft"),
+            ("maintenance_work", "work-visible", "/maintenance/work-visible", "Maintenance work · Visible work", 1, "open"),
+        ] {
+            let view = port
+                .visible(
+                    Some(&mut tx),
+                    &exception_row("e-owner", kind, source_id, "company"),
+                )
+                .await
+                .unwrap()
+                .unwrap_or_else(|| panic!("{kind} visible source must resolve"));
+            assert_eq!(view.kind, kind, "{kind}");
+            assert_eq!(view.id, source_id, "{kind}");
+            assert_eq!(view.href, href, "{kind}");
+            assert_eq!(view.label, label, "{kind}");
+            assert_eq!(view.version, version, "{kind}");
+            assert_eq!(view.status, status, "{kind}");
+            assert_eq!(view.company_id, "company", "{kind}");
+        }
+        for (id, kind, source_id) in [
+            ("e-c-foreign", "commerce_order", "order-foreign"),
+            ("e-c-south", "commerce_order", "order-south"),
+            ("e-c-absent", "commerce_order", "order-absent"),
+            ("e-s-foreign", "support_ticket", "ticket-foreign"),
+            ("e-s-south", "support_ticket", "ticket-south"),
+            ("e-f-foreign", "field_service_order", "fs-foreign"),
+            ("e-p-foreign", "pos_sale", "sale-foreign"),
+            ("e-m-foreign", "pms_record", "stay-foreign"),
+            ("e-a-foreign", "asset", "asset-foreign"),
+            ("e-a-south", "asset", "asset-south"),
+            ("e-mp-foreign", "maintenance_plan", "plan-foreign"),
+            ("e-mw-foreign", "maintenance_work", "work-foreign"),
+        ] {
+            let hidden = port
+                .visible(
+                    Some(&mut tx),
+                    &exception_row(id, kind, source_id, "company"),
+                )
+                .await
+                .unwrap();
+            assert!(hidden.is_none(), "{id} ({kind}/{source_id}) must be hidden");
+        }
         tx.rollback().await.unwrap();
     })
     .await;

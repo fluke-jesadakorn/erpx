@@ -1165,8 +1165,15 @@ name = "erpx-operations-server"
 version = "0.1.0"
 dependencies = [
  "erpx-agent-server",
+ "erpx-assets-server",
+ "erpx-commerce-server",
+ "erpx-field-service-server",
+ "erpx-maintenance-server",
  "erpx-platform-runtime-server",
  "erpx-platform-shared-server",
+ "erpx-pms-server",
+ "erpx-pos-server",
+ "erpx-support-server",
  "jiff",
  "reqwest",
  "rustls",

@@ -7,49 +7,57 @@
 //! 403/404 contract), a missing or out-of-scope source row is hidden, and
 //! only a proven source resolves to a [`SourceView`].
 //!
-//! No new SQL is introduced: the one kind this crate owns, `staff_task`,
-//! is proven through the existing owner reads
+//! No new SQL is introduced: every kind is proven through its owner's
+//! existing read on the lent unit — `staff_task` through
 //! [`crate::adapters::staff_tasks::read_staff_task`] (company plus
 //! selected branch/department scope) and
 //! [`crate::adapters::record_source::read_social_task_source`]
-//! (creator/assignee/delegate/project/approver participant predicate).
+//! (creator/assignee/delegate/project/approver participant predicate);
+//! the cross-owner kinds through their `record_source` reads (commerce,
+//! pos, assets, pms, maintenance), the support ticket detail read (its
+//! assignment read predicate), the field-service source read (its
+//! scoped, lock-fenced read), and pos/pms's dedicated assignment
+//! visibility predicates.
 //!
-//! Per-kind coverage and exact blockers (this crate's dependency set is
-//! only the platform crates and `erpx-agent-server`; adding owner crates
-//! is outside this adapter's reach, so unprovable kinds fail closed —
-//! never shown — exactly like the collaboration inbox delegate's
-//! unbound-policy branch):
-//!
-//! | kind | actor gates (403/404 → hidden) | owner read |
+//! | kind | actor gates (403/404 → hidden) | owner proof |
 //! |---|---|---|
-//! | `staff_task` | `records.read` | **implemented** (owner-local reads above) |
-//! | `commerce_order` | `commerce.read` | blocked: `erpx-commerce-server` is not a dependency (`record_source::read_record_source` exists there) → hidden |
-//! | `support_ticket` | none at the application layer (the support owner predicate decides) | blocked: `erpx-support-server` is not a dependency → hidden |
-//! | `field_service_order` | `records.read` + `field_service` module | blocked: `erpx-field-service-server` is not a dependency → hidden (also excluded from queue candidates upstream) |
-//! | `pos_sale` | `pos.read`; department-selected actor → hidden | blocked: `erpx-pos-server` is not a dependency → hidden |
-//! | `pms_record` | `pms.read`; department-selected actor → hidden | blocked: `erpx-pms-server` is not a dependency → hidden |
-//! | `asset` | `records.read` + `assets` module | blocked: `erpx-assets-server` is not a dependency → hidden |
-//! | `maintenance_plan` / `maintenance_work` | `records.read` + `maintenance` module | blocked: `erpx-maintenance-server` is not a dependency → hidden (also not an operations-supported policy kind) |
+//! | `staff_task` | `records.read` | owner-local reads above |
+//! | `commerce_order` | `commerce.read` | commerce `read_record_source` + selected-scope post-check |
+//! | `support_ticket` | none at the application layer | support ticket detail read predicate |
+//! | `field_service_order` | `records.read` + `field_service` module | field-service `read_source_record` (scoped binds; also excluded from queue candidates upstream) |
+//! | `pos_sale` | `pos.read`; department-selected actor → hidden | pos assignment visibility predicate + `read_record_source` |
+//! | `pms_record` | `pms.read`; department-selected actor → hidden | pms source-visible predicate + `read_record_source` |
+//! | `asset` | `records.read` + `assets` module | assets `read_record_source` + selected-scope post-check |
+//! | `maintenance_plan` / `maintenance_work` | `records.read` + `maintenance` module | maintenance `read_record_source` + selected-scope post-check |
 //! | unknown kind | — | hidden |
 //!
-//! Documented `staff_task` gaps versus the TypeScript oracle: the
-//! assignment-grant re-proof (registered plan
-//! `records_rd_source_policy_assignment_grant` in `erpx-records-server`,
-//! not a dependency) is not re-run — composition's authorizer already
-//! proves the selected assignment current at both call sites; the
-//! project/work purchase gates (`projectTaskPurchaseAccess`,
-//! `workTaskPurchaseAccess`) are not run (projects/commercial crates are
-//! not dependencies); a linked social post's own readability
-//! (`readablePost`, collaboration crate) is not re-proven; and the
-//! project/work scope fragments are approximated by the owner read's
-//! branch/department scope. Each gap is listed here rather than silently
-//! widening visibility beyond the two owner reads actually executed.
+//! Documented gaps versus the TypeScript oracle: the DB-current
+//! assignment re-proofs inside the registered source plans
+//! (`records_rd_source_policy_assignment_grant` for staff tasks,
+//! commerce's assignment predicate for orders, and the asset/maintenance
+//! scoped-detail assignment checks) are not re-run for the
+//! capture-based kinds — composition's authorizer already proves the
+//! selected assignment current at both call sites, and the selected
+//! branch/department null-or-equal post-check covers the row-scope half;
+//! pos and pms do re-prove via their dedicated predicates. Purchase
+//! history gates (`support.tickets`, `pos.sales`, `pms.front-desk`,
+//! project/work task capabilities) are not run. A staff task's linked
+//! social post readability (`readablePost`) is not re-proven. The PMS
+//! href/title are approximated (`/pms?record={id}`, property name) because
+//! the owner snapshot does not expose the inner kind/property the TS
+//! `pmsSourceLink` derives its section href from. Each gap is listed
+//! here rather than silently widening visibility beyond the owner reads
+//! actually executed.
 use crate::application::queue_read::{OperationsReadFuture, OperationsSourceVisibility};
 use crate::domain::queue_read::{OperationsReadActor, QueueException, SourceView};
 use crate::domain::staff_tasks::{StaffTaskActor, TaskRow};
 use erpx_platform_runtime_server::public::postgres::PgTransactionError;
-use erpx_platform_shared_server::public::{BusinessError, CompanyId, FailureKind};
+use erpx_platform_shared_server::public::record_source_contract::{SourceKind, SourceRecord};
+use erpx_platform_shared_server::public::{
+    AssignmentId, BusinessError, CompanyId, FailureKind, RecordId, UserId,
+};
 use sqlx::PgConnection;
+use std::future::Future;
 
 type Error = PgTransactionError<BusinessError>;
 
@@ -104,22 +112,118 @@ fn staff_task_view(task: &TaskRow) -> SourceView {
     }
 }
 
+/// TS `sourceOwners[kind].href` prefix (the encoded id is appended).
+fn href_for(kind: &str, id: &str) -> String {
+    let encoded = encode_component(id);
+    match kind {
+        "commerce_order" => format!("/commerce/orders/{encoded}"),
+        "support_ticket" => format!("/support/{encoded}"),
+        "field_service_order" => format!("/field-service/{encoded}"),
+        "pos_sale" => format!("/pos?sale={encoded}"),
+        "asset" => format!("/assets/{encoded}"),
+        "maintenance_plan" => format!("/maintenance/plans/{encoded}"),
+        "maintenance_work" => format!("/maintenance/{encoded}"),
+        // The TS link derives its section from the inner PMS kind and
+        // property, which the owner snapshot does not expose (see the
+        // module gap note); this record-addressed form never invents one.
+        "pms_record" => format!("/pms?record={encoded}"),
+        _ => format!("/records/{encoded}"),
+    }
+}
+
+/// TS `sourceRecordLabel`: explicit map first, else the kind words with
+/// the first letter capitalized.
+fn label_for(kind: &str) -> String {
+    match kind {
+        "staff_task" => "Task".into(),
+        "pms_record" => "Hotel work".into(),
+        "maintenance_plan" => "Preventive maintenance".into(),
+        "maintenance_work" => "Maintenance work".into(),
+        _ => {
+            let words = kind.replace('_', " ");
+            let mut chars = words.chars();
+            match chars.next() {
+                Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
+                None => words,
+            }
+        }
+    }
+}
+
+fn view_from_snapshot(source: &SourceRecord) -> SourceView {
+    let kind = source.kind.as_str();
+    SourceView {
+        kind: kind.into(),
+        id: source.id.clone(),
+        version: source.version,
+        title: source.title.clone(),
+        href: href_for(kind, &source.id),
+        label: format!("{} · {}", label_for(kind), source.title),
+        company_id: source.company_id.clone(),
+        branch_id: source.branch_id.clone(),
+        department_id: source.department_id.clone(),
+        status: source.status.clone(),
+    }
+}
+
+/// Selected-scope half of the TS scoped source reads: a selected
+/// branch/department must equal the source row's (null selects any).
+fn in_selected_scope(actor: &OperationsReadActor, branch: Option<&str>, department: Option<&str>) -> bool {
+    actor
+        .branch_id
+        .as_deref()
+        .is_none_or(|selected| branch == Some(selected))
+        && actor
+            .department_id
+            .as_deref()
+            .is_none_or(|selected| department == Some(selected))
+}
+
+fn is_hidden(error: &Error) -> bool {
+    matches!(
+        error,
+        PgTransactionError::Business(e)
+            if matches!(e.kind, FailureKind::Forbidden | FailureKind::NotFound)
+    )
+}
+
+/// Run one owner read, collapsing its 403/404 business denials to hidden
+/// (the `visibleSourceRecord` contract) and propagating every other
+/// failure so the workspace never silently drops an unreadable owner.
+async fn scoped<T>(
+    read: impl Future<Output = Result<Option<T>, Error>>,
+) -> Result<Option<T>, Error> {
+    match read.await {
+        Ok(value) => Ok(value),
+        Err(error) if is_hidden(&error) => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
 /// SQL-backed visibility port. Constructed from the already-authorized
 /// read actor (composition's `OperationsReadActor`), the selected
-/// assignment id (needed to rebuild the owner-local `StaffTaskActor`)
-/// and the snapshot instant; the connection itself is lent per call by
-/// the repository, mirroring `PgStaffTaskSources`.
+/// assignment id and role (needed to rebuild the owner-local
+/// `StaffTaskActor` and the support/POS assignment predicates), and the
+/// snapshot instant; the connection itself is lent per call by the
+/// repository, mirroring `PgStaffTaskSources`.
 pub struct PgOperationsSourceVisibility {
     actor: OperationsReadActor,
     assignment_id: String,
+    role: String,
     now: i64,
 }
 
 impl PgOperationsSourceVisibility {
-    pub fn new(actor: &OperationsReadActor, assignment_id: impl Into<String>, now: i64) -> Self {
+    pub fn new(
+        actor: &OperationsReadActor,
+        assignment_id: impl Into<String>,
+        role: impl Into<String>,
+        now: i64,
+    ) -> Self {
         Self {
             actor: actor.clone(),
             assignment_id: assignment_id.into(),
+            role: role.into(),
             now,
         }
     }
@@ -136,6 +240,57 @@ impl PgOperationsSourceVisibility {
             expires_at: self.actor.expires_at,
         }
     }
+
+    async fn staff_task(
+        &self,
+        connection: &mut PgConnection,
+        row: &QueueException,
+        company: &CompanyId,
+    ) -> Result<Option<SourceView>, Error> {
+        let actor = self.staff_actor();
+        let Some(task) = crate::adapters::staff_tasks::read_staff_task(
+            connection,
+            &actor,
+            &row.source_id,
+            self.now,
+        )
+        .await?
+        else {
+            return Ok(None);
+        };
+        let participant = crate::adapters::record_source::read_social_task_source(
+            connection,
+            company,
+            &row.source_id,
+            &self.actor.user_id,
+            self.now,
+        )
+        .await?;
+        match participant {
+            Some(source) if source.preview_participant => Ok(Some(staff_task_view(&task))),
+            _ => Ok(None),
+        }
+    }
+
+    /// Capture-based kinds (commerce/asset/maintenance): owner snapshot
+    /// plus the selected-scope post-check. `read` is the owner's lent-unit
+    /// capture returning the portable snapshot.
+    async fn captured(
+        &self,
+        read: impl Future<Output = Result<Option<SourceRecord>, Error>>,
+    ) -> Result<Option<SourceView>, Error> {
+        let Some(source) = scoped(read).await? else {
+            return Ok(None);
+        };
+        if !in_selected_scope(
+            &self.actor,
+            source.branch_id.as_deref(),
+            source.department_id.as_deref(),
+        ) {
+            return Ok(None);
+        }
+        Ok(Some(view_from_snapshot(&source)))
+    }
 }
 
 impl OperationsSourceVisibility for PgOperationsSourceVisibility {
@@ -150,11 +305,6 @@ impl OperationsSourceVisibility for PgOperationsSourceVisibility {
             if !gate(&self.actor, &row.source_kind) {
                 return Ok(None);
             }
-            // Only the owner-local kind can be proven in this crate; every
-            // other kind fails closed (hidden) per the module table above.
-            if row.source_kind != "staff_task" {
-                return Ok(None);
-            }
             if row.company_id != self.actor.company_id {
                 return Ok(None);
             }
@@ -166,29 +316,217 @@ impl OperationsSourceVisibility for PgOperationsSourceVisibility {
                 )
                 .into());
             };
-            let actor = self.staff_actor();
-            let Some(task) = crate::adapters::staff_tasks::read_staff_task(
-                &mut *connection,
-                &actor,
-                &row.source_id,
-                self.now,
-            )
-            .await?
-            else {
-                return Ok(None);
-            };
-            let company =
-                CompanyId::new(self.actor.company_id.clone()).map_err(PgTransactionError::Business)?;
-            let participant = crate::adapters::record_source::read_social_task_source(
-                &mut *connection,
-                &company,
-                &row.source_id,
-                &self.actor.user_id,
-                self.now,
-            )
-            .await?;
-            match participant {
-                Some(source) if source.preview_participant => Ok(Some(staff_task_view(&task))),
+            let company = CompanyId::new(self.actor.company_id.clone())
+                .map_err(PgTransactionError::Business)?;
+            match row.source_kind.as_str() {
+                "staff_task" => self.staff_task(connection, row, &company).await,
+                "commerce_order" => {
+                    let read = async {
+                        Ok(erpx_commerce_server::public::record_source::read_record_source(
+                            connection,
+                            &company,
+                            &row.source_id,
+                        )
+                        .await?
+                        .map(|current| current.data().clone()))
+                    };
+                    self.captured(read).await
+                }
+                "asset" => {
+                    let read = async {
+                        Ok(erpx_assets_server::public::record_source::read_record_source(
+                            connection,
+                            &company,
+                            &row.source_id,
+                        )
+                        .await?
+                        .map(|current| current.data().clone()))
+                    };
+                    self.captured(read).await
+                }
+                "maintenance_plan" | "maintenance_work" => {
+                    let kind = SourceKind::parse(&row.source_kind)
+                        .map_err(PgTransactionError::Business)?;
+                    let read = async {
+                        Ok(erpx_maintenance_server::public::record_source::read_record_source(
+                            connection,
+                            &company,
+                            kind,
+                            &row.source_id,
+                        )
+                        .await?
+                        .map(|current| current.data().clone()))
+                    };
+                    self.captured(read).await
+                }
+                "support_ticket" => {
+                    let scope = erpx_support_server::public::support_ticket_read::SupportReadScope {
+                        company_id: company.clone(),
+                        branch_id: self.actor.branch_id.clone(),
+                        department_id: self.actor.department_id.clone(),
+                        user_id: self.actor.user_id.clone(),
+                        assignment_id: self.assignment_id.clone(),
+                        role: self.role.clone(),
+                        support_read: self.actor.has("support.read"),
+                        records_read: self.actor.has("records.read"),
+                        support_create: self.actor.has("support.create"),
+                        support_work: self.actor.has("support.work"),
+                        support_manage: self.actor.has("support.manage"),
+                        commerce_read: self.actor.has("commerce.read"),
+                    };
+                    let Some(ticket) = scoped(
+                        erpx_support_server::public::support_ticket_read::read_ticket_detail(
+                            connection,
+                            &scope,
+                            &row.source_id,
+                        ),
+                    )
+                    .await?
+                    else {
+                        return Ok(None);
+                    };
+                    let text = |key: &str| {
+                        ticket
+                            .get(key)
+                            .and_then(serde_json::Value::as_str)
+                            .unwrap_or_default()
+                            .to_owned()
+                    };
+                    let opt = |key: &str| {
+                        ticket
+                            .get(key)
+                            .and_then(serde_json::Value::as_str)
+                            .map(str::to_owned)
+                    };
+                    Ok(Some(SourceView {
+                        kind: "support_ticket".into(),
+                        id: text("id"),
+                        version: ticket
+                            .get("version")
+                            .and_then(serde_json::Value::as_i64)
+                            .unwrap_or_default(),
+                        title: text("title"),
+                        href: href_for("support_ticket", &row.source_id),
+                        label: format!("Support ticket · {}", text("title")),
+                        company_id: text("company_id"),
+                        branch_id: opt("branch_id"),
+                        department_id: opt("department_id"),
+                        status: text("status"),
+                    }))
+                }
+                "field_service_order" => {
+                    erpx_field_service_server::public::source_record::lock_source_record(
+                        connection,
+                    )
+                    .await?;
+                    let read = async {
+                        Ok(Some(
+                            erpx_field_service_server::public::source_record::read_source_record(
+                                connection,
+                                &company,
+                                self.actor.branch_id.as_deref(),
+                                self.actor.department_id.as_deref(),
+                                &row.source_id,
+                            )
+                            .await?
+                            .data()
+                            .clone(),
+                        ))
+                    };
+                    let Some(source) = scoped(read).await? else {
+                        return Ok(None);
+                    };
+                    Ok(Some(SourceView {
+                        kind: "field_service_order".into(),
+                        id: source.id.clone(),
+                        version: source.version,
+                        title: source.title.clone(),
+                        href: href_for("field_service_order", &source.id),
+                        label: format!("Field service order · {}", source.title),
+                        company_id: source.company_id.clone(),
+                        branch_id: Some(source.branch_id.clone()),
+                        department_id: source.department_id.clone(),
+                        status: source.status.clone(),
+                    }))
+                }
+                "pos_sale" => {
+                    let sale = RecordId::new(row.source_id.clone())
+                        .map_err(PgTransactionError::Business)?;
+                    let branch = match &self.actor.branch_id {
+                        Some(value) => Some(
+                            RecordId::new(value.clone()).map_err(PgTransactionError::Business)?,
+                        ),
+                        None => None,
+                    };
+                    let department = match &self.actor.department_id {
+                        Some(value) => Some(
+                            RecordId::new(value.clone()).map_err(PgTransactionError::Business)?,
+                        ),
+                        None => None,
+                    };
+                    let assignment = AssignmentId::new(self.assignment_id.clone())
+                        .map_err(PgTransactionError::Business)?;
+                    let user = UserId::new(self.actor.user_id.clone())
+                        .map_err(PgTransactionError::Business)?;
+                    let visible = erpx_pos_server::public::record_source::pos_sale_visible_for_assignment(
+                        connection,
+                        &sale,
+                        erpx_pos_server::public::record_source::PosSaleReadScope {
+                            company_id: &company,
+                            branch_id: branch.as_ref(),
+                            department_id: department.as_ref(),
+                            assignment_id: &assignment,
+                            user_id: &user,
+                            role: &self.role,
+                        },
+                    )
+                    .await?;
+                    if !visible {
+                        return Ok(None);
+                    }
+                    let read = async {
+                        Ok(erpx_pos_server::public::record_source::read_record_source(
+                            connection,
+                            &company,
+                            &row.source_id,
+                        )
+                        .await?
+                        .map(|current| current.data().clone()))
+                    };
+                    self.captured(read).await
+                }
+                "pms_record" => {
+                    let record = RecordId::new(row.source_id.clone())
+                        .map_err(PgTransactionError::Business)?;
+                    let user = UserId::new(self.actor.user_id.clone())
+                        .map_err(PgTransactionError::Business)?;
+                    let assignment = AssignmentId::new(self.assignment_id.clone())
+                        .map_err(PgTransactionError::Business)?;
+                    let visible = erpx_pms_server::public::record_source::pms_record_source_visible(
+                        connection,
+                        &company,
+                        &record,
+                        self.actor.branch_id.as_deref(),
+                        self.actor.department_id.as_deref(),
+                        &user,
+                        Some(&assignment),
+                        |permission| self.actor.has(permission),
+                    )
+                    .await?;
+                    if !visible {
+                        return Ok(None);
+                    }
+                    let read = async {
+                        Ok(erpx_pms_server::public::record_source::read_record_source(
+                            connection,
+                            &company,
+                            &row.source_id,
+                        )
+                        .await?
+                        .map(|current| current.data().clone()))
+                    };
+                    self.captured(read).await
+                }
                 _ => Ok(None),
             }
         })
@@ -197,7 +535,11 @@ impl OperationsSourceVisibility for PgOperationsSourceVisibility {
 
 #[cfg(test)]
 mod tests {
-    use super::{PgOperationsSourceVisibility, encode_component, gate, staff_task_view};
+    use super::{
+        PgOperationsSourceVisibility, encode_component, gate, href_for, label_for, staff_task_view,
+        view_from_snapshot,
+    };
+    use erpx_platform_shared_server::public::record_source_contract::{SourceKind, SourceRecord};
     use crate::domain::queue_read::OperationsReadActor;
     use crate::domain::staff_tasks::TaskRow;
 
@@ -305,13 +647,51 @@ mod tests {
         assert_eq!(view.label, "Task · Visible task");
         assert_eq!(view.version, 3);
         assert_eq!(view.status, "ready");
-        // Constructor keeps the actor/assignment/now snapshot for lending.
+        // Constructor keeps the actor/assignment/role/now snapshot for lending.
         let port = PgOperationsSourceVisibility::new(
             &actor(&["records.read"], &["operations"], None),
             "assignment-1",
+            "agent-role",
             42,
         );
         assert_eq!(port.assignment_id, "assignment-1");
+        assert_eq!(port.role, "agent-role");
         assert_eq!(port.now, 42);
+    }
+
+    #[test]
+    fn owner_snapshot_hrefs_and_labels_match_source_owners() {
+        for (kind, href, label) in [
+            ("commerce_order", "/commerce/orders/o-1", "Commerce order"),
+            ("support_ticket", "/support/t-1", "Support ticket"),
+            ("field_service_order", "/field-service/f-1", "Field service order"),
+            ("pos_sale", "/pos?sale=s-1", "Pos sale"),
+            ("asset", "/assets/a-1", "Asset"),
+            ("maintenance_plan", "/maintenance/plans/p-1", "Preventive maintenance"),
+            ("maintenance_work", "/maintenance/w-1", "Maintenance work"),
+            ("pms_record", "/pms?record=r-1", "Hotel work"),
+            ("staff_task", "/records/t-1", "Task"),
+        ] {
+            let id = href.rsplit('/').next().unwrap_or(href);
+            let id = id.split('=').last().unwrap_or(id);
+            assert_eq!(href_for(kind, id), href, "{kind} href");
+            assert_eq!(label_for(kind), label, "{kind} label");
+        }
+        let snapshot = SourceRecord {
+            kind: SourceKind::CommerceOrder,
+            id: "order-1".into(),
+            company_id: "company".into(),
+            branch_id: Some("branch".into()),
+            department_id: None,
+            version: 4,
+            title: "SO-1".into(),
+            status: "confirmed".into(),
+        };
+        let view = view_from_snapshot(&snapshot);
+        assert_eq!(view.kind, "commerce_order");
+        assert_eq!(view.href, "/commerce/orders/order-1");
+        assert_eq!(view.label, "Commerce order · SO-1");
+        assert_eq!(view.version, 4);
+        assert_eq!(view.branch_id.as_deref(), Some("branch"));
     }
 }
