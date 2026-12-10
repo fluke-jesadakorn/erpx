@@ -869,6 +869,8 @@ mod tests {
             .unwrap();
         sqlx::raw_sql(
             "INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,branch_id,status) VALUES ('company','company','company','Company',NULL,'company',NULL,'active');\
+             INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status) VALUES ('*','accountant','Accountant',false,1,'active');\
+             INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at) VALUES ('*','accountant',1,'[\"finance.read\"]','[]','[\"holding\"]','fixture',0);\
              INSERT INTO assignments(id,user_id,role,modules_json,company_id,valid_from,valid_until,version,scope_kind) VALUES ('assignment-1','user-1','accountant','[]','company',0,9000000000000,1,'holding');\
              INSERT INTO finance_charts(id,company_id,name,base_currency,created_by,created_at,updated_at) VALUES ('chart-1','company','Main chart','THB','system',0,0);\
              INSERT INTO finance_parties(id,company_id,kind,code,name,currency,created_at,updated_at) VALUES ('party-1','company','customer','C-1','Customer One','THB',0,0);\
@@ -929,7 +931,8 @@ mod tests {
                 .await
                 .unwrap_err(),
             );
-            assert_eq!(error.code, "FINANCE_ATTACHMENT_PURCHASE_UNAVAILABLE");
+            // Unbound mode port fails loud before any purchase begin.
+            assert_eq!(error.code, "FINANCE_DOCUMENT_HISTORY_UNAVAILABLE");
 
             // Full order: sorted unique begins, authority, source;
             // duplicate banking scope collapses.
@@ -982,6 +985,13 @@ mod tests {
 
             // Flush ordering vs guard failure: a deferred violation
             // surfaces at flush before any after-phase port step.
+            // Fresh transaction: the first after() left constraints
+            // IMMEDIATE in the old unit, which would fire the probe
+            // at INSERT instead of at flush.
+            tx.rollback().await.unwrap();
+            drop(connection);
+            let mut connection = pool.raw().acquire().await.unwrap();
+            let mut tx = connection.begin().await.unwrap();
             let ports = StubPorts::new(Mode::Enforced);
             let boundary = finance_attachment_boundary_begin(
                 &mut tx,
@@ -1017,6 +1027,7 @@ mod tests {
 
             // Guard denial: assertion port error in source phase
             // propagates and stops the before sequence.
+            drop(connection);
             let mut connection = pool.raw().acquire().await.unwrap();
             let mut tx = connection.begin().await.unwrap();
             let ports = StubPorts {

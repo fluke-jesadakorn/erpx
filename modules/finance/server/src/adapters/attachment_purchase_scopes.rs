@@ -920,6 +920,19 @@ mod tests {
              ('fulfillment-1','sales-order','F-1','2026-01-02','fixture',0,'invoice-sales',1);\
              INSERT INTO finance_supplier_batches(id,company_id,currency,bank_account_id,planned_date,created_by,created_at,updated_at) VALUES \
              ('batch-1','company','THB','acct-cash','2026-12-01','user-2',1,1);\
+             INSERT INTO finance_group_entities(id,holding_id,company_id,reporting_name,functional_currency,status,created_at) VALUES \
+             ('entity-a','holding-1','company-a','Company A','THB','active',1),\
+             ('entity-b','holding-1','company-b','Company B','THB','active',1);\
+             INSERT INTO finance_ownership_interests(id,holding_id,company_id,parent_id,investor_entity_id,investee_entity_id,accounting_method,ownership_bps,voting_bps,control_assessment,effective_from,effective_to,created_by,created_at,updated_at,source_hash,source_json,reason) VALUES \
+             ('ownership-1','holding-1','company',NULL,'entity-a','entity-b','subsidiary',6000,6000,'controls','2026-01-01',NULL,'fixture',0,0,'hash','{}','reason');\
+             INSERT INTO finance_acquisitions(id,holding_id,company_id,ownership_id,investee_entity_id,acquisition_date,currency,consideration_minor,previous_interest_minor,nci_measurement,nci_minor,identifiable_net_assets_minor,deferred_tax_minor,goodwill_minor,bargain_purchase_minor,cgu_reference,calculation_run_id,created_by,created_at,updated_at,source_hash,source_json,reason,parent_id,parent_version) VALUES \
+             ('acquisition-1','holding-1','company','ownership-1','entity-b','2026-01-01','THB',1000,0,'proportionate',0,1000,0,0,0,NULL,NULL,'fixture',0,0,'hash','{}','reason',NULL,NULL);\
+             INSERT INTO finance_periods(id,company_id,name,start_date,end_date,created_at) VALUES ('period-1','company','2026-01','2026-01-01','2026-01-31',1);\
+             INSERT INTO finance_journals(id,company_id,chart_id,period_id,journal_number,entry_date,currency,source_type,status,posted_by,created_by,created_at,updated_at) VALUES \
+             ('journal-src','company','chart-1','period-1','J-S','2026-01-15','THB','manual','posted','poster','creator',1,1),\
+             ('journal-tgt','company','chart-1','period-1','J-T','2026-01-15','THB','manual','posted','poster','creator',1,1);\
+             INSERT INTO finance_intercompany_document_pairs(id,holding_id,company_id,reference,source_company_id,source_journal_id,source_account_id,target_company_id,target_journal_id,target_account_id,currency,amount_minor,source_json,source_hash,prepared_by,reason,created_at,updated_at) VALUES \
+             ('pair-1','holding-1','company','REF-1','company-a','journal-src','acct-ar','company-b','journal-tgt','acct-rev','THB',1000,'{}','hash','fixture','reason',0,0);\
              INSERT INTO finance_group_report_editions(id,holding_id,company_id,root_id,edition,start_date,end_date,currency,status,content_json,source_json,result_json,source_hash,export_content,export_sha256,prepared_by,reason,created_at,updated_at) VALUES \
              ('group-1','holding-1','company','group-root',1,'2026-01-01','2026-01-31','THB','draft','{\"entities\":[{\"companyId\":\"company\"},{\"companyId\":\"company-2\"},{\"companyId\":\"company\"}]}','{}','{}','hash-group','','hash','maker-a','Prepare',1,3000);",
         )
@@ -1116,6 +1129,72 @@ mod tests {
             assert_eq!(scopes[1].company_id, "company");
             assert_eq!(scopes[2].company_id, "company-2");
             assert!(scopes[1].actor.is_none());
+
+            // Group ownership/acquisition rows resolve entity
+            // companies through the registered entity-ids plan.
+            let ports = StubPorts::with(&["finance.advanced"]);
+            for target_type in ["finance_ownership_interest", "finance_acquisition"] {
+                let target_id = if target_type == "finance_ownership_interest" {
+                    "ownership-1"
+                } else {
+                    "acquisition-1"
+                };
+                let scopes = finance_attachment_purchase_scopes(
+                    &mut tx,
+                    &ports,
+                    &reader,
+                    target_type,
+                    target_id,
+                    FinanceCapabilityPurpose::History,
+                )
+                .await
+                .unwrap();
+                assert_eq!(scopes.len(), 3, "{target_type}");
+                assert_eq!(scopes[0].capability, "finance.advanced");
+                let mut companies: Vec<&str> = scopes
+                    .iter()
+                    .map(|scope| scope.company_id.as_str())
+                    .collect();
+                companies.sort_unstable();
+                assert_eq!(companies, vec!["company", "company-a", "company-b"]);
+                assert!(
+                    scopes[1..]
+                        .iter()
+                        .all(|scope| scope.capability == "finance.accounting"
+                            && scope.purpose == FinanceCapabilityPurpose::History
+                            && scope.actor.is_none())
+                );
+            }
+
+            // Group pair row scopes source then target companies.
+            let ports = StubPorts::with(&["finance.advanced"]);
+            let scopes = finance_attachment_purchase_scopes(
+                &mut tx,
+                &ports,
+                &reader,
+                "finance_intercompany_pair",
+                "pair-1",
+                FinanceCapabilityPurpose::History,
+            )
+            .await
+            .unwrap();
+            assert_eq!(scopes.len(), 3);
+            assert_eq!(scopes[1].company_id, "company-a");
+            assert_eq!(scopes[2].company_id, "company-b");
+
+            // Missing ownership row appends no group scopes.
+            let scopes = finance_attachment_purchase_scopes(
+                &mut tx,
+                &ports,
+                &reader,
+                "finance_ownership_interest",
+                "ownership-missing",
+                FinanceCapabilityPurpose::History,
+            )
+            .await
+            .unwrap();
+            assert_eq!(scopes.len(), 1);
+            assert_eq!(scopes[0].capability, "finance.advanced");
 
             // Unbound reference-capability port fails loud on tax identity.
             let error = business(
