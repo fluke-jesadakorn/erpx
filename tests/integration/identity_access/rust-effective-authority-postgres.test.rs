@@ -756,6 +756,42 @@ async fn directory_freshness_emergency_expiry_scope_and_exact_host_are_mandatory
  }).await;}).await;
 }
 
+#[tokio::test]
+async fn legacy_directory_principal_pins_provenance_gate_and_freshness_boundary()
+{
+    fixture::with_database(2,|control|async move{fixture::with_database(2,move|holding|async move{
+    setup(&control,&holding).await;
+    // Mirror the commerce temporal-fixture directory member exactly:
+    // non-ldaps connection config '{}', identity/member rows, fresh
+    // observed_at, and NO directory source-selection/observation rows.
+    sqlx::raw_sql("INSERT INTO iam_members(company_id,user_id,principal_id,status,login_policy) VALUES('company','user','local:user','active','local')").execute(holding.raw()).await.unwrap();
+    let active_at = |pool: &DatabasePool, at: i64| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query_scalar::<_, bool>("SELECT iam_principal_active('user','company',$1)")
+                .bind(at).fetch_one(pool.raw()).await.unwrap()
+        }
+    };
+    assert!(active_at(&holding, NOW).await, "local principal is active");
+    sqlx::raw_sql("INSERT INTO iam_connections(id,company_id,name,provider,config,status,created_by,created_at) VALUES('connection','company','Synthetic','active_directory','{}','active','fixture',0);UPDATE iam_members SET login_policy='directory',identity_id='identity',connection_id='connection' WHERE user_id='user'").execute(holding.raw()).await.unwrap();
+    sqlx::query("INSERT INTO iam_identities(id,company_id,connection_id,external_id,username,name,enabled,observed_at,user_id) VALUES('identity','company','connection','external','synthetic','Synthetic',true,$1,'user')").bind(NOW).execute(holding.raw()).await.unwrap();
+    let before_external: bool = sqlx::query_scalar("SELECT iam_principal_active_before_external('user','company',$1)").bind(NOW).fetch_one(holding.raw()).await.unwrap();
+    assert!(before_external, "freshness-only predicate admits the fixture-shaped member");
+    assert!(!active_at(&holding, NOW).await, "1075 provenance gate excludes a directory member without ldaps source selection/observation, regardless of freshness timing");
+    // Seat the provenance the native directory contract requires, then pin
+    // the exact 300s freshness boundary the legacy fixture arms:
+    // observed_at = deadline-300000 is current iff at_time < deadline.
+    let deadline = NOW + 4_000;
+    sqlx::raw_sql("UPDATE iam_connections SET config='{\"mode\":\"ldaps\",\"secretProfile\":\"synthetic\",\"authority\":\"synthetic approved source facts\"}' WHERE id='connection'").execute(holding.raw()).await.unwrap();
+    source_facts::approve_synthetic_source(&holding,"connection","company",NOW).await;
+    source_facts::stamp_synthetic_observation(&holding,"connection","company",deadline-300000).await;
+    sqlx::query("UPDATE iam_identities SET observed_at=$1 WHERE id='identity'").bind(deadline-300000).execute(holding.raw()).await.unwrap();
+    assert!(active_at(&holding, deadline-1).await, "inside the margin: observed_at > at_time-300000");
+    assert!(!active_at(&holding, deadline).await, "at the boundary: observed_at <= at_time-300000 is stale");
+    assert!(!active_at(&holding, deadline+1).await, "outside the margin is stale");
+    }).await;}).await;
+}
+
 async fn seed_operational_worker_reference(pool: &DatabasePool) {
     sqlx::raw_sql("INSERT INTO hr_people(id,user_id,company_id,legal_name,country_code,created_by,created_at,updated_at)VALUES('worker','user','company','PRIVATE_WORKER_NAME','TH','fixture',0,0);INSERT INTO hr_engagements(id,person_id,company_id,worker_type,employment_type,status,start_date,job_title,currency,created_by,created_at,updated_at)VALUES('worker-engagement','worker','company','employee','salaried','active','2026-01-01','PRIVATE_JOB_TITLE','THB','fixture',0,0);INSERT INTO iam_members(company_id,user_id,principal_id,person_id,status,login_policy)VALUES('company','user','local:user','worker','active','local');INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at)VALUES('*','custom_native_authority',2,'[\"finance.read\",\"finance.write\",\"module.finance.read\",\"records.write\",\"records.review\"]','[]','[\"holding\",\"branch\",\"department\"]','fixture',0);UPDATE iam_roles SET published_revision=2 WHERE id='custom_native_authority';INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,branch_id,status)VALUES('worker-dept','department','workshop','Workshop','branch','company','branch','active')").execute(pool.raw()).await.unwrap();
 }
