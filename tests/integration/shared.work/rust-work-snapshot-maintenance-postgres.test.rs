@@ -696,3 +696,247 @@ async fn other_flow_real_journal_rows_flow_into_snapshot() {
     })
     .await;
 }
+
+/// Counting probe for the beta gate: every other-flow read bumps a
+/// shared counter so the test can prove the source never touched
+/// the probe for a beta context.
+#[derive(Clone)]
+struct CountingOtherFlowProbe {
+    rows_calls: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    facts_calls: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+}
+
+impl DomainWorkProbe for CountingOtherFlowProbe {
+    unbound_probe_rows!(
+        expense_rows,
+        Vec<erpx_work_projection_server::public::work_snapshot_read::ExpenseWorkRow>
+    );
+    unbound_probe_rows!(
+        stock_count_rows,
+        Vec<erpx_work_projection_server::public::work_snapshot_read::StockCountWorkRow>
+    );
+    unbound_probe_rows!(
+        transfer_rows,
+        Vec<erpx_work_projection_server::public::work_snapshot_read::TransferWorkRow>
+    );
+    unbound_probe_rows!(
+        staff_task_rows,
+        Vec<erpx_work_projection_server::public::work_snapshot_read::StaffTaskWorkRow>
+    );
+    unbound_probe_rows!(
+        leave_rows,
+        Vec<erpx_work_projection_server::public::work_snapshot_read::LeaveWorkRow>
+    );
+    unbound_probe_rows!(
+        support_ticket_rows,
+        Vec<erpx_support_server::public::ticket::TicketWorkItem>
+    );
+    unbound_probe_rows!(
+        support_incident_rows,
+        Vec<erpx_support_server::public::incident::IncidentWorkItem>
+    );
+    unbound_probe_rows!(
+        support_session_rows,
+        Vec<erpx_support_server::public::session::SessionWorkItem>
+    );
+    unbound_probe_rows!(
+        field_service_rows,
+        Vec<erpx_field_service_server::public::work::FieldServiceWorkItem>
+    );
+    unbound_probe_rows!(
+        learning_assignment_rows,
+        Vec<erpx_learning_server::public::learning::AssignmentRow>
+    );
+    unbound_probe_rows!(
+        benefit_rows,
+        erpx_work_projection_server::public::work_snapshot_read::BenefitWorkRows
+    );
+    unbound_probe_rows!(
+        marketing_candidate_rows,
+        Vec<erpx_marketing_server::public::lead_candidate::MarketingLeadCandidateRow>
+    );
+    unbound_probe_rows!(
+        customer_duplicate_rows,
+        Vec<erpx_customer_authority_server::public::duplicates::DuplicateReviewRow>
+    );
+    unbound_probe_rows!(
+        quality_hold_rows,
+        Vec<erpx_quality_server::public::quality_read::QualityHold>
+    );
+    unbound_probe_rows!(
+        collaboration_action_rows,
+        Vec<erpx_collaboration_server::public::collaboration_work::ActionWork>
+    );
+    unbound_probe_rows!(
+        operations_exception_rows,
+        Vec<erpx_operations_server::public::field_exceptions::ExceptionWork>
+    );
+    unbound_probe_rows!(
+        customer_access_rows,
+        erpx_work_projection_server::public::work_snapshot_read::CustomerAccessWorkRows
+    );
+    unbound_probe_rows!(
+        customer_identity_rows,
+        Vec<erpx_customer_authority_server::public::identity::IdentityChangeRow>
+    );
+    unbound_probe_rows!(
+        quality_alert_rows,
+        Vec<erpx_work_projection_server::public::work_snapshot_read::QualityAlertWorkRow>
+    );
+    unbound_probe_rows!(
+        legal_rows,
+        erpx_work_projection_server::public::work_snapshot_read::LegalWorkRows
+    );
+    unbound_probe_rows!(
+        support_alert_rows,
+        erpx_work_projection_server::public::work_snapshot_read::SupportAlertWorkRows
+    );
+    unbound_probe_rows!(
+        support_policy_rows,
+        Vec<erpx_support_server::public::sla_policy_read::SlaPolicyWorkItem>
+    );
+
+    fn other_flow_rows<'a>(
+        &'a self,
+        _connection: &'a mut PgConnection,
+        _current: &'a AuthorizedWorkContext,
+        _now: TimestampMillis,
+        kind: OtherFlowKind,
+        _reference: bool,
+    ) -> PgWorkFuture<'a, Vec<OtherFlowWorkRow>, BusinessError> {
+        Box::pin(async move {
+            self.rows_calls
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            if kind != OtherFlowKind::Order {
+                return Ok(Vec::new());
+            }
+            Ok(vec![OtherFlowWorkRow {
+                kind: OtherFlowKind::Order,
+                id: "order-1".into(),
+                title: "SO-1".into(),
+                updated_at: 7,
+                archived_at: None,
+                source_type: None,
+                created_by: Some("user".into()),
+            }])
+        })
+    }
+
+    fn other_flow_facts<'a>(
+        &'a self,
+        _connection: &'a mut PgConnection,
+        _current: &'a AuthorizedWorkContext,
+        _now: TimestampMillis,
+        refs: &'a [(OtherFlowKind, String)],
+    ) -> PgWorkFuture<'a, Vec<OtherFlowResolved>, BusinessError> {
+        Box::pin(async move {
+            self.facts_calls
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Ok(refs
+                .iter()
+                .map(|_| OtherFlowResolved {
+                    fact: EnrichedFlowFact {
+                        can_act: true,
+                        has_current: true,
+                        current_action: Some("Approve order".into()),
+                        current_team_name: Some("Sales".into()),
+                        current_primary: Some(EnrichedPrimary {
+                            user_id: "user".into(),
+                            name: "Synthetic".into(),
+                        }),
+                        blocker: None,
+                        step_primary_user_ids: vec!["user".into()],
+                        history_actor_names: Vec::new(),
+                        history_actor_user_ids: Vec::new(),
+                        can_manage: false,
+                        current_key: Some("submitted".into()),
+                        state: Some("submitted".into()),
+                    },
+                    current_key: Some("submitted".into()),
+                    state: "submitted".into(),
+                })
+                .collect())
+        })
+    }
+}
+
+/// Beta derivation is `EXISTS(beta_policy company row)` read by the
+/// authorizer into the sealed context. With that row seeded and a
+/// beta-allowed destination (`work`), the snapshot's otherFlowWork
+/// source returns nothing before touching the probe, while the
+/// retained static gap label still reports exactly once.
+#[tokio::test]
+async fn other_flow_beta_context_reads_nothing() {
+    fixture::with_database(2, |control| async move {
+        fixture::with_database(2, move |holding| async move {
+            let (authorizer, clock) = setup(&control, &holding).await;
+            seed(&holding).await;
+            sqlx::raw_sql(
+                "INSERT INTO beta_policy(company_id,member_limit,branch_limit,ai_monthly_limit,storage_bytes,created_at) VALUES \
+                 ('company',1,1,1,1,0);",
+            )
+            .execute(holding.raw())
+            .await
+            .unwrap();
+            let now = clock.now();
+            let probe = CountingOtherFlowProbe {
+                rows_calls: std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+                facts_calls: std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+            };
+            let rows_calls = probe.rows_calls.clone();
+            let facts_calls = probe.facts_calls.clone();
+            authorizer
+                .execute_with_sources(
+                    "acme.example.test",
+                    proof(),
+                    input(),
+                    WorkAuthorizationRequest {
+                        permission: "records.read".into(),
+                        module: Some("maintenance".into()),
+                        destination: "work".into(),
+                        api: false,
+                    },
+                    ReadSources,
+                    move |connection, current| {
+                        Box::pin(async move {
+                            assert!(current.beta(), "fixture company must derive beta");
+                            let snapshot = read_native_work_snapshot_with_domain_probe(
+                                connection,
+                                current,
+                                now,
+                                Some(&probe),
+                            )
+                            .await?;
+                            assert!(
+                                !snapshot.items.iter().any(|item| item.id == "order-1"),
+                                "beta actors read no otherFlowWork items"
+                            );
+                            assert_eq!(
+                                snapshot
+                                    .unavailable_sources
+                                    .iter()
+                                    .filter(|label| **label == "otherFlowWork")
+                                    .count(),
+                                1
+                            );
+                            Ok(())
+                        })
+                    },
+                )
+                .await
+                .unwrap();
+            assert_eq!(
+                rows_calls.load(std::sync::atomic::Ordering::SeqCst),
+                0,
+                "beta must return before any other-flow rows read"
+            );
+            assert_eq!(
+                facts_calls.load(std::sync::atomic::Ordering::SeqCst),
+                0,
+                "beta must return before any flow resolution"
+            );
+        })
+        .await;
+    })
+    .await;
+}
