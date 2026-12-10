@@ -3,6 +3,7 @@ pub mod expense_attachment_read;
 pub mod expense_attachment_authority;
 pub mod expense_flow_facts;
 pub mod expense_posting;
+pub mod expense_payment;
 pub mod expense_purchased_read;
 pub mod expense_accounting;
 pub mod expense_route;

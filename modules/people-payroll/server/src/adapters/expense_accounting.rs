@@ -108,7 +108,7 @@ pub enum ExpenseAccountingDecision {
 /// Retained TS `decimalToMinor` restricted to the schema tax shape
 /// (`^\d+(\.\d{1,2})?$`, zero allowed): scale and overflow map to
 /// the retained 422 codes from `createFinancePolicy`.
-fn parse_tax_minor(value: &str) -> Result<i64, BusinessError> {
+pub(crate) fn parse_tax_minor(value: &str) -> Result<i64, BusinessError> {
     let invalid = |code: &'static str, message: &'static str| {
         BusinessError::new(FailureKind::InvalidInput, code, message)
     };
