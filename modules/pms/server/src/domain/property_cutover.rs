@@ -62,6 +62,36 @@ pub struct CutoverFacts {
     /// `taxInclusive`) the import simulation prices reservations with;
     /// absent keys take the retained `defaultConfig` zeroes.
     pub pricing: PricingConfig,
+    /// Published booking-settings facts (`config.booking` plus the
+    /// `timezone`/`checkIn` it prices against); `None` when the property
+    /// carries no `config.booking`, which is exactly the retained
+    /// no-policy quote path. The `published` flag is deliberately not
+    /// projected: the retained `roomPolicy` keys on the presence of
+    /// `config.booking` alone (`pms-booking-domain.ts:201-202`).
+    pub booking: Option<BookingSettingsFacts>,
+}
+
+/// The `config.booking` cancellation defaults one quote's room policy
+/// prices from (`pms-booking-domain.ts:53-60,201-205`), with the property
+/// `timezone`/`checkIn` the deadline derivation reads alongside them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BookingSettingsFacts {
+    pub timezone: String,
+    pub check_in: String,
+    pub cancellation_days: i64,
+    pub cancellation_time: String,
+}
+
+impl BookingSettingsFacts {
+    /// The borrowed simulate-side view of these facts.
+    pub fn simulate_facts(&self) -> crate::domain::import_simulate::BookingPolicyFacts<'_> {
+        crate::domain::import_simulate::BookingPolicyFacts {
+            timezone: &self.timezone,
+            check_in: &self.check_in,
+            cancellation_days: self.cancellation_days,
+            cancellation_time: &self.cancellation_time,
+        }
+    }
 }
 
 pub fn request_invalid() -> BusinessError {
@@ -105,6 +135,55 @@ pub fn validate(company_id: &str, property_id: &str) -> Result<(), BusinessError
         return Err(request_invalid());
     }
     Ok(())
+}
+
+/// The retained `bookingSettingsSchema` time shape
+/// (`^([01]\d|2[0-3]):[0-5]\d$`, `pms-booking-domain.ts:60`).
+fn valid_hh_mm(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    bytes.len() == 5
+        && bytes[2] == b':'
+        && bytes[0].is_ascii_digit()
+        && bytes[1].is_ascii_digit()
+        && bytes[3].is_ascii_digit()
+        && bytes[4].is_ascii_digit()
+        && (bytes[0] - b'0') * 10 + (bytes[1] - b'0') <= 23
+        && (bytes[3] - b'0') * 10 + (bytes[4] - b'0') <= 59
+}
+
+/// Project `config.booking`. Absent or null is the retained no-policy
+/// path; a present booking must carry the schema-valid cancellation
+/// defaults and the property timezone/check-in it prices against, or the
+/// read fails closed like malformed pricing (the retained snapshot would
+/// otherwise abort the simulation on an unparseable deadline).
+fn booking_facts(config: &Value) -> Result<Option<BookingSettingsFacts>, BusinessError> {
+    match config.get("booking") {
+        None | Some(Value::Null) => Ok(None),
+        Some(booking) => {
+            let booking = booking.as_object().ok_or_else(read_invalid)?;
+            let cancellation_days = booking
+                .get("cancellationDays")
+                .and_then(Value::as_i64)
+                .filter(|days| (0..=365).contains(days))
+                .ok_or_else(read_invalid)?;
+            let cancellation_time = booking
+                .get("cancellationTime")
+                .and_then(Value::as_str)
+                .filter(|time| valid_hh_mm(time))
+                .ok_or_else(read_invalid)?;
+            let check_in = config
+                .get("checkIn")
+                .and_then(Value::as_str)
+                .filter(|time| valid_hh_mm(time))
+                .ok_or_else(read_invalid)?;
+            Ok(Some(BookingSettingsFacts {
+                timezone: config_text(config, "timezone").ok_or_else(read_invalid)?,
+                check_in: check_in.to_owned(),
+                cancellation_days,
+                cancellation_time: cancellation_time.to_owned(),
+            }))
+        }
+    }
 }
 
 fn config_text(config: &Value, key: &str) -> Option<String> {
@@ -177,6 +256,7 @@ pub fn project_cutover_facts(
             service_bps: bps("serviceBps")?,
             tax_inclusive,
         },
+        booking: booking_facts(&config)?,
     }))
 }
 
@@ -269,6 +349,8 @@ mod tests {
                 revision: Some(json!(7)),
                 // The test config carries no pricing keys: defaults.
                 pricing: PricingConfig::default(),
+                // ...and no `config.booking`: the no-policy quote path.
+                booking: None,
             }
         );
     }
@@ -347,6 +429,93 @@ mod tests {
                 tax_inclusive: true,
             }
         );
+    }
+
+    #[test]
+    fn booking_settings_project_and_invalid_booking_fails_closed() {
+        let mut value = config();
+        let object = value.as_object_mut().unwrap();
+        object.insert("timezone".into(), json!("Asia/Bangkok"));
+        object.insert("checkIn".into(), json!("14:00"));
+        object.insert(
+            "booking".into(),
+            json!({"published": true, "cancellationDays": 2, "cancellationTime": "12:00"}),
+        );
+        let facts = project_cutover_facts(&row("company", value.clone()), "company")
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            facts.booking,
+            Some(BookingSettingsFacts {
+                timezone: "Asia/Bangkok".into(),
+                check_in: "14:00".into(),
+                cancellation_days: 2,
+                cancellation_time: "12:00".into(),
+            })
+        );
+        // `published` is not part of the quote path: an unpublished
+        // booking projects identically (retained `roomPolicy` parity).
+        let mut unpublished = value.clone();
+        unpublished["booking"]["published"] = json!(false);
+        assert_eq!(
+            project_cutover_facts(&row("company", unpublished), "company")
+                .unwrap()
+                .unwrap()
+                .booking,
+            facts.booking
+        );
+        // Absent and null booking both read as the no-policy path.
+        let mut no_booking = value.clone();
+        no_booking.as_object_mut().unwrap().remove("booking");
+        assert_eq!(
+            project_cutover_facts(&row("company", no_booking), "company")
+                .unwrap()
+                .unwrap()
+                .booking,
+            None
+        );
+        let mut null_booking = value.clone();
+        null_booking["booking"] = Value::Null;
+        assert_eq!(
+            project_cutover_facts(&row("company", null_booking), "company")
+                .unwrap()
+                .unwrap()
+                .booking,
+            None
+        );
+        // Present-but-invalid booking config fails closed, like pricing.
+        let invalid: Vec<Value> = vec![
+            json!("published"),
+            json!({"cancellationTime": "12:00"}),
+            json!({"cancellationDays": 366, "cancellationTime": "12:00"}),
+            json!({"cancellationDays": -1, "cancellationTime": "12:00"}),
+            json!({"cancellationDays": "2", "cancellationTime": "12:00"}),
+            json!({"cancellationDays": 2}),
+            json!({"cancellationDays": 2, "cancellationTime": "25:00"}),
+            json!({"cancellationDays": 2, "cancellationTime": "9:00"}),
+        ];
+        for booking in invalid {
+            let mut bad = value.clone();
+            bad["booking"] = booking.clone();
+            assert_eq!(
+                project_cutover_facts(&row("company", bad), "company")
+                    .unwrap_err()
+                    .code,
+                "PMS_CUTOVER_FACTS_READ_INVALID",
+                "booking {booking} must fail closed"
+            );
+        }
+        // The timezone/check-in the deadline prices against must exist too.
+        for key in ["timezone", "checkIn"] {
+            let mut bad = value.clone();
+            bad.as_object_mut().unwrap().remove(key);
+            assert_eq!(
+                project_cutover_facts(&row("company", bad), "company")
+                    .unwrap_err()
+                    .code,
+                "PMS_CUTOVER_FACTS_READ_INVALID"
+            );
+        }
     }
 
     #[test]

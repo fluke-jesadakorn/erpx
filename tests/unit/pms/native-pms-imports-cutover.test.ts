@@ -108,7 +108,7 @@ describe('PMS import-batch list Next route retirement', () => {
     // One shared simulation builder: preview runs as the actor, approve
     // and applied re-simulate as the batch preparer.
     expect(application).toContain('&actor.user_id,');
-    expect(application.split('simulation_input(').length - 1).toBe(3);
+    expect(application.split('&simulation_input(').length - 1).toBe(3);
     expect(application).toContain('&batch.created_by,');
     expect(application).toContain('simulate_import(records, input)');
     expect(application).toContain('repository.snapshot_records(property_id).await?');

@@ -92,6 +92,7 @@ mod tests {
             name: "Riverside".into(),
             revision: Some(serde_json::json!(1)),
             pricing: crate::domain::import_simulate::PricingConfig::default(),
+            booking: None,
         }
     }
 

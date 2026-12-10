@@ -34,12 +34,25 @@
 //! in-house state/`checkedInAt`/segments, reservation history overwrite,
 //! guest-account `partyId` + opening pockets), then synthesize the opening
 //! entries and collect the `links` list, exactly as `import.ts:200-242`.
+//! The room booking policy is planned when the caller supplies
+//! [`BookingPolicyFacts`] (the `config.booking` projection of
+//! `domain::property_cutover`): per-line `roomPolicy` and the top-level
+//! earliest-deadline policy join the quote string between `inclusions`
+//! and `nights` (per line) and after `dueAtHotel` (top level), exactly as
+//! `JSON.stringify(bookingQuote(...))` renders them, and the muted
+//! earliest policy and each line's own policy stamp the reservation and
+//! stay records (`pms-engine.ts:862,918`). Absent facts keep the retained
+//! no-`config.booking` path verbatim. Wall-clock deadlines resolve
+//! through the [`LocalDeadlinePort`]; the shipped [`FixedOffsetLocalDeadline`]
+//! is exact for UTC and `Asia/Bangkok` and fails closed
+//! (`PMS_POLICY_TIME`) for every other zone until a tzdb-backed port is
+//! wired (see the port's docs).
+//!
 //! Remaining gaps, all fail-closed or unreachable behind the retained
 //! cutover gate: property state gates (`closing`/`setup`/not-open) are the
-//! preview wiring's `checkCutover` precondition, not planner checks;
-//! `bookingPolicy` is omitted (the no-`config.booking` engine path), so a
-//! quote string is verified only under that path; and record reads over
-//! sparse legacy rows use the JS-truthiness helpers' defaults.
+//! preview wiring's `checkCutover` precondition, not planner checks; and
+//! record reads over sparse legacy rows use the JS-truthiness helpers'
+//! defaults.
 use super::pms_import::PreviewReportError;
 use super::room_board::{cp_len, ecma_trim, parse_date, PmsRecord};
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
@@ -980,6 +993,92 @@ pub struct PricingConfig {
     pub tax_inclusive: bool,
 }
 
+/// The booking-settings facts a quote's room policies price from: the
+/// property `config.booking` cancellation defaults plus the `timezone`
+/// and `checkIn` the retained derivation reads (`pms-booking-domain.ts:
+/// 201-205`; projected from `pms_properties.config_json` by
+/// `domain::property_cutover::project_cutover_facts`). Presence is the
+/// whole gate — the retained `roomPolicy` ignores `published`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BookingPolicyFacts<'a> {
+    pub timezone: &'a str,
+    pub check_in: &'a str,
+    pub cancellation_days: i64,
+    pub cancellation_time: &'a str,
+}
+
+/// The retained `PMS_POLICY_TIME` failure (`pms-booking-domain.ts:192-196`):
+/// the cancellation wall time does not exist or cannot be resolved on
+/// that date. Collect-class, like every `need()` failure.
+fn policy_time_error() -> SimulateError {
+    conflict_error(
+        "PMS_POLICY_TIME",
+        "Cancellation time does not exist on this date; contact the hotel".to_owned(),
+    )
+}
+
+/// The local-deadline port: epoch milliseconds of one wall-clock
+/// `date`+`time` (`HH:MM`) in an IANA `timezone`, exactly as the retained
+/// `localDeadline` (`pms-booking-domain.ts:170-200`) computes it —
+/// including rejecting wall times inside a DST gap and resolving an
+/// autumn-overlap wall time to its earlier instant. Implementations
+/// report every unresolvable input as [`policy_time_error`]'s failure;
+/// the planners never guess an offset.
+pub trait LocalDeadlinePort: Send + Sync {
+    fn local_deadline(&self, date: &str, time: &str, timezone: &str) -> Result<i64, SimulateError>;
+}
+
+/// Fixed-offset deadline port: exact for `UTC`/`Etc/UTC`/`GMT`/`Etc/GMT`
+/// and for `Asia/Bangkok` (a fixed +07:00 with no DST transitions in the
+/// window any booking deadline can name — the same no-tzdb reading
+/// `room_board::default_date` documents). Every other zone fails closed
+/// with `PMS_POLICY_TIME` rather than risking a wrong deadline; swapping
+/// in a tzdb-backed implementation of [`LocalDeadlinePort`] (the
+/// workspace already vendors one for other owners) widens coverage
+/// without touching the planners.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct FixedOffsetLocalDeadline;
+
+impl LocalDeadlinePort for FixedOffsetLocalDeadline {
+    fn local_deadline(&self, date: &str, time: &str, timezone: &str) -> Result<i64, SimulateError> {
+        let offset_ms: i64 = match timezone {
+            "UTC" | "Etc/UTC" | "GMT" | "Etc/GMT" => 0,
+            "Asia/Bangkok" => 7 * 3_600_000,
+            _ => return Err(policy_time_error()),
+        };
+        let days = parse_date(date).ok_or_else(policy_time_error)?;
+        let (hh, mm) = parse_hh_mm(time).ok_or_else(policy_time_error)?;
+        Ok(days * 86_400_000 + (hh * 60 + mm) * 60_000 - offset_ms)
+    }
+}
+
+/// Strict `HH:MM` (`00:00`–`23:59`) parts; anything else is a wall time
+/// the retained `Date.parse` form cannot name.
+fn parse_hh_mm(value: &str) -> Option<(i64, i64)> {
+    let bytes = value.as_bytes();
+    if bytes.len() != 5 || bytes[2] != b':' {
+        return None;
+    }
+    let digit = |byte: u8| -> Option<i64> {
+        if byte.is_ascii_digit() {
+            Some(i64::from(byte - b'0'))
+        } else {
+            None
+        }
+    };
+    let (h1, h2, m1, m2) = (
+        digit(bytes[0])?,
+        digit(bytes[1])?,
+        digit(bytes[3])?,
+        digit(bytes[4])?,
+    );
+    let (hh, mm) = (h1 * 10 + h2, m1 * 10 + m2);
+    if hh > 23 || mm > 59 {
+        return None;
+    }
+    Some((hh, mm))
+}
+
 /// One `roomSelectionSchema` line (`pms-booking-domain.ts:81-89`) after
 /// Zod defaults (`childAges` `[]`, `quantity` 1 are the caller's to pass).
 #[derive(Clone, Debug)]
@@ -1002,8 +1101,9 @@ pub struct ReservationGuestInput {
 }
 
 /// Typed `reservation.create` input (`pms-engine.ts:810-824`) after Zod
-/// defaults. `quote` is verified against the computed booking quote under
-/// the no-`config.booking` path only (see module docs).
+/// defaults. `quote` is verified against the computed booking quote,
+/// including the room policies [`ReservationContext::booking_policy`]
+/// prices when present (see module docs).
 #[derive(Clone, Debug)]
 pub struct ReservationCreateInput {
     pub guest_id: Option<String>,
@@ -1020,9 +1120,11 @@ pub struct ReservationCreateInput {
 }
 
 /// Snapshot facts the reservation/stay planners read off the retained
-/// `Snapshot.property`/`actor`: business date, quote identity, actor and
-/// pricing. Property state gates stay with the caller's cutover check.
-#[derive(Clone, Copy, Debug)]
+/// `Snapshot.property`/`actor`: business date, quote identity, actor,
+/// pricing and the booking-policy facts (when the property carries
+/// `config.booking`) with the deadline port they resolve through.
+/// Property state gates stay with the caller's cutover check.
+#[derive(Clone, Copy)]
 pub struct ReservationContext<'a> {
     pub business_date: &'a str,
     pub property_id: &'a str,
@@ -1030,6 +1132,24 @@ pub struct ReservationContext<'a> {
     pub user_id: &'a str,
     pub now: i64,
     pub pricing: PricingConfig,
+    pub booking_policy: Option<BookingPolicyFacts<'a>>,
+    pub deadline_port: &'a dyn LocalDeadlinePort,
+}
+
+impl fmt::Debug for ReservationContext<'_> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("ReservationContext")
+            .field("business_date", &self.business_date)
+            .field("property_id", &self.property_id)
+            .field("currency", &self.currency)
+            .field("user_id", &self.user_id)
+            .field("now", &self.now)
+            .field("pricing", &self.pricing)
+            .field("booking_policy", &self.booking_policy)
+            .field("deadline_port", &"<deadline port>")
+            .finish()
+    }
 }
 
 fn conflict_error(code: &str, message: String) -> SimulateError {
@@ -1277,6 +1397,139 @@ fn collection_due_now(single_total: i128, rate_data: &Value) -> (i128, String) {
     (due_now, rendered)
 }
 
+/// The online-payment sentence the retained policy text ends with when
+/// money is due now (`pms-booking-domain.ts:204,260`).
+const ONLINE_PAYMENT_TEXT: &str = "Pay the amount due now online; the remaining balance is due at the hotel. Room advances are separate from damage deposits.";
+const PAY_AT_HOTEL_TEXT: &str = "Pay at the hotel.";
+
+/// One line's retained `roomPolicy` result (`pms-booking-domain.ts:201-205`)
+/// before the quote-level earliest-policy mutation
+/// (`pms-booking-domain.ts:258-261`). `collection_rendered` is the same
+/// rendering [`collection_due_now`] embeds in the quote line, present
+/// only when the rate carries a collection object (the retained policy
+/// omits an absent `collection` key entirely).
+#[derive(Clone, Debug)]
+struct RoomPolicy {
+    deadline: i64,
+    timezone: String,
+    payment: &'static str,
+    collection_rendered: Option<String>,
+    fee_tax_bps: i64,
+    text: String,
+}
+
+impl RoomPolicy {
+    /// `JSON.stringify` rendering in the retained key order: `deadline`,
+    /// `timezone`, `payment`, `collection` (when present), `feeTaxBps`,
+    /// `text`.
+    fn rendered(&self) -> String {
+        let mut parts = vec![
+            format!("\"deadline\":{}", self.deadline),
+            format!("\"timezone\":{}", json_string(&self.timezone)),
+            format!("\"payment\":{}", json_string(self.payment)),
+        ];
+        if let Some(collection) = &self.collection_rendered {
+            parts.push(format!("\"collection\":{collection}"));
+        }
+        parts.push(format!("\"feeTaxBps\":{}", self.fee_tax_bps));
+        parts.push(format!("\"text\":{}", json_string(&self.text)));
+        format!("{{{}}}", parts.join(","))
+    }
+
+    /// The policy as the record value the engine stamps
+    /// (`bookingPolicy: quoted.policy` / the line's `policy`).
+    fn value(&self) -> Value {
+        serde_json::from_str(&self.rendered()).unwrap_or(Value::Null)
+    }
+}
+
+/// Retained `roomPolicy` (`pms-booking-domain.ts:201-205`): `None` on the
+/// no-`config.booking` path; otherwise the collection's cancellation
+/// overrides win over the booking defaults (nullish, like `??`), a
+/// same-day deadline never runs past check-in, and the deadline resolves
+/// through the caller's [`LocalDeadlinePort`]. Present-but-mistyped
+/// collection overrides fail closed with `PMS_POLICY_TIME` (stored rates
+/// are schema-validated at save time, so this only guards sparse legacy
+/// rows the retained engine would have aborted on).
+fn room_policy(
+    facts: Option<BookingPolicyFacts<'_>>,
+    rate_data: &Value,
+    collection_rendered: &str,
+    arrival: &str,
+    pricing: PricingConfig,
+    deadline_port: &dyn LocalDeadlinePort,
+) -> Result<Option<RoomPolicy>, SimulateError> {
+    let Some(facts) = facts else {
+        return Ok(None);
+    };
+    let collection = rate_data
+        .get("collection")
+        .filter(|value| value.is_object());
+    let override_i64 = |key: &str| -> Result<Option<i64>, SimulateError> {
+        match collection.and_then(|policy| policy.get(key)) {
+            None | Some(Value::Null) => Ok(None),
+            Some(value) => value.as_i64().map(Some).ok_or_else(policy_time_error),
+        }
+    };
+    let override_str = |key: &str| -> Result<Option<String>, SimulateError> {
+        match collection.and_then(|policy| policy.get(key)) {
+            None | Some(Value::Null) => Ok(None),
+            Some(value) => value
+                .as_str()
+                .map(str::to_owned)
+                .map(Some)
+                .ok_or_else(policy_time_error),
+        }
+    };
+    let days = override_i64("cancellationDays")?.unwrap_or(facts.cancellation_days);
+    let time =
+        override_str("cancellationTime")?.unwrap_or_else(|| facts.cancellation_time.to_owned());
+    let deadline_time: &str = if days == 0 && time.as_str() > facts.check_in {
+        facts.check_in
+    } else {
+        &time
+    };
+    let date_days = parse_date(arrival)
+        .ok_or_else(policy_time_error)?
+        .checked_sub(days)
+        .ok_or_else(policy_time_error)?;
+    let date = format_day(date_days);
+    let deadline = deadline_port.local_deadline(&date, deadline_time, facts.timezone)?;
+    let fee = override_i64("cancellationFeePercent")?.unwrap_or(0);
+    let method = collection.map_or("", |policy| data_str(policy, "method"));
+    let online = !method.is_empty() && method != "pay_at_hotel";
+    let head = if collection
+        .is_some_and(|policy| policy.get("cancellationsAllowed") == Some(&Value::Bool(false)))
+    {
+        "Contact the hotel for cancellation.".to_owned()
+    } else if fee != 0 {
+        format!(
+            "Cancellation fee {fee}% of the accepted stay total until {date} {deadline_time} ({}). After this deadline, contact the hotel.",
+            facts.timezone
+        )
+    } else {
+        format!(
+            "Free cancellation until {date} {deadline_time} ({}). After this deadline, contact the hotel.",
+            facts.timezone
+        )
+    };
+    Ok(Some(RoomPolicy {
+        deadline,
+        timezone: facts.timezone.to_owned(),
+        payment: if online { "online" } else { "pay_at_hotel" },
+        collection_rendered: collection.map(|_| collection_rendered.to_owned()),
+        fee_tax_bps: pricing.tax_bps,
+        text: format!(
+            "{head} {}",
+            if online {
+                ONLINE_PAYMENT_TEXT
+            } else {
+                PAY_AT_HOTEL_TEXT
+            }
+        ),
+    }))
+}
+
 /// The retained post-command guest-account amount guard
 /// (`pms-engine.ts:2540-2547`): every account in the snapshot must carry
 /// safe, nonnegative integer pockets.
@@ -1300,6 +1553,18 @@ fn check_account_amounts(records: &[PmsRecord]) -> Result<(), SimulateError> {
         }
     }
     Ok(())
+}
+
+/// One quoted line of the `bookingQuote` pre-pass: nightly prices, the
+/// quantity-scaled money fields, the rendered collection and the line's
+/// room policy (after the earliest-policy mutation is applied in place).
+struct QuotedLine {
+    nights: Vec<NightPrice>,
+    total: i128,
+    due_now: i128,
+    due_at_hotel: i128,
+    collection_rendered: String,
+    policy: Option<RoomPolicy>,
 }
 
 /// Plan one `reservation.create` against the evolving snapshot
@@ -1370,7 +1635,7 @@ pub fn plan_reservation_create(
 
     // bookingQuote pre-pass: per-line dates/prices/capacity with the
     // consumed-room tally, then the quote-string comparison.
-    let mut quoted_lines: Vec<(Vec<NightPrice>, i128, i128, i128, String)> = Vec::new();
+    let mut quoted_lines: Vec<QuotedLine> = Vec::new();
     let mut consumed: HashMap<(String, String), i64> = HashMap::new();
     let mut grand_total: i128 = 0;
     let mut grand_due_now: i128 = 0;
@@ -1402,24 +1667,31 @@ pub fn plan_reservation_create(
             consumed.insert(key, used + line.quantity);
         }
         let single_total: i128 = nights.iter().map(|night| i128::from(night.total)).sum();
-        let (single_due_now, collection_rendered) = collection_due_now(
-            single_total,
-            &find_record(records, "rate", &line.rate_id)
-                .ok_or_else(existing_record_missing_error)?
-                .data,
-        );
+        let rate_data = &find_record(records, "rate", &line.rate_id)
+            .ok_or_else(existing_record_missing_error)?
+            .data;
+        let (single_due_now, collection_rendered) = collection_due_now(single_total, rate_data);
+        let policy = room_policy(
+            ctx.booking_policy,
+            rate_data,
+            &collection_rendered,
+            &line.arrival,
+            ctx.pricing,
+            ctx.deadline_port,
+        )?;
         let line_total = single_total * i128::from(line.quantity);
         let line_due_now = single_due_now * i128::from(line.quantity);
         let line_due_at_hotel = (single_total - single_due_now) * i128::from(line.quantity);
         grand_total += line_total;
         grand_due_now += line_due_now;
-        quoted_lines.push((
+        quoted_lines.push(QuotedLine {
             nights,
-            line_total,
-            line_due_now,
-            line_due_at_hotel,
+            total: line_total,
+            due_now: line_due_now,
+            due_at_hotel: line_due_at_hotel,
             collection_rendered,
-        ));
+            policy,
+        });
     }
     const SAFE: i128 = 9_007_199_254_740_991;
     if !(-SAFE..=SAFE).contains(&grand_total) {
@@ -1428,11 +1700,45 @@ pub fn plan_reservation_create(
             "Booking total exceeds supported amount".to_owned(),
         ));
     }
+    // The quote-level policy is the earliest-deadline line policy
+    // (stable on ties), mutated in place like the retained object
+    // alias: its payment follows the money due now and its text swaps
+    // the pay-at-hotel sentence (first occurrence only, as JS `replace`).
+    let earliest_policy = quoted_lines
+        .iter()
+        .enumerate()
+        .filter_map(|(index, line)| line.policy.as_ref().map(|policy| (index, policy.deadline)))
+        .min_by_key(|(_, deadline)| *deadline)
+        .map(|(index, _)| index);
+    if let Some(index) = earliest_policy
+        && let Some(policy) = &mut quoted_lines[index].policy
+    {
+        policy.payment = if grand_due_now != 0 {
+            "online"
+        } else {
+            "pay_at_hotel"
+        };
+        policy.text = policy.text.replacen(
+            PAY_AT_HOTEL_TEXT,
+            if grand_due_now != 0 {
+                ONLINE_PAYMENT_TEXT
+            } else {
+                PAY_AT_HOTEL_TEXT
+            },
+            1,
+        );
+    }
+    let reservation_policy = earliest_policy
+        .and_then(|index| quoted_lines[index].policy.as_ref())
+        .map(RoomPolicy::value);
     if let Some(quote) = &input.quote {
         let mut rendered_lines: Vec<String> = Vec::with_capacity(input.rooms.len());
-        for (line, (nights, line_total, line_due_now, line_due_at_hotel, collection)) in
-            input.rooms.iter().zip(quoted_lines.iter())
-        {
+        for (line, quoted) in input.rooms.iter().zip(quoted_lines.iter()) {
+            let nights = &quoted.nights;
+            let line_total = quoted.total;
+            let line_due_now = quoted.due_now;
+            let line_due_at_hotel = quoted.due_at_hotel;
+            let collection = &quoted.collection_rendered;
             let rate_data = &find_record(records, "rate", &line.rate_id)
                 .ok_or_else(existing_record_missing_error)?
                 .data;
@@ -1458,8 +1764,11 @@ pub fn plan_reservation_create(
                 .collect();
             let child_rendered: Vec<String> =
                 line.child_ages.iter().map(|age| age.to_string()).collect();
+            let policy_part = quoted.policy.as_ref().map_or_else(String::new, |policy| {
+                format!(",\"policy\":{}", policy.rendered())
+            });
             rendered_lines.push(format!(
-                "{{\"typeId\":{},\"rateId\":{},\"arrival\":{},\"departure\":{},\"adults\":{},\"childAges\":[{}],\"quantity\":{},\"roomName\":{},\"rateName\":{},\"inclusions\":{},\"nights\":[{}],\"total\":{},\"dueNow\":{},\"dueAtHotel\":{},\"collection\":{}}}",
+                "{{\"typeId\":{},\"rateId\":{},\"arrival\":{},\"departure\":{},\"adults\":{},\"childAges\":[{}],\"quantity\":{},\"roomName\":{},\"rateName\":{},\"inclusions\":{}{},\"nights\":[{}],\"total\":{},\"dueNow\":{},\"dueAtHotel\":{},\"collection\":{}}}",
                 json_string(&line.type_id),
                 json_string(&line.rate_id),
                 json_string(&line.arrival),
@@ -1470,6 +1779,7 @@ pub fn plan_reservation_create(
                 json_string(&room_name),
                 json_string(&data_str(rate_data, "name")),
                 json_string(&data_str(rate_data, "package")),
+                policy_part,
                 nights_rendered.join(","),
                 line_total,
                 line_due_now,
@@ -1477,14 +1787,20 @@ pub fn plan_reservation_create(
                 collection,
             ));
         }
+        let quote_policy = earliest_policy
+            .and_then(|index| quoted_lines[index].policy.as_ref())
+            .map_or_else(String::new, |policy| {
+                format!(",\"policy\":{}", policy.rendered())
+            });
         let computed = format!(
-            "{{\"propertyId\":{},\"currency\":{},\"lines\":[{}],\"total\":{},\"dueNow\":{},\"dueAtHotel\":{}}}",
+            "{{\"propertyId\":{},\"currency\":{},\"lines\":[{}],\"total\":{},\"dueNow\":{},\"dueAtHotel\":{}{}}}",
             json_string(ctx.property_id),
             json_string(ctx.currency),
             rendered_lines.join(","),
             grand_total,
             grand_due_now,
             grand_total - grand_due_now,
+            quote_policy,
         );
         if quote.as_str() != computed.as_str() {
             return Err(conflict_error(
@@ -1537,31 +1853,52 @@ pub fn plan_reservation_create(
     let number_suffix: String = number_uuid.chars().take(8).collect();
     let number = format!("PMS-{}-{number_suffix}", ctx.business_date.replace('-', ""));
     let reservation_id = next_uuid(&mut cursor)?;
+    // Built in the retained key order so `bookingPolicy` lands where
+    // `pms-engine.ts:862` puts it (before `history`) when a policy exists.
+    let mut reservation_data = Map::new();
+    reservation_data.insert("number".into(), Value::String(number.clone()));
+    reservation_data.insert("guestId".into(), Value::String(guest_id.clone()));
+    reservation_data.insert("source".into(), Value::String(source.to_owned()));
+    reservation_data.insert(
+        "campaignCode".into(),
+        Value::String(campaign_code.to_owned()),
+    );
+    reservation_data.insert("externalRef".into(), Value::String(external_ref.to_owned()));
+    reservation_data.insert("groupName".into(), Value::String(group_name.to_owned()));
+    reservation_data.insert("notes".into(), Value::String(notes.to_owned()));
+    reservation_data.insert(
+        "state".into(),
+        Value::String(
+            if input.payment_pending {
+                "payment_pending"
+            } else {
+                "confirmed"
+            }
+            .to_owned(),
+        ),
+    );
+    reservation_data.insert("createdBy".into(), Value::String(ctx.user_id.to_owned()));
+    if let Some(policy) = &reservation_policy {
+        reservation_data.insert("bookingPolicy".into(), policy.clone());
+    }
+    reservation_data.insert(
+        "history".into(),
+        serde_json::json!([{
+            "at": ctx.now,
+            "actor": ctx.user_id,
+            "action": if input.payment_pending {
+                "Awaiting online payment"
+            } else {
+                "Reservation confirmed"
+            },
+        }]),
+    );
     records.push(PmsRecord {
         id: reservation_id.clone(),
         kind: "reservation".to_owned(),
         version: 1,
         updated_at: ctx.now,
-        data: serde_json::json!({
-            "number": number,
-            "guestId": guest_id,
-            "source": source,
-            "campaignCode": campaign_code,
-            "externalRef": external_ref,
-            "groupName": group_name,
-            "notes": notes,
-            "state": if input.payment_pending { "payment_pending" } else { "confirmed" },
-            "createdBy": ctx.user_id,
-            "history": [{
-                "at": ctx.now,
-                "actor": ctx.user_id,
-                "action": if input.payment_pending {
-                    "Awaiting online payment"
-                } else {
-                    "Reservation confirmed"
-                },
-            }],
-        }),
+        data: Value::Object(reservation_data),
     });
     let block_id_owned = block_id.to_owned();
     let block_present = !block_id_owned.is_empty();
@@ -1569,6 +1906,18 @@ pub fn plan_reservation_create(
         require_record(records, "block", &block_id_owned)?;
     }
     for line in &input.rooms {
+        // The retained stay lookup (`pms-engine.ts:918`): the first
+        // quoted line with this rate and dates carries the stay policy.
+        let stay_policy = input
+            .rooms
+            .iter()
+            .position(|other| {
+                other.rate_id == line.rate_id
+                    && other.arrival == line.arrival
+                    && other.departure == line.departure
+            })
+            .and_then(|index| quoted_lines[index].policy.as_ref())
+            .map(RoomPolicy::value);
         if line.arrival.as_str() < ctx.business_date || line.departure <= line.arrival {
             return Err(conflict_error(
                 "PMS_INVALID_DATES",
@@ -1636,26 +1985,33 @@ pub fn plan_reservation_create(
                     "deposit": 0,
                 }),
             });
+            let mut stay_data = serde_json::json!({
+                "reservationId": reservation_id,
+                "guestId": guest_id,
+                "typeId": line.type_id,
+                "rateId": line.rate_id,
+                "roomId": "",
+                "arrival": line.arrival,
+                "departure": line.departure,
+                "adults": line.adults,
+                "childAges": line.child_ages,
+                "state": "reserved",
+                "guestAccountId": account_id,
+                "prices": nightly.iter().map(NightPrice::value).collect::<Vec<_>>(),
+                "segments": [],
+            });
+            if let Some(policy) = &stay_policy {
+                if let Some(object) = stay_data.as_object_mut() {
+                    // Appended last, the retained `bookingPolicy` position.
+                    object.insert("bookingPolicy".into(), policy.clone());
+                }
+            }
             records.push(PmsRecord {
                 id: stay_id.clone(),
                 kind: "stay".to_owned(),
                 version: 1,
                 updated_at: ctx.now,
-                data: serde_json::json!({
-                    "reservationId": reservation_id,
-                    "guestId": guest_id,
-                    "typeId": line.type_id,
-                    "rateId": line.rate_id,
-                    "roomId": "",
-                    "arrival": line.arrival,
-                    "departure": line.departure,
-                    "adults": line.adults,
-                    "childAges": line.child_ages,
-                    "state": "reserved",
-                    "guestAccountId": account_id,
-                    "prices": nightly.iter().map(NightPrice::value).collect::<Vec<_>>(),
-                    "segments": [],
-                }),
+                data: stay_data,
             });
             if block_present {
                 let block = find_record_mut(records, "block", &block_id_owned)
@@ -2513,7 +2869,7 @@ pub struct ImportReservationRow<'a> {
 /// Batch/actor facts one import reservation row runs under
 /// (`import.ts:151,200-242`): the deterministic-id batch, cutover and
 /// business dates, actor, definition source and nightly pricing.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy)]
 pub struct ImportReservationContext<'a> {
     pub batch_id: &'a str,
     pub cutover_date: &'a str,
@@ -2522,6 +2878,25 @@ pub struct ImportReservationContext<'a> {
     pub source: &'a str,
     pub pricing: PricingConfig,
     pub now: i64,
+    pub booking_policy: Option<BookingPolicyFacts<'a>>,
+    pub deadline_port: &'a dyn LocalDeadlinePort,
+}
+
+impl fmt::Debug for ImportReservationContext<'_> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("ImportReservationContext")
+            .field("batch_id", &self.batch_id)
+            .field("cutover_date", &self.cutover_date)
+            .field("business_date", &self.business_date)
+            .field("user_id", &self.user_id)
+            .field("source", &self.source)
+            .field("pricing", &self.pricing)
+            .field("now", &self.now)
+            .field("booking_policy", &self.booking_policy)
+            .field("deadline_port", &"<deadline port>")
+            .finish()
+    }
 }
 
 /// Simulate one definition reservation row (`import.ts:200-242`): the
@@ -2601,6 +2976,8 @@ pub fn plan_import_reservation_row(
             user_id: ctx.user_id,
             now: ctx.now,
             pricing: ctx.pricing,
+            booking_policy: ctx.booking_policy,
+            deadline_port: ctx.deadline_port,
         },
     )?;
     let stay_id = records
@@ -2999,7 +3376,7 @@ pub fn parse_import_definition(definition_json: &str) -> Result<OwnedDefinition,
 /// nightly prices read. The retained flow requires cutover and business
 /// date equal (`checkCutover`, `import.ts:247-254`) before simulating;
 /// enforcing that stays with the preview/approve wiring point.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy)]
 pub struct SimulateInput<'a> {
     pub batch_id: &'a str,
     pub cutover_date: &'a str,
@@ -3008,7 +3385,29 @@ pub struct SimulateInput<'a> {
     pub user_id: &'a str,
     pub source: &'a str,
     pub pricing: PricingConfig,
+    /// The property booking-policy facts the reservation rows price
+    /// their policies from; `None` is the retained no-policy path.
+    pub booking_policy: Option<BookingPolicyFacts<'a>>,
+    pub deadline_port: &'a dyn LocalDeadlinePort,
     pub definition: ImportDefinition<'a>,
+}
+
+impl fmt::Debug for SimulateInput<'_> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("SimulateInput")
+            .field("batch_id", &self.batch_id)
+            .field("cutover_date", &self.cutover_date)
+            .field("business_date", &self.business_date)
+            .field("now", &self.now)
+            .field("user_id", &self.user_id)
+            .field("source", &self.source)
+            .field("pricing", &self.pricing)
+            .field("booking_policy", &self.booking_policy)
+            .field("deadline_port", &"<deadline port>")
+            .field("definition", &self.definition)
+            .finish()
+    }
 }
 
 /// One simulation result: the mutated snapshot records, the retained
@@ -3159,6 +3558,8 @@ pub fn simulate_import(
             source: input.source,
             pricing: input.pricing,
             now: input.now,
+            booking_policy: input.booking_policy,
+            deadline_port: input.deadline_port,
         };
         let result = simulate_row(
             &mut records,
@@ -4298,6 +4699,8 @@ mod tests {
                 user_id: "user-1",
                 source: "legacy",
                 pricing: PricingConfig::default(),
+                booking_policy: None,
+                deadline_port: &FixedOffsetLocalDeadline,
                 definition,
             },
         )
@@ -4605,6 +5008,8 @@ mod tests {
             source: "legacy",
             pricing,
             now: 42,
+            booking_policy: None,
+            deadline_port: &FixedOffsetLocalDeadline,
         }
     }
 
@@ -4850,6 +5255,8 @@ mod tests {
             user_id: "user-1",
             now: 42,
             pricing: PricingConfig::default(),
+            booking_policy: None,
+            deadline_port: &FixedOffsetLocalDeadline,
         }
     }
 
@@ -4898,6 +5305,279 @@ mod tests {
         );
         assert_eq!(records[6].data["roomId"], json!(""));
         assert_eq!(records[6].data["segments"], json!([]));
+    }
+
+    // Booking-policy quote goldens (2026-12-10, bun run against the
+    // retained TS `bookingQuote`/`localDeadline`
+    // (`pms-booking-domain.ts:170-271`) on a snapshot mirroring
+    // `ts_engine_records`/`standalone_ctx` with config taxBps 700):
+    // - QUOTE_B: booking (2 days, 12:00) only, pay-at-hotel, dueNow 0;
+    //   the same string verifies with `published: false` too
+    //   (`roomPolicy` keys on `config.booking` presence alone).
+    // - QUOTE_C: rate collection overrides (1 day, 23:59, 20% fee,
+    //   deposit method) — dueNow 96300 flips the earliest policy online.
+    // - QUOTE_D: 0-day deadline clamped to checkIn 14:00.
+    // Inputs are the assertions' inputs; strings are quoted verbatim.
+    const QUOTE_B: &str = "{\"propertyId\":\"prop-1\",\"currency\":\"THB\",\"lines\":[{\"typeId\":\"type-1\",\"rateId\":\"rate-1\",\"arrival\":\"2026-01-02\",\"departure\":\"2026-01-05\",\"adults\":1,\"childAges\":[],\"quantity\":1,\"roomName\":\"Std\",\"rateName\":\"Base\",\"inclusions\":\"\",\"policy\":{\"deadline\":1767157200000,\"timezone\":\"Asia/Bangkok\",\"payment\":\"pay_at_hotel\",\"feeTaxBps\":700,\"text\":\"Free cancellation until 2025-12-31 12:00 (Asia/Bangkok). After this deadline, contact the hotel. Pay at the hotel.\"},\"nights\":[{\"date\":\"2026-01-02\",\"net\":100000,\"service\":0,\"tax\":7000,\"total\":107000},{\"date\":\"2026-01-03\",\"net\":100000,\"service\":0,\"tax\":7000,\"total\":107000},{\"date\":\"2026-01-04\",\"net\":100000,\"service\":0,\"tax\":7000,\"total\":107000}],\"total\":321000,\"dueNow\":0,\"dueAtHotel\":321000,\"collection\":{\"method\":\"pay_at_hotel\",\"depositPercent\":30,\"changesAllowed\":true}}],\"total\":321000,\"dueNow\":0,\"dueAtHotel\":321000,\"policy\":{\"deadline\":1767157200000,\"timezone\":\"Asia/Bangkok\",\"payment\":\"pay_at_hotel\",\"feeTaxBps\":700,\"text\":\"Free cancellation until 2025-12-31 12:00 (Asia/Bangkok). After this deadline, contact the hotel. Pay at the hotel.\"}}";
+    const QUOTE_C: &str = "{\"propertyId\":\"prop-1\",\"currency\":\"THB\",\"lines\":[{\"typeId\":\"type-1\",\"rateId\":\"rate-1\",\"arrival\":\"2026-01-02\",\"departure\":\"2026-01-05\",\"adults\":1,\"childAges\":[],\"quantity\":1,\"roomName\":\"Std\",\"rateName\":\"Base\",\"inclusions\":\"\",\"policy\":{\"deadline\":1767286740000,\"timezone\":\"Asia/Bangkok\",\"payment\":\"online\",\"collection\":{\"method\":\"deposit\",\"depositPercent\":30,\"changesAllowed\":true,\"cancellationsAllowed\":true,\"cancellationDays\":1,\"cancellationTime\":\"23:59\",\"cancellationFeePercent\":20},\"feeTaxBps\":700,\"text\":\"Cancellation fee 20% of the accepted stay total until 2026-01-01 23:59 (Asia/Bangkok). After this deadline, contact the hotel. Pay the amount due now online; the remaining balance is due at the hotel. Room advances are separate from damage deposits.\"},\"nights\":[{\"date\":\"2026-01-02\",\"net\":100000,\"service\":0,\"tax\":7000,\"total\":107000},{\"date\":\"2026-01-03\",\"net\":100000,\"service\":0,\"tax\":7000,\"total\":107000},{\"date\":\"2026-01-04\",\"net\":100000,\"service\":0,\"tax\":7000,\"total\":107000}],\"total\":321000,\"dueNow\":96300,\"dueAtHotel\":224700,\"collection\":{\"method\":\"deposit\",\"depositPercent\":30,\"changesAllowed\":true,\"cancellationsAllowed\":true,\"cancellationDays\":1,\"cancellationTime\":\"23:59\",\"cancellationFeePercent\":20}}],\"total\":321000,\"dueNow\":96300,\"dueAtHotel\":224700,\"policy\":{\"deadline\":1767286740000,\"timezone\":\"Asia/Bangkok\",\"payment\":\"online\",\"collection\":{\"method\":\"deposit\",\"depositPercent\":30,\"changesAllowed\":true,\"cancellationsAllowed\":true,\"cancellationDays\":1,\"cancellationTime\":\"23:59\",\"cancellationFeePercent\":20},\"feeTaxBps\":700,\"text\":\"Cancellation fee 20% of the accepted stay total until 2026-01-01 23:59 (Asia/Bangkok). After this deadline, contact the hotel. Pay the amount due now online; the remaining balance is due at the hotel. Room advances are separate from damage deposits.\"}}";
+    const QUOTE_D: &str = "{\"propertyId\":\"prop-1\",\"currency\":\"THB\",\"lines\":[{\"typeId\":\"type-1\",\"rateId\":\"rate-1\",\"arrival\":\"2026-01-02\",\"departure\":\"2026-01-05\",\"adults\":1,\"childAges\":[],\"quantity\":1,\"roomName\":\"Std\",\"rateName\":\"Base\",\"inclusions\":\"\",\"policy\":{\"deadline\":1767337200000,\"timezone\":\"Asia/Bangkok\",\"payment\":\"pay_at_hotel\",\"feeTaxBps\":700,\"text\":\"Free cancellation until 2026-01-02 14:00 (Asia/Bangkok). After this deadline, contact the hotel. Pay at the hotel.\"},\"nights\":[{\"date\":\"2026-01-02\",\"net\":100000,\"service\":0,\"tax\":7000,\"total\":107000},{\"date\":\"2026-01-03\",\"net\":100000,\"service\":0,\"tax\":7000,\"total\":107000},{\"date\":\"2026-01-04\",\"net\":100000,\"service\":0,\"tax\":7000,\"total\":107000}],\"total\":321000,\"dueNow\":0,\"dueAtHotel\":321000,\"collection\":{\"method\":\"pay_at_hotel\",\"depositPercent\":30,\"changesAllowed\":true}}],\"total\":321000,\"dueNow\":0,\"dueAtHotel\":321000,\"policy\":{\"deadline\":1767337200000,\"timezone\":\"Asia/Bangkok\",\"payment\":\"pay_at_hotel\",\"feeTaxBps\":700,\"text\":\"Free cancellation until 2026-01-02 14:00 (Asia/Bangkok). After this deadline, contact the hotel. Pay at the hotel.\"}}";
+
+    fn policy_facts(days: i64, time: &'static str) -> BookingPolicyFacts<'static> {
+        BookingPolicyFacts {
+            timezone: "Asia/Bangkok",
+            check_in: "14:00",
+            cancellation_days: days,
+            cancellation_time: time,
+        }
+    }
+
+    fn policy_ctx<'a>(
+        facts: BookingPolicyFacts<'a>,
+        port: &'a dyn LocalDeadlinePort,
+    ) -> ReservationContext<'a> {
+        ReservationContext {
+            pricing: PricingConfig {
+                tax_bps: 700,
+                service_bps: 0,
+                tax_inclusive: false,
+            },
+            booking_policy: Some(facts),
+            deadline_port: port,
+            ..standalone_ctx()
+        }
+    }
+
+    fn records_with_collection() -> Vec<PmsRecord> {
+        let mut records = ts_engine_records();
+        records[2].data["collection"] = json!({
+            "method": "deposit", "depositPercent": 30, "changesAllowed": true,
+            "cancellationsAllowed": true, "cancellationDays": 1,
+            "cancellationTime": "23:59", "cancellationFeePercent": 20
+        });
+        records
+    }
+
+    #[test]
+    fn reservation_create_booking_policy_quotes_match_the_ts_goldens() {
+        let uuid_strings = standalone_uuids();
+        let uuids: Vec<&str> = uuid_strings.iter().map(String::as_str).collect();
+        let policy_b = json!({
+            "deadline": 1767157200000_i64, "timezone": "Asia/Bangkok",
+            "payment": "pay_at_hotel", "feeTaxBps": 700,
+            "text": "Free cancellation until 2025-12-31 12:00 (Asia/Bangkok). After this deadline, contact the hotel. Pay at the hotel."
+        });
+        // QUOTE_B: booking-only policy verifies and stamps both records.
+        let mut records = ts_engine_records();
+        plan_reservation_create(
+            &mut records,
+            &standalone_create_input(Some(QUOTE_B.into())),
+            &uuids,
+            &policy_ctx(policy_facts(2, "12:00"), &FixedOffsetLocalDeadline),
+        )
+        .unwrap();
+        assert_eq!(records[4].data["bookingPolicy"], policy_b);
+        assert_eq!(records[6].data["bookingPolicy"], policy_b);
+        // Deadline mismatch: one millisecond off collects as quote-changed
+        // before any insert.
+        let tampered = QUOTE_B.replacen("1767157200000", "1767157200001", 1);
+        let mut records = ts_engine_records();
+        let error = plan_reservation_create(
+            &mut records,
+            &standalone_create_input(Some(tampered)),
+            &uuids,
+            &policy_ctx(policy_facts(2, "12:00"), &FixedOffsetLocalDeadline),
+        )
+        .unwrap_err();
+        assert_eq!(error.code, "PMS_QUOTE_CHANGED");
+        assert!(!error.abort);
+        assert_eq!(records.len(), 4);
+        // The no-policy quote string no longer verifies once the property
+        // carries booking settings: the computed quote prices a policy.
+        let mut records = ts_engine_records();
+        let error = plan_reservation_create(
+            &mut records,
+            &standalone_create_input(Some(QUOTE_STRING.into())),
+            &uuids,
+            &policy_ctx(policy_facts(2, "12:00"), &FixedOffsetLocalDeadline),
+        )
+        .unwrap_err();
+        assert_eq!(error.code, "PMS_QUOTE_CHANGED");
+        assert_eq!(records.len(), 4);
+        // QUOTE_C: collection overrides win; dueNow flips payment online.
+        let mut records = records_with_collection();
+        plan_reservation_create(
+            &mut records,
+            &standalone_create_input(Some(QUOTE_C.into())),
+            &uuids,
+            &policy_ctx(policy_facts(2, "12:00"), &FixedOffsetLocalDeadline),
+        )
+        .unwrap();
+        let policy_c = json!({
+            "deadline": 1767286740000_i64, "timezone": "Asia/Bangkok",
+            "payment": "online",
+            "collection": {
+                "method": "deposit", "depositPercent": 30, "changesAllowed": true,
+                "cancellationsAllowed": true, "cancellationDays": 1,
+                "cancellationTime": "23:59", "cancellationFeePercent": 20
+            },
+            "feeTaxBps": 700,
+            "text": "Cancellation fee 20% of the accepted stay total until 2026-01-01 23:59 (Asia/Bangkok). After this deadline, contact the hotel. Pay the amount due now online; the remaining balance is due at the hotel. Room advances are separate from damage deposits."
+        });
+        assert_eq!(records[4].data["bookingPolicy"], policy_c);
+        assert_eq!(records[6].data["bookingPolicy"], policy_c);
+        // QUOTE_D: a 0-day deadline at 23:59 clamps to check-in 14:00.
+        let mut records = ts_engine_records();
+        plan_reservation_create(
+            &mut records,
+            &standalone_create_input(Some(QUOTE_D.into())),
+            &uuids,
+            &policy_ctx(policy_facts(0, "23:59"), &FixedOffsetLocalDeadline),
+        )
+        .unwrap();
+        assert_eq!(
+            records[6].data["bookingPolicy"]["deadline"],
+            json!(1767337200000_i64)
+        );
+    }
+
+    #[test]
+    fn fixed_offset_deadline_matches_ts_goldens_and_fails_closed() {
+        let port = FixedOffsetLocalDeadline;
+        // TS `localDeadline` goldens (same bun harness as QUOTE_B above).
+        assert_eq!(
+            port.local_deadline("2025-12-31", "12:00", "Asia/Bangkok").unwrap(),
+            1767157200000
+        );
+        assert_eq!(
+            port.local_deadline("2026-01-02", "12:00", "UTC").unwrap(),
+            1767355200000
+        );
+        // Unsupported zones fail closed instead of guessing an offset
+        // (the TS engine resolves America/New_York to 1793511000000 on
+        // the 2026-11-01 overlap; a tzdb port must reproduce that).
+        for (date, time, zone) in [
+            ("2026-11-01", "01:30", "America/New_York"),
+            ("2026-01-02", "12:00", "Nowhere/Nope"),
+            ("2026-01-02", "25:00", "Asia/Bangkok"),
+            ("2026-02-30", "12:00", "Asia/Bangkok"),
+        ] {
+            let error = port.local_deadline(date, time, zone).unwrap_err();
+            assert_eq!(error.code, "PMS_POLICY_TIME", "{date} {time} {zone}");
+            assert!(!error.abort);
+        }
+    }
+
+    /// Fake port reproducing the TS `localDeadline` goldens for the two
+    /// America/New_York DST cases the fixed-offset port cannot resolve:
+    /// the 2026-11-01 overlap resolves to the earlier instant
+    /// (1793511000000) and the 2026-03-08 02:30 gap is `PMS_POLICY_TIME`.
+    struct GoldenDeadlinePort;
+
+    impl LocalDeadlinePort for GoldenDeadlinePort {
+        fn local_deadline(
+            &self,
+            date: &str,
+            time: &str,
+            timezone: &str,
+        ) -> Result<i64, SimulateError> {
+            match (date, time, timezone) {
+                ("2025-12-31", "12:00", "Asia/Bangkok") => Ok(1767157200000),
+                ("2026-11-01", "01:30", "America/New_York") => Ok(1793511000000),
+                _ => Err(policy_time_error()),
+            }
+        }
+    }
+
+    struct FailingDeadlinePort;
+
+    impl LocalDeadlinePort for FailingDeadlinePort {
+        fn local_deadline(
+            &self,
+            _date: &str,
+            _time: &str,
+            _timezone: &str,
+        ) -> Result<i64, SimulateError> {
+            Err(policy_time_error())
+        }
+    }
+
+    #[test]
+    fn fake_deadline_port_drives_quote_verification() {
+        let uuid_strings = standalone_uuids();
+        let uuids: Vec<&str> = uuid_strings.iter().map(String::as_str).collect();
+        let port = GoldenDeadlinePort;
+        assert_eq!(
+            port.local_deadline("2026-11-01", "01:30", "America/New_York")
+                .unwrap(),
+            1793511000000
+        );
+        let error = port
+            .local_deadline("2026-03-08", "02:30", "America/New_York")
+            .unwrap_err();
+        assert_eq!(error.code, "PMS_POLICY_TIME");
+        assert_eq!(
+            error.message,
+            "Cancellation time does not exist on this date; contact the hotel"
+        );
+        // The planner consumes the port's deadline verbatim: the TS
+        // golden quote verifies through the fake port.
+        let mut records = ts_engine_records();
+        plan_reservation_create(
+            &mut records,
+            &standalone_create_input(Some(QUOTE_B.into())),
+            &uuids,
+            &policy_ctx(policy_facts(2, "12:00"), &port),
+        )
+        .unwrap();
+        assert_eq!(
+            records[6].data["bookingPolicy"]["deadline"],
+            json!(1767157200000_i64)
+        );
+        // A failing port collects PMS_POLICY_TIME before any insert.
+        let mut records = ts_engine_records();
+        let error = plan_reservation_create(
+            &mut records,
+            &standalone_create_input(Some(QUOTE_B.into())),
+            &uuids,
+            &policy_ctx(policy_facts(2, "12:00"), &FailingDeadlinePort),
+        )
+        .unwrap_err();
+        assert_eq!(error.code, "PMS_POLICY_TIME");
+        assert!(!error.abort);
+        assert_eq!(records.len(), 4);
+    }
+
+    #[test]
+    fn import_reservation_row_stamps_booking_policy_like_ts() {
+        let mut records = ts_engine_records();
+        let (guests, types, rates, rooms) = reservation_maps();
+        let mut ctx = ts_row_ctx(PricingConfig {
+            tax_bps: 700,
+            service_bps: 0,
+            tax_inclusive: false,
+        });
+        ctx.booking_policy = Some(policy_facts(2, "12:00"));
+        plan_import_reservation_row(
+            &mut records,
+            &ts_reservation_row(),
+            &ts_guests_definition(),
+            &guests,
+            &types,
+            &rates,
+            &rooms,
+            &ctx,
+        )
+        .unwrap();
+        // The simulate row runs the same engine create: the earliest
+        // (only) line policy stamps reservation and stay, as at
+        // `pms-engine.ts:862,918`.
+        let policy_b = json!({
+            "deadline": 1767157200000_i64, "timezone": "Asia/Bangkok",
+            "payment": "pay_at_hotel", "feeTaxBps": 700,
+            "text": "Free cancellation until 2025-12-31 12:00 (Asia/Bangkok). After this deadline, contact the hotel. Pay at the hotel."
+        });
+        assert_eq!(records[4].data["bookingPolicy"], policy_b);
+        assert_eq!(records[6].data["bookingPolicy"], policy_b);
     }
 
     #[test]
@@ -5092,6 +5772,8 @@ mod tests {
                 user_id: "user-1",
                 source: "legacy",
                 pricing: PricingConfig::default(),
+                booking_policy: None,
+                deadline_port: &FixedOffsetLocalDeadline,
                 definition,
             },
         )
@@ -5291,6 +5973,8 @@ mod tests {
                 user_id: "user-1",
                 source: &owned.source,
                 pricing: PricingConfig::default(),
+                booking_policy: None,
+                deadline_port: &FixedOffsetLocalDeadline,
                 definition,
             },
         )

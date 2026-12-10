@@ -399,17 +399,23 @@ async fn write_ledger<R: PmsImportCommandRepository>(
 /// Build the one simulation input every import command runs: the batch
 /// and definition cutover (the retained `checkCutover` already proved the
 /// property's open business date equals it, so the engine business date
-/// is the cutover), the command actor, the definition source and the
-/// property pricing from the gated cutover facts.
+/// is the cutover), the command actor, the definition source, the
+/// property pricing and the booking-policy facts (when the gated
+/// property carries `config.booking`) from the gated cutover facts.
+/// Deadlines resolve through the fixed-offset port until a tzdb-backed
+/// `LocalDeadlinePort` is wired (see `domain::import_simulate`).
 fn simulation_input<'a>(
     batch_id: &'a str,
     cutover_date: &'a str,
     user_id: &'a str,
     source: &'a str,
     pricing: PricingConfig,
+    booking_policy: Option<crate::domain::import_simulate::BookingPolicyFacts<'a>>,
     now: i64,
     definition: ImportDefinition<'a>,
 ) -> SimulateInput<'a> {
+    static DEADLINE_PORT: crate::domain::import_simulate::FixedOffsetLocalDeadline =
+        crate::domain::import_simulate::FixedOffsetLocalDeadline;
     SimulateInput {
         batch_id,
         cutover_date,
@@ -418,6 +424,8 @@ fn simulation_input<'a>(
         user_id,
         source,
         pricing,
+        booking_policy,
+        deadline_port: &DEADLINE_PORT,
         definition,
     }
 }
@@ -612,6 +620,10 @@ pub async fn preview<R: PmsImportCommandRepository>(
             &actor.user_id,
             &definition.source,
             facts.pricing,
+            facts
+                .booking
+                .as_ref()
+                .map(|booking| booking.simulate_facts()),
             now,
             borrowed.definition(),
         ),
@@ -755,6 +767,10 @@ pub async fn approve<R: PmsImportCommandRepository>(
             &batch.created_by,
             &definition.source,
             facts.pricing,
+            facts
+                .booking
+                .as_ref()
+                .map(|booking| booking.simulate_facts()),
             now,
             borrowed.definition(),
         ),
@@ -1065,6 +1081,10 @@ pub async fn applied<R: PmsImportCommandRepository>(
             &batch.created_by,
             &definition.source,
             facts.pricing,
+            facts
+                .booking
+                .as_ref()
+                .map(|booking| booking.simulate_facts()),
             now,
             borrowed.definition(),
         ),
@@ -1349,7 +1369,54 @@ mod tests {
             name: "Riverside".into(),
             revision: Some(json!(7)),
             pricing: PricingConfig::default(),
+            booking: None,
         }
+    }
+
+    #[test]
+    fn simulation_input_threads_cutover_booking_facts() {
+        let mut facts = cutover_facts();
+        facts.booking = Some(crate::domain::property_cutover::BookingSettingsFacts {
+            timezone: "Asia/Bangkok".into(),
+            check_in: "14:00".into(),
+            cancellation_days: 2,
+            cancellation_time: "12:00".into(),
+        });
+        let definition = crate::domain::import_simulate::ImportDefinition {
+            room_types: &[],
+            rooms: &[],
+            rates: &[],
+            guests: &[],
+            reservations: &[],
+        };
+        let input = simulation_input(
+            "batch-1",
+            "2026-01-01",
+            "user-1",
+            "legacy",
+            facts.pricing,
+            facts.booking.as_ref().map(|booking| booking.simulate_facts()),
+            42,
+            definition,
+        );
+        let booking = input.booking_policy.expect("booking facts threaded");
+        assert_eq!(booking.timezone, "Asia/Bangkok");
+        assert_eq!(booking.check_in, "14:00");
+        assert_eq!(booking.cancellation_days, 2);
+        assert_eq!(booking.cancellation_time, "12:00");
+        // No `config.booking` on the property keeps the no-policy path.
+        let bare = cutover_facts();
+        let input = simulation_input(
+            "batch-1",
+            "2026-01-01",
+            "user-1",
+            "legacy",
+            bare.pricing,
+            bare.booking.as_ref().map(|booking| booking.simulate_facts()),
+            42,
+            definition,
+        );
+        assert_eq!(input.booking_policy, None);
     }
 
     fn batch(state: BatchState, version: i64) -> BatchFacts {
