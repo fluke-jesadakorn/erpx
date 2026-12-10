@@ -9877,6 +9877,14 @@
           "cutover.work_projection.feed-navigation-runtime"
         ],
         "evidence": "Benefits dependents work port: typed dependent rows over the workspace dependents read (shared dependent_rows helper extracted, no duplicated SQL), self-scoped deny-to-empty use case with the sensitive-scope facts (is_owner/write proof) and TS-derived presentation; benefits lib 72/0, workspace suites 26/26 unit + 11/11 PG. Census note: TS emitted no dependent work items (dependents were only the actorPerson proxy), so WP binding must consciously decide whether to surface a dependents leg; the files BenefitsSensitiveFactsPort impl remains a separate composition slice. Finance expansion port in progress on the refilled meta slot."
+      },
+      {
+        "at": "2026-12-10T08:23:28.921Z",
+        "commit": "5756c09a79f36ecef9d2b75be18b7e07b30cdd31",
+        "bundles": [
+          "cutover.work_projection.feed-navigation-runtime"
+        ],
+        "evidence": "Organization companyBusinessAcceptanceWork port: typed rows + byte-exact presentation over the existing acceptance_read_current plan and authority SQL (zero SQL retyped), deny-to-empty for beta/branch/department/non-holding/no-permission/failed authority, draft/revoked emit nothing; org lib 141/0 incl. DB-gated allow/deny/scope/lifecycle test. One pre-existing organization_setup_postgres failure (records_department_head TS-oracle pin vs Fuchsia TS refactor) is unrelated and untouched. Department-override port in progress on the refilled opencode-go slot."
       }
     ],
     "historicalExecutionPlans": [
