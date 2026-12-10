@@ -7,7 +7,9 @@
 use crate::domain::work_card_availability::{WorkItemFact, WorkItemPresentation, WorkQueue};
 use erpx_benefits_server::public::workspace::BenefitElectionRow;
 use erpx_collaboration_server::public::collaboration_work::ActionWork;
+use erpx_customer_authority_server::public::access::AccessBindingRow;
 use erpx_customer_authority_server::public::duplicates::DuplicateReviewRow;
+use erpx_customer_authority_server::public::identity::IdentityChangeRow;
 use erpx_field_service_server::public::work::FieldServiceWorkItem;
 use erpx_learning_server::public::learning::AssignmentRow;
 use erpx_maintenance_server::public::read::{MaintenancePlanRow, MaintenanceWorkRow};
@@ -16,6 +18,7 @@ use erpx_operations_server::public::field_exceptions::ExceptionWork;
 use erpx_organization_server::public::organization_nodes::{
     ChangeRow, NodeChangeState, WorkspaceChange,
 };
+use erpx_quality_server::public::quality_alert_queue::{AlertPhase, QualityAlertRow};
 use erpx_quality_server::public::quality_read::{HoldStatus, InspectionResult, QualityHold};
 use erpx_support_server::public::incident::IncidentWorkItem;
 use erpx_support_server::public::session::SessionWorkItem;
@@ -255,7 +258,7 @@ pub fn field_financial_items(values: &[serde_json::Value]) -> Vec<WorkItemFact> 
     json_work_items(values, "field_financial")
 }
 
-pub fn customer_access_items(values: &[serde_json::Value]) -> Vec<WorkItemFact> {
+pub fn customer_access_json_items(values: &[serde_json::Value]) -> Vec<WorkItemFact> {
     json_work_items(values, "customer_access")
 }
 
@@ -1552,6 +1555,303 @@ pub fn customer_duplicate_items(
         .collect()
 }
 
+pub struct CustomerAccessAuthority {
+    pub can_read: bool,
+    pub can_sales: bool,
+    pub can_approve: bool,
+}
+
+/// One bound customer-access read: the binding rows plus the Portal
+/// purchase new-work fact. `None` is disabled mode (no redaction). Rows
+/// the purchase gate refuses on history never reach this struct — the
+/// retained adapter returns an empty queue in that case.
+pub struct CustomerAccessWorkRows {
+    pub rows: Vec<AccessBindingRow>,
+    pub purchase_new_work: Option<bool>,
+}
+
+/// Mirrors the per-row rules of `customerAccessWork`: reviewability is
+/// pending + actor-eligible + `commerce.approve`; a pending row past its
+/// expiry is completed history displayed as `expired`, while its
+/// relationship still follows the raw reviewability fact.
+pub fn customer_access_items(
+    rows: &[AccessBindingRow],
+    actor_user_id: &str,
+    authority: &CustomerAccessAuthority,
+    now: i64,
+) -> Vec<WorkItemFact> {
+    if !authority.can_read || !authority.can_sales {
+        return Vec::new();
+    }
+    rows.iter()
+        .map(|row| {
+            let can_review = row.status == "pending"
+                && row.actor_eligible
+                && authority.can_approve;
+            let pending_live = row.status == "pending" && row.expires_at > now;
+            let status = if row.expires_at <= now {
+                "expired".to_owned()
+            } else {
+                row.status.clone()
+            };
+            let can_act = pending_live && can_review;
+            let title = format!("Customer access · {}", row.order_number);
+            let detail =
+                "Verify the recipient and authority evidence before sharing this source."
+                    .to_owned();
+            WorkItemFact {
+                id: format!("customer_access:{}", row.id),
+                kind: "customer_access".into(),
+                queue: if pending_live {
+                    if can_review {
+                        WorkQueue::Todo
+                    } else {
+                        WorkQueue::Waiting
+                    }
+                } else {
+                    WorkQueue::Completed
+                },
+                can_act: Some(can_act),
+                action_kind: Some("work".into()),
+                relationships: vec![
+                    if row.created_by == actor_user_id {
+                        "requested"
+                    } else if can_review {
+                        "approval"
+                    } else {
+                        "team"
+                    }
+                    .to_owned(),
+                ],
+                updated_at: row.updated_at,
+                source_id: Some(row.id.clone()),
+                presentation: Some(WorkItemPresentation {
+                    title,
+                    detail,
+                    status: status.clone(),
+                    due_at: None,
+                    responsible_queue: "Independent sales manager".into(),
+                    next_action: if pending_live {
+                        "Review or revoke the access request"
+                    } else {
+                        "Read retained access evidence"
+                    }
+                    .into(),
+                    blocker: (pending_live && row.reviewers == 0).then(|| {
+                        "No eligible independent sales manager; administrator coverage is required"
+                            .into()
+                    }),
+                }),
+                href: format!("/customer-access/{}", encode_uri_component(&row.id)),
+            }
+        })
+        .collect()
+}
+
+/// Mirrors the retained Portal purchase redaction in the owner adapter:
+/// without new-work authority the items stay visible as history but lose
+/// their action fact, their todo queue and their approval relationship.
+pub fn redact_customer_access_items(items: &mut [WorkItemFact], purchase_new_work: Option<bool>) {
+    if purchase_new_work == Some(false) {
+        for item in items {
+            item.can_act = Some(false);
+            if item.queue != WorkQueue::Completed {
+                item.queue = WorkQueue::Waiting;
+            }
+            item.relationships.retain(|value| value != "approval");
+        }
+    }
+}
+
+pub struct CustomerIdentityAuthority {
+    pub can_read: bool,
+    pub can_sales: bool,
+    pub can_approve: bool,
+}
+
+/// Mirrors `customerIdentityWork`: reviewability is pending + independent
+/// of the creator + actor-eligible + `commerce.approve`. The workspace
+/// resubmit fact (`canResubmit`) is a detail/read fact only; the retained
+/// work listing never actions a rejected row, so it is not surfaced here.
+pub fn customer_identity_items(
+    rows: &[IdentityChangeRow],
+    actor_user_id: &str,
+    authority: &CustomerIdentityAuthority,
+) -> Vec<WorkItemFact> {
+    if !authority.can_read || !authority.can_sales {
+        return Vec::new();
+    }
+    rows.iter()
+        .map(|row| {
+            let pending = row.status == "pending";
+            let can_review = pending
+                && row.created_by != actor_user_id
+                && row.actor_eligible
+                && authority.can_approve;
+            WorkItemFact {
+                id: format!("customer_identity:{}", row.id),
+                kind: "customer_identity".into(),
+                queue: if pending {
+                    if can_review {
+                        WorkQueue::Todo
+                    } else {
+                        WorkQueue::Waiting
+                    }
+                } else {
+                    WorkQueue::Completed
+                },
+                can_act: Some(can_review),
+                action_kind: Some(if can_review { "approval" } else { "work" }.into()),
+                relationships: vec![
+                    if row.created_by == actor_user_id {
+                        "requested"
+                    } else if can_review {
+                        "approval"
+                    } else {
+                        "team"
+                    }
+                    .to_owned(),
+                ],
+                updated_at: row.updated_at,
+                source_id: Some(row.id.clone()),
+                presentation: Some(WorkItemPresentation {
+                    title: format!("Identity change · {}", row.customer_name),
+                    detail:
+                        "Review the before/after identity snapshot before changing the customer master."
+                            .into(),
+                    status: row.status.clone(),
+                    due_at: None,
+                    responsible_queue: "Independent Company sales manager".into(),
+                    next_action: if pending {
+                        "Review the identity change"
+                    } else {
+                        "Read retained identity evidence"
+                    }
+                    .into(),
+                    blocker: (pending && !can_review)
+                        .then(|| "Awaiting an eligible independent Company sales manager".into()),
+                }),
+                href: format!("/customer-identity/{}", encode_uri_component(&row.id)),
+            }
+        })
+        .collect()
+}
+
+/// One bound quality-alert read row: the owner alert row plus its
+/// per-hold purchase settle-existing fact (`None` is disabled mode). Rows
+/// without purchase history are dropped by the binding, mirroring the
+/// retained adapter's per-source history gate.
+pub struct QualityAlertWorkRow {
+    pub alert: QualityAlertRow,
+    pub settle_existing: Option<bool>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct QualityAlertAuthority {
+    pub can_read: bool,
+    pub department_scope: bool,
+    pub can_inspect: bool,
+    pub can_release: bool,
+}
+
+/// Days-from-civil (Howard Hinnant's algorithm) for a `YYYY-MM-DD` date.
+fn due_date_epoch_ms(value: &str) -> Option<i64> {
+    let mut parts = value.split('-');
+    let year: i64 = parts.next()?.parse().ok()?;
+    let month: i64 = parts.next()?.parse().ok()?;
+    let day: i64 = parts.next()?.parse().ok()?;
+    if parts.next().is_some() || !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+        return None;
+    }
+    let shifted_year = if month <= 2 { year - 1 } else { year };
+    let era = if shifted_year >= 0 {
+        shifted_year
+    } else {
+        shifted_year - 399
+    } / 400;
+    let year_of_era = shifted_year - era * 400;
+    let day_of_year = (153 * (if month > 2 { month - 3 } else { month + 9 }) + 2) / 5 + day - 1;
+    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+    Some((era * 146_097 + day_of_era - 719_468) * 86_400_000)
+}
+
+/// Mirrors `qualityAlertWork`, designed against `merge_work_items`: the
+/// alert fact's `source_id` is the prefixed native hold key
+/// (`quality_hold:{hold_id}`) the merge looks up, its id stays the alert's
+/// own prefixed id, and a settled-out row loses its action fact and its
+/// assigned/approval relationships exactly like the retained adapter.
+pub fn quality_alert_items(
+    rows: &[QualityAlertWorkRow],
+    authority: &QualityAlertAuthority,
+) -> Vec<WorkItemFact> {
+    if !authority.can_read || authority.department_scope {
+        return Vec::new();
+    }
+    rows.iter()
+        .map(|row| {
+            let alert = &row.alert;
+            let completed = alert.is_complete();
+            let overdue = alert.phase == AlertPhase::Overdue;
+            let mut can_act = !completed
+                && alert.can_ack != 0
+                && (authority.can_inspect || authority.can_release);
+            let mut relationships = vec![if can_act { "assigned" } else { "team" }.to_owned()];
+            if row.settle_existing == Some(false) {
+                can_act = false;
+                relationships.retain(|value| value != "assigned" && value != "approval");
+            }
+            WorkItemFact {
+                id: format!("quality_alert:{}", alert.id),
+                kind: "quality_alert".into(),
+                queue: if completed {
+                    WorkQueue::Completed
+                } else if can_act {
+                    WorkQueue::Todo
+                } else {
+                    WorkQueue::Waiting
+                },
+                can_act: Some(can_act),
+                action_kind: Some("work".into()),
+                relationships,
+                updated_at: alert.acknowledged_at.unwrap_or(alert.detected_at),
+                source_id: Some(format!("quality_hold:{}", alert.hold_id)),
+                presentation: Some(WorkItemPresentation {
+                    title: format!(
+                        "{} · {}",
+                        if overdue {
+                            "Overdue quality hold"
+                        } else {
+                            "Quality hold due soon"
+                        },
+                        alert.product_name
+                    ),
+                    detail: format!("{} · due {}", alert.warehouse_name, alert.due_date),
+                    status: if completed {
+                        "acknowledged".to_owned()
+                    } else {
+                        alert.phase.as_str().to_owned()
+                    },
+                    due_at: due_date_epoch_ms(&alert.due_date),
+                    responsible_queue: "Eligible Quality inspector or manager".into(),
+                    next_action: if completed {
+                        "Follow the recorded quality recovery plan"
+                    } else if overdue {
+                        "Take responsibility and record the overdue follow-up plan"
+                    } else {
+                        "Prepare the next inspection or release action"
+                    }
+                    .into(),
+                    blocker: (!completed && alert.recipients == 0).then(|| {
+                        "No eligible Quality recipient; Company administrator must assign quality authority"
+                            .into()
+                    }),
+                }),
+                href: format!("/quality/{}", encode_uri_component(&alert.hold_id)),
+            }
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1834,7 +2134,7 @@ mod tests {
         assert_eq!(financial[0].kind, "invoice");
         assert_eq!(financial[0].action_kind.as_deref(), Some("work"));
         assert_eq!(financial[0].relationships, ["requested", "assigned"]);
-        let access = customer_access_items(&[serde_json::json!({
+        let access = customer_access_json_items(&[serde_json::json!({
             "id":"access-1","type":"customer_access","title":"Customer access",
             "href":"/customer-access/access-1","status":"pending","updatedAt":41,
             "queue":"todo","canAct":true,"relationships":["approval"]
@@ -2715,5 +3015,254 @@ mod tests {
         assert_eq!(own[0].relationships, ["requested"]);
         assert_eq!(own[0].queue, WorkQueue::Waiting);
         assert!(leave_items(&[], "anyone").is_empty());
+    }
+
+    fn access_row(status: &str, expires_at: i64, reviewers: i64) -> AccessBindingRow {
+        AccessBindingRow {
+            id: "access-1".into(),
+            company_id: "company".into(),
+            order_id: "order-1".into(),
+            customer_id: "customer-1".into(),
+            email: "buyer@example.test".into(),
+            expires_at,
+            status: status.into(),
+            reason: "Share".into(),
+            created_by: "creator".into(),
+            approved_by: None,
+            reviewed_at: None,
+            version: 1,
+            created_at: 1,
+            updated_at: 9,
+            order_number: "SO-1".into(),
+            order_state: "confirmed".into(),
+            order_kind: "sales".into(),
+            branch_id: None,
+            department_id: None,
+            actor_eligible: true,
+            reviewers,
+            identity_exists: false,
+        }
+    }
+
+    #[test]
+    fn customer_access_follows_review_expiry_and_purchase_redaction() {
+        let authority = CustomerAccessAuthority {
+            can_read: true,
+            can_sales: true,
+            can_approve: true,
+        };
+        let now = 1_000;
+        let live = customer_access_items(&[access_row("pending", 2_000, 1)], "reviewer", &authority, now);
+        assert_eq!(live.len(), 1);
+        assert_eq!(live[0].kind, "customer_access");
+        assert_eq!(live[0].queue, WorkQueue::Todo);
+        assert_eq!(live[0].can_act, Some(true));
+        assert_eq!(live[0].relationships, ["approval"]);
+        assert_eq!(live[0].href, "/customer-access/access-1");
+        assert_eq!(live[0].presentation.as_ref().unwrap().status, "pending");
+        // Expired pending rows are completed history shown as `expired`;
+        // the relationship still follows raw reviewability (TS parity).
+        let expired = customer_access_items(&[access_row("pending", 500, 1)], "reviewer", &authority, now);
+        assert_eq!(expired[0].queue, WorkQueue::Completed);
+        assert_eq!(expired[0].can_act, Some(false));
+        assert_eq!(expired[0].presentation.as_ref().unwrap().status, "expired");
+        assert_eq!(expired[0].relationships, ["approval"]);
+        // No eligible reviewer anywhere: live pending waits with the blocker.
+        let unstaffed = customer_access_items(&[access_row("pending", 2_000, 0)], "reviewer", &authority, now);
+        assert_eq!(
+            unstaffed[0].presentation.as_ref().unwrap().blocker.as_deref(),
+            Some("No eligible independent sales manager; administrator coverage is required")
+        );
+        // The creator never reviews; without approve authority nobody does.
+        let own = customer_access_items(&[access_row("pending", 2_000, 1)], "creator", &authority, now);
+        assert_eq!(own[0].relationships, ["requested"]);
+        let no_approve = CustomerAccessAuthority { can_approve: false, ..authority };
+        let waiting = customer_access_items(&[access_row("pending", 2_000, 1)], "reviewer", &no_approve, now);
+        assert_eq!(waiting[0].queue, WorkQueue::Waiting);
+        assert_eq!(waiting[0].can_act, Some(false));
+        // Purchase redaction without new-work: history stays, actions go.
+        let mut redacted = customer_access_items(&[access_row("pending", 2_000, 1)], "reviewer", &authority, now);
+        redact_customer_access_items(&mut redacted, Some(false));
+        assert_eq!(redacted[0].can_act, Some(false));
+        assert_eq!(redacted[0].queue, WorkQueue::Waiting);
+        assert!(redacted[0].relationships.is_empty(), "approval is stripped, nothing remains");
+        let mut settled = customer_access_items(&[access_row("approved", 500, 1)], "reviewer", &authority, now);
+        redact_customer_access_items(&mut settled, Some(false));
+        assert_eq!(settled[0].queue, WorkQueue::Completed, "completed rows keep their queue");
+        assert!(customer_access_items(&[], "reviewer", &authority, now).is_empty());
+        let denied = CustomerAccessAuthority { can_sales: false, ..authority };
+        assert!(customer_access_items(&[access_row("pending", 2_000, 1)], "reviewer", &denied, now).is_empty());
+    }
+
+    fn identity_row(status: &str, created_by: &str) -> IdentityChangeRow {
+        IdentityChangeRow {
+            id: "identity-1".into(),
+            company_id: "company".into(),
+            customer_id: "customer-1".into(),
+            customer_name: "Acme".into(),
+            customer_code: "C-1".into(),
+            current_customer_version: 1,
+            expected_customer_version: 1,
+            previous: serde_json::json!({}),
+            proposed: serde_json::json!({}),
+            status: status.into(),
+            evidence: "Evidence".into(),
+            created_by: created_by.into(),
+            reviewed_by: None,
+            version: 1,
+            created_at: 1,
+            updated_at: 9,
+            actor_eligible: true,
+        }
+    }
+
+    #[test]
+    fn customer_identity_follows_independent_review_rules() {
+        let authority = CustomerIdentityAuthority {
+            can_read: true,
+            can_sales: true,
+            can_approve: true,
+        };
+        let review = customer_identity_items(&[identity_row("pending", "creator")], "reviewer", &authority);
+        assert_eq!(review[0].kind, "customer_identity");
+        assert_eq!(review[0].queue, WorkQueue::Todo);
+        assert_eq!(review[0].can_act, Some(true));
+        assert_eq!(review[0].action_kind.as_deref(), Some("approval"));
+        assert_eq!(review[0].relationships, ["approval"]);
+        assert_eq!(review[0].href, "/customer-identity/identity-1");
+        assert_eq!(
+            review[0].presentation.as_ref().unwrap().blocker,
+            None
+        );
+        // The creator waits without a blocker-free approval relationship,
+        // and a rejected row is completed history even when resubmittable
+        // (the retained work listing never actions resubmission).
+        let own = customer_identity_items(&[identity_row("pending", "creator")], "creator", &authority);
+        assert_eq!(own[0].queue, WorkQueue::Waiting);
+        assert_eq!(own[0].relationships, ["requested"]);
+        assert_eq!(
+            own[0].presentation.as_ref().unwrap().blocker.as_deref(),
+            Some("Awaiting an eligible independent Company sales manager")
+        );
+        let rejected = customer_identity_items(&[identity_row("rejected", "creator")], "creator", &authority);
+        assert_eq!(rejected[0].queue, WorkQueue::Completed);
+        assert_eq!(rejected[0].can_act, Some(false));
+        let denied = CustomerIdentityAuthority { can_read: false, ..authority };
+        assert!(customer_identity_items(&[identity_row("pending", "creator")], "reviewer", &denied).is_empty());
+        assert!(customer_identity_items(&[], "reviewer", &authority).is_empty());
+    }
+
+    fn alert_row(phase: AlertPhase, can_ack: i64, recipients: i64) -> QualityAlertRow {
+        QualityAlertRow {
+            id: "alert-1".into(),
+            hold_id: "hold-1".into(),
+            phase,
+            source_version: 1,
+            hold_version: 1,
+            due_date: "2026-12-10".into(),
+            detected_at: 1_000,
+            version: 1,
+            acknowledged_by: None,
+            acknowledged_at: None,
+            reason: None,
+            company_id: "company".into(),
+            branch_id: "branch".into(),
+            status: "held".into(),
+            product_name: "Packaged goods".into(),
+            warehouse_name: "Main warehouse".into(),
+            can_ack,
+            recipients,
+        }
+    }
+
+    #[test]
+    fn quality_alerts_follow_ackNow_rules_and_fold_into_holds() {
+        let authority = QualityAlertAuthority {
+            can_read: true,
+            department_scope: false,
+            can_inspect: true,
+            can_release: false,
+        };
+        let row = QualityAlertWorkRow {
+            alert: alert_row(AlertPhase::Overdue, 1, 2),
+            settle_existing: None,
+        };
+        let alerts = quality_alert_items(&[row], &authority);
+        assert_eq!(alerts.len(), 1);
+        assert_eq!(alerts[0].kind, "quality_alert");
+        assert_eq!(alerts[0].id, "quality_alert:alert-1");
+        assert_eq!(alerts[0].source_id.as_deref(), Some("quality_hold:hold-1"));
+        assert_eq!(alerts[0].queue, WorkQueue::Todo);
+        assert_eq!(alerts[0].can_act, Some(true));
+        assert_eq!(alerts[0].relationships, ["assigned"]);
+        assert_eq!(alerts[0].href, "/quality/hold-1");
+        assert_eq!(alerts[0].updated_at, 1_000);
+        let presentation = alerts[0].presentation.as_ref().unwrap();
+        assert_eq!(presentation.title, "Overdue quality hold · Packaged goods");
+        assert_eq!(presentation.status, "overdue");
+        assert_eq!(presentation.due_at, Some(1_796_860_800_000));
+        assert_eq!(presentation.next_action, "Take responsibility and record the overdue follow-up plan");
+        // Cannot ack (no inspect/release or can_ack=0) → waiting team row.
+        let waiting_authority = QualityAlertAuthority { can_inspect: false, ..authority };
+        let waiting = quality_alert_items(
+            &[QualityAlertWorkRow { alert: alert_row(AlertPhase::DueSoon, 1, 2), settle_existing: None }],
+            &waiting_authority,
+        );
+        assert_eq!(waiting[0].queue, WorkQueue::Waiting);
+        assert_eq!(waiting[0].relationships, ["team"]);
+        // No recipients → the administrator blocker.
+        let unstaffed = quality_alert_items(
+            &[QualityAlertWorkRow { alert: alert_row(AlertPhase::DueSoon, 1, 0), settle_existing: None }],
+            &authority,
+        );
+        assert_eq!(
+            unstaffed[0].presentation.as_ref().unwrap().blocker.as_deref(),
+            Some("No eligible Quality recipient; Company administrator must assign quality authority")
+        );
+        // Acknowledged alerts are completed with the recovery next-action.
+        let mut done = alert_row(AlertPhase::DueSoon, 1, 2);
+        done.acknowledged_by = Some("inspector".into());
+        done.acknowledged_at = Some(2_000);
+        let completed = quality_alert_items(
+            &[QualityAlertWorkRow { alert: done, settle_existing: None }],
+            &authority,
+        );
+        assert_eq!(completed[0].queue, WorkQueue::Completed);
+        assert_eq!(completed[0].updated_at, 2_000);
+        assert_eq!(completed[0].presentation.as_ref().unwrap().status, "acknowledged");
+        // Purchase redaction removes the action and assigned relationship.
+        let redacted = quality_alert_items(
+            &[QualityAlertWorkRow { alert: alert_row(AlertPhase::Overdue, 1, 2), settle_existing: Some(false) }],
+            &authority,
+        );
+        assert_eq!(redacted[0].can_act, Some(false));
+        assert_eq!(redacted[0].queue, WorkQueue::Waiting);
+        assert!(redacted[0].relationships.is_empty());
+        // Department scope / unreadable authority read empty (owner gate).
+        let dept = QualityAlertAuthority { department_scope: true, ..authority };
+        assert!(quality_alert_items(
+            &[QualityAlertWorkRow { alert: alert_row(AlertPhase::Overdue, 1, 2), settle_existing: None }],
+            &dept,
+        )
+        .is_empty());
+        assert!(quality_alert_items(&[], &authority).is_empty());
+        // Merge contract: an actionable alert folds into its hold and
+        // disappears; without the hold it is retained on its own.
+        let hold_authority = QualityWorkAuthority {
+            can_read: true,
+            department_scope: false,
+            can_inspect: true,
+            can_release: true,
+            same_person: &|_| false,
+        };
+        let mut merged_input = quality_hold_items(&[quality_hold(HoldStatus::Held)], &hold_authority);
+        merged_input.extend(quality_alert_items(
+            &[QualityAlertWorkRow { alert: alert_row(AlertPhase::Overdue, 1, 2), settle_existing: None }],
+            &authority,
+        ));
+        let merged = crate::domain::work_card_availability::merge_work_items(&merged_input);
+        assert_eq!(merged.len(), 1, "alert folds into its hold: {merged:?}");
+        assert_eq!(merged[0].kind, "quality_hold");
+        assert!(merged[0].relationships.contains(&"assigned".to_owned()));
     }
 }

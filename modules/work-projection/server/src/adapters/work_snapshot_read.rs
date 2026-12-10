@@ -4,18 +4,23 @@
 //! serializable Holding transaction. Sources without a native owner read are
 //! reported as unavailable; they are never replaced by an empty list.
 use crate::adapters::work_snapshot_sources::{
-    BenefitWorkRows, CustomerDuplicateAuthority, ExpenseWorkAuthority, ExpenseWorkRow,
-    LeaveWorkRow, QualityWorkAuthority, StaffTaskWorkRow, StockCountWorkAuthority,
-    StockCountWorkRow, TransferWorkAuthority, TransferWorkRow, approval_items,
-    benefit_election_items, collaboration_action_items, customer_duplicate_items,
-    expense_items, field_service_items, leave_items, learning_assignment_items,
-    maintenance_items, marketing_candidate_items, operation_exception_items,
-    organization_workspace_change_items, preventive_plan_items, quality_hold_items,
-    redact_benefit_items, staff_task_items, stock_count_items, support_incident_items,
-    support_session_items, support_ticket_items, transfer_items,
+    BenefitWorkRows, CustomerAccessAuthority, CustomerAccessWorkRows,
+    CustomerDuplicateAuthority, CustomerIdentityAuthority, ExpenseWorkAuthority,
+    ExpenseWorkRow, LeaveWorkRow, QualityAlertAuthority, QualityAlertWorkRow,
+    QualityWorkAuthority, StaffTaskWorkRow, StockCountWorkAuthority, StockCountWorkRow,
+    TransferWorkAuthority, TransferWorkRow, approval_items, benefit_election_items,
+    collaboration_action_items, customer_access_items, customer_duplicate_items,
+    customer_identity_items, expense_items, field_service_items, leave_items,
+    learning_assignment_items, maintenance_items, marketing_candidate_items,
+    operation_exception_items, organization_workspace_change_items, preventive_plan_items,
+    quality_alert_items, quality_hold_items, redact_benefit_items,
+    redact_customer_access_items, staff_task_items, stock_count_items,
+    support_incident_items, support_session_items, support_ticket_items, transfer_items,
 };
 use erpx_collaboration_server::public::collaboration_work::ActionWork;
+use erpx_customer_authority_server::public::access::AccessBindingRow;
 use erpx_customer_authority_server::public::duplicates::DuplicateReviewRow;
+use erpx_customer_authority_server::public::identity::IdentityChangeRow;
 use erpx_field_service_server::public::work::FieldServiceWorkItem;
 use erpx_learning_server::public::learning::AssignmentRow;
 use erpx_marketing_server::public::lead_candidate::MarketingLeadCandidateRow;
@@ -68,15 +73,12 @@ const UNAVAILABLE_SOURCES: &[&str] = &[
     "projectHandoffWork",
     "talentWork",
     "manufacturingWork",
-    "customerAccessWork",
-    "customerIdentityWork",
     "customerFollowupWork",
     "supplierBillWork",
     "landedCostWork",
     "rfqWork",
     "supplierPromiseWork",
     "transitWork",
-    "qualityAlertWork",
     "supplierBatchWork",
     "refundWork",
     "overtimeWork",
@@ -158,8 +160,11 @@ const PROBE_WORK_SOURCES: &[(&str, &str, bool)] = &[
     ("learningWork", "learning", true),
     ("benefitWork", "benefits", true),
     ("marketingWork", "marketing", true),
+    ("customerAccessWork", "customer_authority", true),
     ("customerDuplicateWork", "customer_authority", true),
+    ("customerIdentityWork", "customer_authority", true),
     ("qualityWork", "quality", true),
+    ("qualityAlertWork", "quality", true),
 ];
 
 /// The probe-composed source names an unbound probe leaves unavailable:
@@ -315,6 +320,24 @@ pub trait DomainWorkProbe: Send + Sync {
         current: &'a AuthorizedWorkContext,
         now: TimestampMillis,
     ) -> PgWorkFuture<'a, Vec<ExceptionWork>, BusinessError>;
+    fn customer_access_rows<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        current: &'a AuthorizedWorkContext,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, CustomerAccessWorkRows, BusinessError>;
+    fn customer_identity_rows<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        current: &'a AuthorizedWorkContext,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Vec<IdentityChangeRow>, BusinessError>;
+    fn quality_alert_rows<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        current: &'a AuthorizedWorkContext,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Vec<QualityAlertWorkRow>, BusinessError>;
 }
 
 fn approval_actor(current: &AuthorizedWorkContext) -> ApprovalOversightActor {
@@ -682,6 +705,26 @@ pub async fn read_native_work_snapshot_with_domain_probe(
             items.extend(marketing_candidate_items(&rows, actor_user_id));
         }
         if domain_source_applicable(beta, modules, "customer_authority", true) {
+            match probe.customer_access_rows(connection, current, now).await {
+                Ok(work) => {
+                    let mut facts = customer_access_items(
+                        &work.rows,
+                        actor_user_id,
+                        &CustomerAccessAuthority {
+                            can_read: current.has_permission("commerce.read"),
+                            can_sales: current.has_permission("commerce.sales"),
+                            can_approve: current.has_permission("commerce.approve"),
+                        },
+                        now.get(),
+                    );
+                    redact_customer_access_items(&mut facts, work.purchase_new_work);
+                    items.extend(facts);
+                }
+                Err(error) if source_unavailable(&error) => {
+                    degraded_sources.push("customerAccessWork");
+                }
+                Err(error) => return Err(error),
+            }
             let rows = probe_rows(
                 probe.customer_duplicate_rows(connection, current, now),
                 "customerDuplicateWork",
@@ -692,6 +735,21 @@ pub async fn read_native_work_snapshot_with_domain_probe(
                 &rows,
                 actor_user_id,
                 &CustomerDuplicateAuthority {
+                    can_read: current.has_permission("commerce.read"),
+                    can_sales: current.has_permission("commerce.sales"),
+                    can_approve: current.has_permission("commerce.approve"),
+                },
+            ));
+            let rows = probe_rows(
+                probe.customer_identity_rows(connection, current, now),
+                "customerIdentityWork",
+                &mut degraded_sources,
+            )
+            .await?;
+            items.extend(customer_identity_items(
+                &rows,
+                actor_user_id,
+                &CustomerIdentityAuthority {
                     can_read: current.has_permission("commerce.read"),
                     can_sales: current.has_permission("commerce.sales"),
                     can_approve: current.has_permission("commerce.approve"),
@@ -713,6 +771,21 @@ pub async fn read_native_work_snapshot_with_domain_probe(
                     can_inspect: current.has_permission("quality.inspect"),
                     can_release: current.has_permission("quality.release"),
                     same_person: &same_person,
+                },
+            ));
+            let rows = probe_rows(
+                probe.quality_alert_rows(connection, current, now),
+                "qualityAlertWork",
+                &mut degraded_sources,
+            )
+            .await?;
+            items.extend(quality_alert_items(
+                &rows,
+                &QualityAlertAuthority {
+                    can_read: current.has_permission("quality.read"),
+                    department_scope: department_id.is_some(),
+                    can_inspect: current.has_permission("quality.inspect"),
+                    can_release: current.has_permission("quality.release"),
                 },
             ));
         }
@@ -839,7 +912,10 @@ mod tests {
                         | "benefitWork"
                         | "marketingWork"
                         | "customerDuplicateWork"
+                        | "customerAccessWork"
+                        | "customerIdentityWork"
                         | "qualityWork"
+                        | "qualityAlertWork"
                 )
             })
             .collect::<Vec<_>>();
@@ -935,8 +1011,11 @@ mod tests {
                 "learningWork",
                 "benefitWork",
                 "marketingWork",
+                "customerAccessWork",
                 "customerDuplicateWork",
+                "customerIdentityWork",
                 "qualityWork",
+                "qualityAlertWork",
             ]
         );
         // Every F4 job is skipped for beta actors: absent, not gaps.
@@ -944,7 +1023,7 @@ mod tests {
         // Disabled modules leave no gap for their sources.
         assert_eq!(
             probe_work_unavailable_labels(false, &modules(&["quality"]), false),
-            vec!["qualityWork"]
+            vec!["qualityWork", "qualityAlertWork"]
         );
         assert!(probe_work_unavailable_labels(false, &[], false).is_empty());
         assert!(probe_work_unavailable_labels(false, &all, true).is_empty());
