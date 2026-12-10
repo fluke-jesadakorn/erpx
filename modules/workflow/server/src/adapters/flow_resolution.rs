@@ -13,12 +13,13 @@ use crate::application::flow_resolution::{
     CommerceFlowPurchaseGuard, CommerceOrderFlowFactsPort, CompanyAuthorityReader,
     ExpenseFlowFactsPort, ExpenseFlowGuard, FlowItemResolver, FlowReads,
     InventoryFlowPurchaseGuard, InvoiceFlowFactsPort, InvoiceFlowGuard, JournalFlowGuard,
-    WorkforceFlowPurchaseGuard, resolve_flow_batch_with,
+    RequestFlowFactsPort, WorkforceFlowPurchaseGuard, resolve_flow_batch_with,
 };
 use crate::domain::flow_resolution::{
-    FlowResolutionActor, FlowResolutionRef, LeaveRouteStep, PurchasedAccess, ResolvedFlowFact,
-    RoutingFlowFact, StaffPersonFact, commerce_decoration_manage_blocked,
-    decoration_manage_blocked, payroll_history_denied, payroll_manage_blocked, reporting_chain,
+    FlowResolutionActor, FlowResolutionRef, LeaveRouteStep, PurchasedAccess, RequestRouteStepFact,
+    ResolvedFlowFact, RoutingFlowFact, StaffPersonFact, commerce_decoration_manage_blocked,
+    decoration_manage_blocked, parse_request_approval, payroll_history_denied,
+    payroll_manage_blocked, reporting_chain,
 };
 use crate::domain::routing_attention::FlowKind;
 use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
@@ -172,17 +173,6 @@ fn flow_kind_unavailable() -> BusinessError {
     )
 }
 
-/// Non-service requests route through the People Payroll spending
-/// route ports, which have no native workflow-crate binding yet (see
-/// the resolver documentation). Non-skip for the same reason.
-fn flow_request_route_unavailable() -> BusinessError {
-    BusinessError::new(
-        FailureKind::Unavailable,
-        "FLOW_REQUEST_ROUTE_PORT_UNAVAILABLE",
-        "The request spending-route ports are not bound in this resolver.",
-    )
-}
-
 type TxResult<T> = Result<T, PgTransactionError<BusinessError>>;
 
 /// Retained `Row` access: `str()` of a missing/null/non-text value is
@@ -290,10 +280,10 @@ impl FlowItemResolver for PgUnguardedFlowResolver {
     ) -> PgWorkFuture<'a, ResolvedFlowFact, BusinessError> {
         Box::pin(async move {
             match kind {
-                FlowKind::StaffTask | FlowKind::Request | FlowKind::Record => {
+                FlowKind::StaffTask | FlowKind::Record => {
                     resolve_document(
                         connection, actor, kind, id, now, None, None, None, None, None, None, None,
-                        None, None,
+                        None, None, None,
                     )
                     .await
                 }
@@ -343,6 +333,7 @@ impl<G: InventoryFlowPurchaseGuard> FlowItemResolver for PgInventoryFlowResolver
                         id,
                         now,
                         Some(&self.guard),
+                        None,
                         None,
                         None,
                         None,
@@ -407,6 +398,7 @@ impl<W: WorkforceFlowPurchaseGuard> FlowItemResolver for PgLeaveFlowResolver<W> 
                         None,
                         None,
                         None,
+                        None,
                     )
                     .await
                 }
@@ -456,6 +448,7 @@ impl<J: JournalFlowGuard> FlowItemResolver for PgJournalFlowResolver<J> {
                         None,
                         None,
                         Some(&self.guard),
+                        None,
                         None,
                         None,
                         None,
@@ -525,6 +518,7 @@ impl<G: CommerceFlowPurchaseGuard, F: CommerceOrderFlowFactsPort> FlowItemResolv
                         None,
                         None,
                         None,
+                        None,
                     )
                     .await
                 }
@@ -589,6 +583,7 @@ impl<G: InvoiceFlowGuard, F: InvoiceFlowFactsPort> FlowItemResolver
                         Some(&self.facts),
                         None,
                         None,
+                        None,
                     )
                     .await
                 }
@@ -651,6 +646,7 @@ impl<G: ExpenseFlowGuard, F: ExpenseFlowFactsPort> FlowItemResolver
                         None,
                         Some(&self.guard),
                         Some(&self.facts),
+                        None,
                     )
                     .await
                 }
@@ -712,6 +708,63 @@ impl<W: WorkforceFlowPurchaseGuard> FlowItemResolver for PgPayrollFlowResolver<W
                         None,
                         None,
                         None,
+                        None,
+                    )
+                    .await
+                }
+                _ => Err(flow_kind_unavailable().into()),
+            }
+        })
+    }
+}
+
+/// The request sibling resolver: service rows resolve through the
+/// shared core with no port calls; non-service rows route through
+/// the bound facts port (fresh purchase route, saved-route step
+/// candidates, department-only fallback). Other kinds refuse loudly.
+#[derive(Debug)]
+pub struct PgRequestFlowResolver<F> {
+    facts: F,
+}
+
+impl<F: RequestFlowFactsPort> PgRequestFlowResolver<F> {
+    pub fn new(facts: F) -> Self {
+        Self { facts }
+    }
+
+    pub fn facts(&self) -> &F {
+        &self.facts
+    }
+}
+
+impl<F: RequestFlowFactsPort> FlowItemResolver for PgRequestFlowResolver<F> {
+    fn resolve_flow_item<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        actor: &'a FlowResolutionActor,
+        kind: FlowKind,
+        id: &'a str,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, ResolvedFlowFact, BusinessError> {
+        Box::pin(async move {
+            match kind {
+                FlowKind::Request => {
+                    resolve_document(
+                        connection,
+                        actor,
+                        kind,
+                        id,
+                        now,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        Some(&self.facts),
                     )
                     .await
                 }
@@ -731,7 +784,7 @@ impl<W: WorkforceFlowPurchaseGuard> FlowItemResolver for PgPayrollFlowResolver<W
 /// + facts port, and guarded `expense` behind the bound People
 /// Payroll purchase guard + route-stack facts port.
 #[derive(Debug)]
-pub struct PgCombinedFlowResolver<I, W, J, G, F, V, S, E, FE> {
+pub struct PgCombinedFlowResolver<I, W, J, G, F, V, S, E, FE, RF> {
     inventory: PgInventoryFlowResolver<I>,
     leave: PgLeaveFlowResolver<W>,
     journal: PgJournalFlowResolver<J>,
@@ -739,6 +792,7 @@ pub struct PgCombinedFlowResolver<I, W, J, G, F, V, S, E, FE> {
     invoice: PgInvoiceFlowResolver<V, S>,
     expense: PgExpenseFlowResolver<E, FE>,
     payroll: PgPayrollFlowResolver<W>,
+    request: PgRequestFlowResolver<RF>,
 }
 
 impl<
@@ -751,7 +805,8 @@ impl<
     S: InvoiceFlowFactsPort,
     E: ExpenseFlowGuard,
     FE: ExpenseFlowFactsPort,
-> PgCombinedFlowResolver<I, W, J, G, F, V, S, E, FE>
+    RF: RequestFlowFactsPort,
+> PgCombinedFlowResolver<I, W, J, G, F, V, S, E, FE, RF>
 {
     pub fn new(
         inventory: PgInventoryFlowResolver<I>,
@@ -761,6 +816,7 @@ impl<
         invoice: PgInvoiceFlowResolver<V, S>,
         expense: PgExpenseFlowResolver<E, FE>,
         payroll: PgPayrollFlowResolver<W>,
+        request: PgRequestFlowResolver<RF>,
     ) -> Self {
         Self {
             inventory,
@@ -770,6 +826,7 @@ impl<
             invoice,
             expense,
             payroll,
+            request,
         }
     }
 
@@ -797,6 +854,10 @@ impl<
         &self.expense
     }
 
+    pub fn request(&self) -> &PgRequestFlowResolver<RF> {
+        &self.request
+    }
+
     pub fn payroll(&self) -> &PgPayrollFlowResolver<W> {
         &self.payroll
     }
@@ -812,7 +873,8 @@ impl<
     S: InvoiceFlowFactsPort,
     E: ExpenseFlowGuard,
     FE: ExpenseFlowFactsPort,
-> FlowItemResolver for PgCombinedFlowResolver<I, W, J, G, F, V, S, E, FE>
+    RF: RequestFlowFactsPort,
+> FlowItemResolver for PgCombinedFlowResolver<I, W, J, G, F, V, S, E, FE, RF>
 {
     fn resolve_flow_item<'a>(
         &'a self,
@@ -859,7 +921,12 @@ impl<
                         .resolve_flow_item(connection, actor, kind, id, now)
                         .await
                 }
-                FlowKind::StaffTask | FlowKind::Request | FlowKind::Record => {
+                FlowKind::Request => {
+                    self.request
+                        .resolve_flow_item(connection, actor, kind, id, now)
+                        .await
+                }
+                FlowKind::StaffTask | FlowKind::Record => {
                     PgUnguardedFlowResolver
                         .resolve_flow_item(connection, actor, kind, id, now)
                         .await
@@ -884,6 +951,7 @@ async fn resolve_document(
     invoice_facts: Option<&dyn InvoiceFlowFactsPort>,
     expense_guard: Option<&dyn ExpenseFlowGuard>,
     expense_facts: Option<&dyn ExpenseFlowFactsPort>,
+    request_facts: Option<&dyn RequestFlowFactsPort>,
 ) -> TxResult<ResolvedFlowFact> {
     // Retained pre-guard order: purchase access (and its scoped
     // source read) runs before the flow record is read.
@@ -943,10 +1011,6 @@ async fn resolve_document(
     };
     let row = row_fields(&document);
     let scope = scope_for(&row);
-    if kind == FlowKind::Request && field(&row, "kind") != "service" {
-        return Err(flow_request_route_unavailable().into());
-    }
-
     let now_ms = now.get();
     let people: HashSet<String> = sqlx::query_scalar::<_, String>(SQL_WORKFLOW_FLOW_ROUTING_PEOPLE)
         .bind(&scope.company)
@@ -1203,6 +1267,107 @@ async fn resolve_document(
             }
         }
         FlowKind::Request => {
+            if field(&row, "kind") != "service" {
+                let port = request_facts.ok_or_else(|| flow_kind_unavailable())?;
+                let approval = parse_request_approval(field(&row, "approval_json"))?;
+                let owner = first_truthy_field(
+                    &row,
+                    &[
+                        "requester_user_id",
+                        "claimant_user_id",
+                        "creator_user_id",
+                        "created_by",
+                    ],
+                )
+                .to_owned();
+                let excluded_entry = field(&row, "created_by").to_owned();
+                let excluded = [excluded_entry.as_str()];
+                if approval.route_steps.is_none() && field(&row, "kind") == "purchase" {
+                    inputs.request_fresh_route = Some(
+                        port.request_purchase_route(
+                            connection,
+                            actor,
+                            &scope.company,
+                            &owner,
+                            &excluded,
+                            now,
+                        )
+                        .await?,
+                    );
+                }
+                let use_purchase = approval.strict || inputs.request_fresh_route.is_some();
+                if use_purchase {
+                    let route_steps: Vec<RequestRouteStepFact> = match &approval.route_steps {
+                        Some(saved) => saved.clone(),
+                        None => inputs
+                            .request_fresh_route
+                            .as_ref()
+                            .map(|fresh| {
+                                fresh
+                                    .steps
+                                    .iter()
+                                    .map(|step| RequestRouteStepFact {
+                                        stage: step.stage.clone(),
+                                        user_id: Some(step.user_id.clone()),
+                                        candidate_user_ids: step.candidate_user_ids.clone(),
+                                        required_role: step.required_role.clone(),
+                                        snapshot_department_policy: step.snapshot_department_policy,
+                                    })
+                                    .collect()
+                            })
+                            .unwrap_or_default(),
+                    };
+                    let mut pools = std::collections::BTreeMap::new();
+                    for (index, step) in route_steps.iter().enumerate() {
+                        if approval
+                            .decisions
+                            .iter()
+                            .any(|decision| decision.stage == step.stage)
+                        {
+                            continue;
+                        }
+                        let prior: Vec<&str> = approval
+                            .decisions
+                            .iter()
+                            .filter(|decision| {
+                                route_steps
+                                    .iter()
+                                    .position(|candidate| candidate.stage == decision.stage)
+                                    .is_some_and(|position| position < index)
+                            })
+                            .map(|decision| decision.user_id.as_str())
+                            .collect();
+                        let candidates = port
+                            .request_spending_step_candidates(
+                                connection,
+                                actor,
+                                scope.branch.as_deref(),
+                                scope.department.as_deref(),
+                                &owner,
+                                &excluded,
+                                step,
+                                &prior,
+                                now,
+                            )
+                            .await?;
+                        pools.insert(index, candidates);
+                    }
+                    inputs.request_step_pools = pools;
+                } else {
+                    inputs.request_department_route = Some(
+                        port.request_department_route(
+                            connection,
+                            actor,
+                            &scope.company,
+                            &owner,
+                            &excluded,
+                            now,
+                        )
+                        .await?,
+                    );
+                }
+                inputs.request_approval = Some(approval);
+            }
             let (handlers, leads) = request_handlers(connection, &scope, &row).await?;
             inputs.handler_ids = handlers;
             inputs.lead_ids = leads;
@@ -2454,6 +2619,11 @@ mod tests {
              ('step-e2','inst-exp-1',1,'prep-user','named','pending','accounts_review','[\"prep-user\"]','{}'),\
              ('step-e3','inst-exp-2',0,'mgr-user','department','approved','department_approval',NULL,'{}'),\
              ('step-e4','inst-exp-2',1,'prep-user','named','pending','accounts_review','[\"prep-user\"]','{}');\
+             INSERT INTO employee_requests(id,company_id,kind,category,title,requester_user_id,created_by,state,team_id,assignee_user_id,approval_json,created_at,updated_at) VALUES \
+             ('req-purchase','company','purchase','it','Laptops','owner-user','creator-user','awaiting_approval',NULL,NULL,'{}',1,1),\
+             ('req-saved','company','equipment','it','Laptop','owner-user','creator-user','awaiting_approval',NULL,NULL,'{\"route\":{\"steps\":[{\"stage\":\"department_approval\",\"userId\":\"mgr-user\",\"snapshot\":{\"departmentPolicyVersion\":1}},{\"stage\":\"accounts_review\",\"userId\":\"prep-user\",\"snapshot\":{\"spendingPolicy\":1}}]},\"decisions\":[{\"stage\":\"department_approval\",\"userId\":\"mgr-user\"}],\"currentStep\":1}',1,1),\
+             ('req-department','company','equipment','it','Laptop','owner-user','creator-user','awaiting_approval',NULL,NULL,'{\"pool\":[\"prep-user\"]}',1,1),\
+             ('req-denied','company','purchase','it','Laptop','owner-user','denied-creator','awaiting_approval',NULL,NULL,'{}',1,1);\
              INSERT INTO employee_requests(id,company_id,kind,category,title,requester_user_id,created_by,state,team_id,assignee_user_id,created_at,updated_at) VALUES \
              ('req-queued','company','service','facilities','Fix sink','owner-user','creator-user','queued',NULL,NULL,1,1),\
              ('req-progress','company','service','facilities','Fix sink','owner-user','creator-user','in_progress','team-1','mgr-user',1,1),\
@@ -2694,7 +2864,15 @@ mod tests {
             // request (service): queued without a team has no eligible
             // staff; a teamed in-progress request resolves to its
             // assignee; blocked has no matching step (repair).
-            let fact = resolve_one(&resolver, &mut transaction, FlowKind::Request, "req-queued")
+            let request_resolver = PgRequestFlowResolver::new(FakeRequestFacts::default());
+            let fact = request_resolver
+                .resolve_flow_item(
+                    &mut transaction,
+                    &actor("a-owner"),
+                    FlowKind::Request,
+                    "req-queued",
+                    now(),
+                )
                 .await
                 .unwrap();
             assert_eq!(fact.has_current, true);
@@ -2702,14 +2880,16 @@ mod tests {
                 fact.blocker.as_deref(),
                 Some(crate::domain::flow_resolution::BLOCKER_NO_ELIGIBLE)
             );
-            let fact = resolve_one(
-                &resolver,
-                &mut transaction,
-                FlowKind::Request,
-                "req-progress",
-            )
-            .await
-            .unwrap();
+            let fact = request_resolver
+                .resolve_flow_item(
+                    &mut transaction,
+                    &actor("a-owner"),
+                    FlowKind::Request,
+                    "req-progress",
+                    now(),
+                )
+                .await
+                .unwrap();
             assert_eq!(
                 fact,
                 crate::domain::flow_resolution::ResolvedFlowFact {
@@ -2718,35 +2898,35 @@ mod tests {
                     manage_blocked: false,
                 }
             );
-            let fact = resolve_one(
-                &resolver,
-                &mut transaction,
-                FlowKind::Request,
-                "req-blocked",
-            )
-            .await
-            .unwrap();
+            let fact = request_resolver
+                .resolve_flow_item(
+                    &mut transaction,
+                    &actor("a-owner"),
+                    FlowKind::Request,
+                    "req-blocked",
+                    now(),
+                )
+                .await
+                .unwrap();
             assert_eq!(fact.has_current, false);
             assert_eq!(
                 fact.blocker.as_deref(),
                 Some(crate::domain::flow_resolution::BLOCKER_REPAIR)
             );
-            // Non-service requests need the spending-route ports.
-            let error = resolve_one(
-                &resolver,
-                &mut transaction,
-                FlowKind::Request,
-                "req-equipment",
-            )
-            .await
-            .unwrap_err();
-            match error {
-                PgTransactionError::Business(error) => {
-                    assert_eq!(error.kind, FailureKind::Unavailable);
-                    assert_eq!(error.code, "FLOW_REQUEST_ROUTE_PORT_UNAVAILABLE");
-                }
-                PgTransactionError::Persistence(_) => panic!("business error must stay business"),
-            }
+            // Non-service requests resolve through the department
+            // fallback (empty default route): draft step still current.
+            let fact = request_resolver
+                .resolve_flow_item(
+                    &mut transaction,
+                    &actor("a-owner"),
+                    FlowKind::Request,
+                    "req-equipment",
+                    now(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(fact.has_current, true);
+            assert_eq!(fact.blocker, None);
 
             // Batch alignment over the real resolver + authority read.
             let probe = PgFlowRouting::new(PgUnguardedFlowResolver);
@@ -2996,6 +3176,7 @@ mod tests {
                     FakeExpenseFacts::default(),
                 ),
                 PgPayrollFlowResolver::new(FakeWorkforceGuard::default()),
+                PgRequestFlowResolver::new(FakeRequestFacts::default()),
             );
 
             // Draft count: granted guard, owner primary, no block.
@@ -3574,6 +3755,107 @@ mod tests {
         }
     }
 
+    /// Scripted request facts port: fresh purchase routes keyed by
+    /// excluded[0], one department route, step pools keyed by stage.
+    #[derive(Default)]
+    struct FakeRequestFacts {
+        purchase: std::collections::HashMap<
+            String,
+            Result<ExpenseRouteFact, (FailureKind, &'static str, &'static str)>,
+        >,
+        department: ExpenseRouteFact,
+        pools: std::collections::HashMap<String, Vec<String>>,
+        calls: Mutex<Vec<String>>,
+    }
+
+    impl FakeRequestFacts {
+        fn purchase(mut self, excluded0: &str, fact: ExpenseRouteFact) -> Self {
+            self.purchase.insert(excluded0.to_owned(), Ok(fact));
+            self
+        }
+        fn purchase_denied(mut self, excluded0: &str) -> Self {
+            self.purchase.insert(
+                excluded0.to_owned(),
+                Err((
+                    FailureKind::Forbidden,
+                    "PACKAGE_REQUIRED",
+                    "This package does not permit the requested work.",
+                )),
+            );
+            self
+        }
+        fn department(mut self, fact: ExpenseRouteFact) -> Self {
+            self.department = fact;
+            self
+        }
+        fn pool(mut self, stage: &str, users: Vec<String>) -> Self {
+            self.pools.insert(stage.to_owned(), users);
+            self
+        }
+    }
+
+    impl RequestFlowFactsPort for FakeRequestFacts {
+        fn request_purchase_route<'a>(
+            &'a self,
+            _connection: &'a mut PgConnection,
+            _actor: &'a FlowResolutionActor,
+            _company: &'a str,
+            _owner: &'a str,
+            excluded: &'a [&'a str],
+            _now: TimestampMillis,
+        ) -> PgWorkFuture<'a, ExpenseRouteFact, BusinessError> {
+            self.calls.lock().unwrap().push("purchase".into());
+            let key = excluded.first().copied().unwrap_or_default().to_owned();
+            let result = match self.purchase.get(&key) {
+                Some(Ok(fact)) => Ok(fact.clone()),
+                Some(Err((kind, code, message))) => {
+                    Err(BusinessError::new(kind.clone(), code, message))
+                }
+                None => Ok(ExpenseRouteFact::default()),
+            };
+            Box::pin(async move { result.map_err(PgTransactionError::from) })
+        }
+
+        fn request_department_route<'a>(
+            &'a self,
+            _connection: &'a mut PgConnection,
+            _actor: &'a FlowResolutionActor,
+            _company: &'a str,
+            _owner: &'a str,
+            _excluded: &'a [&'a str],
+            _now: TimestampMillis,
+        ) -> PgWorkFuture<'a, ExpenseRouteFact, BusinessError> {
+            self.calls.lock().unwrap().push("department".into());
+            let fact = self.department.clone();
+            Box::pin(async move { Ok(fact) })
+        }
+
+        fn request_spending_step_candidates<'a>(
+            &'a self,
+            _connection: &'a mut PgConnection,
+            _actor: &'a FlowResolutionActor,
+            _branch: Option<&'a str>,
+            _department: Option<&'a str>,
+            _owner: &'a str,
+            _preparers: &'a [&'a str],
+            step: &'a RequestRouteStepFact,
+            _decisions: &'a [&'a str],
+            _now: TimestampMillis,
+        ) -> PgWorkFuture<'a, Vec<String>, BusinessError> {
+            self.calls.lock().unwrap().push(format!(
+                "candidates:{}",
+                step.stage.as_deref().unwrap_or("")
+            ));
+            let users = step
+                .stage
+                .as_deref()
+                .and_then(|stage| self.pools.get(stage))
+                .cloned()
+                .unwrap_or_default();
+            Box::pin(async move { Ok(users) })
+        }
+    }
+
     #[tokio::test]
     async fn pg_leave_flow_resolver_derivation() {
         if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
@@ -3627,6 +3909,7 @@ mod tests {
                     FakeExpenseFacts::default(),
                 ),
                 PgPayrollFlowResolver::new(FakeWorkforceGuard::default()),
+                PgRequestFlowResolver::new(FakeRequestFacts::default()),
             );
 
             // Route-derived steps: owner -> mgr (named) -> prep (hr).
@@ -3882,6 +4165,7 @@ mod tests {
                     FakeExpenseFacts::default(),
                 ),
                 PgPayrollFlowResolver::new(FakeWorkforceGuard::default()),
+                PgRequestFlowResolver::new(FakeRequestFacts::default()),
             );
 
             // Manual journal: two finance candidates, no saved
@@ -4123,6 +4407,7 @@ mod tests {
                     FakeExpenseFacts::default(),
                 ),
                 PgPayrollFlowResolver::new(FakeWorkforceGuard::default()),
+                PgRequestFlowResolver::new(FakeRequestFacts::default()),
             );
 
             // Non-strict draft: independent finance pool has two
@@ -4510,6 +4795,7 @@ mod tests {
                     FakeExpenseFacts::default(),
                 ),
                 PgPayrollFlowResolver::new(FakeWorkforceGuard::default()),
+                PgRequestFlowResolver::new(FakeRequestFacts::default()),
             );
 
             // Fulfilled + stock-GL witness remaps to stock_gl.
@@ -4745,6 +5031,7 @@ mod tests {
             let make_facts = || {
                 let step = |stage: &str, user: &str, candidates: Vec<&str>, policy: bool| {
                     crate::domain::flow_resolution::ExpenseRouteStepFact {
+                        required_role: None,
                         user_id: user.into(),
                         authority: "named".into(),
                         candidate_user_ids: candidates.into_iter().map(str::to_owned).collect(),
@@ -4786,6 +5073,7 @@ mod tests {
                 ),
                 PgExpenseFlowResolver::new(make_guard(), make_facts()),
                 PgPayrollFlowResolver::new(FakeWorkforceGuard::default()),
+                PgRequestFlowResolver::new(FakeRequestFacts::default()),
             );
 
             // Fresh route policy department (v1 in_review remap).
@@ -5052,6 +5340,7 @@ mod tests {
                     FakeExpenseFacts::default(),
                 ),
                 PgPayrollFlowResolver::new(make_guard(false, true)),
+                PgRequestFlowResolver::new(FakeRequestFacts::default()),
             );
             let probe = PgFlowRouting::new(combined);
             let items = vec![
@@ -5080,6 +5369,212 @@ mod tests {
                         has_current: true,
                         blocker: None,
                     }),
+                    Some(RoutingFlowFact {
+                        can_manage: true,
+                        has_current: true,
+                        blocker: None,
+                    }),
+                    None,
+                ]
+            );
+            transaction.rollback().await.unwrap();
+        })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn pg_request_flow_resolver_derivation() {
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            return;
+        }
+        fixture::with_database(2, |pool| async move {
+            setup_flow(&pool).await;
+            let mut connection = pool.raw().acquire().await.unwrap();
+            let mut transaction = connection.begin().await.unwrap();
+            let route_step = |stage: &str, user: &str, candidates: Vec<&str>| {
+                crate::domain::flow_resolution::ExpenseRouteStepFact {
+                    user_id: user.into(),
+                    authority: "named".into(),
+                    candidate_user_ids: candidates.into_iter().map(str::to_owned).collect(),
+                    required_role: Some("people_manager".into()),
+                    stage: Some(stage.into()),
+                    snapshot_department_policy: false,
+                }
+            };
+            let make_facts = || {
+                FakeRequestFacts::default()
+                    .purchase(
+                        "creator-user",
+                        crate::domain::flow_resolution::ExpenseRouteFact {
+                            steps: vec![
+                                route_step("department_approval", "mgr-user", vec!["mgr-user"]),
+                                route_step("accounts_review", "prep-user", vec!["prep-user"]),
+                            ],
+                            blocked_reason: None,
+                        },
+                    )
+                    .purchase_denied("denied-creator")
+                    .department(crate::domain::flow_resolution::ExpenseRouteFact {
+                        steps: vec![route_step(
+                            "department_approval",
+                            "mgr-user",
+                            vec!["mgr-user", "prep-user"],
+                        )],
+                        blocked_reason: None,
+                    })
+                    .pool("department_approval", vec!["mgr-user".into()])
+                    .pool("accounts_review", vec!["prep-user".into()])
+            };
+            let request = PgRequestFlowResolver::new(make_facts());
+            let combined = PgCombinedFlowResolver::new(
+                PgInventoryFlowResolver::new(FakeInventoryGuard::default()),
+                PgLeaveFlowResolver::new(FakeWorkforceGuard::default()),
+                PgJournalFlowResolver::new(FakeJournalGuard::default()),
+                PgOrderFlowResolver::new(
+                    FakeCommerceGuard::default(),
+                    FakeCommerceFacts::default(),
+                ),
+                PgInvoiceFlowResolver::new(
+                    FakeInvoiceGuard::default(),
+                    FakeInvoiceFacts::default(),
+                ),
+                PgExpenseFlowResolver::new(
+                    FakeExpenseGuard::default(),
+                    FakeExpenseFacts::default(),
+                ),
+                PgPayrollFlowResolver::new(FakeWorkforceGuard::default()),
+                PgRequestFlowResolver::new(make_facts()),
+            );
+
+            // Fresh purchase route: awaiting_approval remaps to the
+            // first purchase step by stage name.
+            let fact = request
+                .resolve_flow_item(
+                    &mut transaction,
+                    &actor("a-owner"),
+                    FlowKind::Request,
+                    "req-purchase",
+                    now(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(
+                fact,
+                crate::domain::flow_resolution::ResolvedFlowFact {
+                    has_current: true,
+                    blocker: None,
+                    manage_blocked: false,
+                }
+            );
+            // Saved route: decision wins on step 0, pool port fills
+            // step 1, policy keys are positional, currentStep=1.
+            let fact = request
+                .resolve_flow_item(
+                    &mut transaction,
+                    &actor("a-owner"),
+                    FlowKind::Request,
+                    "req-saved",
+                    now(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(
+                fact,
+                crate::domain::flow_resolution::ResolvedFlowFact {
+                    has_current: true,
+                    blocker: None,
+                    manage_blocked: false,
+                }
+            );
+            // Department-only fallback: approval pool filters the
+            // department route's first-step candidates to prep-user.
+            let fact = request
+                .resolve_flow_item(
+                    &mut transaction,
+                    &actor("a-owner"),
+                    FlowKind::Request,
+                    "req-department",
+                    now(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(
+                fact,
+                crate::domain::flow_resolution::ResolvedFlowFact {
+                    has_current: true,
+                    blocker: None,
+                    manage_blocked: false,
+                }
+            );
+            // Fresh-route denial propagates Forbidden at resolver level.
+            let error = request
+                .resolve_flow_item(
+                    &mut transaction,
+                    &actor("a-owner"),
+                    FlowKind::Request,
+                    "req-denied",
+                    now(),
+                )
+                .await
+                .unwrap_err();
+            match error {
+                PgTransactionError::Business(error) => {
+                    assert_eq!(error.kind, FailureKind::Forbidden);
+                    assert_eq!(error.code, "PACKAGE_REQUIRED");
+                }
+                PgTransactionError::Persistence(_) => panic!("business error must stay business"),
+            }
+            // Sibling resolvers refuse request loudly.
+            let error = PgUnguardedFlowResolver
+                .resolve_flow_item(
+                    &mut transaction,
+                    &actor("a-owner"),
+                    FlowKind::Request,
+                    "req-purchase",
+                    now(),
+                )
+                .await
+                .unwrap_err();
+            match error {
+                PgTransactionError::Business(error) => {
+                    assert_eq!(error.code, "FLOW_KIND_NOT_IN_THIS_RESOLVER")
+                }
+                PgTransactionError::Persistence(_) => panic!("business error must stay business"),
+            }
+
+            // Batch alignment through the combined resolver.
+            let probe = PgFlowRouting::new(combined);
+            let items = vec![
+                FlowResolutionRef {
+                    flow_kind: "request".into(),
+                    id: "req-purchase".into(),
+                },
+                FlowResolutionRef {
+                    flow_kind: "request".into(),
+                    id: "req-denied".into(),
+                },
+                FlowResolutionRef {
+                    flow_kind: "request".into(),
+                    id: "req-saved".into(),
+                },
+                FlowResolutionRef {
+                    flow_kind: "landed_cost".into(),
+                    id: "landed-1".into(),
+                },
+            ];
+            let facts = probe
+                .resolve_batch(&mut transaction, &actor("a-owner"), &items, now())
+                .await
+                .unwrap();
+            assert_eq!(
+                facts,
+                vec![
+                    Some(RoutingFlowFact {
+                        can_manage: true,
+                        has_current: true,
+                        blocker: None,
+                    }),
+                    None,
                     Some(RoutingFlowFact {
                         can_manage: true,
                         has_current: true,

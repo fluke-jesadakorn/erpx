@@ -287,6 +287,7 @@ pub struct ExpenseRouteStepFact {
     pub user_id: String,
     pub authority: String,
     pub candidate_user_ids: Vec<String>,
+    pub required_role: Option<String>,
     pub stage: Option<String>,
     pub snapshot_department_policy: bool,
 }
@@ -296,6 +297,169 @@ pub struct ExpenseRouteStepFact {
 pub struct ExpenseRouteFact {
     pub steps: Vec<ExpenseRouteStepFact>,
     pub blocked_reason: Option<String>,
+}
+
+/// One saved-route step from a request's `approval_json` route.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct RequestRouteStepFact {
+    pub stage: Option<String>,
+    pub user_id: Option<String>,
+    pub candidate_user_ids: Vec<String>,
+    pub required_role: Option<String>,
+    pub snapshot_department_policy: bool,
+}
+
+/// One saved approval decision from `approval_json`.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RequestDecisionFact {
+    pub stage: Option<String>,
+    pub user_id: String,
+}
+
+/// Parsed `approval_json` for a non-service request: the saved
+/// route (when present), decisions, current step, approval pool,
+/// and the strict/policy verdicts the retained branch computes.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct RequestApprovalFact {
+    pub route_steps: Option<Vec<RequestRouteStepFact>>,
+    pub decisions: Vec<RequestDecisionFact>,
+    pub current_step: Option<i64>,
+    pub pool: Option<Vec<String>>,
+    pub strict: bool,
+    pub policy: bool,
+}
+
+fn snapshot_truthy(object: &serde_json::Map<String, serde_json::Value>, key: &str) -> bool {
+    object.get(key).is_some_and(|value| match value {
+        serde_json::Value::Bool(flag) => *flag,
+        serde_json::Value::Number(number) => number.as_f64().is_some_and(|number| number != 0.0),
+        serde_json::Value::String(text) => !text.is_empty(),
+        serde_json::Value::Null => false,
+        _ => true,
+    })
+}
+
+/// Parse the retained `approval_json` shape. Empty text reads as the
+/// retained `{}` default; malformed JSON fails like the retained
+/// `JSON.parse` (non-skip propagation at the resolver).
+pub fn parse_request_approval(text: &str) -> Result<RequestApprovalFact, BusinessError> {
+    if text.is_empty() {
+        return Ok(RequestApprovalFact::default());
+    }
+    let parsed: serde_json::Value = serde_json::from_str(text).map_err(|_| document_invalid())?;
+    let Some(object) = parsed.as_object() else {
+        return Ok(RequestApprovalFact::default());
+    };
+    let route_steps = object
+        .get("route")
+        .and_then(serde_json::Value::as_object)
+        .and_then(|route| route.get("steps"))
+        .and_then(serde_json::Value::as_array)
+        .map(|steps| {
+            steps
+                .iter()
+                .filter_map(|step| {
+                    let step = step.as_object()?;
+                    let snapshot = step.get("snapshot").and_then(serde_json::Value::as_object);
+                    Some(RequestRouteStepFact {
+                        stage: step
+                            .get("stage")
+                            .and_then(serde_json::Value::as_str)
+                            .map(str::to_owned),
+                        user_id: step
+                            .get("userId")
+                            .and_then(serde_json::Value::as_str)
+                            .map(str::to_owned),
+                        candidate_user_ids: step
+                            .get("candidateUserIds")
+                            .and_then(serde_json::Value::as_array)
+                            .map(|ids| {
+                                ids.iter()
+                                    .filter_map(serde_json::Value::as_str)
+                                    .map(str::to_owned)
+                                    .collect()
+                            })
+                            .unwrap_or_default(),
+                        required_role: step
+                            .get("requiredRole")
+                            .and_then(serde_json::Value::as_str)
+                            .map(str::to_owned),
+                        snapshot_department_policy: snapshot.is_some_and(|snapshot| {
+                            snapshot.contains_key("departmentPolicyVersion")
+                        }),
+                    })
+                })
+                .collect()
+        });
+    // Strict/policy verdicts from the raw snapshots (truthiness rules).
+    let (strict, policy) = match (object.get("route").and_then(serde_json::Value::as_object)) {
+        Some(route) => {
+            let steps = route.get("steps").and_then(serde_json::Value::as_array);
+            let mut strict = false;
+            let mut policy = false;
+            if let Some(steps) = steps {
+                for step in steps {
+                    if let Some(snapshot) = step
+                        .as_object()
+                        .and_then(|s| s.get("snapshot"))
+                        .and_then(serde_json::Value::as_object)
+                    {
+                        if snapshot.contains_key("departmentPolicyVersion") {
+                            policy = true;
+                        }
+                        if snapshot_truthy(snapshot, "spendingPolicy")
+                            || snapshot.contains_key("departmentPolicyVersion")
+                        {
+                            strict = true;
+                        }
+                    }
+                }
+            }
+            (strict, policy)
+        }
+        None => (false, false),
+    };
+    let decisions = object
+        .get("decisions")
+        .and_then(serde_json::Value::as_array)
+        .map(|decisions| {
+            decisions
+                .iter()
+                .filter_map(|decision| {
+                    let decision = decision.as_object()?;
+                    Some(RequestDecisionFact {
+                        stage: decision
+                            .get("stage")
+                            .and_then(serde_json::Value::as_str)
+                            .map(str::to_owned),
+                        user_id: decision
+                            .get("userId")
+                            .and_then(serde_json::Value::as_str)?
+                            .to_owned(),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let pool = object
+        .get("pool")
+        .and_then(serde_json::Value::as_array)
+        .map(|pool| {
+            pool.iter()
+                .filter_map(serde_json::Value::as_str)
+                .map(str::to_owned)
+                .collect()
+        });
+    Ok(RequestApprovalFact {
+        route_steps,
+        decisions,
+        current_step: object
+            .get("currentStep")
+            .and_then(serde_json::Value::as_i64),
+        pool,
+        strict,
+        policy,
+    })
 }
 
 /// Owner facts `definitions()` reads for the four unguarded kinds,
@@ -345,6 +509,14 @@ pub struct DefinitionInputs {
     pub expense_spending_finance: Vec<String>,
     pub expense_spending_treasury: Vec<String>,
     pub expense_journal_posted_by: Option<String>,
+    /// Non-service request inputs: the parsed approval, the fresh
+    /// purchase route (only when no saved route exists), the
+    /// department-only fallback route, and per-step spending pools
+    /// keyed by route-step index (undecided steps only).
+    pub request_approval: Option<RequestApprovalFact>,
+    pub request_fresh_route: Option<ExpenseRouteFact>,
+    pub request_department_route: Option<ExpenseRouteFact>,
+    pub request_step_pools: std::collections::BTreeMap<usize, Vec<String>>,
 }
 
 /// The commerce facts of one `order` flow item (workflow mirror of
@@ -734,6 +906,116 @@ pub fn definitions(
                 vec![draft_owner.clone()],
                 Some(draft_owner.clone()),
             ));
+            if field(row, "kind") != "service" {
+                let approval = inputs.request_approval.clone().unwrap_or_default();
+                let fresh = inputs.request_fresh_route.as_ref();
+                if approval.strict || fresh.is_some() {
+                    // Unified purchase-step source: saved route when
+                    // present, else the fresh route's steps.
+                    struct SourceStep {
+                        stage: Option<String>,
+                        user_id: Option<String>,
+                        required_role: Option<String>,
+                        snapshot_department_policy: bool,
+                    }
+                    let source: Vec<SourceStep> = match &approval.route_steps {
+                        Some(saved) => saved
+                            .iter()
+                            .map(|step| SourceStep {
+                                stage: step.stage.clone(),
+                                user_id: step.user_id.clone(),
+                                required_role: step.required_role.clone(),
+                                snapshot_department_policy: step.snapshot_department_policy,
+                            })
+                            .collect(),
+                        None => fresh
+                            .map(|fresh| {
+                                fresh
+                                    .steps
+                                    .iter()
+                                    .map(|step| SourceStep {
+                                        stage: step.stage.clone(),
+                                        user_id: Some(step.user_id.clone()),
+                                        required_role: step.required_role.clone(),
+                                        snapshot_department_policy: step.snapshot_department_policy,
+                                    })
+                                    .collect()
+                            })
+                            .unwrap_or_default(),
+                    };
+                    for (index, source_step) in source.iter().enumerate() {
+                        let decision = approval
+                            .decisions
+                            .iter()
+                            .find(|decision| decision.stage == source_step.stage);
+                        let ids: Vec<String> = match decision {
+                            Some(decision) => vec![decision.user_id.clone()],
+                            None => inputs
+                                .request_step_pools
+                                .get(&index)
+                                .cloned()
+                                .unwrap_or_default(),
+                        };
+                        let preferred = match decision {
+                            Some(decision) => Some(decision.user_id.clone()),
+                            None => source_step.user_id.clone(),
+                        };
+                        let key = if approval.policy {
+                            format!("purchase_{index}")
+                        } else {
+                            format!(
+                                "purchase_{}",
+                                source_step.stage.as_deref().unwrap_or("undefined")
+                            )
+                        };
+                        steps.push(step(
+                            &key,
+                            if source_step.snapshot_department_policy {
+                                "personal_approver"
+                            } else {
+                                source_step
+                                    .required_role
+                                    .as_deref()
+                                    .unwrap_or("people_manager")
+                            },
+                            ids,
+                            preferred,
+                        ));
+                    }
+                    if current == "awaiting_approval" {
+                        current = if approval.policy {
+                            format!("purchase_{}", approval.current_step.unwrap_or(0))
+                        } else {
+                            format!(
+                                "purchase_{}",
+                                source
+                                    .get(
+                                        usize::try_from(approval.current_step.unwrap_or(0))
+                                            .unwrap_or(usize::MAX)
+                                    )
+                                    .and_then(|step| step.stage.as_deref())
+                                    .unwrap_or("undefined")
+                            )
+                        };
+                    }
+                } else {
+                    let ids: Vec<String> = inputs
+                        .request_department_route
+                        .as_ref()
+                        .and_then(|route| route.steps.first())
+                        .map(|step| {
+                            step.candidate_user_ids
+                                .iter()
+                                .filter(|id| {
+                                    approval.pool.as_ref().is_none_or(|pool| pool.contains(*id))
+                                })
+                                .cloned()
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    steps.push(step("awaiting_approval", "people_manager", ids, None));
+                }
+            }
             steps.push(step("queued", "team_lead", inputs.lead_ids.clone(), None));
             let assignee = field(row, "assignee_user_id");
             steps.push(step(
@@ -2175,6 +2457,7 @@ mod tests {
     fn expense_definitions_route_policy_pool_and_exclusions() {
         let step_fact =
             |stage: &str, user: &str, candidates: Vec<&str>, policy: bool| ExpenseRouteStepFact {
+                required_role: None,
                 user_id: user.into(),
                 authority: "named".into(),
                 candidate_user_ids: candidates.into_iter().map(str::to_owned).collect(),
@@ -2346,6 +2629,98 @@ mod tests {
         // regardless of state (no draft/rejected special case).
         assert!(!payroll_history_denied(Some(&settle_denied)));
         assert!(payroll_manage_blocked(Some(&settle_denied)));
+    }
+
+    #[test]
+    fn request_approval_parsing_verdicts() {
+        let parsed = parse_request_approval(
+            "{\"route\":{\"steps\":[{\"stage\":\"department_approval\",\"userId\":\"mgr\",\"snapshot\":{\"departmentPolicyVersion\":1}},{\"stage\":\"accounts_review\",\"userId\":\"prep\",\"snapshot\":{\"spendingPolicy\":1}}]},\"decisions\":[{\"stage\":\"department_approval\",\"userId\":\"mgr\"}],\"currentStep\":1,\"pool\":[\"prep\"]}",
+        )
+        .unwrap();
+        assert!(parsed.policy);
+        assert!(parsed.strict);
+        assert_eq!(parsed.current_step, Some(1));
+        assert_eq!(parsed.pool.as_deref(), Some(["prep".to_owned()].as_slice()));
+        assert_eq!(parsed.route_steps.as_ref().unwrap().len(), 2);
+        assert_eq!(parsed.decisions[0].user_id, "mgr");
+
+        let empty = parse_request_approval("").unwrap();
+        assert_eq!(empty, RequestApprovalFact::default());
+        let no_route = parse_request_approval("{\"currentStep\":0}").unwrap();
+        assert!(no_route.route_steps.is_none());
+        assert!(!no_route.strict && !no_route.policy);
+        assert_eq!(
+            parse_request_approval("not-json").unwrap_err().code,
+            "FLOW_DOCUMENT_INVALID"
+        );
+    }
+
+    #[test]
+    fn request_definitions_purchase_and_department_branches() {
+        let row = row_of(vec![
+            ("state", "awaiting_approval"),
+            ("kind", "equipment"),
+            ("created_by", "creator"),
+            ("requester_user_id", "owner"),
+        ]);
+        // Saved route: policy keys purchase_<index>, decision wins
+        // over the pool port for the decided step.
+        let approval = parse_request_approval(
+            "{\"route\":{\"steps\":[{\"stage\":\"department_approval\",\"userId\":\"mgr\",\"snapshot\":{\"departmentPolicyVersion\":1}},{\"stage\":\"accounts_review\",\"userId\":\"prep\",\"snapshot\":{\"spendingPolicy\":1}}]},\"decisions\":[{\"stage\":\"department_approval\",\"userId\":\"boss\"}],\"currentStep\":1}",
+        )
+        .unwrap();
+        let inputs = DefinitionInputs {
+            request_approval: Some(approval),
+            request_step_pools: [(1, vec!["prep".to_owned()])].into_iter().collect(),
+            handler_ids: vec!["worker".into()],
+            lead_ids: vec!["lead".into()],
+            ..DefinitionInputs::default()
+        };
+        let resolved = definitions(FlowKind::Request, &row, &inputs).unwrap();
+        assert_eq!(resolved.current, "purchase_1");
+        let first = resolved
+            .steps
+            .iter()
+            .find(|step| step.key == "purchase_0")
+            .unwrap();
+        assert_eq!(first.role, "personal_approver");
+        assert_eq!(first.ids, ["boss"]);
+        let second = resolved
+            .steps
+            .iter()
+            .find(|step| step.key == "purchase_1")
+            .unwrap();
+        assert_eq!(second.ids, ["prep"]);
+
+        // Department-only fallback: pool filters route candidates.
+        let inputs = DefinitionInputs {
+            request_approval: Some(RequestApprovalFact {
+                pool: Some(vec!["prep".into()]),
+                ..RequestApprovalFact::default()
+            }),
+            request_department_route: Some(ExpenseRouteFact {
+                steps: vec![ExpenseRouteStepFact {
+                    user_id: "mgr".into(),
+                    authority: "department".into(),
+                    candidate_user_ids: vec!["mgr".into(), "prep".into()],
+                    required_role: None,
+                    stage: Some("department_approval".into()),
+                    snapshot_department_policy: false,
+                }],
+                blocked_reason: None,
+            }),
+            handler_ids: vec!["worker".into()],
+            lead_ids: vec!["lead".into()],
+            ..DefinitionInputs::default()
+        };
+        let resolved = definitions(FlowKind::Request, &row, &inputs).unwrap();
+        let awaiting = resolved
+            .steps
+            .iter()
+            .find(|step| step.key == "awaiting_approval")
+            .unwrap();
+        assert_eq!(awaiting.ids, ["prep"]);
+        assert_eq!(resolved.current, "awaiting_approval");
     }
 
     #[test]

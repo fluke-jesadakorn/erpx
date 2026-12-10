@@ -26,7 +26,7 @@
 //! deterministic (the retained pooled fan-out observes the same facts).
 use crate::domain::flow_resolution::{
     ExpenseRouteFact, FlowResolutionActor, FlowResolutionRef, InvoiceRequestFact, OrderFlowFacts,
-    PurchasedAccess, ResolvedFlowFact, RoutingFlowFact, assemble,
+    PurchasedAccess, RequestRouteStepFact, ResolvedFlowFact, RoutingFlowFact, assemble,
 };
 use crate::domain::routing_attention::FlowKind;
 use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
@@ -266,6 +266,47 @@ pub trait ExpenseFlowFactsPort: Send + Sync {
         branch_id: Option<&'a str>,
         department_id: Option<&'a str>,
         role: &'a str,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Vec<String>, BusinessError>;
+}
+
+/// The People Payroll spending-route reads the retained
+/// `definitions()` request branch consumes for non-service rows:
+/// the fresh purchase route (`expenseRoute` purchase kind), the
+/// department-only fallback route, and per-step spending
+/// candidates for undecided saved-route steps. Composition binds
+/// the landed People Payroll route ports here.
+pub trait RequestFlowFactsPort: Send + Sync {
+    fn request_purchase_route<'a>(
+        &'a self,
+        connection: &'a mut sqlx::PgConnection,
+        actor: &'a FlowResolutionActor,
+        company: &'a str,
+        owner: &'a str,
+        excluded: &'a [&'a str],
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, ExpenseRouteFact, BusinessError>;
+
+    fn request_department_route<'a>(
+        &'a self,
+        connection: &'a mut sqlx::PgConnection,
+        actor: &'a FlowResolutionActor,
+        company: &'a str,
+        owner: &'a str,
+        excluded: &'a [&'a str],
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, ExpenseRouteFact, BusinessError>;
+
+    fn request_spending_step_candidates<'a>(
+        &'a self,
+        connection: &'a mut sqlx::PgConnection,
+        actor: &'a FlowResolutionActor,
+        branch_id: Option<&'a str>,
+        department_id: Option<&'a str>,
+        owner: &'a str,
+        preparers: &'a [&'a str],
+        step: &'a RequestRouteStepFact,
+        decisions: &'a [&'a str],
         now: TimestampMillis,
     ) -> PgWorkFuture<'a, Vec<String>, BusinessError>;
 }
