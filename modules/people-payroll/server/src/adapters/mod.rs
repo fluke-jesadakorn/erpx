@@ -13,6 +13,7 @@ pub(crate) mod native_guard_sql;
 pub(crate) mod native_lock_sql;
 pub(crate) mod native_read_sql;
 pub(crate) mod overtime_work;
+pub(crate) mod retirement_work;
 pub(crate) mod roster_position_exit_postgres;
 pub(crate) mod workforce;
 pub(crate) mod workforce_reference;
