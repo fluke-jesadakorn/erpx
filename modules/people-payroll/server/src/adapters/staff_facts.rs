@@ -26,8 +26,10 @@ pub struct StaffPersonFact {
     pub user_id: String,
     pub person_id: String,
     pub legal_name: String,
+    pub branch_id: Option<String>,
     pub department_id: Option<String>,
     pub position_id: Option<String>,
+    pub level_id: Option<String>,
     pub level_number: Option<i64>,
     pub manager_person_id: Option<String>,
     pub engagement_id: String,
@@ -78,8 +80,8 @@ pub async fn staff_people(
     company_id: &str,
 ) -> Result<Vec<StaffPersonFact>, BusinessError> {
     let company = CompanyId::new(company_id)?;
-    let rows = sqlx::query_as::<_, (String, String, String, Option<String>, Option<String>, Option<i32>, Option<String>, String, i64)>(
-        staff_people_query!("SELECT p.id,p.user_id,p.legal_name,e.department_id,e.position_id,l.level_number,e.manager_person_id,e.id,e.version"),
+    let rows = sqlx::query_as::<_, (String, String, String, Option<String>, Option<String>, Option<String>, Option<String>, Option<i32>, Option<String>, String, i64)>(
+        staff_people_query!("SELECT p.id,p.user_id,p.legal_name,e.branch_id,e.department_id,e.position_id,e.level_id,l.level_number,e.manager_person_id,e.id,e.version"),
     )
     .bind(company.as_str())
     .fetch_all(c)
@@ -92,8 +94,10 @@ pub async fn staff_people(
                 person_id,
                 user_id,
                 legal_name,
+                branch_id,
                 department_id,
                 position_id,
+                level_id,
                 level_number,
                 manager_person_id,
                 engagement_id,
@@ -102,8 +106,10 @@ pub async fn staff_people(
                 user_id,
                 person_id,
                 legal_name,
+                branch_id,
                 department_id,
                 position_id,
+                level_id,
                 level_number: level_number.map(i64::from),
                 manager_person_id,
                 engagement_id,

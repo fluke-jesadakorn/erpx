@@ -104,7 +104,7 @@ fn source_sql(kind: &str) -> String {
 }
 
 /// Retained `peoplePackageEnforcementMode` mirror.
-fn people_enforcement_mode() -> Result<PackageEnforcementMode, BusinessError> {
+pub(crate) fn people_enforcement_mode() -> Result<PackageEnforcementMode, BusinessError> {
     let mode = match std::env::var("ERPX_PEOPLE_PACKAGE_ENFORCEMENT")
         .ok()
         .as_deref()
@@ -251,9 +251,10 @@ async fn source_visible(
     Ok(query.fetch_one(&mut *connection).await?)
 }
 
-async fn purchased_decisions(
+pub(crate) async fn purchased_decisions(
     connection: &mut PgConnection,
     company: &str,
+    capability: &str,
     now: i64,
 ) -> TxResult<(
     bool,
@@ -303,7 +304,7 @@ async fn purchased_decisions(
     .collect::<Result<Vec<_>, sqlx::Error>>()?;
     let catalogue = catalogue()?;
     let decision = |purpose: CapabilityPurpose| {
-        catalogue.purchased_capability(&grants, company, "people.workforce", purpose, now, &history)
+        catalogue.purchased_capability(&grants, company, capability, purpose, now, &history)
     };
     Ok((
         decision(CapabilityPurpose::NewWork).allowed,
@@ -348,8 +349,13 @@ async fn leave_flow_read(
             history: true,
         }));
     }
-    let (new_work, settle_existing, history_decision) =
-        purchased_decisions(connection, &actor.company_id, now.get()).await?;
+    let (new_work, settle_existing, history_decision) = purchased_decisions(
+        connection,
+        &actor.company_id,
+        "people.workforce",
+        now.get(),
+    )
+    .await?;
     if !history_decision.allowed {
         return Err(BusinessError::new(
             FailureKind::Forbidden,

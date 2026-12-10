@@ -62,7 +62,10 @@ pub struct RosterPerson {
     pub department_id: Option<String>,
     pub position_id: Option<String>,
     pub manager_person_id: Option<String>,
+    pub level_id: Option<String>,
     pub level_number: Option<i64>,
+    pub engagement_id: String,
+    pub engagement_version: i64,
     pub status: String,
     pub person_status: String,
     pub start_date: String,
@@ -261,7 +264,10 @@ fn roster_person(row: &sqlx::postgres::PgRow) -> Result<RosterPerson, sqlx::Erro
         department_id: row.try_get("department_id")?,
         position_id: row.try_get("position_id")?,
         manager_person_id: row.try_get("manager_person_id")?,
+        level_id: row.try_get("level_id")?,
         level_number: row.try_get("level_number")?,
+        engagement_id: row.try_get("engagement_id")?,
+        engagement_version: row.try_get("engagement_version")?,
         status: row.try_get("status")?,
         person_status: row.try_get("person_status")?,
         start_date: row.try_get("start_date")?,
@@ -280,6 +286,63 @@ fn roster_position(row: &sqlx::postgres::PgRow) -> Result<RosterPosition, sqlx::
     })
 }
 
+/// The Organization roster people/positions for one company on the
+/// caller's connection (the retained `organizationRoster` rows the
+/// expense-route stack's profile step consumes). Reuses the same two
+/// statements as [`spending_users`]; no SQL is retyped.
+pub async fn roster_facts(
+    connection: &mut PgConnection,
+    company_id: &str,
+) -> TxResult<(Vec<RosterPerson>, Vec<RosterPosition>)> {
+    let people_rows = sqlx::query(SQL_ROSTER_PEOPLE)
+        .bind(company_id)
+        .fetch_all(&mut *connection)
+        .await?;
+    let people: Vec<RosterPerson> = people_rows
+        .iter()
+        .map(roster_person)
+        .collect::<Result<_, _>>()?;
+    let position_rows = sqlx::query(SQL_ROSTER_POSITIONS)
+        .bind(company_id)
+        .fetch_all(&mut *connection)
+        .await?;
+    let positions: Vec<RosterPosition> = position_rows
+        .iter()
+        .map(roster_position)
+        .collect::<Result<_, _>>()?;
+    Ok((people, positions))
+}
+
+/// The scoped workflow-role account set (`pc_workflow_role_users`)
+/// for `(scope, role)` at `now` on the caller's connection. Shared
+/// by `spendingUsers` and the expense-route stack's plain
+/// `roleUsers` reads so the plan statement lives in exactly one place.
+pub(crate) async fn workflow_role_users(
+    connection: &mut PgConnection,
+    scope: &SpendingScope,
+    role: Option<&str>,
+    now: TimestampMillis,
+) -> TxResult<Vec<String>> {
+    let now_ms = now.get();
+    Ok(sqlx::query_scalar::<_, String>(SQL_WORKFLOW_ROLE_USERS)
+        .bind(&scope.company_id)
+        .bind(now_ms)
+        .bind(now_ms)
+        .bind(&scope.company_id)
+        .bind(role)
+        .bind(role)
+        .bind(now_ms)
+        .bind(now_ms)
+        .bind(&scope.branch_id)
+        .bind(&scope.department_id)
+        .bind(&scope.branch_id)
+        .bind(&scope.branch_id)
+        .bind(&scope.department_id)
+        .bind(&scope.department_id)
+        .fetch_all(&mut *connection)
+        .await?)
+}
+
 /// Retained `spendingUsers(db, scope, role)` read half on the
 /// caller's connection. `role: None` is the retained null-role pool
 /// (any scoped active account).
@@ -289,43 +352,12 @@ pub async fn spending_users(
     role: Option<&str>,
     now: TimestampMillis,
 ) -> TxResult<Vec<SpendingUserFact>> {
-    let now_ms = now.get();
-    let today = today_of(now_ms);
-    let accounts: HashSet<String> = sqlx::query_scalar::<_, String>(SQL_WORKFLOW_ROLE_USERS)
-        .bind(&scope.company_id)
-        .bind(now_ms)
-        .bind(now_ms)
-        .bind(&scope.company_id)
-        .bind(role)
-        .bind(role)
-        .bind(now_ms)
-        .bind(now_ms)
-        .bind(&scope.branch_id)
-        .bind(&scope.department_id)
-        .bind(&scope.branch_id)
-        .bind(&scope.branch_id)
-        .bind(&scope.department_id)
-        .bind(&scope.department_id)
-        .fetch_all(&mut *connection)
+    let today = today_of(now.get());
+    let accounts: HashSet<String> = workflow_role_users(connection, scope, role, now)
         .await?
         .into_iter()
         .collect();
-    let people_rows = sqlx::query(SQL_ROSTER_PEOPLE)
-        .bind(&scope.company_id)
-        .fetch_all(&mut *connection)
-        .await?;
-    let people: Vec<RosterPerson> = people_rows
-        .iter()
-        .map(roster_person)
-        .collect::<Result<_, _>>()?;
-    let position_rows = sqlx::query(SQL_ROSTER_POSITIONS)
-        .bind(&scope.company_id)
-        .fetch_all(&mut *connection)
-        .await?;
-    let positions: Vec<RosterPosition> = position_rows
-        .iter()
-        .map(roster_position)
-        .collect::<Result<_, _>>()?;
+    let (people, positions) = roster_facts(connection, &scope.company_id).await?;
     Ok(filter_spending_users(
         &people, &positions, &accounts, role, &today,
     ))
@@ -362,7 +394,10 @@ mod tests {
             department_id: None,
             position_id: position_id.map(str::to_owned),
             manager_person_id: manager.map(str::to_owned),
+            level_id: None,
             level_number,
+            engagement_id: format!("eng-{person_id}"),
+            engagement_version: 1,
             status: "active".into(),
             person_status: "active".into(),
             start_date: "2020-01-01".into(),

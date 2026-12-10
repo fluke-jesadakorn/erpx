@@ -5,5 +5,5 @@
 //! (strict spending-policy snapshots).
 pub use crate::adapters::spending_users::{
     RosterPerson, RosterPosition, SpendingScope, SpendingUserFact, filter_spending_users,
-    reporting_issues, spending_users, today_of,
+    reporting_issues, roster_facts, spending_users, today_of,
 };
