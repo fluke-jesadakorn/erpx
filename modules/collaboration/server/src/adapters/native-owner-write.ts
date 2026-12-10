@@ -137,6 +137,10 @@ export async function nativeOwnerWriteSystemUnscoped(
  */
 export type NativeOwnerWrite = SqlStatement & {
   readonly __nativeWrite: true;
+  /** Collaboration brand: other owners' native descriptors share the
+   *  `__nativeWrite` marker, so the commit must classify by this brand or
+   *  foreign guards/writes (e.g. Files) get bundled as collaboration kinds. */
+  readonly __collabWrite: true;
   readonly kind: string;
   readonly values: readonly unknown[];
   /** Typed table selector from the descriptor fragments, preserved so the
@@ -158,6 +162,7 @@ export function nativeOwnerWriteDescriptor(
   let args = [...values];
   const descriptor: NativeOwnerWrite = {
     __nativeWrite: true,
+    __collabWrite: true,
     kind,
     target: fragments?.target,
     get values() { return args; },
@@ -218,7 +223,10 @@ export function nativeOwnerWriteDescriptor(
 
 /** Whether an effect is a native Collaboration write descriptor. */
 export function isNativeOwnerWrite(value: unknown): value is NativeOwnerWrite {
-  return !!value && typeof value === 'object' && (value as NativeOwnerWrite).__nativeWrite === true;
+  // Brand-checked: foreign-owner descriptors (Files guards/writes) share the
+  // generic `__nativeWrite` marker and must run as guards on their own route,
+  // never be bundled as collaboration command kinds.
+  return !!value && typeof value === 'object' && (value as NativeOwnerWrite).__nativeWrite === true && (value as NativeOwnerWrite).__collabWrite === true;
 }
 
 /**
@@ -242,6 +250,7 @@ function markNativeWrite(
     target?: string;
   };
   Object.defineProperty(marked, '__nativeWrite', { value: true });
+  Object.defineProperty(marked, '__collabWrite', { value: true });
   Object.defineProperty(marked, 'kind', { value: kind });
   // Preserve the typed selector so the native-command commit can forward it
   // on follow-up statements (Rust target-clause kinds fail closed without it).
