@@ -146,6 +146,7 @@ pub mod invoice_flow;
 pub mod invoice_evidence_guard;
 pub mod invoice_payment_owner;
 pub mod document_history;
+pub mod attachment_purchase_scopes;
 pub mod invoice_payment_flow;
 pub mod journal_flow_guard;
 
