@@ -19,11 +19,33 @@
 //! `iam_same_person` alias resolution, workflow-participant/audit-reader
 //! recheck and assignment `expense.review.read` scope predicate remain
 //! composition duties on this same connection, as do current-assignment
-//! freshness (the composition `SelectedAssignment` authorizer; the
-//! claim facade only rechecks the supplied actor's reader permission
-//! and expiry) and the purchased-capability gates (`expense_purchase_new_work`
-//! behind `canEditExpense`; the `people.expenses` purchased-read wrapper
-//! around the whole `paymentDraft` read).
+//! freshness (the composition `SelectedAssignment` authorizer) and the
+//! purchased-capability gates (the `people.expenses` purchased-read
+//! wrapper around the whole `paymentDraft` read; the purchased
+//! new-work outcome behind `canEditExpense`, which the claim owner fn
+//! now takes as the explicit `new_work` input composition derives from
+//! that gate — mirroring the decorated
+//! `row.expense_purchase_new_work !== 0` term of the oracle, without
+//! this facade reading purchase state itself).
+//!
+//! The claim owner fn (`authorize_expense_claim_attachment_read`) now
+//! follows the retained `expenseOwner`/`getExpense` order exactly:
+//! visibility read first (missing/invisible/no-longer-readable ->
+//! 404 `EXPENSE_NOT_FOUND`, "Expense claim not found in your
+//! workspace."), then the `canEditExpense` derivation
+//! (`may_edit` AND the explicit `new_work` input). No purpose or
+//! reader-permission pre-gate exists in the oracle — the Files caller
+//! validates the registered purpose before calling, so an invisible
+//! expense surfaces the 404 even for a reason-less actor or an
+//! unregistered purpose. This replaces the former signature
+//! `(actor, id, purpose, now)`, which pre-gated purpose/reader and
+//! carried the domain-generic "Expense not found." message; there
+//! were no production callers (composition wiring had not landed), so
+//! the signature change is documented here rather than shimmed. The
+//! facade-local exact message is used for both claim and payment
+//! parent-expense denials (both are the retained `getExpense`
+//! outcome); the domain `expense_not_found()` helper keeps its
+//! generic message for its other consumers.
 //!
 //! The payment owner fn (`authorize_expense_payment_attachment`) now
 //! follows the retained `paymentDraft` order exactly: draft read
@@ -51,9 +73,7 @@ use crate::adapters::expense::PgExpenseReader;
 use crate::adapters::expense_route::role_user_ids;
 use crate::adapters::native_read_sql::{RD_EXPENSE_WORKFLOW_APPROVED_PEOPLE, read_statement};
 use crate::adapters::spending_users::SpendingScope;
-use crate::domain::expense::{
-    ExpensePaymentDraft, ExpenseRow, expense_not_found, is_reader, may_edit, require_read,
-};
+use crate::domain::expense::{ExpensePaymentDraft, ExpenseRow, is_reader, may_edit, require_read};
 use crate::domain::workforce::WorkforceCommandActor;
 use erpx_platform_runtime_server::public::postgres::PgTransactionError;
 use erpx_platform_shared_server::public::{BusinessError, FailureKind, TimestampMillis};
@@ -79,9 +99,10 @@ pub const PAYMENT_PURPOSES: &[&str] = &["payment_slip"];
 
 /// Exact `finance_expenses` facts proven by the visibility read for one
 /// claim content read. `version` is the claim version the Files scope
-/// must carry; `can_edit` is the retained `may_edit` outcome (claimant or
-/// creator on a non-cancelled draft/rejected claim), before the
-/// composition-owned purchased-new-work gate.
+/// must carry; `can_edit` is the full retained `canEditExpense`
+/// outcome (`may_edit` AND the explicit `new_work` input — see the
+/// module header), subject only to the composition-owned same-person
+/// alias resolution inside `may_editExpense`.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ExpenseClaimAttachmentReadFacts {
     pub id: String,
@@ -128,6 +149,19 @@ fn changed() -> BusinessError {
         FailureKind::Conflict,
         "ATTACHMENT_FILE_READ_CHANGED",
         "The private file routing, evidence or current authority changed while it was being read.",
+    )
+}
+
+fn claim_not_found() -> BusinessError {
+    // Exact retained `getExpense` denial (TS
+    // `application/expense-reads.ts`): used for every missing,
+    // invisible or no-longer-readable expense on both the claim and
+    // payment paths. The domain `expense_not_found()` helper keeps
+    // its generic "Expense not found." message for other consumers.
+    BusinessError::new(
+        FailureKind::NotFound,
+        "EXPENSE_NOT_FOUND",
+        "Expense claim not found in your workspace.",
     )
 }
 
@@ -191,7 +225,11 @@ fn authorize_purpose(
 /// unregistered purpose first (422 `ATTACHMENT_POLICY_UNKNOWN`), then
 /// the native expense read gate requires a reader permission and a
 /// current work context (`PERMISSION_REQUIRED` / `WORK_CONTEXT_CHANGED`).
-/// Row visibility is decided by the executed owner read plan.
+/// Row visibility is decided by the executed owner read plan. Retained
+/// as a standalone helper for callers that validate the registered
+/// Files purpose themselves; the claim owner fn deliberately does
+/// *not* call it — in the retained order the visibility read comes
+/// first and no reader-permission pre-gate exists.
 pub fn authorize_expense_claim_attachment_purpose(
     actor: &WorkforceCommandActor,
     purpose: &str,
@@ -236,10 +274,12 @@ pub fn expense_claim_attachment_eligible(actor: &WorkforceCommandActor, row: &Ex
             .is_some_and(|department| row.department_id.as_deref() == Some(department.as_str()))
 }
 
-/// Retained editability for claim attachments: the existing `may_edit`
-/// rule (claimant or creator, non-cancelled draft/rejected). The TS
-/// `canEditExpense` additionally requires purchased new work; that gate
-/// stays with composition.
+/// Retained `mayEditExpense` part of claim editability: claimant or
+/// creator (`samePerson` in the oracle; plain identity here — alias
+/// resolution stays composition-side) on a non-cancelled
+/// draft/rejected claim. The full TS `canEditExpense` outcome ANDs
+/// this with purchased new work; `authorize_expense_claim_attachment_read`
+/// applies that second term from its explicit `new_work` input.
 pub fn expense_claim_can_edit(actor: &WorkforceCommandActor, row: &ExpenseRow) -> bool {
     may_edit(actor, row)
 }
@@ -313,7 +353,11 @@ pub fn expense_payment_treasury_gate(
         && payers.iter().any(|payer| payer == user_id)
 }
 
-fn claim_facts(actor: &WorkforceCommandActor, row: &ExpenseRow) -> ExpenseClaimAttachmentReadFacts {
+fn claim_facts(
+    actor: &WorkforceCommandActor,
+    row: &ExpenseRow,
+    new_work: bool,
+) -> ExpenseClaimAttachmentReadFacts {
     ExpenseClaimAttachmentReadFacts {
         id: row.id.clone(),
         company_id: row.company_id.clone(),
@@ -327,7 +371,10 @@ fn claim_facts(actor: &WorkforceCommandActor, row: &ExpenseRow) -> ExpenseClaimA
         created_by: row.created_by.clone(),
         prepared_by: row.prepared_by.clone(),
         approved_by: row.approved_by.clone(),
-        can_edit: expense_claim_can_edit(actor, row),
+        // Retained `canEditExpense`: `row.expense_purchase_new_work !== 0
+        // && mayEditExpense(actor, row)` — the purchased term is the
+        // caller's explicit `new_work` input (see module header).
+        can_edit: new_work && expense_claim_can_edit(actor, row),
     }
 }
 
@@ -372,31 +419,32 @@ async fn read_visible_claim(
         .await
 }
 
-/// Authorize one `expense_claim` attachment *read* on the caller's
-/// connection and return the exact proven target facts.
-///
-/// Failures: unregistered purpose is InvalidInput
-/// `ATTACHMENT_POLICY_UNKNOWN`; a selected actor without an expense
-/// reader permission is Forbidden `PERMISSION_REQUIRED` (an expired
-/// actor is Conflict `WORK_CONTEXT_CHANGED`); a missing or invisible
-/// claim is NotFound `EXPENSE_NOT_FOUND` (the retained `getExpense`
-/// outcome). A caller connection outside a transaction is a Persistence
-/// error from the owner reader (`PEOPLE_EXPENSE_TRANSACTION_REQUIRED`).
+/// The retained `expenseOwner` outcome read, in exact TypeScript
+/// order on the caller's connection: the `getExpense` visibility
+/// read first — a missing, foreign-company, invisible or
+/// no-longer-readable claim is NotFound `EXPENSE_NOT_FOUND`
+/// ("Expense claim not found in your workspace."), ahead of every
+/// other denial (no purpose or reader-permission pre-gate exists in
+/// the oracle; the Files caller validates the registered purpose
+/// before calling) — then the `canEditExpense` derivation
+/// (`expense_claim_can_edit` AND the explicit `new_work` input).
+/// A caller connection outside a transaction is a Persistence error
+/// from the owner reader (`PEOPLE_EXPENSE_TRANSACTION_REQUIRED`).
+/// Replaces the former `(purpose, now)` pre-gated signature; see the
+/// module header for the breaking-change note.
 pub async fn authorize_expense_claim_attachment_read(
     connection: &mut PgConnection,
     actor: &WorkforceCommandActor,
     id: &str,
-    purpose: &str,
-    now: TimestampMillis,
+    new_work: bool,
 ) -> Result<ExpenseClaimAttachmentReadFacts, Error> {
-    authorize_expense_claim_attachment_purpose(actor, purpose, now)?;
     let row = read_visible_claim(connection, actor, id)
         .await?
-        .ok_or_else(|| Error::Business(expense_not_found()))?;
+        .ok_or_else(|| Error::Business(claim_not_found()))?;
     if !expense_claim_attachment_eligible(actor, &row) {
-        return Err(Error::Business(expense_not_found()));
+        return Err(Error::Business(claim_not_found()));
     }
-    Ok(claim_facts(actor, &row))
+    Ok(claim_facts(actor, &row, new_work))
 }
 
 /// Retained `?` -> `$n` bind renumbering for the registered native
@@ -488,9 +536,9 @@ pub async fn authorize_expense_payment_attachment(
         .ok_or_else(|| Error::Business(draft_not_found()))?;
     let expense = read_visible_claim(connection, actor, &draft.expense_id)
         .await?
-        .ok_or_else(|| Error::Business(expense_not_found()))?;
+        .ok_or_else(|| Error::Business(claim_not_found()))?;
     if !expense_claim_attachment_eligible(actor, &expense) {
-        return Err(Error::Business(expense_not_found()));
+        return Err(Error::Business(claim_not_found()));
     }
     if editable {
         // TypeScript short-circuits: the roster is only consulted
@@ -509,20 +557,24 @@ pub async fn authorize_expense_payment_attachment(
 
 /// Revalidate claim `facts` on the caller's connection after deferred
 /// effects, before commit: the visible row must still be exactly the
-/// proven tuple (including recomputed `can_edit`). Any drift, including
-/// the row leaving visibility, fails with Conflict
-/// `ATTACHMENT_FILE_READ_CHANGED`.
+/// proven tuple (including recomputed `can_edit` under the same
+/// explicit `new_work` input). Any drift, including the row leaving
+/// visibility, fails with Conflict `ATTACHMENT_FILE_READ_CHANGED`.
+/// Like the owner read itself, this revalidation follows the retained
+/// order (visibility first) with no purpose/reader pre-gate; the
+/// former `now` expiry parameter is gone with that pre-gate, and
+/// `new_work` replaces it as the purchased-gate input the tuple was
+/// proven under.
 pub async fn require_expense_claim_attachment_read_current(
     connection: &mut PgConnection,
     actor: &WorkforceCommandActor,
     facts: &ExpenseClaimAttachmentReadFacts,
-    now: TimestampMillis,
+    new_work: bool,
 ) -> Result<(), Error> {
-    require_read(actor, now)?;
     let row = read_visible_claim(connection, actor, &facts.id)
         .await?
         .ok_or_else(|| Error::Business(changed()))?;
-    if claim_facts(actor, &row) != *facts {
+    if claim_facts(actor, &row, new_work) != *facts {
         return Err(Error::Business(changed()));
     }
     Ok(())
@@ -788,7 +840,7 @@ mod tests {
 
     #[test]
     fn claim_facts_carry_exact_proven_tuple() {
-        let facts = claim_facts(&owner(), &row());
+        let facts = claim_facts(&owner(), &row(), true);
         assert_eq!(facts.id, "expense-1");
         assert_eq!(facts.company_id, "company");
         assert_eq!(facts.branch_id.as_deref(), Some("branch"));
@@ -801,7 +853,34 @@ mod tests {
         assert_eq!(facts.created_by, "owner");
         assert_eq!(facts.prepared_by.as_deref(), Some("preparer"));
         assert!(facts.can_edit);
-        assert!(!claim_facts(&reviewer(), &row()).can_edit);
+        assert!(!claim_facts(&reviewer(), &row(), true).can_edit);
+    }
+
+    #[test]
+    fn claim_can_edit_matrix_new_work_and_may_edit() {
+        // Retained `canEditExpense` = purchased new-work input AND
+        // mayEditExpense (claimant/creator on non-cancelled
+        // draft/rejected). `may_edit` itself never consults new_work.
+        let record = row();
+        assert!(claim_facts(&owner(), &record, true).can_edit);
+        assert!(!claim_facts(&owner(), &record, false).can_edit);
+        assert!(!claim_facts(&reviewer(), &record, true).can_edit);
+        assert!(!claim_facts(&reviewer(), &record, false).can_edit);
+        // Preparer sees the claim but may_edit excludes them.
+        let preparer = actor("preparer", &["expense.prepare"]);
+        assert!(!claim_facts(&preparer, &record, true).can_edit);
+        // Rejected claims stay editable by their requester; in-review
+        // and cancelled claims never are (any new_work value).
+        let mut rejected = row();
+        rejected.status = "rejected".into();
+        assert!(claim_facts(&owner(), &rejected, true).can_edit);
+        let mut in_review = row();
+        in_review.status = "in_review".into();
+        in_review.workflow_stage = "department_approval".into();
+        assert!(!claim_facts(&owner(), &in_review, true).can_edit);
+        let mut cancelled = row();
+        cancelled.cancelled_at = Some(NOW.get());
+        assert!(!claim_facts(&owner(), &cancelled, true).can_edit);
     }
 
     #[test]
@@ -919,6 +998,14 @@ mod tests {
                 "payer-2".to_string()
             ]
         );
+    }
+
+    #[test]
+    fn claim_not_found_message_matches_typescript_oracle() {
+        let error = claim_not_found();
+        assert_eq!(error.code, "EXPENSE_NOT_FOUND");
+        assert_eq!(error.kind, FailureKind::NotFound);
+        assert_eq!(error.message, "Expense claim not found in your workspace.");
     }
 
     #[test]
@@ -1153,6 +1240,166 @@ mod tests {
             .await
             .unwrap_err();
             assert_eq!(business_code(&error).0, "TREASURY_REQUIRED");
+
+            transaction.rollback().await.unwrap();
+        })
+        .await;
+    }
+
+    // -- DB-gated claim owner-order proofs --------------------------------
+    // Visibility-first order: invisible/missing expenses surface the
+    // exact TS 404 ahead of any purpose/reader denial (the former
+    // facade pre-gated purpose+reader and answered 422/403 first),
+    // and can_edit is may_edit AND the explicit new_work input.
+
+    async fn claim_setup(pool: &erpx_platform_runtime_server::public::postgres::DatabasePool) {
+        use erpx_platform_runtime_server::public::postgres::{
+            MigrationTrack, load_migrations, migrate_database,
+        };
+        let root =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
+        let files = load_migrations(&root, MigrationTrack::HoldingWrite)
+            .await
+            .unwrap();
+        migrate_database(pool, MigrationTrack::HoldingWrite, &files)
+            .await
+            .unwrap();
+        sqlx::raw_sql(
+            "INSERT INTO organization_nodes(id,kind,slug,display_name,company_id,branch_id) VALUES \
+             ('company','company','main-company','Company','company',NULL),\
+             ('branch-1','branch','main','Main branch','company','branch-1');\
+             INSERT INTO finance_expenses(id,company_id,created_by,prepared_by,status,version,created_at,updated_at,claimant_user_id,branch_id,workflow_version,workflow_stage,accounting_json) VALUES \
+             ('expense-1','company','owner-user','preparer-user','draft',3,1,1,'owner-user','branch-1',1,'draft','{}'),\
+             ('expense-2','company','owner-user','preparer-user','in_review',5,1,1,'owner-user',NULL,1,'department_approval','{}');",
+        )
+        .execute(pool.raw())
+        .await
+        .unwrap();
+    }
+
+    #[tokio::test]
+    async fn claim_owner_order_visibility_first_then_can_edit() {
+        use sqlx::Connection as _;
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            return;
+        }
+        let owner_claimant = actor("owner-user", &["expense.read"]);
+        let outsider_no_reader = actor("outsider", &[]);
+        let preparer = actor("preparer-user", &["expense.prepare"]);
+        let reviewer = actor("reviewer-x", &["expense.read"]);
+        let mut branch_colleague = actor("colleague", &["expense.prepare"]);
+        branch_colleague.branch_id = Some(RecordId::new("branch-1").unwrap());
+        super::fixture::with_database(2, |pool| async move {
+            claim_setup(&pool).await;
+            let mut connection = pool.raw().acquire().await.unwrap();
+            let mut transaction = connection.begin().await.unwrap();
+
+            // (1) Invisible/missing beats every purpose/reader
+            // denial: a reason-less actor sees the exact TS 404.
+            // (The former facade answered ATTACHMENT_POLICY_UNKNOWN /
+            // PERMISSION_REQUIRED first.)
+            for id in ["expense-missing", "expense-1"] {
+                let error = authorize_expense_claim_attachment_read(
+                    &mut transaction,
+                    &outsider_no_reader,
+                    id,
+                    true,
+                )
+                .await
+                .unwrap_err();
+                let (code, message, kind) = business_code(&error);
+                assert_eq!(code, "EXPENSE_NOT_FOUND", "id={id}");
+                assert_eq!(
+                    message, "Expense claim not found in your workspace.",
+                    "id={id}"
+                );
+                assert_eq!(kind, FailureKind::NotFound);
+            }
+
+            // (2) Claimant + purchased new-work input: can_edit.
+            let facts = authorize_expense_claim_attachment_read(
+                &mut transaction,
+                &owner_claimant,
+                "expense-1",
+                true,
+            )
+            .await
+            .unwrap();
+            assert_eq!(facts.id, "expense-1");
+            assert_eq!(facts.company_id, "company");
+            assert_eq!(facts.branch_id.as_deref(), Some("branch-1"));
+            assert_eq!(facts.department_id, None);
+            assert_eq!(facts.status, "draft");
+            assert_eq!(facts.version, 3);
+            assert!(facts.can_edit);
+
+            // (3) Same claimant without purchased new-work: the read
+            // still proves (facade never denies reads), can_edit off.
+            let facts = authorize_expense_claim_attachment_read(
+                &mut transaction,
+                &owner_claimant,
+                "expense-1",
+                false,
+            )
+            .await
+            .unwrap();
+            assert!(!facts.can_edit);
+
+            // (4) Visible non-requesters: preparer (prepared_by
+            // bind), reviewer (reader permission) and same-branch
+            // colleague (shared scope bind) all read; none can edit.
+            for visible_actor in [&preparer, &reviewer, &branch_colleague] {
+                let facts = authorize_expense_claim_attachment_read(
+                    &mut transaction,
+                    visible_actor,
+                    "expense-1",
+                    true,
+                )
+                .await
+                .unwrap();
+                assert!(!facts.can_edit, "actor={}", visible_actor.user_id);
+            }
+
+            // (5) In-review claim: claimant still reads, never edits.
+            let facts = authorize_expense_claim_attachment_read(
+                &mut transaction,
+                &owner_claimant,
+                "expense-2",
+                true,
+            )
+            .await
+            .unwrap();
+            assert_eq!(facts.status, "in_review");
+            assert_eq!(facts.version, 5);
+            assert!(!facts.can_edit);
+
+            // (6) Revalidation recomputes under the same new_work
+            // input; flipping it is tuple drift.
+            let facts = authorize_expense_claim_attachment_read(
+                &mut transaction,
+                &owner_claimant,
+                "expense-1",
+                true,
+            )
+            .await
+            .unwrap();
+            require_expense_claim_attachment_read_current(
+                &mut transaction,
+                &owner_claimant,
+                &facts,
+                true,
+            )
+            .await
+            .unwrap();
+            let error = require_expense_claim_attachment_read_current(
+                &mut transaction,
+                &owner_claimant,
+                &facts,
+                false,
+            )
+            .await
+            .unwrap_err();
+            assert_eq!(business_code(&error).0, "ATTACHMENT_FILE_READ_CHANGED");
 
             transaction.rollback().await.unwrap();
         })
