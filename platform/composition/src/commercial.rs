@@ -1292,7 +1292,8 @@ struct LegacyReview<'a> {
     clock: &'a CommercialClock,
     catalogue: &'a CommercialCatalogue,
     claims: erpx_commercial_server::public::package_review::PackageReviewClaims,
-    facts: erpx_commercial_server::public::purchases::LegacyCompanyModuleAccess,
+    company_id: String,
+    source: Option<LegacyLease>,
     input: erpx_commercial_server::public::purchases::GrantBatch,
     token: String,
     normalized: erpx_commercial_server::public::purchases::NormalizedGrantBatch,
@@ -1331,13 +1332,19 @@ impl PgPackageBatchReview for LegacyReview<'_> {
     ) -> Result<(), PgTransactionError<BusinessError>> {
         let now = self.clock.now().get();
         self.signer.assert_fresh(&self.claims, now)?;
-        if self.facts.revision != self.claims.authority_revision {
+        if self.source.is_none() {
+            self.source = Some(
+                legacy_lease_snapshot(connection, &self.company_id, now).await?,
+            );
+        }
+        let facts = &self.source.as_ref().expect("legacy source snapshot").facts;
+        if facts.revision != self.claims.authority_revision {
             return Err(legacy_stale("Legacy access changed. Preview this Company again.").into());
         }
         let reviewed = &self.input.changes[0].grant;
         let current = erpx_commercial_server::public::purchases::legacy_package_preview(
             self.catalogue,
-            &self.facts,
+            facts,
             &preview.before,
             &erpx_commercial_server::public::purchases::LegacyPackagePreviewInput {
                 starts_at: reviewed.starts_at,
@@ -1368,7 +1375,7 @@ impl PgPackageBatchReview for LegacyReview<'_> {
             return Err(legacy_stale("Legacy coverage changed. Preview this Company again.").into());
         }
         let actor = &self.claims.actor;
-        let comparison = serde_json::json!({"source": self.facts, "before": preview.before, "after": preview.after});
+        let comparison = serde_json::json!({"source": facts, "before": preview.before, "after": preview.after});
         sqlx::query(
             "INSERT INTO company_package_review_evidence(change_set_id,company_id,actor_id,assignment_id,role_id,role_revision,authority_revision,catalogue_hash,review_hash,reviewed_at,applied_at,comparison_json) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb) ON CONFLICT DO NOTHING",
         )
@@ -1642,14 +1649,13 @@ async fn run_package_grant(
                         clock.now().get(),
                     )?;
                     lock_legacy_module_access(&mut unit).await?;
-                    let lease =
-                        legacy_lease_snapshot(&mut unit, company.as_str(), clock.now().get()).await?;
-                    // No pre-apply revision equality check here: the
-                    // retained migrator compares the source revision
-                    // lazily inside the review verify callback, which
+                    // The retained migrator takes the lease snapshot
+                    // lazily inside the review verify callback
+                    // (`source = await readSource()`), which
                     // apply_batch skips entirely when it replays an
-                    // already-committed receipt. Checking here would
-                    // throw stale instead of recovering the receipt.
+                    // already-committed receipt. Snapshotting here
+                    // would throw stale (e.g. directory refresh
+                    // required) instead of recovering the receipt.
                     let normalized =
                         erpx_commercial_server::public::purchases::normalize_grant_batch(
                             catalogue, input,
@@ -1659,7 +1665,8 @@ async fn run_package_grant(
                         clock,
                         catalogue,
                         claims: claims.clone(),
-                        facts: lease.facts.clone(),
+                        company_id: company.as_str().to_owned(),
+                        source: None,
                         input: input.clone(),
                         token: token.clone(),
                         normalized,
@@ -1701,8 +1708,10 @@ async fn run_package_grant(
                         );
                         policy.authorize(&mut unit, &holding, &company).await?;
                     }
-                    legacy_lease_assert_current(&mut unit, &lease, clock.now().get()).await?;
-                    legacy_signer.assert_fresh(&claims, clock.now().get())?;
+                    if let Some(source) = &legacy_review.source {
+                        legacy_lease_assert_current(&mut unit, source, clock.now().get()).await?;
+                        legacy_signer.assert_fresh(&claims, clock.now().get())?;
+                    }
                     {
                         let mut policy = PlatformPackageGrantPolicy::new(
                             control,
