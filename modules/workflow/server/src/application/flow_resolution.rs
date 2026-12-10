@@ -1,0 +1,402 @@
+//! Native flow-resolution batch application for routing attention.
+//!
+//! Applies the exact retained failure contract over one
+//! `resolveFlow(actor, kind, id)` batch (the navigation enrichment in
+//! `application/flow-work.ts` over `adapters/flow-routing.ts`):
+//!
+//! - one aligned fact per input ref, in input order;
+//! - an unknown kind (outside the eleven) yields `None` without a read:
+//!   its retained flow-record read 404s and the owner skips the item;
+//! - a per-item `Forbidden`/`NotFound` business error (the retained
+//!   403/404 skip, including purchase-guard refusals) yields `None` for
+//!   that item only;
+//! - any other error — business or persistence, from an item read or
+//!   from `companyAuthority` — fails the whole batch unchanged;
+//! - `canManage` is the single `companyAuthority(actor)` result (the
+//!   retained read re-derives it per flow, but it depends only on the
+//!   actor) and is read once, after the item reads, exactly where
+//!   `readFlow` awaits it; when no item resolved there is nothing to
+//!   attach it to and it is not read.
+//!
+//! The per-item read itself (purchase guard, flow record, step
+//! definitions, document decoration) stays behind
+//! [`FlowItemResolver`]: those owner reads have no native port yet and
+//! composition binds them. This module owns only the batch contract.
+//! Reads are sequential: one transaction on one client stays
+//! deterministic (the retained pooled fan-out observes the same facts).
+use crate::domain::flow_resolution::{
+    FlowResolutionActor, FlowResolutionRef, ResolvedFlowFact, RoutingFlowFact, assemble,
+};
+use crate::domain::routing_attention::FlowKind;
+use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
+use erpx_platform_shared_server::public::{BusinessError, FailureKind, TimestampMillis};
+use std::future::Future;
+use std::pin::Pin;
+
+/// One retained `resolveFlow` read, projected to its routing subset.
+/// Implementations run the kind's purchase guard first (see
+/// `domain::flow_resolution::purchase_guard`), then the flow read, on
+/// the caller's connection; a guard or record refusal surfaces as a
+/// `Forbidden`/`NotFound` business error so the batch driver skips the
+/// item. Any other error fails the batch.
+pub trait FlowItemResolver: Send + Sync {
+    fn resolve_flow_item<'a>(
+        &'a self,
+        connection: &'a mut sqlx::PgConnection,
+        actor: &'a FlowResolutionActor,
+        kind: FlowKind,
+        id: &'a str,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, ResolvedFlowFact, BusinessError>;
+}
+
+/// The retained `companyAuthority(actor)` read for the default
+/// `organization.manage` permission. A `false` result is a fact, never
+/// an error: scoped or non-manager actors simply resolve
+/// `can_manage=false` on every flow.
+pub trait CompanyAuthorityReader: Send + Sync {
+    fn company_authority<'a>(
+        &'a self,
+        connection: &'a mut sqlx::PgConnection,
+        actor: &'a FlowResolutionActor,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, bool, BusinessError>;
+}
+
+/// The two reads the batch driver needs over one opaque connection
+/// handle `C`. Production binds `C = PgConnection` (see
+/// `adapters::flow_resolution`); tests bind a unit handle and scripted
+/// reads, so the exact contract is verified without a database.
+/// Per-call borrows keep every future inside its own iteration.
+pub(crate) trait FlowReads<C> {
+    fn resolve_item<'a>(
+        &'a mut self,
+        connection: &'a mut C,
+        kind: FlowKind,
+        id: &'a str,
+    ) -> Pin<
+        Box<
+            dyn Future<Output = Result<ResolvedFlowFact, PgTransactionError<BusinessError>>>
+                + Send
+                + 'a,
+        >,
+    >;
+
+    fn read_authority<'a>(
+        &'a mut self,
+        connection: &'a mut C,
+    ) -> Pin<Box<dyn Future<Output = Result<bool, PgTransactionError<BusinessError>>> + Send + 'a>>;
+}
+
+fn skipped(error: &BusinessError) -> bool {
+    matches!(error.kind, FailureKind::Forbidden | FailureKind::NotFound)
+}
+
+/// Resolve every ref in input order under the exact batch contract.
+pub(crate) async fn resolve_flow_batch_with<C>(
+    connection: &mut C,
+    reads: &mut impl FlowReads<C>,
+    items: &[FlowResolutionRef],
+) -> Result<Vec<Option<RoutingFlowFact>>, PgTransactionError<BusinessError>> {
+    if items.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut facts: Vec<Option<ResolvedFlowFact>> = Vec::with_capacity(items.len());
+    for item in items {
+        let Some(kind) = item.kind() else {
+            facts.push(None);
+            continue;
+        };
+        match reads.resolve_item(connection, kind, &item.id).await {
+            Ok(fact) => facts.push(Some(fact)),
+            Err(PgTransactionError::Business(error)) if skipped(&error) => facts.push(None),
+            Err(error) => return Err(error),
+        }
+    }
+    if facts.iter().all(Option::is_none) {
+        return Ok(facts.into_iter().map(|_| None).collect());
+    }
+    let can_manage = reads.read_authority(connection).await?;
+    Ok(assemble(can_manage, facts))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::flow_resolution::RoutingFlowFact;
+    use erpx_platform_runtime_server::public::postgres::PersistenceError;
+    use std::collections::HashMap;
+    use std::pin::Pin;
+
+    type ItemResult = Result<ResolvedFlowFact, PgTransactionError<BusinessError>>;
+    type ItemFut<'a> = Pin<Box<dyn Future<Output = ItemResult> + Send + 'a>>;
+    type AuthFut<'a> =
+        Pin<Box<dyn Future<Output = Result<bool, PgTransactionError<BusinessError>>> + Send + 'a>>;
+
+    #[derive(Clone)]
+    enum Scripted {
+        Fact(ResolvedFlowFact),
+        Business(FailureKind, &'static str),
+        Persistence(&'static str),
+    }
+
+    impl Scripted {
+        fn resolve(&self) -> ItemResult {
+            match self {
+                Scripted::Fact(fact) => Ok(fact.clone()),
+                Scripted::Business(kind, code) => {
+                    Err(BusinessError::new(kind.clone(), code, "Refused.").into())
+                }
+                Scripted::Persistence(code) => Err(PersistenceError::new(code).into()),
+            }
+        }
+    }
+
+    fn fact(has_current: bool, blocker: Option<&str>) -> Scripted {
+        Scripted::Fact(ResolvedFlowFact {
+            has_current,
+            blocker: blocker.map(str::to_owned),
+        })
+    }
+
+    /// Unscripted items resolve to a blocked current fact.
+    #[derive(Default)]
+    struct Script {
+        items: HashMap<(String, String), Scripted>,
+        authority: Option<Result<bool, Scripted>>,
+        calls: Vec<(String, String)>,
+        authority_calls: usize,
+    }
+
+    impl Script {
+        fn new(entries: Vec<((&str, &str), Scripted)>) -> Self {
+            Self {
+                items: entries
+                    .into_iter()
+                    .map(|((kind, id), result)| ((kind.to_owned(), id.to_owned()), result))
+                    .collect(),
+                ..Script::default()
+            }
+        }
+
+        fn with_authority(mut self, authority: Result<bool, Scripted>) -> Self {
+            self.authority = Some(authority);
+            self
+        }
+    }
+
+    impl FlowReads<()> for Script {
+        fn resolve_item<'a>(
+            &'a mut self,
+            _connection: &'a mut (),
+            kind: FlowKind,
+            id: &'a str,
+        ) -> ItemFut<'a> {
+            self.calls.push((kind.as_str().to_owned(), id.to_owned()));
+            let scripted = self
+                .items
+                .get(&(kind.as_str().to_owned(), id.to_owned()))
+                .cloned()
+                .unwrap_or_else(|| fact(true, Some("No eligible staff member.")));
+            Box::pin(async move { scripted.resolve() })
+        }
+
+        fn read_authority<'a>(&'a mut self, _connection: &'a mut ()) -> AuthFut<'a> {
+            self.authority_calls += 1;
+            let authority = self.authority.clone().unwrap_or(Ok(true));
+            Box::pin(async move {
+                authority.map_err(|error| match error {
+                    Scripted::Business(kind, code) => {
+                        PgTransactionError::Business(BusinessError::new(kind, code, "Refused."))
+                    }
+                    Scripted::Persistence(code) => PersistenceError::new(code).into(),
+                    Scripted::Fact(_) => unreachable!("authority scripts carry no fact"),
+                })
+            })
+        }
+    }
+
+    async fn run(
+        script: &mut Script,
+        items: &[FlowResolutionRef],
+    ) -> Result<Vec<Option<RoutingFlowFact>>, PgTransactionError<BusinessError>> {
+        resolve_flow_batch_with(&mut (), script, items).await
+    }
+
+    fn reference(kind: &str, id: &str) -> FlowResolutionRef {
+        FlowResolutionRef {
+            flow_kind: kind.into(),
+            id: id.into(),
+        }
+    }
+
+    fn routing(
+        can_manage: bool,
+        has_current: bool,
+        blocker: Option<&str>,
+    ) -> Option<RoutingFlowFact> {
+        Some(RoutingFlowFact {
+            can_manage,
+            has_current,
+            blocker: blocker.map(str::to_owned),
+        })
+    }
+
+    #[tokio::test]
+    async fn empty_batch_reads_nothing() {
+        let mut script = Script::default();
+        let facts = run(&mut script, &[]).await.unwrap();
+        assert!(facts.is_empty());
+        assert!(script.calls.is_empty());
+        assert_eq!(script.authority_calls, 0);
+    }
+
+    #[tokio::test]
+    async fn batch_aligns_facts_and_skips_refused_and_unknown_items() {
+        let mut script = Script::new(vec![
+            (
+                ("expense", "exp-1"),
+                fact(true, Some("No eligible staff member.")),
+            ),
+            (
+                ("leave", "leave-1"),
+                Scripted::Business(FailureKind::Forbidden, "PURCHASE_REQUIRED"),
+            ),
+            (
+                ("order", "order-1"),
+                Scripted::Business(FailureKind::NotFound, "FLOW_NOT_FOUND"),
+            ),
+            (("payroll", "run-1"), fact(false, None)),
+        ]);
+        let items = vec![
+            reference("expense", "exp-1"),
+            reference("leave", "leave-1"),
+            // Retained cast edge: never reaches the resolver.
+            reference("landed_cost", "landed-1"),
+            reference("order", "order-1"),
+            reference("payroll", "run-1"),
+        ];
+        let facts = run(&mut script, &items).await.unwrap();
+        assert_eq!(
+            facts,
+            vec![
+                routing(true, true, Some("No eligible staff member.")),
+                None,
+                None,
+                None,
+                routing(true, false, None),
+            ]
+        );
+        assert_eq!(
+            script.calls,
+            vec![
+                ("expense".to_owned(), "exp-1".to_owned()),
+                ("leave".to_owned(), "leave-1".to_owned()),
+                ("order".to_owned(), "order-1".to_owned()),
+                ("payroll".to_owned(), "run-1".to_owned()),
+            ]
+        );
+        assert_eq!(script.authority_calls, 1);
+    }
+
+    #[tokio::test]
+    async fn can_manage_false_is_attached_to_every_fact() {
+        let mut script = Script::default().with_authority(Ok(false));
+        let items = vec![
+            reference("expense", "exp-1"),
+            reference("staff_task", "task-1"),
+        ];
+        let facts = run(&mut script, &items).await.unwrap();
+        assert_eq!(
+            facts,
+            vec![
+                routing(false, true, Some("No eligible staff member.")),
+                routing(false, true, Some("No eligible staff member.")),
+            ]
+        );
+        assert_eq!(script.authority_calls, 1);
+    }
+
+    #[tokio::test]
+    async fn all_skipped_batch_never_reads_authority() {
+        let mut script = Script::new(vec![(
+            ("expense", "exp-1"),
+            Scripted::Business(FailureKind::NotFound, "FLOW_NOT_FOUND"),
+        )]);
+        let items = vec![
+            reference("expense", "exp-1"),
+            reference("landed_cost", "landed-1"),
+        ];
+        let facts = run(&mut script, &items).await.unwrap();
+        assert_eq!(facts, vec![None, None]);
+        assert_eq!(script.authority_calls, 0);
+    }
+
+    #[tokio::test]
+    async fn non_skip_item_error_fails_the_batch_before_authority() {
+        let mut script = Script::new(vec![(
+            ("expense", "exp-1"),
+            Scripted::Business(FailureKind::Unavailable, "FLOW_READ_UNAVAILABLE"),
+        )]);
+        let items = vec![reference("expense", "exp-1"), reference("leave", "leave-1")];
+        let error = run(&mut script, &items).await.unwrap_err();
+        match error {
+            PgTransactionError::Business(error) => {
+                assert_eq!(error.code, "FLOW_READ_UNAVAILABLE");
+                assert_eq!(error.kind, FailureKind::Unavailable);
+            }
+            PgTransactionError::Persistence(_) => panic!("business error must stay business"),
+        }
+        assert_eq!(script.calls.len(), 1, "later items are not read");
+        assert_eq!(script.authority_calls, 0);
+    }
+
+    #[tokio::test]
+    async fn persistence_item_error_propagates_as_persistence() {
+        let mut script = Script::new(vec![(
+            ("expense", "exp-1"),
+            Scripted::Persistence("WORKFLOW_FLOW_READ_FAILED"),
+        )]);
+        let items = vec![reference("expense", "exp-1")];
+        let error = run(&mut script, &items).await.unwrap_err();
+        match error {
+            PgTransactionError::Persistence(error) => {
+                assert_eq!(error.code, "WORKFLOW_FLOW_READ_FAILED");
+            }
+            PgTransactionError::Business(_) => panic!("persistence error must stay persistence"),
+        }
+        assert_eq!(script.authority_calls, 0);
+    }
+
+    #[tokio::test]
+    async fn authority_error_propagates_unchanged() {
+        let mut script = Script::default().with_authority(Err(Scripted::Business(
+            FailureKind::Unavailable,
+            "AUTHORITY_UNAVAILABLE",
+        )));
+        let items = vec![reference("expense", "exp-1")];
+        let error = run(&mut script, &items).await.unwrap_err();
+        match error {
+            PgTransactionError::Business(error) => {
+                assert_eq!(error.code, "AUTHORITY_UNAVAILABLE");
+            }
+            PgTransactionError::Persistence(_) => panic!("business error must stay business"),
+        }
+        assert_eq!(script.authority_calls, 1);
+    }
+
+    #[test]
+    fn only_forbidden_and_not_found_skip() {
+        for kind in [FailureKind::Forbidden, FailureKind::NotFound] {
+            assert!(skipped(&BusinessError::new(kind, "X", "x.")));
+        }
+        for kind in [
+            FailureKind::InvalidInput,
+            FailureKind::Unauthenticated,
+            FailureKind::Conflict,
+            FailureKind::Unavailable,
+        ] {
+            assert!(!skipped(&BusinessError::new(kind, "X", "x.")));
+        }
+    }
+}
