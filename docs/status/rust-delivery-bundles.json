@@ -9591,6 +9591,12 @@
           "cutover.collaboration.inbox-notifications-route"
         ],
         "evidence": "Five merges. Sales e959353dc: customerFollowupWork port (purchase-filtered list/filter/authority via registered plans, deny-to-empty); sales lib 105/0. Procurement 6e5b9c05c: rfqWork+supplierPromiseWork ports over RD_RFQ_WORK_ROWS/RD_PROMISE_WORK_ROWS with independence/purchase overlays; procurement lib 97/0 (rfq_transition_stage.rs preserved WIP excluded from the commit). Workflow order 78520ade7: PgOrderFlowResolver guarded by the commerce contract (remaps, decoration, skip mapping); workflow lib 105/0. Invoice ports 86bf975f2: finance legacy fence/record/journal reads, records definitions-request, people-payroll spendingUsers; all three libs green (finance 258, records 122, people 331). CRM a5a7a91b0: intake descriptors + owner prepares + retained lead-create for all 7 commands; crm lib 119/0, identity-family PG 2/2. Collab takeover 48e88cee0: ExceptionSourcePolicy port + five-kind re-proof with fail-closed unbound semantics; collaboration lib 292/0, operations lib 152/0, inbox PG 16/16. Catalogue 5a0f4eae9 registers sales-followup and procurement-work suites (unit/PG green under the official runner). Ramp refilled +1 per muse provider with no rate-limit errors observed; locals remain 0."
+      },
+      {
+        "at": "2026-12-10T06:09:22.687Z",
+        "commit": "c953e8663cd6c9dbeca74d7f990e45d6d7f43889",
+        "bundles": [],
+        "evidence": "Commerce suite takeover progress (uncommitted test-infra WIP preserved on disk, not merged): the meta takeover worker fixed the Test-profile boot (registered holding host + Host-rewriting loopback proxy, productOrigins, matrix keys, CONTROL_READ_DB no longer pre-migrated) and a routine-detail scalar helper bug; suite improved 8/41 -> 15/41 under the official runner. It is deliberately NOT committed/registered while red: the largest blocker (17/26) is modules-side - nativeReviewEvidence uses the direct owner-write route inside the TS transaction so the change_set_id FK fails 503 (proved 200 once committed). A modules follow-up is in progress to switch it to the caller-transaction plan route; legacy-grant-migration.ts deletion stays gated on a green suite."
       }
     ],
     "historicalExecutionPlans": [
