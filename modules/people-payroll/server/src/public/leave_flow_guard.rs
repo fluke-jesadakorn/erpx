@@ -4,4 +4,5 @@
 //! `WorkforceFlowPurchaseGuard` port for `leave` records.
 pub use crate::adapters::leave_flow_guard::{
     WorkforceFlowActor, WorkforcePurchasedAccess, require_leave_flow_read,
+    require_payroll_flow_access,
 };

@@ -20,6 +20,9 @@
 //! `draft|rejected ? newWork : settleExisting` over the same
 //! catalogue decisions, and a granted history fact makes the
 //! purchased read's visibility identical to the unpurchased read's.
+use crate::adapters::native_lock_sql::{
+    PP_LOCK_PAYROLL_AUTHORITY_ASSIGNMENT_SHARE, lock_statement,
+};
 use crate::adapters::native_read_sql::{
     RD_WORKFORCE_FLOW_SOURCE_EVIDENCE_AUTH_HR, RD_WORKFORCE_FLOW_SOURCE_EVIDENCE_AUTH_NOHR,
     RD_WORKFORCE_FLOW_SOURCE_EVIDENCE_NOAUTH_HR, RD_WORKFORCE_FLOW_SOURCE_EVIDENCE_NOAUTH_NOHR,
@@ -349,13 +352,8 @@ async fn leave_flow_read(
             history: true,
         }));
     }
-    let (new_work, settle_existing, history_decision) = purchased_decisions(
-        connection,
-        &actor.company_id,
-        "people.workforce",
-        now.get(),
-    )
-    .await?;
+    let (new_work, settle_existing, history_decision) =
+        purchased_decisions(connection, &actor.company_id, "people.workforce", now.get()).await?;
     if !history_decision.allowed {
         return Err(BusinessError::new(
             FailureKind::Forbidden,
@@ -368,6 +366,68 @@ async fn leave_flow_read(
         new_work,
         settle_existing,
         history: true,
+    }))
+}
+
+/// Retained `payrollPurchasedAccess` read half: people enforcement
+/// mode, the current-assignment share read, then the
+/// `people.payroll` catalogue facts. Unlike the leave guard the
+/// history denial is **returned** as a fact (the workflow
+/// decoration throws `PACKAGE_REQUIRED` over it, exactly like the
+/// retained `payrollDocumentFlow`); only a stale assignment throws
+/// here (`PAYROLL_ACCESS_CHANGED`).
+pub async fn require_payroll_flow_access(
+    connection: &mut PgConnection,
+    actor: &WorkforceFlowActor,
+    now: TimestampMillis,
+) -> TxResult<Option<WorkforcePurchasedAccess>> {
+    payroll_flow_access(connection, actor, now, people_enforcement_mode()?).await
+}
+
+async fn payroll_flow_access(
+    connection: &mut PgConnection,
+    actor: &WorkforceFlowActor,
+    now: TimestampMillis,
+    mode: PackageEnforcementMode,
+) -> TxResult<Option<WorkforcePurchasedAccess>> {
+    if mode == PackageEnforcementMode::Disabled {
+        return Ok(None);
+    }
+    let statement = lock_statement(PP_LOCK_PAYROLL_AUTHORITY_ASSIGNMENT_SHARE)
+        .expect("payroll authority assignment statement must be registered");
+    let assignment: Option<String> =
+        sqlx::query_scalar(sqlx::AssertSqlSafe(numbered(statement.sql).as_str()))
+            .bind(&actor.assignment_id)
+            .bind(&actor.user_id)
+            .bind(&actor.role)
+            .bind(&actor.company_id)
+            .bind(now.get())
+            .bind(now.get())
+            .bind(actor.branch_id.as_deref())
+            .bind(actor.branch_id.as_deref())
+            .fetch_optional(&mut *connection)
+            .await?;
+    if assignment.is_none() {
+        return Err(BusinessError::new(
+            FailureKind::Forbidden,
+            "PAYROLL_ACCESS_CHANGED",
+            "Choose a current payroll assignment.",
+        )
+        .into());
+    }
+    if mode == PackageEnforcementMode::Shadow {
+        return Ok(Some(WorkforcePurchasedAccess {
+            new_work: true,
+            settle_existing: true,
+            history: true,
+        }));
+    }
+    let (new_work, settle_existing, history_decision) =
+        purchased_decisions(connection, &actor.company_id, "people.payroll", now.get()).await?;
+    Ok(Some(WorkforcePurchasedAccess {
+        new_work,
+        settle_existing,
+        history: history_decision.allowed,
     }))
 }
 
@@ -580,6 +640,122 @@ mod tests {
             .unwrap();
             let access = access.expect("enforced grant");
             assert!(access.history, "seeded people-workforce grant must grant history");
+            transaction.rollback().await.unwrap();
+        })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn payroll_flow_access_modes() {
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            return;
+        }
+        fixture::with_database(2, |pool| async move {
+            setup(&pool).await;
+            let mut connection = pool.raw().acquire().await.unwrap();
+            let mut transaction = connection.begin().await.unwrap();
+            let now = TimestampMillis::new(NOW);
+
+            // Disabled admits with no fact and no assignment check.
+            let mut stale = actor();
+            stale.assignment_id = "a-missing".into();
+            let access = payroll_flow_access(
+                &mut transaction,
+                &stale,
+                now,
+                PackageEnforcementMode::Disabled,
+            )
+            .await
+            .unwrap();
+            assert_eq!(access, None);
+
+            // Shadow still revalidates the current assignment.
+            let error = payroll_flow_access(
+                &mut transaction,
+                &stale,
+                now,
+                PackageEnforcementMode::Shadow,
+            )
+            .await
+            .unwrap_err();
+            match error {
+                PgTransactionError::Business(error) => {
+                    assert_eq!(error.kind, FailureKind::Forbidden);
+                    assert_eq!(error.code, "PAYROLL_ACCESS_CHANGED");
+                }
+                PgTransactionError::Persistence(_) => panic!("business error must stay business"),
+            }
+            let access = payroll_flow_access(
+                &mut transaction,
+                &actor(),
+                now,
+                PackageEnforcementMode::Shadow,
+            )
+            .await
+            .unwrap();
+            assert_eq!(
+                access,
+                Some(WorkforcePurchasedAccess {
+                    new_work: true,
+                    settle_existing: true,
+                    history: true,
+                })
+            );
+
+            // Foreign company: the assignment read binds the actor
+            // company, so the row does not match.
+            let mut foreign = actor();
+            foreign.company_id = "empty-co".into();
+            let error = payroll_flow_access(
+                &mut transaction,
+                &foreign,
+                now,
+                PackageEnforcementMode::Enforced,
+            )
+            .await
+            .unwrap_err();
+            match error {
+                PgTransactionError::Business(error) => {
+                    assert_eq!(error.code, "PAYROLL_ACCESS_CHANGED")
+                }
+                PgTransactionError::Persistence(_) => panic!("business error must stay business"),
+            }
+
+            // Enforced without payroll grants: the fact is returned
+            // with history denied (the workflow decoration throws).
+            let access = payroll_flow_access(
+                &mut transaction,
+                &actor(),
+                now,
+                PackageEnforcementMode::Enforced,
+            )
+            .await
+            .unwrap()
+            .expect("enforced fact");
+            assert!(!access.history, "no people.payroll grant must deny history");
+
+            // Enforced with seeded grants (deferred audit trigger
+            // never fires: this unit rolls back).
+            sqlx::raw_sql(
+                "INSERT INTO company_package_grants(company_id,package_id,package_version,state,starts_at,ends_at,version,reason,evidence,updated_at) VALUES \
+                 ('company','people-payroll',1,'active',0,NULL,1,'test','test',0),\
+                 ('company','people',1,'active',0,NULL,1,'test','test',0);",
+            )
+            .execute(&mut *transaction)
+            .await
+            .unwrap();
+            let access = payroll_flow_access(
+                &mut transaction,
+                &actor(),
+                now,
+                PackageEnforcementMode::Enforced,
+            )
+            .await
+            .unwrap()
+            .expect("enforced grant");
+            assert!(access.history, "seeded people-payroll grant must grant history");
+            assert!(access.new_work);
+            assert!(access.settle_existing);
             transaction.rollback().await.unwrap();
         })
         .await;
