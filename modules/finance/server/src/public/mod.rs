@@ -132,6 +132,7 @@ pub mod supplier_bill_attachment_source;
 pub mod finance_expansion_work;
 pub mod refund_work;
 pub mod supplier_bill_work;
+pub mod supplier_batch_work;
 
 pub mod sales_defaults;
 
