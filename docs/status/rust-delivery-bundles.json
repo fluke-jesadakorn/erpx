@@ -9781,6 +9781,12 @@
         "commit": "b52096077811190118e7b1ab95ce68008d5ff398",
         "bundles": [],
         "evidence": "Collaboration obligation-facts SQL fix: the registry text carried one extra closing paren after the intake image scans subquery (source.id))) image), closing the intake SELECT early so PG failed at withdrawn.link_id IS. Removed it (only occurrence repo-wide) and pinned a paren-balance regression test. Collaboration lib 294/0. Suite finance-obligations case progressed to the next layer (SUPPORT_NATIVE_READ_UNAVAILABLE — boot matrix missing ERPX_NATIVE_SUPPORT_PLAN_CONFIG); matrix follow-up in progress on the same meta session. Test-infra remains uncommitted until the suite is green."
+      },
+      {
+        "at": "2026-12-10T07:35:58.833Z",
+        "commit": "e1b8ea0594c5b5646ffd0f97f79609cf21fef423",
+        "bundles": [],
+        "evidence": "Manufacturing guard normalization: both descriptors (guard + lock effect) widened with holdingId + spread-merge; guard forwards merged context with creation defaults to assertionPlan and inner descriptor, lock effect batches on the merged-override db with creation fallback; bind() no-ops deliberately retained (bind semantics, separate decision). New suite 8/8 under the official runner after catalogue registration; manufacturing read-transport 10/10; full manufacturing unit dir 129 passed with 7 pre-existing read-tail files / 8 tests failing on stale pins unrelated to this diff. Planning normalization in progress on the same session."
       }
     ],
     "historicalExecutionPlans": [
