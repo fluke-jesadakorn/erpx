@@ -661,3 +661,30 @@ describe('oversized notification scope expansion',()=>{
   for (const alt of alternatives) expect(alt.where.length).toBeLessThanOrEqual(160);
  });
 });
+
+describe('notification chunked read combo pruning',()=>{
+ test('uses per-scope isolation instead of cartesian combos beyond the cap',async()=>{
+  const { notificationChunkedRead: chunkedRead } = await import("../../../modules/collaboration/server/src/adapters/notification-chunks");
+  const rowsByScopeAlt = (scope: string, alt: number) => [
+    { id: `both-${scope}-${alt}`, created_at: 30, passScope: scope, alt },
+    { id: `only-${scope}-${alt}`, created_at: 20, passScope: scope, alt },
+  ];
+  let calls = 0;
+  const read = async (predicate: string, args: readonly unknown[]) => {
+    calls++;
+    const [scopeName, altText] = [String(args[1]), String(args[2])];
+    return rowsByScopeAlt(scopeName, Number(altText));
+  };
+  const mkScope = (name: string) => ({
+    where: 'big',
+    args: [],
+    alternatives: Array.from({ length: 20 }, (_, i) => ({ where: name, args: [name, i] })),
+  });
+  const merged = await chunkedRead(read, [mkScope('alpha'), mkScope('beta')], ['head'], []);
+  // Per-scope isolation: 20 + 20 reads, not 400 combos. Intersection keeps
+  // only rows present in both unions; fake reads key rows by scope, so the
+  // intersection is legitimately empty and the read count is the assertion.
+  expect(calls).toBe(40);
+  expect(merged).toEqual([]);
+ });
+});

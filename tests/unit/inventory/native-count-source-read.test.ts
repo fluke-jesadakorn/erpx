@@ -496,3 +496,26 @@ describe('native Inventory count-attachment reads, guards and locks',()=>{
     expect(rust).toContain('SELECT 1 FROM inventory_counts WHERE id=?');
   });
 });
+
+describe('count notification scope per-kind alternatives',()=>{
+ it('splits the count predicate into bounded, bind-exact alternatives',async()=>{
+  const { countSourceReadScope } = await import('../../../modules/inventory/server/src/adapters/count-record-purchases');
+  vi.stubEnv('ERPX_COMMERCE_PACKAGE_ENFORCEMENT','enforced');
+  vi.stubEnv('ERPX_ENVIRONMENT','local');
+  const actor = { userId:'u1', assignmentId:'a1', role:'warehouse_manager', companyId:'company-1', branchId:null, departmentId:null, holdingId:'h001', holdingSlug:'test', permissions:['inventory.read'] } as never;
+  const scope = await countSourceReadScope(null as never, actor, 'staff');
+  const alternatives = (scope as { alternatives?: Array<{where:string,args:unknown[]}> }).alternatives;
+  expect(Array.isArray(alternatives)).toBe(true);
+  const alts = alternatives!;
+  expect(alts.length).toBeGreaterThanOrEqual(6);
+  for (const alt of alts) {
+    expect(alt.where.length).toBeLessThan(32_000);
+    expect(alt.where.match(/\?/g)?.length ?? 0).toBe(alt.args.length);
+  }
+  expect(alts[0].args).toEqual([]);
+  expect(alts[0].where).toContain("record_type IN ('stock_count','inventory_stock_count')");
+  expect(alts.slice(1).every(alt=>alt.args.length===5)).toBe(true);
+  const joined = alts.map(alt=>alt.where).join(' ');
+  for (const marker of ['service','pos','manufacturing']) expect(joined.toLowerCase()).toContain(marker);
+ });
+});

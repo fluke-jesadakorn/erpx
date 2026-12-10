@@ -294,11 +294,33 @@ export async function notificationChunkedRead<T extends { id: string }>(
   order: NotificationOrder = 'list',
 ): Promise<T[]> {
   const expanded = scopes.map(scope => expandNotificationScope(scope));
+  const comboCount = expanded.reduce((total, alts) => total * alts.length, 1);
+  if (comboCount > 64) {
+    // Per-scope isolation: a row passes a scope iff it appears in the union
+    // of that scope's alternative reads (each read carries only that
+    // alternative's predicate/binds, so it is a superset of the full read
+    // under the same ordering/limit). Intersecting the per-scope unions
+    // equals the unsplit AND with Σ alternatives reads instead of Π combos.
+    const perScope: Array<Map<string, T>> = [];
+    for (const alternatives of expanded) {
+      const union = new Map<string, T>();
+      for (const alt of alternatives) {
+        const rows = await read(alt.where, [...headValues, ...alt.args, ...tailValues]);
+        for (const row of rows) if (!union.has(row.id)) union.set(row.id, row);
+      }
+      perScope.push(union);
+    }
+    const [first, ...rest] = perScope;
+    if (!first) return [];
+    return [...first.values()]
+      .filter(row => rest.every(set => set.has(row.id)))
+      .sort((a, b) => compareRows(order, a as Record<string, unknown>, b as Record<string, unknown>));
+  }
   const combos: NotificationScope[][] = [[]];
   for (const alternatives of expanded) {
     const next: NotificationScope[][] = [];
     for (const combo of combos) for (const alt of alternatives) next.push([...combo, alt]);
-    if (next.length > 256) return notificationChunkedReadUnsplit(read, scopes, headValues, tailValues);
+    if (next.length > 1024) return notificationChunkedReadUnsplit(read, scopes, headValues, tailValues);
     combos.length = 0;
     combos.push(...next);
   }
@@ -320,7 +342,7 @@ async function notificationChunkedIntersect<T extends { id: string }>(
   if (!chunks.length) return [];
   let merged: readonly T[] | undefined;
   for (const chunk of chunks) {
-    const rows = await read(chunk.map(scope => scope.where).join(' AND '), [...headValues, ...chunk.flatMap(scope => scope.args), ...tailValues]);
+const rows = await read(chunk.map(scope => scope.where).join(' AND '), [...headValues, ...chunk.flatMap(scope => scope.args), ...tailValues]);
     if (merged === undefined) {
       merged = rows;
     } else {
