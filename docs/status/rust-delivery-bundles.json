@@ -9775,6 +9775,12 @@
         "commit": "e8197770742d13803a86f4ee3f69b4e9cdfeec62",
         "bundles": [],
         "evidence": "Commerce guard normalization: both descriptors in native-commerce-read.ts normalized (guard widened with holdingId + spread-merge + merged forwarding with creation defaults; write statement widened additively, execution already db-honoring). bind() left as deliberate no-op (bind semantics, separate decision). New suite 8/8 under the official runner after catalogue registration; native-commerce-read 55/55; tsc clean. The 30 read-tail pin failures in the commerce dir are pre-existing registry/KPI drift from merged refactors (STATEMENTS.len 183, SELECT KPI 210 vs 147) — flagged for a separate recount slice, untouched here. Manufacturing normalization in progress."
+      },
+      {
+        "at": "2026-12-10T07:35:25.594Z",
+        "commit": "b52096077811190118e7b1ab95ce68008d5ff398",
+        "bundles": [],
+        "evidence": "Collaboration obligation-facts SQL fix: the registry text carried one extra closing paren after the intake image scans subquery (source.id))) image), closing the intake SELECT early so PG failed at withdrawn.link_id IS. Removed it (only occurrence repo-wide) and pinned a paren-balance regression test. Collaboration lib 294/0. Suite finance-obligations case progressed to the next layer (SUPPORT_NATIVE_READ_UNAVAILABLE — boot matrix missing ERPX_NATIVE_SUPPORT_PLAN_CONFIG); matrix follow-up in progress on the same meta session. Test-infra remains uncommitted until the suite is green."
       }
     ],
     "historicalExecutionPlans": [
