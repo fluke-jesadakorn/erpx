@@ -158,6 +158,38 @@ impl HoldingWorkSourcePreparation for OperationsSources {
     }
 }
 
+/// Collaboration readable-post witness for Operations source
+/// visibility (social-origin staff tasks), mirroring the existing
+/// `StaffWorkFactDelegates::readable_post` body.
+pub(crate) struct OperationsReadablePostAdapter;
+
+impl erpx_operations_server::public::queue_read::OperationsReadablePost
+    for OperationsReadablePostAdapter
+{
+    fn readable_post<'a>(
+        &'a mut self,
+        unit: Option<&'a mut PgConnection>,
+        actor: &'a erpx_operations_server::public::staff_tasks::StaffTaskActor,
+        post_id: &'a str,
+    ) -> erpx_operations_server::public::queue_read::OperationsReadFuture<
+        'a,
+        Option<()>,
+        BusinessError,
+    > {
+        Box::pin(async move {
+            let Some(connection) = unit else {
+                return Err(crate::operations::staff_source_required(
+                    "TASK_COLLABORATION_POST_SOURCE_REQUIRED",
+                    "Staff Work requires the current Collaboration post-read port, which composition has not mounted.",
+                ));
+            };
+            Ok(readable_post(connection, &actor.company_id, &actor.user_id, post_id)
+                .await?
+                .map(|_| ()))
+        })
+    }
+}
+
 pub(crate) struct OperationsPeopleSnapshot(pub(crate) Vec<PersonOption>);
 
 impl OperationsPeopleDirectory for OperationsPeopleSnapshot {
@@ -515,7 +547,8 @@ impl<C: Clock + Send + Sync + 'static> OperationsService<C> {
                             current.selection().assignment().id.as_str(),
                             current.selection().assignment().role.clone(),
                             now,
-                        );
+                        )
+                        .with_readable_post(crate::operations::OperationsReadablePostAdapter);
                         let mut people = OperationsPeopleSnapshot(
                             directory
                                 .into_iter()
@@ -589,7 +622,8 @@ impl<C: Clock + Send + Sync + 'static> OperationsService<C> {
                             current.selection().assignment().id.as_str(),
                             current.selection().assignment().role.clone(),
                             now,
-                        );
+                        )
+                        .with_readable_post(crate::operations::OperationsReadablePostAdapter);
                         let mut people = OperationsPeopleSnapshot(
                             directory
                                 .into_iter()

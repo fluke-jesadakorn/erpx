@@ -3702,7 +3702,8 @@ impl DomainWorkProbe for WorkSnapshotProbe {
                     current.selection().assignment().id.as_str(),
                     current.selection().assignment().role.clone(),
                     now.get(),
-                );
+                )
+                .with_readable_post(crate::operations::OperationsReadablePostAdapter);
             let mut people = crate::operations::OperationsPeopleSnapshot(
                 directory
                     .into_iter()
