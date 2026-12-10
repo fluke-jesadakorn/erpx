@@ -280,25 +280,170 @@ pub fn support_sla_can_ack(
     }
 }
 
+/// One shadow-mode purchase observation record (TS
+/// `commercial.purchase.shadow` log line): phase is always
+/// `"read"` on the support read paths (the command-boundary
+/// `"checked"` phase stays composition's command duty).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SupportPurchaseObservation {
+    pub event: &'static str,
+    pub phase: &'static str,
+    pub company_id: String,
+    pub capability: &'static str,
+    pub purpose: &'static str,
+    pub code: SupportTicketPurchaseCode,
+    pub purchase_revision: String,
+}
+
+impl SupportPurchaseObservation {
+    /// Exact TS log-line JSON shape (`console.info` payload).
+    pub fn to_value(&self) -> serde_json::Value {
+        serde_json::json!({
+            "event": self.event,
+            "phase": self.phase,
+            "companyId": self.company_id,
+            "capability": self.capability,
+            "purpose": self.purpose,
+            "code": self.code.as_str(),
+            "purchaseRevision": self.purchase_revision,
+        })
+    }
+}
+
+/// Pure shadow observation builder: in `shadow` mode the retained
+/// reader emits one record per purpose in `new-work`,
+/// `settle-existing`, `history` order with the raw decision codes
+/// and the snapshot revision; every other mode emits nothing.
+pub fn support_purchase_observations(
+    mode: SupportPackageEnforcementMode,
+    capability: &'static str,
+    company_id: &str,
+    facts: &SupportTicketPurchaseFacts,
+) -> Vec<SupportPurchaseObservation> {
+    if mode != SupportPackageEnforcementMode::Shadow {
+        return Vec::new();
+    }
+    [
+        ("new-work", facts.new_work.code),
+        ("settle-existing", facts.settle_existing.code),
+        ("history", facts.history.code),
+    ]
+    .into_iter()
+    .map(|(purpose, code)| SupportPurchaseObservation {
+        event: "commercial.purchase.shadow",
+        phase: "read",
+        company_id: company_id.to_owned(),
+        capability,
+        purpose,
+        code,
+        purchase_revision: facts.revision.clone(),
+    })
+    .collect()
+}
+
+/// Shadow observation sink. Composition binds its logger here;
+/// outcomes never depend on the sink (fail-silent by contract:
+/// implementations must not panic or refuse).
+pub trait SupportPurchaseObservePort: Sync {
+    fn observe(&self, record: &SupportPurchaseObservation);
+}
+
+impl<V: SupportPurchaseObservePort + ?Sized> SupportPurchaseObservePort for &V {
+    fn observe(&self, record: &SupportPurchaseObservation) {
+        (**self).observe(record)
+    }
+}
+
+/// No-op sink preserving pre-observe helper behavior exactly.
+pub struct NoopSupportPurchaseObservePort;
+
+impl SupportPurchaseObservePort for NoopSupportPurchaseObservePort {
+    fn observe(&self, _record: &SupportPurchaseObservation) {}
+}
+
+/// Collecting sink for tests and bounded diagnostics.
+#[derive(Default)]
+pub struct CollectingSupportPurchaseObservePort {
+    records: std::sync::Mutex<Vec<SupportPurchaseObservation>>,
+}
+
+impl CollectingSupportPurchaseObservePort {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn records(&self) -> Vec<SupportPurchaseObservation> {
+        self.records.lock().unwrap().clone()
+    }
+
+    pub fn len(&self) -> usize {
+        self.records.lock().unwrap().len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+}
+
+impl SupportPurchaseObservePort for CollectingSupportPurchaseObservePort {
+    fn observe(&self, record: &SupportPurchaseObservation) {
+        self.records.lock().unwrap().push(record.clone());
+    }
+}
+
+/// Fetch purchased facts for one capability, emitting shadow
+/// observations when the mode is `shadow`. `disabled` short-
+/// circuits to `None` without consulting the port, exactly as
+/// the retained reader does.
+async fn observed_facts<Fut>(
+    mode: SupportPackageEnforcementMode,
+    capability: &'static str,
+    company_id: &str,
+    observe: &dyn SupportPurchaseObservePort,
+    fetch: impl FnOnce() -> Fut,
+) -> Result<Option<SupportTicketPurchaseFacts>, Error>
+where
+    Fut: std::future::Future<Output = Result<SupportTicketPurchaseFacts, Error>>,
+{
+    if mode == SupportPackageEnforcementMode::Disabled {
+        return Ok(None);
+    }
+    let facts = fetch().await?;
+    for record in support_purchase_observations(mode, capability, company_id, &facts) {
+        observe.observe(&record);
+    }
+    Ok(Some(facts))
+}
+
 /// Require the `support.tickets` history purchase under an
 /// explicitly resolved mode: `disabled` passes without consulting
 /// the port (retained `readPurchasedAccesses` shortcut), otherwise
 /// the port's raw facts decide through
 /// [`support_ticket_purchase_decision`].
+pub async fn require_support_ticket_purchase_with_observe<P: SupportTicketPurchasePort>(
+    c: &mut PgConnection,
+    purchases: &P,
+    observe: &dyn SupportPurchaseObservePort,
+    company_id: &str,
+    mode: SupportPackageEnforcementMode,
+) -> Result<(), Error> {
+    let facts = observed_facts(mode, "support.tickets", company_id, observe, || {
+        purchases.purchased_access(c, company_id)
+    })
+    .await?;
+    match facts {
+        None => Ok(()),
+        Some(facts) => support_ticket_purchase_decision(mode, &facts).map_err(Error::from),
+    }
+}
+
 pub async fn require_support_ticket_purchase_with_mode<P: SupportTicketPurchasePort>(
     c: &mut PgConnection,
     purchases: &P,
     company_id: &str,
     mode: SupportPackageEnforcementMode,
 ) -> Result<(), Error> {
-    if mode == SupportPackageEnforcementMode::Disabled {
-        return Ok(());
-    }
-    let facts = purchases
-        .purchased_access(c, company_id)
-        .await
-        .map_err(Error::from)?;
-    support_ticket_purchase_decision(mode, &facts).map_err(Error::from)
+    require_support_ticket_purchase_with_observe(c, purchases, &NoopSupportPurchaseObservePort, company_id, mode).await
 }
 
 /// `requirePurchase("support.tickets")` with the process-env mode
@@ -330,7 +475,24 @@ where
     P: SupportTicketPurchasePort,
     V: crate::adapters::support_ticket_files_facts::SupportTicketSourceVisibilityPort,
 {
-    require_support_ticket_purchase_with_mode(c, purchases, &actor.company_id, mode).await?;
+    read_support_ticket_after_purchase_gate_with_observe(c, purchases, &NoopSupportPurchaseObservePort, facts, actor, target_id, mode).await
+}
+
+/// Observe-emitting form of [`read_support_ticket_after_purchase_gate`].
+pub async fn read_support_ticket_after_purchase_gate_with_observe<P, V>(
+    c: &mut PgConnection,
+    purchases: &P,
+    observe: &dyn SupportPurchaseObservePort,
+    facts: &crate::adapters::support_ticket_files_facts::PgSupportTicketFilesFacts<V>,
+    actor: &crate::adapters::support_ticket_files_facts::SupportTicketFilesActor,
+    target_id: &str,
+    mode: SupportPackageEnforcementMode,
+) -> Result<Option<crate::adapters::support_ticket_files_facts::SupportTicketFilesFacts>, Error>
+where
+    P: SupportTicketPurchasePort,
+    V: crate::adapters::support_ticket_files_facts::SupportTicketSourceVisibilityPort,
+{
+    require_support_ticket_purchase_with_observe(c, purchases, observe, &actor.company_id, mode).await?;
     facts.read_ticket(c, actor, target_id).await
 }
 
@@ -380,20 +542,30 @@ impl SupportEvidencePurchasePort for NoSupportEvidencePurchasePort {
 /// Require the `support.evidence` history purchase under an
 /// explicitly resolved mode (TS `requirePurchase("support.evidence")`
 /// in the evidence adapter, before the ticket read).
+pub async fn require_support_evidence_purchase_with_observe<P: SupportEvidencePurchasePort>(
+    c: &mut PgConnection,
+    purchases: &P,
+    observe: &dyn SupportPurchaseObservePort,
+    company_id: &str,
+    mode: SupportPackageEnforcementMode,
+) -> Result<(), Error> {
+    let facts = observed_facts(mode, "support.evidence", company_id, observe, || {
+        purchases.purchased_access(c, company_id)
+    })
+    .await?;
+    match facts {
+        None => Ok(()),
+        Some(facts) => support_evidence_purchase_decision(mode, &facts).map_err(Error::from),
+    }
+}
+
 pub async fn require_support_evidence_purchase_with_mode<P: SupportEvidencePurchasePort>(
     c: &mut PgConnection,
     purchases: &P,
     company_id: &str,
     mode: SupportPackageEnforcementMode,
 ) -> Result<(), Error> {
-    if mode == SupportPackageEnforcementMode::Disabled {
-        return Ok(());
-    }
-    let facts = purchases
-        .purchased_access(c, company_id)
-        .await
-        .map_err(Error::from)?;
-    support_evidence_purchase_decision(mode, &facts).map_err(Error::from)
+    require_support_evidence_purchase_with_observe(c, purchases, &NoopSupportPurchaseObservePort, company_id, mode).await
 }
 
 /// `requirePurchase("support.evidence")` with the process-env
@@ -411,20 +583,30 @@ pub async fn require_support_evidence_purchase<P: SupportEvidencePurchasePort>(
 /// `disabled` grants without consulting the port, otherwise the
 /// port's raw facts decide through
 /// [`support_evidence_settle_existing`].
+pub async fn support_evidence_settle_allowed_with_observe<P: SupportEvidencePurchasePort>(
+    c: &mut PgConnection,
+    purchases: &P,
+    observe: &dyn SupportPurchaseObservePort,
+    company_id: &str,
+    mode: SupportPackageEnforcementMode,
+) -> Result<bool, Error> {
+    let facts = observed_facts(mode, "support.evidence", company_id, observe, || {
+        purchases.purchased_access(c, company_id)
+    })
+    .await?;
+    Ok(match facts {
+        None => true,
+        Some(facts) => support_evidence_settle_existing(mode, &facts),
+    })
+}
+
 pub async fn support_evidence_settle_allowed_with_mode<P: SupportEvidencePurchasePort>(
     c: &mut PgConnection,
     purchases: &P,
     company_id: &str,
     mode: SupportPackageEnforcementMode,
 ) -> Result<bool, Error> {
-    if mode == SupportPackageEnforcementMode::Disabled {
-        return Ok(true);
-    }
-    let facts = purchases
-        .purchased_access(c, company_id)
-        .await
-        .map_err(Error::from)?;
-    Ok(support_evidence_settle_existing(mode, &facts))
+    support_evidence_settle_allowed_with_observe(c, purchases, &NoopSupportPurchaseObservePort, company_id, mode).await
 }
 
 /// Evidence gate-then-read composition mirroring the retained
@@ -446,16 +628,45 @@ where
     E: SupportEvidencePurchasePort,
     T: SupportTicketPurchasePort,
 {
-    require_support_evidence_purchase_with_mode(
+    read_support_evidence_ticket_after_gates_with_observe(
         c,
         evidence_purchases,
+        ticket_purchases,
+        &NoopSupportPurchaseObservePort,
+        scope,
+        target_id,
+        mode,
+    )
+    .await
+}
+
+/// Observe-emitting form of [`read_support_evidence_ticket_after_gates`]:
+/// shadow observations emit in gate order (evidence, then tickets).
+pub async fn read_support_evidence_ticket_after_gates_with_observe<E, T>(
+    c: &mut PgConnection,
+    evidence_purchases: &E,
+    ticket_purchases: &T,
+    observe: &dyn SupportPurchaseObservePort,
+    scope: &crate::adapters::support_ticket_read::SupportReadScope,
+    target_id: &str,
+    mode: SupportPackageEnforcementMode,
+) -> Result<Option<serde_json::Value>, Error>
+where
+    E: SupportEvidencePurchasePort,
+    T: SupportTicketPurchasePort,
+{
+    require_support_evidence_purchase_with_observe(
+        c,
+        evidence_purchases,
+        observe,
         scope.company_id.as_str(),
         mode,
     )
     .await?;
-    require_support_ticket_purchase_with_mode(
+    require_support_ticket_purchase_with_observe(
         c,
         ticket_purchases,
+        observe,
         scope.company_id.as_str(),
         mode,
     )
@@ -543,20 +754,30 @@ impl SupportSlaPurchasePort for NoSupportSlaPurchasePort {
 
 /// Require the `support.incidents` history purchase under an
 /// explicitly resolved mode.
+pub async fn require_support_incidents_purchase_with_observe<P: SupportIncidentsPurchasePort>(
+    c: &mut PgConnection,
+    purchases: &P,
+    observe: &dyn SupportPurchaseObservePort,
+    company_id: &str,
+    mode: SupportPackageEnforcementMode,
+) -> Result<(), Error> {
+    let facts = observed_facts(mode, "support.incidents", company_id, observe, || {
+        purchases.purchased_access(c, company_id)
+    })
+    .await?;
+    match facts {
+        None => Ok(()),
+        Some(facts) => support_incidents_purchase_decision(mode, &facts).map_err(Error::from),
+    }
+}
+
 pub async fn require_support_incidents_purchase_with_mode<P: SupportIncidentsPurchasePort>(
     c: &mut PgConnection,
     purchases: &P,
     company_id: &str,
     mode: SupportPackageEnforcementMode,
 ) -> Result<(), Error> {
-    if mode == SupportPackageEnforcementMode::Disabled {
-        return Ok(());
-    }
-    let facts = purchases
-        .purchased_access(c, company_id)
-        .await
-        .map_err(Error::from)?;
-    support_incidents_purchase_decision(mode, &facts).map_err(Error::from)
+    require_support_incidents_purchase_with_observe(c, purchases, &NoopSupportPurchaseObservePort, company_id, mode).await
 }
 
 /// `requirePurchase("support.incidents")` with process-env mode.
@@ -571,20 +792,30 @@ pub async fn require_support_incidents_purchase<P: SupportIncidentsPurchasePort>
 
 /// Require the `support.sla` history purchase under an
 /// explicitly resolved mode.
+pub async fn require_support_sla_purchase_with_observe<P: SupportSlaPurchasePort>(
+    c: &mut PgConnection,
+    purchases: &P,
+    observe: &dyn SupportPurchaseObservePort,
+    company_id: &str,
+    mode: SupportPackageEnforcementMode,
+) -> Result<(), Error> {
+    let facts = observed_facts(mode, "support.sla", company_id, observe, || {
+        purchases.purchased_access(c, company_id)
+    })
+    .await?;
+    match facts {
+        None => Ok(()),
+        Some(facts) => support_sla_purchase_decision(mode, &facts).map_err(Error::from),
+    }
+}
+
 pub async fn require_support_sla_purchase_with_mode<P: SupportSlaPurchasePort>(
     c: &mut PgConnection,
     purchases: &P,
     company_id: &str,
     mode: SupportPackageEnforcementMode,
 ) -> Result<(), Error> {
-    if mode == SupportPackageEnforcementMode::Disabled {
-        return Ok(());
-    }
-    let facts = purchases
-        .purchased_access(c, company_id)
-        .await
-        .map_err(Error::from)?;
-    support_sla_purchase_decision(mode, &facts).map_err(Error::from)
+    require_support_sla_purchase_with_observe(c, purchases, &NoopSupportPurchaseObservePort, company_id, mode).await
 }
 
 /// `requirePurchase("support.sla")` with process-env mode.
@@ -600,24 +831,52 @@ pub async fn require_support_sla_purchase<P: SupportSlaPurchasePort>(
 /// Require the `support.tickets` settle-existing purchase (TS
 /// `supportTicketRecipients` gate) under an explicitly resolved
 /// mode: `disabled` passes without consulting the port.
+pub async fn require_support_recipients_settle_with_observe<P: SupportTicketPurchasePort>(
+    c: &mut PgConnection,
+    purchases: &P,
+    observe: &dyn SupportPurchaseObservePort,
+    company_id: &str,
+    mode: SupportPackageEnforcementMode,
+) -> Result<(), Error> {
+    let facts = observed_facts(mode, "support.tickets", company_id, observe, || {
+        purchases.purchased_access(c, company_id)
+    })
+    .await?;
+    match facts {
+        None => Ok(()),
+        Some(facts) => support_recipients_settle_decision(mode, &facts).map_err(Error::from),
+    }
+}
+
 pub async fn require_support_recipients_settle_with_mode<P: SupportTicketPurchasePort>(
     c: &mut PgConnection,
     purchases: &P,
     company_id: &str,
     mode: SupportPackageEnforcementMode,
 ) -> Result<(), Error> {
-    if mode == SupportPackageEnforcementMode::Disabled {
-        return Ok(());
-    }
-    let facts = purchases
-        .purchased_access(c, company_id)
-        .await
-        .map_err(Error::from)?;
-    support_recipients_settle_decision(mode, &facts).map_err(Error::from)
+    require_support_recipients_settle_with_observe(c, purchases, &NoopSupportPurchaseObservePort, company_id, mode).await
 }
 
 /// Mode-applied SLA `can_ack` post-map over one raw count:
 /// `disabled` returns the raw count without consulting the port.
+pub async fn support_sla_can_ack_with_observe<P: SupportSlaPurchasePort>(
+    c: &mut PgConnection,
+    purchases: &P,
+    observe: &dyn SupportPurchaseObservePort,
+    company_id: &str,
+    mode: SupportPackageEnforcementMode,
+    raw_can_ack: i64,
+) -> Result<i64, Error> {
+    let facts = observed_facts(mode, "support.sla", company_id, observe, || {
+        purchases.purchased_access(c, company_id)
+    })
+    .await?;
+    Ok(match facts {
+        None => raw_can_ack,
+        Some(facts) => support_sla_can_ack(mode, &facts, raw_can_ack),
+    })
+}
+
 pub async fn support_sla_can_ack_with_mode<P: SupportSlaPurchasePort>(
     c: &mut PgConnection,
     purchases: &P,
@@ -625,14 +884,7 @@ pub async fn support_sla_can_ack_with_mode<P: SupportSlaPurchasePort>(
     mode: SupportPackageEnforcementMode,
     raw_can_ack: i64,
 ) -> Result<i64, Error> {
-    if mode == SupportPackageEnforcementMode::Disabled {
-        return Ok(raw_can_ack);
-    }
-    let facts = purchases
-        .purchased_access(c, company_id)
-        .await
-        .map_err(Error::from)?;
-    Ok(support_sla_can_ack(mode, &facts, raw_can_ack))
+    support_sla_can_ack_with_observe(c, purchases, &NoopSupportPurchaseObservePort, company_id, mode, raw_can_ack).await
 }
 
 /// Incident workspace gate-then-read mirroring TS
@@ -647,7 +899,27 @@ pub async fn read_incident_workspace_after_purchase_gate<P: SupportIncidentsPurc
     scope: &crate::adapters::support_ticket_read::SupportReadScope,
     mode: SupportPackageEnforcementMode,
 ) -> Result<Vec<serde_json::Value>, Error> {
-    require_support_incidents_purchase_with_mode(c, purchases, scope.company_id.as_str(), mode)
+    read_incident_workspace_after_purchase_gate_with_observe(
+        c,
+        purchases,
+        &NoopSupportPurchaseObservePort,
+        scope,
+        mode,
+    )
+    .await
+}
+
+/// Observe-emitting form of [`read_incident_workspace_after_purchase_gate`].
+pub async fn read_incident_workspace_after_purchase_gate_with_observe<
+    P: SupportIncidentsPurchasePort,
+>(
+    c: &mut PgConnection,
+    purchases: &P,
+    observe: &dyn SupportPurchaseObservePort,
+    scope: &crate::adapters::support_ticket_read::SupportReadScope,
+    mode: SupportPackageEnforcementMode,
+) -> Result<Vec<serde_json::Value>, Error> {
+    require_support_incidents_purchase_with_observe(c, purchases, observe, scope.company_id.as_str(), mode)
         .await?;
     crate::adapters::support_ticket_read::read_incident_workspace(c, scope).await
 }
@@ -662,9 +934,30 @@ pub async fn read_ticket_recipients_after_settle_gate<P: SupportTicketPurchasePo
     ticket_id: &str,
     mode: SupportPackageEnforcementMode,
 ) -> Result<Vec<crate::adapters::support_ticket_read::SupportRecipient>, Error> {
-    require_support_recipients_settle_with_mode(
+    read_ticket_recipients_after_settle_gate_with_observe(
         c,
         purchases,
+        &NoopSupportPurchaseObservePort,
+        scope,
+        ticket_id,
+        mode,
+    )
+    .await
+}
+
+/// Observe-emitting form of [`read_ticket_recipients_after_settle_gate`].
+pub async fn read_ticket_recipients_after_settle_gate_with_observe<P: SupportTicketPurchasePort>(
+    c: &mut PgConnection,
+    purchases: &P,
+    observe: &dyn SupportPurchaseObservePort,
+    scope: &crate::adapters::support_ticket_read::SupportReadScope,
+    ticket_id: &str,
+    mode: SupportPackageEnforcementMode,
+) -> Result<Vec<crate::adapters::support_ticket_read::SupportRecipient>, Error> {
+    require_support_recipients_settle_with_observe(
+        c,
+        purchases,
+        observe,
         scope.company_id.as_str(),
         mode,
     )
@@ -714,20 +1007,30 @@ impl SupportMetricId {
 /// Soft-history allowed for `support.tickets` under an explicitly
 /// resolved mode: `disabled` grants without consulting the port,
 /// otherwise the port's raw history axis decides.
+pub async fn support_tickets_soft_history_allowed_with_observe<P: SupportTicketPurchasePort>(
+    c: &mut PgConnection,
+    purchases: &P,
+    observe: &dyn SupportPurchaseObservePort,
+    company_id: &str,
+    mode: SupportPackageEnforcementMode,
+) -> Result<bool, Error> {
+    let facts = observed_facts(mode, "support.tickets", company_id, observe, || {
+        purchases.purchased_access(c, company_id)
+    })
+    .await?;
+    Ok(match facts {
+        None => true,
+        Some(facts) => support_soft_history_allowed(mode, &facts),
+    })
+}
+
 pub async fn support_tickets_soft_history_allowed_with_mode<P: SupportTicketPurchasePort>(
     c: &mut PgConnection,
     purchases: &P,
     company_id: &str,
     mode: SupportPackageEnforcementMode,
 ) -> Result<bool, Error> {
-    if mode == SupportPackageEnforcementMode::Disabled {
-        return Ok(true);
-    }
-    let facts = purchases
-        .purchased_access(c, company_id)
-        .await
-        .map_err(Error::from)?;
-    Ok(support_soft_history_allowed(mode, &facts))
+    support_tickets_soft_history_allowed_with_observe(c, purchases, &NoopSupportPurchaseObservePort, company_id, mode).await
 }
 
 /// Soft-history allowed for `support.tickets` with the
@@ -744,22 +1047,30 @@ pub async fn support_tickets_soft_history_allowed<P: SupportTicketPurchasePort>(
 /// Soft-history allowed for `support.incidents` under an
 /// explicitly resolved mode (calendar read2 / executive incident
 /// search soft sites).
-pub async fn support_incidents_soft_history_allowed_with_mode<
-    P: SupportIncidentsPurchasePort,
->(
+pub async fn support_incidents_soft_history_allowed_with_observe<P: SupportIncidentsPurchasePort>(
+    c: &mut PgConnection,
+    purchases: &P,
+    observe: &dyn SupportPurchaseObservePort,
+    company_id: &str,
+    mode: SupportPackageEnforcementMode,
+) -> Result<bool, Error> {
+    let facts = observed_facts(mode, "support.incidents", company_id, observe, || {
+        purchases.purchased_access(c, company_id)
+    })
+    .await?;
+    Ok(match facts {
+        None => true,
+        Some(facts) => support_soft_history_allowed(mode, &facts),
+    })
+}
+
+pub async fn support_incidents_soft_history_allowed_with_mode<P: SupportIncidentsPurchasePort>(
     c: &mut PgConnection,
     purchases: &P,
     company_id: &str,
     mode: SupportPackageEnforcementMode,
 ) -> Result<bool, Error> {
-    if mode == SupportPackageEnforcementMode::Disabled {
-        return Ok(true);
-    }
-    let facts = purchases
-        .purchased_access(c, company_id)
-        .await
-        .map_err(Error::from)?;
-    Ok(support_soft_history_allowed(mode, &facts))
+    support_incidents_soft_history_allowed_with_observe(c, purchases, &NoopSupportPurchaseObservePort, company_id, mode).await
 }
 
 /// Soft-history allowed for `support.incidents` with process-env mode.
@@ -774,20 +1085,30 @@ pub async fn support_incidents_soft_history_allowed<P: SupportIncidentsPurchaseP
 
 /// Soft-history allowed for `support.sla` under an explicitly
 /// resolved mode (executive overdue soft sites).
+pub async fn support_sla_soft_history_allowed_with_observe<P: SupportSlaPurchasePort>(
+    c: &mut PgConnection,
+    purchases: &P,
+    observe: &dyn SupportPurchaseObservePort,
+    company_id: &str,
+    mode: SupportPackageEnforcementMode,
+) -> Result<bool, Error> {
+    let facts = observed_facts(mode, "support.sla", company_id, observe, || {
+        purchases.purchased_access(c, company_id)
+    })
+    .await?;
+    Ok(match facts {
+        None => true,
+        Some(facts) => support_soft_history_allowed(mode, &facts),
+    })
+}
+
 pub async fn support_sla_soft_history_allowed_with_mode<P: SupportSlaPurchasePort>(
     c: &mut PgConnection,
     purchases: &P,
     company_id: &str,
     mode: SupportPackageEnforcementMode,
 ) -> Result<bool, Error> {
-    if mode == SupportPackageEnforcementMode::Disabled {
-        return Ok(true);
-    }
-    let facts = purchases
-        .purchased_access(c, company_id)
-        .await
-        .map_err(Error::from)?;
-    Ok(support_soft_history_allowed(mode, &facts))
+    support_sla_soft_history_allowed_with_observe(c, purchases, &NoopSupportPurchaseObservePort, company_id, mode).await
 }
 
 /// Soft-history allowed for `support.sla` with process-env mode.
@@ -804,6 +1125,35 @@ pub async fn support_sla_soft_history_allowed<P: SupportSlaPurchasePort>(
 /// `requirePurchase(metricCapabilities[id])`, history purpose)
 /// dispatched over the three capability ports by closed metric id
 /// under an explicitly resolved mode.
+pub async fn require_support_metric_purchase_with_observe<
+    T: SupportTicketPurchasePort,
+    S: SupportSlaPurchasePort,
+    I: SupportIncidentsPurchasePort,
+>(
+    c: &mut PgConnection,
+    ticket_purchases: &T,
+    sla_purchases: &S,
+    incident_purchases: &I,
+    observe: &dyn SupportPurchaseObservePort,
+    company_id: &str,
+    metric: SupportMetricId,
+    mode: SupportPackageEnforcementMode,
+) -> Result<(), Error> {
+    match metric {
+        SupportMetricId::OpenSupportTickets => {
+            require_support_ticket_purchase_with_observe(c, ticket_purchases, observe, company_id, mode)
+                .await
+        }
+        SupportMetricId::OverdueSupportSla => {
+            require_support_sla_purchase_with_observe(c, sla_purchases, observe, company_id, mode).await
+        }
+        SupportMetricId::ActiveSupportIncidents => {
+            require_support_incidents_purchase_with_observe(c, incident_purchases, observe, company_id, mode)
+                .await
+        }
+    }
+}
+
 pub async fn require_support_metric_purchase_with_mode<
     T: SupportTicketPurchasePort,
     S: SupportSlaPurchasePort,
@@ -817,19 +1167,17 @@ pub async fn require_support_metric_purchase_with_mode<
     metric: SupportMetricId,
     mode: SupportPackageEnforcementMode,
 ) -> Result<(), Error> {
-    match metric {
-        SupportMetricId::OpenSupportTickets => {
-            require_support_ticket_purchase_with_mode(c, ticket_purchases, company_id, mode)
-                .await
-        }
-        SupportMetricId::OverdueSupportSla => {
-            require_support_sla_purchase_with_mode(c, sla_purchases, company_id, mode).await
-        }
-        SupportMetricId::ActiveSupportIncidents => {
-            require_support_incidents_purchase_with_mode(c, incident_purchases, company_id, mode)
-                .await
-        }
-    }
+    require_support_metric_purchase_with_observe(
+        c,
+        ticket_purchases,
+        sla_purchases,
+        incident_purchases,
+        &NoopSupportPurchaseObservePort,
+        company_id,
+        metric,
+        mode,
+    )
+    .await
 }
 
 /// Soft metric history map (`supportMetricHistoryAccess`): the
@@ -837,6 +1185,28 @@ pub async fn require_support_metric_purchase_with_mode<
 /// table order. `disabled` grants all without consulting ports;
 /// otherwise each capability port is consulted once in table
 /// order and the first port failure propagates.
+pub async fn support_metric_history_access_with_observe<
+    T: SupportTicketPurchasePort,
+    S: SupportSlaPurchasePort,
+    I: SupportIncidentsPurchasePort,
+>(
+    c: &mut PgConnection,
+    ticket_purchases: &T,
+    sla_purchases: &S,
+    incident_purchases: &I,
+    observe: &dyn SupportPurchaseObservePort,
+    company_id: &str,
+    mode: SupportPackageEnforcementMode,
+) -> Result<[bool; 3], Error> {
+    Ok([
+        support_tickets_soft_history_allowed_with_observe(c, ticket_purchases, observe, company_id, mode)
+            .await?,
+        support_sla_soft_history_allowed_with_observe(c, sla_purchases, observe, company_id, mode).await?,
+        support_incidents_soft_history_allowed_with_observe(c, incident_purchases, observe, company_id, mode)
+            .await?,
+    ])
+}
+
 pub async fn support_metric_history_access_with_mode<
     T: SupportTicketPurchasePort,
     S: SupportSlaPurchasePort,
@@ -849,13 +1219,16 @@ pub async fn support_metric_history_access_with_mode<
     company_id: &str,
     mode: SupportPackageEnforcementMode,
 ) -> Result<[bool; 3], Error> {
-    Ok([
-        support_tickets_soft_history_allowed_with_mode(c, ticket_purchases, company_id, mode)
-            .await?,
-        support_sla_soft_history_allowed_with_mode(c, sla_purchases, company_id, mode).await?,
-        support_incidents_soft_history_allowed_with_mode(c, incident_purchases, company_id, mode)
-            .await?,
-    ])
+    support_metric_history_access_with_observe(
+        c,
+        ticket_purchases,
+        sla_purchases,
+        incident_purchases,
+        &NoopSupportPurchaseObservePort,
+        company_id,
+        mode,
+    )
+    .await
 }
 
 #[cfg(test)]
@@ -1739,6 +2112,132 @@ mod tests {
             .await
             .unwrap();
             assert_eq!(map, [true, false, true]);
+            transaction.rollback().await.unwrap();
+        })
+        .await;
+    }
+
+    #[test]
+    fn shadow_observations_carry_exact_retained_shape() {
+        use SupportPackageEnforcementMode::*;
+        let mut facts = granted();
+        facts.new_work = SupportTicketPurchaseDecision {
+            allowed: false,
+            code: SupportTicketPurchaseCode::PackageRequired,
+        };
+        facts.settle_existing = SupportTicketPurchaseDecision {
+            allowed: false,
+            code: SupportTicketPurchaseCode::PackageDraining,
+        };
+        facts.history = SupportTicketPurchaseDecision {
+            allowed: false,
+            code: SupportTicketPurchaseCode::DependencyRequired,
+        };
+        let records = support_purchase_observations(Shadow, "support.tickets", "company", &facts);
+        assert_eq!(records.len(), 3);
+        assert_eq!(
+            records
+                .iter()
+                .map(|r| (r.purpose, r.code.as_str()))
+                .collect::<Vec<_>>(),
+            [
+                ("new-work", "PACKAGE_REQUIRED"),
+                ("settle-existing", "PACKAGE_DRAINING"),
+                ("history", "DEPENDENCY_REQUIRED"),
+            ]
+        );
+        assert!(records.iter().all(|r| r.event == "commercial.purchase.shadow" && r.phase == "read"));
+        assert!(records.iter().all(|r| r.capability == "support.tickets" && r.company_id == "company"));
+        assert!(records.iter().all(|r| r.purchase_revision == "rev-1"));
+        assert_eq!(
+            records[0].to_value(),
+            serde_json::json!({
+                "event": "commercial.purchase.shadow",
+                "phase": "read",
+                "companyId": "company",
+                "capability": "support.tickets",
+                "purpose": "new-work",
+                "code": "PACKAGE_REQUIRED",
+                "purchaseRevision": "rev-1",
+            })
+        );
+        // Non-shadow modes emit nothing, whatever the facts.
+        assert!(support_purchase_observations(Enforced, "support.tickets", "company", &facts).is_empty());
+        assert!(support_purchase_observations(Disabled, "support.tickets", "company", &facts).is_empty());
+    }
+
+    #[tokio::test]
+    async fn shadow_observations_emit_without_changing_outcomes_over_postgres() {
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            return;
+        }
+        fixture::with_database(2, |pool| async move {
+            setup(&pool).await;
+            let mut connection = pool.raw().acquire().await.unwrap();
+            let mut transaction = connection.begin().await.unwrap();
+            let sink = CollectingSupportPurchaseObservePort::new();
+
+            // Shadow ticket gate: emits 3 records, still grants.
+            let denied_history = StubPurchases {
+                facts: denied_history(SupportTicketPurchaseCode::PackageRequired),
+                calls: AtomicUsize::new(0),
+            };
+            require_support_ticket_purchase_with_observe(
+                &mut transaction,
+                &denied_history,
+                &sink,
+                "company",
+                SupportPackageEnforcementMode::Shadow,
+            )
+            .await
+            .unwrap();
+            assert_eq!(sink.len(), 3);
+            assert_eq!(sink.records()[2].purpose, "history");
+            assert_eq!(sink.records()[2].code.as_str(), "PACKAGE_REQUIRED");
+
+            // Enforced denial emits nothing and still denies.
+            sink.records.lock().unwrap().clear();
+            let error = require_support_ticket_purchase_with_observe(
+                &mut transaction,
+                &denied_history,
+                &sink,
+                "company",
+                SupportPackageEnforcementMode::Enforced,
+            )
+            .await
+            .unwrap_err();
+            match error {
+                Error::Business(error) => assert_eq!(error.code, "PACKAGE_REQUIRED"),
+                other => panic!("expected business refusal, got {other:?}"),
+            }
+            assert!(sink.is_empty(), "enforced emits no shadow records");
+
+            // Disabled: no port consultation, no records.
+            let before = denied_history.calls.load(Ordering::SeqCst);
+            require_support_ticket_purchase_with_observe(
+                &mut transaction,
+                &denied_history,
+                &sink,
+                "company",
+                SupportPackageEnforcementMode::Disabled,
+            )
+            .await
+            .unwrap();
+            assert!(sink.is_empty());
+            assert_eq!(denied_history.calls.load(Ordering::SeqCst), before);
+
+            // Soft shadow path emits for its capability too.
+            assert!(support_tickets_soft_history_allowed_with_observe(
+                &mut transaction,
+                &denied_history,
+                &sink,
+                "company",
+                SupportPackageEnforcementMode::Shadow,
+            )
+            .await
+            .unwrap());
+            assert_eq!(sink.len(), 3);
+            assert!(sink.records().iter().all(|r| r.capability == "support.tickets"));
             transaction.rollback().await.unwrap();
         })
         .await;
