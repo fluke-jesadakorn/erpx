@@ -13,6 +13,9 @@ mod facts;
 mod fixture;
 
 use auth::*;
+use erpx_finance_server::public::other_flow_work::{
+    FinanceOtherFlowWorkActor, read_journal_other_flow_work_rows_pg,
+};
 use erpx_identity_access_server::public::effective_authority::{
     AuthorizedWorkContext, HoldingWorkSourcePreparation, WorkAuthorizationRequest,
 };
@@ -197,23 +200,23 @@ struct OtherFlowStub {
 impl DomainWorkProbe for OtherFlowStub {
     unbound_probe_rows!(
         expense_rows,
-        Vec<erpx_work_projection_server::public::work_snapshot_sources::ExpenseWorkRow>
+        Vec<erpx_work_projection_server::public::work_snapshot_read::ExpenseWorkRow>
     );
     unbound_probe_rows!(
         stock_count_rows,
-        Vec<erpx_work_projection_server::public::work_snapshot_sources::StockCountWorkRow>
+        Vec<erpx_work_projection_server::public::work_snapshot_read::StockCountWorkRow>
     );
     unbound_probe_rows!(
         transfer_rows,
-        Vec<erpx_work_projection_server::public::work_snapshot_sources::TransferWorkRow>
+        Vec<erpx_work_projection_server::public::work_snapshot_read::TransferWorkRow>
     );
     unbound_probe_rows!(
         staff_task_rows,
-        Vec<erpx_work_projection_server::public::work_snapshot_sources::StaffTaskWorkRow>
+        Vec<erpx_work_projection_server::public::work_snapshot_read::StaffTaskWorkRow>
     );
     unbound_probe_rows!(
         leave_rows,
-        Vec<erpx_work_projection_server::public::work_snapshot_sources::LeaveWorkRow>
+        Vec<erpx_work_projection_server::public::work_snapshot_read::LeaveWorkRow>
     );
     unbound_probe_rows!(
         support_ticket_rows,
@@ -237,7 +240,7 @@ impl DomainWorkProbe for OtherFlowStub {
     );
     unbound_probe_rows!(
         benefit_rows,
-        erpx_work_projection_server::public::work_snapshot_sources::BenefitWorkRows
+        erpx_work_projection_server::public::work_snapshot_read::BenefitWorkRows
     );
     unbound_probe_rows!(
         marketing_candidate_rows,
@@ -261,7 +264,7 @@ impl DomainWorkProbe for OtherFlowStub {
     );
     unbound_probe_rows!(
         customer_access_rows,
-        erpx_work_projection_server::public::work_snapshot_sources::CustomerAccessWorkRows
+        erpx_work_projection_server::public::work_snapshot_read::CustomerAccessWorkRows
     );
     unbound_probe_rows!(
         customer_identity_rows,
@@ -269,15 +272,15 @@ impl DomainWorkProbe for OtherFlowStub {
     );
     unbound_probe_rows!(
         quality_alert_rows,
-        Vec<erpx_work_projection_server::public::work_snapshot_sources::QualityAlertWorkRow>
+        Vec<erpx_work_projection_server::public::work_snapshot_read::QualityAlertWorkRow>
     );
     unbound_probe_rows!(
         legal_rows,
-        erpx_work_projection_server::public::work_snapshot_sources::LegalWorkRows
+        erpx_work_projection_server::public::work_snapshot_read::LegalWorkRows
     );
     unbound_probe_rows!(
         support_alert_rows,
-        erpx_work_projection_server::public::work_snapshot_sources::SupportAlertWorkRows
+        erpx_work_projection_server::public::work_snapshot_read::SupportAlertWorkRows
     );
     unbound_probe_rows!(
         support_policy_rows,
@@ -343,6 +346,8 @@ impl DomainWorkProbe for OtherFlowStub {
                         history_actor_names: Vec::new(),
                         history_actor_user_ids: Vec::new(),
                         can_manage: false,
+                        current_key: Some("submitted".into()),
+                        state: Some("submitted".into()),
                     },
                     current_key: Some("submitted".into()),
                     state: "submitted".into(),
@@ -427,6 +432,251 @@ async fn other_flow_stub_probe_flows_and_unbound_reports_once() {
                                 !snapshot.items.iter().any(|item| item.id == "order-1"),
                                 "unbound probe must not fabricate otherFlowWork items"
                             );
+                            assert_eq!(
+                                snapshot
+                                    .unavailable_sources
+                                    .iter()
+                                    .filter(|label| **label == "otherFlowWork")
+                                    .count(),
+                                1
+                            );
+                            Ok(())
+                        })
+                    },
+                )
+                .await
+                .unwrap();
+        })
+        .await;
+    })
+    .await;
+}
+
+/// Probe binding the REAL Finance journal rows read (registered
+/// workflow-reference plan) behind `other_flow_rows`, with stub
+/// enriched facts. Every other required probe method defaults to
+/// the retained unbound error via the macro above.
+#[derive(Clone)]
+struct RealJournalProbe;
+
+impl DomainWorkProbe for RealJournalProbe {
+    unbound_probe_rows!(
+        expense_rows,
+        Vec<erpx_work_projection_server::public::work_snapshot_read::ExpenseWorkRow>
+    );
+    unbound_probe_rows!(
+        stock_count_rows,
+        Vec<erpx_work_projection_server::public::work_snapshot_read::StockCountWorkRow>
+    );
+    unbound_probe_rows!(
+        transfer_rows,
+        Vec<erpx_work_projection_server::public::work_snapshot_read::TransferWorkRow>
+    );
+    unbound_probe_rows!(
+        staff_task_rows,
+        Vec<erpx_work_projection_server::public::work_snapshot_read::StaffTaskWorkRow>
+    );
+    unbound_probe_rows!(
+        leave_rows,
+        Vec<erpx_work_projection_server::public::work_snapshot_read::LeaveWorkRow>
+    );
+    unbound_probe_rows!(
+        support_ticket_rows,
+        Vec<erpx_support_server::public::ticket::TicketWorkItem>
+    );
+    unbound_probe_rows!(
+        support_incident_rows,
+        Vec<erpx_support_server::public::incident::IncidentWorkItem>
+    );
+    unbound_probe_rows!(
+        support_session_rows,
+        Vec<erpx_support_server::public::session::SessionWorkItem>
+    );
+    unbound_probe_rows!(
+        field_service_rows,
+        Vec<erpx_field_service_server::public::work::FieldServiceWorkItem>
+    );
+    unbound_probe_rows!(
+        learning_assignment_rows,
+        Vec<erpx_learning_server::public::learning::AssignmentRow>
+    );
+    unbound_probe_rows!(
+        benefit_rows,
+        erpx_work_projection_server::public::work_snapshot_read::BenefitWorkRows
+    );
+    unbound_probe_rows!(
+        marketing_candidate_rows,
+        Vec<erpx_marketing_server::public::lead_candidate::MarketingLeadCandidateRow>
+    );
+    unbound_probe_rows!(
+        customer_duplicate_rows,
+        Vec<erpx_customer_authority_server::public::duplicates::DuplicateReviewRow>
+    );
+    unbound_probe_rows!(
+        quality_hold_rows,
+        Vec<erpx_quality_server::public::quality_read::QualityHold>
+    );
+    unbound_probe_rows!(
+        collaboration_action_rows,
+        Vec<erpx_collaboration_server::public::collaboration_work::ActionWork>
+    );
+    unbound_probe_rows!(
+        operations_exception_rows,
+        Vec<erpx_operations_server::public::field_exceptions::ExceptionWork>
+    );
+    unbound_probe_rows!(
+        customer_access_rows,
+        erpx_work_projection_server::public::work_snapshot_read::CustomerAccessWorkRows
+    );
+    unbound_probe_rows!(
+        customer_identity_rows,
+        Vec<erpx_customer_authority_server::public::identity::IdentityChangeRow>
+    );
+    unbound_probe_rows!(
+        quality_alert_rows,
+        Vec<erpx_work_projection_server::public::work_snapshot_read::QualityAlertWorkRow>
+    );
+    unbound_probe_rows!(
+        legal_rows,
+        erpx_work_projection_server::public::work_snapshot_read::LegalWorkRows
+    );
+    unbound_probe_rows!(
+        support_alert_rows,
+        erpx_work_projection_server::public::work_snapshot_read::SupportAlertWorkRows
+    );
+    unbound_probe_rows!(
+        support_policy_rows,
+        Vec<erpx_support_server::public::sla_policy_read::SlaPolicyWorkItem>
+    );
+
+    fn other_flow_rows<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        current: &'a AuthorizedWorkContext,
+        _now: TimestampMillis,
+        kind: OtherFlowKind,
+        _reference: bool,
+    ) -> PgWorkFuture<'a, Vec<OtherFlowWorkRow>, BusinessError> {
+        Box::pin(async move {
+            if kind != OtherFlowKind::Journal {
+                return Ok(Vec::new());
+            }
+            let actor = FinanceOtherFlowWorkActor {
+                company_id: current
+                    .selection()
+                    .workspace()
+                    .company_id
+                    .as_str()
+                    .to_owned(),
+                has_finance_read: true,
+            };
+            let rows = read_journal_other_flow_work_rows_pg(connection, &actor, None).await?;
+            Ok(rows
+                .into_iter()
+                .map(|row| OtherFlowWorkRow {
+                    kind: OtherFlowKind::Journal,
+                    id: row.id,
+                    title: row.title,
+                    updated_at: row.updated_at,
+                    archived_at: row.archived_at,
+                    source_type: row.source_type,
+                    created_by: row.created_by,
+                })
+                .collect())
+        })
+    }
+
+    fn other_flow_facts<'a>(
+        &'a self,
+        _connection: &'a mut PgConnection,
+        _current: &'a AuthorizedWorkContext,
+        _now: TimestampMillis,
+        refs: &'a [(OtherFlowKind, String)],
+    ) -> PgWorkFuture<'a, Vec<OtherFlowResolved>, BusinessError> {
+        Box::pin(async move {
+            Ok(refs
+                .iter()
+                .map(|_| OtherFlowResolved {
+                    fact: EnrichedFlowFact {
+                        can_act: true,
+                        has_current: true,
+                        current_action: Some("Review journal".into()),
+                        current_team_name: Some("Finance".into()),
+                        current_primary: Some(EnrichedPrimary {
+                            user_id: "user".into(),
+                            name: "Synthetic".into(),
+                        }),
+                        blocker: None,
+                        step_primary_user_ids: vec!["user".into()],
+                        history_actor_names: Vec::new(),
+                        history_actor_user_ids: Vec::new(),
+                        can_manage: false,
+                        current_key: Some("in_review".into()),
+                        state: Some("in_review".into()),
+                    },
+                    current_key: Some("in_review".into()),
+                    state: "in_review".into(),
+                })
+                .collect())
+        })
+    }
+}
+
+/// Real finance journal rows flow through the bound probe into the
+/// snapshot with the retained mapping (title = journal_number,
+/// updated = created_at, href per kind), while the static
+/// `otherFlowWork` gap label remains single-reported until the
+/// composition binding checklist closes.
+#[tokio::test]
+async fn other_flow_real_journal_rows_flow_into_snapshot() {
+    fixture::with_database(2, |control| async move {
+        fixture::with_database(2, move |holding| async move {
+            let (authorizer, clock) = setup(&control, &holding).await;
+            seed(&holding).await;
+            sqlx::raw_sql(
+                "INSERT INTO finance_charts(id,company_id,name,base_currency,created_by,created_at,updated_at) VALUES \
+                 ('chart','company','Chart','THB','user',0,0);\
+                 INSERT INTO finance_periods(id,company_id,name,start_date,end_date,created_at) VALUES \
+                 ('period','company','2026-11','2026-11-01','2026-11-30',0);\
+                 INSERT INTO finance_journals(id,company_id,chart_id,period_id,journal_number,entry_date,currency,source_type,created_by,created_at,updated_at) VALUES \
+                 ('jrn-1','company','chart','period','JV-1','2026-11-01','THB','manual','user',4,8);",
+            )
+            .execute(holding.raw())
+            .await
+            .unwrap();
+            let now = clock.now();
+            let probe = RealJournalProbe;
+            authorizer
+                .execute_with_sources(
+                    "acme.example.test",
+                    proof(),
+                    input(),
+                    read_request(),
+                    ReadSources,
+                    move |connection, current| {
+                        Box::pin(async move {
+                            let snapshot = read_native_work_snapshot_with_domain_probe(
+                                connection,
+                                current,
+                                now,
+                                Some(&probe),
+                            )
+                            .await?;
+                            let item = snapshot
+                                .items
+                                .iter()
+                                .find(|item| item.id == "jrn-1")
+                                .expect("otherFlowWork journal item from real finance rows");
+                            assert_eq!(item.kind, "journal");
+                            assert_eq!(item.queue, WorkQueue::Todo);
+                            assert_eq!(item.can_act, Some(true));
+                            assert_eq!(item.action_kind.as_deref(), Some("work"));
+                            assert_eq!(item.href, "/finance/journals/jrn-1");
+                            assert_eq!(item.updated_at, 4);
+                            let presentation = item.presentation.as_ref().unwrap();
+                            assert_eq!(presentation.title, "JV-1");
+                            assert_eq!(presentation.detail, "Review journal");
+                            assert_eq!(presentation.status, "in_review");
                             assert_eq!(
                                 snapshot
                                     .unavailable_sources
