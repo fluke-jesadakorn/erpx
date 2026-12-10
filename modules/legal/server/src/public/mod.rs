@@ -121,6 +121,7 @@ pub mod legal_read_tail_r48;
 pub mod legal_record_sources;
 pub mod legal_records;
 pub mod legal_integrations_sources;
+pub mod legal_item_attachment_read;
 pub mod legal_operations_sources;
 pub mod legal_portal_purchases_sources;
 pub mod legal_purchases_sources;

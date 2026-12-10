@@ -39,6 +39,7 @@ pub(crate) mod legal_attachment_facts_sources;
 pub(crate) mod legal_canonical_attachment_sources;
 pub(crate) mod legal_http;
 pub(crate) mod legal_http_auxiliary;
+pub(crate) mod legal_item_attachment_read;
 pub(crate) mod legal_integrations_sources;
 pub(crate) mod legal_operations_sources;
 pub(crate) mod legal_portal_purchases_sources;
