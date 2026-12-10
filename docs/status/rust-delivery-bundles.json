@@ -9322,6 +9322,15 @@
           "cutover.files.ordinary-attachment-content"
         ],
         "evidence": "Two owner-local slices merged. PMS a7b6e2783: CutoverFacts projected from the existing room-board property read plus the exact check_cutover gate (PMS_IMPORT_STALE -> PMS_IMPORT_CUTOVER -> PMS_IMPORT_ACCOUNTING), a PgPmsPropertyCutover adapter, public facade and a registered PG test (PMS lib 183/0 with env, property_cutover 7/0, new integration 1/1). Files 4ec319586: portal-collaboration attachment policy ported to Rust (pure domain registry/routing/scope decisions plus PgConnection ports for portal binding, readable social post, support incident and version guard/step), with 13 new tests; files lib 152/0. Composition implements the ports and dispatches it ahead of the remaining TS-only internal policies."
+      },
+      {
+        "at": "2026-12-10T02:15:34.657Z",
+        "commit": "bb14fada5f9b16be93d5630edad59fde5eef7a66",
+        "bundles": [
+          "cutover.files.ordinary-attachment-content",
+          "cutover.files.link-content"
+        ],
+        "evidence": "Files internal-policy port 2 of 4 merged: remaining-operational-policy now has a Rust domain (9 target families, exact TS routing/precondition/scope order and failure codes, 29-entry registry) plus application ports for inventory transfer, module-scoped, purchase order, signed quote, supplier bill match, quality spec, ecommerce listing, marketing asset and manufacturing spec, with version guard/step passthroughs; 15 new fake-driven domain tests, files lib 167/0 with pinned Bun. Portal-collaboration was 4ec319586; finance-operations is the next port and sensitive-policy stays last. Composition implements the ports and dispatches the policies in the retained TS pre-dispatch order."
       }
     ],
     "historicalExecutionPlans": [
