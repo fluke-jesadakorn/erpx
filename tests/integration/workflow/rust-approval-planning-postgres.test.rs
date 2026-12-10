@@ -122,7 +122,17 @@ async fn view(
             let record = record.clone();
             let kind = kind.clone();
             Box::pin(async move {
-                Ok(owner_approval_view(c, "company", &user, "assignment", &role, &record, 100, &kind).await?)
+                Ok(owner_approval_view(
+                    c,
+                    "company",
+                    &user,
+                    "assignment",
+                    &role,
+                    &record,
+                    100,
+                    &kind,
+                )
+                .await?)
             })
         })
         .await
@@ -245,10 +255,7 @@ async fn expense_open_view_decide_close_reaches_final_and_replays_idempotently()
         .await
         .unwrap();
         assert_eq!(id, "approval-open:expense:0001");
-        assert_eq!(
-            instance(&pool, &id).await,
-            ("pending".into(), 0, 1)
-        );
+        assert_eq!(instance(&pool, &id).await, ("pending".into(), 0, 1));
 
         let missing = view(&pool, "alice", "admin", "expense-missing", "expense")
             .await
@@ -340,12 +347,13 @@ async fn expense_open_view_decide_close_reaches_final_and_replays_idempotently()
         )
         .await
         .unwrap();
-        let cancel_rows: i64 =
-            sqlx::query_scalar("SELECT count(*) FROM approval_decisions WHERE action='cancel' AND instance_id=$1")
-                .bind(&id)
-                .fetch_one(pool.raw())
-                .await
-                .unwrap();
+        let cancel_rows: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM approval_decisions WHERE action='cancel' AND instance_id=$1",
+        )
+        .bind(&id)
+        .fetch_one(pool.raw())
+        .await
+        .unwrap();
         assert_eq!(cancel_rows, 1);
     })
     .await;
@@ -405,18 +413,24 @@ async fn leave_overtime_and_leave_cancellation_cycles_are_isolated() {
             assert!(decision.final_decision);
             assert_eq!(instance(&pool, &id).await, ("approved".into(), 0, 2));
         }
-        let cycles: i64 =
-            sqlx::query_scalar("SELECT count(*) FROM approval_instances WHERE record_id='record-shared'")
-                .fetch_one(pool.raw())
-                .await
-                .unwrap();
+        let cycles: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM approval_instances WHERE record_id='record-shared'",
+        )
+        .fetch_one(pool.raw())
+        .await
+        .unwrap();
         assert_eq!(cycles, 3);
 
         // A requester placed on the owner route is still refused as self-approval.
         let self_id = open(
             &pool,
             "expense-self",
-            request("open:self:0001", "request", "expense", vec![step("requester", &[])]),
+            request(
+                "open:self:0001",
+                "request",
+                "expense",
+                vec![step("requester", &[])],
+            ),
         )
         .await
         .unwrap();
@@ -454,7 +468,12 @@ async fn legal_and_unknown_kinds_are_refused_before_any_write() {
         let legal = open(
             &pool,
             "legal-1",
-            request("open:legal:0001", "request", "legal", vec![step("alice", &[])]),
+            request(
+                "open:legal:0001",
+                "request",
+                "legal",
+                vec![step("alice", &[])],
+            ),
         )
         .await
         .err()
@@ -463,7 +482,12 @@ async fn legal_and_unknown_kinds_are_refused_before_any_write() {
         let unknown = open(
             &pool,
             "unknown-1",
-            request("open:unknown:0001", "request", "bogus", vec![step("alice", &[])]),
+            request(
+                "open:unknown:0001",
+                "request",
+                "bogus",
+                vec![step("alice", &[])],
+            ),
         )
         .await
         .err()
@@ -474,12 +498,158 @@ async fn legal_and_unknown_kinds_are_refused_before_any_write() {
             .err()
             .expect("legal view must stay in the Legal owner");
         assert_eq!(business(legal_view).code, "LEGAL_OWNER_REQUIRED");
-        let rows: i64 =
-            sqlx::query_scalar("SELECT count(*) FROM approval_instances WHERE company_id='company'")
+        let rows: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM approval_instances WHERE company_id='company'",
+        )
+        .fetch_one(pool.raw())
+        .await
+        .unwrap();
+        assert_eq!(rows, 0);
+    })
+    .await;
+}
+
+async fn open_in_company(
+    pool: &DatabasePool,
+    company: &str,
+    record: &str,
+    request: OwnerArgs,
+) -> Result<String, Error> {
+    let record = record.to_owned();
+    let company = company.to_owned();
+    PgUnitOfWork::new(pool.clone())
+        .run(TransactionOptions::default(), move |c| {
+            let record = record.clone();
+            let company = company.clone();
+            let key = request.key.clone();
+            let phase = request.phase.clone();
+            let requester = request.requester.clone();
+            let assignee = request.assignee.clone();
+            let steps = request.steps.clone();
+            let kind = request.kind.clone();
+            let now = request.now;
+            Box::pin(async move {
+                Ok(open_owner_approval(
+                    c,
+                    OpenOwnerApproval {
+                        key: &key,
+                        company_id: &company,
+                        branch_id: None,
+                        department_id: None,
+                        record_id: &record,
+                        phase: &phase,
+                        requester_user_id: &requester,
+                        assignee_user_id: assignee.as_deref(),
+                        record_version: 1,
+                        steps: &steps,
+                        now,
+                        kind: &kind,
+                    },
+                )
+                .await?)
+            })
+        })
+        .await
+}
+
+fn step_with_snapshot(
+    user: &str,
+    candidates: &[&str],
+    snapshot_json: Option<&str>,
+) -> StaffApprovalStep {
+    StaffApprovalStep {
+        snapshot_json: snapshot_json.map(str::to_owned),
+        ..step(user, candidates)
+    }
+}
+
+#[tokio::test]
+async fn supersede_and_cycle_span_companies_per_retained_plans() {
+    fixture::with_database(3, |pool| async move {
+        setup(&pool).await;
+        // Retained plans are company-unscoped (`wf_openapproval` +
+        // `wf_native_open_approval_previous`, byte-identical): the
+        // second company's open supersedes the first company's
+        // pending instance and its cycle continues the global max.
+        let first = open_in_company(
+            &pool,
+            "company",
+            "expense-shared",
+            request(
+                "open:shared:0001",
+                "request",
+                "expense",
+                vec![step("alice", &[])],
+            ),
+        )
+        .await
+        .unwrap();
+        let second = open_in_company(
+            &pool,
+            "other-company",
+            "expense-shared",
+            request(
+                "open:shared:0002",
+                "request",
+                "expense",
+                vec![step("bob", &[])],
+            ),
+        )
+        .await
+        .unwrap();
+        assert_eq!(instance(&pool, &first).await.0, "superseded");
+        let second_row: (String, i64) =
+            sqlx::query_as("SELECT state,cycle FROM approval_instances WHERE id=$1")
+                .bind(&second)
                 .fetch_one(pool.raw())
                 .await
                 .unwrap();
-        assert_eq!(rows, 0);
+        assert_eq!(second_row, ("pending".into(), 2));
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn pool_encoding_department_policy_rule_end_to_end() {
+    fixture::with_database(3, |pool| async move {
+        setup(&pool).await;
+        let id = open(
+            &pool,
+            "expense-pool",
+            request(
+                "open:pool:0001",
+                "request",
+                "expense",
+                vec![
+                    step_with_snapshot("alice", &["alice"], None),
+                    step_with_snapshot(
+                        "bob",
+                        &["bob", "carol"],
+                        Some("{\"departmentPolicyVersion\":1}"),
+                    ),
+                    step_with_snapshot("carol", &[], None),
+                    step_with_snapshot("alice", &["alice", "bob"], Some("{\"spendingPolicy\":1}")),
+                ],
+            ),
+        )
+        .await
+        .unwrap();
+        let pools: Vec<Option<String>> = sqlx::query_scalar(
+            "SELECT approver_pool_json FROM approval_steps WHERE instance_id=$1 ORDER BY ordinal",
+        )
+        .bind(&id)
+        .fetch_all(pool.raw())
+        .await
+        .unwrap();
+        assert_eq!(
+            pools,
+            vec![
+                Some("[\"alice\"]".into()),
+                None,
+                None,
+                Some("[\"alice\",\"bob\"]".into()),
+            ]
+        );
     })
     .await;
 }
@@ -491,7 +661,12 @@ async fn stale_version_and_missing_reason_leave_no_decision() {
         let id = open(
             &pool,
             "expense-2",
-            request("open:expense:0002", "request", "expense", vec![step("alice", &[])]),
+            request(
+                "open:expense:0002",
+                "request",
+                "expense",
+                vec![step("alice", &[])],
+            ),
         )
         .await
         .unwrap();

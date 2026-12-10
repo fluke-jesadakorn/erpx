@@ -486,6 +486,37 @@ pub async fn open_owner_approval(
     .await
 }
 
+/// Retained pool encoding (`openApproval`, approvals.ts:244):
+/// `candidateUserIds` present encodes the JSON pool **unless** the
+/// route snapshot carries a `departmentPolicyVersion` key (any
+/// value), in which case the named approver alone stands. The
+/// native step carries candidates as a plain list, so an empty
+/// list reads as the retained absent arm (`null`); a present-but-
+/// empty TS list would encode `"[]"` — a degenerate route shape no
+/// builder emits, documented here rather than modelled.
+pub fn approval_pool_json(step: &StaffApprovalStep) -> Result<Option<String>, BusinessError> {
+    if step.candidate_user_ids.is_empty() {
+        return Ok(None);
+    }
+    let department_policy = step.snapshot_json.as_deref().is_some_and(|text| {
+        serde_json::from_str::<Value>(text)
+            .ok()
+            .and_then(|value| value.as_object().cloned())
+            .is_some_and(|object| object.contains_key("departmentPolicyVersion"))
+    });
+    if department_policy {
+        return Ok(None);
+    }
+    serde_json::to_string(&step.candidate_user_ids)
+        .map(Some)
+        .map_err(|_| {
+            BusinessError::invalid(
+                "TASK_APPROVAL_STEPS_INVALID",
+                "Choose an ordered set of approvers.",
+            )
+        })
+}
+
 async fn open_approval_inner(
     connection: &mut PgConnection,
     key: &str,
@@ -511,6 +542,10 @@ async fn open_approval_inner(
         return Err(idempotency_conflict());
     }
 
+    // Retained previous-cycle read (registered plan
+    // `wf_native_open_approval_previous`, byte-identical): no
+    // company predicate — the cycle aggregate spans companies in
+    // the Holding store exactly as the retained TS point read did.
     let cycle: i64 = persistence(
         sqlx::query_scalar(
             "SELECT COALESCE(MAX(cycle),0) FROM approval_instances \
@@ -529,21 +564,26 @@ async fn open_approval_inner(
         )
     })?;
 
+    // Retained supersede statement (registered plan
+    // `wf_openapproval`, verbatim): no company predicate.
     persistence(
         sqlx::query(
             "UPDATE approval_instances SET state='superseded',version=version+1,updated_at=$1 \
-             WHERE record_type=$2 AND record_id=$3 AND company_id=$4 \
+             WHERE record_type=$2 AND record_id=$3 \
              AND state IN ('pending','blocked')",
         )
         .bind(now)
         .bind(kind)
         .bind(record_id)
-        .bind(company.as_str())
         .execute(&mut *connection)
         .await,
     )?;
 
-    let state = if steps.is_empty() { "approved" } else { "pending" };
+    let state = if steps.is_empty() {
+        "approved"
+    } else {
+        "pending"
+    };
     let inserted = sqlx::query(
         "INSERT INTO approval_instances(id,company_id,branch_id,department_id,record_type,\
          record_id,phase,cycle,requester_user_id,assignee_user_id,state,current_step,version,\
@@ -586,18 +626,7 @@ async fn open_approval_inner(
                 "Choose an ordered set of approvers.",
             )
         })?;
-        let pool_json = if step.candidate_user_ids.len() > 1 {
-            Some(
-                serde_json::to_string(&step.candidate_user_ids).map_err(|_| {
-                    BusinessError::invalid(
-                        "TASK_APPROVAL_STEPS_INVALID",
-                        "Choose an ordered set of approvers.",
-                    )
-                })?,
-            )
-        } else {
-            None
-        };
+        let pool_json = approval_pool_json(step)?;
         persistence(
             sqlx::query(
                 "INSERT INTO approval_steps(id,instance_id,ordinal,approver_user_id,authority,\
@@ -630,7 +659,14 @@ struct InstanceIdentity {
 }
 
 impl InstanceIdentity {
-    fn matches(&self, company_id: &str, record_id: &str, phase: &str, id: &str, kind: &str) -> bool {
+    fn matches(
+        &self,
+        company_id: &str,
+        record_id: &str,
+        phase: &str,
+        id: &str,
+        kind: &str,
+    ) -> bool {
         self.company_id == company_id
             && self.record_type == kind
             && self.record_id == record_id
@@ -1163,16 +1199,79 @@ async fn close_approvals_inner(
     // `states` is a literal chosen above, never caller input.
     persistence(
         sqlx::query(sqlx::AssertSqlSafe(statement))
-        .bind(record_id)
-        .bind(company.as_str())
-        .bind(key)
-        .bind(now)
-        .bind(user_id)
-        .bind(reason)
-        .bind(expected_version)
-        .bind(kind)
-        .execute(&mut *connection)
-        .await,
+            .bind(record_id)
+            .bind(company.as_str())
+            .bind(key)
+            .bind(now)
+            .bind(user_id)
+            .bind(reason)
+            .bind(expected_version)
+            .bind(kind)
+            .execute(&mut *connection)
+            .await,
     )?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pool_step(candidates: &[&str], snapshot_json: Option<&str>) -> StaffApprovalStep {
+        StaffApprovalStep {
+            user_id: "alice".into(),
+            authority: "named".into(),
+            candidate_user_ids: candidates.iter().map(|id| (*id).to_owned()).collect(),
+            required_role: None,
+            stage: None,
+            snapshot_json: snapshot_json.map(str::to_owned),
+        }
+    }
+
+    #[test]
+    fn pool_encoding_encodes_single_and_multi_candidate_pools() {
+        assert_eq!(
+            approval_pool_json(&pool_step(&["alice"], None))
+                .unwrap()
+                .as_deref(),
+            Some("[\"alice\"]")
+        );
+        assert_eq!(
+            approval_pool_json(&pool_step(&["alice", "bob"], None))
+                .unwrap()
+                .as_deref(),
+            Some("[\"alice\",\"bob\"]")
+        );
+        // Absent candidates read as the retained null arm.
+        assert_eq!(approval_pool_json(&pool_step(&[], None)).unwrap(), None);
+    }
+
+    #[test]
+    fn pool_encoding_skips_department_policy_snapshots() {
+        // Key present with any value (even falsy) suppresses the pool.
+        for snapshot in [
+            "{\"departmentPolicyVersion\":1}",
+            "{\"departmentPolicyVersion\":false}",
+            "{\"departmentPolicyVersion\":null,\"spendingPolicy\":1}",
+        ] {
+            assert_eq!(
+                approval_pool_json(&pool_step(&["alice", "bob"], Some(snapshot))).unwrap(),
+                None,
+                "{snapshot}"
+            );
+        }
+        // Other snapshot keys (and non-object snapshots) keep the pool.
+        assert_eq!(
+            approval_pool_json(&pool_step(&["alice"], Some("{\"spendingPolicy\":1}")))
+                .unwrap()
+                .as_deref(),
+            Some("[\"alice\"]")
+        );
+        assert_eq!(
+            approval_pool_json(&pool_step(&["alice"], Some("not-json")))
+                .unwrap()
+                .as_deref(),
+            Some("[\"alice\"]")
+        );
+    }
 }
