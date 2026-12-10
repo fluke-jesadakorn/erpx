@@ -24,6 +24,7 @@ pub mod field_service_agreement;
 
 pub mod commercial_companies;
 pub mod company_business_acceptance_work;
+pub mod department_override_work;
 pub mod department_step_eligible;
 pub mod field_service_workspace;
 
