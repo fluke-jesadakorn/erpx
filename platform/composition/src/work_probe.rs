@@ -608,29 +608,189 @@ impl DomainWorkProbe for WorkSnapshotProbe {
 
     fn support_ticket_rows<'a>(
         &'a self,
-        _connection: &'a mut PgConnection,
-        _current: &'a AuthorizedWorkContext,
-        _now: TimestampMillis,
+        connection: &'a mut PgConnection,
+        current: &'a AuthorizedWorkContext,
+        now: TimestampMillis,
     ) -> PgWorkFuture<'a, Vec<TicketWorkItem>, BusinessError> {
-        Box::pin(async move { unavailable() })
+        Box::pin(async move {
+            let selected = current.selection();
+            let workspace = selected.workspace();
+            let assignment = selected.assignment();
+            let actor = TicketActor {
+                user_id: current.user_id().as_str().to_owned(),
+                company_id: workspace.company_id.as_str().to_owned(),
+                branch_id: workspace
+                    .branch_id
+                    .as_ref()
+                    .map(|id| id.as_str().to_owned()),
+                department_id: workspace
+                    .department_id
+                    .as_ref()
+                    .map(|id| id.as_str().to_owned()),
+                permissions: TicketPermissions {
+                    can_read: current.has_permission("support.read")
+                        || current.has_permission("records.read"),
+                    can_create: current.has_permission("support.create"),
+                    can_write: current.has_permission("support.write"),
+                    can_manage: current.has_permission("support.manage"),
+                    can_work: current.has_permission("support.work"),
+                },
+                same_person_ids: current
+                    .command_iam_metadata()
+                    .person_user_ids
+                    .iter()
+                    .map(|id| id.as_str().to_owned())
+                    .collect(),
+            };
+            let mut ports = PgTicketPorts::new(
+                connection,
+                assignment.id.as_str().to_owned(),
+                assignment.role.clone(),
+                now.get(),
+            );
+            erpx_support_server::public::ticket::work(&mut ports, &actor)
+                .await
+                .map_err(PgTransactionError::Business)
+        })
     }
 
     fn support_incident_rows<'a>(
         &'a self,
-        _connection: &'a mut PgConnection,
-        _current: &'a AuthorizedWorkContext,
-        _now: TimestampMillis,
+        connection: &'a mut PgConnection,
+        current: &'a AuthorizedWorkContext,
+        now: TimestampMillis,
     ) -> PgWorkFuture<'a, Vec<IncidentWorkItem>, BusinessError> {
-        Box::pin(async move { unavailable() })
+        Box::pin(async move {
+            let selected = current.selection();
+            let workspace = selected.workspace();
+            let assignment = selected.assignment();
+            let actor = IncidentActor {
+                user_id: current.user_id().as_str().to_owned(),
+                company_id: workspace.company_id.as_str().to_owned(),
+                branch_id: workspace
+                    .branch_id
+                    .as_ref()
+                    .map(|id| id.as_str().to_owned()),
+                department_id: workspace
+                    .department_id
+                    .as_ref()
+                    .map(|id| id.as_str().to_owned()),
+                permissions: IncidentPermissions {
+                    can_read: current.has_permission("support.read")
+                        || current.has_permission("records.read"),
+                    can_work: current.has_permission("support.work"),
+                    can_manage: current.has_permission("support.manage"),
+                },
+                same_person_ids: current
+                    .command_iam_metadata()
+                    .person_user_ids
+                    .iter()
+                    .map(|id| id.as_str().to_owned())
+                    .collect(),
+            };
+            let mut ports = PgIncidentPorts::new(
+                connection,
+                assignment.id.as_str().to_owned(),
+                assignment.role.clone(),
+                now.get(),
+            );
+            erpx_support_server::public::incident::work(&mut ports, &actor)
+                .await
+                .map_err(PgTransactionError::Business)
+        })
     }
 
     fn support_session_rows<'a>(
         &'a self,
-        _connection: &'a mut PgConnection,
-        _current: &'a AuthorizedWorkContext,
-        _now: TimestampMillis,
-    ) -> PgWorkFuture<'a, Vec<SessionWorkItem>, BusinessError> {
-        Box::pin(async move { unavailable() })
+        connection: &'a mut PgConnection,
+        current: &'a AuthorizedWorkContext,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Vec<erpx_support_server::public::session::SessionWorkItem>, BusinessError>
+    {
+        Box::pin(async move {
+            let selected = current.selection();
+            let workspace = selected.workspace();
+            let actor = SessionActor {
+                user_id: current.user_id().as_str().to_owned(),
+                company_id: workspace.company_id.as_str().to_owned(),
+                branch_id: workspace
+                    .branch_id
+                    .as_ref()
+                    .map(|id| id.as_str().to_owned()),
+                department_id: workspace
+                    .department_id
+                    .as_ref()
+                    .map(|id| id.as_str().to_owned()),
+                permissions: SessionPermissions {
+                    can_read: current.has_permission("support.read")
+                        || current.has_permission("records.read"),
+                    can_work: current.has_permission("support.work"),
+                    can_manage: current.has_permission("support.manage"),
+                },
+                same_person_ids: current
+                    .command_iam_metadata()
+                    .person_user_ids
+                    .iter()
+                    .map(|id| id.as_str().to_owned())
+                    .collect(),
+            };
+            let scope = crate::support_ticket_read::support_scope(current);
+            let raw_rows =
+                erpx_support_server::public::support_ticket_read::read_session_workspace(
+                    &mut *connection,
+                    &scope,
+                )
+                .await?;
+            let text = |row: &serde_json::Value, key: &str| {
+                row.get(key)
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or_default()
+                    .to_owned()
+            };
+            let opt_text = |row: &serde_json::Value, key: &str| {
+                row.get(key)
+                    .and_then(serde_json::Value::as_str)
+                    .map(str::to_owned)
+            };
+            let mut snapshots = Vec::with_capacity(raw_rows.len());
+            for row in &raw_rows {
+                let status = match text(row, "status").as_str() {
+                    "approved" => SessionStatus::Approved,
+                    "rejected" => SessionStatus::Rejected,
+                    "revoked" => SessionStatus::Revoked,
+                    _ => SessionStatus::Pending,
+                };
+                snapshots.push(erpx_support_server::public::session::SessionSnapshot {
+                    id: text(row, "id"),
+                    company_id: text(row, "company_id"),
+                    branch_id: opt_text(row, "branch_id"),
+                    department_id: opt_text(row, "department_id"),
+                    ticket_id: text(row, "ticket_id"),
+                    ticket_version: row
+                        .get("ticket_version")
+                        .and_then(serde_json::Value::as_i64)
+                        .unwrap_or_default(),
+                    requested_for: text(row, "requested_for"),
+                    status,
+                    created_by: text(row, "created_by"),
+                    reviewed_by: opt_text(row, "reviewed_by"),
+                    expires_at: row
+                        .get("expires_at")
+                        .and_then(serde_json::Value::as_i64)
+                        .unwrap_or_default(),
+                    version: row
+                        .get("version")
+                        .and_then(serde_json::Value::as_i64)
+                        .unwrap_or_default(),
+                });
+            }
+            let projections =
+                erpx_support_server::public::session::project(&actor, &snapshots, now.get());
+            Ok(erpx_support_server::public::session::work_items(
+                &actor,
+                &projections,
+            ))
+        })
     }
 
     fn refund_rows<'a>(
