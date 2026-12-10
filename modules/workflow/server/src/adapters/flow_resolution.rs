@@ -2253,7 +2253,13 @@ async fn resolve_document_inner(
                 candidates.push(principal.clone());
             }
         }
-        let authoritative = if kind == FlowKind::StaffTask
+        // Retained `readFlow` authoritative set (flow-routing.ts:546):
+        // leave/staff_task/journal kinds, personal-approver steps,
+        // and the request in_progress step take their definition
+        // preferred primary over any saved route primary.
+        let authoritative = if kind == FlowKind::Leave
+            || kind == FlowKind::StaffTask
+            || kind == FlowKind::Journal
             || step.role == "personal_approver"
             || (kind == FlowKind::Request && step.key == "in_progress")
         {
@@ -3387,12 +3393,15 @@ mod tests {
              ('leave-denied','L4','emp-1','p-owner','e-owner','company','branch-1','2026-02-01',2,'pending_approval','owner-user',1,1),\
              ('leave-decorated','L5','emp-1','p-owner','e-owner','company','branch-1','2026-02-01',2,'pending_approval','owner-user',1,1),\
              ('leave-instance','L6','emp-1','p-fin','e-fin','company','branch-1','2026-02-01',2,'pending_approval','fin-user',1,1),\
-             ('leave-no-manager','L7','emp-1','p-fin','e-fin','company','branch-1','2026-02-01',2,'pending_approval','fin-user',1,1);\
+             ('leave-no-manager','L7','emp-1','p-fin','e-fin','company','branch-1','2026-02-01',2,'pending_approval','fin-user',1,1),\
+             ('leave-saved-primary','L8','emp-1','p-fin','e-fin','company','branch-1','2026-02-01',2,'pending_approval','fin-user',1,1);\
              INSERT INTO approval_instances(id,company_id,record_type,record_id,phase,cycle,requester_user_id,state,current_step,created_at,updated_at) VALUES \
-             ('inst-leave-1','company','leave','leave-instance','request',1,'fin-user','pending',1,1,1);\
+             ('inst-leave-1','company','leave','leave-instance','request',1,'fin-user','pending',1,1,1),\
+             ('inst-leave-2','company','leave','leave-saved-primary','request',1,'fin-user','pending',0,1,1);\
              INSERT INTO approval_steps(id,instance_id,ordinal,approver_user_id,authority,state,stage) VALUES \
              ('step-l1','inst-leave-1',0,'mgr-user','named','approved','department_approval'),\
-             ('step-l2','inst-leave-1',1,'fin-user','hr_admin','pending','hr_approval');\
+             ('step-l2','inst-leave-1',1,'fin-user','hr_admin','pending','hr_approval'),\
+             ('step-l3','inst-leave-2',0,'mgr-user','named','pending',NULL);\
              INSERT INTO commerce_warehouses(id,company_id,branch_id,code,name) VALUES \
              ('wh-1','company','branch-1','WH1','Source warehouse'),\
              ('wh-2','company','branch-2','WH2','Target warehouse');\
@@ -3450,7 +3459,9 @@ mod tests {
              ('order-denied','company','branch-1','purchase','PO6','party-1','wh-1','THB','2026-01-01','2026-01-10','draft',0,0,'creator-user',1,1),\
              ('order-nofacts','company','branch-1','purchase','PO7','party-1','wh-1','THB','2026-01-01','2026-01-10','draft',0,0,'creator-user',1,1);\
              INSERT INTO flow_routes(company_id,kind,record_id,version,defaults_revision,steps_json,created_at) VALUES \
-             ('company','order','order-1',1,0,'{\"stock_gl\":{\"primaryUserId\":\"fin3-user\",\"teamName\":\"Company\",\"defaultRevision\":0}}',1);\
+             ('company','order','order-1',1,0,'{\"stock_gl\":{\"primaryUserId\":\"fin3-user\",\"teamName\":\"Company\",\"defaultRevision\":0}}',1),\
+             ('company','leave','leave-saved-primary',1,0,'{\"approval_0\":{\"primaryUserId\":\"prep-user\",\"teamName\":\"Company\",\"defaultRevision\":0}}',1),\
+             ('company','journal','journal-delivery',1,0,'{\"draft\":{\"primaryUserId\":\"fin-user\",\"teamName\":\"Company\",\"defaultRevision\":0}}',1);\
              INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,branch_id) VALUES \
              ('dept-1','department','ops','Operations','branch-1','company','branch-1');\
              INSERT INTO finance_accounts(id,chart_id,company_id,code,name,category,created_at,updated_at) VALUES \
@@ -5004,6 +5015,57 @@ mod tests {
                     manage_blocked: false,
                 }
             );
+            // Authoritative selection (leave): the saved approval
+            // step's approver (preferred) beats the saved route
+            // primary (prep-user, not a candidate here) — a saved-first
+            // selection would resolve the ineligible-primary blocker.
+            let fact = leave
+                .resolve_flow_item(
+                    &mut transaction,
+                    &actor("a-owner"),
+                    FlowKind::Leave,
+                    "leave-saved-primary",
+                    now(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(
+                fact,
+                crate::domain::flow_resolution::ResolvedFlowFact {
+                    has_current: true,
+                    blocker: None,
+                    manage_blocked: false,
+                }
+            );
+            let enriched = leave
+                .resolve_enriched_item(
+                    &mut transaction,
+                    &actor("a-owner"),
+                    FlowKind::Leave,
+                    "leave-saved-primary",
+                    now(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(
+                enriched
+                    .current_primary
+                    .as_ref()
+                    .map(|p| p.user_id.as_str()),
+                Some("mgr-user")
+            );
+            assert!(
+                enriched
+                    .step_primary_user_ids
+                    .iter()
+                    .any(|id| id == "mgr-user")
+            );
+            assert!(
+                !enriched
+                    .step_primary_user_ids
+                    .iter()
+                    .any(|id| id == "prep-user")
+            );
             // No manager and not top-level: route failure propagates.
             let error = leave
                 .resolve_flow_item(
@@ -5233,6 +5295,27 @@ mod tests {
                     blocker: None,
                     manage_blocked: false,
                 }
+            );
+            // Authoritative selection (journal): the linked order's
+            // stock-GL primary (preferred, fin3-user) beats the
+            // journal's saved route primary (fin-user) — pin both
+            // the routing fact and the enriched primary.
+            let enriched = journal
+                .resolve_enriched_item(
+                    &mut transaction,
+                    &actor("a-owner"),
+                    FlowKind::Journal,
+                    "journal-delivery",
+                    now(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(
+                enriched
+                    .current_primary
+                    .as_ref()
+                    .map(|p| p.user_id.as_str()),
+                Some("fin3-user")
             );
             // in_review remaps to the draft step; posted is terminal.
             let fact = journal
