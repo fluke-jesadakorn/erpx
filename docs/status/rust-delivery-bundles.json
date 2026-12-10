@@ -10000,17 +10000,17 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33613,
+    "revision": 33642,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
-      "runId": "run-20261210-g5-lead-r12",
+      "runId": "run-20261210-g5-lead-r13",
       "agentId": "g5-lead",
-      "startedAt": "2026-12-10T08:31:33.569Z",
-      "heartbeatAt": "2026-12-10T10:33:59.968Z",
-      "expiresAt": "2026-12-10T11:03:59.968Z",
-      "generation": 344,
-      "tokenHash": "58dba6277182bfd101d63c4c4200e3477be288db025cb5627eba3e7ec6faee34"
+      "startedAt": "2026-12-10T12:12:45.378Z",
+      "heartbeatAt": "2026-12-10T14:10:08.307Z",
+      "expiresAt": "2026-12-10T14:40:08.307Z",
+      "generation": 345,
+      "tokenHash": "a66e068f3167d6ac8b876ab8f6c5424baeb5582f441b923cea43fe9532c50e6b"
     },
     "coordinationPolicy": {
       "updatedAt": "2026-12-09T19:30:00Z",
@@ -361337,8 +361337,8 @@
         "done": 0
       }
     },
-    "lastCoordinatorGeneration": 344,
-    "updatedAt": "2026-12-10T10:33:59.977Z",
+    "lastCoordinatorGeneration": 345,
+    "updatedAt": "2026-12-10T14:10:08.316Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
@@ -361374,10 +361374,10 @@
       }
     },
     "lastRecovery": {
-      "previousRunId": "run-20261210-g5-lead-r11",
-      "runId": "run-20261210-g5-lead-r12",
-      "at": "2026-12-10T08:31:33.570Z",
-      "reason": "lease-expired-0818Z-checkpoint-continuation-wip-reviewed-on-disk-no-active-claims",
+      "previousRunId": "run-20261210-g5-lead-r12",
+      "runId": "run-20261210-g5-lead-r13",
+      "at": "2026-12-10T12:12:45.378Z",
+      "reason": "r12 lease expired 2026-12-10T12:04Z; lead reviewed WIP, HEAD, remote and active worker slices in shared checkout before recovery",
       "wipReviewed": true,
       "previousRunStopped": true
     },
