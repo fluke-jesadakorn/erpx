@@ -9278,6 +9278,15 @@
           "retire.r3.leave-calendar-route"
         ],
         "evidence": "Closed stale leave-calendar route retirement: all four allowlisted Next route files and the platform/workplace export were already deleted by c3f1d5afd, the mounted Axum leave-calendar router and signed SSR transport are live, and the linked authority task authority.leave-calendar-read is migrated at the same commit (companion verify tasks done). Leave-self-service.ts now has 0 SQL statements after the two calendar reads moved native. Checks at HEAD: people-payroll lib 307/0, leave-self-service 37/37, rust-leave 9/9, and git ls-files confirms all four route paths absent. Ledger now migrated 2919, blocked 445."
+      },
+      {
+        "at": "2026-12-10T01:53:47.888Z",
+        "commit": "417303cd1038768a953abced57805c50923383a9",
+        "bundles": [
+          "cutover.pms.imports-post-write",
+          "cutover.files.ordinary-attachment-content"
+        ],
+        "evidence": "Two muse-ember owner-local slices merged. PMS 4f6a47595: native preview now validates the caller-supplied reportJson against the definition (counts/totals/canApprove/static row rules), returns and persists the validated report, and rejects forged reports before any write (PMS lib 176/0 with env, pms_import 10/0, native-pms-imports-cutover 4/4); remaining flow gaps are recorded in the task nextAction. Support 417303cd1: public authorize_support_ticket_attachment_read facade reuses the retained ticket detail read plus evidence eligibility on the caller connection, with the pure purpose rule and exported guard kinds, so the lead can wire the support_ticket branch of the generic AttachmentContentAuthority without JSON digging (support lib 140/0, native-support-evidence-transport 4/4)."
       }
     ],
     "historicalExecutionPlans": [
@@ -317862,7 +317871,7 @@
         "checks": [],
         "retainedLegacy": [],
         "blocker": "Recovery: Lease r26 expired at 08:08Z while investigating cutover.pms.imports-post-write; same g5 lead session resumes, reviewed WIP (no code edits were made in r26), previous run stopped.",
-        "nextAction": "Blocked at 81e9cf384: native import commands are write executors, not the full flows this route serves. modules/pms/server/src/domain/pms_import.rs:268 requires reportJson as an input fact for preview; modules/pms/server/src/application/pms_import.rs:308 returns only {id,state,version}; native approve/applied take only {userId,openingJournalId,now,id}/{now,id} with no simulate, verifyOpening, independence or permission checks. The preview report (errors/counts/totals/canApprove) and the approve/apply simulate + finance verifyOpening + multi-write orchestration live only in modules/pms/server/src/application/import.ts:151-382, outside this task's allowedPaths. modules/pms/ui/src/lib/import-command.ts:51-70 validReceipt requires that report and the hash-derived batch id, so deleting the two route files now would drop those business rules and break parity. Prerequisite: a native preview-report + approve/apply orchestration slice in modules/pms/server/src/application/pms_import.rs and the domain/sqlx adapter, or an allowedPaths expansion that includes it; only then can this slice add the POST route, repoint the client and delete both route files.",
+        "nextAction": "Verified at 2be4b99c: the route flow is TS in modules/pms/server/src/application/import.ts (preview :261, approve :321, apply :344) while native import commands were write executors with a caller-supplied reportJson. 4f6a47595 closed the preview-report trust gap (native validation of counts/totals/canApprove/static row rules; preview returns and persists the validated report; PMS lib 176/0). Remaining before route retirement: (1) PMS-engine simulate port (existing-record lookup + per-command validation) or an approved engine contract; (2) property cutover/snapshot facts port (version/businessDate/state/currency/chart/approvedBy/branch); (3) native permission interpretation for pms.configure/pms.reservations/pms.accounting.approve/finance.read; (4) batch-id derivation from company+key instead of caller-supplied; (5) approve expectedVersion/created_by/independence plus a Finance verifyOpening port; (6) apply orchestration for snapshot/party/payment/balance/document writes and the {propertyId,propertyVersion} result; (7) lead cutover of the POST handler, native-api-paths registration, client repoint and route deletion.",
         "handoff": {
           "runId": "run-20261207-g5-lead-r26",
           "agentId": "g5-lead",
