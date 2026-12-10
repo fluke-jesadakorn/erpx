@@ -994,55 +994,12 @@ impl DomainWorkProbe for WorkSnapshotProbe {
                     .collect(),
             };
             let scope = crate::support_ticket_read::support_scope(current);
-            let raw_rows =
-                erpx_support_server::public::support_ticket_read::read_session_workspace(
+            let snapshots =
+                erpx_support_server::public::support_ticket_read::read_session_workspace_typed(
                     &mut *connection,
                     &scope,
                 )
                 .await?;
-            let text = |row: &serde_json::Value, key: &str| {
-                row.get(key)
-                    .and_then(serde_json::Value::as_str)
-                    .unwrap_or_default()
-                    .to_owned()
-            };
-            let opt_text = |row: &serde_json::Value, key: &str| {
-                row.get(key)
-                    .and_then(serde_json::Value::as_str)
-                    .map(str::to_owned)
-            };
-            let mut snapshots = Vec::with_capacity(raw_rows.len());
-            for row in &raw_rows {
-                let status = match text(row, "status").as_str() {
-                    "approved" => SessionStatus::Approved,
-                    "rejected" => SessionStatus::Rejected,
-                    "revoked" => SessionStatus::Revoked,
-                    _ => SessionStatus::Pending,
-                };
-                snapshots.push(erpx_support_server::public::session::SessionSnapshot {
-                    id: text(row, "id"),
-                    company_id: text(row, "company_id"),
-                    branch_id: opt_text(row, "branch_id"),
-                    department_id: opt_text(row, "department_id"),
-                    ticket_id: text(row, "ticket_id"),
-                    ticket_version: row
-                        .get("ticket_version")
-                        .and_then(serde_json::Value::as_i64)
-                        .unwrap_or_default(),
-                    requested_for: text(row, "requested_for"),
-                    status,
-                    created_by: text(row, "created_by"),
-                    reviewed_by: opt_text(row, "reviewed_by"),
-                    expires_at: row
-                        .get("expires_at")
-                        .and_then(serde_json::Value::as_i64)
-                        .unwrap_or_default(),
-                    version: row
-                        .get("version")
-                        .and_then(serde_json::Value::as_i64)
-                        .unwrap_or_default(),
-                });
-            }
             let projections =
                 erpx_support_server::public::session::project(&actor, &snapshots, now.get());
             Ok(erpx_support_server::public::session::work_items(
