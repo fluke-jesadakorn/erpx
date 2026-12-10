@@ -24,15 +24,15 @@
 //! - reads (`ticket`, `incident`, `session`, `workspace_rows`,
 //!   `link_count`, `target_eligible`, `capability_active`):
 //!   implemented on the caller connection as documented per fn.
-//! - session `commit_change`: executes the planned decision
-//!   (approve/reject/revoke + capability effects) on the caller
-//!   connection, mirroring the composition executor's retained
-//!   write shapes. Ticket/incident `commit_*` and session
-//!   `commit_request` stay **fail loud** `Unavailable`: those
-//!   writes remain with the existing native command bindings
-//!   (pool/unit-of-work command paths); these read ports never
-//!   fake a commit, and the Work Projection `work()` paths never
-//!   call them.
+//! - session `commit_change` / `commit_request`: execute the
+//!   planned decision/creation (session + event + capability +
+//!   notification writes) on the caller connection, mirroring
+//!   the composition executor's retained write shapes verbatim.
+//!   Ticket/incident `commit_*` stay **fail loud** `Unavailable`:
+//!   those writes remain with the existing native command
+//!   bindings (pool/unit-of-work command paths); these read ports
+//!   never fake a commit, and the Work Projection `work()` paths
+//!   never call them.
 use crate::adapters::native_support_read_sql::{
     RD_INCIDENT_BY_ID, RD_INCIDENT_WORK, RD_SESSION_BY_ID, RD_SESSION_TARGET_ELIGIBLE,
     RD_TICKET_BY_ID, RD_TICKET_WORK, read_statement,
@@ -931,15 +931,61 @@ impl SessionPorts for PgSessionPorts<'_> {
     async fn commit_request(
         &mut self,
         _actor: &SessionActor,
-        _key: &str,
-        _plan: &crate::domain::session::SessionRequestPlan,
+        key: &str,
+        plan: &crate::domain::session::SessionRequestPlan,
         _input: &Value,
     ) -> Result<Value, BusinessError> {
-        Err(BusinessError::new(
-            FailureKind::Unavailable,
-            "SUPPORT_SESSION_COMMIT_PORT_UNAVAILABLE",
-            "Session command commits are bound by the native command path, not this read port.",
-        ))
+        // Mirror the composition executor's retained write shapes
+        // verbatim, in order: session INSERT, request event,
+        // reviewer notifications. Idempotency/replay dedupe stays
+        // the caller's ledger duty (application `replay` runs
+        // before this commit); a duplicate direct commit surfaces
+        // the primary-key persistence failure, mapped below.
+        let result: Result<(), Error> = async {
+            sqlx::query("INSERT INTO support_sessions(id,company_id,branch_id,department_id,ticket_id,ticket_version,requested_for,reason,expires_at,status,created_by,created_at,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,'pending',$10,$11,$12)")
+                .bind(&plan.id)
+                .bind(&plan.company_id)
+                .bind(&plan.branch_id)
+                .bind(plan.department_id.as_deref())
+                .bind(&plan.ticket_id)
+                .bind(plan.ticket_version)
+                .bind(&plan.requested_for)
+                .bind(&plan.reason)
+                .bind(plan.expires_at)
+                .bind(&plan.created_by)
+                .bind(plan.created_at)
+                .bind(plan.updated_at)
+                .execute(&mut *self.connection)
+                .await?;
+            sqlx::query("INSERT INTO support_session_events(id,session_id,version,action,actor_id,reason,status,expires_at,created_at) VALUES($1,$2,1,'request',$3,$4,'pending',$5,$6)")
+                .bind(format!("support-session-event-{key}"))
+                .bind(&plan.id)
+                .bind(&plan.created_by)
+                .bind(&plan.reason)
+                .bind(plan.expires_at)
+                .bind(plan.created_at)
+                .execute(&mut *self.connection)
+                .await?;
+            sqlx::query("INSERT INTO staff_notifications(id,company_id,user_id,record_type,record_id,record_version,message,created_at) SELECT DISTINCT $1||m.user_id,s.company_id,m.user_id,'support_session',s.id,s.version,'Review a temporary customer support session',s.updated_at FROM support_sessions s JOIN support_tickets t ON t.id=s.ticket_id JOIN (SELECT \"id\",\"user_id\",\"role\",\"modules_json\",\"company_id\",\"branch_id\",\"valid_from\",\"valid_until\",\"revoked_at\",\"version\",\"scope_kind\",\"scope_node_id\",\"parent_id\",\"source\",\"source_id\" FROM assignments) m ON m.company_id=s.company_id AND m.user_id<>s.created_by AND m.user_id<>s.requested_for AND iam_assignment_active(m.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_role_allows(m.role,m.company_id,'support.manage') AND (m.scope_kind='holding' OR (m.scope_kind='branch' AND m.scope_node_id=t.branch_id) OR (m.scope_kind='department' AND m.scope_node_id=t.department_id)) WHERE s.id=$2 ON CONFLICT DO NOTHING")
+                .bind(format!("support-session-review-{key}-"))
+                .bind(&plan.id)
+                .execute(&mut *self.connection)
+                .await?;
+            Ok(())
+        }
+        .await;
+        result.map_err(|error| {
+            business(
+                error,
+                "SUPPORT_SESSION_COMMIT_UNAVAILABLE",
+                "The session request write is unavailable.",
+            )
+        })?;
+        Ok(serde_json::json!({
+            "id": plan.id,
+            "status": plan.status.as_str(),
+            "version": 1,
+        }))
     }
 
     async fn commit_change(
@@ -1215,6 +1261,14 @@ mod tests {
              INSERT INTO support_tickets(id,company_id,branch_id,department_id,title,issue,status,source_kind,owner_id,due_date,created_by,version,created_at,updated_at) VALUES \
              ('ticket-1','company','branch-1','dept-1','Printer broken','Paper jam','open','general','agent-user','2027-01-01','agent-user',1,10,100),\
              ('ticket-2','company','branch-1','dept-1','Other ticket','Details','open','general','owner-user','2027-01-01','owner-user',1,10,90);\
+             INSERT INTO finance_parties(id,company_id,kind,code,name,currency,created_at,updated_at) VALUES \
+             ('party-1','company','customer','CUS-1','Customer','THB',0,0);\
+             INSERT INTO commerce_warehouses(id,company_id,branch_id,code,name) VALUES \
+             ('warehouse-1','company','branch-1','WH-1','Main warehouse');\
+             INSERT INTO commerce_orders(id,company_id,branch_id,department_id,kind,number,party_id,warehouse_id,currency,order_date,due_date,state,subtotal_minor,tax_minor,version,created_by,created_at,updated_at) VALUES \
+             ('order-1','company','branch-1','dept-1','sales','SO-1','party-1','warehouse-1','THB','2026-11-01','2026-11-10','confirmed',0,0,1,'owner-user',0,0);\
+             INSERT INTO support_tickets(id,company_id,branch_id,department_id,order_id,customer_id,title,issue,owner_id,due_date,status,version,created_by,created_at,updated_at,source_kind) VALUES \
+             ('ticket-sales','company','branch-1','dept-1','order-1','party-1','Order case','Needs context','owner-user','2027-01-01','open',1,'owner-user',10,100,'sales_order');\
              INSERT INTO support_incidents(id,company_id,branch_id,department_id,title,impact,status,severity,owner_id,due_date,created_by,version,created_at,updated_at) VALUES \
              ('incident-1','company','branch-1','dept-1','Outage','Many users','open','high','agent-user','2027-01-01','agent-user',1,10,100);\
              INSERT INTO support_incident_tickets(incident_id,ticket_id,active,linked_by,linked_at,linked_version) VALUES \
@@ -1257,7 +1311,9 @@ mod tests {
 
             let items = ticket_work(&mut ports, &actor).await.unwrap();
             let ids: Vec<&str> = items.iter().map(|item| item.id.as_str()).collect();
-            assert_eq!(ids, ["ticket-1", "ticket-2"]);
+            // ticket-sales (seeded for the creation-path test) is
+            // visible to the same holding-scope reader.
+            assert_eq!(ids, ["ticket-1", "ticket-sales", "ticket-2"]);
             assert_eq!(items[0].queue, "todo");
             assert!(items[0].can_act);
             assert_eq!(items[1].queue, "waiting");
@@ -1625,6 +1681,119 @@ mod tests {
                 .unwrap_err();
             assert_eq!(error.code, "SUPPORT_SESSION_CHANGED");
             tx.rollback().await.unwrap();
+        })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn session_creation_writes_request_event_and_reviewer_notifications_over_postgres() {
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            return;
+        }
+        fixture::with_database(2, |pool| async move {
+            setup(&pool).await;
+            let mut connection = pool.raw().acquire().await.unwrap();
+            use crate::application::session::{SessionPorts as _, request_session};
+            use crate::domain::session::SessionRequest;
+            let owner = SessionActor {
+                user_id: "owner-user".into(),
+                company_id: "company".into(),
+                branch_id: Some("branch-1".into()),
+                department_id: Some("dept-1".into()),
+                permissions: SessionPermissions {
+                    can_read: true,
+                    can_work: true,
+                    can_manage: false,
+                },
+                same_person_ids: Vec::new(),
+            };
+            let input = SessionRequest {
+                ticket_id: "ticket-sales".into(),
+                ticket_version: 1,
+                requested_for: "owner-user".into(),
+                expires_at: NOW + 3_600_000,
+                reason: "Customer context needed".into(),
+            };
+
+            // Eligibility denial is preserved at the application
+            // layer: an ineligible requested colleague never
+            // reaches the insert.
+            let mut transaction = connection.begin().await.unwrap();
+            let mut ports = PgSessionPorts::new(&mut transaction, "a-owner", "support-role", NOW);
+            let mut denied_input = input.clone();
+            denied_input.requested_for = "outsider-user".into();
+            let error = request_session(&mut ports, &owner, &denied_input, "key-create-denied")
+                .await
+                .unwrap_err();
+            assert_eq!(error.code, "SUPPORT_SESSION_TARGET_INELIGIBLE");
+            let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM support_sessions WHERE id='support-session-key-create-denied'")
+                .fetch_one(&mut *ports.connection)
+                .await
+                .unwrap();
+            assert_eq!(count, 0);
+            transaction.rollback().await.unwrap();
+
+            // Happy path: session + request event + reviewer
+            // notifications (holding-scope managers other than the
+            // creator/requester: agent-user and manager-user).
+            let mut transaction = connection.begin().await.unwrap();
+            let mut ports = PgSessionPorts::new(&mut transaction, "a-owner", "support-role", NOW);
+            let result = request_session(&mut ports, &owner, &input, "key-create-1")
+                .await
+                .unwrap();
+            assert_eq!(result["id"], "support-session-key-create-1");
+            assert_eq!(result["status"], "pending");
+            assert_eq!(result["version"], 1);
+            let row: (String, i64, String) = sqlx::query_as(
+                "SELECT status,version,requested_for FROM support_sessions WHERE id='support-session-key-create-1'",
+            )
+            .fetch_one(&mut *ports.connection)
+            .await
+            .unwrap();
+            assert_eq!(row, ("pending".into(), 1, "owner-user".into()));
+            let event: (String, i64) = sqlx::query_as(
+                "SELECT action,version FROM support_session_events WHERE session_id='support-session-key-create-1' AND version=1",
+            )
+            .fetch_one(&mut *ports.connection)
+            .await
+            .unwrap();
+            assert_eq!(event, ("request".into(), 1));
+            let notified: Vec<String> = sqlx::query_scalar(
+                "SELECT user_id FROM staff_notifications WHERE record_id='support-session-key-create-1' ORDER BY user_id",
+            )
+            .fetch_all(&mut *ports.connection)
+            .await
+            .unwrap();
+            assert_eq!(notified, ["agent-user", "manager-user"]);
+            let count: i64 = sqlx::query_scalar(
+                "SELECT COUNT(*) FROM support_sessions WHERE id='support-session-key-create-1'",
+            )
+            .fetch_one(&mut *ports.connection)
+            .await
+            .unwrap();
+            assert_eq!(count, 1);
+
+            // Duplicate direct commit (same key/plan reaching the
+            // executor without the caller's replay ledger) fails
+            // on the session primary key: replay dedupe stays the
+            // application/ledger layer. Last, since the failure
+            // aborts this unit.
+            let plan = match crate::domain::session::plan_request(
+                &owner,
+                "key-create-1",
+                &input,
+                NOW,
+            )
+            .unwrap()
+            {
+                crate::domain::session::SessionPlan::Request(plan) => plan,
+                other => panic!("expected request plan, got {other:?}"),
+            };
+            let duplicate = ports
+                .commit_request(&owner, "key-create-1", &plan, &serde_json::json!({}))
+                .await;
+            assert!(duplicate.is_err(), "duplicate commit must fail closed");
+            transaction.rollback().await.unwrap();
         })
         .await;
     }
