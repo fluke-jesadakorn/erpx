@@ -9331,6 +9331,14 @@
           "cutover.files.link-content"
         ],
         "evidence": "Files internal-policy port 2 of 4 merged: remaining-operational-policy now has a Rust domain (9 target families, exact TS routing/precondition/scope order and failure codes, 29-entry registry) plus application ports for inventory transfer, module-scoped, purchase order, signed quote, supplier bill match, quality spec, ecommerce listing, marketing asset and manufacturing spec, with version guard/step passthroughs; 15 new fake-driven domain tests, files lib 167/0 with pinned Bun. Portal-collaboration was 4ec319586; finance-operations is the next port and sensitive-policy stays last. Composition implements the ports and dispatches the policies in the retained TS pre-dispatch order."
+      },
+      {
+        "at": "2026-12-10T02:18:23.685Z",
+        "commit": "94cd8190409a9780fb93b106b314dd4b450a937a",
+        "bundles": [
+          "cutover.crm.oasis-link-quote"
+        ],
+        "evidence": "CRM oasis link-quote census (read-only): link-quote authority/purchase/scope guards are implemented in the mounted native opportunity-changes router, the OASIS browser transport and native assignments/active; the TS link-quote writer is gone. The task is blocked only on live isolated-sample replay evidence, and the shared CRM route still carries live TS GET workspace/detail and POST create/identity branches (link-quote is fail-closed 503). CRM lib 97/0, sales lib 83/0, native-crm-command-transport 17/17. Slices 0-4 recorded in the task nextAction, with composition/gateway/deletion marked lead-only."
       }
     ],
     "historicalExecutionPlans": [
@@ -282473,7 +282481,7 @@
           }
         ],
         "blocker": "handoff",
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Bind Account and Sales to the isolated sample, verify assignments/active after SSO and replay the CRM browser sequence through the Axum linked-quote command.",
+        "nextAction": "Verified at 4ec319586: the link-quote slice is code-complete (native opportunity/changes router mounted in composition, OASIS browser transport and assignments/active native), and the TS link-quote writer is gone; the task is blocked only on live isolated-sample replay evidence (Slice 0). The shared modules/sales crm route still carries live TS GET workspace/detail and POST create/identity branches; link-quote itself is fail-closed 503 through nativeCrmCommandRequired. Slices: (0) lead-run isolated OASIS replay (seed sample, SSO both personas, select Sales role, qualify -> approve quote -> link-quote via Axum, assert receipt/DB/audit plus draft/wrong-scope/purchase-denied/non-owner negatives); this alone can close the link-quote task without deleting the route; (1) mount native create+identity owner routers in platform/composition/src/crm.rs + private_development_api.rs (lead-only) and rewrite oasis-command-transport/native-cutover-routes (lead-only); (2) decide native Rust workspace/detail reads or a formal GET retirement; (3) remove the TS fallthrough in modules/sales/ui/src/routes/api/v1/holdings/[holdingSlug]/crm/route.ts + native-crm-command.ts (owner-local); (4) delete the shared handler and apps/sales re-export (lead-only). Route deletion needs slices 1-4, not just Slice 0.",
         "handoff": {
           "runId": "oasis-interview-20261127",
           "agentId": "codex",
