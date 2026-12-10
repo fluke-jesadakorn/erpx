@@ -875,8 +875,15 @@ fn replay_decision(
     phase: String,
     instance_state: &str,
     approve: bool,
+    is_override: bool,
 ) -> Result<StaffDecision, BusinessError> {
-    let expected_action = if approve { "approve" } else { "reject" };
+    let expected_action = if is_override {
+        "override"
+    } else if approve {
+        "approve"
+    } else {
+        "reject"
+    };
     if action != expected_action {
         return Err(idempotency_conflict());
     }
@@ -913,6 +920,20 @@ async fn expected_version_is_current(
     Ok(task_version.unwrap_or(instance_version) == expected_version)
 }
 
+/// Override execution facts supplied by the caller (composition):
+/// `can_override` is the view-layer eligibility (`view.canOverride`
+/// in retained TS — reporting-chain/level/independence computation
+/// stays composition-side), and `evidence_json` is the retained
+/// decision-evidence payload (`authority_json` column), built by
+/// the caller in the TS override shape
+/// (`{override:true,outcome,originalApproverUserId,
+/// actualApproverUserId,activeAuthority}`).
+#[derive(Clone, Copy, Debug)]
+pub struct DecisionOverride<'a> {
+    pub can_override: bool,
+    pub evidence_json: &'a str,
+}
+
 /// Prepare a task approve/reject decision, recording the decision and advancing
 /// the instance on the caller's transaction.
 pub async fn prepare_staff_decision(
@@ -941,6 +962,45 @@ pub async fn prepare_staff_decision(
         expected_version,
         now,
         "task",
+        None,
+    )
+    .await
+}
+
+/// Override variant of [`prepare_staff_decision`]: the actor
+/// stands in for the current approver (previous approver recorded,
+/// evidence persisted verbatim). Eligibility is caller-supplied
+/// (`can_override`, the retained view computation); the staged
+/// override guards remain composition's execution-half.
+#[allow(clippy::too_many_arguments)]
+pub async fn prepare_staff_decision_override(
+    connection: &mut PgConnection,
+    company_id: &str,
+    user_id: &str,
+    assignment_id: &str,
+    role: &str,
+    key: &str,
+    task_id: &str,
+    approve: bool,
+    note: &str,
+    expected_version: i64,
+    now: i64,
+    decision_override: DecisionOverride<'_>,
+) -> Result<StaffDecision, BusinessError> {
+    prepare_decision_inner(
+        connection,
+        company_id,
+        user_id,
+        assignment_id,
+        role,
+        key,
+        task_id,
+        approve,
+        note,
+        expected_version,
+        now,
+        "task",
+        Some(&decision_override),
     )
     .await
 }
@@ -977,6 +1037,44 @@ pub async fn prepare_owner_decision(
         expected_version,
         now,
         kind,
+        None,
+    )
+    .await
+}
+
+/// Override variant of [`prepare_owner_decision`] (see
+/// [`prepare_staff_decision_override`] for the contract).
+#[allow(clippy::too_many_arguments)]
+pub async fn prepare_owner_decision_override(
+    connection: &mut PgConnection,
+    company_id: &str,
+    user_id: &str,
+    assignment_id: &str,
+    role: &str,
+    key: &str,
+    record_id: &str,
+    approve: bool,
+    note: &str,
+    expected_version: i64,
+    now: i64,
+    kind: &str,
+    decision_override: DecisionOverride<'_>,
+) -> Result<StaffDecision, BusinessError> {
+    validate_owner_kind(kind)?;
+    prepare_decision_inner(
+        connection,
+        company_id,
+        user_id,
+        assignment_id,
+        role,
+        key,
+        record_id,
+        approve,
+        note,
+        expected_version,
+        now,
+        kind,
+        Some(&decision_override),
     )
     .await
 }
@@ -994,17 +1092,23 @@ async fn prepare_decision_inner(
     expected_version: i64,
     now: i64,
     kind: &str,
+    decision_override: Option<&DecisionOverride<'_>>,
 ) -> Result<StaffDecision, BusinessError> {
     validate_key(key)?;
     let company = CompanyId::new(company_id)?;
     if !approve && note.trim().is_empty() {
         return Err(reason_required());
     }
+    // Retained override reason gate (trimmed length ≥ 3), checked
+    // before replay reads exactly like TS line 444.
+    if decision_override.is_some() && note.trim().chars().count() < 3 {
+        return Err(reason_required());
+    }
 
     if let Some((action, phase, state)) =
         read_decision_by_command(connection, company.as_str(), record_id, key, kind).await?
     {
-        return replay_decision(&action, phase, &state, approve);
+        return replay_decision(&action, phase, &state, approve, decision_override.is_some());
     }
 
     let instance = read_latest_instance(connection, company.as_str(), record_id, kind, true)
@@ -1036,40 +1140,80 @@ async fn prepare_decision_inner(
     if step.state != "pending" {
         return Err(step_missing());
     }
-    if !in_pool(step, user_id) {
-        return Err(current_approver_required());
-    }
-    if instance.assignee_user_id.as_deref() == Some(user_id) {
-        return Err(self_approval());
-    }
-    if instance.phase != "completion" && instance.requester_user_id == user_id {
-        return Err(self_approval());
-    }
-    if let Some(required_role) = &step.required_role {
-        if role != required_role {
+    // Retained eligibility split: override decides on the
+    // view-computed `canOverride` (caller-supplied) and skips the
+    // pool/self/required-role checks the staged override guards
+    // own; the plain path keeps the landed checks byte-identical.
+    if let Some(decision_override) = decision_override {
+        if !decision_override.can_override {
             return Err(current_approver_required());
+        }
+    } else {
+        if !in_pool(step, user_id) {
+            return Err(current_approver_required());
+        }
+        if instance.assignee_user_id.as_deref() == Some(user_id) {
+            return Err(self_approval());
+        }
+        if instance.phase != "completion" && instance.requester_user_id == user_id {
+            return Err(self_approval());
+        }
+        if let Some(required_role) = &step.required_role {
+            if role != required_role {
+                return Err(current_approver_required());
+            }
         }
     }
 
-    let action = if approve { "approve" } else { "reject" };
+    let action = if decision_override.is_some() {
+        "override"
+    } else if approve {
+        "approve"
+    } else {
+        "reject"
+    };
     let step_state = if approve { "approved" } else { "rejected" };
     let decision_id = format!("decision-{key}");
-    let inserted = sqlx::query(
-        "INSERT INTO approval_decisions(id,instance_id,step_id,action,actor_user_id,\
-         approver_user_id,reason,reviewed_version,command_id,created_at) \
-         VALUES($1,$2,$3,$4,$5,$5,$6,$7,$8,$9) ON CONFLICT (id) DO NOTHING",
-    )
-    .bind(&decision_id)
-    .bind(&instance.id)
-    .bind(&step.id)
-    .bind(action)
-    .bind(user_id)
-    .bind(note)
-    .bind(expected_version)
-    .bind(key)
-    .bind(now)
-    .execute(&mut *connection)
-    .await;
+    // Override records the original approver + evidence verbatim
+    // (retained stage3 shape); the plain path keeps the landed
+    // insert byte-identical (previous/evidence stay NULL).
+    let inserted = if let Some(decision_override) = decision_override {
+        sqlx::query(
+            "INSERT INTO approval_decisions(id,instance_id,step_id,action,actor_user_id,\
+             previous_approver_user_id,approver_user_id,reason,reviewed_version,command_id,created_at,authority_json) \
+             VALUES($1,$2,$3,$4,$5,$6,$5,$7,$8,$9,$10,$11) ON CONFLICT (id) DO NOTHING",
+        )
+        .bind(&decision_id)
+        .bind(&instance.id)
+        .bind(&step.id)
+        .bind(action)
+        .bind(user_id)
+        .bind(&step.approver_user_id)
+        .bind(note)
+        .bind(expected_version)
+        .bind(key)
+        .bind(now)
+        .bind(decision_override.evidence_json)
+        .execute(&mut *connection)
+        .await
+    } else {
+        sqlx::query(
+            "INSERT INTO approval_decisions(id,instance_id,step_id,action,actor_user_id,\
+             approver_user_id,reason,reviewed_version,command_id,created_at) \
+             VALUES($1,$2,$3,$4,$5,$5,$6,$7,$8,$9) ON CONFLICT (id) DO NOTHING",
+        )
+        .bind(&decision_id)
+        .bind(&instance.id)
+        .bind(&step.id)
+        .bind(action)
+        .bind(user_id)
+        .bind(note)
+        .bind(expected_version)
+        .bind(key)
+        .bind(now)
+        .execute(&mut *connection)
+        .await
+    };
     match inserted {
         Ok(result) if result.rows_affected() == 0 => {
             let existing: (String, String, String) = persistence(
@@ -1084,7 +1228,13 @@ async fn prepare_decision_inner(
             if existing.0 != action || existing.1 != instance.id {
                 return Err(idempotency_conflict());
             }
-            return replay_decision(&existing.0, instance.phase.clone(), &existing.2, approve);
+            return replay_decision(
+                &existing.0,
+                instance.phase.clone(),
+                &existing.2,
+                approve,
+                decision_override.is_some(),
+            );
         }
         Ok(_) => {}
         Err(error) if is_unique_violation(&error) => return Err(idempotency_conflict()),

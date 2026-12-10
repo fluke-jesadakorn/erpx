@@ -11,8 +11,9 @@ use erpx_platform_runtime_server::public::postgres::{
 };
 use erpx_platform_shared_server::public::BusinessError;
 use erpx_workflow_server::public::staff_approval::{
-    OpenStaffApproval, StaffApprovalStep, StaffApprovalView, StaffDecision, close_staff_approvals,
-    open_staff_approval, prepare_staff_decision, staff_approval_view,
+    DecisionOverride, OpenStaffApproval, StaffApprovalStep, StaffApprovalView, StaffDecision,
+    close_staff_approvals, open_staff_approval, prepare_staff_decision,
+    prepare_staff_decision_override, staff_approval_view,
 };
 
 type Error = PgTransactionError<BusinessError>;
@@ -688,6 +689,70 @@ async fn blocked_route_refuses_before_any_write() {
         .await
         .unwrap();
         assert_eq!(rows, 0);
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn override_decision_swaps_actor_and_records_evidence() {
+    fixture::with_database(3, |pool| async move {
+        setup(&pool).await;
+        let id = open(
+            &pool,
+            "task-override",
+            OpenArgs {
+                key: "open:override:0001".into(),
+                phase: "start".into(),
+                requester: "requester".into(),
+                assignee: Some("assignee".into()),
+                steps: vec![step("alice", &[])],
+                now: 100,
+            },
+        )
+        .await
+        .unwrap();
+        let decision = PgUnitOfWork::new(pool.clone())
+            .run(TransactionOptions::default(), move |c| {
+                Box::pin(async move {
+                    Ok(prepare_staff_decision_override(
+                        c,
+                        "company",
+                        "carol",
+                        "assignment",
+                        "admin",
+                        "decision:override:0001",
+                        "task-override",
+                        true,
+                        "Manager reviewed this fully",
+                        1,
+                        200,
+                        DecisionOverride {
+                            can_override: true,
+                            evidence_json: "{\"override\":true,\"outcome\":\"approve\",\"originalApproverUserId\":\"alice\",\"actualApproverUserId\":\"carol\",\"activeAuthority\":{\"role\":\"admin\",\"assignmentId\":\"assignment\"}}",
+                        },
+                    )
+                    .await?)
+                })
+            })
+            .await
+            .unwrap();
+        assert!(decision.final_decision);
+        let row: (String, String, String) = sqlx::query_as(
+            "SELECT action,previous_approver_user_id,approver_user_id \
+             FROM approval_decisions WHERE instance_id=$1",
+        )
+        .bind(&id)
+        .fetch_one(pool.raw())
+        .await
+        .unwrap();
+        assert_eq!(row, ("override".into(), "alice".into(), "carol".into()));
+        let state: String =
+            sqlx::query_scalar("SELECT state FROM approval_instances WHERE id=$1")
+                .bind(&id)
+                .fetch_one(pool.raw())
+                .await
+                .unwrap();
+        assert_eq!(state, "approved");
     })
     .await;
 }

@@ -20,8 +20,9 @@ use erpx_workflow_server::public::approval_open_guards::{
     execute_approval_open_statements, plan_open_approval_notifications, stage_open_approval_guards,
 };
 use erpx_workflow_server::public::approval_planning::{
-    OpenOwnerApproval, StaffApprovalStep, StaffApprovalView, StaffDecision, close_owner_approvals,
-    open_owner_approval, owner_approval_view, prepare_owner_decision,
+    DecisionOverride, OpenOwnerApproval, StaffApprovalStep, StaffApprovalView, StaffDecision,
+    close_owner_approvals, open_owner_approval, owner_approval_view, prepare_owner_decision,
+    prepare_owner_decision_override,
 };
 
 type Error = PgTransactionError<BusinessError>;
@@ -1119,6 +1120,232 @@ async fn decision_guards_and_notifications_stage_in_unit() {
             }
             other => panic!("expected persistence denial, got {other:?}"),
         }
+    })
+    .await;
+}
+
+const OVERRIDE_EVIDENCE: &str = "{\"override\":true,\"outcome\":\"approve\",\"originalApproverUserId\":\"alice\",\"actualApproverUserId\":\"carol\",\"activeAuthority\":{\"role\":\"admin\",\"assignmentId\":\"assignment\"}}";
+
+async fn decide_override(
+    pool: &DatabasePool,
+    user: &str,
+    key: &str,
+    record: &str,
+    note: &str,
+    version: i64,
+    can_override: bool,
+) -> Result<StaffDecision, Error> {
+    let user = user.to_owned();
+    let key = key.to_owned();
+    let record = record.to_owned();
+    let note = note.to_owned();
+    PgUnitOfWork::new(pool.clone())
+        .run(TransactionOptions::default(), move |c| {
+            let user = user.clone();
+            let key = key.clone();
+            let record = record.clone();
+            let note = note.clone();
+            Box::pin(async move {
+                Ok(prepare_owner_decision_override(
+                    c,
+                    "company",
+                    &user,
+                    "assignment",
+                    "admin",
+                    &key,
+                    &record,
+                    true,
+                    &note,
+                    version,
+                    200,
+                    "expense",
+                    DecisionOverride {
+                        can_override,
+                        evidence_json: OVERRIDE_EVIDENCE,
+                    },
+                )
+                .await?)
+            })
+        })
+        .await
+}
+
+#[tokio::test]
+async fn override_decision_records_actor_swap_and_replays() {
+    fixture::with_database(3, |pool| async move {
+        setup(&pool).await;
+        let id = open(
+            &pool,
+            "expense-override",
+            request(
+                "open:override:0001",
+                "request",
+                "expense",
+                vec![step("alice", &[]), step("bob", &[])],
+            ),
+        )
+        .await
+        .unwrap();
+
+        // Eligibility gate: can_override=false refuses like TS view.
+        let denied = decide_override(
+            &pool,
+            "carol",
+            "decision:override:0001",
+            "expense-override",
+            "Manager reviewed this fully",
+            1,
+            false,
+        )
+        .await
+        .err()
+        .expect("ineligible override must refuse");
+        assert_eq!(business(denied).code, "CURRENT_APPROVER_REQUIRED");
+        assert_eq!(instance(&pool, &id).await, ("pending".into(), 0, 1));
+
+        // Short override reason refuses before writes.
+        let short = decide_override(
+            &pool,
+            "carol",
+            "decision:override:0002",
+            "expense-override",
+            "no",
+            1,
+            true,
+        )
+        .await
+        .err()
+        .expect("short override reason must refuse");
+        assert_eq!(business(short).code, "REASON_REQUIRED");
+        assert_eq!(instance(&pool, &id).await, ("pending".into(), 0, 1));
+
+        // Happy override by a non-pool actor: step advances, decision
+        // row records override + previous approver + evidence.
+        let decision = decide_override(
+            &pool,
+            "carol",
+            "decision:override:0003",
+            "expense-override",
+            "Manager reviewed this fully",
+            1,
+            true,
+        )
+        .await
+        .unwrap();
+        assert!(!decision.final_decision);
+        assert_eq!(instance(&pool, &id).await, ("pending".into(), 1, 2));
+        let row: (String, String, String, String) = sqlx::query_as(
+            "SELECT action,previous_approver_user_id,approver_user_id,authority_json \
+             FROM approval_decisions WHERE command_id='decision:override:0003'",
+        )
+        .fetch_one(pool.raw())
+        .await
+        .unwrap();
+        assert_eq!(row.0, "override");
+        assert_eq!(row.1, "alice");
+        assert_eq!(row.2, "carol");
+        assert_eq!(row.3, OVERRIDE_EVIDENCE);
+        let step0: (String, String) = sqlx::query_as(
+            "SELECT state,approver_user_id FROM approval_steps WHERE instance_id=$1 AND ordinal=0",
+        )
+        .bind(&id)
+        .fetch_one(pool.raw())
+        .await
+        .unwrap();
+        assert_eq!(step0, ("approved".into(), "carol".into()));
+
+        // Replay with the same key returns the stored outcome.
+        let replay = decide_override(
+            &pool,
+            "carol",
+            "decision:override:0003",
+            "expense-override",
+            "Manager reviewed this fully",
+            1,
+            true,
+        )
+        .await
+        .unwrap();
+        assert!(!replay.final_decision);
+        let decisions: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM approval_decisions WHERE instance_id=$1")
+                .bind(&id)
+                .fetch_one(pool.raw())
+                .await
+                .unwrap();
+        assert_eq!(decisions, 1);
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn override_staged_guard_denies_requester_actor() {
+    fixture::with_database(3, |pool| async move {
+        setup(&pool).await;
+        let id = open(
+            &pool,
+            "expense-override-guard",
+            request(
+                "open:override-guard:0001",
+                "request",
+                "expense",
+                vec![step("alice", &[])],
+            ),
+        )
+        .await
+        .unwrap();
+        // The requester standing in as override actor fails the
+        // workflow-local override-independent guard (guard36) at
+        // staged execution — before any decide write.
+        let steps = vec![step("alice", &[])];
+        let id_for_guard = id.clone();
+        let denied = PgUnitOfWork::new(pool.clone())
+            .run(TransactionOptions::default(), move |c| {
+                let steps = steps.clone();
+                let instance_id = id_for_guard.clone();
+                Box::pin(async move {
+                    let port = StubGuardPort;
+                    let decision_port = StubDecisionPort;
+                    let facts = ApprovalDecisionGuardFacts {
+                        key: "decision:override-guard:0001",
+                        company_id: "company",
+                        kind: "expense",
+                        record_id: "expense-override-guard",
+                        actor_user_id: "requester",
+                        actor_assignment_id: "assignment",
+                        actor_role: "admin",
+                        approve: true,
+                        is_override: true,
+                        instance_id: &instance_id,
+                        instance_version: 1,
+                        instance_requester_user_id: "requester",
+                        instance_assignee_user_id: None,
+                        instance_branch_id: None,
+                        instance_department_id: None,
+                        step: &steps[0],
+                        step_id: "approval-open:override-guard:0001-0",
+                        step_ordinal: 0,
+                        step_pool_present: false,
+                        record_version: 1,
+                        now: 200,
+                        authority_snapshot_guard: None,
+                        has_next: false,
+                        next_recipients: &[],
+                    };
+                    let guards = stage_decision_guards(c, &port, &decision_port, &facts).await?;
+                    execute_approval_open_statements(c, &guards).await?;
+                    Ok(())
+                })
+            })
+            .await
+            .expect_err("requester override must deny at guard36");
+        match denied {
+            PgTransactionError::Persistence(error) => {
+                assert_eq!(error.sql_state().as_deref(), Some("23514"), "{error:?}");
+            }
+            other => panic!("expected persistence denial, got {other:?}"),
+        }
+        assert_eq!(instance(&pool, &id).await, ("pending".into(), 0, 1));
     })
     .await;
 }

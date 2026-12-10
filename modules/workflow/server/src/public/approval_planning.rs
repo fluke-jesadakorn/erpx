@@ -11,6 +11,7 @@
 //! Task approvals keep the dedicated `staff_approval` ports. Legal approvals
 //! keep the Legal owner endpoint with document and signer checks.
 pub use crate::adapters::staff_approval::{
-    OpenOwnerApproval, StaffApprovalStep, StaffApprovalView, StaffDecision, close_owner_approvals,
-    open_owner_approval, owner_approval_view, prepare_owner_decision, route_blocked,
+    DecisionOverride, OpenOwnerApproval, StaffApprovalStep, StaffApprovalView, StaffDecision,
+    close_owner_approvals, open_owner_approval, owner_approval_view, prepare_owner_decision,
+    prepare_owner_decision_override, route_blocked,
 };
