@@ -9805,6 +9805,12 @@
         "commit": "ca124e9c658146ad5e420e8d64a113ddb3880324",
         "bundles": [],
         "evidence": "Quality guard normalization: both descriptors (guard replace+frozen, write replace with db already honored) widened with holdingId + spread-merge; guard forwards merged context with creation defaults, write merge+widen only; bind() no-ops deliberately retained in both. New suite 8/8 under the official runner after catalogue registration; quality unit dir 306/306; tsc clean. Group B remaining verified at HEAD: maintenance (in progress), collaboration, POS, then manage-erpx/crm/projects/records/inventory/people-payroll/finance/pms/agent/marketing subsets."
+      },
+      {
+        "at": "2026-12-10T07:47:31.731Z",
+        "commit": "88947608612d31c4f1f6bee644c298a145f661a5",
+        "bundles": [],
+        "evidence": "Lead composition slice: Test-profile default-company fallback for POS and people-payroll company routers (organization pattern). POS: pos_owner_write_company_router_with_default in the pos crate (lookup miss -> default backend; executor already pool-fallbacks per company) wired with allow_default=Profile::Test. People-payroll: native_command_company_router_with_default plus PeopleCommandBackend::with_default_pool (holding pool) wired the same way. Composition check with private-development-api passes; POS lib 141/0, people-payroll lib 343/0. Fixture companies (expense-<uuid>) now resolve in Test profile instead of 404; production profiles keep exact registration. Messages session root cause was fixture device rows (already fixed in held test-infra WIP, suite 34/7)."
       }
     ],
     "historicalExecutionPlans": [
