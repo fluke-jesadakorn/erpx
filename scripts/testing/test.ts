@@ -107,7 +107,7 @@ nativeServiceConfiguration();
 // its printed env matrix so native transports reach the leased databases
 // instead of the shared dev DB, and tears everything down afterwards.
 // Suites outside COMPOSITION_SUITES fail closed rather than running blind.
-const COMPOSITION_SUITES = ["inventory.transit.integration", "commercial.provider-legacy-grants.integration"];
+const COMPOSITION_SUITES = ["inventory.transit.integration", "commercial.provider-legacy-grants.integration", "shared.work.native-snapshot.integration"];
 type CompositionHandle = { child: ReturnType<typeof Bun.spawn>; env: Record<string, string> };
 async function startSuiteComposition(suite: string): Promise<CompositionHandle> {
   const child = Bun.spawn([process.execPath, resolve(root, "scripts/testing/boot-suite-composition.ts"), `--suite=${suite}`, "--serve"], {
