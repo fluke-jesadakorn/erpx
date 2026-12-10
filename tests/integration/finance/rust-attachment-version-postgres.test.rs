@@ -297,6 +297,48 @@ async fn service_invoice_evidence_keeps_the_same_version_contract() {
 }
 
 #[tokio::test]
+async fn transit_shaped_posted_journal_with_lines_bumps() {
+    fixture::with_database(2, |pool| async move {
+        seed(&pool).await;
+        // Transit-style seed: balanced lines, then the posted mark
+        // (status flip + version step), mirroring seedFinanceJournal
+        // + markFinanceJournalPosted from the TS fixture helpers.
+        sqlx::raw_sql(
+            "INSERT INTO finance_journal_lines(id,journal_id,account_id,debit_minor,credit_minor,base_debit_minor,base_credit_minor,ordinal) VALUES \
+             ('line-1','journal-co','debit',10000,0,10000,0,0),\
+             ('line-2','journal-co','credit',0,10000,0,10000,1);\
+             UPDATE finance_journals SET status='posted',version=version+1,posted_by='user-1',posted_at=42,updated_at=42 WHERE id='journal-co'",
+        )
+        .execute(pool.raw())
+        .await
+        .unwrap();
+        let posted_version: i64 =
+            sqlx::query_scalar("SELECT version FROM finance_journals WHERE id='journal-co'")
+                .fetch_one(pool.raw())
+                .await
+                .unwrap();
+        assert_eq!(posted_version, 2);
+
+        guard(&pool, "finance_journal", "journal-co", 2)
+            .await
+            .unwrap();
+        let bumped = step(&pool, "transit-journal-key", "finance_journal", "journal-co", 2, 500)
+            .await
+            .unwrap();
+        assert_eq!((bumped.changed, bumped.version), (true, 3));
+        let replay = step(&pool, "transit-journal-key", "finance_journal", "journal-co", 2, 500)
+            .await
+            .unwrap();
+        assert_eq!(replay, bumped);
+        assert_eq!(
+            denied(&guard(&pool, "finance_journal", "journal-co", 2).await),
+            "ATTACHMENT_TARGET_CHANGED"
+        );
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn receipt_audit_and_outbox_share_the_callers_unit() {
     fixture::with_database(2, |pool| async move {
         seed(&pool).await;
