@@ -113,6 +113,7 @@ mod tests {
             branch_id: None,
             department_id: None,
             kind: "purchase".into(),
+            category: "purchasing".into(),
             state: "in_progress".into(),
             version: 2,
             evidence_version: 1,
@@ -122,6 +123,7 @@ mod tests {
             currency: "THB".into(),
             requester_user_id: "requester".into(),
             created_by: "creator".into(),
+            team_id: Some("team".into()),
             assignee_user_id: Some("handler".into()),
             purchase_order_id: None,
         }

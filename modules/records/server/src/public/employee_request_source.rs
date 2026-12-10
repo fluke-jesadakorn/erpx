@@ -9,6 +9,6 @@ pub use crate::application::employee_request_source::{
 };
 pub use crate::domain::employee_request_source::{
     CONTRACT_VERSION, EmployeeRequestGuard, EmployeeRequestRow, EmployeeRequestScope,
-    approval_decision, guard_for, require_approved_purchase, require_current,
+    approval_decision, approval_decision_str, guard_for, require_approved_purchase, require_current,
     require_quotation_source, validate_id, validate_row,
 };

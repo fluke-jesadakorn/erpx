@@ -101,6 +101,10 @@ pub struct EmployeeRequestRow {
     pub branch_id: Option<String>,
     pub department_id: Option<String>,
     pub kind: String,
+    /// Retained request category (for example `it`); carried for the
+    /// attachment upload-policy projection and does not affect the
+    /// purchase-source guards.
+    pub category: String,
     pub state: String,
     pub version: i64,
     pub evidence_version: i64,
@@ -110,6 +114,9 @@ pub struct EmployeeRequestRow {
     pub currency: String,
     pub requester_user_id: String,
     pub created_by: String,
+    /// Retained service team, for the caller's team-handler visibility
+    /// facts; does not affect the purchase-source guards.
+    pub team_id: Option<String>,
     pub assignee_user_id: Option<String>,
     pub purchase_order_id: Option<String>,
 }
@@ -178,8 +185,14 @@ pub fn guard_for(row: &EmployeeRequestRow) -> EmployeeRequestGuard {
 /// Anything other than a JSON object with a string `decision` fails
 /// closed.
 pub fn approval_decision(row: &EmployeeRequestRow) -> Result<String, BusinessError> {
+    approval_decision_str(&row.approval_json)
+}
+
+/// [`approval_decision`] over retained approval JSON text, for callers that
+/// carry the JSON verbatim (for example the attachment-read facts).
+pub fn approval_decision_str(approval_json: &str) -> Result<String, BusinessError> {
     let value: serde_json::Value =
-        serde_json::from_str(&row.approval_json).map_err(|_| source_invalid())?;
+        serde_json::from_str(approval_json).map_err(|_| source_invalid())?;
     let Some(decision) = value
         .as_object()
         .and_then(|object| object.get("decision"))
@@ -299,6 +312,7 @@ mod tests {
             branch_id: Some("branch".into()),
             department_id: None,
             kind: "purchase".into(),
+            category: "purchasing".into(),
             state: "in_progress".into(),
             version: 3,
             evidence_version: 2,
@@ -308,6 +322,7 @@ mod tests {
             currency: "THB".into(),
             requester_user_id: "requester".into(),
             created_by: "creator".into(),
+            team_id: Some("team".into()),
             assignee_user_id: Some("handler".into()),
             purchase_order_id: None,
         }
