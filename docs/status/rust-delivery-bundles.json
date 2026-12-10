@@ -9660,6 +9660,14 @@
           "cutover.work_projection.feed-navigation-runtime"
         ],
         "evidence": "People-payroll payroll access port: require_payroll_flow_access mirrors payrollPurchasedAccess exactly (disabled -> None with no reads; assignment share-read in shadow too -> PAYROLL_ACCESS_CHANGED; enforced catalogue decisions returned as a fact, workflow decoration throws PACKAGE_REQUIRED). People lib 341/0, DB-gated payroll_flow_access_modes passes (disabled/shadow/enforced/foreign/stale). The workflow payroll decoration chain is now bindable end-to-end in composition; non-service request is the sequential follow-up on the same session."
+      },
+      {
+        "at": "2026-12-10T06:42:36.139Z",
+        "commit": "93ac56f4d37d365b995797cca5ab983790c32ab1",
+        "bundles": [
+          "cutover.work_projection.feed-navigation-runtime"
+        ],
+        "evidence": "Workflow non-service request branch: PgRequestFlowResolver parses saved approval routes (strict spendingPolicy verdicts), runs fresh purchase routes only when no saved route exists, resolves per-step candidates for undecided steps with prior decisions threaded, and falls back to department-only routes; route-port Forbidden/NotFound skip per item while malformed approval_json fails the batch. Workflow lib 115/0, DB-gated request derivation passes. All 11 kinds plus payroll decoration now resolve through PgCombinedFlowResolver; marked-count authority threading is the final follow-up in progress."
       }
     ],
     "historicalExecutionPlans": [
