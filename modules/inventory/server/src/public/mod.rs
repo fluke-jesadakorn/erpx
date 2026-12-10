@@ -58,7 +58,9 @@ pub mod field_journal_consumption_marker;
 pub mod pos_consumption;
 
 pub mod transit;
+pub mod stock_count_work;
 pub mod transit_work;
+pub mod transfer_work;
 pub mod counts;
 pub mod transfers;
 pub mod landed_costs;

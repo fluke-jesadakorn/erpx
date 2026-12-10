@@ -49,7 +49,9 @@ pub(crate) mod field_journal_consumption_marker;
 pub mod pos_consumption;
 
 pub(crate) mod transit;
+pub(crate) mod stock_count_work;
 pub(crate) mod transit_work;
+pub(crate) mod transfer_work;
 pub(crate) mod counts;
 pub(crate) mod transfers;
 pub(crate) mod landed_costs;
