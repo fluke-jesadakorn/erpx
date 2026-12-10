@@ -552,6 +552,56 @@ impl<G: CommerceFlowPurchaseGuard, F: CommerceOrderFlowFactsPort> FlowItemResolv
     }
 }
 
+impl<G: CommerceFlowPurchaseGuard, F: CommerceOrderFlowFactsPort> PgOrderFlowResolver<G, F> {
+    /// Resolve the order's per-step primaries/blockers (retained
+    /// FlowView steps), running the same purchase guard first as
+    /// [`FlowItemResolver::resolve_flow_item`]: guard refusals
+    /// propagate unchanged, a missing order resolves to `None`
+    /// (the retained `FLOW_NOT_FOUND` arm), and every defined step
+    /// carries its selected primary (canonical id + display name)
+    /// and effective blocker — the invoicing step's pair is what
+    /// the supplier-bill work binding consumes. Existing
+    /// `resolve_flow_item` behaviour is unchanged.
+    pub async fn resolve_order_steps(
+        &self,
+        connection: &mut PgConnection,
+        actor: &FlowResolutionActor,
+        id: &str,
+        now: TimestampMillis,
+    ) -> Result<Option<Vec<crate::domain::flow_resolution::OrderFlowStepFact>>, PgTransactionError<BusinessError>>
+    {
+        match resolve_document_inner(
+            connection,
+            actor,
+            FlowKind::Order,
+            id,
+            now,
+            None,
+            None,
+            None,
+            Some(&self.guard),
+            Some(&self.facts),
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            true,
+        )
+        .await
+        {
+            Ok((_, steps)) => Ok(Some(steps)),
+            Err(PgTransactionError::Business(error))
+                if error.kind == FailureKind::NotFound && error.code == "FLOW_NOT_FOUND" =>
+            {
+                Ok(None)
+            }
+            Err(error) => Err(error),
+        }
+    }
+}
+
 /// The guarded Finance sibling resolver for `invoice`: runs the
 /// bound legacy-invoice fence first (an `Unavailable` refusal fails
 /// the whole batch), then the shared document read with the bound
@@ -966,7 +1016,7 @@ impl<
     }
 }
 
-async fn resolve_document(
+async fn resolve_document_inner(
     connection: &mut PgConnection,
     actor: &FlowResolutionActor,
     kind: FlowKind,
@@ -983,7 +1033,8 @@ async fn resolve_document(
     expense_facts: Option<&dyn ExpenseFlowFactsPort>,
     request_facts: Option<&dyn RequestFlowFactsPort>,
     marked_authority: Option<&dyn MarkedCountAuthorityPort>,
-) -> TxResult<ResolvedFlowFact> {
+    want_steps: bool,
+) -> TxResult<(ResolvedFlowFact, Vec<crate::domain::flow_resolution::OrderFlowStepFact>)> {
     // Retained pre-guard order: purchase access (and its scoped
     // source read) runs before the flow record is read.
     let access: Option<PurchasedAccess> = match kind {
@@ -1645,8 +1696,10 @@ async fn resolve_document(
 
     let mut has_current = false;
     let mut current_blocker: Option<String> = None;
+    let mut step_facts: Vec<crate::domain::flow_resolution::OrderFlowStepFact> = Vec::new();
     for step in &resolved.steps {
-        if resolved.terminal || step.key != resolved.current {
+        let is_current = !resolved.terminal && step.key == resolved.current;
+        if !want_steps && !is_current {
             continue;
         }
         let mut candidates: Vec<String> = Vec::new();
@@ -1693,14 +1746,54 @@ async fn resolve_document(
         };
         let has_primary = selected_principal
             .is_some_and(|principal| candidates.iter().any(|candidate| candidate == principal));
-        has_current = true;
-        current_blocker = step_blocker(
+        let blocker = step_blocker(
             step.blocker.as_deref(),
             has_primary,
             selected.as_deref(),
             candidates.len(),
         );
-        break;
+        if want_steps {
+            step_facts.push(crate::domain::flow_resolution::OrderFlowStepFact {
+                key: step.key.clone(),
+                primary_user_id: selected_principal.map(str::to_owned),
+                primary_name: None,
+                blocker: blocker.clone(),
+            });
+        }
+        if is_current {
+            has_current = true;
+            current_blocker = blocker;
+            if !want_steps {
+                break;
+            }
+        }
+    }
+    if want_steps {
+        // Display names for selected primaries (retained FlowView
+        // step primary name): one company-scoped legal-name lookup.
+        let primary_ids: Vec<String> = step_facts
+            .iter()
+            .filter_map(|step| step.primary_user_id.clone())
+            .collect();
+        if !primary_ids.is_empty() {
+            let names: Vec<(String, String)> = sqlx::query_as(
+                "SELECT user_id,legal_name FROM hr_people \
+                 WHERE company_id=$1 AND user_id=ANY($2) AND merged_into_id IS NULL",
+            )
+            .bind(&scope.company)
+            .bind(&primary_ids)
+            .fetch_all(&mut *connection)
+            .await?;
+            let by_id: std::collections::HashMap<&str, &str> = names
+                .iter()
+                .map(|(user, name)| (user.as_str(), name.as_str()))
+                .collect();
+            for step in &mut step_facts {
+                if let Some(primary) = step.primary_user_id.as_deref() {
+                    step.primary_name = by_id.get(primary).map(|name| name.to_string());
+                }
+            }
+        }
     }
 
     let view_state = if kind == FlowKind::Expense {
@@ -1736,16 +1829,63 @@ async fn resolve_document(
     } else {
         decoration_manage_blocked(access.as_ref(), view_state)
     };
-    Ok(ResolvedFlowFact {
-        has_current,
-        blocker: flow_blocker(
-            resolved.terminal,
-            field(&row, "blocked_reason"),
-            current_blocker.as_deref(),
+    Ok((
+        ResolvedFlowFact {
             has_current,
-        ),
-        manage_blocked,
-    })
+            blocker: flow_blocker(
+                resolved.terminal,
+                field(&row, "blocked_reason"),
+                current_blocker.as_deref(),
+                has_current,
+            ),
+            manage_blocked,
+        },
+        step_facts,
+    ))
+}
+
+/// Behaviour-identical wrapper: the shared document resolution
+/// without per-step facts (existing routing consumers unchanged).
+#[allow(clippy::too_many_arguments)]
+async fn resolve_document(
+    connection: &mut PgConnection,
+    actor: &FlowResolutionActor,
+    kind: FlowKind,
+    id: &str,
+    now: TimestampMillis,
+    inventory_guard: Option<&dyn InventoryFlowPurchaseGuard>,
+    workforce_guard: Option<&dyn WorkforceFlowPurchaseGuard>,
+    journal_guard: Option<&dyn JournalFlowGuard>,
+    order_guard: Option<&dyn CommerceFlowPurchaseGuard>,
+    order_facts: Option<&dyn CommerceOrderFlowFactsPort>,
+    invoice_guard: Option<&dyn InvoiceFlowGuard>,
+    invoice_facts: Option<&dyn InvoiceFlowFactsPort>,
+    expense_guard: Option<&dyn ExpenseFlowGuard>,
+    expense_facts: Option<&dyn ExpenseFlowFactsPort>,
+    request_facts: Option<&dyn RequestFlowFactsPort>,
+    marked_authority: Option<&dyn MarkedCountAuthorityPort>,
+) -> TxResult<ResolvedFlowFact> {
+    Ok(resolve_document_inner(
+        connection,
+        actor,
+        kind,
+        id,
+        now,
+        inventory_guard,
+        workforce_guard,
+        journal_guard,
+        order_guard,
+        order_facts,
+        invoice_guard,
+        invoice_facts,
+        expense_guard,
+        expense_facts,
+        request_facts,
+        marked_authority,
+        false,
+    )
+    .await?
+    .0)
 }
 
 /// Bounded linked-order resolution for a journal's stock-GL primary:
@@ -5093,6 +5233,95 @@ mod tests {
                     None,
                 ]
             );
+            transaction.rollback().await.unwrap();
+        })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn pg_order_flow_resolver_steps_expose_invoicing_primary() {
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            return;
+        }
+        fixture::with_database(2, |pool| async move {
+            setup_flow(&pool).await;
+            // A finance-preparer pool member for the invoicing step.
+            sqlx::raw_sql(
+                "INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status) VALUES \
+                 ('*','prep-fin-role','Finance Preparer',true,1,'active');\
+                 INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at) VALUES \
+                 ('*','prep-fin-role',1,'[\"workflow.finance_preparer\"]','[]','[\"holding\",\"branch\",\"department\"]','fixture',0);\
+                 INSERT INTO assignments(id,user_id,role,modules_json,company_id,branch_id,valid_from,valid_until,revoked_at,version,scope_kind,scope_node_id,parent_id,source,source_id) VALUES \
+                 ('a-prep-fin','prep-user','prep-fin-role','[]','company',NULL,0,9000000000000,NULL,1,'holding',NULL,NULL,'manual',NULL)",
+            )
+            .execute(pool.raw())
+            .await
+            .unwrap();
+            let mut connection = pool.raw().acquire().await.unwrap();
+            let mut transaction = connection.begin().await.unwrap();
+            // Remove the seeded finance_approver pool member so the
+            // preparer is the invoicing step's single candidate.
+            sqlx::query("DELETE FROM assignments WHERE id IN ('a-fin','a-fin2','a-fin3')")
+                .execute(&mut *transaction)
+                .await
+                .unwrap();
+            let guard = FakeCommerceGuard::default().script(
+                "order-denied",
+                GuardScript::Business(
+                    FailureKind::Forbidden,
+                    "PACKAGE_REQUIRED",
+                    "This package does not permit the requested work.",
+                ),
+            );
+            let facts = FakeCommerceFacts::default().script(
+                "order-inv",
+                Some(OrderFlowFacts {
+                    has_service_lines: true,
+                    fulfillment_pending: true,
+                    fulfillment_ready: false,
+                    fulfillment_stock_gl: false,
+                }),
+            );
+            let order = PgOrderFlowResolver::new(guard, facts);
+
+            // Invoicing step: selected preparer primary + display
+            // name, supplier-matching definition blocker preserved.
+            let steps = order
+                .resolve_order_steps(&mut transaction, &actor("a-owner"), "order-inv", now())
+                .await
+                .unwrap()
+                .expect("order steps");
+            let invoicing = steps
+                .iter()
+                .find(|step| step.key == "invoicing")
+                .expect("invoicing step");
+            assert_eq!(invoicing.primary_user_id.as_deref(), Some("prep-user"));
+            assert_eq!(invoicing.primary_name.as_deref(), Some("Prep User"));
+            assert_eq!(
+                invoicing.blocker.as_deref(),
+                Some("Supplier invoice matching requires independent review or supplier correction before AP preparation.")
+            );
+
+            // Absent order resolves to None, not an error.
+            assert!(
+                order
+                    .resolve_order_steps(&mut transaction, &actor("a-owner"), "order-missing", now())
+                    .await
+                    .unwrap()
+                    .is_none()
+            );
+            // Guard refusal propagates identically to resolve_flow_item.
+            let error = order
+                .resolve_order_steps(&mut transaction, &actor("a-owner"), "order-denied", now())
+                .await
+                .unwrap_err();
+            match error {
+                PgTransactionError::Business(error) => {
+                    assert_eq!(error.kind, FailureKind::Forbidden);
+                    assert_eq!(error.code, "PACKAGE_REQUIRED");
+                }
+                PgTransactionError::Persistence(_) => panic!("business error must stay business"),
+            }
             transaction.rollback().await.unwrap();
         })
         .await;

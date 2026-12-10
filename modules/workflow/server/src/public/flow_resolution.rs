@@ -20,7 +20,8 @@ pub use crate::application::flow_resolution::{
 pub use crate::domain::flow_resolution::{
     ApprovalStepFact, DefinitionInputs, Definitions, ExpenseRouteFact, ExpenseRouteStepFact,
     FlowResolutionActor, FlowResolutionRef, InvoiceRequestFact, LeaveRouteStep, MarkedCountKind,
-    PurchaseGuard, PurchasedAccess, RequestApprovalFact, RequestDecisionFact, RequestRouteStepFact,
+    OrderFlowFacts, OrderFlowStepFact, PurchaseGuard, PurchasedAccess, RequestApprovalFact,
+    RequestDecisionFact, RequestRouteStepFact,
     ResolvedFlowFact, RoutingFlowFact, StaffPersonFact, StepDef, assemble,
     decoration_manage_blocked, definitions, flow_blocker, parse_invoice_approval,
     parse_request_approval, payroll_history_denied, payroll_manage_blocked, purchase_guard,

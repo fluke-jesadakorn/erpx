@@ -557,6 +557,19 @@ pub struct OrderFlowFacts {
     pub fulfillment_stock_gl: bool,
 }
 
+/// One resolved order flow step (retained FlowView step subset):
+/// the step key, its selected primary (canonical user id +
+/// display name) and its effective blocker. Steps are returned
+/// for every defined step in retained order; `primary_user_id`
+/// is `None` when no candidate could be selected.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct OrderFlowStepFact {
+    pub key: String,
+    pub primary_user_id: Option<String>,
+    pub primary_name: Option<String>,
+    pub blocker: Option<String>,
+}
+
 /// One linked-request fact of an `invoice` flow item (workflow
 /// mirror of the Records port's `DefinitionsRequestFact` subset).
 #[derive(Clone, Debug, Eq, PartialEq)]
