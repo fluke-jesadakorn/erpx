@@ -10,27 +10,47 @@
 use erpx_benefits_server::public::benefit_work::benefit_work;
 use erpx_benefits_server::public::workspace::PgBenefitsWorkspaceRead;
 use erpx_collaboration_server::public::collaboration_work::ActionWork;
+use erpx_commercial_server::public::purchases::{
+    CapabilityPurpose, PackageEnforcementMode, PgCompanyPurchaseReader, PurchaseRequest,
+    current_package_catalogue,
+};
 use erpx_customer_authority_server::public::duplicates::DuplicateReviewRow;
 use erpx_customer_authority_server::public::identity::IdentityChangeRow;
 use erpx_field_service_server::public::work::FieldServiceWorkItem;
+use erpx_finance_server::public::finance_expansion_work::{
+    FinanceExpansionPurchaseCapability, FinanceExpansionWorkActor,
+    FinanceExpansionWorkPurchaseAccess, read_finance_expansion_work_bundle,
+};
 use erpx_identity_access_server::public::effective_authority::AuthorizedWorkContext;
+use erpx_identity_access_server::public::work_context::WorkScopeKind;
 use erpx_learning_server::public::learning::AssignmentRow;
 use erpx_marketing_server::public::lead_candidate::MarketingLeadCandidateRow;
 use erpx_operations_server::public::field_exceptions::ExceptionWork;
+use erpx_people_payroll_server::public::overtime_work::{
+    OvertimeWorkActor, OvertimeWorkPurchase, overtime_work_item, read_overtime_work_rows_pg,
+};
 use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
-use erpx_platform_shared_server::public::{BusinessError, FailureKind, TimestampMillis};
+use erpx_platform_shared_server::public::{
+    BusinessError, CompanyId, FailureKind, HoldingId, TimestampMillis,
+};
 use erpx_quality_server::public::quality_read::QualityHold;
 use erpx_support_server::public::incident::IncidentWorkItem;
 use erpx_support_server::public::session::SessionWorkItem;
 use erpx_support_server::public::sla_policy_read::SlaPolicyWorkItem;
 use erpx_support_server::public::ticket::TicketWorkItem;
+use erpx_work_projection_server::public::work_capability_probes::{
+    PeopleEnforcementMode, people_package_enforcement_mode,
+};
 use erpx_work_projection_server::public::work_snapshot_read::{
-    BenefitWorkRows, CustomerAccessWorkRows, DomainWorkProbe, ExpenseWorkRow, LeaveWorkRow,
-    LegalWorkRows, QualityAlertWorkRow, StaffTaskWorkRow, StockCountWorkRow, SupportAlertWorkRows,
+    BenefitWorkRows, CustomerAccessWorkRows, DomainWorkProbe, ExpenseWorkRow,
+    FinanceExpansionWorkRows, LeaveWorkRow, LegalWorkRows, OvertimeWorkPresentationRow,
+    QualityAlertWorkRow, StaffTaskWorkRow, StockCountWorkRow, SupportAlertWorkRows,
     TransferWorkRow,
 };
 use erpx_work_projection_server::public::work_snapshot_sources::BenefitElectionWorkRow;
-use sqlx::PgConnection;
+use sqlx::{PgConnection, Row};
+
+type Error = PgTransactionError<BusinessError>;
 
 fn unavailable<T>() -> Result<T, PgTransactionError<BusinessError>> {
     Err(BusinessError::new(
@@ -39,6 +59,125 @@ fn unavailable<T>() -> Result<T, PgTransactionError<BusinessError>> {
         "This Work source binding has not landed in composition yet.",
     )
     .into())
+}
+
+/// Resolve purchased axes for `capabilities` across `purposes` on the
+/// caller's connection. Each entry is `(capability, purpose, allowed)` with
+/// the retained mode semantics: disabled/shadow permit observationally,
+/// enforced requires the Company grant. Returns one row per pair.
+async fn purchase_axes(
+    connection: &mut PgConnection,
+    holding: &HoldingId,
+    company: &CompanyId,
+    capabilities: &[&str],
+    purposes: &[CapabilityPurpose],
+    mode: PackageEnforcementMode,
+    now: TimestampMillis,
+) -> Result<Vec<(String, CapabilityPurpose, bool)>, Error> {
+    let catalogue = current_package_catalogue()?;
+    let mut values = Vec::new();
+    for purpose in purposes {
+        let mut reader = PgCompanyPurchaseReader::new(
+            holding.clone(),
+            company.clone(),
+            connection,
+            &catalogue,
+        );
+        let inspection = reader
+            .inspect(
+                &PurchaseRequest {
+                    capabilities: capabilities.iter().map(|cap| (*cap).to_owned()).collect(),
+                    purpose: *purpose,
+                    mode,
+                },
+                now,
+            )
+            .await?;
+        for capability in capabilities {
+            let allowed = inspection
+                .access
+                .iter()
+                .find(|access| access.capability == *capability)
+                .is_some_and(|access| access.allowed_by_mode);
+            values.push(((*capability).to_owned(), *purpose, allowed));
+        }
+    }
+    Ok(values)
+}
+
+fn axis(
+    values: &[(String, CapabilityPurpose, bool)],
+    capability: &str,
+    purpose: CapabilityPurpose,
+) -> bool {
+    values
+        .iter()
+        .find(|(cap, kept, _)| cap == capability && *kept == purpose)
+        .is_some_and(|(_, _, allowed)| *allowed)
+}
+
+/// The retained Finance current-assignment scope verdict
+/// (`FINANCE_RD_SOURCE_ACCESS_SCOPE`): the selected assignment must still
+/// be active for this user/role/company/scope with `finance.read`.
+async fn finance_current_scope(
+    connection: &mut PgConnection,
+    current: &AuthorizedWorkContext,
+) -> Result<bool, Error> {
+    let statement = erpx_finance_server::public::native_finance_read::read_statement(
+        "finance_rd_source_access_scope",
+    )
+    .ok_or_else(|| -> Error { unavailable::<()>().unwrap_err() })?;
+    let mut sql = String::with_capacity(statement.sql.len() + 16);
+    let mut index = 0usize;
+    for ch in statement.sql.chars() {
+        if ch == '?' {
+            index += 1;
+            sql.push('$');
+            sql.push_str(&index.to_string());
+        } else {
+            sql.push(ch);
+        }
+    }
+    let selected = current.selection();
+    let workspace = selected.workspace();
+    let assignment = selected.assignment();
+    let row = sqlx::query(sqlx::AssertSqlSafe(sql))
+        .bind(assignment.id.as_str())
+        .bind(current.user_id().as_str())
+        .bind(assignment.role.as_str())
+        .bind(workspace.company_id.as_str())
+        .bind(workspace.branch_id.as_ref().map(|id| id.as_str()))
+        .bind(workspace.department_id.as_ref().map(|id| id.as_str()))
+        .fetch_one(connection)
+        .await?;
+    Ok(row.try_get::<bool, _>("allowed")?)
+}
+
+/// Asia/Bangkok civil date (`YYYY-MM-DD`) for a UTC instant: fixed UTC+7,
+/// no DST transitions in the retained rollout.
+fn bangkok_today(now: TimestampMillis) -> String {
+    let shifted_ms = now.get() + 7 * 3_600_000;
+    let days = shifted_ms.div_euclid(86_400_000);
+    // civil_from_days (Howard Hinnant's algorithm), proleptic Gregorian.
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = if month <= 2 { y + 1 } else { y };
+    format!("{year:04}-{month:02}-{day:02}")
+}
+
+fn scope_kind(kind: WorkScopeKind) -> &'static str {
+    match kind {
+        WorkScopeKind::Holding => "holding",
+        WorkScopeKind::Branch => "branch",
+        WorkScopeKind::Department => "department",
+    }
 }
 
 pub(crate) struct WorkSnapshotProbe;
@@ -132,6 +271,152 @@ impl DomainWorkProbe for WorkSnapshotProbe {
         _now: TimestampMillis,
     ) -> PgWorkFuture<'a, Vec<AssignmentRow>, BusinessError> {
         Box::pin(async move { unavailable() })
+    }
+
+    fn finance_expansion_rows<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        current: &'a AuthorizedWorkContext,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, FinanceExpansionWorkRows, BusinessError> {
+        Box::pin(async move {
+            let selected = current.selection();
+            let workspace = selected.workspace();
+            let assignment = selected.assignment();
+            let actor = FinanceExpansionWorkActor {
+                user_id: current.user_id().as_str().to_owned(),
+                company_id: workspace.company_id.as_str().to_owned(),
+                scope_kind: scope_kind(assignment.scope_kind).to_owned(),
+                person_user_ids: current
+                    .command_iam_metadata()
+                    .person_user_ids
+                    .iter()
+                    .map(|id| id.as_str().to_owned())
+                    .collect(),
+                has_finance_read: current.has_permission("finance.read"),
+                has_finance_write: current.has_permission("finance.write"),
+                has_finance_approve: current.has_permission("finance.approve"),
+            };
+            let mode = crate::finance_supplier_batch::supplier_batch_purchase_mode()
+                .map_err(PgTransactionError::Business)?;
+            let access = match mode {
+                PackageEnforcementMode::Disabled => None,
+                _ => {
+                    let capabilities = [
+                        "finance.accounting",
+                        "finance.banking",
+                        "finance.close",
+                        "finance.advanced",
+                        "finance.receivables",
+                    ];
+                    let axes = purchase_axes(
+                        connection,
+                        current.holding_id(),
+                        &workspace.company_id,
+                        &capabilities,
+                        &[CapabilityPurpose::History, CapabilityPurpose::SettleExisting],
+                        mode,
+                        now,
+                    )
+                    .await?;
+                    let in_scope = finance_current_scope(connection, current).await?;
+                    let capability = |cap: &str| FinanceExpansionPurchaseCapability {
+                        history: in_scope && axis(&axes, cap, CapabilityPurpose::History),
+                        settle_existing: in_scope
+                            && axis(&axes, cap, CapabilityPurpose::SettleExisting),
+                    };
+                    Some(FinanceExpansionWorkPurchaseAccess {
+                        accounting: capability("finance.accounting"),
+                        banking: capability("finance.banking"),
+                        close: capability("finance.close"),
+                        advanced: capability("finance.advanced"),
+                        receivables: capability("finance.receivables"),
+                        enforced: mode == PackageEnforcementMode::Enforced,
+                    })
+                }
+            };
+            let today = bangkok_today(now);
+            let bundle =
+                read_finance_expansion_work_bundle(connection, &actor, access.as_ref(), &today)
+                    .await?;
+            Ok(FinanceExpansionWorkRows { bundle, access })
+        })
+    }
+
+    fn overtime_rows<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        current: &'a AuthorizedWorkContext,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Vec<OvertimeWorkPresentationRow>, BusinessError> {
+        Box::pin(async move {
+            let selected = current.selection();
+            let workspace = selected.workspace();
+            let assignment = selected.assignment();
+            let actor = OvertimeWorkActor {
+                user_id: current.user_id().as_str().to_owned(),
+                company_id: workspace.company_id.as_str().to_owned(),
+                assignment_id: assignment.id.as_str().to_owned(),
+            };
+            let mode = people_package_enforcement_mode().map_err(PgTransactionError::Business)?;
+            let purchase = match mode {
+                PeopleEnforcementMode::Disabled => None,
+                PeopleEnforcementMode::Shadow | PeopleEnforcementMode::Enforced => {
+                    let package_mode = match mode {
+                        PeopleEnforcementMode::Shadow => PackageEnforcementMode::Shadow,
+                        _ => PackageEnforcementMode::Enforced,
+                    };
+                    let axes = purchase_axes(
+                        connection,
+                        current.holding_id(),
+                        &workspace.company_id,
+                        &["people.workforce"],
+                        &[
+                            CapabilityPurpose::NewWork,
+                            CapabilityPurpose::SettleExisting,
+                            CapabilityPurpose::History,
+                        ],
+                        package_mode,
+                        now,
+                    )
+                    .await?;
+                    Some(OvertimeWorkPurchase {
+                        new_work: axis(&axes, "people.workforce", CapabilityPurpose::NewWork),
+                        settle_existing: axis(
+                            &axes,
+                            "people.workforce",
+                            CapabilityPurpose::SettleExisting,
+                        ),
+                        history: axis(&axes, "people.workforce", CapabilityPurpose::History),
+                    })
+                }
+            };
+            let rows = read_overtime_work_rows_pg(connection, &actor, purchase.as_ref()).await?;
+            let actor_user_id = actor.user_id.clone();
+            Ok(rows
+                .iter()
+                .map(|row| overtime_work_item(row, &actor_user_id))
+                .map(|item| OvertimeWorkPresentationRow {
+                    id: item.id,
+                    kind: item.kind.to_owned(),
+                    title: item.title.to_owned(),
+                    detail: item.detail,
+                    href: item.href,
+                    status: item.status,
+                    updated_at: item.updated_at,
+                    queue: item.queue.as_str().to_owned(),
+                    can_act: item.can_act,
+                    next_action: item.next_action.map(str::to_owned),
+                    responsible_queue: item.responsible_queue,
+                    blocker: item.blocker,
+                    relationships: item
+                        .relationships
+                        .iter()
+                        .map(|value| (*value).to_owned())
+                        .collect(),
+                })
+                .collect())
+        })
     }
 
     fn benefit_rows<'a>(
