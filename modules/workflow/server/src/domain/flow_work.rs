@@ -176,6 +176,45 @@ pub struct EnrichedFlowFact {
     pub current_team_name: Option<String>,
     pub current_primary: Option<EnrichedPrimary>,
     pub blocker: Option<String>,
+    /// Every defined step's selected primary user id, in step
+    /// order, steps with no primary omitted (retained
+    /// `flow.steps.some(s => s.primary?.userId === actor.userId)`).
+    pub step_primary_user_ids: Vec<String>,
+    /// `flow_events.actor_name` per history row, in
+    /// `created_at,id` order (the retained history bind).
+    pub history_actor_names: Vec<String>,
+    /// `flow_events.actor_user_id` for the same rows, aligned with
+    /// `history_actor_names` (the retained read selects only the
+    /// name; the id rides along so callers need no second read).
+    pub history_actor_user_ids: Vec<String>,
+    /// `canManage` before the batch-level `companyAuthority` read:
+    /// the producer folds the document decoration (`!manage_blocked`)
+    /// and `PgEnrichedFlowRouting` ANDs the live authority fact.
+    /// Direct per-item calls therefore return the pre-authority
+    /// upper bound, not the final value.
+    pub can_manage: bool,
+}
+
+/// Retained otherFlowWork participation (`flow-work.ts` line 36):
+/// any step's primary is the actor, **or** any history actor name
+/// equals the actor user id (the retained comparison binds the
+/// name column to the user id — preserved exactly, quirk included).
+pub fn flow_participant(fact: &EnrichedFlowFact, actor_user_id: &str) -> bool {
+    fact.step_primary_user_ids
+        .iter()
+        .any(|id| id == actor_user_id)
+        || fact
+            .history_actor_names
+            .iter()
+            .any(|name| name == actor_user_id)
+}
+
+/// Retained otherFlowWork admission gate (line 37):
+/// `own || participant || (canManage && blocker)`, with JS
+/// truthiness on the blocker string.
+pub fn other_flow_admits(own: bool, fact: &EnrichedFlowFact, actor_user_id: &str) -> bool {
+    own || flow_participant(fact, actor_user_id)
+        || (fact.can_manage && fact.blocker.as_deref().is_some_and(|b| !b.is_empty()))
 }
 
 /// One pre-enrichment Work item, projected to the fields the retained
@@ -341,6 +380,10 @@ mod tests {
                 name: "Reviewer".to_owned(),
             }),
             blocker: None,
+            step_primary_user_ids: vec!["reviewer".to_owned()],
+            history_actor_names: Vec::new(),
+            history_actor_user_ids: Vec::new(),
+            can_manage: false,
         }
     }
 
@@ -507,5 +550,50 @@ mod tests {
         // A short fact slice leaves the tail undecorated, never panics.
         let rows = decorate_batch("owner", &[item(), item()], &[]);
         assert_eq!(rows, vec![item(), item()]);
+    }
+
+    #[test]
+    fn other_flow_gate_participant_via_step_or_history_name() {
+        let mut f = fact();
+        // Participant via any step's primary (not only the current).
+        f.step_primary_user_ids = vec!["creator".to_owned(), "reviewer".to_owned()];
+        assert!(flow_participant(&f, "creator"));
+        assert!(flow_participant(&f, "reviewer"));
+        assert!(!flow_participant(&f, "owner"));
+        // Participant via history: the retained bind compares the
+        // actor NAME column to the actor user id.
+        f.step_primary_user_ids = vec!["reviewer".to_owned()];
+        f.history_actor_names = vec!["Owner User".to_owned(), "owner".to_owned()];
+        f.history_actor_user_ids = vec!["someone-else".to_owned(), "their-id".to_owned()];
+        assert!(flow_participant(&f, "owner"), "name-column quirk match");
+        // The bind is the name column verbatim: a caller passing a
+        // display name as the user id matches it, while the row's
+        // actual actor_user_id does not participate via history.
+        assert!(flow_participant(&f, "Owner User"));
+        assert!(
+            !flow_participant(&f, "someone-else"),
+            "ids are not the retained bind"
+        );
+    }
+
+    #[test]
+    fn other_flow_gate_own_and_can_manage_blocker_arms() {
+        let mut f = fact();
+        f.step_primary_user_ids = Vec::new();
+        // Nobody's flow: only own or (canManage && blocker) admits.
+        assert!(!other_flow_admits(false, &f, "owner"));
+        assert!(other_flow_admits(true, &f, "owner"));
+        f.blocker = Some("No eligible staff member.".to_owned());
+        assert!(
+            !other_flow_admits(false, &f, "owner"),
+            "no canManage, no admit"
+        );
+        f.can_manage = true;
+        assert!(other_flow_admits(false, &f, "owner"));
+        // JS truthiness: empty blocker never opens the manager arm.
+        f.blocker = Some(String::new());
+        assert!(!other_flow_admits(false, &f, "owner"));
+        f.blocker = None;
+        assert!(!other_flow_admits(false, &f, "owner"));
     }
 }

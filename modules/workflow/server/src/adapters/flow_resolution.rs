@@ -590,6 +590,7 @@ impl<G: CommerceFlowPurchaseGuard, F: CommerceOrderFlowFactsPort> PgOrderFlowRes
             None,
             None,
             true,
+            false,
         )
         .await
         {
@@ -1470,6 +1471,7 @@ impl<R: EnrichedFlowItemResolver> PgEnrichedFlowRouting<R> {
     > {
         let mut reads = PgEnrichedReads {
             resolver: &self.resolver,
+            authority: &PgCompanyAuthority,
             actor,
             now,
         };
@@ -1477,10 +1479,12 @@ impl<R: EnrichedFlowItemResolver> PgEnrichedFlowRouting<R> {
     }
 }
 
-/// Binds the enriched batch read to one caller connection for a
-/// single `resolve_enriched_batch` call.
+/// Binds the enriched batch reads (items + the one authority read)
+/// to one caller connection for a single `resolve_enriched_batch`
+/// call.
 struct PgEnrichedReads<'r> {
     resolver: &'r dyn EnrichedFlowItemResolver,
+    authority: &'r dyn CompanyAuthorityReader,
     actor: &'r FlowResolutionActor,
     now: TimestampMillis,
 }
@@ -1494,6 +1498,14 @@ impl EnrichedFlowReads<PgConnection> for PgEnrichedReads<'_> {
     ) -> PgWorkFuture<'a, crate::domain::flow_work::EnrichedFlowFact, BusinessError> {
         self.resolver
             .resolve_enriched_item(connection, self.actor, kind, id, self.now)
+    }
+
+    fn read_authority<'a>(
+        &'a mut self,
+        connection: &'a mut PgConnection,
+    ) -> PgWorkFuture<'a, bool, BusinessError> {
+        self.authority
+            .company_authority(connection, self.actor, self.now)
     }
 }
 
@@ -1515,6 +1527,7 @@ async fn resolve_document_inner(
     request_facts: Option<&dyn RequestFlowFactsPort>,
     marked_authority: Option<&dyn MarkedCountAuthorityPort>,
     want_steps: bool,
+    want_history: bool,
 ) -> TxResult<(
     ResolvedFlowFact,
     Vec<crate::domain::flow_resolution::OrderFlowStepFact>,
@@ -2225,11 +2238,12 @@ async fn resolve_document_inner(
     let mut current_primary: Option<crate::domain::flow_work::EnrichedPrimary> = None;
     let mut current_primary_team_name: Option<String> = None;
     let mut step_facts: Vec<crate::domain::flow_resolution::OrderFlowStepFact> = Vec::new();
+    // Every step's primary is derived (the enriched v2 fact carries
+    // all of them); the routing facts only consume the current step,
+    // so their derivation is unchanged.
+    let mut step_primary_user_ids: Vec<String> = Vec::new();
     for step in &resolved.steps {
         let is_current = !resolved.terminal && step.key == resolved.current;
-        if !want_steps && !is_current {
-            continue;
-        }
         let mut candidates: Vec<String> = Vec::new();
         for candidate in &step.ids {
             let principal = identities.get(candidate).unwrap_or(candidate);
@@ -2280,6 +2294,11 @@ async fn resolve_document_inner(
             selected.as_deref(),
             candidates.len(),
         );
+        if has_primary {
+            if let Some(principal) = selected_principal {
+                step_primary_user_ids.push(principal.to_owned());
+            }
+        }
         if want_steps {
             step_facts.push(crate::domain::flow_resolution::OrderFlowStepFact {
                 key: step.key.clone(),
@@ -2308,9 +2327,26 @@ async fn resolve_document_inner(
                     current_primary_team_name = Some(team);
                 }
             }
-            if !want_steps {
-                break;
-            }
+        }
+    }
+    // Retained per-record history read (registered plan
+    // `wf_native_flow_events_record_history`, one extra column —
+    // `actor_user_id` rides along for v2 callers). Enriched calls
+    // only: routing/order-steps consumers keep the skipped read.
+    let (mut history_actor_names, mut history_actor_user_ids) = (Vec::new(), Vec::new());
+    if want_history {
+        for row in sqlx::query(
+            "SELECT actor_name,actor_user_id FROM flow_events \
+             WHERE company_id=$1 AND kind=$2 AND record_id=$3 ORDER BY created_at,id",
+        )
+        .bind(&scope.company)
+        .bind(kind.as_str())
+        .bind(id)
+        .fetch_all(&mut *connection)
+        .await?
+        {
+            history_actor_names.push(text_of(&row, "actor_name"));
+            history_actor_user_ids.push(text_of(&row, "actor_user_id"));
         }
     }
     if want_steps {
@@ -2405,6 +2441,12 @@ async fn resolve_document_inner(
             },
             current_primary: if has_current { current_primary } else { None },
             blocker: view_blocker.clone(),
+            step_primary_user_ids,
+            history_actor_names: std::mem::take(&mut history_actor_names),
+            history_actor_user_ids: std::mem::take(&mut history_actor_user_ids),
+            // Pre-authority value; the enriched batch ANDs the live
+            // `companyAuthority` fact (see `EnrichedFlowFact`).
+            can_manage: !manage_blocked,
         }
     };
     Ok((
@@ -2457,6 +2499,7 @@ async fn resolve_document(
         request_facts,
         marked_authority,
         false,
+        false,
     )
     .await?
     .0)
@@ -2502,6 +2545,7 @@ async fn resolve_document_enriched(
         request_facts,
         marked_authority,
         false,
+        true,
     )
     .await?
     .2)
@@ -3311,6 +3355,9 @@ mod tests {
              ('task-completed','company','Done task','creator-user','assignee-user',1,'completed',NULL,'[]',1,1),\
              ('task-blocked','company','Held task','creator-user','assignee-user',1,'ready','Vendor hold.','[]',1,1),\
              ('task-start','company','Start task','creator-user','assignee-user',1,'start_approval',NULL,'[\"mgr-user\"]',1,1);\
+             INSERT INTO flow_events(id,command_id,company_id,kind,record_id,step_key,action,actor_user_id,actor_name,reason,record_version,created_at) VALUES \
+             ('ev-task-1','cmd-task-1','company','staff_task','task-ready','work','assign','owner-user','owner-user','',1,10),\
+             ('ev-task-2','cmd-task-2','company','staff_task','task-ready','work','start','assignee-user','Assignee User','Started',1,11);\
              INSERT INTO hr_pay_groups(id,company_id,name,country_code,currency,frequency,created_by,created_at,updated_at) VALUES \
              ('pg-1','company','Monthly','TH','THB','monthly','system',0,0),\
              ('pg-empty','empty-co','Monthly','TH','THB','monthly','system',0,0);\
@@ -3533,8 +3580,21 @@ mod tests {
                         name: "Assignee User".into(),
                     }),
                     blocker: None,
+                    step_primary_user_ids: vec!["creator-user".into(), "assignee-user".into()],
+                    history_actor_names: vec!["owner-user".into(), "Assignee User".into()],
+                    history_actor_user_ids: vec!["owner-user".into(), "assignee-user".into()],
+                    can_manage: true,
                 }
             );
+            // v2 gate inputs over the same fact: participant via a
+            // non-current step primary (creator), via the retained
+            // history name bind (owner-user), and not at all for a
+            // stranger; assignee participates by step, never by name.
+            use crate::domain::flow_work::{flow_participant, other_flow_admits};
+            assert!(flow_participant(&enriched, "creator-user"));
+            assert!(flow_participant(&enriched, "owner-user"));
+            assert!(!flow_participant(&enriched, "stranger"));
+            assert!(other_flow_admits(false, &enriched, "assignee-user"));
             // The assignee acting on their own current step can act
             // (identity-participation role, no declared allowedRoles).
             let assignee_actor = FlowResolutionActor {
@@ -3591,6 +3651,10 @@ mod tests {
                     current_team_name: None,
                     current_primary: None,
                     blocker: None,
+                    step_primary_user_ids: vec!["creator-user".into(), "assignee-user".into()],
+                    history_actor_names: Vec::new(),
+                    history_actor_user_ids: Vec::new(),
+                    can_manage: true,
                 }
             );
             // blocked_reason overrides the step derivation verbatim.

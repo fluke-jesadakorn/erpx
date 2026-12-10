@@ -462,8 +462,9 @@ pub(crate) async fn resolve_flow_batch_with<C>(
 }
 
 /// The enriched counterpart of [`FlowReads`]: one resolved enriched
-/// fact per item, no authority read (enrichment never reads
-/// `canManage`; the routing batch owns that fact).
+/// fact per item plus the single `companyAuthority` read the batch
+/// uses to finalize `can_manage` (`authority && !manage_blocked`,
+/// the producer leaving `can_manage` pre-authority).
 pub(crate) trait EnrichedFlowReads<C> {
     fn resolve_enriched<'a>(
         &'a mut self,
@@ -477,14 +478,23 @@ pub(crate) trait EnrichedFlowReads<C> {
                 + 'a,
         >,
     >;
+
+    fn read_authority<'a>(
+        &'a mut self,
+        connection: &'a mut C,
+    ) -> Pin<Box<dyn Future<Output = Result<bool, PgTransactionError<BusinessError>>> + Send + 'a>>;
 }
 
 /// Resolve every ref to its enriched fact under the same failure
-/// contract as the routing batch (`resolve_flow_batch_with`),
-/// minus the `companyAuthority` read: one aligned fact per input
-/// ref, unknown kinds and per-item `Forbidden`/`NotFound` refusals
-/// yield `None`, any other error fails the whole batch unchanged.
-/// Reads are sequential on the caller's connection.
+/// contract as the routing batch (`resolve_flow_batch_with`): one
+/// aligned fact per input ref, unknown kinds and per-item
+/// `Forbidden`/`NotFound` refusals yield `None`, any other error
+/// fails the whole batch unchanged. When at least one item
+/// resolved, the single `companyAuthority` read finalizes every
+/// fact's `can_manage` (ANDed with the producer's pre-authority
+/// value, which already folds the document decoration); an
+/// all-skipped batch never reads it. Reads are sequential on the
+/// caller's connection.
 pub(crate) async fn resolve_enriched_batch_with<C>(
     connection: &mut C,
     reads: &mut impl EnrichedFlowReads<C>,
@@ -501,6 +511,13 @@ pub(crate) async fn resolve_enriched_batch_with<C>(
             Err(PgTransactionError::Business(error)) if skipped(&error) => facts.push(None),
             Err(error) => return Err(error),
         }
+    }
+    if facts.iter().all(Option::is_none) {
+        return Ok(facts);
+    }
+    let can_manage = reads.read_authority(connection).await?;
+    for fact in facts.iter_mut().flatten() {
+        fact.can_manage = fact.can_manage && can_manage;
     }
     Ok(facts)
 }
@@ -807,6 +824,8 @@ mod tests {
     struct EnrichedScript {
         items: HashMap<(String, String), EnrichedScripted>,
         calls: Vec<(String, String)>,
+        authority: Option<Result<bool, EnrichedScripted>>,
+        authority_calls: usize,
     }
 
     impl EnrichedScript {
@@ -816,8 +835,13 @@ mod tests {
                     .into_iter()
                     .map(|((kind, id), result)| ((kind.to_owned(), id.to_owned()), result))
                     .collect(),
-                calls: Vec::new(),
+                ..EnrichedScript::default()
             }
+        }
+
+        fn with_authority(mut self, authority: Result<bool, EnrichedScripted>) -> Self {
+            self.authority = Some(authority);
+            self
         }
     }
 
@@ -849,6 +873,24 @@ mod tests {
                 }
             })
         }
+
+        fn read_authority<'a>(
+            &'a mut self,
+            _connection: &'a mut (),
+        ) -> Pin<
+            Box<dyn Future<Output = Result<bool, PgTransactionError<BusinessError>>> + Send + 'a>,
+        > {
+            self.authority_calls += 1;
+            let authority = self.authority.clone().unwrap_or(Ok(true));
+            Box::pin(async move {
+                authority.map_err(|error| match error {
+                    EnrichedScripted::Business(kind, code) => {
+                        PgTransactionError::Business(BusinessError::new(kind, code, "Refused."))
+                    }
+                    EnrichedScripted::Fact(_) => unreachable!("authority scripts carry no fact"),
+                })
+            })
+        }
     }
 
     fn enriched_fact(can_act: bool) -> EnrichedFlowFact {
@@ -862,6 +904,10 @@ mod tests {
                 name: "Reviewer".to_owned(),
             }),
             blocker: None,
+            step_primary_user_ids: vec!["reviewer".to_owned()],
+            history_actor_names: Vec::new(),
+            history_actor_user_ids: Vec::new(),
+            can_manage: true,
         }
     }
 
@@ -918,6 +964,62 @@ mod tests {
             PgTransactionError::Persistence(_) => panic!("business error must stay business"),
         }
         assert_eq!(script.calls.len(), 1, "later items are not read");
+    }
+
+    #[tokio::test]
+    async fn enriched_batch_finalizes_can_manage_with_one_authority_read() {
+        let mut decoration_blocked = enriched_fact(true);
+        decoration_blocked.can_manage = false;
+        let mut script = EnrichedScript::new(vec![
+            (
+                ("expense", "exp-1"),
+                EnrichedScripted::Fact(enriched_fact(true)),
+            ),
+            (
+                ("leave", "leave-1"),
+                EnrichedScripted::Fact(decoration_blocked),
+            ),
+        ]);
+        let items = vec![reference("expense", "exp-1"), reference("leave", "leave-1")];
+        let facts = resolve_enriched_batch_with(&mut (), &mut script, &items)
+            .await
+            .unwrap();
+        assert!(facts[0].as_ref().unwrap().can_manage);
+        assert!(
+            !facts[1].as_ref().unwrap().can_manage,
+            "decoration-blocked facts never manage under authority"
+        );
+        assert_eq!(script.authority_calls, 1);
+
+        // Authority false zeroes every fact; the read happens once.
+        let mut script = EnrichedScript::new(vec![(
+            ("expense", "exp-1"),
+            EnrichedScripted::Fact(enriched_fact(true)),
+        )])
+        .with_authority(Ok(false));
+        let facts =
+            resolve_enriched_batch_with(&mut (), &mut script, &[reference("expense", "exp-1")])
+                .await
+                .unwrap();
+        assert!(!facts[0].as_ref().unwrap().can_manage);
+        assert_eq!(script.authority_calls, 1);
+    }
+
+    #[tokio::test]
+    async fn enriched_batch_all_skipped_never_reads_authority() {
+        let mut script = EnrichedScript::new(vec![(
+            ("expense", "exp-1"),
+            EnrichedScripted::Business(FailureKind::NotFound, "FLOW_NOT_FOUND"),
+        )]);
+        let facts = resolve_enriched_batch_with(
+            &mut (),
+            &mut script,
+            &[reference("expense", "exp-1"), reference("landed_cost", "x")],
+        )
+        .await
+        .unwrap();
+        assert_eq!(facts, vec![None, None]);
+        assert_eq!(script.authority_calls, 0);
     }
 
     #[test]
