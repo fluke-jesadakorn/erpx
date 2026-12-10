@@ -167,6 +167,7 @@ pub(crate) mod private_file_denial_postgres;
 pub(crate) mod native_read_plan;
 pub(crate) mod control_read_plan;
 pub(crate) mod queued_iam_authority;
+pub(crate) mod queued_command_lock;
 
 pub(crate) mod people_access_http;
 pub(crate) mod people_access_postgres;

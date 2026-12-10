@@ -197,6 +197,13 @@ pub mod queued_iam_authority {
     };
 }
 
+/// Queued source leases (step 0): identity share, organization, and
+/// people table locks in retained order, acquired on the caller's
+/// transaction before any owner snapshot.
+pub mod queued_command_lock {
+    pub use crate::adapters::queued_command_lock::lock_queued_command_authority;
+}
+
 pub mod people_access;
 pub mod person_identity_ids;
 
