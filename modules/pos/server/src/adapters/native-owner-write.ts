@@ -29,6 +29,7 @@ type Statement = Readonly<{ sql: string; values: unknown[] }>;
 type StatementResponse = { data?: Statement; error?: { code?: string; message?: string } };
 type ErrorResponse = { error?: { code?: string; message?: string } };
 type NativeContext = {
+  holdingId?: string;
   db?: SqlDatabase;
   companyId?: string;
   key?: string;
@@ -130,9 +131,9 @@ export async function nativePosLock(
 
 /**
  * Owner-planned deferred effect for callers that build statements
- * synchronously. The caller supplies the open unit through `withContext`; the
- * SQL is fetched by typed kind at run time and executed on that unit, so no
- * TypeScript SQL, mirror or fallback exists.
+ * synchronously. The caller supplies the open unit through `withContext`
+ * (merged); the SQL is fetched by typed kind at run time and executed on
+ * that unit, so no TypeScript SQL, mirror or fallback exists.
  */
 export function nativePosEffect(kind: string, values: unknown[]): SqlStatement {
   const bound = [...values];
@@ -164,7 +165,11 @@ export function nativePosEffect(kind: string, values: unknown[]): SqlStatement {
  * Owner-planned command assertion. The guard SQL is fetched by typed kind and
  * wrapped by the unchanged Workflow `assertionPlan` writer on the caller's
  * command key, so the retired `assertion(...)` call shape is preserved without
- * a TypeScript SQL literal.
+ * a TypeScript SQL literal. Caller-unit flushes supply
+ * `{holdingId, companyId, db, key, now}` through withContext (merged); the
+ * merged context is forwarded to the Workflow assertion with creation
+ * defaults filled, exactly as this descriptor always did — planning stays on
+ * the creation Company, as before.
  */
 export function nativePosGuard(
   db: SqlDatabase,
@@ -179,8 +184,14 @@ export function nativePosGuard(
   const run = async (): Promise<SqlResult<Record<string, unknown>>> => {
     const database = context.db ?? db;
     const planned = await nativePosPlan(company, kind, bound);
-    return assertionPlan(database, key, step, planned)
-      .withContext({ db: database, companyId: company, key, now: context.now ?? Date.now() })
+    return assertionPlan(database, context.key ?? key, step, planned)
+      .withContext({
+        ...context,
+        db: database,
+        companyId: context.companyId ?? company,
+        key: context.key ?? key,
+        now: context.now ?? Date.now(),
+      })
       .run();
   };
   const descriptor = {
