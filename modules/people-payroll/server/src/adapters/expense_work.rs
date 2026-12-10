@@ -21,10 +21,11 @@
 //!   mirroring the retained `approvalFields` ports. [`PgExpenseApproval`]
 //!   is the owner-local PG fallback proving only the narrow facts
 //!   (named-step approval state, approved-people + treasury role
-//!   users, staff/level/receipt requirement probes); the full
-//!   Workflow `approvalView`/flow semantics and the organization
-//!   department route stay composition-supplied port duties (see
-//!   [`read_expense_work_rows`] binding contract);
+//!   users, staff/level/receipt requirement probes);
+//!   `super::expense_approval::PgExpenseApprovalFull` is the
+//!   full-parity owner-local approval/department/requirements port
+//!   (flow facts delegated to its injected flow port — see that
+//!   module's binding docs);
 //! * purchase: a resolved `people.expenses` fact whose `history`
 //!   axis is false returns no rows (the retained purchased-read gate
 //!   throws there and the Work snapshot skips 403 owner refusals,
@@ -42,9 +43,9 @@
 //! re-decided here.
 use crate::adapters::expense_route::role_user_ids;
 use crate::adapters::native_read_sql::{
-    RD_EXPENSE_ACTIVE_LEVEL, RD_EXPENSE_ATTACHMENT_V1, RD_EXPENSE_AUDIT_ASSIGNMENT,
-    RD_EXPENSE_PARTICIPANT, RD_EXPENSE_VISIBLE_LIST, RD_EXPENSE_WORKFLOW_APPROVED_PEOPLE,
-    read_statement,
+    RD_EXPENSE_ACTIVE_LEVEL, RD_EXPENSE_ATTACHMENT_V1, RD_EXPENSE_ATTACHMENT_V2,
+    RD_EXPENSE_AUDIT_ASSIGNMENT, RD_EXPENSE_PARTICIPANT, RD_EXPENSE_VISIBLE_LIST,
+    RD_EXPENSE_WORKFLOW_APPROVED_PEOPLE, read_statement,
 };
 use crate::adapters::spending_users::SpendingScope;
 use erpx_platform_runtime_server::public::postgres::PgTransactionError;
@@ -637,6 +638,18 @@ async fn pg_expense_requirements(
     connection: &mut PgConnection,
     row: &ExpenseWorkSourceRow,
 ) -> Result<Vec<String>, Error> {
+    pg_expense_requirements_v2(connection, row, false).await
+}
+
+/// Retained `nativeExpenseRequirements` read with the attachment
+/// feature selection: `attachments_v2_readable` picks the v2
+/// attachment plan, otherwise the v1 plan (the narrow fallback's
+/// behavior). Composition binds the files feature verdict.
+pub(crate) async fn pg_expense_requirements_v2(
+    connection: &mut PgConnection,
+    row: &ExpenseWorkSourceRow,
+    attachments_v2_readable: bool,
+) -> Result<Vec<String>, Error> {
     let employment: Result<(String, Option<String>, bool), String> = match row
         .claimant_user_id
         .as_deref()
@@ -689,8 +702,12 @@ async fn pg_expense_requirements(
         }
     };
     let has_receipt = {
-        let statement =
-            read_statement(RD_EXPENSE_ATTACHMENT_V1).ok_or_else(|| Error::from(unavailable()))?;
+        let statement = read_statement(if attachments_v2_readable {
+            RD_EXPENSE_ATTACHMENT_V2
+        } else {
+            RD_EXPENSE_ATTACHMENT_V1
+        })
+        .ok_or_else(|| Error::from(unavailable()))?;
         if statement.bind_count != 1 {
             return Err(unavailable().into());
         }
