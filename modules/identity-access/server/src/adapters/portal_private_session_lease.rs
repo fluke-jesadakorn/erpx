@@ -48,9 +48,9 @@ struct Binding {
     authenticated: i64,
     expires: i64,
 }
-fn current(b: &Binding, audience: &str, now: i64) -> bool {
+fn current(b: &Binding, audience: &str, environment: &str, now: i64) -> bool {
     b.audience == audience
-        && b.environment == "development"
+        && b.environment == environment
         && b.authenticated <= now
         && b.expires > now
         && b.authenticated
@@ -92,13 +92,29 @@ pub struct PortalPrivateSessionLease {
     tx: Transaction<'static, Postgres>,
     expected: PortalSessionProof,
     audience: Option<String>,
+    environment: String,
 }
 impl PortalPrivateSessionLease {
-    /// `expected` must be the actual normal-authenticated session for this host.
+    /// Retained development-environment form for recheck-only callers whose
+    /// proof was already obtained under the development bindings. Callers
+    /// holding a caller-policy environment use [`Self::begin_for_environment`]
+    /// (the [`AuthenticatedPortalLease::authenticate`] path does).
     pub async fn begin(
         pool: &DatabasePool,
         expected: PortalSessionProof,
         audience: Option<String>,
+        now: i64,
+    ) -> Result<Self, Error> {
+        Self::begin_for_environment(pool, expected, audience, "development", now).await
+    }
+
+    /// `expected` must be the actual normal-authenticated session for this
+    /// host, proved under the exact caller-policy `environment`.
+    pub async fn begin_for_environment(
+        pool: &DatabasePool,
+        expected: PortalSessionProof,
+        audience: Option<String>,
+        environment: &str,
         now: i64,
     ) -> Result<Self, Error> {
         let mut tx = pool.raw().begin().await.map_err(|_| unavailable())?;
@@ -122,6 +138,7 @@ impl PortalPrivateSessionLease {
             tx,
             expected,
             audience,
+            environment: environment.to_owned(),
         };
         lease.require_current(now).await?;
         Ok(lease)
@@ -148,7 +165,7 @@ impl PortalPrivateSessionLease {
         }
         if let Some(audience) = &self.audience {
             let child = binding(&mut *c, id, true).await?.ok_or_else(revoked)?;
-            if child.parent != parent || !current(&child, audience, now) {
+            if child.parent != parent || !current(&child, audience, &self.environment, now) {
                 return Err(revoked());
             }
             if audience == "account" {
@@ -162,7 +179,7 @@ impl PortalPrivateSessionLease {
                     .ok_or_else(revoked)?;
                 let ps:Option<(String,i64)>=sqlx::query_as("SELECT \"userId\",(EXTRACT(EPOCH FROM \"expiresAt\"::timestamptz)*1000)::bigint FROM session WHERE id=$1").bind(parent_id).fetch_optional(&mut *c).await.map_err(db)?;
                 if pb.parent.is_some()
-                    || !current(&pb, "account", now)
+                    || !current(&pb, "account", &self.environment, now)
                     || pb.authenticated != child.authenticated
                     || pb.expires < child.expires
                     || !ps.is_some_and(|(u, e)| u == self.expected.user_id && e > now)
@@ -237,9 +254,14 @@ impl AuthenticatedPortalLease {
             .await?
             .ok_or_else(revoked)?;
         drop(c);
-        let lease =
-            PortalPrivateSessionLease::begin(pool, proof, request.audience.map(str::to_owned), now)
-                .await?;
+        let lease = PortalPrivateSessionLease::begin_for_environment(
+            pool,
+            proof,
+            request.audience.map(str::to_owned),
+            request.environment,
+            now,
+        )
+        .await?;
         Ok(Self { lease })
     }
     /// The borrowed view cannot outlive the held lease or overlap its mutation.
@@ -260,5 +282,47 @@ impl AuthenticatedPortalLease {
     }
     pub async fn rollback(self) -> Result<(), Error> {
         self.lease.rollback().await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Binding, current};
+
+    const NOW: i64 = 1_800_000_000_000;
+
+    fn binding(audience: &str, environment: &str) -> Binding {
+        Binding {
+            audience: audience.to_owned(),
+            environment: environment.to_owned(),
+            parent: None,
+            authenticated: NOW - 1_000,
+            expires: NOW + 1_000,
+        }
+    }
+
+    #[test]
+    fn current_binds_caller_environment_not_development_literal() {
+        let staging = binding("portal", "staging");
+        assert!(current(&staging, "portal", "staging", NOW));
+        assert!(!current(&staging, "portal", "development", NOW));
+        assert!(!current(&staging, "account", "staging", NOW));
+        let development = binding("account", "development");
+        assert!(current(&development, "account", "development", NOW));
+        assert!(!current(&development, "account", "staging", NOW));
+    }
+
+    #[test]
+    fn current_keeps_expiry_window_rules() {
+        let expired = Binding {
+            expires: NOW,
+            ..binding("portal", "staging")
+        };
+        assert!(!current(&expired, "portal", "staging", NOW));
+        let future_auth = Binding {
+            authenticated: NOW + 1,
+            ..binding("portal", "staging")
+        };
+        assert!(!current(&future_auth, "portal", "staging", NOW));
     }
 }

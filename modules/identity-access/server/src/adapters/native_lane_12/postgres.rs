@@ -5,10 +5,10 @@
 
 use super::application::{AttributeReadFuture, PeopleTemplateRead};
 use super::domain::{ApprovalRead, AttributePage, AttributeRead, ReadPage};
-use erpx_platform_runtime_server::public::postgres::DatabasePool;
-use erpx_platform_shared_server::public::{BusinessError, FailureKind};
+use erpx_platform_runtime_server::public::postgres::{DatabasePool, PgTransactionError};
+use erpx_platform_shared_server::public::{BusinessError, FailureKind, TimestampMillis};
 use serde_json::{Value, json};
-use sqlx::Row;
+use sqlx::{PgConnection, Row};
 
 /// `SELECT id,version,definition FROM um_attributes WHERE company_id=$1 ORDER BY id`
 pub const ATTRIBUTES_SQL: &str =
@@ -53,6 +53,45 @@ pub fn render(statement: &str) -> String {
         }
     }
     rendered
+}
+
+/// One `expenseDecisionEvidence` assignment row (lane-12 arm
+/// projection: id/role/scope_kind/scope_node_id/valid window).
+fn expense_evidence_row(row: &sqlx::postgres::PgRow) -> Result<Value, sqlx::Error> {
+    Ok(json!({
+        "id": row.try_get::<String, _>("id")?,
+        "role": row.try_get::<String, _>("role")?,
+        "scope_kind": row.try_get::<String, _>("scope_kind")?,
+        "scope_node_id": row.try_get::<Option<String>, _>("scope_node_id")?,
+        "valid_from": row.try_get::<i64, _>("valid_from")?,
+        "valid_until": row.try_get::<i64, _>("valid_until")?,
+    }))
+}
+
+/// Caller-connection form of the lane-12 `expenseDecisionEvidence`
+/// assignments arm: executes the registered
+/// `APPROVAL_EXPENSE_EVIDENCE_SQL` verbatim (binds company,
+/// assignment, now, now2 — the retained double-now shape) and
+/// returns the lane row values for the People pool-evidence
+/// builder. Persistence failures stay `PgTransactionError`
+/// (the lane transport arm maps them to its unavailable code).
+pub async fn read_expense_decision_evidence_assignments(
+    connection: &mut PgConnection,
+    company_id: &str,
+    assignment_id: &str,
+    now: TimestampMillis,
+    now2: TimestampMillis,
+) -> Result<Vec<Value>, PgTransactionError<BusinessError>> {
+    let rows = sqlx::query(APPROVAL_EXPENSE_EVIDENCE_SQL)
+        .bind(company_id)
+        .bind(assignment_id)
+        .bind(now.get())
+        .bind(now2.get())
+        .fetch_all(&mut *connection)
+        .await?;
+    rows.iter()
+        .map(|row| expense_evidence_row(row).map_err(PgTransactionError::from))
+        .collect()
 }
 
 fn unavailable() -> BusinessError {
@@ -185,17 +224,8 @@ impl PeopleTemplateRead for PgPeopleTemplateRead {
                         .await
                         .map_err(|_| unavailable())?;
                     let rows = rows
-                        .into_iter()
-                        .map(|row| {
-                            Ok(json!({
-                                "id": row.try_get::<String, _>("id").map_err(|_| unavailable())?,
-                                "role": row.try_get::<String, _>("role").map_err(|_| unavailable())?,
-                                "scope_kind": row.try_get::<String, _>("scope_kind").map_err(|_| unavailable())?,
-                                "scope_node_id": row.try_get::<Option<String>, _>("scope_node_id").map_err(|_| unavailable())?,
-                                "valid_from": row.try_get::<i64, _>("valid_from").map_err(|_| unavailable())?,
-                                "valid_until": row.try_get::<i64, _>("valid_until").map_err(|_| unavailable())?,
-                            }))
-                        })
+                        .iter()
+                        .map(|row| expense_evidence_row(row).map_err(|_| unavailable()))
                         .collect::<Result<Vec<Value>, BusinessError>>()?;
                     Ok(ReadPage::new(rows))
                 }
@@ -205,9 +235,18 @@ impl PeopleTemplateRead for PgPeopleTemplateRead {
 }
 
 #[cfg(test)]
+#[path = "../../../../../../tests/support/rust-postgres.rs"]
+mod fixture;
+
+#[cfg(test)]
 mod tests {
+    use super::fixture;
     use super::*;
+    use erpx_platform_runtime_server::public::postgres::{
+        DatabasePool, MigrationTrack, load_migrations, migrate_database,
+    };
     use sha2::{Digest, Sha256};
+    use sqlx::Connection;
 
     fn hash(value: &str) -> String {
         let mut hasher = Sha256::new();
@@ -315,6 +354,89 @@ mod tests {
             assert!(!sql.to_ascii_uppercase().contains("LOCK TABLE"));
             assert!(!sql.contains("pg_try_advisory"));
         }
+    }
+
+    #[tokio::test]
+    async fn expense_decision_evidence_assignments_read() {
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            return;
+        }
+        fixture::with_database(2, |pool| async move {
+            let root =
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
+            let files = load_migrations(&root, MigrationTrack::HoldingWrite)
+                .await
+                .unwrap();
+            migrate_database(&pool, MigrationTrack::HoldingWrite, &files)
+                .await
+                .unwrap();
+            sqlx::raw_sql(
+                "INSERT INTO assignments(id,user_id,role,modules_json,company_id,branch_id,valid_from,valid_until,revoked_at,version,scope_kind,scope_node_id,parent_id,source,source_id) VALUES \
+                 ('a-1','u1','finance_approver','[]','company',NULL,0,9000000000000,NULL,1,'holding',NULL,NULL,'manual',NULL),\
+                 ('a-2','u1','treasury','[]','company','branch-1',100,9000000000000,NULL,1,'branch','branch-1',NULL,'manual',NULL),\
+                 ('a-foreign','u1','finance_approver','[]','other-co',NULL,0,9000000000000,NULL,1,'holding',NULL,NULL,'manual',NULL),\
+                 ('a-expired','u1','finance_approver','[]','company',NULL,0,10,NULL,1,'holding',NULL,NULL,'manual',NULL)",
+            )
+            .execute(pool.raw())
+            .await
+            .unwrap();
+            let mut connection = pool.raw().acquire().await.unwrap();
+            let mut transaction = connection.begin().await.unwrap();
+            let now = TimestampMillis::new(1_800_000_000_000);
+
+            let rows = read_expense_decision_evidence_assignments(
+                &mut transaction,
+                "company",
+                "a-1",
+                now,
+                now,
+            )
+            .await
+            .unwrap();
+            assert_eq!(rows.len(), 1);
+            assert_eq!(
+                serde_json::to_string(&rows[0]).unwrap(),
+                "{\"id\":\"a-1\",\"role\":\"finance_approver\",\"scope_kind\":\"holding\",\"scope_node_id\":null,\"valid_from\":0,\"valid_until\":9000000000000}"
+            );
+
+            let rows = read_expense_decision_evidence_assignments(
+                &mut transaction,
+                "company",
+                "a-2",
+                now,
+                now,
+            )
+            .await
+            .unwrap();
+            assert_eq!(rows[0]["scope_kind"], "branch");
+            assert_eq!(rows[0]["scope_node_id"], "branch-1");
+            assert_eq!(rows[0]["valid_from"], 100);
+
+            // Foreign company, expired window and missing id read
+            // empty (the retained first-class miss arms).
+            for (company, assignment) in [
+                ("other-co", "a-1"),
+                ("company", "a-foreign"),
+                ("company", "a-expired"),
+                ("company", "a-missing"),
+            ] {
+                assert!(
+                    read_expense_decision_evidence_assignments(
+                        &mut transaction,
+                        company,
+                        assignment,
+                        now,
+                        now,
+                    )
+                    .await
+                    .unwrap()
+                    .is_empty(),
+                    "{company}/{assignment}"
+                );
+            }
+            transaction.rollback().await.unwrap();
+        })
+        .await;
     }
 
     #[test]

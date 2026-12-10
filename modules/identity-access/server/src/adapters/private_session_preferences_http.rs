@@ -14,6 +14,7 @@
 //! command: the caller receives only the rendered payload.
 
 use crate::domain::account_auth::SESSION_LIFETIME_MS;
+use crate::domain::environment::valid_environment;
 use erpx_platform_runtime_server::public::http_support::{
     HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Request, Response, Router, State,
     StatusCode, body::to_bytes, header, routing::{patch, post}, serde_json,
@@ -28,14 +29,18 @@ use std::sync::Arc;
 const CONTEXT_USER: HeaderName = HeaderName::from_static("x-erpx-context-user");
 const CONTEXT_SESSION: HeaderName = HeaderName::from_static("x-erpx-context-session");
 const PREFERENCE_AUDIENCE: HeaderName = HeaderName::from_static("x-erpx-preference-audience");
+const PREFERENCE_ENVIRONMENT_HEADER: HeaderName =
+    HeaderName::from_static("x-erpx-preference-environment");
 const PREFERENCE_HOST: HeaderName = HeaderName::from_static("x-erpx-preference-host");
 const PREFERENCE_EMAIL: HeaderName = HeaderName::from_static("x-erpx-preference-email");
 const PREFERENCE_VERIFIED_RECIPIENT: HeaderName =
     HeaderName::from_static("x-erpx-preference-verified-recipient");
 const ORIGIN: HeaderName = HeaderName::from_static("origin");
 const COMMAND_BODY_LIMIT: usize = 8 * 1024;
-/// `sso_session_bindings.environment` carries a `CHECK(...='development')`, so
-/// the audience comparison is pinned to that exact value.
+/// Retained environment for callers that send no `x-erpx-preference-environment`
+/// header. Migration 0044 relaxed the `sso_session_bindings.environment` CHECK
+/// to a bounded label, so a caller-policy environment (when sent) binds the
+/// comparison instead of this literal.
 const PREFERENCE_ENVIRONMENT: &str = "development";
 const MAX_SCOPE_UNITS: usize = 200;
 const MAX_PINS: usize = 6;
@@ -50,6 +55,9 @@ pub struct SessionPreferenceActor {
     pub user_id: String,
     pub session_id: String,
     pub audience: Option<String>,
+    /// Caller-policy binding environment; `None` retains the development
+    /// default for callers that predate the environment header.
+    pub environment: Option<String>,
     /// Set only by the Legal portal surface, whose recipient identity must stay
     /// currently verified. The owner re-reads the verified email at every
     /// authorization inside the same transaction, so a deferred verification
@@ -307,6 +315,11 @@ async fn command_actor(
         Some(value) => Some(value.to_owned()),
         None => None,
     };
+    let environment = match unique_header(headers, PREFERENCE_ENVIRONMENT_HEADER)? {
+        Some(value) if !valid_environment(value) => return Err(malformed()),
+        Some(value) => Some(value.to_owned()),
+        None => None,
+    };
     let verified_recipient = unique_header(headers, PREFERENCE_VERIFIED_RECIPIENT)?
         .filter(|value| !value.is_empty())
         .is_some_and(|value| value == "1" || value == "true");
@@ -324,6 +337,7 @@ async fn command_actor(
             user_id: user_id.to_owned(),
             session_id: session_id.to_owned(),
             audience,
+            environment,
             verified_recipient,
             email: email.map(str::to_owned),
         },
@@ -486,10 +500,12 @@ fn binding_row(row: &sqlx::postgres::PgRow) -> Result<BindingRow, BusinessError>
     })
 }
 
-/// Same rule as `bindingIsCurrent` in the retired TypeScript owner domain.
-fn binding_is_current(binding: &BindingRow, audience: &str, now: i64) -> bool {
+/// Same rule as `bindingIsCurrent` in the retired TypeScript owner domain,
+/// with the environment supplied by the caller's policy (retained
+/// `development` when the caller sent no environment).
+fn binding_is_current(binding: &BindingRow, audience: &str, environment: &str, now: i64) -> bool {
     binding.audience == audience
-        && binding.environment == PREFERENCE_ENVIRONMENT
+        && binding.environment == environment
         && binding.authenticated_at <= now
         && binding.absolute_expires_at > now
         && binding
@@ -673,9 +689,13 @@ pub async fn assert_session_preference_authority(
     if current.parent_session_id != parent_id {
         return Err(invalid());
     }
+    let environment = actor
+        .environment
+        .as_deref()
+        .unwrap_or(PREFERENCE_ENVIRONMENT);
     if audience == "account" {
         if parent_id.is_some()
-            || !binding_is_current(&current, "account", now)
+            || !binding_is_current(&current, "account", environment, now)
             || session.expires_at <= now
             || !device_session_selected(connection, &actor.session_id).await?
         {
@@ -687,12 +707,12 @@ pub async fn assert_session_preference_authority(
         return Err(invalid());
     };
     let parent = parent_binding_share(connection, &parent_id).await?;
-    let current_ok = binding_is_current(&current, &audience, now);
+    let current_ok = binding_is_current(&current, &audience, environment, now);
     let parent_ok = parent.as_ref().is_some_and(|parent| {
         parent.binding.parent_session_id.is_none()
             && parent.user_id == actor.user_id
             && parent.expires_at > now
-            && binding_is_current(&parent.binding, "account", now)
+            && binding_is_current(&parent.binding, "account", environment, now)
             && parent.binding.authenticated_at == current.authenticated_at
             && parent.binding.absolute_expires_at >= current.absolute_expires_at
     });

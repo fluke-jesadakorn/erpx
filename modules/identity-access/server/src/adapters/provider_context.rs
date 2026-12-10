@@ -190,6 +190,7 @@ async fn session_current(
         user_id: actor.user_id.clone(),
         session_id: actor.session_id.clone(),
         audience: actor.audience.clone(),
+        environment: None,
         verified_recipient: false,
         email: None,
     };

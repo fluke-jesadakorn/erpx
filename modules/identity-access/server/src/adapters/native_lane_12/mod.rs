@@ -17,5 +17,6 @@ pub use domain::{ApprovalRead, AttributePage, AttributeRead, LaneTarget, ReadPag
 pub use http::{router, router_for_holdings, router_with_reader};
 pub use postgres::{
     ACTIVE_ROLE_SQL, APPROVAL_ACTIVE_SCOPE_SQL_TS, APPROVAL_EXPENSE_EVIDENCE_SQL_TS,
-    APPROVAL_OVERRIDE_SQL_TS, ATTRIBUTES_SQL, GROUP_REFERENCES_SQL, PgPeopleTemplateRead, render,
+    APPROVAL_OVERRIDE_SQL_TS, ATTRIBUTES_SQL, GROUP_REFERENCES_SQL, PgPeopleTemplateRead,
+    read_expense_decision_evidence_assignments, render,
 };
