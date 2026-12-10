@@ -1,10 +1,12 @@
 pub(crate) mod expense;
 pub(crate) mod expense_attachment_read;
+pub(crate) mod expense_attachment_authority;
 pub(crate) mod expense_flow_facts;
 pub(crate) mod expense_route;
 pub(crate) mod expense_work;
 pub(crate) mod expense_approval;
 pub(crate) mod leave_work;
+pub(crate) mod lifecycle_review;
 pub(crate) mod leave_approval;
 pub(crate) mod identity_facts;
 pub(crate) mod invitation_person_link;
@@ -39,6 +41,7 @@ pub(crate) mod payroll_run_http;
 pub(crate) mod payroll_schedule;
 pub(crate) mod payroll_summary_http;
 pub(crate) mod payroll_summary_read;
+pub(crate) mod payroll_work_rows;
 pub(crate) mod workforce_http;
 
 pub(crate) mod journal_flow_people;
