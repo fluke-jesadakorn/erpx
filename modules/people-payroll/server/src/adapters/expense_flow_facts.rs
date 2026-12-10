@@ -91,8 +91,8 @@ use crate::adapters::expense_route::{
     expense_pool_candidates, expense_route,
 };
 use crate::adapters::spending_users::{SpendingScope, spending_users};
-use erpx_platform_runtime_server::public::postgres::PgTransactionError;
-use erpx_platform_shared_server::public::{BusinessError, TimestampMillis};
+use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
+use erpx_platform_shared_server::public::{BusinessError, FailureKind, TimestampMillis};
 use serde_json::Value;
 use sqlx::{PgConnection, Row};
 
@@ -382,6 +382,356 @@ impl PgExpenseFlowFacts {
             .into_iter()
             .map(|person| person.user_id)
             .collect())
+    }
+}
+
+/// One approval step handed to the workflow open port
+/// (field-for-field the workflow `StaffApprovalStep` subset).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ExpenseApprovalOpenStep {
+    pub user_id: String,
+    pub authority: String,
+    pub candidate_user_ids: Vec<String>,
+    pub required_role: Option<String>,
+    pub stage: Option<String>,
+    /// `JSON.stringify(step.snapshot)` when the step carries one.
+    pub snapshot_json: Option<String>,
+}
+
+/// Workflow approval-open request for one expense submission
+/// (field-for-field the workflow `OpenOwnerApproval` subset with
+/// `kind = "expense"` and `phase = "request"` fixed by the submit
+/// path; `assignee` is always `None`).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ExpenseSubmissionOpenRequest {
+    pub key: String,
+    pub company_id: String,
+    pub branch_id: Option<String>,
+    pub department_id: Option<String>,
+    pub record_id: String,
+    pub phase: String,
+    pub requester_user_id: String,
+    pub assignee_user_id: Option<String>,
+    pub record_version: i64,
+    pub steps: Vec<ExpenseApprovalOpenStep>,
+    pub now: i64,
+}
+
+/// Workflow-owned approval-open port. People Payroll has no
+/// workflow dependency; composition binds this to the landed
+/// workflow `open_owner_approval` (instance/step writes, cycle
+/// supersede, same-key replay). Errors propagate unchanged.
+pub trait ExpenseApprovalOpenPort: Send + Sync {
+    fn open_submission<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        request: &'a ExpenseSubmissionOpenRequest,
+    ) -> PgWorkFuture<'a, String, BusinessError>;
+}
+
+/// Fail-loud unbound open port (expense precedent): an unbound
+/// submission can never fabricate an approval instance.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NoExpenseApprovalOpenPort;
+
+impl ExpenseApprovalOpenPort for NoExpenseApprovalOpenPort {
+    fn open_submission<'a>(
+        &'a self,
+        _connection: &'a mut PgConnection,
+        _request: &'a ExpenseSubmissionOpenRequest,
+    ) -> PgWorkFuture<'a, String, BusinessError> {
+        Box::pin(async move {
+            Err(crate::domain::expense::expense_approval_port_unavailable().into())
+        })
+    }
+}
+
+/// Failure of [`PgExpenseFlowFacts::submit_expense_claim`]: a
+/// transaction/business error, the setup-requirements list
+/// (composition throws it joined as `422 EXPENSE_SETUP_REQUIRED`),
+/// or the route blocked reason (`422 EXPENSE_ROUTE_REQUIRED`
+/// verbatim).
+#[derive(Debug)]
+pub enum ExpenseSubmitError {
+    Tx(PgTransactionError<BusinessError>),
+    SetupRequired(Vec<String>),
+    RouteBlocked(String),
+}
+
+impl From<PgTransactionError<BusinessError>> for ExpenseSubmitError {
+    fn from(error: PgTransactionError<BusinessError>) -> Self {
+        Self::Tx(error)
+    }
+}
+
+impl From<sqlx::Error> for ExpenseSubmitError {
+    fn from(error: sqlx::Error) -> Self {
+        Self::Tx(PgTransactionError::from(error))
+    }
+}
+
+/// Staff facts the retained submit reads (`activeStaff` subset).
+/// Supplied by composition from its selected-work staff read;
+/// `own` likewise arrives pre-resolved (TS `samePerson` alias
+/// resolution stays composition's identity port).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ExpenseSubmitStaffFacts {
+    pub user_id: String,
+    pub person_id: String,
+    pub engagement_id: String,
+    pub branch_id: Option<String>,
+    pub department_id: Option<String>,
+    pub start_date: String,
+    pub end_date: Option<String>,
+    pub level_active: bool,
+}
+
+/// Pure submit verdict over already-read facts.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ExpenseSubmitDecision {
+    Ready,
+    Denied(BusinessError),
+    SetupRequired(Vec<String>),
+    RouteBlocked(String),
+}
+
+/// Retained V2 submit gates (`createTransitionExpenseV2`, submit
+/// arm) in exact order over already-read facts: owner/status/
+/// cancelled (`403 EXPENSE_OWNER_REQUIRED`) → setup requirements
+/// (`422 EXPENSE_SETUP_REQUIRED`, joined list) → route blocked
+/// (`422 EXPENSE_ROUTE_REQUIRED`, reason verbatim; empty reason
+/// is JS-falsy and passes).
+pub fn expense_submit_decision(
+    own: bool,
+    row: &crate::domain::expense::ExpenseRow,
+    problems: &[String],
+    route_blocked_reason: Option<&str>,
+) -> ExpenseSubmitDecision {
+    if !own || !["draft", "rejected"].contains(&row.status.as_str()) || row.cancelled_at.is_some()
+    {
+        return ExpenseSubmitDecision::Denied(BusinessError::new(
+            FailureKind::Forbidden,
+            "EXPENSE_OWNER_REQUIRED",
+            "Only the claimant or preparer can submit an editable claim.",
+        ));
+    }
+    if !problems.is_empty() {
+        return ExpenseSubmitDecision::SetupRequired(problems.to_vec());
+    }
+    if let Some(reason) = route_blocked_reason {
+        if !reason.is_empty() {
+            return ExpenseSubmitDecision::RouteBlocked(reason.to_owned());
+        }
+    }
+    ExpenseSubmitDecision::Ready
+}
+
+/// Build the workflow open request from the landed people route
+/// fact: phase `request`, requester is the claimant staff user,
+/// assignee `null`, scope from the route scope, record version is
+/// the post-submit version — exactly the retained
+/// `openApproval(key, 'expense', id, 'request', staff.user_id,
+/// null, route, expectedVersion + 1)` call.
+pub fn expense_submission_open_request(
+    key: &str,
+    company_id: &str,
+    record_id: &str,
+    staff_user_id: &str,
+    route: &PeopleExpenseRouteFact,
+    expected_version: i64,
+    now: TimestampMillis,
+) -> ExpenseSubmissionOpenRequest {
+    ExpenseSubmissionOpenRequest {
+        key: key.to_owned(),
+        company_id: company_id.to_owned(),
+        branch_id: route.scope.branch_id.clone(),
+        department_id: route.scope.department_id.clone(),
+        record_id: record_id.to_owned(),
+        phase: "request".to_owned(),
+        requester_user_id: staff_user_id.to_owned(),
+        assignee_user_id: None,
+        record_version: expected_version + 1,
+        steps: route
+            .steps
+            .iter()
+            .map(|step| ExpenseApprovalOpenStep {
+                user_id: step.user_id.clone(),
+                authority: step.authority.clone(),
+                candidate_user_ids: step.candidate_user_ids.clone(),
+                required_role: step.required_role.clone(),
+                stage: step.stage.clone(),
+                snapshot_json: step.snapshot.as_ref().map(|v| v.to_string()),
+            })
+            .collect(),
+        now: now.get(),
+    }
+}
+
+/// Result of a successful expense submission.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ExpenseSubmitOutcome {
+    pub instance_id: String,
+    pub stage: String,
+    pub status: &'static str,
+    pub version: i64,
+}
+
+impl PgExpenseFlowFacts {
+    /// Submit one expense claim in retained effect order:
+    ///
+    /// 1. pure gates + setup requirements (landed
+    ///    `setup_problems` over the supplied staff/evidence facts);
+    /// 2. fresh spending route via the landed `expense_route`
+    ///    verbatim (full steps + scope preserved for the open);
+    /// 3. route-blocked refusal (reason verbatim);
+    /// 4. version/status guard equivalent — the DB row must still
+    ///    be at `expected_version` in a submittable state (the
+    ///    retained staged `pp_guard_expense_draft_rejected`
+    ///    assertion, evaluated immediately here; missing row is
+    ///    `EXPENSE_NOT_FOUND`, stale is `EXPENSE_CHANGED`);
+    /// 5. workflow open via the bound port;
+    /// 6. people-owned transition via the registered
+    ///    `pp_expense_workflow_stmt_2` verbatim (employee/
+    ///    engagement/scope from staff facts, first route stage,
+    ///    version+1).
+    ///
+    /// Receipt/category staged guards and command replay stay
+    /// with the composition-owned submit binding (see module
+    /// docs); this executor owns gates 1–6 on the caller's
+    /// connection inside its transaction.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn submit_expense_claim<P>(
+        &self,
+        connection: &mut PgConnection,
+        port: &P,
+        actor: &ExpenseFlowFactsActor,
+        key: &str,
+        row: &crate::domain::expense::ExpenseRow,
+        expected_version: i64,
+        own: bool,
+        staff: &ExpenseSubmitStaffFacts,
+        has_receipt: bool,
+        now: TimestampMillis,
+    ) -> Result<ExpenseSubmitOutcome, ExpenseSubmitError>
+    where
+        P: ExpenseApprovalOpenPort,
+    {
+        let problems = crate::domain::expense::setup_problems(
+            row,
+            Some(staff.start_date.as_str()),
+            staff.end_date.as_deref(),
+            staff.level_active,
+            has_receipt,
+        );
+        // Gate 1 (owner/status/cancelled) precedes route reads in
+        // retained order; requirements were computed above from
+        // already-read facts, route reads follow.
+        if !own
+            || !["draft", "rejected"].contains(&row.status.as_str())
+            || row.cancelled_at.is_some()
+        {
+            return Err(ExpenseSubmitError::Tx(
+                match expense_submit_decision(own, row, &problems, None) {
+                    ExpenseSubmitDecision::Denied(error) => error.into(),
+                    _ => unreachable!("owner gate just failed"),
+                },
+            ));
+        }
+
+        let prepared_by = row
+            .prepared_by
+            .clone()
+            .unwrap_or_else(|| row.created_by.clone());
+        let mut department = PgExpenseDepartmentPort;
+        let route = expense_route(
+            connection,
+            &mut department,
+            &actor.company_id,
+            &staff.user_id,
+            std::slice::from_ref(&prepared_by),
+            false,
+            spending_kind(row.request_kind == "payment"),
+            now,
+        )
+        .await?;
+
+        match expense_submit_decision(own, row, &problems, route.blocked_reason.as_deref()) {
+            ExpenseSubmitDecision::Ready => {}
+            ExpenseSubmitDecision::Denied(error) => {
+                return Err(ExpenseSubmitError::Tx(error.into()));
+            }
+            ExpenseSubmitDecision::SetupRequired(problems) => {
+                return Err(ExpenseSubmitError::SetupRequired(problems));
+            }
+            ExpenseSubmitDecision::RouteBlocked(reason) => {
+                return Err(ExpenseSubmitError::RouteBlocked(reason));
+            }
+        }
+
+        let current: Option<(i64, String, Option<i64>)> = sqlx::query_as(
+            "SELECT version::bigint,status,cancelled_at FROM finance_expenses WHERE id=$1 AND company_id=$2",
+        )
+        .bind(&row.id)
+        .bind(&actor.company_id)
+        .fetch_optional(&mut *connection)
+        .await?;
+        let Some((current_version, current_status, cancelled_at)) = current else {
+            return Err(ExpenseSubmitError::Tx(
+                crate::domain::expense::expense_not_found().into(),
+            ));
+        };
+        if current_version != expected_version
+            || !["draft", "rejected"].contains(&current_status.as_str())
+            || cancelled_at.is_some()
+        {
+            return Err(ExpenseSubmitError::Tx(
+                crate::domain::expense::changed("EXPENSE_CHANGED").into(),
+            ));
+        }
+
+        let Some(first_stage) = route.steps.first().map(|step| step.stage.clone()) else {
+            return Err(ExpenseSubmitError::Tx(
+                BusinessError::new(
+                    FailureKind::Conflict,
+                    "EXPENSE_ROUTE_REQUIRED",
+                    "The approval route for this expense is blocked.",
+                )
+                .into(),
+            ));
+        };
+        let first_stage = first_stage.unwrap_or_default();
+
+        let request = expense_submission_open_request(
+            key,
+            &actor.company_id,
+            &row.id,
+            &staff.user_id,
+            &route,
+            expected_version,
+            now,
+        );
+        let instance_id = port.open_submission(connection, &request).await?;
+
+        let stmt = crate::adapters::native_command_sql::statement("pp_expense_workflow_stmt_2")
+            .expect("expense workflow stmt 2 must be registered");
+        sqlx::query(sqlx::AssertSqlSafe(stmt.sql))
+            .bind(&staff.person_id)
+            .bind(&staff.engagement_id)
+            .bind(&staff.branch_id)
+            .bind(&staff.department_id)
+            .bind(&first_stage)
+            .bind(now.get())
+            .bind(now.get())
+            .bind(&row.id)
+            .execute(&mut *connection)
+            .await?;
+
+        Ok(ExpenseSubmitOutcome {
+            instance_id,
+            stage: first_stage,
+            status: "in_review",
+            version: expected_version + 1,
+        })
     }
 }
 
@@ -749,6 +1099,352 @@ mod tests {
                     .unwrap(),
                 vec!["payer-user".to_owned()]
             );
+
+            transaction.rollback().await.unwrap();
+        })
+        .await;
+    }
+
+    fn submit_row(status: &str, cancelled_at: Option<i64>) -> crate::domain::expense::ExpenseRow {
+        crate::domain::expense::ExpenseRow {
+            id: "exp-draft".into(),
+            company_id: "company".into(),
+            request_kind: "expense".into(),
+            payee_party_id: None,
+            employee_id: Some("p-claim".into()),
+            engagement_id: Some("e-claim".into()),
+            branch_id: Some("branch".into()),
+            department_id: Some("dept-a".into()),
+            claimant_user_id: Some("claimant-user".into()),
+            claimant_name: Some("Claimant User".into()),
+            legal_name: None,
+            expense_date: Some("2026-01-10".into()),
+            merchant: Some("Shop".into()),
+            currency: Some("THB".into()),
+            amount_minor: Some(1000),
+            tax_minor: 0,
+            category_account_id: Some("acct".into()),
+            receipt_reference: Some("R1".into()),
+            business_purpose: "Purpose".into(),
+            prepared_by: Some("preparer-user".into()),
+            approved_by: None,
+            status: status.into(),
+            workflow_version: 2,
+            workflow_stage: "draft".into(),
+            accounting_json: serde_json::json!({}),
+            invoice_id: None,
+            journal_id: None,
+            rejection_reason: None,
+            reversal_journal_id: None,
+            cancelled_at,
+            submitted_at: None,
+            posted_at: None,
+            reimbursed_at: None,
+            version: 1,
+            created_by: "claimant-user".into(),
+            created_at: 0,
+            updated_at: 0,
+        }
+    }
+
+    fn submit_staff(user_id: &str) -> ExpenseSubmitStaffFacts {
+        ExpenseSubmitStaffFacts {
+            user_id: user_id.into(),
+            person_id: "p-claim".into(),
+            engagement_id: "e-claim".into(),
+            branch_id: Some("branch".into()),
+            department_id: Some("dept-a".into()),
+            start_date: "2020-01-01".into(),
+            end_date: None,
+            level_active: true,
+        }
+    }
+
+    #[test]
+    fn submit_decision_gates_in_retained_order() {
+        let row = submit_row("draft", None);
+        // Owner gate first (403 exact), before setup/route.
+        match expense_submit_decision(false, &row, &["missing".into()], Some("blocked")) {
+            ExpenseSubmitDecision::Denied(error) => {
+                assert_eq!(error.kind, FailureKind::Forbidden);
+                assert_eq!(error.code, "EXPENSE_OWNER_REQUIRED");
+                assert_eq!(
+                    error.message,
+                    "Only the claimant or preparer can submit an editable claim."
+                );
+            }
+            other => panic!("expected Denied, got {other:?}"),
+        }
+        // Cancelled rows fail the same owner gate.
+        assert!(matches!(
+            expense_submit_decision(true, &submit_row("draft", Some(1)), &[], None),
+            ExpenseSubmitDecision::Denied(_)
+        ));
+        // Setup requirements precede the route refusal.
+        assert!(matches!(
+            expense_submit_decision(true, &row, &["missing".into()], Some("blocked")),
+            ExpenseSubmitDecision::SetupRequired(ref problems) if problems == &["missing".to_owned()]
+        ));
+        // Route reason verbatim; empty reason is JS-falsy (passes).
+        assert!(matches!(
+            expense_submit_decision(true, &row, &[], Some("Route blocked.")),
+            ExpenseSubmitDecision::RouteBlocked(ref reason) if reason == "Route blocked."
+        ));
+        assert!(matches!(
+            expense_submit_decision(true, &row, &[], Some("")),
+            ExpenseSubmitDecision::Ready
+        ));
+        assert!(matches!(
+            expense_submit_decision(true, &submit_row("rejected", None), &[], None),
+            ExpenseSubmitDecision::Ready
+        ));
+    }
+
+    /// Test-local workflow open-port double (mirrors the landed
+    /// workflow open semantics: supersede pending/blocked, cycle
+    /// max+1, same-key replay returns the existing instance).
+    #[derive(Default)]
+    struct FakeOpenPort {
+        calls: std::sync::Mutex<Vec<ExpenseSubmissionOpenRequest>>,
+    }
+
+    impl ExpenseApprovalOpenPort for FakeOpenPort {
+        fn open_submission<'a>(
+            &'a self,
+            connection: &'a mut PgConnection,
+            request: &'a ExpenseSubmissionOpenRequest,
+        ) -> PgWorkFuture<'a, String, BusinessError> {
+            Box::pin(async move {
+                self.calls.lock().unwrap().push(request.clone());
+                let instance_id = format!("approval-{}", request.key);
+                let existing: Option<String> = sqlx::query_scalar(
+                    "SELECT id FROM approval_instances WHERE id=$1",
+                )
+                .bind(&instance_id)
+                .fetch_optional(&mut *connection)
+                .await?;
+                if existing.is_some() {
+                    return Ok(instance_id);
+                }
+                sqlx::query(
+                    "UPDATE approval_instances SET state='superseded',version=version+1,updated_at=$1 WHERE record_type='expense' AND record_id=$2 AND company_id=$3 AND state IN ('pending','blocked')",
+                )
+                .bind(request.now)
+                .bind(&request.record_id)
+                .bind(&request.company_id)
+                .execute(&mut *connection)
+                .await?;
+                let cycle: i64 = sqlx::query_scalar(
+                    "SELECT COALESCE(MAX(cycle),0)+1 FROM approval_instances WHERE record_type='expense' AND record_id=$1 AND phase=$2",
+                )
+                .bind(&request.record_id)
+                .bind(&request.phase)
+                .fetch_one(&mut *connection)
+                .await?;
+                let state = if request.steps.is_empty() {
+                    "approved"
+                } else {
+                    "pending"
+                };
+                sqlx::query(
+                    "INSERT INTO approval_instances(id,company_id,branch_id,department_id,record_type,record_id,phase,cycle,requester_user_id,assignee_user_id,state,current_step,version,created_at,updated_at) VALUES($1,$2,$3,$4,'expense',$5,$6,$11,$7,$8,$9,0,1,$10,$10)",
+                )
+                .bind(&instance_id)
+                .bind(&request.company_id)
+                .bind(&request.branch_id)
+                .bind(&request.department_id)
+                .bind(&request.record_id)
+                .bind(&request.phase)
+                .bind(&request.requester_user_id)
+                .bind(&request.assignee_user_id)
+                .bind(state)
+                .bind(request.now)
+                .bind(cycle)
+                .execute(&mut *connection)
+                .await?;
+                for (ordinal, step) in request.steps.iter().enumerate() {
+                    let pool_json = if step.candidate_user_ids.len() > 1 {
+                        Some(serde_json::to_string(&step.candidate_user_ids).unwrap())
+                    } else {
+                        None
+                    };
+                    sqlx::query(
+                        "INSERT INTO approval_steps(id,instance_id,ordinal,approver_user_id,authority,approver_pool_json,required_role,stage,route_snapshot_json) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)",
+                    )
+                    .bind(format!("{instance_id}-{ordinal}"))
+                    .bind(&instance_id)
+                    .bind(ordinal as i64)
+                    .bind(&step.user_id)
+                    .bind(&step.authority)
+                    .bind(pool_json)
+                    .bind(&step.required_role)
+                    .bind(&step.stage)
+                    .bind(&step.snapshot_json)
+                    .execute(&mut *connection)
+                    .await?;
+                }
+                Ok(instance_id)
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn submit_expense_claim_happy_denials_and_stale() {
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            return;
+        }
+        fixture::with_database(2, |pool| async move {
+            setup(&pool).await;
+            let mut connection = pool.raw().acquire().await.unwrap();
+            let mut transaction = connection.begin().await.unwrap();
+            let facts = PgExpenseFlowFacts;
+            let actor = actor();
+            let port = FakeOpenPort::default();
+            let staff = submit_staff("claimant-user");
+
+            // Happy submit: opened request-phase instance with the
+            // full fresh route, people transition written verbatim.
+            let outcome = facts
+                .submit_expense_claim(
+                    &mut transaction,
+                    &port,
+                    &actor,
+                    "sub-1",
+                    &submit_row("draft", None),
+                    1,
+                    true,
+                    &staff,
+                    true,
+                    now(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(outcome.instance_id, "approval-sub-1");
+            assert_eq!(outcome.stage, "department_approval");
+            assert_eq!(outcome.status, "in_review");
+            assert_eq!(outcome.version, 2);
+            {
+                let calls = port.calls.lock().unwrap();
+                assert_eq!(calls.len(), 1);
+                assert_eq!(calls[0].phase, "request");
+                assert_eq!(calls[0].requester_user_id, "claimant-user");
+                assert_eq!(calls[0].steps.len(), 3);
+                assert_eq!(calls[0].record_version, 2);
+                assert_eq!(calls[0].branch_id.as_deref(), Some("branch"));
+            }
+            let (status, stage, version, employee, submitted): (String, String, i64, Option<String>, Option<i64>) =
+                sqlx::query_as(
+                    "SELECT status,workflow_stage,version::bigint,employee_id,submitted_at FROM finance_expenses WHERE id='exp-draft'",
+                )
+                .fetch_one(&mut *transaction)
+                .await
+                .unwrap();
+            assert_eq!(status, "in_review");
+            assert_eq!(stage, "department_approval");
+            assert_eq!(version, 2);
+            assert_eq!(employee.as_deref(), Some("p-claim"));
+            assert_eq!(submitted, Some(NOW));
+
+            // Duplicate submit (stale expected version): changed
+            // denial before any new open.
+            let calls_before = port.calls.lock().unwrap().len();
+            let error = facts
+                .submit_expense_claim(
+                    &mut transaction,
+                    &port,
+                    &actor,
+                    "sub-1",
+                    &submit_row("draft", None),
+                    1,
+                    true,
+                    &staff,
+                    true,
+                    now(),
+                )
+                .await
+                .unwrap_err();
+            match error {
+                ExpenseSubmitError::Tx(PgTransactionError::Business(error)) => {
+                    assert_eq!(error.kind, FailureKind::Conflict);
+                    assert_eq!(error.code, "EXPENSE_CHANGED");
+                }
+                other => panic!("expected changed denial, got {other:?}"),
+            }
+            assert_eq!(port.calls.lock().unwrap().len(), calls_before);
+
+            // Wrong owner: 403 owner gate, no open call.
+            let error = facts
+                .submit_expense_claim(
+                    &mut transaction,
+                    &port,
+                    &actor,
+                    "sub-2",
+                    &submit_row("draft", None),
+                    2,
+                    false,
+                    &staff,
+                    true,
+                    now(),
+                )
+                .await
+                .unwrap_err();
+            match error {
+                ExpenseSubmitError::Tx(PgTransactionError::Business(error)) => {
+                    assert_eq!(error.code, "EXPENSE_OWNER_REQUIRED");
+                }
+                other => panic!("expected owner denial, got {other:?}"),
+            }
+            assert_eq!(port.calls.lock().unwrap().len(), calls_before);
+
+            // Missing receipt: setup-required arm, no open call.
+            let error = facts
+                .submit_expense_claim(
+                    &mut transaction,
+                    &port,
+                    &actor,
+                    "sub-3",
+                    &submit_row("draft", None),
+                    2,
+                    true,
+                    &staff,
+                    false,
+                    now(),
+                )
+                .await
+                .unwrap_err();
+            match error {
+                ExpenseSubmitError::SetupRequired(problems) => {
+                    assert_eq!(problems, ["Attach the receipt before submitting."]);
+                }
+                other => panic!("expected setup-required, got {other:?}"),
+            }
+            assert_eq!(port.calls.lock().unwrap().len(), calls_before);
+
+            // Blocked route (absent owner engagement): route refusal
+            // verbatim, no open call.
+            let ghost = submit_staff("ghost-user");
+            let error = facts
+                .submit_expense_claim(
+                    &mut transaction,
+                    &port,
+                    &actor,
+                    "sub-4",
+                    &submit_row("draft", None),
+                    2,
+                    true,
+                    &ghost,
+                    true,
+                    now(),
+                )
+                .await
+                .unwrap_err();
+            match error {
+                ExpenseSubmitError::RouteBlocked(reason) => {
+                    assert!(!reason.is_empty(), "blocked reason must ride verbatim");
+                }
+                other => panic!("expected route-blocked, got {other:?}"),
+            }
+            assert_eq!(port.calls.lock().unwrap().len(), calls_before);
 
             transaction.rollback().await.unwrap();
         })
