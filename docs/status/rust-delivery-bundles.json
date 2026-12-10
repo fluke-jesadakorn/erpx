@@ -9594,20 +9594,20 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33593,
+    "revision": 33594,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
-      "runId": "run-20261210-g5-lead-r9",
+      "runId": "run-20261210-g5-lead-r10",
       "agentId": "g5-lead",
-      "startedAt": "2026-12-10T01:20:25.842Z",
-      "heartbeatAt": "2026-12-10T01:20:25.842Z",
-      "expiresAt": "2026-12-10T01:50:25.843Z",
-      "generation": 341,
-      "tokenHash": "302ad1fab41495ed4e6eaacc38053cf337846e768f42d36a9cf90f5892981880"
+      "startedAt": "2026-12-10T04:26:42.076Z",
+      "heartbeatAt": "2026-12-10T04:26:42.076Z",
+      "expiresAt": "2026-12-10T04:56:42.078Z",
+      "generation": 342,
+      "tokenHash": "80edcd450da1e1f4aa9717cf363428ad0a172d55f6656d0bf269fd73c49a0637"
     },
     "coordinationPolicy": {
-      "updatedAt": "2026-12-09T16:05:00Z",
+      "updatedAt": "2026-12-09T18:40:00Z",
       "model": "lead-plus-three-bounded-workers",
       "lead": {
         "agentId": "g5-lead",
@@ -9665,20 +9665,21 @@
         }
       },
       "temporaryBatch": {
-        "authorizedAt": "2026-12-10T00:00:00Z",
-        "model": "opencode-go/muse-ember-1.1-free",
-        "agents": 3,
-        "rule": "Maintain exactly three active muse-ember workers on disjoint scopes alongside the three local sushi/Qwen4-35B-A3B-Sushi-STQ-4bpw workers. Refill a finished muse slot only with a ready, disjoint real slice to keep the active count at three. If muse-ember reports rate limits or provider errors, stop the muse batch and keep only the local three; do not switch the local workers' model. No nested subagents.",
-        "activeScopes": [
-          "records employee-request attachment authority: modules/records/server/src/**, tests/unit/records/**, tests/integration/records/**",
-          "legal attachment access facade: modules/legal/server/src/**, tests/unit/legal/**, tests/integration/legal/**",
-          "brand attachment authority facade: modules/brand/server/src/**, tests/unit/brand/**, tests/integration/brand/**"
-        ],
-        "localScopes": [
-          "commerce composition suite: scripts/testing/**, tests/support/runtime-env.ts, tests/integration/commercial/**",
-          "collaboration operational-exception slice: modules/collaboration/server/src/**, modules/operations/server/src/**, collaboration/operations tests",
-          "finance root-downstream census (read-only): platform/workplace finance route + modules/finance/server"
-        ]
+        "authorizedAt": "2026-12-09T18:40:00Z",
+        "rule": "Multi-provider muse ramp. Local sushi/Qwen4-35B-A3B-Sushi-STQ-4bpw workers finish their current slices and are NOT refilled or replaced locally. Replacement capacity is Muse Ember 1.1 only, across providers meta (meta/muse-ember-1.1), opencode (opencode/muse-ember-1.1-free) and opencode-go (opencode-go/muse-ember-1.1-free). Add capacity gradually (one at a time per provider), only on strictly disjoint file/resource scopes. Per-provider budget ceiling: 150M request/min. If a provider reports rate limits or provider errors, reduce that provider's active workers by one at a time until the errors stop; do not switch models and do not exceed the ceiling. No nested subagents.",
+        "rampStep": {
+          "startedAt": "2026-12-09T18:35:00Z",
+          "activeAtStart": {
+            "meta": 1,
+            "opencode": 1,
+            "opencode-go": 3,
+            "local": 2
+          },
+          "note": "meta=identity manage-authority port; opencode=commerce transition guards; opencode-go existing=workflow leave resolver, WP F4 batch 3, PMS booking policy. Local finish-only: commerce suite + collaboration slice B."
+        },
+        "localPolicy": "finish-only, no refill",
+        "perProviderCeiling": "150M request/min",
+        "rateLimitRule": "reduce that provider by 1 until no rate-limit errors"
       }
     },
     "migrationGate": {
@@ -360909,8 +360910,8 @@
         "done": 0
       }
     },
-    "lastCoordinatorGeneration": 341,
-    "updatedAt": "2026-12-10T01:20:31.137Z",
+    "lastCoordinatorGeneration": 342,
+    "updatedAt": "2026-12-10T04:26:42.089Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
@@ -360946,10 +360947,10 @@
       }
     },
     "lastRecovery": {
-      "previousRunId": "run-20261210-g5-lead-r8",
-      "runId": "run-20261210-g5-lead-r9",
-      "at": "2026-12-10T01:20:25.843Z",
-      "reason": "Lease expired while closing the verified-stale leave-calendar route record; checkout reviewed, no claims, known WIP preserved.",
+      "previousRunId": "run-20261210-g5-lead-r9",
+      "runId": "run-20261210-g5-lead-r10",
+      "at": "2026-12-10T04:26:42.078Z",
+      "reason": "Lease expired during long multi-provider ramp; checkout reviewed: HEAD c7183b8cd == remote, no task claims, known WIP only (workers on disjoint modules plus preserved globals.css/procurement), user policy change recorded locally not in ledger yet.",
       "wipReviewed": true,
       "previousRunStopped": true
     },
