@@ -759,6 +759,697 @@ pub fn benefit_election_items(
         .collect()
 }
 
+/// Percent-encodes one path segment exactly like the retained
+/// `encodeURIComponent` calls in the domain-work hrefs.
+fn encode_uri_component(value: &str) -> String {
+    let mut encoded = String::with_capacity(value.len());
+    for byte in value.bytes() {
+        if byte.is_ascii_alphanumeric()
+            || matches!(
+                byte,
+                b'-' | b'_' | b'.' | b'!' | b'~' | b'*' | b'\'' | b'(' | b')'
+            )
+        {
+            encoded.push(byte as char);
+        } else {
+            encoded.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    encoded
+}
+
+/// Exact retained `minorToDecimal` at scale 2.
+fn minor_to_decimal(value: i64) -> String {
+    let negative = value < 0;
+    let absolute = value.unsigned_abs();
+    format!(
+        "{}{}.{:02}",
+        if negative { "-" } else { "" },
+        absolute / 100,
+        absolute % 100
+    )
+}
+
+fn presentation(
+    title: String,
+    detail: String,
+    status: &str,
+    responsible_queue: &str,
+    next_action: &str,
+    blocker: Option<String>,
+    due_at: Option<i64>,
+) -> Option<WorkItemPresentation> {
+    Some(WorkItemPresentation {
+        title,
+        detail,
+        status: status.to_owned(),
+        due_at,
+        responsible_queue: responsible_queue.to_owned(),
+        next_action: next_action.to_owned(),
+        blocker,
+    })
+}
+
+/// One People-owned expense read row plus the presentation/purchase facts the
+/// retained TypeScript expense read model attaches (`can_post`, `can_pay`,
+/// `can_decide`, `current_approver_id`, `approval_blocked_reason` and the
+/// `expense_purchase_*` markers). A missing (`None`) purchase marker retains
+/// the original disabled-mode policy, exactly like the TypeScript
+/// `!== 0` checks.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ExpenseWorkRow {
+    pub id: String,
+    pub legal_name: String,
+    pub merchant: Option<String>,
+    pub currency: Option<String>,
+    pub amount_minor: Option<i64>,
+    pub tax_minor: i64,
+    pub outstanding_minor: Option<i64>,
+    pub status: String,
+    pub workflow_version: i64,
+    pub workflow_stage: Option<String>,
+    pub created_by: String,
+    pub prepared_by: Option<String>,
+    pub claimant_user_id: Option<String>,
+    pub approved_by: Option<String>,
+    pub cancelled_at: Option<i64>,
+    pub current_approver_id: Option<String>,
+    pub can_decide: i64,
+    pub can_post: i64,
+    pub can_pay: i64,
+    pub approval_blocked_reason: Option<String>,
+    pub expense_purchase_new_work: Option<i64>,
+    pub expense_purchase_settle_existing: Option<i64>,
+    pub updated_at: i64,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ExpenseWorkAuthority<'a> {
+    pub actor_user_id: &'a str,
+    pub can_post_expenses: bool,
+    pub can_pay: bool,
+    pub can_manage_iam: bool,
+    pub finance_scope: bool,
+}
+
+/// Mirrors the expense branch of `getDomainWork`
+/// (`application/domain-work.ts`): exact-actor (no alias) independence and
+/// ownership, the retained post/reimburse posting rules and the
+/// new-work/settle-existing purchase markers.
+pub fn expense_items(
+    rows: &[ExpenseWorkRow],
+    authority: &ExpenseWorkAuthority<'_>,
+) -> Vec<WorkItemFact> {
+    let actor = authority.actor_user_id;
+    let matches_actor = |value: &Option<String>| value.as_deref() == Some(actor);
+    rows.iter()
+        .filter_map(|row| {
+            let independent = row.created_by != actor
+                && !matches_actor(&row.prepared_by)
+                && !matches_actor(&row.claimant_user_id);
+            let own = !independent;
+            // Missing markers retain the original disabled-mode policy.
+            let may_settle = row.expense_purchase_settle_existing != Some(0);
+            let post = may_settle
+                && (row.can_post == 1
+                    || (row.workflow_version != 2
+                        && authority.finance_scope
+                        && independent
+                        && authority.can_post_expenses
+                        && row.status == "approved"));
+            let reimburse = may_settle
+                && (if row.workflow_version == 2 {
+                    row.can_pay == 1
+                } else {
+                    authority.finance_scope
+                        && independent
+                        && authority.can_pay
+                        && row.status == "posted"
+                });
+            let may_edit = row.cancelled_at.is_none()
+                && matches!(row.status.as_str(), "draft" | "rejected")
+                && (row.created_by == actor || matches_actor(&row.claimant_user_id));
+            let can_edit = row.expense_purchase_new_work != Some(0) && may_edit;
+            let may_review = row.can_decide == 1
+                && (row.workflow_version == 2
+                    || row.current_approver_id.as_deref() == Some(actor))
+                && row.status == "in_review"
+                && independent;
+            let can_review = may_settle && may_review;
+            let actionable = can_edit || can_review || post || reimburse;
+            let blocked_for_manager = row
+                .approval_blocked_reason
+                .as_deref()
+                .is_some_and(|reason| !reason.is_empty())
+                && authority.can_manage_iam;
+            let settled_history = row.approved_by.as_deref() == Some(actor)
+                && matches!(row.status.as_str(), "reimbursed" | "cancelled");
+            if !actionable && !own && !blocked_for_manager && !settled_history {
+                return None;
+            }
+            let terminal = matches!(row.status.as_str(), "reimbursed" | "cancelled");
+            let stage = row.workflow_stage.as_deref().unwrap_or("");
+            let next_action = if matches!(row.status.as_str(), "draft" | "rejected") {
+                "Complete and submit claim"
+            } else if stage == "accounts_review" {
+                "Verify documents and prepare accounting details"
+            } else if stage == "gl_posting" {
+                "Review Debit / Credit and post GL"
+            } else if stage == "accounts_approval" {
+                "Approve accounting for GL review"
+            } else if stage == "payment" || reimburse {
+                "Record payment with a bank slip"
+            } else if row.status == "in_review" {
+                "Review receipt and business purpose"
+            } else if terminal {
+                "No further action"
+            } else {
+                "Wait for the responsible queue"
+            };
+            let responsible_queue = if stage == "accounts_review" {
+                "Accounts review"
+            } else if stage == "accounts_approval" {
+                "Accounts manager"
+            } else if stage == "payment" || reimburse {
+                "Treasury"
+            } else if row.status == "in_review" {
+                "Department approval"
+            } else if own {
+                "Claimant"
+            } else {
+                "Expense processing"
+            };
+            let mut relationships = Vec::new();
+            if own {
+                relationships.push("requested".to_owned());
+            }
+            if can_review || post {
+                relationships.push("approval".to_owned());
+            }
+            if reimburse {
+                relationships.push("assigned".to_owned());
+            }
+            let outstanding = row
+                .outstanding_minor
+                .unwrap_or_else(|| row.amount_minor.unwrap_or(0) + row.tax_minor);
+            let detail_lead = if actionable {
+                if row.status == "in_review" {
+                    "Review receipt and business purpose"
+                } else if post {
+                    "Post approved obligation"
+                } else if reimburse {
+                    "Record reimbursement"
+                } else {
+                    "Complete and submit claim"
+                }
+            } else if terminal {
+                "Expense completed"
+            } else {
+                "Waiting for expense processing"
+            };
+            let merchant = row
+                .merchant
+                .as_deref()
+                .filter(|value| !value.is_empty())
+                .unwrap_or("Expense draft");
+            let title = format!("{} · {}", row.legal_name, merchant);
+            let detail = format!(
+                "{} · {} {}",
+                detail_lead,
+                row.currency.as_deref().unwrap_or(""),
+                minor_to_decimal(outstanding)
+            );
+            Some(WorkItemFact {
+                id: format!("expense:{}", row.id),
+                kind: "expense".into(),
+                queue: if actionable {
+                    WorkQueue::Todo
+                } else if terminal {
+                    WorkQueue::Completed
+                } else {
+                    WorkQueue::Waiting
+                },
+                can_act: Some(actionable),
+                action_kind: Some(
+                    if can_review && stage != "accounts_review" {
+                        "approval"
+                    } else {
+                        "work"
+                    }
+                    .into(),
+                ),
+                relationships,
+                updated_at: row.updated_at,
+                source_id: Some(row.id.clone()),
+                presentation: presentation(
+                    title,
+                    detail,
+                    &row.status,
+                    responsible_queue,
+                    next_action,
+                    None,
+                    None,
+                ),
+                href: format!("/expenses/{}", row.id),
+            })
+        })
+        .collect()
+}
+
+/// One Inventory count row plus its per-row purchase axes
+/// (`countSourceAccess(id)` new-work/settle-existing; `None` is a disabled
+/// mode or a map miss, which the retained ports treat as admitted).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct StockCountWorkRow {
+    pub id: String,
+    pub number: String,
+    pub warehouse_name: String,
+    pub status: String,
+    pub created_by: String,
+    pub prepared_by: Option<String>,
+    pub approved_by: Option<String>,
+    pub initial_physical_source: bool,
+    pub manufacturing_initial_physical_source: bool,
+    pub purchase_new_work: Option<bool>,
+    pub purchase_settle_existing: Option<bool>,
+    pub updated_at: i64,
+}
+
+pub struct StockCountWorkAuthority<'a> {
+    pub actor_user_id: &'a str,
+    pub can_prepare: bool,
+    pub can_approve: bool,
+    pub same_person: &'a dyn Fn(&str) -> bool,
+}
+
+/// Mirrors the stock-count branch of `getDomainWork`: edit/review predicates
+/// from the Inventory count domain, intersected with the per-row purchase
+/// axes, then the retained own/approved-posted retention rule.
+pub fn stock_count_items(
+    rows: &[StockCountWorkRow],
+    authority: &StockCountWorkAuthority<'_>,
+) -> Vec<WorkItemFact> {
+    let same = authority.same_person;
+    rows.iter()
+        .filter_map(|row| {
+            let own = same(&row.created_by)
+                || row
+                    .prepared_by
+                    .as_deref()
+                    .is_some_and(|value| same(value));
+            let editable = authority.can_prepare
+                && matches!(row.status.as_str(), "draft" | "rejected")
+                && own
+                && row.purchase_new_work.unwrap_or(true);
+            let review = authority.can_approve
+                && matches!(row.status.as_str(), "submitted" | "approved")
+                && !own
+                && row.purchase_settle_existing.unwrap_or(true);
+            if !editable
+                && !review
+                && !own
+                && !(row.approved_by.as_deref() == Some(authority.actor_user_id)
+                    && row.status == "posted")
+            {
+                return None;
+            }
+            let terminal = matches!(row.status.as_str(), "posted" | "cancelled");
+            let detail = if review {
+                "Review physical count and post inventory adjustment"
+            } else if editable {
+                "Complete and submit physical count"
+            } else if terminal {
+                "Stock count completed"
+            } else {
+                "Waiting for independent finance review"
+            };
+            let mut relationships = Vec::new();
+            if own {
+                relationships.push("requested".to_owned());
+            }
+            if review {
+                relationships.push("approval".to_owned());
+            }
+            if editable {
+                relationships.push("assigned".to_owned());
+            }
+            let href = if row.manufacturing_initial_physical_source {
+                format!(
+                    "/production/manufacturing/settings/initial-stock/{}",
+                    encode_uri_component(&row.id)
+                )
+            } else if row.initial_physical_source {
+                format!(
+                    "/customers-sales/sales/settings/initial-stock/{}",
+                    encode_uri_component(&row.id)
+                )
+            } else {
+                format!("/stock-counts/{}", row.id)
+            };
+            let title = format!("{} · {}", row.number, row.warehouse_name);
+            Some(WorkItemFact {
+                id: format!("stock_count:{}", row.id),
+                kind: "stock_count".into(),
+                queue: if editable || review {
+                    WorkQueue::Todo
+                } else if terminal {
+                    WorkQueue::Completed
+                } else {
+                    WorkQueue::Waiting
+                },
+                can_act: Some(editable || review),
+                action_kind: Some(
+                    if review && row.status == "submitted" {
+                        "approval"
+                    } else {
+                        "work"
+                    }
+                    .into(),
+                ),
+                relationships,
+                updated_at: row.updated_at,
+                source_id: Some(row.id.clone()),
+                presentation: presentation(
+                    title,
+                    detail.to_owned(),
+                    &row.status,
+                    if review { "Finance review" } else { "Warehouse" },
+                    detail,
+                    None,
+                    None,
+                ),
+                href,
+            })
+        })
+        .collect()
+}
+
+/// One Inventory transfer row plus its source-level purchase axes
+/// (`transferSourceAccess` new-work/settle-existing; `None` admits).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TransferWorkRow {
+    pub id: String,
+    pub number: String,
+    pub source_warehouse_name: String,
+    pub target_warehouse_name: String,
+    pub source_branch_id: Option<String>,
+    pub target_branch_id: Option<String>,
+    pub delivery_mode: Option<String>,
+    pub status: String,
+    pub created_by: String,
+    pub prepared_by: Option<String>,
+    pub approved_by: Option<String>,
+    pub purchase_new_work: Option<bool>,
+    pub purchase_settle_existing: Option<bool>,
+    pub updated_at: i64,
+}
+
+pub struct TransferWorkAuthority<'a> {
+    pub actor_user_id: &'a str,
+    pub branch_id: Option<&'a str>,
+    pub can_prepare: bool,
+    pub can_review: bool,
+    pub same_person: &'a dyn Fn(&str) -> bool,
+}
+
+/// Mirrors the transfer branch of `getDomainWork`: edit/review predicates
+/// from the Inventory transfer domain intersected with the purchase axes,
+/// then the retained own/approved-terminal retention rule.
+pub fn transfer_items(
+    rows: &[TransferWorkRow],
+    authority: &TransferWorkAuthority<'_>,
+) -> Vec<WorkItemFact> {
+    let same = authority.same_person;
+    rows.iter()
+        .filter_map(|row| {
+            let own = same(&row.created_by)
+                || row
+                    .prepared_by
+                    .as_deref()
+                    .is_some_and(|value| same(value));
+            let editable = authority.can_prepare
+                && authority
+                    .branch_id
+                    .is_none_or(|branch| row.source_branch_id.as_deref() == Some(branch))
+                && matches!(row.status.as_str(), "draft" | "rejected")
+                && own
+                && row.purchase_new_work.unwrap_or(true);
+            let review = authority.can_review
+                && authority.branch_id.is_none_or(|branch| {
+                    authority.can_prepare
+                        && row.target_branch_id.as_deref() == Some(branch)
+                })
+                && row.status == "submitted"
+                && !own
+                && row.purchase_settle_existing.unwrap_or(true);
+            let terminal = matches!(row.status.as_str(), "posted" | "cancelled");
+            if !editable
+                && !review
+                && !own
+                && !(row.approved_by.as_deref() == Some(authority.actor_user_id) && terminal)
+            {
+                return None;
+            }
+            let detail = if review {
+                "Confirm receiving quantities and post transfer"
+            } else if editable {
+                "Complete and submit warehouse transfer"
+            } else if terminal {
+                "Warehouse transfer completed"
+            } else {
+                "Waiting for receiving review"
+            };
+            let mut relationships = Vec::new();
+            if own {
+                relationships.push("requested".to_owned());
+            }
+            if review {
+                relationships.push("approval".to_owned());
+            }
+            if editable {
+                relationships.push("assigned".to_owned());
+            }
+            let title = format!(
+                "{} · {} → {}",
+                row.number, row.source_warehouse_name, row.target_warehouse_name
+            );
+            Some(WorkItemFact {
+                id: format!("transfer:{}", row.id),
+                kind: "transfer".into(),
+                queue: if editable || review {
+                    WorkQueue::Todo
+                } else if terminal {
+                    WorkQueue::Completed
+                } else {
+                    WorkQueue::Waiting
+                },
+                can_act: Some(editable || review),
+                action_kind: Some(
+                    if review
+                        && row.status == "submitted"
+                        && row.delivery_mode.as_deref() == Some("transit")
+                    {
+                        "approval"
+                    } else {
+                        "work"
+                    }
+                    .into(),
+                ),
+                relationships,
+                updated_at: row.updated_at,
+                source_id: Some(row.id.clone()),
+                presentation: presentation(
+                    title,
+                    detail.to_owned(),
+                    &row.status,
+                    if review {
+                        "Receiving warehouse"
+                    } else {
+                        "Source warehouse"
+                    },
+                    detail,
+                    None,
+                    None,
+                ),
+                href: format!("/stock-transfers/{}", row.id),
+            })
+        })
+        .collect()
+}
+
+/// One Operations staff-task row plus its retained `taskWorkState` facts
+/// (permitted actions, blocked reason and current approver name).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct StaffTaskWorkRow {
+    pub id: String,
+    pub title: String,
+    pub state: String,
+    pub assignee_name: String,
+    pub assignee_user_id: String,
+    pub creator_user_id: String,
+    pub project_title: Option<String>,
+    pub due_at: Option<i64>,
+    pub updated_at: i64,
+    pub permitted_actions: Vec<String>,
+    pub blocked_reason: Option<String>,
+    pub current_approver_name: Option<String>,
+}
+
+/// Mirrors `getStaffWork`: every visible task is retained; the queue follows
+/// actionable permitted actions, then terminal state.
+pub fn staff_task_items(rows: &[StaffTaskWorkRow], actor_user_id: &str) -> Vec<WorkItemFact> {
+    rows.iter()
+        .map(|row| {
+            let actionable = row.permitted_actions.iter().any(|action| {
+                matches!(
+                    action.as_str(),
+                    "edit"
+                        | "submit"
+                        | "start"
+                        | "save-progress"
+                        | "complete"
+                        | "approve"
+                        | "reject"
+                )
+            });
+            let terminal = matches!(row.state.as_str(), "completed" | "cancelled");
+            let can_approve = row.permitted_actions.iter().any(|action| action == "approve");
+            let responsible_queue = row
+                .current_approver_name
+                .clone()
+                .unwrap_or_else(|| row.assignee_name.clone());
+            let detail = if let Some(blocked) = &row.blocked_reason {
+                format!("Blocked: {blocked}")
+            } else if let Some(approver) = &row.current_approver_name {
+                format!("Awaiting {approver}")
+            } else {
+                format!(
+                    "{} · {}",
+                    row.assignee_name,
+                    row.project_title.as_deref().unwrap_or("Operational task")
+                )
+            };
+            let mut relationships = Vec::new();
+            if row.creator_user_id == actor_user_id {
+                relationships.push("requested".to_owned());
+            }
+            if row.assignee_user_id == actor_user_id {
+                relationships.push("assigned".to_owned());
+            }
+            if can_approve {
+                relationships.push("approval".to_owned());
+            }
+            WorkItemFact {
+                id: format!("staff_task:{}", row.id),
+                kind: "staff_task".into(),
+                queue: if actionable {
+                    WorkQueue::Todo
+                } else if terminal {
+                    WorkQueue::Completed
+                } else {
+                    WorkQueue::Waiting
+                },
+                can_act: Some(actionable),
+                action_kind: Some(if can_approve { "approval" } else { "work" }.into()),
+                relationships,
+                updated_at: row.updated_at,
+                source_id: Some(row.id.clone()),
+                presentation: presentation(
+                    row.title.clone(),
+                    detail,
+                    &row.state,
+                    &responsible_queue,
+                    if actionable {
+                        "Continue staff task"
+                    } else if terminal {
+                        "No further action"
+                    } else {
+                        "Wait for the responsible queue"
+                    },
+                    row.blocked_reason.clone(),
+                    row.due_at,
+                ),
+                href: format!("/staff-tasks/{}", row.id),
+            }
+        })
+        .collect()
+}
+
+/// One People leave row as the retained `getWork` read shapes it: queue and
+/// approval facts are already decided by that read, so this mapping only
+/// applies the `work-items.ts` leave projection.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct LeaveWorkRow {
+    pub id: String,
+    pub number: String,
+    pub state: String,
+    pub start_date: String,
+    pub days: i64,
+    pub handover_note: String,
+    pub queue: String,
+    pub is_approval: bool,
+    pub current_approver: Option<String>,
+    pub blocked_reason: Option<String>,
+    pub created_by: String,
+    pub updated_at: i64,
+}
+
+/// Mirrors the leave job in `application/work-items.ts`. The retained item
+/// carries no `canAct` fact, so `can_act` stays `None`.
+pub fn leave_items(rows: &[LeaveWorkRow], actor_user_id: &str) -> Vec<WorkItemFact> {
+    rows.iter()
+        .map(|row| {
+            let detail = if let Some(blocked) = &row.blocked_reason {
+                blocked.clone()
+            } else if let Some(approver) = &row.current_approver {
+                format!("Awaiting {approver}")
+            } else {
+                format!(
+                    "{} · {} days · {}",
+                    row.start_date, row.days, row.handover_note
+                )
+            };
+            let responsible_queue = row
+                .current_approver
+                .clone()
+                .unwrap_or_else(|| "Requester".to_owned());
+            let mut relationships = Vec::new();
+            if row.created_by == actor_user_id {
+                relationships.push("requested".to_owned());
+            }
+            if row.is_approval {
+                relationships.push("approval".to_owned());
+            }
+            WorkItemFact {
+                id: format!("leave:{}", row.id),
+                kind: "leave".into(),
+                queue: queue(&row.queue),
+                can_act: None,
+                action_kind: Some(if row.is_approval { "approval" } else { "work" }.into()),
+                relationships,
+                updated_at: row.updated_at,
+                source_id: Some(row.id.clone()),
+                presentation: presentation(
+                    format!("Leave request · {}", row.number),
+                    detail,
+                    &row.state,
+                    &responsible_queue,
+                    if row.is_approval {
+                        "Review leave request"
+                    } else if row.queue == "completed" {
+                        "No further action"
+                    } else {
+                        "Wait for the responsible queue"
+                    },
+                    row.blocked_reason.clone(),
+                    None,
+                ),
+                href: format!("/tasks/people_payroll/{}", row.id),
+            }
+        })
+        .collect()
+}
+
 pub struct CustomerDuplicateAuthority {
     pub can_read: bool,
     pub can_sales: bool,
@@ -1555,5 +2246,361 @@ mod tests {
         assert_eq!(mapped.updated_at, 42);
         assert_eq!(mapped.relationships, ["team"]);
         assert_eq!(mapped.queue, WorkQueue::Todo);
+    }
+
+    fn expense_row(status: &str, created_by: &str) -> ExpenseWorkRow {
+        ExpenseWorkRow {
+            id: "expense-1".into(),
+            legal_name: "Acme Co".into(),
+            merchant: None,
+            currency: Some("THB".into()),
+            amount_minor: Some(1000),
+            tax_minor: 70,
+            outstanding_minor: None,
+            status: status.into(),
+            workflow_version: 2,
+            workflow_stage: Some("department_approval".into()),
+            created_by: created_by.into(),
+            prepared_by: None,
+            claimant_user_id: None,
+            approved_by: None,
+            cancelled_at: None,
+            current_approver_id: None,
+            can_decide: 0,
+            can_post: 0,
+            can_pay: 0,
+            approval_blocked_reason: None,
+            expense_purchase_new_work: None,
+            expense_purchase_settle_existing: None,
+            updated_at: 9,
+        }
+    }
+
+    fn expense_authority(actor: &str) -> ExpenseWorkAuthority<'_> {
+        ExpenseWorkAuthority {
+            actor_user_id: actor,
+            can_post_expenses: true,
+            can_pay: true,
+            can_manage_iam: false,
+            finance_scope: true,
+        }
+    }
+
+    #[test]
+    fn expenses_keep_own_editable_claims_and_drop_unrelated_waiting_rows() {
+        let own = expense_items(&[expense_row("draft", "claimant")], &expense_authority("claimant"));
+        assert_eq!(own.len(), 1);
+        assert_eq!(own[0].id, "expense:expense-1");
+        assert_eq!(own[0].kind, "expense");
+        assert_eq!(own[0].queue, WorkQueue::Todo);
+        assert_eq!(own[0].can_act, Some(true));
+        assert_eq!(own[0].relationships, ["requested"]);
+        assert_eq!(own[0].href, "/expenses/expense-1");
+        assert_eq!(
+            own[0].presentation.as_ref().unwrap().detail,
+            "Complete and submit claim · THB 10.70"
+        );
+        // A stranger's non-actionable claim is retained nowhere.
+        let mut stranger = expense_row("approved", "someone");
+        stranger.workflow_stage = Some("payment".into());
+        assert!(expense_items(&[stranger], &expense_authority("claimant")).is_empty());
+        assert!(expense_items(&[], &expense_authority("claimant")).is_empty());
+    }
+
+    #[test]
+    fn expenses_follow_review_independence_and_purchase_markers() {
+        let mut review = expense_row("in_review", "creator");
+        review.can_decide = 1;
+        let items = expense_items(&[review.clone()], &expense_authority("approver"));
+        assert_eq!(items[0].queue, WorkQueue::Todo);
+        assert_eq!(items[0].action_kind.as_deref(), Some("approval"));
+        assert_eq!(items[0].relationships, ["approval"]);
+        assert_eq!(
+            items[0].presentation.as_ref().unwrap().responsible_queue,
+            "Department approval"
+        );
+        // The creator cannot review their own claim; as its owner they still
+        // retain the waiting claim row (the retained own-claim retention).
+        let own_view = expense_items(&[review.clone()], &expense_authority("creator"));
+        assert_eq!(own_view.len(), 1);
+        assert_eq!(own_view[0].can_act, Some(false));
+        assert_eq!(own_view[0].queue, WorkQueue::Waiting);
+        review.expense_purchase_settle_existing = Some(0);
+        assert!(expense_items(&[review], &expense_authority("approver")).is_empty());
+        // new-work=0 removes the edit fact but the own claim stays visible.
+        let mut own = expense_row("draft", "claimant");
+        own.expense_purchase_new_work = Some(0);
+        let items = expense_items(&[own], &expense_authority("claimant"));
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].can_act, Some(false));
+        assert_eq!(items[0].queue, WorkQueue::Waiting);
+    }
+
+    #[test]
+    fn expenses_follow_legacy_post_and_reimburse_rules() {
+        // workflow_version 1 + approved + finance scope + independent +
+        // expense.approve => postable (approval relationship).
+        let mut postable = expense_row("approved", "creator");
+        postable.workflow_version = 1;
+        postable.workflow_stage = Some("gl_posting".into());
+        let items = expense_items(&[postable], &expense_authority("finance"));
+        assert_eq!(items[0].can_act, Some(true));
+        assert_eq!(items[0].relationships, ["approval"]);
+        assert_eq!(
+            items[0].presentation.as_ref().unwrap().detail,
+            "Post approved obligation · THB 10.70"
+        );
+        // workflow_version 2 posted claim payable only through can_pay.
+        let mut payable = expense_row("posted", "creator");
+        payable.workflow_stage = Some("payment".into());
+        payable.can_pay = 1;
+        let items = expense_items(&[payable], &expense_authority("treasury"));
+        assert_eq!(items[0].relationships, ["assigned"]);
+        assert_eq!(
+            items[0].presentation.as_ref().unwrap().responsible_queue,
+            "Treasury"
+        );
+    }
+
+    fn count_row(status: &str, created_by: &str) -> StockCountWorkRow {
+        StockCountWorkRow {
+            id: "count-1".into(),
+            number: "CNT-1".into(),
+            warehouse_name: "Main".into(),
+            status: status.into(),
+            created_by: created_by.into(),
+            prepared_by: None,
+            approved_by: None,
+            initial_physical_source: false,
+            manufacturing_initial_physical_source: false,
+            purchase_new_work: None,
+            purchase_settle_existing: None,
+            updated_at: 7,
+        }
+    }
+
+    #[test]
+    fn stock_counts_follow_edit_review_and_purchase_axes() {
+        let same = |id: &str| id == "warehouse-user";
+        let authority = StockCountWorkAuthority {
+            actor_user_id: "warehouse-user",
+            can_prepare: true,
+            can_approve: false,
+            same_person: &same,
+        };
+        let own = stock_count_items(&[count_row("draft", "warehouse-user")], &authority);
+        assert_eq!(own.len(), 1);
+        assert_eq!(own[0].kind, "stock_count");
+        assert_eq!(own[0].queue, WorkQueue::Todo);
+        assert_eq!(own[0].relationships, ["requested", "assigned"]);
+        assert_eq!(own[0].href, "/stock-counts/count-1");
+        // Independent reviewer shape.
+        let reviewer = StockCountWorkAuthority {
+            actor_user_id: "finance-user",
+            can_prepare: false,
+            can_approve: true,
+            same_person: &|id: &str| id == "finance-user",
+        };
+        let review = stock_count_items(&[count_row("submitted", "warehouse-user")], &reviewer);
+        assert_eq!(review[0].action_kind.as_deref(), Some("approval"));
+        assert_eq!(review[0].relationships, ["approval"]);
+        assert_eq!(
+            review[0].presentation.as_ref().unwrap().responsible_queue,
+            "Finance review"
+        );
+        // settle-existing=0 removes the review fact; an unrelated submitted
+        // count is then retained nowhere.
+        let mut denied = count_row("submitted", "warehouse-user");
+        denied.purchase_settle_existing = Some(false);
+        assert!(stock_count_items(&[denied], &reviewer).is_empty());
+        assert!(stock_count_items(&[], &authority).is_empty());
+    }
+
+    #[test]
+    fn stock_counts_route_initial_physical_sources_to_their_landings() {
+        let same = |id: &str| id == "user";
+        let authority = StockCountWorkAuthority {
+            actor_user_id: "user",
+            can_prepare: true,
+            can_approve: false,
+            same_person: &same,
+        };
+        let mut initial = count_row("draft", "user");
+        initial.initial_physical_source = true;
+        initial.id = "count 1".into();
+        let items = stock_count_items(&[initial], &authority);
+        assert_eq!(
+            items[0].href,
+            "/customers-sales/sales/settings/initial-stock/count%201"
+        );
+        let mut manufacturing = count_row("draft", "user");
+        manufacturing.manufacturing_initial_physical_source = true;
+        let items = stock_count_items(&[manufacturing], &authority);
+        assert_eq!(
+            items[0].href,
+            "/production/manufacturing/settings/initial-stock/count-1"
+        );
+    }
+
+    fn transfer_row(status: &str, created_by: &str) -> TransferWorkRow {
+        TransferWorkRow {
+            id: "transfer-1".into(),
+            number: "TR-1".into(),
+            source_warehouse_name: "Source".into(),
+            target_warehouse_name: "Target".into(),
+            source_branch_id: Some("branch-a".into()),
+            target_branch_id: Some("branch-b".into()),
+            delivery_mode: Some("transit".into()),
+            status: status.into(),
+            created_by: created_by.into(),
+            prepared_by: None,
+            approved_by: None,
+            purchase_new_work: None,
+            purchase_settle_existing: None,
+            updated_at: 5,
+        }
+    }
+
+    #[test]
+    fn transfers_follow_branch_scope_review_and_terminal_retention() {
+        let same = |id: &str| id == "source-user";
+        let authority = TransferWorkAuthority {
+            actor_user_id: "source-user",
+            branch_id: Some("branch-a"),
+            can_prepare: true,
+            can_review: false,
+            same_person: &same,
+        };
+        let own = transfer_items(&[transfer_row("draft", "source-user")], &authority);
+        assert_eq!(own.len(), 1);
+        assert_eq!(own[0].kind, "transfer");
+        assert_eq!(own[0].queue, WorkQueue::Todo);
+        assert_eq!(own[0].href, "/stock-transfers/transfer-1");
+        assert_eq!(own[0].relationships, ["requested", "assigned"]);
+        // A branch-scoped actor cannot edit another branch's transfer.
+        let other_branch = TransferWorkAuthority {
+            actor_user_id: "source-user",
+            branch_id: Some("branch-b"),
+            can_prepare: true,
+            can_review: false,
+            same_person: &same,
+        };
+        // Another branch's actor cannot edit it, but as its creator they
+        // still retain the waiting row (the retained own-row retention).
+        let retained = transfer_items(&[transfer_row("draft", "source-user")], &other_branch);
+        assert_eq!(retained.len(), 1);
+        assert_eq!(retained[0].can_act, Some(false));
+        assert_eq!(retained[0].queue, WorkQueue::Waiting);
+        // Transit review is an approval for the receiving branch reviewer.
+        let receiver = TransferWorkAuthority {
+            actor_user_id: "receiver",
+            branch_id: Some("branch-b"),
+            can_prepare: true,
+            can_review: true,
+            same_person: &|id: &str| id == "receiver",
+        };
+        let review = transfer_items(&[transfer_row("submitted", "source-user")], &receiver);
+        assert_eq!(review[0].action_kind.as_deref(), Some("approval"));
+        assert_eq!(
+            review[0].presentation.as_ref().unwrap().responsible_queue,
+            "Receiving warehouse"
+        );
+        assert!(transfer_items(&[], &authority).is_empty());
+    }
+
+    #[test]
+    fn staff_tasks_follow_permitted_actions_blockers_and_approvers() {
+        let mut task = StaffTaskWorkRow {
+            id: "task-1".into(),
+            title: "Inspect pump".into(),
+            state: "in_progress".into(),
+            assignee_name: "Niran".into(),
+            assignee_user_id: "assignee".into(),
+            creator_user_id: "creator".into(),
+            project_title: None,
+            due_at: Some(42),
+            updated_at: 3,
+            permitted_actions: vec!["complete".into()],
+            blocked_reason: None,
+            current_approver_name: None,
+        };
+        let items = staff_task_items(&[task.clone()], "assignee");
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].kind, "staff_task");
+        assert_eq!(items[0].queue, WorkQueue::Todo);
+        assert_eq!(items[0].relationships, ["assigned"]);
+        assert_eq!(items[0].href, "/staff-tasks/task-1");
+        assert_eq!(
+            items[0].presentation.as_ref().unwrap().detail,
+            "Niran · Operational task"
+        );
+        assert_eq!(items[0].presentation.as_ref().unwrap().due_at, Some(42));
+        task.permitted_actions = vec!["approve".into()];
+        task.blocked_reason = Some("Waiting on parts".into());
+        task.current_approver_name = Some("Manager".into());
+        let items = staff_task_items(&[task], "creator");
+        assert_eq!(items[0].action_kind.as_deref(), Some("approval"));
+        assert_eq!(items[0].relationships, ["requested", "approval"]);
+        assert_eq!(
+            items[0].presentation.as_ref().unwrap().detail,
+            "Blocked: Waiting on parts"
+        );
+        assert_eq!(
+            items[0].presentation.as_ref().unwrap().responsible_queue,
+            "Manager"
+        );
+        assert!(staff_task_items(&[], "anyone").is_empty());
+    }
+
+    #[test]
+    fn leave_rows_project_queue_approval_and_relationships() {
+        let row = LeaveWorkRow {
+            id: "leave-1".into(),
+            number: "LV-1".into(),
+            state: "submitted".into(),
+            start_date: "2026-12-01".into(),
+            days: 3,
+            handover_note: "Cover arranged".into(),
+            queue: "todo".into(),
+            is_approval: true,
+            current_approver: Some("Boss".into()),
+            blocked_reason: None,
+            created_by: "requester".into(),
+            updated_at: 8,
+        };
+        let items = leave_items(&[row], "manager");
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].kind, "leave");
+        assert_eq!(items[0].queue, WorkQueue::Todo);
+        assert_eq!(items[0].can_act, None);
+        assert_eq!(items[0].action_kind.as_deref(), Some("approval"));
+        assert_eq!(items[0].relationships, ["approval"]);
+        assert_eq!(items[0].href, "/tasks/people_payroll/leave-1");
+        assert_eq!(
+            items[0].presentation.as_ref().unwrap().title,
+            "Leave request · LV-1"
+        );
+        assert_eq!(
+            items[0].presentation.as_ref().unwrap().detail,
+            "Awaiting Boss"
+        );
+        let own_row = LeaveWorkRow {
+            id: "leave-1".into(),
+            number: "LV-1".into(),
+            state: "submitted".into(),
+            start_date: "2026-12-01".into(),
+            days: 3,
+            handover_note: "Cover arranged".into(),
+            queue: "waiting".into(),
+            is_approval: false,
+            current_approver: None,
+            blocked_reason: None,
+            created_by: "requester".into(),
+            updated_at: 8,
+        };
+        let own = leave_items(&[own_row], "requester");
+        assert_eq!(own[0].relationships, ["requested"]);
+        assert_eq!(own[0].queue, WorkQueue::Waiting);
+        assert!(leave_items(&[], "anyone").is_empty());
     }
 }

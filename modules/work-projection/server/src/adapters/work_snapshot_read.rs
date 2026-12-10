@@ -4,7 +4,10 @@
 //! serializable Holding transaction. Sources without a native owner read are
 //! reported as unavailable; they are never replaced by an empty list.
 use crate::adapters::work_snapshot_sources::{
-    approval_items, maintenance_items, organization_workspace_change_items, preventive_plan_items,
+    ExpenseWorkAuthority, ExpenseWorkRow, LeaveWorkRow, StaffTaskWorkRow, StockCountWorkAuthority,
+    StockCountWorkRow, TransferWorkAuthority, TransferWorkRow, approval_items, expense_items,
+    leave_items, maintenance_items, organization_workspace_change_items, preventive_plan_items,
+    staff_task_items, stock_count_items, transfer_items,
 };
 use crate::domain::work_card_availability::{WorkItemFact, merge_work_items};
 use erpx_identity_access_server::public::command_metadata::project_command_iam;
@@ -15,7 +18,7 @@ use erpx_organization_server::public::organization_nodes::{
     ChangeFilters, OrganizationAuthority, OrganizationCommand, OrganizationCommandActor,
     PgOrganizationNodes, read_workspace,
 };
-use erpx_platform_runtime_server::public::postgres::PgTransactionError;
+use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
 use erpx_platform_shared_server::public::{BusinessError, FailureKind, TimestampMillis};
 use erpx_workflow_server::public::approval_oversight::{
     ApprovalOversightActor, PgApprovalOversight, approval_queue,
@@ -88,6 +91,99 @@ pub struct NativeWorkSnapshot {
     pub unavailable_sources: Vec<&'static str>,
 }
 
+/// Retained TypeScript job labels for the five domain sources
+/// (`application/work-items.ts`). Unlike the `WorkSource` names above, these
+/// jobs have no union name: their unavailable label in the retained snapshot
+/// is the job label, and the Work cards key on it
+/// (`ui/src/lib/work-cards.ts` `sources`).
+pub const EXPENSE_WORK_LABEL: &str = "Expense claims";
+pub const STOCK_COUNT_WORK_LABEL: &str = "Stock counts";
+pub const TRANSFER_WORK_LABEL: &str = "Warehouse transfers";
+pub const STAFF_TASK_WORK_LABEL: &str = "Tasks";
+pub const LEAVE_WORK_LABEL: &str = "Leave requests";
+
+/// Whether one domain job is constructed for this actor, mirroring the
+/// retained job construction: `stock_count`, `transfer` and `leave` are
+/// skipped for beta actors, and every source requires its production module
+/// (`people_payroll`, `inventory`, `operations`). The retained production
+/// pass applies the module filter only in production; this native snapshot
+/// applies the same unconditional module gate its Maintenance source already
+/// uses, so an actor without the module never pays for — or is degraded by —
+/// that owner's read. A skipped source is absent, never unavailable.
+fn domain_source_applicable(beta: bool, modules: &[String], module: &str, beta_skips: bool) -> bool {
+    (!beta || !beta_skips) && modules.iter().any(|enabled| enabled == module)
+}
+
+/// The domain labels an unbound probe leaves unavailable, in retained job
+/// order. A bound probe leaves no label gap: a bound source that fails to
+/// read degrades by its exact label instead (see `source_unavailable`).
+fn domain_unavailable_labels(beta: bool, modules: &[String], probe_bound: bool) -> Vec<&'static str> {
+    if probe_bound {
+        return Vec::new();
+    }
+    let mut labels = Vec::new();
+    if domain_source_applicable(beta, modules, "people_payroll", false) {
+        labels.push(EXPENSE_WORK_LABEL);
+    }
+    if domain_source_applicable(beta, modules, "inventory", true) {
+        labels.push(STOCK_COUNT_WORK_LABEL);
+        labels.push(TRANSFER_WORK_LABEL);
+    }
+    if domain_source_applicable(beta, modules, "operations", false) {
+        labels.push(STAFF_TASK_WORK_LABEL);
+    }
+    if domain_source_applicable(beta, modules, "people_payroll", true) {
+        labels.push(LEAVE_WORK_LABEL);
+    }
+    labels
+}
+
+/// Cross-owner domain reads bound by composition on the caller's own Holding
+/// connection, analogous to `ExpenseCreationProbe` /
+/// `RoutingAttentionProbe`. Work Projection owns applicability, the
+/// inclusion filters and the fact mapping (`work_snapshot_sources`); the
+/// binding owns only the owner reads (People expense/leave, Inventory
+/// counts/transfers, Operations staff tasks) and their purchase axes.
+///
+/// Exact contract: return the owner-visible rows for the selected context.
+/// An owner refusal the retained TypeScript adapters skip (403/404, e.g. a
+/// count list the actor cannot read) must arrive as an empty row list, not
+/// an error. Any other error keeps this module's snapshot policy: an
+/// unavailable/persistence failure degrades only that source by its label,
+/// while a tenant/permission failure fails the whole read closed.
+pub trait DomainWorkProbe: Send + Sync {
+    fn expense_rows<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        current: &'a AuthorizedWorkContext,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Vec<ExpenseWorkRow>, BusinessError>;
+    fn stock_count_rows<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        current: &'a AuthorizedWorkContext,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Vec<StockCountWorkRow>, BusinessError>;
+    fn transfer_rows<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        current: &'a AuthorizedWorkContext,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Vec<TransferWorkRow>, BusinessError>;
+    fn staff_task_rows<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        current: &'a AuthorizedWorkContext,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Vec<StaffTaskWorkRow>, BusinessError>;
+    fn leave_rows<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        current: &'a AuthorizedWorkContext,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Vec<LeaveWorkRow>, BusinessError>;
+}
+
 fn approval_actor(current: &AuthorizedWorkContext) -> ApprovalOversightActor {
     let workspace = current.selection().workspace();
     let assignment = current.selection().assignment();
@@ -122,6 +218,19 @@ pub async fn read_native_work_snapshot(
     connection: &mut PgConnection,
     current: &AuthorizedWorkContext,
     now: TimestampMillis,
+) -> Result<NativeWorkSnapshot, Error> {
+    read_native_work_snapshot_with_domain_probe(connection, current, now, None).await
+}
+
+/// Same composition with the composition-bound domain probe applied. When no
+/// probe is bound, every applicable domain source stays an explicit label
+/// gap (never an empty successful read); when bound, inapplicable sources
+/// (beta/module) are not read at all and read failures degrade by label.
+pub async fn read_native_work_snapshot_with_domain_probe(
+    connection: &mut PgConnection,
+    current: &AuthorizedWorkContext,
+    now: TimestampMillis,
+    probe: Option<&dyn DomainWorkProbe>,
 ) -> Result<NativeWorkSnapshot, Error> {
     let actor = approval_actor(current);
     let mut degraded_sources: Vec<&'static str> = Vec::new();
@@ -247,6 +356,101 @@ pub async fn read_native_work_snapshot(
         }
     }
 
+    if let Some(probe) = probe {
+        let workspace = current.selection().workspace();
+        let branch_id = workspace.branch_id.as_ref().map(|id| id.as_str());
+        let department_id = workspace.department_id.as_ref().map(|id| id.as_str());
+        let actor_user_id = current.user_id().as_str();
+        let beta = current.beta();
+        let modules = current.modules();
+        let same_person = |id: &str| current.same_person_user_raw(id);
+        if domain_source_applicable(beta, modules, "people_payroll", false) {
+            match probe.expense_rows(connection, current, now).await {
+                Ok(rows) => {
+                    items.extend(expense_items(
+                        &rows,
+                        &ExpenseWorkAuthority {
+                            actor_user_id,
+                            can_post_expenses: current.has_permission("expense.approve"),
+                            can_pay: current.has_permission("finance.pay"),
+                            can_manage_iam: current.has_permission("iam.manage"),
+                            finance_scope: branch_id.is_none() && department_id.is_none(),
+                        },
+                    ));
+                }
+                Err(error) if source_unavailable(&error) => {
+                    degraded_sources.push(EXPENSE_WORK_LABEL);
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        // The retained domain port gates both Inventory lists on
+        // `canReadCounts` (no department scope + `inventory.read`); without
+        // it the sources read empty, they do not degrade.
+        let can_read_counts =
+            department_id.is_none() && current.has_permission("inventory.read");
+        if can_read_counts && domain_source_applicable(beta, modules, "inventory", true) {
+            match probe.stock_count_rows(connection, current, now).await {
+                Ok(rows) => {
+                    items.extend(stock_count_items(
+                        &rows,
+                        &StockCountWorkAuthority {
+                            actor_user_id,
+                            can_prepare: department_id.is_none()
+                                && current.has_permission("inventory.prepare"),
+                            can_approve: department_id.is_none()
+                                && branch_id.is_none()
+                                && current.has_permission("inventory.approve"),
+                            same_person: &same_person,
+                        },
+                    ));
+                }
+                Err(error) if source_unavailable(&error) => {
+                    degraded_sources.push(STOCK_COUNT_WORK_LABEL);
+                }
+                Err(error) => return Err(error),
+            }
+            match probe.transfer_rows(connection, current, now).await {
+                Ok(rows) => {
+                    items.extend(transfer_items(
+                        &rows,
+                        &TransferWorkAuthority {
+                            actor_user_id,
+                            branch_id,
+                            can_prepare: department_id.is_none()
+                                && current.has_permission("inventory.prepare"),
+                            can_review: department_id.is_none()
+                                && current.has_permission("inventory.transfer.review"),
+                            same_person: &same_person,
+                        },
+                    ));
+                }
+                Err(error) if source_unavailable(&error) => {
+                    degraded_sources.push(TRANSFER_WORK_LABEL);
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        if domain_source_applicable(beta, modules, "operations", false) {
+            match probe.staff_task_rows(connection, current, now).await {
+                Ok(rows) => items.extend(staff_task_items(&rows, actor_user_id)),
+                Err(error) if source_unavailable(&error) => {
+                    degraded_sources.push(STAFF_TASK_WORK_LABEL);
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        if domain_source_applicable(beta, modules, "people_payroll", true) {
+            match probe.leave_rows(connection, current, now).await {
+                Ok(rows) => items.extend(leave_items(&rows, actor_user_id)),
+                Err(error) if source_unavailable(&error) => {
+                    degraded_sources.push(LEAVE_WORK_LABEL);
+                }
+                Err(error) => return Err(error),
+            }
+        }
+    }
+
     let mut unavailable_sources = UNAVAILABLE_SOURCES.to_vec();
     unavailable_sources.retain(|source| {
         !matches!(
@@ -254,6 +458,11 @@ pub async fn read_native_work_snapshot(
             "maintenanceWork" | "preventivePlanWork" | "organizationChangeWork"
         )
     });
+    unavailable_sources.extend(domain_unavailable_labels(
+        current.beta(),
+        current.modules(),
+        probe.is_some(),
+    ));
     // Read failures stay visible as the exact source gap. The caller renders an
     // unknown Work count and an incomplete attention list from these labels; it
     // never renders the successful empty snapshot a failure would otherwise fake.
@@ -356,5 +565,63 @@ mod tests {
                 .iter()
                 .all(|source| unique.insert(*source))
         );
+    }
+
+    fn modules(names: &[&str]) -> Vec<String> {
+        names.iter().map(|name| (*name).to_owned()).collect()
+    }
+
+    #[test]
+    fn domain_applicability_mirrors_beta_and_module_job_construction() {
+        let all = modules(&["people_payroll", "inventory", "operations"]);
+        // Non-beta: every domain job is constructed.
+        assert!(domain_source_applicable(false, &all, "people_payroll", false));
+        assert!(domain_source_applicable(false, &all, "inventory", true));
+        assert!(domain_source_applicable(false, &all, "operations", false));
+        assert!(domain_source_applicable(false, &all, "people_payroll", true));
+        // Beta: expense and staff tasks remain; stock_count, transfer and
+        // leave jobs are skipped entirely (absent, not unavailable).
+        assert!(domain_source_applicable(true, &all, "people_payroll", false));
+        assert!(!domain_source_applicable(true, &all, "inventory", true));
+        assert!(domain_source_applicable(true, &all, "operations", false));
+        assert!(!domain_source_applicable(true, &all, "people_payroll", true));
+        // A disabled module constructs no job for its sources.
+        let partial = modules(&["people_payroll"]);
+        assert!(!domain_source_applicable(false, &partial, "inventory", true));
+        assert!(!domain_source_applicable(false, &partial, "operations", false));
+        assert!(domain_source_applicable(false, &partial, "people_payroll", false));
+    }
+
+    #[test]
+    fn unbound_domain_probe_leaves_only_applicable_labels_unavailable() {
+        let all = modules(&["people_payroll", "inventory", "operations"]);
+        assert_eq!(
+            domain_unavailable_labels(false, &all, false),
+            vec![
+                EXPENSE_WORK_LABEL,
+                STOCK_COUNT_WORK_LABEL,
+                TRANSFER_WORK_LABEL,
+                STAFF_TASK_WORK_LABEL,
+                LEAVE_WORK_LABEL,
+            ]
+        );
+        // Beta actors never carry the skipped jobs as gaps.
+        assert_eq!(
+            domain_unavailable_labels(true, &all, false),
+            vec![EXPENSE_WORK_LABEL, STAFF_TASK_WORK_LABEL]
+        );
+        // Missing modules leave no gap for their sources.
+        assert_eq!(
+            domain_unavailable_labels(false, &modules(&["people_payroll"]), false),
+            vec![EXPENSE_WORK_LABEL, LEAVE_WORK_LABEL]
+        );
+        assert!(domain_unavailable_labels(false, &[], false).is_empty());
+        // A bound probe closes every label gap; failures degrade by label
+        // through the existing degraded-source path instead.
+        assert!(domain_unavailable_labels(false, &all, true).is_empty());
+        // Domain labels never collide with the WorkSource gap list.
+        for label in domain_unavailable_labels(false, &all, false) {
+            assert!(!UNAVAILABLE_SOURCES.contains(&label), "{label}");
+        }
     }
 }
