@@ -9831,6 +9831,12 @@
         "commit": "59709ae0ba56615706ca12f04723a9b8c3e33f66",
         "bundles": [],
         "evidence": "Collaboration guard normalization: nativeCollaborationGuard widened with holdingId + spread-merge + defaults-filled forwarding, identity-pattern untouched fallback (prior no-context behavior was already untouched-inner); nativeOwnerWriteDescriptor deliberately skipped (different shape: context consumed directly for the owner-write HTTP call, no inner workflow descriptor). New suite 7/7 under the official runner after catalogue registration; collaboration unit dir 604 passed with 17 pre-existing failures (read-tail pins + wave3-env guard test, proven pre-existing). POS normalization in progress to close group B."
+      },
+      {
+        "at": "2026-12-10T08:02:04.306Z",
+        "commit": "63ec2c40b624f40c2ed248a6fdadfde6df30692b",
+        "bundles": [],
+        "evidence": "POS guard normalization closes group B: nativePosGuard widened (holdingId, spread-merge, key override honored at plan time, merged forwarding with creation defaults; forced-forwarding fallback preserved per org/agent precedent with the planning-company deviation documented), nativePosEffect widened via the shared type, nativePosWrite deliberately skipped (different shape, all-required context consumed directly). New suite 8/8 under the official runner after catalogue registration; POS unit dir 631/631; tsc clean. Final sweep over manage-erpx/marketing/PMS residual subset variants in progress on the same session."
       }
     ],
     "historicalExecutionPlans": [
