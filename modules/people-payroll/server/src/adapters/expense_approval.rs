@@ -36,9 +36,12 @@
 //!   (route + notifications + guards) the retained view performs
 //!   for blocked, step-less legacy instances. This read port never
 //!   writes: such instances surface with their stored
-//!   `blocked_reason`. The workflow command path retains the
-//!   initialization; composition may bind the full workflow view
-//!   instead if it wants the side effect inside its unit.
+//!   `blocked_reason`. The trigger predicate, detection reads and
+//!   init-request builder are landed owner-side in
+//!   `legacy_approval_init` behind its composition-bound port; the
+//!   workflow command path retains the actual initialization write,
+//!   and composition may sequence the prep inside its unit (see
+//!   that module's wrapper contract).
 //! * `canOverride` IS computed by the shared
 //!   [`approval_view_for`] core (`canOverrideDepartment` over the
 //!   landed staff/reporting reads); the expense decorate simply
