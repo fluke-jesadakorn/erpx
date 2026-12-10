@@ -45,8 +45,10 @@ import { Client } from 'pg';
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
 const root = resolve(scriptDirectory, '../..');
 
-const SUPPORTED_SUITES = ['inventory.transit.integration', 'commercial.provider-legacy-grants.integration'] as const;
+const SUPPORTED_SUITES = ['inventory.transit.integration', 'commercial.provider-legacy-grants.integration', 'shared.work.native-snapshot.integration'] as const;
 const COMMERCIAL_SUITE = 'commercial.provider-legacy-grants.integration';
+const TRANSIT_SUITE = 'inventory.transit.integration';
+const WORK_SNAPSHOT_SUITE = 'shared.work.native-snapshot.integration';
 const RESERVED_PORTS = new Set([3000, 3001, 3100, 3101, 3103, 5432, 5433, 5435, 8080]);
 const FIRST_PROBE_PORT = 3310;
 const HEALTH_TIMEOUT_MS = 60_000;
@@ -556,7 +558,7 @@ function printEnvMatrix(port: number, suite: string, fixturePrefix: string): voi
   const baseUrl = `http://127.0.0.1:${port}`;
   const acme = { origin: 'https://acme.jesadakorn.com', holdingSlug: 'acme', holdingId: 'h001' };
   const company = { ...acme, companyId: PROBE_COMPANY };
-  if (suite === COMMERCIAL_SUITE) {
+  if (suite === COMMERCIAL_SUITE || suite === TRANSIT_SUITE || suite === WORK_SNAPSHOT_SUITE) {
     const companyAcme = { ...acme, companyId: 'acme-co' };
     const matrix: Record<string, unknown> = {
       ERPX_TEST_FIXTURE_PREFIX: fixturePrefix,
@@ -592,6 +594,25 @@ function printEnvMatrix(port: number, suite: string, fixturePrefix: string): voi
       ERPX_NATIVE_FINANCE_OWNER_WRITE_CONFIG: { privateBaseUrl: baseUrl, timeoutMs: 10000, holdings: [{ ...acme }] },
       ERPX_NATIVE_WORKFLOW_WAVE3_CONFIG: { privateBaseUrl: baseUrl, timeoutMs: 10000, systemHoldingId: 'h001' },
     };
+    if (suite === TRANSIT_SUITE) {
+      // Legacy generic-matrix commerce shapes transit still resolves.
+      const commerceWrite = { privateBaseUrl: baseUrl, host: 'acme.jesadakorn.com', holdingSlug: 'acme', origin: 'https://acme.jesadakorn.com', timeoutMs: 10000 };
+      matrix.ERPX_NATIVE_COMMERCE_WAVE2_CONFIG = commerceWrite;
+      matrix.ERPX_NATIVE_COMMERCE_OWNER_WRITE_CONFIG = commerceWrite;
+      // Company Money rates must resolve against this instance's leased DBs,
+      // not any ambient shell/dev config (fixture companies have no rates
+      // there, which surfaces as MANUAL_RATE_REQUIRED in saveMaster).
+      matrix.ERPX_NATIVE_FINANCE_COMPANY_MONEY_CONFIG = { privateBaseUrl: baseUrl, timeoutMs: 10000 };
+    }
+    if (suite === WORK_SNAPSHOT_SUITE) {
+      // The native Work snapshot client (ERPX_NATIVE_WORK_PROJECTION_CONFIG)
+      // reads GET /holdings/acme/work/native-snapshot on the composition
+      // binary. Scoped to this suite only: publishing it in the shared
+      // commercial/transit matrix would switch their workSnapshot() calls
+      // onto the native path.
+      matrix.ERPX_NATIVE_WORK_PROJECTION_CONFIG = { privateBaseUrl: baseUrl, timeoutMs: 10000, holdings: [{ origin: acme.origin, holdingSlug: 'acme', holdingId: 'h001' }] };
+      matrix.ERPX_NATIVE_WORK_PROJECTION_OWNER_READ_CONFIG = { privateBaseUrl: baseUrl, timeoutMs: 10000, holdings: [{ origin: acme.origin, holdingSlug: 'acme', holdingId: 'h001' }] };
+    }
     console.log('BOOT_SUITE_ENV_MATRIX_BEGIN:test.ts injects these shell exports for the lane');
     for (const [name, value] of Object.entries(matrix)) {
       // String entries (e.g. the fixture prefix) must stay bare; test.ts captures
@@ -677,14 +698,18 @@ async function run(): Promise<void> {
   const { password: _password } = assertAdminEndpoint(admin);
   void _password;
   const commercial = suite === COMMERCIAL_SUITE;
-  const fixturePrefix = commercial ? `erpx_test_${randomBytes(5).toString('hex')}` : '';
-  const control = commercial ? suiteLease(admin, `${fixturePrefix}_control_db`) : newLease(admin);
-  const controlRead = commercial ? suiteLease(admin, `${fixturePrefix}_control_read_db`) : control;
-  const holdings: Record<string, Lease> = commercial
+  // All composition suites boot the Test profile: its wave3 company
+  // allow-default admits each fixture-seeded random company, where the
+  // development-profile ephemeral config registers only PROBE_COMPANY.
+  const testProfile = commercial || suite === TRANSIT_SUITE || suite === WORK_SNAPSHOT_SUITE;
+  const fixturePrefix = testProfile ? `erpx_test_${randomBytes(5).toString('hex')}` : '';
+  const control = testProfile ? suiteLease(admin, `${fixturePrefix}_control_db`) : newLease(admin);
+  const controlRead = testProfile ? suiteLease(admin, `${fixturePrefix}_control_read_db`) : control;
+  const holdings: Record<string, Lease> = testProfile
     ? { h001: suiteLease(admin, `${fixturePrefix}_h001_db`) }
     : { h001: newLease(admin), h002: newLease(admin) };
-  const h001Read = commercial ? suiteLease(admin, `${fixturePrefix}_h001_read_db`) : holdings.h002;
-  const all = commercial ? [control, controlRead, holdings.h001, h001Read] : [control, holdings.h001, holdings.h002];
+  const h001Read = testProfile ? suiteLease(admin, `${fixturePrefix}_h001_read_db`) : holdings.h002;
+  const all = testProfile ? [control, controlRead, holdings.h001, h001Read] : [control, holdings.h001, holdings.h002];
   const adminClient = new Client({ connectionString: admin });
   await adminClient.connect();
   let child: ChildProcess | undefined;
@@ -700,18 +725,19 @@ async function run(): Promise<void> {
     }
     for (const lease of all) await createLeasedDatabase(adminClient, lease);
     await migrateDatabase(control.url, 'control');
-    if (commercial) {
+    if (testProfile) {
       // CONTROL_READ_DB stays empty: it is reserved for old-schema Control
       // upgrade cases that apply their own exact migration roots (mirrors
       // runtime-env.ts under ERPX_NATIVE_ACCOUNT_TEST_PROXY). Pre-migrating it
-      // would break the pre0036 provider-context case in this suite.
+      // would break the pre0036 provider-context case in the commercial suite
+      // (transit does not select the slot at all).
       await migrateDatabase(holdings.h001.url, 'holding-write');
       await migrateDatabase(h001Read.url, 'holding-write');
     } else {
       await migrateDatabase(holdings.h001.url, 'holding-write');
       await migrateDatabase(holdings.h002.url, 'holding-write');
     }
-    await seedControlBindings(control.url, commercial
+    await seedControlBindings(control.url, testProfile
       ? [{ id: 'h001', write: 'H001_DB', read: 'H001_READ_DB', files: 'H001_FILES' }]
       : [
           { id: 'h001', write: 'H001_DB', read: 'H001_READ_DB', files: 'H001_FILES' },
@@ -719,7 +745,7 @@ async function run(): Promise<void> {
         ]);
     // Minimal probe row, mirroring the organization_nodes seed pattern in the
     // rust-supply-package-obligations native test.
-    if (!commercial) {
+    if (!testProfile) {
       await query(
         holdings.h001.url,
         "INSERT INTO organization_nodes(id,kind,slug,display_name,company_id) VALUES('probe-co','company','probe-co','Probe','probe-co') ON CONFLICT DO NOTHING",
@@ -730,12 +756,12 @@ async function run(): Promise<void> {
     const scratch = join(root, '.scratch/dev');
     mkdirSync(scratch, { recursive: true, mode: 0o700 });
     configurationPath = join(scratch, `boot-suite-${suite}.${process.pid}.json`);
-    writeFileSync(configurationPath, JSON.stringify(commercial ? testConfiguration(port, control, controlRead, holdings.h001) : ephemeralConfiguration(port, control, holdings), null, 2) + '\n', { mode: 0o600 });
+    writeFileSync(configurationPath, JSON.stringify(testProfile ? testConfiguration(port, control, controlRead, holdings.h001) : ephemeralConfiguration(port, control, holdings), null, 2) + '\n', { mode: 0o600 });
     chmodSync(configurationPath, 0o600);
     console.log(`BOOT_SUITE_CONFIG:${configurationPath}`);
     await ensureBinary();
     const logPath = join(scratch, `boot-suite-${suite}.${process.pid}.log`);
-    child = startInstance(configurationPath, logPath, commercial ? '--test-config' : '--development-config');
+    child = startInstance(configurationPath, logPath, testProfile ? '--test-config' : '--development-config');
     console.log(`BOOT_SUITE_INSTANCE_STARTED:pid=${child.pid}`);
     await waitForHealth(port, child, logPath);
     if (commercial) {
@@ -786,7 +812,7 @@ async function run(): Promise<void> {
       console.log(`BOOT_SUITE_PROBE_NOPE:status=${missing.status}:code=${missing.code}`);
       if (missing.status !== 404 || missing.code !== 'NOT_FOUND') fail('BOOT_SUITE_PROBE_NOPE_UNEXPECTED', `${missing.status}:${missing.code}`);
     }
-    if (commercial) proxy = await startCommercialProxy(port);
+    if (testProfile) proxy = await startCommercialProxy(port);
     printEnvMatrix(proxy ? proxy.port : port, suite, fixturePrefix);
     if (serve) {
       console.log(`BOOT_SUITE_SERVE_READY:port=${port}`);
