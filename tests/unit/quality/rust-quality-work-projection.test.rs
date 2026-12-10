@@ -1,6 +1,7 @@
 //! Native Quality work projection over workspace holds, with injected source
 //! and same-person facts. Parity fixtures mirror the retained `qualityWork`
 //! WorkItem payload so client fields cannot drift between the two paths.
+use erpx_platform_shared_server::public::{BusinessError, CompanyId, RecordId, UserId};
 use erpx_quality_server::public::quality_read::{
     HoldStatus, QualityActor, QualityDetailCoreData, QualityFuture, QualityHold,
     QualityHoldProduct, QualityReadRepository, QualityWorkspaceData,
@@ -8,9 +9,9 @@ use erpx_quality_server::public::quality_read::{
 };
 use erpx_quality_server::public::quality_work::{
     FnSourceAccess, MappedSourceAccess, QualitySourceAccess, SourceAccess, quality_work,
-    quality_work_from_workspace, quality_work_with_same_person,
+    quality_work_from_workspace, quality_work_rows_denied, quality_work_with_same_person,
+    visible_quality_holds,
 };
-use erpx_platform_shared_server::public::{BusinessError, CompanyId, RecordId, UserId};
 use std::collections::BTreeMap;
 
 fn hold(status: HoldStatus, creator: &str) -> QualityHold {
@@ -311,4 +312,100 @@ fn failed_injected_source_access_propagates_as_a_business_error() {
     );
     let error = result.unwrap_err();
     assert_eq!(error.code, "QUALITY_SOURCE_UNAVAILABLE");
+}
+
+fn source_access(new_work: bool, settle_existing: bool, history: bool) -> QualitySourceAccess {
+    QualitySourceAccess {
+        new_work,
+        settle_existing,
+        history,
+        revision: "rev-1".into(),
+    }
+}
+
+#[test]
+fn work_rows_deny_to_empty_on_permission_and_department_scope() {
+    assert!(quality_work_rows_denied(&actor(&[])));
+    assert!(quality_work_rows_denied(&actor(&["quality.inspect"])));
+    let mut scoped = actor(&["quality.read", "quality.inspect"]);
+    scoped.department_id = Some(RecordId::new("department").unwrap());
+    assert!(quality_work_rows_denied(&scoped));
+    assert!(!quality_work_rows_denied(&actor(&["quality.read"])));
+}
+
+#[test]
+fn visible_holds_filter_only_on_the_history_axis() {
+    let holds = vec![hold(HoldStatus::Held, "maker")];
+
+    // Enforcement disabled (`None`) admits the row unchanged.
+    assert_eq!(
+        visible_quality_holds(holds.clone(), &open()).unwrap(),
+        holds
+    );
+
+    // History denied hides the row (the retained `qualityVisibleHolds` rule).
+    let historyless =
+        MappedSourceAccess::new().with("hold-1", Some(source_access(true, true, false)));
+    assert!(
+        visible_quality_holds(holds.clone(), &historyless)
+            .unwrap()
+            .is_empty()
+    );
+
+    // Settle/new-work axes never filter rows: settle is downgraded by the
+    // projection, new-work gates creation, not existing holds.
+    let settling =
+        MappedSourceAccess::new().with("hold-1", Some(source_access(false, false, true)));
+    assert_eq!(
+        visible_quality_holds(holds.clone(), &settling).unwrap(),
+        holds
+    );
+}
+
+#[test]
+fn visible_holds_propagate_source_errors() {
+    struct Failing;
+    impl SourceAccess for Failing {
+        fn source_access(
+            &self,
+            _hold_id: &str,
+        ) -> Result<Option<QualitySourceAccess>, BusinessError> {
+            Err(BusinessError::new(
+                erpx_platform_shared_server::public::FailureKind::Unavailable,
+                "QUALITY_SOURCE_UNAVAILABLE",
+                "Source facts unavailable.",
+            ))
+        }
+    }
+    let error = visible_quality_holds(vec![hold(HoldStatus::Held, "maker")], &Failing).unwrap_err();
+    assert_eq!(error.code, "QUALITY_SOURCE_UNAVAILABLE");
+}
+
+#[test]
+fn hold_rows_are_same_person_independent_until_the_caller_projects() {
+    // The rows port never collapses person identity: the raw creator survives
+    // verbatim, and only the caller's injected predicate changes the outcome.
+    let rows = vec![hold(HoldStatus::Held, "alias")];
+    let visible = visible_quality_holds(rows.clone(), &open()).unwrap();
+    assert_eq!(visible, rows);
+    assert_eq!(visible[0].created_by, "alias");
+
+    let exact = quality_work_from_workspace(
+        &actor(&["quality.read", "quality.inspect"]),
+        &data(HoldStatus::Held, "alias", 1),
+        &open(),
+        &|user| user == "inspector",
+    )
+    .unwrap();
+    assert!(exact.items[0].can_act);
+
+    let aliased = quality_work_from_workspace(
+        &actor(&["quality.read", "quality.inspect"]),
+        &data(HoldStatus::Held, "alias", 1),
+        &open(),
+        &|user| user == "inspector" || user == "alias",
+    )
+    .unwrap();
+    assert!(!aliased.items[0].can_act);
+    assert_eq!(aliased.items[0].relationships, vec!["requested"]);
 }
