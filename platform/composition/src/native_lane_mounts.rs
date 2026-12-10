@@ -17,6 +17,27 @@ use erpx_platform_runtime_server::public::postgres::{
 use erpx_platform_shared_server::public::{BusinessError, Clock, CompanyId, FailureKind};
 use std::sync::Arc;
 
+/// Routine-template visibility scope operand: the canonical retained
+/// visibility head (published, creator, or holding-owner assignment)
+/// adapted to the detail statement's bind numbering ($1 id, $2 company,
+/// $3 creator, $4 assignment). The trusted TRUE scope previously
+/// mounted here let any same-company actor read unpublished templates.
+struct RoutineTemplateVisibilityScope;
+
+impl erpx_operations_server::public::native_routines_detail_read::TemplateScope
+    for RoutineTemplateVisibilityScope
+{
+    fn fragment(
+        &self,
+        actor: &erpx_operations_server::public::native_routines_detail_read::TemplateActor,
+    ) -> erpx_operations_server::public::native_routines_detail_read::TemplateScopeFragment {
+        erpx_operations_server::public::native_routines_detail_read::TemplateScopeFragment {
+            predicate: "(t.published=1 OR t.creator_user_id=$3 OR EXISTS(SELECT 1 FROM assignments a WHERE a.id=$4 AND a.company_id=t.company_id AND a.revoked_at IS NULL AND a.role='holding_owner' AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)))".to_owned(),
+            binds: vec![actor.user_id.clone(), actor.assignment_id.clone()],
+        }
+    }
+}
+
 /// Merge every ready native lane router into the private API router.
 ///
 /// `pools[0]` is the control plane; `pools[i + 1]` is the pool for
@@ -1847,7 +1868,7 @@ pub fn mount(
 
     // Operations: routine-template detail read.
     router = router.merge(
-        erpx_operations_server::public::native_routines_detail_read::router_for_holdings(
+        erpx_operations_server::public::native_routines_detail_read::router_for_holdings_with_scope(
             config.holdings.iter().enumerate().map(|(i, holding)| (
                 erpx_operations_server::public::native_routines_detail_read::TemplateDetailTarget {
                     host: holding.host.clone(),
@@ -1855,6 +1876,7 @@ pub fn mount(
                 },
                 pools[i + 1].clone(),
             )).collect(),
+            Arc::new(RoutineTemplateVisibilityScope),
         ).map_err(|_| "PRIVATE_API_OPERATIONS_ROUTINE_DETAIL_INVALID")?,
     );
 

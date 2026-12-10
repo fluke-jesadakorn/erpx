@@ -210,6 +210,31 @@ pub fn router_for_holdings(
     )
 }
 
+/// Multi-pool variant with a composition-supplied scope operand.
+pub fn router_for_holdings_with_scope(
+    targets: Vec<(TemplateDetailTarget, DatabasePool)>,
+    scope: Arc<dyn crate::application::routine_template_read::TemplateScope>,
+) -> Result<Router, BusinessError> {
+    configured(
+        targets
+            .into_iter()
+            .map(|(target, pool)| {
+                (
+                    target,
+                    TemplateDetailHandler::new(
+                        Arc::new(
+                            crate::adapters::native_routines_detail_read::PgTemplateDetailRead::new(
+                                pool,
+                            ),
+                        ),
+                        scope.clone(),
+                    ),
+                )
+            })
+            .collect(),
+    )
+}
+
 /// Reader/scope-injected variant for composition and tests.
 pub fn router_with_scope(
     reader: Arc<dyn crate::application::routine_template_detail_read::TemplateDetailRead>,

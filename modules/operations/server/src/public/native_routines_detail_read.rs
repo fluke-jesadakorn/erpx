@@ -3,7 +3,8 @@
 //! retired `getTemplate` SQL.
 
 pub use crate::adapters::native_routines_detail_read::{
-    router, router_for_holdings, router_with_scope, PgTemplateDetailRead, TemplateDetailTarget,
+    router, router_for_holdings, router_for_holdings_with_scope, router_with_scope,
+    PgTemplateDetailRead, TemplateDetailTarget,
     read_template_schedules,
 };
 pub use crate::application::routine_template_detail_read::{

@@ -5,6 +5,7 @@ mod http;
 mod postgres;
 
 pub use http::{
-    router, router_for_holdings, router_with_scope, TemplateDetailTarget,
+    router, router_for_holdings, router_for_holdings_with_scope, router_with_scope,
+    TemplateDetailTarget,
 };
 pub use postgres::{PgTemplateDetailRead, read_template_schedules};
