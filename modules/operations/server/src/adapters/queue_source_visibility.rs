@@ -41,12 +41,22 @@
 //! branch/department null-or-equal post-check covers the row-scope half;
 //! pos and pms do re-prove via their dedicated predicates. Purchase
 //! history gates (`support.tickets`, `pos.sales`, `pms.front-desk`,
-//! project/work task capabilities) are not run. A staff task's linked
-//! social post readability (`readablePost`) is not re-proven. Each gap
-//! is listed here rather than silently widening visibility beyond the
-//! owner reads actually executed. (The PMS href is exact since the
-//! owner snapshot exposed its link facts; see `pms_href`.)
-use crate::application::queue_read::{OperationsReadFuture, OperationsSourceVisibility};
+//! project/work task capabilities) run behind the existing owner
+//! proofs through an [`OperationsPurchaseHistory`] delegate bound with
+//! `with_purchase_history`: a proven row the delegate denies history
+//! for is hidden, delegate errors propagate, and unbound the gate
+//! refuses loudly with its named `OPERATIONS_*_PURCHASE_SOURCE_REQUIRED`
+//! code. A staff task's linked
+//! social post readability is proven only when composition binds an
+//! [`OperationsReadablePost`] delegate (see `with_readable_post`);
+//! unbound, social-origin tasks hide fail-closed. Each gap is listed
+//! here rather than silently widening visibility beyond the owner
+//! reads actually executed. (The PMS href is exact since the owner
+//! snapshot exposed its link facts; see `pms_href`.)
+use crate::application::queue_read::{
+    OperationsPurchaseHistory, OperationsReadFuture, OperationsReadablePost,
+    OperationsSourceVisibility,
+};
 use crate::domain::queue_read::{OperationsReadActor, QueueException, SourceView};
 use crate::domain::staff_tasks::{StaffTaskActor, TaskRow};
 use erpx_platform_runtime_server::public::postgres::PgTransactionError;
@@ -79,6 +89,13 @@ fn gate(actor: &OperationsReadActor, kind: &str) -> bool {
         }
         _ => false,
     }
+}
+
+/// Staff-task purchase wrapper selection (TS `getTask`): the actual
+/// `project_id` on the row chooses the projects foundation; ordinary
+/// tasks keep the work capabilities.
+fn staff_task_purchase_is_project(task: &TaskRow) -> bool {
+    task.project_id.is_some()
 }
 
 /// `encodeURIComponent` equivalent for source hrefs.
@@ -257,6 +274,8 @@ pub struct PgOperationsSourceVisibility {
     assignment_id: String,
     role: String,
     now: i64,
+    readable_post: Option<Box<dyn OperationsReadablePost + Send>>,
+    purchase_history: Option<Box<dyn OperationsPurchaseHistory + Send>>,
 }
 
 impl PgOperationsSourceVisibility {
@@ -271,6 +290,110 @@ impl PgOperationsSourceVisibility {
             assignment_id: assignment_id.into(),
             role: role.into(),
             now,
+            readable_post: None,
+            purchase_history: None,
+        }
+    }
+
+    /// Bind the Collaboration readable-post witness for social-origin
+    /// staff tasks (additive: existing constructions keep compiling and
+    /// behave fail-closed — social-origin tasks hidden — until bound).
+    pub fn with_readable_post(
+        mut self,
+        delegate: impl OperationsReadablePost + Send + 'static,
+    ) -> Self {
+        self.readable_post = Some(Box::new(delegate));
+        self
+    }
+
+    /// Bind the per-kind purchase-history gates (additive: existing
+    /// constructions keep compiling and behave fail-loud — proven gated
+    /// rows refuse with the delegate's named
+    /// `OPERATIONS_*_PURCHASE_SOURCE_REQUIRED` code — until bound).
+    /// Composition binds the Commercial catalogue reader here; see
+    /// [`OperationsPurchaseHistory`] for the per-kind loci.
+    pub fn with_purchase_history(
+        mut self,
+        delegate: impl OperationsPurchaseHistory + Send + 'static,
+    ) -> Self {
+        self.purchase_history = Some(Box::new(delegate));
+        self
+    }
+
+    fn purchase_required(&self, code: &'static str, message: &'static str) -> Error {
+        BusinessError::new(FailureKind::Unavailable, code, message).into()
+    }
+
+    async fn support_ticket_history(
+        &mut self,
+        connection: &mut PgConnection,
+    ) -> Result<bool, Error> {
+        let Some(delegate) = self.purchase_history.as_mut() else {
+            return Err(self.purchase_required(
+                "OPERATIONS_SUPPORT_PURCHASE_SOURCE_REQUIRED",
+                "Operations source visibility requires the current support.tickets purchase-history port, which composition has not mounted.",
+            ));
+        };
+        Ok(delegate
+            .support_ticket_history(Some(connection), &self.actor.company_id)
+            .await?)
+    }
+
+    async fn pos_sale_history(&mut self, connection: &mut PgConnection) -> Result<bool, Error> {
+        let Some(delegate) = self.purchase_history.as_mut() else {
+            return Err(self.purchase_required(
+                "OPERATIONS_POS_PURCHASE_SOURCE_REQUIRED",
+                "Operations source visibility requires the current pos.sales purchase-history port, which composition has not mounted.",
+            ));
+        };
+        Ok(delegate
+            .pos_sale_history(Some(connection), &self.actor.company_id)
+            .await?)
+    }
+
+    async fn pms_record_history(&mut self, connection: &mut PgConnection) -> Result<bool, Error> {
+        let Some(delegate) = self.purchase_history.as_mut() else {
+            return Err(self.purchase_required(
+                "OPERATIONS_PMS_PURCHASE_SOURCE_REQUIRED",
+                "Operations source visibility requires the current pms.front-desk purchase-history port, which composition has not mounted.",
+            ));
+        };
+        Ok(delegate
+            .pms_record_history(Some(connection), &self.actor.company_id)
+            .await?)
+    }
+
+    /// Staff-task purchase gate behind the participant/readable-post
+    /// proofs: the actual `project_id` chooses the foundation exactly
+    /// as in TS (`projectTaskPurchaseAccess` vs
+    /// `workTaskPurchaseAccess`); a requested label never licenses an
+    /// existing ordinary task.
+    async fn staff_task_history(
+        &mut self,
+        connection: &mut PgConnection,
+        actor: &StaffTaskActor,
+        task: &TaskRow,
+    ) -> Result<bool, Error> {
+        if staff_task_purchase_is_project(task) {
+            let Some(delegate) = self.purchase_history.as_mut() else {
+                return Err(self.purchase_required(
+                    "OPERATIONS_PROJECT_TASK_PURCHASE_SOURCE_REQUIRED",
+                    "Operations source visibility requires the current projects.tasks purchase-history port, which composition has not mounted.",
+                ));
+            };
+            Ok(delegate
+                .project_task_history(Some(&mut *connection), actor, task)
+                .await?)
+        } else {
+            let Some(delegate) = self.purchase_history.as_mut() else {
+                return Err(self.purchase_required(
+                    "OPERATIONS_WORK_TASK_PURCHASE_SOURCE_REQUIRED",
+                    "Operations source visibility requires the current work task purchase-history port, which composition has not mounted.",
+                ));
+            };
+            Ok(delegate
+                .work_task_history(Some(&mut *connection), actor, task)
+                .await?)
         }
     }
 
@@ -288,7 +411,7 @@ impl PgOperationsSourceVisibility {
     }
 
     async fn staff_task(
-        &self,
+        &mut self,
         connection: &mut PgConnection,
         row: &QueueException,
         company: &CompanyId,
@@ -313,16 +436,48 @@ impl PgOperationsSourceVisibility {
         )
         .await?;
         match participant {
-            Some(source) if source.preview_participant => Ok(Some(staff_task_view(&task))),
-            _ => Ok(None),
+            Some(source) if source.preview_participant => {}
+            _ => return Ok(None),
         }
+        // TS getTask readablePost witness: a social-origin task whose
+        // post the actor cannot currently read (or, unbound, cannot be
+        // proven readable) is hidden — 403/404 collapse, infra errors
+        // propagate. Plain tasks (no origin post) are unchanged.
+        if let Some(post_id) = task.source_post_id.as_deref() {
+            let Some(delegate) = self.readable_post.as_mut() else {
+                return Ok(None);
+            };
+            match delegate
+                .readable_post(Some(connection), &actor, post_id)
+                .await
+            {
+                Ok(Some(())) => {}
+                Ok(None) => return Ok(None),
+                Err(error)
+                    if matches!(
+                        error.kind,
+                        FailureKind::Forbidden | FailureKind::NotFound
+                    ) =>
+                {
+                    return Ok(None);
+                }
+                Err(error) => return Err(error.into()),
+            }
+        }
+        // Purchase gate behind the participant/readable-post proofs:
+        // proven rows the delegate denies history for stay hidden;
+        // delegate infra errors propagate.
+        if !self.staff_task_history(connection, &actor, &task).await? {
+            return Ok(None);
+        }
+        Ok(Some(staff_task_view(&task)))
     }
 
     /// Capture-based kinds (commerce/asset/maintenance): owner snapshot
     /// plus the selected-scope post-check. `read` is the owner's lent-unit
     /// capture returning the portable snapshot.
     async fn captured(
-        &self,
+        &mut self,
         read: impl Future<Output = Result<Option<SourceRecord>, Error>>,
     ) -> Result<Option<SourceView>, Error> {
         let Some(source) = scoped(read).await? else {
@@ -431,6 +586,11 @@ impl OperationsSourceVisibility for PgOperationsSourceVisibility {
                     else {
                         return Ok(None);
                     };
+                    // support.tickets history gate behind the detail
+                    // proof (TS requirePurchase 403 collapses to hidden).
+                    if !self.support_ticket_history(connection).await? {
+                        return Ok(None);
+                    }
                     let text = |key: &str| {
                         ticket
                             .get(key)
@@ -539,7 +699,16 @@ impl OperationsSourceVisibility for PgOperationsSourceVisibility {
                         .await?
                         .map(|current| current.data().clone()))
                     };
-                    self.captured(read).await
+                    let Some(view) = self.captured(read).await? else {
+                        return Ok(None);
+                    };
+                    // pos.sales history gate behind the assignment +
+                    // snapshot proofs (TS records-source read returns
+                    // null on denial, collapsing to hidden).
+                    if !self.pos_sale_history(connection).await? {
+                        return Ok(None);
+                    }
+                    Ok(Some(view))
                 }
                 "pms_record" => {
                     let record = RecordId::new(row.source_id.clone())
@@ -581,6 +750,12 @@ impl OperationsSourceVisibility for PgOperationsSourceVisibility {
                     ) {
                         return Ok(None);
                     }
+                    // pms.front-desk history gate behind the visibility
+                    // + snapshot proofs (TS readablePmsSource returns
+                    // null on denial, collapsing to hidden).
+                    if !self.pms_record_history(connection).await? {
+                        return Ok(None);
+                    }
                     let mut view = view_from_snapshot(&source);
                     view.href = pms_href(&current.link(), &source.id);
                     Ok(Some(view))
@@ -595,7 +770,7 @@ impl OperationsSourceVisibility for PgOperationsSourceVisibility {
 mod tests {
     use super::{
         PgOperationsSourceVisibility, encode_component, form_component, gate, href_for, label_for,
-        pms_href, staff_task_view, view_from_snapshot,
+        pms_href, staff_task_purchase_is_project, staff_task_view, view_from_snapshot,
     };
     use erpx_pms_server::public::record_source::PmsRecordSourceLink;
     use erpx_platform_shared_server::public::record_source_contract::{SourceKind, SourceRecord};
@@ -661,6 +836,47 @@ mod tests {
         assert!(!gate(&department, "pos_sale"));
         assert!(!gate(&department, "pms_record"));
         assert!(gate(&department, "staff_task"));
+    }
+
+    #[test]
+    fn staff_task_purchase_branch_uses_actual_project_id() {
+        // TS wrapper selection: actual project_id chooses the projects
+        // foundation; ordinary/routine tasks keep the work capabilities.
+        let mut task = TaskRow {
+            id: "task-1".into(),
+            company_id: "company".into(),
+            branch_id: None,
+            department_id: None,
+            title: "Task".into(),
+            description: String::new(),
+            creator_user_id: "maker".into(),
+            assignee_user_id: "user".into(),
+            due_at: None,
+            project_id: None,
+            source_post_id: None,
+            start_approvers_json: "[]".into(),
+            completion_approvers_json: "[]".into(),
+            state: "ready".into(),
+            blocked_reason: None,
+            revision: 1,
+            version: 1,
+            template_id: None,
+            template_version: None,
+            schedule_id: None,
+            occurrence_at: None,
+            completion_note: String::new(),
+            active_delegation_id: None,
+            active_delegate_user_id: None,
+            active_delegate_name: None,
+            active_delegate_expires_at: None,
+            active_delegate_reason: None,
+            active_delegate_version: None,
+            created_at: 0,
+            updated_at: 0,
+        };
+        assert!(!staff_task_purchase_is_project(&task));
+        task.project_id = Some("project-1".into());
+        assert!(staff_task_purchase_is_project(&task));
     }
 
     #[test]
@@ -827,5 +1043,33 @@ mod tests {
             pms_href(&pms_link("mystery", "prop 1", Some("")), "rec 1"),
             "/pms/guest-accounts?property=prop+1&record=rec+1"
         );
+    }
+
+    struct FakePostWitness;
+
+    impl crate::application::queue_read::OperationsReadablePost for FakePostWitness {
+        fn readable_post<'a>(
+            &'a mut self,
+            _unit: Option<&'a mut sqlx::PgConnection>,
+            _actor: &'a crate::domain::staff_tasks::StaffTaskActor,
+            _post_id: &'a str,
+        ) -> crate::application::queue_read::OperationsReadFuture<
+            'a,
+            Option<()>,
+            erpx_platform_shared_server::public::BusinessError,
+        > {
+            Box::pin(async move { Ok(Some(())) })
+        }
+    }
+
+    #[test]
+    fn readable_post_delegate_is_additive_and_optional() {
+        let read_actor = actor(&["records.read"], &["operations"], None);
+        let plain = PgOperationsSourceVisibility::new(&read_actor, "assignment-1", "ops_agent", 1);
+        assert!(plain.readable_post.is_none());
+        let bound =
+            PgOperationsSourceVisibility::new(&read_actor, "assignment-1", "ops_agent", 1)
+                .with_readable_post(FakePostWitness);
+        assert!(bound.readable_post.is_some());
     }
 }

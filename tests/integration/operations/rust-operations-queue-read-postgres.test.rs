@@ -7,6 +7,7 @@ use erpx_operations_server::public::native_lane_28::{
     ExceptionCandidateRead, PgExceptionCandidateRead,
 };
 use erpx_operations_server::public::queue_read::*;
+use erpx_operations_server::public::staff_tasks::{StaffTaskActor, TaskRow};
 use erpx_platform_runtime_server::public::postgres::{
     DatabasePool, MigrationTrack, load_migrations, migrate_database,
 };
@@ -104,6 +105,85 @@ impl OperationsSourceVisibility for Sources {
         })
     }
 }
+/// Stub purchase-history delegate: per-kind grant flags, optional
+/// infra failure, and project/work routing counters.
+struct PurchaseHistory {
+    support: bool,
+    pos: bool,
+    pms: bool,
+    project: bool,
+    work: bool,
+    fail_code: Option<&'static str>,
+}
+
+impl PurchaseHistory {
+    fn granting() -> Self {
+        Self {
+            support: true,
+            pos: true,
+            pms: true,
+            project: true,
+            work: true,
+            fail_code: None,
+        }
+    }
+
+    fn result(&self, granted: bool) -> Result<bool, BusinessError> {
+        match self.fail_code {
+            Some(code) => Err(BusinessError::new(
+                FailureKind::Unavailable,
+                code,
+                "Stub purchase infra failure.",
+            )),
+            None => Ok(granted),
+        }
+    }
+}
+
+impl OperationsPurchaseHistory for PurchaseHistory {
+    fn support_ticket_history<'a>(
+        &'a mut self,
+        _unit: Option<&'a mut sqlx::PgConnection>,
+        _company_id: &'a str,
+    ) -> OperationsReadFuture<'a, bool, BusinessError> {
+        Box::pin(async move { self.result(self.support) })
+    }
+
+    fn pos_sale_history<'a>(
+        &'a mut self,
+        _unit: Option<&'a mut sqlx::PgConnection>,
+        _company_id: &'a str,
+    ) -> OperationsReadFuture<'a, bool, BusinessError> {
+        Box::pin(async move { self.result(self.pos) })
+    }
+
+    fn pms_record_history<'a>(
+        &'a mut self,
+        _unit: Option<&'a mut sqlx::PgConnection>,
+        _company_id: &'a str,
+    ) -> OperationsReadFuture<'a, bool, BusinessError> {
+        Box::pin(async move { self.result(self.pms) })
+    }
+
+    fn project_task_history<'a>(
+        &'a mut self,
+        _unit: Option<&'a mut sqlx::PgConnection>,
+        _actor: &'a StaffTaskActor,
+        _task: &'a TaskRow,
+    ) -> OperationsReadFuture<'a, bool, BusinessError> {
+        Box::pin(async move { self.result(self.project) })
+    }
+
+    fn work_task_history<'a>(
+        &'a mut self,
+        _unit: Option<&'a mut sqlx::PgConnection>,
+        _actor: &'a StaffTaskActor,
+        _task: &'a TaskRow,
+    ) -> OperationsReadFuture<'a, bool, BusinessError> {
+        Box::pin(async move { self.result(self.work) })
+    }
+}
+
 struct People;
 impl OperationsPeopleDirectory for People {
     type Error = BusinessError;
@@ -319,7 +399,8 @@ async fn pg_source_visibility_proves_staff_tasks_and_hides_unproven_sources() {
         .await
         .unwrap();
         let mut tx = serializable(&holding).await;
-        let mut port = PgOperationsSourceVisibility::new(&actor(), "assignment-1", "ops_agent", 200);
+        let mut port = PgOperationsSourceVisibility::new(&actor(), "assignment-1", "ops_agent", 200)
+            .with_purchase_history(PurchaseHistory::granting());
 
         // Visible: assignee participant in the selected branch scope.
         let visible = port
@@ -488,6 +569,11 @@ async fn pg_source_visibility_proves_owner_kinds_and_hides_foreign_or_out_of_sco
              INSERT INTO pms_records(id,property_id,kind,data_json,updated_at)VALUES\
               ('stay-visible','prop-1','stay','{\"state\":\"open\",\"number\":\"101\"}',0),\
               ('stay-foreign','prop-other','stay','{\"state\":\"open\",\"number\":\"102\"}',0);\
+             INSERT INTO staff_projects(id,company_id,title,owner_user_id,created_at,updated_at)VALUES\
+              ('project-1','company','Purchase project','maker',0,0);\
+             INSERT INTO staff_tasks(id,company_id,branch_id,department_id,title,creator_user_id,assignee_user_id,due_at,project_id,state,version,created_at,updated_at)VALUES\
+              ('task-work','company','branch',NULL,'Work task','maker','user',1790000000000,NULL,'ready',1,0,0),\
+              ('task-project','company','branch',NULL,'Project task','maker','user',1790000000000,'project-1','ready',1,0,0);\
              INSERT INTO maintenance_preventive_plans(id,company_id,branch_id,asset_id,title,priority,owner_id,interval_days,time_zone,first_due_local,next_due_local,next_due_at,created_by,edited_by,created_at,updated_at)VALUES\
               ('plan-visible','company','branch','asset-visible','Visible plan','normal','user',30,'Asia/Bangkok','2026-12-01','2026-12-31',1790000000000,'maker','maker',0,0),\
               ('plan-foreign','other','branch','asset-foreign','Foreign plan','normal','user',30,'Asia/Bangkok','2026-12-01','2026-12-31',1790000000000,'maker','maker',0,0);\
@@ -501,8 +587,8 @@ async fn pg_source_visibility_proves_owner_kinds_and_hides_foreign_or_out_of_sco
         .await
         .unwrap();
         let mut tx = serializable(&holding).await;
-        let mut port =
-            PgOperationsSourceVisibility::new(&owner_actor(), "assignment-1", "ops_agent", 200);
+        let mut port = PgOperationsSourceVisibility::new(&owner_actor(), "assignment-1", "ops_agent", 200)
+            .with_purchase_history(PurchaseHistory::granting());
         for (kind, source_id, href, label, version, status) in [
             ("commerce_order", "order-visible", "/commerce/orders/order-visible", "Commerce order · SO-VIS", 2, "confirmed"),
             ("support_ticket", "ticket-visible", "/support/ticket-visible", "Support ticket · Visible support case", 2, "open"),
@@ -552,6 +638,263 @@ async fn pg_source_visibility_proves_owner_kinds_and_hides_foreign_or_out_of_sco
                 .unwrap();
             assert!(hidden.is_none(), "{id} ({kind}/{source_id}) must be hidden");
         }
+
+        // Purchase gates behind the proofs: denial hides proven rows.
+        let mut denied = PurchaseHistory::granting();
+        denied.support = false;
+        denied.pos = false;
+        denied.pms = false;
+        let mut denied_port =
+            PgOperationsSourceVisibility::new(&owner_actor(), "assignment-1", "ops_agent", 200)
+                .with_purchase_history(denied);
+        for (kind, source_id) in [
+            ("support_ticket", "ticket-visible"),
+            ("pos_sale", "sale-visible"),
+            ("pms_record", "stay-visible"),
+        ] {
+            let hidden = denied_port
+                .visible(
+                    Some(&mut tx),
+                    &exception_row("e-denied", kind, source_id, "company"),
+                )
+                .await
+                .unwrap();
+            assert!(hidden.is_none(), "{kind} denied history must hide");
+        }
+
+        // Staff-task wrapper selection: actual project_id chooses the
+        // projects foundation; ordinary tasks keep the work gate.
+        let mut project_denied = PurchaseHistory::granting();
+        project_denied.project = false;
+        let mut routing_port =
+            PgOperationsSourceVisibility::new(&owner_actor(), "assignment-1", "ops_agent", 200)
+                .with_purchase_history(project_denied);
+        assert!(
+            routing_port
+                .visible(
+                    Some(&mut tx),
+                    &exception_row("e-proj-denied", "staff_task", "task-project", "company"),
+                )
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            routing_port
+                .visible(
+                    Some(&mut tx),
+                    &exception_row("e-work-granted", "staff_task", "task-work", "company"),
+                )
+                .await
+                .unwrap()
+                .is_some()
+        );
+        let mut work_denied = PurchaseHistory::granting();
+        work_denied.work = false;
+        let mut routing_port =
+            PgOperationsSourceVisibility::new(&owner_actor(), "assignment-1", "ops_agent", 200)
+                .with_purchase_history(work_denied);
+        assert!(
+            routing_port
+                .visible(
+                    Some(&mut tx),
+                    &exception_row("e-work-denied", "staff_task", "task-work", "company"),
+                )
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            routing_port
+                .visible(
+                    Some(&mut tx),
+                    &exception_row("e-proj-granted", "staff_task", "task-project", "company"),
+                )
+                .await
+                .unwrap()
+                .is_some()
+        );
+
+        // Delegate infra errors propagate (never collapse to hidden).
+        let mut infra = PurchaseHistory::granting();
+        infra.fail_code = Some("TEST_PURCHASE_INFRA");
+        let mut infra_port =
+            PgOperationsSourceVisibility::new(&owner_actor(), "assignment-1", "ops_agent", 200)
+                .with_purchase_history(infra);
+        match infra_port
+            .visible(
+                Some(&mut tx),
+                &exception_row("e-infra", "support_ticket", "ticket-visible", "company"),
+            )
+            .await
+            .unwrap_err()
+        {
+            erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(e) => {
+                assert_eq!(e.kind, FailureKind::Unavailable);
+                assert_eq!(e.code, "TEST_PURCHASE_INFRA");
+            }
+            erpx_platform_runtime_server::public::postgres::PgTransactionError::Persistence(_) => {
+                panic!("business error must stay business")
+            }
+        }
+
+        // Unbound delegate fails loud on proven gated rows.
+        let mut unbound =
+            PgOperationsSourceVisibility::new(&owner_actor(), "assignment-1", "ops_agent", 200);
+        match unbound
+            .visible(
+                Some(&mut tx),
+                &exception_row("e-unbound", "support_ticket", "ticket-visible", "company"),
+            )
+            .await
+            .unwrap_err()
+        {
+            erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(e) => {
+                assert_eq!(e.kind, FailureKind::Unavailable);
+                assert_eq!(e.code, "OPERATIONS_SUPPORT_PURCHASE_SOURCE_REQUIRED");
+            }
+            erpx_platform_runtime_server::public::postgres::PgTransactionError::Persistence(_) => {
+                panic!("business error must stay business")
+            }
+        }
+        match unbound
+            .visible(
+                Some(&mut tx),
+                &exception_row("e-unbound-task", "staff_task", "task-work", "company"),
+            )
+            .await
+            .unwrap_err()
+        {
+            erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(e) => {
+                assert_eq!(e.code, "OPERATIONS_WORK_TASK_PURCHASE_SOURCE_REQUIRED");
+            }
+            erpx_platform_runtime_server::public::postgres::PgTransactionError::Persistence(_) => {
+                panic!("business error must stay business")
+            }
+        }
+        tx.rollback().await.unwrap();
+    })
+    .await;
+}
+
+/// Fake Collaboration readable-post witness: 0 readable, 1 unreadable,
+/// 2 forbidden denial, 3 infrastructure failure.
+struct PostWitness(u8);
+
+impl OperationsReadablePost for PostWitness {
+    fn readable_post<'a>(
+        &'a mut self,
+        _unit: Option<&'a mut sqlx::PgConnection>,
+        _actor: &'a erpx_operations_server::public::staff_tasks::StaffTaskActor,
+        post_id: &'a str,
+    ) -> OperationsReadFuture<'a, Option<()>, BusinessError> {
+        let mode = self.0;
+        Box::pin(async move {
+            assert_eq!(post_id, "post-1");
+            match mode {
+                0 => Ok(Some(())),
+                1 => Ok(None),
+                2 => Err(BusinessError::new(
+                    FailureKind::Forbidden,
+                    "WORK_TASK_SOURCE_UNAVAILABLE",
+                    "The linked conversation source is unavailable.",
+                )),
+                _ => Err(BusinessError::new(
+                    FailureKind::Unavailable,
+                    "TEST_POST_INFRA",
+                    "Synthetic infrastructure failure.",
+                )),
+            }
+        })
+    }
+}
+
+#[tokio::test]
+async fn pg_source_visibility_readable_post_witness_gates_social_origin_tasks() {
+    fixture::with_database(1, |holding| async move {
+        migrate(&holding).await;
+        seed(&holding).await;
+        sqlx::raw_sql(
+            "INSERT INTO staff_tasks(id,company_id,branch_id,department_id,title,creator_user_id,assignee_user_id,due_at,state,version,created_at,updated_at)VALUES\
+             ('task-social','company','branch',NULL,'Social task','maker','user',1790000000000,'ready',2,0,0),\
+             ('task-plain','company','branch',NULL,'Plain task','maker','user',1790000000000,'ready',1,0,0);\
+             INSERT INTO social_posts(id,company_id,author_id,author_name,body,state,version,created_at,updated_at)VALUES\
+             ('post-1','company','maker','Maker','Team update','published',1,0,0);\
+             INSERT INTO social_task_origins(post_id,task_id,source_version,source_hash,ai_draft_id,created_by,created_at)VALUES\
+             ('post-1','task-social',1,'synthetic-hash',NULL,'maker',0);",
+        )
+        .execute(holding.raw())
+        .await
+        .unwrap();
+        let mut tx = serializable(&holding).await;
+        let social = exception_row("e-social", "staff_task", "task-social", "company");
+        let plain = exception_row("e-plain", "staff_task", "task-plain", "company");
+
+        // Unbound delegate: social-origin task hides fail-closed, plain
+        // task (no origin post) is unchanged and visible.
+        let mut unbound = PgOperationsSourceVisibility::new(&actor(), "assignment-1", "ops_agent", 200)
+            .with_purchase_history(PurchaseHistory::granting());
+        assert!(
+            unbound.visible(Some(&mut tx), &social).await.unwrap().is_none(),
+            "unbound delegate must hide social-origin tasks"
+        );
+        let plain_view = unbound
+            .visible(Some(&mut tx), &plain)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(plain_view.id, "task-plain");
+        assert_eq!(plain_view.href, "/staff-tasks/task-plain");
+
+        // Readable witness: social-origin task resolves.
+        let mut readable = PgOperationsSourceVisibility::new(
+            &actor(),
+            "assignment-1",
+            "ops_agent",
+            200,
+        )
+        .with_readable_post(PostWitness(0))
+        .with_purchase_history(PurchaseHistory::granting());
+        let view = readable
+            .visible(Some(&mut tx), &social)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(view.id, "task-social");
+        assert_eq!(view.href, "/staff-tasks/task-social");
+        assert_eq!(view.label, "Task · Social task");
+
+        // Unreadable (None) and forbidden denials collapse to hidden.
+        for mode in [1u8, 2] {
+            let mut denied = PgOperationsSourceVisibility::new(
+                &actor(),
+                "assignment-1",
+                "ops_agent",
+                200,
+            )
+            .with_readable_post(PostWitness(mode))
+            .with_purchase_history(PurchaseHistory::granting());
+            assert!(
+                denied
+                    .visible(Some(&mut tx), &social)
+                    .await
+                    .unwrap()
+                    .is_none(),
+                "witness mode {mode} must hide"
+            );
+        }
+
+        // Infrastructure failures propagate (never silently dropped).
+        let mut infra = PgOperationsSourceVisibility::new(
+            &actor(),
+            "assignment-1",
+            "ops_agent",
+            200,
+        )
+        .with_readable_post(PostWitness(3))
+        .with_purchase_history(PurchaseHistory::granting());
+        let error = infra.visible(Some(&mut tx), &social).await.unwrap_err();
+        assert!(format!("{error:?}").contains("TEST_POST_INFRA"));
         tx.rollback().await.unwrap();
     })
     .await;
