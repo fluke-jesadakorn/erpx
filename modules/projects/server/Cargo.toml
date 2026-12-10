@@ -95,3 +95,7 @@ path = "../../../tests/unit/projects/rust-project-handoffs.test.rs"
 [[test]]
 name = "project_members"
 path = "../../../tests/unit/projects/rust-project-members.test.rs"
+
+[[test]]
+name = "project_handoff_work_postgres"
+path = "../../../tests/integration/projects/rust-project-handoff-work-postgres.test.rs"

@@ -4,6 +4,7 @@ pub(crate) mod project_save;
 pub(crate) mod project_graph;
 pub(crate) mod project_structure;
 pub(crate) mod project_handoffs;
+pub(crate) mod project_handoff_work;
 pub(crate) mod project_actuals;
 pub(crate) mod project_attachment;
 pub(crate) mod project_members;

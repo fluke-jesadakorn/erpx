@@ -6,8 +6,8 @@
 use super::application::{ActualsFuture, ProjectActualsRead};
 use super::domain::{
     ActualsScope, CostAllocationRow, HandoffProject, HandoffRow, HandoffScope, HandoffWorkRow,
-    ProjectRow, RoutineProjectOption, WorkLogRow, check_cost_allocation, check_project,
-    check_work_log, invalid, minor_to_decimal, unavailable,
+    ProjectRow, RoutineProjectOption, WorkLogRow, check_cost_allocation, check_handoff_work,
+    check_project, check_work_log, invalid, minor_to_decimal, unavailable,
 };
 use erpx_platform_runtime_server::public::postgres::DatabasePool;
 use erpx_platform_shared_server::public::BusinessError;
@@ -114,6 +114,17 @@ impl PgProjectActualsRead {
         let result = fetch_visible_project(connection, scope).await?;
         if let Some(row) = &result {
             check_project(row)?;
+        }
+        Ok(result)
+    }
+
+    pub(crate) async fn selected_handoff_work(
+        connection: &mut PgConnection,
+        scope: &HandoffScope,
+    ) -> Result<Vec<HandoffWorkRow>, BusinessError> {
+        let result = fetch_handoff_work(connection, scope).await?;
+        for row in &result {
+            check_handoff_work(row)?;
         }
         Ok(result)
     }
@@ -235,6 +246,38 @@ async fn fetch_cost_allocations<'e>(
         .map_err(|_| unavailable())
 }
 
+async fn fetch_handoff_work<'e>(
+    executor: impl PgExecutor<'e>,
+    scope: &HandoffScope,
+) -> Result<Vec<HandoffWorkRow>, BusinessError> {
+    let rows = sqlx::query(HANDOFF_WORK)
+        .bind(&scope.company)
+        .bind(&scope.user)
+        .bind(&scope.user)
+        .bind(&scope.user)
+        .bind(&scope.user)
+        .fetch_all(executor)
+        .await
+        .map_err(|_| unavailable())?;
+    rows.into_iter()
+        .map(|row| {
+            Ok(HandoffWorkRow {
+                id: text(&row, "id")?,
+                version: integer(&row, "version")?,
+                project_id: text(&row, "project_id")?,
+                recipient_id: text(&row, "recipient_id")?,
+                prepared_by: text(&row, "prepared_by")?,
+                status: text(&row, "status")?,
+                prepared_at: integer(&row, "prepared_at")?,
+                decided_at: row.try_get::<Option<i64>, _>("decided_at")?,
+                title: text(&row, "title")?,
+                lifecycle_status: text(&row, "lifecycle_status")?,
+            })
+        })
+        .collect::<Result<Vec<_>, sqlx::Error>>()
+        .map_err(|_| unavailable())
+}
+
 async fn fetch_visible_project<'e>(
     executor: impl PgExecutor<'e>,
     scope: &ActualsScope,
@@ -335,34 +378,7 @@ impl ProjectActualsRead for PgProjectActualsRead {
         &'a self,
         scope: &'a HandoffScope,
     ) -> ActualsFuture<'a, Vec<HandoffWorkRow>> {
-        Box::pin(async move {
-            let rows = sqlx::query(HANDOFF_WORK)
-                .bind(&scope.company)
-                .bind(&scope.user)
-                .bind(&scope.user)
-                .bind(&scope.user)
-                .bind(&scope.user)
-                .fetch_all(self.pool.raw())
-                .await
-                .map_err(|_| unavailable())?;
-            rows.into_iter()
-                .map(|row| {
-                    Ok(HandoffWorkRow {
-                        id: text(&row, "id")?,
-                        version: integer(&row, "version")?,
-                        project_id: text(&row, "project_id")?,
-                        recipient_id: text(&row, "recipient_id")?,
-                        prepared_by: text(&row, "prepared_by")?,
-                        status: text(&row, "status")?,
-                        prepared_at: integer(&row, "prepared_at")?,
-                        decided_at: row.try_get::<Option<i64>, _>("decided_at")?,
-                        title: text(&row, "title")?,
-                        lifecycle_status: text(&row, "lifecycle_status")?,
-                    })
-                })
-                .collect::<Result<Vec<_>, sqlx::Error>>()
-                .map_err(|_| unavailable())
-        })
+        Box::pin(fetch_handoff_work(self.pool.raw(), scope))
     }
 
     fn visible_project<'a>(

@@ -10,6 +10,7 @@ pub mod project_graph_http;
 pub mod project_structure;
 pub mod project_structure_http;
 pub mod project_handoffs;
+pub mod project_handoff_work;
 pub mod project_handoffs_read;
 pub mod project_handoffs_http;
 pub mod project_actuals;
