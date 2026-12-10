@@ -1,5 +1,6 @@
 pub mod cash_movement;
 pub mod commands;
+pub mod pos_work;
 pub mod read;
 
 pub mod day_close;

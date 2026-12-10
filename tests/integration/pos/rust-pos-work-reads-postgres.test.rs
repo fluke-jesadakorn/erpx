@@ -18,7 +18,9 @@ use erpx_platform_runtime_server::public::postgres::{
     DatabaseConfig, DatabasePool, MigrationTrack, PgTransactionError, PoolLimits, connect_pool,
     load_migrations, migrate_database,
 };
-use erpx_platform_shared_server::public::CompanyId;
+use erpx_platform_shared_server::public::{CompanyId, RecordId, TimestampMillis};
+use erpx_pos_server::public::pos_work::{PgPosWork, PosWorkRow, pos_work};
+use erpx_pos_server::public::read::PosReadActor;
 use serde_json::Value;
 use sqlx::{AssertSqlSafe, Connection, PgConnection, Row, postgres::PgConnectOptions};
 use std::{
@@ -531,6 +533,156 @@ fn stripe_payment_by_id_read_preserves_for_update_lock() {
             .unwrap();
             assert_eq!(row.try_get::<String, _>("id").unwrap(), "payment-lock");
             after_tx.rollback().await.unwrap();
+        })
+    });
+}
+
+/// Typed `posWork` port actor on the seeded `company` fixture.
+fn work_actor(
+    user: &str,
+    branch: Option<&str>,
+    department: Option<&str>,
+    permissions: &[&str],
+) -> PosReadActor {
+    PosReadActor {
+        user_id: user.to_owned(),
+        company_id: CompanyId::new("company").unwrap(),
+        branch_id: branch.map(|value| RecordId::new(value).unwrap()),
+        department_id: department.map(|value| RecordId::new(value).unwrap()),
+        permissions: permissions.iter().map(|value| (*value).to_owned()).collect(),
+        modules: vec!["pos".to_owned()],
+        expires_at: i64::MAX,
+    }
+}
+
+fn ids_of_kind<'a>(rows: &'a [PosWorkRow], kind: &str) -> Vec<&'a str> {
+    let mut ids: Vec<&str> = rows
+        .iter()
+        .filter(|row| row.kind() == kind)
+        .map(|row| row.id())
+        .collect();
+    ids.sort();
+    ids
+}
+
+#[test]
+fn pos_work_port_returns_retained_order_and_presentation() {
+    with_database(|pool| {
+        Box::pin(async move {
+            setup(&pool).await;
+            let mut connection = pool.raw().acquire().await.unwrap();
+            let mut transaction = connection
+                .begin_with("BEGIN ISOLATION LEVEL SERIALIZABLE")
+                .await
+                .unwrap();
+            // Branch-scoped approver `bob`: own rows excluded, other
+            // branch/company rows excluded, jobs are Company-wide only
+            // so a branch actor never sees them.
+            let who = work_actor("bob", Some("branch"), None, &["pos.approve"]);
+            let mut repository = PgPosWork::new(&mut transaction);
+            let rows = pos_work(&mut repository, &who, TimestampMillis::new(0))
+                .await
+                .unwrap();
+            drop(repository);
+            assert_eq!(
+                rows.iter().map(|row| row.kind()).collect::<Vec<_>>(),
+                ["cash", "refund", "shift"]
+            );
+            assert_eq!(ids_of_kind(&rows, "cash"), ["move-alice"]);
+            assert_eq!(ids_of_kind(&rows, "refund"), ["refund-alice"]);
+            assert_eq!(ids_of_kind(&rows, "shift"), ["shift-closed-alice"]);
+            let shown = rows[0].presentation();
+            assert_eq!(shown.title, "POS · Review cash drawer");
+            assert_eq!(shown.detail, "float");
+            assert_eq!(shown.href, "/pos?tab=shifts&queue=approval");
+            assert_eq!(shown.status, "requested");
+            assert_eq!(shown.updated_at, 1);
+            assert_eq!(shown.queue, "todo");
+            assert_eq!(shown.relationship, "approval");
+            let shown = rows[1].presentation();
+            assert_eq!(shown.title, "POS · Review refund request");
+            assert_eq!(shown.href, "/pos?tab=history&queue=approval");
+            let shown = rows[2].presentation();
+            assert_eq!(shown.title, "POS · Review closed shift");
+            // Seeded shift has NULL variance/closed_at: JS Number(null)=0.
+            assert_eq!(shown.detail, "Variance 0");
+            assert_eq!(shown.status, "closed");
+            assert_eq!(shown.updated_at, 0);
+
+            // Company-wide approver: every branch plus exception jobs.
+            let who = work_actor("bob", None, None, &["pos.approve"]);
+            let mut repository = PgPosWork::new(&mut transaction);
+            let rows = pos_work(&mut repository, &who, TimestampMillis::new(0))
+                .await
+                .unwrap();
+            drop(repository);
+            assert_eq!(
+                ids_of_kind(&rows, "cash"),
+                ["move-alice", "move-other"]
+            );
+            assert_eq!(
+                ids_of_kind(&rows, "refund"),
+                ["refund-alice", "refund-branch-other"]
+            );
+            assert_eq!(
+                ids_of_kind(&rows, "shift"),
+                ["shift-closed-alice", "shift-other"]
+            );
+            assert_eq!(ids_of_kind(&rows, "job"), ["job-exc"]);
+            assert_eq!(rows.last().unwrap().kind(), "job");
+            let shown = rows.last().unwrap().presentation();
+            assert_eq!(shown.title, "POS · Payment item requires review");
+            // Seeded job has NULL last_error: String(null ?? '') = ''.
+            assert_eq!(shown.detail, "");
+            assert_eq!(shown.href, "/pos?tab=reports");
+            assert_eq!(shown.status, "exception");
+            assert_eq!(shown.relationship, "team");
+            transaction.rollback().await.unwrap();
+        })
+    });
+}
+
+#[test]
+fn pos_work_port_denies_without_approve_or_department_scope() {
+    with_database(|pool| {
+        Box::pin(async move {
+            setup(&pool).await;
+            let mut connection = pool.raw().acquire().await.unwrap();
+            let mut transaction = connection
+                .begin_with("BEGIN ISOLATION LEVEL SERIALIZABLE")
+                .await
+                .unwrap();
+            for who in [
+                work_actor("bob", Some("branch"), None, &["pos.read"]),
+                work_actor("bob", None, Some("dept"), &["pos.approve"]),
+                work_actor("bob", None, None, &[]),
+            ] {
+                let mut repository = PgPosWork::new(&mut transaction);
+                let rows = pos_work(&mut repository, &who, TimestampMillis::new(0))
+                    .await
+                    .unwrap();
+                assert!(rows.is_empty(), "denied actor must queue nothing");
+            }
+            transaction.rollback().await.unwrap();
+
+            // The caller unit must be serializable; the adapter maps
+            // the persistence refusal to the work source error.
+            let mut plain = pool.raw().acquire().await.unwrap();
+            let mut read_committed = plain
+                .begin_with("BEGIN ISOLATION LEVEL READ COMMITTED")
+                .await
+                .unwrap();
+            let who = work_actor("bob", Some("branch"), None, &["pos.approve"]);
+            let mut repository = PgPosWork::new(&mut read_committed);
+            let error = pos_work(&mut repository, &who, TimestampMillis::new(0))
+                .await
+                .unwrap_err();
+            assert_eq!(error.code, "POS_WORK_SOURCE_INVALID");
+            assert_eq!(
+                error.kind,
+                erpx_platform_shared_server::public::FailureKind::Unavailable
+            );
+            read_committed.rollback().await.unwrap();
         })
     });
 }
