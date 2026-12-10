@@ -430,6 +430,21 @@ pub fn commerce_flow_new_work(kind: &str, state: &str) -> bool {
 /// Retained `commerceDocumentFlow` can-act result replicated from
 /// the Commerce port (`commerce_flow_manage_blocked` semantics):
 /// disabled enforcement leaves the view unchanged.
+/// Retained payroll decoration refusal (`payrollDocumentFlow`):
+/// an enforced access fact without history refuses the whole read
+/// (`PACKAGE_REQUIRED`); shadow reads grant every purpose and
+/// disabled enforcement carries no fact, so neither refuses.
+pub fn payroll_history_denied(access: Option<&PurchasedAccess>) -> bool {
+    matches!(access, Some(access) if !access.history)
+}
+
+/// Retained payroll decoration manage block: a granted history fact
+/// without settle-existing zeroes `canManage`, with no state
+/// dependence (unlike the inventory/expense decorations).
+pub fn payroll_manage_blocked(access: Option<&PurchasedAccess>) -> bool {
+    matches!(access, Some(access) if !access.settle_existing)
+}
+
 pub fn commerce_decoration_manage_blocked(
     access: Option<&PurchasedAccess>,
     kind: &str,
@@ -2301,6 +2316,36 @@ mod tests {
             .find(|step| step.key == "department_approval")
             .unwrap();
         assert_eq!(department.blocker.as_deref(), Some("No route."));
+    }
+
+    #[test]
+    fn payroll_decoration_rules() {
+        let denied = PurchasedAccess {
+            new_work: true,
+            settle_existing: true,
+            history: false,
+        };
+        let settle_denied = PurchasedAccess {
+            settle_existing: false,
+            history: true,
+            ..denied
+        };
+        let granted = PurchasedAccess {
+            new_work: true,
+            settle_existing: true,
+            history: true,
+        };
+        // Disabled (None) and shadow (all granted) never refuse or block.
+        assert!(!payroll_history_denied(None));
+        assert!(!payroll_manage_blocked(None));
+        assert!(!payroll_history_denied(Some(&granted)));
+        assert!(!payroll_manage_blocked(Some(&granted)));
+        // Enforced without history refuses the whole read.
+        assert!(payroll_history_denied(Some(&denied)));
+        // Granted history without settle-existing only blocks manage,
+        // regardless of state (no draft/rejected special case).
+        assert!(!payroll_history_denied(Some(&settle_denied)));
+        assert!(payroll_manage_blocked(Some(&settle_denied)));
     }
 
     #[test]

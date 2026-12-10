@@ -86,6 +86,22 @@ pub trait InventoryFlowPurchaseGuard: Send + Sync {
 /// in the batch driver. Composition binds the People Payroll owner
 /// port (`require_leave_flow_read`) here.
 pub trait WorkforceFlowPurchaseGuard: Send + Sync {
+    /// Payroll purchased-access read for the decoration
+    /// (`payrollPurchasedAccess`): disabled enforcement admits with
+    /// `None` and no authority check; otherwise the current
+    /// assignment must still be valid (`PAYROLL_ACCESS_CHANGED`)
+    /// and the `people.payroll` facts are returned for the
+    /// decoration's history/settle rules. Composition binds the
+    /// People Payroll owner port here (to be landed; see the
+    /// payroll resolver documentation).
+    fn payroll_access<'a>(
+        &'a self,
+        connection: &'a mut sqlx::PgConnection,
+        actor: &'a FlowResolutionActor,
+        id: &'a str,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Option<PurchasedAccess>, BusinessError>;
+
     fn leave_access<'a>(
         &'a self,
         connection: &'a mut sqlx::PgConnection,

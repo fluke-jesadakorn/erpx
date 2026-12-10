@@ -18,7 +18,7 @@ use crate::application::flow_resolution::{
 use crate::domain::flow_resolution::{
     FlowResolutionActor, FlowResolutionRef, LeaveRouteStep, PurchasedAccess, ResolvedFlowFact,
     RoutingFlowFact, StaffPersonFact, commerce_decoration_manage_blocked,
-    decoration_manage_blocked, reporting_chain,
+    decoration_manage_blocked, payroll_history_denied, payroll_manage_blocked, reporting_chain,
 };
 use crate::domain::routing_attention::FlowKind;
 use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
@@ -261,9 +261,9 @@ fn scope_for(row: &BTreeMap<String, String>) -> Scope {
 /// (`SELECT *` company-scoped, the owner native plans), the retained
 /// `definitions()` branch, then step materialization over saved route
 /// primaries, flow defaults, the active people/members roster and
-/// current-person principals. No purchase guards run for these kinds,
-/// and payroll's purchased-history decoration is a purchase refusal
-/// (its only fact effect), so it is not replicated here.
+/// current-person principals. No purchase guards run for these kinds.
+/// Payroll lives in [`PgPayrollFlowResolver`] because its
+/// purchased-history decoration is a purchase refusal.
 ///
 /// Deliberate bounds, all failing loud rather than guessing:
 /// - guarded kinds (`invoice`, `journal`, `expense`, `leave`, `order`,
@@ -290,7 +290,7 @@ impl FlowItemResolver for PgUnguardedFlowResolver {
     ) -> PgWorkFuture<'a, ResolvedFlowFact, BusinessError> {
         Box::pin(async move {
             match kind {
-                FlowKind::StaffTask | FlowKind::Request | FlowKind::Payroll | FlowKind::Record => {
+                FlowKind::StaffTask | FlowKind::Request | FlowKind::Record => {
                     resolve_document(
                         connection, actor, kind, id, now, None, None, None, None, None, None, None,
                         None, None,
@@ -660,6 +660,67 @@ impl<G: ExpenseFlowGuard, F: ExpenseFlowFactsPort> FlowItemResolver
     }
 }
 
+/// The payroll sibling resolver: the shared document read plus
+/// the retained `payrollDocumentFlow` decoration, applied after
+/// derivation exactly like the retained adapter — an enforced
+/// access fact without history refuses the read
+/// (`PACKAGE_REQUIRED`), and a fact without settle-existing zeroes
+/// `canManage` with current/blocker unchanged. Composition binds
+/// the workforce guard's payroll entry to the People Payroll owner
+/// port (`require_payroll_flow_access` to be landed there: people
+/// enforcement mode, current-assignment read, `people.payroll`
+/// catalogue decisions); this crate carries no such port yet.
+#[derive(Debug)]
+pub struct PgPayrollFlowResolver<W> {
+    guard: W,
+}
+
+impl<W: WorkforceFlowPurchaseGuard> PgPayrollFlowResolver<W> {
+    pub fn new(guard: W) -> Self {
+        Self { guard }
+    }
+
+    pub fn guard(&self) -> &W {
+        &self.guard
+    }
+}
+
+impl<W: WorkforceFlowPurchaseGuard> FlowItemResolver for PgPayrollFlowResolver<W> {
+    fn resolve_flow_item<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        actor: &'a FlowResolutionActor,
+        kind: FlowKind,
+        id: &'a str,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, ResolvedFlowFact, BusinessError> {
+        Box::pin(async move {
+            match kind {
+                FlowKind::Payroll => {
+                    resolve_document(
+                        connection,
+                        actor,
+                        kind,
+                        id,
+                        now,
+                        None,
+                        Some(&self.guard),
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                    )
+                    .await
+                }
+                _ => Err(flow_kind_unavailable().into()),
+            }
+        })
+    }
+}
+
 /// Composition-facing resolver covering all eleven implemented
 /// kinds: the four unguarded kinds, guarded `stock_count`/
 /// `transfer` behind the bound Inventory purchase guard, guarded
@@ -677,6 +738,7 @@ pub struct PgCombinedFlowResolver<I, W, J, G, F, V, S, E, FE> {
     order: PgOrderFlowResolver<G, F>,
     invoice: PgInvoiceFlowResolver<V, S>,
     expense: PgExpenseFlowResolver<E, FE>,
+    payroll: PgPayrollFlowResolver<W>,
 }
 
 impl<
@@ -698,6 +760,7 @@ impl<
         order: PgOrderFlowResolver<G, F>,
         invoice: PgInvoiceFlowResolver<V, S>,
         expense: PgExpenseFlowResolver<E, FE>,
+        payroll: PgPayrollFlowResolver<W>,
     ) -> Self {
         Self {
             inventory,
@@ -706,6 +769,7 @@ impl<
             order,
             invoice,
             expense,
+            payroll,
         }
     }
 
@@ -731,6 +795,10 @@ impl<
 
     pub fn expense(&self) -> &PgExpenseFlowResolver<E, FE> {
         &self.expense
+    }
+
+    pub fn payroll(&self) -> &PgPayrollFlowResolver<W> {
+        &self.payroll
     }
 }
 
@@ -786,7 +854,12 @@ impl<
                         .resolve_flow_item(connection, actor, kind, id, now)
                         .await
                 }
-                FlowKind::StaffTask | FlowKind::Request | FlowKind::Payroll | FlowKind::Record => {
+                FlowKind::Payroll => {
+                    self.payroll
+                        .resolve_flow_item(connection, actor, kind, id, now)
+                        .await
+                }
+                FlowKind::StaffTask | FlowKind::Request | FlowKind::Record => {
                     PgUnguardedFlowResolver
                         .resolve_flow_item(connection, actor, kind, id, now)
                         .await
@@ -1442,6 +1515,28 @@ async fn resolve_document(
             .find(|value| !value.is_empty())
             .unwrap_or("")
     };
+    let manage_blocked = if kind == FlowKind::Payroll {
+        // Retained decoration order: the purchased-access read runs
+        // after derivation, so a missing record 404s first and a
+        // history refusal throws over the resolved fact.
+        let guard = workforce_guard.ok_or_else(|| flow_kind_unavailable())?;
+        let payroll_access = guard.payroll_access(connection, actor, id, now).await?;
+        if payroll_history_denied(payroll_access.as_ref()) {
+            return Err(BusinessError::new(
+                FailureKind::Forbidden,
+                "PACKAGE_REQUIRED",
+                "A Payroll purchase or retained history is required.",
+            )
+            .into());
+        }
+        payroll_manage_blocked(payroll_access.as_ref())
+    } else if kind == FlowKind::Invoice {
+        false
+    } else if kind == FlowKind::Order {
+        commerce_decoration_manage_blocked(access.as_ref(), field(&row, "kind"), view_state)
+    } else {
+        decoration_manage_blocked(access.as_ref(), view_state)
+    };
     Ok(ResolvedFlowFact {
         has_current,
         blocker: flow_blocker(
@@ -1450,13 +1545,7 @@ async fn resolve_document(
             current_blocker.as_deref(),
             has_current,
         ),
-        manage_blocked: if kind == FlowKind::Invoice {
-            false
-        } else if kind == FlowKind::Order {
-            commerce_decoration_manage_blocked(access.as_ref(), field(&row, "kind"), view_state)
-        } else {
-            decoration_manage_blocked(access.as_ref(), view_state)
-        },
+        manage_blocked,
     })
 }
 
@@ -2520,14 +2609,17 @@ mod tests {
 
             // payroll: seeded preparer is the sole candidate; an empty
             // company has no eligible staff at all.
-            let fact = resolve_one(
-                &resolver,
-                &mut transaction,
-                FlowKind::Payroll,
-                "run-preview",
-            )
-            .await
-            .unwrap();
+            let payroll_resolver = PgPayrollFlowResolver::new(FakeWorkforceGuard::default());
+            let fact = payroll_resolver
+                .resolve_flow_item(
+                    &mut transaction,
+                    &actor("a-owner"),
+                    FlowKind::Payroll,
+                    "run-preview",
+                    now(),
+                )
+                .await
+                .unwrap();
             assert_eq!(
                 fact,
                 crate::domain::flow_resolution::ResolvedFlowFact {
@@ -2540,7 +2632,7 @@ mod tests {
                 company_id: "empty-co".into(),
                 ..actor("a-owner")
             };
-            let fact = resolver
+            let fact = payroll_resolver
                 .resolve_flow_item(
                     &mut transaction,
                     &empty_actor,
@@ -2668,10 +2760,6 @@ mod tests {
                     id: "task-missing".into(),
                 },
                 FlowResolutionRef {
-                    flow_kind: "payroll".into(),
-                    id: "run-preview".into(),
-                },
-                FlowResolutionRef {
                     flow_kind: "landed_cost".into(),
                     id: "landed-1".into(),
                 },
@@ -2689,11 +2777,6 @@ mod tests {
                         blocker: None,
                     }),
                     None,
-                    Some(RoutingFlowFact {
-                        can_manage: true,
-                        has_current: true,
-                        blocker: None,
-                    }),
                     None,
                 ]
             );
@@ -2796,6 +2879,23 @@ mod tests {
     }
 
     impl WorkforceFlowPurchaseGuard for FakeWorkforceGuard {
+        fn payroll_access<'a>(
+            &'a self,
+            _connection: &'a mut PgConnection,
+            _actor: &'a FlowResolutionActor,
+            id: &'a str,
+            _now: TimestampMillis,
+        ) -> PgWorkFuture<'a, Option<PurchasedAccess>, BusinessError> {
+            self.calls.lock().unwrap().push(id.to_owned());
+            let result = self
+                .scripted
+                .get(id)
+                .cloned()
+                .unwrap_or_else(|| GuardScript::Access(granted()))
+                .resolve();
+            Box::pin(async move { result })
+        }
+
         fn leave_access<'a>(
             &'a self,
             _connection: &'a mut PgConnection,
@@ -2895,6 +2995,7 @@ mod tests {
                     FakeExpenseGuard::default(),
                     FakeExpenseFacts::default(),
                 ),
+                PgPayrollFlowResolver::new(FakeWorkforceGuard::default()),
             );
 
             // Draft count: granted guard, owner primary, no block.
@@ -3525,6 +3626,7 @@ mod tests {
                     FakeExpenseGuard::default(),
                     FakeExpenseFacts::default(),
                 ),
+                PgPayrollFlowResolver::new(FakeWorkforceGuard::default()),
             );
 
             // Route-derived steps: owner -> mgr (named) -> prep (hr).
@@ -3779,6 +3881,7 @@ mod tests {
                     FakeExpenseGuard::default(),
                     FakeExpenseFacts::default(),
                 ),
+                PgPayrollFlowResolver::new(FakeWorkforceGuard::default()),
             );
 
             // Manual journal: two finance candidates, no saved
@@ -4019,6 +4122,7 @@ mod tests {
                     FakeExpenseGuard::default(),
                     FakeExpenseFacts::default(),
                 ),
+                PgPayrollFlowResolver::new(FakeWorkforceGuard::default()),
             );
 
             // Non-strict draft: independent finance pool has two
@@ -4405,6 +4509,7 @@ mod tests {
                     FakeExpenseGuard::default(),
                     FakeExpenseFacts::default(),
                 ),
+                PgPayrollFlowResolver::new(FakeWorkforceGuard::default()),
             );
 
             // Fulfilled + stock-GL witness remaps to stock_gl.
@@ -4680,6 +4785,7 @@ mod tests {
                     FakeInvoiceFacts::default(),
                 ),
                 PgExpenseFlowResolver::new(make_guard(), make_facts()),
+                PgPayrollFlowResolver::new(FakeWorkforceGuard::default()),
             );
 
             // Fresh route policy department (v1 in_review remap).
@@ -4832,6 +4938,143 @@ mod tests {
                         blocker: None,
                     }),
                     None,
+                    Some(RoutingFlowFact {
+                        can_manage: false,
+                        has_current: true,
+                        blocker: None,
+                    }),
+                    Some(RoutingFlowFact {
+                        can_manage: true,
+                        has_current: true,
+                        blocker: None,
+                    }),
+                    None,
+                ]
+            );
+            transaction.rollback().await.unwrap();
+        })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn pg_payroll_decoration_refusal() {
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            return;
+        }
+        fixture::with_database(2, |pool| async move {
+            setup_flow(&pool).await;
+            let mut connection = pool.raw().acquire().await.unwrap();
+            let mut transaction = connection.begin().await.unwrap();
+            let make_guard = |settle: bool, history: bool| {
+                FakeWorkforceGuard::default().script(
+                    "run-preview",
+                    GuardScript::Access(Some(PurchasedAccess {
+                        new_work: true,
+                        settle_existing: settle,
+                        history,
+                    })),
+                )
+            };
+
+            // Granted history without settle-existing: fact present,
+            // management blocked, current/blocker unchanged.
+            let settle_denied = PgPayrollFlowResolver::new(make_guard(false, true));
+            let fact = settle_denied
+                .resolve_flow_item(
+                    &mut transaction,
+                    &actor("a-owner"),
+                    FlowKind::Payroll,
+                    "run-preview",
+                    now(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(fact.has_current, true);
+            assert_eq!(fact.blocker, None);
+            assert_eq!(fact.manage_blocked, true);
+
+            // Enforced without history: the whole read is refused.
+            let history_denied = PgPayrollFlowResolver::new(make_guard(true, false));
+            let error = history_denied
+                .resolve_flow_item(
+                    &mut transaction,
+                    &actor("a-owner"),
+                    FlowKind::Payroll,
+                    "run-preview",
+                    now(),
+                )
+                .await
+                .unwrap_err();
+            match error {
+                PgTransactionError::Business(error) => {
+                    assert_eq!(error.kind, FailureKind::Forbidden);
+                    assert_eq!(error.code, "PACKAGE_REQUIRED");
+                    assert_eq!(
+                        error.message,
+                        "A Payroll purchase or retained history is required."
+                    );
+                }
+                PgTransactionError::Persistence(_) => panic!("business error must stay business"),
+            }
+
+            // Disabled (None fact) admits unchanged.
+            let disabled = PgPayrollFlowResolver::new(
+                FakeWorkforceGuard::default().script("run-preview", GuardScript::Access(None)),
+            );
+            let fact = disabled
+                .resolve_flow_item(
+                    &mut transaction,
+                    &actor("a-owner"),
+                    FlowKind::Payroll,
+                    "run-preview",
+                    now(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(fact.manage_blocked, false);
+            assert_eq!(fact.blocker, None);
+
+            // Batch alignment: settle denial zeroes can_manage only.
+            let combined = PgCombinedFlowResolver::new(
+                PgInventoryFlowResolver::new(FakeInventoryGuard::default()),
+                PgLeaveFlowResolver::new(FakeWorkforceGuard::default()),
+                PgJournalFlowResolver::new(FakeJournalGuard::default()),
+                PgOrderFlowResolver::new(
+                    FakeCommerceGuard::default(),
+                    FakeCommerceFacts::default(),
+                ),
+                PgInvoiceFlowResolver::new(
+                    FakeInvoiceGuard::default(),
+                    FakeInvoiceFacts::default(),
+                ),
+                PgExpenseFlowResolver::new(
+                    FakeExpenseGuard::default(),
+                    FakeExpenseFacts::default(),
+                ),
+                PgPayrollFlowResolver::new(make_guard(false, true)),
+            );
+            let probe = PgFlowRouting::new(combined);
+            let items = vec![
+                FlowResolutionRef {
+                    flow_kind: "payroll".into(),
+                    id: "run-preview".into(),
+                },
+                FlowResolutionRef {
+                    flow_kind: "leave".into(),
+                    id: "leave-pending".into(),
+                },
+                FlowResolutionRef {
+                    flow_kind: "landed_cost".into(),
+                    id: "landed-1".into(),
+                },
+            ];
+            let facts = probe
+                .resolve_batch(&mut transaction, &actor("a-owner"), &items, now())
+                .await
+                .unwrap();
+            assert_eq!(
+                facts,
+                vec![
                     Some(RoutingFlowFact {
                         can_manage: false,
                         has_current: true,

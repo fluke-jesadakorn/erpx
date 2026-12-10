@@ -19,8 +19,9 @@ pub use crate::domain::flow_resolution::{
     ApprovalStepFact, DefinitionInputs, Definitions, ExpenseRouteFact, ExpenseRouteStepFact,
     FlowResolutionActor, FlowResolutionRef, InvoiceRequestFact, LeaveRouteStep, PurchaseGuard,
     PurchasedAccess, ResolvedFlowFact, RoutingFlowFact, StaffPersonFact, StepDef, assemble,
-    decoration_manage_blocked, definitions, flow_blocker, parse_invoice_approval, purchase_guard,
-    reporting_chain, step_blocker, truthy,
+    decoration_manage_blocked, definitions, flow_blocker, parse_invoice_approval,
+    payroll_history_denied, payroll_manage_blocked, purchase_guard, reporting_chain, step_blocker,
+    truthy,
 };
 pub use crate::domain::flow_resolution::{
     BLOCKER_INELIGIBLE_PRIMARY, BLOCKER_NO_ELIGIBLE, BLOCKER_REPAIR, BLOCKER_SELECT_PRIMARY,
