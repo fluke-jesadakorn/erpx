@@ -68,7 +68,7 @@ export async function nativeOwnerWrite(
       { method: 'POST', headers, body: JSON.stringify({ kind, values, now, target: fragments?.target, predicate: fragments?.predicate }), cache: 'no-store', signal: AbortSignal.timeout(config.timeoutMs) },
     );
   } catch { throw new ApiError(503, 'NATIVE_COLLABORATION_UNAVAILABLE', 'The native Collaboration service is unavailable.'); }
-  return markNativeWrite(statement(db, response, await response.json().catch(() => null)), kind, values);
+  return markNativeWrite(statement(db, response, await response.json().catch(() => null)), kind, values, fragments?.target);
 }
 
 /** Company-keyed system variant for workers without a browser WorkContext. */
@@ -94,7 +94,7 @@ export async function nativeOwnerWriteSystem(
       { method: 'POST', headers, body: JSON.stringify({ kind, values, now, target: fragments?.target, predicate: fragments?.predicate }), cache: 'no-store', signal: AbortSignal.timeout(config.timeoutMs) },
     );
   } catch { throw new ApiError(503, 'NATIVE_COLLABORATION_UNAVAILABLE', 'The native Collaboration service is unavailable.'); }
-  return markNativeWrite(statement(db, response, await response.json().catch(() => null)), kind, values);
+  return markNativeWrite(statement(db, response, await response.json().catch(() => null)), kind, values, fragments?.target);
 }
 
 /** Private system route for self-guarded facts writes with no Company context.
@@ -123,7 +123,7 @@ export async function nativeOwnerWriteSystemUnscoped(
       { method: 'POST', headers, body: JSON.stringify({ kind, values, now, target: fragments?.target, predicate: fragments?.predicate }), cache: 'no-store', signal: AbortSignal.timeout(config.timeoutMs) },
     );
   } catch { throw new ApiError(503, 'NATIVE_COLLABORATION_UNAVAILABLE', 'The native Collaboration service is unavailable.'); }
-  return markNativeWrite(statement(db, response, await response.json().catch(() => null)), kind, values);
+  return markNativeWrite(statement(db, response, await response.json().catch(() => null)), kind, values, fragments?.target);
 }
 
 /**
@@ -231,6 +231,7 @@ function markNativeWrite(
   statement: SqlStatement,
   kind: string,
   values: readonly unknown[],
+  target?: string,
 ): SqlStatement {
   let args = [...values];
   const originalBind = statement.bind.bind(statement);
@@ -238,9 +239,13 @@ function markNativeWrite(
     __nativeWrite: true;
     kind: string;
     readonly values: unknown[];
+    target?: string;
   };
   Object.defineProperty(marked, '__nativeWrite', { value: true });
   Object.defineProperty(marked, 'kind', { value: kind });
+  // Preserve the typed selector so the native-command commit can forward it
+  // on follow-up statements (Rust target-clause kinds fail closed without it).
+  if (target !== undefined) Object.defineProperty(marked, 'target', { value: target });
   Object.defineProperty(marked, 'values', { get: () => args });
   marked.bind = (...extra: unknown[]) => {
     args = [...args, ...extra];
