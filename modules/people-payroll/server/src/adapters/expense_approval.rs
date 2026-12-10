@@ -39,9 +39,10 @@
 //!   `blocked_reason`. The workflow command path retains the
 //!   initialization; composition may bind the full workflow view
 //!   instead if it wants the side effect inside its unit.
-//! * `canOverride` is not computed: the Work Projection decorate
-//!   never consumes it (owner detail/command paths keep their own
-//!   port).
+//! * `canOverride` IS computed by the shared
+//!   [`approval_view_for`] core (`canOverrideDepartment` over the
+//!   landed staff/reporting reads); the expense decorate simply
+//!   does not consume it, while the leave decorate does.
 //! * `hasWorkflowPermission` evaluates `workflow.<role>` against
 //!   the actor's projected effective permissions; the retained
 //!   catalogue availability/scope checks are part of the binding's
@@ -155,6 +156,12 @@ pub fn has_workflow_permission(actor: &ExpenseWorkActor, role: &str) -> bool {
     actor.has_permission(&format!("workflow.{role}"))
 }
 
+fn has_perm(permissions: &[String], role: &str) -> bool {
+    permissions
+        .iter()
+        .any(|value| value == &format!("workflow.{role}"))
+}
+
 /// The workflow permission role for a step without `required_role`:
 /// named/department authorities map to `people_manager`, every
 /// other authority is its own role key.
@@ -167,7 +174,7 @@ pub fn workflow_role_for_step(authority: &str, required_role: Option<&str>) -> S
 }
 
 #[derive(Clone, Debug)]
-struct InstanceRow {
+pub(crate) struct InstanceRow {
     id: String,
     phase: String,
     requester_user_id: String,
@@ -189,6 +196,7 @@ struct StepRow {
     required_role: Option<String>,
     stage: Option<String>,
     route_snapshot_json: Option<String>,
+    approver_name: Option<String>,
 }
 
 impl StepRow {
@@ -223,28 +231,39 @@ impl StepRow {
 /// Workflow `read_latest_instance` CURRENT form (provenance:
 /// `modules/workflow/server/src/adapters/staff_approval.rs`),
 /// extended with the instance branch/department columns the
-/// retained instance carries for the active-scope binds.
-const SQL_CURRENT_INSTANCE: &str = "SELECT id,phase,requester_user_id,assignee_user_id,state,current_step,blocked_reason,branch_id,department_id FROM approval_instances WHERE record_type='expense' AND record_id=$1 AND company_id=$2 ORDER BY insertion_order DESC LIMIT 1";
+/// retained instance carries for the active-scope binds. Binds:
+/// record_id, company, record_type.
+const SQL_CURRENT_INSTANCE: &str = "SELECT id,phase,requester_user_id,assignee_user_id,state,current_step,blocked_reason,branch_id,department_id FROM approval_instances WHERE record_type=$3 AND record_id=$1 AND company_id=$2 ORDER BY insertion_order DESC LIMIT 1";
 
 /// Workflow `read_steps` columns (ibid.), extended with
-/// `route_snapshot_json` the retained step carries.
-const SQL_STEPS: &str = "SELECT s.ordinal,s.approver_user_id,s.authority,s.state,s.approver_pool_json,s.required_role,s.stage,s.route_snapshot_json FROM approval_steps s WHERE s.instance_id=$1 ORDER BY s.ordinal LIMIT 100";
+/// `route_snapshot_json` the retained step carries and the
+/// approver display name join. Binds: instance_id, company.
+const SQL_STEPS: &str = "SELECT s.ordinal,s.approver_user_id,s.authority,s.state,s.approver_pool_json,s.required_role,s.stage,s.route_snapshot_json,p.legal_name approver_name FROM approval_steps s LEFT JOIN hr_people p ON p.user_id=s.approver_user_id AND p.company_id=$2 AND p.merged_into_id IS NULL WHERE s.instance_id=$1 ORDER BY s.ordinal LIMIT 100";
+
+/// Identity Access lane-12 `APPROVAL_OVERRIDE_SQL`
+/// (`readCanOverrideStaffStepRole`), renumbered. Binds:
+/// assignment, company, user, branch, department.
+const SQL_OVERRIDE_ROLE: &str = "SELECT 1 FROM assignments WHERE id=$1 AND company_id=$2 AND user_id=$3 AND iam_role_allows(role,company_id,'workflow.people_manager') AND revoked_at IS NULL AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND (scope_kind='holding' OR scope_kind='branch' AND scope_node_id=$4 OR scope_kind='department' AND scope_node_id=$5)";
+
+/// Organization registry plan `org_read_appointed_authority`
+/// (company, reviewer person, now): an effective CEO/HR seat row.
+const SQL_APPOINTED_AUTHORITY: &str = "SELECT 1 FROM authority_seats WHERE company_id=$1 AND person_id=$2 AND kind IN ('ceo','hr') AND effective_at<=$3 LIMIT 1";
 
 /// Identity Access lane-12 `APPROVAL_ACTIVE_SCOPE_SQL_TS`
 /// (`approvalViewActiveScope`), renumbered.
-const SQL_ACTIVE_SCOPE: &str = "SELECT 1 FROM assignments WHERE id=$1 AND user_id=$2 AND company_id=$3 AND role=$4 AND revoked_at IS NULL AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(user_id,company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND valid_from<=$5 AND valid_until>$6 AND ($7 OR scope_kind='holding' OR scope_kind='branch' AND scope_node_id=$8 OR scope_kind='department' AND scope_node_id=$9)";
+pub(crate) const SQL_ACTIVE_SCOPE: &str = "SELECT 1 FROM assignments WHERE id=$1 AND user_id=$2 AND company_id=$3 AND role=$4 AND revoked_at IS NULL AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(user_id,company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND valid_from<=$5 AND valid_until>$6 AND ($7 OR scope_kind='holding' OR scope_kind='branch' AND scope_node_id=$8 OR scope_kind='department' AND scope_node_id=$9)";
 
 /// Identity Access `pc_eligible_role_users` predicate (workflow
 /// `SQL_ELIGIBLE_ROLE_USERS`), binds `[company, role, now, now,
 /// role, branch, department]`.
-const SQL_ELIGIBLE_ROLE_USERS: &str = "SELECT DISTINCT user_id FROM assignments WHERE company_id=$1 AND iam_role_allows(role,company_id,'workflow.'||$2) AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND revoked_at IS NULL AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(user_id,company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND valid_from<=$3 AND valid_until>$4 AND (scope_kind='holding' OR ($5='hr_admin' AND ((scope_kind='branch' AND scope_node_id=$6) OR (scope_kind='department' AND scope_node_id=$7)))) ORDER BY user_id";
+pub(crate) const SQL_ELIGIBLE_ROLE_USERS: &str = "SELECT DISTINCT user_id FROM assignments WHERE company_id=$1 AND iam_role_allows(role,company_id,'workflow.'||$2) AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND revoked_at IS NULL AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(user_id,company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND valid_from<=$3 AND valid_until>$4 AND (scope_kind='holding' OR ($5='hr_admin' AND ((scope_kind='branch' AND scope_node_id=$6) OR (scope_kind='department' AND scope_node_id=$7)))) ORDER BY user_id";
 
 /// Organization registry plan `dept_auth_read_seat` (company, kind,
 /// scope) — the HR seat projection of the retained
 /// `appointedHrEligible` read.
-const SQL_HR_SEAT: &str = "SELECT person_id,effective_at FROM authority_seats WHERE company_id=$1 AND kind=$2 AND scope_id=$3";
+pub(crate) const SQL_HR_SEAT: &str = "SELECT person_id,effective_at FROM authority_seats WHERE company_id=$1 AND kind=$2 AND scope_id=$3";
 
-async fn clock_now(connection: &mut PgConnection) -> Result<i64, Error> {
+pub(crate) async fn clock_now(connection: &mut PgConnection) -> Result<i64, Error> {
     Ok(sqlx::query_scalar::<_, i64>(
         "SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint",
     )
@@ -252,7 +271,7 @@ async fn clock_now(connection: &mut PgConnection) -> Result<i64, Error> {
     .await?)
 }
 
-async fn active_person(
+pub(crate) async fn active_person(
     connection: &mut PgConnection,
     company_id: &str,
     user_id: &str,
@@ -267,7 +286,7 @@ async fn active_person(
     }
 }
 
-async fn principals(
+pub(crate) async fn principals(
     connection: &mut PgConnection,
     company_id: &str,
     ids: &[String],
@@ -331,6 +350,7 @@ async fn hr_still_eligible(
 async fn step_block(
     connection: &mut PgConnection,
     company_id: &str,
+    record_type: &'static str,
     record_id: &str,
     instance: &InstanceRow,
     step: &StepRow,
@@ -367,7 +387,7 @@ async fn step_block(
             }
         }
     }
-    if step.has_pool() {
+    if record_type == "expense" && step.has_pool() {
         let candidates = pool_candidates(
             connection, company_id, record_id, instance, step, steps, now,
         )
@@ -436,7 +456,7 @@ async fn step_block(
     Ok(None)
 }
 
-async fn eligible_role_users_at(
+pub(crate) async fn eligible_role_users_at(
     connection: &mut PgConnection,
     company_id: &str,
     instance: &InstanceRow,
@@ -522,132 +542,286 @@ impl<F> PgExpenseApprovalFull<F> {
         actor: &ExpenseWorkActor,
         row: &ExpenseWorkSourceRow,
     ) -> Result<ExpenseApprovalFacts, Error> {
-        let now = clock_now(connection).await?;
-        let instance_row = sqlx::query(SQL_CURRENT_INSTANCE)
-            .bind(&row.id)
-            .bind(&actor.company_id)
-            .fetch_optional(&mut *connection)
-            .await?;
-        let Some(instance_row) = instance_row else {
-            return Ok(ExpenseApprovalFacts::NONE);
-        };
-        let instance = InstanceRow {
-            id: instance_row.try_get("id")?,
-            phase: instance_row.try_get("phase")?,
-            requester_user_id: instance_row.try_get("requester_user_id")?,
-            assignee_user_id: instance_row.try_get("assignee_user_id")?,
-            state: instance_row.try_get("state")?,
-            current_step: instance_row.try_get("current_step")?,
-            blocked_reason: instance_row.try_get("blocked_reason")?,
-            branch_id: instance_row.try_get("branch_id")?,
-            department_id: instance_row.try_get("department_id")?,
-        };
-        let step_rows = sqlx::query(SQL_STEPS)
-            .bind(&instance.id)
-            .fetch_all(&mut *connection)
-            .await?;
-        let mut steps = Vec::with_capacity(step_rows.len());
-        for found in step_rows {
-            steps.push(StepRow {
-                ordinal: found.try_get("ordinal")?,
-                approver_user_id: found.try_get("approver_user_id")?,
-                authority: found.try_get("authority")?,
-                state: found.try_get("state")?,
-                approver_pool_json: found.try_get("approver_pool_json")?,
-                required_role: found.try_get("required_role")?,
-                stage: found.try_get("stage")?,
-                route_snapshot_json: found.try_get("route_snapshot_json")?,
-            });
-        }
-        let current = if instance.state == "pending" {
-            steps
-                .iter()
-                .find(|step| step.ordinal == instance.current_step)
-        } else {
-            None
-        };
-        let pool = match current {
-            Some(step) if step.has_pool() => Some(
-                pool_candidates(
-                    connection,
-                    &actor.company_id,
-                    &row.id,
-                    &instance,
-                    step,
-                    &steps,
-                    now,
-                )
-                .await?,
-            ),
-            _ => None,
-        };
-        let blocked_reason = match &instance.blocked_reason {
-            Some(reason) => Some(reason.clone()),
-            None => match current {
-                Some(step) => match &pool {
-                    Some(candidates) => {
-                        if candidates.is_empty() {
-                            Some(MSG_NO_REVIEWER.to_owned())
-                        } else {
-                            None
-                        }
-                    }
-                    None => {
-                        step_block(
-                            connection,
-                            &actor.company_id,
-                            &row.id,
-                            &instance,
-                            step,
-                            &steps,
-                            now,
-                        )
-                        .await?
-                    }
-                },
-                None => None,
-            },
-        };
-        let policy =
-            current.is_some_and(|step| policy_step(step.stage.as_deref(), &step.snapshot()));
-        let active_scope = sqlx::query_scalar::<_, Option<i32>>(SQL_ACTIVE_SCOPE)
-            .bind(&actor.assignment_id)
-            .bind(&actor.user_id)
-            .bind(&actor.company_id)
-            .bind(&actor.role)
-            .bind(now)
-            .bind(now)
-            .bind(policy)
-            .bind(&instance.branch_id)
-            .bind(&instance.department_id)
-            .fetch_optional(&mut *connection)
-            .await?
-            .is_some();
-        let can_decide = match (current, &blocked_reason) {
-            (Some(step), None) if active_scope => {
-                let seed_ids: Vec<String> = match &pool {
-                    Some(candidates) => candidates.clone(),
-                    None => vec![step.approver_user_id.clone()],
-                };
-                let mut identities = PgExpenseIdentityPort;
-                let eligible = identities
-                    .identity_ids(connection, &actor.company_id, &seed_ids)
-                    .await?;
-                let permitted = policy
-                    || has_workflow_permission(
-                        actor,
-                        &workflow_role_for_step(&step.authority, step.required_role.as_deref()),
-                    );
-                permitted && eligible.iter().any(|id| *id == actor.user_id)
-            }
-            _ => false,
-        };
+        let view = approval_view_for(
+            connection,
+            &actor.user_id,
+            &actor.assignment_id,
+            &actor.role,
+            &actor.company_id,
+            &actor.permissions,
+            "expense",
+            &row.id,
+        )
+        .await?;
         Ok(ExpenseApprovalFacts {
-            can_decide,
-            blocked_reason,
-            current_approver_id: current.map(|step| step.approver_user_id.clone()),
+            can_decide: view.can_decide,
+            blocked_reason: view.blocked_reason,
+            current_approver_id: view.current_approver_id,
         })
     }
+}
+
+/// The full retained `approvalView` result, kind-parameterized
+/// (`expense`, `leave`, `leave_cancellation`). `can_override` and
+/// the approver display name ride along for consumers that need
+/// them (leave permitted actions); the expense decorate ignores
+/// both.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub(crate) struct FullApprovalView {
+    pub can_decide: bool,
+    pub can_override: bool,
+    pub blocked_reason: Option<String>,
+    pub current_approver_id: Option<String>,
+    pub current_approver_name: Option<String>,
+}
+
+impl FullApprovalView {
+    pub const NONE: Self = Self {
+        can_decide: false,
+        can_override: false,
+        blocked_reason: None,
+        current_approver_id: None,
+        current_approver_name: None,
+    };
+}
+
+/// Retained `approvalView(kind, id, actor)` read semantics
+/// (initialization writes excluded — see module docs), executed
+/// owner-side over the registered/provenanced predicates.
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn approval_view_for(
+    connection: &mut PgConnection,
+    user_id: &str,
+    assignment_id: &str,
+    role: &str,
+    company_id: &str,
+    permissions: &[String],
+    record_type: &'static str,
+    record_id: &str,
+) -> Result<FullApprovalView, Error> {
+    let now = clock_now(connection).await?;
+    let instance_row = sqlx::query(SQL_CURRENT_INSTANCE)
+        .bind(record_id)
+        .bind(company_id)
+        .bind(record_type)
+        .fetch_optional(&mut *connection)
+        .await?;
+    let Some(instance_row) = instance_row else {
+        return Ok(FullApprovalView::NONE);
+    };
+    let instance = InstanceRow {
+        id: instance_row.try_get("id")?,
+        phase: instance_row.try_get("phase")?,
+        requester_user_id: instance_row.try_get("requester_user_id")?,
+        assignee_user_id: instance_row.try_get("assignee_user_id")?,
+        state: instance_row.try_get("state")?,
+        current_step: instance_row.try_get("current_step")?,
+        blocked_reason: instance_row.try_get("blocked_reason")?,
+        branch_id: instance_row.try_get("branch_id")?,
+        department_id: instance_row.try_get("department_id")?,
+    };
+    let step_rows = sqlx::query(SQL_STEPS)
+        .bind(&instance.id)
+        .bind(company_id)
+        .fetch_all(&mut *connection)
+        .await?;
+    let mut steps = Vec::with_capacity(step_rows.len());
+    for found in step_rows {
+        steps.push(StepRow {
+            ordinal: found.try_get("ordinal")?,
+            approver_user_id: found.try_get("approver_user_id")?,
+            authority: found.try_get("authority")?,
+            state: found.try_get("state")?,
+            approver_pool_json: found.try_get("approver_pool_json")?,
+            required_role: found.try_get("required_role")?,
+            stage: found.try_get("stage")?,
+            route_snapshot_json: found.try_get("route_snapshot_json")?,
+            approver_name: found.try_get("approver_name")?,
+        });
+    }
+    let current = if instance.state == "pending" {
+        steps
+            .iter()
+            .find(|step| step.ordinal == instance.current_step)
+    } else {
+        None
+    };
+    let pool = match current {
+        Some(step) if record_type == "expense" && step.has_pool() => Some(
+            pool_candidates(
+                connection, company_id, record_id, &instance, step, &steps, now,
+            )
+            .await?,
+        ),
+        _ => None,
+    };
+    let blocked_reason = match &instance.blocked_reason {
+        Some(reason) => Some(reason.clone()),
+        None => match current {
+            Some(step) => match &pool {
+                Some(candidates) => {
+                    if candidates.is_empty() {
+                        Some(MSG_NO_REVIEWER.to_owned())
+                    } else {
+                        None
+                    }
+                }
+                None => {
+                    step_block(
+                        connection,
+                        company_id,
+                        record_type,
+                        record_id,
+                        &instance,
+                        step,
+                        &steps,
+                        now,
+                    )
+                    .await?
+                }
+            },
+            None => None,
+        },
+    };
+    let policy = current.is_some_and(|step| policy_step(step.stage.as_deref(), &step.snapshot()));
+    let active_scope = sqlx::query_scalar::<_, Option<i32>>(SQL_ACTIVE_SCOPE)
+        .bind(assignment_id)
+        .bind(user_id)
+        .bind(company_id)
+        .bind(role)
+        .bind(now)
+        .bind(now)
+        .bind(policy)
+        .bind(&instance.branch_id)
+        .bind(&instance.department_id)
+        .fetch_optional(&mut *connection)
+        .await?
+        .is_some();
+    let can_decide = match (current, &blocked_reason) {
+        (Some(step), None) if active_scope => {
+            let seed_ids: Vec<String> = match &pool {
+                Some(candidates) => candidates.clone(),
+                None => vec![step.approver_user_id.clone()],
+            };
+            let mut identities = PgExpenseIdentityPort;
+            let eligible = identities
+                .identity_ids(connection, company_id, &seed_ids)
+                .await?;
+            let permitted = policy
+                || has_perm(
+                    permissions,
+                    &workflow_role_for_step(&step.authority, step.required_role.as_deref()),
+                );
+            permitted && eligible.iter().any(|id| *id == user_id)
+        }
+        _ => false,
+    };
+    let can_override = match current {
+        Some(step) => {
+            can_override_department(
+                connection,
+                company_id,
+                user_id,
+                assignment_id,
+                &instance,
+                step,
+                now,
+            )
+            .await?
+        }
+        None => false,
+    };
+    Ok(FullApprovalView {
+        can_decide,
+        can_override,
+        blocked_reason,
+        current_approver_id: current.map(|step| step.approver_user_id.clone()),
+        current_approver_name: current.and_then(|step| step.approver_name.clone()),
+    })
+}
+
+async fn active_person_opt(
+    connection: &mut PgConnection,
+    company_id: &str,
+    user_id: &str,
+) -> Result<Option<StaffPersonFact>, Error> {
+    match active_person(connection, company_id, user_id).await {
+        Ok(person) => Ok(Some(person)),
+        Err(Error::Business(error)) if error.code == "STAFF_LINK_REQUIRED" => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+/// Retained `canOverrideDepartment` + `canOverrideStaffStep`.
+async fn can_override_department(
+    connection: &mut PgConnection,
+    company_id: &str,
+    user_id: &str,
+    assignment_id: &str,
+    instance: &InstanceRow,
+    step: &StepRow,
+    now: i64,
+) -> Result<bool, Error> {
+    if instance.state != "pending"
+        || !(step.stage.as_deref() == Some("department_approval") || step.authority == "department")
+    {
+        return Ok(false);
+    }
+    let people = staff_people(connection, company_id).await?;
+    let Some(assigned) = active_person_opt(connection, company_id, &step.approver_user_id).await?
+    else {
+        return Ok(false);
+    };
+    let Some(reviewer) = active_person_opt(connection, company_id, user_id).await? else {
+        return Ok(false);
+    };
+    let (Some(assigned_level), Some(reviewer_level)) =
+        (assigned.level_number, reviewer.level_number)
+    else {
+        return Ok(false);
+    };
+    if reviewer_level >= assigned_level {
+        return Ok(false);
+    }
+    let preparer = instance.assignee_user_id.as_deref();
+    let tied = [Some(instance.requester_user_id.as_str()), preparer]
+        .into_iter()
+        .flatten()
+        .any(|id| {
+            people
+                .iter()
+                .any(|person| person.user_id == id && person.person_id == reviewer.person_id)
+        });
+    if tied {
+        return Ok(false);
+    }
+    let chain = crate::adapters::expense_route::reporting_chain(&people, &assigned.person_id)
+        .map_err(Error::from)?;
+    if !chain
+        .iter()
+        .any(|person| person.person_id == reviewer.person_id)
+    {
+        return Ok(false);
+    }
+    let appointed = sqlx::query_scalar::<_, Option<i32>>(SQL_APPOINTED_AUTHORITY)
+        .bind(company_id)
+        .bind(&reviewer.person_id)
+        .bind(now)
+        .fetch_optional(&mut *connection)
+        .await?
+        .is_some();
+    if appointed {
+        return Ok(true);
+    }
+    Ok(sqlx::query_scalar::<_, Option<i32>>(SQL_OVERRIDE_ROLE)
+        .bind(assignment_id)
+        .bind(company_id)
+        .bind(user_id)
+        .bind(&instance.branch_id)
+        .bind(&instance.department_id)
+        .fetch_optional(&mut *connection)
+        .await?
+        .is_some())
 }
 
 impl<F: ExpenseFlowPort> ExpenseApprovalPort for PgExpenseApprovalFull<F> {

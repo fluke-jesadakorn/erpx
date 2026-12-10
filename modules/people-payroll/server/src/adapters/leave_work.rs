@@ -19,11 +19,11 @@
 //!   is the owner-local PG fallback proving only the narrow facts
 //!   (named-step approval state for `leave` /
 //!   `leave_cancellation` instances, own draft/rejected actions);
-//!   the full Workflow `approvalView` semantics (assignment-scope
-//!   eligibility, route/policy steps, override actions) and the
-//!   organization people-request-route blocked reason stay
-//!   composition-supplied port duties (see
-//!   [`read_leave_work_rows`] binding contract);
+//!   `super::leave_approval::PgLeaveApprovalFull` is the
+//!   full-parity owner-local approval port (assignment-scope
+//!   eligibility, route/policy steps, department override actions,
+//!   and the organization people-request-route blocked reason —
+//!   see that module's provenance and binding contract);
 //! * purchase: a resolved `people.leave` fact whose `history`
 //!   axis is false returns no rows (the retained purchased-read
 //!   gate throws there and the Work snapshot skips 403 owner
@@ -196,8 +196,11 @@ impl LeaveApprovalFacts {
 /// (Workflow `approvalView` for `leave`/`leave_cancellation`
 /// initialization + `getLeave` permitted actions incl. the
 /// organization people-request-route blocked reason) for exact
-/// retained parity; [`PgLeaveApproval`] is the owner-local narrow
-/// fallback and [`NoLeaveApprovalPort`] fails loud so an unbound
+/// retained parity — owner-side as
+/// `super::leave_approval::PgLeaveApprovalFull`, or the workflow
+/// view itself where its write-side legacy initialization is
+/// wanted; [`PgLeaveApproval`] is the owner-local narrow fallback
+/// and [`NoLeaveApprovalPort`] fails loud so an unbound
 /// composition degrades the source instead of mis-presenting rows.
 pub trait LeaveApprovalPort: Send {
     /// Retained pending warm-up: `approvalView("leave", id, actor)`
@@ -314,8 +317,9 @@ async fn narrow_approval(
 /// phase) — the same narrowing the expense PG port documents. The
 /// retained view additionally requires assignment-scope eligibility,
 /// route-snapshot/policy steps, superior override and the
-/// organization people-request-route blocked reason; those stay
-/// with a composition-supplied [`LeaveApprovalPort`]. Permitted
+/// organization people-request-route blocked reason; those are
+/// supplied owner-side by `super::leave_approval::PgLeaveApprovalFull`.
+/// Permitted
 /// actions here: cancellation approve/reject when the cancellation
 /// instance decides, own save/submit (submit gated on the narrow
 /// blocked reason), own cancel, approve/reject when the leave
@@ -517,8 +521,10 @@ fn decorate(
 /// same connection (enforcement mode + current-assignment
 /// revalidation + purchased access; `None` = disabled), bind
 /// [`LeaveApprovalPort`] to the full Workflow `approvalView` +
-/// `getLeave` reads (or [`PgLeaveApproval`] for the narrow
-/// owner-local fallback), and call this on the Holding
+/// `getLeave` reads — owner-side
+/// `super::leave_approval::PgLeaveApprovalFull` (unit struct, no
+/// bool selection inputs) — or [`PgLeaveApproval`] for the narrow
+/// owner-local fallback, and call this on the Holding
 /// transaction. History-less purchases arrive empty; unavailable
 /// failures propagate for snapshot degradation.
 pub async fn read_leave_work_rows<P: LeaveApprovalPort>(
