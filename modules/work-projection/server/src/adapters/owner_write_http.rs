@@ -243,7 +243,13 @@ async fn write(
                 control: target.control,
             })
             .await?;
-        Ok(serde_json::json!({"data":{"ok":true,"kind":command.kind,"result":result}}))
+        // The application envelope ({ok,kind,result,returning}) IS the data
+        // payload: wrapping it again in a second {ok,kind,result} layer made
+        // `data.result` the whole envelope instead of the owner result (the
+        // plan {sql,values} / RETURNING row / read row), breaking every
+        // nativeOwnerWriteRow consumer. Single-wrap, like the settled
+        // Commercial/POS/Collaboration owner-write routes.
+        Ok(serde_json::json!({"data": result}))
     }
     .await;
     match result {
@@ -286,5 +292,84 @@ mod tests {
     fn decode_rejects_unknown_fields() {
         let raw = serde_json::json!({"kind":"k","values":[1],"companyId":"c","now":1,"extra":1});
         assert!(serde_json::from_value::<OwnerWriteCommandInput>(raw).is_err());
+    }
+
+    struct EnvelopeBackend;
+    impl OwnerWriteHttpBackend for EnvelopeBackend {
+        fn execute<'a>(
+            &'a self,
+            request: OwnerWriteHttpRequest<'a>,
+        ) -> OwnerWriteFuture<'a> {
+            let kind = request.command.kind.clone();
+            Box::pin(async move {
+                // The application layer's envelope, as composition returns it.
+                Ok(serde_json::json!({
+                    "ok": true,
+                    "kind": kind,
+                    "result": {"sql": "SELECT 1", "values": []},
+                    "returning": false,
+                }))
+            })
+        }
+    }
+
+    async fn http(addr: std::net::SocketAddr, raw: String) -> (u16, serde_json::Value) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+        stream.write_all(raw.as_bytes()).await.unwrap();
+        let mut bytes = Vec::new();
+        stream.read_to_end(&mut bytes).await.unwrap();
+        let text = String::from_utf8_lossy(&bytes);
+        let status = text
+            .lines()
+            .next()
+            .and_then(|line| line.split_whitespace().nth(1))
+            .and_then(|value| value.parse().ok())
+            .unwrap();
+        let body = text.split("\r\n\r\n").nth(1).unwrap_or("");
+        (
+            status,
+            serde_json::from_str(body).unwrap_or(serde_json::Value::Null),
+        )
+    }
+
+    /// Wire shape pin: `data` is the application envelope itself, so
+    /// `data.result` is the owner result ({sql,values} for plan kinds) that
+    /// the TS `nativeOwnerWriteRow` client unwraps — no second envelope.
+    #[tokio::test]
+    async fn write_route_returns_single_wrapped_application_envelope() {
+        let router = owner_write_router(vec![OwnerWriteHttpTarget {
+            host: "acme.example.test".into(),
+            holding_slug: "acme".into(),
+            origin: "https://acme.example.test".into(),
+            control: false,
+            backend: Arc::new(EnvelopeBackend),
+        }])
+        .unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let _ =
+                erpx_platform_runtime_server::public::http_support::serve(listener, router)
+                    .await;
+        });
+        let body = r#"{"kind":"wp_lock_calendar_settlement_sources","values":[],"companyId":"","now":1}"#;
+        let (status, payload) = http(
+            addr,
+            format!(
+                "POST /api/v1/holdings/acme/work/owner-write HTTP/1.1\r\nHost: acme.example.test\r\nOrigin: https://acme.example.test\r\nIdempotency-Key: work-plan-key-1\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            ),
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert_eq!(payload["data"]["ok"], true);
+        assert_eq!(payload["data"]["kind"], "wp_lock_calendar_settlement_sources");
+        assert_eq!(payload["data"]["result"]["sql"], "SELECT 1");
+        assert_eq!(payload["data"]["result"]["values"], serde_json::json!([]));
+        assert_eq!(payload["data"]["returning"], false);
+        // No second envelope layer between data.result and the owner result.
+        assert!(payload["data"]["result"]["result"].is_null());
+        let _ = server.abort();
     }
 }
