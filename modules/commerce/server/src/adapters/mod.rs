@@ -1,4 +1,5 @@
 pub(crate) mod native_commerce_lock_sql;
+pub(crate) mod order_flow;
 pub(crate) mod native_commerce_read_sql;
 pub(crate) mod native_read;
 pub(crate) mod order;
