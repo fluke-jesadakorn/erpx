@@ -9757,6 +9757,12 @@
         "commit": "53d0c7475300b9f2ff298fbfb84e656603c92116",
         "bundles": [],
         "evidence": "CA + Benefits guard subset normalization: both guards widen GuardContext to the full workflow contract and forward merged caller context to the inner descriptor when withContext was supplied (creation defaults fill db/key/now), untouched fallback otherwise; error identity preserved (sentinel-tested). Both new suites 7/7 under the official runner after catalogue registration; CA+Benefits unit dirs 397/397; both server typechecks clean. Remaining subset/replace-not-merge variants census-flagged in manage-erpx/manufacturing/pms/maintenance/quality/agent/planning/finance/marketing/commerce/collaboration/procurement; operations normalization in progress on the refilled opencode-go slot."
+      },
+      {
+        "at": "2026-12-10T07:28:32.730Z",
+        "commit": "a5e606e5f",
+        "bundles": [],
+        "evidence": "Commerce suite follow-up 5 (test-infra WIP still held uncommitted by design): temporalFixture('directory') now seeds ldaps connection config plus selection/observation rows with observed_at equal to the identity's, arm() updates both stamps to deadline-300000, and the deadline widened 4s -> 15s. Suite 32/9 -> 33/8 (directory-expiry rollback case passes). Remaining 8: collaboration registry SQL syntax error (work_package_obligation_facts IS syntax — follow-up in progress), POS x2 + self-service composition company registration, Messages session null, routine-history TRUE scope, standalone Routines SSO, Home Social deeper layer."
       }
     ],
     "historicalExecutionPlans": [
