@@ -9287,6 +9287,14 @@
           "cutover.files.ordinary-attachment-content"
         ],
         "evidence": "Two muse-ember owner-local slices merged. PMS 4f6a47595: native preview now validates the caller-supplied reportJson against the definition (counts/totals/canApprove/static row rules), returns and persists the validated report, and rejects forged reports before any write (PMS lib 176/0 with env, pms_import 10/0, native-pms-imports-cutover 4/4); remaining flow gaps are recorded in the task nextAction. Support 417303cd1: public authorize_support_ticket_attachment_read facade reuses the retained ticket detail read plus evidence eligibility on the caller connection, with the pure purpose rule and exported guard kinds, so the lead can wire the support_ticket branch of the generic AttachmentContentAuthority without JSON digging (support lib 140/0, native-support-evidence-transport 4/4)."
+      },
+      {
+        "at": "2026-12-10T01:58:30.954Z",
+        "commit": "a45bd63b2619971eb82202f989a7246caabe3c3d",
+        "bundles": [
+          "cutover.marketing.selected-candidate-read"
+        ],
+        "evidence": "Marketing owner slice merged: modules/marketing/server/src/adapters/lead_candidate.rs now binds the original-form provenance on candidate point/list reads (form kind/version, captured activate at c.form_version, immutable version-1 form_submit, non-trivial consent), so unprovenanced candidates return no row/404 like the TypeScript purchase-source witness. Four new wire tests cover unsigned/opaque denial, unprovenanced/missing candidates, enforced purchase detail denial and retired-form activation; the campaign PG suite seeds the new provenance. Checks: cargo check clean, marketing lib 63/0, lead HTTP 10/0, campaign 18/0. Composition affordances, existence ordering, config and cutover remain open."
       }
     ],
     "historicalExecutionPlans": [
@@ -313201,7 +313209,7 @@
         "checks": [],
         "retainedLegacy": [],
         "scopeRefinementRequired": false,
-        "nextAction": "Verified at 98d376ee: route GET is pure TS (marketingDetail/marketingWorkspace), the SSR screen falls back to TS, native detail hardcodes canWrite:false/canHandoff:false and no handoffPurchase, ERPX_NATIVE_MARKETING_LEAD_CONFIG is referenced by no config/ops file, purchase precedes scoped existence, and read-side form activation is missing. Slices: (1) preserve affordances in platform/composition/src/marketing.rs + modules/marketing/server/src/adapters/lead_candidate_use_cases.rs + modules/marketing/ui/src/public/native-marketing-lead.ts; (2) reorder existence-before-purchase in platform/composition/src/marketing.rs; (3) bind read-side form activation in modules/marketing/server/src/adapters/lead_candidate.rs; (4) extend tests/integration/marketing/rust-marketing-lead-http-postgres.test.rs with signed denial, opaque lines and disabled/enforced wire; (5) wire ERPX_NATIVE_MARKETING_LEAD_CONFIG; then cut route GET and remove the SSR fallback. Do not cut over while native canWrite:false disables console commands.",
+        "nextAction": "Verified at 98d376ee. Slice 3+4 landed at a45bd63b2: the candidate point/list reads now carry the original-form provenance binding (form kind/version, captured activate at c.form_version, immutable version-1 form_submit, non-trivial consent), and four wire cases cover unsigned/opaque denial, unprovenanced candidates, enforced purchase detail denial and retired-form activation (marketing lib 63/0, lead HTTP 10/0, campaign 18/0). Remaining: (1) preserve affordances in platform/composition/src/marketing.rs + modules/marketing/server/src/adapters/lead_candidate_use_cases.rs + modules/marketing/ui/src/public/native-marketing-lead.ts (canWrite/canHandoff/purchase/handoffPurchase); (2) existence-before-purchase reorder in platform/composition/src/marketing.rs; (5) wire ERPX_NATIVE_MARKETING_LEAD_CONFIG and decide the disabled-mode descriptor (the new read binding is enforced-oracle unconditional, so a trusted Disabled mode needs a mode-aware descriptor); (6) cut route GET after 1-2-5; (7) remove the SSR fallback. Do not cut while native canWrite:false disables console commands.",
         "blocker": "handoff",
         "handoff": {
           "runId": "run-20261203-inbox-resume",
