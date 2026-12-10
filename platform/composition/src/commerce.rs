@@ -9,11 +9,12 @@ use erpx_commercial_server::public::{
 use erpx_commerce_server::public::order::PgCommerceOrders;
 use erpx_commerce_server::public::order::{
     AuditEntry, CommerceFulfillmentRepository, CommerceOrderActor, CommerceOrderCommandRepository,
-    CommerceOrderFuture, CommerceOrderSaveRepository, ConvertedReadback, OrderCommandReceipt,
-    OutboxEntry, ReceiptEntry, SalesOrderLineRow, SalesOrderRow, SaveOrderCommand, SaveOrderInput,
-    SaveOrderLinePlan, SaveOrderPlan, SaveOrderPriceList, SaveOrderProduct, SaveOrderWarehouse,
-    ServiceCompletionCommand, ServiceCompletionLineInput, TransitionCommand, TransitionPlan,
-    fulfill_service_order, order_detail, save_order_outcome_native, transition_order_guarded,
+    CommerceOrderFuture, CommerceOrderSaveRepository, CommercePurchasePurpose, ConvertedReadback,
+    OrderCommandReceipt, OutboxEntry, PurchaseCapabilityScope, ReceiptEntry, SalesOrderLineRow,
+    SalesOrderRow, SaveOrderCommand, SaveOrderInput, SaveOrderLinePlan, SaveOrderPlan,
+    SaveOrderPriceList, SaveOrderProduct, SaveOrderWarehouse, ServiceCompletionCommand,
+    ServiceCompletionLineInput, TransitionCommand, TransitionPlan, fulfill_service_order,
+    order_detail, save_order_outcome_native, transition_order_guarded,
 };
 use erpx_commerce_server::public::order_http::ServiceCompletionInput;
 use erpx_commerce_server::public::order_http::{
@@ -192,6 +193,37 @@ impl CommerceOrderCommandRepository for ComposedCommerceOrders<'_> {
                 order_total_minor,
             )
             .await
+        })
+    }
+
+    /// Company purchase gate for quote/sales-order work, mirroring the
+    /// retained commerce adapter boundary. The reader runs on the caller's
+    /// serializable unit so the grant decision and the owner write share one
+    /// transaction; a missing grant fails with PACKAGE_REQUIRED.
+    fn require_purchased_capability<'a>(
+        &'a mut self,
+        company: &'a CompanyId,
+        scope: PurchaseCapabilityScope,
+        now: TimestampMillis,
+    ) -> CommerceOrderFuture<'a, (), Self::Error> {
+        let connection = self.inner.connection();
+        let company = company.clone();
+        Box::pin(async move {
+            let catalogue = current_package_catalogue()?;
+            let purpose = match scope.purpose {
+                CommercePurchasePurpose::NewWork => CapabilityPurpose::NewWork,
+                CommercePurchasePurpose::SettleExisting => CapabilityPurpose::SettleExisting,
+                CommercePurchasePurpose::History => CapabilityPurpose::History,
+            };
+            PgCapabilityDecisionReader::new(company, connection, &catalogue)
+                .require(
+                    scope.capability,
+                    purpose,
+                    PackageEnforcementMode::Enforced,
+                    now,
+                )
+                .await
+                .map(|_| ())
         })
     }
 

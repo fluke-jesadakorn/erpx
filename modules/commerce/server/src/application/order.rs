@@ -7,15 +7,16 @@
 //! validate persisted readback before returning.
 use crate::domain::order::{
     CommerceOrderActor, CommerceOrderReceipt, ConvertedReadback, OrderCommandReceipt, OrderState,
-    SalesOrderDocument, SalesOrderLineRow, SalesOrderRow, SaveOrderCommand, SaveOrderLinePlan,
-    SaveOrderPlan, SaveOrderPriceList, SaveOrderProduct, SaveOrderReceipt, SaveOrderWarehouse,
-    TransitionCommand, TransitionGuardMode, TransitionPlan, authorize_transition_with_guard_mode,
-    build_save_plan_deferred, idempotency_conflict, not_found, order_reversal_required,
-    permission_required, readback_invalid, replay, replay_save, request_invalid,
-    sales_approval_finance_guard, sales_credit_limit_exceeded, save_identity, transition_conflict,
-    transition_identity, validate_conversion_readback, validate_document, validate_hash,
-    validate_readback, validate_save_readback, validate_transition_actor,
-    validate_transition_approval_reason, version_conflict,
+    PurchaseCapabilityScope, SalesOrderDocument, SalesOrderLineRow, SalesOrderRow,
+    SaveOrderCommand, SaveOrderLinePlan, SaveOrderPlan, SaveOrderPriceList, SaveOrderProduct,
+    SaveOrderReceipt, SaveOrderWarehouse, TransitionCommand, TransitionGuardMode, TransitionPlan,
+    authorize_transition_with_guard_mode, build_save_plan_deferred, idempotency_conflict,
+    not_found, order_reversal_required, package_required, permission_required, readback_invalid,
+    replay, replay_save, request_invalid, sales_approval_finance_guard,
+    sales_credit_limit_exceeded, save_identity, save_purchase_scopes, transition_conflict,
+    transition_identity, transition_purchase_scopes, validate_conversion_readback,
+    validate_document, validate_hash, validate_readback, validate_save_readback,
+    validate_transition_actor, validate_transition_approval_reason, version_conflict,
 };
 use erpx_platform_shared_server::public::{BusinessError, CompanyId, TimestampMillis};
 use std::future::Future;
@@ -134,6 +135,20 @@ pub trait CommerceOrderCommandRepository: Send {
         actor: &'a CommerceOrderActor,
         id: &'a str,
     ) -> CommerceOrderFuture<'a, Option<SalesOrderRow>, Self::Error>;
+
+    /// Commercial-owned purchased-capability gate for the actual order kind
+    /// and purpose. Composition supplies the real decision on the same
+    /// connection and owns the enforcement mode; its error carries the exact
+    /// package decision code. The default fails closed so a repository
+    /// without this port cannot save or transition natively.
+    fn require_purchased_capability<'a>(
+        &'a mut self,
+        _company: &'a CompanyId,
+        _scope: PurchaseCapabilityScope,
+        _now: TimestampMillis,
+    ) -> CommerceOrderFuture<'a, (), Self::Error> {
+        Box::pin(async { Err(package_required().into()) })
+    }
 
     /// Finance-owned approval guard. The default fails closed so a repository
     /// without the Finance port cannot approve a sales order.
@@ -340,6 +355,19 @@ async fn transition_order_with_guard_mode<R: CommerceOrderCommandRepository>(
             .await?
     {
         return Err(sales_credit_limit_exceeded().into());
+    }
+    // Purchased-capability gate on the native path only, after the existing
+    // Money/credit preflights and before every owner write. An exact replay
+    // already returned above, matching the retained replay contract.
+    if guard_mode == TransitionGuardMode::Native {
+        let kind = order
+            .kind()
+            .ok_or_else(crate::domain::order::source_invalid)?;
+        for scope in transition_purchase_scopes(kind, command.action) {
+            repository
+                .require_purchased_capability(&actor.company_id, scope, now)
+                .await?;
+        }
     }
     let fulfillment_count = if command.action == crate::domain::order::OrderAction::Cancel {
         repository
@@ -672,6 +700,14 @@ async fn save_order_outcome_inner<R: CommerceOrderSaveRepository>(
         None => None,
     };
     if defer_guards {
+        // Purchased-capability gate on the native path only, once the actual
+        // kind is locked (create uses the input kind), before source reads,
+        // Money evidence and every owner write. Exact replays returned above.
+        for scope in save_purchase_scopes(command.input.kind) {
+            repository
+                .require_purchased_capability(&actor.company_id, scope, now)
+                .await?;
+        }
         command.validate_native_semantics()?;
     }
     let party_valid = repository

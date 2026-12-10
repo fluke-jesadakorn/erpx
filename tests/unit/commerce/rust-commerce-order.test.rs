@@ -1,9 +1,11 @@
 //! Native Commerce quotation/sales-order policy and sequencing.
 use erpx_commerce_server::public::order::{
     AuditEntry, CommerceOrderActor, CommerceOrderCommandRepository, CommerceOrderFuture,
-    CommerceOrderReadRepository, CommerceOrderReceipt, ConvertedReadback, LINES_LIMIT, OrderAction,
-    OrderCommandReceipt, OutboxEntry, ReceiptEntry, SalesOrderLineRow, SalesOrderRow,
-    TransitionCommand, TransitionPlan, order_detail, transition_order, transition_order_guarded,
+    CommerceOrderReadRepository, CommerceOrderReceipt, CommercePurchasePurpose, ConvertedReadback,
+    LINES_LIMIT, OrderAction, OrderCommandReceipt, OrderKind, OutboxEntry, PurchaseCapabilityScope,
+    ReceiptEntry, SalesOrderLineRow, SalesOrderRow, TransitionCommand, TransitionPlan,
+    order_detail, package_required, save_purchase_scopes, transition_order,
+    transition_order_guarded, transition_purchase_scopes,
 };
 use erpx_platform_shared_server::public::{
     AssignmentId, BusinessError, CommandKey, CompanyId, FailureKind, HoldingId, RecordId,
@@ -390,6 +392,9 @@ struct CommandProbe {
     outboxed: Vec<(String, String, String, i64, String, Option<String>)>,
     credit: bool,
     credit_calls: Vec<(String, i64)>,
+    purchase_ok: bool,
+    deny_capability: Option<&'static str>,
+    purchase_calls: Vec<PurchaseCapabilityScope>,
     release_calls: Vec<String>,
     allow_conversion_preflight: bool,
     save_list: Option<erpx_commerce_server::public::order::SaveOrderPriceList>,
@@ -401,6 +406,7 @@ impl CommandProbe {
         Self {
             authority: true,
             approve_authority: true,
+            purchase_ok: true,
             hash: HASH.into(),
             locked: Some(locked),
             transition_ok: true,
@@ -550,6 +556,24 @@ impl CommerceOrderCommandRepository for CommandProbe {
         self.calls.push("readback");
         let readback = self.readback.clone();
         Box::pin(async move { Ok(readback) })
+    }
+
+    fn require_purchased_capability<'a>(
+        &'a mut self,
+        _: &'a CompanyId,
+        scope: PurchaseCapabilityScope,
+        _: TimestampMillis,
+    ) -> CommerceOrderFuture<'a, (), Self::Error> {
+        self.calls.push("purchase");
+        self.purchase_calls.push(scope);
+        let allowed = self.purchase_ok && self.deny_capability != Some(scope.capability);
+        Box::pin(async move {
+            if allowed {
+                Ok(())
+            } else {
+                Err(package_required())
+            }
+        })
     }
 
     fn sales_order_credit_allows<'a>(
@@ -2437,6 +2461,190 @@ fn native_save_without_money_port_fails_closed_but_replay_and_retained_modes_do_
     assert_ne!(error.code, "COMMERCE_SAVE_MONEY_REQUIRED");
     assert!(retained.calls.contains(&"save-insert"));
     assert!(retained.calls.contains(&"receipt-insert"));
+}
+
+#[test]
+fn purchase_scopes_match_the_typescript_oracle() {
+    use CommercePurchasePurpose::{NewWork, SettleExisting};
+    let scope = |capability, purpose| PurchaseCapabilityScope {
+        capability,
+        purpose,
+    };
+    assert_eq!(
+        save_purchase_scopes(OrderKind::Quote),
+        [scope("sales.quotes", NewWork)]
+    );
+    assert_eq!(
+        save_purchase_scopes(OrderKind::Sales),
+        [scope("sales.orders", NewWork)]
+    );
+    assert_eq!(
+        save_purchase_scopes(OrderKind::Purchase),
+        [scope("supply.purchasing", NewWork)]
+    );
+    for action in [OrderAction::Submit, OrderAction::Approve, OrderAction::Convert] {
+        assert_eq!(
+            transition_purchase_scopes(OrderKind::Quote, action).first(),
+            Some(&scope("sales.quotes", NewWork)),
+            "{action:?}"
+        );
+    }
+    for action in [OrderAction::Cancel, OrderAction::Return] {
+        assert_eq!(
+            transition_purchase_scopes(OrderKind::Quote, action),
+            [scope("sales.quotes", SettleExisting)],
+            "{action:?}"
+        );
+    }
+    assert_eq!(
+        transition_purchase_scopes(OrderKind::Quote, OrderAction::Convert),
+        [
+            scope("sales.quotes", NewWork),
+            scope("sales.orders", NewWork)
+        ]
+    );
+}
+
+#[test]
+fn native_transition_without_purchased_capability_fails_before_any_write() {
+    let mut probe = CommandProbe::ready(
+        order("quote", "draft", 1, "creator"),
+        order("quote", "submitted", 2, "creator"),
+    );
+    probe.purchase_ok = false;
+    let error = run_guarded(&mut probe, &actor(), &submit()).unwrap_err();
+    assert_eq!(error.kind, FailureKind::Forbidden);
+    assert_eq!(error.code, "PACKAGE_REQUIRED");
+    assert_eq!(
+        probe.purchase_calls,
+        [PurchaseCapabilityScope {
+            capability: "sales.quotes",
+            purpose: CommercePurchasePurpose::NewWork,
+        }]
+    );
+    for write in ["transition", "receipt-insert", "audit", "outbox"] {
+        assert!(!probe.calls.contains(&write), "{write}");
+    }
+    assert!(probe.plans.is_empty());
+}
+
+#[test]
+fn native_cancel_settles_existing_and_convert_also_requires_sales_orders() {
+    let mut probe = CommandProbe::ready(
+        order("quote", "draft", 1, "creator"),
+        order("quote", "cancelled", 2, "creator"),
+    );
+    let cancel = TransitionCommand {
+        action: OrderAction::Cancel,
+        ..submit()
+    };
+    run_guarded(&mut probe, &actor(), &cancel).unwrap();
+    assert_eq!(
+        probe.purchase_calls,
+        [PurchaseCapabilityScope {
+            capability: "sales.quotes",
+            purpose: CommercePurchasePurpose::SettleExisting,
+        }]
+    );
+
+    let mut probe = CommandProbe::ready(
+        order("quote", "confirmed", 3, "creator"),
+        order("quote", "confirmed", 3, "creator"),
+    );
+    probe.allow_conversion_preflight = true;
+    probe.deny_capability = Some("sales.orders");
+    let convert = TransitionCommand {
+        expected_version: 3,
+        action: OrderAction::Convert,
+        ..submit()
+    };
+    let error = run_guarded(&mut probe, &actor(), &convert).unwrap_err();
+    assert_eq!(error.code, "PACKAGE_REQUIRED");
+    assert_eq!(
+        probe.purchase_calls,
+        [
+            PurchaseCapabilityScope {
+                capability: "sales.quotes",
+                purpose: CommercePurchasePurpose::NewWork,
+            },
+            PurchaseCapabilityScope {
+                capability: "sales.orders",
+                purpose: CommercePurchasePurpose::NewWork,
+            },
+        ]
+    );
+    assert!(!probe.calls.contains(&"transition"));
+}
+
+#[test]
+fn retained_transition_does_not_require_purchased_capability() {
+    let mut probe = CommandProbe::ready(
+        order("quote", "draft", 1, "creator"),
+        order("quote", "submitted", 2, "creator"),
+    );
+    probe.purchase_ok = false;
+    let receipt = run(&mut probe, &actor(), &submit()).unwrap();
+    assert_eq!(receipt.state, "submitted");
+    assert!(probe.purchase_calls.is_empty());
+}
+
+#[test]
+fn native_save_without_purchased_capability_fails_before_money_and_writes() {
+    use erpx_commerce_server::public::order::{
+        SaveOrderCommand, SaveOrderInput, SaveOrderLineInput, save_order_outcome_native,
+    };
+    let command = SaveOrderCommand {
+        key: CommandKey::new(KEY).unwrap(),
+        order_id: None,
+        input: SaveOrderInput {
+            kind: OrderKind::Quote,
+            party_id: "party".into(),
+            warehouse_id: None,
+            order_date: "2026-11-01".into(),
+            due_date: "2026-11-10".into(),
+            note: String::new(),
+            price_list_id: None,
+            discount_reason: None,
+            expected_version: None,
+            lines: vec![SaveOrderLineInput {
+                product_id: "product".into(),
+                quantity: "1".into(),
+                price: "100".into(),
+                tax_bps: 0,
+            }],
+        },
+    };
+    let mut probe = CommandProbe::ready(
+        order("quote", "draft", 1, "creator"),
+        order("quote", "draft", 1, "creator"),
+    );
+    probe.purchase_ok = false;
+    let error = sqlx::test_block_on(save_order_outcome_native(
+        &actor(),
+        &command,
+        &mut probe,
+        NOW,
+    ))
+    .unwrap_err();
+    assert_eq!(error.kind, FailureKind::Forbidden);
+    assert_eq!(error.code, "PACKAGE_REQUIRED");
+    assert_eq!(
+        probe.purchase_calls,
+        [PurchaseCapabilityScope {
+            capability: "sales.quotes",
+            purpose: CommercePurchasePurpose::NewWork,
+        }]
+    );
+    for write in [
+        "save-insert",
+        "save-update",
+        "save-insert-line",
+        "receipt-insert",
+        "audit",
+        "outbox",
+    ] {
+        assert!(!probe.calls.contains(&write), "{write}");
+    }
 }
 
 #[test]

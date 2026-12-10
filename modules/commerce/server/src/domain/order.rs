@@ -175,6 +175,17 @@ impl OrderKind {
             Self::Purchase => "purchase",
         }
     }
+
+    /// Purchased package capability for this actual order kind. This is the
+    /// TypeScript purchase-boundary kind mapping (`purchase-boundary.ts:30`),
+    /// a company package gate, not an IAM permission.
+    pub fn capability(self) -> &'static str {
+        match self {
+            Self::Quote => "sales.quotes",
+            Self::Sales => "sales.orders",
+            Self::Purchase => "supply.purchasing",
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -262,6 +273,65 @@ impl OrderAction {
     pub fn needs_approver(self) -> bool {
         matches!(self, Self::Approve)
     }
+}
+
+/// Purchased-capability purpose, mirroring the Commercial capability
+/// purposes without depending on that owner crate here.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum CommercePurchasePurpose {
+    NewWork,
+    SettleExisting,
+    History,
+}
+
+impl CommercePurchasePurpose {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::NewWork => "new-work",
+            Self::SettleExisting => "settle-existing",
+            Self::History => "history",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct PurchaseCapabilityScope {
+    pub capability: &'static str,
+    pub purpose: CommercePurchasePurpose,
+}
+
+/// Save scopes from the TypeScript oracle: `saveOrder` always uses
+/// `new-work` for the actual input kind (`adapters/commerce.ts:838`).
+pub fn save_purchase_scopes(kind: OrderKind) -> Vec<PurchaseCapabilityScope> {
+    vec![PurchaseCapabilityScope {
+        capability: kind.capability(),
+        purpose: CommercePurchasePurpose::NewWork,
+    }]
+}
+
+/// Transition scopes from the TypeScript oracle: cancel/return settle
+/// existing work, every other action is new work, and conversion also
+/// requires `sales.orders` (`adapters/commerce.ts:841`,
+/// `purchase-boundary.ts:153-154`).
+pub fn transition_purchase_scopes(
+    kind: OrderKind,
+    action: OrderAction,
+) -> Vec<PurchaseCapabilityScope> {
+    let purpose = match action {
+        OrderAction::Cancel | OrderAction::Return => CommercePurchasePurpose::SettleExisting,
+        _ => CommercePurchasePurpose::NewWork,
+    };
+    let mut scopes = vec![PurchaseCapabilityScope {
+        capability: kind.capability(),
+        purpose,
+    }];
+    if action == OrderAction::Convert {
+        scopes.push(PurchaseCapabilityScope {
+            capability: "sales.orders",
+            purpose,
+        });
+    }
+    scopes
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -394,6 +464,16 @@ pub fn permission_required() -> BusinessError {
         FailureKind::Forbidden,
         "COMMERCE_PERMISSION_REQUIRED",
         "Your selected role does not grant the required Commercial permission.",
+    )
+}
+
+/// Fallback purchase denial when no Commercial decision port is supplied.
+/// A composition port may return the exact decision code instead.
+pub fn package_required() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Forbidden,
+        "PACKAGE_REQUIRED",
+        "This package does not permit the requested work.",
     )
 }
 

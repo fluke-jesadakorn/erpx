@@ -14,12 +14,14 @@ pub use crate::domain::fulfillment::{
     ServiceCompletionReceipt,
 };
 pub use crate::domain::order::{
-    CommerceOrderActor, CommerceOrderReceipt, ConvertedReadback, DISCOUNT_REASON_MIN, LINES_LIMIT,
-    OrderAction, OrderCommandReceipt, OrderKind, OrderState, SAVE_LINES_LIMIT, SalesOrderDocument,
-    SalesOrderLineRow, SalesOrderRow, SaveOrderCommand, SaveOrderInput, SaveOrderLineInput,
-    SaveOrderLinePlan, SaveOrderPlan, SaveOrderPriceItem, SaveOrderPriceList, SaveOrderProduct,
-    SaveOrderReceipt, SaveOrderWarehouse, TransitionCommand, TransitionGuardMode, TransitionPlan,
+    CommerceOrderActor, CommerceOrderReceipt, CommercePurchasePurpose, ConvertedReadback,
+    DISCOUNT_REASON_MIN, LINES_LIMIT, OrderAction, OrderCommandReceipt, OrderKind, OrderState,
+    PurchaseCapabilityScope, SAVE_LINES_LIMIT, SalesOrderDocument, SalesOrderLineRow,
+    SalesOrderRow, SaveOrderCommand, SaveOrderInput, SaveOrderLineInput, SaveOrderLinePlan,
+    SaveOrderPlan, SaveOrderPriceItem, SaveOrderPriceList, SaveOrderProduct, SaveOrderReceipt,
+    SaveOrderWarehouse, TransitionCommand, TransitionGuardMode, TransitionPlan,
     authorize_transition, authorize_transition_with_guard_mode, build_save_plan,
-    idempotency_conflict, replay_save, sales_order_number, save_identity, validate_document,
-    validate_save_readback, version_conflict,
+    idempotency_conflict, package_required, replay_save, sales_order_number, save_identity,
+    save_purchase_scopes, transition_purchase_scopes, validate_document, validate_save_readback,
+    version_conflict,
 };
