@@ -7,7 +7,8 @@
 //! `approval_open_guards::execute_approval_open_statements`.
 pub use crate::adapters::approval_decision_guards::{
     ApprovalDecisionGuardConditions, ApprovalDecisionGuardFacts, ApprovalDecisionGuardPort,
-    plan_decision_guards, plan_decision_notifications, stage_decision_guards,
+    plan_decision_guards, plan_decision_notifications, stage_and_execute_decision_guards,
+    stage_decision_guards,
 };
 
 /// Contract version of this owner-local port.

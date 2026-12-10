@@ -13,7 +13,7 @@ use erpx_platform_runtime_server::public::postgres::{
 use erpx_platform_shared_server::public::BusinessError;
 use erpx_workflow_server::public::approval_decision_guards::{
     ApprovalDecisionGuardConditions, ApprovalDecisionGuardFacts, ApprovalDecisionGuardPort,
-    plan_decision_notifications, stage_decision_guards,
+    plan_decision_notifications, stage_and_execute_decision_guards, stage_decision_guards,
 };
 use erpx_workflow_server::public::approval_open_guards::{
     ApprovalGuardConditions, ApprovalOpenGuardFacts, ApprovalOpenGuardPort, RouteGuardCheck,
@@ -1520,6 +1520,121 @@ async fn plain_decision_evidence_recorded_verbatim_and_replays() {
         .await
         .unwrap();
         assert_eq!(authority.as_deref(), Some(POOL_EVIDENCE));
+    })
+    .await;
+}
+
+async fn run_decision_executor(
+    pool: &DatabasePool,
+    instance_id: String,
+    instance_version: i64,
+    decide: bool,
+) -> Result<StaffDecision, Error> {
+    let step = step("alice", &[]);
+    PgUnitOfWork::new(pool.clone())
+        .run(TransactionOptions::default(), move |c| {
+            let step = step.clone();
+            let instance_id = instance_id.clone();
+            Box::pin(async move {
+                let port = StubGuardPort;
+                let decision_port = StubDecisionPort;
+                let facts = ApprovalDecisionGuardFacts {
+                    key: "decision:executor:0001",
+                    company_id: "company",
+                    kind: "expense",
+                    record_id: "expense-executor",
+                    actor_user_id: "alice",
+                    actor_assignment_id: "assignment",
+                    actor_role: "admin",
+                    approve: true,
+                    is_override: false,
+                    instance_id: &instance_id,
+                    instance_version,
+                    instance_requester_user_id: "requester",
+                    instance_assignee_user_id: None,
+                    instance_branch_id: None,
+                    instance_department_id: None,
+                    step: &step,
+                    step_id: "approval-open:executor:0001-0",
+                    step_ordinal: 0,
+                    step_pool_present: false,
+                    record_version: 1,
+                    now: 200,
+                    authority_snapshot_guard: None,
+                    has_next: false,
+                    next_recipients: &[],
+                };
+                stage_and_execute_decision_guards(c, &port, &decision_port, &facts)
+                    .await
+                    .map_err(PgTransactionError::Business)?;
+                if decide {
+                    Ok(prepare_owner_decision(
+                        c,
+                        "company",
+                        "alice",
+                        "assignment",
+                        "admin",
+                        "decision:executor:0001",
+                        "expense-executor",
+                        true,
+                        "",
+                        1,
+                        200,
+                        "expense",
+                    )
+                    .await?)
+                } else {
+                    Ok(StaffDecision {
+                        phase: "request".into(),
+                        final_decision: false,
+                    })
+                }
+            })
+        })
+        .await
+}
+
+#[tokio::test]
+async fn staged_guard_executor_maps_stale_version_and_passes_fresh() {
+    fixture::with_database(3, |pool| async move {
+        setup(&pool).await;
+        let id = open(
+            &pool,
+            "expense-executor",
+            request(
+                "open:executor:0001",
+                "request",
+                "expense",
+                vec![step("alice", &[])],
+            ),
+        )
+        .await
+        .unwrap();
+
+        // Stale instance version: retained taxonomy surfaces
+        // WORK_CONTEXT_CHANGED (not raw persistence 23514).
+        let stale = run_decision_executor(&pool, id.clone(), 99, false)
+            .await
+            .err()
+            .expect("stale version must deny");
+        let refused = business(stale);
+        assert_eq!(refused.code, "WORK_CONTEXT_CHANGED");
+        assert_eq!(
+            refused.kind,
+            erpx_platform_shared_server::public::FailureKind::Conflict
+        );
+        assert_eq!(
+            refused.message,
+            "Your access changed. Reload and review before retrying."
+        );
+        assert_eq!(instance(&pool, &id).await, ("pending".into(), 0, 1));
+
+        // Fresh version passes through the same executor to writes.
+        let fresh = run_decision_executor(&pool, id.clone(), 1, true)
+            .await
+            .unwrap();
+        assert!(fresh.final_decision);
+        assert_eq!(instance(&pool, &id).await, ("approved".into(), 0, 2));
     })
     .await;
 }

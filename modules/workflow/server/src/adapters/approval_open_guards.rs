@@ -287,6 +287,63 @@ pub fn plan_open_approval_notifications(
         .collect())
 }
 
+/// Retained staged-guard denial (`WORK_CONTEXT_CHANGED`, TS
+/// command executor mapping for sqlstate 23514).
+pub fn guard_denied() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Conflict,
+        "WORK_CONTEXT_CHANGED",
+        "Your access changed. Reload and review before retrying.",
+    )
+}
+
+/// Map one staged-execution failure to the retained taxonomy:
+/// check-violation denials become `WORK_CONTEXT_CHANGED` (stale
+/// versions and failed authority guards share the one code, as in
+/// TS); other persistence failures fail closed unavailable;
+/// business errors pass through unchanged.
+pub fn map_guard_error(error: PgTransactionError<BusinessError>) -> BusinessError {
+    match error {
+        PgTransactionError::Persistence(persistence)
+            if persistence.sql_state() == Some("23514") =>
+        {
+            guard_denied()
+        }
+        PgTransactionError::Persistence(_) => BusinessError::new(
+            FailureKind::Unavailable,
+            "WORKFLOW_APPROVAL_UNAVAILABLE",
+            "The workflow approval is unavailable.",
+        ),
+        PgTransactionError::Business(error) => error,
+    }
+}
+
+/// Execute staged guard statements with the retained denial
+/// taxonomy (see [`map_guard_error`]). Composition's in-unit
+/// executor for open/decision guard staging.
+pub async fn execute_approval_open_guards(
+    connection: &mut PgConnection,
+    statements: &[WorkflowWave3Statement],
+) -> Result<(), BusinessError> {
+    execute_approval_open_statements(connection, statements)
+        .await
+        .map_err(map_guard_error)
+}
+
+/// Stage (fetch conditions + plan) and execute open guards in one
+/// call, in retained order (route checks first).
+pub async fn stage_and_execute_open_guards<P: ApprovalOpenGuardPort>(
+    connection: &mut PgConnection,
+    port: &P,
+    facts: &ApprovalOpenGuardFacts<'_>,
+) -> Result<Vec<WorkflowWave3Statement>, BusinessError> {
+    let statements = stage_open_approval_guards(connection, port, facts)
+        .await
+        .map_err(map_guard_error)?;
+    execute_approval_open_guards(connection, &statements).await?;
+    Ok(statements)
+}
+
 /// Execute staged statements on the caller's connection in order,
 /// renumbering `?` binds to `$n` (the composition executor shape).
 /// A denied guard surfaces as the `command_assertions` trigger
@@ -490,5 +547,30 @@ mod tests {
         let error =
             plan_open_approval_notifications(&facts(&steps, &[]), &["only".into()]).unwrap_err();
         assert_eq!(error.code, "APPROVAL_OPEN_GUARD_INPUT_INVALID");
+    }
+
+    #[test]
+    fn guard_denial_taxonomy_matches_ts_executor() {
+        let denied = guard_denied();
+        assert_eq!(denied.kind, FailureKind::Conflict);
+        assert_eq!(denied.code, "WORK_CONTEXT_CHANGED");
+        assert_eq!(
+            denied.message,
+            "Your access changed. Reload and review before retrying."
+        );
+        // Business errors pass through unchanged; non-23514
+        // persistence fails closed unavailable.
+        let business = BusinessError::new(FailureKind::Forbidden, "X_DENIED", "No.");
+        assert_eq!(
+            map_guard_error(PgTransactionError::Business(business.clone())),
+            business
+        );
+        let other = map_guard_error(PgTransactionError::Persistence(
+            erpx_platform_runtime_server::public::postgres::PersistenceError::new(
+                "POSTGRES_OPERATION_FAILED",
+            ),
+        ));
+        assert_eq!(other.kind, FailureKind::Unavailable);
+        assert_eq!(other.code, "WORKFLOW_APPROVAL_UNAVAILABLE");
     }
 }

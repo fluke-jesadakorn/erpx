@@ -535,6 +535,26 @@ pub async fn stage_decision_guards<P: ApprovalOpenGuardPort, D: ApprovalDecision
     )?)
 }
 
+/// Stage (fetch conditions + plan) and execute decision guards
+/// in one call, with the retained denial taxonomy
+/// (`WORK_CONTEXT_CHANGED` on any staged denial).
+pub async fn stage_and_execute_decision_guards<
+    P: crate::adapters::approval_open_guards::ApprovalOpenGuardPort,
+    D: ApprovalDecisionGuardPort,
+>(
+    connection: &mut PgConnection,
+    open_port: &P,
+    decision_port: &D,
+    facts: &ApprovalDecisionGuardFacts<'_>,
+) -> Result<Vec<WorkflowWave3Statement>, BusinessError> {
+    let statements = stage_decision_guards(connection, open_port, decision_port, facts)
+        .await
+        .map_err(crate::adapters::approval_open_guards::map_guard_error)?;
+    crate::adapters::approval_open_guards::execute_approval_open_guards(connection, &statements)
+        .await?;
+    Ok(statements)
+}
+
 /// Decision notifications in retained order: requester outcome
 /// first (approve+final / approve+pending / reject), then the
 /// precomputed next-step recipients when advancing. Ids are
