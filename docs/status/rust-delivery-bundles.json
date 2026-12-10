@@ -9811,6 +9811,14 @@
         "commit": "88947608612d31c4f1f6bee644c298a145f661a5",
         "bundles": [],
         "evidence": "Lead composition slice: Test-profile default-company fallback for POS and people-payroll company routers (organization pattern). POS: pos_owner_write_company_router_with_default in the pos crate (lookup miss -> default backend; executor already pool-fallbacks per company) wired with allow_default=Profile::Test. People-payroll: native_command_company_router_with_default plus PeopleCommandBackend::with_default_pool (holding pool) wired the same way. Composition check with private-development-api passes; POS lib 141/0, people-payroll lib 343/0. Fixture companies (expense-<uuid>) now resolve in Test profile instead of 404; production profiles keep exact registration. Messages session root cause was fixture device rows (already fixed in held test-infra WIP, suite 34/7)."
+      },
+      {
+        "at": "2026-12-10T07:55:34.093Z",
+        "commit": "8b286616638620f2098ec1fc77f14e32cf6abb39",
+        "bundles": [
+          "cutover.work_projection.feed-navigation-runtime"
+        ],
+        "evidence": "Lead one-line fix 93b533679: people-payroll company_command now falls back to default_company like ledger/guard/lock handlers (the earlier fallback edit missed this fourth lookup); people lib 343/0. Suite follow-up 9 (test-infra held): 34/7 after rebuild+matrix, POS withdrawals pass after INVENTORY matrix configs (36/5); remaining are collaboration persistence (Messages/Home Social layers), composition routine TRUE scope and SSO cards. Inventory transit port 8b2866166: typed transit work rows over INVENTORY_RD_TRANSIT_LIST with deny-to-empty, transit_source_access semantics and byte-exact presentation; inventory lib 135/0. landedCost port in progress on the refilled opencode slot; suite rerun after rebuild in progress on meta."
       }
     ],
     "historicalExecutionPlans": [
