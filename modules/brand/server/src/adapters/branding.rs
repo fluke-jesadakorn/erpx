@@ -52,7 +52,57 @@ pub enum BrandAttachmentAccess {
 pub struct BrandAttachmentScope {
     pub company_id: String,
     pub branch_id: Option<String>,
+    pub department_id: Option<String>,
     pub version: i64,
+}
+
+fn attachment_scope(
+    company_id: &str,
+    target: BrandAttachmentTarget,
+    target_id: &str,
+) -> BrandAttachmentScope {
+    BrandAttachmentScope {
+        company_id: company_id.to_owned(),
+        branch_id: (target == BrandAttachmentTarget::Branch).then(|| target_id.to_owned()),
+        department_id: None,
+        version: 1,
+    }
+}
+
+/// Active Branch target in the Company, shared by the actor-bound attachment
+/// authorization and the facts-only read scope below.
+async fn active_branch_target(
+    connection: &mut PgConnection,
+    company_id: &str,
+    branch_id: &str,
+) -> Result<bool, BrandingError> {
+    Ok(sqlx::query_scalar::<_, bool>(
+        "SELECT true FROM organization_nodes
+         WHERE id=$1 AND company_id=$2 AND kind='branch' AND status='active'
+         FOR SHARE",
+    )
+    .bind(branch_id)
+    .bind(company_id)
+    .fetch_optional(connection)
+    .await?
+    .is_some())
+}
+
+/// Active Company node, shared by the actor-bound attachment authorization
+/// and the facts-only read scope below.
+async fn active_company_target(
+    connection: &mut PgConnection,
+    company_id: &str,
+) -> Result<bool, BrandingError> {
+    Ok(sqlx::query_scalar::<_, bool>(
+        "SELECT true FROM organization_nodes
+         WHERE id=$1 AND kind='company' AND status='active'
+         FOR SHARE",
+    )
+    .bind(company_id)
+    .fetch_optional(connection)
+    .await?
+    .is_some())
 }
 
 fn attachment_target_not_found(message: &'static str) -> BusinessError {
@@ -184,30 +234,18 @@ impl<'c> PgBranding<'c> {
                 "Workspace brand not found.",
             ),
             BrandAttachmentTarget::Branch => (
-                sqlx::query_scalar::<_, bool>(
-                    "SELECT true FROM organization_nodes
-                     WHERE id=$1 AND company_id=$2 AND kind='branch' AND status='active'
-                     FOR SHARE",
+                active_branch_target(
+                    &mut *self.connection,
+                    self.actor.company_id(),
+                    target_id,
                 )
-                .bind(target_id)
-                .bind(self.actor.company_id())
-                .fetch_optional(&mut *self.connection)
-                .await?
-                .is_some(),
+                .await?,
                 "Branch brand not found.",
             ),
             BrandAttachmentTarget::CompanyStorefront => {
                 let exists = target_id == self.actor.company_id();
                 let exists = if exists && access == BrandAttachmentAccess::Bind {
-                    sqlx::query_scalar::<_, bool>(
-                        "SELECT true FROM organization_nodes
-                         WHERE id=$1 AND kind='company' AND status='active'
-                         FOR SHARE",
-                    )
-                    .bind(target_id)
-                    .fetch_optional(&mut *self.connection)
-                    .await?
-                    .is_some()
+                    active_company_target(&mut *self.connection, target_id).await?
                 } else {
                     exists
                 };
@@ -222,11 +260,11 @@ impl<'c> PgBranding<'c> {
             }
             .into());
         }
-        Ok(BrandAttachmentScope {
-            company_id: self.actor.company_id().to_owned(),
-            branch_id: (target == BrandAttachmentTarget::Branch).then(|| target_id.to_owned()),
-            version: 1,
-        })
+        Ok(attachment_scope(
+            self.actor.company_id(),
+            target,
+            target_id,
+        ))
     }
 
     /// Native record-Branch resolution over the caller's Holding transaction.
@@ -847,6 +885,54 @@ impl<'c> PgBranding<'c> {
     }
 }
 
+/// Facts-only Brand attachment-read scope for a composition content
+/// authority that carries only the Files facts (`company_id`, target type and
+/// id) and the caller-verified current Holding id, on its already-open
+/// `PgConnection`. This is the read counterpart of
+/// `PgBranding::authorize_attachment_target(.., BrandAttachmentAccess::Read)`:
+/// it applies no `BrandActor`, assignment, module or management permission —
+/// `requireBrandManagement` governs writes (`Bind`) only.
+///
+/// Visibility mirrors the retained TypeScript oracle
+/// (`authorizeAttachmentTarget` brand branch): a `holding_brand` target must
+/// be the current Holding, a `company_storefront_brand` target must be the
+/// Company itself (equality only — an inactive Company node still reads,
+/// exactly as the oracle), and a `branch_brand` target must be an active
+/// Branch of the Company. The Branch check reuses the exact `FOR SHARE`
+/// target query of the actor-bound authorization, so the caller connection
+/// must be in a transaction.
+///
+/// On success the scope is the Company with `branch_id` set only for
+/// `branch_brand` (to the target id), `department_id: None` and `version: 1`
+/// for every target. An absent or foreign target — or an inactive Branch —
+/// fails with Business `ATTACHMENT_TARGET_NOT_FOUND` (NotFound, 404).
+pub async fn read_brand_attachment_scope(
+    connection: &mut PgConnection,
+    company_id: &str,
+    holding_id: &str,
+    target: BrandAttachmentTarget,
+    target_id: &str,
+) -> Result<BrandAttachmentScope, BrandingError> {
+    PgBranding::require_transaction(connection).await?;
+    let (exists, message) = match target {
+        BrandAttachmentTarget::Holding => {
+            (target_id == holding_id, "Workspace brand not found.")
+        }
+        BrandAttachmentTarget::Branch => (
+            active_branch_target(connection, company_id, target_id).await?,
+            "Branch brand not found.",
+        ),
+        BrandAttachmentTarget::CompanyStorefront => (
+            target_id == company_id,
+            "Storefront brand not found.",
+        ),
+    };
+    if !exists {
+        return Err(attachment_target_not_found(message).into());
+    }
+    Ok(attachment_scope(company_id, target, target_id))
+}
+
 async fn revoke_media(
     connection: &mut PgConnection,
     actor: &str,
@@ -1114,5 +1200,54 @@ impl BrandingPresentationPorts for PgBranding<'_> {
         id: &str,
     ) -> impl std::future::Future<Output = Result<Option<String>, Self::Error>> + Send {
         self.record_branch_inner(kind, id)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::BrandAttachmentTarget::{Branch, CompanyStorefront, Holding};
+    use super::*;
+
+    #[test]
+    fn attachment_targets_parse_only_the_three_brand_types() {
+        assert_eq!(BrandAttachmentTarget::parse("holding_brand"), Some(Holding));
+        assert_eq!(BrandAttachmentTarget::parse("branch_brand"), Some(Branch));
+        assert_eq!(
+            BrandAttachmentTarget::parse("company_storefront_brand"),
+            Some(CompanyStorefront)
+        );
+        assert_eq!(BrandAttachmentTarget::parse("pms_property"), None);
+        assert_eq!(BrandAttachmentTarget::parse(""), None);
+    }
+
+    #[test]
+    fn attachment_scope_shape_per_target() {
+        assert_eq!(
+            attachment_scope("company", Holding, "h001"),
+            BrandAttachmentScope {
+                company_id: "company".into(),
+                branch_id: None,
+                department_id: None,
+                version: 1,
+            }
+        );
+        assert_eq!(
+            attachment_scope("company", Branch, "branch-1"),
+            BrandAttachmentScope {
+                company_id: "company".into(),
+                branch_id: Some("branch-1".into()),
+                department_id: None,
+                version: 1,
+            }
+        );
+        assert_eq!(
+            attachment_scope("company", CompanyStorefront, "company"),
+            BrandAttachmentScope {
+                company_id: "company".into(),
+                branch_id: None,
+                department_id: None,
+                version: 1,
+            }
+        );
     }
 }

@@ -5,6 +5,7 @@ pub use crate::adapters::brand_attachment_read_witness::{
 };
 pub use crate::adapters::branding::{
     BrandAttachmentAccess, BrandAttachmentScope, BrandAttachmentTarget, BrandingError, PgBranding,
+    read_brand_attachment_scope,
 };
 pub use crate::adapters::branding_use_cases::{
     BrandingMutation, BrandingMutationAction, BrandingMutationCommon, BrandingPorts,

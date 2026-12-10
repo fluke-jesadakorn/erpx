@@ -1072,6 +1072,7 @@ async fn files_brand_authority_rechecks_scope_and_distinguishes_bind_from_read_r
         assert_eq!(owner_scope, BrandAttachmentScope {
             company_id: "company".into(),
             branch_id: None,
+            department_id: None,
             version: 1,
         });
 
@@ -1109,6 +1110,114 @@ async fn files_brand_authority_rechecks_scope_and_distinguishes_bind_from_read_r
             .unwrap_err();
         assert_eq!(business(error).code, "ATTACHMENT_TARGET_NOT_FOUND");
         assert_eq!(BrandAttachmentTarget::parse("pms_property"), None);
+        tx.rollback().await.unwrap();
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn brand_attachment_read_scope_covers_three_targets_and_denials() {
+    use BrandAttachmentTarget::{Branch, CompanyStorefront, Holding};
+
+    fixture::with_database(2, |pool| async move {
+        migrate(&pool).await;
+        seed(&pool).await;
+        sqlx::raw_sql(
+            "INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,status)
+             VALUES ('archived-branch','branch','archived-branch','Closed Branch','company','company','archived'),
+                    ('closed-company','company','closed-company','Closed Company',NULL,'closed-company','archived'),
+                    ('foreign','company','foreign','Foreign Company',NULL,'foreign','active'),
+                    ('foreign-branch','branch','foreign-branch','Foreign Branch','foreign','foreign','active');",
+        )
+        .execute(pool.raw())
+        .await
+        .unwrap();
+
+        let mut tx = pool.raw().begin().await.unwrap();
+        sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+
+        // All three target types resolve to their exact read scope without an
+        // actor or management permission (writes only).
+        assert_eq!(
+            read_brand_attachment_scope(&mut tx, "company", "h001", Holding, "h001")
+                .await
+                .unwrap(),
+            BrandAttachmentScope {
+                company_id: "company".into(),
+                branch_id: None,
+                department_id: None,
+                version: 1,
+            }
+        );
+        assert_eq!(
+            read_brand_attachment_scope(&mut tx, "company", "h001", Branch, "branch-1")
+                .await
+                .unwrap(),
+            BrandAttachmentScope {
+                company_id: "company".into(),
+                branch_id: Some("branch-1".into()),
+                department_id: None,
+                version: 1,
+            }
+        );
+        assert_eq!(
+            read_brand_attachment_scope(
+                &mut tx,
+                "company",
+                "h001",
+                CompanyStorefront,
+                "company",
+            )
+            .await
+            .unwrap()
+            .version,
+            1
+        );
+
+        // Denials are the exact 404 target contract, never a grant or a
+        // management (403) failure.
+        for (target, target_id) in [
+            (Holding, "other-holding"),
+            (Branch, "foreign-branch"),
+            (Branch, "archived-branch"),
+            (Branch, "missing"),
+            (CompanyStorefront, "foreign"),
+        ] {
+            let error = business(
+                read_brand_attachment_scope(&mut tx, "company", "h001", target, target_id)
+                    .await
+                    .unwrap_err(),
+            );
+            assert_eq!(error.kind, FailureKind::NotFound, "{target_id}");
+            assert_eq!(error.code, "ATTACHMENT_TARGET_NOT_FOUND", "{target_id}");
+        }
+        // TS oracle parity: a storefront read is equality-only, so an
+        // inactive Company node still reads (no active-company requirement).
+        assert_eq!(
+            read_brand_attachment_scope(
+                &mut tx,
+                "closed-company",
+                "h001",
+                CompanyStorefront,
+                "closed-company",
+            )
+            .await
+            .unwrap(),
+            BrandAttachmentScope {
+                company_id: "closed-company".into(),
+                branch_id: None,
+                department_id: None,
+                version: 1,
+            }
+        );
+        // Messages stay per-target, matching the actor-bound authorization.
+        let error = read_brand_attachment_scope(&mut tx, "company", "h001", Holding, "other")
+            .await
+            .unwrap_err();
+        assert_eq!(business(error).message, "Workspace brand not found.");
         tx.rollback().await.unwrap();
     })
     .await;
