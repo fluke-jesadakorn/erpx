@@ -9622,6 +9622,14 @@
           "cutover.work_projection.feed-navigation-runtime"
         ],
         "evidence": "People-payroll expense route-stack ports: expense_route/legacy/resource-request composers, spending template + active level ranks from the registered authority-snapshot plan, step/pool candidates with the RD_EXPENSE_ROUTE_CLAIM plan, pure exception/independence/reporting-chain rules and decoration inputs for people.expenses. People lib 340/0, staff_people/staff_facts PG 3+3, composition check clean after source-compatible StaffPersonFact/RosterPerson field additions. Five composition-binding gaps recorded (org excluded param, departmentStepEligible org port, identity/active-department binds, purchase authority image, route commit guards); the org excluded fix is in progress on the refilled meta slot."
+      },
+      {
+        "at": "2026-12-10T06:28:37.530Z",
+        "commit": "ef709edf15b7300bee9413f5ea423553f2402e4f",
+        "bundles": [
+          "cutover.work_projection.feed-navigation-runtime"
+        ],
+        "evidence": "Workflow expense resolver: PgExpenseFlowResolver (guard -> instance/steps -> fresh route only when unsaved -> pool candidates -> strict spending pools -> journal posted_by -> shared materialization) with exact v1 remaps, policy-department steps, fixed-step loop and status-based decoration; PgCombinedFlowResolver now covers all 11 kinds. Workflow lib 110/0, DB-gated expense derivation passes (fresh policy route, saved gl_posting, pool revalidation, decoration block, guard denial, batch alignment). Composition still owes the guard/facts bindings (people-payroll route-stack landed at 2ba5acb2d); payroll decoration refusal follow-up in progress."
       }
     ],
     "historicalExecutionPlans": [
