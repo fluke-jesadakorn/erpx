@@ -123,7 +123,7 @@ impl MarketingConfiguration {
     }
 }
 
-fn marketing_actor(current: &AuthorizedWorkContext) -> Result<MarketingLeadActor, BusinessError> {
+pub(crate) fn marketing_actor(current: &AuthorizedWorkContext) -> Result<MarketingLeadActor, BusinessError> {
     let selected = current.selection();
     let workspace = selected.workspace();
     let assignment = selected.assignment();

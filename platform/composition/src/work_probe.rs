@@ -98,10 +98,17 @@ use erpx_platform_shared_server::public::{
     BusinessError, Clock as _, CompanyId, FailureKind, HoldingId, RecordId, TimestampMillis,
 };
 use erpx_quality_server::public::quality_read::QualityHold;
-use erpx_support_server::public::incident::IncidentWorkItem;
+use erpx_quality_server::public::quality_alert_queue::{
+    QualityAlertQueueQuery, read_quality_alert_queue,
+};
+use erpx_support_server::public::incident::{IncidentActor, IncidentPermissions, IncidentWorkItem};
+use erpx_support_server::public::session::{SessionActor, SessionPermissions, SessionStatus};
+use erpx_support_server::public::support_work_ports::{
+    PgIncidentPorts, PgSessionPorts, PgTicketPorts,
+};
+use erpx_support_server::public::ticket::{TicketActor, TicketPermissions, TicketWorkItem};
 use erpx_support_server::public::session::SessionWorkItem;
 use erpx_support_server::public::sla_policy_read::SlaPolicyWorkItem;
-use erpx_support_server::public::ticket::TicketWorkItem;
 use erpx_work_projection_server::public::work_capability_probes::{
     PeopleEnforcementMode, people_package_enforcement_mode,
 };
@@ -2718,6 +2725,76 @@ impl DomainWorkProbe for WorkSnapshotProbe {
         })
     }
 
+    fn quality_alert_rows<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        current: &'a AuthorizedWorkContext,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Vec<QualityAlertWorkRow>, BusinessError> {
+        Box::pin(async move {
+            let selected = current.selection();
+            let workspace = selected.workspace();
+            let query = QualityAlertQueueQuery {
+                company: workspace.company_id.clone(),
+                branch: workspace.branch_id.clone(),
+                actor: current.user_id().clone(),
+                department_scope: workspace.department_id.is_some(),
+                read_allowed: current.has_permission("quality.read"),
+            };
+            let mode = package_mode("ERPX_COMMERCE_PACKAGE_ENFORCEMENT")
+                .map_err(PgTransactionError::Business)?;
+            // Retained per-source access settles on the alert's hold
+            // lineage; the single supply.quality fact is the documented
+            // approximation until that resolver lands (same gap class
+            // as quality holds).
+            let settle_existing = match mode {
+                PackageEnforcementMode::Disabled => None,
+                _ => {
+                    let axes = purchase_axes(
+                        connection,
+                        current.holding_id(),
+                        &workspace.company_id,
+                        &["supply.quality"],
+                        &[CapabilityPurpose::SettleExisting, CapabilityPurpose::History],
+                        mode,
+                        now,
+                    )
+                    .await?;
+                    if !axis(&axes, "supply.quality", CapabilityPurpose::History) {
+                        return Ok(Vec::new());
+                    }
+                    Some(axis(&axes, "supply.quality", CapabilityPurpose::SettleExisting))
+                }
+            };
+            let alerts = read_quality_alert_queue(connection, &query).await?;
+            Ok(alerts
+                .into_iter()
+                .map(|alert| QualityAlertWorkRow {
+                    alert,
+                    settle_existing,
+                })
+                .collect())
+        })
+    }
+
+    fn marketing_candidate_rows<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        current: &'a AuthorizedWorkContext,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Vec<MarketingLeadCandidateRow>, BusinessError> {
+        Box::pin(async move {
+            let actor = crate::marketing::marketing_actor(current)?;
+            erpx_marketing_server::public::lead_candidate::lead_candidates(
+                &actor,
+                &mut erpx_marketing_server::public::lead_candidate::PgMarketingLead,
+                connection,
+                now,
+            )
+            .await
+        })
+    }
+
     fn benefit_rows<'a>(
         &'a self,
         connection: &'a mut PgConnection,
@@ -2766,15 +2843,6 @@ impl DomainWorkProbe for WorkSnapshotProbe {
                 settle_existing: rows.settle_existing,
             })
         })
-    }
-
-    fn marketing_candidate_rows<'a>(
-        &'a self,
-        _connection: &'a mut PgConnection,
-        _current: &'a AuthorizedWorkContext,
-        _now: TimestampMillis,
-    ) -> PgWorkFuture<'a, Vec<MarketingLeadCandidateRow>, BusinessError> {
-        Box::pin(async move { unavailable() })
     }
 
     fn customer_duplicate_rows<'a>(
@@ -2828,15 +2896,6 @@ impl DomainWorkProbe for WorkSnapshotProbe {
         _current: &'a AuthorizedWorkContext,
         _now: TimestampMillis,
     ) -> PgWorkFuture<'a, Vec<IdentityChangeRow>, BusinessError> {
-        Box::pin(async move { unavailable() })
-    }
-
-    fn quality_alert_rows<'a>(
-        &'a self,
-        _connection: &'a mut PgConnection,
-        _current: &'a AuthorizedWorkContext,
-        _now: TimestampMillis,
-    ) -> PgWorkFuture<'a, Vec<QualityAlertWorkRow>, BusinessError> {
         Box::pin(async move { unavailable() })
     }
 

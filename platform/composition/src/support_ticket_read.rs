@@ -1357,7 +1357,7 @@ fn read_workspace(
     Ok(selected)
 }
 
-fn support_scope(current: &AuthorizedWorkContext) -> SupportReadScope {
+pub(crate) fn support_scope(current: &AuthorizedWorkContext) -> SupportReadScope {
     let selection = current.selection();
     let workspace = selection.workspace();
     let assignment = selection.assignment();
