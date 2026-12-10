@@ -893,6 +893,161 @@ async fn input_shapes_are_strict() {
     );
 }
 
+fn pending_row() -> LeaveRequestRow {
+    LeaveRequestRow {
+        state: "pending_approval".into(),
+        version: 2,
+        ..row()
+    }
+}
+
+fn named_actor(user: &str, permissions: &[&str]) -> WorkforceCommandActor {
+    WorkforceCommandActor {
+        user_id: user.into(),
+        permissions: permissions.iter().map(|value| value.to_string()).collect(),
+        ..actor()
+    }
+}
+
+#[tokio::test]
+async fn leave_attachment_facade_purposes_and_decision_matrix() {
+    use erpx_people_payroll_server::public::leave_attachment_read::{
+        CONTRACT_VERSION, LeaveAttachmentOperation, decide_leave_attachment_access,
+        is_registered_leave_purpose, registered_leave_component_kinds,
+    };
+    assert_eq!(CONTRACT_VERSION, "people-payroll.leave-attachment-read.v1");
+    for purpose in ["medical_certificate", "leave_supporting_photo"] {
+        assert!(is_registered_leave_purpose(purpose), "{purpose}");
+        assert_eq!(
+            registered_leave_component_kinds(purpose),
+            Some(&["record", "action"][..]),
+            "{purpose}"
+        );
+    }
+    assert!(!is_registered_leave_purpose("evidence"));
+
+    let decide = |actor: &WorkforceCommandActor,
+                  operation: LeaveAttachmentOperation,
+                  recorded: bool,
+                  current: bool| {
+        decide_leave_attachment_access(
+            actor,
+            &pending_row(),
+            "medical_certificate",
+            operation,
+            recorded,
+            current,
+            NOW,
+        )
+    };
+    // Owner: read + write, never bind.
+    let proven = decide(&actor(), LeaveAttachmentOperation::Read, false, false).unwrap();
+    assert!(proven.requester && proven.editable);
+    assert_eq!(proven.version, 2);
+    assert_eq!(proven.access().company_id, "company");
+    assert!(decide(&actor(), LeaveAttachmentOperation::Write, false, false).is_ok());
+    assert_eq!(
+        decide(&actor(), LeaveAttachmentOperation::Bind, false, false)
+            .unwrap_err()
+            .code,
+        "CURRENT_APPROVER_REQUIRED"
+    );
+    // Current approver: read + bind, never write.
+    let approver = named_actor("approver", &["leave.self"]);
+    assert!(decide(&approver, LeaveAttachmentOperation::Read, false, true).is_ok());
+    assert!(decide(&approver, LeaveAttachmentOperation::Bind, false, true).is_ok());
+    assert_eq!(
+        decide(&approver, LeaveAttachmentOperation::Write, false, true)
+            .unwrap_err()
+            .code,
+        "LEAVE_EVIDENCE_REQUESTER_REQUIRED"
+    );
+    // Stranger: forbidden read/bind.
+    let stranger = named_actor("stranger", &["leave.self"]);
+    assert_eq!(
+        decide(&stranger, LeaveAttachmentOperation::Read, false, false)
+            .unwrap_err()
+            .code,
+        "LEAVE_EVIDENCE_FORBIDDEN"
+    );
+    // Evidence reader and recorded decider read but cannot bind.
+    let hr = named_actor("hr", &["leave.evidence.read"]);
+    assert!(decide(&hr, LeaveAttachmentOperation::Read, false, false).is_ok());
+    assert_eq!(
+        decide(&hr, LeaveAttachmentOperation::Bind, false, false)
+            .unwrap_err()
+            .code,
+        "CURRENT_APPROVER_REQUIRED"
+    );
+    let decider = named_actor("decider", &["leave.self"]);
+    assert!(decide(&decider, LeaveAttachmentOperation::Read, true, false).is_ok());
+    // Bad purpose is rejected before the decision.
+    let error =
+        erpx_people_payroll_server::public::leave_attachment_read::decide_leave_attachment_access(
+            &actor(),
+            &pending_row(),
+            "receipt",
+            LeaveAttachmentOperation::Read,
+            false,
+            false,
+            NOW,
+        )
+        .unwrap_err();
+    assert_eq!(error.code, "LEAVE_EVIDENCE_PURPOSE");
+    assert_eq!(error.kind, FailureKind::InvalidInput);
+}
+
+#[tokio::test]
+async fn leave_attachment_facade_approval_ports_fail_closed_without_connection() {
+    use erpx_people_payroll_server::public::leave_attachment_read::{
+        LeaveAttachmentApprovalPort, NoLeaveAttachmentApprovalPort, PgLeaveAttachmentApproval,
+    };
+    let mut no_port = NoLeaveAttachmentApprovalPort;
+    assert!(
+        !no_port
+            .recorded_decision(None, "company", "leave-request-1", "owner")
+            .await
+            .unwrap()
+    );
+    assert!(
+        !no_port
+            .current_approver(None, "company", "leave-request-1", &actor())
+            .await
+            .unwrap()
+    );
+    // An existing LeaveApprovalPort adapts onto the narrow port; the
+    // fake's empty view means not-current and not-recorded.
+    let mut fake = FakeApproval::default();
+    assert!(
+        !fake
+            .current_approver(None, "company", "leave-request-1", &actor())
+            .await
+            .unwrap()
+    );
+    assert!(
+        !LeaveAttachmentApprovalPort::recorded_decision(
+            &mut fake,
+            None,
+            "company",
+            "leave-request-1",
+            "owner"
+        )
+        .await
+        .unwrap()
+    );
+    let mut pg = PgLeaveAttachmentApproval;
+    let error = pg
+        .recorded_decision(None, "company", "leave-request-1", "owner")
+        .await
+        .unwrap_err();
+    match error {
+        erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(error) => {
+            assert_eq!(error.code, "LEAVE_APPROVAL_PORT_UNAVAILABLE")
+        }
+        other => panic!("expected unavailable business error, got {other:?}"),
+    }
+}
+
 #[tokio::test]
 async fn self_service_create_maps_save_only_and_units_without_a_days_field() {
     use erpx_people_payroll_server::public::leave::LeaveCreateInput;

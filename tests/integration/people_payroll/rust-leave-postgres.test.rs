@@ -926,3 +926,258 @@ async fn read_row_returns_none_for_another_company() {
     })
     .await;
 }
+
+use erpx_people_payroll_server::public::leave_attachment_read::{
+    LeaveAttachmentAccessFacts, LeaveAttachmentOperation, authorize_leave_attachment_access_pg,
+    require_leave_attachment_access_current_pg,
+};
+use erpx_platform_shared_server::public::FailureKind as AttachmentFailureKind;
+
+fn attachment_actor(user: &str, permissions: &[&str]) -> WorkforceCommandActor {
+    WorkforceCommandActor {
+        user_id: user.into(),
+        permissions: permissions.iter().map(|value| value.to_string()).collect(),
+        ..actor()
+    }
+}
+
+async fn authorize_attachment(
+    pool: &DatabasePool,
+    who: WorkforceCommandActor,
+    request_id: &str,
+    purpose: &str,
+    operation: LeaveAttachmentOperation,
+) -> Result<LeaveAttachmentAccessFacts, BusinessError> {
+    let uow = PgUnitOfWork::new(pool.clone());
+    let request_id = request_id.to_owned();
+    let purpose = purpose.to_owned();
+    uow.run::<_, BusinessError, _>(TransactionOptions::default(), move |connection| {
+        let who = who.clone();
+        let request_id = request_id.clone();
+        let purpose = purpose.clone();
+        Box::pin(async move {
+            let facts = authorize_leave_attachment_access_pg(
+                connection,
+                &who,
+                &request_id,
+                &purpose,
+                operation,
+                NOW,
+            )
+            .await
+            .map_err(business)?;
+            require_leave_attachment_access_current_pg(
+                connection, &who, &facts, &purpose, operation, NOW,
+            )
+            .await
+            .map_err(business)?;
+            Ok(facts)
+        })
+    })
+    .await
+    .map_err(business)
+}
+
+async fn seed_leave_attachment_target(pool: &DatabasePool) {
+    sqlx::raw_sql(
+        "INSERT INTO organization_nodes(id,kind,slug,display_name,company_id,branch_id) VALUES \
+         ('company','company','main-company','Company','company',NULL),\
+         ('branch','branch','main','Main branch','company','branch');\
+         INSERT INTO employees(id,company_id,branch_id,display_name,created_at) VALUES \
+         ('emp-1','company','branch','Employee One',1);\
+         INSERT INTO leave_requests(id,number,employee_id,company_id,branch_id,department_id,start_date,days,state,version,created_by,created_at,updated_at) VALUES \
+         ('leave-1','LR-1','emp-1','company','branch','department','2026-03-02',3,'pending_approval',2,'owner',1,1);\
+         INSERT INTO approval_instances(id,company_id,branch_id,department_id,record_type,record_id,phase,cycle,requester_user_id,assignee_user_id,state,current_step,blocked_reason,version,created_at,updated_at) VALUES \
+         ('inst-1','company','branch','department','leave','leave-1','request',1,'owner',NULL,'pending',0,NULL,1,0,0);\
+         INSERT INTO approval_steps(id,instance_id,ordinal,approver_user_id,authority,state) VALUES \
+         ('step-1','inst-1',0,'approver-user','named','pending');\
+         INSERT INTO approval_decisions(id,instance_id,step_id,action,actor_user_id,reason,reviewed_version,command_id,created_at) VALUES \
+         ('dec-1','inst-1',NULL,'approve','decider-user','Reviewed',1,'cmd-1',0);",
+    )
+    .execute(pool.raw())
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn leave_attachment_facade_decides_on_caller_connection() {
+    fixture::with_database(2, |pool| async move {
+        setup(&pool).await;
+        seed_leave_attachment_target(&pool).await;
+        let owner = attachment_actor("owner", &["leave.self"]);
+        let approver = attachment_actor("approver-user", &["leave.self"]);
+        let stranger = attachment_actor("stranger", &["leave.self"]);
+        let hr = attachment_actor("hr-user", &["leave.evidence.read"]);
+        let decider = attachment_actor("decider-user", &["leave.self"]);
+
+        // Owner reads and writes both purposes; cannot bind.
+        for purpose in ["medical_certificate", "leave_supporting_photo"] {
+            let facts = authorize_attachment(
+                &pool,
+                owner.clone(),
+                "leave-1",
+                purpose,
+                LeaveAttachmentOperation::Read,
+            )
+            .await
+            .unwrap();
+            assert_eq!(facts.id, "leave-1", "{purpose}");
+            assert_eq!(facts.company_id, "company");
+            assert_eq!(facts.branch_id.as_deref(), Some("branch"));
+            assert_eq!(facts.department_id.as_deref(), Some("department"));
+            assert_eq!(facts.state, "pending_approval");
+            assert_eq!(facts.version, 2);
+            assert_eq!(facts.created_by, "owner");
+            assert!(facts.requester && facts.editable, "{purpose}");
+        }
+        assert!(
+            authorize_attachment(
+                &pool,
+                owner.clone(),
+                "leave-1",
+                "medical_certificate",
+                LeaveAttachmentOperation::Write,
+            )
+            .await
+            .is_ok()
+        );
+        let error = authorize_attachment(
+            &pool,
+            owner.clone(),
+            "leave-1",
+            "medical_certificate",
+            LeaveAttachmentOperation::Bind,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.code, "CURRENT_APPROVER_REQUIRED");
+
+        // Current approver (named pending step) reads and binds; cannot write.
+        let facts = authorize_attachment(
+            &pool,
+            approver.clone(),
+            "leave-1",
+            "medical_certificate",
+            LeaveAttachmentOperation::Read,
+        )
+        .await
+        .unwrap();
+        assert!(facts.current_approver && !facts.requester && !facts.editable);
+        assert!(
+            authorize_attachment(
+                &pool,
+                approver.clone(),
+                "leave-1",
+                "leave_supporting_photo",
+                LeaveAttachmentOperation::Bind,
+            )
+            .await
+            .is_ok()
+        );
+        let error = authorize_attachment(
+            &pool,
+            approver.clone(),
+            "leave-1",
+            "medical_certificate",
+            LeaveAttachmentOperation::Write,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.code, "LEAVE_EVIDENCE_REQUESTER_REQUIRED");
+
+        // Stranger is forbidden; HR and recorded decider read only.
+        for operation in [
+            LeaveAttachmentOperation::Read,
+            LeaveAttachmentOperation::Bind,
+        ] {
+            let error = authorize_attachment(
+                &pool,
+                stranger.clone(),
+                "leave-1",
+                "medical_certificate",
+                operation,
+            )
+            .await
+            .unwrap_err();
+            assert_eq!(error.code, "LEAVE_EVIDENCE_FORBIDDEN", "{operation:?}");
+        }
+        let facts = authorize_attachment(
+            &pool,
+            hr.clone(),
+            "leave-1",
+            "medical_certificate",
+            LeaveAttachmentOperation::Read,
+        )
+        .await
+        .unwrap();
+        assert!(facts.evidence_reader);
+        let facts = authorize_attachment(
+            &pool,
+            decider.clone(),
+            "leave-1",
+            "medical_certificate",
+            LeaveAttachmentOperation::Read,
+        )
+        .await
+        .unwrap();
+        assert!(facts.recorded_decision);
+        let error = authorize_attachment(
+            &pool,
+            decider.clone(),
+            "leave-1",
+            "medical_certificate",
+            LeaveAttachmentOperation::Bind,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.code, "CURRENT_APPROVER_REQUIRED");
+
+        // Missing request, foreign company and bad purpose.
+        let error = authorize_attachment(
+            &pool,
+            owner.clone(),
+            "leave-missing",
+            "medical_certificate",
+            LeaveAttachmentOperation::Read,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.code, "LEAVE_NOT_FOUND");
+        assert_eq!(error.kind, AttachmentFailureKind::NotFound);
+        let mut foreign = owner.clone();
+        foreign.company_id = CompanyId::new("foreign").unwrap();
+        let error = authorize_attachment(
+            &pool,
+            foreign,
+            "leave-1",
+            "medical_certificate",
+            LeaveAttachmentOperation::Read,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.code, "LEAVE_NOT_FOUND");
+        let error = authorize_attachment(
+            &pool,
+            owner.clone(),
+            "leave-1",
+            "receipt",
+            LeaveAttachmentOperation::Read,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.code, "LEAVE_EVIDENCE_PURPOSE");
+        assert_eq!(error.kind, AttachmentFailureKind::InvalidInput);
+        // Purpose is validated before the target-row read.
+        let error = authorize_attachment(
+            &pool,
+            owner.clone(),
+            "leave-missing",
+            "receipt",
+            LeaveAttachmentOperation::Read,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.code, "LEAVE_EVIDENCE_PURPOSE");
+    })
+    .await;
+}

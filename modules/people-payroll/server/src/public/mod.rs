@@ -3,6 +3,7 @@ pub mod expense_attachment_read;
 pub mod identity_facts;
 pub mod invitation_person_link;
 pub mod leave;
+pub mod leave_attachment_read;
 pub mod leave_flow_guard;
 pub mod roster_position_exit;
 pub mod workforce;
