@@ -9605,6 +9605,15 @@
           "cutover.work_projection.feed-navigation-runtime"
         ],
         "evidence": "Workflow invoice resolver: PgInvoiceFlowResolver with the finance legacy fence (Unavailable fails the batch), strict spendingPolicy parsing from the records approval snapshot, draft/posted pools (payable always spendingUsers), exact exclusion sets, remaps in_review->draft / partially_paid->posted and the posted-zero-outstanding terminal rule. Workflow lib 108/0 and the DB-gated pg_invoice_flow_resolver_derivation passes under the dotenv lane (1/1). Expense is the last guarded kind; its workflow resolver follow-up is in progress on the same session while the people-payroll route-stack ports land in parallel."
+      },
+      {
+        "at": "2026-12-10T06:25:02.605Z",
+        "commit": "c9f1f49d700df0afe505d393e91bc6c261668976",
+        "bundles": [
+          "cutover.commerce.oasis-quote-writes",
+          "cutover.pms.imports-post-write"
+        ],
+        "evidence": "Commercial plan-route fix 17bd77c73: nativeReviewEvidence now calls the owner-write plan route on the caller transaction (uncommitted change-set FK satisfied; PG test verifies commit/rollback), batchUnit replay no longer throws on the repointed EXISTS probe, 31 SH_* literals renamed to the exact Rust social_home_* values, and workflow assignment-guard binds widened to TextOrNull in both Rust and TS pins. Commercial lib 49/0, identity lib 219/0 under run-lane, package-grants PG 2/2. Suite progress 15/41 -> 32/41; test-infra remains uncommitted until green. Finance entry money c9f1f49d7 (+ catalogue): pure classifier plus PG producer for carry/reversal legs reusing money-snapshot plans; finance lib 262/0, entry-money unit 9/9 and PG 2/2 under the official runner. PMS record-diff quote computation and the composition bind remain."
       }
     ],
     "historicalExecutionPlans": [
@@ -282841,7 +282850,7 @@
           }
         ],
         "blocker": "handoff",
-        "nextAction": "Purchase capability is now enforced natively at 7d2500e8d: OrderKind::capability/save+transition scopes (cancel/return settle-existing, convert adds sales.orders), the CommerceOrderCommandRepository require_purchased_capability port (fail-closed default) and the ComposedCommerceOrders override delegating to PgCapabilityDecisionReader on the caller's unit in Enforced mode; purchase-denied save/transition fail PACKAGE_REQUIRED before any write. Commerce lib 127/0, order test 44/0 with pinned Node, orders transport 19/0. Still open: (0) lead-run isolated sample replay + purchase-denied live probe; (1) purchase save, sales save fallback and purchase/sales-approve transitions are still TS; (2) lead-only catch-all split/gateway entries; (3) lead-only deletion of the shared handler and three app re-exports after parity. Do not delete the route before slice 2.",
+        "nextAction": "Purchase capability is now enforced natively at 7d2500e8d: OrderKind::capability/save+transition scopes (cancel/return settle-existing, convert adds sales.orders), the CommerceOrderCommandRepository require_purchased_capability port (fail-closed default) and the ComposedCommerceOrders override delegating to PgCapabilityDecisionReader on the caller's unit in Enforced mode; purchase-denied save/transition fail PACKAGE_REQUIRED before any write. Commerce lib 127/0, order test 44/0 with pinned Node, orders transport 19/0. Still open: (0) lead-run isolated sample replay + purchase-denied live probe; (1) purchase save, sales save fallback and purchase/sales-approve transitions are still TS; (2) lead-only catch-all split/gateway entries; (3) lead-only deletion of the shared handler and three app re-exports after parity. Do not delete the route before slice 2. Suite progress: commercial boot mode improved the provider-legacy-grants suite 8/41 -> 15/41 -> 32/41 after the plan-route review-evidence fix (17bd77c73: nativeReviewEvidence via caller-transaction plan route, batchUnit replay EXISTS fix, SH_* literal renames, workflow TextOrNull binds; commercial lib 49/0, PG review-evidence FK test passes, identity lib 219/0 under run-lane). Test-infra WIP remains uncommitted by design until green; rebuild + COLLABORATION/POS matrix follow-up in progress. Remaining 9: finance-obligations collab config, POS withdrawals matrix, directory-eligibility freshness, self-service rebuild, Messages session digest, routine-history composition scope, standalone Routines SSO, Home Social CROSS_DATABASE guard. legacy-grant-migration deletion stays gated on full green.",
         "handoff": {
           "runId": "oasis-interview-20261127",
           "agentId": "codex",
