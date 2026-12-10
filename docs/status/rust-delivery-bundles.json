@@ -9349,6 +9349,15 @@
           "cutover.identity_access.assignments-active"
         ],
         "evidence": "PMS 03110217b wired the property cutover gate into preview/approve/applied with TS-exact precedence (gate before the batch transition) and extended BatchFacts with property_id/expected_version/cutover_date; the command repository delegates to PgPmsPropertyCutover, and the INTEGER version decode bug is fixed. Checks: PMS lib 192/0 with env, native-pms-imports-cutover 5/5, PG property-cutover 2/2. Files 51b6201c0 ported finance-operations-policy to Rust (12 target families, 60-entry registry, sanitized-metadata attestation, 10 owner ports; files lib 183/0, finance_operations 16/16), completing 3 of 4 internal policies. Identity assignments/active census: not deletable; manage-authority port, exact-wire handler, lead mount and deletion are recorded as slices 1-4 in the task nextAction."
+      },
+      {
+        "at": "2026-12-10T02:28:09.729Z",
+        "commit": "43d1a3f12",
+        "bundles": [
+          "cutover.commerce.oasis-quote-writes",
+          "cutover.pms.imports-post-write"
+        ],
+        "evidence": "Census pair recorded. Commerce oasis quote-writes: quote save/transitions are native and fail-closed with independent-approver, discount, scope/CAS/currency and in-unit ledger guards; purchase save, sales save fallback and purchase/sales-approve transitions still fall through to TS, and the live isolated-sample replay plus purchase-denied probe are missing; explicit sales.quotes enforcement exists only on pending-quotations, so the live probe decides whether native save/transition needs it (commerce lib 127/0, sales lib 83/0, orders-transport 27/0 direct / 19/0 registered). PMS next-gap plan: verifyOpening can reuse five existing native Finance fact SQLs but needs a Rust port and CutoverFacts.accounts; simulate needs rate.save/guest.save planners and snapshot-aware validation; apply orchestration, approve independence/expectedVersion and permission/batch-id are sequenced as S1-S6. PMS lib 26/26 for pms_import+property_cutover."
       }
     ],
     "historicalExecutionPlans": [
@@ -282564,7 +282573,7 @@
           }
         ],
         "blocker": "handoff",
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Bind Account and Sales to the isolated sample, verify selected Sales roles and replay draft create/edit/submit/approve and print through the normal browser.",
+        "nextAction": "Verified at 51b6201c0: quote save and quote transitions are native and fail-closed (503 NATIVE_COMMERCE_COMMAND_REQUIRED without the native client), with independent approver, discount reason, scope/CAS/currency guards, audit/receipt/outbox in-unit and the mounted Axum order router. Still TS: the purchase save branch, the sales save fallback, and purchase/sales-approve transitions (transitionOrder). The task is blocked on the live isolated-sample replay plus a purchase-denied probe; the explicit sales.quotes capability check currently exists only on pending-quotations in composition, so a live probe must decide whether native save/transition needs the same gate. Slices: (0) lead-run isolated replay (both personas, create/edit/submit/approve/print, purchase-denied and wrong-scope negatives); (0b) lead-only composition purchase-capability symmetry if the probe leaks; (1) owner-local native purchase/sales-transition guards + lead route inversion; (2) lead-only catch-all split and gateway entries; (3) lead-only deletion of the shared handler and the three app re-exports, route-gone test and register/ledger updates. Do not delete the route before slice 2 parity.",
         "handoff": {
           "runId": "oasis-interview-20261127",
           "agentId": "codex",
@@ -317933,7 +317942,7 @@
         "checks": [],
         "retainedLegacy": [],
         "blocker": "Recovery: Lease r26 expired at 08:08Z while investigating cutover.pms.imports-post-write; same g5 lead session resumes, reviewed WIP (no code edits were made in r26), previous run stopped.",
-        "nextAction": "Cutover gate is now wired at 03110217b: BatchFacts carries property_id/expected_version/cutover_date from the Company-scoped batch row, the command repository delegates to the merged PgPmsPropertyCutover port (no duplicated SQL), and preview/approve/applied run the gate after replay but before the batch transition, matching TS precedence; PMS lib 192/0 with env, native-pms-imports-cutover 5/5, PG property-cutover 2/2. Still open before route retirement: (1) Finance verifyOpening facts port (customer, opening journal by chart/businessDate, opening invoices, schedules, GL balances); (2) PMS-engine simulate port or approved engine contract; (3) approve independence + expectedVersion input check; (4) native permission interpretation for pms.configure/pms.reservations/pms.accounting.approve/finance.read; (5) batch-id derivation from company+key; (6) apply orchestration for snapshot/party/payment/balance/document writes and {propertyId,propertyVersion}; (7) lead cutover of the POST handler, native-api-paths, client repoint and route deletion.",
+        "nextAction": "Cutover gate is now wired at 03110217b: BatchFacts carries property_id/expected_version/cutover_date from the Company-scoped batch row, the command repository delegates to the merged PgPmsPropertyCutover port (no duplicated SQL), and preview/approve/applied run the gate after replay but before the batch transition, matching TS precedence; PMS lib 192/0 with env, native-pms-imports-cutover 5/5, PG property-cutover 2/2. Still open before route retirement: (1) Finance verifyOpening facts port (customer, opening journal by chart/businessDate, opening invoices, schedules, GL balances); (2) PMS-engine simulate port or approved engine contract; (3) approve independence + expectedVersion input check; (4) native permission interpretation for pms.configure/pms.reservations/pms.accounting.approve/finance.read; (5) batch-id derivation from company+key; (6) apply orchestration for snapshot/party/payment/balance/document writes and {propertyId,propertyVersion}; (7) lead cutover of the POST handler, native-api-paths, client repoint and route deletion. Implementation plan: .scratch/dev/verify/pms-verify-opening-plan-20261210.md (S1 verifyOpening port, S2 approve-input integrity [in progress], S3 simulate port, then apply orchestration, permission/batch-id, lead route cutover).",
         "handoff": {
           "runId": "run-20261207-g5-lead-r26",
           "agentId": "g5-lead",
