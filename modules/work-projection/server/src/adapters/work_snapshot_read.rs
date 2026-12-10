@@ -51,6 +51,10 @@ use erpx_support_server::public::incident::IncidentWorkItem;
 use erpx_support_server::public::session::SessionWorkItem;
 use erpx_support_server::public::sla_policy_read::SlaPolicyWorkItem;
 use erpx_support_server::public::ticket::TicketWorkItem;
+use crate::adapters::other_flow_work::{
+    OtherFlowKind, OtherFlowResolved, OtherFlowWorkActor, OtherFlowWorkProbe, OtherFlowWorkRow,
+    other_flow_work,
+};
 use crate::domain::work_card_availability::{WorkItemFact, merge_work_items};
 use erpx_identity_access_server::public::command_metadata::project_command_iam;
 use erpx_identity_access_server::public::effective_authority::AuthorizedWorkContext;
@@ -692,6 +696,122 @@ pub trait DomainWorkProbe: Send + Sync {
     ) -> PgWorkFuture<'a, Vec<SupplierBatchWorkPresentationRow>, BusinessError> {
         unbound_work_source()
     }
+    /// `otherFlowWork` owner rows for one kind (reference rows in
+    /// reference mode). Default: unbound (degrades by label); a
+    /// binding executes the registered owner work-rows plans
+    /// verbatim on the same connection and returns typed rows. A
+    /// 403/404 owner refusal arrives as an error and the source
+    /// skips only that kind.
+    fn other_flow_rows<'a>(
+        &'a self,
+        _connection: &'a mut PgConnection,
+        _current: &'a AuthorizedWorkContext,
+        _now: TimestampMillis,
+        _kind: OtherFlowKind,
+        _reference: bool,
+    ) -> PgWorkFuture<'a, Vec<OtherFlowWorkRow>, BusinessError> {
+        unbound_work_source()
+    }
+    /// `otherFlowWork` enriched flow facts aligned with `refs`.
+    /// Default: unbound (degrades by label); a binding resolves via
+    /// the Workflow enriched producer on the same connection.
+    fn other_flow_facts<'a>(
+        &'a self,
+        _connection: &'a mut PgConnection,
+        _current: &'a AuthorizedWorkContext,
+        _now: TimestampMillis,
+        _refs: &'a [(OtherFlowKind, String)],
+    ) -> PgWorkFuture<'a, Vec<OtherFlowResolved>, BusinessError> {
+        unbound_work_source()
+    }
+    /// Reference-mode per-row owner access read. Default: unbound;
+    /// a binding runs the retained owner detail read for the kind.
+    /// Only consulted in reference mode, which the snapshot never
+    /// requests.
+    fn other_flow_require_access<'a>(
+        &'a self,
+        _connection: &'a mut PgConnection,
+        _current: &'a AuthorizedWorkContext,
+        _kind: OtherFlowKind,
+        _id: &'a str,
+    ) -> PgWorkFuture<'a, (), BusinessError> {
+        unbound_work_source()
+    }
+}
+
+/// Adapter presenting a bound [`DomainWorkProbe`] as the
+/// [`OtherFlowWorkProbe`] the `otherFlowWork` source consumes: the
+/// retained context rides along for the probe methods while the
+/// plain actor projection drives the source gates.
+struct DomainOtherFlowProbe<'a> {
+    probe: &'a dyn DomainWorkProbe,
+    current: &'a AuthorizedWorkContext,
+}
+
+impl OtherFlowWorkProbe for DomainOtherFlowProbe<'_> {
+    fn other_flow_rows<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        _actor: &'a OtherFlowWorkActor,
+        now: TimestampMillis,
+        kind: OtherFlowKind,
+        reference: bool,
+    ) -> PgWorkFuture<'a, Vec<OtherFlowWorkRow>, BusinessError> {
+        self.probe
+            .other_flow_rows(connection, self.current, now, kind, reference)
+    }
+
+    fn other_flow_facts<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        _actor: &'a OtherFlowWorkActor,
+        now: TimestampMillis,
+        refs: &'a [(OtherFlowKind, String)],
+    ) -> PgWorkFuture<'a, Vec<OtherFlowResolved>, BusinessError> {
+        self.probe.other_flow_facts(connection, self.current, now, refs)
+    }
+
+    fn other_flow_require_access<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        _actor: &'a OtherFlowWorkActor,
+        kind: OtherFlowKind,
+        id: &'a str,
+    ) -> PgWorkFuture<'a, (), BusinessError> {
+        self.probe
+            .other_flow_require_access(connection, self.current, kind, id)
+    }
+}
+
+/// Project the sealed authorized context onto the plain facts the
+/// `otherFlowWork` source gates bind (the `approval_actor` pattern).
+fn other_flow_actor(current: &AuthorizedWorkContext) -> OtherFlowWorkActor {
+    let workspace = current.selection().workspace();
+    let assignment = current.selection().assignment();
+    OtherFlowWorkActor {
+        holding_id: current.holding_id().as_str().to_owned(),
+        company_id: workspace.company_id.as_str().to_owned(),
+        user_id: current.user_id().as_str().to_owned(),
+        branch_id: workspace.branch_id.as_ref().map(|id| id.as_str().to_owned()),
+        department_id: workspace
+            .department_id
+            .as_ref()
+            .map(|id| id.as_str().to_owned()),
+        role: assignment.role.clone(),
+        beta: current.beta(),
+    }
+}
+
+/// Report each unavailable label once, first occurrence wins. The
+/// retained static gap entry for `otherFlowWork` coexists with its
+/// degraded label while the binding checklist is incomplete; the
+/// assembly must still report the label exactly once.
+fn dedupe_unavailable_labels(sources: Vec<&'static str>) -> Vec<&'static str> {
+    let mut seen = std::collections::BTreeSet::new();
+    sources
+        .into_iter()
+        .filter(|source| seen.insert(*source))
+        .collect()
 }
 
 fn approval_actor(current: &AuthorizedWorkContext) -> ApprovalOversightActor {
@@ -1458,6 +1578,24 @@ pub async fn read_native_work_snapshot_with_domain_probe(
                 Err(error) => return Err(error),
             }
         }
+        // Retained job gate: built for any actor with no module gate;
+        // beta is handled inside the source before any read. The
+        // static `otherFlowWork` gap entry remains until composition
+        // binds every kind plus the producer current-key/state
+        // projection; the assembly dedupe keeps the label single
+        // meanwhile (bound success still reports the static entry).
+        {
+            let adapter = DomainOtherFlowProbe { probe, current };
+            match other_flow_work(connection, &adapter, &other_flow_actor(current), now, false)
+                .await
+            {
+                Ok(facts) => items.extend(facts),
+                Err(error) if source_unavailable(&error) => {
+                    degraded_sources.push("otherFlowWork");
+                }
+                Err(error) => return Err(error),
+            }
+        }
         // Retained job gate: built for any actor (beta included) holding
         // both `finance.read` and `module.finance.read`, behind the
         // production `finance` module. Owner mapper Conflicts propagate
@@ -1533,6 +1671,7 @@ pub async fn read_native_work_snapshot_with_domain_probe(
     // unknown Work count and an incomplete attention list from these labels; it
     // never renders the successful empty snapshot a failure would otherwise fake.
     unavailable_sources.extend(degraded_sources);
+    let unavailable_sources = dedupe_unavailable_labels(unavailable_sources);
     // The retained snapshot returns `mergeWorkItems(rows)`; compose the same
     // duplicate/quality-alert merge before handing facts to any consumer.
     Ok(NativeWorkSnapshot {
@@ -1672,6 +1811,22 @@ mod tests {
                 .iter()
                 .all(|source| unique.insert(*source))
         );
+    }
+
+    #[test]
+    fn unavailable_labels_are_reported_once() {
+        // Static gap entry plus a degraded duplicate collapses to one
+        // report, first occurrence wins, order otherwise preserved.
+        assert_eq!(
+            dedupe_unavailable_labels(vec!["otherFlowWork", "supportWork", "otherFlowWork"]),
+            vec!["otherFlowWork", "supportWork"]
+        );
+        assert_eq!(
+            dedupe_unavailable_labels(vec!["supportWork", "otherFlowWork", "otherFlowWork"]),
+            vec!["supportWork", "otherFlowWork"]
+        );
+        assert!(dedupe_unavailable_labels(Vec::new()).is_empty());
+        assert_eq!(UNAVAILABLE_SOURCES, &["otherFlowWork"]);
     }
 
     fn modules(names: &[&str]) -> Vec<String> {
