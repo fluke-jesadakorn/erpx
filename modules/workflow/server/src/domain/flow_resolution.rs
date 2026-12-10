@@ -622,6 +622,9 @@ pub fn parse_request_approval(text: &str) -> Result<RequestApprovalFact, Busines
 pub struct DefinitionInputs {
     pub instance_phase: Option<String>,
     pub instance_current_step: Option<i64>,
+    /// Persisted `approval_instances.blocked_reason` of the latest
+    /// instance (set from the route reason at legacy init), when read.
+    pub instance_blocked_reason: Option<String>,
     pub approval_steps: Vec<ApprovalStepFact>,
     pub delegation_user_id: Option<String>,
     pub handler_ids: Vec<String>,

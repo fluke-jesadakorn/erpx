@@ -201,14 +201,16 @@ pub struct EnrichedFlowFact {
     /// string when both are absent — the producer always sets
     /// `Some`, preserving the retained string shape).
     pub state: Option<String>,
-    /// Retained route-computation `blockedReason` (`ApprovalRoute`),
-    /// **distinct** from the view `blocker` above: populated only
-    /// when this read consumed a fresh-route fact (expense/request
-    /// fresh routes with no saved steps). `None` elsewhere —
-    /// including leave, whose route failures propagate as errors
-    /// in this producer. Composition feeds its open-time route
-    /// reason to the open gate directly; this field mirrors the
-    /// read-time fresh route for parity/diagnostics.
+    /// Retained route `blockedReason`, **distinct** from the view
+    /// `blocker` above. Source precedence mirrors retained
+    /// `approvalView`: the persisted latest instance's
+    /// `blocked_reason` (set from the route reason at legacy init)
+    /// first, then a fresh route consumed by this read
+    /// (expense/request with no saved steps). `None` elsewhere —
+    /// leave route failures propagate as errors in this producer,
+    /// and task/order/etc. read paths compute no route. Composition
+    /// feeds its open-time route reason to the open gate directly;
+    /// this field mirrors the read-time reason for parity.
     pub route_blocked_reason: Option<String>,
 }
 

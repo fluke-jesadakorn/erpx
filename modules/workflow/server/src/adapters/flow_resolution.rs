@@ -1714,6 +1714,10 @@ async fn resolve_document_inner(
                     .try_get::<Option<i64>, _>("current_step")
                     .ok()
                     .flatten();
+                inputs.instance_blocked_reason = instance
+                    .try_get::<Option<String>, _>("blocked_reason")
+                    .ok()
+                    .flatten();
                 let instance_id = text_of(&instance, "id");
                 let steps = sqlx::query(
                     "SELECT * FROM approval_steps WHERE instance_id=$1 ORDER BY ordinal",
@@ -2481,20 +2485,24 @@ async fn resolve_document_inner(
         current_blocker.as_deref(),
         has_current,
     );
-    // Route-computation blocked reason, carried only when this
-    // read consumed a fresh route (expense / non-service request
-    // with no saved route); distinct from the view blocker.
-    let route_blocked_reason = match kind {
-        FlowKind::Expense => inputs
-            .expense_route
-            .as_ref()
-            .and_then(|route| route.blocked_reason.clone()),
-        FlowKind::Request => inputs
-            .request_fresh_route
-            .as_ref()
-            .and_then(|route| route.blocked_reason.clone()),
-        _ => None,
-    };
+    // Route blocked reason, distinct from the view blocker:
+    // persisted instance reason first (retained approvalView
+    // precedence), then a fresh route consumed by this read
+    // (expense / non-service request with no saved route).
+    let route_blocked_reason = inputs
+        .instance_blocked_reason
+        .clone()
+        .or_else(|| match kind {
+            FlowKind::Expense => inputs
+                .expense_route
+                .as_ref()
+                .and_then(|route| route.blocked_reason.clone()),
+            FlowKind::Request => inputs
+                .request_fresh_route
+                .as_ref()
+                .and_then(|route| route.blocked_reason.clone()),
+            _ => None,
+        });
     let enriched = {
         let primary_id = current_primary.as_ref().map(|p| p.user_id.as_str());
         crate::domain::flow_work::EnrichedFlowFact {
@@ -3439,7 +3447,12 @@ mod tests {
              ('task-ghost','company','Ghost task','creator-user','ghost-user',1,'ready',NULL,'[]',1,1),\
              ('task-completed','company','Done task','creator-user','assignee-user',1,'completed',NULL,'[]',1,1),\
              ('task-blocked','company','Held task','creator-user','assignee-user',1,'ready','Vendor hold.','[]',1,1),\
-             ('task-start','company','Start task','creator-user','assignee-user',1,'start_approval',NULL,'[\"mgr-user\"]',1,1);\
+             ('task-start','company','Start task','creator-user','assignee-user',1,'start_approval',NULL,'[\"mgr-user\"]',1,1),\
+             ('task-blocked-instance','company','Blocked instance task','creator-user','assignee-user',1,'start_approval',NULL,'[\"mgr-user\"]',1,1);\
+             INSERT INTO approval_instances(id,company_id,record_type,record_id,phase,cycle,requester_user_id,state,current_step,blocked_reason,created_at,updated_at) VALUES \
+             ('inst-task-blocked','company','task','task-blocked-instance','start',1,'creator-user','blocked',0,'No eligible approver.',1,1);\
+             INSERT INTO approval_steps(id,instance_id,ordinal,approver_user_id,authority,state,stage,approver_pool_json,route_snapshot_json) VALUES \
+             ('step-tb','inst-task-blocked',0,'mgr-user','named','pending',NULL,NULL,NULL);\
              INSERT INTO flow_events(id,command_id,company_id,kind,record_id,step_key,action,actor_user_id,actor_name,reason,record_version,created_at) VALUES \
              ('ev-task-1','cmd-task-1','company','staff_task','task-ready','work','assign','owner-user','owner-user','',1,10),\
              ('ev-task-2','cmd-task-2','company','staff_task','task-ready','work','start','assignee-user','Assignee User','Started',1,11);\
@@ -3481,6 +3494,12 @@ mod tests {
              ('step-l1','inst-leave-1',0,'mgr-user','named','approved','department_approval'),\
              ('step-l2','inst-leave-1',1,'fin-user','hr_admin','pending','hr_approval'),\
              ('step-l3','inst-leave-2',0,'mgr-user','named','pending',NULL);\
+             INSERT INTO leave_requests(id,number,employee_id,person_id,engagement_id,company_id,branch_id,start_date,days,state,created_by,created_at,updated_at) VALUES \
+             ('leave-blocked-instance','L9','emp-1','p-fin','e-fin','company','branch-1','2026-02-01',2,'pending_approval','fin-user',1,1);\
+             INSERT INTO approval_instances(id,company_id,record_type,record_id,phase,cycle,requester_user_id,state,current_step,blocked_reason,created_at,updated_at) VALUES \
+             ('inst-leave-blocked','company','leave','leave-blocked-instance','request',1,'fin-user','blocked',0,'Ask HR to set your reporting manager.',1,1);\
+             INSERT INTO approval_steps(id,instance_id,ordinal,approver_user_id,authority,state,stage) VALUES \
+             ('step-lb','inst-leave-blocked',0,'mgr-user','named','pending',NULL);\
              INSERT INTO commerce_warehouses(id,company_id,branch_id,code,name) VALUES \
              ('wh-1','company','branch-1','WH1','Source warehouse'),\
              ('wh-2','company','branch-2','WH2','Target warehouse');\
@@ -3750,6 +3769,24 @@ mod tests {
                 })
             );
             assert!(enriched.can_act);
+            // Persisted instance blocked_reason surfaces as the route
+            // reason (distinct from the view blocker, which stays clear).
+            let enriched = resolver
+                .resolve_enriched_item(
+                    &mut transaction,
+                    &actor("a-owner"),
+                    FlowKind::StaffTask,
+                    "task-blocked-instance",
+                    now(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(
+                enriched.route_blocked_reason.as_deref(),
+                Some("No eligible approver.")
+            );
+            assert_eq!(enriched.blocker, None);
+            assert_eq!(enriched.current_key.as_deref(), Some("start_0"));
             // Unknown assignee: no primary, ineligible blocker, and the
             // team falls back to the spaced role name.
             let enriched = resolver
@@ -5235,6 +5272,23 @@ mod tests {
                     .iter()
                     .any(|id| id == "prep-user")
             );
+            // Persisted instance blocked_reason (legacy-init route
+            // reason) surfaces verbatim, ahead of any fresh-route fact.
+            let enriched = leave
+                .resolve_enriched_item(
+                    &mut transaction,
+                    &actor("a-owner"),
+                    FlowKind::Leave,
+                    "leave-blocked-instance",
+                    now(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(
+                enriched.route_blocked_reason.as_deref(),
+                Some("Ask HR to set your reporting manager.")
+            );
+            assert_eq!(enriched.blocker, None);
             // No manager and not top-level: route failure propagates.
             let error = leave
                 .resolve_flow_item(
