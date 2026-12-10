@@ -864,7 +864,7 @@ fn default_scope(company_id: &str) -> SpendingScope {
 
 /// The one active staff row for a user (`activeStaff`): zero or
 /// multiple rows are the retained `STAFF_LINK_REQUIRED` blockers.
-async fn claimant_staff(
+pub(crate) async fn claimant_staff(
     connection: &mut PgConnection,
     company_id: &str,
     user_id: &str,

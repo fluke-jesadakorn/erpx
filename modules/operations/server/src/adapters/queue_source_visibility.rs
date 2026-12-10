@@ -28,7 +28,7 @@
 //! | `pos_sale` | `pos.read`; department-selected actor → hidden | pos assignment visibility predicate + `read_record_source` |
 //! | `pms_record` | `pms.read`; department-selected actor → hidden | pms source-visible predicate + `read_record_source` |
 //! | `asset` | `records.read` + `assets` module | assets `read_record_source` + selected-scope post-check + `RD_RECORD_ASSET_SOURCE` assignment re-proof (records.read) + snapshot digest recheck (`require_current`, TS double-read: drift/absent recheck = 409 `SOURCE_RECORD_CHANGED` propagates) |
-//! | `maintenance_plan` / `maintenance_work` | `records.read` + `maintenance` module | maintenance `read_record_source` + selected-scope post-check + `RD_RECORD_PLAN_SOURCE` / `RD_RECORD_WORK_SOURCE` assignment re-proof (records.read) |
+//! | `maintenance_plan` / `maintenance_work` | `records.read` + `maintenance` module | maintenance `read_record_source` + selected-scope post-check + `RD_RECORD_PLAN_SOURCE` / `RD_RECORD_WORK_SOURCE` assignment re-proof (records.read) + `RD_WORKFORCE_ACTOR_SCOPE_AUTHORITY` work-context re-proof (session/revision/assignment-version; stale = 409 `WORK_CONTEXT_CHANGED` propagates, unbound refuses) |
 //! | unknown kind | — | hidden |
 //!
 //! Documented gaps versus the TypeScript oracle: the staff-task
@@ -299,9 +299,10 @@ pub struct PgOperationsSourceVisibility {
     assignment_id: String,
     role: String,
     now: i64,
-    readable_post: Option<Box<dyn OperationsReadablePost + Send>>,
-    purchase_history: Option<Box<dyn OperationsPurchaseHistory + Send>>,
-    assignment_grant: Option<Box<dyn OperationsAssignmentGrant + Send>>,
+    readable_post: Option<Box<dyn OperationsReadablePost + Send + Sync>>,
+    purchase_history: Option<Box<dyn OperationsPurchaseHistory + Send + Sync>>,
+    assignment_grant: Option<Box<dyn OperationsAssignmentGrant + Send + Sync>>,
+    work_context: Option<(String, i64, i64)>,
 }
 
 impl PgOperationsSourceVisibility {
@@ -319,6 +320,112 @@ impl PgOperationsSourceVisibility {
             readable_post: None,
             purchase_history: None,
             assignment_grant: None,
+            work_context: None,
+        }
+    }
+
+    /// Bind the selected work-context snapshot (session, revision,
+    /// assignment version) for the maintenance header re-proof.
+    /// Additive: existing constructions keep compiling; unbound
+    /// maintenance rows refuse with `WORK_CONTEXT_CHANGED` (409) once
+    /// proven, exactly as the TS bridge refuses without authority.
+    /// Composition binds `current.session_id()`,
+    /// `selection.revision()` and `assignment.version` from the
+    /// authorized work context.
+    pub fn with_work_context(
+        mut self,
+        session_id: impl Into<String>,
+        revision: i64,
+        assignment_version: i64,
+    ) -> Self {
+        self.work_context = Some((session_id.into(), revision, assignment_version));
+        self
+    }
+
+    fn work_context_changed() -> Error {
+        BusinessError::new(
+            FailureKind::Conflict,
+            "WORK_CONTEXT_CHANGED",
+            "The selected work context changed.",
+        )
+        .into()
+    }
+
+    /// Maintenance header re-proof (TS bridge `x-erpx-context-revision`
+    /// / `x-erpx-context-assignment-version` compare, 409
+    /// `WORK_CONTEXT_CHANGED` propagates — never hidden): executes
+    /// Operations' own registered `RD_WORKFORCE_ACTOR_SCOPE_AUTHORITY`
+    /// witness (25 binds) behind the snapshot + assignment proofs.
+    /// Role-revision and member-version clauses bind NULL (skipped,
+    /// matching the bridge, which re-proved context identity and
+    /// permission superset — the latter stays the authorizer's fence).
+    async fn maintenance_work_context(
+        &self,
+        connection: &mut PgConnection,
+    ) -> Result<(), Error> {
+        let Some((session_id, revision, assignment_version)) = &self.work_context else {
+            return Err(Self::work_context_changed());
+        };
+        // Own every bind before the await: `&self` is not `Send`
+        // (`Box<dyn … + Send>` delegates are not `Sync`), so no
+        // borrow of `self` may live across the query below.
+        let (session_id, revision, assignment_version) =
+            (session_id.clone(), *revision, *assignment_version);
+        let company_id = self.actor.company_id.clone();
+        let branch_id = self.actor.branch_id.clone();
+        let department_id = self.actor.department_id.clone();
+        let assignment_id = self.assignment_id.clone();
+        let user_id = self.actor.user_id.clone();
+        let role = self.role.clone();
+        let expires_at = self.actor.expires_at;
+        let unavailable = || {
+            BusinessError::new(
+                FailureKind::Unavailable,
+                "OPERATIONS_MAINTENANCE_CONTEXT_PLAN_UNAVAILABLE",
+                "The Operations maintenance work-context plan is unavailable.",
+            )
+        };
+        let statement = crate::adapters::native_operations_read_sql::read_statement(
+            crate::adapters::native_operations_read_sql::RD_WORKFORCE_ACTOR_SCOPE_AUTHORITY,
+        )
+        .ok_or_else(unavailable)?;
+        if statement.bind_count != 25 {
+            return Err(unavailable().into());
+        }
+        let version_i32 = i32::try_from(assignment_version).unwrap_or(i32::MAX);
+        let proven = sqlx::query(sqlx::AssertSqlSafe(renumber(statement.sql)))
+            .bind(&company_id)
+            .bind(branch_id.as_deref())
+            .bind(department_id.as_deref())
+            .bind(&assignment_id)
+            .bind(&user_id)
+            .bind(&role)
+            .bind(version_i32)
+            .bind(version_i32)
+            .bind(None::<i32>)
+            .bind(None::<i32>)
+            .bind(&session_id)
+            .bind(&company_id)
+            .bind(&user_id)
+            .bind(None::<i32>)
+            .bind(&company_id)
+            .bind(&user_id)
+            .bind(None::<i32>)
+            .bind(expires_at)
+            .bind(expires_at)
+            .bind(&session_id)
+            .bind(&company_id)
+            .bind(&user_id)
+            .bind(&assignment_id)
+            .bind(revision)
+            .bind(assignment_version)
+            .fetch_optional(connection)
+            .await?
+            .is_some();
+        if proven {
+            Ok(())
+        } else {
+            Err(Self::work_context_changed())
         }
     }
 
@@ -327,7 +434,7 @@ impl PgOperationsSourceVisibility {
     /// behave fail-closed — social-origin tasks hidden — until bound).
     pub fn with_readable_post(
         mut self,
-        delegate: impl OperationsReadablePost + Send + 'static,
+        delegate: impl OperationsReadablePost + Send + Sync + 'static,
     ) -> Self {
         self.readable_post = Some(Box::new(delegate));
         self
@@ -341,7 +448,7 @@ impl PgOperationsSourceVisibility {
     /// [`OperationsPurchaseHistory`] for the per-kind loci.
     pub fn with_purchase_history(
         mut self,
-        delegate: impl OperationsPurchaseHistory + Send + 'static,
+        delegate: impl OperationsPurchaseHistory + Send + Sync + 'static,
     ) -> Self {
         self.purchase_history = Some(Box::new(delegate));
         self
@@ -356,32 +463,43 @@ impl PgOperationsSourceVisibility {
     /// [`OperationsAssignmentGrant`] for the locus.
     pub fn with_assignment_grant(
         mut self,
-        delegate: impl OperationsAssignmentGrant + Send + 'static,
+        delegate: impl OperationsAssignmentGrant + Send + Sync + 'static,
     ) -> Self {
         self.assignment_grant = Some(Box::new(delegate));
         self
     }
 
     async fn assignment_grant(&mut self, connection: &mut PgConnection) -> Result<bool, Error> {
-        let Some(delegate) = self.assignment_grant.as_mut() else {
-            return Err(self.purchase_required(
-                "OPERATIONS_ASSIGNMENT_GRANT_SOURCE_REQUIRED",
-                "Operations source visibility requires the current Records assignment-grant port, which composition has not mounted.",
-            ));
+        // Own the delegate arguments first, then scope the delegate
+        // borrow to this block: no `&self`/`&mut delegate` value is
+        // held by the caller across the next await.
+        let assignment_id = self.assignment_id.clone();
+        let company_id = self.actor.company_id.clone();
+        let user_id = self.actor.user_id.clone();
+        let role = self.role.clone();
+        let now = self.now;
+        let granted = {
+            let Some(delegate) = self.assignment_grant.as_mut() else {
+                return Err(Self::purchase_required(
+                    "OPERATIONS_ASSIGNMENT_GRANT_SOURCE_REQUIRED",
+                    "Operations source visibility requires the current Records assignment-grant port, which composition has not mounted.",
+                ));
+            };
+            delegate
+                .assignment_grant(
+                    Some(connection),
+                    &assignment_id,
+                    &company_id,
+                    &user_id,
+                    &role,
+                    now,
+                )
+                .await?
         };
-        Ok(delegate
-            .assignment_grant(
-                Some(connection),
-                &self.assignment_id,
-                &self.actor.company_id,
-                &self.actor.user_id,
-                &self.role,
-                self.now,
-            )
-            .await?)
+        Ok(granted)
     }
 
-    fn purchase_required(&self, code: &'static str, message: &'static str) -> Error {
+    fn purchase_required(code: &'static str, message: &'static str) -> Error {
         BusinessError::new(FailureKind::Unavailable, code, message).into()
     }
 
@@ -389,39 +507,51 @@ impl PgOperationsSourceVisibility {
         &mut self,
         connection: &mut PgConnection,
     ) -> Result<bool, Error> {
-        let Some(delegate) = self.purchase_history.as_mut() else {
-            return Err(self.purchase_required(
-                "OPERATIONS_SUPPORT_PURCHASE_SOURCE_REQUIRED",
-                "Operations source visibility requires the current support.tickets purchase-history port, which composition has not mounted.",
-            ));
+        let company_id = self.actor.company_id.clone();
+        let granted = {
+            let Some(delegate) = self.purchase_history.as_mut() else {
+                return Err(Self::purchase_required(
+                    "OPERATIONS_SUPPORT_PURCHASE_SOURCE_REQUIRED",
+                    "Operations source visibility requires the current support.tickets purchase-history port, which composition has not mounted.",
+                ));
+            };
+            delegate
+                .support_ticket_history(Some(connection), &company_id)
+                .await?
         };
-        Ok(delegate
-            .support_ticket_history(Some(connection), &self.actor.company_id)
-            .await?)
+        Ok(granted)
     }
 
     async fn pos_sale_history(&mut self, connection: &mut PgConnection) -> Result<bool, Error> {
-        let Some(delegate) = self.purchase_history.as_mut() else {
-            return Err(self.purchase_required(
-                "OPERATIONS_POS_PURCHASE_SOURCE_REQUIRED",
-                "Operations source visibility requires the current pos.sales purchase-history port, which composition has not mounted.",
-            ));
+        let company_id = self.actor.company_id.clone();
+        let granted = {
+            let Some(delegate) = self.purchase_history.as_mut() else {
+                return Err(Self::purchase_required(
+                    "OPERATIONS_POS_PURCHASE_SOURCE_REQUIRED",
+                    "Operations source visibility requires the current pos.sales purchase-history port, which composition has not mounted.",
+                ));
+            };
+            delegate
+                .pos_sale_history(Some(connection), &company_id)
+                .await?
         };
-        Ok(delegate
-            .pos_sale_history(Some(connection), &self.actor.company_id)
-            .await?)
+        Ok(granted)
     }
 
     async fn pms_record_history(&mut self, connection: &mut PgConnection) -> Result<bool, Error> {
-        let Some(delegate) = self.purchase_history.as_mut() else {
-            return Err(self.purchase_required(
-                "OPERATIONS_PMS_PURCHASE_SOURCE_REQUIRED",
-                "Operations source visibility requires the current pms.front-desk purchase-history port, which composition has not mounted.",
-            ));
+        let company_id = self.actor.company_id.clone();
+        let granted = {
+            let Some(delegate) = self.purchase_history.as_mut() else {
+                return Err(Self::purchase_required(
+                    "OPERATIONS_PMS_PURCHASE_SOURCE_REQUIRED",
+                    "Operations source visibility requires the current pms.front-desk purchase-history port, which composition has not mounted.",
+                ));
+            };
+            delegate
+                .pms_record_history(Some(connection), &company_id)
+                .await?
         };
-        Ok(delegate
-            .pms_record_history(Some(connection), &self.actor.company_id)
-            .await?)
+        Ok(granted)
     }
 
     /// Staff-task purchase gate behind the participant/readable-post
@@ -435,27 +565,28 @@ impl PgOperationsSourceVisibility {
         actor: &StaffTaskActor,
         task: &TaskRow,
     ) -> Result<bool, Error> {
-        if staff_task_purchase_is_project(task) {
+        let granted = if staff_task_purchase_is_project(task) {
             let Some(delegate) = self.purchase_history.as_mut() else {
-                return Err(self.purchase_required(
+                return Err(Self::purchase_required(
                     "OPERATIONS_PROJECT_TASK_PURCHASE_SOURCE_REQUIRED",
                     "Operations source visibility requires the current projects.tasks purchase-history port, which composition has not mounted.",
                 ));
             };
-            Ok(delegate
+            delegate
                 .project_task_history(Some(&mut *connection), actor, task)
-                .await?)
+                .await?
         } else {
             let Some(delegate) = self.purchase_history.as_mut() else {
-                return Err(self.purchase_required(
+                return Err(Self::purchase_required(
                     "OPERATIONS_WORK_TASK_PURCHASE_SOURCE_REQUIRED",
                     "Operations source visibility requires the current work task purchase-history port, which composition has not mounted.",
                 ));
             };
-            Ok(delegate
+            delegate
                 .work_task_history(Some(&mut *connection), actor, task)
-                .await?)
-        }
+                .await?
+        };
+        Ok(granted)
     }
 
     fn staff_actor(&self) -> StaffTaskActor {
@@ -510,14 +641,19 @@ impl PgOperationsSourceVisibility {
         // post the actor cannot currently read (or, unbound, cannot be
         // proven readable) is hidden — 403/404 collapse, infra errors
         // propagate. Plain tasks (no origin post) are unchanged.
-        if let Some(post_id) = task.source_post_id.as_deref() {
-            let Some(delegate) = self.readable_post.as_mut() else {
-                return Ok(None);
+        if let Some(post_id) = task.source_post_id.clone() {
+            // Scope the delegate borrow: it ends with this block, so
+            // no delegate value is live across the purchase-history
+            // await below.
+            let readable = {
+                let Some(delegate) = self.readable_post.as_mut() else {
+                    return Ok(None);
+                };
+                delegate
+                    .readable_post(Some(connection), &actor, &post_id)
+                    .await
             };
-            match delegate
-                .readable_post(Some(connection), &actor, post_id)
-                .await
-            {
+            match readable {
                 Ok(Some(())) => {}
                 Ok(None) => return Ok(None),
                 Err(error)
@@ -745,6 +881,9 @@ impl OperationsSourceVisibility for PgOperationsSourceVisibility {
                     {
                         return Ok(None);
                     }
+                    // Header re-proof behind the snapshot + assignment
+                    // proofs (TS context compare; 409 propagates).
+                    self.maintenance_work_context(connection).await?;
                     Ok(Some(view))
                 }
                 "support_ticket" => {

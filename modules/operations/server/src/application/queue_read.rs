@@ -2,9 +2,9 @@
 //! Operations tables; source visibility and people labels remain public ports
 //! implemented by composition using the current Records and People owners.
 use crate::domain::queue_read::{
-    ExceptionView, MAX_EXCEPTIONS, MAX_HISTORY, MAX_PEOPLE, MAX_POLICIES, OperationsDetail,
-    OperationsEventRow, OperationsReadActor, OperationsWorkspace, PersonOption, QueuePolicyRow,
-    SourceView, WorkspaceData, not_found, read_limit, summary, validate_source,
+    ExceptionView, MAX_EXCEPTIONS, OperationsDetail, OperationsEventRow, OperationsReadActor,
+    OperationsWorkspace, PersonOption, QueuePolicyRow, SourceView, WorkspaceData, not_found,
+    read_limit, summary, validate_source,
 };
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use std::future::Future;
@@ -56,7 +56,7 @@ pub trait OperationsSourceVisibility {
 /// proves the actor may currently read the post; `Ok(None)` or a business
 /// 403/404 error hides the task (the `visibleSourceRecord` collapse);
 /// every other error propagates.
-pub trait OperationsReadablePost: Send {
+pub trait OperationsReadablePost: Send + Sync {
     fn readable_post<'a>(
         &'a mut self,
         unit: Option<&'a mut sqlx::PgConnection>,
@@ -79,7 +79,7 @@ pub trait OperationsReadablePost: Send {
 /// composition (one-line records public export, then execute the plan
 /// verbatim renumbered); operations carries the records dependency
 /// for the owner-side executor once that export lands.
-pub trait OperationsAssignmentGrant: Send {
+pub trait OperationsAssignmentGrant: Send + Sync {
     fn assignment_grant<'a>(
         &'a mut self,
         unit: Option<&'a mut sqlx::PgConnection>,
@@ -135,7 +135,7 @@ pub const WORK_TASK_SOCIAL_CAPABILITY: &str = "work.social";
 /// `PgCapabilityDecisionReader`, per-kind enforcement modes owned by
 /// the respective owner wrappers); until then every gated kind fails
 /// with its named `OPERATIONS_*_PURCHASE_SOURCE_REQUIRED` code.
-pub trait OperationsPurchaseHistory: Send {
+pub trait OperationsPurchaseHistory: Send + Sync {
     fn support_ticket_history<'a>(
         &'a mut self,
         unit: Option<&'a mut sqlx::PgConnection>,
@@ -227,11 +227,8 @@ pub trait OperationsPeopleDirectory {
 }
 
 fn people(mut rows: Vec<PersonOption>) -> Result<Vec<PersonOption>, BusinessError> {
-    if rows.len() > MAX_PEOPLE {
-        return Err(read_limit(
-            "The Operations recipient list exceeds its bounded read.",
-        ));
-    }
+    // TS parity: the people read carries no count bound or limit; the
+    // sort/dedup and value-shape checks below are retained hardening.
     rows.sort_by(|left, right| {
         left.name
             .cmp(&right.name)
@@ -263,16 +260,18 @@ where
     R::Error: From<V::Error> + From<P::Error>,
 {
     actor.require_read(now)?;
-    let data = repository
+    let mut data = repository
         .workspace(
             &actor.company_id,
             actor.branch_id.as_deref(),
             actor.department_id.as_deref(),
         )
         .await?;
-    if data.exceptions.len() > MAX_EXCEPTIONS || data.policies.len() > MAX_POLICIES {
-        return Err(read_limit("The Operations queue exceeds its bounded read.").into());
-    }
+    // TS parity: candidates truncate silently at 200 in SQL, before
+    // the visibility fan-out below; repositories that already bounded
+    // the read make this a no-op. Policies carry no TS limit or count
+    // bound, so they pass through unbounded.
+    data.exceptions.truncate(MAX_EXCEPTIONS);
     let mut exceptions = Vec::with_capacity(data.exceptions.len());
     for row in data.exceptions {
         let unit = repository.connection();
@@ -324,10 +323,8 @@ where
         .find(|view| view.row.id == id)
         .cloned()
         .ok_or_else(not_found)?;
+    // TS parity: history reads carry no LIMIT or count bound.
     let history = repository.history(id).await?;
-    if history.len() > MAX_HISTORY {
-        return Err(read_limit("The Operations history exceeds its bounded read.").into());
-    }
     Ok(OperationsDetail {
         workspace,
         row,

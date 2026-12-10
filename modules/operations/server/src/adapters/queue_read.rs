@@ -2,10 +2,30 @@
 //! `operations_exceptions` and `operations_exception_events` are read here.
 //! Records source visibility, People labels, IAM and Workflow stay public ports
 //! owned by their crates.
+//!
+//! Parity decisions (queue census, resolved against the retired TS
+//! oracle at `2300bdda4^` `operations-exceptions.ts`):
+//! - Candidates: TS silently truncates with `ORDER BY updated_at DESC
+//!   LIMIT 200` before visibility filtering, so the SQL here keeps
+//!   `LIMIT 200` (no 201st-row error) and callers truncate defensively
+//!   to the same bound instead of failing the read.
+//! - Policies/history: the TS reads carry no `LIMIT` and the TS
+//!   application raises no count bound, so no count error is raised
+//!   here either; the payload octet cap remains the bounded-read
+//!   safety valve (as in the field workspace sibling).
+//! - Field-only policy exclusion keeps the ARRAY containment form of
+//!   the original TS literal (`<@ '["field_service_order"]'` guarded by
+//!   `jsonb_typeof='array'` and non-empty). Stored-shape census: every
+//!   writer serializes a deduped `Vec<String>` JSON array and every
+//!   reader parses an array, so a scalar shape is never produced; the
+//!   scalar form in the generated `RD_OPERATIONS_QUEUE_POLICIES` plan
+//!   was a transcription error introduced when that plan was generated
+//!   (its own commit removed the array literal) and never fires for
+//!   array-stored rows, matching `fieldOnlyPolicy` (non-empty
+//!   all-field array) and the outbox quarantine predicates.
 use crate::application::queue_read::{OperationsReadFuture, OperationsReadRepository};
 use crate::domain::queue_read::{
-    MAX_EXCEPTIONS, MAX_HISTORY, MAX_POLICIES, OperationsEventRow, PersonOption, WorkspaceData,
-    read_limit,
+    MAX_EXCEPTIONS, OperationsEventRow, PersonOption, WorkspaceData, read_limit,
 };
 use erpx_platform_runtime_server::public::postgres::{PersistenceError, PgTransactionError};
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
@@ -44,7 +64,7 @@ async fn workspace_image(
     department_id: Option<&str>,
 ) -> Result<String, Error> {
     let value: Option<String> = sqlx::query_scalar(
-        "WITH exceptions AS MATERIALIZED (SELECT * FROM operations_exceptions WHERE company_id=$1 AND source_kind<>'field_service_order' AND ($2::text IS NULL OR branch_id=$2) AND ($3::text IS NULL OR department_id=$3) ORDER BY updated_at DESC,id LIMIT 201),policies AS MATERIALIZED (SELECT * FROM operations_queue_policies WHERE company_id=$1 AND NOT (jsonb_typeof(source_kinds_json::jsonb)='array' AND source_kinds_json::jsonb<>'[]'::jsonb AND source_kinds_json::jsonb <@ '[\"field_service_order\"]'::jsonb) ORDER BY area,revision DESC,id LIMIT 501),payload AS (SELECT jsonb_build_object('exceptions',coalesce((SELECT jsonb_agg(to_jsonb(exceptions) ORDER BY updated_at DESC,id) FROM exceptions),'[]'::jsonb),'policies',coalesce((SELECT jsonb_agg(to_jsonb(policies) ORDER BY area,revision DESC,id) FROM policies),'[]'::jsonb))::text value) SELECT CASE WHEN octet_length(value)<=2097152 THEN value END FROM payload",
+        "WITH exceptions AS MATERIALIZED (SELECT * FROM operations_exceptions WHERE company_id=$1 AND source_kind<>'field_service_order' AND ($2::text IS NULL OR branch_id=$2) AND ($3::text IS NULL OR department_id=$3) ORDER BY updated_at DESC,id LIMIT 200),policies AS MATERIALIZED (SELECT * FROM operations_queue_policies WHERE company_id=$1 AND NOT (jsonb_typeof(source_kinds_json::jsonb)='array' AND source_kinds_json::jsonb<>'[]'::jsonb AND source_kinds_json::jsonb <@ '[\"field_service_order\"]'::jsonb) ORDER BY area,revision DESC,id),payload AS (SELECT jsonb_build_object('exceptions',coalesce((SELECT jsonb_agg(to_jsonb(exceptions) ORDER BY updated_at DESC,id) FROM exceptions),'[]'::jsonb),'policies',coalesce((SELECT jsonb_agg(to_jsonb(policies) ORDER BY area,revision DESC,id) FROM policies),'[]'::jsonb))::text value) SELECT CASE WHEN octet_length(value)<=2097152 THEN value END FROM payload",
     )
     .bind(company_id)
     .bind(branch_id)
@@ -56,7 +76,7 @@ async fn workspace_image(
 
 async fn history_image(c: &mut PgConnection, exception_id: &str) -> Result<String, Error> {
     let value: Option<String> = sqlx::query_scalar(
-        "WITH events AS MATERIALIZED (SELECT * FROM operations_exception_events WHERE exception_id=$1 ORDER BY version,id LIMIT 501),payload AS (SELECT coalesce(jsonb_agg(to_jsonb(events) ORDER BY version,id),'[]'::jsonb)::text value FROM events) SELECT CASE WHEN octet_length(value)<=2097152 THEN value END FROM payload",
+        "WITH events AS MATERIALIZED (SELECT * FROM operations_exception_events WHERE exception_id=$1 ORDER BY version,id),payload AS (SELECT coalesce(jsonb_agg(to_jsonb(events) ORDER BY version,id),'[]'::jsonb)::text value FROM events) SELECT CASE WHEN octet_length(value)<=2097152 THEN value END FROM payload",
     )
     .bind(exception_id)
     .fetch_one(c)
@@ -73,16 +93,17 @@ pub async fn read_operations_workspace(
     serializable(c).await?;
     lock_operations_read_sources(c).await?;
     let image = workspace_image(c, company_id, branch_id, department_id).await?;
-    let data: WorkspaceData = serde_json::from_str(&image).map_err(|_| {
+    let mut data: WorkspaceData = serde_json::from_str(&image).map_err(|_| {
         BusinessError::new(
             FailureKind::Unavailable,
             "OPERATIONS_READ_INVALID",
             "The Operations queue could not be read.",
         )
     })?;
-    if data.exceptions.len() > MAX_EXCEPTIONS || data.policies.len() > MAX_POLICIES {
-        return Err(read_limit("The Operations queue exceeds its bounded read.").into());
-    }
+    // TS parity: candidates truncate silently at 200 (the SQL LIMIT
+    // above already bounds this image; truncate defensively rather
+    // than failing). Policies carry no TS limit or count bound.
+    data.exceptions.truncate(MAX_EXCEPTIONS);
     Ok(data)
 }
 
@@ -152,6 +173,8 @@ pub async fn read_operations_history(
     serializable(c).await?;
     lock_operations_read_sources(c).await?;
     let image = history_image(c, exception_id).await?;
+    // TS parity: history reads carry no LIMIT or count bound; the
+    // payload octet cap in history_image remains the bound.
     let rows: Vec<OperationsEventRow> = serde_json::from_str(&image).map_err(|_| {
         BusinessError::new(
             FailureKind::Unavailable,
@@ -159,9 +182,6 @@ pub async fn read_operations_history(
             "The Operations history could not be read.",
         )
     })?;
-    if rows.len() > MAX_HISTORY {
-        return Err(read_limit("The Operations history exceeds its bounded read.").into());
-    }
     Ok(rows)
 }
 

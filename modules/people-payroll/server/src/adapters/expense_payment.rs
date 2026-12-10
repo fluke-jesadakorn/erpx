@@ -309,7 +309,7 @@ fn bind_values<'a>(mut query: BoundQuery<'a>, values: &[Value]) -> BoundQuery<'a
 
 /// Evaluate one registered guard condition verbatim; denial is
 /// `EXPENSE_CHANGED` (submit/cancel/accounting equivalent).
-async fn evaluate_guard(
+pub(crate) async fn evaluate_guard(
     connection: &mut PgConnection,
     kind: &'static str,
     condition: &str,
@@ -337,7 +337,7 @@ fn guard_condition(kind: &'static str) -> &'static str {
         .condition
 }
 
-async fn execute_planned_step(
+pub(crate) async fn execute_planned_step(
     connection: &mut PgConnection,
     step: &PlannedExpensePaymentStep,
 ) -> TxResult<()> {
@@ -349,7 +349,7 @@ async fn execute_planned_step(
     Ok(())
 }
 
-async fn execute_planned_guard(
+pub(crate) async fn execute_planned_guard(
     connection: &mut PgConnection,
     guard: &PlannedGuardAssertion,
 ) -> TxResult<()> {
@@ -363,7 +363,7 @@ async fn execute_planned_guard(
 
 /// Retained `paymentGuards` in staged order: staff assignment,
 /// payment stage, treasury authority, independence.
-async fn evaluate_payment_guards<P: ExpensePaymentPorts>(
+pub(crate) async fn evaluate_payment_guards<P: ExpensePaymentPorts>(
     connection: &mut PgConnection,
     ports: &P,
     actor: &ExpensePurchaseAuthorityActor,

@@ -442,7 +442,7 @@ async fn document_history_probe(
 /// Development-rollout package enforcement switch, mirroring the retained
 /// `development_package_enforcement` helper: invalid values fail closed
 /// and non-disabled modes stay local-only.
-fn package_mode(key: &str) -> Result<PackageEnforcementMode, BusinessError> {
+pub(crate) fn package_mode(key: &str) -> Result<PackageEnforcementMode, BusinessError> {
     let raw = std::env::var(key).unwrap_or_else(|_| "disabled".to_owned());
     let mode = match raw.as_str() {
         "disabled" => PackageEnforcementMode::Disabled,
@@ -3689,9 +3689,10 @@ impl DomainWorkProbe for WorkSnapshotProbe {
         Box::pin(async move {
             let actor = crate::operations::read_actor(current)?;
             let workspace = current.selection().workspace();
-            let directory = erpx_people_payroll_server::public::operations_people::read_operations_people(
+            let directory = erpx_operations_server::public::queue_read::read_operations_queue_people(
                 &mut *connection,
-                &workspace.company_id,
+                workspace.company_id.as_str(),
+                now.get(),
             )
             .await?;
             let mut repository =
@@ -3703,7 +3704,11 @@ impl DomainWorkProbe for WorkSnapshotProbe {
                     current.selection().assignment().role.clone(),
                     now.get(),
                 )
-                .with_readable_post(crate::operations::OperationsReadablePostAdapter);
+                .with_readable_post(crate::operations::OperationsReadablePostAdapter)
+                .with_purchase_history(crate::operations::OperationsPurchaseHistoryAdapter {
+                    holding: current.holding_id().clone(),
+                })
+                .with_assignment_grant(crate::operations::OperationsAssignmentGrantAdapter);
             let mut people = crate::operations::OperationsPeopleSnapshot(
                 directory
                     .into_iter()

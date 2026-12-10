@@ -62,7 +62,6 @@ use erpx_operations_server::public::staff_work_http::{
 use erpx_organization_server::public::staff_department_route::{
     DepartmentPersonFact, staff_department_route,
 };
-use erpx_people_payroll_server::public::operations_people::read_operations_people;
 use erpx_people_payroll_server::public::staff_facts as people_staff_facts;
 use erpx_pos_server::public::record_source as pos_source;
 use erpx_projects_server::public::staff_facts::staff_project;
@@ -73,7 +72,7 @@ use erpx_platform_shared_server::public::record_source_contract::{
 };
 use erpx_platform_shared_server::public::{
     AssignmentId, BusinessError, Clock, CommandKey, CompanyId, FailureKind, HoldingId,
-    IdentifierSource, RecordId,
+    IdentifierSource, RecordId, TimestampMillis,
 };
 use erpx_workflow_server::public::commands::{
     CommandActor as WorkflowCommandActor, CommandDisposition, CommandField,
@@ -186,6 +185,227 @@ impl erpx_operations_server::public::queue_read::OperationsReadablePost
             Ok(readable_post(connection, &actor.company_id, &actor.user_id, post_id)
                 .await?
                 .map(|_| ()))
+        })
+    }
+}
+
+fn operations_renumber(sql: &str) -> String {
+    let mut out = String::with_capacity(sql.len() + 8);
+    let mut index = 0usize;
+    for ch in sql.chars() {
+        if ch == '?' {
+            index += 1;
+            out.push('$');
+            out.push_str(&index.to_string());
+        } else {
+            out.push(ch);
+        }
+    }
+    out
+}
+
+fn operations_now_millis() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+/// DB-current assignment-grant re-proof for staff tasks: executes the
+/// registered Records assignment-grant plan verbatim on the caller's
+/// connection (binds `[assignment, company, user, role, now, now]`).
+pub(crate) struct OperationsAssignmentGrantAdapter;
+
+impl erpx_operations_server::public::queue_read::OperationsAssignmentGrant
+    for OperationsAssignmentGrantAdapter
+{
+    fn assignment_grant<'a>(
+        &'a mut self,
+        unit: Option<&'a mut PgConnection>,
+        assignment_id: &'a str,
+        company_id: &'a str,
+        user_id: &'a str,
+        role: &'a str,
+        now: i64,
+    ) -> erpx_operations_server::public::queue_read::OperationsReadFuture<
+        'a,
+        bool,
+        BusinessError,
+    > {
+        Box::pin(async move {
+            let Some(connection) = unit else {
+                return Err(BusinessError::new(
+                    FailureKind::Unavailable,
+                    "OPERATIONS_ASSIGNMENT_GRANT_SOURCE_REQUIRED",
+                    "Operations source visibility requires the current assignment-grant port, which composition has not mounted.",
+                ));
+            };
+            let statement =
+                erpx_records_server::public::native_records_read_sql::read_statement(
+                    erpx_records_server::public::native_records_read_sql::RD_SOURCE_POLICY_ASSIGNMENT_GRANT,
+                )
+                .ok_or_else(|| {
+                    BusinessError::new(
+                        FailureKind::Unavailable,
+                        "OPERATIONS_ASSIGNMENT_GRANT_SOURCE_REQUIRED",
+                        "Operations source visibility requires the current assignment-grant port, which composition has not mounted.",
+                    )
+                })?;
+            let row = sqlx::query(sqlx::AssertSqlSafe(operations_renumber(&statement.sql)))
+                .bind(assignment_id)
+                .bind(company_id)
+                .bind(user_id)
+                .bind(role)
+                .bind(now)
+                .bind(now)
+                .fetch_optional(&mut *connection)
+                .await
+                .map_err(|error| business(PgTransactionError::from(error)))?;
+            Ok(row.is_some())
+        })
+    }
+}
+
+/// Commercial purchase-history gates for Operations source visibility.
+/// Each capability resolves through the Commercial catalogue reader in
+/// the caller's unit; disabled mode grants without a read, shadow
+/// observes (grants), enforced requires the history axis.
+pub(crate) struct OperationsPurchaseHistoryAdapter {
+    pub(crate) holding: HoldingId,
+}
+
+impl OperationsPurchaseHistoryAdapter {
+    async fn history(
+        connection: &mut PgConnection,
+        holding: &HoldingId,
+        company_id: &str,
+        capability: &str,
+        env_key: &str,
+        now: i64,
+    ) -> Result<bool, BusinessError> {
+        use erpx_commercial_server::public::purchases::CompanyPurchaseReadPort as _;
+        let mode = crate::work_probe::package_mode(env_key)?;
+        if mode == erpx_commercial_server::public::purchases::PackageEnforcementMode::Disabled {
+            return Ok(true);
+        }
+        let catalogue = erpx_commercial_server::public::purchases::current_package_catalogue()?;
+        let company = CompanyId::new(company_id.to_owned()).map_err(|_| {
+            BusinessError::new(
+                FailureKind::Unavailable,
+                "OPERATIONS_PURCHASE_SOURCE_REQUIRED",
+                "Operations source visibility requires the current purchase-history port, which composition has not mounted.",
+            )
+        })?;
+        let facts = erpx_commercial_server::public::purchases::PgCompanyPurchaseReader::new(
+            holding.clone(),
+            company.clone(),
+            connection,
+            &catalogue,
+        )
+        .read(&company)
+        .await
+        .map_err(crate::operations::business)?;
+        let accesses = erpx_commercial_server::public::capability_decision::purchased_accesses(
+            &catalogue,
+            &facts,
+            company_id,
+            &[capability.to_owned()],
+            mode,
+            TimestampMillis::new(now),
+        )?;
+        Ok(accesses
+            .get(capability)
+            .map(|access| access.history)
+            .unwrap_or(false))
+    }
+}
+
+impl erpx_operations_server::public::queue_read::OperationsPurchaseHistory
+    for OperationsPurchaseHistoryAdapter
+{
+    fn support_ticket_history<'a>(
+        &'a mut self,
+        unit: Option<&'a mut PgConnection>,
+        company_id: &'a str,
+    ) -> erpx_operations_server::public::queue_read::OperationsReadFuture<'a, bool, BusinessError>
+    {
+        Box::pin(async move {
+            let Some(connection) = unit else {
+                return Err(BusinessError::new(FailureKind::Unavailable, "OPERATIONS_SUPPORT_PURCHASE_SOURCE_REQUIRED", "Operations source visibility requires the current support.tickets purchase-history port, which composition has not mounted."));
+            };
+            Self::history(connection, &self.holding, company_id, erpx_operations_server::public::queue_read::SUPPORT_TICKET_CAPABILITY, "ERPX_SUPPORT_PACKAGE_ENFORCEMENT", operations_now_millis()).await
+        })
+    }
+
+    fn pos_sale_history<'a>(
+        &'a mut self,
+        unit: Option<&'a mut PgConnection>,
+        company_id: &'a str,
+    ) -> erpx_operations_server::public::queue_read::OperationsReadFuture<'a, bool, BusinessError>
+    {
+        Box::pin(async move {
+            let Some(connection) = unit else {
+                return Err(BusinessError::new(FailureKind::Unavailable, "OPERATIONS_POS_PURCHASE_SOURCE_REQUIRED", "Operations source visibility requires the current pos.sales purchase-history port, which composition has not mounted."));
+            };
+            Self::history(connection, &self.holding, company_id, erpx_operations_server::public::queue_read::POS_SALE_CAPABILITY, "ERPX_POS_PACKAGE_ENFORCEMENT", operations_now_millis()).await
+        })
+    }
+
+    fn pms_record_history<'a>(
+        &'a mut self,
+        unit: Option<&'a mut PgConnection>,
+        company_id: &'a str,
+    ) -> erpx_operations_server::public::queue_read::OperationsReadFuture<'a, bool, BusinessError>
+    {
+        Box::pin(async move {
+            let Some(connection) = unit else {
+                return Err(BusinessError::new(FailureKind::Unavailable, "OPERATIONS_PMS_PURCHASE_SOURCE_REQUIRED", "Operations source visibility requires the current pms.front-desk purchase-history port, which composition has not mounted."));
+            };
+            Self::history(connection, &self.holding, company_id, erpx_operations_server::public::queue_read::PMS_RECORD_CAPABILITY, "ERPX_PMS_PACKAGE_ENFORCEMENT", operations_now_millis()).await
+        })
+    }
+
+    fn project_task_history<'a>(
+        &'a mut self,
+        unit: Option<&'a mut PgConnection>,
+        actor: &'a erpx_operations_server::public::staff_tasks::StaffTaskActor,
+        _task: &'a erpx_operations_server::public::staff_tasks::TaskRow,
+    ) -> erpx_operations_server::public::queue_read::OperationsReadFuture<'a, bool, BusinessError>
+    {
+        Box::pin(async move {
+            let Some(connection) = unit else {
+                return Err(BusinessError::new(FailureKind::Unavailable, "OPERATIONS_PROJECT_TASK_PURCHASE_SOURCE_REQUIRED", "Operations source visibility requires the current projects.tasks purchase-history port, which composition has not mounted."));
+            };
+            Self::history(connection, &self.holding, &actor.company_id, erpx_operations_server::public::queue_read::PROJECT_TASK_CAPABILITY, "ERPX_PROJECTS_PACKAGE_ENFORCEMENT", operations_now_millis()).await
+        })
+    }
+
+    fn work_task_history<'a>(
+        &'a mut self,
+        unit: Option<&'a mut PgConnection>,
+        actor: &'a erpx_operations_server::public::staff_tasks::StaffTaskActor,
+        task: &'a erpx_operations_server::public::staff_tasks::TaskRow,
+    ) -> erpx_operations_server::public::queue_read::OperationsReadFuture<'a, bool, BusinessError>
+    {
+        Box::pin(async move {
+            let Some(connection) = unit else {
+                return Err(BusinessError::new(FailureKind::Unavailable, "OPERATIONS_WORK_TASK_PURCHASE_SOURCE_REQUIRED", "Operations source visibility requires the current work task purchase-history port, which composition has not mounted."));
+            };
+            let now = operations_now_millis();
+            if !Self::history(connection, &self.holding, &actor.company_id, erpx_operations_server::public::queue_read::WORK_TASK_CAPABILITY, "ERPX_APPS_PACKAGE_ENFORCEMENT", now).await? {
+                return Ok(false);
+            }
+            if task.template_id.is_some()
+                && !Self::history(connection, &self.holding, &actor.company_id, erpx_operations_server::public::queue_read::WORK_TASK_ADVANCED_CAPABILITY, "ERPX_APPS_PACKAGE_ENFORCEMENT", now).await?
+            {
+                return Ok(false);
+            }
+            if task.source_post_id.is_some()
+                && !Self::history(connection, &self.holding, &actor.company_id, erpx_operations_server::public::queue_read::WORK_TASK_SOCIAL_CAPABILITY, "ERPX_APPS_PACKAGE_ENFORCEMENT", now).await?
+            {
+                return Ok(false);
+            }
+            Ok(true)
         })
     }
 }
@@ -535,7 +755,7 @@ impl<C: Clock + Send + Sync + 'static> OperationsService<C> {
                         current.require_permission("module.operations.read")?;
                         let actor = read_actor(current)?;
                         let now = clock.now().get();
-                        let directory = read_operations_people(connection, &company)
+                        let directory = erpx_operations_server::public::queue_read::read_operations_queue_people(connection, company.as_str(), now)
                             .await
                             .map_err(business)?;
                         let mut repository =
@@ -548,7 +768,11 @@ impl<C: Clock + Send + Sync + 'static> OperationsService<C> {
                             current.selection().assignment().role.clone(),
                             now,
                         )
-                        .with_readable_post(crate::operations::OperationsReadablePostAdapter);
+                        .with_readable_post(crate::operations::OperationsReadablePostAdapter)
+                        .with_purchase_history(crate::operations::OperationsPurchaseHistoryAdapter {
+                            holding: current.holding_id().clone(),
+                        })
+                        .with_assignment_grant(crate::operations::OperationsAssignmentGrantAdapter);
                         let mut people = OperationsPeopleSnapshot(
                             directory
                                 .into_iter()
@@ -610,7 +834,7 @@ impl<C: Clock + Send + Sync + 'static> OperationsService<C> {
                         current.require_permission("module.operations.read")?;
                         let actor = read_actor(current)?;
                         let now = clock.now().get();
-                        let directory = read_operations_people(connection, &company)
+                        let directory = erpx_operations_server::public::queue_read::read_operations_queue_people(connection, company.as_str(), now)
                             .await
                             .map_err(business)?;
                         let mut repository =
@@ -623,7 +847,11 @@ impl<C: Clock + Send + Sync + 'static> OperationsService<C> {
                             current.selection().assignment().role.clone(),
                             now,
                         )
-                        .with_readable_post(crate::operations::OperationsReadablePostAdapter);
+                        .with_readable_post(crate::operations::OperationsReadablePostAdapter)
+                        .with_purchase_history(crate::operations::OperationsPurchaseHistoryAdapter {
+                            holding: current.holding_id().clone(),
+                        })
+                        .with_assignment_grant(crate::operations::OperationsAssignmentGrantAdapter);
                         let mut people = OperationsPeopleSnapshot(
                             directory
                                 .into_iter()
