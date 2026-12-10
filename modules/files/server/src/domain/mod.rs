@@ -21,6 +21,7 @@ pub(crate) mod pos_product_image_policy;
 pub(crate) mod crm_policy;
 pub(crate) mod product_policy;
 pub(crate) mod asset_descriptor_policy;
+pub(crate) mod records_descriptor_policy;
 pub(crate) mod inventory_transit_policy;
 pub(crate) mod generic_descriptor_policy;
 
