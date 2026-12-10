@@ -9358,6 +9358,15 @@
           "cutover.pms.imports-post-write"
         ],
         "evidence": "Census pair recorded. Commerce oasis quote-writes: quote save/transitions are native and fail-closed with independent-approver, discount, scope/CAS/currency and in-unit ledger guards; purchase save, sales save fallback and purchase/sales-approve transitions still fall through to TS, and the live isolated-sample replay plus purchase-denied probe are missing; explicit sales.quotes enforcement exists only on pending-quotations, so the live probe decides whether native save/transition needs it (commerce lib 127/0, sales lib 83/0, orders-transport 27/0 direct / 19/0 registered). PMS next-gap plan: verifyOpening can reuse five existing native Finance fact SQLs but needs a Rust port and CutoverFacts.accounts; simulate needs rate.save/guest.save planners and snapshot-aware validation; apply orchestration, approve independence/expectedVersion and permission/batch-id are sequenced as S1-S6. PMS lib 26/26 for pms_import+property_cutover."
+      },
+      {
+        "at": "2026-12-10T02:29:11.189Z",
+        "commit": "1f7d8a2dd96c2bd825e7155669592580071398b4",
+        "bundles": [
+          "cutover.files.ordinary-attachment-content",
+          "cutover.files.link-content"
+        ],
+        "evidence": "Files internal-policy port 4 of 4 merged: sensitive-policy now has a Rust domain (14 target families, exact 27-entry registry, clearance/evaluation/payroll/talent/learning/benefit decisions and failure contract, 409 HIRE_HANDOFF_PENDING after the write permission) plus five owner fact ports and version passthroughs; 23 new tests, files lib 206/0 with pinned Bun. Together with portal-collaboration (4ec319586), remaining-operational (bb14fada5) and finance-operations (51b6201c0), every TS-only Files internal policy now has a Rust equivalent. Composition still owes the port implementations and the dispatch order (portal-collaboration -> sensitive -> finance-operations -> remaining-operational) inside the future AttachmentContentAuthority."
       }
     ],
     "historicalExecutionPlans": [
