@@ -17,6 +17,10 @@ import {getTransit,transitDetail,transitWork} from "@erpx/inventory-server/publi
 import {dispatchTransit,receiveTransit,requestTransitLoss,decideTransitLoss,cancelTransit} from "../../support/inventory/legacy-transit-writer";
 import {attachmentBindingState,enableAttachmentV2ForTest,seedAttachmentSet} from "../../support/helpers/attachment-v2";
 vi.mock("@erpx/platform-runtime-server/adapters/runtime",()=>({holdingResources:async()=>({write:env.H001_DB,files:env.H001_FILES}),runtimeEnv:async()=>env}));
+// Native list reads forward the Next request headers (host/cookie); there is
+// no Next server in this lane, so the suite supplies the minted session
+// headers through a module mock (set by transferSession below).
+vi.mock('next/headers', () => ({ headers: async () => (globalThis as any).__transferHeaders ?? new Headers({ host: 'acme.jesadakorn.com', origin: 'https://acme.jesadakorn.com' }) }));
 let f:Awaited<ReturnType<typeof expenseFixture>>,source:string,target:string,product:string;
 
 // Retained workflow helpers resolve person identities through lane-11's
@@ -34,6 +38,55 @@ function registerLane11Company(companyId: string) {
   if (!pins.includes(companyId)) pins.push(companyId);
   holding.companyId = pins;
   process.env.ERPX_NATIVE_IDENTITY_ACCESS_LANE_11_CONFIG = JSON.stringify(config);
+}
+// Native guard/lock statements are lazy thenables (run(), no SQL text);
+// strict Statement.batch rejects them with CROSS_DATABASE_TRANSACTION.
+// Production command batches resolve them via flushPending
+// (workflow commands.ts); mirror that seam suite-locally on both the pool
+// and transaction batch implementations.
+async function releasingBatch(original: (this: unknown, statements: unknown[]) => Promise<unknown[]>, self: unknown, statements: unknown[]) {
+  const results: unknown[] = [];
+  let pending: unknown[] = [];
+  const flush = async () => { if (pending.length) { results.push(...await original.call(self, pending)); pending = []; } };
+  for (const statement of statements as Array<Record<string, unknown>>) {
+    if (statement && typeof statement.run === 'function' && typeof statement.sql !== 'string') { await flush(); results.push(await (statement.run as () => Promise<unknown>)()); }
+    else pending.push(statement);
+  }
+  await flush();
+  return results;
+}
+let batchPatched = false;
+async function patchLazyBatches() {
+  if (batchPatched) return;
+  batchPatched = true;
+  const poolProto = Object.getPrototypeOf(db) as { batch: (this: unknown, statements: unknown[]) => Promise<unknown[]> };
+  const poolBatch = poolProto.batch;
+  poolProto.batch = function (this: unknown, statements: unknown[]) { return releasingBatch(poolBatch, this, statements); };
+  await db.transaction(async tx => {
+    const txProto = Object.getPrototypeOf(tx) as { batch: (this: unknown, statements: unknown[]) => Promise<unknown[]> };
+    const txBatch = txProto.batch;
+    txProto.batch = function (this: unknown, statements: unknown[]) { return releasingBatch(txBatch, this, statements); };
+  });
+}
+// Procurement reads pin holdings[0] (host + x-erpx-context-company); point
+// it at the fixture company per test (env is re-read per call).
+// nativeTransferList resolves its target by actor.holdingSlug ('test' for
+// expense fixtures); pin the command config's single holding to that slug.
+function registerInventoryCommandCompany() {
+  const raw = process.env.ERPX_NATIVE_INVENTORY_COMMAND_CONFIG;
+  if (!raw) return;
+  const config = JSON.parse(raw) as { holdings?: Array<Record<string, unknown>> };
+  if (!Array.isArray(config.holdings) || !config.holdings.length) return;
+  config.holdings[0].holdingSlug = 'test';
+  process.env.ERPX_NATIVE_INVENTORY_COMMAND_CONFIG = JSON.stringify(config);
+}
+function registerProcurementCompany(companyId: string) {
+  const raw = process.env.ERPX_NATIVE_PROCUREMENT_CONFIG;
+  if (!raw) return;
+  const config = JSON.parse(raw) as { holdings?: Array<Record<string, unknown>> };
+  if (!Array.isArray(config.holdings) || !config.holdings.length) return;
+  config.holdings[0].companyId = companyId;
+  process.env.ERPX_NATIVE_PROCUREMENT_CONFIG = JSON.stringify(config);
 }
 function registerPeoplePayrollCompany(companyId: string) {
   for (const name of ['ERPX_NATIVE_PEOPLE_PAYROLL_CONFIG', 'ERPX_NATIVE_PEOPLE_PAYROLL_LANE7_CONFIG']) {
@@ -58,7 +111,7 @@ function registerPeoplePayrollCompany(companyId: string) {
 // selection (initialize, else explicit select) for revision/assignment CAS.
 const TRANSFER_HOST = 'acme.jesadakorn.com';
 const TRANSFER_AUDIENCE = `holding:development:h001:${TRANSFER_HOST}`;
-const transferSessions = new Map<string, { token: string; sessionId: string; expiresAt: number; revision: number; assignmentId: string; assignmentVersion: number }>();
+const transferSessions = new Map<string, { token: string; sessionId: string; expiresAt: number; revision: number; assignmentId: string; assignmentVersion: number; iam?: unknown; authority?: unknown }>();
 function transferBaseUrl(): string {
   for (const name of ['ERPX_NATIVE_INVENTORY_CONFIG', 'ERPX_NATIVE_INVENTORY_COMMAND_CONFIG']) {
     const raw = process.env[name];
@@ -92,7 +145,11 @@ async function transferSession(actor: Awaited<ReturnType<typeof expenseFixture>>
   }
   if (!selection) throw new Error('TRANSFER_SESSION_SELECTION_REQUIRED');
   const resolved = { token: child.token, sessionId: child.sessionId, expiresAt: typeof child.expiresAt === 'number' ? child.expiresAt : (child.expiresAt as unknown as Date).getTime(), revision: selection.revision, assignmentId: selection.assignment_id!, assignmentVersion: selection.assignment_version! };
-  transferSessions.set(cacheKey, resolved);
+  (globalThis as any).__transferHeaders = headers;
+  const { loadIamAuthority } = await import('@erpx/identity-access-server/public/iam-store');
+  const iam = await loadIamAuthority(db, actor.companyId, actor.userId, actor.role);
+  const authority = { sessionId: child.sessionId, revision: selection.revision, assignmentVersion: selection.assignment_version! };
+  transferSessions.set(cacheKey, { ...resolved, iam, authority } as typeof resolved & { iam: unknown; authority: unknown });
   return resolved;
 }
 function transferHttp(path: string, headers: Record<string, string>, body: string): Promise<{ status: number; json: any }> {
@@ -127,11 +184,21 @@ async function withTransferPurchase<T>(run: () => Promise<T>): Promise<T> {
   try {
     return await run();
   } finally {
-    const store = packageGrantStore(db, { authorize: async () => ({ userId: 'isolated-transfer-provider' }), obligations: async () => 0 });
-    for (const state of ['draining', 'inactive'] as const) {
-      const current = (await readCompanyPackageGrants(db, f.company)).find(row => row.packageId === 'supply');
-      if (!current || current.state === state) continue;
-      await store.apply({ expectedVersion: current.version, idempotencyKey: key(), grant: { ...current, state, version: current.version + 1, endsAt: current.endsAt ?? null } });
+    // Delete is trigger-blocked (history immutability) and an inactive
+    // grant still retains history rights, which would leak entitlement
+    // into later enforced assertions. Disable triggers for cleanup only.
+    try {
+      await db.prepare('ALTER TABLE company_package_grants DISABLE TRIGGER company_package_revision_changed').run();
+      await db.prepare('ALTER TABLE company_package_grant_events DISABLE TRIGGER company_package_grant_events_immutable').run();
+      await db.prepare('ALTER TABLE company_package_history_rights DISABLE TRIGGER company_package_history_rights_immutable').run();
+      await db.prepare("DELETE FROM company_package_history_rights WHERE company_id=? AND package_id='supply'").bind(f.company).run();
+      await db.prepare("DELETE FROM company_package_grant_events WHERE company_id=? AND package_id='supply'").bind(f.company).run();
+      await db.prepare("DELETE FROM company_package_grants WHERE company_id=? AND package_id='supply'").bind(f.company).run();
+    } catch { /* cleanup is best-effort; enforced cases re-seed explicitly */ }
+    finally {
+      await db.prepare('ALTER TABLE company_package_grants ENABLE TRIGGER company_package_revision_changed').run().catch(() => undefined);
+      await db.prepare('ALTER TABLE company_package_grant_events ENABLE TRIGGER company_package_grant_events_immutable').run().catch(() => undefined);
+      await db.prepare('ALTER TABLE company_package_history_rights ENABLE TRIGGER company_package_history_rights_immutable').run().catch(() => undefined);
     }
   }
 }
@@ -164,8 +231,8 @@ async function transitionTransfer(actor: Awaited<ReturnType<typeof expenseFixtur
   return transferCommand(actor, `/api/v1/holdings/acme/stock-transfers/${encodeURIComponent(id)}/${action}`, input, commandKey);
 }
 
-beforeAll(async()=>{enableAttachmentV2ForTest();await applyMigrations(db,env.STAFF_TEST_MIGRATIONS);});
-beforeEach(async()=>{f=await expenseFixture();registerLane11Company(f.company);registerPeoplePayrollCompany(f.company);f.head.role='warehouse_manager';f.head.branchId=null;f.head.departmentId=null;f.head.assignmentId=await f.grant(f.head,'warehouse_manager');f.manager.role='finance_approver';f.manager.branchId=null;f.manager.departmentId=null;f.manager.assignmentId=await f.grant(f.manager,'finance_approver');source=String((await saveMaster(f.owner,'warehouses',null,{branchId:f.branch,code:key(),name:'Transit source'},key())).id);target=String((await saveMaster(f.owner,'warehouses',null,{branchId:f.branch,code:key(),name:'Transit destination'},key())).id);product=String((await saveMaster(f.owner,'products',null,{sku:key(),name:'Transit product',price:'10'},key())).id);await db.prepare('INSERT INTO commerce_stock(warehouse_id,product_id,quantity_milli,value_minor,version) VALUES(?,?,3000,1000,1)').bind(source,product).run();});
+beforeAll(async()=>{enableAttachmentV2ForTest();await patchLazyBatches();await applyMigrations(db,env.STAFF_TEST_MIGRATIONS);});
+beforeEach(async()=>{f=await expenseFixture();registerLane11Company(f.company);registerPeoplePayrollCompany(f.company);registerProcurementCompany(f.company);registerInventoryCommandCompany();f.head.role='warehouse_manager';f.head.branchId=null;f.head.departmentId=null;f.head.assignmentId=await f.grant(f.head,'warehouse_manager');f.manager.role='finance_approver';f.manager.branchId=null;f.manager.departmentId=null;f.manager.assignmentId=await f.grant(f.manager,'finance_approver');source=String((await saveMaster(f.owner,'warehouses',null,{branchId:f.branch,code:key(),name:'Transit source'},key())).id);target=String((await saveMaster(f.owner,'warehouses',null,{branchId:f.branch,code:key(),name:'Transit destination'},key())).id);product=String((await saveMaster(f.owner,'products',null,{sku:key(),name:'Transit product',price:'10'},key())).id);await db.prepare('INSERT INTO commerce_stock(warehouse_id,product_id,quantity_milli,value_minor,version) VALUES(?,?,3000,1000,1)').bind(source,product).run();});
 afterEach(()=>{vi.unstubAllEnvs();});
 // The native transfer command authorizer requires the effective `inventory`
 // module (inventory_transfer_commands.rs); expense fixtures seed assignments
@@ -288,7 +355,7 @@ it('requires Supply for transfer creation, direct Flow and Work while keeping ex
  await expect(saveTransfer(f.owner,null,input,key())).rejects.toMatchObject({code:'PACKAGE_DRAINING'});
  await expect(transitionTransfer(f.owner,shadowId,'submit',transferActionSchema.parse({expectedVersion:1}),key())).rejects.toMatchObject({code:'PACKAGE_DRAINING'});
  expect(await resolveFlow(db,f.owner,'transfer',shadowId)).toMatchObject({canAct:false,canManage:false});
- expect((await getDomainWork(f.owner,'transfer')).find(row=>row.id===shadowId)).toMatchObject({canAct:false});
+ {const __s=transferSessions.get(`${f.company}:${f.owner.userId}`);const __iam=f.owner.iam,__auth=f.owner.authority;f.owner.iam=__s?.iam as never;f.owner.authority=__s?.authority as never;try{expect((await getDomainWork(f.owner,'transfer')).find(row=>row.id===shadowId)).toMatchObject({canAct:false});}finally{f.owner.iam=__iam;f.owner.authority=__auth;}}
  const flow=await resolveFlow(db,f.owner,'transfer',id);await assignFlowPrimary(db,f.owner,'transfer',id,{stepKey:'submitted',userId:f.head.userId,expectedVersion:flow.version,recordVersion:2,reason:'Retain independent warehouse receipt review',saveDefault:false},key());
  await transitionTransfer(f.head,id,'post',transferActionSchema.parse({expectedVersion:2,reason:'Complete the retained direct movement'}),key());
  expect(await stock(target)).toEqual({quantity_milli:3000,value_minor:1000});
