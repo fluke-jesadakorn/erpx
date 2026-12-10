@@ -1,6 +1,7 @@
 pub use crate::adapters::attachment_record::{PmsAttachmentRecord, PmsAttachmentRecordKind};
 pub mod initial_count_modules;
 pub mod scheduled_inventory_rollouts;
+pub mod feature_availability;
 pub mod scheduled_legal;
 
 pub mod booking;
