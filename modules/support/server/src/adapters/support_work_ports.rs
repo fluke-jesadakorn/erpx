@@ -26,14 +26,12 @@
 //!   implemented on the caller connection as documented per fn.
 //! - session `commit_change` / `commit_request`, ticket
 //!   `commit_create` / `commit_change`, and incident
-//!   `commit_create`: execute the planned writes (rows + events
-//!   + notifications) on the caller connection, mirroring the
-//!   composition executors' retained write shapes verbatim.
-//!   Incident `commit_change` stays **fail loud** `Unavailable`:
-//!   that write remains with the existing native command binding
-//!   (pool/unit-of-work command path); this read port never
-//!   fakes a commit, and the Work Projection `work()` paths
-//!   never call them.
+//!   `commit_create` / `commit_change`: execute the planned
+//!   writes (rows + events + notifications) on the caller
+//!   connection, mirroring the composition executors' retained
+//!   write shapes verbatim. No `commit_*` in this module fakes a
+//!   commit or fails loud any longer, and the Work Projection
+//!   `work()` paths never call them.
 use crate::adapters::native_support_read_sql::{
     RD_EVIDENCE_ELIGIBILITY, RD_INCIDENT_BY_ID, RD_INCIDENT_WORK, RD_SESSION_BY_ID,
     RD_SESSION_TARGET_ELIGIBLE, RD_TICKET_BY_ID, RD_TICKET_WORK, read_statement,
@@ -1045,16 +1043,25 @@ impl IncidentPorts for PgIncidentPorts<'_> {
 
     async fn commit_change(
         &mut self,
-        _actor: &IncidentActor,
-        _key: &str,
-        _plan: &crate::domain::incident::IncidentChangePlan,
+        actor: &IncidentActor,
+        key: &str,
+        plan: &crate::domain::incident::IncidentChangePlan,
         _input: &Value,
     ) -> Result<Value, BusinessError> {
-        Err(BusinessError::new(
-            FailureKind::Unavailable,
-            "SUPPORT_INCIDENT_COMMIT_PORT_UNAVAILABLE",
-            "Incident command commits are bound by the native command path, not this read port.",
-        ))
+        self.apply_incident_change(actor, key, plan)
+            .await
+            .map_err(|error| {
+                business(
+                    error,
+                    "SUPPORT_INCIDENT_COMMIT_UNAVAILABLE",
+                    "The incident change write is unavailable.",
+                )
+            })?;
+        Ok(serde_json::json!({
+            "id": plan.id,
+            "status": plan.status.as_str(),
+            "version": plan.version,
+        }))
     }
 
     async fn workspace_rows(
@@ -1202,6 +1209,168 @@ impl<'c> PgIncidentPorts<'c> {
             .bind(&plan.id)
             .execute(&mut *self.connection)
             .await?;
+        Ok(())
+    }
+}
+
+/// Retained independent-reviewer recheck for incident close
+/// (composition executor const, verbatim).
+const INCIDENT_REVIEWER: &str = "SELECT EXISTS(SELECT 1 FROM support_incidents t JOIN (SELECT \"id\",\"user_id\",\"role\",\"modules_json\",\"company_id\",\"branch_id\",\"valid_from\",\"valid_until\",\"revoked_at\",\"version\",\"scope_kind\",\"scope_node_id\",\"parent_id\",\"source\",\"source_id\" FROM assignments) m ON m.company_id=t.company_id WHERE t.id=$1 AND m.user_id=$2 AND m.user_id<>t.owner_id AND m.user_id IS DISTINCT FROM t.mitigated_by AND iam_assignment_active(m.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_role_allows(m.role,m.company_id,'support.manage') AND (m.scope_kind='holding' OR (m.scope_kind='branch' AND m.scope_node_id=t.branch_id) OR (m.scope_kind='department' AND m.scope_node_id=t.department_id)))";
+
+impl<'c> PgIncidentPorts<'c> {
+    /// Execute one planned incident change on the caller's
+    /// connection, mirroring the composition executor's retained
+    /// shapes verbatim and in order: close reviewer recheck,
+    /// per-action version-CAS UPDATE (CAS binds the plan's
+    /// expected version), link/unlink effects with the retained
+    /// last-link refusal, event INSERT, owner notification
+    /// (suppressed on cancel). No transaction is opened or
+    /// committed here.
+    async fn apply_incident_change(
+        &mut self,
+        actor: &IncidentActor,
+        key: &str,
+        plan: &crate::domain::incident::IncidentChangePlan,
+    ) -> Result<(), Error> {
+        if plan.action == "close" {
+            let reviewer: bool = sqlx::query_scalar(INCIDENT_REVIEWER)
+                .bind(&plan.id)
+                .bind(&actor.user_id)
+                .fetch_one(&mut *self.connection)
+                .await?;
+            if !reviewer {
+                return Err(BusinessError::new(
+                    FailureKind::Forbidden,
+                    "INDEPENDENT_APPROVER_REQUIRED",
+                    "Another manager must review the incident mitigation.",
+                )
+                .into());
+            }
+        }
+        let expected = plan
+            .version
+            .checked_sub(1)
+            .filter(|version| *version >= 1)
+            .ok_or_else(incident_changed)?;
+        let updated = match plan.action {
+            "mitigate" => sqlx::query("UPDATE support_incidents SET status='mitigated',root_cause=$1,mitigation=$2,mitigated_by=$3,version=version+1,updated_at=$4 WHERE id=$5 AND company_id=$6 AND version=$7")
+                .bind(plan.root_cause.as_deref())
+                .bind(plan.mitigation.as_deref())
+                .bind(plan.mitigated_by.as_deref())
+                .bind(plan.event_at)
+                .bind(&plan.id)
+                .bind(&plan.company_id)
+                .bind(expected)
+                .execute(&mut *self.connection)
+                .await?
+                .rows_affected(),
+            "reject" | "reopen" => sqlx::query("UPDATE support_incidents SET status='investigating',mitigated_by=NULL,version=version+1,updated_at=$1 WHERE id=$2 AND company_id=$3 AND version=$4")
+                .bind(plan.event_at)
+                .bind(&plan.id)
+                .bind(&plan.company_id)
+                .bind(expected)
+                .execute(&mut *self.connection)
+                .await?
+                .rows_affected(),
+            "close" => sqlx::query("UPDATE support_incidents SET status='closed',version=version+1,updated_at=$1 WHERE id=$2 AND company_id=$3 AND version=$4")
+                .bind(plan.event_at)
+                .bind(&plan.id)
+                .bind(&plan.company_id)
+                .bind(expected)
+                .execute(&mut *self.connection)
+                .await?
+                .rows_affected(),
+            "cancel" => sqlx::query("UPDATE support_incidents SET status='cancelled',version=version+1,updated_at=$1 WHERE id=$2 AND company_id=$3 AND version=$4")
+                .bind(plan.event_at)
+                .bind(&plan.id)
+                .bind(&plan.company_id)
+                .bind(expected)
+                .execute(&mut *self.connection)
+                .await?
+                .rows_affected(),
+            "reassign" => sqlx::query("UPDATE support_incidents SET owner_id=$1,due_date=$2,version=version+1,updated_at=$3 WHERE id=$4 AND company_id=$5 AND version=$6")
+                .bind(&plan.owner_id)
+                .bind(plan.due_date.as_deref())
+                .bind(plan.event_at)
+                .bind(&plan.id)
+                .bind(&plan.company_id)
+                .bind(expected)
+                .execute(&mut *self.connection)
+                .await?
+                .rows_affected(),
+            "link" | "unlink" => sqlx::query("UPDATE support_incidents SET version=version+1,updated_at=$1 WHERE id=$2 AND company_id=$3 AND version=$4")
+                .bind(plan.event_at)
+                .bind(&plan.id)
+                .bind(&plan.company_id)
+                .bind(expected)
+                .execute(&mut *self.connection)
+                .await?
+                .rows_affected(),
+            _ => sqlx::query("UPDATE support_incidents SET status=$1,version=version+1,updated_at=$2 WHERE id=$3 AND company_id=$4 AND version=$5")
+                .bind(plan.status.as_str())
+                .bind(plan.event_at)
+                .bind(&plan.id)
+                .bind(&plan.company_id)
+                .bind(expected)
+                .execute(&mut *self.connection)
+                .await?
+                .rows_affected(),
+        };
+        if updated != 1 {
+            return Err(incident_changed());
+        }
+        if plan.action == "link" {
+            let ticket_id = plan.ticket_id.as_deref().ok_or_else(incident_changed)?;
+            let ticket_version = plan.ticket_version.ok_or_else(incident_changed)?;
+            sqlx::query("INSERT INTO support_incident_tickets(incident_id,ticket_id,linked_version,linked_by,linked_at,active) VALUES($1,$2,$3,$4,$5,true) ON CONFLICT(incident_id,ticket_id) DO UPDATE SET linked_version=EXCLUDED.linked_version,linked_by=EXCLUDED.linked_by,linked_at=EXCLUDED.linked_at,active=true")
+                .bind(&plan.id)
+                .bind(ticket_id)
+                .bind(ticket_version)
+                .bind(&actor.user_id)
+                .bind(plan.event_at)
+                .execute(&mut *self.connection)
+                .await?;
+        }
+        if plan.action == "unlink" {
+            let ticket_id = plan.ticket_id.as_deref().ok_or_else(incident_changed)?;
+            let count: i64 = sqlx::query_scalar(
+                "SELECT COUNT(*) FROM support_incident_tickets WHERE incident_id=$1 AND active",
+            )
+            .bind(&plan.id)
+            .fetch_one(&mut *self.connection)
+            .await?;
+            if count <= 1 {
+                return Err(BusinessError::new(
+                    FailureKind::Conflict,
+                    "SUPPORT_INCIDENT_LAST_LINK",
+                    "Keep at least one affected customer case linked to the incident.",
+                )
+                .into());
+            }
+            sqlx::query("UPDATE support_incident_tickets SET active=false WHERE incident_id=$1 AND ticket_id=$2 AND active")
+                .bind(&plan.id)
+                .bind(ticket_id)
+                .execute(&mut *self.connection)
+                .await?;
+        }
+        sqlx::query("INSERT INTO support_incident_events(id,incident_id,version,action,actor_id,reason,created_at,evidence_json) VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb)")
+            .bind(format!("incident-event-{key}"))
+            .bind(&plan.id)
+            .bind(plan.version)
+            .bind(plan.action)
+            .bind(&actor.user_id)
+            .bind(&plan.reason)
+            .bind(plan.event_at)
+            .bind(serde_json::to_string(&serde_json::json!({"action":plan.action,"status":plan.status.as_str()})).map_err(|_| incident_changed())?)
+            .execute(&mut *self.connection)
+            .await?;
+        if plan.action != "cancel" {
+            sqlx::query(INCIDENT_UPDATED_NOTIFICATION)
+                .bind(format!("incident-notice-{key}"))
+                .bind(&plan.id)
+                .execute(&mut *self.connection)
+                .await?;
+        }
         Ok(())
     }
 }
@@ -2888,5 +3057,306 @@ mod tests {
             transaction.rollback().await.unwrap();
         })
         .await;
+    
+    }
+
+    #[tokio::test]
+    async fn incident_change_transitions_reviewer_cas_and_links_over_postgres() {
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            return;
+        }
+        fixture::with_database(2, |pool| async move {
+            setup(&pool).await;
+            let mut connection = pool.raw().acquire().await.unwrap();
+            use crate::application::incident::{IncidentPorts as _, change_incident};
+            use crate::domain::incident::{IncidentActor, IncidentChange, plan_change};
+            let privileges = IncidentPermissions {
+                can_read: true,
+                can_work: true,
+                can_manage: true,
+            };
+            let actor = IncidentActor {
+                user_id: "agent-user".into(),
+                company_id: "company".into(),
+                branch_id: Some("branch-1".into()),
+                department_id: Some("dept-1".into()),
+                permissions: privileges.clone(),
+                same_person_ids: Vec::new(),
+            };
+            let manager = IncidentActor {
+                user_id: "manager-user".into(),
+                ..actor.clone()
+            };
+
+            let mut transaction = connection.begin().await.unwrap();
+            // Owner lifecycle: start -> mitigate -> reject ->
+            // mitigate on incident-1 (open v1, owner agent-user).
+            {
+                let mut ports = PgIncidentPorts::new(&mut transaction, "a-agent", "support-role", NOW);
+                let result = change_incident(
+                    &mut ports,
+                    &actor,
+                    "incident-1",
+                    &IncidentChange::Start {
+                        expected_version: 1,
+                        reason: "Triaging".into(),
+                    },
+                    "key-inc-start",
+                )
+                .await
+                .unwrap();
+                assert_eq!(result["status"], "investigating");
+                assert_eq!(result["version"], 2);
+                change_incident(
+                    &mut ports,
+                    &actor,
+                    "incident-1",
+                    &IncidentChange::Mitigate {
+                        expected_version: 2,
+                        reason: "Mitigating".into(),
+                        root_cause: "Bad deploy".into(),
+                        mitigation: "Rolled back".into(),
+                    },
+                    "key-inc-mitigate-1",
+                )
+                .await
+                .unwrap();
+                let row: (String, Option<String>) = sqlx::query_as(
+                    "SELECT status,mitigated_by FROM support_incidents WHERE id='incident-1'",
+                )
+                .fetch_one(&mut *ports.connection)
+                .await
+                .unwrap();
+                assert_eq!(row, ("mitigated".into(), Some("agent-user".into())));
+                change_incident(
+                    &mut ports,
+                    &actor,
+                    "incident-1",
+                    &IncidentChange::Reject {
+                        expected_version: 3,
+                        reason: "Mitigation insufficient".into(),
+                    },
+                    "key-inc-reject-1",
+                )
+                .await
+                .unwrap();
+                let row: (String, Option<String>) = sqlx::query_as(
+                    "SELECT status,mitigated_by FROM support_incidents WHERE id='incident-1'",
+                )
+                .fetch_one(&mut *ports.connection)
+                .await
+                .unwrap();
+                assert_eq!(row, ("investigating".into(), None));
+                change_incident(
+                    &mut ports,
+                    &actor,
+                    "incident-1",
+                    &IncidentChange::Mitigate {
+                        expected_version: 4,
+                        reason: "Mitigating again".into(),
+                        root_cause: "Bad deploy".into(),
+                        mitigation: "Rolled back plus fix".into(),
+                    },
+                    "key-inc-mitigate-2",
+                )
+                .await
+                .unwrap();
+
+                // Executor reviewer recheck: a plan built for the
+                // manager fails at the guard SQL when committed by
+                // an actor with no manager assignment witness.
+                let snapshot = ports.incident(&actor, "incident-1").await.unwrap();
+                let plan = match plan_change(
+                    &manager,
+                    &snapshot,
+                    &IncidentChange::Close {
+                        expected_version: snapshot.version,
+                        reason: "Closing".into(),
+                    },
+                    NOW,
+                )
+                .unwrap()
+                {
+                    crate::domain::incident::IncidentPlan::Change(plan) => plan,
+                    other => panic!("expected change plan, got {other:?}"),
+                };
+                let outsider = IncidentActor {
+                    user_id: "requester-user".into(),
+                    ..manager.clone()
+                };
+                let error = ports
+                    .commit_change(&outsider, "key-inc-close-denied", &plan, &serde_json::json!({}))
+                    .await
+                    .unwrap_err();
+                assert_eq!(error.code, "INDEPENDENT_APPROVER_REQUIRED");
+                assert_eq!(error.kind, FailureKind::Forbidden);
+            }
+
+            // Manager lifecycle: close -> reopen -> link ->
+            // unlink -> reassign -> cancel.
+            {
+                let mut ports = PgIncidentPorts::new(&mut transaction, "a-manager", "support-role", NOW);
+                let result = change_incident(
+                    &mut ports,
+                    &manager,
+                    "incident-1",
+                    &IncidentChange::Close {
+                        expected_version: 5,
+                        reason: "Verified fixed".into(),
+                    },
+                    "key-inc-close-1",
+                )
+                .await
+                .unwrap();
+                assert_eq!(result["status"], "closed");
+                change_incident(
+                    &mut ports,
+                    &manager,
+                    "incident-1",
+                    &IncidentChange::Reopen {
+                        expected_version: 6,
+                        reason: "Regressed".into(),
+                    },
+                    "key-inc-reopen-1",
+                )
+                .await
+                .unwrap();
+                // Link the sales-order ticket, then unlink the
+                // seeded ticket-1 link (two active -> one left).
+                change_incident(
+                    &mut ports,
+                    &manager,
+                    "incident-1",
+                    &IncidentChange::Link {
+                        expected_version: 7,
+                        reason: "Also affects order case".into(),
+                        ticket_id: "ticket-sales".into(),
+                        ticket_version: 1,
+                    },
+                    "key-inc-link-1",
+                )
+                .await
+                .unwrap();
+                let active: i64 = sqlx::query_scalar(
+                    "SELECT COUNT(*) FROM support_incident_tickets WHERE incident_id='incident-1' AND active",
+                )
+                .fetch_one(&mut *ports.connection)
+                .await
+                .unwrap();
+                assert_eq!(active, 2);
+                change_incident(
+                    &mut ports,
+                    &manager,
+                    "incident-1",
+                    &IncidentChange::Unlink {
+                        expected_version: 8,
+                        reason: "Not affected".into(),
+                        ticket_id: "ticket-1".into(),
+                    },
+                    "key-inc-unlink-1",
+                )
+                .await
+                .unwrap();
+                let inactive: bool = sqlx::query_scalar(
+                    "SELECT active FROM support_incident_tickets WHERE incident_id='incident-1' AND ticket_id='ticket-1'",
+                )
+                .fetch_one(&mut *ports.connection)
+                .await
+                .unwrap();
+                assert!(!inactive);
+                // Application last-link guard refuses unlinking the
+                // final active link before any write.
+                let error = change_incident(
+                    &mut ports,
+                    &manager,
+                    "incident-1",
+                    &IncidentChange::Unlink {
+                        expected_version: 9,
+                        reason: "Last link".into(),
+                        ticket_id: "ticket-sales".into(),
+                    },
+                    "key-inc-unlink-last",
+                )
+                .await
+                .unwrap_err();
+                assert_eq!(error.code, "SUPPORT_INCIDENT_LAST_LINK");
+                // Reassign then cancel; cancel writes no updated
+                // notification.
+                let result = change_incident(
+                    &mut ports,
+                    &manager,
+                    "incident-1",
+                    &IncidentChange::Reassign {
+                        expected_version: 9,
+                        reason: "Handover".into(),
+                        owner_id: "owner-user".into(),
+                        due_date: "2027-02-01".into(),
+                    },
+                    "key-inc-reassign-1",
+                )
+                .await
+                .unwrap();
+                assert_eq!(result["version"], 10);
+                let result = change_incident(
+                    &mut ports,
+                    &manager,
+                    "incident-1",
+                    &IncidentChange::Cancel {
+                        expected_version: 10,
+                        reason: "Duplicate".into(),
+                    },
+                    "key-inc-cancel-1",
+                )
+                .await
+                .unwrap();
+                assert_eq!(result["status"], "cancelled");
+                let notices: i64 = sqlx::query_scalar(
+                    "SELECT COUNT(*) FROM staff_notifications WHERE id='incident-notice-key-inc-cancel-1'",
+                )
+                .fetch_one(&mut *ports.connection)
+                .await
+                .unwrap();
+                assert_eq!(notices, 0);
+                let events: i64 = sqlx::query_scalar(
+                    "SELECT COUNT(*) FROM support_incident_events WHERE incident_id='incident-1'",
+                )
+                .fetch_one(&mut *ports.connection)
+                .await
+                .unwrap();
+                assert_eq!(events, 10, "create + 9 change events");
+            }
+
+            // Executor CAS: a plan built on a stale snapshot fails
+            // at the UPDATE guard after the row moved.
+            {
+                let mut ports = PgIncidentPorts::new(&mut transaction, "a-agent", "support-role", NOW);
+                let mut stale = ports.incident(&actor, "incident-1").await.unwrap();
+                stale.version = 1;
+                stale.status = crate::domain::incident::IncidentStatus::Open;
+                stale.owner_id = "agent-user".into();
+                let plan = match plan_change(
+                    &actor,
+                    &stale,
+                    &IncidentChange::Start {
+                        expected_version: 1,
+                        reason: "Stale plan".into(),
+                    },
+                    NOW,
+                )
+                .unwrap()
+                {
+                    crate::domain::incident::IncidentPlan::Change(plan) => plan,
+                    other => panic!("expected change plan, got {other:?}"),
+                };
+                let error = ports
+                    .commit_change(&actor, "key-inc-cas-stale", &plan, &serde_json::json!({}))
+                    .await
+                    .unwrap_err();
+                assert_eq!(error.code, "SUPPORT_INCIDENT_CHANGED");
+            }
+            transaction.rollback().await.unwrap();
+        })
+        .await;
     }
 }
+
