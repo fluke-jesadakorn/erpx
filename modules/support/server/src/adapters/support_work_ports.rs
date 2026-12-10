@@ -24,15 +24,16 @@
 //! - reads (`ticket`, `incident`, `session`, `workspace_rows`,
 //!   `link_count`, `target_eligible`, `capability_active`):
 //!   implemented on the caller connection as documented per fn.
-//! - session `commit_change` / `commit_request` and ticket
-//!   `commit_create` / `commit_change`: execute the planned
-//!   writes (rows + events + notifications) on the caller
-//!   connection, mirroring the composition executors' retained
-//!   write shapes verbatim. Incident `commit_*` stays **fail
-//!   loud** `Unavailable`: those writes remain with the existing
-//!   native command bindings (pool/unit-of-work command paths);
-//!   this read port never fakes a commit, and the Work
-//!   Projection `work()` paths never call them.
+//! - session `commit_change` / `commit_request`, ticket
+//!   `commit_create` / `commit_change`, and incident
+//!   `commit_create`: execute the planned writes (rows + events
+//!   + notifications) on the caller connection, mirroring the
+//!   composition executors' retained write shapes verbatim.
+//!   Incident `commit_change` stays **fail loud** `Unavailable`:
+//!   that write remains with the existing native command binding
+//!   (pool/unit-of-work command path); this read port never
+//!   fakes a commit, and the Work Projection `work()` paths
+//!   never call them.
 use crate::adapters::native_support_read_sql::{
     RD_EVIDENCE_ELIGIBILITY, RD_INCIDENT_BY_ID, RD_INCIDENT_WORK, RD_SESSION_BY_ID,
     RD_SESSION_TARGET_ELIGIBLE, RD_TICKET_BY_ID, RD_TICKET_WORK, read_statement,
@@ -1022,15 +1023,24 @@ impl IncidentPorts for PgIncidentPorts<'_> {
     async fn commit_create(
         &mut self,
         _actor: &IncidentActor,
-        _key: &str,
-        _plan: &crate::domain::incident::IncidentCreatePlan,
+        key: &str,
+        plan: &crate::domain::incident::IncidentCreatePlan,
         _input: &Value,
     ) -> Result<Value, BusinessError> {
-        Err(BusinessError::new(
-            FailureKind::Unavailable,
-            "SUPPORT_INCIDENT_COMMIT_PORT_UNAVAILABLE",
-            "Incident command commits are bound by the native command path, not this read port.",
-        ))
+        self.apply_incident_create(key, plan)
+            .await
+            .map_err(|error| {
+                business(
+                    error,
+                    "SUPPORT_INCIDENT_COMMIT_UNAVAILABLE",
+                    "The incident creation write is unavailable.",
+                )
+            })?;
+        Ok(serde_json::json!({
+            "id": plan.id,
+            "status": plan.status.as_str(),
+            "version": 1,
+        }))
     }
 
     async fn commit_change(
@@ -1086,6 +1096,113 @@ impl IncidentPorts for PgIncidentPorts<'_> {
             out.push((snapshot, title));
         }
         Ok(out)
+    }
+}
+
+fn incident_changed() -> Error {
+    BusinessError::new(
+        FailureKind::Conflict,
+        "SUPPORT_INCIDENT_CHANGED",
+        "The Support incident changed. Reload before retrying.",
+    )
+    .into()
+}
+
+/// Retained owner-eligibility witness for a freshly inserted
+/// incident (composition executor const, verbatim).
+const INCIDENT_OWNER_ELIGIBLE: &str = "SELECT EXISTS(SELECT 1 FROM support_incidents t WHERE t.id=$1 AND EXISTS(SELECT 1 FROM (SELECT \"id\",\"user_id\",\"role\",\"modules_json\",\"company_id\",\"branch_id\",\"valid_from\",\"valid_until\",\"revoked_at\",\"version\",\"scope_kind\",\"scope_node_id\",\"parent_id\",\"source\",\"source_id\" FROM assignments) a JOIN (SELECT \"id\",\"user_id\",\"company_id\",\"legal_name\",\"preferred_name\",\"email\",\"phone\",\"country_code\",\"status\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"merged_into_id\",\"work_email\",\"work_phone\" FROM hr_people) p ON p.user_id=a.user_id AND p.company_id=a.company_id JOIN (SELECT \"id\",\"person_id\",\"company_id\",\"branch_id\",\"department_id\",\"worker_type\",\"employment_type\",\"status\",\"start_date\",\"end_date\",\"manager_person_id\",\"job_title\",\"currency\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"pay_group_id\" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id WHERE a.company_id=t.company_id AND a.user_id=t.owner_id AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_role_allows(a.role,a.company_id,'support.work') AND iam_role_allows(a.role,a.company_id,'support.read') AND (a.scope_kind='holding' OR (a.scope_kind='branch' AND a.scope_node_id=t.branch_id) OR (a.scope_kind='department' AND a.scope_node_id=t.department_id)) AND p.status='active' AND p.merged_into_id IS NULL AND e.status='active' AND e.start_date<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') AND (e.end_date IS NULL OR e.end_date>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD'))))";
+
+/// Retained updated-incident notification (composition executor
+/// const, verbatim).
+const INCIDENT_UPDATED_NOTIFICATION: &str = "INSERT INTO staff_notifications(id,company_id,user_id,record_type,record_id,record_version,message,created_at) SELECT $1,company_id,owner_id,'support_incident',id,version,'Shared Support incident updated: review current status and next action',updated_at FROM support_incidents WHERE id=$2 AND owner_id IS NOT NULL ON CONFLICT DO NOTHING";
+
+impl<'c> PgIncidentPorts<'c> {
+    /// Execute one planned incident creation on the caller's
+    /// connection, mirroring the composition executor's retained
+    /// write shapes verbatim and in order: source-ticket load
+    /// (branch/department/link version), incident INSERT,
+    /// owner-eligibility recheck, ticket link INSERT, create
+    /// event INSERT, owner notification. No transaction is
+    /// opened or committed here.
+    async fn apply_incident_create(
+        &mut self,
+        key: &str,
+        plan: &crate::domain::incident::IncidentCreatePlan,
+    ) -> Result<(), Error> {
+        let source: Option<(String, String, Option<String>, Option<String>, String, i64)> =
+            sqlx::query_as(
+                "SELECT id,company_id,branch_id,department_id,source_kind,version FROM support_tickets WHERE id=$1 AND company_id=$2",
+            )
+            .bind(&plan.ticket_id)
+            .bind(&plan.company_id)
+            .fetch_optional(&mut *self.connection)
+            .await?;
+        let Some((source_id, _company_id, source_branch, source_department, _kind, source_version)) =
+            source
+        else {
+            return Err(BusinessError::new(
+                FailureKind::NotFound,
+                "SUPPORT_TICKET_NOT_FOUND",
+                "Ticket not found in this scope.",
+            )
+            .into());
+        };
+        // Composition's prepare overwrites plan branch/department
+        // from the source ticket before apply; mirror that here.
+        let branch_id = source_branch
+            .as_deref()
+            .or(plan.branch_id.as_deref())
+            .ok_or_else(incident_changed)?;
+        sqlx::query("INSERT INTO support_incidents(id,company_id,branch_id,department_id,title,impact,severity,owner_id,due_date,created_by,created_at,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)")
+            .bind(&plan.id)
+            .bind(&plan.company_id)
+            .bind(branch_id)
+            .bind(source_department.as_deref().or(plan.department_id.as_deref()))
+            .bind(&plan.title)
+            .bind(&plan.impact)
+            .bind(plan.severity.as_str())
+            .bind(&plan.owner_id)
+            .bind(&plan.due_date)
+            .bind(&plan.created_by)
+            .bind(plan.created_at)
+            .bind(plan.updated_at)
+            .execute(&mut *self.connection)
+            .await?;
+        let eligible: bool = sqlx::query_scalar(INCIDENT_OWNER_ELIGIBLE)
+            .bind(&plan.id)
+            .fetch_one(&mut *self.connection)
+            .await?;
+        if !eligible {
+            return Err(BusinessError::new(
+                FailureKind::Conflict,
+                "SUPPORT_INCIDENT_OWNER_INELIGIBLE",
+                "Choose a currently eligible incident owner.",
+            )
+            .into());
+        }
+        sqlx::query("INSERT INTO support_incident_tickets(incident_id,ticket_id,linked_version,linked_by,linked_at) VALUES($1,$2,$3,$4,$5)")
+            .bind(&plan.id)
+            .bind(&source_id)
+            .bind(source_version)
+            .bind(&plan.created_by)
+            .bind(plan.created_at)
+            .execute(&mut *self.connection)
+            .await?;
+        sqlx::query("INSERT INTO support_incident_events(id,incident_id,version,action,actor_id,reason,created_at,evidence_json) VALUES($1,$2,1,'create',$3,$4,$5,$6::jsonb)")
+            .bind(format!("incident-event-{key}"))
+            .bind(&plan.id)
+            .bind(&plan.created_by)
+            .bind(&plan.impact)
+            .bind(plan.created_at)
+            .bind(serde_json::to_string(&serde_json::json!({"action":"create","ticketId":source_id,"severity":plan.severity.as_str()})).map_err(|_| incident_changed())?)
+            .execute(&mut *self.connection)
+            .await?;
+        sqlx::query(INCIDENT_UPDATED_NOTIFICATION)
+            .bind(format!("incident-notice-{key}"))
+            .bind(&plan.id)
+            .execute(&mut *self.connection)
+            .await?;
+        Ok(())
     }
 }
 
@@ -2622,6 +2739,152 @@ mod tests {
                     .unwrap_err();
                 assert_eq!(error.code, "SUPPORT_TICKET_CHANGED");
             }
+            transaction.rollback().await.unwrap();
+        })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn incident_creation_writes_rows_link_event_and_notification_over_postgres() {
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            return;
+        }
+        fixture::with_database(2, |pool| async move {
+            setup(&pool).await;
+            let mut connection = pool.raw().acquire().await.unwrap();
+            use crate::application::incident::{IncidentPorts as _, create_incident};
+            use crate::domain::incident::{IncidentCreate, IncidentSeverity};
+            let actor = crate::domain::incident::IncidentActor {
+                user_id: "agent-user".into(),
+                company_id: "company".into(),
+                branch_id: Some("branch-1".into()),
+                department_id: Some("dept-1".into()),
+                permissions: IncidentPermissions {
+                    can_read: true,
+                    can_work: true,
+                    can_manage: true,
+                },
+                same_person_ids: Vec::new(),
+            };
+            let input = IncidentCreate {
+                ticket_id: "ticket-sales".into(),
+                ticket_version: 1,
+                title: "Checkout outage".into(),
+                impact: "Customers cannot pay".into(),
+                severity: IncidentSeverity::High,
+                owner_id: "owner-user".into(),
+                due_date: "2027-01-01".into(),
+            };
+
+            // Happy path: incident row (branch/department from the
+            // source ticket), link, create event, owner notice.
+            let mut transaction = connection.begin().await.unwrap();
+            let mut ports = PgIncidentPorts::new(&mut transaction, "a-agent", "support-role", NOW);
+            let result = create_incident(&mut ports, &actor, &input, "create-incident-1")
+                .await
+                .unwrap();
+            assert_eq!(result["id"], "incident-create-incident-1");
+            assert_eq!(result["status"], "open");
+            assert_eq!(result["version"], 1);
+            let row: (String, Option<String>, String, String) = sqlx::query_as(
+                "SELECT branch_id,department_id,owner_id,status FROM support_incidents WHERE id='incident-create-incident-1'",
+            )
+            .fetch_one(&mut *ports.connection)
+            .await
+            .unwrap();
+            assert_eq!(
+                row,
+                (
+                    "branch-1".into(),
+                    Some("dept-1".into()),
+                    "owner-user".into(),
+                    "open".into()
+                )
+            );
+            let link: (String, i64) = sqlx::query_as(
+                "SELECT ticket_id,linked_version FROM support_incident_tickets WHERE incident_id='incident-create-incident-1'",
+            )
+            .fetch_one(&mut *ports.connection)
+            .await
+            .unwrap();
+            assert_eq!(link, ("ticket-sales".into(), 1));
+            let evidence: String = sqlx::query_scalar(
+                "SELECT evidence_json::text FROM support_incident_events WHERE incident_id='incident-create-incident-1' AND version=1",
+            )
+            .fetch_one(&mut *ports.connection)
+            .await
+            .unwrap();
+            let evidence: serde_json::Value = serde_json::from_str(&evidence).unwrap();
+            assert_eq!(evidence["action"], "create");
+            assert_eq!(evidence["ticketId"], "ticket-sales");
+            assert_eq!(evidence["severity"], "high");
+            let notified: Vec<String> = sqlx::query_scalar(
+                "SELECT user_id FROM staff_notifications WHERE record_id='incident-create-incident-1' ORDER BY user_id",
+            )
+            .fetch_all(&mut *ports.connection)
+            .await
+            .unwrap();
+            assert_eq!(notified, ["owner-user"]);
+
+            // Duplicate direct commit (no ledger receipt written by
+            // the executor): PK failure surfaces mapped; replay
+            // dedupe stays the application/ledger layer.
+            let plan = match crate::domain::incident::plan_create(&actor, "create-incident-1", &input, NOW)
+                .unwrap()
+            {
+                crate::domain::incident::IncidentPlan::Create(plan) => plan,
+                other => panic!("expected create plan, got {other:?}"),
+            };
+            let duplicate = ports
+                .commit_create(&actor, "create-incident-1", &plan, &serde_json::json!({}))
+                .await;
+            assert!(duplicate.is_err(), "duplicate commit must fail closed");
+            transaction.rollback().await.unwrap();
+
+            // Ineligible owner: refused at the post-insert
+            // eligibility recheck (row visible in-unit), rollback
+            // leaves nothing behind.
+            let mut transaction = connection.begin().await.unwrap();
+            let mut ports = PgIncidentPorts::new(&mut transaction, "a-agent", "support-role", NOW);
+            let mut ineligible = input.clone();
+            ineligible.owner_id = "requester-user".into();
+            let error = create_incident(&mut ports, &actor, &ineligible, "create-incident-ineligible")
+                .await
+                .unwrap_err();
+            assert_eq!(error.code, "SUPPORT_INCIDENT_OWNER_INELIGIBLE");
+            assert_eq!(error.kind, FailureKind::Conflict);
+            let count: i64 = sqlx::query_scalar(
+                "SELECT COUNT(*) FROM support_incidents WHERE id='incident-create-incident-ineligible'",
+            )
+            .fetch_one(&mut *ports.connection)
+            .await
+            .unwrap();
+            assert_eq!(count, 1, "eligibility recheck runs post-insert in-unit");
+            transaction.rollback().await.unwrap();
+
+            // Application-order denials before any insert: general
+            // (non-order) source and stale ticket version.
+            let mut transaction = connection.begin().await.unwrap();
+            let mut ports = PgIncidentPorts::new(&mut transaction, "a-agent", "support-role", NOW);
+            let mut general = input.clone();
+            general.ticket_id = "ticket-1".into();
+            let error = create_incident(&mut ports, &actor, &general, "create-incident-general")
+                .await
+                .unwrap_err();
+            assert_eq!(error.code, "SUPPORT_INCIDENT_SOURCE_REQUIRED");
+            let mut stale = input.clone();
+            stale.ticket_version = 99;
+            let error = create_incident(&mut ports, &actor, &stale, "create-incident-stale")
+                .await
+                .unwrap_err();
+            assert_eq!(error.code, "SUPPORT_INCIDENT_SOURCE_CHANGED");
+            let count: i64 = sqlx::query_scalar(
+                "SELECT COUNT(*) FROM support_incidents WHERE id IN ('incident-create-incident-general','incident-create-incident-stale')",
+            )
+            .fetch_one(&mut *ports.connection)
+            .await
+            .unwrap();
+            assert_eq!(count, 0);
             transaction.rollback().await.unwrap();
         })
         .await;
