@@ -6,8 +6,8 @@
 //! expected-version transition, write receipt/audit/outbox in the same unit and
 //! validate persisted readback before returning.
 use crate::domain::order::{
-    CommerceOrderActor, CommerceOrderReceipt, ConvertedReadback, OrderCommandReceipt, OrderState,
-    PurchaseCapabilityScope, SalesOrderDocument, SalesOrderLineRow, SalesOrderRow,
+    CommerceOrderActor, CommerceOrderReceipt, ConvertedReadback, OrderCommandReceipt, OrderKind,
+    OrderState, PurchaseCapabilityScope, SalesOrderDocument, SalesOrderLineRow, SalesOrderRow,
     SaveOrderCommand, SaveOrderLinePlan, SaveOrderPlan, SaveOrderPriceList, SaveOrderProduct,
     SaveOrderReceipt, SaveOrderWarehouse, TransitionCommand, TransitionGuardMode, TransitionPlan,
     authorize_transition_with_guard_mode, build_save_plan_deferred, idempotency_conflict,
@@ -87,6 +87,28 @@ pub trait CommerceOrderCommandRepository: Send {
         approve: bool,
         now: TimestampMillis,
     ) -> CommerceOrderFuture<'a, bool, Self::Error>;
+
+    /// Current-database authority for the actual order kind: purchase orders
+    /// require `commerce.purchase` in the selected role, quotations and
+    /// sales orders require `commerce.sales`; `approve` additionally
+    /// requires `commerce.approve`. The default delegates quote/sales kinds
+    /// to `current_authority` and fails closed for purchase so a repository
+    /// without the kind-aware SQL port cannot write purchase orders. The
+    /// PostgreSQL adapter overrides this with the exact permission check.
+    fn current_kind_authority<'a>(
+        &'a mut self,
+        actor: &'a CommerceOrderActor,
+        kind: OrderKind,
+        approve: bool,
+        now: TimestampMillis,
+    ) -> CommerceOrderFuture<'a, bool, Self::Error> {
+        match kind {
+            OrderKind::Purchase => Box::pin(async move { Ok(false) }),
+            OrderKind::Quote | OrderKind::Sales => {
+                self.current_authority(actor, true, approve, now)
+            }
+        }
+    }
 
     fn lock_command<'a>(&'a mut self, key: &'a str) -> CommerceOrderFuture<'a, (), Self::Error>;
 
@@ -252,10 +274,14 @@ pub async fn order_detail<R: CommerceOrderReadRepository>(
 
 /// Apply one safe owner-local order transition.
 ///
-/// `approve` is quotation-only and refuses a sales-order approval because the
-/// retained Finance credit-limit guard is not available to this slice. A
+/// In Retained mode, sales-order approval refuses because the retained
+/// Finance credit-limit guard is not available to this slice, and a
 /// confirmed sales-order cancellation is refused for the same reason: its
 /// retained Inventory reservation/reversal guard cannot be bypassed.
+/// `transition_order_guarded` supplies those ports. Purchase transitions
+/// carry the same independence, discount-reason, fulfillment-reversal,
+/// quote-only-conversion and CAS guards as quotations/sales orders, with
+/// the `commerce.purchase` kind permission.
 pub async fn transition_order<R: CommerceOrderCommandRepository>(
     actor: &CommerceOrderActor,
     command: &TransitionCommand,
@@ -292,7 +318,7 @@ async fn transition_order_with_guard_mode<R: CommerceOrderCommandRepository>(
     now: TimestampMillis,
     guard_mode: TransitionGuardMode,
 ) -> Result<CommerceOrderReceipt, R::Error> {
-    actor.require_write(now)?;
+    actor.require_write_any_kind(now)?;
     command.validate()?;
     repository.lock_command(command.key.as_str()).await?;
     let identity = transition_identity(actor, command);
@@ -307,16 +333,25 @@ async fn transition_order_with_guard_mode<R: CommerceOrderCommandRepository>(
     )? {
         return Ok(prior);
     }
-    if !repository
-        .current_authority(actor, true, false, now)
-        .await?
-    {
-        return Err(permission_required().into());
-    }
     let order = repository
         .lock_order(actor, command.order_id.as_str())
         .await?
         .ok_or_else(not_found)?;
+    // The actual kind is known only after the scoped lock: recheck the
+    // kind-exact snapshot permission and the current database role for that
+    // kind (purchase requires `commerce.purchase`) before independence,
+    // mirroring the retained wrapper source -> capability/permission order.
+    order.validate(actor)?;
+    let kind = order
+        .kind()
+        .ok_or_else(crate::domain::order::source_invalid)?;
+    actor.require_write_kind(kind, now)?;
+    if !repository
+        .current_kind_authority(actor, kind, false, now)
+        .await?
+    {
+        return Err(permission_required().into());
+    }
     validate_transition_actor(actor, command, &order)?;
     let needs_approver = command.action.needs_approver()
         || (command.action == crate::domain::order::OrderAction::Cancel
@@ -326,7 +361,11 @@ async fn transition_order_with_guard_mode<R: CommerceOrderCommandRepository>(
                     OrderState::Confirmed | OrderState::PartiallyFulfilled | OrderState::Fulfilled
                 )
             ));
-    if needs_approver && !repository.current_authority(actor, true, true, now).await? {
+    if needs_approver
+        && !repository
+            .current_kind_authority(actor, kind, true, now)
+            .await?
+    {
         return Err(crate::domain::order::approval_required().into());
     }
     validate_transition_approval_reason(command, &order)?;
@@ -589,7 +628,7 @@ pub async fn save_order_replay<R: CommerceOrderSaveRepository>(
     repository: &mut R,
     now: TimestampMillis,
 ) -> Result<Option<SaveOrderReceipt>, R::Error> {
-    actor.require_write(now)?;
+    actor.require_write_kind(command.input.kind, now)?;
     let identity = save_identity(actor, command);
     let request_hash = repository.digest(&identity).await?;
     validate_hash(&request_hash)?;
@@ -607,7 +646,7 @@ pub async fn transition_order_replay<R: CommerceOrderCommandRepository>(
     repository: &mut R,
     now: TimestampMillis,
 ) -> Result<Option<CommerceOrderReceipt>, R::Error> {
-    actor.require_write(now)?;
+    actor.require_write_any_kind(now)?;
     let identity = transition_identity(actor, command);
     let request_hash = repository.digest(&identity).await?;
     validate_hash(&request_hash)?;
@@ -651,7 +690,7 @@ async fn save_order_outcome_inner<R: CommerceOrderSaveRepository>(
     now: TimestampMillis,
     defer_guards: bool,
 ) -> Result<SaveOrderOutcome, R::Error> {
-    actor.require_write(now)?;
+    actor.require_write_kind(command.input.kind, now)?;
     repository.lock_command(command.key.as_str()).await?;
     let identity = save_identity(actor, command);
     let request_hash = repository.digest(&identity).await?;
@@ -674,7 +713,7 @@ async fn save_order_outcome_inner<R: CommerceOrderSaveRepository>(
         command.validate()?;
     }
     if !repository
-        .current_authority(actor, true, false, now)
+        .current_kind_authority(actor, command.input.kind, false, now)
         .await?
     {
         return Err(permission_required().into());

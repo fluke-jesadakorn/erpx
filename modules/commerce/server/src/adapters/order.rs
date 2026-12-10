@@ -17,9 +17,9 @@ use crate::domain::fulfillment::{
     ServiceCompletionLinePlan, ServiceCompletionPlan, ServiceLineFact,
 };
 use crate::domain::order::{
-    CommerceOrderActor, ConvertedReadback, OrderCommandReceipt, SalesOrderLineRow, SalesOrderRow,
-    SaveOrderLinePlan, SaveOrderPlan, SaveOrderPriceItem, SaveOrderPriceList, SaveOrderProduct,
-    SaveOrderWarehouse, TransitionPlan,
+    CommerceOrderActor, ConvertedReadback, OrderCommandReceipt, OrderKind, SalesOrderLineRow,
+    SalesOrderRow, SaveOrderLinePlan, SaveOrderPlan, SaveOrderPriceItem, SaveOrderPriceList,
+    SaveOrderProduct, SaveOrderWarehouse, TransitionPlan,
 };
 use erpx_platform_runtime_server::public::postgres::{PersistenceError, PgTransactionError};
 use erpx_platform_shared_server::public::{BusinessError, CompanyId, TimestampMillis};
@@ -33,6 +33,18 @@ const AUTHORITY: &str = "SELECT EXISTS(SELECT 1 FROM assignments a \
  AND iam_assignment_active(a.id,$4) AND iam_principal_active(a.user_id,a.company_id,$4) \
  AND (($5::boolean AND iam_role_allows(a.role,a.company_id,'commerce.sales')) \
    OR (NOT $5::boolean AND iam_role_allows(a.role,a.company_id,'commerce.read'))) \
+ AND (NOT $6::boolean OR iam_role_allows(a.role,a.company_id,'commerce.approve')) \
+ AND ($7::text IS NULL OR a.role=$7::text) \
+ AND (a.scope_kind='holding' \
+   OR (a.scope_kind='branch' AND a.scope_node_id=$8::text) \
+   OR (a.scope_kind='department' AND a.scope_node_id=$9::text)))";
+
+/// Kind-exact variant: $5 is the actual write permission for the order kind
+/// (`commerce.sales` or `commerce.purchase`), never an input label.
+const AUTHORITY_FOR_PERMISSION: &str = "SELECT EXISTS(SELECT 1 FROM assignments a \
+ WHERE a.id=$1 AND a.user_id=$2 AND a.company_id=$3 AND a.revoked_at IS NULL \
+ AND iam_assignment_active(a.id,$4) AND iam_principal_active(a.user_id,a.company_id,$4) \
+ AND iam_role_allows(a.role,a.company_id,$5::text) \
  AND (NOT $6::boolean OR iam_role_allows(a.role,a.company_id,'commerce.approve')) \
  AND ($7::text IS NULL OR a.role=$7::text) \
  AND (a.scope_kind='holding' \
@@ -243,6 +255,29 @@ impl<'c> PgCommerceOrders<'c> {
             .fetch_one(&mut *self.connection)
             .await?)
     }
+
+    async fn authority_for_permission(
+        &mut self,
+        actor: &CommerceOrderActor,
+        permission: &str,
+        approve: bool,
+        now: TimestampMillis,
+    ) -> Result<bool, Error> {
+        self.ready().await?;
+        let (branch, department) = scope(actor);
+        Ok(sqlx::query_scalar(AUTHORITY_FOR_PERMISSION)
+            .bind(actor.assignment_id.as_str())
+            .bind(actor.user_id.as_str())
+            .bind(actor.company_id.as_str())
+            .bind(now.get())
+            .bind(permission)
+            .bind(approve)
+            .bind(actor.role.as_deref())
+            .bind(branch)
+            .bind(department)
+            .fetch_one(&mut *self.connection)
+            .await?)
+    }
 }
 
 impl CommerceOrderReadRepository for PgCommerceOrders<'_> {
@@ -286,6 +321,25 @@ impl CommerceOrderCommandRepository for PgCommerceOrders<'_> {
         now: TimestampMillis,
     ) -> CommerceOrderFuture<'a, bool, Self::Error> {
         Box::pin(async move { PgCommerceOrders::authority(self, actor, write, approve, now).await })
+    }
+
+    fn current_kind_authority<'a>(
+        &'a mut self,
+        actor: &'a CommerceOrderActor,
+        kind: OrderKind,
+        approve: bool,
+        now: TimestampMillis,
+    ) -> CommerceOrderFuture<'a, bool, Self::Error> {
+        Box::pin(async move {
+            PgCommerceOrders::authority_for_permission(
+                self,
+                actor,
+                kind.write_permission(),
+                approve,
+                now,
+            )
+            .await
+        })
     }
 
     fn lock_command<'a>(&'a mut self, key: &'a str) -> CommerceOrderFuture<'a, (), Self::Error> {
@@ -376,7 +430,7 @@ impl CommerceOrderCommandRepository for PgCommerceOrders<'_> {
                    ELSE discount_approved_at END,\
                  version=version+1,updated_at=$9 \
                  WHERE id=$1 AND company_id=$2 AND version=$10 AND state=$11 \
-                 AND kind IN ('quote','sales') \
+                 AND kind IN ('quote','sales','purchase') \
                  AND ($12::text IS NULL OR branch_id=$12) \
                  AND ($13::text IS NULL OR department_id=$13)",
             )

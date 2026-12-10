@@ -404,6 +404,26 @@ fn creator() -> CommerceOrderActor {
     )
 }
 
+fn buyer() -> CommerceOrderActor {
+    actor(
+        "buyer",
+        "purchasing_operator",
+        "assignment-buyer",
+        Some("branch"),
+        &["commerce.read", "commerce.purchase"],
+    )
+}
+
+fn purchase_manager() -> CommerceOrderActor {
+    actor(
+        "buyer",
+        "purchasing_manager",
+        "assignment-purchase-manager",
+        Some("branch"),
+        &["commerce.read", "commerce.purchase", "commerce.approve"],
+    )
+}
+
 fn reviewer() -> CommerceOrderActor {
     actor(
         "reviewer",
@@ -469,12 +489,15 @@ async fn setup(pool: &DatabasePool) {
          ('foreign-branch','branch','foreign-branch','Foreign branch',NULL,'foreign',NULL,'active',1);\
          INSERT INTO iam_members(company_id,user_id,principal_id,status,login_policy,version) VALUES \
          ('company','creator','local:creator','active','local',1),\
+         ('company','buyer','local:buyer','active','local',1),\
          ('company','reviewer','local:reviewer','active','local',1),\
          ('company','revoked','local:revoked','active','local',1),\
          ('company','other-branch','local:other-branch','active','local',1),\
          ('foreign','foreign-user','local:foreign-user','active','local',1);\
          INSERT INTO assignments(id,user_id,role,modules_json,company_id,branch_id,valid_from,valid_until,revoked_at,scope_kind,scope_node_id,source) VALUES \
          ('assignment-creator','creator','sales_operator','[]','company','branch',0,9000000000000,NULL,'branch','branch','manual'),\
+         ('assignment-buyer','buyer','purchasing_operator','[]','company','branch',0,9000000000000,NULL,'branch','branch','manual'),\
+         ('assignment-purchase-manager','buyer','purchasing_manager','[]','company','branch',0,9000000000000,NULL,'branch','branch','manual'),\
          ('assignment-reviewer','reviewer','sales_manager','[]','company','branch',0,9000000000000,NULL,'branch','branch','manual'),\
          ('assignment-revoked','revoked','sales_operator','[]','company','branch',0,9000000000000,1,'branch','branch','manual'),\
          ('assignment-other-branch','other-branch','sales_operator','[]','company','other-branch',0,9000000000000,NULL,'branch','other-branch','manual'),\
@@ -1618,7 +1641,7 @@ async fn save_replay_conflict_and_late_failure_roll_back_exactly() {
 }
 
 #[tokio::test]
-async fn purchase_order_save_uses_supplier_guard_and_po_number_while_transition_stays_retained() {
+async fn purchase_order_save_uses_supplier_guard_and_po_number_and_transitions_run_with_purchase_authority() {
     use erpx_commerce_server::public::order::{OrderKind, SaveOrderInput, SaveOrderLineInput};
     fixture::with_database(4, |pool| async move {
         setup(&pool).await;
@@ -1643,16 +1666,21 @@ async fn purchase_order_save_uses_supplier_guard_and_po_number_while_transition_
                 expected_version: None,
             },
         };
-        let receipt = run_save(&pool, creator(), purchase.clone()).await.unwrap();
+        // A sales-only actor cannot save a purchase order natively.
+        assert_eq!(
+            run_save_error(&pool, creator(), purchase.clone()).await.code,
+            "COMMERCE_PERMISSION_REQUIRED"
+        );
+        let receipt = run_save(&pool, buyer(), purchase.clone()).await.unwrap();
         assert_eq!(receipt.id, "order-commerce:purchase:save:1");
         assert_eq!(receipt.version, 1);
-        let detail = run_detail(&pool, creator(), &receipt.id).await.unwrap();
+        let detail = run_detail(&pool, buyer(), &receipt.id).await.unwrap();
         assert_eq!(detail.order.kind, "purchase");
         assert!(detail.order.number.starts_with("PO-"));
         assert_eq!(detail.order.party_id, "supplier-1");
         assert_eq!(detail.lines.len(), 1);
         assert_eq!(detail.lines[0].product_id, "product-stock");
-        let replay = run_save(&pool, creator(), purchase).await.unwrap();
+        let replay = run_save(&pool, buyer(), purchase).await.unwrap();
         assert_eq!(replay, receipt);
         let service = SaveOrderCommand {
             key: CommandKey::new("commerce:purchase:service:1").unwrap(),
@@ -1676,7 +1704,7 @@ async fn purchase_order_save_uses_supplier_guard_and_po_number_while_transition_
             },
         };
         assert_eq!(
-            run_save_error(&pool, creator(), service).await.code,
+            run_save_error(&pool, buyer(), service).await.code,
             "SERVICE_SUPPLIER_BILL_REQUIRED"
         );
         let customer_party = SaveOrderCommand {
@@ -1701,7 +1729,7 @@ async fn purchase_order_save_uses_supplier_guard_and_po_number_while_transition_
             },
         };
         assert_eq!(
-            run_save_error(&pool, creator(), customer_party).await.code,
+            run_save_error(&pool, buyer(), customer_party).await.code,
             "CONFLICT"
         );
         let cancel = command(
@@ -1710,14 +1738,60 @@ async fn purchase_order_save_uses_supplier_guard_and_po_number_while_transition_
             1,
             "commerce:purchase:cancel:1",
         );
+        let cancelled = run_transition(&pool, buyer(), cancel).await.unwrap();
+        assert_eq!(cancelled.state, "cancelled");
+        assert_eq!(cancelled.version, 2);
+        // Purchase transitions run the TS state machine under the purchase
+        // permission: a sales-only actor is refused, the buyer submits, the
+        // purchasing manager independently approves, and only an approver
+        // may cancel the confirmed purchase.
         assert_eq!(
-            run_transition(&pool, creator(), cancel)
-                .await
-                .map_err(business)
-                .unwrap_err()
-                .code,
-            "COMMERCE_ORDER_SOURCE_INVALID"
+            run_error(
+                &pool,
+                creator(),
+                command("purchase-draft", OrderAction::Submit, 1, "commerce:purchase:submit:denied"),
+            )
+            .await
+            .code,
+            "COMMERCE_PERMISSION_REQUIRED"
         );
+        let submitted = run_transition(
+            &pool,
+            buyer(),
+            command("purchase-draft", OrderAction::Submit, 1, "commerce:purchase:submit:1"),
+        )
+        .await
+        .unwrap();
+        assert_eq!(submitted.state, "submitted");
+        assert_eq!(submitted.version, 2);
+        let confirmed = run_transition(
+            &pool,
+            purchase_manager(),
+            command("purchase-draft", OrderAction::Approve, 2, "commerce:purchase:approve:1"),
+        )
+        .await
+        .unwrap();
+        assert_eq!(confirmed.state, "confirmed");
+        assert_eq!(confirmed.version, 3);
+        assert_eq!(
+            run_error(
+                &pool,
+                buyer(),
+                command("purchase-draft", OrderAction::Cancel, 3, "commerce:purchase:cancel:denied"),
+            )
+            .await
+            .code,
+            "INDEPENDENT_CANCELLER_REQUIRED"
+        );
+        let cancelled = run_transition(
+            &pool,
+            purchase_manager(),
+            command("purchase-draft", OrderAction::Cancel, 3, "commerce:purchase:cancel:2"),
+        )
+        .await
+        .unwrap();
+        assert_eq!(cancelled.state, "cancelled");
+        assert_eq!(cancelled.version, 4);
     })
     .await;
 }

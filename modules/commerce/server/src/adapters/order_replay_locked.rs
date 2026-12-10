@@ -23,16 +23,16 @@ pub struct CurrentLockedTransitionReplay{unit:Unit,key:String,identity:String,im
 pub struct CurrentLockedSaveReplay{unit:Unit,key:String,identity:String,image:Value,receipt:SaveOrderReceipt}
 impl CurrentLockedTransitionReplay{
  pub fn receipt(&self)->&CommerceOrderReceipt{&self.receipt}
- pub async fn require_current(&self,c:&mut PgConnection,actor:&CommerceOrderActor,command:&TransitionCommand,now:TimestampMillis)->Result<(),Error>{actor.require_write(now)?;command.validate()?;if command.key.as_str()!=self.key||transition_identity(actor,command)!=self.identity||unit(c,&self.key).await?!=self.unit||receipt_image(c,&self.key).await?.as_ref()!=Some(&self.image)||unit(c,&self.key).await?!=self.unit{return Err(changed())}Ok(())}
+ pub async fn require_current(&self,c:&mut PgConnection,actor:&CommerceOrderActor,command:&TransitionCommand,now:TimestampMillis)->Result<(),Error>{actor.require_write_any_kind(now)?;command.validate()?;if command.key.as_str()!=self.key||transition_identity(actor,command)!=self.identity||unit(c,&self.key).await?!=self.unit||receipt_image(c,&self.key).await?.as_ref()!=Some(&self.image)||unit(c,&self.key).await?!=self.unit{return Err(changed())}Ok(())}
 }
 impl CurrentLockedSaveReplay{
  pub fn receipt(&self)->&SaveOrderReceipt{&self.receipt}
- pub async fn require_current(&self,c:&mut PgConnection,actor:&CommerceOrderActor,command:&SaveOrderCommand,now:TimestampMillis)->Result<(),Error>{actor.require_write(now)?;if command.key.as_str()!=self.key||save_identity(actor,command)!=self.identity||unit(c,&self.key).await?!=self.unit||receipt_image(c,&self.key).await?.as_ref()!=Some(&self.image)||unit(c,&self.key).await?!=self.unit{return Err(changed())}Ok(())}
+ pub async fn require_current(&self,c:&mut PgConnection,actor:&CommerceOrderActor,command:&SaveOrderCommand,now:TimestampMillis)->Result<(),Error>{actor.require_write_kind(command.input.kind,now)?;if command.key.as_str()!=self.key||save_identity(actor,command)!=self.identity||unit(c,&self.key).await?!=self.unit||receipt_image(c,&self.key).await?.as_ref()!=Some(&self.image)||unit(c,&self.key).await?!=self.unit{return Err(changed())}Ok(())}
 }
 /// The caller must provide the freshly authorized server-derived actor, and
 /// must retain/recheck its session, selected context and IAM until commit.
 pub async fn inspect_locked_transition_replay(c:&mut PgConnection,actor:&CommerceOrderActor,command:&TransitionCommand,now:TimestampMillis)->Result<Option<CurrentLockedTransitionReplay>,Error>{
- actor.require_write(now)?;command.validate()?;lock_key(c,command.key.as_str()).await?;let identity=unit(c,command.key.as_str()).await?;let image=receipt_image(c,command.key.as_str()).await?;
+ actor.require_write_any_kind(now)?;command.validate()?;lock_key(c,command.key.as_str()).await?;let identity=unit(c,command.key.as_str()).await?;let image=receipt_image(c,command.key.as_str()).await?;
  let result=transition_order_replay(actor,command,&mut PgCommerceOrders::new(&mut *c),now).await?;
  if unit(c,command.key.as_str()).await?!=identity{return Err(changed())}
  match (image,result){(Some(image),Some(receipt))=>Ok(Some(CurrentLockedTransitionReplay{unit:identity,key:command.key.as_str().into(),identity:transition_identity(actor,command),image,receipt})),(None,None)=>Ok(None),_=>Err(changed())}
@@ -40,7 +40,7 @@ pub async fn inspect_locked_transition_replay(c:&mut PgConnection,actor:&Commerc
 /// Mirrors save replay ordering: no fresh-command semantic validation before
 /// the exact receipt decision. New work always returns to the full writer.
 pub async fn inspect_locked_save_replay(c:&mut PgConnection,actor:&CommerceOrderActor,command:&SaveOrderCommand,now:TimestampMillis)->Result<Option<CurrentLockedSaveReplay>,Error>{
- actor.require_write(now)?;lock_key(c,command.key.as_str()).await?;let identity=unit(c,command.key.as_str()).await?;let image=receipt_image(c,command.key.as_str()).await?;
+ actor.require_write_kind(command.input.kind,now)?;lock_key(c,command.key.as_str()).await?;let identity=unit(c,command.key.as_str()).await?;let image=receipt_image(c,command.key.as_str()).await?;
  let result=save_order_replay(actor,command,&mut PgCommerceOrders::new(&mut *c),now).await?;
  if unit(c,command.key.as_str()).await?!=identity{return Err(changed())}
  match (image,result){(Some(image),Some(receipt))=>Ok(Some(CurrentLockedSaveReplay{unit:identity,key:command.key.as_str().into(),identity:save_identity(actor,command),image,receipt})),(None,None)=>Ok(None),_=>Err(changed())}

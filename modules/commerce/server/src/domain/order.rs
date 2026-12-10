@@ -7,11 +7,15 @@
 //! independent confirmed-quotation cancellation and quotation conversion to a
 //! draft sales order.
 //!
-//! Sales-order approval still requires the retained Finance credit guard, and
-//! confirmed sales-order cancellation still requires the retained Inventory
-//! reservation/reversal guard. Both fail closed instead of weakening those
-//! guards. Purchase orders, fulfillment, invoicing, returns and every other
-//! Commerce workflow remain retained until their native slices exist.
+//! Sales-order approval in Retained mode still requires the retained Finance
+//! credit guard, and confirmed sales-order cancellation in Retained mode
+//! still requires the retained Inventory reservation/reversal guard; both
+//! fail closed there instead of weakening those guards. Native guarded mode
+//! supplies those ports. Purchase orders use `commerce.purchase` plus the
+//! `supply.purchasing` purchased capability and the same state machine as
+//! quotations/sales orders; conversion remains quote-only. Fulfillment,
+//! invoicing, returns and every other Commerce workflow remain retained
+//! until their native slices exist.
 use erpx_platform_shared_server::public::{
     AssignmentId, BusinessError, CommandKey, CompanyId, FailureKind, HoldingId, RecordId,
     TimestampMillis, UserId,
@@ -60,7 +64,15 @@ impl CommerceOrderActor {
     }
 
     fn require_context(&self, module: &str, now: TimestampMillis) -> Result<(), BusinessError> {
-        if !self.has_named_module(module) {
+        self.require_context_any(&[module], now)
+    }
+
+    fn require_context_any(
+        &self,
+        modules: &[&str],
+        now: TimestampMillis,
+    ) -> Result<(), BusinessError> {
+        if !modules.iter().any(|module| self.has_named_module(module)) {
             return Err(module_forbidden());
         }
         if now.get() >= self.expires_at {
@@ -80,6 +92,52 @@ impl CommerceOrderActor {
     pub fn require_write(&self, now: TimestampMillis) -> Result<(), BusinessError> {
         self.require_context("sales", now)?;
         if !self.has("commerce.sales") {
+            return Err(permission_required());
+        }
+        Ok(())
+    }
+
+    /// Kind-exact write authority, mirroring the retained TypeScript oracle:
+    /// purchase orders require `commerce.purchase` (adapters/commerce.ts
+    /// save/transition wrappers plus application `allowed`), quotations and
+    /// sales orders require `commerce.sales`. Purchase work may arrive under
+    /// the procurement module (the purchasing roles) or the sales module
+    /// (the current Commerce mount); the exact permission still decides.
+    pub fn require_write_kind(
+        &self,
+        kind: OrderKind,
+        now: TimestampMillis,
+    ) -> Result<(), BusinessError> {
+        match kind {
+            OrderKind::Purchase => {
+                self.require_context_any(&["procurement", "sales"], now)?;
+            }
+            OrderKind::Quote | OrderKind::Sales => {
+                self.require_context("sales", now)?;
+            }
+        }
+        self.require_kind_permission(kind)
+    }
+
+    /// Pre-lock transition/replay gate used before the actual order kind is
+    /// locked: either kind permission admits the gate, and the exact kind
+    /// permission is rechecked after the scoped order is locked.
+    pub fn require_write_any_kind(
+        &self,
+        now: TimestampMillis,
+    ) -> Result<(), BusinessError> {
+        self.require_context_any(&["sales", "procurement"], now)?;
+        if !self.has("commerce.sales") && !self.has("commerce.purchase") {
+            return Err(permission_required());
+        }
+        Ok(())
+    }
+
+    pub(crate) fn require_kind_permission(
+        &self,
+        kind: OrderKind,
+    ) -> Result<(), BusinessError> {
+        if !self.has(kind.write_permission()) {
             return Err(permission_required());
         }
         Ok(())
@@ -184,6 +242,15 @@ impl OrderKind {
             Self::Quote => "sales.quotes",
             Self::Sales => "sales.orders",
             Self::Purchase => "supply.purchasing",
+        }
+    }
+
+    /// IAM write permission for this actual order kind (the retained
+    /// `roles` mapping in domain/commerce.ts).
+    pub fn write_permission(self) -> &'static str {
+        match self {
+            Self::Quote | Self::Sales => "commerce.sales",
+            Self::Purchase => "commerce.purchase",
         }
     }
 }
@@ -1030,6 +1097,8 @@ pub(crate) fn validate_transition_actor(
     order: &SalesOrderRow,
 ) -> Result<(), BusinessError> {
     order.validate(actor)?;
+    let kind = order.kind().ok_or_else(source_invalid)?;
+    actor.require_kind_permission(kind)?;
     let state = order.state().ok_or_else(source_invalid)?;
     if command.action == OrderAction::Approve
         && (!actor.has("commerce.approve") || actor.same_person(&order.created_by))
@@ -1074,16 +1143,15 @@ pub fn authorize_transition_with_guard_mode(
     now: TimestampMillis,
     guard_mode: TransitionGuardMode,
 ) -> Result<TransitionPlan, BusinessError> {
-    actor.require_write(now)?;
+    actor.require_write_any_kind(now)?;
     validate_transition_actor(actor, command, order)?;
     validate_transition_approval_reason(command, order)?;
     let state = order.state().ok_or_else(source_invalid)?;
     let kind = order.kind().ok_or_else(source_invalid)?;
-    // Purchase writes and transitions remain retained until their Inventory and
-    // Finance guards are native. The read path admits purchase documents.
-    if kind == OrderKind::Purchase {
-        return Err(source_invalid());
-    }
+    // Purchase orders run the same state machine as quotations/sales orders:
+    // the guarded caller supplies the purchased-capability and reservation
+    // ports, and Retained mode keeps only the sales-order Finance/Inventory
+    // fail-closed branches below.
     if command.action == OrderAction::Convert && kind != OrderKind::Quote {
         return Err(quote_required());
     }
@@ -1125,7 +1193,10 @@ pub fn authorize_transition_with_guard_mode(
             discount_approved_at = None;
         }
         OrderAction::Approve => {
-            if kind != OrderKind::Quote && guard_mode == TransitionGuardMode::Retained {
+            // Retained sales-order approval still needs the Finance credit
+            // guard. Purchase approval has no credit guard in the retained
+            // oracle (credit steps are sales-only), so it is admitted here.
+            if kind == OrderKind::Sales && guard_mode == TransitionGuardMode::Retained {
                 return Err(sales_approval_finance_guard());
             }
             expected_state = OrderState::Submitted;
@@ -1152,7 +1223,9 @@ pub fn authorize_transition_with_guard_mode(
                 expected_state = OrderState::Draft;
                 next_state = OrderState::Cancelled;
             } else if state == OrderState::Confirmed
-                && (kind == OrderKind::Quote || guard_mode == TransitionGuardMode::Native)
+                && (kind == OrderKind::Quote
+                    || kind == OrderKind::Purchase
+                    || guard_mode == TransitionGuardMode::Native)
             {
                 expected_state = OrderState::Confirmed;
                 next_state = OrderState::Cancelled;
@@ -2048,7 +2121,7 @@ fn build_save_plan_inner(
     now: TimestampMillis,
     defer_guards: bool,
 ) -> Result<SaveOrderPlan, BusinessError> {
-    actor.require_write(now)?;
+    actor.require_write_kind(command.input.kind, now)?;
     command.validate()?;
     let input = &command.input;
     let create = command.order_id.is_none();
@@ -2432,6 +2505,105 @@ mod tests {
         assert_eq!(plan.lines[0].discount_bps, 2_380);
         assert_eq!(plan.lines[0].list_price_minor, 10_500);
         assert_eq!(plan.discount_approval_required, 1);
+    }
+
+    #[test]
+    fn purchase_write_permission_and_retained_transition_match_ts_kinds() {
+        assert_eq!(OrderKind::Purchase.write_permission(), "commerce.purchase");
+        assert_eq!(OrderKind::Quote.write_permission(), "commerce.sales");
+        assert_eq!(OrderKind::Sales.write_permission(), "commerce.sales");
+        let actor = CommerceOrderActor {
+            user_id: UserId::new("buyer").unwrap(),
+            person_user_ids: vec![],
+            holding_id: HoldingId::new("h001").unwrap(),
+            company_id: CompanyId::new("company").unwrap(),
+            branch_id: None,
+            department_id: None,
+            assignment_id: AssignmentId::new("assignment").unwrap(),
+            role: None,
+            authority_revision: None,
+            assignment_version: None,
+            permissions: vec!["commerce.purchase".into(), "commerce.approve".into()],
+            modules: vec!["procurement".into()],
+            expires_at: i64::MAX,
+        };
+        actor
+            .require_write_kind(OrderKind::Purchase, TimestampMillis::new(1))
+            .unwrap();
+        // The sales module gate precedes the permission check, matching
+        // the existing require_write ordering.
+        assert_eq!(
+            actor
+                .require_write_kind(OrderKind::Sales, TimestampMillis::new(1))
+                .unwrap_err()
+                .code,
+            "COMMERCE_MODULE_FORBIDDEN"
+        );
+        let order = SalesOrderRow {
+            id: "order-1".into(),
+            company_id: "company".into(),
+            branch_id: None,
+            department_id: None,
+            kind: "purchase".into(),
+            number: "PO-1".into(),
+            party_id: "party-1".into(),
+            warehouse_id: Some("warehouse-1".into()),
+            currency: "THB".into(),
+            order_date: "2026-11-01".into(),
+            due_date: "2026-11-08".into(),
+            note: String::new(),
+            state: "submitted".into(),
+            subtotal_minor: 10_000,
+            tax_minor: 700,
+            source_id: None,
+            version: 2,
+            created_by: "creator".into(),
+            approved_by: None,
+            created_at: 1,
+            updated_at: 1,
+            price_list_id: None,
+            price_list_version: None,
+            discount_reason: None,
+            discount_approval_required: 0,
+            discount_approved_by: None,
+            discount_approved_at: None,
+        };
+        let command = TransitionCommand {
+            key: CommandKey::new("purchase-approve-0001").unwrap(),
+            order_id: RecordId::new("order-1").unwrap(),
+            action: OrderAction::Approve,
+            expected_version: 2,
+            reason: None,
+        };
+        // Retained purchase approval has no Finance credit guard (sales-only
+        // in the retained oracle), so the domain plan is admitted.
+        let plan = authorize_transition(
+            &actor,
+            &command,
+            &order,
+            0,
+            &"a".repeat(64),
+            TimestampMillis::new(10),
+        )
+        .unwrap();
+        assert_eq!(plan.next_state, "confirmed");
+        let convert = TransitionCommand {
+            action: OrderAction::Convert,
+            ..command.clone()
+        };
+        assert_eq!(
+            authorize_transition(
+                &actor,
+                &convert,
+                &order,
+                0,
+                &"a".repeat(64),
+                TimestampMillis::new(10),
+            )
+            .unwrap_err()
+            .code,
+            "QUOTE_REQUIRED"
+        );
     }
 
     #[test]

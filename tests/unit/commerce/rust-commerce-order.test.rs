@@ -298,6 +298,16 @@ fn line() -> SalesOrderLineRow {
     }
 }
 
+fn purchase_actor() -> CommerceOrderActor {
+    let mut selected = actor();
+    selected.permissions = vec![
+        "commerce.read".into(),
+        "commerce.purchase".into(),
+        "commerce.approve".into(),
+    ];
+    selected
+}
+
 fn submit() -> TransitionCommand {
     TransitionCommand {
         key: CommandKey::new(KEY).unwrap(),
@@ -392,6 +402,7 @@ struct CommandProbe {
     outboxed: Vec<(String, String, String, i64, String, Option<String>)>,
     credit: bool,
     credit_calls: Vec<(String, i64)>,
+    kind_authority_calls: Vec<(OrderKind, bool)>,
     purchase_ok: bool,
     deny_capability: Option<&'static str>,
     purchase_calls: Vec<PurchaseCapabilityScope>,
@@ -458,6 +469,27 @@ impl CommerceOrderCommandRepository for CommandProbe {
         } else {
             "authority-write"
         });
+        let value = if approve {
+            self.approve_authority
+        } else {
+            self.authority
+        };
+        Box::pin(async move { Ok(value) })
+    }
+
+    fn current_kind_authority<'a>(
+        &'a mut self,
+        _: &'a CommerceOrderActor,
+        kind: OrderKind,
+        approve: bool,
+        _: TimestampMillis,
+    ) -> CommerceOrderFuture<'a, bool, Self::Error> {
+        self.calls.push(if approve {
+            "authority-kind-approve"
+        } else {
+            "authority-kind"
+        });
+        self.kind_authority_calls.push((kind, approve));
         let value = if approve {
             self.approve_authority
         } else {
@@ -856,8 +888,8 @@ fn submit_writes_one_exact_transition_receipt_audit_and_outbox() {
             "lock-command",
             "digest",
             "receipt",
-            "authority-write",
             "lock",
+            "authority-kind",
             "transition",
             "receipt-insert",
             "audit",
@@ -952,7 +984,7 @@ fn command_denials_precede_effects() {
     );
     assert_eq!(
         no_authority.calls,
-        ["lock-command", "digest", "receipt", "authority-write"]
+        ["lock-command", "digest", "receipt", "lock", "authority-kind"]
     );
 
     for command in [
@@ -1436,27 +1468,45 @@ fn native_cancellation_releases_reservations_for_each_allowed_kind_and_state() {
                     .position(|call| *call == "transition")
         );
     }
-    // The native OrderKind parser currently admits quote/sales only, while
-    // legacy TS also admits purchase. Preserve this gap explicitly rather
-    // than claiming the purchase transition is migrated.
+    // Purchase cancellation is admitted natively with the TS guards: a
+    // purchase-permission actor cancels and releases reservations, while a
+    // sales-only actor is refused before any write.
     for state in ["draft", "confirmed"] {
-        let mut repository = CommandProbe::ready(
-            order("purchase", state, 3, "creator"),
-            order("purchase", "cancelled", 4, "creator"),
-        );
         let command = TransitionCommand {
             action: OrderAction::Cancel,
             expected_version: 3,
             ..submit()
         };
+        let mut denied = CommandProbe::ready(
+            order("purchase", state, 3, "creator"),
+            order("purchase", "cancelled", 4, "creator"),
+        );
         assert_eq!(
-            run_guarded(&mut repository, &actor(), &command)
+            run_guarded(&mut denied, &actor(), &command)
                 .unwrap_err()
                 .code,
-            "COMMERCE_ORDER_SOURCE_INVALID"
+            "COMMERCE_PERMISSION_REQUIRED"
         );
-        assert!(repository.release_calls.is_empty());
-        assert!(!repository.calls.contains(&"transition"));
+        assert!(denied.release_calls.is_empty());
+        assert!(!denied.calls.contains(&"transition"));
+        let mut repository = CommandProbe::ready(
+            order("purchase", state, 3, "creator"),
+            order("purchase", "cancelled", 4, "creator"),
+        );
+        assert_eq!(
+            run_guarded(&mut repository, &purchase_actor(), &command).unwrap(),
+            expected_receipt("cancelled", 4, None),
+            "{state}"
+        );
+        assert_eq!(repository.release_calls, ["order-1"], "{state}");
+        assert_eq!(
+            repository.purchase_calls,
+            [PurchaseCapabilityScope {
+                capability: "supply.purchasing",
+                purpose: CommercePurchasePurpose::SettleExisting,
+            }],
+            "{state}"
+        );
     }
 }
 
@@ -1524,9 +1574,9 @@ fn confirmed_quotation_cancel_is_independent_and_requires_no_fulfillment() {
             "lock-command",
             "digest",
             "receipt",
-            "authority-write",
             "lock",
-            "authority-approve",
+            "authority-kind",
+            "authority-kind-approve",
             "fulfillments",
             "transition",
             "receipt-insert",
@@ -1592,8 +1642,8 @@ fn conversion_copies_the_quote_into_a_draft_sales_order() {
             "lock-command",
             "digest",
             "receipt",
-            "authority-write",
             "lock",
+            "authority-kind",
             "transition",
             "insert-converted",
             "copy-lines",
@@ -2915,4 +2965,372 @@ fn native_save_kind_precedes_date_and_duplicate_semantics_without_weakening_shap
     assert_ne!(error.code, "ORDER_KIND_LOCKED");
     assert!(!invalid.calls.contains(&"lock"));
     assert!(!invalid.calls.contains(&"receipt-insert"));
+}
+
+#[test]
+fn purchase_submit_requires_purchase_snapshot_db_scope_and_current_version() {
+    let supply_new = PurchaseCapabilityScope {
+        capability: "supply.purchasing",
+        purpose: CommercePurchasePurpose::NewWork,
+    };
+    // Sales-only snapshot is refused after the scoped lock, before any
+    // database authority, capability or owner write.
+    let mut denied = CommandProbe::ready(
+        order("purchase", "draft", 1, "creator"),
+        order("purchase", "submitted", 2, "creator"),
+    );
+    assert_eq!(
+        run_guarded(&mut denied, &actor(), &submit())
+            .unwrap_err()
+            .code,
+        "COMMERCE_PERMISSION_REQUIRED"
+    );
+    assert!(denied.kind_authority_calls.is_empty());
+    assert!(denied.purchase_calls.is_empty());
+    assert!(!denied.calls.contains(&"transition"));
+    // Current database role without the purchase permission is refused next.
+    let mut denied = CommandProbe::ready(
+        order("purchase", "draft", 1, "creator"),
+        order("purchase", "submitted", 2, "creator"),
+    );
+    denied.authority = false;
+    assert_eq!(
+        run_guarded(&mut denied, &purchase_actor(), &submit())
+            .unwrap_err()
+            .code,
+        "COMMERCE_PERMISSION_REQUIRED"
+    );
+    assert_eq!(
+        denied.kind_authority_calls,
+        [(OrderKind::Purchase, false)]
+    );
+    assert!(denied.purchase_calls.is_empty());
+    assert!(!denied.calls.contains(&"transition"));
+    // A foreign-branch locked row fails scope validation before authority.
+    let mut foreign = order("purchase", "draft", 1, "creator");
+    foreign.branch_id = Some("other-branch".into());
+    let mut denied = CommandProbe::ready(
+        foreign,
+        order("purchase", "submitted", 2, "creator"),
+    );
+    assert_eq!(
+        run_guarded(&mut denied, &purchase_actor(), &submit())
+            .unwrap_err()
+            .code,
+        "COMMERCE_ORDER_SOURCE_INVALID"
+    );
+    assert!(denied.kind_authority_calls.is_empty());
+    assert!(!denied.calls.contains(&"transition"));
+    // Stale version reaches the exact-version CAS guard as a conflict.
+    let mut stale = CommandProbe::ready(
+        order("purchase", "draft", 2, "creator"),
+        order("purchase", "submitted", 3, "creator"),
+    );
+    assert_eq!(
+        run_guarded(&mut stale, &purchase_actor(), &submit())
+            .unwrap_err()
+            .code,
+        "CONFLICT"
+    );
+    assert_eq!(stale.purchase_calls, [supply_new]);
+    assert!(!stale.calls.contains(&"transition"));
+    // The admitted purchase submit pays the supply.purchasing new-work gate.
+    let mut probe = CommandProbe::ready(
+        order("purchase", "draft", 1, "creator"),
+        order("purchase", "submitted", 2, "creator"),
+    );
+    assert_eq!(
+        run_guarded(&mut probe, &purchase_actor(), &submit()).unwrap(),
+        expected_receipt("submitted", 2, None)
+    );
+    assert_eq!(
+        probe.kind_authority_calls,
+        [(OrderKind::Purchase, false)]
+    );
+    assert_eq!(probe.purchase_calls, [supply_new]);
+}
+
+#[test]
+fn purchase_approval_requires_independence_and_approve_authority_without_sales_credit() {
+    let command = TransitionCommand {
+        action: OrderAction::Approve,
+        expected_version: 2,
+        ..submit()
+    };
+    let readback = || SalesOrderRow {
+        approved_by: Some("user".into()),
+        ..order("purchase", "confirmed", 3, "creator")
+    };
+    let mut self_actor = purchase_actor();
+    self_actor.user_id = UserId::new("creator").unwrap();
+    let mut denied = CommandProbe::ready(
+        order("purchase", "submitted", 2, "creator"),
+        readback(),
+    );
+    assert_eq!(
+        run_guarded(&mut denied, &self_actor, &command)
+            .unwrap_err()
+            .code,
+        "INDEPENDENT_APPROVER_REQUIRED"
+    );
+    assert_eq!(
+        denied.kind_authority_calls,
+        [(OrderKind::Purchase, false)]
+    );
+    assert!(!denied.calls.contains(&"transition"));
+    assert!(denied.credit_calls.is_empty());
+    let mut denied = CommandProbe::ready(
+        order("purchase", "submitted", 2, "creator"),
+        readback(),
+    );
+    denied.approve_authority = false;
+    assert_eq!(
+        run_guarded(&mut denied, &purchase_actor(), &command)
+            .unwrap_err()
+            .code,
+        "COMMERCE_APPROVAL_REQUIRED"
+    );
+    assert_eq!(
+        denied.kind_authority_calls,
+        [(OrderKind::Purchase, false), (OrderKind::Purchase, true)]
+    );
+    assert!(denied.credit_calls.is_empty());
+    assert!(!denied.calls.contains(&"transition"));
+    let mut probe = CommandProbe::ready(
+        order("purchase", "submitted", 2, "creator"),
+        readback(),
+    );
+    assert_eq!(
+        run_guarded(&mut probe, &purchase_actor(), &command).unwrap(),
+        expected_receipt("confirmed", 3, None)
+    );
+    assert_eq!(probe.plans[0].approved_by.as_deref(), Some("user"));
+    assert!(probe.credit_calls.is_empty());
+    assert_eq!(
+        probe.purchase_calls,
+        [PurchaseCapabilityScope {
+            capability: "supply.purchasing",
+            purpose: CommercePurchasePurpose::NewWork,
+        }]
+    );
+    // Retained purchase approval likewise has no Finance credit guard and
+    // does not consult the purchased-capability port.
+    let mut retained = CommandProbe::ready(
+        order("purchase", "submitted", 2, "creator"),
+        readback(),
+    );
+    assert_eq!(
+        run(&mut retained, &purchase_actor(), &command).unwrap(),
+        expected_receipt("confirmed", 3, None)
+    );
+    assert!(retained.credit_calls.is_empty());
+    assert!(retained.purchase_calls.is_empty());
+}
+
+#[test]
+fn purchase_return_cancel_and_convert_match_ts_guards() {
+    let supply_settle = PurchaseCapabilityScope {
+        capability: "supply.purchasing",
+        purpose: CommercePurchasePurpose::SettleExisting,
+    };
+    let returned = TransitionCommand {
+        action: OrderAction::Return,
+        expected_version: 2,
+        ..submit()
+    };
+    let mut probe = CommandProbe::ready(
+        order("purchase", "submitted", 2, "creator"),
+        order("purchase", "draft", 3, "creator"),
+    );
+    assert_eq!(
+        run_guarded(&mut probe, &purchase_actor(), &returned).unwrap(),
+        expected_receipt("draft", 3, None)
+    );
+    assert_eq!(probe.purchase_calls, [supply_settle]);
+    let cancel = TransitionCommand {
+        action: OrderAction::Cancel,
+        expected_version: 3,
+        ..submit()
+    };
+    let mut self_actor = purchase_actor();
+    self_actor.user_id = UserId::new("creator").unwrap();
+    let mut denied = CommandProbe::ready(
+        order("purchase", "confirmed", 3, "creator"),
+        order("purchase", "cancelled", 4, "creator"),
+    );
+    assert_eq!(
+        run_guarded(&mut denied, &self_actor, &cancel)
+            .unwrap_err()
+            .code,
+        "INDEPENDENT_CANCELLER_REQUIRED"
+    );
+    assert!(denied.release_calls.is_empty());
+    assert!(!denied.calls.contains(&"transition"));
+    let mut fulfilled = CommandProbe::ready(
+        order("purchase", "confirmed", 3, "creator"),
+        order("purchase", "cancelled", 4, "creator"),
+    );
+    fulfilled.fulfillments = 1;
+    assert_eq!(
+        run_guarded(&mut fulfilled, &purchase_actor(), &cancel)
+            .unwrap_err()
+            .code,
+        "ORDER_REVERSAL_REQUIRED"
+    );
+    assert!(fulfilled.release_calls.is_empty());
+    assert!(!fulfilled.calls.contains(&"transition"));
+    let mut probe = CommandProbe::ready(
+        order("purchase", "confirmed", 3, "creator"),
+        order("purchase", "cancelled", 4, "creator"),
+    );
+    assert_eq!(
+        run_guarded(&mut probe, &purchase_actor(), &cancel).unwrap(),
+        expected_receipt("cancelled", 4, None)
+    );
+    assert_eq!(probe.purchase_calls, [supply_settle]);
+    assert_eq!(probe.release_calls, ["order-1"]);
+    assert!(
+        probe
+            .calls
+            .iter()
+            .position(|call| *call == "release-reservations")
+            < probe
+                .calls
+                .iter()
+                .position(|call| *call == "transition")
+    );
+    let convert = TransitionCommand {
+        action: OrderAction::Convert,
+        ..cancel.clone()
+    };
+    let mut probe = CommandProbe::ready(
+        order("purchase", "confirmed", 3, "creator"),
+        order("purchase", "converted", 4, "creator"),
+    );
+    assert_eq!(
+        run_guarded(&mut probe, &purchase_actor(), &convert)
+            .unwrap_err()
+            .code,
+        "QUOTE_REQUIRED"
+    );
+    assert!(!probe.calls.contains(&"conversion-money-preflight"));
+    assert!(!probe.calls.contains(&"transition"));
+    assert!(!probe.calls.contains(&"insert-converted"));
+}
+
+#[test]
+fn purchase_save_requires_purchase_snapshot_db_and_capability_before_writes() {
+    use erpx_commerce_server::public::order::{
+        SaveOrderCommand, SaveOrderInput, SaveOrderLineInput, save_order_outcome_native,
+    };
+    let command = SaveOrderCommand {
+        key: CommandKey::new(KEY).unwrap(),
+        order_id: None,
+        input: SaveOrderInput {
+            kind: OrderKind::Purchase,
+            party_id: "supplier".into(),
+            warehouse_id: None,
+            order_date: "2026-11-01".into(),
+            due_date: "2026-11-10".into(),
+            note: String::new(),
+            price_list_id: None,
+            discount_reason: None,
+            expected_version: None,
+            lines: vec![SaveOrderLineInput {
+                product_id: "product".into(),
+                quantity: "1".into(),
+                price: "100".into(),
+                tax_bps: 0,
+            }],
+        },
+    };
+    let supply_new = PurchaseCapabilityScope {
+        capability: "supply.purchasing",
+        purpose: CommercePurchasePurpose::NewWork,
+    };
+    let mut denied = CommandProbe::ready(
+        order("purchase", "draft", 1, "creator"),
+        order("purchase", "draft", 1, "creator"),
+    );
+    assert_eq!(
+        sqlx::test_block_on(save_order_outcome_native(
+            &actor(),
+            &command,
+            &mut denied,
+            NOW,
+        ))
+        .unwrap_err()
+        .code,
+        "COMMERCE_PERMISSION_REQUIRED"
+    );
+    assert!(denied.calls.is_empty());
+    assert!(denied.purchase_calls.is_empty());
+    let mut denied = CommandProbe::ready(
+        order("purchase", "draft", 1, "creator"),
+        order("purchase", "draft", 1, "creator"),
+    );
+    denied.authority = false;
+    assert_eq!(
+        sqlx::test_block_on(save_order_outcome_native(
+            &purchase_actor(),
+            &command,
+            &mut denied,
+            NOW,
+        ))
+        .unwrap_err()
+        .code,
+        "COMMERCE_PERMISSION_REQUIRED"
+    );
+    assert_eq!(
+        denied.kind_authority_calls,
+        [(OrderKind::Purchase, false)]
+    );
+    assert!(denied.purchase_calls.is_empty());
+    assert!(!denied.calls.contains(&"save-insert"));
+    let mut denied = CommandProbe::ready(
+        order("purchase", "draft", 1, "creator"),
+        order("purchase", "draft", 1, "creator"),
+    );
+    denied.purchase_ok = false;
+    assert_eq!(
+        sqlx::test_block_on(save_order_outcome_native(
+            &purchase_actor(),
+            &command,
+            &mut denied,
+            NOW,
+        ))
+        .unwrap_err()
+        .code,
+        "PACKAGE_REQUIRED"
+    );
+    assert_eq!(denied.purchase_calls, [supply_new]);
+    assert!(!denied.calls.contains(&"save-insert"));
+    // Past every purchase guard, the probe's service product reaches the
+    // retained purchase-service rule before Money or any owner write.
+    let mut probe = CommandProbe::ready(
+        order("purchase", "draft", 1, "creator"),
+        order("purchase", "draft", 1, "creator"),
+    );
+    assert_eq!(
+        sqlx::test_block_on(save_order_outcome_native(
+            &purchase_actor(),
+            &command,
+            &mut probe,
+            NOW,
+        ))
+        .unwrap_err()
+        .code,
+        "SERVICE_SUPPLIER_BILL_REQUIRED"
+    );
+    assert_eq!(probe.purchase_calls, [supply_new]);
+    for write in [
+        "save-insert",
+        "save-update",
+        "save-insert-line",
+        "receipt-insert",
+        "audit",
+        "outbox",
+    ] {
+        assert!(!probe.calls.contains(&write), "{write}");
+    }
 }
