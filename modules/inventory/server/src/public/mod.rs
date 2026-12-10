@@ -68,7 +68,9 @@ pub mod landed_costs;
 pub mod landed_cost_work;
 pub mod landed_cost_attachment_purchase;
 pub mod transfer_attachment_purchase;
+pub mod transfer_attachment_command_boundary;
 pub mod lot_attachment_purchase;
+pub mod count_attachment_purchase;
 pub mod reorder_policies;
 
 pub mod sales_reservation;
