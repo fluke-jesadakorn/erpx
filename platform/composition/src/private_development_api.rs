@@ -2592,6 +2592,8 @@ fn legal_enrollment_router(state: Arc<LegalEnrollmentState>) -> Router {
 /// Holding set used by the sibling Collaboration routers.
 struct Wf1a7Executor {
     pools: std::collections::BTreeMap<String, erpx_platform_runtime_server::public::postgres::DatabasePool>,
+    /// Test-profile fallback pool for unregistered fixture companies.
+    default_pool: Option<erpx_platform_runtime_server::public::postgres::DatabasePool>,
 }
 
 impl crate::collaboration_wf1a7::OwnerWriteExecutor for Wf1a7Executor {
@@ -2608,7 +2610,11 @@ impl crate::collaboration_wf1a7::OwnerWriteExecutor for Wf1a7Executor {
         use erpx_platform_runtime_server::public::postgres::{
             PgTransactionError, PgUnitOfWork, TransactionOptions,
         };
-        let pool = self.pools.get(company_id).cloned();
+        let pool = self
+            .pools
+            .get(company_id)
+            .cloned()
+            .or_else(|| self.default_pool.clone());
         let company_id = company_id.to_owned();
         let kind = kind.to_owned();
         let values = values.to_vec();
@@ -9173,9 +9179,15 @@ async fn assemble_checked(
         if !wf1a7_targets.is_empty() || !wf1a7_company_pools.is_empty() {
             let wf1a7_companies: Vec<String> = wf1a7_company_pools.keys().cloned().collect();
             if !wf1a7_targets.is_empty() {
-                let executor = Arc::new(Wf1a7Executor {
+                let mut executor = Wf1a7Executor {
                     pools: wf1a7_company_pools.clone(),
-                });
+                    default_pool: None,
+                };
+                if matches!(config.profile, Profile::Test) {
+                    executor.default_pool =
+                        Some(pools.get(1).cloned().unwrap_or_else(|| pools[0].clone()));
+                }
+                let executor = Arc::new(executor);
                 router = router.merge(
                     crate::collaboration_wf1a7::wf1a7_router(executor, wf1a7_targets).map_err(
                         |_| "PRIVATE_API_COLLABORATION_OWNER_WRITE_CONFIGURATION_INVALID",
@@ -9183,11 +9195,21 @@ async fn assemble_checked(
                 );
             }
             if !wf1a7_companies.is_empty() {
-                let executor = Arc::new(Wf1a7Executor {
+                let mut executor_inner = Wf1a7Executor {
                     pools: wf1a7_company_pools,
-                });
+                    default_pool: None,
+                };
+                if matches!(config.profile, Profile::Test) {
+                    executor_inner.default_pool =
+                        Some(pools.get(1).cloned().unwrap_or_else(|| pools[0].clone()));
+                }
+                let executor = Arc::new(executor_inner);
                 router = router.merge(
-                    crate::collaboration_wf1a7::wf1a7_company_router(executor, wf1a7_companies)
+                    crate::collaboration_wf1a7::wf1a7_company_router_with_default(
+                        executor,
+                        wf1a7_companies,
+                        matches!(config.profile, Profile::Test),
+                    )
                         .map_err(|_| "PRIVATE_API_COLLABORATION_OWNER_WRITE_COMPANY_CONFIGURATION_INVALID")?,
                 );
             }

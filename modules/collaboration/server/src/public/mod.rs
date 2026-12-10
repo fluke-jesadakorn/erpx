@@ -287,7 +287,8 @@ pub mod wf1a7_http {
     pub use crate::adapters::wf1a7::supported as owner_write_kind_supported;
     pub use crate::adapters::wf1a7_http::{
         OwnerWriteBackend, OwnerWriteCommand, OwnerWriteFuture, OwnerWriteRequest,
-        OwnerWriteTarget, owner_write_company_router, owner_write_router, owner_write_system_router,
+        OwnerWriteTarget, owner_write_company_router, owner_write_company_router_with_default,
+        owner_write_router, owner_write_system_router,
     };
 }
 

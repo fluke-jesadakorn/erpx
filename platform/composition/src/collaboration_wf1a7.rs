@@ -221,12 +221,26 @@ pub fn wf1a7_company_router(
     executor: Arc<dyn OwnerWriteExecutor>,
     companies: Vec<String>,
 ) -> Result<Router, BusinessError> {
+    wf1a7_company_router_with_default(executor, companies, false)
+}
+
+/// Test-profile variant: unregistered fixture companies fall back to the
+/// same backend (executor pool selection still applies per company).
+pub fn wf1a7_company_router_with_default(
+    executor: Arc<dyn OwnerWriteExecutor>,
+    companies: Vec<String>,
+    allow_default: bool,
+) -> Result<Router, BusinessError> {
     let backend: Arc<dyn OwnerWriteBackend> = Arc::new(Wf1a7Backend::new(executor));
     let pairs = companies
         .into_iter()
         .map(|company| (company, backend.clone()))
         .collect();
-    erpx_collaboration_server::public::wf1a7_http::owner_write_company_router(pairs)
+    let default_company = allow_default.then(|| backend.clone());
+    erpx_collaboration_server::public::wf1a7_http::owner_write_company_router_with_default(
+        pairs,
+        default_company,
+    )
 }
 
 /// Holding-scoped system backend for the workbook/job workers. The caller

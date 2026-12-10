@@ -91,6 +91,9 @@ struct AppState {
     targets: BTreeMap<(String, String), OwnerWriteTarget>,
     company_targets: BTreeMap<String, Arc<dyn OwnerWriteBackend>>,
     system_backend: Option<Arc<dyn OwnerWriteBackend>>,
+    /// Test-profile fallback for unregistered fixture companies; the
+    /// executor's pool selection still applies per company.
+    default_company: Option<Arc<dyn OwnerWriteBackend>>,
 }
 
 fn invalid() -> BusinessError {
@@ -176,7 +179,11 @@ async fn company_write(
 ) -> Response {
     let headers = request.headers().clone();
     let result = async {
-        let backend = state.company_targets.get(&company_id).ok_or_else(missing)?;
+        let backend = state
+            .company_targets
+            .get(&company_id)
+            .or(state.default_company.as_ref())
+            .ok_or_else(missing)?;
         let key = command_key(&headers)?;
         let command = decode(json_body(request).await?)?;
         backend
@@ -267,12 +274,22 @@ pub fn owner_write_router(targets: Vec<OwnerWriteTarget>) -> Result<Router, Busi
             targets: configured,
             company_targets: BTreeMap::new(),
             system_backend: None,
+            default_company: None,
         })))
 }
 
 /// System router keyed by exact Company id.
 pub fn owner_write_company_router(
     pairs: Vec<(String, Arc<dyn OwnerWriteBackend>)>,
+) -> Result<Router, BusinessError> {
+    owner_write_company_router_with_default(pairs, None)
+}
+
+/// Company-keyed router with an optional default backend for unregistered
+/// companies (Test-profile fixture companies).
+pub fn owner_write_company_router_with_default(
+    pairs: Vec<(String, Arc<dyn OwnerWriteBackend>)>,
+    default_company: Option<Arc<dyn OwnerWriteBackend>>,
 ) -> Result<Router, BusinessError> {
     let mut company_targets = BTreeMap::new();
     for (company, backend) in pairs {
@@ -292,6 +309,7 @@ pub fn owner_write_company_router(
             targets: BTreeMap::new(),
             company_targets,
             system_backend: None,
+            default_company,
         })))
 }
 
@@ -304,6 +322,7 @@ pub fn owner_write_system_router(backend: Arc<dyn OwnerWriteBackend>) -> Router 
             targets: BTreeMap::new(),
             company_targets: BTreeMap::new(),
             system_backend: Some(backend),
+            default_company: None,
         }))
 }
 
@@ -339,6 +358,7 @@ mod tests {
             targets: BTreeMap::from([((target.host.clone(), target.holding_slug.clone()), target)]),
             company_targets: BTreeMap::new(),
             system_backend: None,
+            default_company: None,
         })
     }
 
