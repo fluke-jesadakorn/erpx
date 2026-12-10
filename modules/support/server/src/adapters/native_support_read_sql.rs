@@ -47,8 +47,8 @@
 //! and no TypeScript SQL remains for these kinds.
 
 use erpx_platform_runtime_server::public::postgres::{PersistenceError, PgTransactionError};
-use erpx_platform_shared_server::public::{BusinessError, CompanyId, RecordId, UserId};
-use sqlx::{Connection, PgConnection};
+use erpx_platform_shared_server::public::{BusinessError, CompanyId, FailureKind, RecordId, UserId};
+use sqlx::{Connection, PgConnection, Row};
 
 /// A planned owner read. `kind` is the allow-listed discriminator, `sql` the
 /// exact statement the retired owner literal bound and `bind_count` the number
@@ -1370,6 +1370,53 @@ pub fn read_fragment(kind: &str) -> Option<&'static NativeSupportReadFragment> {
     FRAGMENTS.iter().find(|fragment| fragment.kind == kind)
 }
 
+/// Renumber `?` placeholders to `$1..$n` in bind order (the same rendering
+/// the composition probe applied to the registered statement).
+fn numbered(sql: &str) -> String {
+    let mut out = String::with_capacity(sql.len() + 8);
+    let mut index = 0_usize;
+    for ch in sql.chars() {
+        if ch == '?' {
+            index += 1;
+            out.push('$');
+            out.push_str(&index.to_string());
+        } else {
+            out.push(ch);
+        }
+    }
+    out
+}
+
+/// Execute the registered [`RD_SERVICE_TEAM_NAME`] statement verbatim
+/// (renumbered) on the caller's connection and return the single team
+/// name for `[team_id, company_id]`, or `None` when no team with that id
+/// exists in the company. If the statement were ever missing from the
+/// closed registry this fails closed with Business
+/// `SERVICE_TEAM_NAME_UNAVAILABLE` (Unavailable, "The service team name
+/// read is unavailable.") instead of returning a name.
+pub async fn service_team_name(
+    connection: &mut PgConnection,
+    team_id: &str,
+    company_id: &str,
+) -> Result<Option<String>, PgTransactionError<BusinessError>> {
+    let statement = read_statement(RD_SERVICE_TEAM_NAME).ok_or_else(|| {
+        PgTransactionError::<BusinessError>::Business(BusinessError::new(
+            FailureKind::Unavailable,
+            "SERVICE_TEAM_NAME_UNAVAILABLE",
+            "The service team name read is unavailable.",
+        ))
+    })?;
+    let row = sqlx::query(sqlx::AssertSqlSafe(numbered(statement.sql)))
+        .bind(team_id)
+        .bind(company_id)
+        .fetch_optional(connection)
+        .await?;
+    row.as_ref()
+        .map(|row| row.try_get::<String, _>("name"))
+        .transpose()
+        .map_err(Into::into)
+}
+
 /// The closed Support caller-unit guard registry. The route returns the fixed
 /// boolean condition only; callers pass it to the unchanged Workflow assertion
 /// writer on their own open unit.
@@ -2093,5 +2140,82 @@ mod tests {
         assert!(enforced.sql.contains("AND (?::text IS NULL OR pa.id=?::text)"));
         assert!(!enforced.sql.contains(';'));
         assert!(read_statement("support_rd_ticket_source_pms_ids_select").is_none());
+    }
+}
+
+#[cfg(test)]
+#[path = "../../../../../tests/support/rust-postgres.rs"]
+mod fixture;
+
+#[cfg(test)]
+mod service_team_name_tests {
+    use super::*;
+
+    use erpx_platform_runtime_server::public::postgres::{
+        DatabasePool, MigrationTrack, load_migrations, migrate_database,
+    };
+
+    #[test]
+    fn numbered_renumbers_placeholders_in_bind_order() {
+        assert_eq!(numbered("a=? AND b=? AND c=?"), "a=$1 AND b=$2 AND c=$3");
+        assert_eq!(numbered("no binds"), "no binds");
+    }
+
+    #[test]
+    fn service_team_name_statement_is_registered_with_two_binds() {
+        let statement = read_statement(RD_SERVICE_TEAM_NAME).expect("team name read");
+        assert_eq!(statement.sql, SQL_SERVICE_TEAM_NAME);
+        assert_eq!(statement.bind_count, 2);
+    }
+
+    async fn setup(pool: &DatabasePool) {
+        let root =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
+        let files = load_migrations(root, MigrationTrack::HoldingWrite)
+            .await
+            .unwrap();
+        migrate_database(pool, MigrationTrack::HoldingWrite, &files)
+            .await
+            .unwrap();
+        sqlx::raw_sql(
+            "INSERT INTO service_teams(id,company_id,name,active,version,configuration_json,created_by,created_at,updated_at) VALUES \
+             ('team-1','company','Team One',1,1,'{}','fixture',0,0),\
+             ('team-2','other-co','Foreign Team',1,1,'{}','fixture',0,0)",
+        )
+        .execute(pool.raw())
+        .await
+        .unwrap();
+    }
+
+    #[tokio::test]
+    async fn service_team_name_hit_and_miss_over_postgres() {
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            return;
+        }
+        fixture::with_database(2, |pool| async move {
+            setup(&pool).await;
+            let mut connection = pool.raw().acquire().await.unwrap();
+            assert_eq!(
+                service_team_name(&mut connection, "team-1", "company")
+                    .await
+                    .unwrap()
+                    .as_deref(),
+                Some("Team One")
+            );
+            // Foreign-company and unknown ids are misses, never errors.
+            assert_eq!(
+                service_team_name(&mut connection, "team-1", "other-co")
+                    .await
+                    .unwrap(),
+                None
+            );
+            assert_eq!(
+                service_team_name(&mut connection, "team-9", "company")
+                    .await
+                    .unwrap(),
+                None
+            );
+        })
+        .await;
     }
 }
