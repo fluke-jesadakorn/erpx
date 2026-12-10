@@ -21,6 +21,9 @@ use erpx_finance_server::public::finance_expansion_work::{
     FinanceExpansionPurchaseCapability, FinanceExpansionWorkActor,
     FinanceExpansionWorkPurchaseAccess, read_finance_expansion_work_bundle,
 };
+use erpx_finance_server::public::refund_work::{
+    RefundSourcePurchaseFact, RefundWorkActor, RefundWorkPurchaseAccess, read_refund_work_rows,
+};
 use erpx_identity_access_server::public::effective_authority::AuthorizedWorkContext;
 use erpx_identity_access_server::public::work_context::WorkScopeKind;
 use erpx_learning_server::public::learning::AssignmentRow;
@@ -44,7 +47,8 @@ use erpx_work_projection_server::public::work_capability_probes::{
 use erpx_work_projection_server::public::work_snapshot_read::{
     BenefitWorkRows, CustomerAccessWorkRows, DomainWorkProbe, ExpenseWorkRow,
     FinanceExpansionWorkRows, LeaveWorkRow, LegalWorkRows, OvertimeWorkPresentationRow,
-    QualityAlertWorkRow, StaffTaskWorkRow, StockCountWorkRow, SupportAlertWorkRows,
+    QualityAlertWorkRow, RefundWorkRows, StaffTaskWorkRow, StockCountWorkRow,
+    SupportAlertWorkRows,
     TransferWorkRow,
 };
 use erpx_work_projection_server::public::work_snapshot_sources::BenefitElectionWorkRow;
@@ -172,6 +176,75 @@ fn bangkok_today(now: TimestampMillis) -> String {
     format!("{year:04}-{month:02}-{day:02}")
 }
 
+/// Granted-decision axes (TS `codes[purpose] === "GRANTED"`), independent
+/// of enforcement mode — the document-history capability selection reads
+/// grants, then checks the selected capability against the mode.
+async fn purchase_grants(
+    connection: &mut PgConnection,
+    holding: &HoldingId,
+    company: &CompanyId,
+    capabilities: &[&str],
+    mode: PackageEnforcementMode,
+    now: TimestampMillis,
+) -> Result<Vec<(String, bool)>, Error> {
+    let catalogue = current_package_catalogue()?;
+    let mut reader =
+        PgCompanyPurchaseReader::new(holding.clone(), company.clone(), connection, &catalogue);
+    let inspection = reader
+        .inspect(
+            &PurchaseRequest {
+                capabilities: capabilities.iter().map(|cap| (*cap).to_owned()).collect(),
+                purpose: CapabilityPurpose::History,
+                mode,
+            },
+            now,
+        )
+        .await?;
+    Ok(capabilities
+        .iter()
+        .map(|capability| {
+            let granted = inspection
+                .access
+                .iter()
+                .find(|access| access.capability == *capability)
+                .is_some_and(|access| {
+                    access.decision.code
+                        == erpx_commercial_server::public::purchases::PackageDecisionCode::Granted
+                });
+            ((*capability).to_owned(), granted)
+        })
+        .collect())
+}
+
+/// One retained document-history probe (`[id, companyId]` binds): the
+/// obligation's source document selects its history capability.
+async fn document_history_probe(
+    connection: &mut PgConnection,
+    kind: &str,
+    id: &str,
+    company_id: &str,
+) -> Result<bool, Error> {
+    let statement = erpx_finance_server::public::native_finance_read::read_statement(kind)
+        .ok_or_else(|| -> Error { unavailable::<()>().unwrap_err() })?;
+    let mut sql = String::with_capacity(statement.sql.len() + 8);
+    let mut index = 0usize;
+    for ch in statement.sql.chars() {
+        if ch == '?' {
+            index += 1;
+            sql.push('$');
+            sql.push_str(&index.to_string());
+        } else {
+            sql.push(ch);
+        }
+    }
+    let row = sqlx::query(sqlx::AssertSqlSafe(sql))
+        .bind(id)
+        .bind(company_id)
+        .fetch_optional(connection)
+        .await?;
+    Ok(row.is_some())
+}
+
 fn scope_kind(kind: WorkScopeKind) -> &'static str {
     match kind {
         WorkScopeKind::Holding => "holding",
@@ -271,6 +344,158 @@ impl DomainWorkProbe for WorkSnapshotProbe {
         _now: TimestampMillis,
     ) -> PgWorkFuture<'a, Vec<AssignmentRow>, BusinessError> {
         Box::pin(async move { unavailable() })
+    }
+
+    fn refund_rows<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        current: &'a AuthorizedWorkContext,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, RefundWorkRows, BusinessError>
+    {
+        Box::pin(async move {
+            let selected = current.selection();
+            let workspace = selected.workspace();
+            let actor = RefundWorkActor {
+                user_id: current.user_id().as_str().to_owned(),
+                company_id: workspace.company_id.as_str().to_owned(),
+                branch_id: workspace
+                    .branch_id
+                    .as_ref()
+                    .map(|id| id.as_str().to_owned()),
+                department_id: workspace
+                    .department_id
+                    .as_ref()
+                    .map(|id| id.as_str().to_owned()),
+                person_user_ids: current
+                    .command_iam_metadata()
+                    .person_user_ids
+                    .iter()
+                    .map(|id| id.as_str().to_owned())
+                    .collect(),
+                has_finance_read: current.has_permission("finance.read"),
+                has_finance_approve: current.has_permission("finance.approve"),
+                has_finance_pay: current.has_permission("finance.pay"),
+            };
+            let mode = crate::finance_supplier_batch::supplier_batch_purchase_mode()
+                .map_err(PgTransactionError::Business)?;
+            let capabilities = [
+                "finance.banking",
+                "finance.sales-posting",
+                "finance.inventory-valuation",
+            ];
+            let (access, axes) = match mode {
+                PackageEnforcementMode::Disabled => (None, Vec::new()),
+                _ => {
+                    let axes = purchase_axes(
+                        connection,
+                        current.holding_id(),
+                        &workspace.company_id,
+                        &capabilities,
+                        &[CapabilityPurpose::History, CapabilityPurpose::SettleExisting],
+                        mode,
+                        now,
+                    )
+                    .await?;
+                    let in_scope = finance_current_scope(connection, current).await?;
+                    let any_history = in_scope
+                        && capabilities.iter().any(|cap| {
+                            axis(&axes, cap, CapabilityPurpose::History)
+                        });
+                    (
+                        Some(RefundWorkPurchaseAccess {
+                            any_history,
+                            enforced: mode == PackageEnforcementMode::Enforced,
+                        }),
+                        axes,
+                    )
+                }
+            };
+            let rows = read_refund_work_rows(connection, &actor, access.as_ref()).await?;
+            if mode == PackageEnforcementMode::Disabled {
+                return Ok(RefundWorkRows {
+                    rows: rows.into_iter().map(|row| (row, None)).collect(),
+                });
+            }
+            // Retained `requireFinanceDocumentHistory` selection for
+            // kind=refund: base finance.banking when granted, else the
+            // first granted foundation (sales-posting, then
+            // inventory-valuation) whose document-history probe matches.
+            // Other foundations probe FALSE for refunds and never select.
+            let grants = purchase_grants(
+                connection,
+                current.holding_id(),
+                &workspace.company_id,
+                &capabilities,
+                mode,
+                now,
+            )
+            .await?;
+            let granted = |cap: &str| {
+                grants
+                    .iter()
+                    .find(|(name, _)| name == cap)
+                    .is_some_and(|(_, allowed)| *allowed)
+            };
+            let mut paired = Vec::with_capacity(rows.len());
+            for row in rows {
+                let mut capability = "finance.banking";
+                if !granted("finance.banking") {
+                    if granted("finance.sales-posting")
+                        && document_history_probe(
+                            connection,
+                            "finance_rd_document_history_refund_sales",
+                            &row.id,
+                            &actor.company_id,
+                        )
+                        .await?
+                    {
+                        capability = "finance.sales-posting";
+                    } else if granted("finance.inventory-valuation")
+                        && document_history_probe(
+                            connection,
+                            "finance_rd_document_history_refund_inventory",
+                            &row.id,
+                            &actor.company_id,
+                        )
+                        .await?
+                    {
+                        capability = "finance.inventory-valuation";
+                    }
+                }
+                // Retained `checkPurchasedCapability` on the selected
+                // capability: a mode refusal propagates fail-closed.
+                if !axis(&axes, capability, CapabilityPurpose::History) {
+                    let catalogue = current_package_catalogue()?;
+                    let mut reader = PgCompanyPurchaseReader::new(
+                        current.holding_id().clone(),
+                        workspace.company_id.clone(),
+                        connection,
+                        &catalogue,
+                    );
+                    let inspection = reader
+                        .inspect(
+                            &PurchaseRequest {
+                                capabilities: vec![capability.to_owned()],
+                                purpose: CapabilityPurpose::History,
+                                mode,
+                            },
+                            now,
+                        )
+                        .await?;
+                    inspection.require_allowed()?;
+                }
+                let fact = RefundSourcePurchaseFact {
+                    capability: capability.to_owned(),
+                    settle_existing: axis(&axes, capability, CapabilityPurpose::SettleExisting),
+                    history: axis(&axes, capability, CapabilityPurpose::History),
+                };
+                paired.push((row, Some(fact)));
+            }
+            Ok(RefundWorkRows {
+                rows: paired,
+            })
+        })
     }
 
     fn finance_expansion_rows<'a>(
