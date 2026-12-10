@@ -165,7 +165,7 @@ const EXPENSE_COLUMNS: &str = "x.id,x.company_id,x.request_kind,x.payee_party_id
 const EXPENSE_FROM: &str = "FROM finance_expenses x \
  LEFT JOIN hr_people p ON p.id=x.employee_id AND p.company_id=x.company_id AND p.merged_into_id IS NULL";
 
-fn map_expense_row(row: sqlx::postgres::PgRow) -> Result<ExpenseRow, sqlx::Error> {
+pub(crate) fn map_expense_row(row: sqlx::postgres::PgRow) -> Result<ExpenseRow, sqlx::Error> {
     Ok(ExpenseRow {
         id: row.try_get("id")?,
         company_id: row.try_get("company_id")?,

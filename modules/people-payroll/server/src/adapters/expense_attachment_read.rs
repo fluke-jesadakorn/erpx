@@ -17,8 +17,12 @@
 //! claimant/creator/preparer/approver, a reader-permission holder
 //! (`is_reader`), or a shared selected branch/department scope. The TS
 //! `iam_same_person` alias resolution, workflow-participant/audit-reader
-//! recheck and assignment `expense.review.read` scope predicate remain
-//! composition duties on this same connection, as do current-assignment
+//! recheck and assignment `expense.review.read` scope predicate are
+//! landed owner-side in `expense_attachment_authority` (registered
+//! visible-row/audit/participant plans verbatim plus the pure
+//! same-person comparison) for composition to bind 1:1 alongside this
+//! facade; they remain composition-orchestrated, as does
+//! current-assignment
 //! freshness (the composition `SelectedAssignment` authorizer) and the
 //! purchased-capability gates (the `people.expenses` purchased-read
 //! wrapper around the whole `paymentDraft` read; the purchased
