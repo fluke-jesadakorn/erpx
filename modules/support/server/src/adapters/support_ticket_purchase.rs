@@ -4,9 +4,11 @@
 //! (`support.evidence`, history + settle-existing post-map),
 //! incident reads (`support.incidents`, history + new-work
 //! post-map), SLA reads (`support.sla`, history + settle
-//! post-map) and ticket recipients (`support.tickets`,
-//! settle-existing) — see `adapters/read-runtime.ts` for the
-//! shared runtime semantics.
+//! post-map), ticket recipients (`support.tickets`,
+//! settle-existing), and the soft history gates (calendar /
+//! executive evidence reads: denied history maps to the empty
+//! result, never a refusal) — see `adapters/read-runtime.ts` for
+//! the shared runtime semantics.
 //!
 //! Retained order mirrored exactly: the gate runs **before** the
 //! ticket read (and before the read's authorize/visibility
@@ -668,6 +670,192 @@ pub async fn read_ticket_recipients_after_settle_gate<P: SupportTicketPurchasePo
     )
     .await?;
     crate::adapters::support_ticket_read::read_ticket_recipients(c, scope, ticket_id).await
+}
+
+/// Pure soft-history axis (`purchase(capability).history` after
+/// mode forcing): `disabled`/`shadow` grant, `enforced` reads the
+/// raw history decision. Soft sites map `false` to their empty
+/// result instead of denying.
+pub fn support_soft_history_allowed(
+    mode: SupportPackageEnforcementMode,
+    facts: &SupportTicketPurchaseFacts,
+) -> bool {
+    mode != SupportPackageEnforcementMode::Enforced || facts.history.allowed
+}
+
+/// Executive metric ids and their purchase capabilities (TS
+/// `metricCapabilities` closed table).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SupportMetricId {
+    OpenSupportTickets,
+    OverdueSupportSla,
+    ActiveSupportIncidents,
+}
+
+impl SupportMetricId {
+    pub fn from_wire(value: &str) -> Option<Self> {
+        match value {
+            "open-support-tickets" => Some(Self::OpenSupportTickets),
+            "overdue-support-sla" => Some(Self::OverdueSupportSla),
+            "active-support-incidents" => Some(Self::ActiveSupportIncidents),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::OpenSupportTickets => "open-support-tickets",
+            Self::OverdueSupportSla => "overdue-support-sla",
+            Self::ActiveSupportIncidents => "active-support-incidents",
+        }
+    }
+}
+
+/// Soft-history allowed for `support.tickets` under an explicitly
+/// resolved mode: `disabled` grants without consulting the port,
+/// otherwise the port's raw history axis decides.
+pub async fn support_tickets_soft_history_allowed_with_mode<P: SupportTicketPurchasePort>(
+    c: &mut PgConnection,
+    purchases: &P,
+    company_id: &str,
+    mode: SupportPackageEnforcementMode,
+) -> Result<bool, Error> {
+    if mode == SupportPackageEnforcementMode::Disabled {
+        return Ok(true);
+    }
+    let facts = purchases
+        .purchased_access(c, company_id)
+        .await
+        .map_err(Error::from)?;
+    Ok(support_soft_history_allowed(mode, &facts))
+}
+
+/// Soft-history allowed for `support.tickets` with the
+/// process-env mode resolved at call time.
+pub async fn support_tickets_soft_history_allowed<P: SupportTicketPurchasePort>(
+    c: &mut PgConnection,
+    purchases: &P,
+    company_id: &str,
+) -> Result<bool, Error> {
+    let mode = support_package_enforcement_mode().map_err(Error::from)?;
+    support_tickets_soft_history_allowed_with_mode(c, purchases, company_id, mode).await
+}
+
+/// Soft-history allowed for `support.incidents` under an
+/// explicitly resolved mode (calendar read2 / executive incident
+/// search soft sites).
+pub async fn support_incidents_soft_history_allowed_with_mode<
+    P: SupportIncidentsPurchasePort,
+>(
+    c: &mut PgConnection,
+    purchases: &P,
+    company_id: &str,
+    mode: SupportPackageEnforcementMode,
+) -> Result<bool, Error> {
+    if mode == SupportPackageEnforcementMode::Disabled {
+        return Ok(true);
+    }
+    let facts = purchases
+        .purchased_access(c, company_id)
+        .await
+        .map_err(Error::from)?;
+    Ok(support_soft_history_allowed(mode, &facts))
+}
+
+/// Soft-history allowed for `support.incidents` with process-env mode.
+pub async fn support_incidents_soft_history_allowed<P: SupportIncidentsPurchasePort>(
+    c: &mut PgConnection,
+    purchases: &P,
+    company_id: &str,
+) -> Result<bool, Error> {
+    let mode = support_package_enforcement_mode().map_err(Error::from)?;
+    support_incidents_soft_history_allowed_with_mode(c, purchases, company_id, mode).await
+}
+
+/// Soft-history allowed for `support.sla` under an explicitly
+/// resolved mode (executive overdue soft sites).
+pub async fn support_sla_soft_history_allowed_with_mode<P: SupportSlaPurchasePort>(
+    c: &mut PgConnection,
+    purchases: &P,
+    company_id: &str,
+    mode: SupportPackageEnforcementMode,
+) -> Result<bool, Error> {
+    if mode == SupportPackageEnforcementMode::Disabled {
+        return Ok(true);
+    }
+    let facts = purchases
+        .purchased_access(c, company_id)
+        .await
+        .map_err(Error::from)?;
+    Ok(support_soft_history_allowed(mode, &facts))
+}
+
+/// Soft-history allowed for `support.sla` with process-env mode.
+pub async fn support_sla_soft_history_allowed<P: SupportSlaPurchasePort>(
+    c: &mut PgConnection,
+    purchases: &P,
+    company_id: &str,
+) -> Result<bool, Error> {
+    let mode = support_package_enforcement_mode().map_err(Error::from)?;
+    support_sla_soft_history_allowed_with_mode(c, purchases, company_id, mode).await
+}
+
+/// Hard metric gate (`readExecutiveMetricProjection`:
+/// `requirePurchase(metricCapabilities[id])`, history purpose)
+/// dispatched over the three capability ports by closed metric id
+/// under an explicitly resolved mode.
+pub async fn require_support_metric_purchase_with_mode<
+    T: SupportTicketPurchasePort,
+    S: SupportSlaPurchasePort,
+    I: SupportIncidentsPurchasePort,
+>(
+    c: &mut PgConnection,
+    ticket_purchases: &T,
+    sla_purchases: &S,
+    incident_purchases: &I,
+    company_id: &str,
+    metric: SupportMetricId,
+    mode: SupportPackageEnforcementMode,
+) -> Result<(), Error> {
+    match metric {
+        SupportMetricId::OpenSupportTickets => {
+            require_support_ticket_purchase_with_mode(c, ticket_purchases, company_id, mode)
+                .await
+        }
+        SupportMetricId::OverdueSupportSla => {
+            require_support_sla_purchase_with_mode(c, sla_purchases, company_id, mode).await
+        }
+        SupportMetricId::ActiveSupportIncidents => {
+            require_support_incidents_purchase_with_mode(c, incident_purchases, company_id, mode)
+                .await
+        }
+    }
+}
+
+/// Soft metric history map (`supportMetricHistoryAccess`): the
+/// mode-applied history allowance per closed metric id, in TS
+/// table order. `disabled` grants all without consulting ports;
+/// otherwise each capability port is consulted once in table
+/// order and the first port failure propagates.
+pub async fn support_metric_history_access_with_mode<
+    T: SupportTicketPurchasePort,
+    S: SupportSlaPurchasePort,
+    I: SupportIncidentsPurchasePort,
+>(
+    c: &mut PgConnection,
+    ticket_purchases: &T,
+    sla_purchases: &S,
+    incident_purchases: &I,
+    company_id: &str,
+    mode: SupportPackageEnforcementMode,
+) -> Result<[bool; 3], Error> {
+    Ok([
+        support_tickets_soft_history_allowed_with_mode(c, ticket_purchases, company_id, mode)
+            .await?,
+        support_sla_soft_history_allowed_with_mode(c, sla_purchases, company_id, mode).await?,
+        support_incidents_soft_history_allowed_with_mode(c, incident_purchases, company_id, mode)
+            .await?,
+    ])
 }
 
 #[cfg(test)]
@@ -1406,6 +1594,151 @@ mod tests {
                     other => panic!("expected business unavailable, got {other:?}"),
                 }
             }
+            transaction.rollback().await.unwrap();
+        })
+        .await;
+    }
+
+    #[test]
+    fn soft_history_axis_and_metric_ids_match_retained_tables() {
+        use SupportPackageEnforcementMode::*;
+        let denied = denied_history(SupportTicketPurchaseCode::PackageRequired);
+        assert!(support_soft_history_allowed(Disabled, &denied));
+        assert!(support_soft_history_allowed(Shadow, &denied));
+        assert!(!support_soft_history_allowed(Enforced, &denied));
+        assert!(support_soft_history_allowed(Enforced, &granted()));
+        for (wire, metric) in [
+            ("open-support-tickets", SupportMetricId::OpenSupportTickets),
+            ("overdue-support-sla", SupportMetricId::OverdueSupportSla),
+            ("active-support-incidents", SupportMetricId::ActiveSupportIncidents),
+        ] {
+            assert_eq!(SupportMetricId::from_wire(wire), Some(metric));
+            assert_eq!(metric.as_str(), wire);
+        }
+        assert_eq!(SupportMetricId::from_wire("support.tickets"), None);
+    }
+
+    #[tokio::test]
+    async fn soft_gates_empty_instead_of_denying_over_postgres() {
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            return;
+        }
+        fixture::with_database(2, |pool| async move {
+            setup(&pool).await;
+            let mut connection = pool.raw().acquire().await.unwrap();
+            let mut transaction = connection.begin().await.unwrap();
+            let denied = StubPurchases {
+                facts: denied_history(SupportTicketPurchaseCode::PackageRequired),
+                calls: AtomicUsize::new(0),
+            };
+            // Enforced denied history: soft false per capability,
+            // port consulted exactly once each.
+            assert!(!support_tickets_soft_history_allowed_with_mode(
+                &mut transaction,
+                &denied,
+                "company",
+                SupportPackageEnforcementMode::Enforced,
+            )
+            .await
+            .unwrap());
+            assert!(!support_incidents_soft_history_allowed_with_mode(
+                &mut transaction,
+                &denied,
+                "company",
+                SupportPackageEnforcementMode::Enforced,
+            )
+            .await
+            .unwrap());
+            assert!(!support_sla_soft_history_allowed_with_mode(
+                &mut transaction,
+                &denied,
+                "company",
+                SupportPackageEnforcementMode::Enforced,
+            )
+            .await
+            .unwrap());
+            assert_eq!(denied.calls.load(Ordering::SeqCst), 3);
+
+            // Shadow forces the soft axis true despite raw denial.
+            assert!(support_tickets_soft_history_allowed_with_mode(
+                &mut transaction,
+                &denied,
+                "company",
+                SupportPackageEnforcementMode::Shadow,
+            )
+            .await
+            .unwrap());
+
+            // Disabled: fail-loud defaults stay silent, all true.
+            assert!(support_tickets_soft_history_allowed_with_mode(
+                &mut transaction,
+                &NoSupportTicketPurchasePort,
+                "company",
+                SupportPackageEnforcementMode::Disabled,
+            )
+            .await
+            .unwrap());
+            assert!(support_incidents_soft_history_allowed_with_mode(
+                &mut transaction,
+                &NoSupportIncidentsPurchasePort,
+                "company",
+                SupportPackageEnforcementMode::Disabled,
+            )
+            .await
+            .unwrap());
+            assert!(support_sla_soft_history_allowed_with_mode(
+                &mut transaction,
+                &NoSupportSlaPurchasePort,
+                "company",
+                SupportPackageEnforcementMode::Disabled,
+            )
+            .await
+            .unwrap());
+
+            // Metric hard gate dispatches per capability: sla
+            // denial carries its code; tickets port untouched.
+            let sla_denied = StubPurchases {
+                facts: denied_history(SupportTicketPurchaseCode::PackageInactive),
+                calls: AtomicUsize::new(0),
+            };
+            let error = require_support_metric_purchase_with_mode(
+                &mut transaction,
+                &denied,
+                &sla_denied,
+                &denied,
+                "company",
+                SupportMetricId::OverdueSupportSla,
+                SupportPackageEnforcementMode::Enforced,
+            )
+            .await
+            .unwrap_err();
+            match error {
+                Error::Business(error) => {
+                    assert_eq!(error.kind, FailureKind::Forbidden);
+                    assert_eq!(error.code, "PACKAGE_INACTIVE");
+                }
+                other => panic!("expected business refusal, got {other:?}"),
+            }
+            assert_eq!(sla_denied.calls.load(Ordering::SeqCst), 1);
+
+            // Metric soft map in table order [tickets, sla, incidents].
+            let map = support_metric_history_access_with_mode(
+                &mut transaction,
+                &StubPurchases {
+                    facts: granted(),
+                    calls: AtomicUsize::new(0),
+                },
+                &sla_denied,
+                &StubPurchases {
+                    facts: granted(),
+                    calls: AtomicUsize::new(0),
+                },
+                "company",
+                SupportPackageEnforcementMode::Enforced,
+            )
+            .await
+            .unwrap();
+            assert_eq!(map, [true, false, true]);
             transaction.rollback().await.unwrap();
         })
         .await;
