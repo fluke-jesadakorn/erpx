@@ -9769,6 +9769,12 @@
         "commit": "f32c6308de6ccb103db446c228351c1717f8b5ea",
         "bundles": [],
         "evidence": "Operations guard normalization: the single operations descriptor (nativeOperationsGuard, inherited by all operations guards) now spread-merges caller context, widens to the full workflow contract, and forwards merged context with creation-default fills to assertionPlan + inner descriptor; untouched fallback preserved. Suite 7/7 under the official runner after catalogue registration, operations unit dir 334/334, tsc clean. Census of remaining variants: group A replace-not-merge (commerce, manufacturing x2, planning x2, procurement, quality x2) and group B merge-but-subset (collaboration, maintenance x3, manage-erpx, crm, projects, records, inventory, people-payroll x3, finance, pms, agent x2, marketing, pos) — commerce normalization in progress on the same session."
+      },
+      {
+        "at": "2026-12-10T07:33:31.936Z",
+        "commit": "e8197770742d13803a86f4ee3f69b4e9cdfeec62",
+        "bundles": [],
+        "evidence": "Commerce guard normalization: both descriptors in native-commerce-read.ts normalized (guard widened with holdingId + spread-merge + merged forwarding with creation defaults; write statement widened additively, execution already db-honoring). bind() left as deliberate no-op (bind semantics, separate decision). New suite 8/8 under the official runner after catalogue registration; native-commerce-read 55/55; tsc clean. The 30 read-tail pin failures in the commerce dir are pre-existing registry/KPI drift from merged refactors (STATEMENTS.len 183, SELECT KPI 210 vs 147) — flagged for a separate recount slice, untouched here. Manufacturing normalization in progress."
       }
     ],
     "historicalExecutionPlans": [
