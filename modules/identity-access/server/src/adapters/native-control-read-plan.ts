@@ -1400,7 +1400,12 @@ export function planIdentityGuard(
 }
 
 /** Plan one registered lock/read lazily and hand the caller a normal statement
- * descriptor. The plan and the statement both run on the caller's open unit. */
+ * descriptor. The plan and the statement both run on the caller's open unit.
+ * Caller-unit flushes supply `{companyId, db, key, now}` through withContext;
+ * forward it to the Workflow assertion so it executes on that unit instead of
+ * the separate holding wave3-execute transaction. Without a caller context
+ * the inner descriptor is left untouched and keeps that fallback, including
+ * its error mapping. */
 export function planIdentityAssertion(
   database: SqlDatabase,
   key: string,
@@ -1408,18 +1413,25 @@ export function planIdentityAssertion(
   kind: string,
   values: readonly unknown[],
 ): SqlStatement {
-  let context: { db?: SqlDatabase; key?: string } | undefined;
+  let context: { holdingId?: string; companyId?: string; db?: SqlDatabase; key?: string; now?: number } | undefined;
   const bound = [...values];
   const execute = async (): Promise<SqlResult<Record<string, unknown>>> => {
     const plan = await planIdentityControlRead(kind, bound);
-    return assertionPlan(context?.db ?? database, context?.key ?? key, step, plan).run();
+    const guard = assertionPlan(context?.db ?? database, context?.key ?? key, step, plan);
+    if (!context) return guard.run();
+    return guard.withContext({
+      ...context,
+      db: context.db ?? database,
+      key: context.key ?? key,
+      now: context.now ?? Date.now(),
+    }).run();
   };
   const descriptor = {
     __nativeWrite: true as const,
     kind,
     values: bound,
     bind(...extra: unknown[]) { bound.push(...extra); return descriptor; },
-    withContext(next: { db?: SqlDatabase; key?: string }) { context = { ...context, ...next }; return descriptor; },
+    withContext(next: { holdingId?: string; companyId?: string; db?: SqlDatabase; key?: string; now?: number }) { context = { ...context, ...next }; return descriptor; },
     run() { return execute(); },
     async first() { await execute(); return null; },
     async all() { return execute() as unknown as SqlResult; },
