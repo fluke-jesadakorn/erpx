@@ -8,6 +8,7 @@ pub mod order_flow;
 pub mod order_http;
 pub mod quality_masters;
 pub mod quality_product_read;
+pub mod quality_hold_origin;
 pub mod quality_receipt_origin;
 pub mod quality_receipt_origin_read;
 pub mod quality_return_join;
