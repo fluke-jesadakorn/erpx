@@ -1,5 +1,6 @@
 pub mod expense;
 pub mod expense_attachment_read;
+pub mod expense_flow_facts;
 pub mod expense_route;
 pub mod expense_work;
 pub mod expense_approval;
