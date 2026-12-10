@@ -15,3 +15,5 @@ pub(crate) mod count_submission;
 pub(crate) mod field_visit_bind;
 
 pub(crate) mod field_visit_intake;
+
+pub mod portal_collaboration_policy;

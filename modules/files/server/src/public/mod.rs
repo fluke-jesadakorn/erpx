@@ -5,6 +5,7 @@ pub mod legal_citation_metadata;
 pub mod legal_import_evidence;
 pub mod malware_scanner;
 pub mod media_signature;
+pub mod portal_collaboration_policy;
 pub mod portal_support_evidence;
 pub mod preview;
 
