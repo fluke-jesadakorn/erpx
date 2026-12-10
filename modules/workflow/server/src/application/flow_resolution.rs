@@ -95,6 +95,23 @@ pub trait WorkforceFlowPurchaseGuard: Send + Sync {
     ) -> PgWorkFuture<'a, Option<PurchasedAccess>, BusinessError>;
 }
 
+/// The Finance legacy-journal fence the retained flow-routing
+/// adapter runs before resolving `journal`
+/// (`requireLegacyFinanceJournal`): a native Field-owned journal is
+/// refused `Unavailable`, which fails the whole batch (it is neither
+/// `Forbidden` nor `NotFound`). There is no access fact and no
+/// decoration for journal. Composition binds the Finance owner port
+/// (`require_journal_flow_read`) here.
+pub trait JournalFlowGuard: Send + Sync {
+    fn journal_guard<'a>(
+        &'a self,
+        connection: &'a mut sqlx::PgConnection,
+        actor: &'a FlowResolutionActor,
+        id: &'a str,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, (), BusinessError>;
+}
+
 /// The retained `companyAuthority(actor)` read for the default
 /// `organization.manage` permission. A `false` result is a fact, never
 /// an error: scoped or non-manager actors simply resolve

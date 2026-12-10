@@ -292,6 +292,8 @@ pub struct DefinitionInputs {
     /// `peopleRequestRoute` steps, read only when no approval steps
     /// are saved (the retained definitions condition).
     pub leave_route_steps: Vec<LeaveRouteStep>,
+    /// Stock-GL primary of the linked order flow (journal only).
+    pub journal_source_primary: Option<String>,
 }
 
 /// One `peopleRequestRoute` step for a leave with no saved steps.
@@ -701,6 +703,18 @@ pub fn definitions(
                 _ => current,
             };
             terminal = terminal || current == "approved";
+        }
+        FlowKind::Journal => {
+            steps.push(step(
+                "draft",
+                "finance_approver",
+                role_ids(&["finance_approver", "holding_owner"], true),
+                inputs.journal_source_primary.clone(),
+            ));
+            if current == "in_review" {
+                current = "draft".to_owned();
+            }
+            terminal = terminal || current == "posted";
         }
         FlowKind::StockCount | FlowKind::Transfer => {
             let transfer = kind == FlowKind::Transfer;
@@ -1319,6 +1333,33 @@ mod tests {
             reporting_chain(&broken, "p1").unwrap_err().code,
             "MANAGER_UNAVAILABLE"
         );
+    }
+
+    #[test]
+    fn journal_definitions_prefer_stock_gl_primary_and_remap() {
+        let row = row_of(vec![
+            ("status", "in_review"),
+            ("created_by", "creator"),
+            ("requester_user_id", "owner"),
+        ]);
+        let inputs = DefinitionInputs {
+            role_pools: pools(vec![
+                ("finance_approver", vec!["owner", "fin"]),
+                ("holding_owner", vec!["boss"]),
+            ]),
+            journal_source_primary: Some("fin".into()),
+            ..DefinitionInputs::default()
+        };
+        let resolved = definitions(FlowKind::Journal, &row, &inputs).unwrap();
+        assert_eq!(resolved.steps.len(), 1);
+        assert_eq!(resolved.steps[0].key, "draft");
+        assert_eq!(resolved.steps[0].ids, ["fin", "boss"]);
+        assert_eq!(resolved.steps[0].preferred.as_deref(), Some("fin"));
+        assert_eq!(resolved.current, "draft");
+
+        let posted = row_of(vec![("status", "posted"), ("created_by", "creator")]);
+        let resolved = definitions(FlowKind::Journal, &posted, &inputs).unwrap();
+        assert!(resolved.terminal);
     }
 
     #[test]

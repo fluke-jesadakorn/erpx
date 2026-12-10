@@ -137,6 +137,7 @@ pub mod sales_receipts;
 pub mod sales_invoice_edit;
 
 pub mod finance_invoice_read;
+pub mod journal_flow_guard;
 
 pub mod finance_setup;
 
@@ -166,6 +167,7 @@ pub mod supplier_batch;
 pub mod commerce_reservation_party;
 
 pub mod pms_import_opening;
+pub mod pms_money_capture;
 pub mod portal_commerce_locks;
 
 pub mod finance_owner_write;

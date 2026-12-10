@@ -10,6 +10,7 @@ pub(crate) mod field_attachment_routing;
 pub(crate) mod field_history_candidates;
 pub(crate) mod field_history_money_lines;
 pub(crate) mod finance_invoice_read;
+pub(crate) mod journal_flow_guard;
 pub(crate) mod finance_opening;
 pub(crate) mod finance_reports;
 pub(crate) mod finance_setup;
@@ -124,6 +125,7 @@ pub(crate) mod supplier_batch;
 pub(crate) mod commerce_reservation_party;
 
 pub(crate) mod pms_import_opening_postgres;
+pub(crate) mod pms_money_capture_postgres;
 pub(crate) mod portal_commerce_locks;
 
 pub(crate) mod finance_owner_write;
