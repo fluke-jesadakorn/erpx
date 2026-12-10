@@ -10,12 +10,13 @@
 //! crates and is bound through [`FlowItemResolver`] by composition;
 //! this adapter never fabricates a flow fact itself.
 use crate::application::flow_resolution::{
-    CompanyAuthorityReader, FlowItemResolver, FlowReads, InventoryFlowPurchaseGuard,
-    JournalFlowGuard, WorkforceFlowPurchaseGuard, resolve_flow_batch_with,
+    CommerceFlowPurchaseGuard, CommerceOrderFlowFactsPort, CompanyAuthorityReader,
+    FlowItemResolver, FlowReads, InventoryFlowPurchaseGuard, JournalFlowGuard,
+    WorkforceFlowPurchaseGuard, resolve_flow_batch_with,
 };
 use crate::domain::flow_resolution::{
-    FlowResolutionActor, FlowResolutionRef, LeaveRouteStep, PurchasedAccess, ResolvedFlowFact,
-    RoutingFlowFact, StaffPersonFact, decoration_manage_blocked, reporting_chain,
+    FlowResolutionActor, FlowResolutionRef, LeaveRouteStep, PurchasedAccess, ResolvedFlowFact, RoutingFlowFact, StaffPersonFact, commerce_decoration_manage_blocked,
+    decoration_manage_blocked, reporting_chain,
 };
 use crate::domain::routing_attention::FlowKind;
 use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
@@ -287,7 +288,10 @@ impl FlowItemResolver for PgUnguardedFlowResolver {
         Box::pin(async move {
             match kind {
                 FlowKind::StaffTask | FlowKind::Request | FlowKind::Payroll | FlowKind::Record => {
-                    resolve_document(connection, actor, kind, id, now, None, None, None).await
+                    resolve_document(
+                        connection, actor, kind, id, now, None, None, None, None, None,
+                    )
+                    .await
                 }
                 _ => Err(flow_kind_unavailable().into()),
             }
@@ -335,6 +339,8 @@ impl<G: InventoryFlowPurchaseGuard> FlowItemResolver for PgInventoryFlowResolver
                         id,
                         now,
                         Some(&self.guard),
+                        None,
+                        None,
                         None,
                         None,
                     )
@@ -387,6 +393,8 @@ impl<W: WorkforceFlowPurchaseGuard> FlowItemResolver for PgLeaveFlowResolver<W> 
                         None,
                         Some(&self.guard),
                         None,
+                        None,
+                        None,
                     )
                     .await
                 }
@@ -436,6 +444,8 @@ impl<J: JournalFlowGuard> FlowItemResolver for PgJournalFlowResolver<J> {
                         None,
                         None,
                         Some(&self.guard),
+                        None,
+                        None,
                     )
                     .await
                 }
@@ -445,31 +455,99 @@ impl<J: JournalFlowGuard> FlowItemResolver for PgJournalFlowResolver<J> {
     }
 }
 
-/// Composition-facing resolver covering the eight implemented kinds:
+/// The guarded Commerce sibling resolver for `order`: runs the
+/// bound purchase guard first (the retained pre-guard), reads the
+/// order facts through the bound facts port, then the shared
+/// document read and the commerce decoration. Other kinds refuse
+/// loudly.
+#[derive(Debug)]
+pub struct PgOrderFlowResolver<G, F> {
+    guard: G,
+    facts: F,
+}
+
+impl<G: CommerceFlowPurchaseGuard, F: CommerceOrderFlowFactsPort> PgOrderFlowResolver<G, F> {
+    pub fn new(guard: G, facts: F) -> Self {
+        Self { guard, facts }
+    }
+
+    pub fn guard(&self) -> &G {
+        &self.guard
+    }
+
+    pub fn facts(&self) -> &F {
+        &self.facts
+    }
+}
+
+impl<G: CommerceFlowPurchaseGuard, F: CommerceOrderFlowFactsPort> FlowItemResolver
+    for PgOrderFlowResolver<G, F>
+{
+    fn resolve_flow_item<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        actor: &'a FlowResolutionActor,
+        kind: FlowKind,
+        id: &'a str,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, ResolvedFlowFact, BusinessError> {
+        Box::pin(async move {
+            match kind {
+                FlowKind::Order => {
+                    resolve_document(
+                        connection,
+                        actor,
+                        kind,
+                        id,
+                        now,
+                        None,
+                        None,
+                        None,
+                        Some(&self.guard),
+                        Some(&self.facts),
+                    )
+                    .await
+                }
+                _ => Err(flow_kind_unavailable().into()),
+            }
+        })
+    }
+}
+
+/// Composition-facing resolver covering the nine implemented kinds:
 /// the four unguarded kinds, guarded `stock_count`/`transfer` behind
 /// the bound Inventory purchase guard, guarded `leave` behind the
-/// bound workforce purchase guard, and guarded `journal` behind the
-/// bound Finance legacy-field fence. The remaining guarded kinds
-/// still refuse loudly.
+/// bound workforce purchase guard, guarded `journal` behind the
+/// bound Finance legacy-field fence, and guarded `order` behind the
+/// bound Commerce purchase guard + facts port. `expense` still
+/// refuses loudly.
 #[derive(Debug)]
-pub struct PgCombinedFlowResolver<I, W, J> {
+pub struct PgCombinedFlowResolver<I, W, J, G, F> {
     inventory: PgInventoryFlowResolver<I>,
     leave: PgLeaveFlowResolver<W>,
     journal: PgJournalFlowResolver<J>,
+    order: PgOrderFlowResolver<G, F>,
 }
 
-impl<I: InventoryFlowPurchaseGuard, W: WorkforceFlowPurchaseGuard, J: JournalFlowGuard>
-    PgCombinedFlowResolver<I, W, J>
+impl<
+    I: InventoryFlowPurchaseGuard,
+    W: WorkforceFlowPurchaseGuard,
+    J: JournalFlowGuard,
+    G: CommerceFlowPurchaseGuard,
+    F: CommerceOrderFlowFactsPort,
+> PgCombinedFlowResolver<I, W, J, G, F>
 {
     pub fn new(
         inventory: PgInventoryFlowResolver<I>,
         leave: PgLeaveFlowResolver<W>,
         journal: PgJournalFlowResolver<J>,
+        order: PgOrderFlowResolver<G, F>,
     ) -> Self {
         Self {
             inventory,
             leave,
             journal,
+            order,
         }
     }
 
@@ -484,10 +562,19 @@ impl<I: InventoryFlowPurchaseGuard, W: WorkforceFlowPurchaseGuard, J: JournalFlo
     pub fn journal(&self) -> &PgJournalFlowResolver<J> {
         &self.journal
     }
+
+    pub fn order(&self) -> &PgOrderFlowResolver<G, F> {
+        &self.order
+    }
 }
 
-impl<I: InventoryFlowPurchaseGuard, W: WorkforceFlowPurchaseGuard, J: JournalFlowGuard>
-    FlowItemResolver for PgCombinedFlowResolver<I, W, J>
+impl<
+    I: InventoryFlowPurchaseGuard,
+    W: WorkforceFlowPurchaseGuard,
+    J: JournalFlowGuard,
+    G: CommerceFlowPurchaseGuard,
+    F: CommerceOrderFlowFactsPort,
+> FlowItemResolver for PgCombinedFlowResolver<I, W, J, G, F>
 {
     fn resolve_flow_item<'a>(
         &'a self,
@@ -514,6 +601,11 @@ impl<I: InventoryFlowPurchaseGuard, W: WorkforceFlowPurchaseGuard, J: JournalFlo
                         .resolve_flow_item(connection, actor, kind, id, now)
                         .await
                 }
+                FlowKind::Order => {
+                    self.order
+                        .resolve_flow_item(connection, actor, kind, id, now)
+                        .await
+                }
                 FlowKind::StaffTask | FlowKind::Request | FlowKind::Payroll | FlowKind::Record => {
                     PgUnguardedFlowResolver
                         .resolve_flow_item(connection, actor, kind, id, now)
@@ -534,6 +626,8 @@ async fn resolve_document(
     inventory_guard: Option<&dyn InventoryFlowPurchaseGuard>,
     workforce_guard: Option<&dyn WorkforceFlowPurchaseGuard>,
     journal_guard: Option<&dyn JournalFlowGuard>,
+    order_guard: Option<&dyn CommerceFlowPurchaseGuard>,
+    order_facts: Option<&dyn CommerceOrderFlowFactsPort>,
 ) -> TxResult<ResolvedFlowFact> {
     // Retained pre-guard order: purchase access (and its scoped
     // source read) runs before the flow record is read.
@@ -555,6 +649,10 @@ async fn resolve_document(
             guard.journal_guard(connection, actor, id, now).await?;
             None
         }
+        FlowKind::Order => {
+            let guard = order_guard.ok_or_else(|| flow_kind_unavailable())?;
+            guard.order_access(connection, actor, id, now).await?
+        }
         _ => None,
     };
     let table = match kind {
@@ -564,6 +662,7 @@ async fn resolve_document(
         FlowKind::Record => "workspace_records",
         FlowKind::Leave => "leave_requests",
         FlowKind::Journal => "finance_journals",
+        FlowKind::Order => "commerce_orders",
         FlowKind::StockCount => "inventory_counts",
         FlowKind::Transfer => "inventory_transfers",
         _ => return Err(flow_kind_unavailable().into()),
@@ -743,6 +842,16 @@ async fn resolve_document(
             inputs.handler_ids = handlers;
             inputs.lead_ids = leads;
         }
+        FlowKind::Order => {
+            let port = order_facts.ok_or_else(|| flow_kind_unavailable())?;
+            let Some(facts) = port.order_facts(connection, actor, id, now).await? else {
+                return Err(flow_not_found().into());
+            };
+            inputs.order_has_service_lines = facts.has_service_lines;
+            inputs.order_pending = facts.fulfillment_pending;
+            inputs.order_ready = facts.fulfillment_ready;
+            inputs.order_stock_gl = facts.fulfillment_stock_gl;
+        }
         FlowKind::Journal => {
             let source_type = field(&row, "source_type");
             if source_type == "goods_receipt" || source_type == "delivery" {
@@ -789,6 +898,19 @@ async fn resolve_document(
         ),
         FlowKind::Record => (&["people_manager", "holding_owner"], scope.clone()),
         FlowKind::Journal => (&["finance_approver", "holding_owner"], scope.clone()),
+        FlowKind::Order => (
+            &[
+                "purchasing_manager",
+                "sales_manager",
+                "sales_operator",
+                "warehouse_manager",
+                "operations_manager",
+                "finance_approver",
+                "finance_preparer",
+                "holding_owner",
+            ],
+            scope.clone(),
+        ),
         FlowKind::StockCount => (
             &["finance_approver", "holding_owner"],
             Scope {
@@ -945,7 +1067,12 @@ async fn resolve_document(
         let has_primary = selected_principal
             .is_some_and(|principal| candidates.iter().any(|candidate| candidate == principal));
         has_current = true;
-        current_blocker = step_blocker(None, has_primary, selected.as_deref(), candidates.len());
+        current_blocker = step_blocker(
+            step.blocker.as_deref(),
+            has_primary,
+            selected.as_deref(),
+            candidates.len(),
+        );
         break;
     }
 
@@ -962,7 +1089,11 @@ async fn resolve_document(
             current_blocker.as_deref(),
             has_current,
         ),
-        manage_blocked: decoration_manage_blocked(access.as_ref(), view_state),
+        manage_blocked: if kind == FlowKind::Order {
+            commerce_decoration_manage_blocked(access.as_ref(), field(&row, "kind"), view_state)
+        } else {
+            decoration_manage_blocked(access.as_ref(), view_state)
+        },
     })
 }
 
@@ -1500,6 +1631,7 @@ mod fixture;
 mod tests {
     use super::fixture;
     use super::*;
+    use crate::domain::flow_resolution::OrderFlowFacts;
     use crate::domain::routing_attention::FlowKind;
     use erpx_platform_runtime_server::public::postgres::{
         DatabasePool, MigrationTrack, load_migrations, migrate_database,
@@ -1523,6 +1655,7 @@ mod tests {
             branch_id: None,
             department_id: None,
             has_inventory_read: true,
+            has_commerce_read: true,
             has_leave_evidence_read: false,
             has_authority_context: false,
             session_id: None,
@@ -1821,6 +1954,16 @@ mod tests {
              ('order-1','company','branch-1','purchase','PO1','party-1','wh-1','THB','2026-01-01','2026-01-10','fulfilled',0,0,'creator-user',1,1);\
              INSERT INTO commerce_fulfillments(id,order_id,number,fulfillment_date,created_by,created_at) VALUES \
              ('ful-1','order-1','F1','2026-01-05','creator-user',1);\
+             INSERT INTO commerce_orders(id,company_id,branch_id,kind,number,party_id,warehouse_id,currency,order_date,due_date,state,subtotal_minor,tax_minor,created_by,created_at,updated_at) VALUES \
+             ('order-fsg','company','branch-1','purchase','PO2','party-1','wh-1','THB','2026-01-01','2026-01-10','fulfilled',0,0,'creator-user',1,1),\
+             ('order-inv','company','branch-1','purchase','PO3','party-1','wh-1','THB','2026-01-01','2026-01-10','fulfilled',0,0,'creator-user',1,1),\
+             ('order-plain','company','branch-1','purchase','PO4','party-1','wh-1','THB','2026-01-01','2026-01-10','fulfilled',0,0,'creator-user',1,1),\
+             ('order-partial','company','branch-1','sales','SO1','party-1','wh-1','THB','2026-01-01','2026-01-10','partially_fulfilled',0,0,'creator-user',1,1),\
+             ('order-converted','company','branch-1','sales','SO2','party-1','wh-1','THB','2026-01-01','2026-01-10','converted',0,0,'creator-user',1,1),\
+             ('order-draft','company','branch-1','purchase','PO5','party-1','wh-1','THB','2026-01-01','2026-01-10','draft',0,0,'creator-user',1,1),\
+             ('order-quote','company','branch-1','quote','Q1','party-1','wh-1','THB','2026-01-01','2026-01-10','confirmed',0,0,'creator-user',1,1),\
+             ('order-denied','company','branch-1','purchase','PO6','party-1','wh-1','THB','2026-01-01','2026-01-10','draft',0,0,'creator-user',1,1),\
+             ('order-nofacts','company','branch-1','purchase','PO7','party-1','wh-1','THB','2026-01-01','2026-01-10','draft',0,0,'creator-user',1,1);\
              INSERT INTO flow_routes(company_id,kind,record_id,version,defaults_revision,steps_json,created_at) VALUES \
              ('company','order','order-1',1,0,'{\"stock_gl\":{\"primaryUserId\":\"fin3-user\",\"teamName\":\"Company\",\"defaultRevision\":0}}',1);\
              INSERT INTO employee_requests(id,company_id,kind,category,title,requester_user_id,created_by,state,team_id,assignee_user_id,created_at,updated_at) VALUES \
@@ -2341,6 +2484,10 @@ mod tests {
                 ),
                 PgLeaveFlowResolver::new(FakeWorkforceGuard::default()),
                 PgJournalFlowResolver::new(FakeJournalGuard::default()),
+                PgOrderFlowResolver::new(
+                    FakeCommerceGuard::default(),
+                    FakeCommerceFacts::default(),
+                ),
             );
 
             // Draft count: granted guard, owner primary, no block.
@@ -2628,6 +2775,75 @@ mod tests {
         }
     }
 
+    /// Scripted Commerce purchase guard keyed by order id;
+    /// unscripted orders are granted.
+    #[derive(Default)]
+    struct FakeCommerceGuard {
+        scripted: std::collections::HashMap<String, GuardScript>,
+        calls: Mutex<Vec<String>>,
+    }
+
+    impl FakeCommerceGuard {
+        fn script(mut self, id: &str, result: GuardScript) -> Self {
+            self.scripted.insert(id.to_owned(), result);
+            self
+        }
+    }
+
+    impl CommerceFlowPurchaseGuard for FakeCommerceGuard {
+        fn order_access<'a>(
+            &'a self,
+            _connection: &'a mut PgConnection,
+            _actor: &'a FlowResolutionActor,
+            id: &'a str,
+            _now: TimestampMillis,
+        ) -> PgWorkFuture<'a, Option<PurchasedAccess>, BusinessError> {
+            self.calls.lock().unwrap().push(id.to_owned());
+            let result = self
+                .scripted
+                .get(id)
+                .cloned()
+                .unwrap_or_else(|| GuardScript::Access(granted()))
+                .resolve();
+            Box::pin(async move { result })
+        }
+    }
+
+    /// Scripted Commerce facts port keyed by order id; unscripted
+    /// orders report no witnesses. `None` scripts mirror the
+    /// commerce absent-record arm.
+    #[derive(Default)]
+    struct FakeCommerceFacts {
+        scripted: std::collections::HashMap<String, Option<OrderFlowFacts>>,
+    }
+
+    impl FakeCommerceFacts {
+        fn script(mut self, id: &str, facts: Option<OrderFlowFacts>) -> Self {
+            self.scripted.insert(id.to_owned(), facts);
+            self
+        }
+    }
+
+    impl CommerceOrderFlowFactsPort for FakeCommerceFacts {
+        fn order_facts<'a>(
+            &'a self,
+            _connection: &'a mut PgConnection,
+            _actor: &'a FlowResolutionActor,
+            id: &'a str,
+            _now: TimestampMillis,
+        ) -> PgWorkFuture<'a, Option<OrderFlowFacts>, BusinessError> {
+            let facts = self.scripted.get(id).cloned().unwrap_or_else(|| {
+                Some(OrderFlowFacts {
+                    has_service_lines: true,
+                    fulfillment_pending: false,
+                    fulfillment_ready: false,
+                    fulfillment_stock_gl: false,
+                })
+            });
+            Box::pin(async move { Ok(facts) })
+        }
+    }
+
     #[tokio::test]
     async fn pg_leave_flow_resolver_derivation() {
         if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
@@ -2668,6 +2884,10 @@ mod tests {
                         .script("leave-decorated", GuardScript::Access(Some(settle_denied))),
                 ),
                 PgJournalFlowResolver::new(FakeJournalGuard::default()),
+                PgOrderFlowResolver::new(
+                    FakeCommerceGuard::default(),
+                    FakeCommerceFacts::default(),
+                ),
             );
 
             // Route-derived steps: owner -> mgr (named) -> prep (hr).
@@ -2915,6 +3135,10 @@ mod tests {
                     "NATIVE_FIELD_JOURNAL_FLOW_REQUIRED",
                     "Use the native Field journal workflow.",
                 )),
+                PgOrderFlowResolver::new(
+                    FakeCommerceGuard::default(),
+                    FakeCommerceFacts::default(),
+                ),
             );
 
             // Manual journal: two finance candidates, no saved
@@ -3079,6 +3303,284 @@ mod tests {
                         can_manage: true,
                         has_current: true,
                         blocker: None,
+                    }),
+                    None,
+                ]
+            );
+            transaction.rollback().await.unwrap();
+        })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn pg_order_flow_resolver_derivation() {
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            return;
+        }
+        fixture::with_database(2, |pool| async move {
+            setup_flow(&pool).await;
+            let mut connection = pool.raw().acquire().await.unwrap();
+            let mut transaction = connection.begin().await.unwrap();
+            let facts = |facts: OrderFlowFacts| Some(facts);
+            let make_guard = || {
+                FakeCommerceGuard::default()
+                    .script(
+                        "order-denied",
+                        GuardScript::Business(
+                            FailureKind::Forbidden,
+                            "PACKAGE_REQUIRED",
+                            "This package does not permit the requested work.",
+                        ),
+                    )
+                    .script(
+                        "order-draft",
+                        GuardScript::Access(Some(PurchasedAccess {
+                            new_work: false,
+                            settle_existing: true,
+                            history: true,
+                        })),
+                    )
+                    .script(
+                        "order-quote",
+                        GuardScript::Access(Some(PurchasedAccess {
+                            new_work: true,
+                            settle_existing: false,
+                            history: true,
+                        })),
+                    )
+            };
+            let make_facts = || {
+                FakeCommerceFacts::default()
+                    .script(
+                        "order-fsg",
+                        facts(OrderFlowFacts {
+                            has_service_lines: true,
+                            fulfillment_pending: true,
+                            fulfillment_ready: false,
+                            fulfillment_stock_gl: true,
+                        }),
+                    )
+                    .script(
+                        "order-inv",
+                        facts(OrderFlowFacts {
+                            has_service_lines: true,
+                            fulfillment_pending: true,
+                            fulfillment_ready: false,
+                            fulfillment_stock_gl: false,
+                        }),
+                    )
+                    .script(
+                        "order-plain",
+                        facts(OrderFlowFacts {
+                            has_service_lines: false,
+                            fulfillment_pending: false,
+                            fulfillment_ready: false,
+                            fulfillment_stock_gl: false,
+                        }),
+                    )
+                    .script("order-nofacts", None)
+            };
+            let order = PgOrderFlowResolver::new(make_guard(), make_facts());
+            let combined = PgCombinedFlowResolver::new(
+                PgInventoryFlowResolver::new(FakeInventoryGuard::default()),
+                PgLeaveFlowResolver::new(FakeWorkforceGuard::default()),
+                PgJournalFlowResolver::new(FakeJournalGuard::default()),
+                PgOrderFlowResolver::new(make_guard(), make_facts()),
+            );
+
+            // Fulfilled + stock-GL witness remaps to stock_gl.
+            let fact = order
+                .resolve_flow_item(
+                    &mut transaction,
+                    &actor("a-owner"),
+                    FlowKind::Order,
+                    "order-fsg",
+                    now(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(fact.has_current, true);
+            assert_eq!(
+                fact.blocker.as_deref(),
+                Some(crate::domain::flow_resolution::BLOCKER_SELECT_PRIMARY)
+            );
+            // Fulfilled + pending (not ready): invoicing step with the
+            // retained supplier-matching definition blocker.
+            let fact = order
+                .resolve_flow_item(
+                    &mut transaction,
+                    &actor("a-owner"),
+                    FlowKind::Order,
+                    "order-inv",
+                    now(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(fact.has_current, true);
+            assert_eq!(
+                fact.blocker.as_deref(),
+                Some("Supplier invoice matching requires independent review or supplier correction before AP preparation.")
+            );
+            // Fulfilled with no witnesses and converted are terminal.
+            for id in ["order-plain", "order-converted"] {
+                let fact = order
+                    .resolve_flow_item(
+                        &mut transaction,
+                        &actor("a-owner"),
+                        FlowKind::Order,
+                        id,
+                        now(),
+                    )
+                    .await
+                    .unwrap();
+                assert_eq!(fact.has_current, false, "{id}");
+                assert_eq!(fact.blocker, None, "{id}");
+            }
+            // Partially fulfilled remaps to confirmed (empty pool).
+            let fact = order
+                .resolve_flow_item(
+                    &mut transaction,
+                    &actor("a-owner"),
+                    FlowKind::Order,
+                    "order-partial",
+                    now(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(fact.has_current, true);
+            assert_eq!(
+                fact.blocker.as_deref(),
+                Some(crate::domain::flow_resolution::BLOCKER_NO_ELIGIBLE)
+            );
+            // Decoration: draft needs newWork (denied here); a
+            // confirmed quote uses newWork (granted here).
+            let fact = order
+                .resolve_flow_item(
+                    &mut transaction,
+                    &actor("a-owner"),
+                    FlowKind::Order,
+                    "order-draft",
+                    now(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(fact.manage_blocked, true);
+            assert_eq!(fact.blocker, None);
+            let fact = order
+                .resolve_flow_item(
+                    &mut transaction,
+                    &actor("a-owner"),
+                    FlowKind::Order,
+                    "order-quote",
+                    now(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(fact.manage_blocked, false);
+            // Guard denial propagates Forbidden at resolver level;
+            // absent facts resolve as FLOW_NOT_FOUND.
+            let error = order
+                .resolve_flow_item(
+                    &mut transaction,
+                    &actor("a-owner"),
+                    FlowKind::Order,
+                    "order-denied",
+                    now(),
+                )
+                .await
+                .unwrap_err();
+            match error {
+                PgTransactionError::Business(error) => {
+                    assert_eq!(error.kind, FailureKind::Forbidden);
+                    assert_eq!(error.code, "PACKAGE_REQUIRED");
+                }
+                PgTransactionError::Persistence(_) => panic!("business error must stay business"),
+            }
+            let error = order
+                .resolve_flow_item(
+                    &mut transaction,
+                    &actor("a-owner"),
+                    FlowKind::Order,
+                    "order-nofacts",
+                    now(),
+                )
+                .await
+                .unwrap_err();
+            match error {
+                PgTransactionError::Business(error) => {
+                    assert_eq!(error.kind, FailureKind::NotFound);
+                    assert_eq!(error.code, "FLOW_NOT_FOUND");
+                }
+                PgTransactionError::Persistence(_) => panic!("business error must stay business"),
+            }
+            // Sibling resolvers refuse order loudly.
+            let error = PgUnguardedFlowResolver
+                .resolve_flow_item(
+                    &mut transaction,
+                    &actor("a-owner"),
+                    FlowKind::Order,
+                    "order-fsg",
+                    now(),
+                )
+                .await
+                .unwrap_err();
+            match error {
+                PgTransactionError::Business(error) => {
+                    assert_eq!(error.code, "FLOW_KIND_NOT_IN_THIS_RESOLVER")
+                }
+                PgTransactionError::Persistence(_) => panic!("business error must stay business"),
+            }
+
+            // Batch alignment through the combined resolver.
+            let probe = PgFlowRouting::new(combined);
+            let items = vec![
+                FlowResolutionRef {
+                    flow_kind: "order".into(),
+                    id: "order-fsg".into(),
+                },
+                FlowResolutionRef {
+                    flow_kind: "order".into(),
+                    id: "order-denied".into(),
+                },
+                FlowResolutionRef {
+                    flow_kind: "order".into(),
+                    id: "order-draft".into(),
+                },
+                FlowResolutionRef {
+                    flow_kind: "journal".into(),
+                    id: "journal-manual".into(),
+                },
+                FlowResolutionRef {
+                    flow_kind: "landed_cost".into(),
+                    id: "landed-1".into(),
+                },
+            ];
+            let facts = probe
+                .resolve_batch(&mut transaction, &actor("a-owner"), &items, now())
+                .await
+                .unwrap();
+            assert_eq!(
+                facts,
+                vec![
+                    Some(RoutingFlowFact {
+                        can_manage: true,
+                        has_current: true,
+                        blocker: Some(
+                            crate::domain::flow_resolution::BLOCKER_SELECT_PRIMARY.into()
+                        ),
+                    }),
+                    None,
+                    Some(RoutingFlowFact {
+                        can_manage: false,
+                        has_current: true,
+                        blocker: None,
+                    }),
+                    Some(RoutingFlowFact {
+                        can_manage: true,
+                        has_current: true,
+                        blocker: Some(
+                            crate::domain::flow_resolution::BLOCKER_SELECT_PRIMARY.into()
+                        ),
                     }),
                     None,
                 ]

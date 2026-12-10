@@ -7,11 +7,12 @@
 //! failure contract.
 pub use crate::adapters::flow_resolution::{
     COMPANY_MANAGE_PERMISSION, PgCombinedFlowResolver, PgCompanyAuthority, PgFlowRouting,
-    PgInventoryFlowResolver, PgJournalFlowResolver, PgLeaveFlowResolver, PgUnguardedFlowResolver,
+    PgInventoryFlowResolver, PgJournalFlowResolver, PgLeaveFlowResolver, PgOrderFlowResolver,
+    PgUnguardedFlowResolver,
 };
 pub use crate::application::flow_resolution::{
-    CompanyAuthorityReader, FlowItemResolver, InventoryFlowPurchaseGuard, JournalFlowGuard,
-    WorkforceFlowPurchaseGuard,
+    CommerceFlowPurchaseGuard, CommerceOrderFlowFactsPort, CompanyAuthorityReader,
+    FlowItemResolver, InventoryFlowPurchaseGuard, JournalFlowGuard, WorkforceFlowPurchaseGuard,
 };
 pub use crate::domain::flow_resolution::{
     ApprovalStepFact, DefinitionInputs, Definitions, FlowResolutionActor, FlowResolutionRef,

@@ -65,6 +65,8 @@ pub struct FlowResolutionActor {
     /// Retained `hasPermission(actor, "inventory.read")` result,
     /// projected by composition from the authorized context.
     pub has_inventory_read: bool,
+    /// Retained `hasPermission(actor, "commerce.read")` result.
+    pub has_commerce_read: bool,
     /// Retained `hasPermission(actor, "leave.evidence.read")` result.
     pub has_leave_evidence_read: bool,
     /// Whether the actor carries an admitted authority context
@@ -258,6 +260,9 @@ pub struct StepDef {
     pub role: String,
     pub ids: Vec<String>,
     pub preferred: Option<String>,
+    /// Retained definition blocker, when the branch sets one
+    /// (order invoicing supplier-matching gate).
+    pub blocker: Option<String>,
 }
 
 /// One saved approval step fact the definitions read.
@@ -294,6 +299,47 @@ pub struct DefinitionInputs {
     pub leave_route_steps: Vec<LeaveRouteStep>,
     /// Stock-GL primary of the linked order flow (journal only).
     pub journal_source_primary: Option<String>,
+    /// Commerce fulfillment witnesses for `order` (facts port).
+    pub order_has_service_lines: bool,
+    pub order_pending: bool,
+    pub order_ready: bool,
+    pub order_stock_gl: bool,
+}
+
+/// The commerce facts of one `order` flow item (workflow mirror of
+/// the Commerce port's `CommerceOrderFlowFacts` record subset).
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct OrderFlowFacts {
+    pub has_service_lines: bool,
+    pub fulfillment_pending: bool,
+    pub fulfillment_ready: bool,
+    pub fulfillment_stock_gl: bool,
+}
+
+/// Retained decoration new-work predicate (`commerceWorkAccess`):
+/// draft/submitted, or a confirmed quote.
+pub fn commerce_flow_new_work(kind: &str, state: &str) -> bool {
+    state == "draft" || state == "submitted" || (kind == "quote" && state == "confirmed")
+}
+
+/// Retained `commerceDocumentFlow` can-act result replicated from
+/// the Commerce port (`commerce_flow_manage_blocked` semantics):
+/// disabled enforcement leaves the view unchanged.
+pub fn commerce_decoration_manage_blocked(
+    access: Option<&PurchasedAccess>,
+    kind: &str,
+    state: &str,
+) -> bool {
+    match access {
+        None => false,
+        Some(access) => {
+            !(if commerce_flow_new_work(kind, state) {
+                access.new_work
+            } else {
+                access.settle_existing
+            })
+        }
+    }
 }
 
 /// One `peopleRequestRoute` step for a leave with no saved steps.
@@ -469,6 +515,7 @@ pub fn definitions(
         role: role.to_owned(),
         ids,
         preferred,
+        blocker: None,
     };
 
     let mut current = first_truthy(row, &["workflow_stage", "state", "status"]).to_owned();
@@ -703,6 +750,97 @@ pub fn definitions(
                 _ => current,
             };
             terminal = terminal || current == "approved";
+        }
+        FlowKind::Order => {
+            let purchase = field(row, "kind") == "purchase";
+            let quote = field(row, "kind") == "quote";
+            steps.push(step(
+                "draft",
+                if purchase {
+                    "purchasing_operator"
+                } else {
+                    "sales_operator"
+                },
+                vec![owner.clone()],
+                Some(owner.clone()),
+            ));
+            steps.push(step(
+                "submitted",
+                if purchase {
+                    "purchasing_manager"
+                } else {
+                    "sales_manager"
+                },
+                role_ids(
+                    if purchase {
+                        &["purchasing_manager", "holding_owner"]
+                    } else {
+                        &["sales_manager", "holding_owner"]
+                    },
+                    true,
+                ),
+                None,
+            ));
+            steps.push(step(
+                "confirmed",
+                if quote {
+                    "sales_operator"
+                } else {
+                    "warehouse_manager"
+                },
+                if quote {
+                    role_ids(&["sales_operator", "sales_manager", "holding_owner"], false)
+                } else if purchase || !inputs.order_has_service_lines {
+                    role_ids(
+                        &["warehouse_manager", "operations_manager", "holding_owner"],
+                        false,
+                    )
+                } else {
+                    role_ids(
+                        &[
+                            "sales_operator",
+                            "sales_manager",
+                            "warehouse_manager",
+                            "operations_manager",
+                            "holding_owner",
+                        ],
+                        false,
+                    )
+                },
+                None,
+            ));
+            steps.push(step(
+                "stock_gl",
+                "finance_approver",
+                role_ids(&["finance_approver", "holding_owner"], true),
+                None,
+            ));
+            steps.push(step(
+                "invoicing",
+                "finance_preparer",
+                role_ids(
+                    &["finance_preparer", "finance_approver", "holding_owner"],
+                    false,
+                ),
+                None,
+            ));
+            if purchase && inputs.order_pending && !inputs.order_ready {
+                if let Some(invoicing) = steps.iter_mut().find(|step| step.key == "invoicing") {
+                    invoicing.blocker = Some(
+                        "Supplier invoice matching requires independent review or supplier correction before AP preparation."
+                            .to_owned(),
+                    );
+                }
+            }
+            if current == "fulfilled" && inputs.order_stock_gl {
+                current = "stock_gl".to_owned();
+            } else if current == "fulfilled" && inputs.order_pending {
+                current = "invoicing".to_owned();
+            }
+            terminal = terminal || current == "fulfilled" || current == "converted";
+            if current == "partially_fulfilled" {
+                current = "confirmed".to_owned();
+            }
         }
         FlowKind::Journal => {
             steps.push(step(
@@ -1360,6 +1498,106 @@ mod tests {
         let posted = row_of(vec![("status", "posted"), ("created_by", "creator")]);
         let resolved = definitions(FlowKind::Journal, &posted, &inputs).unwrap();
         assert!(resolved.terminal);
+    }
+
+    #[test]
+    fn order_definitions_remaps_and_supplier_blocker() {
+        let inputs = DefinitionInputs {
+            role_pools: pools(vec![
+                ("finance_approver", vec!["fin"]),
+                ("finance_preparer", vec!["prep"]),
+            ]),
+            order_pending: true,
+            order_ready: false,
+            order_stock_gl: true,
+            ..DefinitionInputs::default()
+        };
+        let fulfilled = row_of(vec![
+            ("state", "fulfilled"),
+            ("kind", "purchase"),
+            ("created_by", "creator"),
+        ]);
+        // Fulfilled with stock-GL pending: stock_gl wins over invoicing.
+        let resolved = definitions(FlowKind::Order, &fulfilled, &inputs).unwrap();
+        assert_eq!(resolved.current, "stock_gl");
+        assert!(!resolved.terminal);
+
+        let mut inputs = inputs.clone();
+        inputs.order_stock_gl = false;
+        let resolved = definitions(FlowKind::Order, &fulfilled, &inputs).unwrap();
+        assert_eq!(resolved.current, "invoicing");
+        let invoicing = resolved
+            .steps
+            .iter()
+            .find(|step| step.key == "invoicing")
+            .unwrap();
+        assert_eq!(
+            invoicing.blocker.as_deref(),
+            Some(
+                "Supplier invoice matching requires independent review or supplier correction before AP preparation."
+            )
+        );
+
+        inputs.order_pending = false;
+        let resolved = definitions(FlowKind::Order, &fulfilled, &inputs).unwrap();
+        assert!(resolved.terminal);
+
+        let partial = row_of(vec![
+            ("state", "partially_fulfilled"),
+            ("kind", "sales"),
+            ("created_by", "creator"),
+        ]);
+        assert_eq!(
+            definitions(FlowKind::Order, &partial, &inputs)
+                .unwrap()
+                .current,
+            "confirmed"
+        );
+        let converted = row_of(vec![
+            ("state", "converted"),
+            ("kind", "quote"),
+            ("created_by", "creator"),
+        ]);
+        assert!(
+            definitions(FlowKind::Order, &converted, &inputs)
+                .unwrap()
+                .terminal
+        );
+
+        // Decoration: draft/submitted and quote+confirmed use newWork.
+        let access = PurchasedAccess {
+            new_work: true,
+            settle_existing: false,
+            history: true,
+        };
+        assert!(!commerce_decoration_manage_blocked(
+            None, "purchase", "draft"
+        ));
+        assert!(!commerce_decoration_manage_blocked(
+            Some(&access),
+            "purchase",
+            "draft"
+        ));
+        assert!(!commerce_decoration_manage_blocked(
+            Some(&access),
+            "sales",
+            "submitted"
+        ));
+        assert!(!commerce_decoration_manage_blocked(
+            Some(&access),
+            "quote",
+            "confirmed"
+        ));
+        assert!(commerce_decoration_manage_blocked(
+            Some(&access),
+            "sales",
+            "confirmed"
+        ));
+        assert!(commerce_decoration_manage_blocked(
+            Some(&access),
+            "purchase",
+            "fulfilled"
+        ));
     }
 
     #[test]

@@ -25,8 +25,8 @@
 //! Reads are sequential: one transaction on one client stays
 //! deterministic (the retained pooled fan-out observes the same facts).
 use crate::domain::flow_resolution::{
-    FlowResolutionActor, FlowResolutionRef, PurchasedAccess, ResolvedFlowFact, RoutingFlowFact,
-    assemble,
+    FlowResolutionActor, FlowResolutionRef, OrderFlowFacts, PurchasedAccess, ResolvedFlowFact,
+    RoutingFlowFact, assemble,
 };
 use crate::domain::routing_attention::FlowKind;
 use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
@@ -110,6 +110,40 @@ pub trait JournalFlowGuard: Send + Sync {
         id: &'a str,
         now: TimestampMillis,
     ) -> PgWorkFuture<'a, (), BusinessError>;
+}
+
+/// The Commerce purchase guard the retained flow-routing adapter
+/// runs before resolving `order` (`requireCommerceFlowHistory`):
+/// disabled enforcement admits with `None`; otherwise a missing
+/// source is `NotFound FLOW_NOT_FOUND`, a scoped mismatch is
+/// `NotFound ORDER_NOT_FOUND`, a stale assignment is `Forbidden
+/// COMMERCE_ACCESS_CHANGED`, and an enforced history denial is the
+/// catalogue decision code — the `NotFound`/`Forbidden` arms skip
+/// the item in the batch driver. Composition binds the Commerce
+/// owner port (`require_order_flow_read`) here.
+pub trait CommerceFlowPurchaseGuard: Send + Sync {
+    fn order_access<'a>(
+        &'a self,
+        connection: &'a mut sqlx::PgConnection,
+        actor: &'a FlowResolutionActor,
+        id: &'a str,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Option<PurchasedAccess>, BusinessError>;
+}
+
+/// The per-item Commerce facts read for `order` (record subset,
+/// service-order witness, pending/ready/stock-GL fulfillment
+/// witnesses). Composition binds the Commerce owner port
+/// (`read_order_flow_facts`) here; `None` mirrors its absent-record
+/// arm and resolves the item as `FLOW_NOT_FOUND`.
+pub trait CommerceOrderFlowFactsPort: Send + Sync {
+    fn order_facts<'a>(
+        &'a self,
+        connection: &'a mut sqlx::PgConnection,
+        actor: &'a FlowResolutionActor,
+        id: &'a str,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Option<OrderFlowFacts>, BusinessError>;
 }
 
 /// The retained `companyAuthority(actor)` read for the default
