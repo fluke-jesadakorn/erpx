@@ -43,10 +43,9 @@
 //! earliest policy and each line's own policy stamp the reservation and
 //! stay records (`pms-engine.ts:862,918`). Absent facts keep the retained
 //! no-`config.booking` path verbatim. Wall-clock deadlines resolve
-//! through the [`LocalDeadlinePort`]; the shipped [`FixedOffsetLocalDeadline`]
-//! is exact for UTC and `Asia/Bangkok` and fails closed
-//! (`PMS_POLICY_TIME`) for every other zone until a tzdb-backed port is
-//! wired (see the port's docs).
+//! through the [`LocalDeadlinePort`]; the shipped [`JiffLocalDeadline`]
+//! resolves general IANA zones from the bundled tzdb, replicating the
+//! retained iteration (see the port's docs).
 //!
 //! Remaining gaps, all fail-closed or unreachable behind the retained
 //! cutover gate: property state gates (`closing`/`setup`/not-open) are the
@@ -1028,27 +1027,65 @@ pub trait LocalDeadlinePort: Send + Sync {
     fn local_deadline(&self, date: &str, time: &str, timezone: &str) -> Result<i64, SimulateError>;
 }
 
-/// Fixed-offset deadline port: exact for `UTC`/`Etc/UTC`/`GMT`/`Etc/GMT`
-/// and for `Asia/Bangkok` (a fixed +07:00 with no DST transitions in the
-/// window any booking deadline can name — the same no-tzdb reading
-/// `room_board::default_date` documents). Every other zone fails closed
-/// with `PMS_POLICY_TIME` rather than risking a wrong deadline; swapping
-/// in a tzdb-backed implementation of [`LocalDeadlinePort`] (the
-/// workspace already vendors one for other owners) widens coverage
-/// without touching the planners.
+/// jiff-backed deadline port over the bundled IANA database (the same
+/// `TimeZone::get` resolution the operations/support owners use).
+///
+/// The TS fixed-point iteration is replicated literally so every zone —
+/// including DST gaps, overlaps and exotic historical transitions —
+/// resolves exactly as `localDeadline` does: start from the desired wall
+/// time read as UTC epoch, repeatedly correct by the difference between
+/// the desired wall time and the candidate's wall time in the zone
+/// (four passes, as retained), reject when the wall time does not exist
+/// on that date, and on the autumn overlap step back one hour to the
+/// earlier instant when that also reads as the desired wall time.
+/// Unknown zones and unparseable dates/times fail closed with
+/// `PMS_POLICY_TIME`.
 #[derive(Clone, Copy, Debug, Default)]
-pub struct FixedOffsetLocalDeadline;
+pub struct JiffLocalDeadline;
 
-impl LocalDeadlinePort for FixedOffsetLocalDeadline {
+impl LocalDeadlinePort for JiffLocalDeadline {
     fn local_deadline(&self, date: &str, time: &str, timezone: &str) -> Result<i64, SimulateError> {
-        let offset_ms: i64 = match timezone {
-            "UTC" | "Etc/UTC" | "GMT" | "Etc/GMT" => 0,
-            "Asia/Bangkok" => 7 * 3_600_000,
-            _ => return Err(policy_time_error()),
-        };
+        use jiff::tz::TimeZone;
+        let zone =
+            TimeZone::get(timezone).map_err(|_| policy_time_error())?;
         let days = parse_date(date).ok_or_else(policy_time_error)?;
         let (hh, mm) = parse_hh_mm(time).ok_or_else(policy_time_error)?;
-        Ok(days * 86_400_000 + (hh * 60 + mm) * 60_000 - offset_ms)
+        let desired = days
+            .checked_mul(86_400_000)
+            .and_then(|day_ms| day_ms.checked_add((hh * 60 + mm) * 60_000))
+            .ok_or_else(policy_time_error)?;
+        // The candidate instant's wall time in the zone, reinterpreted
+        // as a UTC epoch — the retained `local(n)` reading.
+        let wall = |instant_ms: i64| -> Result<i64, SimulateError> {
+            let zoned = jiff::Timestamp::from_millisecond(instant_ms)
+                .map_err(|_| policy_time_error())?
+                .to_zoned(zone.clone());
+            let as_utc = zoned
+                .datetime()
+                .to_zoned(TimeZone::UTC)
+                .map_err(|_| policy_time_error())?;
+            Ok(as_utc.timestamp().as_millisecond())
+        };
+        let mut result = desired;
+        for _ in 0..4 {
+            let correction = desired
+                .checked_sub(wall(result)?)
+                .ok_or_else(policy_time_error)?;
+            result = result
+                .checked_add(correction)
+                .ok_or_else(policy_time_error)?;
+        }
+        if wall(result)? != desired {
+            return Err(policy_time_error());
+        }
+        // On the autumn DST overlap use the earlier deadline.
+        let earlier = result
+            .checked_sub(3_600_000)
+            .ok_or_else(policy_time_error)?;
+        if wall(earlier)? == desired {
+            result = earlier;
+        }
+        Ok(result)
     }
 }
 
@@ -4700,7 +4737,7 @@ mod tests {
                 source: "legacy",
                 pricing: PricingConfig::default(),
                 booking_policy: None,
-                deadline_port: &FixedOffsetLocalDeadline,
+                deadline_port: &JiffLocalDeadline,
                 definition,
             },
         )
@@ -5009,7 +5046,7 @@ mod tests {
             pricing,
             now: 42,
             booking_policy: None,
-            deadline_port: &FixedOffsetLocalDeadline,
+            deadline_port: &JiffLocalDeadline,
         }
     }
 
@@ -5256,7 +5293,7 @@ mod tests {
             now: 42,
             pricing: PricingConfig::default(),
             booking_policy: None,
-            deadline_port: &FixedOffsetLocalDeadline,
+            deadline_port: &JiffLocalDeadline,
         }
     }
 
@@ -5372,7 +5409,7 @@ mod tests {
             &mut records,
             &standalone_create_input(Some(QUOTE_B.into())),
             &uuids,
-            &policy_ctx(policy_facts(2, "12:00"), &FixedOffsetLocalDeadline),
+            &policy_ctx(policy_facts(2, "12:00"), &JiffLocalDeadline),
         )
         .unwrap();
         assert_eq!(records[4].data["bookingPolicy"], policy_b);
@@ -5385,7 +5422,7 @@ mod tests {
             &mut records,
             &standalone_create_input(Some(tampered)),
             &uuids,
-            &policy_ctx(policy_facts(2, "12:00"), &FixedOffsetLocalDeadline),
+            &policy_ctx(policy_facts(2, "12:00"), &JiffLocalDeadline),
         )
         .unwrap_err();
         assert_eq!(error.code, "PMS_QUOTE_CHANGED");
@@ -5398,7 +5435,7 @@ mod tests {
             &mut records,
             &standalone_create_input(Some(QUOTE_STRING.into())),
             &uuids,
-            &policy_ctx(policy_facts(2, "12:00"), &FixedOffsetLocalDeadline),
+            &policy_ctx(policy_facts(2, "12:00"), &JiffLocalDeadline),
         )
         .unwrap_err();
         assert_eq!(error.code, "PMS_QUOTE_CHANGED");
@@ -5409,7 +5446,7 @@ mod tests {
             &mut records,
             &standalone_create_input(Some(QUOTE_C.into())),
             &uuids,
-            &policy_ctx(policy_facts(2, "12:00"), &FixedOffsetLocalDeadline),
+            &policy_ctx(policy_facts(2, "12:00"), &JiffLocalDeadline),
         )
         .unwrap();
         let policy_c = json!({
@@ -5431,7 +5468,7 @@ mod tests {
             &mut records,
             &standalone_create_input(Some(QUOTE_D.into())),
             &uuids,
-            &policy_ctx(policy_facts(0, "23:59"), &FixedOffsetLocalDeadline),
+            &policy_ctx(policy_facts(0, "23:59"), &JiffLocalDeadline),
         )
         .unwrap();
         assert_eq!(
@@ -5441,36 +5478,53 @@ mod tests {
     }
 
     #[test]
-    fn fixed_offset_deadline_matches_ts_goldens_and_fails_closed() {
-        let port = FixedOffsetLocalDeadline;
-        // TS `localDeadline` goldens (same bun harness as QUOTE_B above).
-        assert_eq!(
-            port.local_deadline("2025-12-31", "12:00", "Asia/Bangkok").unwrap(),
-            1767157200000
-        );
-        assert_eq!(
-            port.local_deadline("2026-01-02", "12:00", "UTC").unwrap(),
-            1767355200000
-        );
-        // Unsupported zones fail closed instead of guessing an offset
-        // (the TS engine resolves America/New_York to 1793511000000 on
-        // the 2026-11-01 overlap; a tzdb port must reproduce that).
+    fn jiff_deadline_matches_ts_goldens_and_fails_closed() {
+        let port = JiffLocalDeadline;
+        // TS `localDeadline` goldens (bun harness against the retained
+        // engine, 2026-12-10; same run as QUOTE_B above).
+        for (date, time, zone, expected) in [
+            ("2025-12-31", "12:00", "Asia/Bangkok", 1767157200000),
+            ("2026-01-02", "14:00", "Asia/Bangkok", 1767337200000),
+            ("2026-01-02", "12:00", "UTC", 1767355200000),
+            ("2026-01-02", "12:00", "Etc/UTC", 1767355200000),
+            ("2026-01-02", "12:00", "GMT", 1767355200000),
+            ("2026-01-15", "12:00", "America/New_York", 1768496400000),
+            ("2026-07-15", "12:00", "America/New_York", 1784131200000),
+            // Autumn overlap resolves to the earlier instant (EDT).
+            ("2026-11-01", "01:30", "America/New_York", 1793511000000),
+            // 30-minute overlap (Lord Howe +11:00 -> +10:30).
+            ("2026-04-05", "01:45", "Australia/Lord_Howe", 1775315700000),
+            // Quarter-hour offset (+05:45).
+            ("2026-01-02", "12:00", "Asia/Kathmandu", 1767334500000),
+        ] {
+            assert_eq!(
+                port.local_deadline(date, time, zone).unwrap(),
+                expected,
+                "{date} {time} {zone}"
+            );
+        }
+        // Spring gap, unknown zone, and malformed wall times fail closed
+        // collect-class, exactly as the retained `need()` reports them.
         for (date, time, zone) in [
-            ("2026-11-01", "01:30", "America/New_York"),
+            ("2026-03-08", "02:30", "America/New_York"),
             ("2026-01-02", "12:00", "Nowhere/Nope"),
             ("2026-01-02", "25:00", "Asia/Bangkok"),
+            ("2026-01-02", "9:00", "Asia/Bangkok"),
             ("2026-02-30", "12:00", "Asia/Bangkok"),
         ] {
             let error = port.local_deadline(date, time, zone).unwrap_err();
             assert_eq!(error.code, "PMS_POLICY_TIME", "{date} {time} {zone}");
+            assert_eq!(
+                error.message,
+                "Cancellation time does not exist on this date; contact the hotel"
+            );
             assert!(!error.abort);
         }
     }
 
-    /// Fake port reproducing the TS `localDeadline` goldens for the two
-    /// America/New_York DST cases the fixed-offset port cannot resolve:
-    /// the 2026-11-01 overlap resolves to the earlier instant
-    /// (1793511000000) and the 2026-03-08 02:30 gap is `PMS_POLICY_TIME`.
+    /// Stub port returning canned instants, proving the planner consumes
+    /// the port's deadline verbatim (the values mirror the TS goldens
+    /// for Bangkok and the America/New_York overlap/gap above).
     struct GoldenDeadlinePort;
 
     impl LocalDeadlinePort for GoldenDeadlinePort {
@@ -5540,6 +5594,55 @@ mod tests {
             &standalone_create_input(Some(QUOTE_B.into())),
             &uuids,
             &policy_ctx(policy_facts(2, "12:00"), &FailingDeadlinePort),
+        )
+        .unwrap_err();
+        assert_eq!(error.code, "PMS_POLICY_TIME");
+        assert!(!error.abort);
+        assert_eq!(records.len(), 4);
+    }
+
+    #[test]
+    fn reservation_create_new_york_deadline_uses_overlap_instant() {
+        let uuid_strings = standalone_uuids();
+        let uuids: Vec<&str> = uuid_strings.iter().map(String::as_str).collect();
+        let ny_facts = |time: &'static str| BookingPolicyFacts {
+            timezone: "America/New_York",
+            check_in: "15:00",
+            cancellation_days: 1,
+            cancellation_time: time,
+        };
+        // Deadline wall time 2026-11-01 01:30 falls in the autumn overlap:
+        // the stamped policy carries the earlier (EDT) instant the TS
+        // engine resolves, through the real jiff port.
+        let mut input = standalone_create_input(None);
+        input.rooms[0].arrival = "2026-11-02".into();
+        input.rooms[0].departure = "2026-11-05".into();
+        let mut records = ts_engine_records();
+        plan_reservation_create(
+            &mut records,
+            &input,
+            &uuids,
+            &policy_ctx(ny_facts("01:30"), &JiffLocalDeadline),
+        )
+        .unwrap();
+        let policy = &records[6].data["bookingPolicy"];
+        assert_eq!(policy["deadline"], json!(1793511000000_i64));
+        assert_eq!(policy["timezone"], json!("America/New_York"));
+        assert!(policy["text"]
+            .as_str()
+            .unwrap()
+            .contains("until 2026-11-01 01:30 (America/New_York)"));
+        // Deadline wall time 2026-03-08 02:30 is inside the spring gap:
+        // collect-class PMS_POLICY_TIME before any insert.
+        let mut input = standalone_create_input(None);
+        input.rooms[0].arrival = "2026-03-09".into();
+        input.rooms[0].departure = "2026-03-11".into();
+        let mut records = ts_engine_records();
+        let error = plan_reservation_create(
+            &mut records,
+            &input,
+            &uuids,
+            &policy_ctx(ny_facts("02:30"), &JiffLocalDeadline),
         )
         .unwrap_err();
         assert_eq!(error.code, "PMS_POLICY_TIME");
@@ -5773,7 +5876,7 @@ mod tests {
                 source: "legacy",
                 pricing: PricingConfig::default(),
                 booking_policy: None,
-                deadline_port: &FixedOffsetLocalDeadline,
+                deadline_port: &JiffLocalDeadline,
                 definition,
             },
         )
@@ -5974,7 +6077,7 @@ mod tests {
                 source: &owned.source,
                 pricing: PricingConfig::default(),
                 booking_policy: None,
-                deadline_port: &FixedOffsetLocalDeadline,
+                deadline_port: &JiffLocalDeadline,
                 definition,
             },
         )

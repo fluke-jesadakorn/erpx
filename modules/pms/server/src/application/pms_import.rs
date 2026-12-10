@@ -402,8 +402,8 @@ async fn write_ledger<R: PmsImportCommandRepository>(
 /// is the cutover), the command actor, the definition source, the
 /// property pricing and the booking-policy facts (when the gated
 /// property carries `config.booking`) from the gated cutover facts.
-/// Deadlines resolve through the fixed-offset port until a tzdb-backed
-/// `LocalDeadlinePort` is wired (see `domain::import_simulate`).
+/// Deadlines resolve through the jiff-backed `LocalDeadlinePort`
+/// (`domain::import_simulate::JiffLocalDeadline`).
 fn simulation_input<'a>(
     batch_id: &'a str,
     cutover_date: &'a str,
@@ -414,8 +414,8 @@ fn simulation_input<'a>(
     now: i64,
     definition: ImportDefinition<'a>,
 ) -> SimulateInput<'a> {
-    static DEADLINE_PORT: crate::domain::import_simulate::FixedOffsetLocalDeadline =
-        crate::domain::import_simulate::FixedOffsetLocalDeadline;
+    static DEADLINE_PORT: crate::domain::import_simulate::JiffLocalDeadline =
+        crate::domain::import_simulate::JiffLocalDeadline;
     SimulateInput {
         batch_id,
         cutover_date,
@@ -1375,6 +1375,7 @@ mod tests {
 
     #[test]
     fn simulation_input_threads_cutover_booking_facts() {
+        use crate::domain::import_simulate::LocalDeadlinePort as _;
         let mut facts = cutover_facts();
         facts.booking = Some(crate::domain::property_cutover::BookingSettingsFacts {
             timezone: "Asia/Bangkok".into(),
@@ -1404,6 +1405,15 @@ mod tests {
         assert_eq!(booking.check_in, "14:00");
         assert_eq!(booking.cancellation_days, 2);
         assert_eq!(booking.cancellation_time, "12:00");
+        // The wired port is the jiff-backed one: the TS overlap golden
+        // resolves through the simulation input itself.
+        assert_eq!(
+            input
+                .deadline_port
+                .local_deadline("2026-11-01", "01:30", "America/New_York")
+                .unwrap(),
+            1793511000000
+        );
         // No `config.booking` on the property keeps the no-policy path.
         let bare = cutover_facts();
         let input = simulation_input(

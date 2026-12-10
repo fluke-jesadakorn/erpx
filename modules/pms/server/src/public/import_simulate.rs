@@ -19,7 +19,7 @@ pub use crate::domain::import_simulate::{
     posting_prohibited_error, rate_invalid_dates_error, record_not_found_error,
     require_existing_id, resolve_source_key, simulate_import, simulate_row,
     unknown_reference_error, validate_reservation_opening, BookingPolicyFacts, BorrowedDefinition,
-    ChildBandInput, CollectionPolicyInput, FixedOffsetLocalDeadline, GuestSaveInput,
+    ChildBandInput, CollectionPolicyInput, JiffLocalDeadline, GuestSaveInput,
     ImportDefinition, ImportGuestRow, ImportLink, ImportRateRow, ImportReservationContext,
     ImportReservationRow, ImportRoomRow, ImportRoomTypeRow, LocalDeadlinePort, OpeningEntryInput,
     OpeningPocketFact, OwnedDefinition, OwnedGuestRow, OwnedRateRow, OwnedReservationRow,
