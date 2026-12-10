@@ -24,6 +24,8 @@ pub mod crm_policy;
 pub mod product_policy;
 pub mod commerce_fulfillment_policy;
 pub mod legal_item_policy;
+pub mod employee_request_policy;
+pub mod project_policy;
 pub mod asset_descriptor_policy;
 pub mod records_descriptor_policy;
 pub mod purchase_order_receipt_policy;

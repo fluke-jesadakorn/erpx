@@ -22,6 +22,8 @@ pub(crate) mod crm_policy;
 pub(crate) mod product_policy;
 pub(crate) mod commerce_fulfillment_policy;
 pub(crate) mod legal_item_policy;
+pub(crate) mod employee_request_policy;
+pub(crate) mod project_policy;
 pub(crate) mod asset_descriptor_policy;
 pub(crate) mod records_descriptor_policy;
 pub(crate) mod purchase_order_receipt_policy;
