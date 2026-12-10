@@ -21,6 +21,7 @@ pub mod portal_collaboration_policy;
 pub mod quality_hold_policy;
 pub mod pos_product_image_policy;
 pub mod crm_policy;
+pub mod product_policy;
 pub mod asset_descriptor_policy;
 pub mod inventory_transit_policy;
 pub mod generic_descriptor_policy;
