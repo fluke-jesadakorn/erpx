@@ -9751,6 +9751,12 @@
         "commit": "f5fe83ac49e1ef9e18ea882b21d01d07236135a6",
         "bundles": [],
         "evidence": "Support guard context forwarding completes the guard family census: nativeSupportGuardEffect widens to the full workflow descriptor contract and forwards merged caller context to the inner descriptor when withContext was supplied (creation defaults fill db/key/now), untouched fallback otherwise; suite 7/7 under the official runner after catalogue registration, support unit dir 283/283, tsc clean. A repo-wide census of assertionPlan sites found no remaining never-forwards guards; Customer-Authority/Benefits subset forwarding ({db,companyId,now}, holdingId/key dropped) is the normalization follow-up in progress on the refilled opencode-go slot."
+      },
+      {
+        "at": "2026-12-10T07:28:09.130Z",
+        "commit": "53d0c7475300b9f2ff298fbfb84e656603c92116",
+        "bundles": [],
+        "evidence": "CA + Benefits guard subset normalization: both guards widen GuardContext to the full workflow contract and forward merged caller context to the inner descriptor when withContext was supplied (creation defaults fill db/key/now), untouched fallback otherwise; error identity preserved (sentinel-tested). Both new suites 7/7 under the official runner after catalogue registration; CA+Benefits unit dirs 397/397; both server typechecks clean. Remaining subset/replace-not-merge variants census-flagged in manage-erpx/manufacturing/pms/maintenance/quality/agent/planning/finance/marketing/commerce/collaboration/procurement; operations normalization in progress on the refilled opencode-go slot."
       }
     ],
     "historicalExecutionPlans": [
