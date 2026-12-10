@@ -8,10 +8,12 @@ use erpx_platform_runtime_server::public::http_support::{
     HeaderMap, HeaderName, IntoResponse, Json, Path, Request, Response, Router, State, StatusCode,
     body::to_bytes, header, routing::post,
 };
-use erpx_platform_shared_server::public::{BusinessError, FailureKind};
+use erpx_platform_runtime_server::public::postgres::PgTransactionError;
+use erpx_platform_shared_server::public::{BusinessError, FailureKind, RecordId};
 use crate::adapters::private_file_denial_postgres::SQL_PRIVATE_FILE_DENIAL_IMAGE;
 use serde::Deserialize;
 use serde_json::{Value, json};
+use sqlx::{PgConnection, Row};
 use std::{collections::BTreeMap, sync::{Arc, LazyLock}};
 
 pub const PC_REVOKED_SESSION: &str = "pc_revoked_session";
@@ -663,6 +665,84 @@ pub const SQL_WORKFLOW_ROLE_USERS: &str = r#"SELECT staff.user_id FROM (SELECT p
     GROUP BY staff.user_id HAVING COUNT(*)=1 ORDER BY staff.user_id"#;
 pub const SQL_EMPLOYEE_REQUEST_LIST: &str = r#"SELECT r.* FROM (SELECT "id","company_id","branch_id","department_id","kind","category","title","description","location","impact","needed_date","items_json","currency","requester_user_id","created_by","parent_request_id","state","team_id","assignee_user_id","routing_json","approval_json","blocked_reason","resolution","purchase_order_id","handover_json","version","evidence_version","created_at","updated_at","engagement_id" FROM employee_requests) r WHERE company_id=? AND (?::text IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id=?) AND
     (?=1 OR iam_same_person(requester_user_id,?,r.company_id) OR iam_same_person(created_by,?,r.company_id) OR EXISTS(SELECT 1 FROM (SELECT "company_id", "team_id", "user_id", "responsibility" FROM service_team_members) m WHERE m.team_id=r.team_id AND m.company_id=r.company_id AND m.user_id=?) OR EXISTS(SELECT 1 FROM erpx_json_each(r.approval_json,'$.pool') WHERE value=?) OR erpx_json_extract(r.approval_json,'$.decidedBy')=? OR EXISTS(SELECT 1 FROM jsonb_array_elements(COALESCE(r.approval_json::jsonb -> 'decisions','[]')) decision WHERE decision ->> 'userId'=?)) ORDER BY updated_at DESC,id LIMIT 150"#;
+
+/// Renumber `?` placeholders to `$1..$n` in bind order (the same rendering
+/// the composition probe applied to the registered plan).
+fn renumber(sql: &str) -> String {
+    let mut out = String::with_capacity(sql.len() + 8);
+    let mut index = 0usize;
+    for ch in sql.chars() {
+        if ch == '?' {
+            index += 1;
+            out.push('$');
+            out.push_str(&index.to_string());
+        } else {
+            out.push(ch);
+        }
+    }
+    out
+}
+
+/// Bound candidate-scope identifiers exactly like the platform `RecordId`
+/// rule other Identity list reads apply (nonempty, at most 200 UTF-16 code
+/// units, no control characters); a malformed id fails closed with the
+/// platform `INVALID_IDENTIFIER` InvalidInput error before any read.
+fn validate_candidate_scope(
+    company_id: &str,
+    branch_id: Option<&str>,
+    department_id: Option<&str>,
+    user_id: &str,
+) -> Result<(), BusinessError> {
+    RecordId::new(company_id)?;
+    if let Some(branch_id) = branch_id {
+        RecordId::new(branch_id)?;
+    }
+    if let Some(department_id) = department_id {
+        RecordId::new(department_id)?;
+    }
+    RecordId::new(user_id)?;
+    Ok(())
+}
+
+/// Execute the registered [`SQL_EMPLOYEE_REQUEST_LIST`] plan verbatim
+/// (renumbered) on the caller's connection and return the candidate ids in
+/// plan order (`updated_at DESC,id`, bounded by the plan's `LIMIT 150`).
+/// Binds are exactly `[company_id, branch_id, branch_id, department_id,
+/// department_id, owner ? 1 : 0, user_id ×6]`; `owner` (the caller's
+/// holding-owner fact) bypasses the per-user relationship predicates, and
+/// a `None` branch/department leaves that scope predicate open. No
+/// authority is minted or rechecked here: the caller still applies
+/// `requestAccess` visibility per candidate on the same connection.
+pub async fn list_employee_request_candidate_ids(
+    connection: &mut PgConnection,
+    company_id: &str,
+    branch_id: Option<&str>,
+    department_id: Option<&str>,
+    owner: bool,
+    user_id: &str,
+) -> Result<Vec<String>, PgTransactionError<BusinessError>> {
+    validate_candidate_scope(company_id, branch_id, department_id, user_id)?;
+    let rows = sqlx::query(sqlx::AssertSqlSafe(renumber(SQL_EMPLOYEE_REQUEST_LIST)))
+        .bind(company_id)
+        .bind(branch_id)
+        .bind(branch_id)
+        .bind(department_id)
+        .bind(department_id)
+        .bind(if owner { 1i64 } else { 0i64 })
+        .bind(user_id)
+        .bind(user_id)
+        .bind(user_id)
+        .bind(user_id)
+        .bind(user_id)
+        .bind(user_id)
+        .fetch_all(connection)
+        .await?;
+    let mut ids = Vec::with_capacity(rows.len());
+    for row in &rows {
+        ids.push(row.try_get("id")?);
+    }
+    Ok(ids)
+}
 pub const SQL_IAM_AUTHORITY_PLATFORM: &str = r#"WITH requested AS (
         SELECT ?::text company_id, ?::text user_id, ?::text role_id, ?::text session_id, ?::bigint observed_now
     ), member AS (
@@ -4422,5 +4502,171 @@ mod tests {
         let (kind, decoded) = decode(body.as_bytes()).unwrap();
         assert_eq!(kind, IA_WORKFORCE_ACTOR_SCOPE_AUTHORITY_HR);
         assert_eq!(decoded.len(), 29);
+    }
+}
+
+#[cfg(test)]
+mod employee_request_candidate_tests {
+    use super::{list_employee_request_candidate_ids, validate_candidate_scope};
+    use crate::people_fixture as fixture;
+    use erpx_platform_runtime_server::public::postgres::{
+        DatabasePool, MigrationTrack, PgTransactionError, load_migrations, migrate_database,
+    };
+    use erpx_platform_shared_server::public::FailureKind;
+
+    #[test]
+    fn candidate_scope_bounds_fail_closed_before_any_read() {
+        assert!(validate_candidate_scope("company", None, None, "user-1").is_ok());
+        assert!(validate_candidate_scope(
+            "company",
+            Some("branch-1"),
+            Some("dept-1"),
+            "user-1"
+        )
+        .is_ok());
+        for error in [
+            validate_candidate_scope("", None, None, "user-1").unwrap_err(),
+            validate_candidate_scope("company", Some(""), None, "user-1").unwrap_err(),
+            validate_candidate_scope("company", None, Some("bad\0id"), "user-1").unwrap_err(),
+            validate_candidate_scope("company", None, None, &"x".repeat(201)).unwrap_err(),
+        ] {
+            assert_eq!(error.kind, FailureKind::InvalidInput);
+            assert_eq!(error.code, "INVALID_IDENTIFIER");
+        }
+    }
+
+    async fn setup(pool: &DatabasePool) {
+        let root =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
+        let files = load_migrations(root, MigrationTrack::HoldingWrite)
+            .await
+            .unwrap();
+        migrate_database(pool, MigrationTrack::HoldingWrite, &files)
+            .await
+            .unwrap();
+        sqlx::raw_sql(
+            "INSERT INTO service_teams(id,company_id,name,active,version,configuration_json,created_by,created_at,updated_at) VALUES \
+             ('team-1','company','Team One',1,1,'{}','fixture',0,0);\
+             INSERT INTO employee_requests(id,company_id,branch_id,department_id,kind,category,title,state,version,evidence_version,items_json,approval_json,needed_date,blocked_reason,requester_user_id,created_by,team_id,assignee_user_id,created_at,updated_at) VALUES \
+             ('req-pool','company','branch-1','dept-1','service','it','Pool','draft',1,1,'[]','{\"pool\":[\"pool-user\"]}',NULL,NULL,'other-requester','creator-x',NULL,NULL,10,500),\
+             ('req-requester','company','branch-1','dept-1','service','it','Mine','draft',1,1,'[]','{\"decision\":\"pending\"}',NULL,NULL,'requester-1','creator-x',NULL,NULL,20,400),\
+             ('req-team','company','branch-1','dept-2','purchase','purchasing','Team','draft',1,1,'[]','{\"decision\":\"pending\"}',NULL,NULL,'other-requester','creator-x','team-1',NULL,30,300),\
+             ('req-decided','company','branch-2','dept-1','purchase','purchasing','Decided','draft',1,1,'[]','{\"decidedBy\":\"decider-1\"}',NULL,NULL,'other-requester','creator-x',NULL,NULL,40,200),\
+             ('req-stranger','company','branch-1','dept-1','service','it','Stranger','draft',1,1,'[]','{\"decision\":\"pending\"}',NULL,NULL,'other-requester','creator-x',NULL,NULL,50,100),\
+             ('req-foreign','other-co','branch-1','dept-1','service','it','Foreign','draft',1,1,'[]','{\"decision\":\"pending\"}',NULL,NULL,'requester-1','creator-x',NULL,NULL,60,600);\
+             INSERT INTO service_team_members(company_id,team_id,user_id,responsibility) VALUES \
+             ('company','team-1','member-user','member')",
+        )
+        .execute(pool.raw())
+        .await
+        .unwrap();
+    }
+
+    fn refs(ids: &[String]) -> Vec<&str> {
+        ids.iter().map(String::as_str).collect()
+    }
+
+    #[tokio::test]
+    async fn employee_request_candidates_scope_owner_and_user_predicates_over_postgres() {
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            return;
+        }
+        fixture::with_database(2, |pool| async move {
+            setup(&pool).await;
+            let mut connection = pool.raw().acquire().await.unwrap();
+
+            // Per-user relationship predicates at holding scope.
+            for (user, expected) in [
+                ("requester-1", vec!["req-requester"]),
+                ("pool-user", vec!["req-pool"]),
+                ("member-user", vec!["req-team"]),
+                ("decider-1", vec!["req-decided"]),
+                ("nobody-1", vec![]),
+            ] {
+                let ids = list_employee_request_candidate_ids(
+                    &mut connection,
+                    "company",
+                    None,
+                    None,
+                    false,
+                    user,
+                )
+                .await
+                .unwrap();
+                assert_eq!(refs(&ids), expected, "{user}");
+            }
+
+            // The owner flag bypasses every per-user predicate; the
+            // foreign-company row stays excluded and plan order holds.
+            let ids = list_employee_request_candidate_ids(
+                &mut connection,
+                "company",
+                None,
+                None,
+                true,
+                "nobody-1",
+            )
+            .await
+            .unwrap();
+            assert_eq!(
+                refs(&ids),
+                ["req-pool", "req-requester", "req-team", "req-decided", "req-stranger"]
+            );
+
+            // Branch and department scope predicates narrow the owner read.
+            let ids = list_employee_request_candidate_ids(
+                &mut connection,
+                "company",
+                Some("branch-2"),
+                None,
+                true,
+                "nobody-1",
+            )
+            .await
+            .unwrap();
+            assert_eq!(refs(&ids), ["req-decided"]);
+            let ids = list_employee_request_candidate_ids(
+                &mut connection,
+                "company",
+                None,
+                Some("dept-2"),
+                true,
+                "nobody-1",
+            )
+            .await
+            .unwrap();
+            assert_eq!(refs(&ids), ["req-team"]);
+            let ids = list_employee_request_candidate_ids(
+                &mut connection,
+                "company",
+                Some("branch-9"),
+                None,
+                true,
+                "nobody-1",
+            )
+            .await
+            .unwrap();
+            assert!(ids.is_empty());
+
+            // Malformed scope ids surface the bounded-read validation.
+            match list_employee_request_candidate_ids(
+                &mut connection,
+                "",
+                None,
+                None,
+                false,
+                "user-1",
+            )
+            .await
+            .unwrap_err()
+            {
+                PgTransactionError::Business(error) => {
+                    assert_eq!(error.kind, FailureKind::InvalidInput);
+                    assert_eq!(error.code, "INVALID_IDENTIFIER");
+                }
+                PgTransactionError::Persistence(_) => panic!("business error must stay business"),
+            }
+        })
+        .await;
     }
 }
