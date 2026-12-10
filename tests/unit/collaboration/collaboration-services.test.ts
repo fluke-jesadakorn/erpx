@@ -7,6 +7,7 @@ import {BusinessRuleError} from "@erpx/platform-shared-server/index";
 import {createSocialSourceApplication,type SocialSourcePorts,type SocialSourceRepository} from "@erpx/collaboration-server/application/social-source";
 import {createSocialTextApplication,type SocialTextPorts,type SocialTextRepository} from "@erpx/collaboration-server/application/social-text";
 import {createStaffNotificationApplication,type StaffNotificationPorts} from "@erpx/collaboration-server/application/staff-notifications";
+import {chunkNotificationScopes,notificationChunkedRead,type NotificationScope} from "../../../modules/collaboration/server/src/adapters/notification-chunks";
 import type {PostRow} from "@erpx/collaboration-server/domain/social-source";
 import type {Mention} from "@erpx/collaboration-server/domain/social-text";
 import type {StaffNotification} from "@erpx/collaboration-server/domain/staff-notifications";
@@ -590,5 +591,73 @@ describe('Native aggregate Social page request', () => {
   const { nativeSocialPageDataSSR } = await import('@erpx/collaboration-server/public/native-social-page');
   await expect(nativeSocialPageDataSSR(actor, {}, incoming)).rejects.toMatchObject({ code: 'NATIVE_COLLABORATION_CONTEXT_CHANGED', status: 403 });
   expect(request).not.toHaveBeenCalled();
+ });
+});
+
+describe('staff notification chunked reads stay within plan body budgets',()=>{
+ const scope=(where:string,args:unknown[]=[]):NotificationScope=>({where,args});
+ test('groups scopes greedily under predicate and values budgets, preserving order',()=>{
+  const scopes=[scope('a'.repeat(8000),[1]),scope('b'.repeat(8000),[2]),scope('TRUE',[3]),scope('c'.repeat(4000),[4])];
+  const chunks=chunkNotificationScopes(scopes,['head'],['tail'],12000,20000);
+  expect(chunks.map(chunk=>chunk.map(s=>s.where[0]))).toEqual([['a'],['b','T'],['c']]);
+  for(const chunk of chunks){
+   expect(chunk.map(s=>s.where).join(' AND ').length).toBeLessThanOrEqual(12000);
+   expect(JSON.stringify(['head',...chunk.flatMap(s=>s.args),'tail']).length).toBeLessThanOrEqual(20000);
+  }
+ });
+ test('a single oversized scope stays alone rather than dropping predicates',()=>{
+  const scopes=[scope('x'.repeat(50000)),scope('TRUE')];
+  expect(chunkNotificationScopes(scopes,[],[],12000,20000).map(c=>c.length)).toEqual([1,1]);
+ });
+ test('intersection across chunks equals the unsplit AND, preserving order and native rows',async()=>{
+  type Row={id:string;pass:Record<string,boolean>;created_at:number};
+  const rows:Row[]=[
+   {id:'native-1',pass:{s0:true,s1:true,s2:true},created_at:30},
+   {id:'legacy-all',pass:{s0:true,s1:true,s2:true},created_at:20},
+   {id:'legacy-no-s1',pass:{s0:true,s1:false,s2:true},created_at:25},
+   {id:'legacy-no-s0',pass:{s0:false,s1:true,s2:true},created_at:15},
+   {id:'legacy-none',pass:{s0:false,s1:false,s2:false},created_at:10},
+  ];
+  const scopes=[scope('s0'+'x'.repeat(7000),['s0']),scope('s1'+'x'.repeat(7000),['s1']),scope('s2'+'x'.repeat(7000),['s2'])];
+  const calls:{predicate:string,args:unknown[]}[]=[];
+  const read=async(predicate:string,args:readonly unknown[])=>{
+   calls.push({predicate,args:[...args]});
+   const wanted=args.slice(3).map(String);
+   return rows.filter(row=>wanted.every(name=>row.pass[name]));
+  };
+  const merged=await notificationChunkedRead(read,scopes,['head-json','company-1','user-1'],[],);
+  expect(merged.map(row=>row.id)).toEqual(['native-1','legacy-all']);
+  expect(calls.length).toBeGreaterThan(1);
+  for(const call of calls){
+   expect(call.args[0]).toBe('head-json');
+   expect(call.args[1]).toBe('company-1');
+   expect(call.args[2]).toBe('user-1');
+  }
+ });
+ test('one chunk passes the joined predicate and full bind order through unchanged',async()=>{
+  const scopes=[scope('TRUE',[1]),scope('p2',[2])];
+  const calls:{predicate:string,args:unknown[]}[]=[];
+  const read=async(predicate:string,args:readonly unknown[])=>{calls.push({predicate,args:[...args]});return [{id:'r1'}];};
+  await expect(notificationChunkedRead(read,scopes,['json','company','user'],['cursor',10])).resolves.toEqual([{id:'r1'}]);
+  expect(calls).toEqual([{predicate:'TRUE AND p2',args:['json','company','user',1,2,'cursor',10]}]);
+ });
+});
+
+describe('oversized notification scope expansion',()=>{
+ test('distributes CASE/OR predicates into bind-tracked alternatives',async()=>{
+  const { expandNotificationScope } = await import("../../../modules/collaboration/server/src/adapters/notification-chunks");
+  const pad = 'x'.repeat(30);
+  const where = `(type NOT IN ('invoice','journal') OR CASE WHEN type='journal' AND flag=? THEN init${pad}=? ELSE cur=? AND (doca${pad}=? OR docb${pad}=?) END)`;
+  const alternatives = expandNotificationScope({ where, args: ['flagv','initv','curv','av','bv'] }, 160);
+  expect(alternatives.length).toBe(3);
+  expect(alternatives[0].args).toEqual([]);
+  expect(alternatives[0].where).toContain("type NOT IN ('invoice','journal')");
+  expect(alternatives[1].where).toContain('doca');
+  expect(alternatives[1].where).not.toContain('docb');
+  expect(alternatives[1].args).toEqual(['flagv','initv','curv','av']);
+  expect(alternatives[2].where).toContain('docb');
+  expect(alternatives[2].where).not.toContain('doca');
+  expect(alternatives[2].args).toEqual(['flagv','initv','curv','bv']);
+  for (const alt of alternatives) expect(alt.where.length).toBeLessThanOrEqual(160);
  });
 });
