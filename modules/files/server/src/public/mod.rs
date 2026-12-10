@@ -38,6 +38,7 @@ pub mod count_evidence_policy;
 pub mod count_submission;
 pub mod field_visit_bind;
 pub mod quality_hold_policy;
+pub mod remaining_operational_policy;
 pub mod record_version_receipts;
 
 pub mod field_visit_intake;
