@@ -7,6 +7,7 @@ pub mod money_capture;
 pub(crate) mod initial_count_modules;
 pub mod native_documents;
 pub mod payment_status;
+pub mod pms_work;
 pub mod property_cutover;
 pub mod refund;
 pub mod room_board;

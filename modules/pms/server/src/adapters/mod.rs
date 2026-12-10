@@ -31,6 +31,7 @@ pub(crate) mod pms_import_http;
 pub(crate) mod pms_import_postgres;
 pub(crate) mod pms_owner_write_http;
 pub(crate) mod pms_owner_write_postgres;
+pub mod pms_work;
 pub mod pms_social_event;
 pub(crate) mod record_source;
 pub mod refund_postgres;

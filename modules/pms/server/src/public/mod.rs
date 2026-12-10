@@ -22,6 +22,7 @@ pub mod pms_http;
 pub mod pms_import;
 pub mod pms_owner_write;
 pub mod pms_social_event;
+pub mod pms_work;
 pub mod record_source;
 pub mod refund;
 pub mod report;

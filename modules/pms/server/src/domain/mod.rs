@@ -16,6 +16,7 @@ pub mod import_simulate;
 pub mod money_capture;
 pub(crate) mod night_audit;
 pub mod payment_status;
+pub mod pms_work;
 pub mod property_cutover;
 pub(crate) mod pms_command;
 pub(crate) mod pms_import;
