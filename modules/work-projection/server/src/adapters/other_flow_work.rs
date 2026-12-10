@@ -138,16 +138,14 @@ pub struct OtherFlowWorkRow {
     pub created_by: Option<String>,
 }
 
-/// One resolved flow aligned with a row: the enriched producer fact
-/// plus the two projections it does not carry today — the current
-/// step key (`flowWorkActionKind` reads `flow.current.key`) and the
-/// flow state (`item.status = flow.state`), both supplied by the
-/// binding's producer wrapper.
+/// One resolved flow aligned with a row: the enriched producer
+/// fact. The v3 fact carries the current step key
+/// (`flowWorkActionKind` reads `flow.current.key`) and the flow
+/// state (`item.status = flow.state`) directly, so the mapping
+/// needs no producer-wrapper projections.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct OtherFlowResolved {
     pub fact: EnrichedFlowFact,
-    pub current_key: Option<String>,
-    pub state: String,
 }
 
 /// Retained per-row skip (`flow-work.ts` line 32): archived rows,
@@ -221,14 +219,15 @@ pub fn other_flow_item(
         relationships.push("assigned".to_owned());
     }
     Some(WorkItemFact {
-            category: None,
-            setup_reason: None,
+        category: None,
+        setup_reason: None,
         id: row.id.clone(),
         kind: row.kind.as_str().to_owned(),
         queue: other_flow_queue(&resolved.fact),
         can_act: Some(resolved.fact.can_act),
         action_kind: Some(
-            flow_work_action_kind(row.kind.as_str(), resolved.current_key.as_deref()).to_owned(),
+            flow_work_action_kind(row.kind.as_str(), resolved.fact.current_key.as_deref())
+                .to_owned(),
         ),
         relationships,
         updated_at: row.updated_at,
@@ -240,7 +239,7 @@ pub fn other_flow_item(
                 .current_action
                 .clone()
                 .unwrap_or_else(|| "No pending action".to_owned()),
-            status: resolved.state.clone(),
+            status: resolved.fact.state.clone().unwrap_or_default(),
             due_at: None,
             responsible_queue: String::new(),
             next_action: String::new(),
@@ -424,15 +423,13 @@ mod tests {
             history_actor_names: vec![],
             history_actor_user_ids: vec![],
             can_manage: false,
+            current_key: Some("submitted".into()),
+            state: Some("in_review".into()),
         }
     }
 
     fn resolved() -> OtherFlowResolved {
-        OtherFlowResolved {
-            fact: fact(),
-            current_key: Some("submitted".into()),
-            state: "in_review".into(),
-        }
+        OtherFlowResolved { fact: fact() }
     }
 
     #[test]
@@ -527,7 +524,7 @@ mod tests {
         let mut r = resolved();
         r.fact.can_act = false;
         r.fact.has_current = true;
-        r.current_key = None;
+        r.fact.current_key = None;
         let item = other_flow_item(&row(OtherFlowKind::Invoice), &r, "user-1").unwrap();
         assert_eq!(item.queue, WorkQueue::Waiting);
         assert_eq!(item.action_kind.as_deref(), Some("work"));
@@ -536,9 +533,13 @@ mod tests {
         done.fact.can_act = false;
         done.fact.has_current = false;
         done.fact.current_action = None;
+        done.fact.state = None;
         let item = other_flow_item(&row(OtherFlowKind::Payroll), &done, "user-1").unwrap();
         assert_eq!(item.queue, WorkQueue::Completed);
-        assert_eq!(item.presentation.unwrap().detail, "No pending action");
+        let presentation = item.presentation.unwrap();
+        assert_eq!(presentation.detail, "No pending action");
+        // No producer state reads as the retained empty status.
+        assert_eq!(presentation.status, "");
     }
 
     /// Stub probe over scripted rows/facts; counts every read so the
