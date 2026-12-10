@@ -72,9 +72,23 @@ async fn property(pool: &DatabasePool, id: &str, company: &str, branch: &str, co
 async fn cutover_facts_and_gate_read_the_property_row() {
     fixture::with_database(2, |holding| async move {
         migrate(&holding).await;
-        property(&holding, "property-1", "company", "north", config(Some("reviewer"))).await;
+        property(
+            &holding,
+            "property-1",
+            "company",
+            "north",
+            config(Some("reviewer")),
+        )
+        .await;
         property(&holding, "property-2", "company", "south", config(None)).await;
-        property(&holding, "property-x", "other", "north", config(Some("reviewer"))).await;
+        property(
+            &holding,
+            "property-x",
+            "other",
+            "north",
+            config(Some("reviewer")),
+        )
+        .await;
 
         let mut tx = holding.raw().begin().await.unwrap();
         let mut repo = PgPmsPropertyCutover::new(&mut tx);
@@ -161,6 +175,20 @@ async fn import_batch_facts_and_gate_delegation_read_the_stored_rows() {
         .execute(holding.raw())
         .await
         .unwrap();
+        sqlx::query(
+            "INSERT INTO pms_import_batches(id,company_id,property_id,cutover_date,property_version,definition_json,report_json,state,created_by,approved_by,version,created_at,updated_at) VALUES('batch-2','company','property-1','2026-11-01',3,'{}','{}','approved','maker','reviewer',2,1,1)",
+        )
+        .execute(holding.raw())
+        .await
+        .unwrap();
+        // Person-alias evidence for iam_same_person: maker/maker-alias share
+        // person-1; reviewer is a different person.
+        sqlx::query(
+            "INSERT INTO iam_members(company_id,user_id,principal_id,person_id) VALUES('company','maker','principal-maker','person-1'),('company','maker-alias','principal-alias','person-1'),('company','reviewer','principal-reviewer','person-2')",
+        )
+        .execute(holding.raw())
+        .await
+        .unwrap();
 
         let mut tx = holding.raw().begin().await.unwrap();
         let actor = PmsImportActor::new("maker", "assignment", "company", "{}");
@@ -173,7 +201,39 @@ async fn import_batch_facts_and_gate_delegation_read_the_stored_rows() {
         assert_eq!(batch.property_id, "property-1");
         assert_eq!(batch.expected_version, 3);
         assert_eq!(batch.cutover_date, "2026-11-01");
+        assert_eq!(batch.created_by, "maker");
+        assert_eq!(batch.approved_by, None);
+        assert_eq!(batch.opening_journal_id, None);
         assert!(repo.batch(&company, "batch-x").await.unwrap().is_none());
+
+        let approved = repo.batch(&company, "batch-2").await.unwrap().unwrap();
+        assert_eq!(approved.state.as_str(), "approved");
+        assert_eq!(approved.version, 2);
+        assert_eq!(approved.created_by, "maker");
+        assert_eq!(approved.approved_by.as_deref(), Some("reviewer"));
+        assert_eq!(approved.opening_journal_id, None);
+
+        // The approve independence probe is the existing iam_same_person
+        // SQL function on this connection: identity and person aliases
+        // match, a different person (or alias in a foreign Company) does not.
+        assert!(repo.same_person("maker", "maker", "company").await.unwrap());
+        assert!(
+            repo.same_person("maker-alias", "maker", "company")
+                .await
+                .unwrap()
+        );
+        assert!(
+            !repo
+                .same_person("reviewer", "maker", "company")
+                .await
+                .unwrap()
+        );
+        assert!(
+            !repo
+                .same_person("maker-alias", "maker", "other-company")
+                .await
+                .unwrap()
+        );
 
         repo.check_property_cutover("company", "property-1", 3, "2026-11-01")
             .await

@@ -228,7 +228,8 @@ impl PmsImportCommandRepository for PgPmsImportCommand<'_> {
         Box::pin(async move {
             self.read_ready().await?;
             let row = sqlx::query(
-                "SELECT state,version,property_id,cutover_date,property_version \
+                "SELECT state,version,property_id,cutover_date,property_version,\
+                 created_by,approved_by,opening_journal_id \
                  FROM pms_import_batches WHERE id=$1 AND company_id=$2",
             )
             .bind(id)
@@ -244,12 +245,18 @@ impl PmsImportCommandRepository for PgPmsImportCommand<'_> {
             let property_id = row.try_get::<String, _>("property_id")?;
             let cutover_date = row.try_get::<String, _>("cutover_date")?;
             let expected_version = i64::from(row.try_get::<i32, _>("property_version")?);
+            let created_by = row.try_get::<String, _>("created_by")?;
+            let approved_by = row.try_get::<Option<String>, _>("approved_by")?;
+            let opening_journal_id = row.try_get::<Option<String>, _>("opening_journal_id")?;
             Ok(Some(BatchFacts {
                 state,
                 version,
                 property_id,
                 expected_version,
                 cutover_date,
+                created_by,
+                approved_by,
+                opening_journal_id,
             }))
         })
     }
@@ -275,6 +282,28 @@ impl PmsImportCommandRepository for PgPmsImportCommand<'_> {
             )
             .await
             .map(|_| ())
+        })
+    }
+
+    fn same_person<'a>(
+        &'a mut self,
+        actor_user: &'a str,
+        other_user: &'a str,
+        company: &'a str,
+    ) -> PmsImportCommandFuture<'a, bool, Self::Error> {
+        Box::pin(async move {
+            self.read_ready().await?;
+            // The existing IAM person-alias probe (0020_iam.sql):
+            // `a = b` or both users share an `iam_members.person_id` in the
+            // Company. Same probe PMS read SQL already runs in this crate.
+            Ok(
+                sqlx::query_scalar::<_, bool>("SELECT iam_same_person($1,$2,$3)")
+                    .bind(actor_user)
+                    .bind(other_user)
+                    .bind(company)
+                    .fetch_one(&mut *self.connection)
+                    .await?,
+            )
         })
     }
 

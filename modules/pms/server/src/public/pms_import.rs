@@ -15,6 +15,6 @@ pub use crate::application::pms_import::{
 pub use crate::domain::pms_import::{
     IMPORT_APPLIED_OPERATION, IMPORT_APPROVE_OPERATION, IMPORT_BALANCE_OPERATION,
     IMPORT_DOCUMENT_OPERATION, IMPORT_PREVIEW_OPERATION, IMPORT_PROPERTY_OPERATION, MAX_ID,
-    PmsImportCommandKind, PreviewReport, native_command_id, plan_batch_transition,
+    PmsImportCommandKind, PreviewReport, derive_batch_id, native_command_id, plan_batch_transition,
     validate_preview_report,
 };

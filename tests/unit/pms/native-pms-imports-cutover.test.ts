@@ -62,16 +62,30 @@ describe('PMS import-batch list Next route retirement', () => {
 
   it('wires the property cutover gate into the native preview, approve and applied commands', () => {
     const application = read('modules/pms/server/src/application/pms_import.rs');
-    expect(application).toContain('.check_property_cutover(company.as_str(), property_id, expected_version, cutover_date)');
+    expect(application).toMatch(/\.check_property_cutover\(\s*company\.as_str\(\),\s*property_id,\s*expected_version,\s*cutover_date,?\s*\)/);
     expect(application).toContain('&batch.property_id');
     expect(application).toContain('batch.expected_version');
     expect(application).toContain('&batch.cutover_date');
     const postgres = read('modules/pms/server/src/adapters/pms_import_postgres.rs');
     expect(postgres).toContain('SELECT state,version,property_id,cutover_date,property_version');
+    expect(postgres).toContain('created_by,approved_by,opening_journal_id');
     expect(postgres).toContain('FROM pms_import_batches WHERE id=$1 AND company_id=$2');
     expect(postgres).toContain('expected_version = i64::from(row.try_get::<i32, _>("property_version")?)');
     expect(postgres).toContain('PgPmsPropertyCutover::new(&mut *self.connection)');
     expect(postgres).toContain('crate::application::property_cutover::check_property_cutover(');
+  });
+
+  it('wires approve input integrity: expected version, independence probe and actor-bound approved_by', () => {
+    const application = read('modules/pms/server/src/application/pms_import.rs');
+    expect(application).toContain('"PMS_IMPORT_STALE"');
+    expect(application).toContain('"PMS_IMPORT_INDEPENDENT"');
+    expect(application).toContain('same_person(&actor.user_id, &batch.created_by, company.as_str())');
+    expect(application).toContain('user_id: &actor.user_id');
+    const domain = read('modules/pms/server/src/domain/pms_import.rs');
+    expect(domain).toContain('pub fn derive_batch_id(company_id: &str, key: &str) -> String');
+    expect(domain).toContain('expected_version: optional_integer(raw, "expectedVersion", 1)?');
+    const postgres = read('modules/pms/server/src/adapters/pms_import_postgres.rs');
+    expect(postgres).toContain('SELECT iam_same_person($1,$2,$3)');
   });
 
   it('routes only the bounded GET read through the proposed native path entry', () => {

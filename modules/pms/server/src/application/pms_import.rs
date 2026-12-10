@@ -10,7 +10,7 @@ use crate::domain::pms_import::{
     PmsImportCommandKind, PmsImportInput, PreviewInput, PropertyInput, invalid, native_command_id,
     plan_batch_transition,
 };
-use erpx_platform_shared_server::public::{BusinessError, CompanyId};
+use erpx_platform_shared_server::public::{BusinessError, CompanyId, FailureKind};
 use serde::Serialize;
 use serde_json::{Value, json};
 use sqlx::PgConnection;
@@ -122,7 +122,10 @@ pub struct AppliedWrite<'a> {
 /// batch state/version plus the property the definition was previewed
 /// against and that definition's expected property version / cutover date
 /// (the `property_id`, `property_version` and `cutover_date` columns written
-/// by preview). The cutover gate consumes exactly these fields.
+/// by preview), which the cutover gate consumes. `created_by` is the preview
+/// preparer the approver must be independent of; `approved_by` and
+/// `opening_journal_id` are carried for the apply approval check and opening
+/// verification that consume them after this slice.
 #[derive(Clone, Debug)]
 pub struct BatchFacts {
     pub state: BatchState,
@@ -130,6 +133,9 @@ pub struct BatchFacts {
     pub property_id: String,
     pub expected_version: i64,
     pub cutover_date: String,
+    pub created_by: String,
+    pub approved_by: Option<String>,
+    pub opening_journal_id: Option<String>,
 }
 
 pub trait PmsImportCommandRepository: Send {
@@ -171,6 +177,17 @@ pub trait PmsImportCommandRepository: Send {
         expected_version: i64,
         cutover_date: &'a str,
     ) -> PmsImportCommandFuture<'a, (), Self::Error>;
+    /// Whether `actor_user` and `other_user` are the same person in this
+    /// Company (the TS `samePerson` alias semantics). Real adapters resolve
+    /// the existing `iam_same_person($1,$2,$3)` SQL function on this unit —
+    /// the same probe PMS read SQL and the Finance opening-journal lock
+    /// already use — so no cross-owner identity port is introduced.
+    fn same_person<'a>(
+        &'a mut self,
+        actor_user: &'a str,
+        other_user: &'a str,
+        company: &'a str,
+    ) -> PmsImportCommandFuture<'a, bool, Self::Error>;
     fn preview<'a>(
         &'a mut self,
         command: &'a PreviewWrite<'a>,
@@ -350,7 +367,12 @@ pub async fn preview<R: PmsImportCommandRepository>(
     // Retained order (`application/import.ts:270`): replay first, then the
     // cutover gate, before any ledger or batch write.
     repository
-        .check_property_cutover(company.as_str(), property_id, expected_version, cutover_date)
+        .check_property_cutover(
+            company.as_str(),
+            property_id,
+            expected_version,
+            cutover_date,
+        )
         .await?;
     let result = json!({"id": batch_id, "state": "preview", "version": 1, "report": report_value});
     write_ledger(
@@ -390,8 +412,12 @@ pub async fn approve<R: PmsImportCommandRepository>(
     repository: &mut R,
 ) -> Result<Value, R::Error> {
     let input = crate::domain::pms_import::parse_input(PmsImportCommandKind::Approve, raw)?;
+    // The caller-supplied `user_id` fact is never trusted as the approver:
+    // the written `approved_by` is the composition-bound actor (below),
+    // exactly as the TS flow writes `actor.userId` (`application/import.ts:340`).
     let PmsImportInput::Approve(ApproveInput {
-        user_id,
+        user_id: _caller_user_id,
+        expected_version,
         opening_journal_id,
         now,
         id,
@@ -427,8 +453,36 @@ pub async fn approve<R: PmsImportCommandRepository>(
             &batch.cutover_date,
         )
         .await?;
-    let version = plan_batch_transition(batch.state, batch.version, BatchState::Approved)
-        .map_err(R::Error::from)?;
+    // Retained order (`application/import.ts:331-334`), after the cutover
+    // gate: optimistic stale check first, then Finance approval independence.
+    // The stale check runs when the caller sent `expectedVersion`; the
+    // transitional direct-fact path without it keeps the planner transition
+    // guard, in the same before-independence position.
+    let version = match expected_version {
+        Some(expected) => {
+            if batch.version != expected || batch.state != BatchState::Preview {
+                return Err(crate::domain::pms_import::conflict(
+                    "PMS_IMPORT_STALE",
+                    "Import batch changed. Refresh it.",
+                )
+                .into());
+            }
+            batch.version + 1
+        }
+        None => plan_batch_transition(batch.state, batch.version, BatchState::Approved)
+            .map_err(R::Error::from)?,
+    };
+    if repository
+        .same_person(&actor.user_id, &batch.created_by, company.as_str())
+        .await?
+    {
+        return Err(BusinessError::new(
+            FailureKind::Forbidden,
+            "PMS_IMPORT_INDEPENDENT",
+            "Finance approval must be independent of the preparer.",
+        )
+        .into());
+    }
     let result = json!({"id": id, "state": "approved", "version": version});
     write_ledger(
         repository,
@@ -445,7 +499,7 @@ pub async fn approve<R: PmsImportCommandRepository>(
     .await?;
     repository
         .approve(&ApproveWrite {
-            user_id,
+            user_id: &actor.user_id,
             opening_journal_id,
             now,
             id,
@@ -694,8 +748,14 @@ mod tests {
         previews: Vec<String>,
         ledgers: usize,
         approves: usize,
+        approve_users: Vec<String>,
         applieds: usize,
         cutover_calls: usize,
+        same_person_calls: usize,
+        /// The probe result the `iam_same_person` SQL would return: `true`
+        /// simulates actor and creator sharing a person (directly or via a
+        /// person alias).
+        same_person: bool,
         batch: Option<BatchFacts>,
         cutover: Option<CutoverFacts>,
         receipt: Option<StoredImportReceipt>,
@@ -722,6 +782,11 @@ mod tests {
             property_id: "p".into(),
             expected_version: 1,
             cutover_date: "2026-01-01".into(),
+            // Distinct from the test actor ("user") so independence passes
+            // unless a test flips `same_person` on.
+            created_by: "maker".into(),
+            approved_by: None,
+            opening_journal_id: None,
         }
     }
 
@@ -816,11 +881,22 @@ mod tests {
             self.previews.push(command.report_json.to_owned());
             Box::pin(async move { Ok(()) })
         }
+        fn same_person<'a>(
+            &'a mut self,
+            _actor_user: &'a str,
+            _other_user: &'a str,
+            _company: &'a str,
+        ) -> PmsImportCommandFuture<'a, bool, Self::Error> {
+            self.same_person_calls += 1;
+            let same = self.same_person;
+            Box::pin(async move { Ok(same) })
+        }
         fn approve<'a>(
             &'a mut self,
-            _command: &'a ApproveWrite<'a>,
+            command: &'a ApproveWrite<'a>,
         ) -> PmsImportCommandFuture<'a, (), Self::Error> {
             self.approves += 1;
+            self.approve_users.push(command.user_id.to_owned());
             Box::pin(async move { Ok(()) })
         }
         stub!(balance, BalanceWrite);
@@ -953,6 +1029,11 @@ mod tests {
     }
 
     fn approve_raw() -> Value {
+        json!({"userId": "user", "expectedVersion": 1, "openingJournalId": null, "now": 1, "id": "b"})
+    }
+
+    /// The transitional direct-fact shape without `expectedVersion`.
+    fn approve_raw_without_version() -> Value {
         json!({"userId": "user", "openingJournalId": null, "now": 1, "id": "b"})
     }
 
@@ -974,8 +1055,10 @@ mod tests {
         assert_eq!(result["state"], "approved");
         assert_eq!(result["version"], 2);
         assert_eq!(repo.cutover_calls, 1);
+        assert_eq!(repo.same_person_calls, 1);
         assert_eq!(repo.ledgers, 1);
         assert_eq!(repo.approves, 1);
+        assert_eq!(repo.approve_users, ["user"]);
     }
 
     #[tokio::test]
@@ -992,6 +1075,7 @@ mod tests {
             .unwrap_err();
         assert_eq!(error.code, "PMS_IMPORT_STALE");
         assert_eq!(repo.cutover_calls, 1);
+        assert_eq!(repo.same_person_calls, 0);
         assert_eq!(repo.ledgers, 0);
         assert_eq!(repo.approves, 0);
     }
@@ -1013,20 +1097,143 @@ mod tests {
             .unwrap_err();
         assert_eq!(error.code, "PMS_IMPORT_STALE");
         assert_eq!(repo.cutover_calls, 1);
+        assert_eq!(repo.same_person_calls, 0);
         assert_eq!(repo.ledgers, 0);
         assert_eq!(repo.approves, 0);
 
-        // With the gate passing, the transition check still rejects.
+        // With the gate and the expected version passing, the batch state
+        // still rejects: TS reports this as PMS_IMPORT_STALE
+        // (`batch.version !== expected || state !== 'preview'`).
         let mut repo = Fake {
-            batch: Some(batch(BatchState::Applied, 3)),
+            batch: Some(batch(BatchState::Approved, 1)),
             cutover: Some(cutover_facts()),
             ..Fake::default()
         };
         let error = approve(&actor(), &approve_raw(), "key", &mut repo)
             .await
             .unwrap_err();
+        assert_eq!(error.code, "PMS_IMPORT_STALE");
+        assert_eq!(repo.cutover_calls, 1);
+        assert_eq!(repo.same_person_calls, 0);
+        assert_eq!(repo.ledgers, 0);
+        assert_eq!(repo.approves, 0);
+
+        // The transitional shape without `expectedVersion` keeps the
+        // planner transition guard and its PMS_IMPORT_STATE code.
+        let mut repo = Fake {
+            batch: Some(batch(BatchState::Applied, 3)),
+            cutover: Some(cutover_facts()),
+            ..Fake::default()
+        };
+        let error = approve(&actor(), &approve_raw_without_version(), "key", &mut repo)
+            .await
+            .unwrap_err();
         assert_eq!(error.code, "PMS_IMPORT_STATE");
         assert_eq!(repo.cutover_calls, 1);
+        assert_eq!(repo.same_person_calls, 0);
+        assert_eq!(repo.ledgers, 0);
+        assert_eq!(repo.approves, 0);
+    }
+
+    /// TS order (`application/import.ts:331-334`): a version mismatch is
+    /// stale even when the approver is also the creator — the stale check
+    /// wins and the independence probe is never consulted.
+    #[tokio::test]
+    async fn approve_expected_version_mismatch_is_stale_before_independence() {
+        let mut repo = Fake {
+            batch: Some(batch(BatchState::Preview, 1)),
+            cutover: Some(cutover_facts()),
+            same_person: true,
+            ..Fake::default()
+        };
+        let mut raw = approve_raw();
+        raw["expectedVersion"] = json!(2);
+        let error = approve(&actor(), &raw, "key", &mut repo).await.unwrap_err();
+        assert_eq!(error.code, "PMS_IMPORT_STALE");
+        assert_eq!(repo.cutover_calls, 1);
+        assert_eq!(repo.same_person_calls, 0);
+        assert_eq!(repo.ledgers, 0);
+        assert_eq!(repo.approves, 0);
+    }
+
+    /// Finance approval must be independent of the preparer: when the SQL
+    /// `iam_same_person` probe matches the composition actor against the
+    /// batch creator (a shared person/alias), approve is 403 and writes
+    /// nothing.
+    #[tokio::test]
+    async fn approve_by_the_creator_is_independent_forbidden() {
+        let mut repo = Fake {
+            batch: Some(batch(BatchState::Preview, 1)),
+            cutover: Some(cutover_facts()),
+            same_person: true,
+            ..Fake::default()
+        };
+        let error = approve(&actor(), &approve_raw(), "key", &mut repo)
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, "PMS_IMPORT_INDEPENDENT");
+        assert_eq!(error.kind, FailureKind::Forbidden);
+        assert_eq!(repo.cutover_calls, 1);
+        assert_eq!(repo.same_person_calls, 1);
+        assert_eq!(repo.ledgers, 0);
+        assert_eq!(repo.approves, 0);
+
+        // The transitional shape enforces independence too, after its
+        // transition guard (state is preview here, so it passes to the probe).
+        let mut repo = Fake {
+            batch: Some(batch(BatchState::Preview, 1)),
+            cutover: Some(cutover_facts()),
+            same_person: true,
+            ..Fake::default()
+        };
+        let error = approve(&actor(), &approve_raw_without_version(), "key", &mut repo)
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, "PMS_IMPORT_INDEPENDENT");
+        assert_eq!(repo.same_person_calls, 1);
+        assert_eq!(repo.approves, 0);
+    }
+
+    /// A forged caller-supplied `userId` fact never becomes `approved_by`:
+    /// the write binds the composition actor, as the TS flow binds
+    /// `actor.userId`.
+    #[tokio::test]
+    async fn approve_binds_the_actor_not_the_caller_supplied_user() {
+        let mut repo = Fake {
+            batch: Some(batch(BatchState::Preview, 1)),
+            cutover: Some(cutover_facts()),
+            ..Fake::default()
+        };
+        let mut raw = approve_raw();
+        raw["userId"] = json!("forged-user");
+        let result = approve(&actor(), &raw, "key", &mut repo).await.unwrap();
+        assert_eq!(result["state"], "approved");
+        assert_eq!(repo.approve_users, ["user"]);
+    }
+
+    /// Replay precedes batch load, the cutover gate, the stale check and
+    /// the independence probe (existing preview replay precedence, extended
+    /// to approve): an exact replay answers even for a now-applied batch
+    /// whose creator is the actor.
+    #[tokio::test]
+    async fn approve_replay_bypasses_gate_stale_and_independence() {
+        let mut repo = Fake {
+            batch: Some(batch(BatchState::Applied, 3)),
+            cutover: None,
+            same_person: true,
+            receipt: Some(StoredImportReceipt {
+                request_hash: "hash".into(),
+                result: Some(json!({"id": "b", "state": "approved", "version": 2})),
+            }),
+            ..Fake::default()
+        };
+        let result = approve(&actor(), &approve_raw(), "key", &mut repo)
+            .await
+            .unwrap();
+        assert_eq!(result["state"], "approved");
+        assert_eq!(result["version"], 2);
+        assert_eq!(repo.cutover_calls, 0);
+        assert_eq!(repo.same_person_calls, 0);
         assert_eq!(repo.ledgers, 0);
         assert_eq!(repo.approves, 0);
     }

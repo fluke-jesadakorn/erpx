@@ -8,6 +8,7 @@
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 
 pub const IMPORT_PREVIEW_OPERATION: &str = "pms.import.write.preview";
@@ -75,6 +76,12 @@ pub struct PreviewInput<'a> {
 #[derive(Clone, Debug, Serialize)]
 pub struct ApproveInput<'a> {
     pub user_id: &'a str,
+    /// The preview version the approver saw (`expectedVersion`). Optional
+    /// only for transitional direct-fact callers (the retained TS adapter does
+    /// not send it yet): when present the approve path enforces the TS
+    /// `batch.version !== expectedVersion || state != preview` stale check;
+    /// the semantic S6 handler must always send it.
+    pub expected_version: Option<i64>,
     pub opening_journal_id: Option<&'a str>,
     pub now: i64,
     pub id: &'a str,
@@ -151,6 +158,20 @@ impl PmsImportInput<'_> {
 /// ledgers never collide on `command_receipts.command_id`.
 pub fn native_command_id(key: &str, kind: PmsImportCommandKind) -> String {
     format!("pms-import-native:{key}:{}", kind.as_str())
+}
+
+/// The retained batch-id derivation (`application/import.ts:149,264`):
+/// `"pms-import-" + sha256(JSON.stringify([companyId, key])).hex[:40]`, where
+/// `key` is the preview Idempotency-Key. `serde_json` renders the two strings
+/// exactly as `JSON.stringify` does for the token-shaped company/key values
+/// callers pass (no spaces, same string escaping). Distinct from
+/// [`native_command_id`], which namespaces command receipts, not batches.
+pub fn derive_batch_id(company_id: &str, key: &str) -> String {
+    let parts = serde_json::to_string(&[company_id, key]).unwrap_or_default();
+    format!(
+        "pms-import-{}",
+        &hex::encode(Sha256::digest(parts.as_bytes()))[..40]
+    )
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -251,6 +272,18 @@ fn integer(raw: &Value, field: &str, min: i64) -> Result<i64, BusinessError> {
         .ok_or_else(invalid)
 }
 
+fn optional_integer(raw: &Value, field: &str, min: i64) -> Result<Option<i64>, BusinessError> {
+    match raw.get(field) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Number(value)) => value
+            .as_i64()
+            .filter(|value| *value >= min)
+            .map(Some)
+            .ok_or_else(invalid),
+        Some(_) => Err(invalid()),
+    }
+}
+
 pub fn parse_input<'a>(
     kind: PmsImportCommandKind,
     raw: &'a Value,
@@ -273,6 +306,7 @@ pub fn parse_input<'a>(
         }),
         PmsImportCommandKind::Approve => PmsImportInput::Approve(ApproveInput {
             user_id: text(raw, "userId", MAX_ID)?,
+            expected_version: optional_integer(raw, "expectedVersion", 1)?,
             opening_journal_id: optional_text(raw, "openingJournalId", MAX_ID)?,
             now: integer(raw, "now", 1)?,
             id: text(raw, "id", MAX_ID)?,
@@ -742,6 +776,63 @@ mod tests {
             id,
             native_command_id("key-1", PmsImportCommandKind::Approve)
         );
+    }
+
+    #[test]
+    fn batch_id_matches_the_ts_derivation_golden_vectors() {
+        // Golden vectors: sha256(JSON.stringify([companyId, key])) hex[:40],
+        // computed with the TS oracle `id()` in application/import.ts:149.
+        assert_eq!(
+            derive_batch_id("company", "key"),
+            "pms-import-ca91c8f66de92d23ea3f0fc369eaf69003b547dc"
+        );
+        assert_eq!(
+            derive_batch_id("company-1", "key-1"),
+            "pms-import-fc02132224176ebbda07838dd3b91ec8314a818d"
+        );
+        assert_eq!(
+            derive_batch_id("acme-company", "import-key-42"),
+            "pms-import-756022b8476b63fa79c70c37c911a086c6b03c0c"
+        );
+        // Company and key both bind the digest; the receipt namespace differs.
+        assert_ne!(
+            derive_batch_id("company", "key"),
+            derive_batch_id("company", "other")
+        );
+        assert_ne!(
+            derive_batch_id("company", "key"),
+            derive_batch_id("other", "key")
+        );
+        assert_ne!(
+            derive_batch_id("company", "key"),
+            native_command_id("key", PmsImportCommandKind::Preview)
+        );
+    }
+
+    #[test]
+    fn approve_input_parses_expected_version_when_present() {
+        let with_raw = json!({"userId": "u", "expectedVersion": 3, "openingJournalId": null, "now": 1, "id": "b"});
+        let with = parse_input(PmsImportCommandKind::Approve, &with_raw).unwrap();
+        assert!(matches!(
+            with,
+            PmsImportInput::Approve(ApproveInput {
+                expected_version: Some(3),
+                ..
+            })
+        ));
+        let without_raw = json!({"userId": "u", "openingJournalId": null, "now": 1, "id": "b"});
+        let without = parse_input(PmsImportCommandKind::Approve, &without_raw).unwrap();
+        assert!(matches!(
+            without,
+            PmsImportInput::Approve(ApproveInput {
+                expected_version: None,
+                ..
+            })
+        ));
+        // A present but non-positive expectedVersion is invalid, like TS
+        // `z.number().int().positive()`.
+        let zero_raw = json!({"userId": "u", "expectedVersion": 0, "openingJournalId": null, "now": 1, "id": "b"});
+        assert!(parse_input(PmsImportCommandKind::Approve, &zero_raw).is_err());
     }
 
     #[test]
