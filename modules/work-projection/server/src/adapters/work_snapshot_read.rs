@@ -6,16 +6,17 @@
 use crate::adapters::work_snapshot_sources::{
     BenefitWorkRows, CustomerAccessAuthority, CustomerAccessWorkRows,
     CustomerDuplicateAuthority, CustomerIdentityAuthority, ExpenseWorkAuthority,
-    ExpenseWorkRow, LeaveWorkRow, QualityAlertAuthority, QualityAlertWorkRow,
-    QualityWorkAuthority, StaffTaskWorkRow, StockCountWorkAuthority, StockCountWorkRow,
-    TransferWorkAuthority, TransferWorkRow, approval_items, benefit_election_items,
-    collaboration_action_items, customer_access_items, customer_duplicate_items,
-    customer_identity_items, expense_items, field_service_items, leave_items,
-    learning_assignment_items, maintenance_items, marketing_candidate_items,
-    operation_exception_items, organization_workspace_change_items, preventive_plan_items,
-    quality_alert_items, quality_hold_items, redact_benefit_items,
-    redact_customer_access_items, staff_task_items, stock_count_items,
-    support_incident_items, support_session_items, support_ticket_items, transfer_items,
+    ExpenseWorkRow, LeaveWorkRow, LegalWorkAuthority, LegalWorkRows, QualityAlertAuthority,
+    QualityAlertWorkRow, QualityWorkAuthority, StaffTaskWorkRow, StockCountWorkAuthority,
+    StockCountWorkRow, SupportAlertAuthority, SupportAlertWorkRows, TransferWorkAuthority,
+    TransferWorkRow, approval_items, benefit_election_items, collaboration_action_items,
+    customer_access_items, customer_duplicate_items, customer_identity_items, expense_items,
+    field_service_items, leave_items, learning_assignment_items, legal_items,
+    maintenance_items, marketing_candidate_items, operation_exception_items,
+    organization_workspace_change_items, preventive_plan_items, quality_alert_items,
+    quality_hold_items, redact_benefit_items, redact_customer_access_items, staff_task_items,
+    stock_count_items, support_alert_items, support_incident_items, support_policy_items,
+    support_session_items, support_ticket_items, transfer_items,
 };
 use erpx_collaboration_server::public::collaboration_work::ActionWork;
 use erpx_customer_authority_server::public::access::AccessBindingRow;
@@ -28,6 +29,7 @@ use erpx_operations_server::public::field_exceptions::ExceptionWork;
 use erpx_quality_server::public::quality_read::QualityHold;
 use erpx_support_server::public::incident::IncidentWorkItem;
 use erpx_support_server::public::session::SessionWorkItem;
+use erpx_support_server::public::sla_policy_read::SlaPolicyWorkItem;
 use erpx_support_server::public::ticket::TicketWorkItem;
 use crate::domain::work_card_availability::{WorkItemFact, merge_work_items};
 use erpx_identity_access_server::public::command_metadata::project_command_iam;
@@ -64,12 +66,9 @@ fn source_unavailable(error: &Error) -> bool {
 const UNAVAILABLE_SOURCES: &[&str] = &[
     "fieldFinancialWork",
     "financeExpansionWork",
-    "legalWork",
     "companyBusinessAcceptanceWork",
     "posWork",
     "crmWork",
-    "supportAlertWork",
-    "supportPolicyWork",
     "projectHandoffWork",
     "talentWork",
     "manufacturingWork",
@@ -145,13 +144,17 @@ fn domain_unavailable_labels(beta: bool, modules: &[String], probe_bound: bool) 
 }
 
 /// Retained `WorkSource` readers composed through [`DomainWorkProbe`]
-/// (F4 batches 1–2), in retained job order: `(source name, production module,
-/// beta skips the job)`. Their unavailable identity is the `WorkSource`
-/// name itself, unlike the F3 domain labels. `legalWork` is deliberately
-/// not here: its retained mapper covers only the records branch, while the
-/// TypeScript source also emits per-category tasks and approvals.
+/// (F4 batches 1–3 plus Legal and the Support SLA sources), in retained job
+/// order: `(source name, production module, beta skips the job)`. Their
+/// unavailable identity is the `WorkSource` name itself, unlike the F3
+/// domain labels. `legalWork` is the one probe source the retained job
+/// construction never beta-skips; Support alert/policy jobs are skipped
+/// for beta actors like the other Support sources.
 const PROBE_WORK_SOURCES: &[(&str, &str, bool)] = &[
+    ("legalWork", "legal", false),
+    ("supportAlertWork", "support", true),
     ("incidentWork", "support", true),
+    ("supportPolicyWork", "support", true),
     ("supportWork", "support", true),
     ("supportSessionWork", "support", true),
     ("fieldServiceWork", "field_service", true),
@@ -213,9 +216,9 @@ where
 /// inclusion filters and the fact mapping (`work_snapshot_sources`); the
 /// binding owns only the owner reads (People expense/leave, Inventory
 /// counts/transfers, Operations staff tasks, and the F4 owners: Support
-/// tickets/incidents/sessions, Field Service, Learning, Benefits,
-/// Marketing, Customer Authority duplicates, Quality holds) and their
-/// purchase axes.
+/// tickets/incidents/sessions/SLA alerts/SLA policies, Field Service,
+/// Learning, Benefits, Marketing, Customer Authority duplicates, Quality
+/// holds/alerts, Legal records/tasks/approvals) and their purchase axes.
 ///
 /// Exact contract: return the owner-visible rows for the selected context.
 /// An owner refusal the retained TypeScript adapters skip (403/404, e.g. a
@@ -338,6 +341,24 @@ pub trait DomainWorkProbe: Send + Sync {
         current: &'a AuthorizedWorkContext,
         now: TimestampMillis,
     ) -> PgWorkFuture<'a, Vec<QualityAlertWorkRow>, BusinessError>;
+    fn legal_rows<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        current: &'a AuthorizedWorkContext,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, LegalWorkRows, BusinessError>;
+    fn support_alert_rows<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        current: &'a AuthorizedWorkContext,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, SupportAlertWorkRows, BusinessError>;
+    fn support_policy_rows<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        current: &'a AuthorizedWorkContext,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Vec<SlaPolicyWorkItem>, BusinessError>;
 }
 
 fn approval_actor(current: &AuthorizedWorkContext) -> ApprovalOversightActor {
@@ -606,6 +627,25 @@ pub async fn read_native_work_snapshot_with_domain_probe(
             }
         }
 
+        if domain_source_applicable(beta, modules, "legal", false) {
+            match probe.legal_rows(connection, current, now).await {
+                Ok(work) => {
+                    items.extend(legal_items(
+                        &work,
+                        actor_user_id,
+                        &LegalWorkAuthority {
+                            can_read: current.has_permission("legal.read"),
+                            can_edit: current.has_permission("legal.edit"),
+                            can_approve: current.has_permission("legal.approve"),
+                        },
+                    ));
+                }
+                Err(error) if source_unavailable(&error) => {
+                    degraded_sources.push("legalWork");
+                }
+                Err(error) => return Err(error),
+            }
+        }
         if domain_source_applicable(beta, modules, "support", true) {
             let tickets = probe_rows(
                 probe.support_ticket_rows(connection, current, now),
@@ -628,6 +668,28 @@ pub async fn read_native_work_snapshot_with_domain_probe(
             )
             .await?;
             items.extend(support_session_items(&sessions));
+            match probe.support_alert_rows(connection, current, now).await {
+                Ok(work) => {
+                    items.extend(support_alert_items(
+                        &work,
+                        &SupportAlertAuthority {
+                            can_read: current.has_permission("support.read"),
+                            can_manage: current.has_permission("support.manage"),
+                        },
+                    ));
+                }
+                Err(error) if source_unavailable(&error) => {
+                    degraded_sources.push("supportAlertWork");
+                }
+                Err(error) => return Err(error),
+            }
+            let policies = probe_rows(
+                probe.support_policy_rows(connection, current, now),
+                "supportPolicyWork",
+                &mut degraded_sources,
+            )
+            .await?;
+            items.extend(support_policy_items(&policies));
         }
         if domain_source_applicable(beta, modules, "field_service", true) {
             let rows = probe_rows(
@@ -902,6 +964,9 @@ mod tests {
                     "maintenanceWork"
                         | "preventivePlanWork"
                         | "organizationChangeWork"
+                        | "legalWork"
+                        | "supportAlertWork"
+                        | "supportPolicyWork"
                         | "incidentWork"
                         | "supportWork"
                         | "supportSessionWork"
@@ -989,6 +1054,7 @@ mod tests {
     #[test]
     fn unbound_probe_leaves_only_applicable_work_sources_unavailable() {
         let all = modules(&[
+            "legal",
             "support",
             "field_service",
             "collaboration",
@@ -1002,7 +1068,10 @@ mod tests {
         assert_eq!(
             probe_work_unavailable_labels(false, &all, false),
             vec![
+                "legalWork",
+                "supportAlertWork",
                 "incidentWork",
+                "supportPolicyWork",
                 "supportWork",
                 "supportSessionWork",
                 "fieldServiceWork",
@@ -1018,8 +1087,23 @@ mod tests {
                 "qualityAlertWork",
             ]
         );
-        // Every F4 job is skipped for beta actors: absent, not gaps.
-        assert!(probe_work_unavailable_labels(true, &all, false).is_empty());
+        // Every F4 job except Legal is skipped for beta actors: absent, not
+        // gaps. The retained Legal job is constructed for beta actors too.
+        assert_eq!(
+            probe_work_unavailable_labels(true, &all, false),
+            vec!["legalWork"]
+        );
+        assert_eq!(
+            probe_work_unavailable_labels(false, &modules(&["legal", "support"]), false),
+            vec![
+                "legalWork",
+                "supportAlertWork",
+                "incidentWork",
+                "supportPolicyWork",
+                "supportWork",
+                "supportSessionWork",
+            ]
+        );
         // Disabled modules leave no gap for their sources.
         assert_eq!(
             probe_work_unavailable_labels(false, &modules(&["quality"]), false),

@@ -6,6 +6,6 @@ pub use crate::adapters::work_snapshot_read::{
 };
 pub use crate::adapters::work_snapshot_sources::{
     BenefitWorkRows, CustomerAccessWorkRows, ExpenseWorkAuthority, ExpenseWorkRow,
-    LeaveWorkRow, QualityAlertWorkRow, StaffTaskWorkRow, StockCountWorkAuthority,
-    StockCountWorkRow, TransferWorkAuthority, TransferWorkRow,
+    LeaveWorkRow, LegalWorkRows, QualityAlertWorkRow, StaffTaskWorkRow, StockCountWorkAuthority,
+    StockCountWorkRow, SupportAlertWorkRows, TransferWorkAuthority, TransferWorkRow,
 };

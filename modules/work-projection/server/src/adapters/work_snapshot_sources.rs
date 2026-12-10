@@ -22,6 +22,7 @@ use erpx_quality_server::public::quality_alert_queue::{AlertPhase, QualityAlertR
 use erpx_quality_server::public::quality_read::{HoldStatus, InspectionResult, QualityHold};
 use erpx_support_server::public::incident::IncidentWorkItem;
 use erpx_support_server::public::session::SessionWorkItem;
+use erpx_support_server::public::sla_policy_read::SlaPolicyWorkItem;
 use erpx_support_server::public::ticket::TicketWorkItem;
 use erpx_workflow_server::public::approval_oversight::ApprovalQueueRow;
 
@@ -112,6 +113,132 @@ pub fn support_session_items(items: &[SessionWorkItem]) -> Vec<WorkItemFact> {
                 value.can_act,
                 0,
             )
+        })
+        .collect()
+}
+
+/// One Support SLA breach-alert row, typed here because the Support owner
+/// exposes the alert read only as JSON rows (`read_sla_alerts` /
+/// `RD_SLA_ALERTS`); these are exactly the fields the retained
+/// `supportAlertWorkItems` mapping reads.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SupportAlertWorkRow {
+    pub id: String,
+    pub title: String,
+    pub breached_at: i64,
+    pub detected_at: i64,
+    pub acknowledged_by: Option<String>,
+    pub acknowledged_at: Option<i64>,
+    pub can_ack: i64,
+    pub recipients: i64,
+}
+
+/// One bound support-alert read: the visible alert rows plus the
+/// `support.sla` purchase settle-existing fact. `None` is disabled mode or
+/// no purchase requirement, which the retained adapter leaves untouched.
+/// Rows under a purchase without history never reach this struct — the
+/// retained adapter returns an empty queue in that case.
+pub struct SupportAlertWorkRows {
+    pub rows: Vec<SupportAlertWorkRow>,
+    pub settle_existing: Option<bool>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct SupportAlertAuthority {
+    pub can_read: bool,
+    pub can_manage: bool,
+}
+
+/// Mirrors `supportAlertWork`: an unacknowledged alert is actionable only
+/// for a `support.manage` actor the owner row marks `can_ack`, intersected
+/// with settle-existing purchase authority (the retained adapter also
+/// zeroes `can_ack` without it, netting the same team relationship).
+pub fn support_alert_items(
+    work: &SupportAlertWorkRows,
+    authority: &SupportAlertAuthority,
+) -> Vec<WorkItemFact> {
+    if !authority.can_read {
+        return Vec::new();
+    }
+    let settle_existing = work.settle_existing.unwrap_or(true);
+    work.rows
+        .iter()
+        .map(|row| {
+            let done = row
+                .acknowledged_by
+                .as_deref()
+                .is_some_and(|value| !value.is_empty());
+            let can_act =
+                !done && authority.can_manage && settle_existing && row.can_ack > 0;
+            WorkItemFact {
+                id: format!("support_sla_alert:{}", row.id),
+                kind: "support_sla_alert".into(),
+                queue: if done {
+                    WorkQueue::Completed
+                } else if can_act {
+                    WorkQueue::Todo
+                } else {
+                    WorkQueue::Waiting
+                },
+                can_act: Some(can_act),
+                action_kind: Some("work".into()),
+                relationships: vec![if can_act { "approval" } else { "team" }.to_owned()],
+                updated_at: row.acknowledged_at.unwrap_or(row.detected_at),
+                source_id: Some(row.id.clone()),
+                presentation: Some(WorkItemPresentation {
+                    title: format!("Target breached · {}", row.title),
+                    detail: "Record who will follow up; the breach and ticket state are retained."
+                        .into(),
+                    status: if done {
+                        "acknowledged".to_owned()
+                    } else {
+                        "open".to_owned()
+                    },
+                    due_at: Some(row.breached_at),
+                    responsible_queue: "Eligible Support manager".into(),
+                    next_action: if done {
+                        "Follow the recorded recovery plan on the source case".into()
+                    } else {
+                        "Take responsibility and record the follow-up plan".into()
+                    },
+                    blocker: (!done && row.recipients == 0).then(|| {
+                        "No eligible Support manager: administrator coverage is required".into()
+                    }),
+                }),
+                href: "/support/sla".into(),
+            }
+        })
+        .collect()
+}
+
+/// Mirrors `supportPolicyWork` facts: the Support owner already applies the
+/// independent-reviewer, `support.manage` and purchase new-work gates in
+/// its pure `work_items` mapping, so this translation only carries the
+/// complete owner item into the shared fact.
+pub fn support_policy_items(items: &[SlaPolicyWorkItem]) -> Vec<WorkItemFact> {
+    items
+        .iter()
+        .map(|value| {
+            let mut fact = item(
+                "support_policy",
+                &value.kind,
+                &value.id,
+                &value.href,
+                &value.queue,
+                value.can_act,
+                value.updated_at,
+            );
+            fact.relationships = value.relationships.clone();
+            fact.presentation = Some(WorkItemPresentation {
+                title: value.title.clone(),
+                detail: value.detail.clone(),
+                status: value.status.clone(),
+                due_at: None,
+                responsible_queue: value.responsible_queue.clone(),
+                next_action: value.next_action.clone(),
+                blocker: value.blocker.clone(),
+            });
+            fact
         })
         .collect()
 }
@@ -415,6 +542,70 @@ pub struct LegalWorkRow {
     pub state: String,
     pub owner_id: String,
     pub updated_at: i64,
+    /// Enforced-mode `filterLegalPurchasedWork` action fact for this row
+    /// (purchase flags and interlocks, member-edit witness and permission).
+    /// `None` when purchase enforcement does not apply. Rows missing from
+    /// the enforced work-rows read are dropped by the binding, mirroring
+    /// the retained filter.
+    pub purchase_can_act: Option<bool>,
+}
+
+/// One per-category assigned Legal task row (`LegalAssignedTask`), after
+/// the owner read has fanned out over every feature category in retained
+/// category order. See [`LegalWorkRow::purchase_can_act`].
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct LegalAssignedTaskWorkRow {
+    pub id: String,
+    pub item_id: String,
+    pub title: String,
+    pub record_title: String,
+    pub state: String,
+    pub updated_at: i64,
+    pub purchase_can_act: Option<bool>,
+}
+
+/// One Legal approval row: the LegalItem subset the approvals branch maps.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct LegalApprovalWorkRow {
+    pub id: String,
+    pub title: String,
+    pub updated_at: i64,
+    pub purchase_can_act: Option<bool>,
+}
+
+/// One bound `legalWork` fan-out read: records, per-category assigned
+/// tasks, then pending approvals, already visibility- and
+/// purchase-scoped by the owner reads.
+pub struct LegalWorkRows {
+    pub records: Vec<LegalWorkRow>,
+    pub tasks: Vec<LegalAssignedTaskWorkRow>,
+    pub approvals: Vec<LegalApprovalWorkRow>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct LegalWorkAuthority {
+    pub can_read: bool,
+    pub can_edit: bool,
+    pub can_approve: bool,
+}
+
+/// Final action fact after the enforced purchase filter: the application
+/// branch fact intersected with the binding-supplied purchase fact. A
+/// denied purchase fact also redacts the todo queue and the
+/// assigned/approval relationships, exactly like the retained filter.
+fn legal_can_act(base: bool, purchase_can_act: Option<bool>) -> bool {
+    base && purchase_can_act.unwrap_or(true)
+}
+
+fn legal_redact_purchase(item: &mut WorkItemFact, purchase_can_act: Option<bool>) {
+    if purchase_can_act == Some(false) {
+        item.can_act = Some(false);
+        if item.queue != WorkQueue::Completed {
+            item.queue = WorkQueue::Waiting;
+        }
+        item.relationships
+            .retain(|value| value != "assigned" && value != "approval");
+    }
 }
 
 /// Records branch of `legalWork` after the owner has applied its visibility
@@ -427,7 +618,7 @@ pub fn legal_work_items(
     rows.iter()
         .map(|row| {
             let own = row.owner_id == actor_user_id;
-            WorkItemFact {
+            let mut fact = WorkItemFact {
                 id: format!("legal:{}", row.id),
                 kind: "legal".into(),
                 queue: if own {
@@ -435,7 +626,7 @@ pub fn legal_work_items(
                 } else {
                     WorkQueue::Waiting
                 },
-                can_act: Some(own && can_edit),
+                can_act: Some(legal_can_act(own && can_edit, row.purchase_can_act)),
                 action_kind: None,
                 relationships: vec![if own {
                     "assigned".to_owned()
@@ -446,9 +637,86 @@ pub fn legal_work_items(
                 source_id: Some(row.id.clone()),
                 presentation: None,
                 href: format!("/legal?record={}", row.id),
-            }
+            };
+            legal_redact_purchase(&mut fact, row.purchase_can_act);
+            fact
         })
         .collect()
+}
+
+/// Assigned-tasks branch of `legalWork`: every visible task is a todo
+/// assigned to the actor, actionable only with `legal.edit`.
+pub fn legal_task_items(
+    rows: &[LegalAssignedTaskWorkRow],
+    can_edit: bool,
+) -> Vec<WorkItemFact> {
+    rows.iter()
+        .map(|row| {
+            let mut fact = WorkItemFact {
+                id: format!("legal-task:{}", row.id),
+                kind: "legal".into(),
+                queue: WorkQueue::Todo,
+                can_act: Some(legal_can_act(can_edit, row.purchase_can_act)),
+                action_kind: None,
+                relationships: vec!["assigned".to_owned()],
+                updated_at: row.updated_at,
+                source_id: Some(row.id.clone()),
+                presentation: None,
+                href: format!(
+                    "/legal?record={}",
+                    encode_uri_component(&row.item_id)
+                ),
+            };
+            legal_redact_purchase(&mut fact, row.purchase_can_act);
+            fact
+        })
+        .collect()
+}
+
+/// Approvals branch of `legalWork`: every pending approval assigned to the
+/// actor is a todo, actionable only with `legal.approve`.
+pub fn legal_approval_items(
+    rows: &[LegalApprovalWorkRow],
+    can_approve: bool,
+) -> Vec<WorkItemFact> {
+    rows.iter()
+        .map(|row| {
+            let mut fact = WorkItemFact {
+                id: format!("legal-approval:{}", row.id),
+                kind: "legal".into(),
+                queue: WorkQueue::Todo,
+                can_act: Some(legal_can_act(can_approve, row.purchase_can_act)),
+                action_kind: None,
+                relationships: vec!["assigned".to_owned()],
+                updated_at: row.updated_at,
+                source_id: Some(row.id.clone()),
+                presentation: None,
+                href: format!(
+                    "/legal?record={}",
+                    encode_uri_component(&row.id)
+                ),
+            };
+            legal_redact_purchase(&mut fact, row.purchase_can_act);
+            fact
+        })
+        .collect()
+}
+
+/// Mirrors the retained `legalWork` application mapping: without
+/// `legal.read` the source contributes nothing; otherwise the records,
+/// per-category tasks and approvals branches concatenate in that order.
+pub fn legal_items(
+    work: &LegalWorkRows,
+    actor_user_id: &str,
+    authority: &LegalWorkAuthority,
+) -> Vec<WorkItemFact> {
+    if !authority.can_read {
+        return Vec::new();
+    }
+    let mut items = legal_work_items(&work.records, actor_user_id, authority.can_edit);
+    items.extend(legal_task_items(&work.tasks, authority.can_edit));
+    items.extend(legal_approval_items(&work.approvals, authority.can_approve));
+    items
 }
 
 pub struct QualityWorkAuthority<'a> {
@@ -1869,6 +2137,7 @@ mod tests {
             state: "draft".into(),
             owner_id: "owner".into(),
             updated_at: 11,
+            purchase_can_act: None,
         };
         let own = legal_work_items(&[row.clone()], "owner", true);
         assert_eq!(own[0].id, "legal:legal-1");
@@ -3264,5 +3533,304 @@ mod tests {
         assert_eq!(merged.len(), 1, "alert folds into its hold: {merged:?}");
         assert_eq!(merged[0].kind, "quality_hold");
         assert!(merged[0].relationships.contains(&"assigned".to_owned()));
+    }
+
+    fn legal_record(owner_id: &str, purchase_can_act: Option<bool>) -> LegalWorkRow {
+        LegalWorkRow {
+            id: "record-1".into(),
+            title: "Contract".into(),
+            kind: "contract".into(),
+            state: "draft".into(),
+            owner_id: owner_id.into(),
+            updated_at: 11,
+            purchase_can_act,
+        }
+    }
+
+    #[test]
+    fn legal_work_follows_read_edit_approve_and_purchase_rules() {
+        let authority = LegalWorkAuthority {
+            can_read: true,
+            can_edit: true,
+            can_approve: true,
+        };
+        let work = LegalWorkRows {
+            records: vec![legal_record("owner", None)],
+            tasks: vec![LegalAssignedTaskWorkRow {
+                id: "task-1".into(),
+                item_id: "record-1".into(),
+                title: "File evidence".into(),
+                record_title: "Contract".into(),
+                state: "open".into(),
+                updated_at: 12,
+                purchase_can_act: None,
+            }],
+            approvals: vec![LegalApprovalWorkRow {
+                id: "record-2".into(),
+                title: "Signature pack".into(),
+                updated_at: 13,
+                purchase_can_act: None,
+            }],
+        };
+        let items = legal_items(&work, "owner", &authority);
+        assert_eq!(items.len(), 3);
+        // Records branch: own record is a todo the owner can act on.
+        assert_eq!(items[0].id, "legal:record-1");
+        assert_eq!(items[0].kind, "legal");
+        assert_eq!(items[0].queue, WorkQueue::Todo);
+        assert_eq!(items[0].can_act, Some(true));
+        assert_eq!(items[0].relationships, ["assigned"]);
+        assert_eq!(items[0].href, "/legal?record=record-1");
+        // Assigned tasks branch: always todo, actionable with legal.edit.
+        assert_eq!(items[1].id, "legal-task:task-1");
+        assert_eq!(items[1].queue, WorkQueue::Todo);
+        assert_eq!(items[1].can_act, Some(true));
+        assert_eq!(items[1].relationships, ["assigned"]);
+        assert_eq!(items[1].source_id.as_deref(), Some("task-1"));
+        assert_eq!(items[1].href, "/legal?record=record-1");
+        assert_eq!(items[1].updated_at, 12);
+        // Approvals branch: always todo, actionable with legal.approve.
+        assert_eq!(items[2].id, "legal-approval:record-2");
+        assert_eq!(items[2].queue, WorkQueue::Todo);
+        assert_eq!(items[2].can_act, Some(true));
+        assert_eq!(items[2].relationships, ["assigned"]);
+        assert_eq!(items[2].href, "/legal?record=record-2");
+        // Another actor's record waits as requested work.
+        let other = legal_items(
+            &LegalWorkRows {
+                records: vec![legal_record("owner", None)],
+                tasks: vec![],
+                approvals: vec![],
+            },
+            "someone",
+            &authority,
+        );
+        assert_eq!(other[0].queue, WorkQueue::Waiting);
+        assert_eq!(other[0].can_act, Some(false));
+        assert_eq!(other[0].relationships, ["requested"]);
+        // Without legal.edit tasks stay todo but are not actionable;
+        // without legal.approve approvals behave the same.
+        let no_edit = LegalWorkAuthority { can_edit: false, ..authority };
+        let items = legal_items(&work, "owner", &no_edit);
+        assert_eq!(items[1].queue, WorkQueue::Todo);
+        assert_eq!(items[1].can_act, Some(false));
+        let no_approve = LegalWorkAuthority {
+            can_approve: false,
+            ..authority
+        };
+        let items = legal_items(&work, "owner", &no_approve);
+        assert_eq!(items[2].queue, WorkQueue::Todo);
+        assert_eq!(items[2].can_act, Some(false));
+        // A denied enforced purchase fact redacts queue and assignment.
+        let denied = LegalWorkRows {
+            records: vec![legal_record("owner", Some(false))],
+            tasks: vec![LegalAssignedTaskWorkRow {
+                id: "task-1".into(),
+                item_id: "record-1".into(),
+                title: "File evidence".into(),
+                record_title: "Contract".into(),
+                state: "open".into(),
+                updated_at: 12,
+                purchase_can_act: Some(false),
+            }],
+            approvals: vec![],
+        };
+        let items = legal_items(&denied, "owner", &authority);
+        assert_eq!(items[0].queue, WorkQueue::Waiting);
+        assert_eq!(items[0].can_act, Some(false));
+        assert!(items[0].relationships.is_empty());
+        assert_eq!(items[1].queue, WorkQueue::Waiting);
+        assert!(items[1].relationships.is_empty());
+        // Without legal.read the whole source is empty, as is an empty read.
+        let unreadable = LegalWorkAuthority {
+            can_read: false,
+            ..authority
+        };
+        assert!(legal_items(&work, "owner", &unreadable).is_empty());
+        assert!(legal_items(
+            &LegalWorkRows {
+                records: vec![],
+                tasks: vec![],
+                approvals: vec![],
+            },
+            "owner",
+            &authority,
+        )
+        .is_empty());
+    }
+
+    fn support_alert(
+        acknowledged_by: Option<&str>,
+        acknowledged_at: Option<i64>,
+        can_ack: i64,
+        recipients: i64,
+    ) -> SupportAlertWorkRow {
+        SupportAlertWorkRow {
+            id: "alert-1".into(),
+            title: "Order response".into(),
+            breached_at: 500,
+            detected_at: 1_000,
+            acknowledged_by: acknowledged_by.map(str::to_owned),
+            acknowledged_at,
+            can_ack,
+            recipients,
+        }
+    }
+
+    #[test]
+    fn support_alerts_follow_manage_ack_and_settle_rules() {
+        let authority = SupportAlertAuthority {
+            can_read: true,
+            can_manage: true,
+        };
+        let work = SupportAlertWorkRows {
+            rows: vec![support_alert(None, None, 1, 2)],
+            settle_existing: None,
+        };
+        let items = support_alert_items(&work, &authority);
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].kind, "support_sla_alert");
+        assert_eq!(items[0].id, "support_sla_alert:alert-1");
+        assert_eq!(items[0].queue, WorkQueue::Todo);
+        assert_eq!(items[0].can_act, Some(true));
+        assert_eq!(items[0].action_kind.as_deref(), Some("work"));
+        assert_eq!(items[0].relationships, ["approval"]);
+        assert_eq!(items[0].href, "/support/sla");
+        assert_eq!(items[0].updated_at, 1_000);
+        let presentation = items[0].presentation.as_ref().unwrap();
+        assert_eq!(presentation.title, "Target breached · Order response");
+        assert_eq!(presentation.status, "open");
+        assert_eq!(presentation.due_at, Some(500));
+        assert_eq!(presentation.blocker, None);
+        assert_eq!(
+            presentation.next_action,
+            "Take responsibility and record the follow-up plan"
+        );
+        // Acknowledged alerts are completed history.
+        let done = support_alert_items(
+            &SupportAlertWorkRows {
+                rows: vec![support_alert(Some("manager"), Some(2_000), 1, 2)],
+                settle_existing: None,
+            },
+            &authority,
+        );
+        assert_eq!(done[0].queue, WorkQueue::Completed);
+        assert_eq!(done[0].can_act, Some(false));
+        assert_eq!(done[0].relationships, ["team"]);
+        assert_eq!(done[0].updated_at, 2_000);
+        assert_eq!(
+            done[0].presentation.as_ref().unwrap().status,
+            "acknowledged"
+        );
+        // can_ack=0 or no support.manage leaves an open waiting alert.
+        let cannot_ack = support_alert_items(
+            &SupportAlertWorkRows {
+                rows: vec![support_alert(None, None, 0, 2)],
+                settle_existing: None,
+            },
+            &authority,
+        );
+        assert_eq!(cannot_ack[0].queue, WorkQueue::Waiting);
+        assert_eq!(cannot_ack[0].can_act, Some(false));
+        let reader = SupportAlertAuthority {
+            can_manage: false,
+            ..authority
+        };
+        let waiting = support_alert_items(&work, &reader);
+        assert_eq!(waiting[0].queue, WorkQueue::Waiting);
+        assert_eq!(waiting[0].relationships, ["team"]);
+        // No eligible recipient surfaces the administrator blocker.
+        let unstaffed = support_alert_items(
+            &SupportAlertWorkRows {
+                rows: vec![support_alert(None, None, 1, 0)],
+                settle_existing: None,
+            },
+            &authority,
+        );
+        assert_eq!(
+            unstaffed[0].presentation.as_ref().unwrap().blocker.as_deref(),
+            Some("No eligible Support manager: administrator coverage is required")
+        );
+        // Without settle-existing purchase authority the alert stays
+        // visible as waiting team work.
+        let redacted = support_alert_items(
+            &SupportAlertWorkRows {
+                rows: vec![support_alert(None, None, 1, 2)],
+                settle_existing: Some(false),
+            },
+            &authority,
+        );
+        assert_eq!(redacted[0].queue, WorkQueue::Waiting);
+        assert_eq!(redacted[0].can_act, Some(false));
+        assert_eq!(redacted[0].relationships, ["team"]);
+        // Without support.read the source reads empty.
+        let unreadable = SupportAlertAuthority {
+            can_read: false,
+            ..authority
+        };
+        assert!(support_alert_items(&work, &unreadable).is_empty());
+        assert!(support_alert_items(
+            &SupportAlertWorkRows {
+                rows: vec![],
+                settle_existing: None,
+            },
+            &authority,
+        )
+        .is_empty());
+    }
+
+    #[test]
+    fn support_policy_items_translate_owner_work_items() {
+        let items = support_policy_items(&[SlaPolicyWorkItem {
+            id: "policy-1".into(),
+            kind: "support_policy".into(),
+            title: "Resolution-time policy · Standard".into(),
+            detail: "Review the proposed working calendar and target before use.".into(),
+            href: "/support/sla".into(),
+            status: "draft".into(),
+            updated_at: 42,
+            queue: "todo".into(),
+            can_act: true,
+            responsible_queue: "Independent Company Support manager".into(),
+            next_action: "Review or retire the proposed policy".into(),
+            blocker: None,
+            relationships: vec!["approval".into()],
+        }]);
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].id, "support_policy:policy-1");
+        assert_eq!(items[0].kind, "support_policy");
+        assert_eq!(items[0].queue, WorkQueue::Todo);
+        assert_eq!(items[0].can_act, Some(true));
+        assert_eq!(items[0].relationships, ["approval"]);
+        assert_eq!(items[0].source_id.as_deref(), Some("policy-1"));
+        assert_eq!(items[0].href, "/support/sla");
+        assert_eq!(items[0].updated_at, 42);
+        let presentation = items[0].presentation.as_ref().unwrap();
+        assert_eq!(presentation.title, "Resolution-time policy · Standard");
+        assert_eq!(presentation.status, "draft");
+        assert_eq!(
+            presentation.responsible_queue,
+            "Independent Company Support manager"
+        );
+        assert_eq!(presentation.blocker, None);
+        // Completed owner items keep their queue and lose the action.
+        let completed = support_policy_items(&[SlaPolicyWorkItem {
+            id: "policy-1".into(),
+            kind: "support_policy".into(),
+            title: "Resolution-time policy · Standard".into(),
+            detail: "Review the proposed working calendar and target before use.".into(),
+            href: "/support/sla".into(),
+            status: "approved".into(),
+            updated_at: 43,
+            queue: "completed".into(),
+            can_act: false,
+            responsible_queue: "Independent Company Support manager".into(),
+            next_action: "Read the retained policy snapshot".into(),
+            blocker: None,
+            relationships: vec!["team".into()],
+        }]);
+        assert_eq!(completed[0].queue, WorkQueue::Completed);
+        assert_eq!(completed[0].can_act, Some(false));
+        assert!(support_policy_items(&[]).is_empty());
     }
 }
