@@ -292,6 +292,20 @@ pub async fn preview<R: PmsImportCommandRepository>(
     };
     let company = CompanyId::new(company_id)?;
     scope_company(actor, &company)?;
+    // The report is caller-supplied by the retained split flow, but it is no
+    // longer trusted as fact: counts/totals/canApprove must agree with the
+    // definition (and its static row rules) before anything is persisted.
+    let report = crate::domain::pms_import::validate_preview_report(
+        definition_json,
+        report_json,
+        property_id,
+        cutover_date,
+        expected_version,
+    )
+    .map_err(R::Error::from)?;
+    let report_value = serde_json::to_value(&report).map_err(|_| R::Error::from(invalid()))?;
+    let report_json =
+        serde_json::to_string(&report_value).map_err(|_| R::Error::from(invalid()))?;
     let native_key = native_command_id(key, PmsImportCommandKind::Preview);
     let (request_hash, prior) = prepared(
         actor,
@@ -302,10 +316,16 @@ pub async fn preview<R: PmsImportCommandRepository>(
         raw,
     )
     .await?;
-    if let Some(result) = prior {
+    if let Some(mut result) = prior {
+        // Receipts stored before the report was returned keep their shape;
+        // backfill the just-validated report so replays answer the same
+        // complete receipt the first call now returns.
+        if let Some(object) = result.as_object_mut() {
+            object.entry("report").or_insert(report_value.clone());
+        }
         return replay(Some(result)).map_err(R::Error::from);
     }
-    let result = json!({"id": batch_id, "state": "preview", "version": 1});
+    let result = json!({"id": batch_id, "state": "preview", "version": 1, "report": report_value});
     write_ledger(
         repository,
         &native_key,
@@ -327,7 +347,7 @@ pub async fn preview<R: PmsImportCommandRepository>(
             cutover_date,
             expected_version,
             definition_json,
-            report_json,
+            report_json: &report_json,
             user_id,
             now,
             now2,
@@ -609,4 +629,137 @@ pub async fn applied<R: PmsImportCommandRepository>(
         .applied(&AppliedWrite { now, id, version })
         .await?;
     Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[derive(Default)]
+    struct Fake {
+        previews: Vec<String>,
+        ledgers: usize,
+    }
+
+    macro_rules! stub {
+        ($name:ident, $arg:ty) => {
+            fn $name<'a>(
+                &'a mut self,
+                _command: &'a $arg,
+            ) -> PmsImportCommandFuture<'a, (), Self::Error> {
+                Box::pin(async move { Ok(()) })
+            }
+        };
+    }
+
+    impl PmsImportCommandRepository for Fake {
+        type Error = BusinessError;
+
+        fn connection(&mut self) -> Option<&mut PgConnection> {
+            None
+        }
+        fn lock_command<'a>(
+            &'a mut self,
+            _key: &'a str,
+        ) -> PmsImportCommandFuture<'a, (), Self::Error> {
+            Box::pin(async move { Ok(()) })
+        }
+        fn request_hash<'a>(
+            &'a mut self,
+            _identity: &'a str,
+        ) -> PmsImportCommandFuture<'a, String, Self::Error> {
+            Box::pin(async move { Ok("hash".to_owned()) })
+        }
+        fn receipt<'a>(
+            &'a mut self,
+            _key: &'a str,
+        ) -> PmsImportCommandFuture<'a, Option<StoredImportReceipt>, Self::Error> {
+            Box::pin(async move { Ok(None) })
+        }
+        fn ledger<'a>(
+            &'a mut self,
+            _entry: &'a ImportLedgerEntry<'a>,
+        ) -> PmsImportCommandFuture<'a, (), Self::Error> {
+            self.ledgers += 1;
+            Box::pin(async move { Ok(()) })
+        }
+        fn batch<'a>(
+            &'a mut self,
+            _company: &'a CompanyId,
+            _id: &'a str,
+        ) -> PmsImportCommandFuture<'a, Option<BatchFacts>, Self::Error> {
+            Box::pin(async move { Ok(None) })
+        }
+        fn preview<'a>(
+            &'a mut self,
+            command: &'a PreviewWrite<'a>,
+        ) -> PmsImportCommandFuture<'a, (), Self::Error> {
+            self.previews.push(command.report_json.to_owned());
+            Box::pin(async move { Ok(()) })
+        }
+        stub!(approve, ApproveWrite);
+        stub!(balance, BalanceWrite);
+        stub!(document, DocumentWrite);
+        stub!(property, PropertyWrite);
+        stub!(applied, AppliedWrite);
+    }
+
+    fn actor() -> PmsImportActor {
+        PmsImportActor::new("user", "assignment", "company", "{}")
+    }
+
+    fn raw(report: Value) -> Value {
+        let definition = json!({
+            "propertyId": "p", "expectedVersion": 1, "cutoverDate": "2026-01-01",
+            "source": "legacy", "currency": "THB",
+            "roomTypes": [], "rooms": [], "rates": [], "guests": [], "reservations": []
+        })
+        .to_string();
+        json!({
+            "batchId": "b", "companyId": "company", "propertyId": "p",
+            "cutoverDate": "2026-01-01", "expectedVersion": 1,
+            "definitionJson": definition, "reportJson": report.to_string(),
+            "userId": "user", "now": 1, "now2": 1
+        })
+    }
+
+    fn valid_report() -> Value {
+        json!({
+            "errors": [],
+            "counts": {"roomTypes": 0, "rooms": 0, "rates": 0, "guests": 0, "reservations": 0},
+            "totals": {"due": 0, "advance": 0, "advanceTax": 0, "deposit": 0},
+            "canApprove": true
+        })
+    }
+
+    #[tokio::test]
+    async fn preview_returns_and_persists_the_validated_report() {
+        let mut repo = Fake::default();
+        let result = preview(&actor(), &raw(valid_report()), "key", &mut repo)
+            .await
+            .unwrap();
+        assert_eq!(result["id"], "b");
+        assert_eq!(result["state"], "preview");
+        assert_eq!(result["version"], 1);
+        assert_eq!(result["report"]["canApprove"], true);
+        assert_eq!(repo.ledgers, 1);
+        assert_eq!(repo.previews.len(), 1);
+        let stored: Value = serde_json::from_str(&repo.previews[0]).unwrap();
+        assert_eq!(stored["totals"]["due"], 0);
+        assert_eq!(stored["canApprove"], true);
+    }
+
+    #[tokio::test]
+    async fn preview_rejects_a_forged_report_before_any_write() {
+        let mut forged = valid_report();
+        forged["totals"]["due"] = json!(999);
+        let mut repo = Fake::default();
+        let error = preview(&actor(), &raw(forged), "key", &mut repo)
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, "PMS_IMPORT_WRITE_INVALID");
+        assert!(repo.previews.is_empty());
+        assert_eq!(repo.ledgers, 0);
+    }
 }
