@@ -1,7 +1,12 @@
-//! Owner-local `support.tickets` purchase gate for the Support
-//! ticket read path (TS `requirePurchase("support.tickets")` in
-//! `getSupportTicket`, `adapters/support-ticket-read.ts` +
-//! `adapters/read-runtime.ts`).
+//! Owner-local purchase gates for the Support read paths (TS
+//! `requirePurchase` / `purchase` in `getSupportTicket`
+//! (`support.tickets`, history), the evidence adapter
+//! (`support.evidence`, history + settle-existing post-map),
+//! incident reads (`support.incidents`, history + new-work
+//! post-map), SLA reads (`support.sla`, history + settle
+//! post-map) and ticket recipients (`support.tickets`,
+//! settle-existing) — see `adapters/read-runtime.ts` for the
+//! shared runtime semantics.
 //!
 //! Retained order mirrored exactly: the gate runs **before** the
 //! ticket read (and before the read's authorize/visibility
@@ -212,6 +217,67 @@ pub fn support_evidence_settle_existing(
     mode != SupportPackageEnforcementMode::Enforced || facts.settle_existing.allowed
 }
 
+/// Pure `requirePurchase("support.incidents")` history decision
+/// (incident workspace/detail/get order: gate before reads).
+pub fn support_incidents_purchase_decision(
+    mode: SupportPackageEnforcementMode,
+    facts: &SupportTicketPurchaseFacts,
+) -> Result<(), BusinessError> {
+    purchase_history_decision(mode, facts)
+}
+
+/// Pure `requirePurchase("support.sla")` history decision (SLA
+/// alerts/policy reads gate before their rows).
+pub fn support_sla_purchase_decision(
+    mode: SupportPackageEnforcementMode,
+    facts: &SupportTicketPurchaseFacts,
+) -> Result<(), BusinessError> {
+    purchase_history_decision(mode, facts)
+}
+
+/// Pure new-work axis after mode forcing (incident workspace
+/// post-map: `canManage && access.newWork`, tickets list gated
+/// on the same axis).
+pub fn support_incidents_new_work_allowed(
+    mode: SupportPackageEnforcementMode,
+    facts: &SupportTicketPurchaseFacts,
+) -> bool {
+    mode != SupportPackageEnforcementMode::Enforced || facts.new_work.allowed
+}
+
+/// Pure settle-existing denial (`requirePurchase(capability,
+/// "settle-existing")`, retained recipients call): `enforced`
+/// without the settle grant refuses with the settle decision's
+/// closed code and the retained message.
+pub fn support_recipients_settle_decision(
+    mode: SupportPackageEnforcementMode,
+    facts: &SupportTicketPurchaseFacts,
+) -> Result<(), BusinessError> {
+    if mode == SupportPackageEnforcementMode::Enforced && !facts.settle_existing.allowed {
+        return Err(BusinessError::new(
+            FailureKind::Forbidden,
+            facts.settle_existing.code.as_str(),
+            "This package does not permit the requested work.",
+        ));
+    }
+    Ok(())
+}
+
+/// Pure SLA `can_ack` post-map (`supportAlerts` adapter:
+/// `can_ack: access.settleExisting ? row.can_ack : 0` after mode
+/// forcing).
+pub fn support_sla_can_ack(
+    mode: SupportPackageEnforcementMode,
+    facts: &SupportTicketPurchaseFacts,
+    raw_can_ack: i64,
+) -> i64 {
+    if support_evidence_settle_existing(mode, facts) {
+        raw_can_ack
+    } else {
+        0
+    }
+}
+
 /// Require the `support.tickets` history purchase under an
 /// explicitly resolved mode: `disabled` passes without consulting
 /// the port (retained `readPurchasedAccesses` shortcut), otherwise
@@ -395,6 +461,215 @@ where
     crate::adapters::support_ticket_read::read_evidence_ticket(c, scope, target_id).await
 }
 
+/// Purchased-access port for capability `support.incidents`.
+pub trait SupportIncidentsPurchasePort: Sync {
+    fn purchased_access<'a>(
+        &'a self,
+        c: &'a mut PgConnection,
+        company_id: &'a str,
+    ) -> PgWorkFuture<'a, SupportTicketPurchaseFacts, BusinessError>;
+}
+
+impl<V: SupportIncidentsPurchasePort + ?Sized> SupportIncidentsPurchasePort for &V {
+    fn purchased_access<'a>(
+        &'a self,
+        c: &'a mut PgConnection,
+        company_id: &'a str,
+    ) -> PgWorkFuture<'a, SupportTicketPurchaseFacts, BusinessError> {
+        (**self).purchased_access(c, company_id)
+    }
+}
+
+/// Fail-loud default incidents purchase port. `disabled` mode
+/// never consults it.
+pub struct NoSupportIncidentsPurchasePort;
+
+impl SupportIncidentsPurchasePort for NoSupportIncidentsPurchasePort {
+    fn purchased_access<'a>(
+        &'a self,
+        _c: &'a mut PgConnection,
+        _company_id: &'a str,
+    ) -> PgWorkFuture<'a, SupportTicketPurchaseFacts, BusinessError> {
+        Box::pin(async move {
+            Err(Error::from(BusinessError::new(
+                FailureKind::Unavailable,
+                "SUPPORT_INCIDENTS_PURCHASE_PORT_UNAVAILABLE",
+                "The Support incidents purchase access is unavailable.",
+            )))
+        })
+    }
+}
+
+/// Purchased-access port for capability `support.sla`.
+pub trait SupportSlaPurchasePort: Sync {
+    fn purchased_access<'a>(
+        &'a self,
+        c: &'a mut PgConnection,
+        company_id: &'a str,
+    ) -> PgWorkFuture<'a, SupportTicketPurchaseFacts, BusinessError>;
+}
+
+impl<V: SupportSlaPurchasePort + ?Sized> SupportSlaPurchasePort for &V {
+    fn purchased_access<'a>(
+        &'a self,
+        c: &'a mut PgConnection,
+        company_id: &'a str,
+    ) -> PgWorkFuture<'a, SupportTicketPurchaseFacts, BusinessError> {
+        (**self).purchased_access(c, company_id)
+    }
+}
+
+/// Fail-loud default SLA purchase port. `disabled` mode never
+/// consults it.
+pub struct NoSupportSlaPurchasePort;
+
+impl SupportSlaPurchasePort for NoSupportSlaPurchasePort {
+    fn purchased_access<'a>(
+        &'a self,
+        _c: &'a mut PgConnection,
+        _company_id: &'a str,
+    ) -> PgWorkFuture<'a, SupportTicketPurchaseFacts, BusinessError> {
+        Box::pin(async move {
+            Err(Error::from(BusinessError::new(
+                FailureKind::Unavailable,
+                "SUPPORT_SLA_PURCHASE_PORT_UNAVAILABLE",
+                "The Support SLA purchase access is unavailable.",
+            )))
+        })
+    }
+}
+
+/// Require the `support.incidents` history purchase under an
+/// explicitly resolved mode.
+pub async fn require_support_incidents_purchase_with_mode<P: SupportIncidentsPurchasePort>(
+    c: &mut PgConnection,
+    purchases: &P,
+    company_id: &str,
+    mode: SupportPackageEnforcementMode,
+) -> Result<(), Error> {
+    if mode == SupportPackageEnforcementMode::Disabled {
+        return Ok(());
+    }
+    let facts = purchases
+        .purchased_access(c, company_id)
+        .await
+        .map_err(Error::from)?;
+    support_incidents_purchase_decision(mode, &facts).map_err(Error::from)
+}
+
+/// `requirePurchase("support.incidents")` with process-env mode.
+pub async fn require_support_incidents_purchase<P: SupportIncidentsPurchasePort>(
+    c: &mut PgConnection,
+    purchases: &P,
+    company_id: &str,
+) -> Result<(), Error> {
+    let mode = support_package_enforcement_mode().map_err(Error::from)?;
+    require_support_incidents_purchase_with_mode(c, purchases, company_id, mode).await
+}
+
+/// Require the `support.sla` history purchase under an
+/// explicitly resolved mode.
+pub async fn require_support_sla_purchase_with_mode<P: SupportSlaPurchasePort>(
+    c: &mut PgConnection,
+    purchases: &P,
+    company_id: &str,
+    mode: SupportPackageEnforcementMode,
+) -> Result<(), Error> {
+    if mode == SupportPackageEnforcementMode::Disabled {
+        return Ok(());
+    }
+    let facts = purchases
+        .purchased_access(c, company_id)
+        .await
+        .map_err(Error::from)?;
+    support_sla_purchase_decision(mode, &facts).map_err(Error::from)
+}
+
+/// `requirePurchase("support.sla")` with process-env mode.
+pub async fn require_support_sla_purchase<P: SupportSlaPurchasePort>(
+    c: &mut PgConnection,
+    purchases: &P,
+    company_id: &str,
+) -> Result<(), Error> {
+    let mode = support_package_enforcement_mode().map_err(Error::from)?;
+    require_support_sla_purchase_with_mode(c, purchases, company_id, mode).await
+}
+
+/// Require the `support.tickets` settle-existing purchase (TS
+/// `supportTicketRecipients` gate) under an explicitly resolved
+/// mode: `disabled` passes without consulting the port.
+pub async fn require_support_recipients_settle_with_mode<P: SupportTicketPurchasePort>(
+    c: &mut PgConnection,
+    purchases: &P,
+    company_id: &str,
+    mode: SupportPackageEnforcementMode,
+) -> Result<(), Error> {
+    if mode == SupportPackageEnforcementMode::Disabled {
+        return Ok(());
+    }
+    let facts = purchases
+        .purchased_access(c, company_id)
+        .await
+        .map_err(Error::from)?;
+    support_recipients_settle_decision(mode, &facts).map_err(Error::from)
+}
+
+/// Mode-applied SLA `can_ack` post-map over one raw count:
+/// `disabled` returns the raw count without consulting the port.
+pub async fn support_sla_can_ack_with_mode<P: SupportSlaPurchasePort>(
+    c: &mut PgConnection,
+    purchases: &P,
+    company_id: &str,
+    mode: SupportPackageEnforcementMode,
+    raw_can_ack: i64,
+) -> Result<i64, Error> {
+    if mode == SupportPackageEnforcementMode::Disabled {
+        return Ok(raw_can_ack);
+    }
+    let facts = purchases
+        .purchased_access(c, company_id)
+        .await
+        .map_err(Error::from)?;
+    Ok(support_sla_can_ack(mode, &facts, raw_can_ack))
+}
+
+/// Incident workspace gate-then-read mirroring TS
+/// `incidentWorkspace` order: `support.incidents` history gate
+/// first, then the landed workspace read (its SERIALIZABLE duty
+/// stays the caller's transaction, as landed). The new-work
+/// post-map (`canManage && newWork`, tickets list) stays the
+/// caller's via [`support_incidents_new_work_allowed`].
+pub async fn read_incident_workspace_after_purchase_gate<P: SupportIncidentsPurchasePort>(
+    c: &mut PgConnection,
+    purchases: &P,
+    scope: &crate::adapters::support_ticket_read::SupportReadScope,
+    mode: SupportPackageEnforcementMode,
+) -> Result<Vec<serde_json::Value>, Error> {
+    require_support_incidents_purchase_with_mode(c, purchases, scope.company_id.as_str(), mode)
+        .await?;
+    crate::adapters::support_ticket_read::read_incident_workspace(c, scope).await
+}
+
+/// Recipients gate-then-read mirroring TS
+/// `supportTicketRecipients`: `support.tickets` settle-existing
+/// gate first, then the landed recipients read.
+pub async fn read_ticket_recipients_after_settle_gate<P: SupportTicketPurchasePort>(
+    c: &mut PgConnection,
+    purchases: &P,
+    scope: &crate::adapters::support_ticket_read::SupportReadScope,
+    ticket_id: &str,
+    mode: SupportPackageEnforcementMode,
+) -> Result<Vec<crate::adapters::support_ticket_read::SupportRecipient>, Error> {
+    require_support_recipients_settle_with_mode(
+        c,
+        purchases,
+        scope.company_id.as_str(),
+        mode,
+    )
+    .await?;
+    crate::adapters::support_ticket_read::read_ticket_recipients(c, scope, ticket_id).await
+}
+
 #[cfg(test)]
 #[path = "../../../../../tests/support/rust-postgres.rs"]
 mod fixture;
@@ -549,7 +824,9 @@ mod tests {
              INSERT INTO assignments(id,user_id,role,modules_json,company_id,valid_from,valid_until,version,scope_kind,scope_node_id) VALUES \
              ('a-owner','owner-user','support_agent','[\"support\"]','company',0,9007199254740991,1,'holding',NULL);\
              INSERT INTO support_tickets(id,company_id,branch_id,department_id,title,issue,owner_id,due_date,status,version,created_by,created_at,updated_at,source_kind,source_record_json) VALUES \
-             ('ticket-general','company','branch-1','dept-1','General','Issue','owner-user','2999-01-01','open',3,'owner-user',1,1,'general',NULL)",
+             ('ticket-general','company','branch-1','dept-1','General','Issue','owner-user','2999-01-01','open',3,'owner-user',1,1,'general',NULL);\
+             INSERT INTO support_incidents(id,company_id,branch_id,department_id,title,impact,severity,owner_id,due_date,created_by,version,created_at,updated_at) VALUES \
+             ('incident-1','company','branch-1','dept-1','Outage','Many users','high','owner-user','2027-01-01','owner-user',1,10,100)"
         )
         .execute(pool.raw())
         .await
@@ -875,6 +1152,259 @@ mod tests {
                     assert_eq!(error.code, "SUPPORT_EVIDENCE_PURCHASE_PORT_UNAVAILABLE");
                 }
                 other => panic!("expected business unavailable, got {other:?}"),
+            }
+            transaction.rollback().await.unwrap();
+        })
+        .await;
+    }
+    impl SupportIncidentsPurchasePort for StubPurchases {
+        fn purchased_access<'a>(
+            &'a self,
+            _c: &'a mut PgConnection,
+            _company_id: &'a str,
+        ) -> PgWorkFuture<'a, SupportTicketPurchaseFacts, BusinessError> {
+            Box::pin(async move {
+                self.calls.fetch_add(1, Ordering::SeqCst);
+                Ok(self.facts.clone())
+            })
+        }
+    }
+
+    impl SupportSlaPurchasePort for StubPurchases {
+        fn purchased_access<'a>(
+            &'a self,
+            _c: &'a mut PgConnection,
+            _company_id: &'a str,
+        ) -> PgWorkFuture<'a, SupportTicketPurchaseFacts, BusinessError> {
+            Box::pin(async move {
+                self.calls.fetch_add(1, Ordering::SeqCst);
+                Ok(self.facts.clone())
+            })
+        }
+    }
+
+    #[test]
+    fn incidents_sla_recipients_and_new_work_matrices_match_require_purchase() {
+        use SupportPackageEnforcementMode::*;
+        // History gates share the ticket decision core.
+        let denied = denied_history(SupportTicketPurchaseCode::PackageInactive);
+        for decision in [
+            support_incidents_purchase_decision(Enforced, &denied),
+            support_sla_purchase_decision(Enforced, &denied),
+        ] {
+            let error = decision.unwrap_err();
+            assert_eq!(error.kind, FailureKind::Forbidden);
+            assert_eq!(error.code, "PACKAGE_INACTIVE");
+            assert_eq!(error.message, "This package does not permit the requested work.");
+        }
+        assert!(support_incidents_purchase_decision(Shadow, &denied).is_ok());
+        assert!(support_sla_purchase_decision(Disabled, &denied).is_ok());
+
+        // Recipients settle denial carries the settle code.
+        let mut settle_denied = granted();
+        settle_denied.settle_existing = SupportTicketPurchaseDecision {
+            allowed: false,
+            code: SupportTicketPurchaseCode::DependencyRequired,
+        };
+        let error = support_recipients_settle_decision(Enforced, &settle_denied).unwrap_err();
+        assert_eq!(error.code, "DEPENDENCY_REQUIRED");
+        assert_eq!(error.kind, FailureKind::Forbidden);
+        assert!(support_recipients_settle_decision(Shadow, &settle_denied).is_ok());
+
+        // New-work axis + SLA can_ack post-maps follow mode forcing.
+        let mut new_work_denied = granted();
+        new_work_denied.new_work = SupportTicketPurchaseDecision {
+            allowed: false,
+            code: SupportTicketPurchaseCode::PackageRequired,
+        };
+        assert!(!support_incidents_new_work_allowed(Enforced, &new_work_denied));
+        assert!(support_incidents_new_work_allowed(Shadow, &new_work_denied));
+        assert!(support_incidents_new_work_allowed(Disabled, &new_work_denied));
+        assert_eq!(support_sla_can_ack(Enforced, &settle_denied, 3), 0);
+        assert_eq!(support_sla_can_ack(Shadow, &settle_denied, 3), 3);
+        assert_eq!(support_sla_can_ack(Enforced, &granted(), 3), 3);
+    }
+
+    #[tokio::test]
+    async fn incidents_recipients_and_sla_gates_order_over_postgres() {
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            return;
+        }
+        fixture::with_database(2, |pool| async move {
+            setup(&pool).await;
+            let mut connection = pool.raw().acquire().await.unwrap();
+            let scope = crate::adapters::support_ticket_read::SupportReadScope {
+                company_id: erpx_platform_shared_server::public::CompanyId::new("company")
+                    .unwrap(),
+                branch_id: Some("branch-1".into()),
+                department_id: Some("dept-1".into()),
+                user_id: "owner-user".into(),
+                assignment_id: "a-owner".into(),
+                role: "support_agent".into(),
+                support_read: true,
+                records_read: true,
+                support_create: false,
+                support_work: true,
+                support_manage: false,
+                commerce_read: false,
+            };
+
+            // Incidents denial fires before the workspace read.
+            let mut transaction = connection
+                .begin_with("BEGIN ISOLATION LEVEL SERIALIZABLE")
+                .await
+                .unwrap();
+            let denied = StubPurchases {
+                facts: denied_history(SupportTicketPurchaseCode::PackageRequired),
+                calls: AtomicUsize::new(0),
+            };
+            let error = read_incident_workspace_after_purchase_gate(
+                &mut transaction,
+                &denied,
+                &scope,
+                SupportPackageEnforcementMode::Enforced,
+            )
+            .await
+            .unwrap_err();
+            match error {
+                Error::Business(error) => assert_eq!(error.code, "PACKAGE_REQUIRED"),
+                other => panic!("expected business refusal, got {other:?}"),
+            }
+            assert_eq!(denied.calls.load(Ordering::SeqCst), 1);
+            transaction.rollback().await.unwrap();
+
+            // Granted incidents gate admits the landed read.
+            let mut transaction = connection
+                .begin_with("BEGIN ISOLATION LEVEL SERIALIZABLE")
+                .await
+                .unwrap();
+            let granted_port = StubPurchases {
+                facts: granted(),
+                calls: AtomicUsize::new(0),
+            };
+            let rows = read_incident_workspace_after_purchase_gate(
+                &mut transaction,
+                &granted_port,
+                &scope,
+                SupportPackageEnforcementMode::Enforced,
+            )
+            .await
+            .unwrap();
+            assert_eq!(rows.len(), 1);
+            assert_eq!(rows[0]["id"], "incident-1");
+
+            // Recipients settle denial: enforced settle-denied
+            // facts refuse before the recipients read.
+            let mut settle_denied = granted();
+            settle_denied.settle_existing = SupportTicketPurchaseDecision {
+                allowed: false,
+                code: SupportTicketPurchaseCode::PackageDraining,
+            };
+            let settle_port = StubPurchases {
+                facts: settle_denied.clone(),
+                calls: AtomicUsize::new(0),
+            };
+            let error = read_ticket_recipients_after_settle_gate(
+                &mut transaction,
+                &settle_port,
+                &scope,
+                "ticket-general",
+                SupportPackageEnforcementMode::Enforced,
+            )
+            .await
+            .unwrap_err();
+            match error {
+                Error::Business(error) => {
+                    assert_eq!(error.kind, FailureKind::Forbidden);
+                    assert_eq!(error.code, "PACKAGE_DRAINING");
+                }
+                other => panic!("expected business refusal, got {other:?}"),
+            }
+            // Granted settle admits the landed recipients read.
+            let recipients = read_ticket_recipients_after_settle_gate(
+                &mut transaction,
+                &granted_port,
+                &scope,
+                "ticket-general",
+                SupportPackageEnforcementMode::Enforced,
+            )
+            .await
+            .unwrap();
+            assert!(recipients.iter().any(|r| r.id == "owner-user"));
+
+            // SLA can_ack post-map over the wire: enforced settle
+            // denial zeroes, shadow passes the raw count through.
+            assert_eq!(
+                support_sla_can_ack_with_mode(
+                    &mut transaction,
+                    &settle_port,
+                    "company",
+                    SupportPackageEnforcementMode::Enforced,
+                    7,
+                )
+                .await
+                .unwrap(),
+                0
+            );
+            assert_eq!(
+                support_sla_can_ack_with_mode(
+                    &mut transaction,
+                    &settle_port,
+                    "company",
+                    SupportPackageEnforcementMode::Shadow,
+                    7,
+                )
+                .await
+                .unwrap(),
+                7
+            );
+            assert_eq!(
+                support_sla_can_ack_with_mode(
+                    &mut transaction,
+                    &NoSupportSlaPurchasePort,
+                    "company",
+                    SupportPackageEnforcementMode::Disabled,
+                    7,
+                )
+                .await
+                .unwrap(),
+                7
+            );
+
+            // Fail-loud defaults under enforced, both capabilities.
+            for (label, result) in [
+                (
+                    "incidents",
+                    require_support_incidents_purchase_with_mode(
+                        &mut transaction,
+                        &NoSupportIncidentsPurchasePort,
+                        "company",
+                        SupportPackageEnforcementMode::Enforced,
+                    )
+                    .await,
+                ),
+                (
+                    "sla",
+                    require_support_sla_purchase_with_mode(
+                        &mut transaction,
+                        &NoSupportSlaPurchasePort,
+                        "company",
+                        SupportPackageEnforcementMode::Enforced,
+                    )
+                    .await,
+                ),
+            ] {
+                match result.unwrap_err() {
+                    Error::Business(error) => {
+                        assert_eq!(error.kind, FailureKind::Unavailable, "{label}");
+                        assert!(
+                            error.code.ends_with("_PURCHASE_PORT_UNAVAILABLE"),
+                            "{label}: {}",
+                            error.code
+                        );
+                    }
+                    other => panic!("expected business unavailable, got {other:?}"),
+                }
             }
             transaction.rollback().await.unwrap();
         })
