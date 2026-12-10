@@ -119,6 +119,14 @@ pub struct EmployeeRequestRow {
     pub team_id: Option<String>,
     pub assignee_user_id: Option<String>,
     pub purchase_order_id: Option<String>,
+    /// Retained last-update epoch milliseconds; carried for the
+    /// employee-request work projection (`employeeRequestWork`).
+    pub updated_at: i64,
+    /// Retained needed-by date (`YYYY-MM-DD` text, nullable).
+    pub needed_date: Option<String>,
+    /// Retained routing blocker text (nullable); the work projection may
+    /// supersede it with a derived routing blocker.
+    pub blocked_reason: Option<String>,
 }
 
 /// Actor selection facts. These describe which workspace the caller was
@@ -325,6 +333,9 @@ mod tests {
             team_id: Some("team".into()),
             assignee_user_id: Some("handler".into()),
             purchase_order_id: None,
+            updated_at: 42,
+            needed_date: None,
+            blocked_reason: None,
         }
     }
 

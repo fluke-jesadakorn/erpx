@@ -126,6 +126,9 @@ mod tests {
             team_id: Some("team".into()),
             assignee_user_id: Some("handler".into()),
             purchase_order_id: None,
+            updated_at: 42,
+            needed_date: None,
+            blocked_reason: None,
         }
     }
 

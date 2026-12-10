@@ -23,7 +23,8 @@ type Error = PgTransactionError<BusinessError>;
 
 const SCOPED_SELECT: &str = "SELECT id,company_id,branch_id,department_id,kind,category,state,version,\
  evidence_version,items_json,approval_json,title,currency,requester_user_id,created_by,\
- team_id,assignee_user_id,purchase_order_id FROM employee_requests \
+ team_id,assignee_user_id,purchase_order_id,updated_at,needed_date,blocked_reason \
+ FROM employee_requests \
  WHERE company_id=$1 AND id=$2 \
  AND (($4::text IS NOT NULL AND department_id=$4::text) \
    OR ($4::text IS NULL AND $3::text IS NOT NULL AND branch_id=$3::text) \
@@ -63,6 +64,9 @@ fn map_request(row: &sqlx::postgres::PgRow) -> Result<EmployeeRequestRow, sqlx::
         team_id: row.try_get("team_id")?,
         assignee_user_id: row.try_get("assignee_user_id")?,
         purchase_order_id: row.try_get("purchase_order_id")?,
+        updated_at: row.try_get("updated_at")?,
+        needed_date: row.try_get("needed_date")?,
+        blocked_reason: row.try_get("blocked_reason")?,
     })
 }
 
