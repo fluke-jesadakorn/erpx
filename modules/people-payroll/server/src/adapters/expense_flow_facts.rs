@@ -909,6 +909,275 @@ impl PgExpenseFlowFacts {
     }
 }
 
+/// Workflow prepare-decision request (field-for-field the workflow
+/// `prepare_owner_decision` inputs with `kind = "expense"` fixed,
+/// plus the retained TS `override` flag — see the port docs on the
+/// workflow port's current override gap).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ExpensePrepareRequest {
+    pub key: String,
+    pub company_id: String,
+    pub user_id: String,
+    pub assignment_id: String,
+    pub role: String,
+    pub record_id: String,
+    pub approve: bool,
+    pub note: String,
+    pub expected_version: i64,
+    pub override_decision: bool,
+    pub now: i64,
+}
+
+/// Workflow prepare-decision outcome: the TS `decision.final` /
+/// `decision.next?.stage` pair plus the instance phase. The landed
+/// workflow port returns only `final_decision`/`phase`; composition
+/// derives `next_stage` from the advanced instance's next pending
+/// step when binding.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ExpensePrepareOutcome {
+    pub final_decision: bool,
+    pub next_stage: Option<String>,
+    pub phase: String,
+}
+
+/// Workflow-owned prepare-decision port. Composition binds this to
+/// the landed workflow `prepare_owner_decision`. Errors propagate
+/// unchanged.
+pub trait ExpenseApprovalPreparePort: Send + Sync {
+    fn prepare_decision<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        request: &'a ExpensePrepareRequest,
+    ) -> PgWorkFuture<'a, ExpensePrepareOutcome, BusinessError>;
+}
+
+/// Fail-loud unbound prepare port (expense precedent).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NoExpenseApprovalPreparePort;
+
+impl ExpenseApprovalPreparePort for NoExpenseApprovalPreparePort {
+    fn prepare_decision<'a>(
+        &'a self,
+        _connection: &'a mut PgConnection,
+        _request: &'a ExpensePrepareRequest,
+    ) -> PgWorkFuture<'a, ExpensePrepareOutcome, BusinessError> {
+        Box::pin(async move {
+            Err(crate::domain::expense::expense_approval_port_unavailable().into())
+        })
+    }
+}
+
+/// Which retained arm a decision takes (also the people-write arm).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ExpenseDecisionArm {
+    /// GL-return arm (`pp_expense_workflow_stmt_4`, no port call).
+    GlReturn,
+    /// Decide arm (`pp_expense_workflow_stmt_6`).
+    Decision,
+    /// Accounts-approval arm (`pp_expense_workflow_stmt_5`).
+    AccountingApproval,
+}
+
+/// Pre-port branch selection in retained TS order: shared reason
+/// gate (`422 REASON_REQUIRED`, trimmed ≥ 3 — all non-submit
+/// actions), then the GL-return arm predicate (`gl_posting` +
+/// `approved` + reject), then the pending gate
+/// (`409 EXPENSE_NOT_PENDING` via the landed changed code).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ExpenseDecisionPre {
+    GlReturn,
+    Decide,
+}
+
+pub fn expense_decision_pre_gates(
+    row: &crate::domain::expense::ExpenseRow,
+    reason: &str,
+    approve: bool,
+) -> Result<ExpenseDecisionPre, BusinessError> {
+    if reason.trim().len() < 3 {
+        return Err(BusinessError::invalid(
+            "REASON_REQUIRED",
+            "Record the reason for this decision.",
+        ));
+    }
+    if row.workflow_stage == "gl_posting" && row.status == "approved" && !approve {
+        return Ok(ExpenseDecisionPre::GlReturn);
+    }
+    if row.status != "in_review" || row.cancelled_at.is_some() {
+        return Err(crate::domain::expense::changed("EXPENSE_NOT_PENDING"));
+    }
+    Ok(ExpenseDecisionPre::Decide)
+}
+
+/// Result of a successful people-side decision application.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ExpenseDecisionApplication {
+    pub arm: ExpenseDecisionArm,
+    pub status: String,
+    pub stage: String,
+    pub version: i64,
+    pub final_decision: bool,
+}
+
+fn expense_stmt(kind: &str) -> &'static crate::adapters::native_command_sql::NativeStatement {
+    crate::adapters::native_command_sql::statement(kind)
+        .expect("expense workflow statement must be registered")
+}
+
+impl PgExpenseFlowFacts {
+    /// Apply one expense decision in retained effect order:
+    ///
+    /// 1. pure pre-gates (reason → GL-return arm → pending);
+    /// 2. GL-return arm: landed `plan_gl_return`, DB version
+    ///    guard read, `pp_expense_workflow_stmt_4` — no port call,
+    ///    exactly as retained;
+    /// 3. decide arms: workflow prepare via the bound port, then
+    ///    the landed pure `plan_decision` (accounting-required and
+    ///    independence gates, status/stage transition);
+    /// 4. DB version guard read (the retained staged version
+    ///    assertions, evaluated immediately here — missing row
+    ///    `EXPENSE_NOT_FOUND`, stale `EXPENSE_CHANGED`);
+    /// 5. people write: `pp_expense_workflow_stmt_5` on the
+    ///    accounts-approval arm, else `pp_expense_workflow_stmt_6`
+    ///    (rejection reason only on reject).
+    ///
+    /// All writes run on the caller's transaction; a failure after
+    /// the port prepare relies on that transaction rolling back,
+    /// exactly as the retained staged-effects commit discards the
+    /// whole command. Notifications stay composition's.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn apply_expense_decision<P>(
+        &self,
+        connection: &mut PgConnection,
+        port: &P,
+        actor: &ExpenseFlowFactsActor,
+        key: &str,
+        row: &crate::domain::expense::ExpenseRow,
+        expected_version: i64,
+        approve: bool,
+        reason: &str,
+        override_decision: bool,
+        now: TimestampMillis,
+    ) -> TxResult<ExpenseDecisionApplication>
+    where
+        P: ExpenseApprovalPreparePort,
+    {
+        let input = crate::domain::expense::ExpenseDecisionInput {
+            expected_version,
+            reason: reason.to_owned(),
+            override_decision,
+        };
+        match expense_decision_pre_gates(row, reason, approve)? {
+            ExpenseDecisionPre::GlReturn => {
+                let plan = crate::domain::expense::plan_gl_return(&input, row)?;
+                Self::guard_expense_version(connection, &actor.company_id, &row.id, expected_version)
+                    .await?;
+                let stmt = expense_stmt("pp_expense_workflow_stmt_4");
+                sqlx::query(sqlx::AssertSqlSafe(stmt.sql))
+                    .bind(reason)
+                    .bind(now.get())
+                    .bind(&row.id)
+                    .execute(&mut *connection)
+                    .await?;
+                Ok(ExpenseDecisionApplication {
+                    arm: ExpenseDecisionArm::GlReturn,
+                    status: plan.status,
+                    stage: plan.stage,
+                    version: plan.version,
+                    final_decision: plan.final_decision,
+                })
+            }
+            ExpenseDecisionPre::Decide => {
+                let request = ExpensePrepareRequest {
+                    key: key.to_owned(),
+                    company_id: actor.company_id.clone(),
+                    user_id: actor.user_id.clone(),
+                    assignment_id: actor.assignment_id.clone(),
+                    role: actor.role.clone(),
+                    record_id: row.id.clone(),
+                    approve,
+                    note: reason.to_owned(),
+                    expected_version,
+                    override_decision,
+                    now: now.get(),
+                };
+                let prepared = port.prepare_decision(connection, &request).await?;
+                let plan = crate::domain::expense::plan_decision(
+                    &actor.user_id,
+                    &input,
+                    row,
+                    approve,
+                    prepared.final_decision,
+                    prepared.next_stage.as_deref(),
+                )?;
+                Self::guard_expense_version(connection, &actor.company_id, &row.id, expected_version)
+                    .await?;
+
+                let (arm, status, stage) = if plan.status == "approved" {
+                    let stmt = expense_stmt("pp_expense_workflow_stmt_5");
+                    sqlx::query(sqlx::AssertSqlSafe(stmt.sql))
+                        .bind(&actor.user_id)
+                        .bind(now.get())
+                        .bind(&row.id)
+                        .execute(&mut *connection)
+                        .await?;
+                    (
+                        ExpenseDecisionArm::AccountingApproval,
+                        plan.status.clone(),
+                        plan.stage.clone(),
+                    )
+                } else {
+                    let stmt = expense_stmt("pp_expense_workflow_stmt_6");
+                    sqlx::query(sqlx::AssertSqlSafe(stmt.sql))
+                        .bind(&plan.status)
+                        .bind(&plan.stage)
+                        .bind(if approve { None::<&str> } else { Some(reason) })
+                        .bind(now.get())
+                        .bind(&row.id)
+                        .execute(&mut *connection)
+                        .await?;
+                    (
+                        ExpenseDecisionArm::Decision,
+                        plan.status.clone(),
+                        plan.stage.clone(),
+                    )
+                };
+                Ok(ExpenseDecisionApplication {
+                    arm,
+                    status,
+                    stage,
+                    version: plan.version,
+                    final_decision: plan.final_decision,
+                })
+            }
+        }
+    }
+
+    /// Immediate equivalent of the retained staged expense-version
+    /// assertions: the DB row must still sit at `expected_version`.
+    async fn guard_expense_version(
+        connection: &mut PgConnection,
+        company_id: &str,
+        record_id: &str,
+        expected_version: i64,
+    ) -> TxResult<()> {
+        let current: Option<i64> = sqlx::query_scalar(
+            "SELECT version::bigint FROM finance_expenses WHERE id=$1 AND company_id=$2",
+        )
+        .bind(record_id)
+        .bind(company_id)
+        .fetch_optional(&mut *connection)
+        .await?;
+        let Some(current_version) = current else {
+            return Err(crate::domain::expense::expense_not_found().into());
+        };
+        if current_version != expected_version {
+            return Err(crate::domain::expense::changed("EXPENSE_CHANGED").into());
+        }
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 #[path = "../../../../../tests/support/rust-postgres.rs"]
 mod fixture;
@@ -1872,6 +2141,378 @@ mod tests {
                 other => panic!("expected changed denial, got {other:?}"),
             }
             assert_eq!(port.calls.lock().unwrap().len(), calls_before);
+
+            transaction.rollback().await.unwrap();
+        })
+        .await;
+    }
+
+    #[test]
+    fn decision_pre_gates_order_reason_glreturn_pending() {
+        let mut row = submit_row("in_review", None);
+        // Reason gate first.
+        let error = expense_decision_pre_gates(&row, " x ", true).unwrap_err();
+        assert_eq!(error.kind, FailureKind::InvalidInput);
+        assert_eq!(error.code, "REASON_REQUIRED");
+        // GL-return arm selection before the pending gate.
+        row.status = "approved".into();
+        row.workflow_stage = "gl_posting".into();
+        assert_eq!(
+            expense_decision_pre_gates(&row, "long enough", false).unwrap(),
+            ExpenseDecisionPre::GlReturn
+        );
+        // Approve on gl_posting is not the return arm; pending gate
+        // (status approved != in_review) denies.
+        let error = expense_decision_pre_gates(&row, "long enough", true).unwrap_err();
+        assert_eq!(error.code, "EXPENSE_NOT_PENDING");
+        // Ordinary in-review approve decides.
+        let row = submit_row("in_review", None);
+        assert_eq!(
+            expense_decision_pre_gates(&row, "long enough", true).unwrap(),
+            ExpenseDecisionPre::Decide
+        );
+    }
+
+    /// Scripted workflow prepare double (mirrors the landed
+    /// workflow semantics: decision row, step update, instance
+    /// advance/approve/reject from the scripted outcome).
+    struct FakePreparePort {
+        outcome: ExpensePrepareOutcome,
+        calls: std::sync::Mutex<Vec<ExpensePrepareRequest>>,
+    }
+
+    impl ExpenseApprovalPreparePort for FakePreparePort {
+        fn prepare_decision<'a>(
+            &'a self,
+            connection: &'a mut PgConnection,
+            request: &'a ExpensePrepareRequest,
+        ) -> PgWorkFuture<'a, ExpensePrepareOutcome, BusinessError> {
+            Box::pin(async move {
+                self.calls.lock().unwrap().push(request.clone());
+                let instance: (String, i64) = sqlx::query_as(
+                    "SELECT id,current_step FROM approval_instances WHERE record_type='expense' AND record_id=$1 AND company_id=$2 ORDER BY insertion_order DESC LIMIT 1",
+                )
+                .bind(&request.record_id)
+                .bind(&request.company_id)
+                .fetch_one(&mut *connection)
+                .await?;
+                let step_id: String = sqlx::query_scalar(
+                    "SELECT id FROM approval_steps WHERE instance_id=$1 AND ordinal=$2",
+                )
+                .bind(&instance.0)
+                .bind(instance.1)
+                .fetch_one(&mut *connection)
+                .await?;
+                let step_state = if request.approve { "approved" } else { "rejected" };
+                sqlx::query(
+                    "UPDATE approval_steps SET state=$1,approver_user_id=$2 WHERE id=$3",
+                )
+                .bind(step_state)
+                .bind(&request.user_id)
+                .bind(&step_id)
+                .execute(&mut *connection)
+                .await?;
+                let (instance_state, current_step) = if !request.approve {
+                    ("rejected", instance.1)
+                } else if self.outcome.final_decision {
+                    ("approved", instance.1)
+                } else {
+                    ("pending", instance.1 + 1)
+                };
+                sqlx::query(
+                    "UPDATE approval_instances SET state=$1,current_step=$2,version=version+1,updated_at=$3 WHERE id=$4",
+                )
+                .bind(instance_state)
+                .bind(current_step)
+                .bind(request.now)
+                .bind(&instance.0)
+                .execute(&mut *connection)
+                .await?;
+                sqlx::query(
+                    "INSERT INTO approval_decisions(id,instance_id,step_id,action,actor_user_id,approver_user_id,reason,reviewed_version,command_id,created_at) VALUES($1,$2,$3,$4,$5,$5,$6,$7,$8,$9) ON CONFLICT (id) DO NOTHING",
+                )
+                .bind(format!("decision-{}", request.key))
+                .bind(&instance.0)
+                .bind(&step_id)
+                .bind(if request.approve { "approve" } else { "reject" })
+                .bind(&request.user_id)
+                .bind(&request.note)
+                .bind(request.expected_version)
+                .bind(&request.key)
+                .bind(request.now)
+                .execute(&mut *connection)
+                .await?;
+                Ok(self.outcome.clone())
+            })
+        }
+    }
+
+    fn decision_row(state: &str, stage: &str, accounting: Value) -> crate::domain::expense::ExpenseRow {
+        let mut row = submit_row(state, None);
+        row.id = "exp-pending".into();
+        row.workflow_stage = stage.into();
+        row.accounting_json = accounting;
+        row
+    }
+
+    #[tokio::test]
+    async fn decision_arms_over_postgres() {
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            return;
+        }
+        fixture::with_database(2, |pool| async move {
+            setup(&pool).await;
+            let mut connection = pool.raw().acquire().await.unwrap();
+            let mut transaction = connection.begin().await.unwrap();
+            let facts = PgExpenseFlowFacts;
+            let actor = actor();
+            let accounting_done = serde_json::json!({
+                "preparedBy": "preparer-user",
+                "periodId": "period-1",
+                "entryDate": "2026-01-10",
+            });
+
+            // Approve accounts_review (non-final): stmt_6 lands
+            // in_review/accounts_approval, no rejection reason.
+            let approve = FakePreparePort {
+                outcome: ExpensePrepareOutcome {
+                    final_decision: false,
+                    next_stage: Some("accounts_approval".into()),
+                    phase: "request".into(),
+                },
+                calls: Default::default(),
+            };
+            let applied = facts
+                .apply_expense_decision(
+                    &mut transaction,
+                    &approve,
+                    &actor,
+                    "dec-1",
+                    &decision_row("in_review", "accounts_review", accounting_done.clone()),
+                    1,
+                    true,
+                    "looks right",
+                    false,
+                    now(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(applied.arm, ExpenseDecisionArm::Decision);
+            assert_eq!((applied.status.as_str(), applied.stage.as_str()), ("in_review", "accounts_approval"));
+            assert_eq!(applied.version, 2);
+            let (status, stage, reason): (String, String, Option<String>) = sqlx::query_as(
+                "SELECT status,workflow_stage,rejection_reason FROM finance_expenses WHERE id='exp-pending'",
+            )
+            .fetch_one(&mut *transaction)
+            .await
+            .unwrap();
+            assert_eq!((status.as_str(), stage.as_str()), ("in_review", "accounts_approval"));
+            assert_eq!(reason, None);
+
+            // Reject: stmt_6 rejected/draft with the reason.
+            sqlx::raw_sql(
+                "UPDATE approval_instances SET state='pending',current_step=1,version=1 WHERE id='inst-pending'; \
+                 UPDATE approval_steps SET state='pending' WHERE instance_id='inst-pending' AND ordinal=1",
+            )
+            .execute(&mut *transaction)
+            .await
+            .unwrap();
+            let reject = FakePreparePort {
+                outcome: ExpensePrepareOutcome {
+                    final_decision: true,
+                    next_stage: None,
+                    phase: "request".into(),
+                },
+                calls: Default::default(),
+            };
+            let mut reject_row = decision_row("in_review", "accounts_review", accounting_done.clone());
+            reject_row.version = 2;
+            let applied = facts
+                .apply_expense_decision(
+                    &mut transaction,
+                    &reject,
+                    &actor,
+                    "dec-2",
+                    &reject_row,
+                    2,
+                    false,
+                    "missing receipt",
+                    false,
+                    now(),
+                )
+                .await
+                .unwrap();
+            assert_eq!((applied.status.as_str(), applied.stage.as_str()), ("rejected", "draft"));
+            let reason: Option<String> = sqlx::query_scalar(
+                "SELECT rejection_reason FROM finance_expenses WHERE id='exp-pending'",
+            )
+            .fetch_one(&mut *transaction)
+            .await
+            .unwrap();
+            assert_eq!(reason.as_deref(), Some("missing receipt"));
+
+            // Accounting approval arm: stmt_5 approved/gl_posting.
+            sqlx::raw_sql(
+                "UPDATE finance_expenses SET status='in_review',workflow_stage='accounts_approval',version=1,rejection_reason=NULL WHERE id='exp-pending'; \
+                 UPDATE approval_instances SET state='pending',current_step=1,version=1 WHERE id='inst-pending'; \
+                 UPDATE approval_steps SET state='pending' WHERE instance_id='inst-pending'",
+            )
+            .execute(&mut *transaction)
+            .await
+            .unwrap();
+            let approve_final = FakePreparePort {
+                outcome: ExpensePrepareOutcome {
+                    final_decision: true,
+                    next_stage: None,
+                    phase: "request".into(),
+                },
+                calls: Default::default(),
+            };
+            let applied = facts
+                .apply_expense_decision(
+                    &mut transaction,
+                    &approve_final,
+                    &actor,
+                    "dec-3",
+                    &decision_row("in_review", "accounts_approval", accounting_done.clone()),
+                    1,
+                    true,
+                    "approved",
+                    false,
+                    now(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(applied.arm, ExpenseDecisionArm::AccountingApproval);
+            assert_eq!((applied.status.as_str(), applied.stage.as_str()), ("approved", "gl_posting"));
+            let (status, stage, approved_by): (String, String, Option<String>) = sqlx::query_as(
+                "SELECT status,workflow_stage,approved_by FROM finance_expenses WHERE id='exp-pending'",
+            )
+            .fetch_one(&mut *transaction)
+            .await
+            .unwrap();
+            assert_eq!((status.as_str(), stage.as_str()), ("approved", "gl_posting"));
+            assert_eq!(approved_by.as_deref(), Some("boss-user"));
+
+            // Independence: the accounting preparer cannot approve
+            // their own preparation (after the port prepare, as
+            // retained staged semantics).
+            let mut preparer_actor = actor.clone();
+            preparer_actor.user_id = "preparer-user".into();
+            let mut indep_row = decision_row("in_review", "accounts_approval", accounting_done.clone());
+            indep_row.version = 2;
+            let error = facts
+                .apply_expense_decision(
+                    &mut transaction,
+                    &approve_final,
+                    &preparer_actor,
+                    "dec-4",
+                    &indep_row,
+                    2,
+                    true,
+                    "approved",
+                    false,
+                    now(),
+                )
+                .await
+                .unwrap_err();
+            match error {
+                PgTransactionError::Business(error) => {
+                    assert_eq!(error.kind, FailureKind::Forbidden);
+                    assert_eq!(error.code, "INDEPENDENT_MANAGER_REQUIRED");
+                }
+                other => panic!("expected independence denial, got {other:?}"),
+            }
+
+            // Accounting required: incomplete accounting blocks.
+            let mut accounting_row = decision_row(
+                "in_review",
+                "accounts_review",
+                serde_json::json!({"preparedBy": "preparer-user"}),
+            );
+            accounting_row.version = 2;
+            let error = facts
+                .apply_expense_decision(
+                    &mut transaction,
+                    &approve_final,
+                    &actor,
+                    "dec-5",
+                    &accounting_row,
+                    2,
+                    true,
+                    "approved",
+                    false,
+                    now(),
+                )
+                .await
+                .unwrap_err();
+            match error {
+                PgTransactionError::Business(error) => {
+                    assert_eq!(error.kind, FailureKind::InvalidInput);
+                    assert_eq!(error.code, "ACCOUNTING_REQUIRED");
+                }
+                other => panic!("expected accounting denial, got {other:?}"),
+            }
+
+            // GL return: no port call, stmt_4 lands.
+            sqlx::raw_sql(
+                "UPDATE finance_expenses SET status='approved',workflow_stage='gl_posting',version=7,journal_id=NULL WHERE id='exp-pending'",
+            )
+            .execute(&mut *transaction)
+            .await
+            .unwrap();
+            let mut gl_row = decision_row("approved", "gl_posting", accounting_done.clone());
+            gl_row.version = 7;
+            let calls_before = approve_final.calls.lock().unwrap().len();
+            let applied = facts
+                .apply_expense_decision(
+                    &mut transaction,
+                    &approve_final,
+                    &actor,
+                    "dec-6",
+                    &gl_row,
+                    7,
+                    false,
+                    "returning for correction",
+                    false,
+                    now(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(applied.arm, ExpenseDecisionArm::GlReturn);
+            assert_eq!((applied.status.as_str(), applied.stage.as_str()), ("rejected", "draft"));
+            assert_eq!(approve_final.calls.lock().unwrap().len(), calls_before);
+            let (status, reason): (String, Option<String>) = sqlx::query_as(
+                "SELECT status,rejection_reason FROM finance_expenses WHERE id='exp-pending'",
+            )
+            .fetch_one(&mut *transaction)
+            .await
+            .unwrap();
+            assert_eq!(status, "rejected");
+            assert_eq!(reason.as_deref(), Some("returning for correction"));
+
+            // Stale expected version: changed denial.
+            let error = facts
+                .apply_expense_decision(
+                    &mut transaction,
+                    &approve_final,
+                    &actor,
+                    "dec-7",
+                    &decision_row("in_review", "accounts_review", accounting_done),
+                    99,
+                    true,
+                    "approved",
+                    false,
+                    now(),
+                )
+                .await
+                .unwrap_err();
+            match error {
+                PgTransactionError::Business(error) => {
+                    assert_eq!(error.code, "EXPENSE_CHANGED");
+                }
+                other => panic!("expected changed denial, got {other:?}"),
+            }
 
             transaction.rollback().await.unwrap();
         })
