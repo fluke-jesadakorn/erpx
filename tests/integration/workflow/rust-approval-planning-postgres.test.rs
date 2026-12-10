@@ -11,6 +11,10 @@ use erpx_platform_runtime_server::public::postgres::{
     TransactionOptions, load_migrations, migrate_database,
 };
 use erpx_platform_shared_server::public::BusinessError;
+use erpx_workflow_server::public::approval_decision_guards::{
+    ApprovalDecisionGuardConditions, ApprovalDecisionGuardFacts, ApprovalDecisionGuardPort,
+    plan_decision_notifications, stage_decision_guards,
+};
 use erpx_workflow_server::public::approval_open_guards::{
     ApprovalGuardConditions, ApprovalOpenGuardFacts, ApprovalOpenGuardPort, RouteGuardCheck,
     execute_approval_open_statements, plan_open_approval_notifications, stage_open_approval_guards,
@@ -964,6 +968,151 @@ async fn open_guards_and_notifications_stage_in_unit() {
             })
             .await
             .expect_err("ghost staff guard must deny in-unit");
+        match denied {
+            PgTransactionError::Persistence(error) => {
+                assert_eq!(error.sql_state().as_deref(), Some("23514"), "{error:?}");
+            }
+            other => panic!("expected persistence denial, got {other:?}"),
+        }
+    })
+    .await;
+}
+
+/// Stub decision-side owner conditions with retained arities
+/// (dummy not-null chains; workflow-local guards stay real).
+struct StubDecisionPort;
+
+impl ApprovalDecisionGuardPort for StubDecisionPort {
+    fn decision_conditions<'a>(
+        &'a self,
+        _connection: &'a mut sqlx::PgConnection,
+        _company_id: &'a str,
+    ) -> PgWorkFuture<'a, ApprovalDecisionGuardConditions, BusinessError> {
+        Box::pin(async move {
+            let texts = |n: usize| vec!["?::text IS NOT NULL"; n].join(" AND ");
+            Ok(ApprovalDecisionGuardConditions {
+                override_authority: texts(5),
+                appointed_policy: texts(5),
+                appointed_hr: texts(3),
+                active_role: "?::text IS NOT NULL AND ?::text IS NOT NULL".into(),
+                reporting_chain: texts(5),
+                expense_preparer: texts(4),
+                expense_separation: format!(
+                    "{} AND ?::bigint IS NOT NULL AND ?::text IS NOT NULL",
+                    texts(4)
+                ),
+                expense_role: "?::text IS NOT NULL AND ?::text IS NOT NULL AND ?::text IS NOT NULL AND ?::bigint IS NOT NULL AND ?::bigint IS NOT NULL AND (?::text IS NULL OR TRUE) AND (?::text IS NULL OR TRUE)".into(),
+                organization_condition: texts(6),
+            })
+        })
+    }
+
+    fn organization_snapshot<'a>(
+        &'a self,
+        _connection: &'a mut sqlx::PgConnection,
+        _company_id: &'a str,
+    ) -> PgWorkFuture<'a, String, BusinessError> {
+        Box::pin(async move { Ok("{\"org\":1}".into()) })
+    }
+}
+
+#[tokio::test]
+async fn decision_guards_and_notifications_stage_in_unit() {
+    fixture::with_database(3, |pool| async move {
+        setup(&pool).await;
+        let id = open(
+            &pool,
+            "expense-decide",
+            request(
+                "open:decide:0001",
+                "request",
+                "expense",
+                vec![step("alice", &[]), step("bob", &[])],
+            ),
+        )
+        .await
+        .unwrap();
+        let step0 = step("alice", &[]);
+        async fn run_decision_guards(
+            pool: &DatabasePool,
+            instance_id: String,
+            instance_version: i64,
+            step: StaffApprovalStep,
+        ) -> Result<Vec<String>, Error> {
+            PgUnitOfWork::new(pool.clone())
+                .run(TransactionOptions::default(), move |c| {
+                    let step = step.clone();
+                    let instance_id = instance_id.clone();
+                    Box::pin(async move {
+                        let port = StubGuardPort;
+                        let decision_port = StubDecisionPort;
+                        let facts = ApprovalDecisionGuardFacts {
+                            key: "decision:0001",
+                            company_id: "company",
+                            kind: "expense",
+                            record_id: "expense-decide",
+                            actor_user_id: "alice",
+                            actor_assignment_id: "assignment",
+                            actor_role: "admin",
+                            approve: true,
+                            is_override: false,
+                            instance_id: &instance_id,
+                            instance_version,
+                            instance_requester_user_id: "requester",
+                            instance_assignee_user_id: None,
+                            instance_branch_id: None,
+                            instance_department_id: None,
+                            step: &step,
+                            step_id: "approval-open:decide:0001-0",
+                            step_ordinal: 0,
+                            step_pool_present: false,
+                            record_version: 1,
+                            now: 200,
+                            authority_snapshot_guard: None,
+                            has_next: true,
+                            next_recipients: &["bob".to_string()],
+                        };
+                        let guards =
+                            stage_decision_guards(c, &port, &decision_port, &facts).await?;
+                        execute_approval_open_statements(c, &guards).await?;
+                        let notifications = plan_decision_notifications(
+                            &facts,
+                            &["decision-notice-1".into(), "decision-notice-2".into()],
+                        )?;
+                        execute_approval_open_statements(c, &notifications).await?;
+                        let labels: Vec<String> = sqlx::query_scalar(
+                            "SELECT step FROM command_assertions WHERE command_id='decision:0001' ORDER BY step",
+                        )
+                        .fetch_all(&mut *c)
+                        .await?;
+                        Ok(labels)
+                    })
+                })
+                .await
+        }
+        let labels = run_decision_guards(&pool, id.clone(), 1, step0.clone()).await.unwrap();
+        assert_eq!(
+            labels,
+            ["active-decision-role", "approval-version", "decision-staff"]
+        );
+        let notices: Vec<(String, String, i64)> = sqlx::query_as(
+            "SELECT user_id,message,record_version FROM staff_notifications \
+             WHERE id IN ('decision-notice-1','decision-notice-2') ORDER BY id",
+        )
+        .fetch_all(pool.raw())
+        .await
+        .unwrap();
+        assert_eq!(notices.len(), 2);
+        assert_eq!(notices[0].0, "requester");
+        assert_eq!(notices[0].1, "Step approved; awaiting the next decision");
+        assert_eq!(notices[0].2, 2);
+        assert_eq!(notices[1].0, "bob");
+        assert_eq!(notices[1].1, "Approval needs your decision");
+
+        // Stale instance version: approval-version guard denies in-unit.
+        let denied = run_decision_guards(&pool, id.clone(), 99, step0)
+            .await
+            .expect_err("stale version must deny in-unit");
         match denied {
             PgTransactionError::Persistence(error) => {
                 assert_eq!(error.sql_state().as_deref(), Some("23514"), "{error:?}");
