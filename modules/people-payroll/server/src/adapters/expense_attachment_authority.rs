@@ -36,17 +36,24 @@
 //! The helpers below execute the registered plans verbatim (no SQL
 //! is duplicated) on the caller's already-open connection, which
 //! must be in a transaction like every People owner read. The
-//! `can_decide` step binds the landed narrow approval port
-//! (`PgExpenseApproval`, `expense_work.rs`): pending instance/step,
-//! actor is approver or in pool, not assignee, not requester
-//! outside completion — the retained view's assignment-scope,
-//! route-snapshot and step-block rules remain composition duties,
-//! exactly as that port documents. Fresh assignment authority and
-//! the purchased-read wrapper stay composition-side too.
+//! `can_decide` step binds the shared full-view core
+//! (`approval_view_for` in `expense_approval.rs` — the same core
+//! `PgExpenseApprovalFull` executes): current step, no
+//! instance/step block (department-policy seat, appointed-HR seat,
+//! unavailable approver/assignee, self-approval, HR authority and
+//! independence rules), active assignment scope, expense pool
+//! revalidation, identity-principal eligibility and the
+//! workflow-permission/policy-step term. That supersedes the former
+//! narrow `PgExpenseApproval` step read (pending + approver/pool
+//! membership + not assignee/requester), whose verdicts differ
+//! exactly where revalidation or a step block applies — pinned in
+//! the DB tests. `PgExpenseApprovalFull`'s injected flow port is
+//! not consulted here (it feeds flow facts, not `can_decide`);
+//! composition continues to bind it for decorate consumers. Fresh
+//! assignment authority and the purchased-read wrapper stay
+//! composition-side too.
 use crate::adapters::expense::map_expense_row;
-use crate::adapters::expense_work::{
-    ExpenseApprovalPort, ExpenseWorkActor, ExpenseWorkSourceRow, PgExpenseApproval,
-};
+use crate::adapters::expense_approval::approval_view_for;
 use crate::adapters::native_read_sql::{
     RD_EXPENSE_AUDIT_ASSIGNMENT, RD_EXPENSE_PARTICIPANT, RD_EXPENSE_VISIBLE_ROW, read_statement,
 };
@@ -259,63 +266,14 @@ pub fn expense_current_reader_short_circuit(row: &ExpenseRow, user_id: &str) -> 
         || row.approved_by.as_deref() == Some(user_id)
 }
 
-fn work_actor(actor: &WorkforceCommandActor) -> ExpenseWorkActor {
-    ExpenseWorkActor {
-        user_id: actor.user_id.clone(),
-        company_id: actor.company_id.as_str().to_owned(),
-        branch_id: actor
-            .branch_id
-            .as_ref()
-            .map(|value| value.as_str().to_owned()),
-        department_id: actor
-            .department_id
-            .as_ref()
-            .map(|value| value.as_str().to_owned()),
-        assignment_id: actor.assignment_id.clone(),
-        role: actor.role.clone(),
-        permissions: actor.permissions.clone(),
-    }
-}
-
-fn work_row(row: &ExpenseRow) -> ExpenseWorkSourceRow {
-    // Field-for-field projection for the narrow approval port,
-    // whose read binds only the expense id/company/user; display
-    // fields it does not consume (legal_name, outstanding) carry
-    // the row's own values or defaults.
-    ExpenseWorkSourceRow {
-        id: row.id.clone(),
-        company_id: row.company_id.clone(),
-        legal_name: row.legal_name.clone().unwrap_or_default(),
-        merchant: row.merchant.clone(),
-        currency: row.currency.clone(),
-        amount_minor: row.amount_minor,
-        tax_minor: row.tax_minor,
-        outstanding_minor: None,
-        status: row.status.clone(),
-        workflow_version: row.workflow_version,
-        workflow_stage: Some(row.workflow_stage.clone()),
-        created_by: row.created_by.clone(),
-        prepared_by: row.prepared_by.clone(),
-        claimant_user_id: row.claimant_user_id.clone(),
-        approved_by: row.approved_by.clone(),
-        cancelled_at: row.cancelled_at,
-        updated_at: row.updated_at,
-        branch_id: row.branch_id.clone(),
-        department_id: row.department_id.clone(),
-        expense_date: row.expense_date.clone(),
-        receipt_reference: row.receipt_reference.clone(),
-        business_purpose: row.business_purpose.clone(),
-        category_account_id: row.category_account_id.clone(),
-        request_kind: row.request_kind.clone(),
-        accounting_json: row.accounting_json.to_string(),
-    }
-}
-
 /// The full retained current-reader recheck
 /// (`currentExpenseReader`) on the caller's connection, lazily in
 /// oracle order: shortcut -> audit-reader plan -> participant plan
-/// -> approval `can_decide` from the landed narrow approval port
-/// (`PgExpenseApproval`; see module header for its narrowing). The
+/// -> approval `can_decide` from the shared full-view core
+/// (`approval_view_for`, the `PgExpenseApprovalFull` core in
+/// `expense_approval.rs`: step blocks, active assignment scope,
+/// expense pool revalidation, identity eligibility and the
+/// workflow-permission/policy-step term — see module header). The
 /// caller combines this with [`read_expense_visible_row`]: row
 /// missing OR not current-readable is the single 404
 /// `EXPENSE_NOT_FOUND` in `createExpenseReads.get`.
@@ -334,13 +292,18 @@ pub async fn read_expense_current_reader(
     if expense_participant(connection, actor, row).await? {
         return Ok(true);
     }
-    let work_actor = work_actor(actor);
-    let work_row = work_row(row);
-    let mut port = PgExpenseApproval;
-    let facts = port
-        .approval(Some(connection), &work_actor, &work_row)
-        .await?;
-    Ok(facts.can_decide)
+    let view = approval_view_for(
+        connection,
+        &actor.user_id,
+        &actor.assignment_id,
+        &actor.role,
+        actor.company_id.as_str(),
+        &actor.permissions,
+        "expense",
+        &row.id,
+    )
+    .await?;
+    Ok(view.can_decide)
 }
 
 #[cfg(test)]
@@ -512,16 +475,43 @@ mod tests {
              ('a-audit-branch','auditor-branch','expense_auditor','[]','company',NULL,0,9000000000000,NULL,1,'branch','branch-1',NULL,'manual',NULL),\
              ('a-audit-branch9','auditor-branch9','expense_auditor','[]','company',NULL,0,9000000000000,NULL,1,'branch','branch-9',NULL,'manual',NULL),\
              ('a-reviewer','reviewer-user','expense_reviewer','[]','company',NULL,0,9000000000000,NULL,1,'holding',NULL,NULL,'manual',NULL),\
-             ('a-reviewer-branch9','reviewer-branch9','expense_reviewer','[]','company',NULL,0,9000000000000,NULL,1,'branch','branch-9',NULL,'manual',NULL);\
-             INSERT INTO finance_expenses(id,company_id,employee_id,engagement_id,expense_date,merchant,currency,amount_minor,category_account_id,receipt_reference,business_purpose,created_by,status,version,created_at,updated_at,claimant_user_id,branch_id,department_id,workflow_version,workflow_stage,accounting_json) VALUES \
-             ('expense-1','company','p-alias','e-alias','2026-02-01','Bookshop','THB',120000,'account-1','RCPT-1','Team reference books','alias-user','in_review',3,1,1,'alias-user','branch-1','dept-1',2,'department_approval','{}'),\
-             ('expense-3','company',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,'Team reference books','owner-3','draft',1,1,1,'owner-3',NULL,NULL,1,'draft','{}');\
+             ('a-reviewer-branch9','reviewer-branch9','expense_reviewer','[]','company',NULL,0,9000000000000,NULL,1,'branch','branch-9',NULL,'manual',NULL),\
+             ('a-approver','approver-user','employee','[]','company',NULL,0,9000000000000,NULL,1,'holding',NULL,NULL,'manual',NULL),\
+             ('a-ghost','ghost-user','employee','[]','company',NULL,0,9000000000000,NULL,1,'holding',NULL,NULL,'manual',NULL),\
+             ('a-stale','stale-user','employee','[]','company',NULL,0,9000000000000,NULL,1,'holding',NULL,NULL,'manual',NULL),\
+             ('a-hrdec','hr-decider','hr_admin','[]','company',NULL,0,9000000000000,NULL,1,'holding',NULL,NULL,'manual',NULL),\
+             ('a-fin','fin-approver-user','finance_approver','[]','company',NULL,0,9000000000000,NULL,1,'holding',NULL,NULL,'manual',NULL);\
+             INSERT INTO hr_people(id,user_id,company_id,legal_name,country_code,status,version,created_by,created_at,updated_at) VALUES \
+             ('p-approver','approver-user','company','Approver User','TH','active',1,'system',0,0),\
+             ('person-hr1','hr-decider','company','Hr Decider','TH','active',1,'system',0,0),\
+             ('p-fin','fin-approver-user','company','Fin Approver','TH','active',1,'system',0,0);\
+             INSERT INTO hr_engagements(id,person_id,company_id,branch_id,department_id,worker_type,employment_type,status,start_date,end_date,manager_person_id,job_title,currency,version,created_by,created_at,updated_at) VALUES \
+             ('e-approver','p-approver','company','branch-1','dept-1','employee','salaried','active','2020-01-01',NULL,NULL,'Finance','THB',1,'system',0,0),\
+             ('e-hrdec','person-hr1','company',NULL,NULL,'employee','salaried','active','2020-01-01',NULL,NULL,'HR','THB',1,'system',0,0),\
+             ('e-fin','p-fin','company','branch-1','dept-1','employee','salaried','active','2020-01-01',NULL,NULL,'Finance','THB',1,'system',0,0);\
+             INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status) VALUES \
+             ('company','finance_approver','Finance Approver',true,1,'active');\
+             INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at) VALUES \
+             ('company','finance_approver',1,'[\"workflow.finance_approver\"]','[]','[\"holding\",\"branch\",\"department\"]','system',0);\
+             INSERT INTO authority_seats(company_id,kind,scope_id,person_id,effective_at) VALUES \
+             ('company','hr','company','person-hr1',0) \
+             ON CONFLICT (company_id,kind,scope_id) DO UPDATE SET person_id=EXCLUDED.person_id, effective_at=EXCLUDED.effective_at;\
+             INSERT INTO finance_expenses(id,company_id,employee_id,engagement_id,expense_date,merchant,currency,amount_minor,category_account_id,receipt_reference,business_purpose,created_by,prepared_by,status,version,created_at,updated_at,claimant_user_id,branch_id,department_id,workflow_version,workflow_stage,accounting_json) VALUES \
+             ('expense-1','company','p-alias','e-alias','2026-02-01','Bookshop','THB',120000,'account-1','RCPT-1','Team reference books','alias-user',NULL,'in_review',3,1,1,'alias-user','branch-1','dept-1',2,'department_approval','{}'),\
+             ('expense-3','company',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,'Team reference books','owner-3',NULL,'draft',1,1,1,'owner-3',NULL,NULL,1,'draft','{}'),\
+             ('expense-P','company','p-alias','e-alias','2026-02-01','Bookshop','THB',120000,'account-1','RCPT-P','Team reference books','owner-p','preparer-p','in_review',4,1,1,'owner-p','branch-1','dept-1',2,'department_approval','{}');\
              INSERT INTO approval_instances(id,company_id,record_type,record_id,phase,cycle,requester_user_id,assignee_user_id,state,current_step,blocked_reason,version,created_at,updated_at) VALUES \
              ('inst-1','company','expense','expense-1','request',1,'alias-user',NULL,'pending',0,NULL,1,1,1),\
-             ('inst-2','company','expense','expense-2','request',1,'owner-2',NULL,'pending',0,NULL,1,1,1);\
-             INSERT INTO approval_steps(id,instance_id,ordinal,approver_user_id,authority,state) VALUES \
-             ('step-1','inst-1',0,'someone-else','named','pending'),\
-             ('step-2','inst-2',0,'approver-user','named','pending');\
+             ('inst-2','company','expense','expense-2','request',1,'owner-2',NULL,'pending',0,NULL,1,1,1),\
+             ('inst-G','company','expense','expense-G','request',1,'owner-g',NULL,'pending',0,NULL,1,1,1),\
+             ('inst-P','company','expense','expense-P','request',1,'owner-p',NULL,'pending',0,NULL,1,1,1),\
+             ('inst-H','company','expense','expense-H','request',1,'owner-h',NULL,'pending',0,NULL,1,1,1);\
+             INSERT INTO approval_steps(id,instance_id,ordinal,approver_user_id,authority,state,approver_pool_json,required_role,stage,route_snapshot_json) VALUES \
+             ('step-1','inst-1',0,'someone-else','named','pending',NULL,NULL,NULL,NULL),\
+             ('step-2','inst-2',0,'approver-user','named','pending',NULL,NULL,NULL,NULL),\
+             ('step-G','inst-G',0,'ghost-user','named','pending',NULL,NULL,NULL,NULL),\
+             ('step-P','inst-P',0,'pool-owner-x','named','pending','[\"stale-user\"]','finance_approver',NULL,NULL),\
+             ('step-H','inst-H',0,'hr-decider','named','pending',NULL,NULL,'hr_approval','{\"appointedPersonId\":\"person-hr1\"}');\
              INSERT INTO approval_decisions(id,instance_id,step_id,action,actor_user_id,reason,reviewed_version,command_id,created_at) VALUES \
              ('dec-1','inst-1','step-1','approve','decider-user','ok',1,'cmd-1',1),\
              ('dec-2','inst-1','step-1','revise','reviser-user','ok',1,'cmd-2',1);",
@@ -697,7 +687,11 @@ mod tests {
             second.id = "expense-2".into();
             second.claimant_user_id = Some("owner-2".into());
             second.created_by = "owner-2".into();
-            let approver = actor("approver-user", "a-out", &[]);
+            // Full-view can_decide: active assignment (a-approver,
+            // role employee == actor role), active staff link, and
+            // the workflow.people_manager permission the named step
+            // requires (narrow port needed none of these).
+            let approver = actor("approver-user", "a-approver", &["workflow.people_manager"]);
             assert!(
                 read_expense_current_reader(&mut transaction, &approver, &second, NOW)
                     .await
@@ -705,6 +699,52 @@ mod tests {
             );
             assert!(
                 !read_expense_current_reader(&mut transaction, &outsider, &second, NOW)
+                    .await
+                    .unwrap()
+            );
+
+            // Full-view pins the narrow port could not express:
+            // (a) step-blocked decider — pending named approver with
+            // no active staff link is blocked (unavailable step),
+            // even with assignment + workflow permission present.
+            let mut ghost_row = row();
+            ghost_row.id = "expense-G".into();
+            ghost_row.claimant_user_id = Some("owner-g".into());
+            ghost_row.created_by = "owner-g".into();
+            let ghost = actor("ghost-user", "a-ghost", &["workflow.people_manager"]);
+            assert!(
+                !read_expense_current_reader(&mut transaction, &ghost, &ghost_row, NOW)
+                    .await
+                    .unwrap()
+            );
+
+            // (b) Pool-revalidated decider denied: stale-user is in
+            // the stored step pool (narrow in_pool admitted) but is
+            // not a revalidated finance_approver role user, so the
+            // pool revalidation empties and blocks the step.
+            let mut pool_row = row();
+            pool_row.id = "expense-P".into();
+            pool_row.claimant_user_id = Some("owner-p".into());
+            pool_row.created_by = "owner-p".into();
+            let stale = actor("stale-user", "a-stale", &["workflow.finance_approver"]);
+            assert!(
+                !read_expense_current_reader(&mut transaction, &stale, &pool_row, NOW)
+                    .await
+                    .unwrap()
+            );
+
+            // (c) Route-snapshot policy step: hr_approval with an
+            // appointed HR seat needs no workflow permission —
+            // permissions are empty and the full view still admits
+            // the appointed decider.
+            let mut hr_row = row();
+            hr_row.id = "expense-H".into();
+            hr_row.claimant_user_id = Some("owner-h".into());
+            hr_row.created_by = "owner-h".into();
+            let mut hr_decider = actor("hr-decider", "a-hrdec", &[]);
+            hr_decider.role = "hr_admin".into();
+            assert!(
+                read_expense_current_reader(&mut transaction, &hr_decider, &hr_row, NOW)
                     .await
                     .unwrap()
             );

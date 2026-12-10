@@ -1338,9 +1338,11 @@ mod tests {
              ('branch-9','branch','other','Other branch','company','branch-9'),\
              ('dept-1','department','ops','Operations','company','branch-1');\
              INSERT INTO hr_people(id,user_id,company_id,legal_name,country_code,status,version,created_by,created_at,updated_at) VALUES \
-             ('p-claim','claimant4-user','company','Claimant Four','TH','active',1,'system',0,0);\
+             ('p-claim','claimant4-user','company','Claimant Four','TH','active',1,'system',0,0),\
+             ('p-rev7','reviewer7-user','company','Reviewer Seven','TH','active',1,'system',0,0);\
              INSERT INTO hr_engagements(id,person_id,company_id,branch_id,department_id,worker_type,employment_type,status,start_date,end_date,manager_person_id,job_title,currency,version,created_by,created_at,updated_at) VALUES \
-             ('e-claim','p-claim','company','branch-1','dept-1','employee','salaried','active','2020-01-01',NULL,NULL,'Finance','THB',1,'system',0,0);\
+             ('e-claim','p-claim','company','branch-1','dept-1','employee','salaried','active','2020-01-01',NULL,NULL,'Finance','THB',1,'system',0,0),\
+             ('e-rev7','p-rev7','company','branch-1','dept-1','employee','salaried','active','2020-01-01',NULL,NULL,'Finance','THB',1,'system',0,0);\
              INSERT INTO finance_charts(id,company_id,name,base_currency,created_by,created_at,updated_at) VALUES \
              ('chart-1','company','Main chart','THB','system',0,0);\
              INSERT INTO finance_accounts(id,chart_id,company_id,code,name,category,created_at,updated_at) VALUES \
@@ -1389,8 +1391,9 @@ mod tests {
         branch_colleague.branch_id = Some(RecordId::new("branch-1").unwrap());
         let main_claim = actor("main-claim", &["expense.read"]);
         let approver4 = actor("approver4-user", &[]);
-        let mut reviewer7 = actor("reviewer7-user", &[]);
+        let mut reviewer7 = actor("reviewer7-user", &["workflow.people_manager"]);
         reviewer7.assignment_id = "a-reviewer7".into();
+        reviewer7.role = "expense_reviewer".into();
         let mut reviewer9 = actor("reviewer9-user", &[]);
         reviewer9.assignment_id = "a-reviewer9".into();
         super::fixture::with_database(2, |pool| async move {
