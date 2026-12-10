@@ -9668,6 +9668,14 @@
           "cutover.work_projection.feed-navigation-runtime"
         ],
         "evidence": "Workflow non-service request branch: PgRequestFlowResolver parses saved approval routes (strict spendingPolicy verdicts), runs fresh purchase routes only when no saved route exists, resolves per-step candidates for undecided steps with prior decisions threaded, and falls back to department-only routes; route-port Forbidden/NotFound skip per item while malformed approval_json fails the batch. Workflow lib 115/0, DB-gated request derivation passes. All 11 kinds plus payroll decoration now resolve through PgCombinedFlowResolver; marked-count authority threading is the final follow-up in progress."
+      },
+      {
+        "at": "2026-12-10T06:48:57.235Z",
+        "commit": "c92b8b31ff537bdb6efee8688e57680ce62caeb3",
+        "bundles": [
+          "cutover.work_projection.feed-navigation-runtime"
+        ],
+        "evidence": "Organization departmentStepEligible port: PgDepartmentStepEligibility reuses the dept_auth seat/legacy-head and profile_active_department plans (no SQL retyped), exact TS truthiness (seat wins even when its person is null; inactive department is a separate active_department read, not part of eligibility). Org lib 133/0, staff_department_route PG 8/8, people-payroll check clean. The composition ExpenseDepartmentPort wrapper contract is documented in the slice report; identity-ids port in progress on the refilled meta slot."
       }
     ],
     "historicalExecutionPlans": [
