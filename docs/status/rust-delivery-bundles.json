@@ -9460,11 +9460,11 @@
         "authorizedAt": "2026-12-10T00:00:00Z",
         "model": "opencode-go/muse-ember-1.1-free",
         "agents": 3,
-        "rule": "Temporary non-overlapping muse-ember batch alongside the three local sushi/Qwen4-35B-A3B-Sushi-STQ-4bpw workers; no nested subagents, no model switch for the local workers, no automatic refill. When a muse worker finishes, do not backfill aggressively: add at most one replacement only for a ready, disjoint real slice.",
+        "rule": "Maintain exactly three active muse-ember workers on disjoint scopes alongside the three local sushi/Qwen4-35B-A3B-Sushi-STQ-4bpw workers. Refill a finished muse slot only with a ready, disjoint real slice to keep the active count at three. If muse-ember reports rate limits or provider errors, stop the muse batch and keep only the local three; do not switch the local workers' model. No nested subagents.",
         "activeScopes": [
-          "marketing lead-candidate owner slice: modules/marketing/server/src/**, tests/unit/marketing/**, tests/integration/marketing/**",
-          "PMS imports owner flow: modules/pms/server/src/**, tests/unit/pms/**, tests/integration/pms/**",
-          "support attachment authority facade: modules/support/server/src/**, tests/unit/support/**, tests/integration/support/**"
+          "records employee-request attachment authority: modules/records/server/src/**, tests/unit/records/**, tests/integration/records/**",
+          "legal attachment access facade: modules/legal/server/src/**, tests/unit/legal/**, tests/integration/legal/**",
+          "brand attachment authority facade: modules/brand/server/src/**, tests/unit/brand/**, tests/integration/brand/**"
         ],
         "localScopes": [
           "commerce composition suite: scripts/testing/**, tests/support/runtime-env.ts, tests/integration/commercial/**",
