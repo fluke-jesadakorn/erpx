@@ -37,6 +37,7 @@ pub mod service_package_settlement;
 
 pub mod availability_read;
 
+pub mod flow_purchase_guard;
 pub mod movement_read;
 
 pub mod stock_register;

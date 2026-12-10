@@ -10,10 +10,12 @@
 //! crates and is bound through [`FlowItemResolver`] by composition;
 //! this adapter never fabricates a flow fact itself.
 use crate::application::flow_resolution::{
-    CompanyAuthorityReader, FlowItemResolver, FlowReads, resolve_flow_batch_with,
+    CompanyAuthorityReader, FlowItemResolver, FlowReads, InventoryFlowPurchaseGuard,
+    resolve_flow_batch_with,
 };
 use crate::domain::flow_resolution::{
-    FlowResolutionActor, FlowResolutionRef, ResolvedFlowFact, RoutingFlowFact,
+    FlowResolutionActor, FlowResolutionRef, PurchasedAccess, ResolvedFlowFact, RoutingFlowFact,
+    decoration_manage_blocked,
 };
 use crate::domain::routing_attention::FlowKind;
 use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
@@ -161,7 +163,7 @@ fn flow_kind_unavailable() -> BusinessError {
     BusinessError::new(
         FailureKind::Unavailable,
         "FLOW_KIND_NOT_IN_THIS_RESOLVER",
-        "This resolver covers only the unguarded flow kinds.",
+        "This resolver does not cover that flow kind.",
     )
 }
 
@@ -213,6 +215,7 @@ fn field<'a>(row: &'a BTreeMap<String, String>, name: &str) -> &'a str {
     row.get(name).map(String::as_str).unwrap_or("")
 }
 
+#[derive(Clone)]
 struct Scope {
     company: String,
     branch: Option<String>,
@@ -270,22 +273,132 @@ impl FlowItemResolver for PgUnguardedFlowResolver {
         id: &'a str,
         now: TimestampMillis,
     ) -> PgWorkFuture<'a, ResolvedFlowFact, BusinessError> {
-        Box::pin(async move { resolve_unguarded(connection, actor, kind, id, now).await })
+        Box::pin(async move {
+            match kind {
+                FlowKind::StaffTask | FlowKind::Request | FlowKind::Payroll | FlowKind::Record => {
+                    resolve_document(connection, actor, kind, id, now, None).await
+                }
+                _ => Err(flow_kind_unavailable().into()),
+            }
+        })
     }
 }
 
-async fn resolve_unguarded(
+/// The guarded Inventory sibling resolver for `stock_count` and
+/// `transfer`: runs the bound purchase guard first (the retained
+/// pre-guard), then the shared document read, then the
+/// count/transfer decoration. Other kinds refuse loudly; composition
+/// binds it beside [`PgUnguardedFlowResolver`] (see
+/// [`PgCombinedFlowResolver`]).
+#[derive(Debug)]
+pub struct PgInventoryFlowResolver<G> {
+    guard: G,
+}
+
+impl<G: InventoryFlowPurchaseGuard> PgInventoryFlowResolver<G> {
+    pub fn new(guard: G) -> Self {
+        Self { guard }
+    }
+
+    pub fn guard(&self) -> &G {
+        &self.guard
+    }
+}
+
+impl<G: InventoryFlowPurchaseGuard> FlowItemResolver for PgInventoryFlowResolver<G> {
+    fn resolve_flow_item<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        actor: &'a FlowResolutionActor,
+        kind: FlowKind,
+        id: &'a str,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, ResolvedFlowFact, BusinessError> {
+        Box::pin(async move {
+            match kind {
+                FlowKind::StockCount | FlowKind::Transfer => {
+                    resolve_document(connection, actor, kind, id, now, Some(&self.guard)).await
+                }
+                _ => Err(flow_kind_unavailable().into()),
+            }
+        })
+    }
+}
+
+/// Composition-facing resolver covering the six implemented kinds:
+/// the four unguarded kinds plus guarded `stock_count`/`transfer`
+/// behind the bound Inventory purchase guard. The remaining guarded
+/// kinds still refuse loudly.
+#[derive(Debug)]
+pub struct PgCombinedFlowResolver<G> {
+    inventory: PgInventoryFlowResolver<G>,
+}
+
+impl<G: InventoryFlowPurchaseGuard> PgCombinedFlowResolver<G> {
+    pub fn new(inventory: PgInventoryFlowResolver<G>) -> Self {
+        Self { inventory }
+    }
+
+    pub fn inventory(&self) -> &PgInventoryFlowResolver<G> {
+        &self.inventory
+    }
+}
+
+impl<G: InventoryFlowPurchaseGuard> FlowItemResolver for PgCombinedFlowResolver<G> {
+    fn resolve_flow_item<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        actor: &'a FlowResolutionActor,
+        kind: FlowKind,
+        id: &'a str,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, ResolvedFlowFact, BusinessError> {
+        Box::pin(async move {
+            match kind {
+                FlowKind::StockCount | FlowKind::Transfer => {
+                    self.inventory
+                        .resolve_flow_item(connection, actor, kind, id, now)
+                        .await
+                }
+                FlowKind::StaffTask | FlowKind::Request | FlowKind::Payroll | FlowKind::Record => {
+                    PgUnguardedFlowResolver
+                        .resolve_flow_item(connection, actor, kind, id, now)
+                        .await
+                }
+                _ => Err(flow_kind_unavailable().into()),
+            }
+        })
+    }
+}
+
+async fn resolve_document(
     connection: &mut PgConnection,
     actor: &FlowResolutionActor,
     kind: FlowKind,
     id: &str,
     now: TimestampMillis,
+    guard: Option<&dyn InventoryFlowPurchaseGuard>,
 ) -> TxResult<ResolvedFlowFact> {
+    // Retained pre-guard order: purchase access (and its scoped
+    // source read) runs before the flow record is read.
+    let access: Option<PurchasedAccess> = match kind {
+        FlowKind::StockCount => {
+            let guard = guard.ok_or_else(|| flow_kind_unavailable())?;
+            guard.count_access(connection, actor, id, now).await?
+        }
+        FlowKind::Transfer => {
+            let guard = guard.ok_or_else(|| flow_kind_unavailable())?;
+            guard.transfer_access(connection, actor, id, now).await?
+        }
+        _ => None,
+    };
     let table = match kind {
         FlowKind::StaffTask => "staff_tasks",
         FlowKind::Request => "employee_requests",
         FlowKind::Payroll => "hr_payroll_runs",
         FlowKind::Record => "workspace_records",
+        FlowKind::StockCount => "inventory_counts",
+        FlowKind::Transfer => "inventory_transfers",
         _ => return Err(flow_kind_unavailable().into()),
     };
     let document_sql = format!("SELECT * FROM {table} WHERE company_id=$1 AND id=$2");
@@ -401,21 +514,54 @@ async fn resolve_unguarded(
         _ => {}
     }
 
-    let roles_needed: &[&str] = match kind {
-        FlowKind::Payroll => &[
-            "payroll_preparer",
-            "hr_admin",
-            "payroll_approver",
-            "people_manager",
-            "finance_approver",
-            "holding_owner",
-            "treasury",
-        ],
-        FlowKind::Record => &["people_manager", "holding_owner"],
-        _ => &[],
+    // Retained target-scope override for the Inventory kinds: stock
+    // counts pool company-wide, transfers pool at the target branch.
+    let (roles_needed, role_scope): (&[&str], Scope) = match kind {
+        FlowKind::Payroll => (
+            &[
+                "payroll_preparer",
+                "hr_admin",
+                "payroll_approver",
+                "people_manager",
+                "finance_approver",
+                "holding_owner",
+                "treasury",
+            ],
+            scope.clone(),
+        ),
+        FlowKind::Record => (&["people_manager", "holding_owner"], scope.clone()),
+        FlowKind::StockCount => (
+            &["finance_approver", "holding_owner"],
+            Scope {
+                company: scope.company.clone(),
+                branch: None,
+                department: None,
+            },
+        ),
+        FlowKind::Transfer => {
+            let target = field(&row, "target_branch_id");
+            (
+                &[
+                    "warehouse_manager",
+                    "operations_manager",
+                    "finance_approver",
+                    "holding_owner",
+                ],
+                Scope {
+                    company: scope.company.clone(),
+                    branch: if target.is_empty() {
+                        None
+                    } else {
+                        Some(target.to_owned())
+                    },
+                    department: None,
+                },
+            )
+        }
+        _ => (&[], scope.clone()),
     };
     for role in roles_needed {
-        let users = role_users(connection, &scope, role, now.get()).await?;
+        let users = role_users(connection, &role_scope, role, now.get()).await?;
         inputs.role_pools.insert((*role).to_owned(), users);
     }
 
@@ -571,6 +717,11 @@ async fn resolve_unguarded(
         break;
     }
 
+    let view_state = ["workflow_stage", "state", "status"]
+        .iter()
+        .map(|name| field(&row, name))
+        .find(|value| !value.is_empty())
+        .unwrap_or("");
     Ok(ResolvedFlowFact {
         has_current,
         blocker: flow_blocker(
@@ -579,6 +730,7 @@ async fn resolve_unguarded(
             current_blocker.as_deref(),
             has_current,
         ),
+        manage_blocked: decoration_manage_blocked(access.as_ref(), view_state),
     })
 }
 
@@ -804,6 +956,10 @@ mod tests {
             user_id: "owner-user".into(),
             company_id: "company".into(),
             assignment_id: assignment_id.into(),
+            role: "owner".into(),
+            branch_id: None,
+            department_id: None,
+            has_inventory_read: true,
         }
     }
 
@@ -860,6 +1016,7 @@ mod tests {
                     Ok(crate::domain::flow_resolution::ResolvedFlowFact {
                         has_current: true,
                         blocker: Some("No eligible staff member.".into()),
+                        manage_blocked: false,
                     })
                 }
                 (FlowKind::Leave, "leave-1") => {
@@ -988,29 +1145,34 @@ mod tests {
             "INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status) VALUES \
              ('*','owner','Owner',true,1,'active'),\
              ('*','prep-role','Preparer',true,1,'active'),\
-             ('*','mgr-role','Manager',true,1,'active');\
+             ('*','mgr-role','Manager',true,1,'active'),\
+             ('*','fin-role','Finance',true,1,'active');\
              INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at) VALUES \
              ('*','owner',1,'[\"organization.manage\"]','[]','[\"holding\",\"branch\",\"department\"]','system',0),\
              ('*','prep-role',1,'[\"workflow.payroll_preparer\",\"workflow.hr_admin\"]','[]','[\"holding\",\"branch\",\"department\"]','system',0),\
-             ('*','mgr-role',1,'[\"workflow.payroll_approver\",\"workflow.people_manager\",\"workflow.finance_approver\",\"workflow.holding_owner\",\"workflow.treasury\"]','[]','[\"holding\",\"branch\",\"department\"]','system',0);\
+             ('*','mgr-role',1,'[\"workflow.payroll_approver\",\"workflow.people_manager\",\"workflow.treasury\"]','[]','[\"holding\",\"branch\",\"department\"]','system',0),\
+             ('*','fin-role',1,'[\"workflow.finance_approver\",\"workflow.holding_owner\",\"workflow.warehouse_manager\",\"workflow.operations_manager\"]','[]','[\"holding\",\"branch\",\"department\"]','system',0);\
              INSERT INTO hr_people(id,user_id,company_id,legal_name,country_code,status,version,created_by,created_at,updated_at) VALUES \
              ('p-owner','owner-user','company','Owner User','TH','active',1,'system',0,0),\
              ('p-prep','prep-user','company','Prep User','TH','active',1,'system',0,0),\
              ('p-assignee','assignee-user','company','Assignee User','TH','active',1,'system',0,0),\
              ('p-creator','creator-user','company','Creator User','TH','active',1,'system',0,0),\
-             ('p-mgr','mgr-user','company','Manager User','TH','active',1,'system',0,0);\
+             ('p-mgr','mgr-user','company','Manager User','TH','active',1,'system',0,0),\
+             ('p-fin','fin-user','company','Finance User','TH','active',1,'system',0,0);\
              INSERT INTO hr_engagements(id,person_id,company_id,worker_type,employment_type,status,start_date,end_date,job_title,currency,version,created_by,created_at,updated_at) VALUES \
              ('e-owner','p-owner','company','employee','salaried','active','2000-01-01','2999-12-31','Staff','THB',1,'system',0,0),\
              ('e-prep','p-prep','company','employee','salaried','active','2000-01-01','2999-12-31','Staff','THB',1,'system',0,0),\
              ('e-assignee','p-assignee','company','employee','salaried','active','2000-01-01','2999-12-31','Staff','THB',1,'system',0,0),\
              ('e-creator','p-creator','company','employee','salaried','active','2000-01-01','2999-12-31','Staff','THB',1,'system',0,0),\
-             ('e-mgr','p-mgr','company','employee','salaried','active','2000-01-01','2999-12-31','Staff','THB',1,'system',0,0);\
+             ('e-mgr','p-mgr','company','employee','salaried','active','2000-01-01','2999-12-31','Staff','THB',1,'system',0,0),\
+             ('e-fin','p-fin','company','employee','salaried','active','2000-01-01','2999-12-31','Staff','THB',1,'system',0,0);\
              INSERT INTO assignments(id,user_id,role,modules_json,company_id,branch_id,valid_from,valid_until,revoked_at,version,scope_kind,scope_node_id,parent_id,source,source_id) VALUES \
              ('a-owner','owner-user','owner','[]','company',NULL,0,9000000000000,NULL,1,'holding',NULL,NULL,'manual',NULL),\
              ('a-prep','prep-user','prep-role','[]','company',NULL,0,9000000000000,NULL,1,'holding',NULL,NULL,'manual',NULL),\
              ('a-assignee','assignee-user','owner','[]','company',NULL,0,9000000000000,NULL,1,'holding',NULL,NULL,'manual',NULL),\
              ('a-creator','creator-user','owner','[]','company',NULL,0,9000000000000,NULL,1,'holding',NULL,NULL,'manual',NULL),\
-             ('a-mgr','mgr-user','mgr-role','[]','company',NULL,0,9000000000000,NULL,1,'holding',NULL,NULL,'manual',NULL);\
+             ('a-mgr','mgr-user','mgr-role','[]','company',NULL,0,9000000000000,NULL,1,'holding',NULL,NULL,'manual',NULL),\
+             ('a-fin','fin-user','fin-role','[]','company','branch-2',0,9000000000000,NULL,1,'branch','branch-2',NULL,'manual',NULL);\
              INSERT INTO staff_tasks(id,company_id,title,creator_user_id,assignee_user_id,due_at,state,blocked_reason,start_approvers_json,created_at,updated_at) VALUES \
              ('task-ready','company','Ready task','creator-user','assignee-user',1,'ready',NULL,'[]',1,1),\
              ('task-ghost','company','Ghost task','creator-user','ghost-user',1,'ready',NULL,'[]',1,1),\
@@ -1032,6 +1194,22 @@ mod tests {
              INSERT INTO service_team_members(company_id,team_id,user_id,responsibility) VALUES \
              ('company','team-1','mgr-user','lead'),\
              ('company','team-1','prep-user','member');\
+             INSERT INTO organization_nodes(id,kind,slug,display_name,company_id,branch_id) VALUES \
+             ('company','company','main-company','Company','company',NULL),\
+             ('branch-1','branch','main','Main branch','company','branch-1'),\
+             ('branch-2','branch','target','Target branch','company','branch-2');\
+             INSERT INTO commerce_warehouses(id,company_id,branch_id,code,name) VALUES \
+             ('wh-1','company','branch-1','WH1','Source warehouse'),\
+             ('wh-2','company','branch-2','WH2','Target warehouse');\
+             INSERT INTO inventory_counts(id,company_id,branch_id,warehouse_id,number,count_date,reason,status,created_by,prepared_by,created_at,updated_at) VALUES \
+             ('count-draft','company','branch-1','wh-1','C1','2026-01-01','Audit','draft','creator-user','creator-user',1,1),\
+             ('count-draft2','company','branch-1','wh-1','C2','2026-01-01','Audit','draft','creator-user','creator-user',1,1),\
+             ('count-submitted','company','branch-1','wh-1','C3','2026-01-01','Audit','submitted','creator-user','creator-user',1,1),\
+             ('count-posted','company','branch-1','wh-1','C4','2026-01-01','Audit','posted','creator-user','creator-user',1,1),\
+             ('count-denied','company','branch-1','wh-1','C5','2026-01-01','Audit','draft','creator-user','creator-user',1,1);\
+             INSERT INTO inventory_transfers(id,company_id,source_warehouse_id,target_warehouse_id,source_branch_id,target_branch_id,source_warehouse_version,target_warehouse_version,number,transfer_date,reason,status,total_value_minor,created_by,prepared_by,created_at,updated_at) VALUES \
+             ('transfer-draft','company','wh-1','wh-2','branch-1','branch-2',1,1,'T1','2026-01-02','Restock','draft',0,'creator-user','creator-user',1,1),\
+             ('transfer-submitted','company','wh-1','wh-2','branch-1','branch-2',1,1,'T2','2026-01-02','Restock','submitted',0,'creator-user','creator-user',1,1);\
              INSERT INTO employee_requests(id,company_id,kind,category,title,requester_user_id,created_by,state,team_id,assignee_user_id,created_at,updated_at) VALUES \
              ('req-queued','company','service','facilities','Fix sink','owner-user','creator-user','queued',NULL,NULL,1,1),\
              ('req-progress','company','service','facilities','Fix sink','owner-user','creator-user','in_progress','team-1','mgr-user',1,1),\
@@ -1078,6 +1256,7 @@ mod tests {
                 crate::domain::flow_resolution::ResolvedFlowFact {
                     has_current: true,
                     blocker: None,
+                    manage_blocked: false,
                 }
             );
             // Unknown assignee: authoritative preferred is ineligible.
@@ -1108,6 +1287,7 @@ mod tests {
                 crate::domain::flow_resolution::ResolvedFlowFact {
                     has_current: false,
                     blocker: None,
+                    manage_blocked: false,
                 }
             );
             // blocked_reason overrides the step derivation verbatim.
@@ -1134,6 +1314,7 @@ mod tests {
                 crate::domain::flow_resolution::ResolvedFlowFact {
                     has_current: true,
                     blocker: None,
+                    manage_blocked: false,
                 }
             );
             // Unknown record and wrong company are per-item NotFound.
@@ -1153,9 +1334,8 @@ mod tests {
                 PgTransactionError::Persistence(_) => panic!("business error must stay business"),
             }
             let other = FlowResolutionActor {
-                user_id: "owner-user".into(),
                 company_id: "other-co".into(),
-                assignment_id: "a-owner".into(),
+                ..actor("a-owner")
             };
             let error = resolver
                 .resolve_flow_item(
@@ -1198,12 +1378,12 @@ mod tests {
                 crate::domain::flow_resolution::ResolvedFlowFact {
                     has_current: true,
                     blocker: None,
+                    manage_blocked: false,
                 }
             );
             let empty_actor = FlowResolutionActor {
-                user_id: "owner-user".into(),
                 company_id: "empty-co".into(),
-                assignment_id: "a-owner".into(),
+                ..actor("a-owner")
             };
             let fact = resolver
                 .resolve_flow_item(
@@ -1236,6 +1416,7 @@ mod tests {
                 crate::domain::flow_resolution::ResolvedFlowFact {
                     has_current: true,
                     blocker: None,
+                    manage_blocked: false,
                 }
             );
             let fact = resolve_one(
@@ -1287,6 +1468,7 @@ mod tests {
                 crate::domain::flow_resolution::ResolvedFlowFact {
                     has_current: true,
                     blocker: None,
+                    manage_blocked: false,
                 }
             );
             let fact = resolve_one(
@@ -1352,6 +1534,388 @@ mod tests {
                         blocker: None,
                     }),
                     None,
+                    Some(RoutingFlowFact {
+                        can_manage: true,
+                        has_current: true,
+                        blocker: None,
+                    }),
+                    None,
+                ]
+            );
+            transaction.rollback().await.unwrap();
+        })
+        .await;
+    }
+
+    fn granted() -> Option<PurchasedAccess> {
+        Some(crate::domain::flow_resolution::PurchasedAccess {
+            new_work: true,
+            settle_existing: true,
+            history: true,
+        })
+    }
+
+    /// Scripted Inventory purchase guard keyed by `(is_count, id)`;
+    /// unscripted items are granted. Records every call.
+    #[derive(Clone)]
+    enum GuardScript {
+        Access(Option<PurchasedAccess>),
+        Business(FailureKind, &'static str, &'static str),
+    }
+
+    impl GuardScript {
+        fn resolve(&self) -> Result<Option<PurchasedAccess>, PgTransactionError<BusinessError>> {
+            match self {
+                GuardScript::Access(access) => Ok(*access),
+                GuardScript::Business(kind, code, message) => {
+                    Err(BusinessError::new(kind.clone(), code, message).into())
+                }
+            }
+        }
+    }
+
+    #[derive(Default)]
+    struct FakeInventoryGuard {
+        scripted: std::collections::HashMap<(bool, String), GuardScript>,
+        calls: Mutex<Vec<(bool, String)>>,
+    }
+
+    impl FakeInventoryGuard {
+        fn script(mut self, is_count: bool, id: &str, result: GuardScript) -> Self {
+            self.scripted.insert((is_count, id.to_owned()), result);
+            self
+        }
+
+        fn answer(
+            &self,
+            is_count: bool,
+            id: &str,
+        ) -> Result<Option<PurchasedAccess>, PgTransactionError<BusinessError>> {
+            self.scripted
+                .get(&(is_count, id.to_owned()))
+                .cloned()
+                .unwrap_or_else(|| GuardScript::Access(granted()))
+                .resolve()
+        }
+    }
+
+    impl InventoryFlowPurchaseGuard for FakeInventoryGuard {
+        fn count_access<'a>(
+            &'a self,
+            _connection: &'a mut PgConnection,
+            _actor: &'a FlowResolutionActor,
+            id: &'a str,
+            _now: TimestampMillis,
+        ) -> PgWorkFuture<'a, Option<PurchasedAccess>, BusinessError> {
+            self.calls.lock().unwrap().push((true, id.to_owned()));
+            let result = self.answer(true, id);
+            Box::pin(async move { result })
+        }
+
+        fn transfer_access<'a>(
+            &'a self,
+            _connection: &'a mut PgConnection,
+            _actor: &'a FlowResolutionActor,
+            id: &'a str,
+            _now: TimestampMillis,
+        ) -> PgWorkFuture<'a, Option<PurchasedAccess>, BusinessError> {
+            self.calls.lock().unwrap().push((false, id.to_owned()));
+            let result = self.answer(false, id);
+            Box::pin(async move { result })
+        }
+    }
+
+    #[tokio::test]
+    async fn pg_inventory_flow_resolver_derivation() {
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            return;
+        }
+        fixture::with_database(2, |pool| async move {
+            setup_flow(&pool).await;
+            let mut connection = pool.raw().acquire().await.unwrap();
+            let mut transaction = connection.begin().await.unwrap();
+            let settle_denied = crate::domain::flow_resolution::PurchasedAccess {
+                new_work: true,
+                settle_existing: false,
+                history: true,
+            };
+            let guard = FakeInventoryGuard::default()
+                .script(
+                    true,
+                    "count-draft2",
+                    GuardScript::Access(Some(settle_denied)),
+                )
+                .script(
+                    true,
+                    "count-submitted",
+                    GuardScript::Access(Some(settle_denied)),
+                )
+                .script(
+                    true,
+                    "count-denied",
+                    GuardScript::Business(
+                        FailureKind::Forbidden,
+                        "PACKAGE_REQUIRED",
+                        "Stock counts require the Supply purchase or retained history.",
+                    ),
+                )
+                .script(
+                    false,
+                    "transfer-x",
+                    GuardScript::Business(
+                        FailureKind::NotFound,
+                        "TRANSFER_NOT_FOUND",
+                        "This warehouse movement is unavailable in the current workspace.",
+                    ),
+                );
+            let inventory = PgInventoryFlowResolver::new(guard);
+            let combined = PgCombinedFlowResolver::new(PgInventoryFlowResolver::new(
+                FakeInventoryGuard::default()
+                    .script(
+                        true,
+                        "count-draft2",
+                        GuardScript::Access(Some(settle_denied)),
+                    )
+                    .script(
+                        true,
+                        "count-submitted",
+                        GuardScript::Access(Some(settle_denied)),
+                    )
+                    .script(
+                        true,
+                        "count-denied",
+                        GuardScript::Business(
+                            FailureKind::Forbidden,
+                            "PACKAGE_REQUIRED",
+                            "Stock counts require the Supply purchase or retained history.",
+                        ),
+                    ),
+            ));
+
+            // Draft count: granted guard, owner primary, no block.
+            let fact = inventory
+                .resolve_flow_item(
+                    &mut transaction,
+                    &actor("a-owner"),
+                    FlowKind::StockCount,
+                    "count-draft",
+                    now(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(
+                fact,
+                crate::domain::flow_resolution::ResolvedFlowFact {
+                    has_current: true,
+                    blocker: None,
+                    manage_blocked: false,
+                }
+            );
+            // Draft decoration uses newWork: settle denial does not block.
+            let fact = inventory
+                .resolve_flow_item(
+                    &mut transaction,
+                    &actor("a-owner"),
+                    FlowKind::StockCount,
+                    "count-draft2",
+                    now(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(fact.manage_blocked, false);
+            assert_eq!(fact.blocker, None);
+            // Submitted: company-wide target scope excludes the
+            // branch-scoped finance user, and settle denial blocks
+            // management through the decoration.
+            let fact = inventory
+                .resolve_flow_item(
+                    &mut transaction,
+                    &actor("a-owner"),
+                    FlowKind::StockCount,
+                    "count-submitted",
+                    now(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(fact.has_current, true);
+            assert_eq!(
+                fact.blocker.as_deref(),
+                Some(crate::domain::flow_resolution::BLOCKER_NO_ELIGIBLE)
+            );
+            assert_eq!(fact.manage_blocked, true);
+            // Posted is terminal.
+            let fact = inventory
+                .resolve_flow_item(
+                    &mut transaction,
+                    &actor("a-owner"),
+                    FlowKind::StockCount,
+                    "count-posted",
+                    now(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(fact.has_current, false);
+            assert_eq!(fact.blocker, None);
+            // Guard denial propagates as Forbidden at resolver level.
+            let error = inventory
+                .resolve_flow_item(
+                    &mut transaction,
+                    &actor("a-owner"),
+                    FlowKind::StockCount,
+                    "count-denied",
+                    now(),
+                )
+                .await
+                .unwrap_err();
+            match error {
+                PgTransactionError::Business(error) => {
+                    assert_eq!(error.kind, FailureKind::Forbidden);
+                    assert_eq!(error.code, "PACKAGE_REQUIRED");
+                }
+                PgTransactionError::Persistence(_) => panic!("business error must stay business"),
+            }
+            // Transfer submitted resolves through the target-branch
+            // scope (branch-2 finance user is the sole candidate).
+            let fact = inventory
+                .resolve_flow_item(
+                    &mut transaction,
+                    &actor("a-owner"),
+                    FlowKind::Transfer,
+                    "transfer-submitted",
+                    now(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(
+                fact,
+                crate::domain::flow_resolution::ResolvedFlowFact {
+                    has_current: true,
+                    blocker: None,
+                    manage_blocked: false,
+                }
+            );
+            let fact = inventory
+                .resolve_flow_item(
+                    &mut transaction,
+                    &actor("a-owner"),
+                    FlowKind::Transfer,
+                    "transfer-draft",
+                    now(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(fact.blocker, None);
+            // Guard NotFound propagates at resolver level.
+            let error = inventory
+                .resolve_flow_item(
+                    &mut transaction,
+                    &actor("a-owner"),
+                    FlowKind::Transfer,
+                    "transfer-x",
+                    now(),
+                )
+                .await
+                .unwrap_err();
+            match error {
+                PgTransactionError::Business(error) => {
+                    assert_eq!(error.kind, FailureKind::NotFound);
+                    assert_eq!(error.code, "TRANSFER_NOT_FOUND");
+                }
+                PgTransactionError::Persistence(_) => panic!("business error must stay business"),
+            }
+            // Each sibling refuses the other's kinds loudly.
+            for (resolver_rejects, kind) in
+                [(true, FlowKind::StockCount), (true, FlowKind::Transfer)]
+            {
+                assert!(resolver_rejects);
+                let error = PgUnguardedFlowResolver
+                    .resolve_flow_item(
+                        &mut transaction,
+                        &actor("a-owner"),
+                        kind,
+                        "count-draft",
+                        now(),
+                    )
+                    .await
+                    .unwrap_err();
+                match error {
+                    PgTransactionError::Business(error) => {
+                        assert_eq!(error.code, "FLOW_KIND_NOT_IN_THIS_RESOLVER")
+                    }
+                    PgTransactionError::Persistence(_) => {
+                        panic!("business error must stay business")
+                    }
+                }
+            }
+            let error = inventory
+                .resolve_flow_item(
+                    &mut transaction,
+                    &actor("a-owner"),
+                    FlowKind::StaffTask,
+                    "task-ready",
+                    now(),
+                )
+                .await
+                .unwrap_err();
+            match error {
+                PgTransactionError::Business(error) => {
+                    assert_eq!(error.code, "FLOW_KIND_NOT_IN_THIS_RESOLVER")
+                }
+                PgTransactionError::Persistence(_) => panic!("business error must stay business"),
+            }
+
+            // Batch alignment through the combined resolver: guard
+            // denial and the decoration-blocked fact stay aligned.
+            let probe = PgFlowRouting::new(combined);
+            let items = vec![
+                FlowResolutionRef {
+                    flow_kind: "stock_count".into(),
+                    id: "count-draft".into(),
+                },
+                FlowResolutionRef {
+                    flow_kind: "stock_count".into(),
+                    id: "count-denied".into(),
+                },
+                FlowResolutionRef {
+                    flow_kind: "transfer".into(),
+                    id: "transfer-submitted".into(),
+                },
+                FlowResolutionRef {
+                    flow_kind: "stock_count".into(),
+                    id: "count-submitted".into(),
+                },
+                FlowResolutionRef {
+                    flow_kind: "staff_task".into(),
+                    id: "task-ready".into(),
+                },
+                FlowResolutionRef {
+                    flow_kind: "landed_cost".into(),
+                    id: "landed-1".into(),
+                },
+            ];
+            let facts = probe
+                .resolve_batch(&mut transaction, &actor("a-owner"), &items, now())
+                .await
+                .unwrap();
+            assert_eq!(
+                facts,
+                vec![
+                    Some(RoutingFlowFact {
+                        can_manage: true,
+                        has_current: true,
+                        blocker: None,
+                    }),
+                    None,
+                    Some(RoutingFlowFact {
+                        can_manage: true,
+                        has_current: true,
+                        blocker: None,
+                    }),
+                    Some(RoutingFlowFact {
+                        can_manage: false,
+                        has_current: true,
+                        blocker: Some(crate::domain::flow_resolution::BLOCKER_NO_ELIGIBLE.into()),
+                    }),
                     Some(RoutingFlowFact {
                         can_manage: true,
                         has_current: true,

@@ -25,7 +25,8 @@
 //! Reads are sequential: one transaction on one client stays
 //! deterministic (the retained pooled fan-out observes the same facts).
 use crate::domain::flow_resolution::{
-    FlowResolutionActor, FlowResolutionRef, ResolvedFlowFact, RoutingFlowFact, assemble,
+    FlowResolutionActor, FlowResolutionRef, PurchasedAccess, ResolvedFlowFact, RoutingFlowFact,
+    assemble,
 };
 use crate::domain::routing_attention::FlowKind;
 use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
@@ -48,6 +49,32 @@ pub trait FlowItemResolver: Send + Sync {
         id: &'a str,
         now: TimestampMillis,
     ) -> PgWorkFuture<'a, ResolvedFlowFact, BusinessError>;
+}
+
+/// The Inventory purchase guards the retained flow-routing adapter
+/// runs before resolving `stock_count`/`transfer`
+/// (`requireCountPurchasedRead` / `requireTransferPurchasedRead`):
+/// disabled enforcement admits with `None` and no source check;
+/// otherwise a missing history fact is `Forbidden PACKAGE_REQUIRED`
+/// and a missing scoped source row is `NotFound` — both skip the item
+/// in the batch driver. Composition binds the Inventory owner port
+/// (`require_count_flow_read` / `require_transfer_flow_read`) here.
+pub trait InventoryFlowPurchaseGuard: Send + Sync {
+    fn count_access<'a>(
+        &'a self,
+        connection: &'a mut sqlx::PgConnection,
+        actor: &'a FlowResolutionActor,
+        id: &'a str,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Option<PurchasedAccess>, BusinessError>;
+
+    fn transfer_access<'a>(
+        &'a self,
+        connection: &'a mut sqlx::PgConnection,
+        actor: &'a FlowResolutionActor,
+        id: &'a str,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Option<PurchasedAccess>, BusinessError>;
 }
 
 /// The retained `companyAuthority(actor)` read for the default
@@ -156,6 +183,7 @@ mod tests {
         Scripted::Fact(ResolvedFlowFact {
             has_current,
             blocker: blocker.map(str::to_owned),
+            manage_blocked: false,
         })
     }
 
@@ -383,6 +411,30 @@ mod tests {
             PgTransactionError::Persistence(_) => panic!("business error must stay business"),
         }
         assert_eq!(script.authority_calls, 1);
+    }
+
+    #[tokio::test]
+    async fn decoration_blocked_fact_never_manages_under_authority() {
+        let mut script = Script::new(vec![(
+            ("stock_count", "count-1"),
+            Scripted::Fact(ResolvedFlowFact {
+                has_current: true,
+                blocker: Some("No eligible staff member.".into()),
+                manage_blocked: true,
+            }),
+        )]);
+        let items = vec![
+            reference("stock_count", "count-1"),
+            reference("expense", "exp-1"),
+        ];
+        let facts = run(&mut script, &items).await.unwrap();
+        assert_eq!(
+            facts,
+            vec![
+                routing(false, true, Some("No eligible staff member.")),
+                routing(true, true, Some("No eligible staff member.")),
+            ]
+        );
     }
 
     #[test]

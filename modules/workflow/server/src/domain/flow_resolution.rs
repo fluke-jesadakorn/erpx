@@ -58,6 +58,13 @@ pub struct FlowResolutionActor {
     pub user_id: String,
     pub company_id: String,
     pub assignment_id: String,
+    /// Assignment role, bound for owner purchase guards.
+    pub role: String,
+    pub branch_id: Option<String>,
+    pub department_id: Option<String>,
+    /// Retained `hasPermission(actor, "inventory.read")` result,
+    /// projected by composition from the authorized context.
+    pub has_inventory_read: bool,
 }
 
 /// The `current`/`blocker` subset of one resolved flow, before
@@ -68,6 +75,37 @@ pub struct FlowResolutionActor {
 pub struct ResolvedFlowFact {
     pub has_current: bool,
     pub blocker: Option<String>,
+    /// The retained document decoration zeroed `canManage` for this
+    /// item (purchase purpose not granted). The batch driver ANDs it
+    /// with the shared `companyAuthority` fact.
+    pub manage_blocked: bool,
+}
+
+/// The purchased-access subset a purchase guard returns (`undefined`
+/// in TS when enforcement is disabled).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct PurchasedAccess {
+    pub new_work: bool,
+    pub settle_existing: bool,
+    pub history: bool,
+}
+
+/// Retained `countDocumentFlow`/`transferDocumentFlow` decoration:
+/// `canAct = !access || (draft|rejected state ? newWork :
+/// settleExisting)`; when `canAct` is false the view's `canManage`
+/// is zeroed. Current/blocker are never changed by the decoration.
+pub fn decoration_manage_blocked(access: Option<&PurchasedAccess>, state: &str) -> bool {
+    match access {
+        None => false,
+        Some(access) => {
+            let can_act = if state == "draft" || state == "rejected" {
+                access.new_work
+            } else {
+                access.settle_existing
+            };
+            !can_act
+        }
+    }
 }
 
 /// One aligned routing fact, field-for-field the retained `FlowView`
@@ -81,7 +119,9 @@ pub struct RoutingFlowFact {
 }
 
 /// Attach the shared `canManage` fact to the per-item resolved facts,
-/// preserving index alignment (`None` stays `None`).
+/// preserving index alignment (`None` stays `None`). A fact whose
+/// decoration blocked management resolves `can_manage=false` even
+/// when the shared authority read is true.
 pub fn assemble(
     can_manage: bool,
     facts: Vec<Option<ResolvedFlowFact>>,
@@ -90,7 +130,7 @@ pub fn assemble(
         .into_iter()
         .map(|fact| {
             fact.map(|fact| RoutingFlowFact {
-                can_manage,
+                can_manage: can_manage && !fact.manage_blocked,
                 has_current: fact.has_current,
                 blocker: fact.blocker,
             })
@@ -533,6 +573,54 @@ pub fn definitions(
             }
             terminal = terminal || inputs.payment_batch_status.as_deref() == Some("settled");
         }
+        FlowKind::StockCount | FlowKind::Transfer => {
+            let transfer = kind == FlowKind::Transfer;
+            steps.push(step(
+                "draft",
+                "warehouse_manager",
+                vec![owner.clone()],
+                Some(owner.clone()),
+            ));
+            steps.push(step(
+                "submitted",
+                if transfer {
+                    "warehouse_manager"
+                } else {
+                    "finance_approver"
+                },
+                role_ids(
+                    if transfer {
+                        &[
+                            "warehouse_manager",
+                            "operations_manager",
+                            "finance_approver",
+                            "holding_owner",
+                        ]
+                    } else {
+                        &["finance_approver", "holding_owner"]
+                    },
+                    true,
+                ),
+                None,
+            ));
+            if !transfer {
+                let approved_by = field(row, "approved_by");
+                steps.push(step(
+                    "approved",
+                    "finance_approver",
+                    role_ids(&["finance_approver", "holding_owner"], true),
+                    if approved_by.is_empty() {
+                        None
+                    } else {
+                        Some(approved_by.to_owned())
+                    },
+                ));
+            }
+            if current == "rejected" {
+                current = "draft".to_owned();
+            }
+            terminal = terminal || current == "posted";
+        }
         FlowKind::Record => {
             steps.push(step(
                 "draft",
@@ -573,6 +661,14 @@ mod tests {
         ResolvedFlowFact {
             has_current,
             blocker: blocker.map(str::to_owned),
+            manage_blocked: false,
+        }
+    }
+
+    fn blocked_fact(has_current: bool, blocker: Option<&str>) -> ResolvedFlowFact {
+        ResolvedFlowFact {
+            manage_blocked: true,
+            ..fact(has_current, blocker)
         }
     }
 
@@ -892,6 +988,98 @@ mod tests {
     }
 
     #[test]
+    fn inventory_definitions_remap_current_and_exclude_independent() {
+        let inputs = DefinitionInputs {
+            role_pools: pools(vec![
+                ("warehouse_manager", vec!["owner", "wh"]),
+                ("operations_manager", vec!["ops"]),
+                ("finance_approver", vec!["fin"]),
+                ("holding_owner", vec!["boss"]),
+            ]),
+            ..DefinitionInputs::default()
+        };
+        // Transfer: submitted pool is independent (owner excluded),
+        // rejected remaps to draft, posted is terminal.
+        let transfer = row_of(vec![
+            ("status", "rejected"),
+            ("created_by", "creator"),
+            ("requester_user_id", "owner"),
+        ]);
+        let resolved = definitions(FlowKind::Transfer, &transfer, &inputs).unwrap();
+        assert_eq!(resolved.current, "draft");
+        assert_eq!(resolved.steps.len(), 2, "transfers have no approved step");
+        let submitted = resolved
+            .steps
+            .iter()
+            .find(|step| step.key == "submitted")
+            .unwrap();
+        assert_eq!(submitted.ids, ["wh", "ops", "fin", "boss"]);
+        assert_eq!(submitted.role, "warehouse_manager");
+
+        let posted = row_of(vec![
+            ("status", "posted"),
+            ("created_by", "creator"),
+            ("requester_user_id", "owner"),
+        ]);
+        let resolved = definitions(FlowKind::Transfer, &posted, &inputs).unwrap();
+        assert_eq!(resolved.current, "posted");
+        assert!(resolved.terminal);
+
+        // Stock count: approved step prefers approved_by and is absent
+        // for transfers; empty approved_by means no preference.
+        let count = row_of(vec![
+            ("status", "submitted"),
+            ("created_by", "creator"),
+            ("approved_by", "fin"),
+        ]);
+        let resolved = definitions(FlowKind::StockCount, &count, &inputs).unwrap();
+        assert_eq!(resolved.steps.len(), 3);
+        let approved = resolved
+            .steps
+            .iter()
+            .find(|step| step.key == "approved")
+            .unwrap();
+        assert_eq!(approved.ids, ["fin", "boss"]);
+        assert_eq!(approved.preferred.as_deref(), Some("fin"));
+        let submitted = resolved
+            .steps
+            .iter()
+            .find(|step| step.key == "submitted")
+            .unwrap();
+        assert_eq!(submitted.role, "finance_approver");
+
+        let count = row_of(vec![("status", "draft"), ("created_by", "creator")]);
+        let resolved = definitions(FlowKind::StockCount, &count, &inputs).unwrap();
+        let approved = resolved
+            .steps
+            .iter()
+            .find(|step| step.key == "approved")
+            .unwrap();
+        assert_eq!(approved.preferred, None);
+    }
+
+    #[test]
+    fn decoration_blocks_manage_only_when_purpose_denied() {
+        let access = PurchasedAccess {
+            new_work: true,
+            settle_existing: false,
+            history: true,
+        };
+        assert!(!decoration_manage_blocked(None, "submitted"));
+        assert!(!decoration_manage_blocked(Some(&access), "draft"));
+        assert!(!decoration_manage_blocked(Some(&access), "rejected"));
+        assert!(decoration_manage_blocked(Some(&access), "submitted"));
+        assert!(decoration_manage_blocked(Some(&access), "posted"));
+        let denied = PurchasedAccess {
+            new_work: false,
+            settle_existing: true,
+            history: true,
+        };
+        assert!(decoration_manage_blocked(Some(&denied), "draft"));
+        assert!(!decoration_manage_blocked(Some(&denied), "submitted"));
+    }
+
+    #[test]
     fn assemble_attaches_can_manage_and_keeps_alignment() {
         assert_eq!(
             assemble(true, Vec::new()),
@@ -922,6 +1110,15 @@ mod tests {
         );
         assert_eq!(
             assemble(false, vec![Some(fact(true, Some("Blocked.")))]),
+            vec![Some(RoutingFlowFact {
+                can_manage: false,
+                has_current: true,
+                blocker: Some("Blocked.".into()),
+            })]
+        );
+        // Decoration-blocked facts never manage, even under authority.
+        assert_eq!(
+            assemble(true, vec![Some(blocked_fact(true, Some("Blocked.")))]),
             vec![Some(RoutingFlowFact {
                 can_manage: false,
                 has_current: true,
