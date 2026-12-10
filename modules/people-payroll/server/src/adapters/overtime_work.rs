@@ -65,12 +65,23 @@ pub const OVERTIME_LIST_KIND: &str = RD_OVERTIME_LIST;
 pub const OVERTIME_ROW_KIND: &str = RD_OVERTIME_ROW;
 
 /// The actor facts both retained owner reads bind, projected by the
-/// binding from its authorized work context.
+/// binding from its authorized work context. `role`/`permissions`
+/// mirror the expense/leave work actors: the full approval view
+/// binds the assignment role (active-scope read) and evaluates
+/// `workflow.<role>` against the projected effective permissions.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct OvertimeWorkActor {
     pub user_id: String,
     pub company_id: String,
     pub assignment_id: String,
+    pub role: String,
+    pub permissions: Vec<String>,
+}
+
+impl OvertimeWorkActor {
+    pub fn has_permission(&self, permission: &str) -> bool {
+        self.permissions.iter().any(|value| value == permission)
+    }
 }
 
 /// The resolved workforce purchase axes the retained adapter reads
@@ -576,6 +587,8 @@ mod tests {
             user_id: user.into(),
             company_id: "company".into(),
             assignment_id: "assignment".into(),
+            role: "work_role".into(),
+            permissions: Vec::new(),
         }
     }
 
