@@ -63,6 +63,10 @@ use erpx_crm_server::public::native_read_workspace_sql::read_statement as crm_re
 use erpx_inventory_server::public::transit_work::{
     TransitSourceAccess, TransitWorkActor, read_transit_work_rows, transit_work_item,
 };
+use erpx_commerce_server::public::order_flow::{
+    CommerceEnforcementMode, CommerceFlowActor, CommercePurchasedAccess,
+    PgCommerceOrderFlowFacts, require_order_flow_read,
+};
 use erpx_finance_server::public::supplier_batch_work::{
     SupplierBatchPurchaseAccess, SupplierBatchWorkActor, read_supplier_batch_work_rows,
     supplier_batch_work_items,
@@ -138,7 +142,7 @@ use erpx_work_projection_server::public::work_snapshot_read::{
     RetirementWorkPresentationRow,
     ProjectHandoffWorkPresentationRow,
     QualityAlertWorkRow, RefundWorkRows, RfqWorkPresentationRow, StaffTaskWorkRow,
-    SupplierBatchWorkPresentationRow,
+    SupplierBatchWorkPresentationRow, SupplierBillWorkRows,
     StockCountWorkRow, SupplierPromiseWorkPresentationRow,
     TalentWorkPresentationRow, TransitWorkPresentationRow,
     SupportAlertWorkRows,
@@ -592,6 +596,212 @@ fn people_package_mode() -> Result<PackageEnforcementMode, Error> {
             PeopleEnforcementMode::Enforced => PackageEnforcementMode::Enforced,
         },
     )
+}
+
+/// Composition `CommercePurchaseAccessPort`: per-capability axes from
+/// the Commercial catalogue reader on the caller's connection.
+struct CommercePurchasedAccessPortImpl {
+    holding: HoldingId,
+}
+
+impl erpx_commerce_server::public::order_flow::CommercePurchaseAccessPort
+    for CommercePurchasedAccessPortImpl
+{
+    fn purchased_accesses<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        company: &'a str,
+        capabilities: &'a [&'a str],
+        mode: CommerceEnforcementMode,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, std::collections::BTreeMap<String, CommercePurchasedAccess>, BusinessError>
+    {
+        Box::pin(async move {
+            let package_mode = match mode {
+                CommerceEnforcementMode::Disabled => PackageEnforcementMode::Disabled,
+                CommerceEnforcementMode::Shadow => PackageEnforcementMode::Shadow,
+                CommerceEnforcementMode::Enforced => PackageEnforcementMode::Enforced,
+            };
+            let company_id = CompanyId::new(company.to_owned())?;
+            let catalogue = current_package_catalogue()?;
+            let mut reader = PgCompanyPurchaseReader::new(
+                self.holding.clone(),
+                company_id,
+                connection,
+                &catalogue,
+            );
+            let mut axes: Vec<(String, CapabilityPurpose, bool)> = Vec::new();
+            let mut denials: std::collections::BTreeMap<String, Option<erpx_commerce_server::public::order_flow::CommerceHistoryDenial>> =
+                std::collections::BTreeMap::new();
+            for purpose in [
+                CapabilityPurpose::NewWork,
+                CapabilityPurpose::SettleExisting,
+                CapabilityPurpose::History,
+            ] {
+                let inspection = reader
+                    .inspect(
+                        &PurchaseRequest {
+                            capabilities: capabilities
+                                .iter()
+                                .map(|cap| (*cap).to_owned())
+                                .collect(),
+                            purpose,
+                            mode: package_mode,
+                        },
+                        now,
+                    )
+                    .await?;
+                for access in &inspection.access {
+                    axes.push((access.capability.clone(), purpose, access.allowed_by_mode));
+                    if purpose == CapabilityPurpose::History {
+                        let denial = if access.allowed_by_mode {
+                            None
+                        } else {
+                            Some(match access.decision.code {
+                                erpx_commercial_server::public::purchases::PackageDecisionCode::PackageDraining => {
+                                    erpx_commerce_server::public::order_flow::CommerceHistoryDenial::PackageDraining
+                                }
+                                erpx_commercial_server::public::purchases::PackageDecisionCode::PackageInactive => {
+                                    erpx_commerce_server::public::order_flow::CommerceHistoryDenial::PackageInactive
+                                }
+                                erpx_commercial_server::public::purchases::PackageDecisionCode::DependencyRequired => {
+                                    erpx_commerce_server::public::order_flow::CommerceHistoryDenial::DependencyRequired
+                                }
+                                _ => {
+                                    erpx_commerce_server::public::order_flow::CommerceHistoryDenial::PackageRequired
+                                }
+                            })
+                        };
+                        denials.insert(access.capability.clone(), denial);
+                    }
+                }
+            }
+            let mut map = std::collections::BTreeMap::new();
+            for capability in capabilities {
+                map.insert(
+                    (*capability).to_owned(),
+                    CommercePurchasedAccess {
+                        new_work: axis(&axes, capability, CapabilityPurpose::NewWork),
+                        settle_existing: axis(
+                            &axes,
+                            capability,
+                            CapabilityPurpose::SettleExisting,
+                        ),
+                        history: axis(&axes, capability, CapabilityPurpose::History),
+                        history_denial: denials
+                            .get(*capability)
+                            .copied()
+                            .flatten(),
+                    },
+                );
+            }
+            Ok(map)
+        })
+    }
+}
+
+/// Order-flow purchase guard adapter over the Commerce owner read.
+struct OrderFlowGuard {
+    holding: HoldingId,
+}
+
+impl erpx_workflow_server::public::flow_resolution::CommerceFlowPurchaseGuard
+    for OrderFlowGuard
+{
+    fn order_access<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        actor: &'a erpx_workflow_server::public::flow_resolution::FlowResolutionActor,
+        id: &'a str,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Option<erpx_workflow_server::public::flow_resolution::PurchasedAccess>, BusinessError>
+    {
+        Box::pin(async move {
+            let commerce_actor = CommerceFlowActor {
+                user_id: actor.user_id.clone(),
+                assignment_id: actor.assignment_id.clone(),
+                role: actor.role.clone(),
+                company_id: actor.company_id.clone(),
+                branch_id: actor.branch_id.clone(),
+                department_id: actor.department_id.clone(),
+                has_commerce_read: actor.has_commerce_read,
+            };
+            let facts = CommercePurchasedAccessPortImpl {
+                holding: self.holding.clone(),
+            };
+            let access = require_order_flow_read(connection, &commerce_actor, id, now, &facts)
+                .await?;
+            Ok(access.map(|access| {
+                erpx_workflow_server::public::flow_resolution::PurchasedAccess {
+                    new_work: access.new_work,
+                    settle_existing: access.settle_existing,
+                    history: access.history,
+                }
+            }))
+        })
+    }
+}
+
+/// Facts adapter: commerce inherent read mapped onto the workflow port.
+struct OrderFlowFactsAdapter;
+
+impl erpx_workflow_server::public::flow_resolution::CommerceOrderFlowFactsPort
+    for OrderFlowFactsAdapter
+{
+    fn order_facts<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        actor: &'a erpx_workflow_server::public::flow_resolution::FlowResolutionActor,
+        id: &'a str,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Option<erpx_workflow_server::public::flow_resolution::OrderFlowFacts>, BusinessError>
+    {
+        Box::pin(async move {
+            let facts = PgCommerceOrderFlowFacts.order_facts(connection, actor, id, now).await?;
+            Ok(facts.map(|facts| {
+                erpx_workflow_server::public::flow_resolution::OrderFlowFacts {
+                    has_service_lines: facts.has_service_lines,
+                    fulfillment_pending: facts.fulfillment_pending,
+                    fulfillment_ready: facts.fulfillment_ready,
+                    fulfillment_stock_gl: facts.fulfillment_stock_gl,
+                }
+            }))
+        })
+    }
+}
+
+fn flow_resolution_actor(current: &AuthorizedWorkContext) -> erpx_workflow_server::public::flow_resolution::FlowResolutionActor {
+    let selected = current.selection();
+    let workspace = selected.workspace();
+    let assignment = selected.assignment();
+    erpx_workflow_server::public::flow_resolution::FlowResolutionActor {
+        user_id: current.user_id().as_str().to_owned(),
+        company_id: workspace.company_id.as_str().to_owned(),
+        assignment_id: assignment.id.as_str().to_owned(),
+        role: assignment.role.clone(),
+        branch_id: workspace
+            .branch_id
+            .as_ref()
+            .map(|id| id.as_str().to_owned()),
+        department_id: workspace
+            .department_id
+            .as_ref()
+            .map(|id| id.as_str().to_owned()),
+        has_inventory_read: current.has_permission("inventory.read"),
+        has_commerce_read: current.has_permission("commerce.read"),
+        has_leave_evidence_read: current.has_permission("leave.evidence.read"),
+        // The snapshot context always carries an admitted authority
+        // (selected revision + assignment version); workforce-only
+        // version fields stay unset (order resolution never reads them).
+        has_authority_context: true,
+        session_id: Some(current.session_id().as_str().to_owned()),
+        authority_revision: Some(selected.revision()),
+        assignment_version: Some(assignment.version),
+        role_revision: None,
+        identity_version: None,
+        emergency_until: None,
+        hr_appointment_version: None,
+    }
 }
 
 impl DomainWorkProbe for WorkSnapshotProbe {
@@ -3528,6 +3738,114 @@ impl DomainWorkProbe for WorkSnapshotProbe {
                     updated_at: row.updated_at,
                 })
                 .collect())
+        })
+    }
+
+    fn supplier_bill_rows<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        current: &'a AuthorizedWorkContext,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, SupplierBillWorkRows, BusinessError> {
+        Box::pin(async move {
+            let selected = current.selection();
+            let workspace = selected.workspace();
+            let actor = erpx_finance_server::public::supplier_bill_work::SupplierBillWorkActor {
+                user_id: current.user_id().as_str().to_owned(),
+                company_id: workspace.company_id.as_str().to_owned(),
+                branch_id: workspace
+                    .branch_id
+                    .as_ref()
+                    .map(|id| id.as_str().to_owned()),
+                department_id: workspace
+                    .department_id
+                    .as_ref()
+                    .map(|id| id.as_str().to_owned()),
+                person_user_ids: current
+                    .command_iam_metadata()
+                    .person_user_ids
+                    .iter()
+                    .map(|id| id.as_str().to_owned())
+                    .collect(),
+                has_finance_read: current.has_permission("finance.read"),
+                has_finance_write: current.has_permission("finance.write"),
+                has_finance_approve: current.has_permission("finance.approve"),
+                has_commerce_read: current.has_permission("commerce.read"),
+            };
+            let mode = package_mode("ERPX_COMMERCE_PACKAGE_ENFORCEMENT")
+                .map_err(PgTransactionError::Business)?;
+            let access = match mode {
+                PackageEnforcementMode::Disabled => None,
+                _ => {
+                    let axes = purchase_axes(
+                        connection,
+                        current.holding_id(),
+                        &workspace.company_id,
+                        &["supply.purchasing"],
+                        &[CapabilityPurpose::SettleExisting, CapabilityPurpose::History],
+                        mode,
+                        now,
+                    )
+                    .await?;
+                    let in_scope = finance_current_scope(connection, current).await?;
+                    Some(
+                        erpx_finance_server::public::supplier_bill_work::SupplierBillPurchaseAccess {
+                            settle_existing: in_scope
+                                && axis(&axes, "supply.purchasing", CapabilityPurpose::SettleExisting),
+                            history: in_scope
+                                && axis(&axes, "supply.purchasing", CapabilityPurpose::History),
+                        },
+                    )
+                }
+            };
+            let rows = erpx_finance_server::public::supplier_bill_work::read_supplier_bill_work_rows(
+                connection,
+                &actor,
+                access.as_ref(),
+            )
+            .await?;
+            let resolver = erpx_workflow_server::public::flow_resolution::PgOrderFlowResolver::new(
+                OrderFlowGuard {
+                    holding: current.holding_id().clone(),
+                },
+                OrderFlowFactsAdapter,
+            );
+            let flow_actor = flow_resolution_actor(current);
+            let mut paired = Vec::with_capacity(rows.len());
+            let mut flow_cache: std::collections::HashMap<
+                String,
+                Option<erpx_finance_server::public::supplier_bill_work::SupplierBillFlowFact>,
+            > = std::collections::HashMap::new();
+            for row in rows {
+                let fact = if matches!(row.status.as_str(), "approved" | "returned") {
+                    match flow_cache.get(&row.order_id) {
+                        Some(cached) => cached.clone(),
+                        None => {
+                            let steps = resolver
+                                .resolve_order_steps(connection, &flow_actor, &row.order_id, now)
+                                .await?;
+                            let fact = steps.and_then(|steps| {
+                                steps
+                                    .into_iter()
+                                    .find(|step| step.key == "invoicing")
+                                    .map(|step| {
+                                        erpx_finance_server::public::supplier_bill_work::SupplierBillFlowFact {
+                                            primary_user_id: step.primary_user_id,
+                                            primary_name: step.primary_name,
+                                            blocker: step.blocker,
+                                        }
+                                    })
+                            });
+                            flow_cache.insert(row.order_id.clone(), fact.clone());
+                            fact
+                        }
+                    }
+                } else {
+                    None
+                };
+                paired.push((row, fact));
+            }
+            Ok(SupplierBillWorkRows { rows: paired })
         })
     }
 
