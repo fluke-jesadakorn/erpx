@@ -42,12 +42,10 @@
 //! pos and pms do re-prove via their dedicated predicates. Purchase
 //! history gates (`support.tickets`, `pos.sales`, `pms.front-desk`,
 //! project/work task capabilities) are not run. A staff task's linked
-//! social post readability (`readablePost`) is not re-proven. The PMS
-//! href/title are approximated (`/pms?record={id}`, property name) because
-//! the owner snapshot does not expose the inner kind/property the TS
-//! `pmsSourceLink` derives its section href from. Each gap is listed
-//! here rather than silently widening visibility beyond the owner reads
-//! actually executed.
+//! social post readability (`readablePost`) is not re-proven. Each gap
+//! is listed here rather than silently widening visibility beyond the
+//! owner reads actually executed. (The PMS href is exact since the
+//! owner snapshot exposed its link facts; see `pms_href`.)
 use crate::application::queue_read::{OperationsReadFuture, OperationsSourceVisibility};
 use crate::domain::queue_read::{OperationsReadActor, QueueException, SourceView};
 use crate::domain::staff_tasks::{StaffTaskActor, TaskRow};
@@ -123,9 +121,9 @@ fn href_for(kind: &str, id: &str) -> String {
         "asset" => format!("/assets/{encoded}"),
         "maintenance_plan" => format!("/maintenance/plans/{encoded}"),
         "maintenance_work" => format!("/maintenance/{encoded}"),
-        // The TS link derives its section from the inner PMS kind and
-        // property, which the owner snapshot does not expose (see the
-        // module gap note); this record-addressed form never invents one.
+        // PMS hrefs are built by `pms_href` from the owner link facts;
+        // this arm is only the snapshot-only fallback inside
+        // `view_from_snapshot` before the PMS branch overwrites it.
         "pms_record" => format!("/pms?record={encoded}"),
         _ => format!("/records/{encoded}"),
     }
@@ -148,6 +146,54 @@ fn label_for(kind: &str) -> String {
             }
         }
     }
+}
+
+/// `URLSearchParams` form encoding, mirroring PMS's own
+/// `query_component` (`pms_social_event`): `encodeURIComponent` first,
+/// then space → `+` and `! ~ ' ( )` percent-escaped.
+fn form_component(value: &str) -> String {
+    encode_component(value)
+        .replace("%20", "+")
+        .replace('!', "%21")
+        .replace('~', "%7E")
+        .replace('\'', "%27")
+        .replace('(', "%28")
+        .replace(')', "%29")
+}
+
+/// Exact TS `pmsSourceLink` href derivation from the owner link facts:
+/// section by inner kind, then `property`/`record`, `guestAccount`
+/// (self-id for guest accounts, else the linked guest when present),
+/// `task` for housekeeping tasks, and the approval/corrections queues.
+fn pms_href(link: &erpx_pms_server::public::record_source::PmsRecordSourceLink, id: &str) -> String {
+    let section = match link.kind.as_str() {
+        "stay" => "front-desk",
+        "reservation" => "reservations",
+        "room" | "task" | "block" => "housekeeping",
+        "shift" => "cashier",
+        "night" => "night-audit",
+        _ => "guest-accounts",
+    };
+    let mut href = format!(
+        "/pms/{section}?property={}&record={}",
+        form_component(&link.property_id),
+        form_component(id)
+    );
+    let guest = if link.kind == "guest_account" {
+        Some(id)
+    } else {
+        link.guest_account_id.as_deref()
+    };
+    if let Some(guest) = guest.filter(|value| !value.is_empty()) {
+        href.push_str(&format!("&guestAccount={}", form_component(guest)));
+    }
+    match link.kind.as_str() {
+        "task" => href.push_str(&format!("&task={}", form_component(id))),
+        "transfer" | "refund" => href.push_str("&queue=approval"),
+        "correction" => href.push_str("&queue=corrections"),
+        _ => {}
+    }
+    href
 }
 
 fn view_from_snapshot(source: &SourceRecord) -> SourceView {
@@ -516,16 +562,28 @@ impl OperationsSourceVisibility for PgOperationsSourceVisibility {
                     if !visible {
                         return Ok(None);
                     }
-                    let read = async {
-                        Ok(erpx_pms_server::public::record_source::read_record_source(
+                    let Some(current) = scoped(
+                        erpx_pms_server::public::record_source::read_record_source(
                             connection,
                             &company,
                             &row.source_id,
-                        )
-                        .await?
-                        .map(|current| current.data().clone()))
+                        ),
+                    )
+                    .await?
+                    else {
+                        return Ok(None);
                     };
-                    self.captured(read).await
+                    let source = current.data().clone();
+                    if !in_selected_scope(
+                        &self.actor,
+                        source.branch_id.as_deref(),
+                        source.department_id.as_deref(),
+                    ) {
+                        return Ok(None);
+                    }
+                    let mut view = view_from_snapshot(&source);
+                    view.href = pms_href(&current.link(), &source.id);
+                    Ok(Some(view))
                 }
                 _ => Ok(None),
             }
@@ -536,9 +594,10 @@ impl OperationsSourceVisibility for PgOperationsSourceVisibility {
 #[cfg(test)]
 mod tests {
     use super::{
-        PgOperationsSourceVisibility, encode_component, gate, href_for, label_for, staff_task_view,
-        view_from_snapshot,
+        PgOperationsSourceVisibility, encode_component, form_component, gate, href_for, label_for,
+        pms_href, staff_task_view, view_from_snapshot,
     };
+    use erpx_pms_server::public::record_source::PmsRecordSourceLink;
     use erpx_platform_shared_server::public::record_source_contract::{SourceKind, SourceRecord};
     use crate::domain::queue_read::OperationsReadActor;
     use crate::domain::staff_tasks::TaskRow;
@@ -693,5 +752,80 @@ mod tests {
         assert_eq!(view.label, "Commerce order · SO-1");
         assert_eq!(view.version, 4);
         assert_eq!(view.branch_id.as_deref(), Some("branch"));
+    }
+
+    fn pms_link(kind: &str, property_id: &str, guest: Option<&str>) -> PmsRecordSourceLink {
+        PmsRecordSourceLink {
+            kind: kind.into(),
+            property_id: property_id.into(),
+            property_name: "Hotel One".into(),
+            guest_account_id: guest.map(str::to_owned),
+        }
+    }
+
+    #[test]
+    fn pms_href_matches_ts_source_link_sections_params_and_form_encoding() {
+        // Form encoding (URLSearchParams): space→+, ! ~ ' ( ) escaped,
+        // '*' literal, delimiters/UTF-8 percent-encoded.
+        assert_eq!(form_component("a b"), "a+b");
+        assert_eq!(form_component("!~*'()"), "%21%7E*%27%28%29");
+        assert_eq!(form_component("a/b?c=d&e"), "a%2Fb%3Fc%3Dd%26e");
+        assert_eq!(form_component("%20"), "%2520");
+        assert_eq!(form_component("é"), "%C3%A9");
+
+        // Section by inner kind; property/record always present first.
+        assert_eq!(
+            pms_href(&pms_link("stay", "prop-1", None), "stay-1"),
+            "/pms/front-desk?property=prop-1&record=stay-1"
+        );
+        assert_eq!(
+            pms_href(&pms_link("reservation", "prop-1", Some("guest-1")), "res-1"),
+            "/pms/reservations?property=prop-1&record=res-1&guestAccount=guest-1"
+        );
+        assert_eq!(
+            pms_href(&pms_link("room", "prop-1", None), "room-1"),
+            "/pms/housekeeping?property=prop-1&record=room-1"
+        );
+        assert_eq!(
+            pms_href(&pms_link("block", "prop-1", None), "block-1"),
+            "/pms/housekeeping?property=prop-1&record=block-1"
+        );
+        assert_eq!(
+            pms_href(&pms_link("shift", "prop-1", None), "shift-1"),
+            "/pms/cashier?property=prop-1&record=shift-1"
+        );
+        assert_eq!(
+            pms_href(&pms_link("night", "prop-1", None), "night-1"),
+            "/pms/night-audit?property=prop-1&record=night-1"
+        );
+
+        // guest_account self-maps (overrides any linked guest), task adds
+        // &task=, transfer/refund queue=approval, correction corrections.
+        assert_eq!(
+            pms_href(&pms_link("guest_account", "prop-1", Some("other")), "folio-1"),
+            "/pms/guest-accounts?property=prop-1&record=folio-1&guestAccount=folio-1"
+        );
+        assert_eq!(
+            pms_href(&pms_link("task", "prop-1", None), "task-1"),
+            "/pms/housekeeping?property=prop-1&record=task-1&task=task-1"
+        );
+        assert_eq!(
+            pms_href(&pms_link("transfer", "prop-1", Some("folio-1")), "tr-1"),
+            "/pms/guest-accounts?property=prop-1&record=tr-1&guestAccount=folio-1&queue=approval"
+        );
+        assert_eq!(
+            pms_href(&pms_link("refund", "prop-1", None), "ref-1"),
+            "/pms/guest-accounts?property=prop-1&record=ref-1&queue=approval"
+        );
+        assert_eq!(
+            pms_href(&pms_link("correction", "prop-1", Some("folio-1")), "cor-1"),
+            "/pms/guest-accounts?property=prop-1&record=cor-1&guestAccount=folio-1&queue=corrections"
+        );
+        // Unknown inner kinds fall to guest-accounts (TS else branch);
+        // empty linked guest is omitted; ids are form-encoded.
+        assert_eq!(
+            pms_href(&pms_link("mystery", "prop 1", Some("")), "rec 1"),
+            "/pms/guest-accounts?property=prop+1&record=rec+1"
+        );
     }
 }

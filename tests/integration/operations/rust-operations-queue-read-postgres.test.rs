@@ -508,7 +508,7 @@ async fn pg_source_visibility_proves_owner_kinds_and_hides_foreign_or_out_of_sco
             ("support_ticket", "ticket-visible", "/support/ticket-visible", "Support ticket · Visible support case", 2, "open"),
             ("field_service_order", "fs-visible", "/field-service/fs-visible", "Field service order · Visible field issue", 4, "scheduled"),
             ("pos_sale", "sale-visible", "/pos?sale=sale-visible", "Pos sale · S-VIS", 5, "completed"),
-            ("pms_record", "stay-visible", "/pms?record=stay-visible", "Hotel work · Hotel One · Stay 101", 1, "open"),
+            ("pms_record", "stay-visible", "/pms/front-desk?property=prop-1&record=stay-visible", "Hotel work · Hotel One · Stay 101", 1, "open"),
             ("asset", "asset-visible", "/assets/asset-visible", "Asset · Visible asset", 3, "registered"),
             ("maintenance_plan", "plan-visible", "/maintenance/plans/plan-visible", "Preventive maintenance · Visible plan", 1, "draft"),
             ("maintenance_work", "work-visible", "/maintenance/work-visible", "Maintenance work · Visible work", 1, "open"),
