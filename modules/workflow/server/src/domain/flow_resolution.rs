@@ -29,6 +29,7 @@
 //!   that item. Unknown kinds therefore resolve to `None` here without
 //!   consulting the resolver.
 use crate::domain::routing_attention::FlowKind;
+use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 
 /// One snapshot item to resolve a flow for: the mapped flow kind string
 /// and the record id, exactly the retained
@@ -136,6 +137,434 @@ pub fn purchase_guard(kind: FlowKind) -> Option<PurchaseGuard> {
     }
 }
 
+/// Exact retained step/view blocker strings (`application/flow-routing.ts`).
+pub const BLOCKER_REPAIR: &str = "This document requires routing repair before proceeding.";
+pub const BLOCKER_NO_ELIGIBLE: &str =
+    "No eligible staff member. Configure active staff and role coverage.";
+pub const BLOCKER_SELECT_PRIMARY: &str = "Select a primary staff member from the eligible team.";
+pub const BLOCKER_INELIGIBLE_PRIMARY: &str =
+    "The primary staff member is no longer eligible. Reassign with a reason.";
+
+/// JavaScript truthiness for the retained string-or-null facts.
+pub fn truthy(value: Option<&str>) -> bool {
+    matches!(value, Some(value) if !value.is_empty())
+}
+
+/// Retained per-step blocker (`s.blocker ?? (primary ? null : selected ?
+/// ineligible : candidates.length ? select : no-eligible)`), with JS
+/// truthiness on `selected`.
+pub fn step_blocker(
+    definition_blocker: Option<&str>,
+    has_primary: bool,
+    selected: Option<&str>,
+    candidates: usize,
+) -> Option<String> {
+    if let Some(blocker) = definition_blocker {
+        return Some(blocker.to_owned());
+    }
+    if has_primary {
+        return None;
+    }
+    if truthy(selected) {
+        return Some(BLOCKER_INELIGIBLE_PRIMARY.to_owned());
+    }
+    if candidates > 0 {
+        return Some(BLOCKER_SELECT_PRIMARY.to_owned());
+    }
+    Some(BLOCKER_NO_ELIGIBLE.to_owned())
+}
+
+/// Retained view blocker (`terminal ? null : str(row.blocked_reason) ||
+/// current?.blocker || (!current ? repair : null)`), with JS truthiness.
+pub fn flow_blocker(
+    terminal: bool,
+    blocked_reason: &str,
+    current_blocker: Option<&str>,
+    has_current: bool,
+) -> Option<String> {
+    if terminal {
+        return None;
+    }
+    if !blocked_reason.is_empty() {
+        return Some(blocked_reason.to_owned());
+    }
+    if truthy(current_blocker) {
+        return current_blocker.map(str::to_owned);
+    }
+    if !has_current {
+        return Some(BLOCKER_REPAIR.to_owned());
+    }
+    None
+}
+
+/// One retained definition step before candidate/primary materialization.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct StepDef {
+    pub key: String,
+    pub role: String,
+    pub ids: Vec<String>,
+    pub preferred: Option<String>,
+}
+
+/// One saved approval step fact the definitions read.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ApprovalStepFact {
+    pub stage: Option<String>,
+    pub ordinal: i64,
+    pub approver_user_id: String,
+    pub state: String,
+    pub has_department_policy: bool,
+}
+
+/// Owner facts `definitions()` reads for the four unguarded kinds,
+/// supplied by the adapter's native reads. `role_pools` maps a workflow
+/// role to its scoped eligible user ids (`expenseRoleUsers`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct DefinitionInputs {
+    pub instance_phase: Option<String>,
+    pub instance_current_step: Option<i64>,
+    pub approval_steps: Vec<ApprovalStepFact>,
+    pub delegation_user_id: Option<String>,
+    pub handler_ids: Vec<String>,
+    pub lead_ids: Vec<String>,
+    pub submitted_identity_ids: Vec<String>,
+    pub payment_batch_status: Option<String>,
+    pub payment_batch_created_by: Option<String>,
+    pub role_pools: std::collections::BTreeMap<String, Vec<String>>,
+}
+
+/// The retained `definitions()` result subset: steps, remapped current
+/// key and terminal flag.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Definitions {
+    pub steps: Vec<StepDef>,
+    pub current: String,
+    pub terminal: bool,
+}
+
+fn field<'a>(row: &'a std::collections::BTreeMap<String, String>, name: &str) -> &'a str {
+    row.get(name).map(String::as_str).unwrap_or("")
+}
+
+fn first_truthy<'a>(
+    row: &'a std::collections::BTreeMap<String, String>,
+    names: &[&str],
+) -> &'a str {
+    for name in names {
+        let value = field(row, name);
+        if !value.is_empty() {
+            return value;
+        }
+    }
+    ""
+}
+
+fn document_invalid() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Unavailable,
+        "FLOW_DOCUMENT_INVALID",
+        "The workflow document facts are invalid.",
+    )
+}
+
+fn string_array(value: &str) -> Result<Vec<String>, BusinessError> {
+    if value.is_empty() {
+        return Ok(Vec::new());
+    }
+    let parsed: serde_json::Value = serde_json::from_str(value).map_err(|_| document_invalid())?;
+    let entries = parsed.as_array().ok_or_else(document_invalid)?;
+    entries
+        .iter()
+        .map(|entry| {
+            entry
+                .as_str()
+                .map(str::to_owned)
+                .ok_or_else(document_invalid)
+        })
+        .collect()
+}
+
+/// Exact port of the `staff_task`, `request` (service rows), `payroll`
+/// and `record` branches of `definitions()` in
+/// `application/flow-routing.ts`, including the common scope/owner/
+/// terminal derivation and each branch's current remap. Guarded kinds
+/// and non-service requests are not defined here (the adapter refuses
+/// them before calling).
+pub fn definitions(
+    kind: FlowKind,
+    row: &std::collections::BTreeMap<String, String>,
+    inputs: &DefinitionInputs,
+) -> Result<Definitions, BusinessError> {
+    let owner = first_truthy(
+        row,
+        &[
+            "requester_user_id",
+            "claimant_user_id",
+            "creator_user_id",
+            "created_by",
+        ],
+    )
+    .to_owned();
+    let draft_owner = {
+        let created = first_truthy(row, &["created_by", "creator_user_id"]);
+        if created.is_empty() {
+            owner.clone()
+        } else {
+            created.to_owned()
+        }
+    };
+    let excluded: std::collections::HashSet<&str> = [
+        owner.as_str(),
+        field(row, "created_by"),
+        field(row, "prepared_by"),
+    ]
+    .into_iter()
+    .collect();
+    let role_ids = |names: &[&str], independent: bool| -> Vec<String> {
+        let mut ids: Vec<String> = Vec::new();
+        for name in names {
+            for id in inputs.role_pools.get(*name).into_iter().flatten() {
+                let id = id.clone();
+                if !ids.contains(&id) && !(independent && excluded.contains(id.as_str())) {
+                    ids.push(id);
+                }
+            }
+        }
+        ids
+    };
+    let step = |key: &str, role: &str, ids: Vec<String>, preferred: Option<String>| StepDef {
+        key: key.to_owned(),
+        role: role.to_owned(),
+        ids,
+        preferred,
+    };
+
+    let mut current = first_truthy(row, &["workflow_stage", "state", "status"]).to_owned();
+    let mut terminal = !field(row, "cancelled_at").is_empty()
+        || [
+            "cancelled",
+            "completed",
+            "closed",
+            "reimbursed",
+            "reversed",
+            "void",
+        ]
+        .contains(&current.as_str());
+    let mut steps: Vec<StepDef> = Vec::new();
+
+    match kind {
+        FlowKind::StaffTask => {
+            steps.push(step(
+                "draft",
+                "requester",
+                vec![draft_owner.clone()],
+                Some(draft_owner.clone()),
+            ));
+            let assigned = inputs
+                .approval_steps
+                .iter()
+                .any(|step| step.has_department_policy);
+            let phase = inputs.instance_phase.clone();
+            let start_steps: Vec<String> = if assigned && phase.as_deref() == Some("start") {
+                inputs
+                    .approval_steps
+                    .iter()
+                    .map(|step| step.approver_user_id.clone())
+                    .collect()
+            } else {
+                string_array(field(row, "start_approvers_json"))?
+            };
+            for (index, id) in start_steps.iter().enumerate() {
+                steps.push(step(
+                    &format!("start_{index}"),
+                    "personal_approver",
+                    vec![id.clone()],
+                    Some(id.clone()),
+                ));
+            }
+            let work_owner = inputs
+                .delegation_user_id
+                .clone()
+                .unwrap_or_else(|| field(row, "assignee_user_id").to_owned());
+            steps.push(step(
+                "work",
+                "assignee",
+                vec![work_owner.clone()],
+                Some(work_owner),
+            ));
+            let completion_steps: Vec<String> =
+                if assigned && phase.as_deref() == Some("completion") {
+                    inputs
+                        .approval_steps
+                        .iter()
+                        .map(|step| step.approver_user_id.clone())
+                        .collect()
+                } else {
+                    string_array(field(row, "completion_approvers_json"))?
+                };
+            for (index, id) in completion_steps.iter().enumerate() {
+                steps.push(step(
+                    &format!("completion_{index}"),
+                    "personal_approver",
+                    vec![id.clone()],
+                    Some(id.clone()),
+                ));
+            }
+            let current_step = inputs.instance_current_step.unwrap_or(0);
+            current = match current.as_str() {
+                "start_approval" => format!("start_{current_step}"),
+                "completion_approval" => format!("completion_{current_step}"),
+                "ready" | "in_progress" | "rework" => "work".to_owned(),
+                _ => current,
+            };
+            // Rerouted named approvals remain authoritative.
+            let phase_key = phase.as_deref().unwrap_or("undefined");
+            for approval in &inputs.approval_steps {
+                let key = format!("{phase_key}_{}", approval.ordinal);
+                if let Some(definition) = steps.iter_mut().find(|step| step.key == key) {
+                    definition.ids = vec![approval.approver_user_id.clone()];
+                    definition.preferred = Some(approval.approver_user_id.clone());
+                }
+            }
+        }
+        FlowKind::Request => {
+            steps.push(step(
+                "draft",
+                "requester",
+                vec![draft_owner.clone()],
+                Some(draft_owner.clone()),
+            ));
+            steps.push(step("queued", "team_lead", inputs.lead_ids.clone(), None));
+            let assignee = field(row, "assignee_user_id");
+            steps.push(step(
+                "in_progress",
+                "team_member",
+                inputs.handler_ids.clone(),
+                if assignee.is_empty() {
+                    None
+                } else {
+                    Some(assignee.to_owned())
+                },
+            ));
+            steps.push(step(
+                "waiting_requester",
+                "requester",
+                vec![owner.clone()],
+                Some(owner.clone()),
+            ));
+            steps.push(step(
+                "confirm",
+                "requester",
+                vec![owner.clone()],
+                Some(owner.clone()),
+            ));
+            current = match current.as_str() {
+                "returned" | "draft" => "draft".to_owned(),
+                "resolved" | "fulfilled" => "confirm".to_owned(),
+                _ => current,
+            };
+            terminal = terminal || current == "rejected";
+        }
+        FlowKind::Payroll => {
+            let preparers = role_ids(&["payroll_preparer", "hr_admin"], false);
+            steps.push(step(
+                "calculate",
+                "payroll_preparer",
+                preparers.clone(),
+                None,
+            ));
+            steps.push(step("preview", "payroll_preparer", preparers, None));
+            let approvers: Vec<String> = role_ids(&["payroll_approver", "people_manager"], true)
+                .into_iter()
+                .filter(|id| !inputs.submitted_identity_ids.contains(id))
+                .collect();
+            steps.push(step("in_review", "payroll_approver", approvers, None));
+            steps.push(step(
+                "approved",
+                "finance_approver",
+                role_ids(&["finance_approver", "holding_owner"], true),
+                None,
+            ));
+            steps.push(step(
+                "posted",
+                "finance_approver",
+                role_ids(&["finance_approver", "treasury"], true),
+                None,
+            ));
+            let batch_created_by = inputs
+                .payment_batch_created_by
+                .as_ref()
+                .filter(|created| !created.is_empty());
+            let payment_approvers: Vec<String> = role_ids(&["finance_approver", "treasury"], true)
+                .into_iter()
+                .filter(|id| batch_created_by != Some(id))
+                .collect();
+            steps.push(step(
+                "payment_draft",
+                "finance_approver",
+                payment_approvers,
+                None,
+            ));
+            for key in [
+                "payment_approved",
+                "payment_exported",
+                "payment_partially_settled",
+                "payment_settled",
+            ] {
+                let role = if key == "payment_approved" {
+                    "finance_approver"
+                } else {
+                    "treasury"
+                };
+                steps.push(step(key, role, role_ids(&["treasury"], true), None));
+            }
+            if ["draft", "calculating", "failed"].contains(&current.as_str()) {
+                current = "calculate".to_owned();
+            } else if current == "posted" {
+                current = match inputs.payment_batch_status.as_deref() {
+                    Some("draft") => "payment_draft",
+                    Some("approved") => "payment_approved",
+                    Some("exported") => "payment_exported",
+                    Some("partially_settled") => "payment_partially_settled",
+                    Some("settled") => "payment_settled",
+                    _ => "posted",
+                }
+                .to_owned();
+            }
+            terminal = terminal || inputs.payment_batch_status.as_deref() == Some("settled");
+        }
+        FlowKind::Record => {
+            steps.push(step(
+                "draft",
+                "requester",
+                vec![owner.clone()],
+                Some(owner.clone()),
+            ));
+            steps.push(step(
+                "in_review",
+                "people_manager",
+                role_ids(&["people_manager", "holding_owner"], true),
+                None,
+            ));
+            steps.push(step(
+                "approved",
+                "assignee",
+                vec![owner.clone()],
+                Some(owner.clone()),
+            ));
+            if current == "rejected" {
+                current = "draft".to_owned();
+            }
+        }
+        _ => return Err(document_invalid()),
+    }
+    Ok(Definitions {
+        steps,
+        current,
+        terminal,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -218,6 +647,247 @@ mod tests {
             FlowKind::Record,
         ] {
             assert_eq!(purchase_guard(kind), None, "{kind:?}");
+        }
+    }
+
+    fn row_of(entries: Vec<(&str, &str)>) -> std::collections::BTreeMap<String, String> {
+        entries
+            .into_iter()
+            .map(|(key, value)| (key.to_owned(), value.to_owned()))
+            .collect()
+    }
+
+    fn pools(entries: Vec<(&str, Vec<&str>)>) -> std::collections::BTreeMap<String, Vec<String>> {
+        entries
+            .into_iter()
+            .map(|(role, users)| {
+                (
+                    role.to_owned(),
+                    users.into_iter().map(str::to_owned).collect(),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn step_and_flow_blocker_truth_tables() {
+        // Step: definition blocker wins verbatim (even empty), then primary.
+        assert_eq!(step_blocker(Some(""), false, None, 0), Some(String::new()));
+        assert_eq!(
+            step_blocker(Some("Defined."), true, None, 0),
+            Some("Defined.".into())
+        );
+        assert_eq!(step_blocker(None, true, None, 0), None);
+        // Selected truthiness is JS: "" falls through to candidates.
+        assert_eq!(
+            step_blocker(None, false, Some(""), 2),
+            Some(BLOCKER_SELECT_PRIMARY.to_owned())
+        );
+        assert_eq!(
+            step_blocker(None, false, Some("ghost"), 0),
+            Some(BLOCKER_INELIGIBLE_PRIMARY.to_owned())
+        );
+        assert_eq!(
+            step_blocker(None, false, None, 0),
+            Some(BLOCKER_NO_ELIGIBLE.to_owned())
+        );
+
+        // Flow: terminal clears everything; blocked_reason wins; an
+        // empty current blocker is falsy and falls through to repair.
+        assert_eq!(flow_blocker(true, "Held.", Some("Step."), true), None);
+        assert_eq!(
+            flow_blocker(false, "Held.", Some("Step."), true),
+            Some("Held.".into())
+        );
+        assert_eq!(
+            flow_blocker(false, "", Some("Step."), true),
+            Some("Step.".into())
+        );
+        assert_eq!(
+            flow_blocker(false, "", Some(""), false),
+            Some(BLOCKER_REPAIR.to_owned())
+        );
+        assert_eq!(
+            flow_blocker(false, "", None, false),
+            Some(BLOCKER_REPAIR.to_owned())
+        );
+        assert_eq!(flow_blocker(false, "", None, true), None);
+    }
+
+    #[test]
+    fn task_definitions_remap_current_and_reroute_named_steps() {
+        let row = row_of(vec![
+            ("state", "start_approval"),
+            ("created_by", "creator"),
+            ("assignee_user_id", "assignee"),
+            ("start_approvers_json", "[\"mgr\"]"),
+            ("completion_approvers_json", "[]"),
+        ]);
+        let inputs = DefinitionInputs {
+            instance_phase: Some("start".into()),
+            instance_current_step: Some(1),
+            approval_steps: vec![ApprovalStepFact {
+                stage: Some("department_approval".into()),
+                ordinal: 0,
+                approver_user_id: "rerouted".into(),
+                state: "pending".into(),
+                has_department_policy: true,
+            }],
+            ..DefinitionInputs::default()
+        };
+        let resolved = definitions(FlowKind::StaffTask, &row, &inputs).unwrap();
+        assert_eq!(resolved.current, "start_1");
+        assert!(!resolved.terminal);
+        // Assigned policy steps come from the instance, then the
+        // reroute override replaces start_0's candidate.
+        let start0 = resolved
+            .steps
+            .iter()
+            .find(|step| step.key == "start_0")
+            .unwrap();
+        assert_eq!(start0.ids, ["rerouted"]);
+        assert_eq!(start0.preferred.as_deref(), Some("rerouted"));
+        let work = resolved
+            .steps
+            .iter()
+            .find(|step| step.key == "work")
+            .unwrap();
+        assert_eq!(work.ids, ["assignee"]);
+
+        // Delegation wins over the assignee; ready maps to work.
+        let ready = row_of(vec![
+            ("state", "ready"),
+            ("created_by", "creator"),
+            ("assignee_user_id", "assignee"),
+        ]);
+        let inputs = DefinitionInputs {
+            delegation_user_id: Some("delegate".into()),
+            ..DefinitionInputs::default()
+        };
+        let resolved = definitions(FlowKind::StaffTask, &ready, &inputs).unwrap();
+        assert_eq!(resolved.current, "work");
+        assert_eq!(resolved.steps[1].ids, ["delegate"]);
+
+        // Terminal state and invalid approver JSON.
+        let done = row_of(vec![("state", "completed"), ("created_by", "creator")]);
+        assert!(
+            definitions(FlowKind::StaffTask, &done, &DefinitionInputs::default())
+                .unwrap()
+                .terminal
+        );
+        let broken = row_of(vec![
+            ("state", "ready"),
+            ("created_by", "creator"),
+            ("start_approvers_json", "not-json"),
+        ]);
+        assert_eq!(
+            definitions(FlowKind::StaffTask, &broken, &DefinitionInputs::default())
+                .unwrap_err()
+                .code,
+            "FLOW_DOCUMENT_INVALID"
+        );
+    }
+
+    #[test]
+    fn payroll_definitions_map_batch_states_and_exclusions() {
+        let row = row_of(vec![
+            ("status", "posted"),
+            ("created_by", "creator"),
+            ("submitted_by", "submitter"),
+        ]);
+        let mut inputs = DefinitionInputs {
+            role_pools: pools(vec![
+                ("payroll_preparer", vec!["prep"]),
+                ("hr_admin", vec![]),
+                ("payroll_approver", vec!["approver", "submitter-alias"]),
+                ("people_manager", vec!["manager"]),
+                ("finance_approver", vec!["fin"]),
+                ("treasury", vec!["treasurer"]),
+                ("holding_owner", vec!["owner"]),
+            ]),
+            payment_batch_status: Some("draft".into()),
+            payment_batch_created_by: Some("fin".into()),
+            ..DefinitionInputs::default()
+        };
+        let resolved = definitions(FlowKind::Payroll, &row, &inputs).unwrap();
+        assert_eq!(resolved.current, "payment_draft");
+        // Submitted identities never approve their own run.
+        let inputs2 = DefinitionInputs {
+            submitted_identity_ids: vec!["submitter-alias".into()],
+            ..inputs.clone()
+        };
+        let resolved = definitions(FlowKind::Payroll, &row, &inputs2).unwrap();
+        let in_review = resolved
+            .steps
+            .iter()
+            .find(|step| step.key == "in_review")
+            .unwrap();
+        assert_eq!(in_review.ids, ["approver", "manager"]);
+        let payment_draft = resolved
+            .steps
+            .iter()
+            .find(|step| step.key == "payment_draft")
+            .unwrap();
+        // The batch creator never approves their own batch.
+        assert_eq!(payment_approvers(payment_draft), ["treasurer"]);
+
+        inputs.payment_batch_status = Some("settled".into());
+        let resolved = definitions(FlowKind::Payroll, &row, &inputs).unwrap();
+        assert_eq!(resolved.current, "payment_settled");
+        assert!(resolved.terminal);
+
+        let draft = row_of(vec![("status", "draft"), ("created_by", "creator")]);
+        let resolved = definitions(FlowKind::Payroll, &draft, &inputs).unwrap();
+        assert_eq!(resolved.current, "calculate");
+    }
+
+    fn payment_approvers(step: &StepDef) -> Vec<&str> {
+        step.ids.iter().map(String::as_str).collect()
+    }
+
+    #[test]
+    fn record_and_request_definitions_remap_current() {
+        let record = row_of(vec![
+            ("status", "rejected"),
+            ("created_by", "creator"),
+            ("requester_user_id", "owner"),
+        ]);
+        let inputs = DefinitionInputs {
+            role_pools: pools(vec![
+                ("people_manager", vec!["owner", "manager"]),
+                ("holding_owner", vec!["creator", "boss"]),
+            ]),
+            ..DefinitionInputs::default()
+        };
+        let resolved = definitions(FlowKind::Record, &record, &inputs).unwrap();
+        assert_eq!(resolved.current, "draft");
+        let in_review = resolved
+            .steps
+            .iter()
+            .find(|step| step.key == "in_review")
+            .unwrap();
+        // Independent pools exclude owner and creator.
+        assert_eq!(in_review.ids, ["manager", "boss"]);
+
+        for (state, expected_current, expected_terminal) in [
+            ("resolved", "confirm", false),
+            ("returned", "draft", false),
+            ("blocked", "blocked", false),
+            ("rejected", "rejected", true),
+        ] {
+            let request = row_of(vec![
+                ("state", state),
+                ("kind", "service"),
+                ("created_by", "creator"),
+                ("requester_user_id", "owner"),
+                ("assignee_user_id", "worker"),
+            ]);
+            let mut inputs = DefinitionInputs::default();
+            inputs.handler_ids = vec!["worker".into()];
+            inputs.lead_ids = vec!["lead".into()];
+            let resolved = definitions(FlowKind::Request, &request, &inputs).unwrap();
+            assert_eq!(resolved.current, expected_current, "{state}");
+            assert_eq!(resolved.terminal, expected_terminal, "{state}");
         }
     }
 

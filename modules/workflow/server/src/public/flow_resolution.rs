@@ -6,10 +6,14 @@
 //! adapter owns the live `companyAuthority` read and the exact batch
 //! failure contract.
 pub use crate::adapters::flow_resolution::{
-    COMPANY_MANAGE_PERMISSION, PgCompanyAuthority, PgFlowRouting,
+    COMPANY_MANAGE_PERMISSION, PgCompanyAuthority, PgFlowRouting, PgUnguardedFlowResolver,
 };
 pub use crate::application::flow_resolution::{CompanyAuthorityReader, FlowItemResolver};
 pub use crate::domain::flow_resolution::{
-    FlowResolutionActor, FlowResolutionRef, PurchaseGuard, ResolvedFlowFact, RoutingFlowFact,
-    assemble, purchase_guard,
+    ApprovalStepFact, DefinitionInputs, Definitions, FlowResolutionActor, FlowResolutionRef,
+    PurchaseGuard, ResolvedFlowFact, RoutingFlowFact, StepDef, assemble, definitions, flow_blocker,
+    purchase_guard, step_blocker, truthy,
+};
+pub use crate::domain::flow_resolution::{
+    BLOCKER_INELIGIBLE_PRIMARY, BLOCKER_NO_ELIGIBLE, BLOCKER_REPAIR, BLOCKER_SELECT_PRIMARY,
 };
