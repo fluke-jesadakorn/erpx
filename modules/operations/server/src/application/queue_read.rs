@@ -14,6 +14,15 @@ pub type OperationsReadFuture<'a, T, E> = Pin<Box<dyn Future<Output = Result<T, 
 
 pub trait OperationsReadRepository: Send {
     type Error: From<BusinessError> + Send;
+    /// Lend the caller's retained serializable unit to
+    /// [`OperationsSourceVisibility`] for one source fact call (the same
+    /// lending [`crate::application::staff_tasks::StaffTaskRepository`]
+    /// uses). A real adapter always returns its own unit; `None` exists
+    /// only for owner-local fakes that answer without SQL. The borrow ends
+    /// when the source future completes, so the application keeps using
+    /// the repository between fact reads and never holds two `&mut` to the
+    /// transaction.
+    fn connection(&mut self) -> Option<&mut sqlx::PgConnection>;
     fn workspace<'a>(
         &'a mut self,
         company_id: &'a str,
@@ -29,10 +38,14 @@ pub trait OperationsReadRepository: Send {
 /// Records/public source port. Returning `Ok(None)` is an expected hidden
 /// source (the existing 403/404 visibility contract); transport failures must
 /// propagate so the workspace never silently drops an unreadable owner.
+/// `unit` is the repository's caller serializable connection lent for this
+/// one call; SQL-backed implementations refuse when it is absent instead of
+/// fabricating a fact.
 pub trait OperationsSourceVisibility {
     type Error: Send;
     fn visible<'a>(
         &'a mut self,
+        unit: Option<&'a mut sqlx::PgConnection>,
         row: &'a crate::domain::queue_read::QueueException,
     ) -> OperationsReadFuture<'a, Option<SourceView>, Self::Error>;
 }
@@ -93,7 +106,8 @@ where
     }
     let mut exceptions = Vec::with_capacity(data.exceptions.len());
     for row in data.exceptions {
-        let source = match sources.visible(&row).await {
+        let unit = repository.connection();
+        let source = match sources.visible(unit, &row).await {
             Ok(value) => value,
             Err(error) => return Err(R::Error::from(error)),
         };

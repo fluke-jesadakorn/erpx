@@ -115,6 +115,9 @@ impl<'a> PgOperationsRead<'a> {
 }
 impl OperationsReadRepository for PgOperationsRead<'_> {
     type Error = Error;
+    fn connection(&mut self) -> Option<&mut PgConnection> {
+        Some(&mut *self.connection)
+    }
     fn workspace<'a>(
         &'a mut self,
         company_id: &'a str,

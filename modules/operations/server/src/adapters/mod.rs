@@ -4,6 +4,8 @@ pub(crate) mod field_policy;
 
 pub(crate) mod queue_read;
 
+pub(crate) mod queue_source_visibility;
+
 pub mod guided_intake_http;
 
 pub(crate) mod record_source;

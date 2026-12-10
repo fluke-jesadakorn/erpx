@@ -86,6 +86,9 @@ struct Repo {
 }
 impl OperationsReadRepository for Repo {
     type Error = BusinessError;
+    fn connection(&mut self) -> Option<&mut sqlx::PgConnection> {
+        None
+    }
     fn workspace<'a>(
         &'a mut self,
         company_id: &'a str,
@@ -120,6 +123,7 @@ impl OperationsSourceVisibility for Sources {
     type Error = BusinessError;
     fn visible<'a>(
         &'a mut self,
+        _unit: Option<&'a mut sqlx::PgConnection>,
         row: &'a QueueException,
     ) -> OperationsReadFuture<'a, Option<SourceView>, Self::Error> {
         let value = self

@@ -3,6 +3,7 @@ pub use crate::adapters::queue_read::{
     PgOperationsRead, lock_operations_read_sources, read_operations_history,
     read_operations_workspace,
 };
+pub use crate::adapters::queue_source_visibility::PgOperationsSourceVisibility;
 pub use crate::application::queue_read::{
     OperationsPeopleDirectory, OperationsReadFuture, OperationsReadRepository,
     OperationsSourceVisibility, operations_detail, operations_workspace,

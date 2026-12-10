@@ -81,6 +81,7 @@ impl OperationsSourceVisibility for Sources {
     type Error = BusinessError;
     fn visible<'a>(
         &'a mut self,
+        _unit: Option<&'a mut sqlx::PgConnection>,
         row: &'a QueueException,
     ) -> Pin<Box<dyn Future<Output = Result<Option<SourceView>, Self::Error>> + Send + 'a>> {
         let hidden = self.hidden.iter().any(|id| id == &row.id);
@@ -267,6 +268,140 @@ async fn reads_require_a_serializable_owner_transaction() {
             .await
             .unwrap_err();
         assert!(format!("{error:?}").contains("OPERATIONS_SERIALIZABLE_REQUIRED"));
+        tx.rollback().await.unwrap();
+    })
+    .await;
+}
+
+fn exception_row(id: &str, kind: &str, source_id: &str, company: &str) -> QueueException {
+    QueueException {
+        id: id.into(),
+        company_id: company.into(),
+        branch_id: Some("branch".into()),
+        department_id: None,
+        area: "service".into(),
+        source_kind: kind.into(),
+        source_id: source_id.into(),
+        source_version: 1,
+        source_reference_json: "{}".into(),
+        policy_id: "policy-service".into(),
+        policy_snapshot_json: "{}".into(),
+        title: format!("Synthetic {id}"),
+        issue: "Synthetic issue".into(),
+        priority: "normal".into(),
+        status: "open".into(),
+        owner_id: "owner".into(),
+        escalation_owner_id: None,
+        resolution: None,
+        resolved_by: None,
+        reviewed_by: None,
+        version: 1,
+        created_by: "maker".into(),
+        created_at: 0,
+        updated_at: 1,
+        due_at: 100,
+    }
+}
+
+#[tokio::test]
+async fn pg_source_visibility_proves_staff_tasks_and_hides_unproven_sources() {
+    fixture::with_database(1, |holding| async move {
+        migrate(&holding).await;
+        seed(&holding).await;
+        sqlx::raw_sql(
+            "INSERT INTO staff_tasks(id,company_id,branch_id,department_id,title,creator_user_id,assignee_user_id,due_at,state,version,created_at,updated_at)VALUES\
+             ('task-visible','company','branch',NULL,'Visible task','maker','user',1790000000000,'ready',3,0,0),\
+             ('task-south','company','south',NULL,'South task','maker','user',1790000000000,'ready',1,0,0),\
+             ('task-stranger','company','branch',NULL,'Stranger task','maker','other-person',1790000000000,'ready',1,0,0),\
+             ('task-foreign','other','branch',NULL,'Foreign task','maker','user',1790000000000,'ready',1,0,0);",
+        )
+        .execute(holding.raw())
+        .await
+        .unwrap();
+        let mut tx = serializable(&holding).await;
+        let mut port = PgOperationsSourceVisibility::new(&actor(), "assignment-1", 200);
+
+        // Visible: assignee participant in the selected branch scope.
+        let visible = port
+            .visible(
+                Some(&mut tx),
+                &exception_row("e-visible", "staff_task", "task-visible", "company"),
+            )
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(visible.kind, "staff_task");
+        assert_eq!(visible.id, "task-visible");
+        assert_eq!(visible.version, 3);
+        assert_eq!(visible.title, "Visible task");
+        assert_eq!(visible.status, "ready");
+        assert_eq!(visible.href, "/staff-tasks/task-visible");
+        assert_eq!(visible.label, "Task · Visible task");
+        assert_eq!(visible.company_id, "company");
+        assert_eq!(visible.branch_id.as_deref(), Some("branch"));
+        assert_eq!(visible.department_id, None);
+
+        // Missing record, out-of-scope branch, non-participant and
+        // foreign-company sources are all hidden (403/404 contract).
+        for (id, kind, source_id, company) in [
+            ("e-absent", "staff_task", "task-absent", "company"),
+            ("e-south", "staff_task", "task-south", "company"),
+            ("e-stranger", "staff_task", "task-stranger", "company"),
+            ("e-foreign", "staff_task", "task-foreign", "company"),
+            ("e-foreign-row", "staff_task", "task-visible", "other"),
+            // Dep-blocked owner kinds fail closed (hidden), never shown.
+            ("e-asset", "asset", "asset-1", "company"),
+            ("e-commerce", "commerce_order", "order-1", "company"),
+            ("e-support", "support_ticket", "ticket-1", "company"),
+            ("e-pos", "pos_sale", "sale-1", "company"),
+            ("e-pms", "pms_record", "stay-1", "company"),
+            ("e-unknown", "unknown_kind", "x-1", "company"),
+        ] {
+            let hidden = port
+                .visible(Some(&mut tx), &exception_row(id, kind, source_id, company))
+                .await
+                .unwrap();
+            assert!(hidden.is_none(), "{id} ({kind}/{source_id}) must be hidden");
+        }
+
+        // Without records.read the staff_task gate hides even a participant task.
+        let mut no_read = actor();
+        no_read.permissions.retain(|p| p != "records.read");
+        let mut gated = PgOperationsSourceVisibility::new(&no_read, "assignment-1", 200);
+        assert!(
+            gated
+                .visible(
+                    Some(&mut tx),
+                    &exception_row("e-gated", "staff_task", "task-visible", "company"),
+                )
+                .await
+                .unwrap()
+                .is_none()
+        );
+
+        // The SQL-backed port refuses to fabricate a fact without the lent unit.
+        let refused = port
+            .visible(
+                None,
+                &exception_row("e-raised", "staff_task", "task-visible", "company"),
+            )
+            .await
+            .unwrap_err();
+        assert!(format!("{refused:?}").contains("OPERATIONS_SOURCE_UNAVAILABLE"));
+
+        // The lent unit flows through the repository exactly as composition will call it.
+        let mut repository = PgOperationsRead::new(&mut tx);
+        let unit = repository.connection();
+        let lent = port
+            .visible(
+                unit,
+                &exception_row("e-lent", "staff_task", "task-visible", "company"),
+            )
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(lent.id, "task-visible");
+        drop(repository);
         tx.rollback().await.unwrap();
     })
     .await;
