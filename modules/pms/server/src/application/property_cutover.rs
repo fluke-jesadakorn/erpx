@@ -89,6 +89,7 @@ mod tests {
             accounts: crate::domain::property_cutover::CutoverAccounts::default(),
             approved_by: Some("reviewer".into()),
             branch_id: "north".into(),
+            pricing: crate::domain::import_simulate::PricingConfig::default(),
         }
     }
 

@@ -400,34 +400,34 @@ pub struct PreviewReport {
 
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct OpeningDef {
+pub(crate) struct OpeningDef {
     #[serde(default)]
-    due: i64,
+    pub(crate) due: i64,
     #[serde(default)]
-    advance: i64,
+    pub(crate) advance: i64,
     #[serde(default)]
-    advance_tax: i64,
+    pub(crate) advance_tax: i64,
     #[serde(default)]
-    deposit: i64,
+    pub(crate) deposit: i64,
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct ReservationDef {
-    key: String,
-    guest_key: String,
-    type_key: String,
-    rate_key: String,
+pub(crate) struct ReservationDef {
+    pub(crate) key: String,
+    pub(crate) guest_key: String,
+    pub(crate) type_key: String,
+    pub(crate) rate_key: String,
     #[serde(default)]
-    room_key: Option<String>,
-    arrival: String,
-    departure: String,
-    adults: i64,
-    state: String,
+    pub(crate) room_key: Option<String>,
+    pub(crate) arrival: String,
+    pub(crate) departure: String,
+    pub(crate) adults: i64,
+    pub(crate) state: String,
     #[serde(default)]
-    opening_invoice_id: Option<String>,
+    pub(crate) opening_invoice_id: Option<String>,
     #[serde(default)]
-    opening: OpeningDef,
+    pub(crate) opening: OpeningDef,
 }
 
 /// Mirror of the retained `pmsImportSchema` (strict top level, zod defaults
@@ -435,68 +435,62 @@ struct ReservationDef {
 /// checks the simulation performs before invoking the PMS engine.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct ImportDef {
-    property_id: String,
-    expected_version: i64,
-    cutover_date: String,
-    source: String,
-    currency: String,
-    room_types: Vec<serde_json::Value>,
-    rooms: Vec<RoomDef>,
-    rates: Vec<RateDef>,
-    guests: Vec<GuestDef>,
-    reservations: Vec<ReservationDef>,
+pub(crate) struct ImportDef {
+    pub(crate) property_id: String,
+    pub(crate) expected_version: i64,
+    pub(crate) cutover_date: String,
+    pub(crate) source: String,
+    pub(crate) currency: String,
+    pub(crate) room_types: Vec<serde_json::Value>,
+    pub(crate) rooms: Vec<RoomDef>,
+    pub(crate) rates: Vec<RateDef>,
+    pub(crate) guests: Vec<GuestDef>,
+    pub(crate) reservations: Vec<ReservationDef>,
 }
 
 // Row shapes are validated from `Value` below where a field name needs care;
 // typed rows keep the checks readable.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct RoomDef {
-    key: String,
+pub(crate) struct RoomDef {
+    pub(crate) key: String,
     #[serde(default)]
-    existing_id: Option<String>,
-    number: String,
-    type_key: String,
+    pub(crate) existing_id: Option<String>,
+    pub(crate) number: String,
+    pub(crate) type_key: String,
     #[serde(default)]
-    #[allow(dead_code)]
-    building: String,
+    pub(crate) building: String,
     #[serde(default)]
-    #[allow(dead_code)]
-    floor: String,
+    pub(crate) floor: String,
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct RateDef {
-    key: String,
+pub(crate) struct RateDef {
+    pub(crate) key: String,
     #[serde(default)]
-    existing_id: Option<String>,
-    name: String,
-    type_key: String,
+    pub(crate) existing_id: Option<String>,
+    pub(crate) name: String,
+    pub(crate) type_key: String,
     #[serde(rename = "from")]
-    from_date: String,
-    to: String,
-    price_minor: i64,
+    pub(crate) from_date: String,
+    pub(crate) to: String,
+    pub(crate) price_minor: i64,
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct GuestDef {
-    key: String,
+pub(crate) struct GuestDef {
+    pub(crate) key: String,
     #[serde(default)]
-    #[allow(dead_code)]
-    existing_id: Option<String>,
+    pub(crate) existing_id: Option<String>,
     #[serde(default)]
-    #[allow(dead_code)]
-    party_id: Option<String>,
-    name: String,
+    pub(crate) party_id: Option<String>,
+    pub(crate) name: String,
     #[serde(default)]
-    #[allow(dead_code)]
-    email: String,
+    pub(crate) email: String,
     #[serde(default)]
-    #[allow(dead_code)]
-    phone: String,
+    pub(crate) phone: String,
 }
 
 fn bounded(value: &str, max: usize) -> bool {
@@ -558,7 +552,7 @@ fn minor(value: i64) -> bool {
     (0..=1_000_000_000).contains(&value)
 }
 
-fn parse_definition(raw: &str) -> Result<ImportDef, BusinessError> {
+pub(crate) fn parse_definition(raw: &str) -> Result<ImportDef, BusinessError> {
     let def: ImportDef = serde_json::from_str(raw).map_err(|_| invalid())?;
     // roomTypes rows carry no reference, so validate them from Value to avoid
     // a dedicated type for a category only counts and keys are read from.

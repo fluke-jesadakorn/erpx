@@ -286,6 +286,43 @@ async fn room_summary(
     })
 }
 
+/// The snapshot records the PMS cutover-import simulation reads
+/// (`domain::import_simulate` planners): every room type, room, rate,
+/// guest, reservation, guest account, stay, block and task row of one
+/// property, loaded through this module's existing bounded kind read
+/// (`kind_records`, the room-board owner plan) so no new statement is
+/// introduced. Kinds the planners never read (entries, shifts, nights)
+/// stay out. A kind over its bound — or a snapshot over `MAX_RECORDS`
+/// in total — fails closed with the board read limit instead of
+/// silently truncating the simulation input. The caller owns the
+/// connection and its unit; no lock is taken here.
+pub(crate) async fn import_snapshot_records(
+    c: &mut PgConnection,
+    property_id: &str,
+) -> Result<Vec<PmsRecord>, Error> {
+    let mut records = Vec::new();
+    for (kind, limit) in [
+        ("room_type", 500),
+        ("room", 500),
+        ("rate", 500),
+        ("guest", 4_000),
+        ("reservation", 4_000),
+        ("guest_account", 4_000),
+        ("stay", 4_000),
+        ("block", 1_000),
+        ("task", 1_000),
+    ] {
+        records.extend(kind_records(c, property_id, kind, limit).await?);
+        if records.len() > crate::domain::room_board::MAX_RECORDS {
+            return Err(read_limit(
+                "The hotel has more records than this import simulation can read.",
+            )
+            .into());
+        }
+    }
+    Ok(records)
+}
+
 fn push_unique(records: &mut Vec<PmsRecord>, rows: Vec<PmsRecord>) {
     let mut seen: std::collections::BTreeSet<String> =
         records.iter().map(|row| row.id.clone()).collect();

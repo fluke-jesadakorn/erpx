@@ -42,7 +42,7 @@
 //! sparse legacy rows use the JS-truthiness helpers' defaults.
 use super::pms_import::PreviewReportError;
 use super::room_board::{cp_len, ecma_trim, parse_date, PmsRecord};
-use erpx_platform_shared_server::public::FailureKind;
+use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
@@ -112,6 +112,70 @@ impl SimulateError {
             row: format!("{category}.{key}"),
             code: self.code.clone(),
             message: self.message.clone(),
+        }
+    }
+}
+
+impl SimulateError {
+    /// The [`BusinessError`] an abort-class failure surfaces as at the
+    /// command boundary (the retained simulation throws it out of the
+    /// whole import command). `BusinessError` carries only static
+    /// code/message text, so the abort constructors' closed code set is
+    /// matched back to its static literals; the structural messages are
+    /// the planners' static texts, preserved verbatim where known.
+    pub fn abort_business_error(&self) -> BusinessError {
+        match self.code.as_str() {
+            "PMS_RECORD_NOT_FOUND" => BusinessError::new(
+                FailureKind::NotFound,
+                "PMS_RECORD_NOT_FOUND",
+                "PMS_RECORD_NOT_FOUND",
+            ),
+            "PMS_STAY_TOO_LONG" => BusinessError::new(
+                FailureKind::Unavailable,
+                "PMS_STAY_TOO_LONG",
+                "PMS_STAY_TOO_LONG",
+            ),
+            "PMS_IMPORT_SIMULATE_INVALID" => {
+                let message = match self.message.as_str() {
+                    "Invalid collection method" => "Invalid collection method",
+                    "Invalid collection policy" => "Invalid collection policy",
+                    "Invalid child bands" => "Invalid child bands",
+                    "Child age range is reversed" => "Child age range is reversed",
+                    "Child age ranges overlap" => "Child age ranges overlap",
+                    "Review the rate details" => "Review the rate details",
+                    "Review the guest details" => "Review the guest details",
+                    "Review the room type details" => "Review the room type details",
+                    "Review the room details" => "Review the room details",
+                    "Review the reservation details" => "Review the reservation details",
+                    "Review the stay assignment" => "Review the stay assignment",
+                    "Missing reservation uuid" => "Missing reservation uuid",
+                    "Invalid block picked stays" => "Invalid block picked stays",
+                    "Invalid reservation history" => "Invalid reservation history",
+                    "Opening totals overflow" => "Opening totals overflow",
+                    _ => "Review the import simulation details.",
+                };
+                BusinessError::new(
+                    FailureKind::InvalidInput,
+                    "PMS_IMPORT_SIMULATE_INVALID",
+                    message,
+                )
+            }
+            _ => match self.kind {
+                FailureKind::NotFound => BusinessError::new(
+                    FailureKind::NotFound,
+                    "PMS_RECORD_NOT_FOUND",
+                    "PMS_RECORD_NOT_FOUND",
+                ),
+                FailureKind::Unavailable => BusinessError::new(
+                    FailureKind::Unavailable,
+                    "PMS_STAY_TOO_LONG",
+                    "PMS_STAY_TOO_LONG",
+                ),
+                _ => BusinessError::invalid(
+                    "PMS_IMPORT_SIMULATE_INVALID",
+                    "Review the import simulation details.",
+                ),
+            },
         }
     }
 }
@@ -2658,6 +2722,274 @@ pub struct ImportDefinition<'a> {
     pub reservations: &'a [ImportReservationRow<'a>],
 }
 
+/// Owned room-type row of a parsed definition (see [`parse_import_definition`]).
+#[derive(Clone, Debug)]
+pub struct OwnedRoomTypeRow {
+    pub key: String,
+    pub existing_id: Option<String>,
+    pub name: String,
+    pub capacity: i64,
+    pub amenities: String,
+}
+
+/// Owned room row of a parsed definition.
+#[derive(Clone, Debug)]
+pub struct OwnedRoomRow {
+    pub key: String,
+    pub existing_id: Option<String>,
+    pub number: String,
+    pub type_key: String,
+    pub building: String,
+    pub floor: String,
+}
+
+/// Owned rate row of a parsed definition.
+#[derive(Clone, Debug)]
+pub struct OwnedRateRow {
+    pub key: String,
+    pub existing_id: Option<String>,
+    pub name: String,
+    pub type_key: String,
+    pub from: String,
+    pub to: String,
+    pub price_minor: i64,
+}
+
+/// Owned guest row of a parsed definition.
+#[derive(Clone, Debug)]
+pub struct OwnedGuestRow {
+    pub key: String,
+    pub existing_id: Option<String>,
+    pub party_id: Option<String>,
+    pub name: String,
+    pub email: String,
+    pub phone: String,
+}
+
+/// Owned reservation row of a parsed definition.
+#[derive(Clone, Debug)]
+pub struct OwnedReservationRow {
+    pub key: String,
+    pub guest_key: String,
+    pub type_key: String,
+    pub rate_key: String,
+    pub room_key: Option<String>,
+    pub arrival: String,
+    pub departure: String,
+    pub adults: i64,
+    pub state: String,
+    pub opening_invoice_id: Option<String>,
+    pub opening_due: i64,
+    pub opening_advance: i64,
+    pub opening_advance_tax: i64,
+    pub opening_deposit: i64,
+}
+
+/// A definition JSON fact parsed once into owned rows the orchestrator
+/// consumes through [`OwnedDefinition::borrowed_rows`]. Validation is the
+/// retained import definition validation (`pms_import::parse_definition`,
+/// applied again by `validate_preview_report` at preview time); this
+/// projection adds no rule of its own.
+#[derive(Clone, Debug)]
+pub struct OwnedDefinition {
+    pub source: String,
+    pub cutover_date: String,
+    pub room_types: Vec<OwnedRoomTypeRow>,
+    pub rooms: Vec<OwnedRoomRow>,
+    pub rates: Vec<OwnedRateRow>,
+    pub guests: Vec<OwnedGuestRow>,
+    pub reservations: Vec<OwnedReservationRow>,
+}
+
+/// The borrowed row slices over an [`OwnedDefinition`]'s strings, built
+/// for one simulation run in the caller's scope.
+#[derive(Clone, Debug)]
+pub struct BorrowedDefinition<'a> {
+    pub room_types: Vec<ImportRoomTypeRow<'a>>,
+    pub rooms: Vec<ImportRoomRow<'a>>,
+    pub rates: Vec<ImportRateRow<'a>>,
+    pub guests: Vec<ImportGuestRow<'a>>,
+    pub reservations: Vec<ImportReservationRow<'a>>,
+}
+
+impl BorrowedDefinition<'_> {
+    /// The [`ImportDefinition`] over these rows.
+    pub fn definition(&self) -> ImportDefinition<'_> {
+        ImportDefinition {
+            room_types: &self.room_types,
+            rooms: &self.rooms,
+            rates: &self.rates,
+            guests: &self.guests,
+            reservations: &self.reservations,
+        }
+    }
+}
+
+impl OwnedDefinition {
+    /// Project the owned rows into borrowed planner rows over this
+    /// definition's strings.
+    pub fn borrowed_rows(&self) -> BorrowedDefinition<'_> {
+        BorrowedDefinition {
+            room_types: self
+                .room_types
+                .iter()
+                .map(|row| ImportRoomTypeRow {
+                    key: &row.key,
+                    existing_id: row.existing_id.as_deref(),
+                    name: &row.name,
+                    capacity: row.capacity,
+                    amenities: &row.amenities,
+                })
+                .collect(),
+            rooms: self
+                .rooms
+                .iter()
+                .map(|row| ImportRoomRow {
+                    key: &row.key,
+                    existing_id: row.existing_id.as_deref(),
+                    number: &row.number,
+                    type_key: &row.type_key,
+                    building: &row.building,
+                    floor: &row.floor,
+                })
+                .collect(),
+            rates: self
+                .rates
+                .iter()
+                .map(|row| ImportRateRow {
+                    key: &row.key,
+                    existing_id: row.existing_id.as_deref(),
+                    name: &row.name,
+                    type_key: &row.type_key,
+                    from: &row.from,
+                    to: &row.to,
+                    price_minor: row.price_minor,
+                })
+                .collect(),
+            guests: self
+                .guests
+                .iter()
+                .map(|row| ImportGuestRow {
+                    key: &row.key,
+                    existing_id: row.existing_id.as_deref(),
+                    party_id: row.party_id.as_deref(),
+                    name: &row.name,
+                    email: &row.email,
+                    phone: &row.phone,
+                })
+                .collect(),
+            reservations: self
+                .reservations
+                .iter()
+                .map(|row| ImportReservationRow {
+                    key: &row.key,
+                    guest_key: &row.guest_key,
+                    type_key: &row.type_key,
+                    rate_key: &row.rate_key,
+                    room_key: row.room_key.as_deref(),
+                    arrival: &row.arrival,
+                    departure: &row.departure,
+                    adults: row.adults,
+                    state: &row.state,
+                    opening_invoice_id: row.opening_invoice_id.as_deref(),
+                    opening_due: row.opening_due,
+                    opening_advance: row.opening_advance,
+                    opening_advance_tax: row.opening_advance_tax,
+                    opening_deposit: row.opening_deposit,
+                })
+                .collect(),
+        }
+    }
+}
+
+/// Parse one stored definition JSON fact for the simulation wiring. The
+/// room-type rows ride validation as JSON values, so their projected
+/// fields are read back from that already-validated shape; every other
+/// category reuses the typed rows `validate_preview_report` checks.
+pub fn parse_import_definition(definition_json: &str) -> Result<OwnedDefinition, BusinessError> {
+    let def = super::pms_import::parse_definition(definition_json)?;
+    let mut room_types = Vec::with_capacity(def.room_types.len());
+    for row in &def.room_types {
+        let text = |field: &str| row.get(field).and_then(Value::as_str);
+        let (Some(key), Some(name), Some(capacity)) = (
+            text("key"),
+            text("name"),
+            row.get("capacity").and_then(Value::as_i64),
+        ) else {
+            return Err(super::pms_import::invalid());
+        };
+        room_types.push(OwnedRoomTypeRow {
+            key: key.to_owned(),
+            existing_id: text("existingId").map(str::to_owned),
+            name: name.to_owned(),
+            capacity,
+            amenities: text("amenities").unwrap_or_default().to_owned(),
+        });
+    }
+    Ok(OwnedDefinition {
+        source: def.source,
+        cutover_date: def.cutover_date,
+        room_types,
+        rooms: def
+            .rooms
+            .into_iter()
+            .map(|row| OwnedRoomRow {
+                key: row.key,
+                existing_id: row.existing_id,
+                number: row.number,
+                type_key: row.type_key,
+                building: row.building,
+                floor: row.floor,
+            })
+            .collect(),
+        rates: def
+            .rates
+            .into_iter()
+            .map(|row| OwnedRateRow {
+                key: row.key,
+                existing_id: row.existing_id,
+                name: row.name,
+                type_key: row.type_key,
+                from: row.from_date,
+                to: row.to,
+                price_minor: row.price_minor,
+            })
+            .collect(),
+        guests: def
+            .guests
+            .into_iter()
+            .map(|row| OwnedGuestRow {
+                key: row.key,
+                existing_id: row.existing_id,
+                party_id: row.party_id,
+                name: row.name,
+                email: row.email,
+                phone: row.phone,
+            })
+            .collect(),
+        reservations: def
+            .reservations
+            .into_iter()
+            .map(|row| OwnedReservationRow {
+                key: row.key,
+                guest_key: row.guest_key,
+                type_key: row.type_key,
+                rate_key: row.rate_key,
+                room_key: row.room_key,
+                arrival: row.arrival,
+                departure: row.departure,
+                adults: row.adults,
+                state: row.state,
+                opening_invoice_id: row.opening_invoice_id,
+                opening_due: row.opening.due,
+                opening_advance: row.opening.advance,
+                opening_advance_tax: row.opening.advance_tax,
+                opening_deposit: row.opening.deposit,
+            })
+            .collect(),
+    })
+}
+
 /// Inputs for one simulation run. `cutover_date` is the definition's
 /// cutover (opening rules; `import.ts:204-211,236`); `business_date` is
 /// the snapshot property's business date the engine reads (group
@@ -4918,5 +5250,69 @@ mod tests {
                 && error.message == "Duplicate source key: res1"
         }));
         assert_eq!(output.links.len(), 1);
+    }
+
+    #[test]
+    fn parse_import_definition_projects_the_validated_rows() {
+        let raw = json!({
+            "propertyId": "p", "expectedVersion": 1, "cutoverDate": "2026-01-01",
+            "source": "legacy", "currency": "THB",
+            "roomTypes": [{"key": "std", "name": "Standard", "capacity": 2, "amenities": "tv"}],
+            "rooms": [{"key": "r1", "number": "101", "typeKey": "std", "building": "Main"}],
+            "rates": [{"key": "base", "name": "Base", "typeKey": "std",
+                       "from": "2026-01-01", "to": "2026-12-31", "priceMinor": 100000}],
+            "guests": [{"key": "g1", "name": "Guest One", "partyId": "party-1"}],
+            "reservations": [{"key": "res1", "guestKey": "g1", "typeKey": "std", "rateKey": "base",
+                              "roomKey": "r1", "arrival": "2026-01-02", "departure": "2026-01-05",
+                              "adults": 1, "state": "reserved",
+                              "opening": {"due": 0, "advance": 500, "advanceTax": 0, "deposit": 100}}]
+        })
+        .to_string();
+        let owned = parse_import_definition(&raw).unwrap();
+        assert_eq!(owned.source, "legacy");
+        assert_eq!(owned.cutover_date, "2026-01-01");
+        assert_eq!(owned.room_types[0].amenities, "tv");
+        assert_eq!(owned.rooms[0].building, "Main");
+        assert_eq!(owned.rooms[0].floor, "");
+        assert_eq!(owned.guests[0].party_id.as_deref(), Some("party-1"));
+        assert_eq!(owned.reservations[0].opening_deposit, 100);
+        let borrowed = owned.borrowed_rows();
+        let definition = borrowed.definition();
+        assert_eq!(definition.room_types.len(), 1);
+        assert_eq!(definition.reservations[0].key, "res1");
+        // The projected rows simulate end to end.
+        let output = simulate_import(
+            Vec::new(),
+            &SimulateInput {
+                batch_id: "batch-1",
+                cutover_date: &owned.cutover_date,
+                business_date: &owned.cutover_date,
+                now: 42,
+                user_id: "user-1",
+                source: &owned.source,
+                pricing: PricingConfig::default(),
+                definition,
+            },
+        )
+        .unwrap();
+        assert!(output.report.can_approve);
+        assert_eq!(output.links.len(), 1);
+        assert!(parse_import_definition("{}").is_err());
+    }
+
+    #[test]
+    fn abort_errors_map_to_their_static_business_codes() {
+        let error = existing_record_missing_error().abort_business_error();
+        assert_eq!(error.code, "PMS_RECORD_NOT_FOUND");
+        assert_eq!(error.kind, FailureKind::NotFound);
+        let error = SimulateError::invalid("Review the rate details").abort_business_error();
+        assert_eq!(error.code, "PMS_IMPORT_SIMULATE_INVALID");
+        assert_eq!(error.message, "Review the rate details");
+        assert_eq!(error.kind, FailureKind::InvalidInput);
+        let too_long = date_range("2026-01-01", "2029-01-01").unwrap_err();
+        assert!(too_long.abort);
+        let error = too_long.abort_business_error();
+        assert_eq!(error.code, "PMS_STAY_TOO_LONG");
+        assert_eq!(error.kind, FailureKind::Unavailable);
     }
 }

@@ -15,6 +15,7 @@
 //! `approvedBy` and the five opening-verification control accounts under
 //! `accounts` (`domain/pms-model.ts` `Property`/`Config`). No SQL, no
 //! locking and no cross-owner value lives here.
+use crate::domain::import_simulate::PricingConfig;
 use crate::domain::room_board::PmsPropertyRow;
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use serde_json::Value;
@@ -49,6 +50,10 @@ pub struct CutoverFacts {
     /// (the retained flow treats every falsy value as unapproved).
     pub approved_by: Option<String>,
     pub branch_id: String,
+    /// Nightly tax/service pricing (`config.taxBps`/`serviceBps`/
+    /// `taxInclusive`) the import simulation prices reservations with;
+    /// absent keys take the retained `defaultConfig` zeroes.
+    pub pricing: PricingConfig,
 }
 
 pub fn request_invalid() -> BusinessError {
@@ -122,6 +127,23 @@ pub fn project_cutover_facts(
             .filter(|value| !value.is_empty())
             .map(str::to_owned)
     };
+    // Same fail-closed bounds the reservation tax read applies: absent keys
+    // are the `defaultConfig` zeroes, present-but-invalid pricing fails.
+    let bps = |key: &str| -> Result<i64, BusinessError> {
+        match config.get(key) {
+            None => Ok(0),
+            Some(Value::Number(value)) => value
+                .as_i64()
+                .filter(|amount| (0..=10_000).contains(amount))
+                .ok_or_else(read_invalid),
+            Some(_) => Err(read_invalid()),
+        }
+    };
+    let tax_inclusive = match config.get("taxInclusive") {
+        None => false,
+        Some(Value::Bool(value)) => *value,
+        Some(_) => return Err(read_invalid()),
+    };
     Ok(Some(CutoverFacts {
         property_version: row.version,
         business_date: row.business_date.clone(),
@@ -137,6 +159,11 @@ pub fn project_cutover_facts(
         },
         approved_by: config_text(&config, "approvedBy"),
         branch_id: row.branch_id.clone(),
+        pricing: PricingConfig {
+            tax_bps: bps("taxBps")?,
+            service_bps: bps("serviceBps")?,
+            tax_inclusive,
+        },
     }))
 }
 
@@ -224,6 +251,8 @@ mod tests {
                 },
                 approved_by: Some("reviewer".into()),
                 branch_id: "north".into(),
+                // The test config carries no pricing keys: defaults.
+                pricing: PricingConfig::default(),
             }
         );
     }
@@ -265,6 +294,41 @@ mod tests {
         assert_eq!(
             project_cutover_facts(&bad, "company").unwrap_err().code,
             "PMS_CUTOVER_FACTS_READ_INVALID"
+        );
+        // Present-but-invalid pricing fails closed like malformed config.
+        for pricing in [
+            json!({"taxBps": "700"}),
+            json!({"serviceBps": 10_001}),
+            json!({"taxInclusive": "yes"}),
+        ] {
+            let mut value = config();
+            value
+                .as_object_mut()
+                .unwrap()
+                .extend(pricing.as_object().unwrap().clone());
+            assert_eq!(
+                project_cutover_facts(&row("company", value), "company")
+                    .unwrap_err()
+                    .code,
+                "PMS_CUTOVER_FACTS_READ_INVALID"
+            );
+        }
+        // Valid pricing keys project onto the simulation pricing config.
+        let mut value = config();
+        let object = value.as_object_mut().unwrap();
+        object.insert("taxBps".into(), json!(700));
+        object.insert("serviceBps".into(), json!(1_000));
+        object.insert("taxInclusive".into(), json!(true));
+        assert_eq!(
+            project_cutover_facts(&row("company", value), "company")
+                .unwrap()
+                .unwrap()
+                .pricing,
+            PricingConfig {
+                tax_bps: 700,
+                service_bps: 1_000,
+                tax_inclusive: true,
+            }
         );
     }
 

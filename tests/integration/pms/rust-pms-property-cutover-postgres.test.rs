@@ -104,6 +104,11 @@ async fn cutover_facts_and_gate_read_the_property_row() {
         assert_eq!(facts.chart_id.as_deref(), Some("chart-1"));
         assert_eq!(facts.approved_by.as_deref(), Some("reviewer"));
         assert_eq!(facts.branch_id, "north");
+        // Nightly pricing projects from the same config row for the
+        // import simulation (config taxBps 700 / serviceBps 1000).
+        assert_eq!(facts.pricing.tax_bps, 700);
+        assert_eq!(facts.pricing.service_bps, 1_000);
+        assert!(!facts.pricing.tax_inclusive);
         assert!(
             check_cutover(&facts, 3, "2026-11-01").is_ok(),
             "the seeded approved THB property passes the retained gate"
@@ -201,6 +206,7 @@ async fn import_batch_facts_and_gate_delegation_read_the_stored_rows() {
         assert_eq!(batch.property_id, "property-1");
         assert_eq!(batch.expected_version, 3);
         assert_eq!(batch.cutover_date, "2026-11-01");
+        assert_eq!(batch.definition_json, "{}");
         assert_eq!(batch.created_by, "maker");
         assert_eq!(batch.approved_by, None);
         assert_eq!(batch.opening_journal_id, None);
@@ -264,6 +270,70 @@ async fn import_batch_facts_and_gate_delegation_read_the_stored_rows() {
             PgTransactionError::Business(error) => assert_eq!(error.code, "PMS_NOT_FOUND"),
             other => panic!("unexpected error: {other:?}"),
         }
+    })
+    .await;
+}
+
+/// The import snapshot load returns exactly the kinds the simulation
+/// planners inspect for one property — on the command connection, in
+/// the owner read's kind order — and nothing from another property or
+/// of a kind the planners never read.
+#[tokio::test]
+async fn import_snapshot_records_loads_only_planner_kinds_for_the_property() {
+    fixture::with_database(2, |holding| async move {
+        migrate(&holding).await;
+        property(
+            &holding,
+            "property-1",
+            "company",
+            "north",
+            config(Some("reviewer")),
+        )
+        .await;
+        property(
+            &holding,
+            "property-2",
+            "company",
+            "south",
+            config(Some("reviewer")),
+        )
+        .await;
+        for (id, property_id, kind) in [
+            ("rt-1", "property-1", "room_type"),
+            ("rm-1", "property-1", "room"),
+            ("rate-1", "property-1", "rate"),
+            ("g-1", "property-1", "guest"),
+            ("res-1", "property-1", "reservation"),
+            ("stay-1", "property-1", "stay"),
+            ("block-1", "property-1", "block"),
+            ("task-1", "property-1", "task"),
+            // Never read by the simulation planners.
+            ("entry-1", "property-1", "entry"),
+            // Another property's snapshot stays out.
+            ("rt-2", "property-2", "room_type"),
+        ] {
+            sqlx::query(
+                "INSERT INTO pms_records(id,property_id,kind,data_json,version,updated_at) VALUES($1,$2,$3,'{}',1,1)",
+            )
+            .bind(id)
+            .bind(property_id)
+            .bind(kind)
+            .execute(holding.raw())
+            .await
+            .unwrap();
+        }
+
+        let mut tx = holding.raw().begin().await.unwrap();
+        let actor = PmsImportActor::new("maker", "assignment", "company", "{}");
+        let mut repo = PgPmsImportCommand::new(&mut tx, &actor);
+        let records = repo.snapshot_records("property-1").await.unwrap();
+        let ids: Vec<&str> = records.iter().map(|record| record.id.as_str()).collect();
+        assert_eq!(
+            ids,
+            ["rt-1", "rm-1", "rate-1", "g-1", "res-1", "stay-1", "block-1", "task-1"]
+        );
+        assert_eq!(records[0].kind, "room_type");
+        assert!(repo.snapshot_records("property-x").await.unwrap().is_empty());
     })
     .await;
 }

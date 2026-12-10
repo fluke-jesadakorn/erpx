@@ -228,7 +228,7 @@ impl PmsImportCommandRepository for PgPmsImportCommand<'_> {
         Box::pin(async move {
             self.read_ready().await?;
             let row = sqlx::query(
-                "SELECT state,version,property_id,cutover_date,property_version,\
+                "SELECT state,version,property_id,cutover_date,property_version,definition_json,\
                  created_by,approved_by,opening_journal_id \
                  FROM pms_import_batches WHERE id=$1 AND company_id=$2",
             )
@@ -245,6 +245,7 @@ impl PmsImportCommandRepository for PgPmsImportCommand<'_> {
             let property_id = row.try_get::<String, _>("property_id")?;
             let cutover_date = row.try_get::<String, _>("cutover_date")?;
             let expected_version = i64::from(row.try_get::<i32, _>("property_version")?);
+            let definition_json = row.try_get::<String, _>("definition_json")?;
             let created_by = row.try_get::<String, _>("created_by")?;
             let approved_by = row.try_get::<Option<String>, _>("approved_by")?;
             let opening_journal_id = row.try_get::<Option<String>, _>("opening_journal_id")?;
@@ -254,6 +255,7 @@ impl PmsImportCommandRepository for PgPmsImportCommand<'_> {
                 property_id,
                 expected_version,
                 cutover_date,
+                definition_json,
                 created_by,
                 approved_by,
                 opening_journal_id,
@@ -267,11 +269,14 @@ impl PmsImportCommandRepository for PgPmsImportCommand<'_> {
         property_id: &'a str,
         expected_version: i64,
         cutover_date: &'a str,
-    ) -> PmsImportCommandFuture<'a, (), Self::Error> {
+    ) -> PmsImportCommandFuture<'a, crate::domain::property_cutover::CutoverFacts, Self::Error>
+    {
         Box::pin(async move {
             self.read_ready().await?;
             // The merged property-cutover port on this command's own
             // connection/unit; its read reuses the room-board property row.
+            // The command consumes the gated facts (pricing included) the
+            // import simulation prices with.
             let mut cutover = PgPmsPropertyCutover::new(&mut *self.connection);
             crate::application::property_cutover::check_property_cutover(
                 company,
@@ -281,7 +286,20 @@ impl PmsImportCommandRepository for PgPmsImportCommand<'_> {
                 &mut cutover,
             )
             .await
-            .map(|_| ())
+        })
+    }
+
+    fn snapshot_records<'a>(
+        &'a mut self,
+        property_id: &'a str,
+    ) -> PmsImportCommandFuture<'a, Vec<crate::domain::room_board::PmsRecord>, Self::Error> {
+        Box::pin(async move {
+            self.read_ready().await?;
+            // The room-board owner read on this command's own connection:
+            // its existing bounded kind read loads exactly the kinds the
+            // simulation planners inspect, so no new statement is added.
+            crate::adapters::room_board::import_snapshot_records(&mut *self.connection, property_id)
+                .await
         })
     }
 

@@ -103,6 +103,31 @@ describe('PMS import-batch list Next route retirement', () => {
     ).toBe(2);
   });
 
+  it('wires the import simulation into preview, approve and applied', () => {
+    const application = read('modules/pms/server/src/application/pms_import.rs');
+    // One shared simulation builder: preview runs as the actor, approve
+    // and applied re-simulate as the batch preparer.
+    expect(application).toContain('&actor.user_id,');
+    expect(application.split('simulation_input(').length - 1).toBe(3);
+    expect(application).toContain('&batch.created_by,');
+    expect(application).toContain('simulate_import(records, input)');
+    expect(application).toContain('repository.snapshot_records(property_id).await?');
+    expect(application).toContain('"PMS_IMPORT_ERRORS"');
+    expect(application).toContain('Correct all preview errors before approval.');
+    expect(application).toContain('Preview contains errors.');
+    // The cross-check stays the persisted-report guard.
+    expect(application).toContain('validate_preview_report(');
+    const postgres = read('modules/pms/server/src/adapters/pms_import_postgres.rs');
+    expect(postgres).toContain('definition_json');
+    expect(postgres).toContain('import_snapshot_records(');
+    // The snapshot load is the room-board owner read, not new SQL here.
+    const board = read('modules/pms/server/src/adapters/room_board.rs');
+    expect(board).toContain('pub(crate) async fn import_snapshot_records(');
+    expect(board).toContain('kind_records(c, property_id, kind, limit).await?');
+    // verify_opening stays a marked next step, not a silent call.
+    expect(application).toContain('NEXT STEP — verify_opening bind (not wired in this slice)');
+  });
+
   it('routes only the bounded GET read through the proposed native path entry', () => {
     const environment = {
       ERPX_DEV_NATIVE_PATHS: 'acme.jesadakorn.com|GET|/api/v1/holdings/acme/pms/imports',

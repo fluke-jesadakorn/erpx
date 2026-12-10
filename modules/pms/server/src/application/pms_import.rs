@@ -5,11 +5,17 @@
 //! input validation, exact idempotency replay, optimistic batch transitions and
 //! the command receipt/audit/outbox ledger written in the caller's transaction.
 //! It never opens another transaction and writes no other owner's rows.
+use crate::domain::import_simulate::{
+    ImportDefinition, PricingConfig, SimulateInput, SimulateOutput, parse_import_definition,
+    simulate_import,
+};
 use crate::domain::pms_import::{
     AppliedInput, ApproveInput, BalanceInput, BatchState, DocumentInput, ImportPocket,
     PmsImportCommandKind, PmsImportInput, PreviewInput, PropertyInput, invalid, native_command_id,
     plan_batch_transition,
 };
+use crate::domain::property_cutover::CutoverFacts;
+use crate::domain::room_board::PmsRecord;
 use erpx_platform_shared_server::public::{BusinessError, CompanyId, FailureKind};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -122,10 +128,12 @@ pub struct AppliedWrite<'a> {
 /// batch state/version plus the property the definition was previewed
 /// against and that definition's expected property version / cutover date
 /// (the `property_id`, `property_version` and `cutover_date` columns written
-/// by preview), which the cutover gate consumes. `created_by` is the preview
-/// preparer the approver must be independent of; `approved_by` is consumed
-/// by the apply approval check, and `opening_journal_id` is carried for the
-/// opening verification that consumes it after this slice.
+/// by preview), which the cutover gate consumes. `definition_json` is the
+/// stored definition approve/applied re-simulate from. `created_by` is the
+/// preview preparer the approver must be independent of and the actor the
+/// re-simulations run as; `approved_by` is consumed by the apply approval
+/// check, and `opening_journal_id` is carried for the opening verification
+/// that consumes it after this slice.
 #[derive(Clone, Debug)]
 pub struct BatchFacts {
     pub state: BatchState,
@@ -133,6 +141,7 @@ pub struct BatchFacts {
     pub property_id: String,
     pub expected_version: i64,
     pub cutover_date: String,
+    pub definition_json: String,
     pub created_by: String,
     pub approved_by: Option<String>,
     pub opening_journal_id: Option<String>,
@@ -164,8 +173,10 @@ pub trait PmsImportCommandRepository: Send {
         id: &'a str,
     ) -> PmsImportCommandFuture<'a, Option<BatchFacts>, Self::Error>;
     /// Apply the retained property-cutover gate (`checkCutover`) for one
-    /// Company-scoped property on this repository's own unit. Real adapters
-    /// resolve the merged property-cutover port on the same connection
+    /// Company-scoped property on this repository's own unit and return the
+    /// gated facts (business date, chart/accounts and nightly pricing the
+    /// simulation consumes). Real adapters resolve the merged
+    /// property-cutover port on the same connection
     /// (`PgPmsPropertyCutover::new(connection)`); no SQL lives here. Preview
     /// calls it after the replay lookup; approve/applied after the batch
     /// load but before the batch version/state comparison, matching the
@@ -176,7 +187,18 @@ pub trait PmsImportCommandRepository: Send {
         property_id: &'a str,
         expected_version: i64,
         cutover_date: &'a str,
-    ) -> PmsImportCommandFuture<'a, (), Self::Error>;
+    ) -> PmsImportCommandFuture<'a, CutoverFacts, Self::Error>;
+    /// Load the snapshot records the import simulation reads for one
+    /// property on this repository's own unit: the room types, rooms,
+    /// rates, guests, reservations, guest accounts, stays, blocks and
+    /// tasks the pure planners inspect. Real adapters reuse the PMS
+    /// room-board owner read (`adapters::room_board::import_snapshot_records`)
+    /// on the same connection; no SQL lives here. Called only after the
+    /// cutover gate passes, never on a replay.
+    fn snapshot_records<'a>(
+        &'a mut self,
+        property_id: &'a str,
+    ) -> PmsImportCommandFuture<'a, Vec<PmsRecord>, Self::Error>;
     /// Whether `actor_user` and `other_user` are the same person in this
     /// Company (the TS `samePerson` alias semantics). Real adapters resolve
     /// the existing `iam_same_person($1,$2,$3)` SQL function on this unit —
@@ -297,6 +319,46 @@ async fn write_ledger<R: PmsImportCommandRepository>(
         .await
 }
 
+/// Build the one simulation input every import command runs: the batch
+/// and definition cutover (the retained `checkCutover` already proved the
+/// property's open business date equals it, so the engine business date
+/// is the cutover), the command actor, the definition source and the
+/// property pricing from the gated cutover facts.
+fn simulation_input<'a>(
+    batch_id: &'a str,
+    cutover_date: &'a str,
+    user_id: &'a str,
+    source: &'a str,
+    pricing: PricingConfig,
+    now: i64,
+    definition: ImportDefinition<'a>,
+) -> SimulateInput<'a> {
+    SimulateInput {
+        batch_id,
+        cutover_date,
+        business_date: cutover_date,
+        now,
+        user_id,
+        source,
+        pricing,
+        definition,
+    }
+}
+
+/// Load the property snapshot on the command unit and run the pure
+/// simulation orchestrator over it. An abort-class failure (structural
+/// or missing-`existingId` row) fails the whole command with no report,
+/// exactly as the retained simulation throws; collect-class failures
+/// ride in `output.report` and gate at the caller.
+async fn run_simulation<R: PmsImportCommandRepository>(
+    repository: &mut R,
+    property_id: &str,
+    input: &SimulateInput<'_>,
+) -> Result<SimulateOutput, R::Error> {
+    let records = repository.snapshot_records(property_id).await?;
+    simulate_import(records, input).map_err(|error| R::Error::from(error.abort_business_error()))
+}
+
 fn scope_company(actor: &PmsImportActor, company: &CompanyId) -> Result<(), BusinessError> {
     if actor.company_id != company.as_str() {
         return Err(crate::domain::pms_import::conflict(
@@ -334,7 +396,10 @@ pub async fn preview<R: PmsImportCommandRepository>(
     // The report is caller-supplied by the retained split flow, but it is no
     // longer trusted as fact: counts/totals/canApprove must agree with the
     // definition (and its static row rules) before anything is persisted.
-    let report = crate::domain::pms_import::validate_preview_report(
+    // The persisted report is the simulation's own (below), cross-checked
+    // by the same validation; this caller report only vouches the replay
+    // backfill and the pre-replay forged-fact rejection.
+    let caller_report = crate::domain::pms_import::validate_preview_report(
         definition_json,
         report_json,
         property_id,
@@ -342,9 +407,8 @@ pub async fn preview<R: PmsImportCommandRepository>(
         expected_version,
     )
     .map_err(R::Error::from)?;
-    let report_value = serde_json::to_value(&report).map_err(|_| R::Error::from(invalid()))?;
-    let report_json =
-        serde_json::to_string(&report_value).map_err(|_| R::Error::from(invalid()))?;
+    let caller_report_value =
+        serde_json::to_value(&caller_report).map_err(|_| R::Error::from(invalid()))?;
     let native_key = native_command_id(key, PmsImportCommandKind::Preview);
     let (request_hash, prior) = prepared(
         actor,
@@ -360,13 +424,15 @@ pub async fn preview<R: PmsImportCommandRepository>(
         // backfill the just-validated report so replays answer the same
         // complete receipt the first call now returns.
         if let Some(object) = result.as_object_mut() {
-            object.entry("report").or_insert(report_value.clone());
+            object
+                .entry("report")
+                .or_insert(caller_report_value.clone());
         }
         return replay(Some(result)).map_err(R::Error::from);
     }
     // Retained order (`application/import.ts:270`): replay first, then the
     // cutover gate, before any ledger or batch write.
-    repository
+    let facts = repository
         .check_property_cutover(
             company.as_str(),
             property_id,
@@ -374,6 +440,40 @@ pub async fn preview<R: PmsImportCommandRepository>(
             cutover_date,
         )
         .await?;
+    // Simulate over the property snapshot exactly as the retained preview
+    // does (`application/import.ts:271`): actor user, definition source
+    // and cutover, property pricing. Abort-class failures fail the whole
+    // preview with no report and no write; collect-class failures ride
+    // in the persisted report (`canApprove` false), as in TS.
+    let definition = parse_import_definition(definition_json).map_err(R::Error::from)?;
+    let borrowed = definition.borrowed_rows();
+    let output = run_simulation(
+        repository,
+        property_id,
+        &simulation_input(
+            batch_id,
+            &definition.cutover_date,
+            &actor.user_id,
+            &definition.source,
+            facts.pricing,
+            now,
+            borrowed.definition(),
+        ),
+    )
+    .await?;
+    let simulated_json =
+        serde_json::to_string(&output.report).map_err(|_| R::Error::from(invalid()))?;
+    let report = crate::domain::pms_import::validate_preview_report(
+        definition_json,
+        &simulated_json,
+        property_id,
+        cutover_date,
+        expected_version,
+    )
+    .map_err(R::Error::from)?;
+    let report_value = serde_json::to_value(&report).map_err(|_| R::Error::from(invalid()))?;
+    let report_json =
+        serde_json::to_string(&report_value).map_err(|_| R::Error::from(invalid()))?;
     let result = json!({"id": batch_id, "state": "preview", "version": 1, "report": report_value});
     write_ledger(
         repository,
@@ -445,7 +545,7 @@ pub async fn approve<R: PmsImportCommandRepository>(
     // Retained gate (`application/import.ts:330`): `checkCutover` runs
     // before the batch version/state comparison below, so a stale,
     // cutover-mismatched or unapproved property wins over a state error.
-    repository
+    let facts = repository
         .check_property_cutover(
             company.as_str(),
             &batch.property_id,
@@ -483,6 +583,47 @@ pub async fn approve<R: PmsImportCommandRepository>(
         )
         .into());
     }
+    // Retained re-simulation (`application/import.ts:335-337`): the stored
+    // definition runs again over the current snapshot as the preparer
+    // (`batch.created_by`), and any collect-class error blocks approval
+    // before verification or any write. Abort-class failures fail the
+    // whole approval, exactly as the TS simulation throws.
+    let definition = parse_import_definition(&batch.definition_json).map_err(R::Error::from)?;
+    let borrowed = definition.borrowed_rows();
+    let output = run_simulation(
+        repository,
+        &batch.property_id,
+        &simulation_input(
+            id,
+            &batch.cutover_date,
+            &batch.created_by,
+            &definition.source,
+            facts.pricing,
+            now,
+            borrowed.definition(),
+        ),
+    )
+    .await?;
+    if !output.report.can_approve {
+        return Err(crate::domain::pms_import::conflict(
+            "PMS_IMPORT_ERRORS",
+            "Correct all preview errors before approval.",
+        )
+        .into());
+    }
+    // NEXT STEP — verify_opening bind (not wired in this slice):
+    // `crate::application::import_opening::verify_opening` must run here,
+    // after the simulation gate and before the ledger write, with
+    // `VerifyOpeningInput { company_id, chart_id: facts.chart_id,
+    // business_date: batch.cutover_date, journal_id: opening_journal_id,
+    // totals: &output.report.totals, guest_party_ids from the parsed
+    // definition guests, receivables from its reservations (party via the
+    // guest row), accounts: &facts.accounts }`. It is not a two-line bind
+    // in this owner: the facts port
+    // (`PmsImportOpeningFactsRepository`) must be supplied on this same
+    // connection by composition, adapting the Finance-owned PG facts
+    // (`PgFinancePmsImportOpeningFacts`, a sibling crate this crate does
+    // not depend on) to the PMS port — see the lead handoff.
     let result = json!({"id": id, "state": "approved", "version": version});
     write_ledger(
         repository,
@@ -709,7 +850,7 @@ pub async fn applied<R: PmsImportCommandRepository>(
     // Retained gate (`application/import.ts:353`): `checkCutover` runs
     // before the batch version/state comparison below, so a stale,
     // cutover-mismatched or unapproved property wins over a state error.
-    repository
+    let facts = repository
         .check_property_cutover(
             company.as_str(),
             &batch.property_id,
@@ -751,6 +892,41 @@ pub async fn applied<R: PmsImportCommandRepository>(
             version
         }
     };
+    // Retained re-simulation (`application/import.ts:356-358`): identical
+    // to approve — the stored definition over the current snapshot as the
+    // preparer (`batch.created_by`) — and any collect-class error blocks
+    // the apply before verification or any write. Abort-class failures
+    // fail the whole apply, exactly as the TS simulation throws.
+    let definition = parse_import_definition(&batch.definition_json).map_err(R::Error::from)?;
+    let borrowed = definition.borrowed_rows();
+    let output = run_simulation(
+        repository,
+        &batch.property_id,
+        &simulation_input(
+            id,
+            &batch.cutover_date,
+            &batch.created_by,
+            &definition.source,
+            facts.pricing,
+            now,
+            borrowed.definition(),
+        ),
+    )
+    .await?;
+    if !output.report.can_approve {
+        return Err(crate::domain::pms_import::conflict(
+            "PMS_IMPORT_ERRORS",
+            "Preview contains errors.",
+        )
+        .into());
+    }
+    // NEXT STEP — verify_opening bind (not wired in this slice): same
+    // bind as approve (see there), with
+    // `journal_id: batch.opening_journal_id` and the re-simulated totals.
+    // The apply writes after it (persist the simulated records, stamp
+    // opening entries with the journal id, party/payment/balance/document
+    // per link, property bump) are the following slice; this command
+    // still only transitions the batch, as before.
     let result = json!({"id": id, "state": "applied", "version": version});
     write_ledger(
         repository,
@@ -789,6 +965,8 @@ mod tests {
         applieds: usize,
         cutover_calls: usize,
         same_person_calls: usize,
+        snapshot_calls: usize,
+        records: Vec<PmsRecord>,
         /// The probe result the `iam_same_person` SQL would return: `true`
         /// simulates actor and creator sharing a person (directly or via a
         /// person alias).
@@ -810,6 +988,7 @@ mod tests {
             accounts: crate::domain::property_cutover::CutoverAccounts::default(),
             approved_by: Some("reviewer".into()),
             branch_id: "north".into(),
+            pricing: PricingConfig::default(),
         }
     }
 
@@ -820,6 +999,7 @@ mod tests {
             property_id: "p".into(),
             expected_version: 1,
             cutover_date: "2026-01-01".into(),
+            definition_json: empty_definition(),
             // Distinct from the test actor ("user") so independence passes
             // unless a test flips `same_person` on.
             created_by: "maker".into(),
@@ -899,7 +1079,7 @@ mod tests {
             property_id: &'a str,
             expected_version: i64,
             cutover_date: &'a str,
-        ) -> PmsImportCommandFuture<'a, (), Self::Error> {
+        ) -> PmsImportCommandFuture<'a, CutoverFacts, Self::Error> {
             Box::pin(async move {
                 crate::application::property_cutover::check_property_cutover(
                     company,
@@ -909,8 +1089,15 @@ mod tests {
                     &mut *self,
                 )
                 .await
-                .map(|_| ())
             })
+        }
+        fn snapshot_records<'a>(
+            &'a mut self,
+            _property_id: &'a str,
+        ) -> PmsImportCommandFuture<'a, Vec<PmsRecord>, Self::Error> {
+            self.snapshot_calls += 1;
+            let records = self.records.clone();
+            Box::pin(async move { Ok(records) })
         }
         fn preview<'a>(
             &'a mut self,
@@ -953,13 +1140,19 @@ mod tests {
         PmsImportActor::new("user", "assignment", "company", "{}")
     }
 
-    fn raw(report: Value) -> Value {
-        let definition = json!({
+    /// The empty definition the stored-batch fakes carry: it simulates
+    /// with no rows, so existing gate tests keep their meaning.
+    fn empty_definition() -> String {
+        json!({
             "propertyId": "p", "expectedVersion": 1, "cutoverDate": "2026-01-01",
             "source": "legacy", "currency": "THB",
             "roomTypes": [], "rooms": [], "rates": [], "guests": [], "reservations": []
         })
-        .to_string();
+        .to_string()
+    }
+
+    fn raw(report: Value) -> Value {
+        let definition = empty_definition();
         json!({
             "batchId": "b", "companyId": "company", "propertyId": "p",
             "cutoverDate": "2026-01-01", "expectedVersion": 1,
@@ -1062,6 +1255,7 @@ mod tests {
         assert_eq!(result["id"], "b");
         assert_eq!(result["report"]["canApprove"], true);
         assert_eq!(repo.cutover_calls, 0);
+        assert_eq!(repo.snapshot_calls, 0, "a replay never re-simulates");
         assert!(repo.previews.is_empty());
         assert_eq!(repo.ledgers, 0);
     }
@@ -1108,6 +1302,10 @@ mod tests {
         assert_eq!(result["version"], 2);
         assert_eq!(repo.cutover_calls, 1);
         assert_eq!(repo.same_person_calls, 1);
+        assert_eq!(
+            repo.snapshot_calls, 1,
+            "approve re-simulates the stored definition"
+        );
         assert_eq!(repo.ledgers, 1);
         assert_eq!(repo.approves, 1);
         assert_eq!(repo.approve_users, ["user"]);
@@ -1340,6 +1538,10 @@ mod tests {
         assert_eq!(result["state"], "applied");
         assert_eq!(result["version"], 3);
         assert_eq!(repo.cutover_calls, 1);
+        assert_eq!(
+            repo.snapshot_calls, 1,
+            "applied re-simulates the stored definition"
+        );
         assert_eq!(repo.ledgers, 1);
         assert_eq!(repo.applieds, 1);
     }
@@ -1509,6 +1711,216 @@ mod tests {
             .unwrap_err();
         assert_eq!(error.code, "PMS_IMPORT_APPROVAL");
         assert_eq!(repo.cutover_calls, 1);
+        assert_eq!(repo.ledgers, 0);
+        assert_eq!(repo.applieds, 0);
+    }
+
+    /// One-room/one-stay definition whose rows simulate cleanly over an
+    /// empty snapshot (advance 500 in the totals).
+    fn full_definition() -> Value {
+        json!({
+            "propertyId": "p", "expectedVersion": 1, "cutoverDate": "2026-01-01",
+            "source": "legacy", "currency": "THB",
+            "roomTypes": [{"key": "std", "name": "Standard", "capacity": 2}],
+            "rooms": [{"key": "r1", "number": "101", "typeKey": "std"}],
+            "rates": [{"key": "base", "name": "Base", "typeKey": "std",
+                       "from": "2026-01-01", "to": "2026-12-31", "priceMinor": 100000}],
+            "guests": [{"key": "g1", "name": "Guest One"}],
+            "reservations": [{"key": "res1", "guestKey": "g1", "typeKey": "std", "rateKey": "base",
+                              "roomKey": "r1", "arrival": "2026-01-02", "departure": "2026-01-05",
+                              "adults": 1, "state": "reserved",
+                              "opening": {"due": 0, "advance": 500, "advanceTax": 0, "deposit": 0}}]
+        })
+    }
+
+    /// The caller-supplied report matching `full_definition` counts/totals.
+    fn full_caller_report(rooms: i64, errors: Value) -> Value {
+        let can_approve = errors.as_array().is_some_and(|rows| rows.is_empty());
+        json!({
+            "errors": errors,
+            "counts": {"roomTypes": 1, "rooms": rooms, "rates": 1, "guests": 1, "reservations": 1},
+            "totals": {"due": 0, "advance": 500, "advanceTax": 0, "deposit": 0},
+            "canApprove": can_approve
+        })
+    }
+
+    fn raw_full(definition: Value, report: Value) -> Value {
+        json!({
+            "batchId": "b", "companyId": "company", "propertyId": "p",
+            "cutoverDate": "2026-01-01", "expectedVersion": 1,
+            "definitionJson": definition.to_string(), "reportJson": report.to_string(),
+            "userId": "user", "now": 1, "now2": 1
+        })
+    }
+
+    /// A definition whose second room repeats room number `101`: a
+    /// collect-class simulation error (`rooms.r2`).
+    fn duplicate_room_definition() -> Value {
+        let mut definition = full_definition();
+        definition["rooms"] = json!([
+            {"key": "r1", "number": "101", "typeKey": "std"},
+            {"key": "r2", "number": "101", "typeKey": "std"}
+        ]);
+        definition
+    }
+
+    fn batch_with_definition(state: BatchState, version: i64, definition: &Value) -> BatchFacts {
+        let mut batch = batch(state, version);
+        batch.definition_json = definition.to_string();
+        batch
+    }
+
+    /// Preview persists the simulation's own report, cross-checked
+    /// against the definition, in the existing response shape.
+    #[tokio::test]
+    async fn preview_simulates_and_persists_the_simulated_report() {
+        let mut repo = Fake {
+            cutover: Some(cutover_facts()),
+            ..Fake::default()
+        };
+        let result = preview(
+            &actor(),
+            &raw_full(full_definition(), full_caller_report(1, json!([]))),
+            "key",
+            &mut repo,
+        )
+        .await
+        .unwrap();
+        assert_eq!(result["id"], "b");
+        assert_eq!(result["state"], "preview");
+        assert_eq!(result["version"], 1);
+        assert_eq!(result["report"]["canApprove"], true);
+        assert_eq!(result["report"]["errors"], json!([]));
+        assert_eq!(result["report"]["counts"]["reservations"], 1);
+        assert_eq!(result["report"]["totals"]["advance"], 500);
+        assert_eq!(repo.cutover_calls, 1);
+        assert_eq!(repo.snapshot_calls, 1);
+        assert_eq!(repo.ledgers, 1);
+        assert_eq!(repo.previews.len(), 1);
+        let stored: Value = serde_json::from_str(&repo.previews[0]).unwrap();
+        assert_eq!(
+            stored, result["report"],
+            "persisted report equals the returned one"
+        );
+    }
+
+    /// Collect-class rows do not fail preview: the simulated errors are
+    /// persisted (with `canApprove` false) for the approver to correct.
+    #[tokio::test]
+    async fn preview_collect_class_errors_persist_the_simulated_report() {
+        let mut repo = Fake {
+            cutover: Some(cutover_facts()),
+            ..Fake::default()
+        };
+        let result = preview(
+            &actor(),
+            &raw_full(
+                duplicate_room_definition(),
+                full_caller_report(2, json!([])),
+            ),
+            "key",
+            &mut repo,
+        )
+        .await
+        .unwrap();
+        assert_eq!(result["state"], "preview");
+        assert_eq!(result["report"]["canApprove"], false);
+        assert_eq!(result["report"]["errors"][0]["row"], "rooms.r2");
+        assert_eq!(
+            result["report"]["errors"][0]["code"],
+            "PMS_ROOM_NUMBER_EXISTS"
+        );
+        assert_eq!(repo.snapshot_calls, 1);
+        assert_eq!(repo.ledgers, 1);
+        assert_eq!(repo.previews.len(), 1);
+        let stored: Value = serde_json::from_str(&repo.previews[0]).unwrap();
+        assert_eq!(stored, result["report"]);
+    }
+
+    /// Abort-class rows (a missing `existingId` record) fail the whole
+    /// preview: no report is persisted and nothing is written.
+    #[tokio::test]
+    async fn preview_abort_class_fails_the_whole_preview_without_a_report() {
+        let mut definition = full_definition();
+        definition["guests"][0]["existingId"] = json!("missing-guest");
+        let mut repo = Fake {
+            cutover: Some(cutover_facts()),
+            ..Fake::default()
+        };
+        let error = preview(
+            &actor(),
+            &raw_full(definition, full_caller_report(1, json!([]))),
+            "key",
+            &mut repo,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.code, "PMS_RECORD_NOT_FOUND");
+        assert_eq!(error.kind, FailureKind::NotFound);
+        assert_eq!(repo.cutover_calls, 1);
+        assert_eq!(repo.snapshot_calls, 1);
+        assert_eq!(repo.ledgers, 0);
+        assert!(repo.previews.is_empty());
+    }
+
+    /// Approve re-simulates the stored definition as the preparer and
+    /// blocks on a non-approvable report (`PMS_IMPORT_ERRORS`), before
+    /// any write; abort-class failures fail the approval outright.
+    #[tokio::test]
+    async fn approve_re_simulation_gates_on_can_approve() {
+        let mut repo = Fake {
+            batch: Some(batch_with_definition(
+                BatchState::Preview,
+                1,
+                &duplicate_room_definition(),
+            )),
+            cutover: Some(cutover_facts()),
+            ..Fake::default()
+        };
+        let error = approve(&actor(), &approve_raw(), "key", &mut repo)
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, "PMS_IMPORT_ERRORS");
+        assert_eq!(error.message, "Correct all preview errors before approval.");
+        assert_eq!(repo.snapshot_calls, 1);
+        assert_eq!(repo.same_person_calls, 1);
+        assert_eq!(repo.ledgers, 0);
+        assert_eq!(repo.approves, 0);
+
+        let mut definition = full_definition();
+        definition["guests"][0]["existingId"] = json!("missing-guest");
+        let mut repo = Fake {
+            batch: Some(batch_with_definition(BatchState::Preview, 1, &definition)),
+            cutover: Some(cutover_facts()),
+            ..Fake::default()
+        };
+        let error = approve(&actor(), &approve_raw(), "key", &mut repo)
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, "PMS_RECORD_NOT_FOUND");
+        assert_eq!(repo.snapshot_calls, 1);
+        assert_eq!(repo.ledgers, 0);
+        assert_eq!(repo.approves, 0);
+    }
+
+    /// Applied re-simulates identically (as `batch.created_by`) and
+    /// blocks on a non-approvable report before any write.
+    #[tokio::test]
+    async fn applied_re_simulation_gates_on_can_approve() {
+        let mut batch =
+            batch_with_definition(BatchState::Approved, 2, &duplicate_room_definition());
+        batch.approved_by = Some("reviewer".into());
+        let mut repo = Fake {
+            batch: Some(batch),
+            cutover: Some(cutover_facts()),
+            ..Fake::default()
+        };
+        let error = applied(&actor(), &applied_raw_with_version(2), "key", &mut repo)
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, "PMS_IMPORT_ERRORS");
+        assert_eq!(error.message, "Preview contains errors.");
+        assert_eq!(repo.snapshot_calls, 1);
         assert_eq!(repo.ledgers, 0);
         assert_eq!(repo.applieds, 0);
     }
