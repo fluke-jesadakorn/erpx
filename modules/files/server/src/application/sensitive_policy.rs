@@ -11,13 +11,14 @@
 //! never depends on composition types.
 use crate::domain::sensitive_policy::{
     BenefitDependentFacts, BenefitElectionFacts, BenefitPlanFacts, ClearanceTaskFacts,
-    EmployeePersonFacts, EvaluationAssessmentFacts, EvaluationDefinitionFacts, LearningAssignmentFacts,
-    LearningCourseFacts, LifecycleCaseFacts, Operation, PayrollAdvanceFacts, PayrollRunFacts,
-    SensitiveActor, SensitiveAttachmentScope, SensitiveTargetKind, TalentCandidateFacts,
-    TalentOfferFacts, benefit_dependent_scope, benefit_election_scope, benefit_plan_scope,
-    clearance_task_scope, employee_person_scope, evaluation_assessment_scope, evaluation_precheck,
-    final_pay_scope, learning_assignment_scope, learning_course_scope, lifecycle_case_scope,
-    payroll_advance_scope, payroll_run_scope, talent_candidate_scope, talent_offer_scope, target_kind,
+    EmployeePersonFacts, EvaluationAssessmentFacts, EvaluationDefinitionFacts,
+    LearningAssignmentFacts, LearningCourseFacts, LifecycleCaseFacts, Operation,
+    PayrollAdvanceFacts, PayrollRunFacts, SensitiveActor, SensitiveAttachmentScope,
+    SensitiveTargetKind, TalentCandidateFacts, TalentOfferFacts, benefit_dependent_scope,
+    benefit_election_scope, benefit_plan_scope, clearance_task_scope, employee_person_scope,
+    evaluation_assessment_scope, evaluation_precheck, final_pay_scope, learning_assignment_scope,
+    learning_course_scope, lifecycle_case_scope, payroll_advance_scope, payroll_run_scope,
+    talent_candidate_scope, talent_offer_scope, target_kind,
 };
 use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
 use erpx_platform_shared_server::public::BusinessError;
@@ -314,7 +315,11 @@ where
         }
         SensitiveTargetKind::TalentCandidate => {
             let row = talent.read_talent_candidate(c, &query).await?;
-            Ok(Some(talent_candidate_scope(actor, operation, row.as_ref())?))
+            Ok(Some(talent_candidate_scope(
+                actor,
+                operation,
+                row.as_ref(),
+            )?))
         }
         SensitiveTargetKind::TalentOffer => {
             let row = talent.read_talent_offer(c, &query).await?;
@@ -326,7 +331,11 @@ where
         }
         SensitiveTargetKind::LearningAssignment => {
             let row = learning.read_learning_assignment(c, &query).await?;
-            Ok(Some(learning_assignment_scope(actor, operation, row.as_ref())?))
+            Ok(Some(learning_assignment_scope(
+                actor,
+                operation,
+                row.as_ref(),
+            )?))
         }
         SensitiveTargetKind::BenefitPlan => {
             let row = people_payroll.read_benefit_plan(c, &query).await?;
@@ -334,7 +343,11 @@ where
         }
         SensitiveTargetKind::BenefitDependent => {
             let row = benefits.read_benefit_dependent(c, &query).await?;
-            Ok(Some(benefit_dependent_scope(actor, operation, row.as_ref())?))
+            Ok(Some(benefit_dependent_scope(
+                actor,
+                operation,
+                row.as_ref(),
+            )?))
         }
         SensitiveTargetKind::BenefitElection => {
             let row = benefits.read_benefit_election(c, &query).await?;
@@ -365,8 +378,16 @@ pub async fn sensitive_attachment_target_version_guard<V>(
 where
     V: SensitiveVersionPort,
 {
-    port.version_guard(c, command_id, target_type, target_id, company_id, version, index)
-        .await
+    port.version_guard(
+        c,
+        command_id,
+        target_type,
+        target_id,
+        company_id,
+        version,
+        index,
+    )
+    .await
 }
 
 /// Passthrough mirroring `sensitiveAttachmentRecordVersionStep`.

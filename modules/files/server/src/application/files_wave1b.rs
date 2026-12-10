@@ -64,7 +64,11 @@ pub fn envelope(input: &FilesCommandInput) -> Result<CommandEnvelope, BusinessEr
         .operation
         .as_deref()
         .filter(|value| !value.is_empty() && value.len() <= 180)
-        .filter(|value| value.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.')))
+        .filter(|value| {
+            value
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.'))
+        })
         .ok_or_else(invalid)?
         .to_owned();
     let record_id = input
@@ -81,16 +85,27 @@ pub fn envelope(input: &FilesCommandInput) -> Result<CommandEnvelope, BusinessEr
         .ok_or_else(invalid)?
         .to_owned();
     let result = input.result.clone().ok_or_else(invalid)?;
-    if serde_json::to_string(&result).map(|text| text.len() > 64 * 1024).unwrap_or(true) {
+    if serde_json::to_string(&result)
+        .map(|text| text.len() > 64 * 1024)
+        .unwrap_or(true)
+    {
         return Err(invalid());
     }
     let authority = input.authority.clone().ok_or_else(invalid)?;
     if !authority.is_object()
-        || serde_json::to_string(&authority).map(|text| text.len() > 16 * 1024).unwrap_or(true)
+        || serde_json::to_string(&authority)
+            .map(|text| text.len() > 16 * 1024)
+            .unwrap_or(true)
     {
         return Err(invalid());
     }
-    Ok(CommandEnvelope { operation, record_id, request_hash, result, authority })
+    Ok(CommandEnvelope {
+        operation,
+        record_id,
+        request_hash,
+        result,
+        authority,
+    })
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
@@ -199,7 +214,7 @@ pub fn unit_error(error: PgTransactionError<BusinessError>) -> BusinessError {
             // failing owner statement without leaking SQL or parameters.
             eprintln!("FILES_COMMAND_UNIT_ERROR {error:?}");
             BusinessError::new(
-            erpx_platform_shared_server::public::FailureKind::Unavailable,
+                erpx_platform_shared_server::public::FailureKind::Unavailable,
                 "FILES_COMMAND_PERSISTENCE",
                 "The native Files command unit is unavailable.",
             )

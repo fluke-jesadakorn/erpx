@@ -12,8 +12,8 @@
 use crate::domain::portal_collaboration_policy::{
     Operation, PortalBindingFacts, PortalCollaborationActor, PortalCollaborationScope,
     PortalTargetKind, SocialPostFacts, SupportIncidentFacts, is_external_customer,
-    portal_binding_precheck, portal_binding_scope, social_post_scope,
-    support_incident_scope, target_kind,
+    portal_binding_precheck, portal_binding_scope, social_post_scope, support_incident_scope,
+    target_kind,
 };
 use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
 use erpx_platform_shared_server::public::BusinessError;
@@ -166,7 +166,12 @@ where
         }
         Some(PortalTargetKind::SocialPost) => {
             let row = social.readable_post(c, actor, target_id, now).await?;
-            Ok(Some(social_post_scope(actor, purpose_key, operation, &row)?))
+            Ok(Some(social_post_scope(
+                actor,
+                purpose_key,
+                operation,
+                &row,
+            )?))
         }
     }
 }
@@ -189,8 +194,16 @@ pub async fn portal_collaboration_attachment_target_version_guard<V>(
 where
     V: PortalCollaborationVersionPort,
 {
-    port.version_guard(c, command_id, target_type, target_id, company_id, version, index)
-        .await
+    port.version_guard(
+        c,
+        command_id,
+        target_type,
+        target_id,
+        company_id,
+        version,
+        index,
+    )
+    .await
 }
 
 /// Passthrough mirroring `portalCollaborationAttachmentRecordVersionStep`
@@ -237,7 +250,10 @@ mod tests {
         let query = portal_binding_query(&customer, "binding-1", 42);
         assert!(query.external);
         assert_eq!(query.user_id.as_deref(), Some("customer-1"));
-        assert_eq!(query.email_lowercase.as_deref(), Some("customer@example.com"));
+        assert_eq!(
+            query.email_lowercase.as_deref(),
+            Some("customer@example.com")
+        );
         assert_eq!(query.target_id, "binding-1");
         assert_eq!(query.company_id, "company");
         assert_eq!(query.now, 42);

@@ -18,5 +18,6 @@ pub(crate) mod field_visit_intake;
 
 pub mod finance_operations_policy;
 pub mod portal_collaboration_policy;
+pub mod quality_hold_policy;
 pub mod remaining_operational_policy;
 pub mod sensitive_policy;

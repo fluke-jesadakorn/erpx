@@ -48,6 +48,16 @@ pub fn require_attachments_v2_read() -> Result<(), BusinessError> {
     domain::require_attachments_v2_read(&process_env)
 }
 
+/// Retained intake freeze throw over the process environment.
+pub fn require_attachment_uploads_not_frozen_intake() -> Result<(), BusinessError> {
+    domain::require_attachment_uploads_not_frozen_intake(&process_env)
+}
+
+/// Retained binding freeze throw over the process environment.
+pub fn require_attachment_uploads_not_frozen_binding() -> Result<(), BusinessError> {
+    domain::require_attachment_uploads_not_frozen_binding(&process_env)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -76,6 +86,14 @@ mod tests {
         assert_eq!(
             require_attachments_v2_read(),
             domain::require_attachments_v2_read(&process_env)
+        );
+        assert_eq!(
+            require_attachment_uploads_not_frozen_intake(),
+            domain::require_attachment_uploads_not_frozen_intake(&process_env)
+        );
+        assert_eq!(
+            require_attachment_uploads_not_frozen_binding(),
+            domain::require_attachment_uploads_not_frozen_binding(&process_env)
         );
         // Readable is exactly enabled-or-read-only in any env.
         assert_eq!(

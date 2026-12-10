@@ -153,11 +153,7 @@ where
     };
     validate_page(&input)?;
     let source = ports
-        .attachment(
-            c,
-            command.actor.company_id.as_str(),
-            command.attachment_id,
-        )
+        .attachment(c, command.actor.company_id.as_str(), command.attachment_id)
         .await?
         .ok_or_else(not_found)?;
     if source.checksum_sha256 != command.original_checksum {
@@ -189,7 +185,9 @@ where
         "originalChecksum": command.original_checksum,
         "checksum": checksum,
     }))
-    .map_err(|_| BusinessError::invalid("ATTACHMENT_REQUEST_INVALID", "Review the page request."))?;
+    .map_err(|_| {
+        BusinessError::invalid("ATTACHMENT_REQUEST_INVALID", "Review the page request.")
+    })?;
     let fingerprint = command_fingerprint(
         command.actor,
         DERIVATIVE_OPERATION,
@@ -210,7 +208,10 @@ where
     {
         return Ok(existing);
     }
-    let object_key = format!("{}/document-pages/{}", command.holding_id, command.derivative_id);
+    let object_key = format!(
+        "{}/document-pages/{}",
+        command.holding_id, command.derivative_id
+    );
     store.put(&object_key, command.bytes, &checksum).await?;
     let result = DocumentDerivativeResult {
         id: command.derivative_id.to_owned(),
@@ -242,9 +243,7 @@ where
 mod tests {
     use super::*;
     use erpx_platform_shared_server::public::{AssignmentId, CompanyId, UserId};
-    use erpx_workflow_server::public::commands::{
-        CommandField, WorkAuthority,
-    };
+    use erpx_workflow_server::public::commands::{CommandField, WorkAuthority};
     use std::sync::{Arc, Mutex};
 
     fn actor() -> CommandActor {
@@ -404,7 +403,9 @@ mod tests {
     async fn commits_the_exact_derivative_after_authority() {
         let ports = FakePorts::ok();
         let writes = Arc::new(Mutex::new(Vec::new()));
-        let store = FakeStore { writes: writes.clone() };
+        let store = FakeStore {
+            writes: writes.clone(),
+        };
         let actor = actor();
         let checksum = "a".repeat(64);
         let result = save_document_page(&mut (), &ports, &store, &command(&actor, &checksum))
@@ -427,7 +428,9 @@ mod tests {
             page: 1,
         });
         let writes = Arc::new(Mutex::new(Vec::new()));
-        let store = FakeStore { writes: writes.clone() };
+        let store = FakeStore {
+            writes: writes.clone(),
+        };
         let actor = actor();
         let checksum = "a".repeat(64);
         let result = save_document_page(&mut (), &ports, &store, &command(&actor, &checksum))
@@ -443,7 +446,9 @@ mod tests {
         let mut ports = FakePorts::ok();
         ports.authority.allowed = false;
         let writes = Arc::new(Mutex::new(Vec::new()));
-        let store = FakeStore { writes: writes.clone() };
+        let store = FakeStore {
+            writes: writes.clone(),
+        };
         let actor = actor();
         let checksum = "a".repeat(64);
         assert!(
@@ -459,7 +464,9 @@ mod tests {
         let mut ports = FakePorts::ok();
         ports.commit_error = true;
         let writes = Arc::new(Mutex::new(Vec::new()));
-        let store = FakeStore { writes: writes.clone() };
+        let store = FakeStore {
+            writes: writes.clone(),
+        };
         let actor = actor();
         let checksum = "a".repeat(64);
         assert!(

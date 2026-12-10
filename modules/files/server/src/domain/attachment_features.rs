@@ -15,6 +15,15 @@
 //!   retained 404 `ATTACHMENTS_DISABLED` when the corresponding
 //!   verdict is false. The TS error factory (HTTP `ApiError` 404) maps
 //!   to `FailureKind::NotFound` here, as in the composition ports.
+//! * `requireAttachmentUploadsNotFrozen{Intake,Binding}` — the retained
+//!   application freeze throws (`application/attachments/service.ts`):
+//!   when frozen, throw 503 `Unavailable` `ATTACHMENT_UPLOAD_FREEZE`
+//!   with the operation-specific intake/binding message. TS exposes
+//!   only the boolean verdict in `feature.ts`; these helpers encapsulate
+//!   the exact call-site throws so composition gates need no inline
+//!   env read or error literal. They gate on the freeze flag alone,
+//!   independent of the v2 flags (callers compose the enabled check
+//!   first where the retained flow requires it).
 //!
 //! The environment is injected as a lookup closure (the TS
 //! `AttachmentEnvironment` record); the process-env wrappers live in
@@ -80,6 +89,47 @@ pub fn require_attachments_v2_read(
     } else {
         Err(disabled())
     }
+}
+
+fn frozen(message: &'static str) -> BusinessError {
+    BusinessError::new(
+        FailureKind::Unavailable,
+        "ATTACHMENT_UPLOAD_FREEZE",
+        message,
+    )
+}
+
+fn require_not_frozen(
+    environment: AttachmentEnvironment,
+    message: &'static str,
+) -> Result<(), BusinessError> {
+    if attachment_uploads_frozen(environment) {
+        Err(frozen(message))
+    } else {
+        Ok(())
+    }
+}
+
+/// Retained intake freeze throw (`service.ts` intake paths): frozen
+/// intake fails 503 `ATTACHMENT_UPLOAD_FREEZE` with the intake message.
+pub fn require_attachment_uploads_not_frozen_intake(
+    environment: AttachmentEnvironment,
+) -> Result<(), BusinessError> {
+    require_not_frozen(
+        environment,
+        "File intake is briefly paused for storage reconciliation.",
+    )
+}
+
+/// Retained binding freeze throw (`service.ts` binding path): frozen
+/// binding fails 503 `ATTACHMENT_UPLOAD_FREEZE` with the binding message.
+pub fn require_attachment_uploads_not_frozen_binding(
+    environment: AttachmentEnvironment,
+) -> Result<(), BusinessError> {
+    require_not_frozen(
+        environment,
+        "File binding is briefly paused for storage reconciliation.",
+    )
 }
 
 #[cfg(test)]
@@ -183,6 +233,78 @@ mod tests {
         let lookup = |name: &str| enabled.get(name).cloned();
         assert_eq!(require_attachments_v2(&lookup), Ok(()));
         assert_eq!(require_attachments_v2_read(&lookup), Ok(()));
+    }
+
+    #[test]
+    fn freeze_require_variants_throw_the_retained_503() {
+        let intake_error = BusinessError::new(
+            FailureKind::Unavailable,
+            "ATTACHMENT_UPLOAD_FREEZE",
+            "File intake is briefly paused for storage reconciliation.",
+        );
+        let binding_error = BusinessError::new(
+            FailureKind::Unavailable,
+            "ATTACHMENT_UPLOAD_FREEZE",
+            "File binding is briefly paused for storage reconciliation.",
+        );
+
+        // Frozen (strict "true"): both variants throw, each with its
+        // operation-specific retained message.
+        let frozen_env = env(&[("ERPX_ATTACHMENT_UPLOAD_FREEZE", "true")]);
+        let lookup = |name: &str| frozen_env.get(name).cloned();
+        assert_eq!(
+            require_attachment_uploads_not_frozen_intake(&lookup),
+            Err(intake_error.clone())
+        );
+        assert_eq!(
+            require_attachment_uploads_not_frozen_binding(&lookup),
+            Err(binding_error.clone())
+        );
+
+        // Not frozen: absent, and every non-"true" spelling, passes; the
+        // freeze helpers gate on the freeze flag alone.
+        for map in [
+            env(&[]),
+            env(&[("ERPX_ATTACHMENT_UPLOAD_FREEZE", "false")]),
+            env(&[("ERPX_ATTACHMENT_UPLOAD_FREEZE", "TRUE")]),
+            env(&[("ERPX_ATTACHMENT_UPLOAD_FREEZE", "1")]),
+            env(&[("ERPX_ATTACHMENT_UPLOAD_FREEZE", "")]),
+        ] {
+            let lookup = |name: &str| map.get(name).cloned();
+            assert_eq!(
+                require_attachment_uploads_not_frozen_intake(&lookup),
+                Ok(()),
+                "{map:?}"
+            );
+            assert_eq!(
+                require_attachment_uploads_not_frozen_binding(&lookup),
+                Ok(()),
+                "{map:?}"
+            );
+        }
+
+        // Independence from the v2 flags: frozen throws even when v2 is
+        // enabled, and unfrozen passes even when v2 is disabled (callers
+        // compose require_attachments_v2 first where required, exactly as
+        // the composition finance gate does).
+        let enabled_frozen = env(&[
+            ("ERPX_ATTACHMENTS_V2", "true"),
+            ("ERPX_ATTACHMENT_UPLOAD_FREEZE", "true"),
+        ]);
+        let lookup = |name: &str| enabled_frozen.get(name).cloned();
+        assert_eq!(
+            require_attachment_uploads_not_frozen_intake(&lookup),
+            Err(intake_error)
+        );
+        assert_eq!(
+            require_attachment_uploads_not_frozen_binding(&lookup),
+            Err(binding_error)
+        );
+
+        let disabled_unfrozen = env(&[("ERPX_ATTACHMENTS_V2", "false")]);
+        let lookup = |name: &str| disabled_unfrozen.get(name).cloned();
+        assert_eq!(require_attachment_uploads_not_frozen_intake(&lookup), Ok(()));
+        assert_eq!(require_attachment_uploads_not_frozen_binding(&lookup), Ok(()));
     }
 
     #[test]
