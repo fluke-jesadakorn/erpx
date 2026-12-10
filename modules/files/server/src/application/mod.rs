@@ -21,6 +21,7 @@ pub mod portal_collaboration_policy;
 pub mod quality_hold_policy;
 pub mod pos_product_image_policy;
 pub mod crm_policy;
+pub mod marketing_campaign_policy;
 pub mod product_policy;
 pub mod brand_policy;
 pub mod commerce_fulfillment_policy;

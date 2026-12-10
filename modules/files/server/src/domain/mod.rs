@@ -19,6 +19,7 @@ pub(crate) mod field_visit_bind;
 pub(crate) mod quality_hold_policy;
 pub(crate) mod pos_product_image_policy;
 pub(crate) mod crm_policy;
+pub(crate) mod marketing_campaign_policy;
 pub(crate) mod product_policy;
 pub(crate) mod brand_policy;
 pub(crate) mod commerce_fulfillment_policy;
