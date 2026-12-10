@@ -9419,6 +9419,14 @@
           "cutover.work_projection.main-navigation-ingress"
         ],
         "evidence": "Work Projection census: front-quick-access is functionally stale (native callers + deleted TS unit/SSR at 894275499/4e7f6a65f, audit 4367->4358) but identity_access.product-sso.integration is still red at HEAD (75 failed / 1 passed of 76), so it stays open pending that suite or a scoped parity gate. feed-navigation-runtime is real/partial: POST is native but SSR still uses the TS snapshot and the native snapshot composes only 3/43 sources (expense/routing hardcoded gaps); F1-F5 slices recorded. main-navigation-ingress is derivative/lead-only: GET stays fenced 404 in both gateways until F5. Work-projection lib 148/0, private-session preferences 4/4, quick-access/native-snapshot unit 40/40, workspace-supervisor 18/18."
+      },
+      {
+        "at": "2026-12-10T03:18:05.599Z",
+        "commit": "67f33d24163d17c0fc0c7561ef022168edfed636",
+        "bundles": [
+          "cutover.pms.imports-post-write"
+        ],
+        "evidence": "PMS simulate phase 1: new import_simulate domain/public with exact id derivation, rate.save/guest.save planners verified against golden vectors produced by running the retained TS engine, the per-row duplicate/rollback/key primitive, reservation-opening rules/pockets/entry/link facts and the exact PreviewReportError constructors. PMS lib 227/0 with env, pms cutover unit 7/7, cargo check clean. No preview/approve wiring touched; S3b orchestrator plus room_type/room planners (and the TS abort-vs-collect decision) are the next slice."
       }
     ],
     "historicalExecutionPlans": [
@@ -318003,7 +318011,7 @@
         "checks": [],
         "retainedLegacy": [],
         "blocker": "Recovery: Lease r26 expired at 08:08Z while investigating cutover.pms.imports-post-write; same g5 lead session resumes, reviewed WIP (no code edits were made in r26), previous run stopped.",
-        "nextAction": "S1 landed at b96d17266: Finance-owned PmsImportOpeningFactsRepository/PgFinancePmsImportOpeningFacts (customer/journal/invoice/schedule/GL facts reusing the five existing Finance SQL literals) plus pms verify_opening pure checks and CutoverFacts.accounts; finance lib 236/0, pms lib 215/0, pms cutover unit 7/7, finance read-plan 206/206. Wiring point: bind the facts port on the import unit's connection and call verify_opening in approve after the canApprove check and in applied after re-simulate (needs S3 totals/rows). Still open: S3 simulate port (rate.save/guest.save planners, snapshot-aware validation; phase 1 in progress), native permission interpretation, lead composition injection of derive_batch_id, apply orchestration and lead route cutover.",
+        "nextAction": "S1 landed at b96d17266: Finance-owned PmsImportOpeningFactsRepository/PgFinancePmsImportOpeningFacts (customer/journal/invoice/schedule/GL facts reusing the five existing Finance SQL literals) plus pms verify_opening pure checks and CutoverFacts.accounts; finance lib 236/0, pms lib 215/0, pms cutover unit 7/7, finance read-plan 206/206. Wiring point: bind the facts port on the import unit's connection and call verify_opening in approve after the canApprove check and in applied after re-simulate (needs S3 totals/rows). Still open: S3 simulate port (rate.save/guest.save planners, snapshot-aware validation; phase 1 in progress), native permission interpretation, lead composition injection of derive_batch_id, apply orchestration and lead route cutover. S3 phase 1 landed at 67f33d241: import_simulate adds import-deterministic ids, rate.save/guest.save in-memory planners with TS-engine golden vectors, the simulate_row duplicate/rollback/key primitive, reservation-opening validation/pocket/entry facts and the exact error constructors; PMS lib 227/0, cutover unit 7/7. S3b (orchestrator + snapshot-shaped room_type/room planners, preserving TS abort-vs-collect semantics) is in progress; reservation.create/stay.assign/manual mutations remain after that.",
         "handoff": {
           "runId": "run-20261207-g5-lead-r26",
           "agentId": "g5-lead",
