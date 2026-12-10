@@ -90,8 +90,9 @@ use erpx_inventory_server::public::transfer_work::{
 use erpx_people_payroll_server::public::expense_work::{
     ExpenseWorkActor, ExpenseWorkPurchase, read_expense_work_rows_pg,
 };
+use erpx_people_payroll_server::public::leave_approval::PgLeaveApprovalFull;
 use erpx_people_payroll_server::public::leave_work::{
-    LeaveWorkActor, LeaveWorkPurchase, read_leave_work_rows_pg,
+    LeaveWorkActor, LeaveWorkPurchase, read_leave_work_rows,
 };
 use erpx_customer_authority_server::public::access::AccessActor;
 use erpx_legal_server::public::legal_work::{
@@ -3736,8 +3737,14 @@ impl DomainWorkProbe for WorkSnapshotProbe {
                     })
                 }
             };
-            let rows =
-                read_leave_work_rows_pg(connection, &actor, purchase.as_ref(), now).await?;
+            let rows = read_leave_work_rows(
+                connection,
+                &actor,
+                purchase.as_ref(),
+                &mut PgLeaveApprovalFull::new(),
+                now,
+            )
+            .await?;
             Ok(rows
                 .into_iter()
                 .map(|row| LeaveWorkRow {

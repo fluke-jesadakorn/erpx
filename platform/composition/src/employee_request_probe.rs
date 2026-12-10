@@ -10,7 +10,6 @@
 //! semantics); every other failure propagates so the snapshot
 //! degrades the source by its exact label.
 
-use erpx_identity_access_server::public::control_read_plan::SQL_EMPLOYEE_REQUEST_LIST;
 use erpx_identity_access_server::public::effective_authority::AuthorizedWorkContext;
 use erpx_organization_server::public::department_step_eligible::{
     DepartmentStepPersonFact, PgDepartmentStepEligibility,
@@ -403,25 +402,15 @@ pub(crate) async fn employee_request_rows(
         roster: None,
     };
     let owner = ports.service_owner(&actor).await?;
-    let candidate_rows = sqlx::query(sqlx::AssertSqlSafe(renumber(SQL_EMPLOYEE_REQUEST_LIST)))
-        .bind(&actor.company_id)
-        .bind(branch_id.as_deref())
-        .bind(branch_id.as_deref())
-        .bind(department_id.as_deref())
-        .bind(department_id.as_deref())
-        .bind(if owner { 1i64 } else { 0i64 })
-        .bind(&actor.user_id)
-        .bind(&actor.user_id)
-        .bind(&actor.user_id)
-        .bind(&actor.user_id)
-        .bind(&actor.user_id)
-        .bind(&actor.user_id)
-        .fetch_all(&mut *ports.connection)
-        .await?;
-    let mut ids: Vec<String> = Vec::with_capacity(candidate_rows.len());
-    for row in &candidate_rows {
-        ids.push(row.try_get("id")?);
-    }
+    let ids = erpx_identity_access_server::public::control_read_plan::list_employee_request_candidate_ids(
+        &mut *ports.connection,
+        &actor.company_id,
+        branch_id.as_deref(),
+        department_id.as_deref(),
+        owner,
+        &actor.user_id,
+    )
+    .await?;
     let scope = EmployeeRequestScope {
         company_id: actor.company_id.clone(),
         branch_id: branch_id.clone(),
@@ -444,26 +433,13 @@ pub(crate) async fn employee_request_rows(
         };
         if access.team_name.is_none() {
             if let Some(team_id) = facts.team_id.as_deref() {
-                let statement =
-                    erpx_support_server::public::native_support_read_sql::read_statement(
-                        erpx_support_server::public::native_support_read_sql::RD_SERVICE_TEAM_NAME,
+                access.team_name =
+                    erpx_support_server::public::native_support_read_sql::service_team_name(
+                        &mut *ports.connection,
+                        team_id,
+                        &actor.company_id,
                     )
-                    .ok_or_else(|| -> Error {
-                        BusinessError::invalid(
-                            "EMPLOYEE_REQUEST_ACCESS_SOURCE_INVALID",
-                            "The employee request approval route is malformed.",
-                        )
-                        .into()
-                    })?;
-                let team_row = sqlx::query(sqlx::AssertSqlSafe(renumber(statement.sql)))
-                    .bind(team_id)
-                    .bind(&actor.company_id)
-                    .fetch_optional(&mut *ports.connection)
                     .await?;
-                access.team_name = team_row
-                    .as_ref()
-                    .map(|row| row.try_get::<String, _>("name"))
-                    .transpose()?;
             }
         }
         let Some(item) = employee_request_work_item(facts, &access) else {
