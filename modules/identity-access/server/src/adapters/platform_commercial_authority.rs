@@ -108,9 +108,64 @@ fn commercial_member_denial(
     None
 }
 
+/// TS `assertCurrent` session-row conjunction, exactly: both
+/// session users are the actor, not revoked, child/parent expiries
+/// and the child absolute expiry are strictly after `now`, the
+/// parent absolute expiry is not before the child's, authentication
+/// is not in the future, the parent absolute expiry is within one
+/// session lifetime of authentication, and child/parent
+/// authentications are equal. Missing join fields fail closed.
+/// The account-control session proof (`read_session` SQL
+/// predicates) runs first in the same unit; this recheck mirrors
+/// the TS lease's per-call row validation inside `inspect`.
+#[allow(clippy::too_many_arguments)]
+fn commercial_session_current(
+    session_user: Option<&str>,
+    parent_user: Option<&str>,
+    actor_user_id: &str,
+    revoked: bool,
+    expires_at: Option<i64>,
+    parent_expires_at: Option<i64>,
+    absolute_expires_at: Option<i64>,
+    parent_absolute_expires_at: Option<i64>,
+    authenticated_at: Option<i64>,
+    parent_authenticated_at: Option<i64>,
+    now: i64,
+) -> bool {
+    let (
+        Some(expires_at),
+        Some(parent_expires_at),
+        Some(absolute_expires_at),
+        Some(parent_absolute_expires_at),
+        Some(authenticated_at),
+        Some(parent_authenticated_at),
+    ) = (
+        expires_at,
+        parent_expires_at,
+        absolute_expires_at,
+        parent_absolute_expires_at,
+        authenticated_at,
+        parent_authenticated_at,
+    )
+    else {
+        return false;
+    };
+    session_user == Some(actor_user_id)
+        && parent_user == Some(actor_user_id)
+        && !revoked
+        && expires_at > now
+        && parent_expires_at > now
+        && absolute_expires_at > now
+        && parent_absolute_expires_at >= absolute_expires_at
+        && authenticated_at <= now
+        && parent_absolute_expires_at
+            <= authenticated_at + crate::domain::account_auth::SESSION_LIFETIME_MS
+        && authenticated_at == parent_authenticated_at
+}
+
 #[cfg(test)]
 mod tests {
-    use super::commercial_member_denial;
+    use super::{commercial_member_denial, commercial_session_current};
 
     const NOW: i64 = 1_700_000_000_000;
 
@@ -214,6 +269,302 @@ mod tests {
             ),
             None
         );
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn session_current(
+        session_user: Option<&str>,
+        parent_user: Option<&str>,
+        revoked: bool,
+        expires: Option<i64>,
+        parent_expires: Option<i64>,
+        absolute: Option<i64>,
+        parent_absolute: Option<i64>,
+        authenticated: Option<i64>,
+        parent_authenticated: Option<i64>,
+    ) -> bool {
+        commercial_session_current(
+            session_user,
+            parent_user,
+            "user-1",
+            revoked,
+            expires,
+            parent_expires,
+            absolute,
+            parent_absolute,
+            authenticated,
+            parent_authenticated,
+            NOW,
+        )
+    }
+
+    #[test]
+    fn session_row_happy_path_and_each_ts_clause() {
+        let life = crate::domain::account_auth::SESSION_LIFETIME_MS;
+        let base = (
+            Some("user-1"),
+            Some("user-1"),
+            false,
+            Some(NOW + 1_000),
+            Some(NOW + 1_000),
+            Some(NOW + 1_000),
+            Some(NOW + 1_000),
+            Some(NOW - 1_000),
+            Some(NOW - 1_000),
+        );
+        let current = |base: (
+            Option<&str>,
+            Option<&str>,
+            bool,
+            Option<i64>,
+            Option<i64>,
+            Option<i64>,
+            Option<i64>,
+            Option<i64>,
+            Option<i64>,
+        )| {
+            session_current(
+                base.0, base.1, base.2, base.3, base.4, base.5, base.6, base.7, base.8,
+            )
+        };
+        assert!(current(base));
+        // Identity equality on both rows.
+        assert!(!current((
+            Some("other"),
+            base.1,
+            base.2,
+            base.3,
+            base.4,
+            base.5,
+            base.6,
+            base.7,
+            base.8
+        )));
+        assert!(!current((
+            base.0,
+            Some("other"),
+            base.2,
+            base.3,
+            base.4,
+            base.5,
+            base.6,
+            base.7,
+            base.8
+        )));
+        // Revoked.
+        assert!(!current((
+            base.0, base.1, true, base.3, base.4, base.5, base.6, base.7, base.8
+        )));
+        // Expiries are strict: equal to now already denies.
+        assert!(!current((
+            base.0,
+            base.1,
+            base.2,
+            Some(NOW),
+            base.4,
+            base.5,
+            base.6,
+            base.7,
+            base.8
+        )));
+        assert!(!current((
+            base.0,
+            base.1,
+            base.2,
+            base.3,
+            Some(NOW),
+            base.5,
+            base.6,
+            base.7,
+            base.8
+        )));
+        assert!(!current((
+            base.0,
+            base.1,
+            base.2,
+            base.3,
+            base.4,
+            Some(NOW),
+            base.6,
+            base.7,
+            base.8
+        )));
+        // Parent absolute must not precede child absolute; equal passes.
+        assert!(!current((
+            base.0,
+            base.1,
+            base.2,
+            base.3,
+            base.4,
+            base.5,
+            Some(NOW + 999),
+            base.7,
+            base.8
+        )));
+        assert!(current((
+            base.0, base.1, base.2, base.3, base.4, base.5, base.5, base.7, base.8
+        )));
+        // Authentication in the future denies; equality across rows is required.
+        assert!(!current((
+            base.0,
+            base.1,
+            base.2,
+            base.3,
+            base.4,
+            base.5,
+            base.6,
+            Some(NOW + 1),
+            Some(NOW + 1)
+        )));
+        assert!(!current((
+            base.0,
+            base.1,
+            base.2,
+            base.3,
+            base.4,
+            base.5,
+            base.6,
+            base.7,
+            Some(NOW - 2_000)
+        )));
+        // Parent absolute beyond one lifetime from authentication denies; at the bound passes.
+        let bound = (NOW - 1_000) + life;
+        assert!(current((
+            base.0,
+            base.1,
+            base.2,
+            Some(bound),
+            Some(bound),
+            Some(bound),
+            Some(bound),
+            base.7,
+            base.8
+        )));
+        assert!(!current((
+            base.0,
+            base.1,
+            base.2,
+            Some(bound + 1),
+            Some(bound + 1),
+            Some(bound + 1),
+            Some(bound + 1),
+            base.7,
+            base.8
+        )));
+        // Missing join fields fail closed.
+        assert!(!current((
+            None, base.1, base.2, base.3, base.4, base.5, base.6, base.7, base.8
+        )));
+        assert!(!current((
+            base.0, base.1, base.2, None, base.4, base.5, base.6, base.7, base.8
+        )));
+    }
+
+    #[tokio::test]
+    async fn inspect_session_row_current_then_stale_over_postgres() {
+        use crate::people_fixture as fixture;
+        use erpx_platform_runtime_server::public::postgres::{
+            DatabasePool, MigrationTrack, load_migrations, migrate_database,
+        };
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            return;
+        }
+        fixture::with_database(2, |pool| async move {
+            use sqlx::Acquire as _;
+            let root =
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
+            let files = load_migrations(root, MigrationTrack::Control).await.unwrap();
+            migrate_database(&pool, MigrationTrack::Control, &files).await.unwrap();
+            let now = NOW;
+            let seed = |sql: &'static str| {
+                let pool = pool.clone();
+                async move {
+                    sqlx::raw_sql(sql).execute(pool.raw()).await.unwrap();
+                }
+            };
+            seed(
+                "INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status) VALUES('platform','platform_commercial','Plat',false,1,'active');\
+                 INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at) VALUES('platform','platform_commercial',1,'[\"platform.commercial.read\"]','[]','[\"platform\"]','fixture',0);\
+                 INSERT INTO iam_members(company_id,user_id,principal_id,status,login_policy,version) VALUES('platform','user-1','principal-1','active','local',1)",
+            )
+            .await;
+            sqlx::raw_sql("INSERT INTO \"user\"(id,name,email,\"createdAt\",\"updatedAt\") VALUES('user-1','Worker','user@example.test',0,0)")
+                .execute(pool.raw())
+                .await
+                .unwrap();
+            sqlx::query("INSERT INTO platform_assignments(id,user_id,role,modules_json,valid_from,valid_until) VALUES('a1','user-1','platform_commercial','[]',0,$1)")
+                .bind(now + 3_600_000)
+                .execute(pool.raw())
+                .await
+                .unwrap();
+            for (id, token) in [("sess-child", "tok-child"), ("sess-parent", "tok-parent")] {
+                sqlx::query(
+                    "INSERT INTO session(id,token,\"userId\",\"createdAt\",\"updatedAt\",\"expiresAt\") \
+                     VALUES($1,$2,'user-1',to_char(to_timestamp($3::double precision/1000) AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"'),to_char(to_timestamp($3::double precision/1000) AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"'),to_char(to_timestamp($4::double precision/1000) AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"'))",
+                )
+                .bind(id)
+                .bind(token)
+                .bind(now - 60_000)
+                .bind(now + 3_600_000)
+                .execute(pool.raw())
+                .await
+                .unwrap();
+            }
+            sqlx::raw_sql(
+                "INSERT INTO sso_session_bindings(session_id,audience,environment,parent_session_id,authenticated_at,absolute_expires_at) VALUES \
+                 ('sess-child','admin','development','sess-parent',1699999940000,1700003600000),\
+                 ('sess-parent','account','development',NULL,1699999940000,1700003600000)",
+            )
+            .execute(pool.raw())
+            .await
+            .unwrap();
+
+            let selection = super::PlatformCommercialSelection {
+                user_id: "user-1".into(),
+                session_id: "sess-child".into(),
+                assignment_id: "a1".into(),
+                role: "platform_commercial".into(),
+                role_revision: 1,
+            };
+            let mut connection = pool.raw().acquire().await.unwrap();
+            let mut tx = connection.begin().await.unwrap();
+            let (source, can_manage) = super::inspect(
+                &mut tx,
+                &selection,
+                super::PlatformCommercialOperation::Read,
+                now,
+            )
+            .await
+            .unwrap();
+            assert!(!source.is_empty());
+            assert!(!can_manage);
+
+            // Expired child session refuses at the session-row check.
+            sqlx::query(
+                "UPDATE session SET \"expiresAt\"=to_char(to_timestamp($1::double precision/1000) AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') WHERE id='sess-child'",
+            )
+            .bind(now - 1_000)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+            let error = super::inspect(
+                &mut tx,
+                &selection,
+                super::PlatformCommercialOperation::Read,
+                now,
+            )
+            .await
+            .unwrap_err();
+            match error {
+                erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(error) => {
+                    assert_eq!(error.code, "SESSION_REVOKED");
+                    assert_eq!(error.message, "Sign in again to continue.");
+                }
+                other => panic!("expected business refusal, got {other:?}"),
+            }
+            tx.rollback().await.unwrap();
+        })
+        .await;
     }
 }
 
@@ -361,6 +712,7 @@ async fn inspect(
       CASE WHEN octet_length(v.scopes_json::text)<=65536 THEN v.scopes_json END scopes_json,
       m.status member_status,m.login_policy,COALESCE(i.enabled,false) directory_enabled,COALESCE(i.observed_at,0)::bigint directory_observed_at,COALESCE(c.status='active',false) connection_active,
       selected.user_id selected_user,selected.assignment_id selected_assignment,
+      s."userId" session_user,p."userId" parent_user,(EXTRACT(EPOCH FROM s."expiresAt"::timestamptz)*1000)::bigint session_expires_at,(EXTRACT(EPOCH FROM p."expiresAt"::timestamptz)*1000)::bigint parent_expires_at,b.authenticated_at,b.absolute_expires_at,pb.authenticated_at parent_authenticated_at,pb.absolute_expires_at parent_absolute_expires_at,
       EXISTS(SELECT 1 FROM iam_revoked_sessions revoked WHERE revoked.company_id='platform' AND revoked.user_id=$2 AND revoked.session_id IN($1,(SELECT parent_session_id FROM sso_session_bindings WHERE session_id=$1))) revoked,
       EXISTS(SELECT 1 FROM iam_mfa_sessions f JOIN iam_mfa mfa ON mfa.user_id=f.user_id AND mfa.enabled WHERE f.user_id=$2 AND f.session_id=$1 AND f.verified_at>$4-300000 AND f.verified_at<=$4) fresh_mfa,
       EXISTS(SELECT 1 FROM iam_emergency_sessions e WHERE e.company_id='platform' AND e.user_id=$2 AND e.session_id=$1 AND e.expires_at>$4) emergency,
@@ -373,12 +725,30 @@ async fn inspect(
       LEFT JOIN iam_connections c ON c.id=m.connection_id AND c.company_id=m.company_id
       LEFT JOIN admin_provider_contexts selected ON selected.session_id=$1
       LEFT JOIN account_workspace_preferences preference ON preference.user_id=a.user_id
+      LEFT JOIN session s ON s.id=$1
+      LEFT JOIN sso_session_bindings b ON b.session_id=s.id
+      LEFT JOIN session p ON p.id=b.parent_session_id
+      LEFT JOIN sso_session_bindings pb ON pb.session_id=p.id
       WHERE a.id=$3 AND a.user_id=$2"#).bind(&a.session_id).bind(&a.user_id).bind(&a.assignment_id).bind(now).fetch_all(c).await?;
     if rows.len() != 1 {
         return Err(authority().into());
     }
     let row = &rows[0];
-    if row.try_get::<bool, _>("revoked")? {
+    // TS session-row conjunction first (revoked included), exactly as
+    // in `assertCurrent` before the assignment check.
+    if !commercial_session_current(
+        row.try_get::<Option<String>, _>("session_user")?.as_deref(),
+        row.try_get::<Option<String>, _>("parent_user")?.as_deref(),
+        &a.user_id,
+        row.try_get::<bool, _>("revoked")?,
+        row.try_get::<Option<i64>, _>("session_expires_at")?,
+        row.try_get::<Option<i64>, _>("parent_expires_at")?,
+        row.try_get::<Option<i64>, _>("absolute_expires_at")?,
+        row.try_get::<Option<i64>, _>("parent_absolute_expires_at")?,
+        row.try_get::<Option<i64>, _>("authenticated_at")?,
+        row.try_get::<Option<i64>, _>("parent_authenticated_at")?,
+        now,
+    ) {
         return Err(denied(
             FailureKind::Unauthenticated,
             "SESSION_REVOKED",
