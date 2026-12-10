@@ -1,5 +1,6 @@
 //! The Sales owner's supported Rust interface.
 pub mod customer_followup_commands;
+pub mod customer_followup_work;
 pub mod notification_commands;
 pub mod native_sales_read_sql;
 pub mod sales_documents;

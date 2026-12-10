@@ -1,3 +1,4 @@
+pub(crate) mod customer_followup_work;
 pub(crate) mod followups;
 pub(crate) mod notifications;
 pub(crate) mod price_lists;

@@ -14,11 +14,16 @@ pub(crate) mod sales_notification_email;
 pub(crate) mod sales_notification_observation;
 pub(crate) mod sales_notification_reconciliation;
 pub(crate) mod sales_notification_reconciliation_http;
+pub(crate) mod customer_followup_work;
 pub(crate) mod followups;
 pub(crate) mod followups_http;
 pub(crate) mod notification_commands;
 pub(crate) mod notification_commands_http;
 pub(crate) mod sales_notification_execution;
+
+#[cfg(test)]
+#[path = "../../../../../tests/support/rust-postgres.rs"]
+pub(crate) mod followup_work_db_fixture;
 
 pub(crate) mod portal_commerce_locks;
 pub mod native_lane_30;
