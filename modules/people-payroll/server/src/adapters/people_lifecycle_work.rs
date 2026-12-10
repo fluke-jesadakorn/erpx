@@ -39,6 +39,20 @@
 //!
 //! No SQL text is retyped here: every statement is resolved from the
 //! owner registry by kind and only its `?` markers are renumbered.
+//!
+//! Census verdict (2026-12-10 slice): lifecycle cases are **not**
+//! approval-backed and deliberately have no `*ApprovalFull` port.
+//! The retained TS application never calls `approvalView` for
+//! lifecycle (no `getLifecycleCase` approval read; reviews are the
+//! `iam.manage` access-review state machine over case
+//! `pending_review` status), `approval_instances.record_type`
+//! cannot hold `people_lifecycle` (constraint admits only
+//! expense/leave/leave_cancellation/task/overtime/legal), and no
+//! approval trait is consumed here — case queueing derives from
+//! plan rows + `canReview` exactly as retained above. Do not bind
+//! `approval_view_for`/`Pg*ApprovalFull` to lifecycle cases;
+//! composition's enforced source filter
+//! (`filter_people_lifecycle_items`) remains the only post-filter.
 use crate::adapters::native_read_sql::{
     RD_IAM_LIFECYCLE_CASES_HR, RD_IAM_LIFECYCLE_CASES_RESTRICTED,
     RD_LIFECYCLE_DIRECTORY_OPERATIONS, RD_LIFECYCLE_PREPARATION_TASKS,
