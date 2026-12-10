@@ -101,6 +101,12 @@ async fn cutover_facts_and_gate_read_the_property_row() {
         assert_eq!(facts.business_date, "2026-11-01");
         assert_eq!(facts.state, "open");
         assert_eq!(facts.currency.as_deref(), Some("THB"));
+        // config_json minorUnit projects for the money-capture builder.
+        assert_eq!(facts.currency_scale, 2);
+        assert_eq!(
+            facts.money_capture_facts().map(|capture| capture.currency_scale),
+            Some(Some(2))
+        );
         assert_eq!(facts.chart_id.as_deref(), Some("chart-1"));
         assert_eq!(facts.approved_by.as_deref(), Some("reviewer"));
         assert_eq!(facts.branch_id, "north");

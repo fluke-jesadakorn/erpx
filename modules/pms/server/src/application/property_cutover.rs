@@ -85,6 +85,7 @@ mod tests {
             business_date: "2026-11-01".into(),
             state: "open".into(),
             currency: Some("THB".into()),
+            currency_scale: 2,
             chart_id: Some("chart-1".into()),
             accounts: crate::domain::property_cutover::CutoverAccounts::default(),
             approved_by: Some("reviewer".into()),

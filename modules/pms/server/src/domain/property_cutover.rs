@@ -11,8 +11,9 @@
 //!
 //! Source facts are one `pms_properties` row (the row already read by the
 //! room-board owner read: `version`, `business_date`, `state`, `branch_id`,
-//! `config_json`) plus the `config_json` keys `currency`, `chartId`,
-//! `approvedBy` and the five opening-verification control accounts under
+//! `config_json`) plus the `config_json` keys `currency`, `minorUnit`,
+//! `chartId`, `approvedBy` and the five opening-verification control
+//! accounts under
 //! `accounts` (`domain/pms-model.ts` `Property`/`Config`). No SQL, no
 //! locking and no cross-owner value lives here.
 use crate::domain::import_simulate::PricingConfig;
@@ -42,6 +43,13 @@ pub struct CutoverFacts {
     pub state: String,
     /// `config.currency`; `None` when the key is absent, not a string or empty.
     pub currency: Option<String>,
+    /// `config.minorUnit` (the money-capture `currencyScale`): the retained
+    /// `defaultConfig` value 2 when the key is absent (every property
+    /// `newProperty` creates carries it, so absence is a legacy or
+    /// hand-edited row). A present key must be an integer in the Finance
+    /// scale bound 0..=12, or the projection fails closed like malformed
+    /// pricing; see [`project_cutover_facts`].
+    pub currency_scale: i64,
     /// `config.chartId`; `None` when absent, not a string or empty.
     pub chart_id: Option<String>,
     /// `config.accounts` control accounts; see [`CutoverAccounts`].
@@ -91,6 +99,24 @@ impl BookingSettingsFacts {
             cancellation_days: self.cancellation_days,
             cancellation_time: &self.cancellation_time,
         }
+    }
+}
+
+impl CutoverFacts {
+    /// The money-capture facts this property contributes
+    /// (`domain::money_capture::MoneyCaptureFacts`: business date plus
+    /// `config.currency` / `config.minorUnit`), for the composition bind
+    /// sequence that plans a capture over these facts. `None` when the
+    /// property carries no currency; after [`check_cutover`] passes the
+    /// currency is the gate's THB, so the builder resolves.
+    pub fn money_capture_facts(&self) -> Option<crate::domain::money_capture::MoneyCaptureFacts> {
+        self.currency.as_ref().map(|currency| {
+            crate::domain::money_capture::MoneyCaptureFacts {
+                business_date: self.business_date.clone(),
+                currency: currency.clone(),
+                currency_scale: Some(self.currency_scale),
+            }
+        })
     }
 }
 
@@ -231,11 +257,27 @@ pub fn project_cutover_facts(
         Some(Value::Bool(value)) => *value,
         Some(_) => return Err(read_invalid()),
     };
+    // Same fail-closed bound as pricing: an absent `minorUnit` is the
+    // retained `defaultConfig` 2, a present value must be an integer in
+    // the Finance scale bound (`currencyScaleSchema` 0..=12) or the read
+    // fails. The retained capture passes the value through verbatim and
+    // Finance rejects a mismatch against the currency's configured scale;
+    // projecting it here changes only where a structurally invalid scale
+    // fails, not what a valid one quotes.
+    let currency_scale = match config.get("minorUnit") {
+        None => 2,
+        Some(Value::Number(value)) => value
+            .as_i64()
+            .filter(|scale| (0..=12).contains(scale))
+            .ok_or_else(read_invalid)?,
+        Some(_) => return Err(read_invalid()),
+    };
     Ok(Some(CutoverFacts {
         property_version: row.version,
         business_date: row.business_date.clone(),
         state: row.state.clone(),
         currency: config_text(&config, "currency"),
+        currency_scale,
         chart_id: config_text(&config, "chartId"),
         accounts: CutoverAccounts {
             receivable: account("receivable"),
@@ -310,7 +352,7 @@ mod tests {
     fn config() -> Value {
         json!({
             "country": "TH",
-            "currency": "THB", "chartId": "chart-1", "approvedBy": "reviewer", "revision": 7,
+            "currency": "THB", "minorUnit": 2, "chartId": "chart-1", "approvedBy": "reviewer", "revision": 7,
             "accounts": {
                 "receivable": "acct-receivable", "advance": "acct-advance",
                 "deposit": "acct-deposit", "prepaidTax": "acct-prepaid-tax",
@@ -335,6 +377,7 @@ mod tests {
                 business_date: "2026-11-01".into(),
                 state: "open".into(),
                 currency: Some("THB".into()),
+                currency_scale: 2,
                 chart_id: Some("chart-1".into()),
                 accounts: CutoverAccounts {
                     receivable: Some("acct-receivable".into()),
@@ -372,6 +415,8 @@ mod tests {
         .unwrap()
         .unwrap();
         assert_eq!(bare.currency, None);
+        // No `minorUnit` key: the retained `defaultConfig` scale.
+        assert_eq!(bare.currency_scale, 2);
         assert_eq!(bare.chart_id, None);
         assert_eq!(bare.approved_by, None);
         assert_eq!(bare.revision, None, "absent revision stays absent");
@@ -429,6 +474,60 @@ mod tests {
                 tax_inclusive: true,
             }
         );
+    }
+
+    #[test]
+    fn currency_scale_defaults_projects_and_rejects_invalid() {
+        // A present integer in the Finance scale bound projects verbatim,
+        // including a non-pilot scale: Finance, not this projection,
+        // rejects a scale that mismatches the currency's configured scale
+        // (the retained pass-through), so only structurally invalid
+        // values fail closed here.
+        let mut value = config();
+        value["minorUnit"] = json!(0);
+        assert_eq!(
+            project_cutover_facts(&row("company", value), "company")
+                .unwrap()
+                .unwrap()
+                .currency_scale,
+            0
+        );
+        // Absent is the retained `defaultConfig` 2 (covered on the bare
+        // config above); present-but-invalid fails closed like pricing:
+        // string, float, null, bool and out-of-bound integers.
+        for scale in [
+            json!("2"),
+            json!(2.0),
+            json!(2.5),
+            json!(null),
+            json!(true),
+            json!(-1),
+            json!(13),
+        ] {
+            let mut bad = config();
+            bad["minorUnit"] = scale.clone();
+            assert_eq!(
+                project_cutover_facts(&row("company", bad), "company")
+                    .unwrap_err()
+                    .code,
+                "PMS_CUTOVER_FACTS_READ_INVALID",
+                "minorUnit {scale} must fail closed"
+            );
+        }
+        // The money-capture builder threads business date, currency and
+        // scale; without a currency it does not resolve.
+        let projected = facts();
+        assert_eq!(
+            projected.money_capture_facts(),
+            Some(crate::domain::money_capture::MoneyCaptureFacts {
+                business_date: "2026-11-01".into(),
+                currency: "THB".into(),
+                currency_scale: Some(2),
+            })
+        );
+        let mut no_currency = projected;
+        no_currency.currency = None;
+        assert_eq!(no_currency.money_capture_facts(), None);
     }
 
     #[test]
