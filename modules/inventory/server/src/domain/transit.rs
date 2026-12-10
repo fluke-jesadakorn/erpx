@@ -678,10 +678,21 @@ pub fn plan_receive(
 pub fn plan_loss_request(
     source: &TransitSource,
     input: &TransitLossInput,
+    actor_user_id: &str,
+    person_user_ids: &[String],
 ) -> Result<TransitLossPlan, BusinessError> {
     require_attachments(&input.attachment_set_ids)?;
     require_identity(&input.evidence, 5, MAX_EVIDENCE, "EVIDENCE_REQUIRED")?;
     let transit = &source.transit;
+    // Retained order: `requestTransitLoss` runs the same `receiver(a, d)`
+    // right after the scoped detail read and schema validation, before
+    // the dispatch-date, line-existence and version-guard checks.
+    require_independent_receiver(
+        actor_user_id,
+        person_user_ids,
+        transit.dispatched_by.as_deref(),
+        &transit.created_by,
+    )?;
     require_version(input.expected_version, transit.version)?;
     require_dispatch_date(
         &transit.status,
@@ -1044,14 +1055,61 @@ mod tests {
             allocations: vec![allocation("a", "1.000")],
             evidence: "One case missing at seal".into(),
         };
-        let plan = plan_loss_request(&source, &input).unwrap();
+        let plan = plan_loss_request(&source, &input, "receiver", &[]).unwrap();
         assert_eq!(plan.quantity_milli, 1_000);
         assert_eq!(plan.lots[0].quantity_milli, 1_000);
         let mut untracked = input;
         untracked.allocations.clear();
         assert_eq!(
-            plan_loss_request(&source, &untracked).unwrap_err().code,
+            plan_loss_request(&source, &untracked, "receiver", &[]).unwrap_err().code,
             "TRANSIT_LOT_REQUIRED"
+        );
+    }
+
+    /// Retained `requestTransitLoss` runs the same `receiver(a, d)` as
+    /// receive: dispatcher, transit creator (transfer preparer) and
+    /// their aliases are refused before dispatch-date/line checks; an
+    /// independent receiver plans the loss unchanged.
+    #[test]
+    fn loss_request_requires_an_independent_receiver() {
+        let mut source = source("in_transit");
+        source.transit.dispatch_date = Some("2026-11-01".into());
+        source.transit.dispatched_by = Some("dispatcher".into());
+        let input = TransitLossInput {
+            expected_version: 2,
+            expected_transfer_version: None,
+            attachment_set_ids: vec![],
+            date: "2026-11-03".into(),
+            line_id: "line-1".into(),
+            quantity: "1.000".into(),
+            allocations: vec![allocation("a", "1.000")],
+            evidence: "One case missing at seal".into(),
+        };
+        for (actor, aliases) in [
+            ("dispatcher", vec![]),
+            ("creator", vec![]),
+            ("receiver", vec!["creator".to_string()]),
+        ] {
+            let error = plan_loss_request(&source, &input, actor, &aliases).unwrap_err();
+            assert_eq!(error.code, "INDEPENDENT_RECEIVER_REQUIRED", "{actor} {aliases:?}");
+            assert_eq!(error.kind, super::FailureKind::Forbidden, "{actor}");
+        }
+        assert!(plan_loss_request(&source, &input, "receiver", &[]).is_ok());
+
+        // Order: independence refuses before dispatch-date and
+        // line-existence checks.
+        let early_unknown = TransitLossInput {
+            date: "2026-10-31".into(),
+            line_id: "missing-line".into(),
+            ..input.clone()
+        };
+        assert_eq!(
+            plan_loss_request(&source, &early_unknown, "creator", &[]).unwrap_err().code,
+            "INDEPENDENT_RECEIVER_REQUIRED"
+        );
+        assert_eq!(
+            plan_loss_request(&source, &early_unknown, "receiver", &[]).unwrap_err().code,
+            "RECEIPT_DATE_INVALID"
         );
     }
 

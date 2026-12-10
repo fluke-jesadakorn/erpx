@@ -909,7 +909,8 @@ mod tests {
     use super::fixture;
     use super::read_transit_source;
     use crate::domain::transit::{
-        plan_receive, TransitReceiveInput, TransitReceiveLineInput,
+        plan_loss_request, plan_receive, TransitLossInput, TransitReceiveInput,
+        TransitReceiveLineInput,
     };
     use erpx_platform_shared_server::public::FailureKind;
     use sqlx::Connection;
@@ -986,6 +987,25 @@ mod tests {
                 assert_eq!(error.kind, FailureKind::Forbidden, "{actor}");
             }
             assert!(plan_receive(&source, &input, "receiver", &[]).is_ok());
+
+            // The same receiver guard gates loss requests over the same
+            // read source.
+            let loss = TransitLossInput {
+                expected_version: 2,
+                expected_transfer_version: None,
+                attachment_set_ids: vec![],
+                date: "2026-11-03".into(),
+                line_id: "tline-1".into(),
+                quantity: "1.000".into(),
+                allocations: vec![],
+                evidence: "One case missing at seal".into(),
+            };
+            for actor in ["dispatcher", "preparer"] {
+                let error = plan_loss_request(&source, &loss, actor, &[]).unwrap_err();
+                assert_eq!(error.code, "INDEPENDENT_RECEIVER_REQUIRED", "{actor}");
+                assert_eq!(error.kind, FailureKind::Forbidden, "{actor}");
+            }
+            assert!(plan_loss_request(&source, &loss, "receiver", &[]).is_ok());
             tx.rollback().await.unwrap();
         })
         .await;
