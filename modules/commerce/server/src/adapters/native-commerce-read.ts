@@ -538,12 +538,16 @@ export async function nativeCommerceReadPlan(
   return plan(kind, values);
 }
 
-type GuardContext = Readonly<{ companyId?: string; db?: SqlDatabase; now?: number; key?: string }>;
+type GuardContext = Readonly<{ holdingId?: string; companyId?: string; db?: SqlDatabase; key?: string; now?: number }>;
 
 /** Plan one allow-listed Commerce guard and hand it to the Workflow assertion
  * writer on the caller's open unit. Planning is deferred until the descriptor
  * runs so retained synchronous commerce guard ports keep their shape; no guard
- * SQL is composed in TypeScript. */
+ * SQL is composed in TypeScript. Caller-unit flushes supply
+ * `{holdingId, companyId, db, key, now}` through withContext; forward it
+ * merged with the creation defaults to the Workflow assertion so it executes
+ * on that unit. Without a caller context the inner descriptor is left
+ * untouched, preserving the prior fallback exactly. */
 export function nativeCommerceGuard(
   db: SqlDatabase,
   key: string,
@@ -554,15 +558,21 @@ export function nativeCommerceGuard(
   let context: GuardContext | undefined;
   const execute = async (): Promise<SqlResult<Record<string, unknown>>> => {
     const statement = await plan(kind, values);
-    const guard = assertionPlan(db, key, step, { sql: statement.sql, values: statement.values });
-    return (context ? guard.withContext(context) : guard).run();
+    const guard = assertionPlan(context?.db ?? db, context?.key ?? key, step, { sql: statement.sql, values: statement.values });
+    if (!context) return guard.run();
+    return guard.withContext({
+      ...context,
+      db: context.db ?? db,
+      key: context.key ?? key,
+      now: context.now ?? Date.now(),
+    }).run();
   };
   const descriptor = {
     __nativeWrite: true,
     kind,
     values,
     withContext(next: GuardContext) {
-      context = next;
+      context = { ...context, ...next };
       return descriptor;
     },
     bind() {
@@ -600,7 +610,7 @@ export function nativeCommerceWriteStatement(
   values: readonly unknown[],
 ): SqlStatement {
   if (!/^commerce_write_[a-z0-9_]{1,100}$/.test(kind)) throw new NativeCommerceReadError('COMMERCE_WRITE_INVALID', 503, 'The native Commerce write kind is invalid.');
-  let context: { db?: SqlDatabase; key?: string; companyId?: string; now?: number } | undefined;
+  let context: { holdingId?: string; companyId?: string; db?: SqlDatabase; key?: string; now?: number } | undefined;
   const bound = [...values];
   const execute = async (): Promise<SqlResult<Record<string, unknown>>> => {
     const planned = await plan(kind, bound);
@@ -609,7 +619,7 @@ export function nativeCommerceWriteStatement(
   const descriptor = {
     __nativeWrite: true as const,
     kind,
-    withContext(next: { db?: SqlDatabase; key?: string; companyId?: string; now?: number }) { context = { ...context, ...next }; return descriptor; },
+    withContext(next: { holdingId?: string; companyId?: string; db?: SqlDatabase; key?: string; now?: number }) { context = { ...context, ...next }; return descriptor; },
     bind(...extra: unknown[]) { bound.push(...extra); return descriptor; },
     run() { return execute(); },
     async first<T = Record<string, unknown>>(): Promise<T | null> {

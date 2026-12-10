@@ -1066,7 +1066,7 @@ describe('Commerce guards and probes are native command-plan kinds', () => {
     expect(plans).toContain('assert_eq!(STATEMENTS.len(), 237);');
     expect(plans).not.toContain('assert_eq!(STATEMENTS.len(), 83);');
     expect(bridge).toContain('export function nativeCommerceGuard(');
-    expect(bridge).toContain('assertionPlan(db, key, step, { sql: statement.sql, values: statement.values })');
+    expect(bridge).toContain('assertionPlan(context?.db ?? db, context?.key ?? key, step, { sql: statement.sql, values: statement.values })');
   });
 
   it('owns the billing-correction open-return probe as a native read kind', () => {
