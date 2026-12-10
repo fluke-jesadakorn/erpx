@@ -9793,6 +9793,12 @@
         "commit": "64457db4b1e903cce038cf3fa3bf952c98580a79",
         "bundles": [],
         "evidence": "Planning guard normalization: both descriptors widened with holdingId + spread-merge; guard forwards merged context with creation defaults to assertionPlan and inner descriptor, write honors merged db with creation fallback; bind() no-ops deliberately retained. New suite 8/8 under the official runner after catalogue registration; planning unit dir 316/316; tsc clean. Procurement is the last group-A owner (follow-up in progress). Commerce suite follow-up 7: SUPPORT_PLAN/READ matrix configs added (test-infra still held), suite 33/8 -> 34/7, finance-obligations case moved past SUPPORT_NATIVE_READ_UNAVAILABLE."
+      },
+      {
+        "at": "2026-12-10T07:39:48.844Z",
+        "commit": "2bca921601ac4f1d200ba91adbe343b8c04ee651",
+        "bundles": [],
+        "evidence": "Procurement guard normalization completes group A: both descriptors widened (guard was replace+subset+frozen assertionPlan(db,key), statement already merge+db-honoring widened via shared type); bind() semantics untouched; preserved rfq_transition_stage.rs WIP excluded from the commit. New suite 8/8 under the official runner after catalogue registration; procurement unit dir 290 passed with 5 pre-existing read-tail files / 5 tests failing on stale supplier-bills pins unrelated to this diff; tsc clean. Group B remaining: quality (in progress), maintenance, collaboration, pos, manage-erpx, crm, projects, records, inventory, people-payroll, finance, pms, agent, marketing."
       }
     ],
     "historicalExecutionPlans": [
