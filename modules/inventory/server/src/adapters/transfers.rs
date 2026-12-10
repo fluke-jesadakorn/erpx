@@ -765,7 +765,7 @@ pub async fn apply_transfer_transition(
         .bind(&transit.currency)
         .bind(&transit.chart_id)
         .bind(&transit.inventory_account_id)
-        .bind(actor)
+        .bind(&transit.created_by)
         .bind(actor)
         .bind(now)
         .execute(&mut *c)
@@ -815,4 +815,114 @@ pub async fn apply_transfer_transition(
         .await?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+#[path = "../../../../../tests/support/rust-postgres.rs"]
+mod fixture;
+
+#[cfg(test)]
+mod tests {
+    use super::apply_transfer_transition;
+    use super::fixture;
+    use crate::domain::transfers::{
+        TransitCreationLine, TransitCreationPlan, TransferAction, TransferTransitionPlan,
+    };
+    use sqlx::{Connection, Row};
+
+    /// Retained TS `prepareTransit(..., t.prepared_by, a.userId, ...)`: a
+    /// transit-mode post by an approver who is neither creator nor
+    /// preparer must stamp the transit row `created_by = prepared_by`
+    /// (the transfer preparer) and `approved_by =` the posting actor.
+    /// Binding the approver as creator instead makes the retained
+    /// independent-receiver guard refuse the approver's own receipt.
+    #[tokio::test]
+    async fn transit_post_stamps_preparer_as_creator_and_actor_as_approver_over_postgres() {
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            return;
+        }
+        fixture::with_database(2, |pool| async move {
+            let root =
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
+            let files = erpx_platform_runtime_server::public::postgres::load_migrations(
+                &root,
+                erpx_platform_runtime_server::public::postgres::MigrationTrack::HoldingWrite,
+            )
+            .await
+            .unwrap();
+            erpx_platform_runtime_server::public::postgres::migrate_database(
+                &pool,
+                erpx_platform_runtime_server::public::postgres::MigrationTrack::HoldingWrite,
+                &files,
+            )
+            .await
+            .unwrap();
+            sqlx::raw_sql(
+                "INSERT INTO organization_nodes(id,kind,slug,display_name,company_id,branch_id) VALUES \
+                 ('company','company','main-company','Company','company',NULL),\
+                 ('branch-source','branch','source-branch','Source branch','company','branch-source'),\
+                 ('branch-target','branch','target-branch','Target branch','company','branch-target');\
+                 INSERT INTO commerce_warehouses(id,company_id,branch_id,code,name,status,version) VALUES \
+                 ('wh-source','company','branch-source','WH-S','Source','active',1),\
+                 ('wh-target','company','branch-target','WH-T','Target','active',1);\
+                 INSERT INTO commerce_products(id,company_id,sku,name,price_minor,tracking_mode) VALUES \
+                 ('product-1','company','P-1','Widget',100,'none');\
+                 INSERT INTO inventory_transfers(id,company_id,source_warehouse_id,target_warehouse_id,source_branch_id,target_branch_id,source_warehouse_version,target_warehouse_version,number,transfer_date,reason,status,version,total_value_minor,created_by,prepared_by,delivery_mode,arrival_due_date,created_at,updated_at) VALUES \
+                 ('transfer-1','company','wh-source','wh-target','branch-source','branch-target',1,1,'TF-1','2026-09-02','Replenishment','submitted',2,1000,'creator','preparer','transit','2026-09-04',100,100);\
+                 INSERT INTO inventory_transfer_lines(id,transfer_id,product_id,product_version,description,unit,quantity_milli,value_minor,source_quantity_milli,source_value_minor,source_version,ordinal) VALUES \
+                 ('line-1','transfer-1','product-1',1,'Widget','each',3000,1000,3000,1000,1,1);\
+                 INSERT INTO command_receipts(command_id,operation,actor_id,request_hash,record_id,result_json,created_at,authority_json) VALUES \
+                 ('cmd-post-1','inventory.transfer.post','approver','req-post-1','transfer-1','{}',200,'{}')",
+            )
+            .execute(pool.raw())
+            .await
+            .unwrap();
+
+            let plan = TransferTransitionPlan {
+                id: "transfer-1".into(),
+                company_id: "company".into(),
+                source_warehouse_id: "wh-source".into(),
+                target_warehouse_id: "wh-target".into(),
+                source_branch_id: "branch-source".into(),
+                target_branch_id: "branch-target".into(),
+                transfer_date: "2026-09-02".into(),
+                action: TransferAction::Post,
+                expected_version: 2,
+                version: 3,
+                status: "posted",
+                reason: Some("Reviewed source stock and authorized dispatch".into()),
+                attachment_set_ids: vec![],
+                moves: vec![],
+                period_id: None,
+                transit: Some(TransitCreationPlan {
+                    id: "transit-transfer-1".into(),
+                    chart_id: "chart-1".into(),
+                    inventory_account_id: "inventory-account".into(),
+                    currency: "THB".into(),
+                    due_date: "2026-09-04".into(),
+                    created_by: "preparer".into(),
+                    lines: vec![TransitCreationLine {
+                        id: "transit-line-1".into(),
+                        source_line_id: "line-1".into(),
+                        product_id: "product-1".into(),
+                        quantity_milli: 3000,
+                        value_minor: 1000,
+                        lots: vec![],
+                    }],
+                }),
+            };
+            let mut connection = pool.raw().acquire().await.unwrap();
+            let mut tx = connection.begin().await.unwrap();
+            apply_transfer_transition(&mut tx, &plan, "cmd-post-1", "approver", 200).await.unwrap();
+            let row = sqlx::query("SELECT created_by,approved_by,status FROM inventory_transit WHERE id='transit-transfer-1'")
+                .fetch_one(&mut *tx)
+                .await
+                .unwrap();
+            assert_eq!(row.try_get::<String, _>("created_by").unwrap(), "preparer");
+            assert_eq!(row.try_get::<String, _>("approved_by").unwrap(), "approver");
+            assert_eq!(row.try_get::<String, _>("status").unwrap(), "awaiting_dispatch");
+            tx.rollback().await.unwrap();
+        })
+        .await;
+    }
 }

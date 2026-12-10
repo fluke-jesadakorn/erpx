@@ -298,6 +298,12 @@ pub struct TransitCreationPlan {
     pub inventory_account_id: String,
     pub currency: String,
     pub due_date: String,
+    /// The transfer's `prepared_by`, bound as the transit row's
+    /// `created_by` exactly like the retained TS `prepareTransit`
+    /// (`t.prepared_by`): the independent-receiver guard compares the
+    /// receiver against this fact, so binding the posting approver here
+    /// would wrongly refuse the approver's own receipt.
+    pub created_by: String,
     pub lines: Vec<TransitCreationLine>,
 }
 
@@ -915,6 +921,7 @@ pub fn plan_transition(
             inventory_account_id: config.inventory_account_id.clone(),
             currency: config.currency.clone(),
             due_date: due,
+            created_by: transfer.prepared_by.clone(),
             lines,
         })
     } else {
@@ -948,4 +955,93 @@ pub fn plan_transition_for_action(
     actor: &str,
 ) -> Result<TransferTransitionPlan, BusinessError> {
     plan_transition(source, input, action, actor)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        plan_transition, StockSnapshot, TransitPostingConfig, TransferAction, TransferActionInput,
+        TransferLineRecord, TransferRecord, TransferTransitionSource, Warehouse,
+    };
+
+    fn transit_source() -> TransferTransitionSource {
+        TransferTransitionSource {
+            transfer: TransferRecord {
+                id: "transfer-1".into(),
+                company_id: "company".into(),
+                source_warehouse_id: "wh-source".into(),
+                target_warehouse_id: "wh-target".into(),
+                source_branch_id: "branch-source".into(),
+                target_branch_id: "branch-target".into(),
+                source_warehouse_version: 1,
+                target_warehouse_version: 1,
+                status: "submitted".into(),
+                version: 2,
+                created_by: "creator".into(),
+                prepared_by: "preparer".into(),
+                delivery_mode: "transit".into(),
+                arrival_due_date: Some("2026-09-04".into()),
+                transfer_date: "2026-09-02".into(),
+            },
+            lines: vec![TransferLineRecord {
+                id: "line-1".into(),
+                product_id: "product-1".into(),
+                product_version: 1,
+                description: "Widget".into(),
+                unit: "each".into(),
+                tracking_mode: "none".into(),
+                quantity_milli: 3000,
+                value_minor: 1000,
+                source_quantity_milli: 3000,
+                source_value_minor: 1000,
+                source_version: 1,
+                ordinal: 1,
+            }],
+            allocations: vec![],
+            source_warehouse: Warehouse { id: "wh-source".into(), branch_id: "branch-source".into(), version: 1 },
+            target_warehouse: Warehouse { id: "wh-target".into(), branch_id: "branch-target".into(), version: 1 },
+            source_stock: vec![StockSnapshot {
+                product_id: "product-1".into(),
+                name: "Widget".into(),
+                unit: "each".into(),
+                tracking_mode: "none".into(),
+                quantity_milli: 3000,
+                value_minor: 1000,
+                reserved_milli: 0,
+                quarantined_milli: 0,
+                version: 1,
+                product_version: 1,
+            }],
+            target_stock: vec![],
+            target_lots: vec![],
+            periods: vec![],
+            transit: Some(TransitPostingConfig {
+                chart_id: "chart-1".into(),
+                inventory_account_id: "inventory-account".into(),
+                currency: "THB".into(),
+            }),
+        }
+    }
+
+    fn post_input() -> TransferActionInput {
+        TransferActionInput { expected_version: 2, reason: Some("Reviewed source stock and authorized dispatch".into()), attachment_set_ids: vec![] }
+    }
+
+    /// Retained TS `prepareTransit(..., t.prepared_by, a.userId, ...)`:
+    /// the transit row's `created_by` is the transfer's preparer, never
+    /// the posting approver — so an approver who is neither preparer nor
+    /// creator can later receive independently, while the preparer
+    /// themself stays barred by the post review gate.
+    #[test]
+    fn transit_post_binds_created_by_to_transfer_preparer_not_posting_approver() {
+        let plan = plan_transition(&transit_source(), &post_input(), TransferAction::Post, "approver").unwrap();
+        let transit = plan.transit.expect("transit-mode post creates a transit plan");
+        assert_eq!(transit.created_by, "preparer");
+        assert_eq!(transit.id, "transit-transfer-1");
+
+        for barred in ["preparer", "creator"] {
+            let error = plan_transition(&transit_source(), &post_input(), TransferAction::Post, barred).unwrap_err();
+            assert_eq!(error.code, "TRANSFER_ACTION_FORBIDDEN", "{barred}");
+        }
+    }
 }
