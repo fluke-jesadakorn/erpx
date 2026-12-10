@@ -62,6 +62,7 @@ pub(crate) mod transfer_attachment_purchase;
 pub(crate) mod transfer_attachment_command_boundary;
 pub(crate) mod lot_attachment_purchase;
 pub(crate) mod count_attachment_purchase;
+pub(crate) mod count_attachment_command_boundary;
 pub(crate) mod reorder_policies;
 
 pub(crate) mod sales_reservation;

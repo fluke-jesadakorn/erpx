@@ -9,6 +9,7 @@ use crate::application::finance_attachment_command::{
     FinanceAttachmentResult, FinanceAttachmentVersionPort, FinanceVersionStep, accept_step,
     validate,
 };
+use crate::domain::finance_attachment_lock;
 use crate::domain::files_wave1b::sql;
 use erpx_platform_runtime_server::public::postgres::{PersistenceError, PgTransactionError};
 use erpx_platform_shared_server::public::{BusinessError, CommandKey, FailureKind};
@@ -68,6 +69,44 @@ async fn require_serializable(c: &mut PgConnection) -> Result<(), Error> {
         .await?;
     if isolation != "serializable" {
         return Err(PersistenceError::new("FILES_SERIALIZABLE_REQUIRED").into());
+    }
+    Ok(())
+}
+
+/// Map a lock-acquisition failure: SQLSTATE 55P03 (expired `lock_timeout`
+/// or a `NOWAIT` refusal) becomes the retryable
+/// `PRE_SNAPSHOT_LOCK_CONTENDED` persistence error, so a retrying caller
+/// replays the whole unit under a fresh snapshot instead of treating the
+/// aborted unit as a permanent failure. Other errors keep their ordinary
+/// classification.
+fn lock_error(error: sqlx::Error) -> Error {
+    if finance_attachment_lock::contended(
+        error
+            .as_database_error()
+            .and_then(|database| database.code())
+            .as_deref(),
+    ) {
+        PersistenceError::pre_snapshot_lock_conflict(error).into()
+    } else {
+        error.into()
+    }
+}
+
+/// Guarantee the locking reads below cannot wait indefinitely. The TS bind
+/// relies on the session `lock_timeout` (10s); when the caller's session
+/// leaves it unbounded, impose the same 10s bound for this transaction
+/// only. An already-bounded session (pool default, or a caller-shortened
+/// bound) is respected unchanged.
+async fn bound_lock_wait(c: &mut PgConnection) -> Result<(), Error> {
+    let setting: String =
+        sqlx::query_scalar("SELECT current_setting('lock_timeout')")
+            .fetch_one(&mut *c)
+            .await?;
+    if finance_attachment_lock::unbounded(&setting) {
+        sqlx::query("SELECT set_config('lock_timeout',$1,true)")
+            .bind(finance_attachment_lock::TIMEOUT)
+            .execute(&mut *c)
+            .await?;
     }
     Ok(())
 }
@@ -153,16 +192,23 @@ async fn verify_bound(
 
 /// Lock the Files bundle and read the exact draft set/link image. Any foreign,
 /// stale, unscanned or missing row aborts the whole command.
+///
+/// Locking mirrors the retained TS bind: there is no blanket
+/// `LOCK TABLE` (the former `SHARE ROW EXCLUSIVE` table lock blocked on
+/// any writer to these tables, e.g. a seeding transaction, until the
+/// client aborted). The set/link rows are locked by the `FOR UPDATE OF
+/// l,s` read below, and the per-set legacy-writer guard runs once the
+/// set identity is known — exactly the TS `legacyWriterGuard("set", id)`
+/// row lock + native-target assertion, scoped to this one set. Like TS,
+/// the row lock is a plain `FOR UPDATE` (no `NOWAIT`): the wait is
+/// bounded by `bound_lock_wait` (the caller's session bound, or the
+/// owner's 10s when the session is unbounded), and an expired wait
+/// surfaces through `lock_error` as a retryable typed error.
 async fn prepare(
     c: &mut PgConnection,
     command: &FinanceAttachmentCommand<'_>,
 ) -> Result<PreparedSet, Error> {
-    sqlx::query(
-        "LOCK TABLE attachment_sets,attachment_links,attachments,attachment_events \
-         IN SHARE ROW EXCLUSIVE MODE",
-    )
-    .execute(&mut *c)
-    .await?;
+    bound_lock_wait(c).await?;
     let rows = sqlx::query(
         "SELECT l.id link_id,s.id set_id,s.state set_state,s.target_type,s.target_id,\
          s.expected_target_version,s.component_kind,s.purpose_key,s.max_files,s.required_count \
@@ -172,11 +218,22 @@ async fn prepare(
     .bind(command.link_ids)
     .bind(command.company_id)
     .fetch_all(&mut *c)
-    .await?;
+    .await
+    .map_err(lock_error)?;
     if rows.len() != command.link_ids.len() {
         return Err(missing());
     }
     let set_id: String = rows[0].try_get("set_id")?;
+    // Retained per-set legacy writer guard (TS
+    // `erpx_files_assert_legacy_writer('set', id)`): re-locks the
+    // one set row and fails closed for native-owned targets. Its
+    // persistence errors surface through `unit_error` like every
+    // other unit failure on this path.
+    sqlx::query_scalar::<_, bool>("SELECT erpx_files_assert_legacy_writer('set',$1)")
+        .bind(&set_id)
+        .fetch_one(&mut *c)
+        .await
+        .map_err(lock_error)?;
     let mut selected = Vec::with_capacity(rows.len());
     for row in &rows {
         let link_id: String = row.try_get("link_id")?;

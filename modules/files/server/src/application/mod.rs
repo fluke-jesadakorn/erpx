@@ -34,6 +34,7 @@ pub mod records_descriptor_policy;
 pub mod purchase_order_receipt_policy;
 pub mod current_attachment_actor;
 pub mod attachment_dispatcher;
+pub mod attachment_bind_assembly;
 pub mod inventory_transit_policy;
 pub mod generic_descriptor_policy;
 pub mod commerce_order_delivery_policy;

@@ -27,6 +27,52 @@ fn changed() -> Error {
     .into()
 }
 
+fn package_changed() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Conflict,
+        "PACKAGE_CAPABILITY_CHANGED",
+        "Package access changed. Reload and review before retrying.",
+    )
+}
+
+/// Owner-side taxonomy for a failed Commercial purchase-witness
+/// revalidation (the composition `verify_command` after-phase). The
+/// witness reader reports a changed purchase source/transaction as
+/// `COMMERCIAL_PURCHASE_CHANGED` and a mid-command drain as
+/// `PACKAGE_DRAINING`; the retained TS purchase boundary surfaces both
+/// as the reload-and-review `PACKAGE_CAPABILITY_CHANGED` 409
+/// (`purchaseCommandFailure`). Every other failure passes through
+/// unchanged. Composition applies this mapper to the revalidation
+/// result so its HTTP layer passes the aligned code through.
+pub fn purchase_witness_failure(error: &Error) -> Error {
+    match error {
+        Error::Business(e)
+            if matches!(e.code, "COMMERCIAL_PURCHASE_CHANGED" | "PACKAGE_DRAINING") =>
+        {
+            package_changed().into()
+        }
+        Error::Business(e) => e.clone().into(),
+        Error::Persistence(e) => Error::Persistence(e.clone()),
+    }
+}
+
+/// Owner-visible mapping for a retained purchase assertion failure,
+/// mirroring the Commercial `purchase_command_failure` helper: SQLSTATE
+/// `23514` whose detail carries a `commercial-purchase-` step becomes
+/// the reload-and-review 409. Unique violations (`23505`) and every
+/// other failure stay unmapped.
+pub fn transit_purchase_failure(
+    sql_state: Option<&str>,
+    detail: Option<&str>,
+) -> Option<BusinessError> {
+    if sql_state != Some("23514") {
+        return None;
+    }
+    detail?
+        .contains(", commercial-purchase-")
+        .then(package_changed)
+}
+
 async fn serializable(c: &mut PgConnection) -> Result<(), Error> {
     if !c.is_in_transaction() {
         return Err(PersistenceError::new("INVENTORY_OWNER_TRANSACTION_REQUIRED").into());
@@ -907,13 +953,89 @@ mod fixture;
 #[cfg(test)]
 mod tests {
     use super::fixture;
-    use super::read_transit_source;
+    use super::{purchase_witness_failure, read_transit_source, transit_purchase_failure};
     use crate::domain::transit::{
         plan_loss_request, plan_receive, TransitLossInput, TransitReceiveInput,
         TransitReceiveLineInput,
     };
     use erpx_platform_shared_server::public::FailureKind;
     use sqlx::Connection;
+
+    /// Purchase-witness revalidation taxonomy (blocker (b)): a changed
+    /// witness source or a mid-command drain surfaces as the retained
+    /// `PACKAGE_CAPABILITY_CHANGED` 409; every other failure passes
+    /// through unchanged, including persistence failures.
+    #[test]
+    fn purchase_witness_failure_aligns_revalidation_codes() {
+        use erpx_platform_runtime_server::public::postgres::{
+            PersistenceError, PgTransactionError,
+        };
+        use erpx_platform_shared_server::public::BusinessError;
+
+        for (kind, code) in [
+            (FailureKind::Conflict, "COMMERCIAL_PURCHASE_CHANGED"),
+            (FailureKind::Forbidden, "PACKAGE_DRAINING"),
+        ] {
+            let error: PgTransactionError<BusinessError> =
+                BusinessError::new(kind, code, "changed").into();
+            let mapped = purchase_witness_failure(&error);
+            match mapped {
+                PgTransactionError::Business(mapped) => {
+                    assert_eq!(mapped.kind, FailureKind::Conflict, "{code}");
+                    assert_eq!(mapped.code, "PACKAGE_CAPABILITY_CHANGED", "{code}");
+                    assert_eq!(
+                        mapped.message,
+                        "Package access changed. Reload and review before retrying.",
+                        "{code}"
+                    );
+                }
+                PgTransactionError::Persistence(_) => {
+                    panic!("business revalidation failure must stay business")
+                }
+            }
+        }
+
+        for code in ["PACKAGE_REQUIRED", "TRANSIT_SOURCE_CHANGED"] {
+            let error: PgTransactionError<BusinessError> =
+                BusinessError::new(FailureKind::Conflict, code, "other").into();
+            match purchase_witness_failure(&error) {
+                PgTransactionError::Business(mapped) => {
+                    assert_eq!(mapped.code, code, "{code} must pass through");
+                }
+                PgTransactionError::Persistence(_) => panic!("business error must stay business"),
+            }
+        }
+
+        let error: PgTransactionError<BusinessError> =
+            PersistenceError::new("POSTGRES_OPERATION_FAILED").into();
+        match purchase_witness_failure(&error) {
+            PgTransactionError::Persistence(mapped) => {
+                assert_eq!(mapped.code, "POSTGRES_OPERATION_FAILED");
+            }
+            PgTransactionError::Business(_) => panic!("persistence error must stay persistence"),
+        }
+    }
+
+    /// Retained assertion-failure mapping: only the `23514`
+    /// `commercial-purchase-` check violation maps; `23505` and
+    /// unrelated failures stay unmapped.
+    #[test]
+    fn transit_purchase_failure_maps_only_retained_assertions() {
+        let mapped = transit_purchase_failure(
+            Some("23514"),
+            Some("Failing row contains (inv-transit-dispatch:abc, commercial-purchase-after, 0)"),
+        )
+        .unwrap();
+        assert_eq!(mapped.kind, FailureKind::Conflict);
+        assert_eq!(mapped.code, "PACKAGE_CAPABILITY_CHANGED");
+        assert_eq!(
+            mapped.message,
+            "Package access changed. Reload and review before retrying."
+        );
+        assert!(transit_purchase_failure(Some("23514"), Some("unrelated")).is_none());
+        assert!(transit_purchase_failure(Some("23505"), Some(", commercial-purchase-")).is_none());
+        assert!(transit_purchase_failure(None, None).is_none());
+    }
 
     /// Retained `receiver(a, d)` over a real read source: dispatcher and
     /// creator (transfer preparer) are refused with

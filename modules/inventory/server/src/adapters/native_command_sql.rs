@@ -3707,9 +3707,29 @@ const WRITES: &[NativeStatement] = &[
     WRITE_ATTACHMENT_VERSION_LANDED_COSTS,
 ];
 
+/// Stock-effect write kinds (commerce-stock-owner-effects.ts) that callers
+/// may plan onto their own unit so stock writes commit or roll back with
+/// the caller's transaction instead of executing in a separate HTTP unit.
+const STOCK_WRITE_KINDS: &[&str] = &[
+    "inventory_stmt_9",
+    "inventory_stmt_10",
+    "inventory_stmt_11",
+    "inventory_stmt_12",
+    "inventory_stmt_13",
+    "inventory_stmt_14",
+];
+
 /// Resolve an allow-listed owner write kind. Write kinds are never reads.
 pub fn write_statement(kind: &str) -> Option<&'static NativeStatement> {
-    WRITES.iter().find(|statement| statement.kind == kind)
+    WRITES
+        .iter()
+        .find(|statement| statement.kind == kind)
+        .or_else(|| {
+            STOCK_WRITE_KINDS
+                .contains(&kind)
+                .then(|| STATEMENTS.iter().find(|statement| statement.kind == kind))
+                .flatten()
+        })
 }
 
 /// Whether a kind is an allow-listed owner write (never a read).
@@ -4662,6 +4682,22 @@ mod tests {
             assert_eq!(read.scope, "holding", "{kind}");
             assert_eq!(format!("{:x}", Sha256::digest(read.sql.as_bytes())), hash, "{kind}");
         }
+    }
+    #[test]
+    fn stock_effect_kinds_are_plannable_writes() {
+        for (kind, binds) in [
+            ("inventory_stmt_9", 4usize),
+            ("inventory_stmt_10", 2usize),
+            ("inventory_stmt_11", 7usize),
+            ("inventory_stmt_12", 4usize),
+            ("inventory_stmt_13", 4usize),
+            ("inventory_stmt_14", 3usize),
+        ] {
+            let write = write_statement(kind).expect("stock write kind");
+            assert_eq!(write.bind_count, binds, "{kind}");
+            assert!(is_write(kind), "{kind}");
+        }
+        assert!(write_statement("inventory_stmt_16").is_none());
     }
     #[test]
     fn attachment_version_steps_match_retired_owner_statements() {

@@ -71,6 +71,7 @@ pub mod transfer_attachment_purchase;
 pub mod transfer_attachment_command_boundary;
 pub mod lot_attachment_purchase;
 pub mod count_attachment_purchase;
+pub mod count_attachment_command_boundary;
 pub mod reorder_policies;
 
 pub mod sales_reservation;

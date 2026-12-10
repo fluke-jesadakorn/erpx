@@ -46,6 +46,7 @@ pub mod field_visit_upload;
 
 pub(crate) mod payment_proof_binding;
 
+pub(crate) mod finance_attachment_lock;
 pub(crate) mod finance_operations_policy;
 pub(crate) mod portal_collaboration_policy;
 pub(crate) mod remaining_operational_policy;
