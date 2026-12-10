@@ -25,13 +25,13 @@
 //!   `link_count`, `target_eligible`, `capability_active`):
 //!   implemented on the caller connection as documented per fn.
 //! - session `commit_change` / `commit_request` and ticket
-//!   `commit_create`: execute the planned writes (rows + events
-//!   + notifications) on the caller connection, mirroring the
-//!   composition executors' retained write shapes verbatim.
-//!   Ticket `commit_change` and incident `commit_*` stay **fail
+//!   `commit_create` / `commit_change`: execute the planned
+//!   writes (rows + events + notifications) on the caller
+//!   connection, mirroring the composition executors' retained
+//!   write shapes verbatim. Incident `commit_*` stays **fail
 //!   loud** `Unavailable`: those writes remain with the existing
 //!   native command bindings (pool/unit-of-work command paths);
-//!   these read ports never fake a commit, and the Work
+//!   this read port never fakes a commit, and the Work
 //!   Projection `work()` paths never call them.
 use crate::adapters::native_support_read_sql::{
     RD_EVIDENCE_ELIGIBILITY, RD_INCIDENT_BY_ID, RD_INCIDENT_WORK, RD_SESSION_BY_ID,
@@ -338,16 +338,25 @@ impl TicketPorts for PgTicketPorts<'_> {
 
     async fn commit_change(
         &mut self,
-        _actor: &TicketActor,
-        _key: &str,
-        _plan: &crate::domain::ticket::TicketChangePlan,
+        actor: &TicketActor,
+        key: &str,
+        plan: &crate::domain::ticket::TicketChangePlan,
         _input: &Value,
     ) -> Result<Value, BusinessError> {
-        Err(BusinessError::new(
-            FailureKind::Unavailable,
-            "SUPPORT_TICKET_COMMIT_PORT_UNAVAILABLE",
-            "Ticket command commits are bound by the native command path, not this read port.",
-        ))
+        self.apply_ticket_change(actor, key, plan)
+            .await
+            .map_err(|error| {
+                business(
+                    error,
+                    "SUPPORT_TICKET_COMMIT_UNAVAILABLE",
+                    "The ticket change write is unavailable.",
+                )
+            })?;
+        Ok(serde_json::json!({
+            "id": plan.id,
+            "status": plan.status.as_str(),
+            "version": plan.version,
+        }))
     }
 
     async fn workspace_rows(
@@ -526,6 +535,258 @@ impl<'c> PgTicketPorts<'c> {
             .bind(&plan.id)
             .execute(&mut *self.connection)
             .await?;
+        Ok(())
+    }
+}
+
+const TICKET_UPDATED_NOTIFICATION: &str = "INSERT INTO staff_notifications(id,company_id,user_id,record_type,record_id,record_version,message,created_at) SELECT $1,company_id,owner_id,'support_ticket',id,version,'Support case updated: review current status and next action',updated_at FROM support_tickets WHERE id=$2 AND owner_id IS NOT NULL";
+const TICKET_REVIEWERS_NOTIFICATION: &str = "INSERT INTO staff_notifications(id,company_id,user_id,record_type,record_id,record_version,message,created_at) SELECT DISTINCT $1||m.user_id,t.company_id,m.user_id,'support_ticket',t.id,t.version,'Review proposed issue resolution',t.updated_at FROM support_tickets t JOIN (SELECT \"id\",\"user_id\",\"role\",\"modules_json\",\"company_id\",\"branch_id\",\"valid_from\",\"valid_until\",\"revoked_at\",\"version\",\"scope_kind\",\"scope_node_id\",\"parent_id\",\"source\",\"source_id\" FROM assignments) m ON m.company_id=t.company_id WHERE t.id=$2 AND m.user_id<>t.owner_id AND m.user_id<>t.resolved_by AND iam_assignment_active(m.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_role_allows(m.role,m.company_id,'support.manage') AND (m.scope_kind='holding' OR (m.scope_kind='branch' AND m.scope_node_id=t.branch_id) OR (m.scope_kind='department' AND m.scope_node_id=t.department_id)) AND EXISTS(SELECT 1 FROM (SELECT \"id\",\"user_id\",\"role\",\"modules_json\",\"company_id\",\"branch_id\",\"valid_from\",\"valid_until\",\"revoked_at\",\"version\",\"scope_kind\",\"scope_node_id\",\"parent_id\",\"source\",\"source_id\" FROM assignments) a JOIN (SELECT \"id\",\"user_id\",\"company_id\",\"legal_name\",\"preferred_name\",\"email\",\"phone\",\"country_code\",\"status\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"merged_into_id\",\"work_email\",\"work_phone\" FROM hr_people) p ON p.user_id=a.user_id AND p.company_id=a.company_id JOIN (SELECT \"id\",\"person_id\",\"company_id\",\"branch_id\",\"department_id\",\"worker_type\",\"employment_type\",\"status\",\"start_date\",\"end_date\",\"manager_person_id\",\"job_title\",\"currency\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"pay_group_id\",\"level_id\",\"position_id\",\"self_service_top_level\" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id WHERE a.company_id=t.company_id AND a.user_id=m.user_id AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_role_allows(a.role,a.company_id,'support.work') AND iam_role_allows(a.role,a.company_id,'support.read') AND (a.scope_kind='holding' OR (a.scope_kind='branch' AND a.scope_node_id=t.branch_id) OR (a.scope_kind='department' AND a.scope_node_id=t.department_id)) AND p.status='active' AND p.merged_into_id IS NULL AND e.status='active' AND e.start_date<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') AND (e.end_date IS NULL OR e.end_date>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD'))) ON CONFLICT DO NOTHING";
+
+struct TicketChangeRow {
+    snapshot: TicketSnapshot,
+    order_id: Option<String>,
+    customer_id: Option<String>,
+    resolved_at: Option<i64>,
+    blocked_reason: Option<String>,
+    resolution: Option<String>,
+    confirmation_note_version: Option<i64>,
+    confirmed_by: Option<String>,
+    confirmed_at: Option<i64>,
+    confirmation_reason: Option<String>,
+    sla_clock_json: Option<String>,
+}
+
+impl<'c> PgTicketPorts<'c> {
+    /// Load the full change row (composition `load_ticket` shape)
+    /// for one planned change on the caller connection.
+    async fn load_ticket_change_row(
+        &mut self,
+        company_id: &str,
+        id: &str,
+    ) -> Result<TicketChangeRow, Error> {
+        let row = sqlx::query(
+            "SELECT id,company_id,branch_id,department_id,source_kind,status,owner_id,due_date,resolved_by,created_by,confirmation_note_id,version,order_id,customer_id,resolved_at,blocked_reason,resolution,confirmation_note_version,confirmed_by,confirmed_at,confirmation_reason,sla_clock_json::text,source_record_json FROM support_tickets WHERE id=$1 AND company_id=$2",
+        )
+        .bind(id)
+        .bind(company_id)
+        .fetch_optional(&mut *self.connection)
+        .await?;
+        let Some(row) = row else {
+            return Err(BusinessError::new(
+                FailureKind::NotFound,
+                "SUPPORT_TICKET_NOT_FOUND",
+                "Ticket not found in this scope.",
+            )
+            .into());
+        };
+        Ok(TicketChangeRow {
+            snapshot: ticket_snapshot(&row)?,
+            order_id: row.try_get("order_id").map_err(|_| ticket_changed())?,
+            customer_id: row.try_get("customer_id").map_err(|_| ticket_changed())?,
+            resolved_at: row.try_get("resolved_at").map_err(|_| ticket_changed())?,
+            blocked_reason: row
+                .try_get("blocked_reason")
+                .map_err(|_| ticket_changed())?,
+            resolution: row.try_get("resolution").map_err(|_| ticket_changed())?,
+            confirmation_note_version: row
+                .try_get("confirmation_note_version")
+                .map_err(|_| ticket_changed())?,
+            confirmed_by: row.try_get("confirmed_by").map_err(|_| ticket_changed())?,
+            confirmed_at: row.try_get("confirmed_at").map_err(|_| ticket_changed())?,
+            confirmation_reason: row
+                .try_get("confirmation_reason")
+                .map_err(|_| ticket_changed())?,
+            sla_clock_json: row
+                .try_get("sla_clock_json")
+                .map_err(|_| ticket_changed())?,
+        })
+    }
+
+    /// Execute one planned ticket lifecycle change on the caller
+    /// connection, mirroring the composition executor's retained
+    /// shapes verbatim and in order: full-row load, SLA clock
+    /// advance computation, confirmation-note recheck for
+    /// `confirm`, version-CAS ticket UPDATE with the retained
+    /// derived fields, edit-report/clock follow-up UPDATEs,
+    /// event INSERT (evidence carries the advanced clock when
+    /// present), then updated/reviewer notifications. No
+    /// transaction is opened or committed here.
+    async fn apply_ticket_change(
+        &mut self,
+        actor: &TicketActor,
+        key: &str,
+        plan: &crate::domain::ticket::TicketChangePlan,
+    ) -> Result<(), Error> {
+        use crate::domain::ticket::TicketStatus;
+        let row = self
+            .load_ticket_change_row(&plan.company_id, &plan.id)
+            .await?;
+        let snapshot = &row.snapshot;
+        let clock_json = match row.sla_clock_json.as_deref() {
+            Some(raw) => {
+                let clock = crate::domain::sla::parse_clock(raw).map_err(Error::from)?;
+                let next = crate::domain::sla::advance_clock(&clock, plan.action, plan.event_at)
+                    .map_err(Error::from)?;
+                Some(crate::domain::sla::clock_value(&next).map_err(Error::from)?)
+            }
+            None => None,
+        };
+        let resetting = matches!(plan.action, "reopen" | "reject-resolution");
+        let blocked = if plan.status == TicketStatus::WaitingCustomer {
+            if plan.action == "reassign" {
+                row.blocked_reason.clone()
+            } else {
+                Some(plan.reason.clone())
+            }
+        } else {
+            None
+        };
+        let resolution = if plan.action == "resolve" {
+            Some(plan.reason.clone())
+        } else if resetting {
+            None
+        } else {
+            row.resolution.clone()
+        };
+        let resolved_by = if plan.action == "resolve" {
+            Some(actor.user_id.clone())
+        } else if resetting {
+            None
+        } else {
+            snapshot.resolved_by.clone()
+        };
+        let resolved_at = if plan.action == "resolve" {
+            Some(plan.event_at)
+        } else if resetting {
+            None
+        } else {
+            row.resolved_at
+        };
+        let confirmation_note_id = if plan.action == "confirm" {
+            plan.confirmation_note_id.clone()
+        } else if plan.action == "reopen" {
+            None
+        } else {
+            snapshot.confirmation_note_id.clone()
+        };
+        let confirmation_note_version = if plan.action == "confirm" {
+            plan.confirmation_note_version
+        } else if plan.action == "reopen" {
+            None
+        } else {
+            row.confirmation_note_version
+        };
+        let confirmed_by = if plan.action == "confirm-general" {
+            Some(actor.user_id.clone())
+        } else if plan.action == "reopen" {
+            None
+        } else {
+            row.confirmed_by.clone()
+        };
+        let confirmed_at = if plan.action == "confirm-general" {
+            Some(plan.event_at)
+        } else if plan.action == "reopen" {
+            None
+        } else {
+            row.confirmed_at
+        };
+        let confirmation_reason = if plan.action == "confirm-general" {
+            Some(plan.reason.clone())
+        } else if plan.action == "reopen" {
+            None
+        } else {
+            row.confirmation_reason.clone()
+        };
+        if plan.action == "confirm" {
+            let exists: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM customer_contact_notes WHERE id=$1 AND version=$2 AND order_id=$3 AND company_id=$4 AND customer_id=$5 AND status='active' AND occurred_at>=$6 AND created_at>=$6)")
+                .bind(plan.confirmation_note_id.as_deref())
+                .bind(plan.confirmation_note_version)
+                .bind(row.order_id.as_deref())
+                .bind(&plan.company_id)
+                .bind(row.customer_id.as_deref())
+                .bind(row.resolved_at)
+                .fetch_one(&mut *self.connection)
+                .await?;
+            if !exists {
+                return Err(BusinessError::new(
+                    FailureKind::Conflict,
+                    "SUPPORT_CONFIRMATION_NOTE_CHANGED",
+                    "The customer confirmation changed. Reload before confirming.",
+                )
+                .into());
+            }
+        }
+        // CAS binds the version the plan was made against
+        // (composition's prepare snapshot), not this load's row.
+        let expected = plan.version.checked_sub(1).filter(|v| *v >= 1).ok_or_else(ticket_changed)?;
+        let updated = sqlx::query("UPDATE support_tickets SET status=$1,owner_id=$2,due_date=$3,blocked_reason=$4,resolution=$5,resolved_by=$6,resolved_at=$7,confirmation_note_id=$8,confirmation_note_version=$9,confirmed_by=$10,confirmed_at=$11,confirmation_reason=$12,version=version+1,updated_at=$13 WHERE id=$14 AND company_id=$15 AND version=$16")
+            .bind(plan.status.as_str())
+            .bind(plan.owner_id.as_deref())
+            .bind(plan.due_date.as_deref())
+            .bind(blocked)
+            .bind(resolution)
+            .bind(resolved_by)
+            .bind(resolved_at)
+            .bind(confirmation_note_id)
+            .bind(confirmation_note_version)
+            .bind(confirmed_by)
+            .bind(confirmed_at)
+            .bind(confirmation_reason)
+            .bind(plan.event_at)
+            .bind(&plan.id)
+            .bind(&plan.company_id)
+            .bind(expected)
+            .execute(&mut *self.connection)
+            .await?
+            .rows_affected();
+        if updated != 1 {
+            return Err(ticket_changed());
+        }
+        if plan.action == "edit-report" {
+            sqlx::query("UPDATE support_tickets SET title=$1,issue=$2 WHERE id=$3")
+                .bind(plan.title.as_deref())
+                .bind(plan.issue.as_deref())
+                .bind(&plan.id)
+                .execute(&mut *self.connection)
+                .await?;
+        }
+        if let Some(clock) = clock_json.as_deref() {
+            sqlx::query("UPDATE support_tickets SET sla_clock_json=$1::jsonb WHERE id=$2")
+                .bind(clock)
+                .bind(&plan.id)
+                .execute(&mut *self.connection)
+                .await?;
+        }
+        let evidence = match clock_json.as_deref() {
+            Some(clock) => serde_json::json!({
+                "action": plan.action,
+                "clock": serde_json::from_str::<serde_json::Value>(clock).map_err(|_| ticket_changed())?,
+            }),
+            None => serde_json::json!({"action": plan.action}),
+        };
+        sqlx::query("INSERT INTO support_ticket_events(id,ticket_id,version,action,actor_id,reason,owner_id,due_date,status,created_at,evidence_json) SELECT $1,id,version,$2,$3,$4,owner_id,due_date,status,updated_at,$5::jsonb FROM support_tickets WHERE id=$6")
+            .bind(format!("ticket-event-{key}"))
+            .bind(plan.action)
+            .bind(&actor.user_id)
+            .bind(&plan.reason)
+            .bind(serde_json::to_string(&evidence).map_err(|_| ticket_changed())?)
+            .bind(&plan.id)
+            .execute(&mut *self.connection)
+            .await?;
+        if plan.action != "cancel" {
+            sqlx::query(TICKET_UPDATED_NOTIFICATION)
+                .bind(format!("ticket-notice-{key}"))
+                .bind(&plan.id)
+                .execute(&mut *self.connection)
+                .await?;
+        }
+        if plan.action == "resolve" {
+            sqlx::query(TICKET_REVIEWERS_NOTIFICATION)
+                .bind(format!("ticket-review-{key}-"))
+                .bind(&plan.id)
+                .execute(&mut *self.connection)
+                .await?;
+        }
         Ok(())
     }
 }
@@ -2080,6 +2341,287 @@ mod tests {
             .await
             .unwrap();
             assert_eq!(count, 0);
+            transaction.rollback().await.unwrap();
+        })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn ticket_change_transitions_sla_clock_and_cas_over_postgres() {
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            return;
+        }
+        fixture::with_database(2, |pool| async move {
+            setup(&pool).await;
+            let mut connection = pool.raw().acquire().await.unwrap();
+            use crate::application::ticket::{TicketPorts as _, change_ticket};
+            use crate::domain::ticket::{TicketChange, plan_change};
+            let actor = ticket_actor();
+            let manager = crate::domain::ticket::TicketActor {
+                user_id: "manager-user".into(),
+                ..actor.clone()
+            };
+            let owner_actor = crate::domain::ticket::TicketActor {
+                user_id: "owner-user".into(),
+                ..actor.clone()
+            };
+
+            let mut transaction = connection.begin().await.unwrap();
+            // Attach a running SLA clock to ticket-1 (open, owner
+            // agent-user, v1) inside this unit.
+            sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+                "INSERT INTO support_sla_policies(id,company_id,name,policy_json,status,version,created_by,approved_by,approved_at,created_at,updated_at) VALUES('policy-1','company','Resolution','{{\"calendar\":{{\"timezone\":\"Asia/Bangkok\",\"weekdays\":[1,2,3,4,5],\"opensAtMinute\":540,\"closesAtMinute\":1020,\"holidays\":[]}},\"targetMinutes\":60,\"pauseWhileWaiting\":true}}','approved',1,'agent-user','manager-user',0,0,0);\
+                 UPDATE support_tickets SET sla_policy_id='policy-1',sla_policy_version=1,sla_clock_json='{{\"snapshot\":{{\"calendar\":{{\"timezone\":\"Asia/Bangkok\",\"weekdays\":[1,2,3,4,5],\"opensAtMinute\":540,\"closesAtMinute\":1020,\"holidays\":[]}},\"targetMinutes\":60,\"pauseWhileWaiting\":true}},\"remainingMs\":3600000,\"startedAt\":{},\"dueAt\":{},\"state\":\"running\",\"breachedAt\":null}}'::jsonb WHERE id='ticket-1'",
+                NOW - 3_600_000,
+                NOW + 3_600_000
+            )))
+            .execute(&mut *transaction)
+            .await
+            .unwrap();
+
+            // Agent-owned lifecycle: start/wait/resume/resolve/
+            // reject-resolution/resolve on ticket-1.
+            {
+                let mut ports = PgTicketPorts::new(&mut transaction, "a-agent", "support-role", NOW);
+                let result = change_ticket(
+                    &mut ports,
+                    &actor,
+                    "ticket-1",
+                    &TicketChange::Start {
+                        expected_version: 1,
+                        reason: "Starting work".into(),
+                    },
+                    "key-start-1",
+                )
+                .await
+                .unwrap();
+                assert_eq!(result["status"], "in_progress");
+                assert_eq!(result["version"], 2);
+                let clock: String = sqlx::query_scalar(
+                    "SELECT sla_clock_json::text FROM support_tickets WHERE id='ticket-1'",
+                )
+                .fetch_one(&mut *ports.connection)
+                .await
+                .unwrap();
+                let clock: serde_json::Value = serde_json::from_str(&clock).unwrap();
+                assert_eq!(clock["state"], "running");
+                assert_eq!(clock["startedAt"], NOW);
+                let evidence: String = sqlx::query_scalar(
+                    "SELECT evidence_json::text FROM support_ticket_events WHERE ticket_id='ticket-1' AND version=2",
+                )
+                .fetch_one(&mut *ports.connection)
+                .await
+                .unwrap();
+                let evidence: serde_json::Value = serde_json::from_str(&evidence).unwrap();
+                assert_eq!(evidence["action"], "start");
+                assert_eq!(evidence["clock"]["state"], "running");
+
+                change_ticket(
+                    &mut ports,
+                    &actor,
+                    "ticket-1",
+                    &TicketChange::WaitCustomer {
+                        expected_version: 2,
+                        reason: "Waiting on customer".into(),
+                    },
+                    "key-wait-1",
+                )
+                .await
+                .unwrap();
+                let clock: String = sqlx::query_scalar(
+                    "SELECT sla_clock_json::text FROM support_tickets WHERE id='ticket-1'",
+                )
+                .fetch_one(&mut *ports.connection)
+                .await
+                .unwrap();
+                let clock: serde_json::Value = serde_json::from_str(&clock).unwrap();
+                assert_eq!(clock["state"], "paused");
+                assert!(clock["startedAt"].is_null());
+
+                change_ticket(
+                    &mut ports,
+                    &actor,
+                    "ticket-1",
+                    &TicketChange::Resume {
+                        expected_version: 3,
+                        reason: "Customer replied".into(),
+                    },
+                    "key-resume-1",
+                )
+                .await
+                .unwrap();
+                let result = change_ticket(
+                    &mut ports,
+                    &actor,
+                    "ticket-1",
+                    &TicketChange::Resolve {
+                        expected_version: 4,
+                        reason: "Fixed the jam".into(),
+                    },
+                    "key-resolve-1",
+                )
+                .await
+                .unwrap();
+                assert_eq!(result["status"], "resolved");
+                assert_eq!(result["version"], 5);
+                let row: (String, Option<String>, Option<i64>) = sqlx::query_as(
+                    "SELECT status,resolved_by,resolved_at FROM support_tickets WHERE id='ticket-1'",
+                )
+                .fetch_one(&mut *ports.connection)
+                .await
+                .unwrap();
+                assert_eq!(row, ("resolved".into(), Some("agent-user".into()), Some(NOW)));
+                let clock: String = sqlx::query_scalar(
+                    "SELECT sla_clock_json::text FROM support_tickets WHERE id='ticket-1'",
+                )
+                .fetch_one(&mut *ports.connection)
+                .await
+                .unwrap();
+                let clock: serde_json::Value = serde_json::from_str(&clock).unwrap();
+                assert_eq!(clock["state"], "stopped");
+                let reviewers: Vec<String> = sqlx::query_scalar(
+                    "SELECT user_id FROM staff_notifications WHERE record_id='ticket-1' AND message='Review proposed issue resolution' ORDER BY user_id",
+                )
+                .fetch_all(&mut *ports.connection)
+                .await
+                .unwrap();
+                assert_eq!(reviewers, ["manager-user", "owner-user"]);
+
+                change_ticket(
+                    &mut ports,
+                    &actor,
+                    "ticket-1",
+                    &TicketChange::RejectResolution {
+                        expected_version: 5,
+                        reason: "Not fixed".into(),
+                    },
+                    "key-reject-resolution-1",
+                )
+                .await
+                .unwrap();
+                let row: (String, Option<String>) = sqlx::query_as(
+                    "SELECT status,resolution FROM support_tickets WHERE id='ticket-1'",
+                )
+                .fetch_one(&mut *ports.connection)
+                .await
+                .unwrap();
+                assert_eq!(row, ("in_progress".into(), None));
+                change_ticket(
+                    &mut ports,
+                    &actor,
+                    "ticket-1",
+                    &TicketChange::Resolve {
+                        expected_version: 6,
+                        reason: "Fixed for real".into(),
+                    },
+                    "key-resolve-2",
+                )
+                .await
+                .unwrap();
+            }
+
+            // Independent manager confirmation closes the ticket;
+            // terminal and stale denials fail at the plan layer.
+            {
+                let mut ports = PgTicketPorts::new(&mut transaction, "a-manager", "support-role", NOW);
+                let result = change_ticket(
+                    &mut ports,
+                    &manager,
+                    "ticket-1",
+                    &TicketChange::ConfirmGeneral {
+                        expected_version: 7,
+                        reason: "Customer confirmed".into(),
+                    },
+                    "key-confirm-general-1",
+                )
+                .await
+                .unwrap();
+                assert_eq!(result["status"], "closed");
+                let row: (Option<String>, Option<i64>) = sqlx::query_as(
+                    "SELECT confirmed_by,confirmed_at FROM support_tickets WHERE id='ticket-1'",
+                )
+                .fetch_one(&mut *ports.connection)
+                .await
+                .unwrap();
+                assert_eq!(row, (Some("manager-user".into()), Some(NOW)));
+                let error = change_ticket(
+                    &mut ports,
+                    &manager,
+                    "ticket-2",
+                    &TicketChange::Start {
+                        expected_version: 99,
+                        reason: "Stale".into(),
+                    },
+                    "key-start-stale",
+                )
+                .await
+                .unwrap_err();
+                assert_eq!(error.code, "SUPPORT_STATE_CHANGED");
+            }
+
+            // Terminal denial: starting the closed ticket as its
+            // owner fails the status machine at the plan layer.
+            {
+                let mut ports = PgTicketPorts::new(&mut transaction, "a-agent", "support-role", NOW);
+                let error = change_ticket(
+                    &mut ports,
+                    &actor,
+                    "ticket-1",
+                    &TicketChange::Start {
+                        expected_version: 8,
+                        reason: "Too late".into(),
+                    },
+                    "key-start-closed",
+                )
+                .await
+                .unwrap_err();
+                assert_eq!(error.code, "SUPPORT_STATE_CHANGED");
+            }
+
+            // Cancel by the owner actor, then executor CAS: a plan
+            // built on the pre-cancel snapshot fails at the UPDATE
+            // guard after the row moved.
+            {
+                let mut ports = PgTicketPorts::new(&mut transaction, "a-owner", "support-role", NOW);
+                let result = change_ticket(
+                    &mut ports,
+                    &owner_actor,
+                    "ticket-2",
+                    &TicketChange::Cancel {
+                        expected_version: 1,
+                        reason: "Duplicate report".into(),
+                    },
+                    "key-cancel-1",
+                )
+                .await
+                .unwrap();
+                assert_eq!(result["status"], "cancelled");
+
+                let snapshot = ports.ticket(&owner_actor, "ticket-sales").await.unwrap();
+                let plan = match plan_change(
+                    &owner_actor,
+                    &snapshot,
+                    &TicketChange::Start {
+                        expected_version: snapshot.version,
+                        reason: "Stale plan".into(),
+                    },
+                    NOW,
+                )
+                .unwrap()
+                {
+                    crate::domain::ticket::TicketPlan::Change(plan) => plan,
+                    other => panic!("expected change plan, got {other:?}"),
+                };
+                sqlx::query("UPDATE support_tickets SET version=version+1 WHERE id='ticket-sales'")
+                    .execute(&mut *ports.connection)
+                    .await
+                    .unwrap();
+                let error = ports
+                    .commit_change(&owner_actor, "key-cas-stale", &plan, &serde_json::json!({}))
+                    .await
+                    .unwrap_err();
+                assert_eq!(error.code, "SUPPORT_TICKET_CHANGED");
+            }
             transaction.rollback().await.unwrap();
         })
         .await;
