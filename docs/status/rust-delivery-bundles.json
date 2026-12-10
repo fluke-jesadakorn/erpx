@@ -9861,6 +9861,14 @@
           "cutover.work_projection.feed-navigation-runtime"
         ],
         "evidence": "Quality holds port d0420ffb1: typed workspace hold rows over the existing workspace read with per-hold source-access history filtering and raw same-person fields preserved for WP injection; quality lib 62/0, work-projection suite 11/11, DB-gated hold test 2/2. Known WP gap: QualityHold carries no settle axis so WP cannot downgrade can_act on settle_existing=false yet (composition decision). Finance supplier-bill port 57e3fa332: typed rows + byte-exact presentation over the procurement workspace plans (renumbered, dedupe flagged for the binding slice), deny-to-empty and settle drain; finance lib supplier_bill_work 10/0. Staging was surgical around the concurrent refund worker's finance mod lines (temporarily excluded, restored uncommitted). Benefits dependents port in progress on the refilled meta slot."
+      },
+      {
+        "at": "2026-12-10T08:19:41.027Z",
+        "commit": "343cbee0873d41b721aeb9743f316d8186992dab",
+        "bundles": [
+          "cutover.work_projection.feed-navigation-runtime"
+        ],
+        "evidence": "Finance refund port: typed refund rows over FINANCE_RD_REFUND_OBLIGATION_WORK/ALL (enforced vs disabled plan choice owner-side, per-row source-purchase facts binding-supplied, drained-source downgrade in the pure mapper); finance lib refund_work 13/13 incl. DB-gated scope/drain tests. People-payroll overtime port: typed rows over RD_OVERTIME_LIST/ROW plans with PgOvertimeApproval narrow impl (full approval parity documented as composition bind) and purchase redaction; people lib overtime_work 11/11, full lib 354/0 verified by worker (one concurrent workflow-source parity failure in another suite pre-existing). Commerce suite follow-up 11 (uncommitted test-infra): workforce descriptor batching fixed via runPpEffects (people accounting unit 107/107, typecheck green, suite still 36/5 with self-service progressed to launcher cards). Field-financial port in progress on the refilled opencode slot."
       }
     ],
     "historicalExecutionPlans": [
