@@ -44,6 +44,16 @@ async fn json(response: axum::response::Response) -> serde_json::Value {
     serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null)
 }
 
+async fn get(
+    app: &axum::Router,
+    path: &str,
+    p: &review::Prepared,
+) -> (StatusCode, serde_json::Value) {
+    let response = app.clone().oneshot(request(path, p)).await.unwrap();
+    let status = response.status();
+    (status, json(response).await)
+}
+
 fn command_request(
     path: &str,
     p: &review::Prepared,
@@ -145,11 +155,16 @@ async fn grant_marketing_iam_only(p: &review::Prepared) {
 }
 
 async fn seed_marketing(p: &review::Prepared) {
+    // The captured activation row is the read-side form binding: bound
+    // candidate reads require an `activate` event at the captured version
+    // recorded `active`, independently reviewed (`fixture-b` <> creator).
     sqlx::raw_sql(
         "INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,branch_id,status) \
          VALUES('branch','branch','north','North','company','company','branch','active') ON CONFLICT DO NOTHING;\
          INSERT INTO marketing_assets(id,company_id,kind,name,configuration_json,preview_json,status,created_by,reviewed_by,version,created_at,updated_at) \
          VALUES('form-company','company','form','Lead form','{\"consentRequired\":true}','{}','active','fixture-a','fixture-b',1,10,10) ON CONFLICT DO NOTHING;\
+         INSERT INTO marketing_asset_events(id,asset_id,version,action,actor_id,reason,status,created_at) \
+         VALUES('activation-company','form-company',1,'activate','fixture-b','approved','active',10) ON CONFLICT DO NOTHING;\
          INSERT INTO marketing_campaigns(id,company_id,code,name,created_by,created_at) \
          VALUES('campaign-autumn','company','AUTUMN','Autumn demand','fixture-a',10) ON CONFLICT DO NOTHING;\
          INSERT INTO marketing_lead_candidates(id,company_id,branch_id,department_id,form_id,form_version,contact_name,contact_detail,consent_evidence,attribution_json,brief,status,crm_lead_id,created_by,reviewed_by,version,created_at,updated_at) \
@@ -808,6 +823,178 @@ async fn marketing_lead_command_reviews_assets_with_independent_review_and_settl
             "retired"
         );
         assert_eq!(effects(&p, "asset-retire").await, (1, 1, 1));
+    })
+    .await;
+}
+
+/// Signed denial: requests without a valid Account proof never reach the
+/// owner read/command, and the wire error is opaque (no candidate data,
+/// no echo of the presented proof).
+#[tokio::test]
+async fn marketing_lead_http_denies_unsigned_and_invalid_proof_opaquely() {
+    review::account::with_system(|system| async move {
+        let p = review::setup_with_finance(system, false).await;
+        grant_marketing(&p).await;
+        seed_marketing(&p).await;
+        let app = router(&p);
+        let path = "/api/v1/holdings/acme/marketing/leads/candidate-1";
+
+        let mut unsigned = request(path, &p);
+        unsigned.headers_mut().remove("cookie");
+        let denied = app.clone().oneshot(unsigned).await.unwrap();
+        let status = denied.status();
+        let denied = json(denied).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{denied}");
+        assert_eq!(denied["error"]["code"], "UNAUTHENTICATED");
+        assert!(denied.get("data").is_none(), "{denied}");
+        assert!(!denied.to_string().contains("Synthetic one"));
+
+        let forged_token = "e".repeat(64);
+        let mut forged = request(path, &p);
+        forged.headers_mut().insert(
+            "cookie",
+            format!("__Host-erpx-product={forged_token}").parse().unwrap(),
+        );
+        let denied = app.clone().oneshot(forged).await.unwrap();
+        let status = denied.status();
+        let denied = json(denied).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{denied}");
+        assert_eq!(denied["error"]["code"], "UNAUTHENTICATED");
+        assert!(!denied.to_string().contains(&forged_token), "{denied}");
+        assert!(!denied.to_string().contains("Synthetic one"));
+
+        // An unsigned command is denied before any owner write.
+        let commands = command_router(&p);
+        let mut unsigned_command = command_request(
+            "/api/v1/holdings/acme/marketing/leads/candidate-1/changes",
+            &p,
+            "engagement-unsigned",
+            engagement(1),
+        );
+        unsigned_command.headers_mut().remove("cookie");
+        let denied = commands.oneshot(unsigned_command).await.unwrap();
+        let status = denied.status();
+        let denied = json(denied).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{denied}");
+        assert_eq!(denied["error"]["code"], "UNAUTHENTICATED");
+        assert_eq!(
+            sqlx::query_scalar::<_, i64>(
+                "SELECT version FROM marketing_lead_candidates WHERE id='candidate-1'",
+            )
+            .fetch_one(p.system.holdings[0].raw())
+            .await
+            .unwrap(),
+            1
+        );
+    })
+    .await;
+}
+
+/// Opaque lines: a missing candidate, a candidate with no captured
+/// `form_submit`, and a candidate with trivial consent are
+/// indistinguishable on the wire. The provenanced candidate still reads.
+#[tokio::test]
+async fn marketing_lead_http_missing_and_unprovenanced_candidates_are_opaque() {
+    review::account::with_system(|system| async move {
+        let p = review::setup_with_finance(system, false).await;
+        grant_marketing(&p).await;
+        seed_marketing(&p).await;
+        sqlx::raw_sql(
+            "INSERT INTO marketing_lead_candidates(id,company_id,branch_id,department_id,form_id,form_version,contact_name,contact_detail,consent_evidence,attribution_json,brief,status,crm_lead_id,created_by,reviewed_by,version,created_at,updated_at) \
+             VALUES('candidate-unprovenanced','company','branch',NULL,'form-company',1,'Synthetic two','Synthetic channel','Synthetic consent','{\"campaign\":\"AUTUMN\",\"source\":\"web\"}','Synthetic brief','pending',NULL,'fixture-a',NULL,1,101,101),\
+                   ('candidate-short-consent','company','branch',NULL,'form-company',1,'Synthetic three','Synthetic channel',' x ','{\"campaign\":\"AUTUMN\",\"source\":\"web\"}','Synthetic brief','pending',NULL,'fixture-a',NULL,1,102,102);\
+             INSERT INTO marketing_engagement_events(id,candidate_id,version,event_type,channel,evidence,actor_id,created_at) \
+             VALUES('submission-short','candidate-short-consent',1,'form_submit','web','evidence','fixture-a',102) ON CONFLICT DO NOTHING",
+        )
+        .execute(p.system.holdings[0].raw())
+        .await
+        .unwrap();
+        let app = router(&p);
+
+        let (missing_status, missing) =
+            get(&app, "/api/v1/holdings/acme/marketing/leads/candidate-missing", &p).await;
+        assert_eq!(missing_status, StatusCode::NOT_FOUND, "{missing}");
+        for path in [
+            "/api/v1/holdings/acme/marketing/leads/candidate-unprovenanced",
+            "/api/v1/holdings/acme/marketing/leads/candidate-short-consent",
+        ] {
+            let (status, body) = get(&app, path, &p).await;
+            assert_eq!(status, missing_status, "{path}: {body}");
+            assert_eq!(body, missing, "{path}: {body}");
+            assert!(!body.to_string().contains("Synthetic"), "{body}");
+            assert!(body.get("data").is_none(), "{body}");
+        }
+
+        let (status, body) =
+            get(&app, "/api/v1/holdings/acme/marketing/leads/candidate-1", &p).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["data"]["candidate"]["id"], "candidate-1");
+    })
+    .await;
+}
+
+/// Enforced purchase wire for the detail read itself: without a current
+/// grant the detail is denied opaquely (no candidate payload). The granted
+/// counterpart is
+/// `marketing_lead_http_reads_assets_and_detail_with_same_unit_purchase_history`.
+/// Disabled-mode wire is not reachable yet: composition hardcodes the
+/// enforced inspection, so there is no trusted disabled binding to drive.
+#[tokio::test]
+async fn marketing_lead_http_enforced_purchase_denies_detail_opaquely() {
+    review::account::with_system(|system| async move {
+        let p = review::setup_with_finance(system, false).await;
+        grant_marketing_iam_only(&p).await;
+        seed_marketing(&p).await;
+        let app = router(&p);
+        let denied = app
+            .oneshot(request(
+                "/api/v1/holdings/acme/marketing/leads/candidate-1",
+                &p,
+            ))
+            .await
+            .unwrap();
+        let status = denied.status();
+        let denied = json(denied).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{denied}");
+        assert!(
+            [
+                "PURCHASE_REQUIRED",
+                "DEPENDENCY_REQUIRED",
+                "PACKAGE_REQUIRED"
+            ]
+            .contains(&denied["error"]["code"].as_str().unwrap_or(""))
+        );
+        assert!(denied.get("data").is_none(), "{denied}");
+        assert!(!denied.to_string().contains("Synthetic one"));
+    })
+    .await;
+}
+
+/// Captured activation survives later form retirement: the read binding
+/// predicates on the activation event recorded at capture time, matching
+/// the TS purchase-source witness, not the form's current status.
+#[tokio::test]
+async fn marketing_lead_http_detail_survives_form_retirement_via_captured_activation() {
+    review::account::with_system(|system| async move {
+        let p = review::setup_with_finance(system, false).await;
+        grant_marketing(&p).await;
+        seed_marketing(&p).await;
+        sqlx::query("UPDATE marketing_assets SET status='retired',version=2 WHERE id='form-company'")
+            .execute(p.system.holdings[0].raw())
+            .await
+            .unwrap();
+        let app = router(&p);
+        let detail = app
+            .oneshot(request(
+                "/api/v1/holdings/acme/marketing/leads/candidate-1",
+                &p,
+            ))
+            .await
+            .unwrap();
+        assert_eq!(detail.status(), StatusCode::OK);
+        let detail = json(detail).await;
+        assert_eq!(detail["data"]["candidate"]["id"], "candidate-1");
+        assert_eq!(detail["data"]["history"].as_array().unwrap().len(), 1);
     })
     .await;
 }

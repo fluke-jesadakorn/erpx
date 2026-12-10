@@ -801,6 +801,8 @@ mod lead_candidate_commands {
         }
     }
 
+    // IAM fixtures plus the captured form activation/submission provenance
+    // the bound candidate reads require (adapter FORM_BINDING).
     async fn add_iam(pool: &erpx_platform_runtime_server::public::postgres::DatabasePool) {
         sqlx::raw_sql(
             "INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,branch_id,status,hierarchy_revision) VALUES \
@@ -822,7 +824,12 @@ mod lead_candidate_commands {
              ('content-1','company','content','Approved content','{}','{\"headline\":\"Headline\"}','active','owner','reviewer',1,10,10),\
              ('domain-1','company','domain','Domain readiness','{}','{}','draft','owner',NULL,1,10,10),\
              ('provider-1','company','provider','Provider readiness','{}','{}','draft','owner',NULL,1,10,10),\
-             ('content-foreign','foreign','content','Foreign content','{}','{}','active','owner','reviewer',1,10,10);",
+             ('content-foreign','foreign','content','Foreign content','{}','{}','active','owner','reviewer',1,10,10);\
+             INSERT INTO marketing_asset_events(id,asset_id,version,action,actor_id,reason,status,created_at) VALUES \
+             ('activation-company','form-company',1,'activate','reviewer','approved','active',10) ON CONFLICT DO NOTHING;\
+             INSERT INTO marketing_engagement_events(id,candidate_id,version,event_type,channel,evidence,actor_id,created_at) VALUES \
+             ('submission-1','candidate-1',1,'form_submit','web','evidence','owner',100),\
+             ('submission-2','candidate-2',1,'form_submit','web','evidence','owner',101) ON CONFLICT DO NOTHING;",
         )
         .execute(pool.raw())
         .await

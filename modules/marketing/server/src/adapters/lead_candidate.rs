@@ -33,6 +33,46 @@ const AUTHORITY: &str = "SELECT EXISTS(SELECT 1 FROM assignments a \
  AND (jsonb_array_length(a.modules_json::jsonb)=0 \
    OR a.modules_json::jsonb @> '[\"marketing\"]'::jsonb))";
 
+/// Original-form provenance binding for candidate reads. Mirrors the
+/// TypeScript `crmMarketingCandidateSources` purchase-source witness
+/// (`RD_PURCHASE_SOURCE_CANDIDATE`): the captured form must be a `form`
+/// whose current version is at least the candidate's captured version, a
+/// `marketing_asset_events` activation at exactly the captured version must
+/// record `status='active'` (the write path's active-form binding, captured
+/// at activation time so later retirement does not erase readable history),
+/// an immutable version-1 `form_submit` engagement must exist, and consent
+/// evidence must be non-trivial. A candidate without this binding returns
+/// no row instead of leaking a lead whose form/submission provenance
+/// cannot be proven.
+const FORM_BINDING: &str = "AND f.kind='form' AND f.version>=c.form_version \
+ AND EXISTS(SELECT 1 FROM marketing_asset_events activated WHERE activated.asset_id=f.id AND activated.version=c.form_version AND activated.action='activate' AND activated.status='active') \
+ AND EXISTS(SELECT 1 FROM marketing_engagement_events submission WHERE submission.candidate_id=c.id AND submission.version=1 AND submission.event_type='form_submit') \
+ AND length(trim(c.consent_evidence))>=3";
+
+/// Candidate point-read descriptor. The form join carries the provenance
+/// binding above; `FOR UPDATE OF c` is the only lock variant difference.
+fn candidate_read_sql(lock: bool) -> String {
+    format!(
+        "SELECT c.*,f.name form_name FROM marketing_lead_candidates c \
+         JOIN marketing_assets f ON f.id=c.form_id AND f.company_id=c.company_id \
+         WHERE c.id=$1 AND c.company_id=$2 \
+         AND ($3::text IS NULL OR c.branch_id=$3) \
+         AND ($4::text IS NULL OR c.department_id=$4) {FORM_BINDING}{}",
+        if lock { " FOR UPDATE OF c" } else { "" }
+    )
+}
+
+/// Candidate list descriptor with the same provenance binding.
+fn candidates_read_sql() -> String {
+    format!(
+        "SELECT c.*,f.name form_name FROM marketing_lead_candidates c \
+         JOIN marketing_assets f ON f.id=c.form_id AND f.company_id=c.company_id \
+         WHERE c.company_id=$1 AND ($2::text IS NULL OR c.branch_id=$2) \
+         AND ($3::text IS NULL OR c.department_id=$3) {FORM_BINDING} \
+         ORDER BY c.updated_at DESC,c.id LIMIT $4"
+    )
+}
+
 #[derive(Clone, Copy, Debug, Default)]
 pub struct PgMarketingLead;
 
@@ -65,20 +105,7 @@ impl PgMarketingLead {
         lock: bool,
     ) -> Result<Option<MarketingLeadCandidateRow>, Error> {
         let (branch, department) = Self::scope(actor);
-        let sql = if lock {
-            "SELECT c.*,f.name form_name FROM marketing_lead_candidates c \
-             JOIN marketing_assets f ON f.id=c.form_id AND f.company_id=c.company_id \
-             WHERE c.id=$1 AND c.company_id=$2 \
-             AND ($3::text IS NULL OR c.branch_id=$3) \
-             AND ($4::text IS NULL OR c.department_id=$4) FOR UPDATE OF c"
-        } else {
-            "SELECT c.*,f.name form_name FROM marketing_lead_candidates c \
-             JOIN marketing_assets f ON f.id=c.form_id AND f.company_id=c.company_id \
-             WHERE c.id=$1 AND c.company_id=$2 \
-             AND ($3::text IS NULL OR c.branch_id=$3) \
-             AND ($4::text IS NULL OR c.department_id=$4)"
-        };
-        let row = sqlx::query(sql)
+        let row = sqlx::query(sqlx::AssertSqlSafe(candidate_read_sql(lock)))
             .bind(id)
             .bind(&actor.company_id)
             .bind(branch)
@@ -562,19 +589,13 @@ impl MarketingLeadRepository for PgMarketingLead {
         Box::pin(async move {
             PgMarketingLead::ready(c).await?;
             let (branch, department) = Self::scope(actor);
-            let rows = sqlx::query(
-                "SELECT c.*,f.name form_name FROM marketing_lead_candidates c \
-                 JOIN marketing_assets f ON f.id=c.form_id AND f.company_id=c.company_id \
-                 WHERE c.company_id=$1 AND ($2::text IS NULL OR c.branch_id=$2) \
-                 AND ($3::text IS NULL OR c.department_id=$3) \
-                 ORDER BY c.updated_at DESC,c.id LIMIT $4",
-            )
-            .bind(&actor.company_id)
-            .bind(branch)
-            .bind(department)
-            .bind(limit.min(CANDIDATE_LIMIT + 1) as i64)
-            .fetch_all(&mut *c)
-            .await?;
+            let rows = sqlx::query(sqlx::AssertSqlSafe(candidates_read_sql()))
+                .bind(&actor.company_id)
+                .bind(branch)
+                .bind(department)
+                .bind(limit.min(CANDIDATE_LIMIT + 1) as i64)
+                .fetch_all(&mut *c)
+                .await?;
             rows.iter()
                 .map(|row| {
                     Ok(MarketingLeadCandidateRow {
@@ -839,5 +860,56 @@ impl MarketingLeadRepository for PgMarketingLead {
             .await?;
             Ok(())
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{FORM_BINDING, candidate_read_sql, candidates_read_sql};
+
+    /// The read descriptor must bind the captured form exactly like the
+    /// TypeScript purchase-source witness: kind/version, an activation at
+    /// the captured version recorded active, the immutable form_submit,
+    /// and non-trivial consent. Regression pin for the name-only join.
+    #[test]
+    fn candidate_read_binds_original_form_activation_and_submission() {
+        for fragment in [
+            "f.kind='form'",
+            "f.version>=c.form_version",
+            "activated.asset_id=f.id",
+            "activated.version=c.form_version",
+            "activated.action='activate'",
+            "activated.status='active'",
+            "submission.candidate_id=c.id",
+            "submission.version=1",
+            "submission.event_type='form_submit'",
+            "length(trim(c.consent_evidence))>=3",
+        ] {
+            assert!(
+                FORM_BINDING.contains(fragment),
+                "binding missing {fragment}"
+            );
+        }
+        let read = candidate_read_sql(false);
+        assert!(read.contains("f.name form_name"));
+        assert!(read.contains(FORM_BINDING));
+        assert!(read.contains("c.id=$1"));
+        assert!(read.contains("c.company_id=$2"));
+        assert!(!read.contains("FOR UPDATE"));
+        // No current-status filter: a captured activation survives later
+        // form retirement, matching the TS history witness.
+        assert!(!read.contains("f.status="));
+        let lock = candidate_read_sql(true);
+        assert!(lock.contains(FORM_BINDING));
+        assert!(lock.ends_with("FOR UPDATE OF c"));
+    }
+
+    #[test]
+    fn candidate_list_carries_the_same_form_binding() {
+        let list = candidates_read_sql();
+        assert!(list.contains(FORM_BINDING));
+        assert!(list.contains("c.company_id=$1"));
+        assert!(list.contains("ORDER BY c.updated_at DESC,c.id LIMIT $4"));
+        assert!(!list.contains("FOR UPDATE"));
     }
 }
