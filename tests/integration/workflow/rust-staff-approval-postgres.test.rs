@@ -92,6 +92,7 @@ async fn open(pool: &DatabasePool, task: &str, request: OpenArgs) -> Result<Stri
                         record_version: 1,
                         steps: &steps,
                         now,
+                        blocked_reason: None,
                     },
                 )
                 .await?)
@@ -640,6 +641,53 @@ async fn open_cycles_are_idempotent_and_close_supersedes_open_task_approvals() {
         close(&pool, "close:0008", "task-8", "Nothing open", 1)
             .await
             .unwrap();
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn blocked_route_refuses_before_any_write() {
+    fixture::with_database(3, |pool| async move {
+        setup(&pool).await;
+        let steps = vec![step("alice", &[])];
+        let error = PgUnitOfWork::new(pool.clone())
+            .run(TransactionOptions::default(), move |c| {
+                let steps = steps.clone();
+                Box::pin(async move {
+                    Ok(open_staff_approval(
+                        c,
+                        OpenStaffApproval {
+                            key: "open:blocked:0001",
+                            company_id: "company",
+                            branch_id: None,
+                            department_id: None,
+                            task_id: "task-blocked-route",
+                            phase: "start",
+                            requester_user_id: "requester",
+                            assignee_user_id: None,
+                            record_version: 1,
+                            steps: &steps,
+                            now: 100,
+                            blocked_reason: None,
+                        }
+                        .with_blocked_reason("No eligible approver."),
+                    )
+                    .await?)
+                })
+            })
+            .await
+            .err()
+            .expect("blocked staff route must be refused");
+        let refused = business(error);
+        assert_eq!(refused.code, "APPROVAL_ROUTE_BLOCKED");
+        assert_eq!(refused.message, "The approval route is blocked.");
+        let rows: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM approval_instances WHERE company_id='company'",
+        )
+        .fetch_one(pool.raw())
+        .await
+        .unwrap();
+        assert_eq!(rows, 0);
     })
     .await;
 }

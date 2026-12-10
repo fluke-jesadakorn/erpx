@@ -26,6 +26,7 @@ struct OwnerArgs {
     steps: Vec<StaffApprovalStep>,
     kind: String,
     now: i64,
+    blocked_reason: Option<String>,
 }
 
 fn step(user: &str, candidates: &[&str]) -> StaffApprovalStep {
@@ -80,6 +81,7 @@ async fn open(pool: &DatabasePool, record: &str, request: OwnerArgs) -> Result<S
             let steps = request.steps.clone();
             let kind = request.kind.clone();
             let now = request.now;
+            let blocked_reason = request.blocked_reason.clone();
             Box::pin(async move {
                 Ok(open_owner_approval(
                     c,
@@ -96,6 +98,7 @@ async fn open(pool: &DatabasePool, record: &str, request: OwnerArgs) -> Result<S
                         steps: &steps,
                         now,
                         kind: &kind,
+                        blocked_reason: blocked_reason.as_deref(),
                     },
                 )
                 .await?)
@@ -235,6 +238,7 @@ fn request(key: &str, phase: &str, kind: &str, steps: Vec<StaffApprovalStep>) ->
         steps,
         kind: kind.into(),
         now: 100,
+        blocked_reason: None,
     }
 }
 
@@ -528,6 +532,7 @@ async fn open_in_company(
             let steps = request.steps.clone();
             let kind = request.kind.clone();
             let now = request.now;
+            let blocked_reason = request.blocked_reason.clone();
             Box::pin(async move {
                 Ok(open_owner_approval(
                     c,
@@ -544,6 +549,7 @@ async fn open_in_company(
                         steps: &steps,
                         now,
                         kind: &kind,
+                        blocked_reason: blocked_reason.as_deref(),
                     },
                 )
                 .await?)
@@ -706,6 +712,82 @@ async fn stale_version_and_missing_reason_leave_no_decision() {
                 .await
                 .unwrap();
         assert_eq!(decisions, 0);
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn blocked_route_refuses_before_any_write_and_before_replay() {
+    fixture::with_database(3, |pool| async move {
+        setup(&pool).await;
+        // Blocked route: 409 APPROVAL_ROUTE_BLOCKED, zero writes,
+        // and no supersede of the incumbent pending instance.
+        let incumbent = open(
+            &pool,
+            "expense-blocked",
+            request(
+                "open:blocked:0001",
+                "request",
+                "expense",
+                vec![step("alice", &[])],
+            ),
+        )
+        .await
+        .unwrap();
+        let mut blocked = request(
+            "open:blocked:0002",
+            "request",
+            "expense",
+            vec![step("bob", &[])],
+        );
+        blocked.blocked_reason = Some("No manager is available.".into());
+        let error = open(&pool, "expense-blocked", blocked)
+            .await
+            .err()
+            .expect("blocked route must be refused");
+        let refused = business(error);
+        assert_eq!(refused.code, "APPROVAL_ROUTE_BLOCKED");
+        assert_eq!(
+            refused.kind,
+            erpx_platform_shared_server::public::FailureKind::Conflict
+        );
+        assert_eq!(refused.message, "The approval route is blocked.");
+        assert_eq!(instance(&pool, &incumbent).await, ("pending".into(), 0, 1));
+        let rows: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM approval_instances WHERE record_id='expense-blocked'",
+        )
+        .fetch_one(pool.raw())
+        .await
+        .unwrap();
+        assert_eq!(rows, 1);
+
+        // Precedence over idempotent replay: same key + blocked
+        // reason refuses instead of replaying the committed open.
+        let mut replay_blocked = request(
+            "open:blocked:0001",
+            "request",
+            "expense",
+            vec![step("alice", &[])],
+        );
+        replay_blocked.blocked_reason = Some("No manager is available.".into());
+        let error = open(&pool, "expense-blocked", replay_blocked)
+            .await
+            .err()
+            .expect("blocked must win over replay");
+        assert_eq!(business(error).code, "APPROVAL_ROUTE_BLOCKED");
+        assert_eq!(instance(&pool, &incumbent).await, ("pending".into(), 0, 1));
+
+        // Empty reason is the retained falsy arm: open proceeds.
+        let mut empty = request(
+            "open:blocked:0003",
+            "request",
+            "expense",
+            vec![step("bob", &[])],
+        );
+        empty.blocked_reason = Some(String::new());
+        let opened = open(&pool, "expense-blocked", empty).await.unwrap();
+        assert_eq!(instance(&pool, &opened).await, ("pending".into(), 0, 1));
+        assert_eq!(instance(&pool, &incumbent).await.0, "superseded");
     })
     .await;
 }

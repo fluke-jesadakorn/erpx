@@ -49,6 +49,17 @@ pub struct OpenStaffApproval<'a> {
     pub record_version: i64,
     pub steps: &'a [StaffApprovalStep],
     pub now: i64,
+    /// Retained `route.blockedReason`: a truthy reason refuses the
+    /// open with `409 APPROVAL_ROUTE_BLOCKED` before any write.
+    pub blocked_reason: Option<&'a str>,
+}
+
+impl<'a> OpenStaffApproval<'a> {
+    /// Attach the route blocked reason (see the field doc).
+    pub fn with_blocked_reason(mut self, reason: &'a str) -> Self {
+        self.blocked_reason = Some(reason);
+        self
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -65,6 +76,39 @@ pub struct OpenOwnerApproval<'a> {
     pub steps: &'a [StaffApprovalStep],
     pub now: i64,
     pub kind: &'a str,
+    /// Retained `route.blockedReason`: a truthy reason refuses the
+    /// open with `409 APPROVAL_ROUTE_BLOCKED` before any write.
+    pub blocked_reason: Option<&'a str>,
+}
+
+impl<'a> OpenOwnerApproval<'a> {
+    /// Attach the route blocked reason (see the field doc).
+    pub fn with_blocked_reason(mut self, reason: &'a str) -> Self {
+        self.blocked_reason = Some(reason);
+        self
+    }
+}
+
+/// Retained blocked-route refusal (`openApproval` first statement):
+/// `409 APPROVAL_ROUTE_BLOCKED`. The retained error carries the
+/// route reason as its message; `BusinessError.message` is
+/// `&'static str`, so the dynamic reason cannot ride verbatim —
+/// callers that surface reason text keep their own blocked outcome
+/// (composition route computation already does) and use this code
+/// as the refusal gate.
+pub fn route_blocked() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Conflict,
+        "APPROVAL_ROUTE_BLOCKED",
+        "The approval route is blocked.",
+    )
+}
+
+/// The retained truthiness gate: only a non-empty reason blocks.
+fn blocked_refusal(reason: Option<&str>) -> Option<BusinessError> {
+    reason
+        .filter(|reason| !reason.is_empty())
+        .map(|_| route_blocked())
 }
 
 #[derive(Clone, Debug)]
@@ -425,6 +469,11 @@ pub async fn open_staff_approval(
     connection: &mut PgConnection,
     request: OpenStaffApproval<'_>,
 ) -> Result<String, BusinessError> {
+    // Retained precedence: the blocked-route refusal precedes every
+    // read/write (including idempotent replay) in `openApproval`.
+    if let Some(error) = blocked_refusal(request.blocked_reason) {
+        return Err(error);
+    }
     if !matches!(request.phase, "start" | "completion") {
         return Err(phase_invalid());
     }
@@ -459,6 +508,11 @@ pub async fn open_owner_approval(
     connection: &mut PgConnection,
     request: OpenOwnerApproval<'_>,
 ) -> Result<String, BusinessError> {
+    // Retained precedence: blocked route refuses before validation
+    // reads, replay checks, supersede or any write.
+    if let Some(error) = blocked_refusal(request.blocked_reason) {
+        return Err(error);
+    }
     validate_owner_kind(request.kind)?;
     if request.phase.is_empty() {
         return Err(owner_phase_invalid());
