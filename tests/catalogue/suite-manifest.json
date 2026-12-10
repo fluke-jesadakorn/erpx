@@ -178525,6 +178525,61 @@
     "@erpx/talent-server",
     "@erpx/work-projection-ui"
    ]
+  },
+  {
+   "owner": "projects",
+   "modules": [
+    "projects"
+   ],
+   "requires": {
+    "jobs": false,
+    "scanner": false
+   },
+   "ci": {
+    "critical": true,
+    "reason": "Native Project create/edit commands must preserve purchase admission, owner/version guards, membership replacement, receipts and exact replay."
+   },
+   "framework": "cargo",
+   "apps": [
+    "projects"
+   ],
+   "packages": [
+    "@erpx/platform-runtime-server",
+    "@erpx/platform-shared-server",
+    "@erpx/projects-server"
+   ],
+   "id": "projects.rust-project-handoff-work-postgres.integration",
+   "lane": "integration",
+   "fixture": "postgres",
+   "files": [
+    "tests/integration/projects/rust-project-handoff-work-postgres.test.rs"
+   ],
+   "cargo": {
+    "package": "erpx-projects-server",
+    "targets": [
+     "project_handoff_work_postgres"
+    ]
+   },
+   "verificationInputs": [
+    "Cargo.toml",
+    "Cargo.lock",
+    "rust-toolchain.toml",
+    "modules/projects/server/Cargo.toml"
+   ],
+   "postgres": {
+    "mode": "raw",
+    "slots": [
+     "CONTROL_DB",
+     "CONTROL_READ_DB",
+     "H001_DB",
+     "H001_READ_DB",
+     "H002_DB",
+     "H002_READ_DB",
+     "H003_DB",
+     "H003_READ_DB"
+    ],
+    "migratedSlots": []
+   }
   }
  ]
 }
