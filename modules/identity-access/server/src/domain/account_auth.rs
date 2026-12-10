@@ -1,5 +1,7 @@
 use super::environment::valid_environment;
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use erpx_platform_shared_server::public::{BusinessError, FailureKind, HoldingId};
+use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 
 pub const SESSION_LIFETIME_MS: i64 = 12 * 60 * 60 * 1000;
@@ -14,6 +16,21 @@ pub fn denied() -> BusinessError {
         "Check your email, password or approved Directory sign-in.",
     )
 }
+/// Retained TS stored form (`product-sso-store.ts` `ssoHash`): plain
+/// SHA-256 of the presented base64url43 wire, base64url without padding.
+pub fn sso_hash_base64url(wire: &str) -> String {
+    URL_SAFE_NO_PAD.encode(Sha256::digest(wire.as_bytes()))
+}
+
+/// Native Rust stored form (`account_crypto.rs` Session digest):
+/// labelled SHA-256 hex of the hex64 wire.
+pub fn native_session_digest_hex(wire: &str) -> String {
+    let mut hash = Sha256::new();
+    hash.update(b"erpx-account-v1\0session\0");
+    hash.update(wire.as_bytes());
+    hex::encode(hash.finalize())
+}
+
 pub fn stale_device() -> BusinessError {
     BusinessError::new(
         FailureKind::Conflict,
@@ -459,4 +476,50 @@ pub fn valid_session_window(authenticated_at: i64, expires_at: i64, now: i64) ->
         && expires_at
             .checked_sub(authenticated_at)
             .is_some_and(|lifetime| lifetime > 0 && lifetime <= SESSION_LIFETIME_MS)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sso_hash_matches_ts_base64url_vector() {
+        // TS `ssoHash` (product-sso-store.ts): plain SHA-256, base64url.
+        assert_eq!(
+            sso_hash_base64url("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ"),
+            "RqIZl4LIgn8KxW9QO-nTnv7pf0CnNrksx9fF-CXP2FE"
+        );
+    }
+
+    #[test]
+    fn native_session_digest_matches_labelled_hex_vector() {
+        // Native stored form: SHA-256("erpx-account-v1\0session\0" + wire), hex.
+        assert_eq!(
+            native_session_digest_hex(
+                "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+            ),
+            "77b6759adc214ee2a3f9deabdd98e65abf4033910263ea89767fa03ef7f4c905"
+        );
+        assert_eq!(
+            native_session_digest_hex("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ"),
+            "e0e2853da0adf3656d4415fdcf37cb979b7b35a782214beffb6307950419a801"
+        );
+    }
+
+    #[test]
+    fn session_window_boundaries() {
+        // Lifetime cap is inclusive at exactly SESSION_LIFETIME_MS.
+        assert!(valid_session_window(
+            1_000,
+            1_000 + SESSION_LIFETIME_MS,
+            2_000
+        ));
+        assert!(!valid_session_window(
+            1_000,
+            1_000 + SESSION_LIFETIME_MS + 1,
+            2_000
+        ));
+        assert!(!valid_session_window(2_001, 3_000, 2_000));
+        assert!(!valid_session_window(1_000, 2_000, 2_000));
+    }
 }

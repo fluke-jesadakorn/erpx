@@ -6,7 +6,6 @@ use argon2::{
     Algorithm, Argon2, Params, Version,
     password_hash::{PasswordHasher, PasswordVerifier},
 };
-use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use erpx_platform_shared_server::public::{BusinessError, Clock, FailureKind, TimestampMillis};
 use sha2::{Digest, Sha256};
 use std::{
@@ -49,11 +48,13 @@ impl AuthenticationSecrets for SystemAuthenticationSecrets {
         // caller that digests a presented wire via this port) land on the
         // exact stored string, for Session only; all other purposes keep the
         // labelled form and their strict issuers.
-        if matches!(purpose, SecretPurpose::Session) && secret.is_base64url_wire() {
-            return SecretDigest::new(
-                URL_SAFE_NO_PAD.encode(Sha256::digest(secret.expose().as_bytes())),
-            )
-            .expect("SHA-256 has a fixed base64url representation");
+        if matches!(purpose, SecretPurpose::Session) {
+            let stored = if secret.is_base64url_wire() {
+                crate::domain::account_auth::sso_hash_base64url(secret.expose())
+            } else {
+                crate::domain::account_auth::native_session_digest_hex(secret.expose())
+            };
+            return SecretDigest::new(stored).expect("SHA-256 has a fixed stored representation");
         }
         let label = match purpose {
             SecretPurpose::Session => "session",
