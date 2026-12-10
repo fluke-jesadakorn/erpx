@@ -12,6 +12,7 @@ pub mod preview_engine;
 pub mod preview_process;
 
 pub mod asset_descriptor_binding;
+pub mod attachment_features;
 pub mod attachment_command_postgres;
 pub mod attachment_content_postgres;
 pub mod attachment_content_use_cases;

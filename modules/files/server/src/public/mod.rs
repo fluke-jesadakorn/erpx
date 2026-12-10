@@ -9,6 +9,7 @@ pub mod portal_collaboration_policy;
 pub mod portal_support_evidence;
 pub mod preview;
 
+pub mod attachment_features;
 pub mod asset_descriptor_binding;
 pub mod attachment_command;
 pub mod attachment_content;
