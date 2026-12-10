@@ -9885,6 +9885,14 @@
           "cutover.work_projection.feed-navigation-runtime"
         ],
         "evidence": "Organization companyBusinessAcceptanceWork port: typed rows + byte-exact presentation over the existing acceptance_read_current plan and authority SQL (zero SQL retyped), deny-to-empty for beta/branch/department/non-holding/no-permission/failed authority, draft/revoked emit nothing; org lib 141/0 incl. DB-gated allow/deny/scope/lifecycle test. One pre-existing organization_setup_postgres failure (records_department_head TS-oracle pin vs Fuchsia TS refactor) is unrelated and untouched. Department-override port in progress on the refilled opencode-go slot."
+      },
+      {
+        "at": "2026-12-10T08:33:09.178Z",
+        "commit": "197bc8d09a49bef2ccf9a031b461460ba4b2c607",
+        "bundles": [
+          "cutover.work_projection.feed-navigation-runtime"
+        ],
+        "evidence": "Recovered to run-20261210-g5-lead-r12 (generation 344) after r11 lease expiry at 2026-12-10T08:18Z; WIP reviewed on disk, no active claims. Merged four verified slices: field-service financial work port 7ae3ecac3 (9/9 incl DB-gated), finance expansion work port 1a7fd3f97 (15/15), organization department-override work port 43582a9da (9/9), and composition wf1a7 Test-profile fallback 197bc8d09 (executor default_pool + company-router default backend for unregistered fixture companies; collaboration wf1a7 tests 8/8, composition check clean). Commerce suite rerun after binary rebuild in progress on the meta session; WP snapshot binding for companyBusinessAcceptanceWork in progress on the opencode session; talentWork port census/impl in progress on the opencode-go session."
       }
     ],
     "historicalExecutionPlans": [
@@ -9976,17 +9984,17 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33595,
+    "revision": 33597,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
-      "runId": "run-20261210-g5-lead-r11",
+      "runId": "run-20261210-g5-lead-r12",
       "agentId": "g5-lead",
-      "startedAt": "2026-12-10T07:48:30.740Z",
-      "heartbeatAt": "2026-12-10T07:48:30.740Z",
-      "expiresAt": "2026-12-10T08:18:30.741Z",
-      "generation": 343,
-      "tokenHash": "9ae8380133e05a355dde56bd76684493c46a06f7cb701a6d337a3d645a6d9ff9"
+      "startedAt": "2026-12-10T08:31:33.569Z",
+      "heartbeatAt": "2026-12-10T08:33:09.294Z",
+      "expiresAt": "2026-12-10T09:03:09.294Z",
+      "generation": 344,
+      "tokenHash": "58dba6277182bfd101d63c4c4200e3477be288db025cb5627eba3e7ec6faee34"
     },
     "coordinationPolicy": {
       "updatedAt": "2026-12-09T19:30:00Z",
@@ -361313,8 +361321,8 @@
         "done": 0
       }
     },
-    "lastCoordinatorGeneration": 343,
-    "updatedAt": "2026-12-10T07:48:30.750Z",
+    "lastCoordinatorGeneration": 344,
+    "updatedAt": "2026-12-10T08:33:09.303Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
@@ -361350,10 +361358,10 @@
       }
     },
     "lastRecovery": {
-      "previousRunId": "run-20261210-g5-lead-r10",
-      "runId": "run-20261210-g5-lead-r11",
-      "at": "2026-12-10T07:48:30.741Z",
-      "reason": "Lease expired during long multi-provider execution; checkout reviewed: HEAD 25642ed31 == remote, no task claims, known WIP only (commerce test-infra held uncommitted, active workers on disjoint modules).",
+      "previousRunId": "run-20261210-g5-lead-r11",
+      "runId": "run-20261210-g5-lead-r12",
+      "at": "2026-12-10T08:31:33.570Z",
+      "reason": "lease-expired-0818Z-checkpoint-continuation-wip-reviewed-on-disk-no-active-claims",
       "wipReviewed": true,
       "previousRunStopped": true
     },
