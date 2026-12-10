@@ -2,20 +2,24 @@
 //!
 //! Rust port of the `legal_item` branch in the TypeScript dispatcher
 //! `application/attachments/policy.ts`: the branch delegates the
-//! whole access decision to the Legal owner (`legalAccess(actor, id,
+//! access decision to the Legal owner (`legalAccess(actor, id,
 //! permission)` — permission, selected-work visibility, enabled and
 //! editor gates) and only projects the returned row onto the Files
-//! scope. This layer therefore contains no permission or scope
-//! denial of its own: owner denials arrive unchanged through the
+//! scope. The permission step is split files-side:
+//! [`legal_item_precheck`] runs before the owner read (exactly the
+//! owner fn's `requirePermission`-first order), while visibility,
+//! enabled and editor denials still arrive unchanged through the
 //! application port (see `crate::application::legal_item_policy`)
-//! and keep their exact codes/messages. The only pure decisions here
-//! are the permission selection (`legal.read` / `legal.edit`) and the
-//! scope projection (branch/department echo with TypeScript
+//! with their exact codes/messages. The remaining pure decisions
+//! here are the permission selection (`legal.read` / `legal.edit`)
+//! and the scope projection (branch/department echo with TypeScript
 //! truthiness, exact version). No owner SQL lives in this module.
 //!
 //! The actor facts are the caller's current selected work context,
 //! supplied by composition from the retained assignment after the
 //! current-actor freshness recheck. They are never request claims.
+
+use erpx_platform_shared_server::public::BusinessError;
 
 /// Attachment operation, mirroring the TypeScript `AttachmentOperation`
 /// union. Every non-`read` operation follows the TypeScript write branch.
@@ -105,6 +109,29 @@ pub fn legal_item_required_permission(read: bool) -> &'static str {
     if read { "legal.read" } else { "legal.edit" }
 }
 
+/// Files-side permission precheck, mirroring the first step of the
+/// owner `legalAccess` (`requirePermission`): runs **before** the
+/// owner visibility/enabled/editor reads, so a missing grant beats
+/// every owner denial (`PERMISSION_REQUIRED`, 403, *"Your selected
+/// role does not grant this permission."*). The owner port retains
+/// the visibility/enabled/editor gates (and its own identical
+/// require step until composition drops it — same outcome either
+/// way, since both read the actor's effective permissions).
+pub fn legal_item_precheck(
+    actor: &LegalItemActor,
+    operation: Operation,
+) -> Result<(), BusinessError> {
+    let required = legal_item_required_permission(operation.is_read());
+    if actor.has_permission(required) {
+        return Ok(());
+    }
+    Err(BusinessError::new(
+        erpx_platform_shared_server::public::FailureKind::Forbidden,
+        "PERMISSION_REQUIRED",
+        "Your selected role does not grant this permission.",
+    ))
+}
+
 /// Owner target row projected to the facts the branch reads
 /// (TypeScript `legalAccess` result row, `Omit<LegalItem, "data">`):
 /// the visibility-proven Company/Branch/Department and version. The
@@ -153,6 +180,7 @@ pub fn legal_item_scope(operation: Operation, row: &LegalItemFacts) -> LegalItem
 #[cfg(test)]
 mod tests {
     use super::*;
+    use erpx_platform_shared_server::public::FailureKind;
     use serde_json::{Value, json};
 
     fn facts(branch: Option<&str>, department: Option<&str>, version: i64) -> LegalItemFacts {
@@ -192,6 +220,39 @@ mod tests {
     fn required_permission_selects_by_operation() {
         assert_eq!(legal_item_required_permission(true), "legal.read");
         assert_eq!(legal_item_required_permission(false), "legal.edit");
+    }
+
+    fn actor_with(permissions: &[&str]) -> LegalItemActor {
+        LegalItemActor {
+            user_id: "user-1".into(),
+            company_id: "company".into(),
+            branch_id: Some("branch-1".into()),
+            department_id: Some("dept-1".into()),
+            role: "legal_counsel".into(),
+            permissions: permissions
+                .iter()
+                .map(|value| (*value).to_owned())
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn precheck_refuses_before_any_owner_read_with_exact_error() {
+        // Read without legal.read: retained PERMISSION_REQUIRED.
+        let error = legal_item_precheck(&actor_with(&[]), Operation::Read).unwrap_err();
+        assert_eq!(error.kind, FailureKind::Forbidden);
+        assert_eq!(error.code, "PERMISSION_REQUIRED");
+        assert_eq!(
+            error.message,
+            "Your selected role does not grant this permission."
+        );
+        // Write with only legal.read: denied (edit required).
+        assert!(legal_item_precheck(&actor_with(&["legal.read"]), Operation::Bind).is_err());
+        // Read with only legal.edit: denied (read required).
+        assert!(legal_item_precheck(&actor_with(&["legal.edit"]), Operation::Read).is_err());
+        // Exact grants pass.
+        assert!(legal_item_precheck(&actor_with(&["legal.read"]), Operation::Read).is_ok());
+        assert!(legal_item_precheck(&actor_with(&["legal.edit"]), Operation::Publish).is_ok());
     }
 
     #[test]
@@ -241,17 +302,18 @@ mod tests {
         // bigint, so >2^53-1 Number-rounding cases are covered by
         // `version_is_carried_exactly` instead.
         let cases = json!([
-            {"purpose":"legal_document","kind":"record","operation":"read","row":{"company_id":"c","branch_id":"b1","department_id":"d1","version":4},"error":null},
-            {"purpose":"legal_portal_submission","kind":"action","operation":"bind","row":{"company_id":"c","branch_id":null,"department_id":"d1","version":6},"error":null},
-            {"purpose":"legal_document","kind":"record","operation":"read","row":{"company_id":"c","branch_id":"","department_id":"","version":1},"error":null},
-            {"purpose":"legal_document","kind":"record","operation":"read","row":null,"error":{"status":404,"code":"LEGAL_NOT_FOUND","message":"Legal record is unavailable in your current scope."}},
-            {"purpose":"legal_document","kind":"record","operation":"bind","row":null,"error":{"status":409,"code":"LEGAL_DISABLED","message":"Legal is read-only until enabled for this Company."}},
-            {"purpose":"legal_portal_submission","kind":"action","operation":"write","row":null,"error":{"status":403,"code":"LEGAL_EDITOR_REQUIRED","message":"An editor membership is required."}},
-            {"purpose":"legal_document","kind":"record","operation":"read","row":null,"error":{"status":403,"code":"PERMISSION_REQUIRED","message":"Your selected role does not grant this permission."}}
+            {"purpose":"legal_document","kind":"record","operation":"read","permissions":["legal.read"],"row":{"company_id":"c","branch_id":"b1","department_id":"d1","version":4},"error":null},
+            {"purpose":"legal_portal_submission","kind":"action","operation":"bind","permissions":["legal.edit"],"row":{"company_id":"c","branch_id":null,"department_id":"d1","version":6},"error":null},
+            {"purpose":"legal_document","kind":"record","operation":"read","permissions":["legal.read"],"row":{"company_id":"c","branch_id":"","department_id":"","version":1},"error":null},
+            {"purpose":"legal_document","kind":"record","operation":"read","permissions":["legal.read"],"row":null,"error":{"status":404,"code":"LEGAL_NOT_FOUND","message":"Legal record is unavailable in your current scope."}},
+            {"purpose":"legal_document","kind":"record","operation":"bind","permissions":["legal.edit"],"row":null,"error":{"status":409,"code":"LEGAL_DISABLED","message":"Legal is read-only until enabled for this Company."}},
+            {"purpose":"legal_portal_submission","kind":"action","operation":"write","permissions":["legal.edit"],"row":null,"error":{"status":403,"code":"LEGAL_EDITOR_REQUIRED","message":"An editor membership is required."}},
+            {"purpose":"legal_document","kind":"record","operation":"read","permissions":[],"row":null,"error":{"status":403,"code":"PERMISSION_REQUIRED","message":"Your selected role does not grant this permission."}},
+            {"purpose":"legal_document","kind":"record","operation":"read","permissions":["legal.edit"],"row":{"company_id":"c","branch_id":"b1","department_id":"d1","version":4},"error":{"status":403,"code":"PERMISSION_REQUIRED","message":"Your selected role does not grant this permission."}}
         ]);
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
         let application = root.join("modules/files/server/src/application/attachments/policy.ts");
-        let script = r#"if(Bun.version!=='1.4.3')throw Error('PINNED_BUN_REQUIRED');const {createAttachmentPolicy}=await import(process.argv[1]);const cases=JSON.parse(process.argv[2]);const out=[];for(const c of cases){const api=createAttachmentPolicy({clock:{now:()=>1},error:(status,code,message)=>Object.assign(new Error(message),{status,code})});let seen=null;const db={readCurrentAssignment:async()=>({permissions:'[]',modules_json:'[]',role_permissions:'[]'}),authorizePortalCollaborationAttachmentTarget:async()=>null,authorizeSensitiveAttachmentTarget:async()=>null,authorizeFinanceOperationsAttachmentTarget:async()=>null,authorizeRemainingOperationalAttachmentTarget:async()=>null,legalAccess:async(_a,_id,permission)=>{seen=permission;if(c.error)throw Object.assign(new Error(c.error.message),c.error);return c.row}};const actor={userId:'u',companyId:'c',assignmentId:'a',role:'legal_counsel',permissions:[],modules:[],branchId:'branch',departmentId:'dept'};try{const policy=api.attachmentPolicy('legal_item',c.purpose,c.kind);out.push({scope:await api.authorizeAttachmentTarget(db,actor,policy,'item-1',c.operation),permission:seen})}catch(e){out.push({error:{status:e.status,code:e.code,message:e.message},permission:seen})}}process.stdout.write(JSON.stringify(out));"#;
+        let script = r#"if(Bun.version!=='1.4.3')throw Error('PINNED_BUN_REQUIRED');const {createAttachmentPolicy}=await import(process.argv[1]);const cases=JSON.parse(process.argv[2]);const out=[];for(const c of cases){const api=createAttachmentPolicy({clock:{now:()=>1},error:(status,code,message)=>Object.assign(new Error(message),{status,code})});let seen=null;const db={readCurrentAssignment:async()=>({permissions:JSON.stringify(c.permissions),modules_json:'[]',role_permissions:'[]'}),authorizePortalCollaborationAttachmentTarget:async()=>null,authorizeSensitiveAttachmentTarget:async()=>null,authorizeFinanceOperationsAttachmentTarget:async()=>null,authorizeRemainingOperationalAttachmentTarget:async()=>null,legalAccess:async(_a,_id,permission)=>{seen=permission;if(!c.permissions.includes(permission))throw Object.assign(new Error('Your selected role does not grant this permission.'),{status:403,code:'PERMISSION_REQUIRED'});if(c.error)throw Object.assign(new Error(c.error.message),c.error);return c.row}};const actor={userId:'u',companyId:'c',assignmentId:'a',role:'legal_counsel',permissions:c.permissions,modules:[],branchId:'branch',departmentId:'dept'};try{const policy=api.attachmentPolicy('legal_item',c.purpose,c.kind);out.push({scope:await api.authorizeAttachmentTarget(db,actor,policy,'item-1',c.operation),permission:seen})}catch(e){out.push({error:{status:e.status,code:e.code,message:e.message},permission:seen})}}process.stdout.write(JSON.stringify(out));"#;
         let output =
             std::process::Command::new(std::env::var("ERPX_BUN_BIN").expect("pinned Bun required"))
                 .current_dir(root)
@@ -277,6 +339,27 @@ mod tests {
         let actual: Vec<Value> = cases.as_array().unwrap().iter().map(|case| {
             let operation = Operation::from_wire(case["operation"].as_str().unwrap()).unwrap();
             let permission = legal_item_required_permission(operation.is_read());
+            let actor = LegalItemActor {
+                user_id: "u".into(),
+                company_id: "c".into(),
+                branch_id: Some("branch".into()),
+                department_id: Some("dept".into()),
+                role: "legal_counsel".into(),
+                permissions: case["permissions"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|value| value.as_str().unwrap().to_owned())
+                    .collect(),
+            };
+            if let Err(error) = legal_item_precheck(&actor, operation) {
+                let status = match error.kind {
+                    FailureKind::Forbidden => 403,
+                    FailureKind::NotFound => 404,
+                    _ => 500,
+                };
+                return json!({"error":{"status":status,"code":error.code,"message":error.message},"permission":permission});
+            }
             let value = &case["row"];
             let error = &case["error"];
             if !error.is_null() {

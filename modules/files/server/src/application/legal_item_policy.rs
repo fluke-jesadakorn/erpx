@@ -19,8 +19,8 @@
 //! `plan_legal_read`), executing no SQL of its own here; this module
 //! never depends on composition or Legal types.
 use crate::domain::legal_item_policy::{
-    LegalItemActor, LegalItemFacts, LegalItemScope, Operation, legal_item_required_permission,
-    legal_item_scope, target_kind,
+    LegalItemActor, LegalItemFacts, LegalItemScope, Operation, legal_item_precheck,
+    legal_item_required_permission, legal_item_scope, target_kind,
 };
 use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
 use erpx_platform_shared_server::public::BusinessError;
@@ -83,8 +83,10 @@ pub trait LegalItemFactsPort: Sync {
 /// `legal_item` branch of the TypeScript `authorizeAttachmentTarget`.
 /// Returns `Ok(None)` for any target type outside `legal_item` so
 /// the caller can fall through to the next branch. Otherwise the
-/// owner access read runs first and its denials propagate
-/// unchanged; on allow the proven row projects onto the Files scope.
+/// files-side permission precheck runs first (retained owner
+/// order), then the owner access read; its visibility/enabled/
+/// editor denials propagate unchanged; on allow the proven row
+/// projects onto the Files scope.
 #[allow(clippy::too_many_arguments)]
 pub async fn authorize_legal_item_attachment_target<F>(
     c: &mut PgConnection,
@@ -101,6 +103,9 @@ where
     if target_kind(target_type).is_none() {
         return Ok(None);
     }
+    // Files-side permission precheck first (retained owner order):
+    // a missing grant refuses before any owner read.
+    legal_item_precheck(actor, operation).map_err(PgTransactionError::from)?;
     let query = legal_item_query(actor, target_id, purpose_key, operation);
     let row = facts.read_legal_item(c, &query).await?;
     Ok(Some(legal_item_scope(operation, &row)))
@@ -246,15 +251,46 @@ mod tests {
             assert!(!scope.editable);
             assert_eq!(stub.reads.load(Ordering::SeqCst), 1);
 
+            // Permission precheck refuses before any owner read:
+            // the stub is never consulted for a missing grant.
+            let ungranted = LegalItemActor {
+                permissions: Vec::new(),
+                ..actor()
+            };
+            let precheck_error = authorize_legal_item_attachment_target(
+                &mut connection,
+                &stub,
+                &ungranted,
+                "legal_item",
+                "legal_document",
+                "item-1",
+                Operation::Read,
+            )
+            .await
+            .unwrap_err();
+            match precheck_error {
+                PgTransactionError::Business(error) => {
+                    assert_eq!(error.code, "PERMISSION_REQUIRED");
+                }
+                PgTransactionError::Persistence(_) => {
+                    panic!("business error must stay business")
+                }
+            }
+            assert_eq!(stub.reads.load(Ordering::SeqCst), 1);
+
             // Owner denials propagate unchanged (exact code).
             let stub = Stub {
                 row: Err(denied("LEGAL_EDITOR_REQUIRED")),
                 reads: AtomicUsize::new(0),
             };
+            let editor_actor = LegalItemActor {
+                permissions: vec!["legal.read".into(), "legal.edit".into()],
+                ..actor()
+            };
             let error = authorize_legal_item_attachment_target(
                 &mut connection,
                 &stub,
-                &actor(),
+                &editor_actor,
                 "legal_item",
                 "legal_portal_submission",
                 "item-1",
