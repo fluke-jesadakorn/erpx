@@ -534,6 +534,7 @@ impl StaffTaskFactDelegates for RoutineRunTaskSources {
                     assignee_user_id: Some(&task.assignee_user_id),
                     record_version: version,
                     steps: &computed.steps,
+                    blocked_reason: None,
                     now: self.now,
                 },
             )

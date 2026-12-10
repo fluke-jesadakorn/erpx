@@ -1907,6 +1907,7 @@ impl StaffTaskFactDelegates for StaffWorkFactDelegates {
                     assignee_user_id: Some(task.assignee_user_id.as_str()),
                     record_version: version,
                     steps: &computed.steps,
+                    blocked_reason: None,
                     now: self.now,
                 },
             )
