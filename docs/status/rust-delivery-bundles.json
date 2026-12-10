@@ -9551,6 +9551,14 @@
           "retire.finance.root-downstream-reads"
         ],
         "evidence": "Catalogue registration 9040b49bc adds the executive-generation drain suite to suite-manifest (clone of the connections suite shape) so the official runner validates again. Finance 11c73a28a: exclude-year-close trial-balance variant (flag in TrialBalanceQuery, read_trial_balance_excluding_year_close, trial_binds/profit_and_loss seams); finance lib 253/0. WP F4 batch 4 18dc48a3d: legalWork (records+tasks+approvals fan-out), supportAlertWork (owner JSON rows, manage/ack/settle rules) and supportPolicyWork (owner SlaPolicyWorkItem translation) wired through the probe; unavailable 26 -> 23, WP lib 182/0. PMS jiff 16b3ba67c: tzdb-backed LocalDeadlinePort replacing the fixed-offset port (NY overlap/gap goldens, general IANA fail-closed only for unknown zones); PMS lib 261/0, cutover unit 9/9 after a lead pin fix (simulation_input count), PG 4/4. Commerce order-flow 9f1df7706: require_order_flow_read + read_order_flow_facts + decoration helpers reusing registered plans, contract commerce.order-flow.v1; commerce lib 130/0, order_flow DB tests 2/2, order 48/48. Ramp refilled +1 per muse provider with no rate-limit errors observed."
+      },
+      {
+        "at": "2026-12-10T05:37:03.210Z",
+        "commit": "f03de0721dd646504f8d6b7e0c3b77ac83c424a4",
+        "bundles": [
+          "cutover.work_projection.feed-navigation-runtime"
+        ],
+        "evidence": "Talent work-rows port 79f8ab44a: typed TalentWorkRow + presentation helpers + pure purchase redaction + PgTalentWork reusing talent_rd_work_applications (talent lib 47/0, talent_work 6/6, PG 1/1 live, evidence/requisition suites green). Catalogue registration f03de0721 adds talent.rust-talent-work.unit and talent.rust-talent-work-postgres.integration (TEST_INVENTORY_MISMATCH from the new test files cleared; talent_work.unit 6/6 under the official runner). WP binding (mapper/probe/purchase supply) remains lead-side; procurement rfq/supplierPromise port in progress on the refilled opencode-go slot. Agents: meta 1 (sales followup), opencode 1 (invoice ports), opencode-go 4 (journal, WP F4b4 follow-on via talent done -> procurement, PMS jiff done -> leave-evidence was go? see ramp note), local 2 finishing; no rate-limit errors observed."
       }
     ],
     "historicalExecutionPlans": [
