@@ -178220,6 +178220,31 @@
     "tests/unit/maintenance/native-maintenance-guard-context.test.ts"
    ],
    "framework": "vitest"
+  },
+  {
+   "lane": "unit",
+   "owner": "agent",
+   "modules": [
+    "agent"
+   ],
+   "fixture": "none",
+   "requires": {
+    "jobs": false,
+    "scanner": false
+   },
+   "ci": {
+    "critical": true,
+    "reason": "Assistant quota expression and no-op literals must exist once with byte-identical output."
+   },
+   "apps": [],
+   "packages": [
+    "@erpx/agent-server"
+   ],
+   "id": "agent.native-agent-guard-context.unit",
+   "files": [
+    "tests/unit/agent/native-agent-guard-context.test.ts"
+   ],
+   "framework": "vitest"
   }
  ]
 }
