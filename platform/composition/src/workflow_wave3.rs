@@ -9,6 +9,7 @@ use erpx_workflow_server::public::workflow_wave3::{
     WorkflowWave3Backend, WorkflowWave3Command, WorkflowWave3ExecuteBackend,
     WorkflowWave3ExecuteFuture, WorkflowWave3Future, WorkflowWave3Request, WorkflowWave3Target,
     plan_workflow_wave3, workflow_wave3_browser_router, workflow_wave3_company_router,
+    workflow_wave3_company_router_with_default,
     workflow_wave3_execute_router, workflow_wave3_holding_router,
 };
 use serde_json::Value;
@@ -148,14 +149,24 @@ pub fn workflow_wave3_company(
     executor: Arc<dyn WorkflowWave3Executor>,
     companies: Vec<String>,
 ) -> Result<Router, BusinessError> {
+    workflow_wave3_company_with_default(executor, companies, false)
+}
+
+/// Test-profile variant: unregistered fixture companies fall back to the
+/// same backend (the planner is stateless; scope comes from headers).
+pub fn workflow_wave3_company_with_default(
+    executor: Arc<dyn WorkflowWave3Executor>,
+    companies: Vec<String>,
+    allow_default: bool,
+) -> Result<Router, BusinessError> {
     let backend: Arc<dyn WorkflowWave3Backend> =
         Arc::new(WorkflowWave3BackendAdapter::new(executor));
-    workflow_wave3_company_router(
-        companies
-            .into_iter()
-            .map(|company| (company, backend.clone()))
-            .collect(),
-    )
+    let pairs: Vec<(String, Arc<dyn WorkflowWave3Backend>)> = companies
+        .into_iter()
+        .map(|company| (company, backend.clone()))
+        .collect();
+    let default_company = allow_default.then(|| backend.clone());
+    workflow_wave3_company_router_with_default(pairs, default_company)
 }
 
 /// Composition backend that EXECUTES an owner write in Rust on a fresh

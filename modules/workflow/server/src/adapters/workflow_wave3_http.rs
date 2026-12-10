@@ -380,6 +380,29 @@ pub fn workflow_wave3_company_router(
     } else {
         None
     };
+    workflow_wave3_company_router_with_state(company_targets, default_company)
+}
+
+/// Company-keyed router with an explicit default backend for unregistered
+/// companies (Test-profile fixture companies; the backend resolves the
+/// real scope from the signed context header).
+pub fn workflow_wave3_company_router_with_default(
+    pairs: Vec<(String, Arc<dyn WorkflowWave3Backend>)>,
+    default_company: Option<Arc<dyn WorkflowWave3Backend>>,
+) -> Result<Router, BusinessError> {
+    let mut company_targets = BTreeMap::new();
+    for (company, backend) in pairs {
+        if company.is_empty() || company_targets.insert(company, backend).is_some() {
+            return Err(configuration_invalid());
+        }
+    }
+    workflow_wave3_company_router_with_state(company_targets, default_company)
+}
+
+fn workflow_wave3_company_router_with_state(
+    company_targets: BTreeMap<String, Arc<dyn WorkflowWave3Backend>>,
+    default_company: Option<Arc<dyn WorkflowWave3Backend>>,
+) -> Result<Router, BusinessError> {
     Ok(Router::new()
         .route(
             "/api/v1/companies/{company_id}/workflow/wave3-command",

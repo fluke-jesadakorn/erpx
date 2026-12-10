@@ -4138,9 +4138,10 @@ async fn assemble_checked(
         workflow_companies.dedup();
         if !workflow_companies.is_empty() {
             router = router.merge(
-                crate::workflow_wave3::workflow_wave3_company(
+                crate::workflow_wave3::workflow_wave3_company_with_default(
                     Arc::new(crate::workflow_wave3::WorkflowWave3Planner),
                     workflow_companies,
+                    matches!(config.profile, Profile::Test),
                 )
                 .map_err(|_| "PRIVATE_API_WORKFLOW_WAVE3_CONFIGURATION_INVALID")?,
             );
