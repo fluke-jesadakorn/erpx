@@ -54,8 +54,15 @@ use erpx_talent_server::public::talent_work::{
     PgTalentWork, TalentApplicationsPurchase, talent_work, talent_work_items,
 };
 use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
+use erpx_field_service_server::public::field_financial_work::{
+    FieldFinancialKind, FieldFinancialPurchaseAccess, FieldFinancialWorkActor,
+    lock_field_financial_work_sources, read_field_financial_work_rows,
+};
+use erpx_pms_server::public::pms_work::{
+    PgPmsWork, PmsFrontDeskPurchase, PmsWorkActor, pms_work,
+};
 use erpx_platform_shared_server::public::{
-    BusinessError, CompanyId, FailureKind, HoldingId, TimestampMillis,
+    BusinessError, Clock as _, CompanyId, FailureKind, HoldingId, RecordId, TimestampMillis,
 };
 use erpx_quality_server::public::quality_read::QualityHold;
 use erpx_support_server::public::incident::IncidentWorkItem;
@@ -69,6 +76,7 @@ use erpx_work_projection_server::public::work_snapshot_read::{
     BenefitWorkRows, CustomerAccessWorkRows, DomainWorkProbe, ExpenseWorkRow,
     FinanceExpansionWorkRows, LandedCostWorkPresentationRow, LeaveWorkRow, LegalWorkRows,
     ManufacturingWorkPresentationRow, OvertimeWorkPresentationRow,
+    FieldFinancialWorkRows, PmsWorkPresentationRow, PmsWorkPurchaseTransport, PmsWorkRows,
     PosWorkPresentationRow, PosWorkRows, ProjectHandoffWorkPresentationRow,
     QualityAlertWorkRow, RefundWorkRows, StaffTaskWorkRow, StockCountWorkRow,
     TalentWorkPresentationRow,
@@ -352,15 +360,28 @@ fn scope_kind(kind: WorkScopeKind) -> &'static str {
 
 pub(crate) struct WorkSnapshotProbe {
     room_charge_pool: Option<erpx_platform_runtime_server::public::postgres::DatabasePool>,
+    environment: crate::finance_journal_environment::FinanceJournalEnvironment,
 }
 
 impl WorkSnapshotProbe {
-    pub(crate) fn with_room_charge_pool(
+    pub(crate) fn new(
         pool: erpx_platform_runtime_server::public::postgres::DatabasePool,
+        environment: crate::finance_journal_environment::FinanceJournalEnvironment,
     ) -> Self {
         Self {
             room_charge_pool: Some(pool),
+            environment,
         }
+    }
+}
+
+/// Fixed-instant clock for per-row reads that take a `Clock`: the
+/// snapshot instant is the retained evaluation time for every source.
+struct SnapshotClock(TimestampMillis);
+
+impl erpx_platform_shared_server::public::Clock for SnapshotClock {
+    fn now(&self) -> TimestampMillis {
+        self.0
     }
 }
 
@@ -1312,6 +1333,333 @@ impl DomainWorkProbe for WorkSnapshotProbe {
                     }
                 })
                 .collect())
+        })
+    }
+
+    fn pms_rows<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        current: &'a AuthorizedWorkContext,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, PmsWorkRows, BusinessError> {
+        Box::pin(async move {
+            let selected = current.selection();
+            let workspace = selected.workspace();
+            let assignment = selected.assignment();
+            let actor = PmsWorkActor {
+                user_id: current.user_id().as_str().to_owned(),
+                company_id: workspace.company_id.as_str().to_owned(),
+                branch_id: workspace
+                    .branch_id
+                    .as_ref()
+                    .map(|id| id.as_str().to_owned()),
+                department_id: workspace
+                    .department_id
+                    .as_ref()
+                    .map(|id| id.as_str().to_owned()),
+                beta: current.beta(),
+                assignment_id: Some(assignment.id.as_str().to_owned()),
+                permissions: current
+                    .command_iam_metadata()
+                    .permissions
+                    .clone(),
+            };
+            let mode = package_mode("ERPX_PMS_PACKAGE_ENFORCEMENT")
+                .map_err(PgTransactionError::Business)?;
+            let purchase = match mode {
+                PackageEnforcementMode::Disabled => None,
+                _ => {
+                    let axes = purchase_axes(
+                        connection,
+                        current.holding_id(),
+                        &workspace.company_id,
+                        &["pms.front-desk"],
+                        &[
+                            CapabilityPurpose::NewWork,
+                            CapabilityPurpose::SettleExisting,
+                            CapabilityPurpose::History,
+                        ],
+                        mode,
+                        now,
+                    )
+                    .await?;
+                    let (new_work, settle_existing, history) =
+                        axes_of(&axes, "pms.front-desk");
+                    Some(PmsFrontDeskPurchase {
+                        new_work,
+                        settle_existing,
+                        history,
+                    })
+                }
+            };
+            let rows = pms_work(&mut PgPmsWork::new(connection), &actor)
+                .await
+                .map_err(PgTransactionError::Business)?;
+            let transport_rows: Vec<PmsWorkPresentationRow> = rows
+                .iter()
+                .map(|row| {
+                    let item = row.view(&actor);
+                    PmsWorkPresentationRow {
+                        id: item.id,
+                        kind: item.kind,
+                        title: item.title,
+                        detail: item.detail,
+                        href: item.href,
+                        status: item.status,
+                        updated_at: item.updated_at,
+                        queue: item.queue.as_str().to_owned(),
+                        can_act: item.can_act,
+                        action_kind: item.action_kind,
+                        responsible_queue: item.responsible_queue,
+                        next_action: item.next_action,
+                        blocker: item.blocker,
+                        relationships: item.relationships,
+                    }
+                })
+                .collect();
+            // Room-charge-reversal append (stage "pms"), pool-backed;
+            // WP applies the purchase overlay to both halves.
+            let mut room_charge_reversals = Vec::new();
+            if let Some(pool) = self.room_charge_pool.clone() {
+                let reader = PgRoomChargeReader::new(pool);
+                let (enforced, history, settle_existing) = match &purchase {
+                    None => (false, true, true),
+                    Some(purchase) => {
+                        (true, purchase.history, purchase.settle_existing)
+                    }
+                };
+                let self_ids: Vec<String> = current
+                    .command_iam_metadata()
+                    .person_user_ids
+                    .iter()
+                    .map(|id| id.as_str().to_owned())
+                    .collect();
+                let query = RoomChargeQuery {
+                    company: workspace.company_id.as_str().to_owned(),
+                    branch: workspace
+                        .branch_id
+                        .as_ref()
+                        .map(|id| id.as_str().to_owned()),
+                    property: None,
+                    actor: ActorDecision {
+                        pos_approve: current.has_permission("pos.approve"),
+                        pms_approve: current.has_permission("pms.approve"),
+                        department: workspace.department_id.is_some(),
+                        self_ids,
+                    },
+                    package: RoomChargePackageDecision {
+                        enforced,
+                        history,
+                        settle_existing,
+                    },
+                };
+                match read_room_charges(&reader, &query).await {
+                    Ok(values) => {
+                        for value in values {
+                            if value.get("stage").and_then(serde_json::Value::as_str)
+                                != Some("pms")
+                            {
+                                continue;
+                            }
+                            let text = |key: &str| {
+                                value
+                                    .get(key)
+                                    .and_then(serde_json::Value::as_str)
+                                    .unwrap_or_default()
+                                    .to_owned()
+                            };
+                            let can_act =
+                                value.get("canAct").and_then(serde_json::Value::as_bool)
+                                    .unwrap_or(false);
+                            room_charge_reversals.push(PosWorkPresentationRow {
+                                id: text("id"),
+                                kind: "pms".to_owned(),
+                                category: "room-charge".to_owned(),
+                                title: "Review Guest Account charge reversal".to_owned(),
+                                detail: text("reason"),
+                                href: format!(
+                                    "/pms/guest-accounts?property={}&queue=approval",
+                                    text("property_id")
+                                ),
+                                status: text("state"),
+                                updated_at: value
+                                    .get("updated_at")
+                                    .and_then(serde_json::Value::as_i64)
+                                    .unwrap_or(0),
+                                queue: if can_act { "todo" } else { "waiting" }.to_owned(),
+                                can_act,
+                                relationships: vec!["approval".to_owned()],
+                            });
+                        }
+                    }
+                    Err(error) if error.kind == FailureKind::Forbidden => {}
+                    Err(error) => return Err(error.into()),
+                }
+            }
+            Ok(PmsWorkRows {
+                rows: transport_rows,
+                room_charge_reversals,
+                purchase: purchase.as_ref().map(|purchase| PmsWorkPurchaseTransport {
+                    history: purchase.history,
+                    settle_existing: purchase.settle_existing,
+                }),
+            })
+        })
+    }
+
+    fn field_financial_rows<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        current: &'a AuthorizedWorkContext,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, FieldFinancialWorkRows, BusinessError> {
+        Box::pin(async move {
+            let selected = current.selection();
+            let workspace = selected.workspace();
+            let actor = FieldFinancialWorkActor {
+                user_id: current.user_id().as_str().to_owned(),
+                company_id: workspace.company_id.as_str().to_owned(),
+                branch_id: workspace
+                    .branch_id
+                    .as_ref()
+                    .map(|id| id.as_str().to_owned()),
+                department_id: workspace
+                    .department_id
+                    .as_ref()
+                    .map(|id| id.as_str().to_owned()),
+                has_finance_read: current.has_permission("finance.read"),
+                has_module_finance_read: current.has_permission("module.finance.read"),
+            };
+            lock_field_financial_work_sources(connection).await?;
+            let clock = SnapshotClock(now);
+            let catalogue = current_package_catalogue()
+                .map_err(PgTransactionError::Business)?;
+            let mode = crate::finance_supplier_batch::supplier_batch_purchase_mode()
+                .map_err(PgTransactionError::Business)?;
+            let presentation = match mode {
+                PackageEnforcementMode::Disabled => None,
+                _ => Some(
+                    crate::finance_presentation::read_finance_presentation(
+                        connection,
+                        current.holding_id(),
+                        &workspace.company_id,
+                        &catalogue,
+                        &clock,
+                    )
+                    .await?,
+                ),
+            };
+            let access = match presentation.as_ref() {
+                None => None,
+                Some(presentation) => {
+                    let values = presentation.values();
+                    // Retained financeSourceAccess intersection: axes
+                    // survive only under a current assignment scope.
+                    let in_scope = finance_current_scope(connection, current).await?;
+                    Some(FieldFinancialPurchaseAccess {
+                        history: in_scope
+                            && (values["finance.accounting"].history
+                                || values["finance.service-invoice"].history),
+                        can_post_invoice: presentation.can_post_invoice(),
+                    })
+                }
+            };
+            let config = crate::finance_journal_create::FinanceJournalCreateConfiguration::new(
+                self.environment,
+                current.holding_id().clone(),
+                workspace.company_id.clone(),
+                Arc::new(catalogue),
+            )
+            .map_err(PgTransactionError::Business)?;
+            let candidates =
+                read_field_financial_work_rows(connection, &actor, access.as_ref()).await?;
+            let mut paired = Vec::with_capacity(candidates.len());
+            for candidate in candidates {
+                let result: Result<Option<(serde_json::Value, serde_json::Value)>, Error> =
+                    async {
+                        match candidate.kind {
+                            FieldFinancialKind::Invoice => {
+                                let context =
+                                    crate::field_service_source_record::SourceRecordContext {
+                                        purchase_locks: None,
+                                        actor: current,
+                                        holding: &config.holding,
+                                        company: &config.company,
+                                        catalogue: &config.catalogue,
+                                        clock: &clock,
+                                    };
+                                let source = crate::finance_service_invoice_history::read_service_invoice_history(
+                                    connection,
+                                    &context,
+                                    &candidate.id,
+                                )
+                                .await?;
+                                let record = serde_json::to_value(&source.data().invoice)
+                                    .map_err(|_| {
+                                        PgTransactionError::Business(BusinessError::invalid(
+                                            "FINANCE_WORK_INVALID",
+                                            "Invalid financial source.",
+                                        ))
+                                    })?;
+                                let settle =
+                                    access.as_ref().is_none_or(|a| a.can_post_invoice);
+                                let flow = crate::finance_service_invoice_flow::read_service_invoice_flow(
+                                    connection,
+                                    current,
+                                    &record,
+                                    settle,
+                                    &clock,
+                                )
+                                .await?;
+                                let view = flow.view.clone();
+                                source.require_current(connection, &context).await?;
+                                flow.require_current(
+                                    connection,
+                                    current,
+                                    &record,
+                                    settle,
+                                    &clock,
+                                )
+                                .await?;
+                                Ok(Some((record, view)))
+                            }
+                            FieldFinancialKind::Journal => {
+                                let source = crate::finance_field_journal_flow::read_field_journal_flow(
+                                    connection,
+                                    current,
+                                    &RecordId::new(&candidate.id)?,
+                                    &config,
+                                    &clock,
+                                )
+                                .await?;
+                                let record = serde_json::to_value(source.workspace()?.journal)
+                                    .map_err(|_| {
+                                        PgTransactionError::Business(BusinessError::invalid(
+                                            "FINANCE_WORK_INVALID",
+                                            "Invalid financial source.",
+                                        ))
+                                    })?;
+                                let view = source.view.clone();
+                                source
+                                    .require_current(connection, current, &config, &clock)
+                                    .await?;
+                                Ok(Some((record, view)))
+                            }
+                        }
+                    }
+                    .await;
+                match result {
+                    Ok(Some((record, flow))) => paired.push((candidate, record, flow)),
+                    Ok(None) => {}
+                    Err(PgTransactionError::Business(error))
+                        if matches!(
+                            error.kind,
+                            FailureKind::Forbidden | FailureKind::NotFound
+                        ) => {}
+                    Err(error) => return Err(error),
+                }
+            }
+            Ok(FieldFinancialWorkRows { rows: paired })
         })
     }
 

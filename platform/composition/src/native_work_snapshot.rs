@@ -89,14 +89,22 @@ pub struct NativeWorkSnapshotConfiguration {
     /// Holding pool for the composition-owned room-charge append read
     /// (the pool-backed POS reader cannot run on the snapshot unit).
     pool: erpx_platform_runtime_server::public::postgres::DatabasePool,
+    /// Finance composition environment for the field-financial per-row
+    /// journal-flow reads.
+    environment: crate::finance_journal_environment::FinanceJournalEnvironment,
 }
 
 impl NativeWorkSnapshotConfiguration {
     pub fn new(
         holding: HoldingId,
         pool: erpx_platform_runtime_server::public::postgres::DatabasePool,
+        environment: crate::finance_journal_environment::FinanceJournalEnvironment,
     ) -> Self {
-        Self { holding, pool }
+        Self {
+            holding,
+            pool,
+            environment,
+        }
     }
 }
 
@@ -139,6 +147,7 @@ impl<C: Clock + Send + Sync + 'static> NativeWorkSnapshotService<C> {
     {
         let holding = self.configuration.holding.clone();
         let pool = self.configuration.pool.clone();
+        let environment = self.configuration.environment;
         let clock = self.clock.clone();
         self.authorizer
             .execute_with_sources_deferred(
@@ -150,6 +159,7 @@ impl<C: Clock + Send + Sync + 'static> NativeWorkSnapshotService<C> {
                 move |connection, current| {
                     let holding = holding.clone();
                     let pool = pool.clone();
+                    let environment = environment;
                     let clock = clock.clone();
                     Box::pin(async move {
                         if current.holding_id() != &holding {
@@ -160,7 +170,7 @@ impl<C: Clock + Send + Sync + 'static> NativeWorkSnapshotService<C> {
                             connection,
                             current,
                             clock.now(),
-                            Some(&crate::work_probe::WorkSnapshotProbe::with_room_charge_pool(pool)),
+                            Some(&crate::work_probe::WorkSnapshotProbe::new(pool, environment)),
                         )
                         .await?;
                         Ok(WorkSnapshotHttpResponse {
