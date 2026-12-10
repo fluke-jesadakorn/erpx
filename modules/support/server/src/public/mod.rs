@@ -37,6 +37,7 @@ pub mod support_attachment;
 pub mod record_source;
 
 pub mod support_ticket_read;
+pub mod support_ticket_purchase;
 
 pub mod ticket_portal;
 
