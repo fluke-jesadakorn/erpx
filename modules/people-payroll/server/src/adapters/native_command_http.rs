@@ -480,6 +480,7 @@ async fn company_command(
         let backend = state
             .companies
             .get(&company_id)
+            .or(state.default_company.as_ref())
             .ok_or_else(missing)?
             .clone();
         let headers = request.headers().clone();
