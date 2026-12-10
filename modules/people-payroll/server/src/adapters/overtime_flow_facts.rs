@@ -351,6 +351,148 @@ impl PgOvertimeFlowFacts {
     }
 }
 
+/// Overtime row facts the retained submit path gates on
+/// (`OvertimeRow` subset: mode/state/creator/engagement).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct OvertimeSubmitRowFacts {
+    pub mode: String,
+    pub state: String,
+    pub created_by: String,
+    pub engagement_id: String,
+}
+
+/// The retained submit authorization verdict: whether this submit
+/// opens the advance-authorization approval (`phase 'start'`,
+/// filtered to `department_approval` steps, next state
+/// `pending_authorization`) or the full route (`phase 'request'`,
+/// next state `pending_verification`).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct OvertimeSubmitVerdict {
+    pub authorization: bool,
+    pub phase: &'static str,
+    pub next_state: &'static str,
+    pub steps: Vec<OvertimeFlowRouteStepFact>,
+}
+
+/// Outcome of [`overtime_submit_decision`]: the ready verdict, a
+/// static-gate denial (exact retained code/message), or the preview
+/// blocker list. The blocked arm carries the strings because the
+/// retained throw joins them (`409 OVERTIME_BLOCKED`,
+/// `blockers.join(" ")`) and `BusinessError` messages are
+/// `'static` — composition throws the joined message at its error
+/// construction site, in retained order after the static gates.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum OvertimeSubmitDecision {
+    Ready(OvertimeSubmitVerdict),
+    Denied(BusinessError),
+    Blocked(Vec<String>),
+}
+
+/// Retained overtime submit authorization (`application/overtime.ts`
+/// `applyCommand`, submit arm), in exact TS order over already-read
+/// facts:
+///
+/// 1. permitted: submit is available only to the request creator
+///    (`created_by === actor.userId`) in `draft`/`rejected`
+///    (`getOvertime` permittedActions), else `403 OVERTIME_ACTION`;
+/// 2. mode: the submitted details' mode must equal the row mode,
+///    else `409 OVERTIME_MODE`;
+/// 3. engagement: the actor's current staff engagement must still
+///    be the row's, else `409 ENGAGEMENT_CHANGED`;
+/// 4. blockers: the preview blockers (which already include the
+///    route's `blockedReason` from setup, in setup order) deny a
+///    non-save submit (`Blocked`, thrown joined as
+///    `409 OVERTIME_BLOCKED` at composition);
+/// 5. authorization: `mode === "advance" && !actual` where
+///    `actual` is the retained derivation (`state` in
+///    `authorized`/`returned` — unreachable post-gate on submit,
+///    kept verbatim); the route steps filter to
+///    `stage == "department_approval"` only under authorization.
+///
+/// Version, attachment and preview-time reads stay with the
+/// composition-owned submit binding; this decision owns steps
+/// 1–5 exactly.
+pub fn overtime_submit_decision(
+    actor_user_id: &str,
+    input_mode: &str,
+    row: &OvertimeSubmitRowFacts,
+    staff_engagement_id: &str,
+    route: &OvertimeFlowRouteFact,
+    blockers: &[String],
+) -> OvertimeSubmitDecision {
+    use erpx_platform_shared_server::public::FailureKind;
+    if row.created_by != actor_user_id || !["draft", "rejected"].contains(&row.state.as_str()) {
+        return OvertimeSubmitDecision::Denied(BusinessError::new(
+            FailureKind::Forbidden,
+            "OVERTIME_ACTION",
+            "This action is not available to you at the current stage.",
+        ));
+    }
+    if input_mode != row.mode {
+        return OvertimeSubmitDecision::Denied(BusinessError::new(
+            FailureKind::Conflict,
+            "OVERTIME_MODE",
+            "Start a new request to change between advance and retrospective.",
+        ));
+    }
+    if staff_engagement_id != row.engagement_id {
+        return OvertimeSubmitDecision::Denied(BusinessError::new(
+            FailureKind::Conflict,
+            "ENGAGEMENT_CHANGED",
+            "This request belongs to a previous engagement. Start a new request.",
+        ));
+    }
+    if !blockers.is_empty() {
+        return OvertimeSubmitDecision::Blocked(blockers.to_vec());
+    }
+    let actual = ["authorized", "returned"].contains(&row.state.as_str());
+    let authorization = row.mode == "advance" && !actual;
+    let steps = if authorization {
+        route
+            .steps
+            .iter()
+            .filter(|step| step.stage.as_deref() == Some("department_approval"))
+            .cloned()
+            .collect()
+    } else {
+        route.steps.clone()
+    };
+    OvertimeSubmitDecision::Ready(OvertimeSubmitVerdict {
+        authorization,
+        phase: if authorization { "start" } else { "request" },
+        next_state: if authorization {
+            "pending_authorization"
+        } else {
+            "pending_verification"
+        },
+        steps,
+    })
+}
+
+impl PgOvertimeFlowFacts {
+    /// Inherent submit-authorization decision over already-read
+    /// route facts (see [`overtime_submit_decision`]); performs no
+    /// reads of its own.
+    pub fn submit_decision(
+        &self,
+        actor: &OvertimeFlowFactsActor,
+        input_mode: &str,
+        row: &OvertimeSubmitRowFacts,
+        staff_engagement_id: &str,
+        route: &OvertimeFlowRouteFact,
+        blockers: &[String],
+    ) -> OvertimeSubmitDecision {
+        overtime_submit_decision(
+            &actor.user_id,
+            input_mode,
+            row,
+            staff_engagement_id,
+            route,
+            blockers,
+        )
+    }
+}
+
 #[cfg(test)]
 #[path = "../../../../../tests/support/rust-postgres.rs"]
 mod fixture;
@@ -424,6 +566,184 @@ mod tests {
         assert_eq!(saved_approver(&steps, 1).as_deref(), Some("hr-user"));
         assert_eq!(saved_approver(&steps, 99), None);
         assert_eq!(saved_approver(&[], 0), None);
+    }
+
+    fn submit_row(mode: &str, state: &str) -> OvertimeSubmitRowFacts {
+        OvertimeSubmitRowFacts {
+            mode: mode.into(),
+            state: state.into(),
+            created_by: "requester-user".into(),
+            engagement_id: "e-req".into(),
+        }
+    }
+
+    fn submit_route() -> OvertimeFlowRouteFact {
+        OvertimeFlowRouteFact {
+            steps: vec![
+                OvertimeFlowRouteStepFact {
+                    user_id: "head-user".into(),
+                    authority: "department".into(),
+                    candidate_user_ids: vec!["head-user".into()],
+                    required_role: None,
+                    stage: Some("department_approval".into()),
+                    snapshot: None,
+                },
+                OvertimeFlowRouteStepFact {
+                    user_id: "hr-user".into(),
+                    authority: "hr_admin".into(),
+                    candidate_user_ids: vec!["hr-user".into()],
+                    required_role: None,
+                    stage: Some("hr_approval".into()),
+                    snapshot: None,
+                },
+            ],
+            blocked_reason: None,
+        }
+    }
+
+    fn ready(decision: OvertimeSubmitDecision) -> OvertimeSubmitVerdict {
+        match decision {
+            OvertimeSubmitDecision::Ready(verdict) => verdict,
+            other => panic!("expected Ready, got {other:?}"),
+        }
+    }
+
+    fn denied(decision: OvertimeSubmitDecision) -> BusinessError {
+        match decision {
+            OvertimeSubmitDecision::Denied(error) => error,
+            other => panic!("expected Denied, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn submit_authorization_filters_department_stage_for_advance() {
+        let verdict = ready(overtime_submit_decision(
+            "requester-user",
+            "advance",
+            &submit_row("advance", "draft"),
+            "e-req",
+            &submit_route(),
+            &[],
+        ));
+        assert!(verdict.authorization);
+        assert_eq!(verdict.phase, "start");
+        assert_eq!(verdict.next_state, "pending_authorization");
+        assert_eq!(verdict.steps.len(), 1);
+        assert_eq!(verdict.steps[0].user_id, "head-user");
+        assert_eq!(verdict.steps[0].stage.as_deref(), Some("department_approval"));
+
+        // Rejected rows submit through the same authorization arm.
+        let verdict = ready(overtime_submit_decision(
+            "requester-user",
+            "advance",
+            &submit_row("advance", "rejected"),
+            "e-req",
+            &submit_route(),
+            &[],
+        ));
+        assert!(verdict.authorization);
+    }
+
+    #[test]
+    fn submit_authorization_keeps_full_route_for_retrospective() {
+        let verdict = ready(overtime_submit_decision(
+            "requester-user",
+            "retrospective",
+            &submit_row("retrospective", "draft"),
+            "e-req",
+            &submit_route(),
+            &[],
+        ));
+        assert!(!verdict.authorization);
+        assert_eq!(verdict.phase, "request");
+        assert_eq!(verdict.next_state, "pending_verification");
+        assert_eq!(verdict.steps.len(), 2);
+    }
+
+    #[test]
+    fn submit_authorization_gates_in_retained_order() {
+        use erpx_platform_shared_server::public::FailureKind;
+        let route = submit_route();
+
+        // Wrong actor (not the creator): 403 before every other gate.
+        let error = denied(overtime_submit_decision(
+            "other-user",
+            "retrospective",
+            &submit_row("advance", "pending_hr"),
+            "e-other",
+            &route,
+            &["blocked".into()],
+        ));
+        assert_eq!(error.kind, FailureKind::Forbidden);
+        assert_eq!(error.code, "OVERTIME_ACTION");
+        assert_eq!(
+            error.message,
+            "This action is not available to you at the current stage."
+        );
+
+        // Owner in a non-submittable state: same 403.
+        let error = denied(overtime_submit_decision(
+            "requester-user",
+            "advance",
+            &submit_row("advance", "pending_authorization"),
+            "e-req",
+            &route,
+            &[],
+        ));
+        assert_eq!(error.code, "OVERTIME_ACTION");
+
+        // Mode mismatch precedes engagement and blockers.
+        let error = denied(overtime_submit_decision(
+            "requester-user",
+            "retrospective",
+            &submit_row("advance", "draft"),
+            "e-other",
+            &route,
+            &["blocked".into()],
+        ));
+        assert_eq!(error.kind, FailureKind::Conflict);
+        assert_eq!(error.code, "OVERTIME_MODE");
+        assert_eq!(
+            error.message,
+            "Start a new request to change between advance and retrospective."
+        );
+
+        // Engagement mismatch precedes blockers.
+        let error = denied(overtime_submit_decision(
+            "requester-user",
+            "advance",
+            &submit_row("advance", "draft"),
+            "e-other",
+            &route,
+            &["blocked".into()],
+        ));
+        assert_eq!(error.code, "ENGAGEMENT_CHANGED");
+        assert_eq!(
+            error.message,
+            "This request belongs to a previous engagement. Start a new request."
+        );
+
+        // Blockers ride as the ordered list (composition throws them
+        // joined as 409 OVERTIME_BLOCKED, the blocked-route reason
+        // first as setup pushes it).
+        let decision = overtime_submit_decision(
+            "requester-user",
+            "advance",
+            &submit_row("advance", "draft"),
+            "e-req",
+            &route,
+            &[
+                "Appoint an independent HR reviewer for this request.".into(),
+                "Another overtime request overlaps this interval.".into(),
+            ],
+        );
+        assert_eq!(
+            decision,
+            OvertimeSubmitDecision::Blocked(vec![
+                "Appoint an independent HR reviewer for this request.".to_owned(),
+                "Another overtime request overlaps this interval.".to_owned(),
+            ])
+        );
     }
 
     // -- DB-gated -----------------------------------------------------------
@@ -622,6 +942,86 @@ mod tests {
                 }
                 PgTransactionError::Persistence(_) => panic!("business error must stay business"),
             }
+
+            transaction.rollback().await.unwrap();
+        })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn submit_authorization_over_fetched_route() {
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            return;
+        }
+        fixture::with_database(2, |pool| async move {
+            setup(&pool).await;
+            let mut connection = pool.raw().acquire().await.unwrap();
+            let mut transaction = connection.begin().await.unwrap();
+            let facts = PgOvertimeFlowFacts;
+            let actor = actor("company");
+            let route = facts
+                .overtime_route_steps(
+                    &mut transaction,
+                    &actor,
+                    "company",
+                    "requester-user",
+                    &[],
+                    now(),
+                )
+                .await
+                .unwrap();
+
+            // Advance draft owned by the actor: department-filtered
+            // authorization over the verbatim fetched route.
+            let verdict = ready(facts.submit_decision(
+                &actor,
+                "advance",
+                &submit_row("advance", "draft"),
+                "e-req",
+                &route,
+                &[],
+            ));
+            assert!(verdict.authorization);
+            assert_eq!(verdict.phase, "start");
+            assert_eq!(verdict.steps.len(), 1);
+            assert_eq!(verdict.steps[0].user_id, "head-user");
+
+            // Blocked route fact (empty steps): its reason rides the
+            // preview blockers and denies the submit.
+            sqlx::raw_sql("DELETE FROM authority_seats WHERE company_id='company' AND kind='hr' AND person_id='p-hr'; DELETE FROM assignments WHERE user_id='hr-user'")
+                .execute(&mut *transaction)
+                .await
+                .unwrap();
+            let blocked_route = facts
+                .overtime_route_steps(
+                    &mut transaction,
+                    &actor,
+                    "company",
+                    "requester-user",
+                    &[],
+                    now(),
+                )
+                .await
+                .unwrap();
+            let blockers = blocked_route
+                .blocked_reason
+                .clone()
+                .into_iter()
+                .collect::<Vec<_>>();
+            let decision = facts.submit_decision(
+                &actor,
+                "advance",
+                &submit_row("advance", "draft"),
+                "e-req",
+                &blocked_route,
+                &blockers,
+            );
+            assert_eq!(
+                decision,
+                OvertimeSubmitDecision::Blocked(vec![
+                    "Appoint an independent HR reviewer for this request.".to_owned(),
+                ])
+            );
 
             transaction.rollback().await.unwrap();
         })
