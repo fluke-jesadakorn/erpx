@@ -1670,7 +1670,5 @@ fn invalid_read() -> BusinessError {
 /// Files rollback keeps frozen, clean evidence readable while every mutation
 /// stays closed. Mirrors `attachmentsV2ReadOnly()`.
 fn attachments_read_only() -> bool {
-    let enabled = std::env::var("ERPX_ATTACHMENTS_V2").is_ok_and(|value| value == "true");
-    let read_only = std::env::var("ERPX_ATTACHMENTS_READ_ONLY").is_ok_and(|value| value == "true");
-    !enabled && read_only
+    erpx_files_server::public::attachment_features::attachments_v2_read_only()
 }

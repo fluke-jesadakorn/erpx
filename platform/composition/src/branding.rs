@@ -109,8 +109,7 @@ fn workspace_api_base(
 /// keeps immutable evidence readable. The Brand owner renders the legacy
 /// attachment URL only outside this state.
 fn attachments_readable() -> bool {
-    std::env::var("ERPX_ATTACHMENTS_V2").as_deref() == Ok("true")
-        || std::env::var("ERPX_ATTACHMENTS_READ_ONLY").as_deref() == Ok("true")
+    erpx_files_server::public::attachment_features::attachments_v2_readable()
 }
 
 #[derive(Clone)]

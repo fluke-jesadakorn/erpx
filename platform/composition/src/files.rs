@@ -1248,11 +1248,7 @@ impl<C: Clock + Send + Sync + 'static> FilesService<C> {
                             });
                         }
                     }
-                    if std::env::var("ERPX_ATTACHMENTS_V2").as_deref() != Ok("true") {
-                        return Err(BusinessError::new(
-                            FailureKind::NotFound, "ATTACHMENTS_DISABLED", "The attachment platform is not enabled for this release.",
-                        ).into());
-                    }
+                    erpx_files_server::public::attachment_features::require_attachments_v2()?;
                     let missing = || BusinessError::new(FailureKind::NotFound, "NOT_FOUND", "Hotel file set not found.");
                     let set = read_generic_bind_set(c, company, &id).await.map_err(|error| match error {
                         PgTransactionError::Business(error) if !shared && error.code == "ATTACHMENT_SET_NOT_FOUND" => missing().into(),

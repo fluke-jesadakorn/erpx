@@ -435,13 +435,7 @@ mod brand_publication {
                 }
                 self.require_target(c, set, expected, BrandAttachmentAccess::Bind)
                     .await?;
-                if std::env::var("ERPX_ATTACHMENT_UPLOAD_FREEZE").as_deref() == Ok("true") {
-                    return Err(BusinessError::new(
-                        FailureKind::Unavailable,
-                        "ATTACHMENT_UPLOAD_FREEZE",
-                        "File binding is briefly paused for storage reconciliation.",
-                    ).into());
-                }
+                erpx_files_server::public::attachment_features::require_attachment_uploads_not_frozen_binding()?;
                 Ok(1)
             })
         }
@@ -641,14 +635,7 @@ mod pms_record {
         ) -> PgWorkFuture<'a, i64, BusinessError> {
             Box::pin(async move {
                 let record = self.record(c, set, false).await?;
-                if std::env::var("ERPX_ATTACHMENT_UPLOAD_FREEZE").as_deref() == Ok("true") {
-                    return Err(BusinessError::new(
-                        FailureKind::Unavailable,
-                        "ATTACHMENT_UPLOAD_FREEZE",
-                        "File binding is briefly paused for storage reconciliation.",
-                    )
-                    .into());
-                }
+                erpx_files_server::public::attachment_features::require_attachment_uploads_not_frozen_binding()?;
                 if record.version() != expected {
                     return Err(target_changed());
                 }

@@ -1021,22 +1021,8 @@ struct FinancePeriodCloseEvidence {
     now: TimestampMillis,
 }
 fn require_period_close_attachment_write() -> Result<(), Error> {
-    if std::env::var("ERPX_ATTACHMENTS_V2").as_deref() != Ok("true") {
-        return Err(BusinessError::new(
-            FailureKind::NotFound,
-            "ATTACHMENTS_DISABLED",
-            "The attachment platform is not enabled for this release.",
-        )
-        .into());
-    }
-    if std::env::var("ERPX_ATTACHMENT_UPLOAD_FREEZE").as_deref() == Ok("true") {
-        return Err(BusinessError::new(
-            FailureKind::Unavailable,
-            "ATTACHMENT_UPLOAD_FREEZE",
-            "File intake is briefly paused for storage reconciliation.",
-        )
-        .into());
-    }
+    erpx_files_server::public::attachment_features::require_attachments_v2()?;
+    erpx_files_server::public::attachment_features::require_attachment_uploads_not_frozen_intake()?;
     Ok(())
 }
 
