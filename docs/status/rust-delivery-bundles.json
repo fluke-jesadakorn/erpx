@@ -9666,16 +9666,23 @@
       },
       "temporaryBatch": {
         "authorizedAt": "2026-12-09T18:40:00Z",
-        "rule": "Multi-provider muse ramp. Local sushi/Qwen4-35B-A3B-Sushi-STQ-4bpw workers finish their current slices and are NOT refilled or replaced locally. Replacement capacity is Muse Ember 1.1 only, across providers meta (meta/muse-ember-1.1), opencode (opencode/muse-ember-1.1-free) and opencode-go (opencode-go/muse-ember-1.1-free). Add capacity gradually (one at a time per provider), only on strictly disjoint file/resource scopes. Per-provider budget ceiling: 150M request/min. If a provider reports rate limits or provider errors, reduce that provider's active workers by one at a time until the errors stop; do not switch models and do not exceed the ceiling. No nested subagents.",
+        "rule": "Multi-provider Muse Ember 1.1 ramp. Local sushi/Qwen4 workers finish their current slices and are NOT refilled. Active capacity is Muse Ember 1.1 across meta (meta/muse-ember-1.1), opencode (opencode/muse-ember-1.1-free) and opencode-go (opencode-go/muse-ember-1.1-free), added gradually (one at a time per provider) only on strictly disjoint file/resource scopes. Each provider is governed separately with a 150M request/min ceiling; if that provider reports rate limits, reduce its active workers by one at a time until errors stop. No model switching for a running worker, no nested subagents.",
         "rampStep": {
           "startedAt": "2026-12-09T18:35:00Z",
+          "updatedAt": "2026-12-09T18:55:00Z",
           "activeAtStart": {
             "meta": 1,
             "opencode": 1,
             "opencode-go": 3,
             "local": 2
           },
-          "note": "meta=identity manage-authority port; opencode=commerce transition guards; opencode-go existing=workflow leave resolver, WP F4 batch 3, PMS booking policy. Local finish-only: commerce suite + collaboration slice B."
+          "step2": {
+            "meta": 2,
+            "opencode": 2,
+            "opencode-go": 4,
+            "local": 2
+          },
+          "note": "Step 2 added one per muse provider on disjoint scopes: meta finance signed payments/statements owner reads; opencode legal-attachment TS caller switch; opencode-go CRM workspace/detail native reads. Per-provider ceiling is 150M request/min governed separately per provider (meta | opencode | opencode-go); ramp one at a time and only while no rate-limit errors are observed for that provider. On rate limits, reduce that provider by one until clean. Locals finish-only."
         },
         "localPolicy": "finish-only, no refill",
         "perProviderCeiling": "150M request/min",
