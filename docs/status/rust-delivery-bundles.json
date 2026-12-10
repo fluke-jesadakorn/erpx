@@ -9249,6 +9249,14 @@
           "cutover.marketing.selected-candidate-read"
         ],
         "evidence": "Marketing selected-candidate cutover census (read-only): route GET is pure TS, SSR falls back, native detail hardcodes canWrite:false/canHandoff:false and emits no handoffPurchase, the native config env is unwired, purchase runs before scoped existence, and read-side form activation is missing. Test lanes green (marketing lib 61/0, sales lib 83/0, marketing lead http postgres 6/0, native-lane-40 9/0, editor 29/0). Task stays blocked; the five implementation slices are now recorded in its nextAction."
+      },
+      {
+        "at": "2026-12-10T00:14:48.557Z",
+        "commit": "98d376ee8bf0fc71b65560f03590d03fe4ee772f",
+        "bundles": [
+          "cutover.collaboration.inbox-notifications-route"
+        ],
+        "evidence": "Collaboration inbox cutover census (read-only): the GET notifications TS fallback remains (route.ts:26-30, native branch gated by ERPX_NATIVE_COLLABORATION_CONFIG). Handbook effective authority parity is complete; social/Handover/PMS/collaboration_action linked sources are native with signed proofs. Two real blockers remain: the native operational-exception path re-proves only staff_task linked sources while the oracle drops all kinds via visibleSourceRecord (inbox_operations.rs:45-49), and specialist/employee owner delegates are not yet qualified with signed mounted-Inbox cases. Collaboration lib 291/0 and native-inbox-screen 13/13 pass. Slices A-E recorded in the task nextAction; route removal stays blocked."
       }
     ],
     "historicalExecutionPlans": [
@@ -314477,7 +314485,7 @@
         "checks": [],
         "retainedLegacy": [],
         "scopeRefinementRequired": false,
-        "nextAction": "Qualify specialist and employee owner delegates before removing the one GET notifications fallback. First compare Handbook current effective module/editor authority with native handbook.rs and add the same owner check. Audit social posts and linked task branch/department audience and Handover/PMS lineage, plus linked-source checks for collaboration_action and operational_exception; prove them with signed PostgreSQL cases. Retain retire.collaboration.native-inbox-read for remaining direct test consumers.",
+        "nextAction": "Verified at 98d376ee: GET notifications TS fallback (route.ts:26-30 -> inboxPage) is still live and gated by ERPX_NATIVE_COLLABORATION_CONFIG. Handbook parity (composition handbook.rs vs inbox_workflow.rs), social/Handover/PMS and collaboration_action are DONE with signed proofs. Remaining slices: (A) qualify specialist/employee owner delegates with signed PostgreSQL cases incl. modules-empty employee self-service; (B) re-prove the non-staff_task operational-exception linked sources (commerce_order, support_ticket, pos_sale, pms_record, asset) to match visibleSourceRecord and close the inbox_operations.rs:45-49 visibility gap; (C) team/project/real-PMS signed fixtures; (D) mount new delegates in shared composition (lead-only); (E) only then remove route.ts:26-30 and update the test. Keep retire.collaboration.native-inbox-read for the 17 direct inboxPage test callers. Do not remove the fallback before A-D.",
         "blocker": "handoff",
         "handoff": {
           "runId": "run-20261203-inbox-resume",
