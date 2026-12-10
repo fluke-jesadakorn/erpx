@@ -27,6 +27,7 @@ pub mod sla_workspace_http;
 
 pub mod sla_policy_read;
 pub mod sla_policy_read_http;
+pub mod sla_alert_work;
 
 pub mod support_evidence;
 

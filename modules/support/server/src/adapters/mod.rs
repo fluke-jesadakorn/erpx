@@ -50,6 +50,7 @@ pub(crate) mod sla_workspace_http;
 
 pub(crate) mod sla_policy_read;
 pub(crate) mod sla_policy_read_http;
+pub(crate) mod sla_alert_work;
 
 pub(crate) mod native_support_read_sql;
 pub(crate) mod native_support_lock_sql;
