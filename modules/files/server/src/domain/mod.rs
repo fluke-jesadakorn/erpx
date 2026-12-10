@@ -17,6 +17,8 @@ pub(crate) mod count_evidence_policy;
 pub(crate) mod count_submission;
 pub(crate) mod field_visit_bind;
 pub(crate) mod quality_hold_policy;
+pub(crate) mod pos_product_image_policy;
+pub(crate) mod inventory_transit_policy;
 
 pub(crate) mod field_visit_intake;
 

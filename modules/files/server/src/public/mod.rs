@@ -40,6 +40,8 @@ pub mod count_submission;
 pub mod field_visit_bind;
 pub mod finance_operations_policy;
 pub mod quality_hold_policy;
+pub mod pos_product_image_policy;
+pub mod inventory_transit_policy;
 pub mod remaining_operational_policy;
 pub mod sensitive_policy;
 pub mod record_version_receipts;
