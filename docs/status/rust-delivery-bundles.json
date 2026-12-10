@@ -9241,6 +9241,14 @@
           "retire.work_projection.leave-page-team-calendar"
         ],
         "evidence": "Closed stale team leave-calendar retirement after on-disk verification: b8170c4fd moved calendar-leave-facts read1/read2 from db.prepare(...) to nativePeoplePayrollReadAll plan kinds, so the file now carries 2 -> 0 TS statements. Team absence redaction, pagination, partial Calendar sources and the current-work permission gate are unchanged. Checks at the pushed HEAD: work-projection lib 148/0, people-payroll lib 307/0, calendar read-spec 6/0, calendar spec 4/0, leave-self-service 37/0 (3 files). Caveat recorded: the team read uses the owner-planned command-plan loopback transport (fail-closed, no session signature), not the session-forwarding signed own-month transport; the 'signed' removalCondition wording is treated as a possible later enhancement, and calendar auth gating is unchanged."
+      },
+      {
+        "at": "2026-12-10T00:01:39.535Z",
+        "commit": "98d376ee8bf0fc71b65560f03590d03fe4ee772f",
+        "bundles": [
+          "cutover.marketing.selected-candidate-read"
+        ],
+        "evidence": "Marketing selected-candidate cutover census (read-only): route GET is pure TS, SSR falls back, native detail hardcodes canWrite:false/canHandoff:false and emits no handoffPurchase, the native config env is unwired, purchase runs before scoped existence, and read-side form activation is missing. Test lanes green (marketing lib 61/0, sales lib 83/0, marketing lead http postgres 6/0, native-lane-40 9/0, editor 29/0). Task stays blocked; the five implementation slices are now recorded in its nextAction."
       }
     ],
     "historicalExecutionPlans": [
@@ -312935,7 +312943,7 @@
         "checks": [],
         "retainedLegacy": [],
         "scopeRefinementRequired": false,
-        "nextAction": "At 77a6e7f5a, keep both callers until Rust binds original form activation/submission and purchase mode, checks scoped existence before purchase, and preserves newWork/settleExisting/canWrite/canHandoff/handoffPurchase. Extend marketing.rust-marketing-lead-http-postgres.integration with signed denial, opaque lines, and disabled/enforced wire; fixture has external WIP. Third independent Staff Notifications runtime caller remains.",
+        "nextAction": "Verified at 98d376ee: route GET is pure TS (marketingDetail/marketingWorkspace), the SSR screen falls back to TS, native detail hardcodes canWrite:false/canHandoff:false and no handoffPurchase, ERPX_NATIVE_MARKETING_LEAD_CONFIG is referenced by no config/ops file, purchase precedes scoped existence, and read-side form activation is missing. Slices: (1) preserve affordances in platform/composition/src/marketing.rs + modules/marketing/server/src/adapters/lead_candidate_use_cases.rs + modules/marketing/ui/src/public/native-marketing-lead.ts; (2) reorder existence-before-purchase in platform/composition/src/marketing.rs; (3) bind read-side form activation in modules/marketing/server/src/adapters/lead_candidate.rs; (4) extend tests/integration/marketing/rust-marketing-lead-http-postgres.test.rs with signed denial, opaque lines and disabled/enforced wire; (5) wire ERPX_NATIVE_MARKETING_LEAD_CONFIG; then cut route GET and remove the SSR fallback. Do not cut over while native canWrite:false disables console commands.",
         "blocker": "handoff",
         "handoff": {
           "runId": "run-20261203-inbox-resume",
