@@ -825,6 +825,77 @@ fn other_flow_actor(current: &AuthorizedWorkContext) -> OtherFlowWorkActor {
 /// retained static gap entry for `otherFlowWork` coexists with its
 /// degraded label while the binding checklist is incomplete; the
 /// assembly must still report the label exactly once.
+/// Every label the assembly can report, in retained job order
+/// (`work-items.ts` push order). Domain jobs report their display
+/// labels; probe/direct jobs report their `WorkSource` names, as
+/// landed. `departmentOverrideWork` keeps its retained slot even
+/// though production gating never emits it.
+const RETAINED_LABEL_ORDER: &[&str] = &[
+    "financeExpansionWork",
+    "legalWork",
+    "overtimeWork",
+    "pmsWork",
+    EXPENSE_WORK_LABEL,
+    STOCK_COUNT_WORK_LABEL,
+    TRANSFER_WORK_LABEL,
+    STAFF_TASK_WORK_LABEL,
+    LEAVE_WORK_LABEL,
+    "employeeRequestWork",
+    "departmentOverrideWork",
+    "retirementWork",
+    "peopleLifecycleWork",
+    "organizationChangeWork",
+    "companyBusinessAcceptanceWork",
+    "posWork",
+    "crmWork",
+    "supportAlertWork",
+    "incidentWork",
+    "supportPolicyWork",
+    "supportWork",
+    "supportSessionWork",
+    "maintenanceWork",
+    "preventivePlanWork",
+    "projectHandoffWork",
+    "fieldServiceWork",
+    "collaborationActionWork",
+    "operationsExceptionWork",
+    "learningWork",
+    "benefitWork",
+    "talentWork",
+    "marketingWork",
+    "manufacturingWork",
+    "customerAccessWork",
+    "customerDuplicateWork",
+    "customerIdentityWork",
+    "customerFollowupWork",
+    "supplierBillWork",
+    "landedCostWork",
+    "rfqWork",
+    "supplierPromiseWork",
+    "transitWork",
+    "qualityWork",
+    "qualityAlertWork",
+    "supplierBatchWork",
+    "refundWork",
+    "otherFlowWork",
+    "fieldFinancialWork",
+];
+
+/// Order assembled unavailable labels by retained job index (the
+/// retained snapshot reports gaps in job order). Unknown labels
+/// keep their relative order after every registered label; the
+/// sort is stable, so equal keys (unknowns) never shuffle.
+fn order_unavailable_labels(sources: Vec<&'static str>) -> Vec<&'static str> {
+    let mut sources = sources;
+    sources.sort_by_key(|label| {
+        RETAINED_LABEL_ORDER
+            .iter()
+            .position(|known| known == label)
+            .unwrap_or(usize::MAX)
+    });
+    sources
+}
+
 fn dedupe_unavailable_labels(sources: Vec<&'static str>) -> Vec<&'static str> {
     let mut seen = std::collections::BTreeSet::new();
     sources
@@ -1823,7 +1894,8 @@ pub async fn read_native_work_snapshot_with_domain_probe(
     // unknown Work count and an incomplete attention list from these labels; it
     // never renders the successful empty snapshot a failure would otherwise fake.
     unavailable_sources.extend(degraded_sources);
-    let unavailable_sources = dedupe_unavailable_labels(unavailable_sources);
+    let unavailable_sources =
+        order_unavailable_labels(dedupe_unavailable_labels(unavailable_sources));
     // The retained snapshot returns `mergeWorkItems(rows)`; compose the same
     // duplicate/quality-alert merge before handing facts to any consumer.
     Ok(NativeWorkSnapshot {
@@ -2164,6 +2236,68 @@ mod tests {
             vec!["legalWork", "employeeRequestWork", "fieldFinancialWork"]
         );
         assert!(probe_work_unavailable_labels(false, &all, true).is_empty());
+    }
+
+    #[test]
+    fn unavailable_labels_order_by_retained_job_index() {
+        // Shuffled collection (direct-block labels collected during
+        // execution come first in the raw assembly) reorders to the
+        // retained job index; unknown labels keep relative order last.
+        let ordered = order_unavailable_labels(vec![
+            "otherFlowWork",
+            "maintenanceWork",
+            "unknownB",
+            "financeExpansionWork",
+            EXPENSE_WORK_LABEL,
+            "unknownA",
+            "legalWork",
+        ]);
+        assert_eq!(
+            ordered,
+            vec![
+                "financeExpansionWork",
+                "legalWork",
+                EXPENSE_WORK_LABEL,
+                "maintenanceWork",
+                "otherFlowWork",
+                "unknownB",
+                "unknownA",
+            ]
+        );
+        // Already-ordered input is unchanged (stable, idempotent).
+        assert_eq!(
+            order_unavailable_labels(ordered.clone()),
+            ordered,
+            "ordering pass must be idempotent"
+        );
+    }
+
+    #[test]
+    fn multi_degrade_assembly_orders_direct_and_probe_labels() {
+        // Mimics the assembly inputs on a multi-degrade snapshot:
+        // static entry first, degraded direct-block labels pushed
+        // during execution, probe labels, then the otherFlowWork
+        // degraded push duplicating the static entry after dedupe.
+        let assembled = order_unavailable_labels(dedupe_unavailable_labels(vec![
+            "otherFlowWork",
+            EXPENSE_WORK_LABEL,
+            "legalWork",
+            "maintenanceWork",
+            "financeExpansionWork",
+            "otherFlowWork",
+            "preventivePlanWork",
+        ]));
+        assert_eq!(
+            assembled,
+            vec![
+                "financeExpansionWork",
+                "legalWork",
+                EXPENSE_WORK_LABEL,
+                "maintenanceWork",
+                "preventivePlanWork",
+                "otherFlowWork",
+            ]
+        );
     }
 
     fn modules(names: &[&str]) -> Vec<String> {
