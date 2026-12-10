@@ -106,6 +106,7 @@ pub(crate) mod payment_correction;
 
 pub(crate) mod bank_reconciliation;
 pub(crate) mod bank_workspace;
+pub(crate) mod downstream_reads;
 
 pub(crate) mod company_money_read;
 pub(crate) mod company_money_read_http;

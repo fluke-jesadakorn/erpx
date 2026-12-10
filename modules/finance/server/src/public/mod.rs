@@ -149,6 +149,7 @@ pub mod payment_correction;
 
 pub mod bank_reconciliation;
 pub mod bank_workspace;
+pub mod downstream_reads;
 
 pub mod company_money;
 pub mod company_money_http;
