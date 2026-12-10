@@ -615,7 +615,9 @@ export async function nativeManufacturingLock(
 }
 
 /** Synchronous lock descriptor for effects that must be planned lazily on the
- * caller's open unit. It carries no SQL; `run()` plans through the owner route. */
+ * caller's open unit. It carries no SQL; `run()` plans through the owner route.
+ * Caller-unit flushes supply their context through withContext (spread-merged);
+ * the lock plans and batches on `context.db` when supplied, else the creation db. */
 export function nativeManufacturingLockEffect(
   kind: string,
   values: readonly (string | number | null)[],
@@ -633,7 +635,7 @@ export function nativeManufacturingLockEffect(
     __nativeWrite: true,
     kind,
     values,
-    withContext(next: GuardContext) { context = next; return descriptor; },
+    withContext(next: GuardContext) { context = { ...context, ...next }; return descriptor; },
     bind() { return descriptor; },
     run() { return execute(); },
     async first<T>() { await execute(); return null as T | null; },
@@ -663,12 +665,16 @@ export async function nativeManufacturingReadFirst<T>(
   return result.results[0] ?? null;
 }
 
-type GuardContext = Readonly<{ companyId?: string; db?: SqlDatabase; now?: number; key?: string }>;
+type GuardContext = Readonly<{ holdingId?: string; companyId?: string; db?: SqlDatabase; key?: string; now?: number }>;
 
 /** Plan one allow-listed owner guard and hand it to the Workflow assertion
  * writer on the caller's open unit. Planning stays deferred until the returned
  * descriptor runs, so retained synchronous guard lists keep their shape and no
- * guard SQL is composed in TypeScript. */
+ * guard SQL is composed in TypeScript. Caller-unit flushes supply
+ * `{holdingId, companyId, db, key, now}` through withContext; forward it
+ * merged with the creation defaults to the Workflow assertion so it executes
+ * on that unit. Without a caller context the inner descriptor is left
+ * untouched, preserving the prior fallback exactly. */
 export function nativeManufacturingGuard(
   db: SqlDatabase,
   key: string,
@@ -680,13 +686,19 @@ export function nativeManufacturingGuard(
   const execute = async (): Promise<SqlResult<Record<string, unknown>>> => {
     const planned = await nativeManufacturingGuardPlan(kind, scope);
     const guard = assertionPlan(context?.db ?? db, context?.key ?? key, step, { sql: planned.sql, values: planned.values });
-    return (context ? guard.withContext(context) : guard).run();
+    if (!context) return guard.run();
+    return guard.withContext({
+      ...context,
+      db: context.db ?? db,
+      key: context.key ?? key,
+      now: context.now ?? Date.now(),
+    }).run();
   };
   const descriptor = {
     __nativeWrite: true,
     kind,
     values: scope,
-    withContext(next: GuardContext) { context = next; return descriptor; },
+    withContext(next: GuardContext) { context = { ...context, ...next }; return descriptor; },
     bind() { return descriptor; },
     run() { return execute(); },
     async first<T>() { await execute(); return null as T | null; },
