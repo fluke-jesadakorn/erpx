@@ -28,14 +28,20 @@
 //! the report. Standalone planners return the same classes; callers
 //! composing rows themselves must honour `abort` the same way.
 //!
-//! [`simulate_import`] runs the room-types, rooms, rates and guests
-//! categories end to end. Reservation rows contribute counts, opening
-//! totals, the opening rules and key resolution only: `reservation.create`,
-//! `stay.assign` and the manual opening mutations are the next slice
-//! (S3c), so its `canApprove` must not yet be trusted for
-//! reservation-bearing definitions as a preview gate.
+//! [`simulate_import`] runs every category end to end (S3c): reservation
+//! rows run the opening rules, `reservation.create`, `stay.assign` (when a
+//! room key is present) and the manual opening mutations (arrival rewrite,
+//! in-house state/`checkedInAt`/segments, reservation history overwrite,
+//! guest-account `partyId` + opening pockets), then synthesize the opening
+//! entries and collect the `links` list, exactly as `import.ts:200-242`.
+//! Remaining gaps, all fail-closed or unreachable behind the retained
+//! cutover gate: property state gates (`closing`/`setup`/not-open) are the
+//! preview wiring's `checkCutover` precondition, not planner checks;
+//! `bookingPolicy` is omitted (the no-`config.booking` engine path), so a
+//! quote string is verified only under that path; and record reads over
+//! sparse legacy rows use the JS-truthiness helpers' defaults.
 use super::pms_import::PreviewReportError;
-use super::room_board::{PmsRecord, cp_len, ecma_trim, parse_date};
+use super::room_board::{cp_len, ecma_trim, parse_date, PmsRecord};
 use erpx_platform_shared_server::public::FailureKind;
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
@@ -901,6 +907,975 @@ pub fn plan_room_save(
     Ok(result_id)
 }
 
+/// Property tax/service configuration for nightly `amounts()`
+/// (`pms-model.ts:461-471`); the zero default is `defaultConfig`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PricingConfig {
+    pub tax_bps: i64,
+    pub service_bps: i64,
+    pub tax_inclusive: bool,
+}
+
+/// One `roomSelectionSchema` line (`pms-booking-domain.ts:81-89`) after
+/// Zod defaults (`childAges` `[]`, `quantity` 1 are the caller's to pass).
+#[derive(Clone, Debug)]
+pub struct ReservationLineInput {
+    pub type_id: String,
+    pub rate_id: String,
+    pub arrival: String,
+    pub departure: String,
+    pub adults: i64,
+    pub child_ages: Vec<i64>,
+    pub quantity: i64,
+}
+
+/// Retained `guestInputSchema` (`pms-booking-domain.ts:76-80`), trimmed.
+#[derive(Clone, Debug)]
+pub struct ReservationGuestInput {
+    pub name: String,
+    pub email: String,
+    pub phone: String,
+}
+
+/// Typed `reservation.create` input (`pms-engine.ts:810-824`) after Zod
+/// defaults. `quote` is verified against the computed booking quote under
+/// the no-`config.booking` path only (see module docs).
+#[derive(Clone, Debug)]
+pub struct ReservationCreateInput {
+    pub guest_id: Option<String>,
+    pub guest: Option<ReservationGuestInput>,
+    pub source: String,
+    pub campaign_code: String,
+    pub external_ref: String,
+    pub group_name: String,
+    pub notes: String,
+    pub block_id: String,
+    pub payment_pending: bool,
+    pub quote: Option<String>,
+    pub rooms: Vec<ReservationLineInput>,
+}
+
+/// Snapshot facts the reservation/stay planners read off the retained
+/// `Snapshot.property`/`actor`: business date, quote identity, actor and
+/// pricing. Property state gates stay with the caller's cutover check.
+#[derive(Clone, Copy, Debug)]
+pub struct ReservationContext<'a> {
+    pub business_date: &'a str,
+    pub property_id: &'a str,
+    pub currency: &'a str,
+    pub user_id: &'a str,
+    pub now: i64,
+    pub pricing: PricingConfig,
+}
+
+fn conflict_error(code: &str, message: String) -> SimulateError {
+    SimulateError::conflict(code, message)
+}
+
+#[derive(Clone, Debug)]
+struct NightPrice {
+    date: String,
+    net: i64,
+    service: i64,
+    tax: i64,
+    total: i64,
+}
+
+impl NightPrice {
+    fn value(&self) -> Value {
+        serde_json::json!({
+            "date": self.date, "net": self.net, "service": self.service,
+            "tax": self.tax, "total": self.total,
+        })
+    }
+}
+
+/// Retained `amounts()` (`pms-model.ts:461-471`) in i128; results beyond
+/// the JS safe-integer range are the engine's money-overflow conflict.
+fn price_amounts(
+    price: i64,
+    pricing: PricingConfig,
+) -> Result<(i64, i64, i64, i64), SimulateError> {
+    let overflow = || {
+        conflict_error(
+            "PMS_MONEY_OVERFLOW",
+            "Booking total exceeds supported amount".to_owned(),
+        )
+    };
+    let round = |n: i128, d: i128| (n + d / 2) / d;
+    let price = i128::from(price);
+    let net = if pricing.tax_inclusive {
+        round(
+            price * 100_000_000,
+            i128::from(10_000 + pricing.service_bps) * i128::from(10_000 + pricing.tax_bps),
+        )
+    } else {
+        price
+    };
+    let service = round(net * i128::from(pricing.service_bps), 10_000);
+    let tax = if pricing.tax_inclusive {
+        price - net - service
+    } else {
+        round((net + service) * i128::from(pricing.tax_bps), 10_000)
+    };
+    let total = net + service + tax;
+    const SAFE: i128 = 9_007_199_254_740_991;
+    let convert = |value: i128| -> Result<i64, SimulateError> {
+        if (-SAFE..=SAFE).contains(&value) {
+            i64::try_from(value).map_err(|_| overflow())
+        } else {
+            Err(overflow())
+        }
+    };
+    Ok((
+        convert(net)?,
+        convert(service)?,
+        convert(tax)?,
+        convert(total)?,
+    ))
+}
+
+fn calendar_day<'a>(rate_data: &'a Value, date: &str) -> Option<&'a Value> {
+    rate_data
+        .get("calendar")
+        .and_then(Value::as_array)
+        .and_then(|days| days.iter().find(|day| data_str(day, "date") == date))
+}
+
+/// Retained `nightlyPrices` (`pms-booking-domain.ts:111-169`). Missing
+/// rate/room-type records are the plain `record()` Error (abort-class);
+/// every `need()` failure is a collect-class `PmsError`.
+fn nightly_prices(
+    records: &[PmsRecord],
+    line: &ReservationLineInput,
+    pricing: PricingConfig,
+) -> Result<Vec<NightPrice>, SimulateError> {
+    let rate =
+        find_record(records, "rate", &line.rate_id).ok_or_else(existing_record_missing_error)?;
+    let rate_data = &rate.data;
+    let room_type = find_record(records, "room_type", &line.type_id)
+        .ok_or_else(existing_record_missing_error)?;
+    if line.departure <= line.arrival {
+        return Err(conflict_error(
+            "PMS_INVALID_DATES",
+            "Departure must follow arrival".to_owned(),
+        ));
+    }
+    let nights = date_range(&line.arrival, &line.departure)?;
+    let rate_to_plus = parse_date(data_str(rate_data, "to"))
+        .map(|days| format_day(days + 1))
+        .unwrap_or_default();
+    if !data_bool(rate_data, "active")
+        || data_str(rate_data, "typeId") != line.type_id
+        || data_bool(rate_data, "stopSell")
+        || data_bool(rate_data, "closedArrival")
+        || data_bool(rate_data, "closedDeparture")
+        || line.arrival.as_str() < data_str(rate_data, "from")
+        || line.departure.as_str() > rate_to_plus.as_str()
+    {
+        return Err(conflict_error(
+            "PMS_RATE_UNAVAILABLE",
+            "Rate is unavailable for these dates".to_owned(),
+        ));
+    }
+    let night_count = nights.len() as i64;
+    if night_count < data_i64(rate_data, "minNights")
+        || night_count > data_i64(rate_data, "maxNights")
+        || line.adults + line.child_ages.len() as i64 > data_i64(&room_type.data, "capacity")
+    {
+        return Err(conflict_error(
+            "PMS_RATE_RESTRICTION",
+            "Stay length or occupancy exceeds this room's limits".to_owned(),
+        ));
+    }
+    if calendar_day(rate_data, &line.arrival).is_some_and(|day| data_bool(day, "closedArrival"))
+        || calendar_day(rate_data, &line.departure)
+            .is_some_and(|day| data_bool(day, "closedDeparture"))
+    {
+        return Err(conflict_error(
+            "PMS_RATE_RESTRICTION",
+            "Arrival or departure is closed".to_owned(),
+        ));
+    }
+    let mut children: i64 = 0;
+    for age in &line.child_ages {
+        let band = rate_data
+            .get("childBands")
+            .and_then(Value::as_array)
+            .and_then(|bands| {
+                bands.iter().find(|band| {
+                    data_i64(band, "minAge") <= *age && *age <= data_i64(band, "maxAge")
+                })
+            })
+            .ok_or_else(|| {
+                conflict_error(
+                    "PMS_CHILD_RATE_REQUIRED",
+                    "This rate has no configured price for a child's age".to_owned(),
+                )
+            })?;
+        children = children
+            .checked_add(data_i64(band, "price"))
+            .ok_or_else(|| {
+                conflict_error(
+                    "PMS_MONEY_OVERFLOW",
+                    "Booking total exceeds supported amount".to_owned(),
+                )
+            })?;
+    }
+    let mut prices = Vec::with_capacity(nights.len());
+    for date in nights {
+        let override_day = calendar_day(rate_data, &date);
+        if override_day.is_some_and(|day| data_bool(day, "stopSell")) {
+            return Err(conflict_error(
+                "PMS_RATE_UNAVAILABLE",
+                format!("Stop-sell on {date}"),
+            ));
+        }
+        let base = override_day
+            .and_then(|day| day.get("price").and_then(Value::as_i64))
+            .unwrap_or_else(|| data_i64(rate_data, "price"));
+        let extra = (line.adults - data_i64(rate_data, "includedGuests"))
+            .max(0)
+            .checked_mul(data_i64(rate_data, "extraAdult"))
+            .ok_or_else(|| {
+                conflict_error(
+                    "PMS_MONEY_OVERFLOW",
+                    "Booking total exceeds supported amount".to_owned(),
+                )
+            })?;
+        let price = base
+            .checked_add(extra)
+            .and_then(|value| value.checked_add(children))
+            .ok_or_else(|| {
+                conflict_error(
+                    "PMS_MONEY_OVERFLOW",
+                    "Booking total exceeds supported amount".to_owned(),
+                )
+            })?;
+        let (net, service, tax, total) = price_amounts(price, pricing)?;
+        prices.push(NightPrice {
+            date,
+            net,
+            service,
+            tax,
+            total,
+        });
+    }
+    Ok(prices)
+}
+
+fn json_string(value: &str) -> String {
+    serde_json::to_string(&Value::from(value)).unwrap_or_default()
+}
+
+/// Retained `collectionAmounts` due-now derivation for one room.
+fn collection_due_now(single_total: i128, rate_data: &Value) -> (i128, String) {
+    let collection = rate_data
+        .get("collection")
+        .filter(|value| value.is_object());
+    let (method, deposit_percent, rendered) = match collection {
+        Some(policy) => {
+            let method = data_str(policy, "method").to_owned();
+            let deposit_percent = data_i64(policy, "depositPercent");
+            let mut parts: Vec<String> = vec![
+                format!("\"method\":{}", json_string(&method)),
+                format!("\"depositPercent\":{deposit_percent}"),
+            ];
+            if let Some(value) = policy.get("changesAllowed") {
+                parts.push(format!("\"changesAllowed\":{}", value));
+            } else {
+                parts.push("\"changesAllowed\":true".to_owned());
+            }
+            for key in [
+                "cancellationsAllowed",
+                "cancellationDays",
+                "cancellationTime",
+                "cancellationFeePercent",
+            ] {
+                if let Some(value) = policy.get(key) {
+                    parts.push(format!("\"{key}\":{value}"));
+                }
+            }
+            (method, deposit_percent, format!("{{{}}}", parts.join(",")))
+        }
+        None => (
+            "pay_at_hotel".to_owned(),
+            30,
+            "{\"method\":\"pay_at_hotel\",\"depositPercent\":30,\"changesAllowed\":true}"
+                .to_owned(),
+        ),
+    };
+    let due_now = match method.as_str() {
+        "full" => single_total,
+        "deposit" => (single_total * i128::from(deposit_percent) + 99) / 100,
+        _ => 0,
+    };
+    (due_now, rendered)
+}
+
+/// The retained post-command guest-account amount guard
+/// (`pms-engine.ts:2540-2547`): every account in the snapshot must carry
+/// safe, nonnegative integer pockets.
+fn check_account_amounts(records: &[PmsRecord]) -> Result<(), SimulateError> {
+    const SAFE: i64 = 9_007_199_254_740_991;
+    for record in records
+        .iter()
+        .filter(|record| record.kind == "guest_account")
+    {
+        for field in ["due", "advance", "advanceTax", "deposit"] {
+            let valid = matches!(
+                record.data.get(field).and_then(Value::as_i64),
+                Some(value) if (0..=SAFE).contains(&value)
+            );
+            if !valid {
+                return Err(conflict_error(
+                    "PMS_MONEY_OVERFLOW",
+                    "Amount is out of range".to_owned(),
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Plan one `reservation.create` against the evolving snapshot
+/// (`pms-engine.ts:809-933` plus the `bookingQuote` pre-pass from
+/// `pms-booking-domain.ts:206-271`): shape validation (abort-class),
+/// quote pricing/capacity and quote-string verification, guest
+/// resolution/creation, the external-reference guard, then reservation,
+/// guest-account and stay inserts in engine order. `uuids` are consumed
+/// in the engine's `uuid()` order (an inline guest first, then the
+/// reservation number suffix, the reservation id, and per room a
+/// guest-account id then a stay id); callers supply exactly those
+/// deterministic ids. Returns the reservation id. On failure the caller
+/// rolls the snapshot back (`simulate_row`); this planner, like
+/// [`plan_room_save`], may leave earlier inserts in place.
+pub fn plan_reservation_create(
+    records: &mut Vec<PmsRecord>,
+    input: &ReservationCreateInput,
+    uuids: &[&str],
+    ctx: &ReservationContext<'_>,
+) -> Result<String, SimulateError> {
+    let source = ecma_trim(&input.source);
+    let campaign_code = ecma_trim(&input.campaign_code);
+    let external_ref = ecma_trim(&input.external_ref);
+    let group_name = ecma_trim(&input.group_name);
+    let notes = ecma_trim(&input.notes);
+    let block_id = ecma_trim(&input.block_id);
+    if input.guest_id.as_deref().is_some_and(|id| !valid_id(id))
+        || !(1..=MAX_TEXT).contains(&cp_len(source))
+        || cp_len(campaign_code) > 60
+        || cp_len(external_ref) > MAX_TEXT
+        || cp_len(group_name) > MAX_TEXT
+        || cp_len(notes) > MAX_TEXT
+        || cp_len(block_id) > MAX_TEXT
+        || !(1..=50).contains(&input.rooms.len())
+        || input.rooms.iter().any(|line| {
+            !valid_id(&line.type_id)
+                || !valid_id(&line.rate_id)
+                || !valid_date(&line.arrival)
+                || !valid_date(&line.departure)
+                || !(1..=50).contains(&line.adults)
+                || line.child_ages.len() > 20
+                || line.child_ages.iter().any(|age| !(0..=17).contains(age))
+                || !(1..=200).contains(&line.quantity)
+        })
+    {
+        return Err(invalid("Review the reservation details"));
+    }
+    if let Some(guest) = &input.guest {
+        let name = ecma_trim(&guest.name);
+        let email = ecma_trim(&guest.email);
+        let phone = ecma_trim(&guest.phone);
+        if !(1..=200).contains(&cp_len(name))
+            || cp_len(email) > 254
+            || !valid_email(email)
+            || !(1..=80).contains(&cp_len(phone))
+        {
+            return Err(invalid("Review the guest details"));
+        }
+    }
+    let mut cursor = 0_usize;
+    let next_uuid = |cursor: &mut usize| -> Result<String, SimulateError> {
+        let value = uuids
+            .get(*cursor)
+            .ok_or_else(|| invalid("Missing reservation uuid"))?;
+        *cursor += 1;
+        Ok((*value).to_owned())
+    };
+
+    // bookingQuote pre-pass: per-line dates/prices/capacity with the
+    // consumed-room tally, then the quote-string comparison.
+    let mut quoted_lines: Vec<(Vec<NightPrice>, i128, i128, i128, String)> = Vec::new();
+    let mut consumed: HashMap<(String, String), i64> = HashMap::new();
+    let mut grand_total: i128 = 0;
+    let mut grand_due_now: i128 = 0;
+    for line in &input.rooms {
+        if line.arrival.as_str() < ctx.business_date {
+            return Err(conflict_error(
+                "PMS_INVALID_DATES",
+                "Arrival cannot precede the hotel's business date".to_owned(),
+            ));
+        }
+        let nights = nightly_prices(records, line, ctx.pricing)?;
+        for night in &nights {
+            let key = (line.type_id.clone(), night.date.clone());
+            let used = consumed.get(&key).copied().unwrap_or(0);
+            let available = available_on(
+                records,
+                &line.type_id,
+                &night.date,
+                ctx.business_date,
+                ctx.now,
+                block_id,
+            );
+            if available < used + line.quantity {
+                return Err(conflict_error(
+                    "PMS_SOLD_OUT",
+                    format!("Not enough rooms on {}", night.date),
+                ));
+            }
+            consumed.insert(key, used + line.quantity);
+        }
+        let single_total: i128 = nights.iter().map(|night| i128::from(night.total)).sum();
+        let (single_due_now, collection_rendered) = collection_due_now(
+            single_total,
+            &find_record(records, "rate", &line.rate_id)
+                .ok_or_else(existing_record_missing_error)?
+                .data,
+        );
+        let line_total = single_total * i128::from(line.quantity);
+        let line_due_now = single_due_now * i128::from(line.quantity);
+        let line_due_at_hotel = (single_total - single_due_now) * i128::from(line.quantity);
+        grand_total += line_total;
+        grand_due_now += line_due_now;
+        quoted_lines.push((
+            nights,
+            line_total,
+            line_due_now,
+            line_due_at_hotel,
+            collection_rendered,
+        ));
+    }
+    const SAFE: i128 = 9_007_199_254_740_991;
+    if !(-SAFE..=SAFE).contains(&grand_total) {
+        return Err(conflict_error(
+            "PMS_MONEY_OVERFLOW",
+            "Booking total exceeds supported amount".to_owned(),
+        ));
+    }
+    if let Some(quote) = &input.quote {
+        let mut rendered_lines: Vec<String> = Vec::with_capacity(input.rooms.len());
+        for (line, (nights, line_total, line_due_now, line_due_at_hotel, collection)) in
+            input.rooms.iter().zip(quoted_lines.iter())
+        {
+            let rate_data = &find_record(records, "rate", &line.rate_id)
+                .ok_or_else(existing_record_missing_error)?
+                .data;
+            let room_name = data_str(
+                &find_record(records, "room_type", &line.type_id)
+                    .ok_or_else(existing_record_missing_error)?
+                    .data,
+                "name",
+            )
+            .to_owned();
+            let nights_rendered: Vec<String> = nights
+                .iter()
+                .map(|night| {
+                    format!(
+                        "{{\"date\":{},\"net\":{},\"service\":{},\"tax\":{},\"total\":{}}}",
+                        json_string(&night.date),
+                        night.net,
+                        night.service,
+                        night.tax,
+                        night.total
+                    )
+                })
+                .collect();
+            let child_rendered: Vec<String> =
+                line.child_ages.iter().map(|age| age.to_string()).collect();
+            rendered_lines.push(format!(
+                "{{\"typeId\":{},\"rateId\":{},\"arrival\":{},\"departure\":{},\"adults\":{},\"childAges\":[{}],\"quantity\":{},\"roomName\":{},\"rateName\":{},\"inclusions\":{},\"nights\":[{}],\"total\":{},\"dueNow\":{},\"dueAtHotel\":{},\"collection\":{}}}",
+                json_string(&line.type_id),
+                json_string(&line.rate_id),
+                json_string(&line.arrival),
+                json_string(&line.departure),
+                line.adults,
+                child_rendered.join(","),
+                line.quantity,
+                json_string(&room_name),
+                json_string(&data_str(rate_data, "name")),
+                json_string(&data_str(rate_data, "package")),
+                nights_rendered.join(","),
+                line_total,
+                line_due_now,
+                line_due_at_hotel,
+                collection,
+            ));
+        }
+        let computed = format!(
+            "{{\"propertyId\":{},\"currency\":{},\"lines\":[{}],\"total\":{},\"dueNow\":{},\"dueAtHotel\":{}}}",
+            json_string(ctx.property_id),
+            json_string(ctx.currency),
+            rendered_lines.join(","),
+            grand_total,
+            grand_due_now,
+            grand_total - grand_due_now,
+        );
+        if quote.as_str() != computed.as_str() {
+            return Err(conflict_error(
+                "PMS_QUOTE_CHANGED",
+                "Price or policy changed. Review a fresh quote before confirming".to_owned(),
+            ));
+        }
+    }
+
+    let guest_id = match &input.guest_id {
+        Some(id) => {
+            require_record(records, "guest", id)?;
+            id.clone()
+        }
+        None => {
+            let guest = input.guest.as_ref().ok_or_else(|| {
+                conflict_error("PMS_GUEST_REQUIRED", "Enter guest details".to_owned())
+            })?;
+            let id = next_uuid(&mut cursor)?;
+            records.push(PmsRecord {
+                id: id.clone(),
+                kind: "guest".to_owned(),
+                version: 1,
+                updated_at: ctx.now,
+                data: serde_json::json!({
+                    "name": ecma_trim(&guest.name),
+                    "email": ecma_trim(&guest.email),
+                    "phone": ecma_trim(&guest.phone),
+                    "nationality": "",
+                    "documentRef": "",
+                    "notes": "",
+                }),
+            });
+            id
+        }
+    };
+    if !external_ref.is_empty()
+        && records.iter().any(|record| {
+            record.kind == "reservation"
+                && data_str(&record.data, "source") == source
+                && data_str(&record.data, "externalRef") == external_ref
+        })
+    {
+        return Err(conflict_error(
+            "PMS_EXTERNAL_REF_EXISTS",
+            "A booking reference for this channel already exists".to_owned(),
+        ));
+    }
+    let number_uuid = next_uuid(&mut cursor)?;
+    let number_suffix: String = number_uuid.chars().take(8).collect();
+    let number = format!("PMS-{}-{number_suffix}", ctx.business_date.replace('-', ""));
+    let reservation_id = next_uuid(&mut cursor)?;
+    records.push(PmsRecord {
+        id: reservation_id.clone(),
+        kind: "reservation".to_owned(),
+        version: 1,
+        updated_at: ctx.now,
+        data: serde_json::json!({
+            "number": number,
+            "guestId": guest_id,
+            "source": source,
+            "campaignCode": campaign_code,
+            "externalRef": external_ref,
+            "groupName": group_name,
+            "notes": notes,
+            "state": if input.payment_pending { "payment_pending" } else { "confirmed" },
+            "createdBy": ctx.user_id,
+            "history": [{
+                "at": ctx.now,
+                "actor": ctx.user_id,
+                "action": if input.payment_pending {
+                    "Awaiting online payment"
+                } else {
+                    "Reservation confirmed"
+                },
+            }],
+        }),
+    });
+    let block_id_owned = block_id.to_owned();
+    let block_present = !block_id_owned.is_empty();
+    if block_present {
+        require_record(records, "block", &block_id_owned)?;
+    }
+    for line in &input.rooms {
+        if line.arrival.as_str() < ctx.business_date || line.departure <= line.arrival {
+            return Err(conflict_error(
+                "PMS_INVALID_DATES",
+                "Stay date cannot be in the past and departure must be after arrival".to_owned(),
+            ));
+        }
+        let nightly = nightly_prices(records, line, ctx.pricing)?;
+        for quantity_index in 0..line.quantity {
+            if block_present {
+                let block = find_record(records, "block", &block_id_owned)
+                    .ok_or_else(record_not_found_error)?;
+                let block_data = &block.data;
+                let quota_ok = data_str(block_data, "kind") == "group"
+                    && data_str(block_data, "bookingChangeId").is_empty()
+                    && data_str(block_data, "state") == "active"
+                    && data_str(block_data, "releaseDate") > ctx.business_date
+                    && data_str(block_data, "typeId") == line.type_id
+                    && line.arrival.as_str() >= data_str(block_data, "from")
+                    && line.departure.as_str() <= data_str(block_data, "to")
+                    && date_range(&line.arrival, &line.departure)?
+                        .iter()
+                        .all(|date| {
+                            group_pickup_count(records, &block_id_owned, date, ctx.now)
+                                < data_i64(block_data, "quantity")
+                        });
+                if !quota_ok {
+                    return Err(conflict_error(
+                        "PMS_BLOCK_UNAVAILABLE",
+                        "Group quota is unavailable or full".to_owned(),
+                    ));
+                }
+            }
+            for date in date_range(&line.arrival, &line.departure)? {
+                let available = available_on(
+                    records,
+                    &line.type_id,
+                    &date,
+                    ctx.business_date,
+                    ctx.now,
+                    block_id,
+                );
+                if available <= 0 {
+                    return Err(conflict_error(
+                        "PMS_SOLD_OUT",
+                        format!("Not enough rooms on {date}"),
+                    ));
+                }
+            }
+            let account_id = next_uuid(&mut cursor)?;
+            let stay_id = next_uuid(&mut cursor)?;
+            records.push(PmsRecord {
+                id: account_id.clone(),
+                kind: "guest_account".to_owned(),
+                version: 1,
+                updated_at: ctx.now,
+                data: serde_json::json!({
+                    "guestId": guest_id,
+                    "reservationId": reservation_id,
+                    "name": format!("{number} · {}", quantity_index + 1),
+                    "partyId": "",
+                    "state": "open",
+                    "due": 0,
+                    "advance": 0,
+                    "advanceTax": 0,
+                    "deposit": 0,
+                }),
+            });
+            records.push(PmsRecord {
+                id: stay_id.clone(),
+                kind: "stay".to_owned(),
+                version: 1,
+                updated_at: ctx.now,
+                data: serde_json::json!({
+                    "reservationId": reservation_id,
+                    "guestId": guest_id,
+                    "typeId": line.type_id,
+                    "rateId": line.rate_id,
+                    "roomId": "",
+                    "arrival": line.arrival,
+                    "departure": line.departure,
+                    "adults": line.adults,
+                    "childAges": line.child_ages,
+                    "state": "reserved",
+                    "guestAccountId": account_id,
+                    "prices": nightly.iter().map(NightPrice::value).collect::<Vec<_>>(),
+                    "segments": [],
+                }),
+            });
+            if block_present {
+                let block = find_record_mut(records, "block", &block_id_owned)
+                    .ok_or_else(record_not_found_error)?;
+                let picked = block
+                    .data
+                    .get_mut("pickedStayIds")
+                    .and_then(Value::as_array_mut)
+                    .ok_or_else(|| invalid("Invalid block picked stays"))?;
+                picked.push(Value::from(stay_id.clone()));
+                block.version += 1;
+                block.updated_at = ctx.now;
+            }
+        }
+    }
+    reconcile_capacity(records, ctx.business_date, ctx.now)?;
+    check_account_amounts(records)?;
+    Ok(reservation_id)
+}
+
+/// The retained room-assignment operations sharing one engine case
+/// (`pms-engine.ts:1057-1105`); the post-command history action is the
+/// operation name with `.`/`_` replaced by spaces.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum StayAssignOperation {
+    #[default]
+    Assign,
+    Move,
+}
+
+impl StayAssignOperation {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Assign => "stay.assign",
+            Self::Move => "stay.move",
+        }
+    }
+
+    fn history_action(self) -> &'static str {
+        match self {
+            Self::Assign => "stay assign",
+            Self::Move => "stay move",
+        }
+    }
+}
+
+/// Typed `stay.assign`/`stay.move` input after Zod defaults (`reason`
+/// defaults to `""` and is validated but never stored by the engine).
+#[derive(Clone, Debug)]
+pub struct StayAssignInput {
+    pub operation: StayAssignOperation,
+    pub stay_id: String,
+    pub room_id: String,
+    pub reason: String,
+}
+
+/// Plan one `stay.assign`/`stay.move` against the snapshot
+/// (`pms-engine.ts:1057-1105`, `checkRoom` at 398-448, `dirty`/`task` at
+/// 307-362, and the reservation-history post-step at 2516-2538):
+/// lifecycle and room guards, segment rewrite (an in-house move dirties
+/// the old room, supersedes its tasks and creates the departure task
+/// under `new_task_id` when none exists for the new cycle), then the
+/// stay touch and reservation history append. Returns the stay id.
+pub fn plan_stay_assign(
+    records: &mut Vec<PmsRecord>,
+    input: &StayAssignInput,
+    new_task_id: &str,
+    business_date: &str,
+    user_id: &str,
+    now: i64,
+) -> Result<String, SimulateError> {
+    if !valid_id(&input.stay_id)
+        || !valid_id(&input.room_id)
+        || cp_len(ecma_trim(&input.reason)) > MAX_TEXT
+    {
+        return Err(invalid("Review the stay assignment"));
+    }
+    let stay = require_record(records, "stay", &input.stay_id)?;
+    let stay_state = data_str(&stay.data, "state").to_owned();
+    let stay_type = data_str(&stay.data, "typeId").to_owned();
+    let stay_room = data_str(&stay.data, "roomId").to_owned();
+    let stay_arrival = data_str(&stay.data, "arrival").to_owned();
+    let stay_departure = data_str(&stay.data, "departure").to_owned();
+    let stay_reservation = data_str(&stay.data, "reservationId").to_owned();
+    if !matches!(stay_state.as_str(), "reserved" | "in_house") {
+        return Err(conflict_error(
+            "PMS_STAY_CLOSED",
+            "The stay is closed".to_owned(),
+        ));
+    }
+    let from = if stay_state == "in_house" {
+        business_date.to_owned()
+    } else {
+        stay_arrival.clone()
+    };
+    if stay_departure <= from {
+        return Err(conflict_error(
+            "PMS_DEPARTURE_DUE",
+            "Post the night before moving rooms".to_owned(),
+        ));
+    }
+    let room = require_record(records, "room", &input.room_id)?;
+    if !data_bool(&room.data, "active") || data_str(&room.data, "typeId") != stay_type {
+        return Err(conflict_error(
+            "PMS_ROOM_TYPE",
+            "Room type does not match or the room is inactive".to_owned(),
+        ));
+    }
+    let maintenance_blocked = records.iter().any(|record| {
+        record.kind == "block"
+            && data_str(&record.data, "kind") == "maintenance"
+            && data_str(&record.data, "state") == "active"
+            && data_str(&record.data, "roomId") == input.room_id
+            && data_str(&record.data, "from") < stay_departure.as_str()
+    });
+    if maintenance_blocked {
+        return Err(conflict_error(
+            "PMS_ROOM_BLOCKED",
+            "Room is under maintenance".to_owned(),
+        ));
+    }
+    let overlap = records.iter().any(|record| {
+        record.kind == "stay"
+            && record.id != input.stay_id
+            && matches!(data_str(&record.data, "state"), "reserved" | "in_house")
+            && record
+                .data
+                .get("segments")
+                .and_then(Value::as_array)
+                .is_some_and(|segments| {
+                    segments.iter().any(|segment| {
+                        data_str(segment, "roomId") == input.room_id
+                            && data_str(segment, "from") < stay_departure.as_str()
+                            && data_str(segment, "to") > from.as_str()
+                    })
+                })
+    });
+    if overlap {
+        return Err(conflict_error(
+            "PMS_ROOM_OVERLAP",
+            "This room is assigned to another stay".to_owned(),
+        ));
+    }
+    if stay_state == "in_house" {
+        let not_ready = data_str(&room.data, "cleanliness") != "inspected"
+            || records.iter().any(|record| {
+                record.kind == "stay"
+                    && record.id != input.stay_id
+                    && data_str(&record.data, "state") == "in_house"
+                    && data_str(&record.data, "roomId") == input.room_id
+            });
+        if not_ready {
+            return Err(conflict_error(
+                "PMS_ROOM_NOT_READY",
+                "Room has not passed inspection or has a guest".to_owned(),
+            ));
+        }
+    }
+
+    let moving_in_house =
+        !stay_room.is_empty() && stay_room != input.room_id && stay_state == "in_house";
+    let mut segments: Vec<Value> = find_record(records, "stay", &input.stay_id)
+        .ok_or_else(record_not_found_error)?
+        .data
+        .get("segments")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    if moving_in_house {
+        let old_room_id = stay_room.clone();
+        let old_room =
+            find_record_mut(records, "room", &old_room_id).ok_or_else(record_not_found_error)?;
+        let cycle = data_i64(&old_room.data, "cleaningCycle") + 1;
+        if let Some(object) = old_room.data.as_object_mut() {
+            object.insert("cleanliness".into(), Value::from("dirty"));
+            object.insert("cleaningCycle".into(), Value::from(cycle));
+            object.insert("dnd".into(), Value::from(false));
+        }
+        old_room.version += 1;
+        old_room.updated_at = now;
+        for task in records.iter_mut().filter(|record| {
+            record.kind == "task"
+                && data_str(&record.data, "roomId") == old_room_id
+                && !matches!(data_str(&record.data, "state"), "done" | "superseded")
+                && data_str(&record.data, "type") != "maintenance"
+        }) {
+            if let Some(object) = task.data.as_object_mut() {
+                object.insert("state".into(), Value::from("superseded"));
+            }
+            task.version += 1;
+            task.updated_at = now;
+        }
+        let departure_exists = records.iter().any(|record| {
+            record.kind == "task"
+                && data_str(&record.data, "roomId") == old_room_id
+                && data_str(&record.data, "type") == "departure"
+                && data_str(&record.data, "date") == business_date
+                && data_str(&record.data, "stayId") == input.stay_id
+                && data_i64(&record.data, "roomCycle") == cycle
+        });
+        if !departure_exists {
+            records.push(PmsRecord {
+                id: new_task_id.to_owned(),
+                kind: "task".to_owned(),
+                version: 1,
+                updated_at: now,
+                data: serde_json::json!({
+                    "roomCycle": cycle,
+                    "roomId": old_room_id,
+                    "type": "departure",
+                    "stayId": input.stay_id,
+                    "date": business_date,
+                    "assigneeId": "",
+                    "priority": "urgent",
+                    "state": "pending",
+                    "checklist": ["Bathroom", "Bed and linen", "Floor and dust", "Minibar", "Equipment and safety"],
+                    "checked": [],
+                    "notes": "",
+                    "completedBy": "",
+                    "inspectedBy": "",
+                }),
+            });
+        }
+        segments = segments
+            .into_iter()
+            .filter_map(|mut segment| {
+                let seg_from = data_str(&segment, "from").to_owned();
+                let seg_to = data_str(&segment, "to").to_owned();
+                let new_to = if seg_to.as_str() > from.as_str() {
+                    from.clone()
+                } else {
+                    seg_to
+                };
+                if new_to.as_str() > seg_from.as_str() {
+                    if let Some(object) = segment.as_object_mut() {
+                        object.insert("to".into(), Value::from(new_to));
+                    }
+                    Some(segment)
+                } else {
+                    None
+                }
+            })
+            .collect();
+    } else if stay_state == "reserved" {
+        segments.clear();
+    }
+    // The engine appends only when the room changed or no segment
+    // survived the rewrite.
+    if stay_room != input.room_id || segments.is_empty() {
+        segments.push(serde_json::json!({
+            "roomId": input.room_id,
+            "from": from,
+            "to": stay_departure,
+        }));
+    }
+    let stay =
+        find_record_mut(records, "stay", &input.stay_id).ok_or_else(record_not_found_error)?;
+    if let Some(object) = stay.data.as_object_mut() {
+        object.insert("segments".into(), Value::Array(segments));
+        object.insert("roomId".into(), Value::from(input.room_id.clone()));
+    }
+    stay.version += 1;
+    stay.updated_at = now;
+    if let Some(reservation) = find_record_mut(records, "reservation", &stay_reservation) {
+        let mut history = match reservation.data.get("history") {
+            None => Vec::new(),
+            Some(Value::Array(values)) => values.clone(),
+            Some(_) => return Err(invalid("Invalid reservation history")),
+        };
+        history.push(serde_json::json!({
+            "at": now,
+            "actor": user_id,
+            "action": input.operation.history_action(),
+        }));
+        if let Some(object) = reservation.data.as_object_mut() {
+            object.insert("history".into(), Value::Array(history));
+        }
+        reservation.version += 1;
+        reservation.updated_at = now;
+    }
+    check_account_amounts(records)?;
+    Ok(input.stay_id.clone())
+}
+
 /// JS-truthiness field reads over stored record data. Snapshot rows are
 /// owner-persisted JSON; absent or mistyped fields read as the JS
 /// `undefined`/`false`/`0` the retained engine would compare against.
@@ -1052,6 +2027,7 @@ fn available_on(
     date: &str,
     business_date: &str,
     as_of: i64,
+    exclude_block: &str,
 ) -> i64 {
     let unavailable: Vec<&str> = records
         .iter()
@@ -1086,6 +2062,7 @@ fn available_on(
         .iter()
         .filter(|record| {
             record.kind == "block"
+                && record.id != exclude_block
                 && !data_bool(&record.data, "quotaOnly")
                 && data_str(&record.data, "kind") == "group"
                 && data_str(&record.data, "state") == "active"
@@ -1145,7 +2122,7 @@ fn reconcile_capacity(
             }
         }
         for date in &days {
-            if available_on(records, &room_type.id, date, business_date, as_of) < 0 {
+            if available_on(records, &room_type.id, date, business_date, as_of, "") < 0 {
                 return Err(SimulateError::conflict(
                     "PMS_SOLD_OUT",
                     format!("Not enough rooms on {date}"),
@@ -1449,9 +2426,8 @@ pub struct ImportLink {
     pub opening_invoice_id: Option<String>,
 }
 
-/// One definition reservation row (`pms-import.ts:13-15`): enough for
-/// counts, opening totals, the opening rules and key resolution in S3b;
-/// `reservation.create`/`stay.assign` land in S3c.
+/// One definition reservation row (`pms-import.ts:13-15`): the full row
+/// [`plan_import_reservation_row`] consumes.
 #[derive(Clone, Copy, Debug)]
 pub struct ImportReservationRow<'a> {
     pub key: &'a str,
@@ -1470,6 +2446,207 @@ pub struct ImportReservationRow<'a> {
     pub opening_deposit: i64,
 }
 
+/// Batch/actor facts one import reservation row runs under
+/// (`import.ts:151,200-242`): the deterministic-id batch, cutover and
+/// business dates, actor, definition source and nightly pricing.
+#[derive(Clone, Copy, Debug)]
+pub struct ImportReservationContext<'a> {
+    pub batch_id: &'a str,
+    pub cutover_date: &'a str,
+    pub business_date: &'a str,
+    pub user_id: &'a str,
+    pub source: &'a str,
+    pub pricing: PricingConfig,
+    pub now: i64,
+}
+
+/// Simulate one definition reservation row (`import.ts:200-242`): the
+/// opening rules, key resolution in retained order (guests, roomTypes,
+/// rates — then rooms only after `reservation.create` succeeds),
+/// `reservation.create` with the arrival clamped to cutover, the
+/// optional `stay.assign`, the manual opening mutations (arrival
+/// rewrite, in-house state/`checkedInAt`/segment starts, reservation
+/// history overwrite, guest-account `partyId` and opening pockets —
+/// none of them touch versions), the synthetic opening entries, and the
+/// resulting [`ImportLink`]. On failure the caller rolls the snapshot
+/// back (`simulate_row`).
+#[allow(clippy::too_many_arguments)]
+pub fn plan_import_reservation_row(
+    records: &mut Vec<PmsRecord>,
+    row: &ImportReservationRow<'_>,
+    guests_definition: &[ImportGuestRow<'_>],
+    guest_ids: &HashMap<String, String>,
+    room_type_ids: &HashMap<String, String>,
+    rate_ids: &HashMap<String, String>,
+    room_ids: &HashMap<String, String>,
+    ctx: &ImportReservationContext<'_>,
+) -> Result<ImportLink, SimulateError> {
+    let key = ecma_trim(row.key).to_owned();
+    validate_reservation_opening(&ReservationOpeningInput {
+        arrival: row.arrival,
+        departure: row.departure,
+        state: row.state,
+        room_key: row.room_key,
+        cutover_date: ctx.cutover_date,
+        opening_due: row.opening_due,
+        opening_advance: row.opening_advance,
+        opening_advance_tax: row.opening_advance_tax,
+        opening_invoice_id: row.opening_invoice_id,
+    })?;
+    let guest_id = resolve_source_key(guest_ids, "guests", ecma_trim(row.guest_key))?.to_owned();
+    let type_id =
+        resolve_source_key(room_type_ids, "roomTypes", ecma_trim(row.type_key))?.to_owned();
+    let rate_id = resolve_source_key(rate_ids, "rates", ecma_trim(row.rate_key))?.to_owned();
+    let create_arrival = if row.arrival < ctx.cutover_date {
+        ctx.cutover_date
+    } else {
+        row.arrival
+    };
+    let uuid_strings: Vec<String> = (0..4)
+        .map(|ordinal| import_command_id(ctx.batch_id, "reservations", &key, ordinal))
+        .collect();
+    let uuids: Vec<&str> = uuid_strings.iter().map(String::as_str).collect();
+    let reservation_id = plan_reservation_create(
+        records,
+        &ReservationCreateInput {
+            guest_id: Some(guest_id),
+            guest: None,
+            source: ctx.source.to_owned(),
+            campaign_code: String::new(),
+            external_ref: key.clone(),
+            group_name: String::new(),
+            notes: String::new(),
+            block_id: String::new(),
+            payment_pending: false,
+            quote: None,
+            rooms: vec![ReservationLineInput {
+                type_id,
+                rate_id,
+                arrival: create_arrival.to_owned(),
+                departure: row.departure.to_owned(),
+                adults: row.adults,
+                child_ages: Vec::new(),
+                quantity: 1,
+            }],
+        },
+        &uuids,
+        &ReservationContext {
+            business_date: ctx.business_date,
+            property_id: "",
+            currency: "THB",
+            user_id: ctx.user_id,
+            now: ctx.now,
+            pricing: ctx.pricing,
+        },
+    )?;
+    let stay_id = records
+        .iter()
+        .find(|record| {
+            record.kind == "stay" && data_str(&record.data, "reservationId") == reservation_id
+        })
+        .map(|record| record.id.clone())
+        .ok_or_else(existing_record_missing_error)?;
+    if let Some(room_key) = row.room_key {
+        let room_id = resolve_source_key(room_ids, "rooms", ecma_trim(room_key))?.to_owned();
+        let task_id = import_command_id(ctx.batch_id, "assign", &key, 0);
+        plan_stay_assign(
+            records,
+            &StayAssignInput {
+                operation: StayAssignOperation::Assign,
+                stay_id: stay_id.clone(),
+                room_id,
+                reason: String::new(),
+            },
+            &task_id,
+            ctx.business_date,
+            ctx.user_id,
+            ctx.now,
+        )?;
+    }
+    let guest_account_id = {
+        let stay =
+            find_record_mut(records, "stay", &stay_id).ok_or_else(existing_record_missing_error)?;
+        let account_id = data_str(&stay.data, "guestAccountId").to_owned();
+        if let Some(object) = stay.data.as_object_mut() {
+            object.insert("arrival".into(), Value::from(row.arrival));
+            if row.state == "in_house" {
+                object.insert("state".into(), Value::from("in_house"));
+                object.insert("checkedInAt".into(), Value::from(ctx.now));
+                if let Some(segments) = object.get_mut("segments").and_then(Value::as_array_mut) {
+                    for segment in segments {
+                        if let Some(segment_object) = segment.as_object_mut() {
+                            segment_object.insert("from".into(), Value::from(row.arrival));
+                        }
+                    }
+                }
+            }
+        }
+        account_id
+    };
+    {
+        let reservation = find_record_mut(records, "reservation", &reservation_id)
+            .ok_or_else(existing_record_missing_error)?;
+        if let Some(object) = reservation.data.as_object_mut() {
+            object.insert(
+                "history".into(),
+                serde_json::json!([{
+                    "at": ctx.now,
+                    "actor": ctx.user_id,
+                    "action": format!(
+                        "Imported at cutover {}; historical charges remain in opening journal",
+                        ctx.cutover_date
+                    ),
+                }]),
+            );
+        }
+    }
+    {
+        let party_id = guests_definition
+            .iter()
+            .find(|guest| ecma_trim(guest.key) == ecma_trim(row.guest_key))
+            .and_then(|guest| guest.party_id)
+            .filter(|party| !party.is_empty())
+            .map(str::to_owned);
+        let account = find_record_mut(records, "guest_account", &guest_account_id)
+            .ok_or_else(existing_record_missing_error)?;
+        if let Some(object) = account.data.as_object_mut() {
+            if let Some(party_id) = party_id {
+                object.insert("partyId".into(), Value::from(party_id));
+            }
+            object.insert("due".into(), Value::from(row.opening_due));
+            object.insert("advance".into(), Value::from(row.opening_advance));
+            object.insert("advanceTax".into(), Value::from(row.opening_advance_tax));
+            object.insert("deposit".into(), Value::from(row.opening_deposit));
+        }
+    }
+    for fact in opening_pocket_facts(
+        ctx.batch_id,
+        &key,
+        row.opening_due,
+        row.opening_advance,
+        row.opening_deposit,
+    ) {
+        records.push(opening_entry_record(&OpeningEntryInput {
+            batch_id: ctx.batch_id,
+            reservation_key: &key,
+            pocket: fact.pocket,
+            total: fact.total,
+            guest_account_id: &guest_account_id,
+            stay_id: &stay_id,
+            cutover_date: ctx.cutover_date,
+            source: ctx.source,
+            user_id: ctx.user_id,
+            now: ctx.now,
+        }));
+    }
+    Ok(ImportLink {
+        source_key: key,
+        guest_account_id,
+        reservation_id,
+        opening_invoice_id: row.opening_invoice_id.map(str::to_owned),
+    })
+}
+
 /// The definition categories in retained simulate order
 /// (`import.ts:192-200`): roomTypes, rooms, rates, guests, reservations.
 #[derive(Clone, Copy, Debug, Default)]
@@ -1484,8 +2661,11 @@ pub struct ImportDefinition<'a> {
 /// Inputs for one simulation run. `cutover_date` is the definition's
 /// cutover (opening rules; `import.ts:204-211,236`); `business_date` is
 /// the snapshot property's business date the engine reads (group
-/// release checks in `reconcileCapacity`). The retained flow requires
-/// them equal (`checkCutover`, `import.ts:247-254`) before simulating;
+/// release checks in `reconcileCapacity`); `user_id`/`source` are the
+/// retained simulation actor and definition source the reservation rows
+/// stamp (`import.ts:151,212,226`); `pricing` is the property tax config
+/// nightly prices read. The retained flow requires cutover and business
+/// date equal (`checkCutover`, `import.ts:247-254`) before simulating;
 /// enforcing that stays with the preview/approve wiring point.
 #[derive(Clone, Copy, Debug)]
 pub struct SimulateInput<'a> {
@@ -1493,12 +2673,14 @@ pub struct SimulateInput<'a> {
     pub cutover_date: &'a str,
     pub business_date: &'a str,
     pub now: i64,
+    pub user_id: &'a str,
+    pub source: &'a str,
+    pub pricing: PricingConfig,
     pub definition: ImportDefinition<'a>,
 }
 
 /// One simulation result: the mutated snapshot records, the retained
-/// preview report, and the reservation links (empty until S3c builds
-/// `reservation.create`).
+/// preview report, and the reservation links in successful-row order.
 #[derive(Clone, Debug)]
 pub struct SimulateOutput {
     pub records: Vec<PmsRecord>,
@@ -1536,15 +2718,15 @@ fn collect_row(
 }
 
 /// The retained `simulate` (`import.ts:151-246`) over an in-memory
-/// snapshot, for the categories with planners (S3b): room types, rooms,
-/// rates and guests run their engine commands row by row with duplicate
-/// rejection and per-row rollback; reservation rows run the opening
-/// rules and key resolution only (counts and opening totals are derived
-/// over every reservation row before any row runs, as in TS). Abort-
-/// class failures (Zod-shaped, missing `existingId`, over-long date
-/// ranges) return `Err` with no report, exactly as the TS simulation
-/// throws; semantic failures collect into `report.errors` in row order
-/// and `canApprove` is `errors.is_empty()`.
+/// snapshot: every category runs its engine commands row by row with
+/// duplicate rejection and per-row rollback; reservation rows run the
+/// full S3c sequence (see [`plan_import_reservation_row`]) and collect
+/// their links. Counts and opening totals are derived over every
+/// reservation row before any row runs, as in TS. Abort-class failures
+/// (Zod-shaped, missing `existingId`, over-long date ranges) return
+/// `Err` with no report, exactly as the TS simulation throws; semantic
+/// failures collect into `report.errors` in row order and `canApprove`
+/// is `errors.is_empty()`.
 pub fn simulate_import(
     initial_records: Vec<PmsRecord>,
     input: &SimulateInput<'_>,
@@ -1632,40 +2814,49 @@ pub fn simulate_import(
             |records| plan_import_guest_row(records, input.batch_id, row, input.now),
         )?;
     }
+    let mut links: Vec<ImportLink> = Vec::new();
     for row in definition.reservations {
         let key = ecma_trim(row.key).to_owned();
-        collect_row(
+        let mut pending_link: Option<ImportLink> = None;
+        let link_slot = &mut pending_link;
+        let ctx = ImportReservationContext {
+            batch_id: input.batch_id,
+            cutover_date: input.cutover_date,
+            business_date: input.business_date,
+            user_id: input.user_id,
+            source: input.source,
+            pricing: input.pricing,
+            now: input.now,
+        };
+        let result = simulate_row(
             &mut records,
             "reservations",
             &key,
             &mut reservations,
-            &mut errors,
-            |_records| {
-                validate_reservation_opening(&ReservationOpeningInput {
-                    arrival: row.arrival,
-                    departure: row.departure,
-                    state: row.state,
-                    room_key: row.room_key,
-                    cutover_date: input.cutover_date,
-                    opening_due: row.opening_due,
-                    opening_advance: row.opening_advance,
-                    opening_advance_tax: row.opening_advance_tax,
-                    opening_invoice_id: row.opening_invoice_id,
-                })?;
-                resolve_source_key(&guests, "guests", ecma_trim(row.guest_key))?;
-                resolve_source_key(&room_types, "roomTypes", ecma_trim(row.type_key))?;
-                resolve_source_key(&rates, "rates", ecma_trim(row.rate_key))?;
-                if let Some(room_key) = row.room_key {
-                    resolve_source_key(&rooms, "rooms", ecma_trim(room_key))?;
-                }
-                // S3c: reservation.create consumes ordinal 0 for the
-                // reservation id; until it lands the map claim carries
-                // that would-be id and no record is mutated. (The
-                // closure borrows the category maps immutably, which is
-                // why they are read here rather than inside simulate_row.)
-                Ok(import_command_id(input.batch_id, "reservations", &key, 0))
+            |records| {
+                let link = plan_import_reservation_row(
+                    records,
+                    row,
+                    definition.guests,
+                    &guests,
+                    &room_types,
+                    &rates,
+                    &rooms,
+                    &ctx,
+                )?;
+                *link_slot = Some(link.clone());
+                Ok(link.reservation_id)
             },
-        )?;
+        );
+        match result {
+            Ok(_) => {
+                if let Some(link) = pending_link {
+                    links.push(link);
+                }
+            }
+            Err(error) if error.abort => return Err(error),
+            Err(error) => errors.push(error.to_report_error("reservations", &key)),
+        }
     }
     let can_approve = errors.is_empty();
     Ok(SimulateOutput {
@@ -1676,7 +2867,7 @@ pub fn simulate_import(
             totals,
             can_approve,
         },
-        links: Vec::new(),
+        links,
     })
 }
 
@@ -2257,14 +3448,12 @@ mod tests {
             );
         }
         // In-house on cutover with a room is fine.
-        assert!(
-            validate_reservation_opening(&ReservationOpeningInput {
-                state: "in_house",
-                arrival: "2026-01-01",
-                ..opening_input()
-            })
-            .is_ok()
-        );
+        assert!(validate_reservation_opening(&ReservationOpeningInput {
+            state: "in_house",
+            arrival: "2026-01-01",
+            ..opening_input()
+        })
+        .is_ok());
 
         let error = validate_reservation_opening(&ReservationOpeningInput {
             opening_advance_tax: 501,
@@ -2287,14 +3476,12 @@ mod tests {
             error.message,
             "Opening receivables need the original Finance opening invoice ID."
         );
-        assert!(
-            validate_reservation_opening(&ReservationOpeningInput {
-                opening_due: 100,
-                opening_invoice_id: Some("inv-1"),
-                ..opening_input()
-            })
-            .is_ok()
-        );
+        assert!(validate_reservation_opening(&ReservationOpeningInput {
+            opening_due: 100,
+            opening_invoice_id: Some("inv-1"),
+            ..opening_input()
+        })
+        .is_ok());
 
         // Precedence: dates > room > tax > receivable.
         let error = validate_reservation_opening(&ReservationOpeningInput {
@@ -2776,6 +3963,9 @@ mod tests {
                 cutover_date: "2026-01-01",
                 business_date: "2026-01-01",
                 now: 42,
+                user_id: "user-1",
+                source: "legacy",
+                pricing: PricingConfig::default(),
                 definition,
             },
         )
@@ -2824,12 +4014,20 @@ mod tests {
         assert_eq!(output.report.totals.advance_tax, 200);
         assert_eq!(output.report.totals.deposit, 100);
         assert!(!output.report.can_approve);
-        assert!(
-            output.links.is_empty(),
-            "links arrive with S3c reservations"
+        // S3c: res1 links (guest account / reservation ids are the
+        // ordinal-2 / ordinal-1 reservation.create uuids); res2 failed.
+        assert_eq!(
+            output.links,
+            vec![ImportLink {
+                source_key: "res1".into(),
+                guest_account_id: "pms-import-fd1f553665e9e596f0def23c09f44ba3183ab71c".into(),
+                reservation_id: "pms-import-5f752f89f0b3b43e8e0232ea0eef59add5690188".into(),
+                opening_invoice_id: None,
+            }]
         );
-        // A_RECORDS: std/dlx types, room r1, rate base, guest g1 only.
-        assert_eq!(output.records.len(), 5);
+        // A_RECORDS plus res1's reservation/guest_account/stay and its
+        // advance+deposit opening entries; res2 rolled back wholly.
+        assert_eq!(output.records.len(), 10);
         assert_eq!(
             output.records[0].id,
             "pms-import-23b633aaea69b5cb071c0b5be493186ad3a0c072"
@@ -2881,7 +4079,11 @@ mod tests {
         assert!(first.report.errors.is_empty());
         assert!(first.report.can_approve);
         assert_eq!(first.report.totals.advance_tax, 50);
-        assert_eq!(first.records.len(), 7);
+        assert_eq!(first.links.len(), 2);
+        assert_eq!(first.links, second.links);
+        // 7 definition records + res1 (reservation/account/stay/2 entries)
+        // + res2 (reservation/account/stay/advance entry).
+        assert_eq!(first.records.len(), 16);
         assert_eq!(
             first.records[3].id,
             "pms-import-8006edc729a9bcf062024cb7805114dd85a45dbf"
@@ -2947,13 +4149,774 @@ mod tests {
             reservations: &reservations,
         })
         .unwrap();
-        assert!(
-            output
-                .report
-                .errors
-                .iter()
-                .any(|e| e.row == "guests.g1" && e.code == "PMS_IMPORT_DUPLICATE")
-        );
+        assert!(output
+            .report
+            .errors
+            .iter()
+            .any(|e| e.row == "guests.g1" && e.code == "PMS_IMPORT_DUPLICATE"));
         assert!(!output.report.can_approve);
+    }
+
+    // S3c golden provenance (2026-12-10, bun run against the retained TS
+    // engine `executePms`/`bookingQuote` with the simulate uuid derivation
+    // `id(batchId, category, key, String(ordinal++))`, harness transcribed
+    // from import.ts:151-245 around the real engine):
+    // - G1 reserved+room+openings, G2 in_house arrival rewrite, G3 tax
+    //   pricing (taxBps 700/serviceBps 1000), F_DUP_EXTERNAL, F_SOLD_OUT,
+    //   F_UNKNOWN_ROOM and F_RATE_UNAVAILABLE below are the harness
+    //   simulate() outputs (records/report/links verbatim; standalone-row
+    //   goldens adapt only the preloaded type/rate/guest/room ids).
+    // - QUOTE_STRING is JSON.stringify(bookingQuote(...)) verbatim;
+    //   QUOTE_OK/QUOTE_BAD, MISSING_RATE (plain Error abort), TOO_LONG
+    //   (plain Error abort), ASSIGN_MOVE and ASSIGN_OVERLAP are direct
+    //   executePms runs. Reservation ids confirm the engine consumption
+    //   order: ordinal 0 = number suffix uuid ("pms-impo" slice), 1 =
+    //   reservation, 2 = guest account, 3 = stay.
+
+    fn ts_engine_records() -> Vec<PmsRecord> {
+        vec![
+            record(
+                "type-1",
+                "room_type",
+                1,
+                1,
+                json!({"name": "Std", "capacity": 2, "amenities": ""}),
+            ),
+            record(
+                "room-1",
+                "room",
+                1,
+                1,
+                json!({
+                    "number": "101", "typeId": "type-1", "building": "", "floor": "",
+                    "active": true, "cleanliness": "dirty", "dnd": false,
+                    "observedOccupied": null
+                }),
+            ),
+            record(
+                "rate-1",
+                "rate",
+                1,
+                1,
+                json!({
+                    "name": "Base", "typeId": "type-1", "from": "2026-01-01",
+                    "to": "2026-12-31", "price": 100000, "extraAdult": 0,
+                    "includedGuests": 2, "minNights": 1, "maxNights": 365,
+                    "stopSell": false, "closedArrival": false,
+                    "closedDeparture": false, "market": "public", "partyId": "",
+                    "package": "", "active": true
+                }),
+            ),
+            record(
+                "guest-1",
+                "guest",
+                1,
+                1,
+                json!({
+                    "name": "Guest One", "email": "", "phone": "",
+                    "nationality": "", "documentRef": "", "notes": ""
+                }),
+            ),
+        ]
+    }
+
+    fn reservation_maps() -> (
+        HashMap<String, String>,
+        HashMap<String, String>,
+        HashMap<String, String>,
+        HashMap<String, String>,
+    ) {
+        (
+            HashMap::from([("g1".to_owned(), "guest-1".to_owned())]),
+            HashMap::from([("std".to_owned(), "type-1".to_owned())]),
+            HashMap::from([("base".to_owned(), "rate-1".to_owned())]),
+            HashMap::from([("r1".to_owned(), "room-1".to_owned())]),
+        )
+    }
+
+    fn ts_reservation_row() -> ImportReservationRow<'static> {
+        ImportReservationRow {
+            key: "res1",
+            guest_key: "g1",
+            type_key: "std",
+            rate_key: "base",
+            room_key: Some("r1"),
+            arrival: "2026-01-02",
+            departure: "2026-01-05",
+            adults: 1,
+            state: "reserved",
+            opening_invoice_id: Some("inv-1"),
+            opening_due: 700,
+            opening_advance: 500,
+            opening_advance_tax: 35,
+            opening_deposit: 100,
+        }
+    }
+
+    fn ts_guests_definition() -> Vec<ImportGuestRow<'static>> {
+        vec![ImportGuestRow {
+            key: "g1",
+            existing_id: None,
+            party_id: Some("party-9"),
+            name: "Guest One",
+            email: "",
+            phone: "",
+        }]
+    }
+
+    fn ts_row_ctx(pricing: PricingConfig) -> ImportReservationContext<'static> {
+        ImportReservationContext {
+            batch_id: "batch-1",
+            cutover_date: "2026-01-01",
+            business_date: "2026-01-01",
+            user_id: "user-1",
+            source: "legacy",
+            pricing,
+            now: 42,
+        }
+    }
+
+    #[test]
+    fn reservation_row_with_openings_matches_the_ts_g1_golden() {
+        let mut records = ts_engine_records();
+        let (guests, types, rates, rooms) = reservation_maps();
+        let link = plan_import_reservation_row(
+            &mut records,
+            &ts_reservation_row(),
+            &ts_guests_definition(),
+            &guests,
+            &types,
+            &rates,
+            &rooms,
+            &ts_row_ctx(PricingConfig::default()),
+        )
+        .unwrap();
+        assert_eq!(
+            link,
+            ImportLink {
+                source_key: "res1".into(),
+                guest_account_id: "pms-import-fd1f553665e9e596f0def23c09f44ba3183ab71c".into(),
+                reservation_id: "pms-import-5f752f89f0b3b43e8e0232ea0eef59add5690188".into(),
+                opening_invoice_id: Some("inv-1".into()),
+            }
+        );
+        // G1: number suffix is ordinal 0 sliced to 8 ("pms-impo");
+        // stay.assign touched stay+reservation (v2), then the manual
+        // history overwrite replaced the appended assign entry.
+        assert_eq!(
+            records[4],
+            record(
+                "pms-import-5f752f89f0b3b43e8e0232ea0eef59add5690188",
+                "reservation",
+                2,
+                42,
+                json!({
+                    "number": "PMS-20260101-pms-impo", "guestId": "guest-1",
+                    "source": "legacy", "campaignCode": "", "externalRef": "res1",
+                    "groupName": "", "notes": "", "state": "confirmed",
+                    "createdBy": "user-1",
+                    "history": [{
+                        "at": 42, "actor": "user-1",
+                        "action": "Imported at cutover 2026-01-01; historical charges remain in opening journal"
+                    }]
+                })
+            )
+        );
+        assert_eq!(
+            records[5],
+            record(
+                "pms-import-fd1f553665e9e596f0def23c09f44ba3183ab71c",
+                "guest_account",
+                1,
+                42,
+                json!({
+                    "guestId": "guest-1",
+                    "reservationId": "pms-import-5f752f89f0b3b43e8e0232ea0eef59add5690188",
+                    "name": "PMS-20260101-pms-impo · 1", "partyId": "party-9",
+                    "state": "open", "due": 700, "advance": 500,
+                    "advanceTax": 35, "deposit": 100
+                })
+            )
+        );
+        assert_eq!(
+            records[6],
+            record(
+                "pms-import-8c9f45c263496d1e6decdf38f68da9c76a6ce184",
+                "stay",
+                2,
+                42,
+                json!({
+                    "reservationId": "pms-import-5f752f89f0b3b43e8e0232ea0eef59add5690188",
+                    "guestId": "guest-1", "typeId": "type-1", "rateId": "rate-1",
+                    "roomId": "room-1", "arrival": "2026-01-02",
+                    "departure": "2026-01-05", "adults": 1, "childAges": [],
+                    "state": "reserved",
+                    "guestAccountId": "pms-import-fd1f553665e9e596f0def23c09f44ba3183ab71c",
+                    "prices": [
+                        {"date": "2026-01-02", "net": 100000, "service": 0, "tax": 0, "total": 100000},
+                        {"date": "2026-01-03", "net": 100000, "service": 0, "tax": 0, "total": 100000},
+                        {"date": "2026-01-04", "net": 100000, "service": 0, "tax": 0, "total": 100000}
+                    ],
+                    "segments": [{"roomId": "room-1", "from": "2026-01-02", "to": "2026-01-05"}]
+                })
+            )
+        );
+        assert_eq!(records.len(), 10);
+        assert_eq!(
+            records[7],
+            record(
+                "pms-import-d6d94317b04e3de761ed86b2b7a5971a5b51c3f2",
+                "entry",
+                1,
+                42,
+                json!({
+                    "guestAccountId": "pms-import-fd1f553665e9e596f0def23c09f44ba3183ab71c",
+                    "stayId": "pms-import-8c9f45c263496d1e6decdf38f68da9c76a6ce184",
+                    "date": "2026-01-01", "kind": "charge",
+                    "description": "Opening due · legacy res1", "total": 700,
+                    "net": 0, "service": 0, "tax": 0, "method": "opening",
+                    "reference": "batch-1", "sourceKey": "opening:batch-1:res1:due",
+                    "originalId": "", "shiftId": "", "actorId": "user-1", "at": 42
+                })
+            )
+        );
+        assert_eq!(records[8].data["kind"], json!("payment"));
+        assert_eq!(records[8].data["total"], json!(500));
+        assert_eq!(records[9].data["kind"], json!("deposit"));
+        assert_eq!(records[9].data["total"], json!(100));
+    }
+
+    #[test]
+    fn reservation_row_in_house_rewrites_arrival_like_the_ts_g2_golden() {
+        let mut records = ts_engine_records();
+        let (guests, types, rates, rooms) = reservation_maps();
+        let row = ImportReservationRow {
+            arrival: "2025-12-30",
+            departure: "2026-01-03",
+            adults: 2,
+            state: "in_house",
+            opening_invoice_id: None,
+            opening_due: 0,
+            opening_advance: 0,
+            opening_advance_tax: 0,
+            opening_deposit: 0,
+            ..ts_reservation_row()
+        };
+        let link = plan_import_reservation_row(
+            &mut records,
+            &row,
+            &ts_guests_definition(),
+            &guests,
+            &types,
+            &rates,
+            &rooms,
+            &ts_row_ctx(PricingConfig::default()),
+        )
+        .unwrap();
+        assert_eq!(link.opening_invoice_id, None);
+        let stay = find_record(&records, "stay", &records[6].id).unwrap();
+        // Created clamped to cutover (prices start 2026-01-01), assigned,
+        // then manually rewritten to the real arrival everywhere.
+        assert_eq!(stay.version, 2);
+        assert_eq!(
+            stay.data,
+            json!({
+                "reservationId": "pms-import-5f752f89f0b3b43e8e0232ea0eef59add5690188",
+                "guestId": "guest-1", "typeId": "type-1", "rateId": "rate-1",
+                "roomId": "room-1", "arrival": "2025-12-30",
+                "departure": "2026-01-03", "adults": 2, "childAges": [],
+                "state": "in_house", "checkedInAt": 42,
+                "guestAccountId": "pms-import-fd1f553665e9e596f0def23c09f44ba3183ab71c",
+                "prices": [
+                    {"date": "2026-01-01", "net": 100000, "service": 0, "tax": 0, "total": 100000},
+                    {"date": "2026-01-02", "net": 100000, "service": 0, "tax": 0, "total": 100000}
+                ],
+                "segments": [{"roomId": "room-1", "from": "2025-12-30", "to": "2026-01-03"}]
+            })
+        );
+        assert!(
+            records.iter().all(|record| record.kind != "entry"),
+            "zero openings synthesize no entries"
+        );
+        assert_eq!(records.len(), 7);
+    }
+
+    #[test]
+    fn reservation_row_tax_pricing_matches_the_ts_g3_golden() {
+        let mut records = ts_engine_records();
+        let (guests, types, rates, rooms) = reservation_maps();
+        let row = ImportReservationRow {
+            room_key: None,
+            arrival: "2026-01-02",
+            departure: "2026-01-04",
+            adults: 2,
+            opening_invoice_id: None,
+            opening_due: 0,
+            opening_advance: 250,
+            opening_advance_tax: 0,
+            opening_deposit: 0,
+            ..ts_reservation_row()
+        };
+        plan_import_reservation_row(
+            &mut records,
+            &row,
+            &ts_guests_definition(),
+            &guests,
+            &types,
+            &rates,
+            &rooms,
+            &ts_row_ctx(PricingConfig {
+                tax_bps: 700,
+                service_bps: 1000,
+                tax_inclusive: false,
+            }),
+        )
+        .unwrap();
+        let stay = &records[6];
+        assert_eq!(stay.version, 1, "no assign: manual rewrite never touches");
+        assert_eq!(
+            stay.data["prices"],
+            json!([
+                {"date": "2026-01-02", "net": 100000, "service": 10000, "tax": 7700, "total": 117700},
+                {"date": "2026-01-03", "net": 100000, "service": 10000, "tax": 7700, "total": 117700}
+            ])
+        );
+        assert_eq!(records[4].version, 1);
+        assert_eq!(records[5].data["advance"], json!(250));
+        assert_eq!(records.len(), 8, "one advance entry appended");
+    }
+
+    fn standalone_create_input(quote: Option<String>) -> ReservationCreateInput {
+        ReservationCreateInput {
+            guest_id: Some("guest-1".into()),
+            guest: None,
+            source: "legacy".into(),
+            campaign_code: String::new(),
+            external_ref: "res1".into(),
+            group_name: String::new(),
+            notes: String::new(),
+            block_id: String::new(),
+            payment_pending: false,
+            quote,
+            rooms: vec![ReservationLineInput {
+                type_id: "type-1".into(),
+                rate_id: "rate-1".into(),
+                arrival: "2026-01-02".into(),
+                departure: "2026-01-05".into(),
+                adults: 1,
+                child_ages: Vec::new(),
+                quantity: 1,
+            }],
+        }
+    }
+
+    fn standalone_ctx() -> ReservationContext<'static> {
+        ReservationContext {
+            business_date: "2026-01-01",
+            property_id: "prop-1",
+            currency: "THB",
+            user_id: "user-1",
+            now: 42,
+            pricing: PricingConfig::default(),
+        }
+    }
+
+    fn standalone_uuids() -> Vec<String> {
+        (0..4)
+            .map(|ordinal| import_command_id("batch-1", "reservations", "res1", ordinal))
+            .collect()
+    }
+
+    const QUOTE_STRING: &str = "{\"propertyId\":\"prop-1\",\"currency\":\"THB\",\"lines\":[{\"typeId\":\"type-1\",\"rateId\":\"rate-1\",\"arrival\":\"2026-01-02\",\"departure\":\"2026-01-05\",\"adults\":1,\"childAges\":[],\"quantity\":1,\"roomName\":\"Std\",\"rateName\":\"Base\",\"inclusions\":\"\",\"nights\":[{\"date\":\"2026-01-02\",\"net\":100000,\"service\":0,\"tax\":0,\"total\":100000},{\"date\":\"2026-01-03\",\"net\":100000,\"service\":0,\"tax\":0,\"total\":100000},{\"date\":\"2026-01-04\",\"net\":100000,\"service\":0,\"tax\":0,\"total\":100000}],\"total\":300000,\"dueNow\":0,\"dueAtHotel\":300000,\"collection\":{\"method\":\"pay_at_hotel\",\"depositPercent\":30,\"changesAllowed\":true}}],\"total\":300000,\"dueNow\":0,\"dueAtHotel\":300000}";
+
+    #[test]
+    fn reservation_create_quote_verification_matches_the_ts_goldens() {
+        let uuid_strings = standalone_uuids();
+        let uuids: Vec<&str> = uuid_strings.iter().map(String::as_str).collect();
+        // QUOTE_BAD: stale quote string collects before any insert.
+        let mut records = ts_engine_records();
+        let error = plan_reservation_create(
+            &mut records,
+            &standalone_create_input(Some("bogus".into())),
+            &uuids,
+            &standalone_ctx(),
+        )
+        .unwrap_err();
+        assert_eq!(error.code, "PMS_QUOTE_CHANGED");
+        assert_eq!(
+            error.message,
+            "Price or policy changed. Review a fresh quote before confirming"
+        );
+        assert!(!error.abort);
+        assert_eq!(records.len(), 4);
+        // QUOTE_OK: the verbatim TS quote string confirms.
+        let mut records = ts_engine_records();
+        let id = plan_reservation_create(
+            &mut records,
+            &standalone_create_input(Some(QUOTE_STRING.into())),
+            &uuids,
+            &standalone_ctx(),
+        )
+        .unwrap();
+        assert_eq!(id, "pms-import-5f752f89f0b3b43e8e0232ea0eef59add5690188");
+        assert_eq!(records[4].version, 1);
+        assert_eq!(
+            records[4].data["history"],
+            json!([{"at": 42, "actor": "user-1", "action": "Reservation confirmed"}])
+        );
+        assert_eq!(records[6].data["roomId"], json!(""));
+        assert_eq!(records[6].data["segments"], json!([]));
+    }
+
+    #[test]
+    fn reservation_create_missing_rate_and_overlong_stay_abort_like_ts() {
+        let uuid_strings = standalone_uuids();
+        let uuids: Vec<&str> = uuid_strings.iter().map(String::as_str).collect();
+        // MISSING_RATE: plain record() Error escapes the TS row (abort).
+        let mut records = ts_engine_records();
+        let mut input = standalone_create_input(None);
+        input.rooms[0].rate_id = "missing-rate".into();
+        let error =
+            plan_reservation_create(&mut records, &input, &uuids, &standalone_ctx()).unwrap_err();
+        assert!(error.abort);
+        assert_eq!(error.code, "PMS_RECORD_NOT_FOUND");
+        assert_eq!(error.message, "PMS_RECORD_NOT_FOUND");
+        assert_eq!(records.len(), 4);
+        // TOO_LONG: dates() plain Error past 730 nights aborts likewise.
+        let mut input = standalone_create_input(None);
+        input.rooms[0].departure = "2028-01-10".into();
+        let error =
+            plan_reservation_create(&mut records, &input, &uuids, &standalone_ctx()).unwrap_err();
+        assert!(error.abort);
+        assert_eq!(error.code, "PMS_STAY_TOO_LONG");
+        assert_eq!(error.message, "PMS_STAY_TOO_LONG");
+        assert_eq!(records.len(), 4);
+    }
+
+    #[test]
+    fn stay_assign_in_house_move_matches_the_ts_golden() {
+        let mut records = ts_engine_records();
+        records.push(record(
+            "room-2",
+            "room",
+            2,
+            1,
+            json!({
+                "number": "102", "typeId": "type-1", "building": "", "floor": "",
+                "active": true, "cleanliness": "inspected", "dnd": false,
+                "observedOccupied": null
+            }),
+        ));
+        records.push(record(
+            "res-1",
+            "reservation",
+            1,
+            1,
+            json!({
+                "number": "PMS-X", "guestId": "guest-1", "source": "legacy",
+                "campaignCode": "", "externalRef": "", "groupName": "", "notes": "",
+                "state": "confirmed", "createdBy": "x",
+                "history": [{"at": 1, "actor": "x", "action": "Reservation confirmed"}]
+            }),
+        ));
+        records.push(record(
+            "stay-1",
+            "stay",
+            3,
+            1,
+            json!({
+                "reservationId": "res-1", "guestId": "guest-1", "typeId": "type-1",
+                "rateId": "rate-1", "roomId": "room-1", "arrival": "2026-01-01",
+                "departure": "2026-01-04", "adults": 1, "childAges": [],
+                "state": "in_house", "checkedInAt": 9, "guestAccountId": "ga-1",
+                "prices": [],
+                "segments": [{"roomId": "room-1", "from": "2026-01-01", "to": "2026-01-04"}]
+            }),
+        ));
+        records.push(record(
+            "task-1",
+            "task",
+            1,
+            1,
+            json!({
+                "roomCycle": 0, "roomId": "room-1", "type": "cleaning",
+                "stayId": "", "date": "2026-01-01", "assigneeId": "",
+                "priority": "normal", "state": "pending", "checklist": [],
+                "checked": [], "notes": "", "completedBy": "", "inspectedBy": ""
+            }),
+        ));
+        let id = plan_stay_assign(
+            &mut records,
+            &StayAssignInput {
+                operation: StayAssignOperation::Assign,
+                stay_id: "stay-1".into(),
+                room_id: "room-2".into(),
+                reason: String::new(),
+            },
+            "pms-import-ac9f0d2e87fcd3c76bd499cd3936b4dfe517dc86",
+            "2026-01-01",
+            "user-1",
+            42,
+        )
+        .unwrap();
+        assert_eq!(id, "stay-1");
+        // ASSIGN_MOVE: old room dirtied to cycle 1, task superseded,
+        // departure task minted, stay segment rewritten, history appended.
+        let old_room = find_record(&records, "room", "room-1").unwrap();
+        assert_eq!(old_room.version, 2);
+        assert_eq!(old_room.data["cleanliness"], json!("dirty"));
+        assert_eq!(old_room.data["cleaningCycle"], json!(1));
+        let task = find_record(&records, "task", "task-1").unwrap();
+        assert_eq!(task.version, 2);
+        assert_eq!(task.data["state"], json!("superseded"));
+        assert_eq!(
+            records.last().unwrap(),
+            &record(
+                "pms-import-ac9f0d2e87fcd3c76bd499cd3936b4dfe517dc86",
+                "task",
+                1,
+                42,
+                json!({
+                    "roomCycle": 1, "roomId": "room-1", "type": "departure",
+                    "stayId": "stay-1", "date": "2026-01-01", "assigneeId": "",
+                    "priority": "urgent", "state": "pending",
+                    "checklist": ["Bathroom", "Bed and linen", "Floor and dust", "Minibar", "Equipment and safety"],
+                    "checked": [], "notes": "", "completedBy": "", "inspectedBy": ""
+                })
+            )
+        );
+        let stay = find_record(&records, "stay", "stay-1").unwrap();
+        assert_eq!(stay.version, 4);
+        assert_eq!(stay.data["roomId"], json!("room-2"));
+        assert_eq!(
+            stay.data["segments"],
+            json!([{"roomId": "room-2", "from": "2026-01-01", "to": "2026-01-04"}])
+        );
+        let reservation = find_record(&records, "reservation", "res-1").unwrap();
+        assert_eq!(reservation.version, 2);
+        assert_eq!(
+            reservation.data["history"],
+            json!([
+                {"at": 1, "actor": "x", "action": "Reservation confirmed"},
+                {"at": 42, "actor": "user-1", "action": "stay assign"}
+            ])
+        );
+    }
+
+    #[test]
+    fn stay_assign_overlap_collects_like_the_ts_engine() {
+        let mut records = ts_engine_records();
+        records.push(stay_record(
+            "stay-1",
+            "type-1",
+            "reserved",
+            "2026-01-02",
+            "2026-01-04",
+            1,
+            json!([]),
+            json!([]),
+        ));
+        records.push(stay_record(
+            "stay-2",
+            "type-1",
+            "reserved",
+            "2026-01-02",
+            "2026-01-04",
+            1,
+            json!([]),
+            json!([{"roomId": "room-1", "from": "2026-01-02", "to": "2026-01-04"}]),
+        ));
+        let error = plan_stay_assign(
+            &mut records,
+            &StayAssignInput {
+                operation: StayAssignOperation::Assign,
+                stay_id: "stay-1".into(),
+                room_id: "room-1".into(),
+                reason: String::new(),
+            },
+            "unused-task",
+            "2026-01-01",
+            "user-1",
+            42,
+        )
+        .unwrap_err();
+        assert_eq!(error.code, "PMS_ROOM_OVERLAP");
+        assert_eq!(error.message, "This room is assigned to another stay");
+        assert!(!error.abort);
+        assert_eq!(find_record(&records, "stay", "stay-1").unwrap().version, 1);
+    }
+
+    fn simulate_with_initial(
+        initial: Vec<PmsRecord>,
+        definition: ImportDefinition<'_>,
+    ) -> Result<SimulateOutput, SimulateError> {
+        simulate_import(
+            initial,
+            &SimulateInput {
+                batch_id: "batch-1",
+                cutover_date: "2026-01-01",
+                business_date: "2026-01-01",
+                now: 42,
+                user_id: "user-1",
+                source: "legacy",
+                pricing: PricingConfig::default(),
+                definition,
+            },
+        )
+    }
+
+    #[test]
+    fn simulate_reservation_failures_collect_and_roll_back_like_ts() {
+        let types = vec![ImportRoomTypeRow {
+            key: "std",
+            existing_id: None,
+            name: "Standard",
+            capacity: 2,
+            amenities: "",
+        }];
+        let rooms = vec![ImportRoomRow {
+            key: "r1",
+            existing_id: None,
+            number: "101",
+            type_key: "std",
+            building: "",
+            floor: "",
+        }];
+        let guests = vec![ImportGuestRow {
+            key: "g1",
+            existing_id: None,
+            party_id: None,
+            name: "Guest One",
+            email: "",
+            phone: "",
+        }];
+        let definition = |reservations: &'static [ImportReservationRow<'static>],
+                          rate_to: &'static str| {
+            // Leaked only inside this test to satisfy the borrowed rows.
+            let rates = vec![ImportRateRow {
+                key: "base",
+                existing_id: None,
+                name: "Base",
+                type_key: "std",
+                from: "2026-01-01",
+                to: rate_to,
+                price_minor: 100_000,
+            }];
+            let rates: &'static [ImportRateRow<'static>] = Box::leak(rates.into_boxed_slice());
+            (
+                rates,
+                ImportDefinition {
+                    room_types: &types,
+                    rooms: &rooms,
+                    rates,
+                    guests: &guests,
+                    reservations,
+                },
+            )
+        };
+        let plain_row = |key: &'static str| ImportReservationRow {
+            key,
+            guest_key: "g1",
+            type_key: "std",
+            rate_key: "base",
+            room_key: None,
+            arrival: "2026-01-02",
+            departure: "2026-01-05",
+            adults: 1,
+            state: "reserved",
+            opening_invoice_id: None,
+            opening_due: 0,
+            opening_advance: 0,
+            opening_advance_tax: 0,
+            opening_deposit: 0,
+        };
+
+        // F_SOLD_OUT: second same-night reservation cannot quote.
+        let rows: &'static [ImportReservationRow<'static>] =
+            Box::leak(vec![plain_row("res1"), plain_row("res2")].into_boxed_slice());
+        let (_, def) = definition(rows, "2026-12-31");
+        let output = simulate_with_initial(Vec::new(), def).unwrap();
+        assert_eq!(
+            output.report.errors,
+            vec![PreviewReportError {
+                row: "reservations.res2".into(),
+                code: "PMS_SOLD_OUT".into(),
+                message: "Not enough rooms on 2026-01-02".into(),
+            }]
+        );
+        assert_eq!(output.links.len(), 1);
+        assert_eq!(output.records.len(), 7);
+
+        // F_UNKNOWN_ROOM: room resolves after create; rollback erases it.
+        let mut row = plain_row("res1");
+        row.room_key = Some("nope");
+        let rows: &'static [ImportReservationRow<'static>] =
+            Box::leak(vec![row].into_boxed_slice());
+        let (_, def) = definition(rows, "2026-12-31");
+        let output = simulate_with_initial(Vec::new(), def).unwrap();
+        assert_eq!(
+            output.report.errors,
+            vec![PreviewReportError {
+                row: "reservations.res1".into(),
+                code: "PMS_IMPORT_REFERENCE".into(),
+                message: "Unknown rooms key: nope".into(),
+            }]
+        );
+        assert!(output.links.is_empty());
+        assert_eq!(output.records.len(), 4);
+
+        // F_RATE_UNAVAILABLE: departure past the rate period + 1 day.
+        let rows: &'static [ImportReservationRow<'static>] =
+            Box::leak(vec![plain_row("res1")].into_boxed_slice());
+        let (_, def) = definition(rows, "2026-01-02");
+        let output = simulate_with_initial(Vec::new(), def).unwrap();
+        assert_eq!(
+            output.report.errors,
+            vec![PreviewReportError {
+                row: "reservations.res1".into(),
+                code: "PMS_RATE_UNAVAILABLE".into(),
+                message: "Rate is unavailable for these dates".into(),
+            }]
+        );
+        assert_eq!(output.records.len(), 4);
+
+        // F_DUP_EXTERNAL: pre-existing channel reference for res1.
+        let pre = record(
+            "res-old",
+            "reservation",
+            1,
+            1,
+            json!({
+                "number": "OLD", "guestId": "g-old", "source": "legacy",
+                "campaignCode": "", "externalRef": "res1", "groupName": "",
+                "notes": "", "state": "confirmed", "createdBy": "x", "history": []
+            }),
+        );
+        let rows: &'static [ImportReservationRow<'static>] =
+            Box::leak(vec![plain_row("res1")].into_boxed_slice());
+        let (_, def) = definition(rows, "2026-12-31");
+        let output = simulate_with_initial(vec![pre], def).unwrap();
+        assert_eq!(
+            output.report.errors,
+            vec![PreviewReportError {
+                row: "reservations.res1".into(),
+                code: "PMS_EXTERNAL_REF_EXISTS".into(),
+                message: "A booking reference for this channel already exists".into(),
+            }]
+        );
+        assert!(output.links.is_empty());
+        assert_eq!(output.records.len(), 5);
+
+        // Duplicate source key collects; the first row still links.
+        let rows: &'static [ImportReservationRow<'static>] =
+            Box::leak(vec![plain_row("res1"), plain_row("res1")].into_boxed_slice());
+        let (_, def) = definition(rows, "2026-12-31");
+        let output = simulate_with_initial(Vec::new(), def).unwrap();
+        assert!(output.report.errors.iter().any(|error| {
+            error.row == "reservations.res1"
+                && error.code == "PMS_IMPORT_DUPLICATE"
+                && error.message == "Duplicate source key: res1"
+        }));
+        assert_eq!(output.links.len(), 1);
     }
 }
