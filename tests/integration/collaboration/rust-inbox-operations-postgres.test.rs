@@ -3,7 +3,11 @@
 //! Each gate mirrors its TypeScript oracle. Exceptions settle the reader
 //! role and the operations module before the scoped candidate read (the
 //! external native work source has no caller-transaction equivalent, so
-//! field-service rows fail closed with the fallback 404). Tasks settle
+//! field-service rows fail closed with the fallback 404), then re-prove
+//! the linked source: `staff_task` through the task proof and every other
+//! kind through the bound exception-source policy (stubbed here; the
+//! owner-native composition binding is slice D), failing closed when no
+//! policy is bound. Tasks settle
 //! the project purchase for project tasks and the social source, the work
 //! authority and the capability history for ordinary tasks before the
 //! scoped participant read; a linked source post must itself resolve.
@@ -20,14 +24,16 @@
 #[path = "../../support/rust-postgres.rs"]
 mod fixture;
 use erpx_collaboration_server::public::inbox::{
-    InboxTarget, InboxTargetPort, OperationsInboxTargets, PgInboxTargets,
+    ExceptionSourceFuture, ExceptionSourcePolicy, InboxPostFuture, InboxPostPolicy, InboxTarget,
+    InboxTargetPort, OperationsInboxTargets, PgInboxTargets,
 };
 use erpx_commercial_server::public::purchases::PackageEnforcementMode;
 use erpx_platform_runtime_server::public::postgres::{
     DatabasePool, MigrationTrack, PgTransactionError, PgUnitOfWork, TransactionOptions,
     load_migrations, migrate_database,
 };
-use erpx_platform_shared_server::public::BusinessError;
+use erpx_platform_shared_server::public::{BusinessError, FailureKind};
+use std::sync::Arc;
 
 async fn seed(pool: &DatabasePool) {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
@@ -59,6 +65,11 @@ async fn seed(pool: &DatabasePool) {
          ('pol-1','co','ops','Default',1,'[]',60,'maker',1,1); \
          INSERT INTO operations_exceptions(id,company_id,branch_id,department_id,area,source_kind,source_id,source_version,source_reference_json,policy_id,policy_snapshot_json,title,issue,priority,owner_id,status,due_at,created_by,created_at,updated_at) VALUES \
          ('exc-1','co','br',NULL,'ops','staff_task','t-1',1,'{}','pol-1','{}','Jam','Stuck','normal','user-1','open',1,'maker',1,1), \
+         ('exc-commerce','co','br',NULL,'ops','commerce_order','ord-1',1,'{}','pol-1','{}','Order jam','Stuck','normal','user-1','open',1,'maker',1,1), \
+         ('exc-support','co','br',NULL,'ops','support_ticket','ticket-1',1,'{}','pol-1','{}','Ticket jam','Stuck','normal','user-1','open',1,'maker',1,1), \
+         ('exc-pos','co','br',NULL,'ops','pos_sale','sale-1',1,'{}','pol-1','{}','Sale jam','Stuck','normal','user-1','open',1,'maker',1,1), \
+         ('exc-pms','co','br',NULL,'ops','pms_record','pms-1',1,'{}','pol-1','{}','PMS jam','Stuck','normal','user-1','open',1,'maker',1,1), \
+         ('exc-asset','co','br',NULL,'ops','asset','asset-1',1,'{}','pol-1','{}','Asset jam','Stuck','normal','user-1','open',1,'maker',1,1), \
          ('exc-field','co','br',NULL,'ops','field_service_order','job-1',1,'{}','pol-1','{}','Field jam','Stuck onsite','normal','user-1','open',1,'maker',1,1); \
          INSERT INTO staff_projects(id,company_id,title,owner_user_id,created_at,updated_at) VALUES \
          ('proj-1','co','Build','user-9',1,1); \
@@ -203,6 +214,274 @@ fn denied(
         Err(PgTransactionError::Business(error)) => (error.code, error.message),
         _ => panic!("expected an oracle denial, got {result:?}"),
     }
+}
+
+/// Stub owner proof: only the listed (kind, id) linked sources are visible,
+/// standing in for the owner-native `visibleSourceRecord` binding.
+struct StubSources(Vec<(&'static str, &'static str)>);
+
+impl ExceptionSourcePolicy for StubSources {
+    fn visible<'a>(
+        &'a self,
+        _connection: &'a mut sqlx::PgConnection,
+        source_kind: &'a str,
+        source_id: &'a str,
+    ) -> ExceptionSourceFuture<'a> {
+        Box::pin(async move {
+            Ok(self
+                .0
+                .iter()
+                .any(|(kind, id)| *kind == source_kind && *id == source_id))
+        })
+    }
+}
+
+struct DenyingSources;
+
+impl ExceptionSourcePolicy for DenyingSources {
+    fn visible<'a>(
+        &'a self,
+        _connection: &'a mut sqlx::PgConnection,
+        _source_kind: &'a str,
+        _source_id: &'a str,
+    ) -> ExceptionSourceFuture<'a> {
+        Box::pin(async move {
+            Err(BusinessError::new(
+                FailureKind::Forbidden,
+                "PERMISSION_REQUIRED",
+                "Your selected role does not grant this permission.",
+            ))
+        })
+    }
+}
+
+struct UnavailableSources;
+
+impl ExceptionSourcePolicy for UnavailableSources {
+    fn visible<'a>(
+        &'a self,
+        _connection: &'a mut sqlx::PgConnection,
+        _source_kind: &'a str,
+        _source_id: &'a str,
+    ) -> ExceptionSourceFuture<'a> {
+        Box::pin(async move {
+            Err(BusinessError::new(
+                FailureKind::Unavailable,
+                "INBOX_TARGET_QUERY_FAILED",
+                "The Inbox destination is unavailable.",
+            ))
+        })
+    }
+}
+
+struct AllowPosts;
+
+impl InboxPostPolicy for AllowPosts {
+    fn visible<'a>(
+        &'a self,
+        _connection: &'a mut sqlx::PgConnection,
+        _post_id: &'a str,
+    ) -> InboxPostFuture<'a> {
+        Box::pin(async move { Ok(true) })
+    }
+}
+
+const LINKED: &[(&str, &str, &str)] = &[
+    ("exc-commerce", "commerce_order", "ord-1"),
+    ("exc-support", "support_ticket", "ticket-1"),
+    ("exc-pos", "pos_sale", "sale-1"),
+    ("exc-pms", "pms_record", "pms-1"),
+    ("exc-asset", "asset", "asset-1"),
+];
+
+async fn exception_with(
+    pool: DatabasePool,
+    user_id: &str,
+    exception_id: &str,
+    posts: Option<Arc<dyn InboxPostPolicy>>,
+    sources: Option<Arc<dyn ExceptionSourcePolicy>>,
+) -> Result<Option<InboxTarget>, PgTransactionError<BusinessError>> {
+    let (user_id, exception_id) = (user_id.to_owned(), exception_id.to_owned());
+    run(pool, move |connection| {
+        Box::pin(async move {
+            let mut delegate = OperationsInboxTargets::new(None, None);
+            if let Some(posts) = posts {
+                delegate = delegate.selected_post_policy(1, posts);
+            }
+            if let Some(sources) = sources {
+                delegate = delegate.exception_source_policy(sources);
+            }
+            let mut targets = PgInboxTargets::with_delegate(None, None, delegate);
+            targets
+                .target(
+                    connection,
+                    "co",
+                    &user_id,
+                    "operational_exception",
+                    &exception_id,
+                    0,
+                )
+                .await
+        })
+    })
+    .await
+}
+
+fn visible_sources() -> Arc<dyn ExceptionSourcePolicy> {
+    Arc::new(StubSources(
+        LINKED
+            .iter()
+            .map(|(_, kind, id)| (*kind, *id))
+            .collect(),
+    ))
+}
+
+#[tokio::test]
+async fn exception_without_source_policy_fails_closed_for_non_task_kinds() {
+    fixture::with_database(2, |pool| async move {
+        seed(&pool).await;
+        for (exception_id, kind, _) in LINKED {
+            assert_eq!(
+                denied(
+                    &exception_with(pool.clone(), "user-1", exception_id, None, None).await
+                ),
+                (
+                    "OPERATIONS_EXCEPTION_NOT_FOUND",
+                    "Exception or source is unavailable in this scope."
+                ),
+                "{kind} linked exception must fail closed without an owner proof"
+            );
+        }
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn exception_with_visible_linked_source_resolves_per_kind() {
+    fixture::with_database(2, |pool| async move {
+        seed(&pool).await;
+        for (exception_id, kind, _) in LINKED {
+            let target = exception_with(
+                pool.clone(),
+                "user-1",
+                exception_id,
+                None,
+                Some(visible_sources()),
+            )
+            .await
+            .unwrap()
+            .unwrap_or_else(|| panic!("{kind} linked exception must resolve"));
+            assert_eq!(
+                target.href.as_deref(),
+                Some(format!("/operations/{exception_id}").as_str()),
+                "{kind}"
+            );
+            assert_eq!(target.source, None, "{kind}");
+        }
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn exception_with_invisible_linked_source_drops_per_kind() {
+    fixture::with_database(2, |pool| async move {
+        seed(&pool).await;
+        let none_visible: Arc<dyn ExceptionSourcePolicy> = Arc::new(StubSources(Vec::new()));
+        for (exception_id, kind, _) in LINKED {
+            assert_eq!(
+                denied(
+                    &exception_with(
+                        pool.clone(),
+                        "user-1",
+                        exception_id,
+                        None,
+                        Some(none_visible.clone()),
+                    )
+                    .await
+                ),
+                (
+                    "OPERATIONS_EXCEPTION_NOT_FOUND",
+                    "Exception or source is unavailable in this scope."
+                ),
+                "{kind} linked exception must drop when its source is invisible"
+            );
+        }
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn exception_owner_denial_collapses_but_unavailable_propagates() {
+    fixture::with_database(2, |pool| async move {
+        seed(&pool).await;
+        let denied_owner: Arc<dyn ExceptionSourcePolicy> = Arc::new(DenyingSources);
+        assert_eq!(
+            denied(
+                &exception_with(
+                    pool.clone(),
+                    "user-1",
+                    "exc-commerce",
+                    None,
+                    Some(denied_owner),
+                )
+                .await
+            ),
+            (
+                "OPERATIONS_EXCEPTION_NOT_FOUND",
+                "Exception or source is unavailable in this scope."
+            )
+        );
+        let unavailable: Arc<dyn ExceptionSourcePolicy> = Arc::new(UnavailableSources);
+        assert_eq!(
+            denied(
+                &exception_with(
+                    pool.clone(),
+                    "user-1",
+                    "exc-commerce",
+                    None,
+                    Some(unavailable),
+                )
+                .await
+            ),
+            (
+                "INBOX_TARGET_QUERY_FAILED",
+                "The Inbox destination is unavailable."
+            )
+        );
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn staff_task_exception_stays_on_the_task_proof() {
+    fixture::with_database(2, |pool| async move {
+        seed(&pool).await;
+        // A bound post policy re-proves the linked task; the (empty)
+        // exception-source policy is never consulted for `staff_task`, so
+        // the participant still resolves and the stranger still drops.
+        let posts: Arc<dyn InboxPostPolicy> = Arc::new(AllowPosts);
+        let no_sources: Arc<dyn ExceptionSourcePolicy> = Arc::new(StubSources(Vec::new()));
+        let target = exception_with(
+            pool.clone(),
+            "user-1",
+            "exc-1",
+            Some(posts.clone()),
+            Some(no_sources.clone()),
+        )
+        .await
+        .unwrap()
+        .expect("participant resolves the task-linked exception");
+        assert_eq!(target.href.as_deref(), Some("/operations/exc-1"));
+        assert_eq!(target.source, None);
+        assert_eq!(
+            denied(
+                &exception_with(pool.clone(), "user-3", "exc-1", Some(posts), Some(no_sources))
+                    .await
+            ),
+            ("TASK_NOT_FOUND", "Task not found.")
+        );
+    })
+    .await;
 }
 
 #[tokio::test]
@@ -600,7 +879,7 @@ async fn port_commits_nothing_and_rolls_back_with_the_caller() {
         .fetch_one(pool.raw())
         .await
         .unwrap();
-        assert_eq!(counts, (2, 3, 2));
+        assert_eq!(counts, (7, 3, 2));
     })
     .await;
 }

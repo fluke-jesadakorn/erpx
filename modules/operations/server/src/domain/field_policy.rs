@@ -34,6 +34,22 @@ pub fn supported_source_kind(kind: SourceKind) -> bool {
             | SourceKind::Asset
     )
 }
+
+/// Exception source kinds whose visibility is owned by another workspace
+/// (the oracle's `visibleSourceRecord` re-proof), excluding `staff_task`
+/// (Operations proves its own tasks) and `field_service_order` (the
+/// field-native branch). Inbox composition binds an owner proof for
+/// exactly these kinds before an exception row may resolve.
+pub const EXCEPTION_OWNER_SOURCE_KINDS: &[SourceKind] = &[
+    SourceKind::CommerceOrder,
+    SourceKind::SupportTicket,
+    SourceKind::PosSale,
+    SourceKind::PmsRecord,
+    SourceKind::Asset,
+];
+pub fn exception_owner_source_kind(kind: SourceKind) -> bool {
+    EXCEPTION_OWNER_SOURCE_KINDS.contains(&kind)
+}
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct QueuePolicy {
     pub id: String,
@@ -251,5 +267,34 @@ impl OpenException {
             return Err(invalid());
         }
         Ok(due)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn exception_owner_kinds_are_exactly_the_five_non_task_kinds() {
+        let kinds: Vec<&str> = EXCEPTION_OWNER_SOURCE_KINDS
+            .iter()
+            .map(|kind| kind.as_str())
+            .collect();
+        assert_eq!(
+            kinds,
+            ["commerce_order", "support_ticket", "pos_sale", "pms_record", "asset"]
+        );
+        for kind in EXCEPTION_OWNER_SOURCE_KINDS.iter().copied() {
+            assert!(exception_owner_source_kind(kind), "{}", kind.as_str());
+            assert!(supported_source_kind(kind), "{}", kind.as_str());
+        }
+        for other in [
+            SourceKind::StaffTask,
+            SourceKind::FieldServiceOrder,
+            SourceKind::MaintenancePlan,
+            SourceKind::MaintenanceWork,
+        ] {
+            assert!(!exception_owner_source_kind(other), "{}", other.as_str());
+        }
     }
 }

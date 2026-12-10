@@ -4,6 +4,6 @@ pub use crate::adapters::field_policy::{
     review_operations_policy_area, review_policy_area,
 };
 pub use crate::domain::field_policy::{
-    DraftPolicy, OpenException, PolicyAction, QueuePolicy, identifier, positive, review_policy,
-    supported_source_kind,
+    DraftPolicy, EXCEPTION_OWNER_SOURCE_KINDS, OpenException, PolicyAction, QueuePolicy,
+    exception_owner_source_kind, identifier, positive, review_policy, supported_source_kind,
 };

@@ -42,11 +42,19 @@
 //!   external field-service work source outside any caller transaction.
 //!   There is no native equivalent to prove here, so field-service rows
 //!   fail closed with the fallback 404 instead of inventing the link.
-//! - The application-visible source check on exception candidates is not
-//!   re-proven per linked owner: candidates resolve through the scoped
-//!   candidate read, and rows whose linked source the reader cannot see
-//!   stay visible here while the oracle would drop them. Seeds use
-//!   self-contained rows.
+//! - Linked exception sources are re-proven per kind before the row
+//!   resolves: `staff_task` through the task proof above (when the post
+//!   policy is bound), and every other exception source kind
+//!   (`commerce_order`, `support_ticket`, `pos_sale`, `pms_record`,
+//!   `asset`) through the bound `ExceptionSourcePolicy`, which applies
+//!   the owning workspace's native `visibleSourceRecord` semantics on
+//!   this connection. An invisible linked source denies with the
+//!   retained 404 exactly like `operationsExceptionDetail`; owner
+//!   403/404 denials collapse to that same 404, while other errors
+//!   propagate. With no exception-source policy bound there is no owner
+//!   proof to run, so non-task linked rows fail closed with the same
+//!   404 instead of staying visible: composition must bind the policy
+//!   before the route fallback can retire.
 //! - The task social scope is mirrored as published, open-audience,
 //!   same-company origins: audience- or purchase-gated conversation
 //!   sources fail closed instead of resolving, and the social history
@@ -253,11 +261,60 @@ pub trait InboxPostPolicy: Send + Sync {
     ) -> InboxPostFuture<'a>;
 }
 
+pub type ExceptionSourceFuture<'a> = std::pin::Pin<
+    Box<dyn std::future::Future<Output = Result<bool, BusinessError>> + Send + 'a>,
+>;
+
+/// Owner-native visibility for one non-task operational-exception linked
+/// source, bound by composition to the selected actor exactly like
+/// `InboxPostPolicy`. The implementor applies the owning workspace's
+/// `visibleSourceRecord` semantics on the caller's connection and never
+/// invents owner SQL here:
+///
+/// - `commerce_order`: current `commerce.read` authority over the order's
+///   scope inside the selected branch/department frame (the record-source
+///   read; unlike the notification `getOrder` proof it carries no kind
+///   purchase gate).
+/// - `support_ticket`: `support.tickets` purchase history, the scoped
+///   ticket read (`support.read`, or a non-`sales_order` record the reader
+///   created with `records.read`), and any linked source of the ticket
+///   itself.
+/// - `pos_sale`: `pos.read`, no selected department, `pos.sales` purchase
+///   history, and the current assignment over the sale's branch.
+/// - `pms_record`: `pms.read`, no selected department, `pms.front-desk`
+///   purchase history, and the readable PMS source (kind permissions and
+///   assignment scope over the property branch).
+/// - `asset`: `records.read` plus the `assets` module and the current
+///   assignment over the asset's scope.
+///
+/// Returning `false`, or denying with a 403/404 business error, drops the
+/// exception with the retained 404; any other error propagates.
+pub trait ExceptionSourcePolicy: Send + Sync {
+    fn visible<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        source_kind: &'a str,
+        source_id: &'a str,
+    ) -> ExceptionSourceFuture<'a>;
+}
+
+/// Exception linked-source kinds whose visibility belongs to their owning
+/// workspace. The database constrains `operations_exceptions.source_kind`
+/// to these five plus `staff_task` (proven by this delegate) and
+/// `field_service_order` (already excluded by the candidate read).
+pub fn is_exception_owner_source_kind(source_kind: &str) -> bool {
+    matches!(
+        source_kind,
+        "commerce_order" | "support_ticket" | "pos_sale" | "pms_record" | "asset"
+    )
+}
+
 pub struct OperationsInboxTargets {
     branch_id: Option<String>,
     department_id: Option<String>,
     selected_at: Option<i64>,
     posts: Option<std::sync::Arc<dyn InboxPostPolicy>>,
+    exception_sources: Option<std::sync::Arc<dyn ExceptionSourcePolicy>>,
     assignment_id: Option<String>,
     enforcement: Option<PackageEnforcementMode>,
     projects_enforcement: Option<PackageEnforcementMode>,
@@ -271,6 +328,7 @@ impl OperationsInboxTargets {
             assignment_id: None,
             selected_at: None,
             posts: None,
+            exception_sources: None,
             enforcement: None,
             projects_enforcement: None,
         }
@@ -292,6 +350,17 @@ impl OperationsInboxTargets {
     ) -> Self {
         self.selected_at = Some(now);
         self.posts = Some(posts);
+        self
+    }
+
+    /// Bind the owner-native exception linked-source proof for the
+    /// selected actor. Without it, non-task linked exceptions fail
+    /// closed with the retained 404 instead of staying visible.
+    pub fn exception_source_policy(
+        mut self,
+        sources: std::sync::Arc<dyn ExceptionSourcePolicy>,
+    ) -> Self {
+        self.exception_sources = Some(sources);
         self
     }
 
@@ -501,12 +570,15 @@ async fn history_allowed(
 }
 
 /// Retained exception proof: the readable check, then the scoped candidate
-/// read excluding field-service rows.
+/// read excluding field-service rows, then the linked-source re-proof
+/// (`visibleSourceRecord` in the oracle): `staff_task` through the task
+/// proof, every other kind through the bound owner policy.
 async fn exception_target(
     c: &mut PgConnection,
     gate: &OperationsGate,
     source_id: &str,
     posts: Option<&dyn InboxPostPolicy>,
+    sources: Option<&dyn ExceptionSourcePolicy>,
 ) -> Result<Option<InboxTarget>, BusinessError> {
     let assignment = resolve_assignment(
         c,
@@ -551,6 +623,28 @@ async fn exception_target(
         && task_target(c, gate, &linked_id, posts).await?.is_none()
     {
         return Err(operations_exception_not_found());
+    }
+    if source_kind != "staff_task" {
+        // The oracle skips candidates whose linked source is invisible,
+        // so the detail 404s. Owner 403/404 denials collapse to that same
+        // 404; other errors (stale or unavailable owners) propagate.
+        // Unbound, there is no owner proof to run, so the row fails
+        // closed here instead of staying visible.
+        let visible = match sources {
+            Some(policy) => match policy.visible(c, &source_kind, &linked_id).await {
+                Ok(visible) => visible,
+                Err(error)
+                    if matches!(error.kind, FailureKind::Forbidden | FailureKind::NotFound) =>
+                {
+                    false
+                }
+                Err(error) => return Err(error),
+            },
+            None => false,
+        };
+        if !visible {
+            return Err(operations_exception_not_found());
+        }
     }
     Ok(Some(InboxTarget {
         href: Some(operational_exception_href(source_id)),
@@ -939,7 +1033,14 @@ impl InboxTargetPort for OperationsInboxTargets {
                 now,
             };
             match source_type {
-                "operational_exception" => exception_target(connection, &gate, source_id, self.posts.as_deref()).await,
+                "operational_exception" => exception_target(
+                    connection,
+                    &gate,
+                    source_id,
+                    self.posts.as_deref(),
+                    self.exception_sources.as_deref(),
+                )
+                .await,
                 "task" => task_target(connection, &gate, source_id, self.posts.as_deref()).await,
                 "post" => post_target(connection, &gate, source_id, self.posts.as_deref()).await,
                 _ if retained_inbox_destination(source_type, source_id).is_some() => {
@@ -1023,6 +1124,31 @@ mod tests {
         );
         assert_eq!(source_record_label("task"), "Housekeeping task");
         assert_eq!(source_record_label("post"), "Post");
+    }
+
+    #[test]
+    fn exception_owner_source_kinds_are_exactly_the_five_non_task_kinds() {
+        for kind in [
+            "commerce_order",
+            "support_ticket",
+            "pos_sale",
+            "pms_record",
+            "asset",
+        ] {
+            assert!(is_exception_owner_source_kind(kind), "{kind}");
+        }
+        for other in [
+            "staff_task",
+            "task",
+            "field_service_order",
+            "operational_exception",
+            "post",
+            "commerce",
+            "future_source",
+            "",
+        ] {
+            assert!(!is_exception_owner_source_kind(other), "{other}");
+        }
     }
 
     #[test]
