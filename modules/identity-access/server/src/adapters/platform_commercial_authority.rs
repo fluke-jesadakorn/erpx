@@ -33,6 +33,8 @@ pub struct CurrentPlatformCommercialAuthority {
     operation: PlatformCommercialOperation,
     source: String,
     can_manage: bool,
+    audience: String,
+    environment: String,
 }
 impl CurrentPlatformCommercialAuthority {
     pub fn selected(&self) -> &PlatformCommercialSelection {
@@ -46,7 +48,15 @@ impl CurrentPlatformCommercialAuthority {
     }
     pub async fn require_current(&self, c: &mut PgConnection, now: i64) -> Result<(), Error> {
         self.account.require_current(c, now).await?;
-        let (source, can_manage) = inspect(c, &self.selected, self.operation, now).await?;
+        let (source, can_manage) = inspect(
+            c,
+            &self.selected,
+            self.operation,
+            now,
+            &self.audience,
+            &self.environment,
+        )
+        .await?;
         if source != self.source || can_manage != self.can_manage {
             return Err(denied(
                 FailureKind::Conflict,
@@ -580,6 +590,8 @@ mod tests {
                 &selection,
                 super::PlatformCommercialOperation::Read,
                 now,
+                "admin",
+                "development",
             )
             .await
             .unwrap();
@@ -594,11 +606,31 @@ mod tests {
             .execute(&mut *tx)
             .await
             .unwrap();
+            // Wrong audience: the binding join filters out, so the
+            // session-row check fails closed as revoked.
+            let wrong_audience = super::inspect(
+                &mut tx,
+                &selection,
+                super::PlatformCommercialOperation::Read,
+                now,
+                "holding:other",
+                "development",
+            )
+            .await
+            .unwrap_err();
+            match wrong_audience {
+                erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(error) => {
+                    assert_eq!(error.code, "SESSION_REVOKED");
+                }
+                other => panic!("expected business refusal, got {other:?}"),
+            }
             let error = super::inspect(
                 &mut tx,
                 &selection,
                 super::PlatformCommercialOperation::Read,
                 now,
+                "admin",
+                "development",
             )
             .await
             .unwrap_err();
@@ -724,8 +756,13 @@ pub async fn verify_platform_commercial_authority(
     {
         return Err(authority().into());
     }
-    if let Some(RequestAudience::Holding { audience }) = policy.audience(host) {
-        require_commercial_parent_binding(c, &selected.session_id, &audience, &policy.environment)
+    let holding_audience = match policy.audience(host) {
+        Some(RequestAudience::Holding { audience }) => audience,
+        _ => String::new(),
+    };
+    let environment = policy.environment.clone();
+    if !holding_audience.is_empty() {
+        require_commercial_parent_binding(c, &selected.session_id, &holding_audience, &environment)
             .await?;
     }
     let account = verify_holding_account_control(c, host, proof, policy, registry, now).await?;
@@ -739,13 +776,23 @@ pub async fn verify_platform_commercial_authority(
         // mismatch inside `inspect` is 401 SESSION_REVOKED.
         return Err(authority().into());
     }
-    let (source, can_manage) = inspect(c, &selected, operation, now).await?;
+    let (source, can_manage) = inspect(
+        c,
+        &selected,
+        operation,
+        now,
+        &holding_audience,
+        &environment,
+    )
+    .await?;
     Ok(CurrentPlatformCommercialAuthority {
         account,
         selected,
         operation,
         source,
         can_manage,
+        audience: holding_audience,
+        environment,
     })
 }
 async fn prepare_sources(c: &mut PgConnection) -> Result<(), Error> {
@@ -781,6 +828,11 @@ pub async fn verify_current_platform_commercial_authority(
     now: i64,
 ) -> Result<CurrentPlatformCommercialAuthority, Error> {
     prepare_sources(c).await?;
+    let holding_audience = match policy.audience(host) {
+        Some(RequestAudience::Holding { audience }) => audience,
+        _ => String::new(),
+    };
+    let environment = policy.environment.clone();
     let account = verify_holding_account_control(c, host, proof, policy, registry, now).await?;
     if account.holding_id() != provider_holding {
         return Err(authority().into());
@@ -824,13 +876,23 @@ pub async fn verify_current_platform_commercial_authority(
         .into());
     }
     let selected = choices.remove(choice.unwrap_or(0));
-    let (source, can_manage) = inspect(c, &selected, operation, now).await?;
+    let (source, can_manage) = inspect(
+        c,
+        &selected,
+        operation,
+        now,
+        &holding_audience,
+        &environment,
+    )
+    .await?;
     Ok(CurrentPlatformCommercialAuthority {
         account,
         selected,
         operation,
         source,
         can_manage,
+        audience: holding_audience,
+        environment,
     })
 }
 async fn inspect(
@@ -838,6 +900,8 @@ async fn inspect(
     a: &PlatformCommercialSelection,
     operation: PlatformCommercialOperation,
     now: i64,
+    audience: &str,
+    environment: &str,
 ) -> Result<(String, bool), Error> {
     if !(0..=9_007_199_254_740_991).contains(&now) {
         return Err(authority().into());
@@ -861,10 +925,10 @@ async fn inspect(
       LEFT JOIN admin_provider_contexts selected ON selected.session_id=$1
       LEFT JOIN account_workspace_preferences preference ON preference.user_id=a.user_id
       LEFT JOIN session s ON s.id=$1
-      LEFT JOIN sso_session_bindings b ON b.session_id=s.id
+      LEFT JOIN sso_session_bindings b ON b.session_id=s.id AND b.audience=$5 AND b.environment=$6
       LEFT JOIN session p ON p.id=b.parent_session_id
-      LEFT JOIN sso_session_bindings pb ON pb.session_id=p.id
-      WHERE a.id=$3 AND a.user_id=$2"#).bind(&a.session_id).bind(&a.user_id).bind(&a.assignment_id).bind(now).fetch_all(c).await?;
+      LEFT JOIN sso_session_bindings pb ON pb.session_id=p.id AND pb.audience='account' AND pb.environment=$6
+      WHERE a.id=$3 AND a.user_id=$2"#).bind(&a.session_id).bind(&a.user_id).bind(&a.assignment_id).bind(now).bind(audience).bind(environment).fetch_all(c).await?;
     if rows.len() != 1 {
         return Err(authority().into());
     }
