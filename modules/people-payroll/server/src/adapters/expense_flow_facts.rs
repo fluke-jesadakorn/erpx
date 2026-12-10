@@ -1178,6 +1178,255 @@ impl PgExpenseFlowFacts {
     }
 }
 
+/// Actor facts the retained decision-evidence builders shape
+/// (`StaffActor` subset). `authority_entries` carries the actor
+/// authority object's entries in retained construction order
+/// (composition projects its `WorkContext.authority` entries
+/// 1:1 — serde_json `Value` maps are sorted, so ordered entries,
+/// not a `Value` object, preserve the retained key order).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ExpenseDecisionEvidenceActor {
+    pub user_id: String,
+    pub company_id: String,
+    pub assignment_id: String,
+    pub role: String,
+    pub branch_id: Option<String>,
+    pub department_id: Option<String>,
+    pub authority_entries: Vec<(String, Value)>,
+}
+
+/// Ordered JSON object construction with JS spread semantics:
+/// a repeated key overwrites the value in place (position kept),
+/// matching `JSON.stringify` insertion order.
+fn ordered_object_json(entries: &[(String, Value)]) -> String {
+    let mut out = String::from("{");
+    for (index, (key, value)) in entries.iter().enumerate() {
+        if index > 0 {
+            out.push(',');
+        }
+        out.push_str(&serde_json::to_string(key).unwrap_or_else(|_| "\"\"".into()));
+        out.push(':');
+        out.push_str(&value.to_string());
+    }
+    out.push('}');
+    out
+}
+
+fn set_entry(entries: &mut Vec<(String, Value)>, key: &str, value: Value) {
+    if let Some(existing) = entries.iter_mut().find(|(k, _)| k == key) {
+        existing.1 = value;
+    } else {
+        entries.push((key.to_owned(), value));
+    }
+}
+
+fn active_authority_entries(
+    actor: &ExpenseDecisionEvidenceActor,
+    include_scope: bool,
+) -> Vec<(String, Value)> {
+    let mut entries = vec![
+        ("role".to_owned(), Value::String(actor.role.clone())),
+        (
+            "assignmentId".to_owned(),
+            Value::String(actor.assignment_id.clone()),
+        ),
+    ];
+    for (key, value) in &actor.authority_entries {
+        set_entry(&mut entries, key, value.clone());
+    }
+    if include_scope {
+        set_entry(
+            &mut entries,
+            "companyId",
+            Value::String(actor.company_id.clone()),
+        );
+        set_entry(
+            &mut entries,
+            "branchId",
+            actor.branch_id.clone().map_or(Value::Null, Value::String),
+        );
+        set_entry(
+            &mut entries,
+            "departmentId",
+            actor
+                .department_id
+                .clone()
+                .map_or(Value::Null, Value::String),
+        );
+    }
+    entries
+}
+
+/// Plain decision evidence (`prepareDecision` non-override,
+/// non-pooled arm): `{"activeAuthority":{role, assignmentId,
+/// ...authority, companyId, branchId, departmentId}}` — byte-exact
+/// retained key order.
+pub fn plain_decision_evidence_json(actor: &ExpenseDecisionEvidenceActor) -> String {
+    let authority = ordered_object_json(&active_authority_entries(actor, true));
+    format!("{{\"activeAuthority\":{authority}}}")
+}
+
+/// Override decision evidence (`prepareDecision` override arm):
+/// `{override, outcome, originalApproverUserId,
+/// actualApproverUserId, activeAuthority:{role, assignmentId,
+/// ...authority}}` — note no company/branch/department suffix.
+pub fn override_decision_evidence_json(
+    actor: &ExpenseDecisionEvidenceActor,
+    approve: bool,
+    original_approver_user_id: &str,
+) -> String {
+    let authority = ordered_object_json(&active_authority_entries(actor, false));
+    format!(
+        "{{\"override\":true,\"outcome\":{},\"originalApproverUserId\":{},\"actualApproverUserId\":{},\"activeAuthority\":{}}}",
+        if approve { "\"approve\"" } else { "\"reject\"" },
+        serde_json::to_string(original_approver_user_id).unwrap_or_else(|_| "\"\"".into()),
+        serde_json::to_string(&actor.user_id).unwrap_or_else(|_| "\"\"".into()),
+        authority,
+    )
+}
+
+/// Inputs for the pooled expense evidence assembly (the retained
+/// `expenseDecisionEvidence` shape). Assignments/receipts rows
+/// are composition-supplied `Value`s (identity/files ports);
+/// `person` is the raw JSON text from
+/// [`expense_decision_person`] (`None` → `null`, the retained
+/// BusinessRuleError catch); `route_snapshot_json` is the step's
+/// stored snapshot text embedded verbatim.
+pub struct ExpensePoolEvidenceInput<'a> {
+    pub actor: &'a ExpenseDecisionEvidenceActor,
+    pub company_id: &'a str,
+    pub branch_id: Option<&'a str>,
+    pub department_id: Option<&'a str>,
+    pub stage: Option<&'a str>,
+    pub authority: &'a str,
+    pub required_role: Option<&'a str>,
+    pub route_snapshot_json: Option<&'a str>,
+    pub eligible_person_ids: &'a [String],
+    pub assignments: &'a [Value],
+    pub person_json: Option<&'a str>,
+    pub receipts: &'a [Value],
+}
+
+/// Pooled expense decision evidence, byte-exact retained shape:
+/// `{actorId, companyId, branchId, departmentId, stage, authority,
+/// requiredRole, route, eligiblePersonIds, activeAuthority,
+/// assignments, person, receipts}`.
+pub fn expense_pool_evidence_json(input: &ExpensePoolEvidenceInput<'_>) -> String {
+    let opt = |value: Option<&str>| match value {
+        Some(text) => serde_json::to_string(text).unwrap_or_else(|_| "null".into()),
+        None => "null".to_owned(),
+    };
+    let route = match input.route_snapshot_json {
+        Some(text) if !text.is_empty() => text.to_owned(),
+        _ => "{}".to_owned(),
+    };
+    let person = input.person_json.unwrap_or("null");
+    let assignments = serde_json::to_string(&Value::Array(input.assignments.to_vec()))
+        .unwrap_or_else(|_| "[]".into());
+    let receipts = serde_json::to_string(&Value::Array(input.receipts.to_vec()))
+        .unwrap_or_else(|_| "[]".into());
+    let eligible = serde_json::to_string(&Value::Array(
+        input
+            .eligible_person_ids
+            .iter()
+            .map(|id| Value::String(id.clone()))
+            .collect(),
+    ))
+    .unwrap_or_else(|_| "[]".into());
+    let authority = ordered_object_json(&active_authority_entries(input.actor, false));
+    format!(
+        "{{\"actorId\":{},\"companyId\":{},\"branchId\":{},\"departmentId\":{},\"stage\":{},\"authority\":{},\"requiredRole\":{},\"route\":{},\"eligiblePersonIds\":{},\"activeAuthority\":{},\"assignments\":{},\"person\":{},\"receipts\":{}}}",
+        serde_json::to_string(&input.actor.user_id).unwrap_or_else(|_| "\"\"".into()),
+        opt(Some(input.company_id)),
+        opt(input.branch_id),
+        opt(input.department_id),
+        opt(input.stage),
+        serde_json::to_string(input.authority).unwrap_or_else(|_| "\"\"".into()),
+        opt(input.required_role),
+        route,
+        eligible,
+        authority,
+        assignments,
+        person,
+        receipts,
+    )
+}
+
+/// The retained `activeStaff` row for the evidence `person` arm:
+/// the Operations `staffSelect` shape (active-SQL predicate with
+/// the assignment-active EXISTS on `now` binds), projected to an
+/// ordered JSON object in SELECT column order. Exactly-one
+/// semantics mirror the retained catch in
+/// `expenseDecisionEvidence`: zero or multiple rows read `None`
+/// (the caller embeds `null`); persistence failures propagate.
+pub async fn expense_decision_person(
+    connection: &mut PgConnection,
+    company_id: &str,
+    user_id: &str,
+    now: TimestampMillis,
+) -> TxResult<Option<String>> {
+    // `staffSelect` active variant: company + user binds flank the
+    // two assignment-freshness `now` binds in retained order.
+    const SQL: &str = "SELECT p.id person_id,p.user_id,p.legal_name,e.id engagement_id,e.version::bigint engagement_version,\
+         e.company_id,e.branch_id,e.department_id,e.worker_type,e.start_date::text,e.end_date::text,e.manager_person_id,e.level_id,l.name level_name,l.rank::bigint level_rank,l.level_number::bigint,e.position_id,pos.is_ceo,pos.roster_required,e.self_service_top_level \
+         FROM hr_people p JOIN hr_engagements e ON e.person_id=p.id AND e.company_id=p.company_id \
+         LEFT JOIN staff_levels l ON l.id=e.level_id AND l.company_id=e.company_id \
+         LEFT JOIN organization_positions pos ON pos.id=e.position_id AND pos.company_id=e.company_id AND pos.active=1 \
+         WHERE p.company_id=$1 AND p.status='active' AND p.merged_into_id IS NULL AND p.user_id IS NOT NULL \
+         AND e.status='active' AND e.start_date<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') AND (e.end_date IS NULL OR e.end_date>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD')) \
+         AND p.user_id=$4 AND EXISTS(SELECT 1 FROM assignments a WHERE a.user_id=p.user_id AND a.company_id=p.company_id \
+           AND a.revoked_at IS NULL AND iam_assignment_active(a.id,$2) AND iam_principal_active(a.user_id,a.company_id,$3) AND a.valid_from<=$2 AND a.valid_until>$3)";
+    let rows = sqlx::query(SQL)
+        .bind(company_id)
+        .bind(now.get())
+        .bind(now.get())
+        .bind(user_id)
+        .fetch_all(&mut *connection)
+        .await?;
+    if rows.len() != 1 {
+        return Ok(None);
+    }
+    let row = &rows[0];
+    const COLUMNS: &[&str] = &[
+        "person_id",
+        "user_id",
+        "legal_name",
+        "engagement_id",
+        "engagement_version",
+        "company_id",
+        "branch_id",
+        "department_id",
+        "worker_type",
+        "start_date",
+        "end_date",
+        "manager_person_id",
+        "level_id",
+        "level_name",
+        "level_rank",
+        "level_number",
+        "position_id",
+        "is_ceo",
+        "roster_required",
+        "self_service_top_level",
+    ];
+    let mut entries: Vec<(String, Value)> = Vec::with_capacity(COLUMNS.len());
+    for column in COLUMNS {
+        let value = if let Ok(Some(flag)) = row.try_get::<Option<bool>, _>(*column) {
+            Value::Bool(flag)
+        } else if let Ok(Some(number)) = row.try_get::<Option<i32>, _>(*column) {
+            Value::Number(number.into())
+        } else if let Ok(Some(number)) = row.try_get::<Option<i64>, _>(*column) {
+            Value::Number(number.into())
+        } else if let Ok(Some(text)) = row.try_get::<Option<String>, _>(*column) {
+            Value::String(text)
+        } else {
+            Value::Null
+        };
+        entries.push(((*column).to_owned(), value));
+    }
+    Ok(Some(ordered_object_json(&entries)))
+}
+
 #[cfg(test)]
 #[path = "../../../../../tests/support/rust-postgres.rs"]
 mod fixture;
@@ -2513,6 +2762,146 @@ mod tests {
                 }
                 other => panic!("expected changed denial, got {other:?}"),
             }
+
+            transaction.rollback().await.unwrap();
+        })
+        .await;
+    }
+
+    fn evidence_actor() -> ExpenseDecisionEvidenceActor {
+        ExpenseDecisionEvidenceActor {
+            user_id: "boss-user".into(),
+            company_id: "company".into(),
+            assignment_id: "a-boss".into(),
+            role: "finance_approver".into(),
+            branch_id: Some("branch".into()),
+            department_id: None,
+            authority_entries: vec![
+                ("sessionId".into(), Value::String("s1".into())),
+                ("revision".into(), json!(2)),
+                ("assignmentVersion".into(), json!(7)),
+            ],
+        }
+    }
+
+    #[test]
+    fn plain_and_override_evidence_are_byte_exact() {
+        let actor = evidence_actor();
+        assert_eq!(
+            plain_decision_evidence_json(&actor),
+            "{\"activeAuthority\":{\"role\":\"finance_approver\",\"assignmentId\":\"a-boss\",\"sessionId\":\"s1\",\"revision\":2,\"assignmentVersion\":7,\"companyId\":\"company\",\"branchId\":\"branch\",\"departmentId\":null}}"
+        );
+        assert_eq!(
+            override_decision_evidence_json(&actor, true, "preparer-user"),
+            "{\"override\":true,\"outcome\":\"approve\",\"originalApproverUserId\":\"preparer-user\",\"actualApproverUserId\":\"boss-user\",\"activeAuthority\":{\"role\":\"finance_approver\",\"assignmentId\":\"a-boss\",\"sessionId\":\"s1\",\"revision\":2,\"assignmentVersion\":7}}"
+        );
+        assert_eq!(
+            override_decision_evidence_json(&actor, false, "preparer-user"),
+            "{\"override\":true,\"outcome\":\"reject\",\"originalApproverUserId\":\"preparer-user\",\"actualApproverUserId\":\"boss-user\",\"activeAuthority\":{\"role\":\"finance_approver\",\"assignmentId\":\"a-boss\",\"sessionId\":\"s1\",\"revision\":2,\"assignmentVersion\":7}}"
+        );
+
+        // JS spread semantics: an authority entry naming companyId
+        // keeps its position, the explicit value overwrites in place.
+        let mut colliding = evidence_actor();
+        colliding.authority_entries = vec![
+            ("companyId".into(), Value::String("authority-co".into())),
+            ("revision".into(), json!(2)),
+        ];
+        assert_eq!(
+            plain_decision_evidence_json(&colliding),
+            "{\"activeAuthority\":{\"role\":\"finance_approver\",\"assignmentId\":\"a-boss\",\"companyId\":\"company\",\"revision\":2,\"branchId\":\"branch\",\"departmentId\":null}}"
+        );
+    }
+
+    #[test]
+    fn pooled_evidence_is_byte_exact_and_empty_edge_safe() {
+        let actor = evidence_actor();
+        let assignments = vec![json!({"id":"a-1"})];
+        let receipts = vec![json!({"id":"r-1"})];
+        let eligible = vec!["boss-user".to_owned()];
+        assert_eq!(
+            expense_pool_evidence_json(&ExpensePoolEvidenceInput {
+                actor: &actor,
+                company_id: "company",
+                branch_id: Some("branch"),
+                department_id: None,
+                stage: Some("accounts_review"),
+                authority: "named",
+                required_role: Some("finance_approver"),
+                route_snapshot_json: Some("{\"departmentPolicyVersion\":2}"),
+                eligible_person_ids: &eligible,
+                assignments: &assignments,
+                person_json: Some("{\"person_id\":\"p-boss\"}"),
+                receipts: &receipts,
+            }),
+            "{\"actorId\":\"boss-user\",\"companyId\":\"company\",\"branchId\":\"branch\",\"departmentId\":null,\"stage\":\"accounts_review\",\"authority\":\"named\",\"requiredRole\":\"finance_approver\",\"route\":{\"departmentPolicyVersion\":2},\"eligiblePersonIds\":[\"boss-user\"],\"activeAuthority\":{\"role\":\"finance_approver\",\"assignmentId\":\"a-boss\",\"sessionId\":\"s1\",\"revision\":2,\"assignmentVersion\":7},\"assignments\":[{\"id\":\"a-1\"}],\"person\":{\"person_id\":\"p-boss\"},\"receipts\":[{\"id\":\"r-1\"}]}"
+        );
+
+        // Empty edge: no snapshot text, no person, empty pools.
+        assert_eq!(
+            expense_pool_evidence_json(&ExpensePoolEvidenceInput {
+                actor: &actor,
+                company_id: "company",
+                branch_id: None,
+                department_id: None,
+                stage: None,
+                authority: "department",
+                required_role: None,
+                route_snapshot_json: None,
+                eligible_person_ids: &[],
+                assignments: &[],
+                person_json: None,
+                receipts: &[],
+            }),
+            "{\"actorId\":\"boss-user\",\"companyId\":\"company\",\"branchId\":null,\"departmentId\":null,\"stage\":null,\"authority\":\"department\",\"requiredRole\":null,\"route\":{},\"eligiblePersonIds\":[],\"activeAuthority\":{\"role\":\"finance_approver\",\"assignmentId\":\"a-boss\",\"sessionId\":\"s1\",\"revision\":2,\"assignmentVersion\":7},\"assignments\":[],\"person\":null,\"receipts\":[]}"
+        );
+    }
+
+    #[tokio::test]
+    async fn decision_person_reads_ordered_row_and_absent_none() {
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            return;
+        }
+        fixture::with_database(2, |pool| async move {
+            setup(&pool).await;
+            let mut connection = pool.raw().acquire().await.unwrap();
+            let mut transaction = connection.begin().await.unwrap();
+
+            let person = expense_decision_person(&mut transaction, "company", "boss-user", now())
+                .await
+                .unwrap()
+                .expect("boss person");
+            let parsed: Value = serde_json::from_str(&person).unwrap();
+            assert!(person.starts_with("{\"person_id\":\"p-boss\",\"user_id\":\"boss-user\""));
+            assert_eq!(parsed["legal_name"], "Boss User");
+            assert_eq!(parsed["engagement_id"], "e-boss");
+            assert_eq!(parsed["engagement_version"], 1);
+            assert_eq!(parsed["company_id"], "company");
+            assert_eq!(parsed["branch_id"], "branch");
+            assert_eq!(parsed["department_id"], "dept-a");
+            assert_eq!(parsed["worker_type"], "employee");
+            assert_eq!(parsed["start_date"], "2020-01-01");
+            assert_eq!(parsed["end_date"], Value::Null);
+            assert_eq!(parsed["level_name"], "CEO");
+            assert_eq!(parsed["level_rank"], 60);
+            assert_eq!(parsed["level_number"], 1);
+            assert_eq!(parsed["position_id"], "pos-ceo");
+            assert_eq!(parsed["is_ceo"], 1);
+
+            // Absent user and foreign company read None (the
+            // retained BusinessRuleError catch embeds null).
+            assert!(
+                expense_decision_person(&mut transaction, "company", "ghost-user", now())
+                    .await
+                    .unwrap()
+                    .is_none()
+            );
+            assert!(
+                expense_decision_person(&mut transaction, "other-co", "boss-user", now())
+                    .await
+                    .unwrap()
+                    .is_none()
+            );
 
             transaction.rollback().await.unwrap();
         })
