@@ -88,6 +88,21 @@ describe('PMS import-batch list Next route retirement', () => {
     expect(postgres).toContain('SELECT iam_same_person($1,$2,$3)');
   });
 
+  it('wires applied input integrity: expected version and the PMS_IMPORT_APPROVAL gate', () => {
+    const application = read('modules/pms/server/src/application/pms_import.rs');
+    expect(application).toContain('"PMS_IMPORT_APPROVAL"');
+    expect(application).toContain(
+      'Finance must approve this unchanged preview before applying it.',
+    );
+    expect(application).toContain('batch.approved_by');
+    const domain = read('modules/pms/server/src/domain/pms_import.rs');
+    // Approve and Applied share the same optional-integer compat: exactly
+    // the two decision inputs parse `expectedVersion` that way.
+    expect(
+      domain.split('expected_version: optional_integer(raw, "expectedVersion", 1)?').length - 1,
+    ).toBe(2);
+  });
+
   it('routes only the bounded GET read through the proposed native path entry', () => {
     const environment = {
       ERPX_DEV_NATIVE_PATHS: 'acme.jesadakorn.com|GET|/api/v1/holdings/acme/pms/imports',

@@ -123,9 +123,9 @@ pub struct AppliedWrite<'a> {
 /// against and that definition's expected property version / cutover date
 /// (the `property_id`, `property_version` and `cutover_date` columns written
 /// by preview), which the cutover gate consumes. `created_by` is the preview
-/// preparer the approver must be independent of; `approved_by` and
-/// `opening_journal_id` are carried for the apply approval check and opening
-/// verification that consume them after this slice.
+/// preparer the approver must be independent of; `approved_by` is consumed
+/// by the apply approval check, and `opening_journal_id` is carried for the
+/// opening verification that consumes it after this slice.
 #[derive(Clone, Debug)]
 pub struct BatchFacts {
     pub state: BatchState,
@@ -681,7 +681,12 @@ pub async fn applied<R: PmsImportCommandRepository>(
     repository: &mut R,
 ) -> Result<Value, R::Error> {
     let input = crate::domain::pms_import::parse_input(PmsImportCommandKind::Applied, raw)?;
-    let PmsImportInput::Applied(AppliedInput { now, id }) = input else {
+    let PmsImportInput::Applied(AppliedInput {
+        now,
+        expected_version,
+        id,
+    }) = input
+    else {
         return Err(invalid().into());
     };
     let company = CompanyId::new(&actor.company_id)?;
@@ -712,8 +717,40 @@ pub async fn applied<R: PmsImportCommandRepository>(
             &batch.cutover_date,
         )
         .await?;
-    let version = plan_batch_transition(batch.state, batch.version, BatchState::Applied)
-        .map_err(R::Error::from)?;
+    // Retained approval check (`application/import.ts:354`), after the
+    // cutover gate and before any write: the approved preview must be
+    // unchanged (`batch.version === expectedVersion`), still approved, and
+    // carry its Finance approver. The version comparison runs when the
+    // caller sent `expectedVersion`; the transitional direct-fact path
+    // without it keeps the planner transition guard (`PMS_IMPORT_STATE`) in
+    // the same post-gate position, then the same `approved_by` requirement.
+    let version = match expected_version {
+        Some(expected) => {
+            if batch.version != expected
+                || batch.state != BatchState::Approved
+                || batch.approved_by.as_ref().is_none_or(|v| v.is_empty())
+            {
+                return Err(crate::domain::pms_import::conflict(
+                    "PMS_IMPORT_APPROVAL",
+                    "Finance must approve this unchanged preview before applying it.",
+                )
+                .into());
+            }
+            batch.version + 1
+        }
+        None => {
+            let version = plan_batch_transition(batch.state, batch.version, BatchState::Applied)
+                .map_err(R::Error::from)?;
+            if batch.approved_by.as_ref().is_none_or(|v| v.is_empty()) {
+                return Err(crate::domain::pms_import::conflict(
+                    "PMS_IMPORT_APPROVAL",
+                    "Finance must approve this unchanged preview before applying it.",
+                )
+                .into());
+            }
+            version
+        }
+    };
     let result = json!({"id": id, "state": "applied", "version": version});
     write_ledger(
         repository,
@@ -1041,6 +1078,20 @@ mod tests {
         json!({"now": 1, "id": "b"})
     }
 
+    /// The legitimate apply shape: `expectedVersion` is the approved batch
+    /// version the applier saw.
+    fn applied_raw_with_version(expected_version: i64) -> Value {
+        json!({"now": 1, "id": "b", "expectedVersion": expected_version})
+    }
+
+    /// A batch carrying its Finance approver, as the TS
+    /// `batch.approved_by` check requires before applying.
+    fn approved_batch(state: BatchState, version: i64) -> BatchFacts {
+        let mut batch = batch(state, version);
+        batch.approved_by = Some("reviewer".into());
+        batch
+    }
+
     #[tokio::test]
     async fn approve_passes_the_gate_from_the_stored_batch_facts() {
         let mut repo = Fake {
@@ -1257,7 +1308,9 @@ mod tests {
         assert_eq!(repo.ledgers, 0);
         assert_eq!(repo.applieds, 0);
 
-        // With the gate passing, the transition check still rejects.
+        // With the gate passing, the transition check still rejects. This
+        // legacy shape sends no `expectedVersion`, so the planner guard
+        // keeps its `PMS_IMPORT_STATE` code in this post-gate position.
         let mut repo = Fake {
             batch: Some(batch(BatchState::Preview, 1)),
             cutover: Some(cutover_facts()),
@@ -1275,11 +1328,11 @@ mod tests {
     #[tokio::test]
     async fn applied_passes_the_gate_from_the_stored_batch_facts() {
         let mut repo = Fake {
-            batch: Some(batch(BatchState::Approved, 2)),
+            batch: Some(approved_batch(BatchState::Approved, 2)),
             cutover: Some(cutover_facts()),
             ..Fake::default()
         };
-        let result = applied(&actor(), &applied_raw(), "key", &mut repo)
+        let result = applied(&actor(), &applied_raw_with_version(2), "key", &mut repo)
             .await
             .unwrap();
         assert_eq!(result["id"], "b");
@@ -1316,6 +1369,145 @@ mod tests {
             .unwrap_err();
         assert_eq!(error.code, "PMS_IMPORT_NOT_FOUND");
         assert_eq!(repo.cutover_calls, 0);
+        assert_eq!(repo.ledgers, 0);
+        assert_eq!(repo.applieds, 0);
+    }
+
+    /// TS approval check (`application/import.ts:354`): a stale
+    /// `expectedVersion` is `PMS_IMPORT_APPROVAL` even when the batch is
+    /// otherwise approved — after the cutover gate, before any write.
+    #[tokio::test]
+    async fn applied_stale_expected_version_is_approval_rejected() {
+        let mut repo = Fake {
+            batch: Some(approved_batch(BatchState::Approved, 2)),
+            cutover: Some(cutover_facts()),
+            ..Fake::default()
+        };
+        let error = applied(&actor(), &applied_raw_with_version(1), "key", &mut repo)
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, "PMS_IMPORT_APPROVAL");
+        assert_eq!(
+            error.message,
+            "Finance must approve this unchanged preview before applying it."
+        );
+        assert_eq!(error.kind, FailureKind::Conflict);
+        assert_eq!(repo.cutover_calls, 1);
+        assert_eq!(repo.ledgers, 0);
+        assert_eq!(repo.applieds, 0);
+    }
+
+    /// Wrong state with a matching version is the same TS approval check:
+    /// only an `approved` batch may be applied.
+    #[tokio::test]
+    async fn applied_wrong_state_is_approval_rejected() {
+        let mut repo = Fake {
+            batch: Some(approved_batch(BatchState::Preview, 1)),
+            cutover: Some(cutover_facts()),
+            ..Fake::default()
+        };
+        let error = applied(&actor(), &applied_raw_with_version(1), "key", &mut repo)
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, "PMS_IMPORT_APPROVAL");
+        assert_eq!(
+            error.message,
+            "Finance must approve this unchanged preview before applying it."
+        );
+        assert_eq!(repo.cutover_calls, 1);
+        assert_eq!(repo.ledgers, 0);
+        assert_eq!(repo.applieds, 0);
+    }
+
+    /// An approved batch with no Finance approver recorded cannot be
+    /// applied, even when the version matches.
+    #[tokio::test]
+    async fn applied_missing_approved_by_is_approval_rejected() {
+        let mut repo = Fake {
+            batch: Some(batch(BatchState::Approved, 2)),
+            cutover: Some(cutover_facts()),
+            ..Fake::default()
+        };
+        let error = applied(&actor(), &applied_raw_with_version(2), "key", &mut repo)
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, "PMS_IMPORT_APPROVAL");
+        assert_eq!(
+            error.message,
+            "Finance must approve this unchanged preview before applying it."
+        );
+        assert_eq!(repo.cutover_calls, 1);
+        assert_eq!(repo.ledgers, 0);
+        assert_eq!(repo.applieds, 0);
+    }
+
+    /// Replay precedes batch load, the cutover gate and the approval check:
+    /// an exact replay answers even for a stale, unapproved batch behind a
+    /// failing gate.
+    #[tokio::test]
+    async fn applied_replay_bypasses_gate_and_approval_check() {
+        let mut repo = Fake {
+            batch: Some(batch(BatchState::Preview, 1)),
+            cutover: None,
+            receipt: Some(StoredImportReceipt {
+                request_hash: "hash".into(),
+                result: Some(json!({"id": "b", "state": "applied", "version": 3})),
+            }),
+            ..Fake::default()
+        };
+        let result = applied(&actor(), &applied_raw_with_version(99), "key", &mut repo)
+            .await
+            .unwrap();
+        assert_eq!(result["state"], "applied");
+        assert_eq!(result["version"], 3);
+        assert_eq!(repo.cutover_calls, 0);
+        assert_eq!(repo.ledgers, 0);
+        assert_eq!(repo.applieds, 0);
+    }
+
+    /// The transitional direct-fact shape without `expectedVersion` keeps
+    /// the planner transition guard and its `PMS_IMPORT_STATE` code, still
+    /// requires the recorded approver, and still applies a genuinely
+    /// approved batch (the planner advances its stored version).
+    #[tokio::test]
+    async fn applied_legacy_without_version_keeps_transition_guard_and_approver_check() {
+        let mut repo = Fake {
+            batch: Some(approved_batch(BatchState::Approved, 2)),
+            cutover: Some(cutover_facts()),
+            ..Fake::default()
+        };
+        let result = applied(&actor(), &applied_raw(), "key", &mut repo)
+            .await
+            .unwrap();
+        assert_eq!(result["state"], "applied");
+        assert_eq!(result["version"], 3);
+        assert_eq!(repo.cutover_calls, 1);
+        assert_eq!(repo.ledgers, 1);
+        assert_eq!(repo.applieds, 1);
+
+        let mut repo = Fake {
+            batch: Some(approved_batch(BatchState::Preview, 1)),
+            cutover: Some(cutover_facts()),
+            ..Fake::default()
+        };
+        let error = applied(&actor(), &applied_raw(), "key", &mut repo)
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, "PMS_IMPORT_STATE");
+        assert_eq!(repo.cutover_calls, 1);
+        assert_eq!(repo.ledgers, 0);
+        assert_eq!(repo.applieds, 0);
+
+        let mut repo = Fake {
+            batch: Some(batch(BatchState::Approved, 2)),
+            cutover: Some(cutover_facts()),
+            ..Fake::default()
+        };
+        let error = applied(&actor(), &applied_raw(), "key", &mut repo)
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, "PMS_IMPORT_APPROVAL");
+        assert_eq!(repo.cutover_calls, 1);
         assert_eq!(repo.ledgers, 0);
         assert_eq!(repo.applieds, 0);
     }

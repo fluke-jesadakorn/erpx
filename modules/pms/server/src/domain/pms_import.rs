@@ -127,6 +127,12 @@ pub struct PropertyInput<'a> {
 #[derive(Clone, Copy, Debug, Serialize)]
 pub struct AppliedInput<'a> {
     pub now: i64,
+    /// The approved batch version the applier saw (`expectedVersion`).
+    /// Optional only for transitional direct-fact callers (the retained TS
+    /// adapter does not send it yet): when present the applied path enforces
+    /// the TS `batch.version !== expectedVersion` approval check; the
+    /// semantic handler must always send it.
+    pub expected_version: Option<i64>,
     pub id: &'a str,
 }
 
@@ -344,6 +350,7 @@ pub fn parse_input<'a>(
         }),
         PmsImportCommandKind::Applied => PmsImportInput::Applied(AppliedInput {
             now: integer(raw, "now", 1)?,
+            expected_version: optional_integer(raw, "expectedVersion", 1)?,
             id: text(raw, "id", MAX_ID)?,
         }),
     })
@@ -833,6 +840,41 @@ mod tests {
         // `z.number().int().positive()`.
         let zero_raw = json!({"userId": "u", "expectedVersion": 0, "openingJournalId": null, "now": 1, "id": "b"});
         assert!(parse_input(PmsImportCommandKind::Approve, &zero_raw).is_err());
+    }
+
+    #[test]
+    fn applied_input_parses_expected_version_when_present() {
+        let with_raw = json!({"now": 1, "expectedVersion": 2, "id": "b"});
+        let with = parse_input(PmsImportCommandKind::Applied, &with_raw).unwrap();
+        assert!(matches!(
+            with,
+            PmsImportInput::Applied(AppliedInput {
+                expected_version: Some(2),
+                ..
+            })
+        ));
+        let without_raw = json!({"now": 1, "id": "b"});
+        let without = parse_input(PmsImportCommandKind::Applied, &without_raw).unwrap();
+        assert!(matches!(
+            without,
+            PmsImportInput::Applied(AppliedInput {
+                expected_version: None,
+                ..
+            })
+        ));
+        let null_raw = json!({"now": 1, "expectedVersion": null, "id": "b"});
+        let null = parse_input(PmsImportCommandKind::Applied, &null_raw).unwrap();
+        assert!(matches!(
+            null,
+            PmsImportInput::Applied(AppliedInput {
+                expected_version: None,
+                ..
+            })
+        ));
+        // A present but non-positive expectedVersion is invalid, like TS
+        // `z.number().int().positive()`.
+        let zero_raw = json!({"now": 1, "expectedVersion": 0, "id": "b"});
+        assert!(parse_input(PmsImportCommandKind::Applied, &zero_raw).is_err());
     }
 
     #[test]
