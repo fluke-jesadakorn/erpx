@@ -9799,6 +9799,12 @@
         "commit": "2bca921601ac4f1d200ba91adbe343b8c04ee651",
         "bundles": [],
         "evidence": "Procurement guard normalization completes group A: both descriptors widened (guard was replace+subset+frozen assertionPlan(db,key), statement already merge+db-honoring widened via shared type); bind() semantics untouched; preserved rfq_transition_stage.rs WIP excluded from the commit. New suite 8/8 under the official runner after catalogue registration; procurement unit dir 290 passed with 5 pre-existing read-tail files / 5 tests failing on stale supplier-bills pins unrelated to this diff; tsc clean. Group B remaining: quality (in progress), maintenance, collaboration, pos, manage-erpx, crm, projects, records, inventory, people-payroll, finance, pms, agent, marketing."
+      },
+      {
+        "at": "2026-12-10T07:41:42.961Z",
+        "commit": "ca124e9c658146ad5e420e8d64a113ddb3880324",
+        "bundles": [],
+        "evidence": "Quality guard normalization: both descriptors (guard replace+frozen, write replace with db already honored) widened with holdingId + spread-merge; guard forwards merged context with creation defaults, write merge+widen only; bind() no-ops deliberately retained in both. New suite 8/8 under the official runner after catalogue registration; quality unit dir 306/306; tsc clean. Group B remaining verified at HEAD: maintenance (in progress), collaboration, POS, then manage-erpx/crm/projects/records/inventory/people-payroll/finance/pms/agent/marketing subsets."
       }
     ],
     "historicalExecutionPlans": [
