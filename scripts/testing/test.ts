@@ -107,7 +107,7 @@ nativeServiceConfiguration();
 // its printed env matrix so native transports reach the leased databases
 // instead of the shared dev DB, and tears everything down afterwards.
 // Suites outside COMPOSITION_SUITES fail closed rather than running blind.
-const COMPOSITION_SUITES = ["inventory.transit.integration"];
+const COMPOSITION_SUITES = ["inventory.transit.integration", "commercial.provider-legacy-grants.integration"];
 type CompositionHandle = { child: ReturnType<typeof Bun.spawn>; env: Record<string, string> };
 async function startSuiteComposition(suite: string): Promise<CompositionHandle> {
   const child = Bun.spawn([process.execPath, resolve(root, "scripts/testing/boot-suite-composition.ts"), `--suite=${suite}`, "--serve"], {
@@ -129,7 +129,7 @@ async function startSuiteComposition(suite: string): Promise<CompositionHandle> 
       buffer = buffer.slice(end + 1);
       if (line === "BOOT_SUITE_ENV_MATRIX_END") { reader.releaseLock(); return { child, env: matrix }; }
       if (inMatrix) {
-        const match = /^export (ERPX_NATIVE_[A-Z0-9_]+)='(.*)'$/.exec(line);
+        const match = /^export (ERPX_(?:NATIVE|TEST)_[A-Z0-9_]+)='(.*)'$/.exec(line);
         if (!match) { child.kill("SIGKILL"); throw new Error(`SUITE_COMPOSITION_MATRIX_INVALID:${line.slice(0, 80)}`); }
         matrix[match[1]] = match[2];
       } else if (line === "BOOT_SUITE_ENV_MATRIX_BEGIN:test.ts injects these shell exports for the lane") inMatrix = true;

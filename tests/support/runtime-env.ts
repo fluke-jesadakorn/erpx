@@ -12,7 +12,9 @@ import { startNativeAccountSsoProxy, stopNativeAccountSsoProxy } from './native-
 const adminUrl=process.env.ERPX_TEST_ADMIN_URL ?? 'postgresql://erpx_test_admin@127.0.0.1:5432/postgres';
 const parsedAdminUrl=new URL(adminUrl);
 if(parsedAdminUrl.hostname!=='127.0.0.1'||parsedAdminUrl.port!=='5432'||parsedAdminUrl.username!=='erpx_test_admin'||parsedAdminUrl.pathname!=='/postgres')throw new Error('LOCAL_TEST_DATABASE_REQUIRED');
-const prefix=`erpx_test_${randomUUID().replaceAll('-','').slice(0,10)}`;
+const fixturePrefixEnv = process.env.ERPX_TEST_FIXTURE_PREFIX;
+if (fixturePrefixEnv !== undefined && !/^erpx_test_[a-f0-9]{10}$/.test(fixturePrefixEnv)) throw new Error('ERPX_TEST_FIXTURE_PREFIX_INVALID');
+const prefix = fixturePrefixEnv ?? `erpx_test_${randomUUID().replaceAll('-','').slice(0,10)}`;
 const directory=join(process.cwd(),'.runtime/tests',prefix);
 const names=['CONTROL_DB','CONTROL_READ_DB','H001_DB','H001_READ_DB','H002_DB','H002_READ_DB','H003_DB','H003_READ_DB'] as const;
 const databases=Object.fromEntries(names.map(name=>{const url=new URL(adminUrl);url.pathname=`${prefix}_${name.toLowerCase()}`;return [name,new PostgresDatabase({connectionString:url.href,max:4})];})) as Record<typeof names[number],PostgresDatabase>;
@@ -73,9 +75,18 @@ export async function setupDatabases(){
     await mkdir(directory,{recursive:true,mode:0o700});
     if(fixturePlan&&fixtureFile){
       const profile=fixturePlan.files[fixtureFile];
-      await createSuiteDatabases(fixturePlan.root,prefix,profile.slots,fixturePlan.templates,profile.mode,profile.migratedSlots);
-      brokerDatabasesCreated=true;
-      if(profile.mode==='template')for(const name of profile.migratedSlots)preparedTracks.set(databases[name],databaseTracks[name]);
+      if (fixturePrefixEnv) {
+        // boot-suite-composition (commercial mode) pre-created and migrated
+        // these exact databases; reuse them instead of cloning templates.
+        const expected = profile.slots.map(name => `${prefix}_${name.toLowerCase()}`);
+        const found = await admin.query('SELECT datname FROM pg_database WHERE datname = ANY($1)', [expected]);
+        if (found.rowCount !== expected.length) throw new Error('BOOT_FIXTURE_DATABASES_MISSING');
+        for (const name of profile.slots) preparedTracks.set(databases[name], databaseTracks[name]);
+      } else {
+        await createSuiteDatabases(fixturePlan.root,prefix,profile.slots,fixturePlan.templates,profile.mode,profile.migratedSlots);
+        brokerDatabasesCreated=true;
+        if(profile.mode==='template')for(const name of profile.migratedSlots)preparedTracks.set(databases[name],databaseTracks[name]);
+      }
     }else for(const name of names){const database=`${prefix}_${name.toLowerCase()}`;await admin.query(`CREATE DATABASE "${database}" TEMPLATE template0`);legacyCreatedNames.push(database);}
   }
   finally {await admin.end();}

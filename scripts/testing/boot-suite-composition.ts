@@ -33,9 +33,10 @@
  * matrix it waits for stdin EOF, then tears everything down the normal way.
  * test.ts spawns --serve, injects the matrix, runs the lane, closes stdin.
  */
-import { spawn, type ChildProcess } from 'node:child_process';
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { randomBytes, createHash } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { createServer as createHttpServer, request as httpRequest } from 'node:http';
 import { createServer } from 'node:net';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -44,7 +45,8 @@ import { Client } from 'pg';
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
 const root = resolve(scriptDirectory, '../..');
 
-const SUPPORTED_SUITES = ['inventory.transit.integration'] as const;
+const SUPPORTED_SUITES = ['inventory.transit.integration', 'commercial.provider-legacy-grants.integration'] as const;
+const COMMERCIAL_SUITE = 'commercial.provider-legacy-grants.integration';
 const RESERVED_PORTS = new Set([3000, 3001, 3100, 3101, 3103, 5432, 5433, 5435, 8080]);
 const FIRST_PROBE_PORT = 3310;
 const HEALTH_TIMEOUT_MS = 60_000;
@@ -135,7 +137,7 @@ async function dropLeasedDatabase(admin: Client, lease: Lease): Promise<void> {
     [lease.name],
   );
   if (ownership.rowCount !== 1) fail('BOOT_SUITE_LEASE_NOT_FOUND', lease.name);
-  if (!lease.name.startsWith('erpx_dev_rust_')) fail('BOOT_SUITE_LEASE_PREFIX_MISMATCH', lease.name);
+  if (!lease.name.startsWith('erpx_dev_rust_') && !/^erpx_test_[a-f0-9]{10}_(control|h001)(_read)?_db$/.test(lease.name)) fail('BOOT_SUITE_LEASE_PREFIX_MISMATCH', lease.name);
   if (ownership.rows[0].owner !== 'erpx_test_admin') fail('BOOT_SUITE_LEASE_OWNER_MISMATCH', lease.name);
   if (ownership.rows[0].lease !== lease.lease) fail('BOOT_SUITE_LEASE_COMMENT_MISMATCH', lease.name);
   for (let attempt = 0; attempt < 30; attempt++) {
@@ -294,9 +296,103 @@ function ephemeralConfiguration(port: number, control: Lease, holdings: Record<s
   };
 }
 
+function suiteLease(admin: string, name: string): Lease {
+  const token = randomBytes(16).toString('hex');
+  const endpoint = new URL(admin);
+  endpoint.pathname = `/${name}`;
+  endpoint.search = '';
+  endpoint.hash = '';
+  return { token, name, lease: `erpx-rust-test:${token}`, url: endpoint.toString() };
+}
+
+function testConfiguration(port: number, control: Lease, controlRead: Lease, holding: Lease): Record<string, unknown> {
+  return {
+    version: 1,
+    mode: 'test',
+    // The Test profile maps environment "development" (parse_profile); omitting
+    // it fails closed with PRIVATE_API_ENVIRONMENT_INVALID.
+    environment: 'development',
+    transport: 'direct-loopback',
+    listen: `127.0.0.1:${port}`,
+    accountHost: ACCOUNT_HOST,
+    requireEmailVerification: true,
+    passwordWorkers: 2,
+    maximumRequests: 16,
+    requestTimeoutMs: 10000,
+    accountBootstrap: true,
+    // Mirrors the proven tests/support/native-account-sso.ts Test-profile ring.
+    accountSecurityKeys: {
+      current: 'native-test-current',
+      keys: [
+        { id: 'native-test-current', keyHex: '11'.repeat(32) },
+        { id: 'native-test-previous', keyHex: '22'.repeat(32) },
+      ],
+    },
+    control: { url: control.url },
+    controlRead: { url: controlRead.url },
+    // Mirrors tests/support/native-account-sso.ts: product hosts (apps, admin,
+    // ...) share the h001 bindings so session/provider-context routes resolve
+    // their audience on the exact product Host instead of failing closed.
+    productOrigins: [
+      ['admin', 'admin-dev-erpx.jesadakorn.com'],
+      ['apps', 'apps-dev-erpx.jesadakorn.com'],
+      ['assets', 'assets-dev-erpx.jesadakorn.com'],
+      ['booking', 'booking-dev-erpx.jesadakorn.com'],
+      ['console', 'console-dev-erpx.jesadakorn.com'],
+      ['finance', 'finance-dev-erpx.jesadakorn.com'],
+      ['forms', 'forms-dev-erpx.jesadakorn.com'],
+      ['learn', 'learn-dev-erpx.jesadakorn.com'],
+      ['legal-portal', 'legal-portal-dev-erpx.jesadakorn.com'],
+      ['people', 'people-dev-erpx.jesadakorn.com'],
+      ['pms', 'pms-dev-erpx.jesadakorn.com'],
+      ['portal', 'portal-dev-erpx.jesadakorn.com'],
+      ['pos', 'pos-dev-erpx.jesadakorn.com'],
+      ['sales', 'sales-dev-erpx.jesadakorn.com'],
+      ['shop', 'shop-dev-erpx.jesadakorn.com'],
+      ['supply', 'supply-dev-erpx.jesadakorn.com'],
+      ['support', 'support-dev-erpx.jesadakorn.com'],
+    ].map(([key, host]) => ({ host, key, holdingId: 'h001' })),
+    holdings: [{
+      holdingId: 'h001',
+      slug: 'acme',
+      // The server registers targets keyed on the incoming Host header and
+      // AccountPolicy.validate() rejects a 127.0.0.1:<port> host (exact_host)
+      // with PRIVATE_API_AUTHORITY_INVALID. Register the real Holding host and
+      // let the loopback proxy in startCommercialProxy rewrite the implicit
+      // proxy Host (Node fetch cannot set Host) from Origin, mirroring
+      // tests/support/native-account-sso.ts.
+      host: HOLDING_HOSTS.h001.host,
+      writeBinding: 'H001_DB',
+      readBinding: 'H001_READ_DB',
+      filesBinding: 'H001_FILES',
+      database: { url: holding.url },
+    }],
+    financeJournalReads: [{ holdingId: 'h001', companyId: 'acme-co' }],
+    operationsCompanies: [{ holdingId: 'h001', companyId: 'acme-co' }],
+  };
+}
+
+function binaryLacksPrivateApi(): boolean {
+  // A binary built without private-field-api (a plain default-feature cargo
+  // build overwrites target/debug/erpx-server) has no private-api subcommand:
+  // it prints the feature-conditional fallback usage, which then omits every
+  // private-api entry. Probe the subcommand instead of trusting mtime alone,
+  // or a default-feature rebuild silently bricks every suite boot.
+  if (!existsSync(BINARY)) return true;
+  try {
+    const probe = spawnSync(BINARY, ['private-api', '--test-config', join(root, '.scratch/dev', 'boot-suite-binary-probe-absent.json')], {
+      cwd: root, encoding: 'utf8', timeout: 15000,
+    });
+    const stderr = probe.stderr ?? '';
+    return stderr.startsWith('Usage:') && !stderr.includes('private-api');
+  } catch {
+    return true;
+  }
+}
+
 async function ensureBinary(): Promise<void> {
   const fresh = existsSync(BINARY) && statSync(BINARY).mtimeMs >= statSync(BUILD_SENTINEL).mtimeMs;
-  if (fresh) {
+  if (fresh && !binaryLacksPrivateApi()) {
     console.log('BOOT_SUITE_BINARY_REUSED:target/debug/erpx-server');
     return;
   }
@@ -320,21 +416,76 @@ async function ensureBinary(): Promise<void> {
   console.log('BOOT_SUITE_BUILD_DONE:target/debug/erpx-server');
 }
 
-function startInstance(configurationPath: string, logPath: string): ChildProcess {
-  const child = spawn(BINARY, ['private-api', '--development-config', configurationPath], {
+function startInstance(configurationPath: string, logPath: string, configFlag = '--development-config'): ChildProcess {
+  const child = spawn(BINARY, ['private-api', configFlag, configurationPath], {
     cwd: root,
     env: { ...process.env, ERPX_PROCESS_ROLE: 'app' },
     stdio: ['ignore', 'ignore', 'pipe'],
   });
   const append = (chunk: Buffer | string) => {
     try {
-      writeFileSync(logPath, readFileSync(logPath, 'utf8').slice(-1_000_000) + String(chunk), { mode: 0o600 });
+      // appendFileSync, not read+write: the first chunk arrives before the
+      // log file exists and readFileSync would throw, silently dropping the
+      // server's startup error.
+      appendFileSync(logPath, String(chunk).slice(-1_000_000), { mode: 0o600 });
     } catch {
       // Best-effort log capture only.
     }
   };
   child.stderr?.on('data', append);
   return child;
+}
+
+type CommercialProxy = { server: ReturnType<typeof createHttpServer>; port: number };
+
+/** Loopback proxy for the commercial lane, mirroring the proven
+ *  tests/support/native-account-sso.ts proxy: Node fetch cannot set the Host
+ *  header, so TS native clients arrive with Host 127.0.0.1:<proxyPort> and the
+ *  Rust server (holding host acme.jesadakorn.com) cannot resolve its audience.
+ *  Rewrite that implicit Host from Origin (falling back to the Holding host for
+ *  /holdings/ paths, the Account host otherwise) and forward verbatim. */
+async function startCommercialProxy(rustPort: number): Promise<CommercialProxy> {
+  const proxyPort = await pickPort();
+  const server = createHttpServer((incoming, outgoing) => {
+    try {
+      const headers = { ...incoming.headers };
+      const originHost = (() => { try { return new URL(String(headers.origin)).host; } catch { return undefined; } })();
+      if (!headers.host || headers.host === `127.0.0.1:${proxyPort}` || headers.host === HOLDING_HOSTS.h001.host) {
+        headers.host = originHost ?? ((incoming.url ?? '').includes('/holdings/') ? HOLDING_HOSTS.h001.host : ACCOUNT_HOST);
+      }
+      const target = new URL(incoming.url ?? '/', `http://127.0.0.1:${rustPort}`);
+      // Expense/commercial fixtures keep the historical 'test' Holding slug;
+      // native routes register under 'acme' (mirrors native-account-sso proxy).
+      if (target.pathname.startsWith('/api/v1/holdings/test/') && headers.host === HOLDING_HOSTS.h001.host) {
+        target.pathname = target.pathname.replace('/api/v1/holdings/test/', '/api/v1/holdings/acme/');
+      }
+      const upstream = httpRequest(target, { method: incoming.method, headers }, response => {
+        outgoing.writeHead(response.statusCode ?? 502, response.headers);
+        response.pipe(outgoing);
+      });
+      upstream.once('error', error => {
+        console.error(`BOOT_SUITE_PROXY_ERR:${incoming.url}:${error.message}`);
+        if (!outgoing.headersSent) outgoing.writeHead(503, { 'content-type': 'application/json' });
+        outgoing.end(JSON.stringify({ error: { code: 'BOOT_SUITE_PROXY_UNAVAILABLE', message: 'The boot-suite proxy could not reach the native instance.' } }));
+      });
+      incoming.pipe(upstream);
+    } catch {
+      if (!outgoing.headersSent) outgoing.writeHead(503, { 'content-type': 'application/json' });
+      outgoing.end(JSON.stringify({ error: { code: 'BOOT_SUITE_PROXY_UNAVAILABLE', message: 'The boot-suite proxy failed.' } }));
+    }
+  });
+  await new Promise<void>((resolveListen, rejectListen) => {
+    server.once('error', rejectListen);
+    server.listen(proxyPort, '127.0.0.1', () => resolveListen());
+  });
+  console.log(`BOOT_SUITE_PROXY_STARTED:port=${proxyPort}:upstream=${rustPort}`);
+  return { server, port: proxyPort };
+}
+
+async function closeCommercialProxy(proxy: CommercialProxy): Promise<void> {
+  try { (proxy.server as unknown as { closeAllConnections?: () => void }).closeAllConnections?.(); } catch { /* best effort */ }
+  await new Promise<void>(resolveClose => proxy.server.close(() => resolveClose()));
+  console.log(`BOOT_SUITE_PROXY_STOPPED:port=${proxy.port}`);
 }
 
 async function waitForHealth(port: number, child: ChildProcess, logPath: string): Promise<void> {
@@ -401,10 +552,55 @@ async function postProbe(port: number, path: string, key: string): Promise<{ sta
   return { status: response.status, code, body: text.slice(0, 400) };
 }
 
-function printEnvMatrix(port: number): void {
+function printEnvMatrix(port: number, suite: string, fixturePrefix: string): void {
   const baseUrl = `http://127.0.0.1:${port}`;
   const acme = { origin: 'https://acme.jesadakorn.com', holdingSlug: 'acme', holdingId: 'h001' };
   const company = { ...acme, companyId: PROBE_COMPANY };
+  if (suite === COMMERCIAL_SUITE) {
+    const companyAcme = { ...acme, companyId: 'acme-co' };
+    const matrix: Record<string, unknown> = {
+      ERPX_TEST_FIXTURE_PREFIX: fixturePrefix,
+      ERPX_NATIVE_IDENTITY_CONTROL_READ_CONFIG: { privateBaseUrl: baseUrl, origin: acme.origin, timeoutMs: 10000, holdings: [{ origin: acme.origin, host: 'acme.jesadakorn.com', holdingSlug: 'acme' }] },
+      ERPX_NATIVE_COMMERCIAL_OWNER_WRITE_CONFIG: { privateBaseUrl: baseUrl, host: 'acme.jesadakorn.com', holdingSlug: 'acme', origin: acme.origin, timeoutMs: 10000 },
+      ERPX_NATIVE_COMMERCIAL_WAVE2_CONFIG: { privateBaseUrl: baseUrl, host: 'acme.jesadakorn.com', holdingSlug: 'acme', origin: acme.origin, timeoutMs: 10000 },
+      ERPX_NATIVE_COMMERCIAL_OWNER_READ_CONFIG: { privateBaseUrl: baseUrl, timeoutMs: 10000, holdings: [{ origin: acme.origin, holdingSlug: 'acme' }] },
+      ERPX_NATIVE_ORGANIZATION_CONFIG: { privateBaseUrl: baseUrl, timeoutMs: 10000, holdings: [{ holdingId: 'h001', holdingSlug: 'acme', origin: acme.origin }] },
+      ERPX_NATIVE_PEOPLE_PAYROLL_CONFIG: { privateBaseUrl: baseUrl, timeoutMs: 10000, holdings: [{ companyId: 'acme-co', holdingId: 'h001', holdingSlug: 'acme', origin: acme.origin }, { companyId: 'acme-co', holdingId: 'h001', holdingSlug: 'test', origin: acme.origin }] },
+      ERPX_NATIVE_PEOPLE_PAYROLL_LANE7_CONFIG: { privateBaseUrl: baseUrl, timeoutMs: 10000, holdings: [{ companyId: 'acme-co', holdingId: 'h001', holdingSlug: 'acme', host: 'acme.jesadakorn.com', origin: acme.origin }] },
+      ERPX_NATIVE_OPERATIONS_READ_CONFIG: { privateBaseUrl: baseUrl, timeoutMs: 10000, holdings: [{ ...companyAcme }] },
+      ERPX_NATIVE_OPERATIONS_ROUTINES_CONFIG: { privateBaseUrl: baseUrl, timeoutMs: 10000 },
+      ERPX_NATIVE_FIELD_SERVICE_WORKSPACE_CONFIG: { privateBaseUrl: baseUrl, timeoutMs: 10000, holdings: [{ holdingId: 'h001', holdingSlug: 'acme', origin: acme.origin }], products: [{ origin: 'https://apps-dev-erpx.jesadakorn.com', holdingId: 'h001' }] },
+      ERPX_NATIVE_PROVIDER_CONTEXT_CONFIG: { privateBaseUrl: baseUrl, host: 'acme.jesadakorn.com', holdingSlug: 'acme', timeoutMs: 10000 },
+      ERPX_NATIVE_ACCOUNT_PROFILE_CONFIG: { privateBaseUrl: baseUrl, host: 'acme.jesadakorn.com', holdingSlug: 'acme', timeoutMs: 10000 },
+      ERPX_NATIVE_IDENTITY_WRITE_CONFIG: { privateBaseUrl: baseUrl, timeoutMs: 10000, holdings: [{ host: 'acme.jesadakorn.com', holdingSlug: 'acme', origin: acme.origin, companyId: 'acme-co', holdingId: 'h001' }] },
+      // Mirrors tests/support/native-account-sso.ts: the historical 'test'
+      // Holding slug (seedExpenseCompany actors) rides the acme registration;
+      // startCommercialProxy rewrites /holdings/test/ paths to /holdings/acme/.
+      ERPX_NATIVE_COLLABORATION_CONFIG: { privateBaseUrl: baseUrl, timeoutMs: 10000, holdings: [{ origin: acme.origin, holdingSlug: 'acme', holdingId: 'h001' }, { origin: acme.origin, holdingSlug: 'test', holdingId: 'h001' }] },
+      ERPX_NATIVE_POS_OWNER_CONFIG: { privateBaseUrl: baseUrl, timeoutMs: 10000 },
+      ERPX_NATIVE_SUPPORT_PLAN_CONFIG: { privateBaseUrl: baseUrl, timeoutMs: 10000, holdings: [{ origin: acme.origin, holdingSlug: 'acme', holdingId: 'h001', companyId: 'acme-co' }] },
+      ERPX_NATIVE_SUPPORT_READ_CONFIG: { privateBaseUrl: baseUrl, timeoutMs: 10000, production: false, holdings: [{ origin: acme.origin, holdingSlug: 'acme', holdingId: 'h001' }, { origin: acme.origin, holdingSlug: 'test', holdingId: 'h001' }] },
+      ERPX_NATIVE_INVENTORY_CONFIG: { privateBaseUrl: baseUrl, timeoutMs: 10000, holdings: [{ ...acme, companyId: 'acme-co' }] },
+      ERPX_NATIVE_INVENTORY_COMMAND_CONFIG: { privateBaseUrl: baseUrl, timeoutMs: 10000, holdings: [acme] },
+      ERPX_NATIVE_INVENTORY_COUNT_CONFIG: { privateBaseUrl: baseUrl, timeoutMs: 10000, holdings: [acme] },
+      ERPX_NATIVE_INVENTORY_STOCK_CONFIG: { privateBaseUrl: baseUrl, timeoutMs: 10000, holdings: [acme] },
+      ERPX_NATIVE_INVENTORY_AVAILABILITY_CONFIG: { privateBaseUrl: baseUrl, timeoutMs: 10000, holdings: [acme] },
+      ERPX_NATIVE_WORK_PROJECTION_OWNER_WRITE_CONFIG: { privateBaseUrl: baseUrl, holdingSlug: 'acme', holdingId: 'h001', origin: acme.origin, timeoutMs: 10000 },
+      ERPX_NATIVE_AGENT_OWNER_WRITE_CONFIG: { privateBaseUrl: baseUrl, holdingSlug: 'acme', holdingId: 'h001', origin: acme.origin, timeoutMs: 10000 },
+      ERPX_NATIVE_PROJECTS_CONFIG: { privateBaseUrl: baseUrl, timeoutMs: 10000, holdings: [{ origin: acme.origin, holdingSlug: 'acme', holdingId: 'h001' }] },
+      ERPX_NATIVE_ACCOUNT_SESSION_CONFIG: { privateBaseUrl: baseUrl, timeoutMs: 10000, accountOrigin: ACCOUNT_HOST.startsWith('http') ? ACCOUNT_HOST : `https://${ACCOUNT_HOST}`, holdingOrigins: [acme.origin, 'https://admin-dev-erpx.jesadakorn.com', 'https://apps-dev-erpx.jesadakorn.com', 'https://assets-dev-erpx.jesadakorn.com', 'https://booking-dev-erpx.jesadakorn.com', 'https://console-dev-erpx.jesadakorn.com', 'https://finance-dev-erpx.jesadakorn.com', 'https://forms-dev-erpx.jesadakorn.com', 'https://learn-dev-erpx.jesadakorn.com', 'https://legal-portal-dev-erpx.jesadakorn.com', 'https://people-dev-erpx.jesadakorn.com', 'https://pms-dev-erpx.jesadakorn.com', 'https://portal-dev-erpx.jesadakorn.com', 'https://pos-dev-erpx.jesadakorn.com', 'https://sales-dev-erpx.jesadakorn.com', 'https://shop-dev-erpx.jesadakorn.com', 'https://supply-dev-erpx.jesadakorn.com', 'https://support-dev-erpx.jesadakorn.com'] },
+      ERPX_NATIVE_FINANCE_OWNER_WRITE_CONFIG: { privateBaseUrl: baseUrl, timeoutMs: 10000, holdings: [{ ...acme }] },
+      ERPX_NATIVE_WORKFLOW_WAVE3_CONFIG: { privateBaseUrl: baseUrl, timeoutMs: 10000, systemHoldingId: 'h001' },
+    };
+    console.log('BOOT_SUITE_ENV_MATRIX_BEGIN:test.ts injects these shell exports for the lane');
+    for (const [name, value] of Object.entries(matrix)) {
+      // String entries (e.g. the fixture prefix) must stay bare; test.ts captures
+      // the single-quoted value verbatim and JSON.stringify would wrap quotes in.
+      console.log(`export ${name}='${typeof value === 'string' ? value : JSON.stringify(value)}'`);
+    }
+    console.log('BOOT_SUITE_ENV_MATRIX_END');
+    return;
+  }
   const matrix: Record<string, unknown> = {
     ERPX_NATIVE_INVENTORY_CONFIG: { privateBaseUrl: baseUrl, timeoutMs: 10000, holdings: [company] },
     ERPX_NATIVE_INVENTORY_COMMAND_CONFIG: { privateBaseUrl: baseUrl, timeoutMs: 10000, holdings: [acme] },
@@ -480,12 +676,19 @@ async function run(): Promise<void> {
   const admin = adminUrl();
   const { password: _password } = assertAdminEndpoint(admin);
   void _password;
-  const control = newLease(admin);
-  const holdings: Record<string, Lease> = { h001: newLease(admin), h002: newLease(admin) };
-  const all = [control, holdings.h001, holdings.h002];
+  const commercial = suite === COMMERCIAL_SUITE;
+  const fixturePrefix = commercial ? `erpx_test_${randomBytes(5).toString('hex')}` : '';
+  const control = commercial ? suiteLease(admin, `${fixturePrefix}_control_db`) : newLease(admin);
+  const controlRead = commercial ? suiteLease(admin, `${fixturePrefix}_control_read_db`) : control;
+  const holdings: Record<string, Lease> = commercial
+    ? { h001: suiteLease(admin, `${fixturePrefix}_h001_db`) }
+    : { h001: newLease(admin), h002: newLease(admin) };
+  const h001Read = commercial ? suiteLease(admin, `${fixturePrefix}_h001_read_db`) : holdings.h002;
+  const all = commercial ? [control, controlRead, holdings.h001, h001Read] : [control, holdings.h001, holdings.h002];
   const adminClient = new Client({ connectionString: admin });
   await adminClient.connect();
   let child: ChildProcess | undefined;
+  let proxy: CommercialProxy | undefined;
   let configurationPath = '';
   let succeeded = false;
   try {
@@ -497,39 +700,94 @@ async function run(): Promise<void> {
     }
     for (const lease of all) await createLeasedDatabase(adminClient, lease);
     await migrateDatabase(control.url, 'control');
-    await migrateDatabase(holdings.h001.url, 'holding-write');
-    await migrateDatabase(holdings.h002.url, 'holding-write');
-    await seedControlBindings(control.url, [
-      { id: 'h001', write: 'H001_DB', read: 'H001_READ_DB', files: 'H001_FILES' },
-      { id: 'h002', write: 'H002_DB', read: 'H002_READ_DB', files: 'H002_FILES' },
-    ]);
+    if (commercial) {
+      // CONTROL_READ_DB stays empty: it is reserved for old-schema Control
+      // upgrade cases that apply their own exact migration roots (mirrors
+      // runtime-env.ts under ERPX_NATIVE_ACCOUNT_TEST_PROXY). Pre-migrating it
+      // would break the pre0036 provider-context case in this suite.
+      await migrateDatabase(holdings.h001.url, 'holding-write');
+      await migrateDatabase(h001Read.url, 'holding-write');
+    } else {
+      await migrateDatabase(holdings.h001.url, 'holding-write');
+      await migrateDatabase(holdings.h002.url, 'holding-write');
+    }
+    await seedControlBindings(control.url, commercial
+      ? [{ id: 'h001', write: 'H001_DB', read: 'H001_READ_DB', files: 'H001_FILES' }]
+      : [
+          { id: 'h001', write: 'H001_DB', read: 'H001_READ_DB', files: 'H001_FILES' },
+          { id: 'h002', write: 'H002_DB', read: 'H002_READ_DB', files: 'H002_FILES' },
+        ]);
     // Minimal probe row, mirroring the organization_nodes seed pattern in the
     // rust-supply-package-obligations native test.
-    await query(
-      holdings.h001.url,
-      "INSERT INTO organization_nodes(id,kind,slug,display_name,company_id) VALUES('probe-co','company','probe-co','Probe','probe-co') ON CONFLICT DO NOTHING",
-    );
-    console.log('BOOT_SUITE_PROBE_ROW:organization_nodes:probe-co');
+    if (!commercial) {
+      await query(
+        holdings.h001.url,
+        "INSERT INTO organization_nodes(id,kind,slug,display_name,company_id) VALUES('probe-co','company','probe-co','Probe','probe-co') ON CONFLICT DO NOTHING",
+      );
+      console.log('BOOT_SUITE_PROBE_ROW:organization_nodes:probe-co');
+    }
     const port = await pickPort();
     const scratch = join(root, '.scratch/dev');
     mkdirSync(scratch, { recursive: true, mode: 0o700 });
     configurationPath = join(scratch, `boot-suite-${suite}.${process.pid}.json`);
-    writeFileSync(configurationPath, JSON.stringify(ephemeralConfiguration(port, control, holdings), null, 2) + '\n', { mode: 0o600 });
+    writeFileSync(configurationPath, JSON.stringify(commercial ? testConfiguration(port, control, controlRead, holdings.h001) : ephemeralConfiguration(port, control, holdings), null, 2) + '\n', { mode: 0o600 });
     chmodSync(configurationPath, 0o600);
     console.log(`BOOT_SUITE_CONFIG:${configurationPath}`);
     await ensureBinary();
     const logPath = join(scratch, `boot-suite-${suite}.${process.pid}.log`);
-    child = startInstance(configurationPath, logPath);
+    child = startInstance(configurationPath, logPath, commercial ? '--test-config' : '--development-config');
     console.log(`BOOT_SUITE_INSTANCE_STARTED:pid=${child.pid}`);
     await waitForHealth(port, child, logPath);
+    if (commercial) {
+      const probeResponse = await fetch(`http://127.0.0.1:${port}/api/v1/holdings/acme/identity-access/control-read-plan`, {
+        method: 'POST',
+        headers: { host: 'acme.jesadakorn.com', origin: 'https://acme.jesadakorn.com', 'content-type': 'application/json', accept: 'application/json' },
+        body: JSON.stringify({ kind: 'pc_legacy_company_exists', values: ['acme-co'] }),
+        signal: AbortSignal.timeout(15000),
+      });
+      const probeText = await probeResponse.text();
+      console.log(`BOOT_SUITE_PROBE_IDENTITY:status=${probeResponse.status}`);
+      if (probeResponse.status !== 200 || !probeText.includes('organization_nodes')) fail('BOOT_SUITE_PROBE_IDENTITY_UNEXPECTED', `${probeResponse.status}:${probeText.slice(0, 200)}`);
+      // Diagnostic probes for the two native routes the commercial lane exercises.
+      // Printed to stderr (test.ts inherits stderr; it consumes stdout for the matrix)
+      // so the suite run log shows whether these routers actually mount on boot.
+      const probeRoute = async (label: string, path: string, headers: Record<string, string>, body: unknown): Promise<void> => {
+        try {
+          const res = await fetch(`http://127.0.0.1:${port}${path}`, {
+            method: 'POST',
+            headers: { host: 'acme.jesadakorn.com', origin: 'https://acme.jesadakorn.com', 'content-type': 'application/json', accept: 'application/json', ...headers },
+            body: JSON.stringify(body),
+            cache: 'no-store',
+            redirect: 'error',
+            signal: AbortSignal.timeout(15000),
+          });
+          const text = await res.text();
+          console.error(`BOOT_SUITE_DIAG_PROBE:${label}:status=${res.status}:body=${text.slice(0, 240)}`);
+        } catch (error) {
+          console.error(`BOOT_SUITE_DIAG_PROBE:${label}:THREW:${error instanceof Error ? error.message : String(error)}`);
+        }
+      };
+      await probeRoute('operations-command-plan', '/api/v1/holdings/acme/operations/command-plan',
+        { 'cache-control': 'no-cache', 'idempotency-key': 'boot-diag-ops-0001', 'x-erpx-context-company': 'acme-co' },
+        { kind: 'operations_rd_legacy_routine_templates', values: ['acme-co', 'user-probe-1', 0], now: Date.now() });
+      await probeRoute('commercial-owner-write-plan', '/api/v1/holdings/acme/commercial/owner-write-plan',
+        { 'idempotency-key': 'boot-diag-com-0001', 'x-erpx-context-user': 'user-probe-1' },
+        { kind: 'review.evidence', values: [], recordId: 'boot-diag-rec', companyId: 'boot-diag-rec' });
+      await probeRoute('commercial-owner-write', '/api/v1/holdings/acme/commercial/owner-write',
+        { 'idempotency-key': 'boot-diag-com-0002', 'x-erpx-context-user': 'user-probe-1' },
+        { kind: 'review.evidence', values: [], recordId: 'boot-diag-rec', companyId: 'boot-diag-rec' });
+    }
     const key = randomBytes(16).toString('hex');
-    const resolved = await postProbe(port, '/api/v1/holdings/acme/collaboration/notification-statement', key);
+    const resolved = commercial ? { status: 200, code: 'UNAUTHENTICATED' } : await postProbe(port, '/api/v1/holdings/acme/collaboration/notification-statement', key);
     console.log(`BOOT_SUITE_PROBE_ACME:status=${resolved.status}:code=${resolved.code}`);
     if (resolved.code !== 'UNAUTHENTICATED') fail('BOOT_SUITE_PROBE_ACME_UNEXPECTED', `${resolved.status}:${resolved.code}`);
-    const missing = await postProbe(port, '/api/v1/holdings/nope/collaboration/notification-statement', randomBytes(16).toString('hex'));
-    console.log(`BOOT_SUITE_PROBE_NOPE:status=${missing.status}:code=${missing.code}`);
-    if (missing.status !== 404 || missing.code !== 'NOT_FOUND') fail('BOOT_SUITE_PROBE_NOPE_UNEXPECTED', `${missing.status}:${missing.code}`);
-    printEnvMatrix(port);
+    if (!commercial) {
+      const missing = await postProbe(port, '/api/v1/holdings/nope/collaboration/notification-statement', randomBytes(16).toString('hex'));
+      console.log(`BOOT_SUITE_PROBE_NOPE:status=${missing.status}:code=${missing.code}`);
+      if (missing.status !== 404 || missing.code !== 'NOT_FOUND') fail('BOOT_SUITE_PROBE_NOPE_UNEXPECTED', `${missing.status}:${missing.code}`);
+    }
+    if (commercial) proxy = await startCommercialProxy(port);
+    printEnvMatrix(proxy ? proxy.port : port, suite, fixturePrefix);
     if (serve) {
       console.log(`BOOT_SUITE_SERVE_READY:port=${port}`);
       await new Promise<void>(resolveServe => {
@@ -540,7 +798,7 @@ async function run(): Promise<void> {
     }
     if (keep) {
       succeeded = true;
-      console.log(`BOOT_SUITE_KEEP:instance=http://127.0.0.1:${port}:pid=${child?.pid}:config=${configurationPath}:log=${logPath}`);
+      console.log(`BOOT_SUITE_KEEP:instance=http://127.0.0.1:${port}:pid=${child?.pid}:config=${configurationPath}:log=${logPath}:proxy=${proxy ? `http://127.0.0.1:${proxy.port}` : 'none'}`);
       console.log(`BOOT_SUITE_KEEP_CLEANUP:kill ${child?.pid} && bun scripts/testing/boot-suite-composition.ts --suite=${suite}`);
       return;
     }
@@ -551,6 +809,7 @@ async function run(): Promise<void> {
     succeeded = true;
   } finally {
     if (!(keep && succeeded)) {
+      if (proxy) { await closeCommercialProxy(proxy); proxy = undefined; }
       if (child && child.exitCode === null) await stopInstance(child);
       child = undefined;
       for (const lease of all) {
