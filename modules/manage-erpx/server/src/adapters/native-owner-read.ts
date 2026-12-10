@@ -255,12 +255,16 @@ export async function nativeManageOwnerLock(
   await (await nativeManageOwnerLockStatement(kind, values, db)).run();
 }
 
-type GuardContext = Readonly<{ companyId?: string; key?: string; now?: number }>;
+type GuardContext = Readonly<{ holdingId?: string; companyId?: string; db?: SqlDatabase; key?: string; now?: number }>;
 
 /** One owner-planned guard predicate delivered as a native effects descriptor.
  * Planning runs at flush time, then the unchanged Workflow assertion writer
  * folds the predicate into its transaction-local `command_assertions` insert on
- * the caller's open unit. No guard SQL is composed in TypeScript. */
+ * the caller's open unit. No guard SQL is composed in TypeScript. Caller-unit
+ * flushes supply `{holdingId, companyId, db, key, now}` through withContext
+ * (merged); the merged context is forwarded to the Workflow assertion with
+ * creation defaults filled, exactly as this descriptor always forwarded its
+ * creation defaults. */
 export function nativeManageGuardAssertion(
   db: SqlDatabase,
   commandId: string,
@@ -271,11 +275,16 @@ export function nativeManageGuardAssertion(
   let context: GuardContext = {};
   const execute = async () => {
     const predicate = await plan('guard-plan', kind, values);
-    return assertionPlan(db, commandId, step, {
+    return assertionPlan(context.db ?? db, context.key ?? commandId, step, {
       sql: predicate.sql,
       values: predicate.values,
     })
-      .withContext({ db, now: context.now ?? Date.now(), key: context.key ?? commandId, companyId: context.companyId })
+      .withContext({
+        ...context,
+        db: context.db ?? db,
+        key: context.key ?? commandId,
+        now: context.now ?? Date.now(),
+      })
       .run();
   };
   const descriptor = {

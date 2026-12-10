@@ -327,7 +327,7 @@ describe('native Marketing read-plan transport', () => {
       sql: condition,
       values: ['content-1', 'company-1', 2],
     });
-    expect(workflow.withContext).toHaveBeenCalledWith({ db, companyId: 'company-1', key: 'key-1' });
+    expect(workflow.withContext).toHaveBeenCalledWith({ db, companyId: 'company-1', key: 'key-1', now: expect.any(Number) });
     expect(workflow.run).toHaveBeenCalledTimes(1);
   });
 

@@ -556,6 +556,7 @@ export async function nativeMarketingStatementPlan(kind: string): Promise<Native
 }
 
 export type NativeMarketingStatementContext = Readonly<{
+  holdingId?: string;
   db?: SqlDatabase;
   companyId?: string;
   key?: string;

@@ -419,7 +419,12 @@ function configuration(): Settings {
 }
 
 type Planned = Readonly<{ sql: string; values: unknown[] }>;
-type GuardContext = { db?: SqlDatabase; companyId?: string; key?: string; now?: number };
+/** Caller-unit context for the PMS guard descriptors. Execution runs directly
+ * on `context.db` (required — there is no creation db and no inner Workflow
+ * descriptor); `key` overrides the plan idempotency key. `companyId`, `now`
+ * and `holdingId` are accepted for flush-contract uniformity but unused: the
+ * plan route is Holding-scoped by configuration. */
+type GuardContext = { holdingId?: string; db?: SqlDatabase; companyId?: string; key?: string; now?: number };
 export type PmsGuard = SqlStatement & {
   readonly __nativeWrite: true;
   withContext(next: GuardContext): PmsGuard;

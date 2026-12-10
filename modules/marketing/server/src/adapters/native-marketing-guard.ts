@@ -5,6 +5,7 @@ import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtim
 import { nativeMarketingGuardPlan } from './native-marketing-read';
 
 type GuardContext = Readonly<{
+  holdingId?: string;
   db?: SqlDatabase;
   companyId?: string;
   key?: string;
@@ -20,6 +21,10 @@ export type NativeMarketingGuard = SqlStatement & {
  * One fixed owner-planned caller-unit assertion. The owner supplies the exact
  * boolean condition; the unchanged Workflow assertion writer records and
  * executes it on the caller's open unit. No caller SQL and no fallback.
+ * Caller-unit flushes supply `{holdingId, companyId, db, key, now}` through
+ * withContext (merged); the merged context is forwarded to the Workflow
+ * assertion with creation defaults filled, exactly as this descriptor always
+ * forwarded its creation defaults.
  */
 export function nativeMarketingGuard(
   db: SqlDatabase,
@@ -39,7 +44,12 @@ export function nativeMarketingGuard(
       sql: plan.condition,
       values: bound,
     });
-    return statement.withContext({ ...context, key: context.key ?? key }).run();
+    return statement.withContext({
+      ...context,
+      db: context.db ?? db,
+      key: context.key ?? key,
+      now: context.now ?? Date.now(),
+    }).run();
   };
   const guard: NativeMarketingGuard = {
     __nativeWrite: true,
