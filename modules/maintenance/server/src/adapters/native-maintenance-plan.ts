@@ -329,11 +329,15 @@ export async function nativeMaintenanceLock(
   return executeNativeRun(database, await plan(kind, values, 'lock', route));
 }
 
-type GuardContext = Readonly<{ companyId?: string; db?: SqlDatabase; key?: string; now?: number }>;
+type GuardContext = Readonly<{ holdingId?: string; companyId?: string; db?: SqlDatabase; key?: string; now?: number }>;
 
 /** Synchronous owner-planned guard descriptor. Planning is deferred so retained
  * synchronous guard lists keep their shape and the unchanged Workflow assertion
- * writer executes on the caller's unit. No guard SQL is composed in TypeScript. */
+ * writer executes on the caller's unit. No guard SQL is composed in TypeScript.
+ * Caller-unit flushes supply `{holdingId, companyId, db, key, now}` through
+ * withContext; forward it merged with the creation defaults so the assertion
+ * executes on that unit. Without a caller context the inner descriptor is
+ * left untouched, preserving the prior fallback exactly. */
 export function nativeMaintenanceGuard(
   database: SqlDatabase,
   key: string,
@@ -355,7 +359,13 @@ export function nativeMaintenanceGuard(
       step,
       { sql: statement.sql, values: statement.values },
     );
-    return (context ? guard.withContext(context) : guard).run();
+    if (!context) return guard.run();
+    return guard.withContext({
+      ...context,
+      db: context.db ?? database,
+      key: context.key ?? key,
+      now: context.now ?? Date.now(),
+    }).run();
   };
   const descriptor = {
     __nativeWrite: true as const,
@@ -372,7 +382,9 @@ export function nativeMaintenanceGuard(
 }
 
 /** Synchronous owner-planned write descriptor for retained effect lists. The
- * fixed owner statement executes on the caller's unit when the effect runs. */
+ * fixed owner statement executes on the caller's unit when the effect runs;
+ * caller-unit flushes supply their context through withContext
+ * (spread-merged) and the write executes on `context.db` when supplied. */
 export function nativeMaintenanceWrite(
   database: SqlDatabase,
   kind: string,
@@ -405,7 +417,9 @@ export function nativeMaintenanceWrite(
 /** Synchronous owner-planned lock descriptor for retained effect lists. The
  * fixed owner lock executes on the caller's unit when the effect runs, in
  * list position; direct `database.batch` callers must route through an
- * effects runner (the batch path requires real Statement instances). */
+ * effects runner (the batch path requires real Statement instances).
+ * Caller-unit flushes supply their context through withContext
+ * (spread-merged) and the lock executes on `context.db` when supplied. */
 export function nativeMaintenanceLockEffect(
   database: SqlDatabase,
   kind: string,
