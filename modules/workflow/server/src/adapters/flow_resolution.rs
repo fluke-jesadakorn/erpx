@@ -11,10 +11,10 @@
 //! this adapter never fabricates a flow fact itself.
 use crate::application::flow_resolution::{
     CommerceFlowPurchaseGuard, CommerceOrderFlowFactsPort, CompanyAuthorityReader,
-    ExpenseFlowFactsPort, ExpenseFlowGuard, FlowItemResolver, FlowReads,
-    InventoryFlowPurchaseGuard, InvoiceFlowFactsPort, InvoiceFlowGuard, JournalFlowGuard,
-    MarkedCountAuthorityPort, RequestFlowFactsPort, WorkforceFlowPurchaseGuard,
-    resolve_flow_batch_with,
+    EnrichedFlowItemResolver, EnrichedFlowReads, ExpenseFlowFactsPort, ExpenseFlowGuard,
+    FlowItemResolver, FlowReads, InventoryFlowPurchaseGuard, InvoiceFlowFactsPort,
+    InvoiceFlowGuard, JournalFlowGuard, MarkedCountAuthorityPort, RequestFlowFactsPort,
+    WorkforceFlowPurchaseGuard, resolve_enriched_batch_with, resolve_flow_batch_with,
 };
 use crate::domain::flow_resolution::{
     FlowResolutionActor, FlowResolutionRef, LeaveRouteStep, PurchasedAccess, RequestRouteStepFact,
@@ -568,8 +568,10 @@ impl<G: CommerceFlowPurchaseGuard, F: CommerceOrderFlowFactsPort> PgOrderFlowRes
         actor: &FlowResolutionActor,
         id: &str,
         now: TimestampMillis,
-    ) -> Result<Option<Vec<crate::domain::flow_resolution::OrderFlowStepFact>>, PgTransactionError<BusinessError>>
-    {
+    ) -> Result<
+        Option<Vec<crate::domain::flow_resolution::OrderFlowStepFact>>,
+        PgTransactionError<BusinessError>,
+    > {
         match resolve_document_inner(
             connection,
             actor,
@@ -591,7 +593,7 @@ impl<G: CommerceFlowPurchaseGuard, F: CommerceOrderFlowFactsPort> PgOrderFlowRes
         )
         .await
         {
-            Ok((_, steps)) => Ok(Some(steps)),
+            Ok((_, steps, _)) => Ok(Some(steps)),
             Err(PgTransactionError::Business(error))
                 if error.kind == FailureKind::NotFound && error.code == "FLOW_NOT_FOUND" =>
             {
@@ -852,6 +854,353 @@ impl<F: RequestFlowFactsPort> FlowItemResolver for PgRequestFlowResolver<F> {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Enriched-fact producers: parallel `EnrichedFlowItemResolver` impls
+// over the same shared document read (same guards, same records,
+// same definitions). Each mirrors its routing sibling's guard
+// arguments exactly and returns only the enriched projection; the
+// routing path above is unchanged.
+// ---------------------------------------------------------------------------
+
+type EnrichedResult<'a> =
+    PgWorkFuture<'a, crate::domain::flow_work::EnrichedFlowFact, BusinessError>;
+
+impl EnrichedFlowItemResolver for PgUnguardedFlowResolver {
+    fn resolve_enriched_item<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        actor: &'a FlowResolutionActor,
+        kind: FlowKind,
+        id: &'a str,
+        now: TimestampMillis,
+    ) -> EnrichedResult<'a> {
+        Box::pin(async move {
+            match kind {
+                FlowKind::StaffTask | FlowKind::Record => {
+                    resolve_document_enriched(
+                        connection, actor, kind, id, now, None, None, None, None, None, None, None,
+                        None, None, None, None,
+                    )
+                    .await
+                }
+                _ => Err(flow_kind_unavailable().into()),
+            }
+        })
+    }
+}
+
+impl<G: InventoryFlowPurchaseGuard, A: MarkedCountAuthorityPort> EnrichedFlowItemResolver
+    for PgInventoryFlowResolver<G, A>
+{
+    fn resolve_enriched_item<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        actor: &'a FlowResolutionActor,
+        kind: FlowKind,
+        id: &'a str,
+        now: TimestampMillis,
+    ) -> EnrichedResult<'a> {
+        Box::pin(async move {
+            match kind {
+                FlowKind::StockCount | FlowKind::Transfer => {
+                    resolve_document_enriched(
+                        connection,
+                        actor,
+                        kind,
+                        id,
+                        now,
+                        Some(&self.guard),
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        Some(&self.authority),
+                    )
+                    .await
+                }
+                _ => Err(flow_kind_unavailable().into()),
+            }
+        })
+    }
+}
+
+impl<W: WorkforceFlowPurchaseGuard> EnrichedFlowItemResolver for PgLeaveFlowResolver<W> {
+    fn resolve_enriched_item<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        actor: &'a FlowResolutionActor,
+        kind: FlowKind,
+        id: &'a str,
+        now: TimestampMillis,
+    ) -> EnrichedResult<'a> {
+        Box::pin(async move {
+            match kind {
+                FlowKind::Leave => {
+                    resolve_document_enriched(
+                        connection,
+                        actor,
+                        kind,
+                        id,
+                        now,
+                        None,
+                        Some(&self.guard),
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                    )
+                    .await
+                }
+                _ => Err(flow_kind_unavailable().into()),
+            }
+        })
+    }
+}
+
+impl<J: JournalFlowGuard> EnrichedFlowItemResolver for PgJournalFlowResolver<J> {
+    fn resolve_enriched_item<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        actor: &'a FlowResolutionActor,
+        kind: FlowKind,
+        id: &'a str,
+        now: TimestampMillis,
+    ) -> EnrichedResult<'a> {
+        Box::pin(async move {
+            match kind {
+                FlowKind::Journal => {
+                    resolve_document_enriched(
+                        connection,
+                        actor,
+                        kind,
+                        id,
+                        now,
+                        None,
+                        None,
+                        Some(&self.guard),
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                    )
+                    .await
+                }
+                _ => Err(flow_kind_unavailable().into()),
+            }
+        })
+    }
+}
+
+impl<G: CommerceFlowPurchaseGuard, F: CommerceOrderFlowFactsPort> EnrichedFlowItemResolver
+    for PgOrderFlowResolver<G, F>
+{
+    fn resolve_enriched_item<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        actor: &'a FlowResolutionActor,
+        kind: FlowKind,
+        id: &'a str,
+        now: TimestampMillis,
+    ) -> EnrichedResult<'a> {
+        Box::pin(async move {
+            match kind {
+                FlowKind::Order => {
+                    resolve_document_enriched(
+                        connection,
+                        actor,
+                        kind,
+                        id,
+                        now,
+                        None,
+                        None,
+                        None,
+                        Some(&self.guard),
+                        Some(&self.facts),
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                    )
+                    .await
+                }
+                _ => Err(flow_kind_unavailable().into()),
+            }
+        })
+    }
+}
+
+impl<G: InvoiceFlowGuard, F: InvoiceFlowFactsPort> EnrichedFlowItemResolver
+    for PgInvoiceFlowResolver<G, F>
+{
+    fn resolve_enriched_item<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        actor: &'a FlowResolutionActor,
+        kind: FlowKind,
+        id: &'a str,
+        now: TimestampMillis,
+    ) -> EnrichedResult<'a> {
+        Box::pin(async move {
+            match kind {
+                FlowKind::Invoice => {
+                    resolve_document_enriched(
+                        connection,
+                        actor,
+                        kind,
+                        id,
+                        now,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        Some(&self.guard),
+                        Some(&self.facts),
+                        None,
+                        None,
+                        None,
+                        None,
+                    )
+                    .await
+                }
+                _ => Err(flow_kind_unavailable().into()),
+            }
+        })
+    }
+}
+
+impl<G: ExpenseFlowGuard, F: ExpenseFlowFactsPort> EnrichedFlowItemResolver
+    for PgExpenseFlowResolver<G, F>
+{
+    fn resolve_enriched_item<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        actor: &'a FlowResolutionActor,
+        kind: FlowKind,
+        id: &'a str,
+        now: TimestampMillis,
+    ) -> EnrichedResult<'a> {
+        Box::pin(async move {
+            match kind {
+                FlowKind::Expense => {
+                    resolve_document_enriched(
+                        connection,
+                        actor,
+                        kind,
+                        id,
+                        now,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        Some(&self.guard),
+                        Some(&self.facts),
+                        None,
+                        None,
+                    )
+                    .await
+                }
+                _ => Err(flow_kind_unavailable().into()),
+            }
+        })
+    }
+}
+
+impl<W: WorkforceFlowPurchaseGuard> EnrichedFlowItemResolver for PgPayrollFlowResolver<W> {
+    fn resolve_enriched_item<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        actor: &'a FlowResolutionActor,
+        kind: FlowKind,
+        id: &'a str,
+        now: TimestampMillis,
+    ) -> EnrichedResult<'a> {
+        Box::pin(async move {
+            match kind {
+                FlowKind::Payroll => {
+                    resolve_document_enriched(
+                        connection,
+                        actor,
+                        kind,
+                        id,
+                        now,
+                        None,
+                        Some(&self.guard),
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                    )
+                    .await
+                }
+                _ => Err(flow_kind_unavailable().into()),
+            }
+        })
+    }
+}
+
+impl<F: RequestFlowFactsPort> EnrichedFlowItemResolver for PgRequestFlowResolver<F> {
+    fn resolve_enriched_item<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        actor: &'a FlowResolutionActor,
+        kind: FlowKind,
+        id: &'a str,
+        now: TimestampMillis,
+    ) -> EnrichedResult<'a> {
+        Box::pin(async move {
+            match kind {
+                FlowKind::Request => {
+                    resolve_document_enriched(
+                        connection,
+                        actor,
+                        kind,
+                        id,
+                        now,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        Some(&self.facts),
+                        None,
+                    )
+                    .await
+                }
+                _ => Err(flow_kind_unavailable().into()),
+            }
+        })
+    }
+}
+
 /// Composition-facing resolver covering all eleven implemented
 /// kinds: the four unguarded kinds, guarded `stock_count`/
 /// `transfer` behind the bound Inventory purchase guard, guarded
@@ -1016,6 +1365,138 @@ impl<
     }
 }
 
+impl<
+    I: InventoryFlowPurchaseGuard,
+    W: WorkforceFlowPurchaseGuard,
+    J: JournalFlowGuard,
+    G: CommerceFlowPurchaseGuard,
+    F: CommerceOrderFlowFactsPort,
+    V: InvoiceFlowGuard,
+    S: InvoiceFlowFactsPort,
+    E: ExpenseFlowGuard,
+    FE: ExpenseFlowFactsPort,
+    RF: RequestFlowFactsPort,
+    A: MarkedCountAuthorityPort,
+> EnrichedFlowItemResolver for PgCombinedFlowResolver<I, W, J, G, F, V, S, E, FE, RF, A>
+{
+    fn resolve_enriched_item<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        actor: &'a FlowResolutionActor,
+        kind: FlowKind,
+        id: &'a str,
+        now: TimestampMillis,
+    ) -> EnrichedResult<'a> {
+        Box::pin(async move {
+            match kind {
+                FlowKind::StockCount | FlowKind::Transfer => {
+                    self.inventory
+                        .resolve_enriched_item(connection, actor, kind, id, now)
+                        .await
+                }
+                FlowKind::Leave => {
+                    self.leave
+                        .resolve_enriched_item(connection, actor, kind, id, now)
+                        .await
+                }
+                FlowKind::Journal => {
+                    self.journal
+                        .resolve_enriched_item(connection, actor, kind, id, now)
+                        .await
+                }
+                FlowKind::Order => {
+                    self.order
+                        .resolve_enriched_item(connection, actor, kind, id, now)
+                        .await
+                }
+                FlowKind::Invoice => {
+                    self.invoice
+                        .resolve_enriched_item(connection, actor, kind, id, now)
+                        .await
+                }
+                FlowKind::Expense => {
+                    self.expense
+                        .resolve_enriched_item(connection, actor, kind, id, now)
+                        .await
+                }
+                FlowKind::Payroll => {
+                    self.payroll
+                        .resolve_enriched_item(connection, actor, kind, id, now)
+                        .await
+                }
+                FlowKind::Request => {
+                    self.request
+                        .resolve_enriched_item(connection, actor, kind, id, now)
+                        .await
+                }
+                FlowKind::StaffTask | FlowKind::Record => {
+                    PgUnguardedFlowResolver
+                        .resolve_enriched_item(connection, actor, kind, id, now)
+                        .await
+                }
+            }
+        })
+    }
+}
+
+/// The enriched composition seam, parallel to [`PgFlowRouting`]:
+/// holds the bound enriched resolver and resolves a whole ref
+/// batch on the caller's Holding connection under the exact
+/// enriched batch contract. No `companyAuthority` read runs here —
+/// enrichment never consumes `canManage`.
+#[derive(Debug)]
+pub struct PgEnrichedFlowRouting<R> {
+    resolver: R,
+}
+
+impl<R: EnrichedFlowItemResolver> PgEnrichedFlowRouting<R> {
+    pub fn new(resolver: R) -> Self {
+        Self { resolver }
+    }
+
+    pub fn resolver(&self) -> &R {
+        &self.resolver
+    }
+
+    pub async fn resolve_enriched_batch(
+        &self,
+        connection: &mut PgConnection,
+        actor: &FlowResolutionActor,
+        items: &[FlowResolutionRef],
+        now: TimestampMillis,
+    ) -> Result<
+        Vec<Option<crate::domain::flow_work::EnrichedFlowFact>>,
+        PgTransactionError<BusinessError>,
+    > {
+        let mut reads = PgEnrichedReads {
+            resolver: &self.resolver,
+            actor,
+            now,
+        };
+        resolve_enriched_batch_with(connection, &mut reads, items).await
+    }
+}
+
+/// Binds the enriched batch read to one caller connection for a
+/// single `resolve_enriched_batch` call.
+struct PgEnrichedReads<'r> {
+    resolver: &'r dyn EnrichedFlowItemResolver,
+    actor: &'r FlowResolutionActor,
+    now: TimestampMillis,
+}
+
+impl EnrichedFlowReads<PgConnection> for PgEnrichedReads<'_> {
+    fn resolve_enriched<'a>(
+        &'a mut self,
+        connection: &'a mut PgConnection,
+        kind: FlowKind,
+        id: &'a str,
+    ) -> PgWorkFuture<'a, crate::domain::flow_work::EnrichedFlowFact, BusinessError> {
+        self.resolver
+            .resolve_enriched_item(connection, self.actor, kind, id, self.now)
+    }
+}
+
 async fn resolve_document_inner(
     connection: &mut PgConnection,
     actor: &FlowResolutionActor,
@@ -1034,7 +1515,11 @@ async fn resolve_document_inner(
     request_facts: Option<&dyn RequestFlowFactsPort>,
     marked_authority: Option<&dyn MarkedCountAuthorityPort>,
     want_steps: bool,
-) -> TxResult<(ResolvedFlowFact, Vec<crate::domain::flow_resolution::OrderFlowStepFact>)> {
+) -> TxResult<(
+    ResolvedFlowFact,
+    Vec<crate::domain::flow_resolution::OrderFlowStepFact>,
+    crate::domain::flow_work::EnrichedFlowFact,
+)> {
     // Retained pre-guard order: purchase access (and its scoped
     // source read) runs before the flow record is read.
     let access: Option<PurchasedAccess> = match kind {
@@ -1097,16 +1582,38 @@ async fn resolve_document_inner(
     let row = row_fields(&document);
     let scope = scope_for(&row);
     let now_ms = now.get();
-    let people: HashSet<String> = sqlx::query_scalar::<_, String>(SQL_WORKFLOW_FLOW_ROUTING_PEOPLE)
+    // Retained `known` FlowPerson roster: the registered people plan
+    // already selects legal_name/team_name; members (assignment
+    // holders without an active engagement) join with their legal
+    // name and the retained "Company" team. The retained actor-name
+    // fallback for a member who is the actor needs the actor display
+    // name, which `FlowResolutionActor` does not carry; the legal
+    // name stands in (flagged divergence, member-only edge).
+    let mut known_people: std::collections::BTreeMap<String, (String, String)> =
+        std::collections::BTreeMap::new();
+    for row in sqlx::query(SQL_WORKFLOW_FLOW_ROUTING_PEOPLE)
         .bind(&scope.company)
         .bind(now_ms)
         .bind(now_ms)
         .fetch_all(&mut *connection)
         .await?
-        .into_iter()
-        .collect();
-    let members: HashSet<String> = sqlx::query_scalar::<_, String>(
-        "SELECT DISTINCT a.user_id FROM assignments a \
+    {
+        let user_id = text_of(&row, "user_id");
+        let team_name = text_of(&row, "team_name");
+        known_people.insert(
+            user_id,
+            (
+                text_of(&row, "legal_name"),
+                if team_name.is_empty() {
+                    "Company".to_owned()
+                } else {
+                    team_name
+                },
+            ),
+        );
+    }
+    for row in sqlx::query(
+        "SELECT DISTINCT a.user_id, p.legal_name FROM assignments a \
          LEFT JOIN (SELECT \"id\",\"user_id\",\"company_id\",\"legal_name\",\"preferred_name\",\"email\",\"phone\",\"country_code\",\"status\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"merged_into_id\",\"work_email\",\"work_phone\" FROM hr_people) p \
          ON p.company_id=a.company_id AND p.user_id=a.user_id AND p.merged_into_id IS NULL \
          WHERE a.company_id=$1 AND a.revoked_at IS NULL \
@@ -1119,9 +1626,21 @@ async fn resolve_document_inner(
     .bind(now_ms)
     .fetch_all(&mut *connection)
     .await?
-    .into_iter()
-    .collect();
-    let known: HashSet<String> = people.into_iter().chain(members).collect();
+    {
+        let user_id = text_of(&row, "user_id");
+        let legal_name = text_of(&row, "legal_name");
+        known_people.entry(user_id.clone()).or_insert_with(|| {
+            (
+                if legal_name.is_empty() {
+                    user_id
+                } else {
+                    legal_name
+                },
+                "Company".to_owned(),
+            )
+        });
+    }
+    let known: HashSet<String> = known_people.keys().cloned().collect();
 
     let mut inputs = DefinitionInputs::default();
     match kind {
@@ -1453,9 +1972,10 @@ async fn resolve_document_inner(
                 }
                 inputs.request_approval = Some(approval);
             }
-            let (handlers, leads) = request_handlers(connection, &scope, &row).await?;
+            let (handlers, leads, team_name) = request_handlers(connection, &scope, &row).await?;
             inputs.handler_ids = handlers;
             inputs.lead_ids = leads;
+            inputs.request_team_name = team_name;
         }
         FlowKind::Order => {
             let port = order_facts.ok_or_else(|| flow_kind_unavailable())?;
@@ -1696,6 +2216,14 @@ async fn resolve_document_inner(
 
     let mut has_current = false;
     let mut current_blocker: Option<String> = None;
+    // Enriched-fact capture for the current step (parallel producer;
+    // the routing facts below are unchanged).
+    let mut current_action: Option<String> = None;
+    let mut current_role: Option<String> = None;
+    let mut current_allowed_roles: Vec<String> = Vec::new();
+    let mut current_step_team_name: Option<String> = None;
+    let mut current_primary: Option<crate::domain::flow_work::EnrichedPrimary> = None;
+    let mut current_primary_team_name: Option<String> = None;
     let mut step_facts: Vec<crate::domain::flow_resolution::OrderFlowStepFact> = Vec::new();
     for step in &resolved.steps {
         let is_current = !resolved.terminal && step.key == resolved.current;
@@ -1763,6 +2291,23 @@ async fn resolve_document_inner(
         if is_current {
             has_current = true;
             current_blocker = blocker;
+            current_action = Some(step.action.clone());
+            current_role = Some(step.role.clone());
+            current_allowed_roles = step.allowed_roles.clone();
+            current_step_team_name = step.team_name.clone();
+            if has_primary {
+                if let Some(principal) = selected_principal {
+                    let (name, team) = known_people
+                        .get(principal)
+                        .cloned()
+                        .unwrap_or_else(|| (principal.to_owned(), "Company".to_owned()));
+                    current_primary = Some(crate::domain::flow_work::EnrichedPrimary {
+                        user_id: principal.to_owned(),
+                        name,
+                    });
+                    current_primary_team_name = Some(team);
+                }
+            }
             if !want_steps {
                 break;
             }
@@ -1829,18 +2374,47 @@ async fn resolve_document_inner(
     } else {
         decoration_manage_blocked(access.as_ref(), view_state)
     };
+    let view_blocker = flow_blocker(
+        resolved.terminal,
+        field(&row, "blocked_reason"),
+        current_blocker.as_deref(),
+        has_current,
+    );
+    let enriched = {
+        let primary_id = current_primary.as_ref().map(|p| p.user_id.as_str());
+        crate::domain::flow_work::EnrichedFlowFact {
+            can_act: has_current
+                && crate::domain::flow_resolution::flow_can_act(
+                    actor,
+                    primary_id,
+                    current_role.as_deref().unwrap_or(""),
+                    &current_allowed_roles,
+                    view_blocker.as_deref(),
+                    manage_blocked,
+                ),
+            has_current,
+            current_action: if has_current { current_action } else { None },
+            current_team_name: if has_current {
+                Some(crate::domain::flow_resolution::resolve_team_name(
+                    current_step_team_name.as_deref(),
+                    current_primary_team_name.as_deref(),
+                    current_role.as_deref().unwrap_or(""),
+                ))
+            } else {
+                None
+            },
+            current_primary: if has_current { current_primary } else { None },
+            blocker: view_blocker.clone(),
+        }
+    };
     Ok((
         ResolvedFlowFact {
             has_current,
-            blocker: flow_blocker(
-                resolved.terminal,
-                field(&row, "blocked_reason"),
-                current_blocker.as_deref(),
-                has_current,
-            ),
+            blocker: view_blocker,
             manage_blocked,
         },
         step_facts,
+        enriched,
     ))
 }
 
@@ -1886,6 +2460,51 @@ async fn resolve_document(
     )
     .await?
     .0)
+}
+
+/// Enriched twin of [`resolve_document`]: the same shared read,
+/// returning the parallel enriched fact (existing routing consumers
+/// unchanged).
+#[allow(clippy::too_many_arguments)]
+async fn resolve_document_enriched(
+    connection: &mut PgConnection,
+    actor: &FlowResolutionActor,
+    kind: FlowKind,
+    id: &str,
+    now: TimestampMillis,
+    inventory_guard: Option<&dyn InventoryFlowPurchaseGuard>,
+    workforce_guard: Option<&dyn WorkforceFlowPurchaseGuard>,
+    journal_guard: Option<&dyn JournalFlowGuard>,
+    order_guard: Option<&dyn CommerceFlowPurchaseGuard>,
+    order_facts: Option<&dyn CommerceOrderFlowFactsPort>,
+    invoice_guard: Option<&dyn InvoiceFlowGuard>,
+    invoice_facts: Option<&dyn InvoiceFlowFactsPort>,
+    expense_guard: Option<&dyn ExpenseFlowGuard>,
+    expense_facts: Option<&dyn ExpenseFlowFactsPort>,
+    request_facts: Option<&dyn RequestFlowFactsPort>,
+    marked_authority: Option<&dyn MarkedCountAuthorityPort>,
+) -> TxResult<crate::domain::flow_work::EnrichedFlowFact> {
+    Ok(resolve_document_inner(
+        connection,
+        actor,
+        kind,
+        id,
+        now,
+        inventory_guard,
+        workforce_guard,
+        journal_guard,
+        order_guard,
+        order_facts,
+        invoice_guard,
+        invoice_facts,
+        expense_guard,
+        expense_facts,
+        request_facts,
+        marked_authority,
+        false,
+    )
+    .await?
+    .2)
 }
 
 /// Bounded linked-order resolution for a journal's stock-GL primary:
@@ -2116,7 +2735,7 @@ async fn request_handlers(
     connection: &mut PgConnection,
     scope: &Scope,
     row: &BTreeMap<String, String>,
-) -> TxResult<(Vec<String>, Vec<String>)> {
+) -> TxResult<(Vec<String>, Vec<String>, Option<String>)> {
     let mut team_id = field(row, "team_id").to_owned();
     if team_id.is_empty() {
         let teams: Vec<String> = sqlx::query_scalar::<_, String>(
@@ -2146,8 +2765,16 @@ async fn request_handlers(
         }
     }
     if team_id.is_empty() {
-        return Ok((Vec::new(), Vec::new()));
+        return Ok((Vec::new(), Vec::new(), None));
     }
+    // Retained `readDefinitionsTeam` display name for the two team
+    // steps' `teamName`.
+    let team_name: Option<String> =
+        sqlx::query_scalar("SELECT name FROM service_teams WHERE company_id=$1 AND id=$2")
+            .bind(&scope.company)
+            .bind(&team_id)
+            .fetch_optional(&mut *connection)
+            .await?;
     let handlers = team_handlers(connection, scope, &team_id).await?;
     let handler_ids = handlers.iter().map(|(user, _)| user.clone()).collect();
     let lead_ids = handlers
@@ -2155,7 +2782,7 @@ async fn request_handlers(
         .filter(|(_, responsibility)| responsibility == "lead")
         .map(|(user, _)| user)
         .collect();
-    Ok((handler_ids, lead_ids))
+    Ok((handler_ids, lead_ids, team_name))
 }
 
 async fn team_handlers(
@@ -2458,6 +3085,7 @@ mod tests {
             identity_version: None,
             emergency_until: None,
             hr_appointment_version: None,
+            permissions: None,
         }
     }
 
@@ -2881,6 +3509,90 @@ mod tests {
                     manage_blocked: false,
                 }
             );
+            // Enriched producer over the same seeded tasks: current
+            // action/team/primary naming and view canAct.
+            let enriched = resolver
+                .resolve_enriched_item(
+                    &mut transaction,
+                    &actor("a-owner"),
+                    FlowKind::StaffTask,
+                    "task-ready",
+                    now(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(
+                enriched,
+                crate::domain::flow_work::EnrichedFlowFact {
+                    can_act: false,
+                    has_current: true,
+                    current_action: Some("Start / complete assigned work".into()),
+                    current_team_name: Some("Company".into()),
+                    current_primary: Some(crate::domain::flow_work::EnrichedPrimary {
+                        user_id: "assignee-user".into(),
+                        name: "Assignee User".into(),
+                    }),
+                    blocker: None,
+                }
+            );
+            // The assignee acting on their own current step can act
+            // (identity-participation role, no declared allowedRoles).
+            let assignee_actor = FlowResolutionActor {
+                user_id: "assignee-user".into(),
+                ..actor("a-assignee")
+            };
+            let enriched = resolver
+                .resolve_enriched_item(
+                    &mut transaction,
+                    &assignee_actor,
+                    FlowKind::StaffTask,
+                    "task-ready",
+                    now(),
+                )
+                .await
+                .unwrap();
+            assert!(enriched.can_act);
+            // Unknown assignee: no primary, ineligible blocker, and the
+            // team falls back to the spaced role name.
+            let enriched = resolver
+                .resolve_enriched_item(
+                    &mut transaction,
+                    &actor("a-owner"),
+                    FlowKind::StaffTask,
+                    "task-ghost",
+                    now(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(enriched.current_primary, None);
+            assert_eq!(
+                enriched.blocker.as_deref(),
+                Some(crate::domain::flow_resolution::BLOCKER_INELIGIBLE_PRIMARY)
+            );
+            assert_eq!(enriched.current_team_name.as_deref(), Some("assignee"));
+            assert!(!enriched.can_act);
+            // Terminal: no current fields at all.
+            let enriched = resolver
+                .resolve_enriched_item(
+                    &mut transaction,
+                    &actor("a-owner"),
+                    FlowKind::StaffTask,
+                    "task-completed",
+                    now(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(
+                enriched,
+                crate::domain::flow_work::EnrichedFlowFact {
+                    can_act: false,
+                    has_current: false,
+                    current_action: None,
+                    current_team_name: None,
+                    current_primary: None,
+                    blocker: None,
+                }
+            );
             // blocked_reason overrides the step derivation verbatim.
             let fact = resolve_one(
                 &resolver,
@@ -3137,6 +3849,20 @@ mod tests {
                     None,
                 ]
             );
+            // Enriched batch alignment over the real resolver: same
+            // refs, aligned enriched facts, no authority read.
+            let enriched_probe = PgEnrichedFlowRouting::new(PgUnguardedFlowResolver);
+            let enriched_facts = enriched_probe
+                .resolve_enriched_batch(&mut transaction, &actor("a-owner"), &items, now())
+                .await
+                .unwrap();
+            assert_eq!(enriched_facts.len(), 3);
+            assert!(enriched_facts[0].as_ref().is_some_and(|fact| {
+                fact.has_current
+                    && fact.current_action.as_deref() == Some("Start / complete assigned work")
+            }));
+            assert_eq!(enriched_facts[1], None);
+            assert_eq!(enriched_facts[2], None);
             transaction.rollback().await.unwrap();
         })
         .await;

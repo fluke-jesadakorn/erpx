@@ -29,6 +29,7 @@ use crate::domain::flow_resolution::{
     OrderFlowFacts, PurchasedAccess, RequestRouteStepFact, ResolvedFlowFact, RoutingFlowFact,
     assemble,
 };
+use crate::domain::flow_work::EnrichedFlowFact;
 use crate::domain::routing_attention::FlowKind;
 use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
 use erpx_platform_shared_server::public::{BusinessError, FailureKind, TimestampMillis};
@@ -50,6 +51,48 @@ pub trait FlowItemResolver: Send + Sync {
         id: &'a str,
         now: TimestampMillis,
     ) -> PgWorkFuture<'a, ResolvedFlowFact, BusinessError>;
+}
+
+/// One retained `resolveFlow` read, projected to the enrichment
+/// subset (`EnrichedFlowFact`: `canAct`, current action/team/primary,
+/// blocker). Same contract as [`FlowItemResolver`] — purchase guard
+/// first, refusals as `Forbidden`/`NotFound` business errors — over
+/// the parallel enriched batch below. The routing batch never reads
+/// this trait, so existing resolvers are unaffected until they also
+/// implement it.
+pub trait EnrichedFlowItemResolver: Send + Sync {
+    fn resolve_enriched_item<'a>(
+        &'a self,
+        connection: &'a mut sqlx::PgConnection,
+        actor: &'a FlowResolutionActor,
+        kind: FlowKind,
+        id: &'a str,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, EnrichedFlowFact, BusinessError>;
+}
+
+/// The unbound default: a composition that reaches the enriched
+/// batch without binding a resolver fails loudly per item (a
+/// non-skip error, so the whole batch fails) instead of silently
+/// dropping items or fabricating `canAct`.
+impl EnrichedFlowItemResolver for () {
+    fn resolve_enriched_item<'a>(
+        &'a self,
+        _connection: &'a mut sqlx::PgConnection,
+        _actor: &'a FlowResolutionActor,
+        _kind: FlowKind,
+        _id: &'a str,
+        _now: TimestampMillis,
+    ) -> PgWorkFuture<'a, EnrichedFlowFact, BusinessError> {
+        Box::pin(async {
+            Err(BusinessError::new(
+                FailureKind::Unavailable,
+                "FLOW_ENRICHED_PORT_UNAVAILABLE",
+                "This flow resolver does not produce enriched flow facts.",
+            )
+            .into())
+        })
+    }
 }
 
 /// The Inventory purchase guards the retained flow-routing adapter
@@ -418,6 +461,50 @@ pub(crate) async fn resolve_flow_batch_with<C>(
     Ok(assemble(can_manage, facts))
 }
 
+/// The enriched counterpart of [`FlowReads`]: one resolved enriched
+/// fact per item, no authority read (enrichment never reads
+/// `canManage`; the routing batch owns that fact).
+pub(crate) trait EnrichedFlowReads<C> {
+    fn resolve_enriched<'a>(
+        &'a mut self,
+        connection: &'a mut C,
+        kind: FlowKind,
+        id: &'a str,
+    ) -> Pin<
+        Box<
+            dyn Future<Output = Result<EnrichedFlowFact, PgTransactionError<BusinessError>>>
+                + Send
+                + 'a,
+        >,
+    >;
+}
+
+/// Resolve every ref to its enriched fact under the same failure
+/// contract as the routing batch (`resolve_flow_batch_with`),
+/// minus the `companyAuthority` read: one aligned fact per input
+/// ref, unknown kinds and per-item `Forbidden`/`NotFound` refusals
+/// yield `None`, any other error fails the whole batch unchanged.
+/// Reads are sequential on the caller's connection.
+pub(crate) async fn resolve_enriched_batch_with<C>(
+    connection: &mut C,
+    reads: &mut impl EnrichedFlowReads<C>,
+    items: &[FlowResolutionRef],
+) -> Result<Vec<Option<EnrichedFlowFact>>, PgTransactionError<BusinessError>> {
+    let mut facts: Vec<Option<EnrichedFlowFact>> = Vec::with_capacity(items.len());
+    for item in items {
+        let Some(kind) = item.kind() else {
+            facts.push(None);
+            continue;
+        };
+        match reads.resolve_enriched(connection, kind, &item.id).await {
+            Ok(fact) => facts.push(Some(fact)),
+            Err(PgTransactionError::Business(error)) if skipped(&error) => facts.push(None),
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(facts)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -706,6 +793,131 @@ mod tests {
                 routing(true, true, Some("No eligible staff member.")),
             ]
         );
+    }
+
+    // --- enriched batch driver ---
+
+    #[derive(Clone)]
+    enum EnrichedScripted {
+        Fact(EnrichedFlowFact),
+        Business(FailureKind, &'static str),
+    }
+
+    #[derive(Default)]
+    struct EnrichedScript {
+        items: HashMap<(String, String), EnrichedScripted>,
+        calls: Vec<(String, String)>,
+    }
+
+    impl EnrichedScript {
+        fn new(entries: Vec<((&str, &str), EnrichedScripted)>) -> Self {
+            Self {
+                items: entries
+                    .into_iter()
+                    .map(|((kind, id), result)| ((kind.to_owned(), id.to_owned()), result))
+                    .collect(),
+                calls: Vec::new(),
+            }
+        }
+    }
+
+    impl EnrichedFlowReads<()> for EnrichedScript {
+        fn resolve_enriched<'a>(
+            &'a mut self,
+            _connection: &'a mut (),
+            kind: FlowKind,
+            id: &'a str,
+        ) -> Pin<
+            Box<
+                dyn Future<Output = Result<EnrichedFlowFact, PgTransactionError<BusinessError>>>
+                    + Send
+                    + 'a,
+            >,
+        > {
+            self.calls.push((kind.as_str().to_owned(), id.to_owned()));
+            let scripted = self
+                .items
+                .get(&(kind.as_str().to_owned(), id.to_owned()))
+                .cloned()
+                .expect("enriched items are scripted");
+            Box::pin(async move {
+                match scripted {
+                    EnrichedScripted::Fact(fact) => Ok(fact),
+                    EnrichedScripted::Business(kind, code) => {
+                        Err(BusinessError::new(kind, code, "Refused.").into())
+                    }
+                }
+            })
+        }
+    }
+
+    fn enriched_fact(can_act: bool) -> EnrichedFlowFact {
+        EnrichedFlowFact {
+            can_act,
+            has_current: true,
+            current_action: Some("Review".to_owned()),
+            current_team_name: Some("Finance".to_owned()),
+            current_primary: Some(crate::domain::flow_work::EnrichedPrimary {
+                user_id: "reviewer".to_owned(),
+                name: "Reviewer".to_owned(),
+            }),
+            blocker: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn enriched_batch_aligns_and_skips_refused_and_unknown_items() {
+        let mut script = EnrichedScript::new(vec![
+            (
+                ("expense", "exp-1"),
+                EnrichedScripted::Fact(enriched_fact(true)),
+            ),
+            (
+                ("leave", "leave-1"),
+                EnrichedScripted::Business(FailureKind::Forbidden, "PACKAGE_REQUIRED"),
+            ),
+            (
+                ("payroll", "run-1"),
+                EnrichedScripted::Business(FailureKind::NotFound, "FLOW_NOT_FOUND"),
+            ),
+        ]);
+        let items = vec![
+            reference("expense", "exp-1"),
+            reference("landed_cost", "landed-1"),
+            reference("leave", "leave-1"),
+            reference("payroll", "run-1"),
+        ];
+        let facts = resolve_enriched_batch_with(&mut (), &mut script, &items)
+            .await
+            .unwrap();
+        assert_eq!(facts, vec![Some(enriched_fact(true)), None, None, None]);
+        assert_eq!(
+            script.calls,
+            vec![
+                ("expense".to_owned(), "exp-1".to_owned()),
+                ("leave".to_owned(), "leave-1".to_owned()),
+                ("payroll".to_owned(), "run-1".to_owned()),
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn enriched_batch_non_skip_error_fails_whole_batch() {
+        let mut script = EnrichedScript::new(vec![(
+            ("expense", "exp-1"),
+            EnrichedScripted::Business(FailureKind::Unavailable, "FLOW_READ_UNAVAILABLE"),
+        )]);
+        let items = vec![reference("expense", "exp-1"), reference("leave", "leave-1")];
+        let error = resolve_enriched_batch_with(&mut (), &mut script, &items)
+            .await
+            .unwrap_err();
+        match error {
+            PgTransactionError::Business(error) => {
+                assert_eq!(error.code, "FLOW_READ_UNAVAILABLE");
+            }
+            PgTransactionError::Persistence(_) => panic!("business error must stay business"),
+        }
+        assert_eq!(script.calls.len(), 1, "later items are not read");
     }
 
     #[test]

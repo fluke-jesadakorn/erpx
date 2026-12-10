@@ -81,6 +81,111 @@ pub struct FlowResolutionActor {
     pub emergency_until: Option<i64>,
     /// `iam.hrAppointmentVersion` (`None` = no HR appointment binding).
     pub hr_appointment_version: Option<i64>,
+    /// The actor's evaluated permission ids (`iam.permissions ??
+    /// permissions` in the retained `hasPermission`), projected by
+    /// composition from its authorized context. `None` means the
+    /// actor carries no permission list, so the retained fallback
+    /// (the permission definition's roles include the actor role)
+    /// applies; `Some(list)` admits exactly the listed ids.
+    pub permissions: Option<Vec<String>>,
+}
+
+impl FlowResolutionActor {
+    /// Attach the evaluated permission list (see [`Self::permissions`]).
+    /// Existing struct literals keep compiling; composition calls
+    /// this (or sets the field) when it binds the enriched producer.
+    pub fn with_permissions(mut self, permissions: Vec<String>) -> Self {
+        self.permissions = Some(permissions);
+        self
+    }
+
+    /// Retained `hasWorkflowPermission(actor, role)` =
+    /// `hasPermission(actor, "workflow.<role>")`. Census of the
+    /// permission catalog: every `workflow.*` definition is `live`,
+    /// scope-free and not identity-based, with `roles = [role]`, so
+    /// the retained evaluation reduces exactly to: a present
+    /// permission list admits iff it contains the id, otherwise the
+    /// actor's role must equal the workflow role.
+    pub fn has_workflow_permission(&self, role: &str) -> bool {
+        match &self.permissions {
+            Some(list) => list.iter().any(|id| id == &format!("workflow.{role}")),
+            None => self.role == role,
+        }
+    }
+}
+
+/// Retained `flowRoleAllowed(actor, step)`
+/// (`domain/flow-routing.ts`): with declared `allowedRoles`, any one
+/// granting the workflow permission admits; without, the
+/// identity-participation roles admit unconditionally and every
+/// other role maps through `named`/`department` →
+/// `people_manager`.
+pub fn flow_role_allowed(
+    actor: &FlowResolutionActor,
+    role: &str,
+    allowed_roles: &[String],
+) -> bool {
+    if !allowed_roles.is_empty() {
+        return allowed_roles
+            .iter()
+            .any(|candidate| actor.has_workflow_permission(candidate));
+    }
+    if [
+        "requester",
+        "assignee",
+        "team_lead",
+        "team_member",
+        "personal_approver",
+    ]
+    .contains(&role)
+    {
+        return true;
+    }
+    actor.has_workflow_permission(if role == "named" || role == "department" {
+        "people_manager"
+    } else {
+        role
+    })
+}
+
+/// Retained view `canAct` folded with its document decoration:
+/// `!blocker && current.primary is the actor && flowRoleAllowed`,
+/// then every retained document decoration (`expenseDocumentFlow`,
+/// `payrollDocumentFlow`, `commerceDocumentFlow`,
+/// `countDocumentFlow`, `transferDocumentFlow`,
+/// `workforceDocumentFlow`) zeroes `canAct` together with
+/// `canManage` when its purchase purpose is not granted — the exact
+/// fact the routing producer already folds into `manage_blocked`.
+/// JS truthiness applies to the blocker. No current step (or no
+/// primary) never acts.
+#[allow(clippy::too_many_arguments)]
+pub fn flow_can_act(
+    actor: &FlowResolutionActor,
+    primary_user_id: Option<&str>,
+    role: &str,
+    allowed_roles: &[String],
+    blocker: Option<&str>,
+    manage_blocked: bool,
+) -> bool {
+    let blocked = blocker.is_some_and(|value| !value.is_empty());
+    !blocked
+        && !manage_blocked
+        && matches!(primary_user_id, Some(id) if id == actor.user_id)
+        && flow_role_allowed(actor, role, allowed_roles)
+}
+
+/// Retained current-step team name (`readFlow` step materialization):
+/// a definition-level team name wins, then the primary person's
+/// team, then the role with underscores spaced.
+pub fn resolve_team_name(
+    step_team_name: Option<&str>,
+    primary_team_name: Option<&str>,
+    role: &str,
+) -> String {
+    step_team_name
+        .map(str::to_owned)
+        .or_else(|| primary_team_name.map(str::to_owned))
+        .unwrap_or_else(|| role.replace('_', " "))
 }
 
 /// The `current`/`blocker` subset of one resolved flow, before
@@ -285,7 +390,15 @@ impl MarkedCountKind {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct StepDef {
     pub key: String,
+    /// Retained definition action label (the current step's
+    /// `nextAction` source for enrichment).
+    pub action: String,
     pub role: String,
+    /// Retained `allowedRoles` metadata (see `definitions()`).
+    pub allowed_roles: Vec<String>,
+    /// Retained definition-level team name, set only on the
+    /// service-request `queued`/`in_progress` steps.
+    pub team_name: Option<String>,
     pub ids: Vec<String>,
     pub preferred: Option<String>,
     /// Retained definition blocker, when the branch sets one
@@ -545,6 +658,9 @@ pub struct DefinitionInputs {
     pub request_fresh_route: Option<ExpenseRouteFact>,
     pub request_department_route: Option<ExpenseRouteFact>,
     pub request_step_pools: std::collections::BTreeMap<usize, Vec<String>>,
+    /// Service-request team display name (`readDefinitionsTeam`),
+    /// applied to the `queued`/`in_progress` steps only.
+    pub request_team_name: Option<String>,
 }
 
 /// The commerce facts of one `order` flow item (workflow mirror of
@@ -832,6 +948,16 @@ pub fn definitions(
     ]
     .into_iter()
     .collect();
+    // Retained `candidateRoles` WeakMap, keyed by candidate-list
+    // contents (the retained keys by array identity): `roles()`
+    // registers the post-exclusion ids it returns; a caller that
+    // filters the list afterwards gets a new array and misses the
+    // registry in TS, exactly as the contents key misses here, with
+    // two documented exceptions handled at their call sites
+    // (payroll `in_review`/`payment_draft`, where TS splices the
+    // registered array in place).
+    let candidate_roles =
+        std::cell::RefCell::new(std::collections::BTreeMap::<Vec<String>, Vec<String>>::new());
     let role_ids = |names: &[&str], independent: bool| -> Vec<String> {
         let mut ids: Vec<String> = Vec::new();
         for name in names {
@@ -842,15 +968,67 @@ pub fn definitions(
                 }
             }
         }
+        candidate_roles.borrow_mut().insert(
+            ids.clone(),
+            names.iter().map(|name| (*name).to_owned()).collect(),
+        );
         ids
     };
-    let step = |key: &str, role: &str, ids: Vec<String>, preferred: Option<String>| StepDef {
-        key: key.to_owned(),
-        role: role.to_owned(),
-        ids,
-        preferred,
-        blocker: None,
+    // Retained `add()` allowedRoles default when the candidate list
+    // carries no registered roles.
+    let default_allowed_roles = |key: &str, role: &str| -> Vec<String> {
+        if key == "draft" && matches!(kind, FlowKind::StockCount | FlowKind::Transfer) {
+            vec![
+                "warehouse_manager".to_owned(),
+                "operations_manager".to_owned(),
+                "holding_owner".to_owned(),
+            ]
+        } else if key == "draft" && kind == FlowKind::Order {
+            vec![
+                role.to_owned(),
+                if role == "purchasing_operator" {
+                    "purchasing_manager".to_owned()
+                } else {
+                    "sales_manager".to_owned()
+                },
+                "holding_owner".to_owned(),
+            ]
+        } else if [
+            "requester",
+            "assignee",
+            "team_lead",
+            "team_member",
+            "personal_approver",
+        ]
+        .contains(&role)
+        {
+            Vec::new()
+        } else {
+            vec![if role == "named" || role == "department" {
+                "people_manager".to_owned()
+            } else {
+                role.to_owned()
+            }]
+        }
     };
+    let step =
+        |key: &str, action: String, role: &str, ids: Vec<String>, preferred: Option<String>| {
+            let allowed_roles = candidate_roles
+                .borrow()
+                .get(&ids)
+                .cloned()
+                .unwrap_or_else(|| default_allowed_roles(key, role));
+            StepDef {
+                key: key.to_owned(),
+                action,
+                role: role.to_owned(),
+                allowed_roles,
+                team_name: None,
+                ids,
+                preferred,
+                blocker: None,
+            }
+        };
 
     let mut current = first_truthy(row, &["workflow_stage", "state", "status"]).to_owned();
     let mut terminal = !field(row, "cancelled_at").is_empty()
@@ -869,6 +1047,7 @@ pub fn definitions(
         FlowKind::StaffTask => {
             steps.push(step(
                 "draft",
+                "Prepare and submit".to_owned(),
                 "requester",
                 vec![draft_owner.clone()],
                 Some(draft_owner.clone()),
@@ -888,8 +1067,19 @@ pub fn definitions(
                 string_array(field(row, "start_approvers_json"))?
             };
             for (index, id) in start_steps.iter().enumerate() {
+                let department = assigned
+                    && phase.as_deref() == Some("start")
+                    && inputs
+                        .approval_steps
+                        .get(index)
+                        .is_some_and(|s| s.stage.as_deref() == Some("department_approval"));
                 steps.push(step(
                     &format!("start_{index}"),
+                    if department {
+                        "Department approval".to_owned()
+                    } else {
+                        "Approve task start".to_owned()
+                    },
                     "personal_approver",
                     vec![id.clone()],
                     Some(id.clone()),
@@ -901,6 +1091,7 @@ pub fn definitions(
                 .unwrap_or_else(|| field(row, "assignee_user_id").to_owned());
             steps.push(step(
                 "work",
+                "Start / complete assigned work".to_owned(),
                 "assignee",
                 vec![work_owner.clone()],
                 Some(work_owner),
@@ -916,8 +1107,19 @@ pub fn definitions(
                     string_array(field(row, "completion_approvers_json"))?
                 };
             for (index, id) in completion_steps.iter().enumerate() {
+                let department = assigned
+                    && phase.as_deref() == Some("completion")
+                    && inputs
+                        .approval_steps
+                        .get(index)
+                        .is_some_and(|s| s.stage.as_deref() == Some("department_approval"));
                 steps.push(step(
                     &format!("completion_{index}"),
+                    if department {
+                        "Department approval".to_owned()
+                    } else {
+                        "Approve task completion".to_owned()
+                    },
                     "personal_approver",
                     vec![id.clone()],
                     Some(id.clone()),
@@ -943,6 +1145,7 @@ pub fn definitions(
         FlowKind::Request => {
             steps.push(step(
                 "draft",
+                "Prepare and submit request".to_owned(),
                 "requester",
                 vec![draft_owner.clone()],
                 Some(draft_owner.clone()),
@@ -1009,8 +1212,15 @@ pub fn definitions(
                                 source_step.stage.as_deref().unwrap_or("undefined")
                             )
                         };
+                        let label = match source_step.stage.as_deref() {
+                            Some("department_approval") => "Approve business purpose",
+                            Some("accounts_review") => "Prepare planned spending details",
+                            Some("accounts_approval") => "Approve planned spending before ordering",
+                            _ => "Approve spending",
+                        };
                         steps.push(step(
                             &key,
+                            label.to_owned(),
                             if source_step.snapshot_department_policy {
                                 "personal_approver"
                             } else {
@@ -1054,13 +1264,29 @@ pub fn definitions(
                                 .collect()
                         })
                         .unwrap_or_default();
-                    steps.push(step("awaiting_approval", "people_manager", ids, None));
+                    steps.push(step(
+                        "awaiting_approval",
+                        "Approve department request".to_owned(),
+                        "people_manager",
+                        ids,
+                        None,
+                    ));
                 }
             }
-            steps.push(step("queued", "team_lead", inputs.lead_ids.clone(), None));
+            // Retained `s.teamName = team?.name` on the two team steps.
+            let mut queued = step(
+                "queued",
+                "Assign request to a team member".to_owned(),
+                "team_lead",
+                inputs.lead_ids.clone(),
+                None,
+            );
+            queued.team_name = inputs.request_team_name.clone();
+            steps.push(queued);
             let assignee = field(row, "assignee_user_id");
-            steps.push(step(
+            let mut in_progress = step(
                 "in_progress",
+                "Handle request and record outcome".to_owned(),
                 "team_member",
                 inputs.handler_ids.clone(),
                 if assignee.is_empty() {
@@ -1068,15 +1294,19 @@ pub fn definitions(
                 } else {
                     Some(assignee.to_owned())
                 },
-            ));
+            );
+            in_progress.team_name = inputs.request_team_name.clone();
+            steps.push(in_progress);
             steps.push(step(
                 "waiting_requester",
+                "Reply with the requested information".to_owned(),
                 "requester",
                 vec![owner.clone()],
                 Some(owner.clone()),
             ));
             steps.push(step(
                 "confirm",
+                "Confirm the completed work".to_owned(),
                 "requester",
                 vec![owner.clone()],
                 Some(owner.clone()),
@@ -1092,24 +1322,44 @@ pub fn definitions(
             let preparers = role_ids(&["payroll_preparer", "hr_admin"], false);
             steps.push(step(
                 "calculate",
+                "Calculate payroll preview".to_owned(),
                 "payroll_preparer",
                 preparers.clone(),
                 None,
             ));
-            steps.push(step("preview", "payroll_preparer", preparers, None));
+            steps.push(step(
+                "preview",
+                "Check payroll and submit review".to_owned(),
+                "payroll_preparer",
+                preparers,
+                None,
+            ));
             let approvers: Vec<String> = role_ids(&["payroll_approver", "people_manager"], true)
                 .into_iter()
                 .filter(|id| !inputs.submitted_identity_ids.contains(id))
                 .collect();
-            steps.push(step("in_review", "payroll_approver", approvers, None));
+            // TS splices the registered candidate array in place, so
+            // `allowedRoles` keeps both registered roles.
+            let mut in_review = step(
+                "in_review",
+                "Review and approve payroll".to_owned(),
+                "payroll_approver",
+                approvers,
+                None,
+            );
+            in_review.allowed_roles =
+                vec!["payroll_approver".to_owned(), "people_manager".to_owned()];
+            steps.push(in_review);
             steps.push(step(
                 "approved",
+                "Post payroll GL and prepare payment".to_owned(),
                 "finance_approver",
                 role_ids(&["finance_approver", "holding_owner"], true),
                 None,
             ));
             steps.push(step(
                 "posted",
+                "Prepare payroll payment batch".to_owned(),
                 "finance_approver",
                 role_ids(&["finance_approver", "treasury"], true),
                 None,
@@ -1122,24 +1372,35 @@ pub fn definitions(
                 .into_iter()
                 .filter(|id| batch_created_by != Some(id))
                 .collect();
-            steps.push(step(
+            // Same in-place splice as `in_review` above.
+            let mut payment_draft = step(
                 "payment_draft",
+                "Approve payroll payment batch".to_owned(),
                 "finance_approver",
                 payment_approvers,
                 None,
-            ));
-            for key in [
-                "payment_approved",
-                "payment_exported",
-                "payment_partially_settled",
-                "payment_settled",
+            );
+            payment_draft.allowed_roles =
+                vec!["finance_approver".to_owned(), "treasury".to_owned()];
+            steps.push(payment_draft);
+            for (key, action) in [
+                ("payment_approved", "Export payroll payment instruction"),
+                ("payment_exported", "Confirm payroll payment results"),
+                ("payment_partially_settled", "Retry failed payroll payments"),
+                ("payment_settled", "Payroll payment settled"),
             ] {
                 let role = if key == "payment_approved" {
                     "finance_approver"
                 } else {
                     "treasury"
                 };
-                steps.push(step(key, role, role_ids(&["treasury"], true), None));
+                steps.push(step(
+                    key,
+                    action.to_owned(),
+                    role,
+                    role_ids(&["treasury"], true),
+                    None,
+                ));
             }
             if ["draft", "calculating", "failed"].contains(&current.as_str()) {
                 current = "calculate".to_owned();
@@ -1171,6 +1432,7 @@ pub fn definitions(
             }
             steps.push(step(
                 "draft",
+                "Prepare and submit claim".to_owned(),
                 "requester",
                 vec![draft_owner.clone()],
                 Some(draft_owner.clone()),
@@ -1208,6 +1470,7 @@ pub fn definitions(
                         let (ids, preferred) = named(&saved_step.approver_user_id);
                         steps.push(step(
                             &format!("department_approval_{index}"),
+                            format!("Department approval · step {}", index + 1),
                             "personal_approver",
                             ids,
                             preferred,
@@ -1218,6 +1481,7 @@ pub fn definitions(
                         let (ids, preferred) = named(&proposed_step.user_id);
                         steps.push(step(
                             &format!("department_approval_{index}"),
+                            format!("Department approval · step {}", index + 1),
                             "personal_approver",
                             ids,
                             preferred,
@@ -1231,10 +1495,25 @@ pub fn definitions(
                     );
                 }
             }
-            for (index, key, role) in [
-                (0, "department_approval", "people_manager"),
-                (1, "accounts_review", "finance_preparer"),
-                (2, "accounts_approval", "finance_approver"),
+            for (index, key, role, label) in [
+                (
+                    0,
+                    "department_approval",
+                    "people_manager",
+                    "Approve business purpose",
+                ),
+                (
+                    1,
+                    "accounts_review",
+                    "finance_preparer",
+                    "Prepare and check Debit / Credit",
+                ),
+                (
+                    2,
+                    "accounts_approval",
+                    "finance_approver",
+                    "Approve accounting preparation",
+                ),
             ] {
                 if key == "department_approval"
                     && (!policy_saved.is_empty() || !proposed.is_empty())
@@ -1293,7 +1572,7 @@ pub fn definitions(
                 } else {
                     (Vec::new(), None)
                 };
-                let mut definition = step(key, role, ids.clone(), preferred);
+                let mut definition = step(key, label.to_owned(), role, ids.clone(), preferred);
                 if ids.is_empty() {
                     definition.blocker = fresh.and_then(|fresh| fresh.blocked_reason.clone());
                 }
@@ -1326,6 +1605,7 @@ pub fn definitions(
             let approved_by = field(row, "approved_by");
             steps.push(step(
                 "gl_posting",
+                "Review and post balanced GL".to_owned(),
                 "finance_approver",
                 posters,
                 if approved_by.is_empty() {
@@ -1347,7 +1627,13 @@ pub fn definitions(
             if let Some(posted_by) = &inputs.expense_journal_posted_by {
                 payers.retain(|id| id != posted_by);
             }
-            steps.push(step("payment", "treasury", payers, None));
+            steps.push(step(
+                "payment",
+                "Record payment and settle payable".to_owned(),
+                "treasury",
+                payers,
+                None,
+            ));
             if status == "rejected" {
                 current = "draft".to_owned();
             }
@@ -1355,18 +1641,25 @@ pub fn definitions(
         FlowKind::Leave => {
             steps.push(step(
                 "draft",
+                "Prepare and submit".to_owned(),
                 "requester",
                 vec![draft_owner.clone()],
                 Some(draft_owner.clone()),
             ));
             if !inputs.approval_steps.is_empty() {
                 for approval in &inputs.approval_steps {
+                    let authority = approval.authority.as_deref().unwrap_or("");
                     steps.push(step(
                         &format!("approval_{}", approval.ordinal),
+                        if authority == "hr_admin" {
+                            "HR approval".to_owned()
+                        } else {
+                            "Department approval".to_owned()
+                        },
                         if approval.personal_approver {
                             "personal_approver"
                         } else {
-                            approval.authority.as_deref().unwrap_or("")
+                            authority
                         },
                         vec![approval.approver_user_id.clone()],
                         Some(approval.approver_user_id.clone()),
@@ -1376,6 +1669,11 @@ pub fn definitions(
                 for (index, route_step) in inputs.leave_route_steps.iter().enumerate() {
                     steps.push(step(
                         &format!("approval_{index}"),
+                        if route_step.authority == "hr_admin" {
+                            "HR approval".to_owned()
+                        } else {
+                            "Department approval".to_owned()
+                        },
                         &route_step.authority,
                         vec![route_step.user_id.clone()],
                         Some(route_step.user_id.clone()),
@@ -1396,6 +1694,7 @@ pub fn definitions(
             let quote = field(row, "kind") == "quote";
             steps.push(step(
                 "draft",
+                "Prepare and submit order".to_owned(),
                 if purchase {
                     "purchasing_operator"
                 } else {
@@ -1406,6 +1705,7 @@ pub fn definitions(
             ));
             steps.push(step(
                 "submitted",
+                "Approve order".to_owned(),
                 if purchase {
                     "purchasing_manager"
                 } else {
@@ -1423,6 +1723,13 @@ pub fn definitions(
             ));
             steps.push(step(
                 "confirmed",
+                if quote {
+                    "Convert quotation to sales order".to_owned()
+                } else if purchase {
+                    "Receive goods".to_owned()
+                } else {
+                    "Deliver goods / confirm completed services".to_owned()
+                },
                 if quote {
                     "sales_operator"
                 } else {
@@ -1451,12 +1758,14 @@ pub fn definitions(
             ));
             steps.push(step(
                 "stock_gl",
+                "Review and post goods movement GL".to_owned(),
                 "finance_approver",
                 role_ids(&["finance_approver", "holding_owner"], true),
                 None,
             ));
             steps.push(step(
                 "invoicing",
+                "Prepare invoice for independent GL review".to_owned(),
                 "finance_preparer",
                 role_ids(
                     &["finance_preparer", "finance_approver", "holding_owner"],
@@ -1519,7 +1828,13 @@ pub fn definitions(
             } else {
                 role_ids(&["finance_approver", "holding_owner"], true)
             };
-            steps.push(step("draft", "finance_approver", accountants, None));
+            steps.push(step(
+                "draft",
+                "Review invoice Debit / Credit and post GL".to_owned(),
+                "finance_approver",
+                accountants,
+                None,
+            ));
             // Posted payers: payable invoices always pool through
             // `spendingUsers`; every other kind uses the independent
             // treasury role pool. Both drop the excluded payers.
@@ -1532,7 +1847,17 @@ pub fn definitions(
                 .into_iter()
                 .filter(|id| !excluded_payers.contains(id.as_str()))
                 .collect();
-            steps.push(step("posted", "treasury", payers, None));
+            steps.push(step(
+                "posted",
+                if field(row, "kind") == "receivable" {
+                    "Record receipt and settle receivable".to_owned()
+                } else {
+                    "Record payment and attach bank slip".to_owned()
+                },
+                "treasury",
+                payers,
+                None,
+            ));
             current = match current.as_str() {
                 "in_review" => "draft".to_owned(),
                 "partially_paid" => "posted".to_owned(),
@@ -1545,6 +1870,7 @@ pub fn definitions(
         FlowKind::Journal => {
             steps.push(step(
                 "draft",
+                "Review Debit / Credit and post GL".to_owned(),
                 "finance_approver",
                 role_ids(&["finance_approver", "holding_owner"], true),
                 inputs.journal_source_primary.clone(),
@@ -1558,12 +1884,22 @@ pub fn definitions(
             let transfer = kind == FlowKind::Transfer;
             steps.push(step(
                 "draft",
+                "Prepare and submit warehouse document".to_owned(),
                 "warehouse_manager",
                 vec![owner.clone()],
                 Some(owner.clone()),
             ));
             steps.push(step(
                 "submitted",
+                if transfer {
+                    if field(row, "delivery_mode") == "transit" {
+                        "Approve transport for source dispatch".to_owned()
+                    } else {
+                        "Confirm receipt and post stock transfer".to_owned()
+                    }
+                } else {
+                    "Approve stock count for GL review".to_owned()
+                },
                 if transfer {
                     "warehouse_manager"
                 } else {
@@ -1588,6 +1924,7 @@ pub fn definitions(
                 let approved_by = field(row, "approved_by");
                 steps.push(step(
                     "approved",
+                    "Review Debit / Credit and post stock adjustment".to_owned(),
                     "finance_approver",
                     role_ids(&["finance_approver", "holding_owner"], true),
                     if approved_by.is_empty() {
@@ -1605,18 +1942,21 @@ pub fn definitions(
         FlowKind::Record => {
             steps.push(step(
                 "draft",
+                "Prepare and submit record".to_owned(),
                 "requester",
                 vec![owner.clone()],
                 Some(owner.clone()),
             ));
             steps.push(step(
                 "in_review",
+                "Review and approve record".to_owned(),
                 "people_manager",
                 role_ids(&["people_manager", "holding_owner"], true),
                 None,
             ));
             steps.push(step(
                 "approved",
+                "Complete approved work".to_owned(),
                 "assignee",
                 vec![owner.clone()],
                 Some(owner.clone()),
@@ -2809,6 +3149,265 @@ mod tests {
                 has_current: true,
                 blocker: Some("Blocked.".into()),
             })]
+        );
+    }
+
+    // --- enriched producer: permission/canAct + definition labels ---
+
+    fn permission_actor(role: &str, permissions: Option<Vec<&str>>) -> FlowResolutionActor {
+        FlowResolutionActor {
+            user_id: "actor-user".into(),
+            company_id: "company".into(),
+            assignment_id: "a-1".into(),
+            role: role.into(),
+            branch_id: None,
+            department_id: None,
+            has_inventory_read: false,
+            has_commerce_read: false,
+            has_leave_evidence_read: false,
+            has_authority_context: false,
+            session_id: None,
+            authority_revision: None,
+            assignment_version: None,
+            role_revision: None,
+            identity_version: None,
+            emergency_until: None,
+            hr_appointment_version: None,
+            permissions: permissions.map(|list| list.into_iter().map(str::to_owned).collect()),
+        }
+    }
+
+    #[test]
+    fn workflow_permission_matches_catalogue_reduction() {
+        // No permission list: the definition's roles ([role]) decide.
+        let actor = permission_actor("finance_approver", None);
+        assert!(actor.has_workflow_permission("finance_approver"));
+        assert!(!actor.has_workflow_permission("treasury"));
+        // Present list: only listed ids admit, role is irrelevant.
+        let actor = permission_actor("viewer", Some(vec!["workflow.treasury"]));
+        assert!(actor.has_workflow_permission("treasury"));
+        assert!(!actor.has_workflow_permission("finance_approver"));
+        // Explicit constructor attaches the list.
+        let actor = permission_actor("viewer", None)
+            .with_permissions(vec!["workflow.finance_approver".into()]);
+        assert!(actor.has_workflow_permission("finance_approver"));
+    }
+
+    #[test]
+    fn flow_role_allowed_covers_declared_and_identity_roles() {
+        let actor = permission_actor("treasury", None);
+        // Declared allowedRoles: any granting role admits.
+        assert!(flow_role_allowed(
+            &actor,
+            "finance_approver",
+            &["finance_approver".to_owned(), "treasury".to_owned()]
+        ));
+        assert!(!flow_role_allowed(
+            &actor,
+            "finance_approver",
+            &["finance_approver".to_owned()]
+        ));
+        // No declared roles: identity-participation roles admit.
+        for role in [
+            "requester",
+            "assignee",
+            "team_lead",
+            "team_member",
+            "personal_approver",
+        ] {
+            assert!(flow_role_allowed(&actor, role, &[]), "{role}");
+        }
+        // named/department map to people_manager; others to themselves.
+        let manager = permission_actor("people_manager", None);
+        assert!(flow_role_allowed(&manager, "named", &[]));
+        assert!(flow_role_allowed(&manager, "department", &[]));
+        assert!(!flow_role_allowed(&actor, "named", &[]));
+        assert!(!flow_role_allowed(&actor, "finance_approver", &[]));
+    }
+
+    #[test]
+    fn flow_can_act_requires_primary_role_and_no_blocker_or_decoration() {
+        let actor = permission_actor("finance_approver", None);
+        let allowed = vec!["finance_approver".to_owned()];
+        let act = |primary: Option<&str>, blocker: Option<&str>, blocked: bool| {
+            flow_can_act(
+                &actor,
+                primary,
+                "finance_approver",
+                &allowed,
+                blocker,
+                blocked,
+            )
+        };
+        assert!(act(Some("actor-user"), None, false));
+        assert!(!act(Some("other-user"), None, false));
+        assert!(!act(None, None, false));
+        assert!(!act(Some("actor-user"), Some("Blocked."), false));
+        // JS truthiness: an empty-string blocker never blocks.
+        assert!(act(Some("actor-user"), Some(""), false));
+        // Document decoration zeroes canAct with canManage.
+        assert!(!act(Some("actor-user"), None, true));
+    }
+
+    fn step_named<'a>(steps: &'a [StepDef], key: &str) -> &'a StepDef {
+        steps.iter().find(|step| step.key == key).unwrap()
+    }
+
+    #[test]
+    fn definitions_carry_retained_actions_and_allowed_roles() {
+        let row = row_of(vec![
+            ("kind", "purchase"),
+            ("state", "draft"),
+            ("created_by", "owner-user"),
+            ("company_id", "company"),
+        ]);
+        let mut inputs = DefinitionInputs::default();
+        inputs
+            .role_pools
+            .insert("purchasing_manager".to_owned(), vec!["mgr-user".to_owned()]);
+        inputs
+            .role_pools
+            .insert("warehouse_manager".to_owned(), vec!["wh-user".to_owned()]);
+        let resolved = definitions(FlowKind::Order, &row, &inputs).unwrap();
+        let draft = step_named(&resolved.steps, "draft");
+        assert_eq!(draft.action, "Prepare and submit order");
+        assert_eq!(
+            draft.allowed_roles,
+            vec!["purchasing_operator", "purchasing_manager", "holding_owner"]
+        );
+        let submitted = step_named(&resolved.steps, "submitted");
+        assert_eq!(submitted.action, "Approve order");
+        assert_eq!(
+            submitted.allowed_roles,
+            vec!["purchasing_manager", "holding_owner"]
+        );
+        assert_eq!(
+            step_named(&resolved.steps, "confirmed").action,
+            "Receive goods"
+        );
+        assert_eq!(
+            step_named(&resolved.steps, "stock_gl").action,
+            "Review and post goods movement GL"
+        );
+    }
+
+    #[test]
+    fn payroll_definitions_keep_spliced_allowed_roles() {
+        let row = row_of(vec![
+            ("status", "draft"),
+            ("created_by", "creator-user"),
+            ("company_id", "company"),
+        ]);
+        let mut inputs = DefinitionInputs::default();
+        inputs
+            .role_pools
+            .insert("payroll_preparer".to_owned(), vec!["prep".into()]);
+        inputs.role_pools.insert(
+            "payroll_approver".to_owned(),
+            vec!["creator-user".into(), "approver".into()],
+        );
+        inputs
+            .role_pools
+            .insert("people_manager".to_owned(), vec!["approver".into()]);
+        let resolved = definitions(FlowKind::Payroll, &row, &inputs).unwrap();
+        assert_eq!(
+            step_named(&resolved.steps, "calculate").action,
+            "Calculate payroll preview"
+        );
+        let in_review = step_named(&resolved.steps, "in_review");
+        assert_eq!(in_review.action, "Review and approve payroll");
+        // The retained in-place splice keeps both registered roles
+        // even though the submitter was filtered out of the ids.
+        assert_eq!(
+            in_review.allowed_roles,
+            vec!["payroll_approver", "people_manager"]
+        );
+    }
+
+    #[test]
+    fn request_definitions_stamp_team_name_on_team_steps_only() {
+        let row = row_of(vec![
+            ("kind", "service"),
+            ("state", "queued"),
+            ("created_by", "creator-user"),
+            ("requester_user_id", "owner-user"),
+            ("company_id", "company"),
+        ]);
+        let mut inputs = DefinitionInputs::default();
+        inputs.request_team_name = Some("Facilities".to_owned());
+        inputs.handler_ids = vec!["member-user".into()];
+        inputs.lead_ids = vec!["lead-user".into()];
+        let resolved = definitions(FlowKind::Request, &row, &inputs).unwrap();
+        assert_eq!(
+            step_named(&resolved.steps, "queued").team_name.as_deref(),
+            Some("Facilities")
+        );
+        assert_eq!(
+            step_named(&resolved.steps, "in_progress")
+                .team_name
+                .as_deref(),
+            Some("Facilities")
+        );
+        assert_eq!(step_named(&resolved.steps, "draft").team_name, None);
+        assert_eq!(
+            step_named(&resolved.steps, "in_progress").action,
+            "Handle request and record outcome"
+        );
+    }
+
+    #[test]
+    fn invoice_and_staff_task_labels_follow_the_retained_branches() {
+        let invoice_row = row_of(vec![
+            ("kind", "receivable"),
+            ("status", "posted"),
+            ("created_by", "creator-user"),
+            ("company_id", "company"),
+        ]);
+        let resolved = definitions(
+            FlowKind::Invoice,
+            &invoice_row,
+            &DefinitionInputs::default(),
+        )
+        .unwrap();
+        assert_eq!(
+            step_named(&resolved.steps, "posted").action,
+            "Record receipt and settle receivable"
+        );
+        assert_eq!(
+            step_named(&resolved.steps, "draft").action,
+            "Review invoice Debit / Credit and post GL"
+        );
+
+        let task_row = row_of(vec![
+            ("state", "start_approval"),
+            ("created_by", "creator-user"),
+            ("assignee_user_id", "assignee-user"),
+            ("start_approvers_json", "[\"mgr-user\"]"),
+            ("completion_approvers_json", "[]"),
+            ("company_id", "company"),
+        ]);
+        let mut inputs = DefinitionInputs::default();
+        inputs.instance_phase = Some("start".to_owned());
+        inputs.instance_current_step = Some(0);
+        inputs.approval_steps = vec![ApprovalStepFact {
+            stage: Some("department_approval".to_owned()),
+            ordinal: 0,
+            approver_user_id: "mgr-user".into(),
+            state: "pending".into(),
+            authority: None,
+            has_approver_pool: false,
+            snapshot_spending_policy: false,
+            has_department_policy: true,
+            personal_approver: true,
+        }];
+        let resolved = definitions(FlowKind::StaffTask, &task_row, &inputs).unwrap();
+        assert_eq!(
+            step_named(&resolved.steps, "start_0").action,
+            "Department approval"
+        );
+        assert_eq!(
+            step_named(&resolved.steps, "work").action,
+            "Start / complete assigned work"
         );
     }
 }
