@@ -19,6 +19,22 @@ import {attachmentBindingState,enableAttachmentV2ForTest,seedAttachmentSet} from
 vi.mock("@erpx/platform-runtime-server/adapters/runtime",()=>({holdingResources:async()=>({write:env.H001_DB,files:env.H001_FILES}),runtimeEnv:async()=>env}));
 let f:Awaited<ReturnType<typeof expenseFixture>>,source:string,target:string,product:string;
 
+// Retained workflow helpers resolve person identities through lane-11's
+// legacy company path, which requires exactly one registered Holding
+// declaring the company. Fixture companies are ephemeral per test, so
+// register each one on the 'test' Holding entry (env is re-read per call).
+function registerLane11Company(companyId: string) {
+  const raw = process.env.ERPX_NATIVE_IDENTITY_ACCESS_LANE_11_CONFIG;
+  if (!raw) return;
+  const config = JSON.parse(raw) as { holdings: Array<Record<string, unknown>> };
+  const holding = config.holdings.find(h => h.holdingSlug === 'test' && h.holdingId === 'h001');
+  if (!holding) return;
+  const pins = Array.isArray(holding.companyId) ? [...holding.companyId as string[]] : holding.companyId ? [holding.companyId as string] : [];
+  if (!pins.includes(companyId)) pins.push(companyId);
+  holding.companyId = pins;
+  process.env.ERPX_NATIVE_IDENTITY_ACCESS_LANE_11_CONFIG = JSON.stringify(config);
+}
+
 // Session-backed native transfer commands. The retained TS writers are
 // fail-closed stubs (inventory-transfers.ts:53-54); the native replacement
 // is the Rust HTTP route (inventory_owner_commands_http.rs) requiring an
@@ -135,7 +151,7 @@ async function transitionTransfer(actor: Awaited<ReturnType<typeof expenseFixtur
 }
 
 beforeAll(async()=>{enableAttachmentV2ForTest();await applyMigrations(db,env.STAFF_TEST_MIGRATIONS);});
-beforeEach(async()=>{f=await expenseFixture();f.head.role='warehouse_manager';f.head.branchId=null;f.head.departmentId=null;f.head.assignmentId=await f.grant(f.head,'warehouse_manager');f.manager.role='finance_approver';f.manager.branchId=null;f.manager.departmentId=null;f.manager.assignmentId=await f.grant(f.manager,'finance_approver');source=String((await saveMaster(f.owner,'warehouses',null,{branchId:f.branch,code:key(),name:'Transit source'},key())).id);target=String((await saveMaster(f.owner,'warehouses',null,{branchId:f.branch,code:key(),name:'Transit destination'},key())).id);product=String((await saveMaster(f.owner,'products',null,{sku:key(),name:'Transit product',price:'10'},key())).id);await db.prepare('INSERT INTO commerce_stock(warehouse_id,product_id,quantity_milli,value_minor,version) VALUES(?,?,3000,1000,1)').bind(source,product).run();});
+beforeEach(async()=>{f=await expenseFixture();registerLane11Company(f.company);f.head.role='warehouse_manager';f.head.branchId=null;f.head.departmentId=null;f.head.assignmentId=await f.grant(f.head,'warehouse_manager');f.manager.role='finance_approver';f.manager.branchId=null;f.manager.departmentId=null;f.manager.assignmentId=await f.grant(f.manager,'finance_approver');source=String((await saveMaster(f.owner,'warehouses',null,{branchId:f.branch,code:key(),name:'Transit source'},key())).id);target=String((await saveMaster(f.owner,'warehouses',null,{branchId:f.branch,code:key(),name:'Transit destination'},key())).id);product=String((await saveMaster(f.owner,'products',null,{sku:key(),name:'Transit product',price:'10'},key())).id);await db.prepare('INSERT INTO commerce_stock(warehouse_id,product_id,quantity_milli,value_minor,version) VALUES(?,?,3000,1000,1)').bind(source,product).run();});
 afterEach(()=>{vi.unstubAllEnvs();});
 // The native transfer command authorizer requires the effective `inventory`
 // module (inventory_transfer_commands.rs); expense fixtures seed assignments

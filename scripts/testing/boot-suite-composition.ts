@@ -616,6 +616,18 @@ function printEnvMatrix(port: number, suite: string, fixturePrefix: string): voi
       const commerceWrite = { privateBaseUrl: baseUrl, host: 'acme.jesadakorn.com', holdingSlug: 'acme', origin: 'https://acme.jesadakorn.com', timeoutMs: 10000 };
       matrix.ERPX_NATIVE_COMMERCE_WAVE2_CONFIG = commerceWrite;
       matrix.ERPX_NATIVE_COMMERCE_OWNER_WRITE_CONFIG = commerceWrite;
+      // Retained workflow helpers (resolveFlow/assignFlowPrimary) resolve
+      // person identity through lane-11 against this instance; fixture
+      // actors ride the historical 'test' Holding slug with ephemeral
+      // companies, so that entry carries no company pin.
+      matrix.ERPX_NATIVE_IDENTITY_ACCESS_LANE_11_CONFIG = {
+        privateBaseUrl: baseUrl,
+        timeoutMs: 10000,
+        holdings: [
+          { origin: acme.origin, host: 'acme.jesadakorn.com', holdingId: 'h001', holdingSlug: 'test' },
+          { origin: acme.origin, host: 'acme.jesadakorn.com', holdingId: 'h001', holdingSlug: 'acme', companyId: 'acme-co' },
+        ],
+      };
       // Company Money rates must resolve against this instance's leased DBs,
       // not any ambient shell/dev config (fixture companies have no rates
       // there, which surfaces as MANUAL_RATE_REQUIRED in saveMaster).
