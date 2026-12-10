@@ -65,6 +65,16 @@ use erpx_finance_server::public::supplier_batch_work::{
     SupplierBatchPurchaseAccess, SupplierBatchWorkActor, read_supplier_batch_work_rows,
     supplier_batch_work_items,
 };
+use erpx_people_payroll_server::public::people_lifecycle_work::{
+    PeopleLifecycleReviewPort, PeopleLifecycleReviewRow, PeopleLifecycleWorkActor,
+    filter_people_lifecycle_items, read_people_lifecycle_work_items,
+};
+use erpx_people_payroll_server::public::people_work_source::{
+    PeopleWorkSourceActor, people_work_source_access,
+};
+use erpx_people_payroll_server::public::retirement_work::{
+    RetirementWorkActor, filter_retirement_work_items, read_retirement_work_items,
+};
 use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
 use erpx_procurement_server::public::procurement_work::{
     PgProcurementWork, ProcurementPurchasingAccess, ProcurementWorkActor, rfq_work,
@@ -101,7 +111,9 @@ use erpx_work_projection_server::public::work_snapshot_read::{
     FinanceExpansionWorkRows, LandedCostWorkPresentationRow, LeaveWorkRow, LegalWorkRows,
     ManufacturingWorkPresentationRow, OvertimeWorkPresentationRow,
     FieldFinancialWorkRows, PmsWorkPresentationRow, PmsWorkPurchaseTransport, PmsWorkRows,
-    PosWorkPresentationRow, PosWorkRows, ProjectHandoffWorkPresentationRow,
+    PeopleLifecycleWorkPresentationRow, PosWorkPresentationRow, PosWorkRows,
+    RetirementWorkPresentationRow,
+    ProjectHandoffWorkPresentationRow,
     QualityAlertWorkRow, RefundWorkRows, RfqWorkPresentationRow, StaffTaskWorkRow,
     SupplierBatchWorkPresentationRow,
     StockCountWorkRow, SupplierPromiseWorkPresentationRow,
@@ -466,6 +478,78 @@ impl erpx_platform_shared_server::public::Clock for SnapshotClock {
     fn now(&self) -> TimestampMillis {
         self.0
     }
+}
+
+/// Identity `pc_lifecycle_work_reviews` execution for the lifecycle
+/// work port: pending IAM reviews for the Company on the caller's unit.
+struct LifecycleReviews;
+
+impl PeopleLifecycleReviewPort for LifecycleReviews {
+    fn reviews<'a>(
+        &'a mut self,
+        unit: Option<&'a mut PgConnection>,
+        company_id: &'a str,
+    ) -> erpx_people_payroll_server::public::people_lifecycle_work::PeopleLifecycleReviewFuture<
+        'a,
+        Vec<PeopleLifecycleReviewRow>,
+    > {
+        Box::pin(async move {
+            let connection = unit.ok_or_else(|| -> Error {
+                BusinessError::new(
+                    FailureKind::Unavailable,
+                    "WORK_PROBE_UNAVAILABLE",
+                    "The lifecycle reviews read requires the snapshot unit.",
+                )
+                .into()
+            })?;
+            let rows = sqlx::query(sqlx::AssertSqlSafe(renumber(
+                erpx_identity_access_server::public::control_read_plan::SQL_LIFECYCLE_WORK_REVIEWS,
+            )))
+            .bind(company_id)
+            .fetch_all(&mut *connection)
+            .await?;
+            let mut reviews = Vec::with_capacity(rows.len());
+            for row in rows {
+                reviews.push(PeopleLifecycleReviewRow {
+                    id: row.try_get("id")?,
+                    reason: row.try_get("reason")?,
+                    created_at: row.try_get("created_at")?,
+                });
+            }
+            Ok(reviews)
+        })
+    }
+}
+
+fn people_work_source_actor(current: &AuthorizedWorkContext) -> PeopleWorkSourceActor {
+    let selected = current.selection();
+    let workspace = selected.workspace();
+    let assignment = selected.assignment();
+    PeopleWorkSourceActor {
+        user_id: current.user_id().as_str().to_owned(),
+        company_id: workspace.company_id.as_str().to_owned(),
+        branch_id: workspace
+            .branch_id
+            .as_ref()
+            .map(|id| id.as_str().to_owned()),
+        department_id: workspace
+            .department_id
+            .as_ref()
+            .map(|id| id.as_str().to_owned()),
+        assignment_id: assignment.id.as_str().to_owned(),
+        role: assignment.role.clone(),
+        permissions: current.command_iam_metadata().permissions.clone(),
+    }
+}
+
+fn people_package_mode() -> Result<PackageEnforcementMode, Error> {
+    Ok(
+        match people_package_enforcement_mode().map_err(PgTransactionError::Business)? {
+            PeopleEnforcementMode::Disabled => PackageEnforcementMode::Disabled,
+            PeopleEnforcementMode::Shadow => PackageEnforcementMode::Shadow,
+            PeopleEnforcementMode::Enforced => PackageEnforcementMode::Enforced,
+        },
+    )
 }
 
 impl DomainWorkProbe for WorkSnapshotProbe {
@@ -2457,6 +2541,167 @@ impl DomainWorkProbe for WorkSnapshotProbe {
                 )
                 .await?;
             Ok(items)
+        })
+    }
+
+    fn retirement_rows<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        current: &'a AuthorizedWorkContext,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Vec<RetirementWorkPresentationRow>, BusinessError> {
+        Box::pin(async move {
+            let _ = now;
+            let selected = current.selection();
+            let workspace = selected.workspace();
+            let actor = RetirementWorkActor {
+                user_id: current.user_id().as_str().to_owned(),
+                company_id: workspace.company_id.as_str().to_owned(),
+                branch_id: workspace
+                    .branch_id
+                    .as_ref()
+                    .map(|id| id.as_str().to_owned()),
+                department_id: workspace
+                    .department_id
+                    .as_ref()
+                    .map(|id| id.as_str().to_owned()),
+                permissions: current
+                    .command_iam_metadata()
+                    .permissions
+                    .clone(),
+            };
+            let items = read_retirement_work_items(connection, &actor).await?;
+            let mode = people_package_mode()?;
+            let visible = match mode {
+                PackageEnforcementMode::Enforced => {
+                    let ids: Vec<String> = {
+                        let mut ids: Vec<String> = Vec::new();
+                        for item in &items {
+                            if !ids.iter().any(|id| id == &item.id) {
+                                ids.push(item.id.clone());
+                            }
+                        }
+                        ids
+                    };
+                    let source_actor = people_work_source_actor(current);
+                    let facts =
+                        people_work_source_access(connection, &source_actor, &ids, mode)
+                            .await?;
+                    facts.map(|facts| {
+                        facts
+                            .into_iter()
+                            .map(|(id, fact)| (id, fact.to_retirement()))
+                            .collect::<std::collections::BTreeMap<_, _>>()
+                    })
+                }
+                _ => None,
+            };
+            let items = filter_retirement_work_items(items, visible.as_ref());
+            Ok(items
+                .into_iter()
+                .map(|item| RetirementWorkPresentationRow {
+                    id: item.id,
+                    kind: item.kind.to_owned(),
+                    title: item.title,
+                    detail: item.detail,
+                    href: item.href,
+                    status: item.status,
+                    updated_at: item.updated_at,
+                    queue: item.queue.to_owned(),
+                    can_act: item.can_act,
+                    action_kind: item.action_kind.map(str::to_owned),
+                    responsible_queue: item.responsible_queue,
+                    next_action: item.next_action,
+                    due_at: item.due_at,
+                    relationships: item
+                        .relationships
+                        .iter()
+                        .map(|value| (*value).to_owned())
+                        .collect(),
+                })
+                .collect())
+        })
+    }
+
+    fn people_lifecycle_rows<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        current: &'a AuthorizedWorkContext,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Vec<PeopleLifecycleWorkPresentationRow>, BusinessError> {
+        Box::pin(async move {
+            let _ = now;
+            let selected = current.selection();
+            let workspace = selected.workspace();
+            let actor = PeopleLifecycleWorkActor {
+                user_id: current.user_id().as_str().to_owned(),
+                company_id: workspace.company_id.as_str().to_owned(),
+                branch_id: workspace
+                    .branch_id
+                    .as_ref()
+                    .map(|id| id.as_str().to_owned()),
+                department_id: workspace
+                    .department_id
+                    .as_ref()
+                    .map(|id| id.as_str().to_owned()),
+                permissions: current
+                    .command_iam_metadata()
+                    .permissions
+                    .clone(),
+            };
+            let mut reviews = LifecycleReviews;
+            let items = read_people_lifecycle_work_items(connection, &actor, &mut reviews)
+                .await?;
+            let mode = people_package_mode()?;
+            let visible = match mode {
+                PackageEnforcementMode::Enforced => {
+                    let ids: Vec<String> = {
+                        let mut ids: Vec<String> = Vec::new();
+                        for item in &items {
+                            if !ids.iter().any(|id| id == &item.id) {
+                                ids.push(item.id.clone());
+                            }
+                        }
+                        ids
+                    };
+                    let source_actor = people_work_source_actor(current);
+                    let facts =
+                        people_work_source_access(connection, &source_actor, &ids, mode)
+                            .await?;
+                    facts.map(|facts| {
+                        facts
+                            .into_iter()
+                            .map(|(id, fact)| (id, fact.to_lifecycle()))
+                            .collect::<std::collections::BTreeMap<_, _>>()
+                    })
+                }
+                _ => None,
+            };
+            let items = filter_people_lifecycle_items(items, visible.as_ref());
+            Ok(items
+                .into_iter()
+                .map(|item| PeopleLifecycleWorkPresentationRow {
+                    id: item.id,
+                    kind: item.kind.to_owned(),
+                    title: item.title,
+                    detail: item.detail,
+                    href: item.href,
+                    status: item.status,
+                    updated_at: item.updated_at,
+                    queue: item.queue.to_owned(),
+                    can_act: item.can_act,
+                    action_kind: item.action_kind.map(str::to_owned),
+                    responsible_queue: item.responsible_queue,
+                    next_action: item.next_action,
+                    due_at: item.due_at,
+                    blocker: item.blocker,
+                    relationships: item
+                        .relationships
+                        .iter()
+                        .map(|value| (*value).to_owned())
+                        .collect(),
+                })
+                .collect())
         })
     }
 
