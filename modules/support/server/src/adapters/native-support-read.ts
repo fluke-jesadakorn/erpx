@@ -405,7 +405,11 @@ export async function nativeSupportGuard(
 
 /** Synchronous caller-unit guard descriptor for command builders that must
  * return fixed statement arrays. The owner guard is planned on first execution
- * on the caller's open unit; no SQL is composed in TypeScript. */
+ * on the caller's open unit; no SQL is composed in TypeScript. Caller-unit
+ * flushes supply `{holdingId, companyId, db, key, now}` through withContext;
+ * forward it merged with the creation defaults to the Workflow assertion so
+ * it executes on that unit. Without a caller context the inner descriptor is
+ * left untouched, preserving the prior fallback exactly. */
 export function nativeSupportGuardEffect(
   kind: string,
   key: string,
@@ -413,18 +417,25 @@ export function nativeSupportGuardEffect(
   values: readonly unknown[],
   db: SqlDatabase,
 ): SqlStatement {
-  let context: { db?: SqlDatabase; key?: string } | undefined;
+  let context: { holdingId?: string; companyId?: string; db?: SqlDatabase; key?: string; now?: number } | undefined;
   const bound = [...values];
   const execute = async (): Promise<SqlResult> => {
     const { plan: planned } = await plan(kind, bound, false, true);
-    return assertionPlan(context?.db ?? db, context?.key ?? key, step, planned).run();
+    const guard = assertionPlan(context?.db ?? db, context?.key ?? key, step, planned);
+    if (!context) return guard.run();
+    return guard.withContext({
+      ...context,
+      db: context.db ?? db,
+      key: context.key ?? key,
+      now: context.now ?? Date.now(),
+    }).run();
   };
   const descriptor = {
     __nativeWrite: true as const,
     kind,
     values: bound,
     bind(...extra: unknown[]) { bound.push(...extra); return descriptor; },
-    withContext(next: { db?: SqlDatabase; key?: string }) { context = { ...context, ...next }; return descriptor; },
+    withContext(next: { holdingId?: string; companyId?: string; db?: SqlDatabase; key?: string; now?: number }) { context = { ...context, ...next }; return descriptor; },
     run() { return execute(); },
     async first() { await execute(); return null; },
     async all() { return execute() as unknown as SqlResult; },
