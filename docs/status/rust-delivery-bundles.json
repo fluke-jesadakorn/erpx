@@ -9575,6 +9575,12 @@
           "cutover.work_projection.feed-navigation-runtime"
         ],
         "evidence": "Workflow journal resolver: finance-owned legacy-field-journal fence (require_journal_flow_read via erpx_finance_field_journal_owned) plus PgJournalFlowResolver (fence -> finance_journals record -> commerce delivery read -> bounded depth-one stock-GL derivation -> decoration-free fact) wired into the combined resolver; workflow lib 103/0, finance legacy fence PG passes, journal derivation DB tests pass. Staging was surgical: the finance mod.rs invoice_flow lines of a concurrent worker were temporarily excluded from this commit and restored as uncommitted WIP. Order resolver is the sequential follow-up on the same session."
+      },
+      {
+        "at": "2026-12-10T05:53:23.211Z",
+        "commit": "9d6d660f9",
+        "bundles": [],
+        "evidence": "Local takeover: the two remaining sushi workers (commerce composition suite conversion, collaboration operational-exception slice B) were interrupted with WIP preserved (commerce test-infra edits + run logs in .scratch/dev/verify/commerce-suite-run*.log showing a boot-build loop at run10; collaboration had no edits yet). Their slices were handed to Muse Ember 1.1 balanced across providers: meta takes over the commerce suite (ses_da17cd6cbffe5QJy1cePeTZPo7), opencode takes over collaboration slice B (ses_da17cc94dffe2b6C7UwINA4qjR), bringing active capacity to meta 3 / opencode 3 / opencode-go 3 with no local workers. Per-provider 150M/min ceilings and gradual +1 ramp with rate-limit backoff remain in force."
       }
     ],
     "historicalExecutionPlans": [
@@ -9679,7 +9685,7 @@
       "tokenHash": "80edcd450da1e1f4aa9717cf363428ad0a172d55f6656d0bf269fd73c49a0637"
     },
     "coordinationPolicy": {
-      "updatedAt": "2026-12-09T18:40:00Z",
+      "updatedAt": "2026-12-09T19:30:00Z",
       "model": "lead-plus-three-bounded-workers",
       "lead": {
         "agentId": "g5-lead",
@@ -9738,7 +9744,7 @@
       },
       "temporaryBatch": {
         "authorizedAt": "2026-12-09T18:40:00Z",
-        "rule": "Multi-provider Muse Ember 1.1 ramp. Local sushi/Qwen4 workers finish their current slices and are NOT refilled. Active capacity is Muse Ember 1.1 across meta (meta/muse-ember-1.1), opencode (opencode/muse-ember-1.1-free) and opencode-go (opencode-go/muse-ember-1.1-free), added gradually (one at a time per provider) only on strictly disjoint file/resource scopes. Each provider is governed separately with a 150M request/min ceiling; if that provider reports rate limits, reduce its active workers by one at a time until errors stop. No model switching for a running worker, no nested subagents.",
+        "rule": "Local sushi workers are taken over by Muse Ember 1.1 and are no longer refilled or replaced locally. Active capacity is balanced across providers meta (meta/muse-ember-1.1), opencode (opencode/muse-ember-1.1-free) and opencode-go (opencode-go/muse-ember-1.1-free) at three each, added gradually (one at a time per provider) only on strictly disjoint file/resource scopes. Each provider is governed separately with a 150M request/min ceiling; if that provider reports rate limits, reduce its active workers by one at a time until errors stop. No model switching for a running worker, no nested subagents.",
         "rampStep": {
           "startedAt": "2026-12-09T18:35:00Z",
           "updatedAt": "2026-12-09T18:55:00Z",
@@ -9760,7 +9766,18 @@
         },
         "localPolicy": "finish-only, no refill",
         "perProviderCeiling": "150M request/min",
-        "rateLimitRule": "reduce that provider by 1 until no rate-limit errors"
+        "rateLimitRule": "reduce that provider by 1 until no rate-limit errors",
+        "takeover": {
+          "at": "2026-12-09T19:25:00Z",
+          "from": "local sushi/Qwen4-35B-A3B-Sushi-STQ-4bpw (commerce suite + collaboration slice B interrupted, WIP preserved on disk)",
+          "to": "meta commerce-suite takeover (ses_da17cd6cbffe5QJy1cePeTZPo7) + opencode collaboration-takeover (ses_da17cc94dffe2b6C7UwINA4qjR)",
+          "balancedActive": {
+            "meta": 3,
+            "opencode": 3,
+            "opencode-go": 3,
+            "local": 0
+          }
+        }
       }
     },
     "migrationGate": {
