@@ -13,6 +13,7 @@ pub use crate::adapters::support_ticket_read::{
     read_sla_alerts, read_sla_policies, read_sla_policy_records, read_sla_tickets,
     read_session_capabilities, read_session_capability_history, read_session_context,
     read_session_context_evidence, read_session_history, read_session_tickets,
-    read_session_workspace, read_ticket_actor_eligible, read_ticket_detail,
+    read_session_workspace, read_session_workspace_typed, read_ticket_actor_eligible,
+    read_ticket_detail,
     read_ticket_history, read_ticket_incidents, read_ticket_recipients, read_ticket_workspace,
 };

@@ -4,6 +4,7 @@
 //! the current assignment/role read predicate used by the TypeScript reader.
 //! Callers must supply the already-authorized selected context; this port only
 //! reads support-owned facts and never opens, commits or retries a transaction.
+use crate::domain::session::{SessionSnapshot, SessionStatus};
 use erpx_platform_runtime_server::public::postgres::{PersistenceError, PgTransactionError};
 use erpx_platform_shared_server::public::{BusinessError, CompanyId, FailureKind};
 use serde::{Deserialize, Serialize};
@@ -736,6 +737,65 @@ pub async fn read_session_workspace(
     json_rows(rows)
 }
 
+/// Map one [`read_session_workspace`] JSON row to its typed snapshot.
+///
+/// Parity with the former composition mapping (`work_probe`
+/// `support_session_rows`), retained verbatim: `approved`/`rejected`/
+/// `revoked` map exactly and every other status — `pending`, unknown,
+/// missing or non-string — falls back to [`SessionStatus::Pending`];
+/// missing/non-string text defaults to `""` (optionals to `None`) and
+/// missing/non-integer numbers to `0`. The status fallback is deliberately
+/// preserved in this refactor, not tightened to the work-port parser's
+/// fail-closed error: stored statuses are CHECK-restricted to the four
+/// known values, and tightening would change the probe's behavior. This
+/// note is the documented fallback contract for the composition swap.
+fn session_snapshot_from_workspace_row(row: &Value) -> SessionSnapshot {
+    let text = |key: &str| {
+        row.get(key)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned()
+    };
+    let opt_text = |key: &str| row.get(key).and_then(Value::as_str).map(str::to_owned);
+    let num = |key: &str| row.get(key).and_then(Value::as_i64).unwrap_or_default();
+    let status = match text("status").as_str() {
+        "approved" => SessionStatus::Approved,
+        "rejected" => SessionStatus::Rejected,
+        "revoked" => SessionStatus::Revoked,
+        _ => SessionStatus::Pending,
+    };
+    SessionSnapshot {
+        id: text("id"),
+        company_id: text("company_id"),
+        branch_id: opt_text("branch_id"),
+        department_id: opt_text("department_id"),
+        ticket_id: text("ticket_id"),
+        ticket_version: num("ticket_version"),
+        requested_for: text("requested_for"),
+        status,
+        created_by: text("created_by"),
+        reviewed_by: opt_text("reviewed_by"),
+        expires_at: num("expires_at"),
+        version: num("version"),
+    }
+}
+
+/// Typed form of [`read_session_workspace`]: the identical statement,
+/// binds and SERIALIZABLE gate on the caller's connection, with each row
+/// mapped owner-side by [`session_snapshot_from_workspace_row`] (see its
+/// fallback-parity notes). The JSON read stays unchanged for its other
+/// callers.
+pub async fn read_session_workspace_typed(
+    c: &mut PgConnection,
+    scope: &SupportReadScope,
+) -> Result<Vec<SessionSnapshot>, Error> {
+    let rows = read_session_workspace(c, scope).await?;
+    Ok(rows
+        .iter()
+        .map(session_snapshot_from_workspace_row)
+        .collect())
+}
+
 /// Active assigned sales-order tickets offered by the session request form.
 pub async fn read_session_tickets(
     c: &mut PgConnection,
@@ -1065,9 +1125,11 @@ pub async fn authorize_support_ticket_attachment_read(
 mod tests {
     use super::{
         SupportTicketAttachmentReadFacts, SupportReadScope, authorize_support_ticket_attachment_purpose,
-        parse_source_link, SupportSourceReference,
+        parse_source_link, SupportSourceReference, session_snapshot_from_workspace_row,
     };
+    use crate::domain::session::{SessionSnapshot, SessionStatus};
     use erpx_platform_shared_server::public::{CompanyId, FailureKind};
+    use serde_json::{json, Value};
 
     #[test]
     fn source_links_require_a_bounded_typed_reference() {
@@ -1183,5 +1245,98 @@ mod tests {
                 .unwrap_err();
         assert_eq!(error.kind, FailureKind::InvalidInput);
         assert_eq!(error.code, "ATTACHMENT_POLICY_UNKNOWN");
+    }
+
+    fn workspace_row(status: Value) -> Value {
+        json!({
+            "id": "session-1",
+            "company_id": "company",
+            "branch_id": "branch-1",
+            "department_id": null,
+            "ticket_id": "ticket-1",
+            "ticket_version": 3,
+            "requested_for": "agent",
+            "status": status,
+            "created_by": "manager",
+            "reviewed_by": "manager",
+            "expires_at": 1234,
+            "version": 2,
+        })
+    }
+
+    #[test]
+    fn session_workspace_row_maps_known_statuses_exactly() {
+        for (raw, expected) in [
+            ("pending", SessionStatus::Pending),
+            ("approved", SessionStatus::Approved),
+            ("rejected", SessionStatus::Rejected),
+            ("revoked", SessionStatus::Revoked),
+        ] {
+            assert_eq!(
+                session_snapshot_from_workspace_row(&workspace_row(json!(raw))).status,
+                expected
+            );
+        }
+        assert_eq!(
+            session_snapshot_from_workspace_row(&workspace_row(json!("approved"))),
+            SessionSnapshot {
+                id: "session-1".into(),
+                company_id: "company".into(),
+                branch_id: Some("branch-1".into()),
+                department_id: None,
+                ticket_id: "ticket-1".into(),
+                ticket_version: 3,
+                requested_for: "agent".into(),
+                status: SessionStatus::Approved,
+                created_by: "manager".into(),
+                reviewed_by: Some("manager".into()),
+                expires_at: 1234,
+                version: 2,
+            }
+        );
+    }
+
+    #[test]
+    fn session_workspace_row_keeps_pending_fallback_and_field_defaults() {
+        // Former composition fallback, preserved verbatim: unknown, null,
+        // non-string and missing statuses all become Pending.
+        for raw in [json!("mystery"), json!(null), json!(7)] {
+            assert_eq!(
+                session_snapshot_from_workspace_row(&workspace_row(raw)).status,
+                SessionStatus::Pending
+            );
+        }
+        let mut missing = workspace_row(json!("approved"));
+        missing.as_object_mut().unwrap().remove("status");
+        assert_eq!(
+            session_snapshot_from_workspace_row(&missing).status,
+            SessionStatus::Pending
+        );
+        // Missing fields default exactly as the composition mapping did:
+        // text "", optionals None, numbers 0.
+        assert_eq!(
+            session_snapshot_from_workspace_row(&json!({})),
+            SessionSnapshot {
+                id: "".into(),
+                company_id: "".into(),
+                branch_id: None,
+                department_id: None,
+                ticket_id: "".into(),
+                ticket_version: 0,
+                requested_for: "".into(),
+                status: SessionStatus::Pending,
+                created_by: "".into(),
+                reviewed_by: None,
+                expires_at: 0,
+                version: 0,
+            }
+        );
+        let partial = session_snapshot_from_workspace_row(
+            &json!({"id": "s", "status": "revoked", "branch_id": null, "ticket_version": "x", "expires_at": null}),
+        );
+        assert_eq!(partial.status, SessionStatus::Revoked);
+        assert_eq!(partial.branch_id, None);
+        assert_eq!(partial.ticket_version, 0);
+        assert_eq!(partial.expires_at, 0);
     }
 }

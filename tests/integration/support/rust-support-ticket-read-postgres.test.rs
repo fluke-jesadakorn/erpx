@@ -1391,3 +1391,103 @@ async fn service_ticket_sources_retain_their_distinct_owner_locks() {
         let mut strong=pool.raw().begin().await.unwrap();sqlx::query("LOCK TABLE support_tickets,support_ticket_events IN EXCLUSIVE MODE").execute(&mut *strong).await.unwrap();require_service_workspace_tickets_held(&mut strong).await.unwrap();require_service_ticket_sources_held(&mut strong).await.unwrap();strong.rollback().await.unwrap();
     }).await;
 }
+
+#[tokio::test]
+async fn session_workspace_typed_rows_match_composition_json_mapping() {
+    use erpx_support_server::public::session::{SessionSnapshot, SessionStatus};
+    use erpx_support_server::public::support_ticket_read::{
+        read_session_workspace, read_session_workspace_typed,
+    };
+    // Verbatim replica of the former composition mapping
+    // (`work_probe` `support_session_rows`): approved/rejected/revoked
+    // exact, every other status (incl. unknown) -> Pending; text defaults
+    // "", optionals None, numbers 0. Unknown statuses cannot be seeded
+    // here (support_sessions CHECK), so that fallback is pinned by the
+    // owner unit test `session_workspace_row_keeps_pending_fallback_and_field_defaults`.
+    fn manual(row: &serde_json::Value) -> SessionSnapshot {
+        let text = |key: &str| {
+            row.get(key)
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or_default()
+                .to_owned()
+        };
+        let opt_text = |key: &str| {
+            row.get(key)
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_owned)
+        };
+        let status = match text("status").as_str() {
+            "approved" => SessionStatus::Approved,
+            "rejected" => SessionStatus::Rejected,
+            "revoked" => SessionStatus::Revoked,
+            _ => SessionStatus::Pending,
+        };
+        SessionSnapshot {
+            id: text("id"),
+            company_id: text("company_id"),
+            branch_id: opt_text("branch_id"),
+            department_id: opt_text("department_id"),
+            ticket_id: text("ticket_id"),
+            ticket_version: row
+                .get("ticket_version")
+                .and_then(serde_json::Value::as_i64)
+                .unwrap_or_default(),
+            requested_for: text("requested_for"),
+            status,
+            created_by: text("created_by"),
+            reviewed_by: opt_text("reviewed_by"),
+            expires_at: row
+                .get("expires_at")
+                .and_then(serde_json::Value::as_i64)
+                .unwrap_or_default(),
+            version: row
+                .get("version")
+                .and_then(serde_json::Value::as_i64)
+                .unwrap_or_default(),
+        }
+    }
+    review::account::with_system(|system| async move {
+        let p = review::setup_with_finance(system, false).await;
+        let pool = &p.system.holdings[0];
+        let now = p.system.scenario.clock.now().get();
+        configure(pool, now).await;
+        let mut tx = serializable(pool).await;
+        let read_scope = scope("support-holding-a", None, None);
+        let json_rows = read_session_workspace(&mut tx, &read_scope).await.unwrap();
+        let typed = read_session_workspace_typed(&mut tx, &read_scope).await.unwrap();
+        let expected: Vec<SessionSnapshot> = json_rows.iter().map(manual).collect();
+        assert_eq!(typed, expected);
+        for id in [
+            "session-pending",
+            "session-approved",
+            "session-expired",
+            "session-review",
+        ] {
+            assert!(typed.iter().any(|row| row.id == id), "{id}");
+        }
+        let approved = typed
+            .iter()
+            .find(|row| row.id == "session-approved")
+            .unwrap();
+        assert_eq!(approved.status, SessionStatus::Approved);
+        assert_eq!(approved.company_id, "company");
+        assert_eq!(approved.branch_id.as_deref(), Some("branch-1"));
+        assert_eq!(approved.department_id.as_deref(), Some("department-1"));
+        assert_eq!(approved.ticket_id, "ticket-session");
+        assert_eq!(approved.ticket_version, 1);
+        assert_eq!(approved.requested_for, "fixture-a");
+        assert_eq!(approved.created_by, "fixture-b");
+        assert_eq!(approved.reviewed_by.as_deref(), Some("fixture-b"));
+        assert_eq!(approved.expires_at, now + 3_600_000);
+        assert_eq!(approved.version, 2);
+        let pending = typed
+            .iter()
+            .find(|row| row.id == "session-pending")
+            .unwrap();
+        assert_eq!(pending.status, SessionStatus::Pending);
+        assert_eq!(pending.reviewed_by, None);
+        assert_eq!(pending.version, 1);
+        tx.rollback().await.unwrap();
+    })
+    .await;
+}
