@@ -9837,6 +9837,14 @@
         "commit": "63ec2c40b624f40c2ed248a6fdadfde6df30692b",
         "bundles": [],
         "evidence": "POS guard normalization closes group B: nativePosGuard widened (holdingId, spread-merge, key override honored at plan time, merged forwarding with creation defaults; forced-forwarding fallback preserved per org/agent precedent with the planning-company deviation documented), nativePosEffect widened via the shared type, nativePosWrite deliberately skipped (different shape, all-required context consumed directly). New suite 8/8 under the official runner after catalogue registration; POS unit dir 631/631; tsc clean. Final sweep over manage-erpx/marketing/PMS residual subset variants in progress on the same session."
+      },
+      {
+        "at": "2026-12-10T08:04:11.418Z",
+        "commit": "9f9b899c3713ebb248ff5a945df7dbdad7e2de8b",
+        "bundles": [
+          "cutover.work_projection.feed-navigation-runtime"
+        ],
+        "evidence": "Records employee-request work port: typed facts over the extended shared SCOPED_SELECT (updated_at/needed_date/blocked_reason added once), pure detail/presentation derivations (blocker/action/queue tables incl. approval stages), batch read deny-to-empty for missing/foreign/out-of-scope with malformed-row propagation; records lib 132/0 incl. DB-gated scope/deny/malformed tests (the one commerce CTE oracle failure is pre-existing at base). Composition still owes candidate enumeration + requestAccess + snapshot wiring. Commerce suite at 36/5 after the lead company_command fallback (93b533679) and matrix configs; workforce-purchases descriptor batching fix in progress on the meta session."
       }
     ],
     "historicalExecutionPlans": [
