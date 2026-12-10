@@ -36,6 +36,34 @@ impl<'a> PgNativeCommandRepository<'a> {
     }
 }
 
+/// De-number `$n` placeholders back to the `?` template form the
+/// caller-transaction plan contract expects.
+fn plan_template(sql: &str) -> String {
+    let mut out = String::with_capacity(sql.len());
+    let mut chars = sql.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if ch == '$' {
+            let mut digits = String::new();
+            while let Some(next) = chars.peek() {
+                if next.is_ascii_digit() {
+                    digits.push(chars.next().unwrap());
+                } else {
+                    break;
+                }
+            }
+            if digits.is_empty() {
+                out.push('$');
+                out.push_str(&digits);
+            } else {
+                out.push('?');
+            }
+        } else {
+            out.push(ch);
+        }
+    }
+    out
+}
+
 /// Render owner `?` placeholders into sqlx's positional `$n` form. Only the
 /// placeholder syntax changes; the statement text itself is owner-authored.
 fn render(sql: &str) -> String {
@@ -392,14 +420,17 @@ impl<C: Clock + Send + Sync + 'static> NativeCommandHttpBackend for PgCollaborat
             let receipt =
                 Receipt::from_command(&command, &key, 0, &company).map_err(business)?;
             let receipt_index = family.len();
+            // The caller-transaction plan contract is the owner's `?`
+            // template form (the TS driver binds positionally); the
+            // `$n` rendering is internal to the Rust sqlx execute path.
             let mut statements: Vec<Value> = family
                 .iter()
                 .map(|statement| {
-                    json!({"sql": render(&statement.sql), "values": statement.values})
+                    json!({"sql": statement.sql, "values": statement.values})
                 })
                 .collect();
             statements.push(json!({
-                "sql": RECEIPT_SQL,
+                "sql": plan_template(RECEIPT_SQL),
                 "values": [
                     key,
                     receipt.operation,
@@ -413,7 +444,7 @@ impl<C: Clock + Send + Sync + 'static> NativeCommandHttpBackend for PgCollaborat
             }));
             let kind = command.kind.clone();
             statements.push(json!({
-                "sql": AUDIT_SQL,
+                "sql": plan_template(AUDIT_SQL),
                 "values": [
                     format!("collab-native-audit-{key}"),
                     key,
@@ -427,7 +458,7 @@ impl<C: Clock + Send + Sync + 'static> NativeCommandHttpBackend for PgCollaborat
                 ],
             }));
             statements.push(json!({
-                "sql": OUTBOX_SQL,
+                "sql": plan_template(OUTBOX_SQL),
                 "values": [
                     format!("collab-native-outbox-{key}"),
                     key,
