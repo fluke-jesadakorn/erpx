@@ -19,7 +19,7 @@ use erpx_platform_runtime_server::public::postgres::{
 use erpx_platform_shared_server::public::{BusinessError, CompanyId, RecordId, TimestampMillis};
 use erpx_procurement_server::public::procurement_work::{
     PgProcurementWork, ProcurementPurchasingAccess, ProcurementWorkActor, rfq_work, rfq_work_items,
-    supplier_promise_work,
+    supplier_promise_work, supplier_promise_work_items,
 };
 
 const NOW: TimestampMillis = TimestampMillis::new(1_800_000_000_000);
@@ -407,6 +407,90 @@ async fn rfq_work_department_approved_independence_and_consolidated_items() {
                         ..draining
                     };
                     assert!(rfq_work_items(&rfqs, &owner, Some(&historyless)).is_empty());
+                    Ok(())
+                })
+            })
+            .await
+            .unwrap();
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn supplier_promise_work_department_status_and_consolidated_items() {
+    fixture::with_database(2, |pool| async move {
+        setup(&pool).await;
+        sqlx::raw_sql(
+            "INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,branch_id,status,hierarchy_revision) VALUES \
+             ('dept','department','dept','Dept','branch','company','branch','active',1);\
+             INSERT INTO commerce_orders(id,company_id,branch_id,department_id,kind,number,party_id,warehouse_id,currency,order_date,due_date,state,subtotal_minor,tax_minor,created_by,created_at,updated_at) VALUES \
+             ('order-dept','company','branch','dept','purchase','PO-DEPT','supplier','warehouse','THB','2026-11-01','2026-11-12','confirmed',5000,350,'owner',10,10);\
+             INSERT INTO commerce_order_lines(id,order_id,product_id,description,quantity_milli,fulfilled_milli,price_minor,tax_bps,subtotal_minor,tax_minor,ordinal) VALUES \
+             ('dept-line','order-dept','product-a','Dept part',5000,1000,100,700,4000,280,0);\
+             INSERT INTO procurement_delivery_promises(id,order_id,company_id,order_version,supplier_id,currency,required_date,kind,confirmation_date,supplier_reference,evidence,recorded_by,created_at) VALUES \
+             ('promise-dept-1','order-dept','company',1,'supplier','THB','2026-11-12','confirmed','2026-11-01','SUP-REF-D','Dept confirmation','owner',10);\
+             INSERT INTO procurement_delivery_promise_lines(id,promise_id,order_line_id,ordinal,quantity_milli,fulfilled_snapshot_milli,promised_date) VALUES \
+             ('promise-line-d1','promise-dept-1','dept-line',0,4000,4000,'2026-11-09');",
+        )
+        .execute(pool.raw())
+        .await
+        .unwrap();
+
+        let owner = actor("company", "branch");
+        let mut dept_actor = actor("company", "branch");
+        dept_actor.department_id = Some(RecordId::new("dept").unwrap());
+        PgUnitOfWork::new(pool.clone())
+            .run::<(), BusinessError, _>(TransactionOptions::default(), move |connection| {
+                let (owner, dept_actor) = (owner.clone(), dept_actor.clone());
+                Box::pin(async move {
+                    let mut reader = PgProcurementWork::new(connection);
+
+                    // Branch actor (no department): seeded + dept rows
+                    // in due-date order.
+                    let rows = supplier_promise_work(&mut reader, &owner, NOW).await?;
+                    assert_eq!(
+                        rows.iter().map(|row| row.id.as_str()).collect::<Vec<_>>(),
+                        ["order-owned", "order-dept"]
+                    );
+
+                    // Department scope narrows to the dept order only,
+                    // whose promise fully covers the outstanding qty.
+                    let dept_rows = supplier_promise_work(&mut reader, &dept_actor, NOW).await?;
+                    assert_eq!(dept_rows.len(), 1);
+                    let dept = dept_rows[0].presentation(&dept_actor);
+                    assert_eq!(dept.status, "awaiting_receipt");
+                    assert_eq!(dept.detail, "4 outstanding · 0 not confirmed by supplier");
+                    assert_eq!(
+                        dept.next_action,
+                        "Follow up promised delivery and actual receipts"
+                    );
+                    assert_eq!(
+                        dept.blocker.as_deref(),
+                        Some(
+                            "No eligible purchasing operator; Company administrator must repair role coverage"
+                        )
+                    );
+
+                    // Consolidated mapper over the branch rows: base
+                    // facts, settle drain (relationship preserved),
+                    // then the history gate.
+                    let items = supplier_promise_work_items(&rows, &owner, None);
+                    assert_eq!(items.len(), 2);
+                    assert!(items.iter().all(|item| item.item_type == "supplier_promise"));
+                    assert!(items.iter().all(|item| item.can_act && item.queue == "todo"));
+                    let draining = ProcurementPurchasingAccess {
+                        new_work: false,
+                        settle_existing: false,
+                        history: true,
+                    };
+                    let drained = supplier_promise_work_items(&rows, &owner, Some(&draining));
+                    assert!(drained.iter().all(|item| !item.can_act && item.queue == "waiting"));
+                    assert!(drained.iter().all(|item| item.relationship == "assigned"));
+                    let historyless = ProcurementPurchasingAccess {
+                        history: false,
+                        ..draining
+                    };
+                    assert!(supplier_promise_work_items(&rows, &owner, Some(&historyless)).is_empty());
                     Ok(())
                 })
             })

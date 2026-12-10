@@ -627,6 +627,76 @@ impl SupplierPromiseWorkRow {
     }
 }
 
+/// One consolidated supplier-promise work item: the retained base
+/// presentation with the retained `supply.purchasing` settle drain
+/// applied to `queue`/`can_act` only (`{...item, canAct: false,
+/// queue: "waiting"}`). The retained promise mapping sets no
+/// `actionKind`, and the drain never rewrites `relationship`, so a
+/// drained item keeps its base relationship (including `assigned`).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SupplierPromiseWorkItem {
+    pub id: String,
+    pub item_type: String,
+    pub title: String,
+    pub detail: String,
+    pub href: String,
+    pub status: String,
+    pub updated_at: i64,
+    pub queue: String,
+    pub can_act: bool,
+    pub due_at: i64,
+    pub responsible_queue: String,
+    pub next_action: String,
+    pub blocker: Option<String>,
+    pub relationship: String,
+}
+
+/// Map one row with its resolved `supply.purchasing` purchase fact
+/// (`None` = enforcement disabled). History visibility is the
+/// caller's first stage ([`purchase_visible`], applied by
+/// [`supplier_promise_work_items`]).
+pub fn supplier_promise_work_item(
+    row: &SupplierPromiseWorkRow,
+    actor: &ProcurementWorkActor,
+    purchase: Option<&ProcurementPurchasingAccess>,
+) -> SupplierPromiseWorkItem {
+    let base = row.presentation(actor);
+    SupplierPromiseWorkItem {
+        id: row.id.clone(),
+        item_type: base.item_type,
+        title: base.title,
+        detail: base.detail,
+        href: base.href,
+        status: base.status,
+        updated_at: base.updated_at,
+        queue: row.purchase_queue(actor, purchase).to_owned(),
+        can_act: row.purchase_can_act(actor, purchase),
+        due_at: base.due_at,
+        responsible_queue: base.responsible_queue,
+        next_action: base.next_action,
+        blocker: base.blocker,
+        relationship: base.relationship,
+    }
+}
+
+/// Map scoped rows to work items, applying the retained purchase
+/// stages in order: a purchase without history contributes no items
+/// at all; otherwise the settle-existing drain rewrites
+/// `canAct`/`queue` per [`supplier_promise_work_item`]. Row order is
+/// preserved exactly as the owner read returned it (`due_date, id`).
+pub fn supplier_promise_work_items(
+    rows: &[SupplierPromiseWorkRow],
+    actor: &ProcurementWorkActor,
+    purchase: Option<&ProcurementPurchasingAccess>,
+) -> Vec<SupplierPromiseWorkItem> {
+    if !purchase_visible(purchase) {
+        return Vec::new();
+    }
+    rows.iter()
+        .map(|row| supplier_promise_work_item(row, actor, purchase))
+        .collect()
+}
+
 /// The presentation fields of one retained supplier-promise work item.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SupplierPromiseWorkPresentation {
@@ -947,6 +1017,55 @@ mod tests {
             ..draining
         };
         assert!(rfq_work_items(&rows, &buyer, Some(&historyless)).is_empty());
+    }
+
+    #[test]
+    fn consolidated_promise_items_apply_history_and_settle_drain() {
+        let buyer = actor(&["commerce.read", "commerce.purchase"]);
+        let rows = vec![promise(6_000, 4_000), promise(6_000, 6_000)];
+
+        let base = supplier_promise_work_items(&rows, &buyer, None);
+        assert_eq!(base.len(), 2);
+        assert_eq!(base[0].id, "order-1");
+        assert_eq!(base[0].item_type, "supplier_promise");
+        assert_eq!(base[0].status, "awaiting_supplier_confirmation");
+        assert!(base[0].can_act);
+        assert_eq!(base[0].queue, "todo");
+        assert_eq!(base[0].relationship, "assigned");
+        assert_eq!(base[1].status, "awaiting_receipt");
+
+        // Retained drain: settle_existing=false rewrites canAct/queue
+        // only — the base relationship ("assigned") survives, and
+        // new_work=false alone (settle kept) changes nothing.
+        let settling_gone = ProcurementPurchasingAccess {
+            new_work: true,
+            settle_existing: false,
+            history: true,
+        };
+        let drained = supplier_promise_work_items(&rows, &buyer, Some(&settling_gone));
+        assert!(
+            drained
+                .iter()
+                .all(|item| !item.can_act && item.queue == "waiting")
+        );
+        assert!(drained.iter().all(|item| item.relationship == "assigned"));
+        let no_new = ProcurementPurchasingAccess {
+            new_work: false,
+            settle_existing: true,
+            history: true,
+        };
+        assert!(
+            supplier_promise_work_items(&rows, &buyer, Some(&no_new))
+                .iter()
+                .all(|item| item.can_act)
+        );
+
+        // History gate: no items at all without history.
+        let historyless = ProcurementPurchasingAccess {
+            history: false,
+            ..settling_gone
+        };
+        assert!(supplier_promise_work_items(&rows, &buyer, Some(&historyless)).is_empty());
     }
 
     #[test]

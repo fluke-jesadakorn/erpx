@@ -3,14 +3,13 @@
 //! Work Projection binds these ports on its serializable Holding
 //! transaction: construct [`PgProcurementWork`] over the caller's
 //! connection, call [`rfq_work`] and/or [`supplier_promise_work`]
-//! with the selected-context [`ProcurementWorkActor`], and map RFQ
-//! rows with [`rfq_work_items`] over the resolved
-//! `supply.purchasing` purchase (`None` = enforcement disabled; it
-//! applies the retained history gate and new-work drain, preserving
-//! base `actionKind`/`relationships` exactly as the retained
-//! adapter map does). Promise rows map via their presentation +
-//! `purchase_can_act`/`purchase_queue` helpers (settle-existing
-//! drain). Authorization and owner refusals arrive as an empty row
+//! with the selected-context [`ProcurementWorkActor`], and map rows
+//! with [`rfq_work_items`] / [`supplier_promise_work_items`] over
+//! the resolved `supply.purchasing` purchase (`None` = enforcement
+//! disabled; each applies the retained history gate and its drain —
+//! RFQ on new-work, promises on settle-existing — preserving base
+//! `actionKind`/`relationships` exactly as the retained adapter
+//! maps do). Authorization and owner refusals arrive as an empty row
 //! list (see the application module); the `procurement` production
 //! module gate and the `!beta` job skips remain binding concerns
 //! (the owner read additionally denies actors without the
@@ -32,6 +31,7 @@ pub use crate::application::procurement_work::{
 };
 pub use crate::domain::procurement_work::{
     PROMISE_WORK_TYPE, ProcurementPurchasingAccess, ProcurementWorkActor, RFQ_WORK_TYPE,
-    RfqWorkItem, RfqWorkPresentation, RfqWorkRow, SupplierPromiseWorkPresentation,
-    SupplierPromiseWorkRow, purchase_visible, rfq_work_item, rfq_work_items, source_invalid,
+    RfqWorkItem, RfqWorkPresentation, RfqWorkRow, SupplierPromiseWorkItem,
+    SupplierPromiseWorkPresentation, SupplierPromiseWorkRow, purchase_visible, rfq_work_item,
+    rfq_work_items, source_invalid, supplier_promise_work_item, supplier_promise_work_items,
 };
