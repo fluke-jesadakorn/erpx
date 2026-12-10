@@ -3,9 +3,9 @@ use erpx_collaboration_server::public::rfq_notifications::{
     RfqNoticeFacts, RfqNoticeSource, notify_rfq_staff,
 };
 use erpx_identity_access_server::public::staff_notifications::rfq_notification_recipients;
-use erpx_procurement_server::public::rfq_notification_source::RfqNotificationSource;
 use erpx_platform_runtime_server::public::postgres::PgTransactionError;
 use erpx_platform_shared_server::public::BusinessError;
+use erpx_procurement_server::public::rfq_notification_source::RfqNotificationSource;
 use sqlx::PgConnection;
 
 type Error = PgTransactionError<BusinessError>;
