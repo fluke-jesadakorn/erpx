@@ -61,6 +61,10 @@ use erpx_inventory_server::public::transit_work::{
     TransitSourceAccess, TransitWorkActor, read_transit_work_rows, transit_work_item,
 };
 use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
+use erpx_procurement_server::public::procurement_work::{
+    PgProcurementWork, ProcurementPurchasingAccess, ProcurementWorkActor, rfq_work,
+    rfq_work_items, supplier_promise_work, supplier_promise_work_items,
+};
 use erpx_sales_server::public::customer_followup_work::{
     FollowupActor, PgCustomerFollowupWork, customer_followup_work,
 };
@@ -93,7 +97,8 @@ use erpx_work_projection_server::public::work_snapshot_read::{
     ManufacturingWorkPresentationRow, OvertimeWorkPresentationRow,
     FieldFinancialWorkRows, PmsWorkPresentationRow, PmsWorkPurchaseTransport, PmsWorkRows,
     PosWorkPresentationRow, PosWorkRows, ProjectHandoffWorkPresentationRow,
-    QualityAlertWorkRow, RefundWorkRows, StaffTaskWorkRow, StockCountWorkRow,
+    QualityAlertWorkRow, RefundWorkRows, RfqWorkPresentationRow, StaffTaskWorkRow,
+    StockCountWorkRow, SupplierPromiseWorkPresentationRow,
     TalentWorkPresentationRow, TransitWorkPresentationRow,
     SupportAlertWorkRows,
     TransferWorkRow,
@@ -365,6 +370,61 @@ fn conjunction(
             .iter()
             .all(|cap| axis(values, cap, CapabilityPurpose::History)),
     )
+}
+
+fn procurement_actor(current: &AuthorizedWorkContext) -> ProcurementWorkActor {
+    let selected = current.selection();
+    let workspace = selected.workspace();
+    ProcurementWorkActor {
+        user_id: current.user_id().as_str().to_owned(),
+        company_id: workspace.company_id.clone(),
+        branch_id: workspace.branch_id.clone(),
+        department_id: workspace.department_id.clone(),
+        permissions: current.command_iam_metadata().permissions.clone(),
+        modules: current.modules().to_vec(),
+        same_person_ids: current
+            .command_iam_metadata()
+            .person_user_ids
+            .iter()
+            .map(|id| id.as_str().to_owned())
+            .collect(),
+        expires_at: current.expires_at(),
+    }
+}
+
+async fn procurement_purchasing(
+    connection: &mut PgConnection,
+    current: &AuthorizedWorkContext,
+    now: TimestampMillis,
+) -> Result<Option<ProcurementPurchasingAccess>, Error> {
+    let mode = package_mode("ERPX_COMMERCE_PACKAGE_ENFORCEMENT")
+        .map_err(PgTransactionError::Business)?;
+    match mode {
+        PackageEnforcementMode::Disabled => Ok(None),
+        _ => {
+            let workspace = current.selection().workspace();
+            let axes = purchase_axes(
+                connection,
+                current.holding_id(),
+                &workspace.company_id,
+                &["supply.purchasing"],
+                &[
+                    CapabilityPurpose::NewWork,
+                    CapabilityPurpose::SettleExisting,
+                    CapabilityPurpose::History,
+                ],
+                mode,
+                now,
+            )
+            .await?;
+            let (new_work, settle_existing, history) = axes_of(&axes, "supply.purchasing");
+            Ok(Some(ProcurementPurchasingAccess {
+                new_work,
+                settle_existing,
+                history,
+            }))
+        }
+    }
 }
 
 fn scope_kind(kind: WorkScopeKind) -> &'static str {
@@ -2141,6 +2201,76 @@ impl DomainWorkProbe for WorkSnapshotProbe {
             read_policy_work(&mut ports, &scope)
                 .await
                 .map_err(PgTransactionError::Business)
+        })
+    }
+
+    fn rfq_rows<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        current: &'a AuthorizedWorkContext,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Vec<RfqWorkPresentationRow>, BusinessError> {
+        Box::pin(async move {
+            let actor = procurement_actor(current);
+            let purchase = procurement_purchasing(connection, current, now).await?;
+            let rows = rfq_work(&mut PgProcurementWork::new(connection), &actor, now)
+                .await
+                .map_err(PgTransactionError::Business)?;
+            Ok(rfq_work_items(&rows, &actor, purchase.as_ref())
+                .into_iter()
+                .map(|item| RfqWorkPresentationRow {
+                    id: item.id,
+                    kind: item.item_type,
+                    title: item.title,
+                    detail: item.detail,
+                    href: item.href,
+                    status: item.status,
+                    updated_at: item.updated_at,
+                    queue: item.queue,
+                    can_act: item.can_act,
+                    action_kind: item.action_kind,
+                    due_at: item.due_at,
+                    responsible_queue: item.responsible_queue,
+                    next_action: item.next_action,
+                    blocker: item.blocker,
+                    relationships: vec![item.relationship],
+                })
+                .collect())
+        })
+    }
+
+    fn supplier_promise_rows<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        current: &'a AuthorizedWorkContext,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Vec<SupplierPromiseWorkPresentationRow>, BusinessError> {
+        Box::pin(async move {
+            let actor = procurement_actor(current);
+            let purchase = procurement_purchasing(connection, current, now).await?;
+            let rows =
+                supplier_promise_work(&mut PgProcurementWork::new(connection), &actor, now)
+                    .await
+                    .map_err(PgTransactionError::Business)?;
+            Ok(supplier_promise_work_items(&rows, &actor, purchase.as_ref())
+                .into_iter()
+                .map(|item| SupplierPromiseWorkPresentationRow {
+                    id: item.id,
+                    kind: item.item_type,
+                    title: item.title,
+                    detail: item.detail,
+                    href: item.href,
+                    status: item.status,
+                    updated_at: item.updated_at,
+                    queue: item.queue,
+                    can_act: item.can_act,
+                    due_at: item.due_at,
+                    responsible_queue: item.responsible_queue,
+                    next_action: item.next_action,
+                    blocker: item.blocker,
+                    relationships: vec![item.relationship],
+                })
+                .collect())
         })
     }
 
