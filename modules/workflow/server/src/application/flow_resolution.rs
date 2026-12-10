@@ -522,6 +522,24 @@ pub(crate) async fn resolve_enriched_batch_with<C>(
     Ok(facts)
 }
 
+/// Authority-finalized single-item enriched resolve: exactly the
+/// batch-of-one (`resolve_enriched_batch_with` over one ref), so
+/// per-item composition consumers share the batch finalization
+/// semantics by construction — one `companyAuthority` read when
+/// the item resolves, `false` zeroes `can_manage`, a
+/// decoration-blocked fact stays `false`, unknown/refused items
+/// resolve `None` with no authority read, other errors propagate
+/// unchanged. Direct `resolve_enriched_item` calls keep returning
+/// the pre-authority fact for existing callers.
+pub(crate) async fn resolve_enriched_one_with<C>(
+    connection: &mut C,
+    reads: &mut impl EnrichedFlowReads<C>,
+    item: &FlowResolutionRef,
+) -> Result<Option<EnrichedFlowFact>, PgTransactionError<BusinessError>> {
+    let facts = resolve_enriched_batch_with(connection, reads, std::slice::from_ref(item)).await?;
+    Ok(facts.into_iter().next().unwrap_or(None))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1022,6 +1040,84 @@ mod tests {
         .unwrap();
         assert_eq!(facts, vec![None, None]);
         assert_eq!(script.authority_calls, 0);
+    }
+
+    #[tokio::test]
+    async fn enriched_one_matches_batch_of_one() {
+        let make = || {
+            EnrichedScript::new(vec![(
+                ("expense", "exp-1"),
+                EnrichedScripted::Fact(enriched_fact(true)),
+            )])
+        };
+        let item = reference("expense", "exp-1");
+        let mut batch_script = make();
+        let batch =
+            resolve_enriched_batch_with(&mut (), &mut batch_script, std::slice::from_ref(&item))
+                .await
+                .unwrap();
+        let mut one_script = make();
+        let one = resolve_enriched_one_with(&mut (), &mut one_script, &item)
+            .await
+            .unwrap();
+        assert_eq!(one, batch.into_iter().next().unwrap());
+        assert!(one.as_ref().unwrap().can_manage);
+        assert_eq!(one_script.authority_calls, 1);
+        assert_eq!(batch_script.authority_calls, 1);
+    }
+
+    #[tokio::test]
+    async fn enriched_one_authority_false_and_decoration_blocked_stay_false() {
+        // Authority false zeroes even a granted fact.
+        let mut script = EnrichedScript::new(vec![(
+            ("expense", "exp-1"),
+            EnrichedScripted::Fact(enriched_fact(true)),
+        )])
+        .with_authority(Ok(false));
+        let one = resolve_enriched_one_with(&mut (), &mut script, &reference("expense", "exp-1"))
+            .await
+            .unwrap();
+        assert!(!one.unwrap().can_manage);
+        assert_eq!(script.authority_calls, 1);
+
+        // Decoration-blocked (pre-authority false) stays false.
+        let mut blocked = enriched_fact(true);
+        blocked.can_manage = false;
+        let mut script = EnrichedScript::new(vec![(
+            ("expense", "exp-1"),
+            EnrichedScripted::Fact(blocked),
+        )]);
+        let one = resolve_enriched_one_with(&mut (), &mut script, &reference("expense", "exp-1"))
+            .await
+            .unwrap();
+        assert!(!one.unwrap().can_manage);
+        assert_eq!(script.authority_calls, 1);
+    }
+
+    #[tokio::test]
+    async fn enriched_one_unknown_and_refused_skip_without_authority() {
+        let mut script = EnrichedScript::new(vec![(
+            ("expense", "exp-1"),
+            EnrichedScripted::Business(FailureKind::NotFound, "FLOW_NOT_FOUND"),
+        )]);
+        assert_eq!(
+            resolve_enriched_one_with(&mut (), &mut script, &reference("expense", "exp-1"))
+                .await
+                .unwrap(),
+            None
+        );
+        assert_eq!(
+            resolve_enriched_one_with(&mut (), &mut script, &reference("landed_cost", "x"))
+                .await
+                .unwrap(),
+            None
+        );
+        assert_eq!(script.authority_calls, 0);
+        assert_eq!(
+            script.calls.len(),
+            1,
+            "unknown kind never reaches the resolver"
+        );
     }
 
     #[test]

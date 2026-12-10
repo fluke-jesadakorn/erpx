@@ -14,7 +14,8 @@ use crate::application::flow_resolution::{
     EnrichedFlowItemResolver, EnrichedFlowReads, ExpenseFlowFactsPort, ExpenseFlowGuard,
     FlowItemResolver, FlowReads, InventoryFlowPurchaseGuard, InvoiceFlowFactsPort,
     InvoiceFlowGuard, JournalFlowGuard, MarkedCountAuthorityPort, RequestFlowFactsPort,
-    WorkforceFlowPurchaseGuard, resolve_enriched_batch_with, resolve_flow_batch_with,
+    WorkforceFlowPurchaseGuard, resolve_enriched_batch_with, resolve_enriched_one_with,
+    resolve_flow_batch_with,
 };
 use crate::domain::flow_resolution::{
     FlowResolutionActor, FlowResolutionRef, LeaveRouteStep, PurchasedAccess, RequestRouteStepFact,
@@ -1441,10 +1442,10 @@ impl<
 }
 
 /// The enriched composition seam, parallel to [`PgFlowRouting`]:
-/// holds the bound enriched resolver and resolves a whole ref
-/// batch on the caller's Holding connection under the exact
-/// enriched batch contract. No `companyAuthority` read runs here —
-/// enrichment never consumes `canManage`.
+/// holds the bound enriched resolver and resolves refs on the
+/// caller's Holding connection under the exact enriched batch
+/// contract, including the one `companyAuthority` read that
+/// finalizes `can_manage`.
 #[derive(Debug)]
 pub struct PgEnrichedFlowRouting<R> {
     resolver: R,
@@ -1476,6 +1477,29 @@ impl<R: EnrichedFlowItemResolver> PgEnrichedFlowRouting<R> {
             now,
         };
         resolve_enriched_batch_with(connection, &mut reads, items).await
+    }
+
+    /// Authority-finalized single-item resolve (batch-of-one): the
+    /// exact batch finalization for per-item composition consumers —
+    /// one `companyAuthority` read when the item resolves, `false`
+    /// zeroes `can_manage`, decoration-blocked stays `false`,
+    /// unknown/refused items resolve `None`. Direct
+    /// `resolve_enriched_item` calls remain pre-authority.
+    pub async fn resolve_enriched_one(
+        &self,
+        connection: &mut PgConnection,
+        actor: &FlowResolutionActor,
+        item: &FlowResolutionRef,
+        now: TimestampMillis,
+    ) -> Result<Option<crate::domain::flow_work::EnrichedFlowFact>, PgTransactionError<BusinessError>>
+    {
+        let mut reads = PgEnrichedReads {
+            resolver: &self.resolver,
+            authority: &PgCompanyAuthority,
+            actor,
+            now,
+        };
+        resolve_enriched_one_with(connection, &mut reads, item).await
     }
 }
 
@@ -4028,7 +4052,7 @@ mod tests {
                 ]
             );
             // Enriched batch alignment over the real resolver: same
-            // refs, aligned enriched facts, no authority read.
+            // refs, aligned enriched facts, authority-finalized.
             let enriched_probe = PgEnrichedFlowRouting::new(PgUnguardedFlowResolver);
             let enriched_facts = enriched_probe
                 .resolve_enriched_batch(&mut transaction, &actor("a-owner"), &items, now())
@@ -4041,6 +4065,31 @@ mod tests {
             }));
             assert_eq!(enriched_facts[1], None);
             assert_eq!(enriched_facts[2], None);
+            // Direct finalized resolve equals the batch-of-one, and a
+            // branch-scoped assignment (no company authority) zeroes
+            // can_manage where the pre-authority direct read does not.
+            let one = enriched_probe
+                .resolve_enriched_one(&mut transaction, &actor("a-owner"), &items[0], now())
+                .await
+                .unwrap();
+            assert_eq!(one, enriched_facts[0]);
+            assert!(one.as_ref().unwrap().can_manage);
+            let branch_one = enriched_probe
+                .resolve_enriched_one(&mut transaction, &actor("a-branch"), &items[0], now())
+                .await
+                .unwrap();
+            assert!(!branch_one.as_ref().unwrap().can_manage);
+            let direct = resolver
+                .resolve_enriched_item(
+                    &mut transaction,
+                    &actor("a-branch"),
+                    FlowKind::StaffTask,
+                    "task-ready",
+                    now(),
+                )
+                .await
+                .unwrap();
+            assert!(direct.can_manage, "pre-authority upper bound stays true");
             transaction.rollback().await.unwrap();
         })
         .await;
