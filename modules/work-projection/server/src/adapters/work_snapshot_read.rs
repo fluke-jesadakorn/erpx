@@ -10,8 +10,10 @@ use crate::adapters::work_snapshot_sources::{
     ExpenseWorkRow, FieldFinancialWorkRows, FinanceExpansionWorkRows,
     LandedCostWorkPresentationRow, LeaveWorkRow, LegalWorkAuthority, LegalWorkRows,
     ManufacturingWorkPresentationRow, OvertimeWorkPresentationRow, PmsWorkRows, PosWorkRows,
-    ProjectHandoffWorkPresentationRow, QualityAlertAuthority, RfqWorkPresentationRow,
-    SupplierPromiseWorkPresentationRow, TransitWorkPresentationRow,
+    ProjectHandoffWorkPresentationRow, QualityAlertAuthority, RetirementWorkPresentationRow,
+    RfqWorkPresentationRow,
+    SupplierBatchWorkPresentationRow, SupplierPromiseWorkPresentationRow,
+    TransitWorkPresentationRow,
     QualityAlertWorkRow, QualityWorkAuthority, RefundWorkRows, StaffTaskWorkRow,
     StockCountWorkAuthority, StockCountWorkRow, SupplierBillWorkRows, SupportAlertAuthority,
     SupportAlertWorkRows, TalentWorkPresentationRow, TransferWorkAuthority,
@@ -27,7 +29,7 @@ use crate::adapters::work_snapshot_sources::{
     quality_alert_items, quality_hold_items, redact_benefit_items, redact_customer_access_items,
     refund_items, rfq_items, staff_task_items, stock_count_items, supplier_bill_items,
     supplier_promise_items, support_alert_items, support_incident_items, support_policy_items,
-    talent_items, transit_items,
+    retirement_items, supplier_batch_items, talent_items, transit_items,
     support_session_items, support_ticket_items, transfer_items,
 };
 use erpx_collaboration_server::public::collaboration_work::ActionWork;
@@ -84,8 +86,6 @@ fn source_unavailable(error: &Error) -> bool {
 /// Sources whose TypeScript work readers have no native owner public read yet.
 /// They are explicit gaps, not empty results.
 const UNAVAILABLE_SOURCES: &[&str] = &[
-    "supplierBatchWork",
-    "retirementWork",
     "peopleLifecycleWork",
     "otherFlowWork",
 ];
@@ -176,6 +176,7 @@ const PROBE_WORK_SOURCES: &[(&str, &str, bool)] = &[
     // never an unbound-probe gap) in the native snapshot. See
     // `department_override_applicable`.
     ("departmentOverrideWork", "", false),
+    ("retirementWork", "people_payroll", true),
     ("posWork", "pos", true),
     ("crmWork", "crm", true),
     ("supportAlertWork", "support", true),
@@ -201,6 +202,7 @@ const PROBE_WORK_SOURCES: &[(&str, &str, bool)] = &[
     ("rfqWork", "procurement", true),
     ("supplierPromiseWork", "procurement", true),
     ("transitWork", "inventory", true),
+    ("supplierBatchWork", "procurement", true),
     ("qualityWork", "quality", true),
     ("qualityAlertWork", "quality", true),
     ("refundWork", "sales", true),
@@ -649,6 +651,31 @@ pub trait DomainWorkProbe: Send + Sync {
     ) -> PgWorkFuture<'a, Vec<SupplierPromiseWorkPresentationRow>, BusinessError> {
         unbound_work_source()
     }
+    /// `retirementWork` read. Default: unbound (degrades by label); a
+    /// binding reads the owner presented items on the caller
+    /// transaction and applies the enforced people-lifecycle filter
+    /// stage when forced, returning already-presented transport rows.
+    fn retirement_rows<'a>(
+        &'a self,
+        _connection: &'a mut PgConnection,
+        _current: &'a AuthorizedWorkContext,
+        _now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Vec<RetirementWorkPresentationRow>, BusinessError> {
+        unbound_work_source()
+    }
+    /// `supplierBatchWork` read. Default: unbound (degrades by
+    /// label); a binding resolves the aggregate purchase fact +
+    /// source-only flag, reads the owner rows, applies
+    /// `supplier_batch_work_items` (history gate + settle drain),
+    /// and returns already-presented transport rows.
+    fn supplier_batch_rows<'a>(
+        &'a self,
+        _connection: &'a mut PgConnection,
+        _current: &'a AuthorizedWorkContext,
+        _now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Vec<SupplierBatchWorkPresentationRow>, BusinessError> {
+        unbound_work_source()
+    }
 }
 
 fn approval_actor(current: &AuthorizedWorkContext) -> ApprovalOversightActor {
@@ -1052,6 +1079,15 @@ pub async fn read_native_work_snapshot_with_domain_probe(
             .await?;
             items.extend(department_override_items(&rows));
         }
+        if domain_source_applicable(beta, modules, "people_payroll", true) {
+            let rows = probe_rows(
+                probe.retirement_rows(connection, current, now),
+                "retirementWork",
+                &mut degraded_sources,
+            )
+            .await?;
+            items.extend(retirement_items(&rows));
+        }
         if domain_source_applicable(beta, modules, "pos", true) {
             match probe.pos_rows(connection, current, now).await {
                 Ok(work) => items.extend(pos_items(&work)),
@@ -1367,6 +1403,15 @@ pub async fn read_native_work_snapshot_with_domain_probe(
                 },
             ));
         }
+        if domain_source_applicable(beta, modules, "procurement", true) {
+            let rows = probe_rows(
+                probe.supplier_batch_rows(connection, current, now),
+                "supplierBatchWork",
+                &mut degraded_sources,
+            )
+            .await?;
+            items.extend(supplier_batch_items(&rows));
+        }
         if domain_source_applicable(beta, modules, "sales", true) {
             match probe.refund_rows(connection, current, now).await {
                 Ok(work) => {
@@ -1444,6 +1489,8 @@ pub async fn read_native_work_snapshot_with_domain_probe(
                 | "transitWork"
                 | "rfqWork"
                 | "supplierPromiseWork"
+                | "retirementWork"
+                | "supplierBatchWork"
         )
     });
     unavailable_sources.extend(domain_unavailable_labels(
@@ -1569,6 +1616,8 @@ mod tests {
                         | "transitWork"
                         | "rfqWork"
                         | "supplierPromiseWork"
+                        | "retirementWork"
+                        | "supplierBatchWork"
                         | "legalWork"
                         | "supportAlertWork"
                         | "supportPolicyWork"
@@ -1689,6 +1738,7 @@ mod tests {
                 "overtimeWork",
                 "pmsWork",
                 "employeeRequestWork",
+                "retirementWork",
                 "posWork",
                 "crmWork",
                 "supportAlertWork",
@@ -1714,6 +1764,7 @@ mod tests {
                 "rfqWork",
                 "supplierPromiseWork",
                 "transitWork",
+                "supplierBatchWork",
                 "qualityWork",
                 "qualityAlertWork",
                 "refundWork",
@@ -1817,9 +1868,11 @@ mod tests {
                 "financeExpansionWork",
                 "overtimeWork",
                 "employeeRequestWork",
+                "retirementWork",
                 "supplierBillWork",
                 "rfqWork",
                 "supplierPromiseWork",
+                "supplierBatchWork",
                 "refundWork",
                 "fieldFinancialWork"
             ]
@@ -1973,23 +2026,14 @@ mod tests {
             ),
             vec!["crmWork", "customerFollowupWork", "landedCostWork", "transitWork"]
         );
-        // supplierBatchWork has no owner work-rows port at HEAD (the
-        // Finance supplier-batch port is command/workspace only), so
-        // it deliberately stays an explicit static gap: no probe
-        // method, no invented binding contract.
-        assert!(UNAVAILABLE_SOURCES.contains(&"supplierBatchWork"));
+        // supplierBatchWork moved from the static gap list to the
+        // probe surface when its Finance work-rows port landed:
+        // composed (absent from UNAVAILABLE_SOURCES) and an
+        // unbound-probe gap only via its exact registry label.
+        assert!(!UNAVAILABLE_SOURCES.contains(&"supplierBatchWork"));
         assert!(
-            !probe_work_unavailable_labels(
-                false,
-                &modules(&[
-                    "finance", "legal", "people_payroll", "support", "field_service",
-                    "collaboration", "operations", "learning", "benefits", "marketing",
-                    "customer_authority", "procurement", "inventory", "quality", "sales",
-                    "pos", "projects", "talent", "manufacturing", "pms", "crm",
-                ]),
-                false,
-            )
-            .contains(&"supplierBatchWork")
+            probe_work_unavailable_labels(false, &modules(&["procurement"]), false)
+                .contains(&"supplierBatchWork")
         );
     }
 
@@ -2007,7 +2051,12 @@ mod tests {
         }
         assert_eq!(
             probe_work_unavailable_labels(false, &modules(&["procurement"]), false),
-            vec!["supplierBillWork", "rfqWork", "supplierPromiseWork"]
+            vec![
+                "supplierBillWork",
+                "rfqWork",
+                "supplierPromiseWork",
+                "supplierBatchWork"
+            ]
         );
         assert!(
             probe_work_unavailable_labels(true, &modules(&["procurement"]), false).is_empty()

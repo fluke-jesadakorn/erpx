@@ -12,7 +12,8 @@ pub use crate::adapters::work_snapshot_sources::{
     ManufacturingWorkPresentationRow, OvertimeWorkPresentationRow, PmsWorkPresentationRow,
     PmsWorkPurchaseTransport, PmsWorkRows, PosWorkPresentationRow, PosWorkRows,
     ProjectHandoffWorkPresentationRow, QualityAlertWorkRow, RefundWorkRows,
+    RetirementWorkPresentationRow,
     RfqWorkPresentationRow, StaffTaskWorkRow, StockCountWorkAuthority, StockCountWorkRow,
-    SupplierBillWorkRows, SupplierPromiseWorkPresentationRow, SupportAlertWorkRows,
+    SupplierBillWorkRows, SupplierBatchWorkPresentationRow, SupplierPromiseWorkPresentationRow, SupportAlertWorkRows,
     TalentWorkPresentationRow, TransitWorkPresentationRow, TransferWorkAuthority, TransferWorkRow,
 };

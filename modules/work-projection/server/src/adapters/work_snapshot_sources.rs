@@ -2004,6 +2004,106 @@ pub fn supplier_promise_items(rows: &[SupplierPromiseWorkPresentationRow]) -> Ve
         .collect()
 }
 
+/// One already-presented retirement-clearance work row. Work
+/// Projection does not depend on the People Payroll crate: the
+/// composition binding reads the owner items (visibility filter
+/// owner-side), applies the enforced people-lifecycle filter stage
+/// when forced, and converts field-for-field into this transport
+/// row. The retained `category`/`setupReason` fields have no
+/// WorkItemFact slot and are not carried.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RetirementWorkPresentationRow {
+    pub id: String,
+    pub kind: String,
+    pub title: String,
+    pub detail: String,
+    pub href: String,
+    pub status: String,
+    pub updated_at: i64,
+    pub queue: String,
+    pub can_act: bool,
+    pub action_kind: Option<String>,
+    pub responsible_queue: String,
+    pub next_action: Option<String>,
+    pub due_at: Option<i64>,
+    pub relationships: Vec<String>,
+}
+
+/// Mirrors `retirementWork` presentation rows into availability facts.
+pub fn retirement_items(rows: &[RetirementWorkPresentationRow]) -> Vec<WorkItemFact> {
+    rows.iter()
+        .map(|row| WorkItemFact {
+            id: format!("{}:{}", row.kind, row.id),
+            kind: row.kind.clone(),
+            queue: queue(&row.queue),
+            can_act: Some(row.can_act),
+            action_kind: row.action_kind.clone(),
+            relationships: row.relationships.clone(),
+            updated_at: row.updated_at,
+            source_id: Some(row.id.clone()),
+            presentation: Some(WorkItemPresentation {
+                title: row.title.clone(),
+                detail: row.detail.clone(),
+                status: row.status.clone(),
+                due_at: row.due_at,
+                responsible_queue: row.responsible_queue.clone(),
+                next_action: row.next_action.clone().unwrap_or_default(),
+                blocker: None,
+            }),
+            href: row.href.clone(),
+        })
+        .collect()
+}
+
+/// One already-presented supplier-payment-batch work row. Work
+/// Projection does not depend on the Finance crate: the composition
+/// binding resolves the aggregate purchase fact + source-only flag,
+/// reads the owner rows, applies `supplier_batch_work_items`
+/// (history gate + settle drain), and converts field-for-field
+/// into this transport row.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SupplierBatchWorkPresentationRow {
+    pub id: String,
+    pub kind: String,
+    pub title: String,
+    pub detail: String,
+    pub href: String,
+    pub status: String,
+    pub updated_at: i64,
+    pub queue: String,
+    pub can_act: bool,
+    pub action_kind: String,
+    pub responsible_queue: String,
+    pub next_action: String,
+    pub relationships: Vec<String>,
+}
+
+/// Mirrors `supplierBatchWork` presentation rows into availability facts.
+pub fn supplier_batch_items(rows: &[SupplierBatchWorkPresentationRow]) -> Vec<WorkItemFact> {
+    rows.iter()
+        .map(|row| WorkItemFact {
+            id: format!("{}:{}", row.kind, row.id),
+            kind: row.kind.clone(),
+            queue: queue(&row.queue),
+            can_act: Some(row.can_act),
+            action_kind: Some(row.action_kind.clone()),
+            relationships: row.relationships.clone(),
+            updated_at: row.updated_at,
+            source_id: Some(row.id.clone()),
+            presentation: Some(WorkItemPresentation {
+                title: row.title.clone(),
+                detail: row.detail.clone(),
+                status: row.status.clone(),
+                due_at: None,
+                responsible_queue: row.responsible_queue.clone(),
+                next_action: row.next_action.clone(),
+                blocker: None,
+            }),
+            href: row.href.clone(),
+        })
+        .collect()
+}
+
 pub struct BenefitElectionWorkRow {
     pub election: BenefitElectionRow,
     /// Owner read fact; the workspace election row does not carry it.
@@ -3135,6 +3235,56 @@ mod tests {
     use erpx_support_server::public::incident::IncidentWorkItem;
     use erpx_support_server::public::session::SessionWorkItem;
     use erpx_support_server::public::ticket::TicketWorkItem;
+
+    #[test]
+    fn retirement_and_supplier_batch_rows_map_to_facts() {
+        let retirement = retirement_items(&[RetirementWorkPresentationRow {
+            id: "case-1".into(),
+            kind: "people_lifecycle".into(),
+            title: "Ada · Finance clearance".into(),
+            detail: "Finance clearance".into(),
+            href: "/people/clearance/case-1".into(),
+            status: "pending".into(),
+            updated_at: 42,
+            queue: "todo".into(),
+            can_act: true,
+            action_kind: None,
+            responsible_queue: "Finance".into(),
+            next_action: None,
+            due_at: Some(99),
+            relationships: vec!["assigned".into()],
+        }]);
+        assert_eq!(retirement[0].id, "people_lifecycle:case-1");
+        assert_eq!(retirement[0].queue, WorkQueue::Todo);
+        assert_eq!(retirement[0].can_act, Some(true));
+        assert_eq!(
+            retirement[0].presentation.as_ref().unwrap().due_at,
+            Some(99)
+        );
+        assert_eq!(
+            retirement[0].presentation.as_ref().unwrap().next_action,
+            ""
+        );
+
+        let batches = supplier_batch_items(&[SupplierBatchWorkPresentationRow {
+            id: "batch-1".into(),
+            kind: "supplier_batch".into(),
+            title: "Batch B-1".into(),
+            detail: "3 payments".into(),
+            href: "/finance/supplier-batches/batch-1".into(),
+            status: "draft".into(),
+            updated_at: 7,
+            queue: "todo".into(),
+            can_act: true,
+            action_kind: "approval".into(),
+            responsible_queue: "Finance approver".into(),
+            next_action: "Approve batch".into(),
+            relationships: vec!["approval".into()],
+        }]);
+        assert_eq!(batches[0].id, "supplier_batch:batch-1");
+        assert_eq!(batches[0].action_kind.as_deref(), Some("approval"));
+        assert!(batches[0].presentation.as_ref().unwrap().due_at.is_none());
+    }
 
     #[test]
     fn legal_records_follow_owner_and_edit_rules() {
