@@ -57,6 +57,8 @@ pub mod native_lane_9;
 pub mod native_lane_10;
 pub mod overtime_work;
 pub mod people_lifecycle_work;
+pub mod expense_ports;
+pub mod people_work_source;
 pub mod retirement_work;
 
 /// Native Holding people-public-directory owner port and router.
