@@ -9676,6 +9676,14 @@
           "cutover.work_projection.feed-navigation-runtime"
         ],
         "evidence": "Organization departmentStepEligible port: PgDepartmentStepEligibility reuses the dept_auth seat/legacy-head and profile_active_department plans (no SQL retyped), exact TS truthiness (seat wins even when its person is null; inactive department is a separate active_department read, not part of eligibility). Org lib 133/0, staff_department_route PG 8/8, people-payroll check clean. The composition ExpenseDepartmentPort wrapper contract is documented in the slice report; identity-ids port in progress on the refilled meta slot."
+      },
+      {
+        "at": "2026-12-10T06:49:54.485Z",
+        "commit": "39664f8676ded83721cf060568b4b102cd291150",
+        "bundles": [
+          "cutover.work_projection.feed-navigation-runtime"
+        ],
+        "evidence": "Workflow marked-count threading: InventoryFlowPurchaseGuard::count_access now always receives the workflow MarkedCountAuthorityPort (refusing () impl by default); PgInventoryFlowResolver::with_authority threads it into inventory require_count_flow_read so marked counts resolve with the exact TS codes instead of FLOW_COUNT_MARKED_PORT_UNAVAILABLE, while unmarked counts never consult the port. Workflow lib 116/0, DB-gated marked derivation passes. Flow resolution is now complete in workflow (11 kinds + payroll decoration + non-service request + marked threading); remaining work is lead composition bindings for every guard/facts port plus the inventory identity/PMS authority impl. Support SLA typed port and PMS record-diff quotes refilled on the freed opencode/opencode-go slots."
       }
     ],
     "historicalExecutionPlans": [
