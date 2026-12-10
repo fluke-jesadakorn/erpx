@@ -246,11 +246,40 @@ fn reporting_chain<'a>(
     Ok(chain)
 }
 
+/// The retained forbidden set: the requester plus every caller-excluded
+/// user id (the preparer in the expense route). Excluded ids are matched
+/// verbatim against chosen user ids; duplicates and the requester itself
+/// collapse in the set, exactly as the retained
+/// `new Set([userId, ...excluded])`.
+fn forbidden_set(requester_user_id: &str, excluded: &[String]) -> HashSet<String> {
+    std::iter::once(requester_user_id.to_owned())
+        .chain(excluded.iter().cloned())
+        .collect()
+}
+
+/// The nearest eligible person above `chosen` in its reporting chain: a
+/// level strictly below the chosen person's level and not in the forbidden
+/// set (the requester, caller-excluded users, earlier chosen approvers).
+/// Mirrors the retained `.find(...)` over `authorityReportingChain`.
+fn next_eligible<'a>(
+    chain: &[&'a DepartmentPersonFact],
+    chosen: &DepartmentPersonFact,
+    forbidden: &HashSet<String>,
+) -> Option<&'a DepartmentPersonFact> {
+    chain.iter().copied().find(|person| {
+        person.level_number.is_some()
+            && chosen.level_number.is_some()
+            && person.level_number < chosen.level_number
+            && !forbidden.contains(&person.user_id)
+    })
+}
+
 async fn resolve(
     c: &mut PgConnection,
     company: &str,
     requester: &DepartmentPersonFact,
     department_id: &str,
+    mut forbidden: HashSet<String>,
     people: &[DepartmentPersonFact],
 ) -> Result<DepartmentRouteFact, RouteFailure> {
     let policy = read_policy(c, company, department_id).await?;
@@ -269,7 +298,6 @@ async fn resolve(
         ));
     }
 
-    let mut forbidden = HashSet::from([requester.user_id.clone()]);
     let mut steps = Vec::new();
     let mut checks = Vec::new();
     if let Some(policy) = &policy {
@@ -295,14 +323,8 @@ async fn resolve(
         let original = matches[0];
         let mut chosen = original;
         if forbidden.contains(&chosen.user_id) || chosen.person_id == requester.person_id {
-            let above = reporting_chain(people, &chosen.person_id)?
-                .into_iter()
-                .find(|person| {
-                    person.level_number.is_some()
-                        && chosen.level_number.is_some()
-                        && person.level_number < chosen.level_number
-                        && !forbidden.contains(&person.user_id)
-                });
+            let chain = reporting_chain(people, &chosen.person_id)?;
+            let above = next_eligible(&chain, chosen, &forbidden);
             match above {
                 Some(manager) => chosen = manager,
                 None => {
@@ -364,14 +386,38 @@ async fn resolve(
 
 /// Read the retained department route for one requester.
 ///
-/// A missing/ambiguous requester row is the original `activeStaff`
-/// `STAFF_LINK_REQUIRED` failure. Every retained `BusinessRuleError` becomes a
-/// blocked route with no steps or checks; persistence failures are an
-/// unavailable Organization fact.
+/// Equivalent to [`staff_department_route_excluding`] with no excluded
+/// users: only the requester is forbidden, as before.
 pub async fn staff_department_route(
     c: &mut PgConnection,
     company_id: &str,
     requester_user_id: &str,
+    people: &[DepartmentPersonFact],
+) -> Result<DepartmentRouteFact, BusinessError> {
+    staff_department_route_excluding(c, company_id, requester_user_id, &[], people).await
+}
+
+/// Read the retained department route for one requester, additionally
+/// forbidding `excluded_user_ids` (retained `departmentRoute(user, excluded)`).
+///
+/// The forbidden set is `{requester, ...excluded_user_ids}` seeded before
+/// the first step, exactly as the retained implementation. A chosen head
+/// who is forbidden escalates to the nearest eligible reporting manager
+/// (see `next_eligible`), then to the independent CEO; excluded ids are
+/// matched verbatim and are not identifier-validated, so an empty or
+/// duplicate id is a harmless set member, never a match. Chosen approvers
+/// are added to the set step by step, so later steps cannot reuse an
+/// earlier approver either.
+///
+/// A missing/ambiguous requester row is the original `activeStaff`
+/// `STAFF_LINK_REQUIRED` failure. Every retained `BusinessRuleError` becomes a
+/// blocked route with no steps or checks; persistence failures are an
+/// unavailable Organization fact.
+pub async fn staff_department_route_excluding(
+    c: &mut PgConnection,
+    company_id: &str,
+    requester_user_id: &str,
+    excluded_user_ids: &[String],
     people: &[DepartmentPersonFact],
 ) -> Result<DepartmentRouteFact, BusinessError> {
     let company = CompanyId::new(company_id)?;
@@ -391,7 +437,17 @@ pub async fn staff_department_route(
             blocked_reason: Some("Assign the requester to a department.".into()),
         });
     };
-    match resolve(c, company.as_str(), requester, department_id, people).await {
+    let forbidden = forbidden_set(requester_user.as_str(), excluded_user_ids);
+    match resolve(
+        c,
+        company.as_str(),
+        requester,
+        department_id,
+        forbidden,
+        people,
+    )
+    .await
+    {
         Ok(route) => Ok(route),
         Err(RouteFailure::Blocked(reason)) => Ok(DepartmentRouteFact {
             steps: Vec::new(),
@@ -399,5 +455,71 @@ pub async fn staff_department_route(
             blocked_reason: Some(reason),
         }),
         Err(RouteFailure::Sql) => Err(unavailable()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn person(user_id: &str, person_id: &str, level_number: Option<i64>) -> DepartmentPersonFact {
+        DepartmentPersonFact {
+            user_id: user_id.into(),
+            person_id: person_id.into(),
+            department_id: Some("dept".into()),
+            position_id: None,
+            level_number,
+            manager_person_id: None,
+            engagement_id: format!("eng-{person_id}"),
+            engagement_version: 1,
+        }
+    }
+
+    #[test]
+    fn forbidden_set_is_the_requester_plus_the_excluded_users() {
+        // No excluded users: the pre-existing behaviour is unchanged.
+        assert_eq!(
+            forbidden_set("user-requester", &[]),
+            HashSet::from(["user-requester".to_owned()])
+        );
+        // The preparer (and any other excluded user) is forbidden from the
+        // first step; duplicates and the requester itself collapse.
+        let excluded = vec![
+            "user-preparer".to_owned(),
+            "user-preparer".to_owned(),
+            "user-requester".to_owned(),
+        ];
+        assert_eq!(
+            forbidden_set("user-requester", &excluded),
+            HashSet::from([
+                "user-requester".to_owned(),
+                "user-preparer".to_owned()
+            ])
+        );
+    }
+
+    #[test]
+    fn next_eligible_skips_forbidden_and_not_more_senior_people() {
+        let head = person("user-preparer", "person-head", Some(3));
+        let requester = person("user-requester", "person-requester", Some(2));
+        let preparer_manager = person("user-preparer", "person-manager", Some(2));
+        let senior = person("user-senior", "person-senior", Some(1));
+        let unlevelled = person("user-unlevelled", "person-unlevelled", None);
+        let forbidden = forbidden_set("user-requester", &["user-preparer".to_owned()]);
+
+        // The requester and the excluded manager are skipped; the first
+        // eligible person above the excluded head wins.
+        let chain = vec![&requester, &preparer_manager, &senior];
+        assert_eq!(
+            next_eligible(&chain, &head, &forbidden).map(|p| p.user_id.as_str()),
+            Some("user-senior")
+        );
+        // A person without a level, or not strictly above the head's level,
+        // is never eligible.
+        let chain = vec![&unlevelled, &head];
+        assert_eq!(next_eligible(&chain, &head, &forbidden), None);
+        // With no eligible person the caller falls back to the CEO, then to
+        // the retained blocker.
+        assert_eq!(next_eligible(&[], &head, &forbidden), None);
     }
 }

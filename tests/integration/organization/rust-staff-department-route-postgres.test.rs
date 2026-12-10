@@ -3,7 +3,7 @@ mod fixture;
 
 use erpx_organization_server::public::staff_department_route::{
     DepartmentPersonFact, DepartmentRouteCheckFact, DepartmentRouteFact, DepartmentRouteStepFact,
-    staff_department_route,
+    staff_department_route, staff_department_route_excluding,
 };
 use erpx_platform_runtime_server::public::postgres::{
     DatabasePool, MigrationTrack, load_migrations, migrate_database,
@@ -565,6 +565,311 @@ async fn requester_must_have_exactly_one_active_staff_row() {
             .await
             .unwrap_err();
         assert_eq!(error.code, "INVALID_IDENTIFIER");
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn excluded_head_escalates_through_the_reporting_chain() {
+    fixture::with_database(2, |pool| async move {
+        setup(&pool).await;
+        let mut connection = pool.raw().acquire().await.unwrap();
+
+        let people = vec![
+            person(
+                "user-requester",
+                "person-requester",
+                Some("dept-head"),
+                None,
+                Some(5),
+                None,
+                "eng-requester",
+                1,
+            ),
+            person(
+                "user-head",
+                "person-head",
+                Some("dept-head"),
+                Some("pos-head"),
+                Some(3),
+                Some("person-senior"),
+                "eng-head",
+                7,
+            ),
+            person(
+                "user-senior",
+                "person-senior",
+                Some("company"),
+                None,
+                Some(2),
+                Some("person-top"),
+                "eng-senior",
+                4,
+            ),
+            person(
+                "user-top",
+                "person-top",
+                Some("company"),
+                None,
+                Some(1),
+                None,
+                "eng-top",
+                5,
+            ),
+        ];
+
+        // Existing callers are unchanged: no excluded users routes to the head.
+        let retained = staff_department_route(&mut connection, "company", "user-requester", &people)
+            .await
+            .unwrap();
+        let excluding_nobody = staff_department_route_excluding(
+            &mut connection,
+            "company",
+            "user-requester",
+            &[],
+            &people,
+        )
+        .await
+        .unwrap();
+        assert_eq!(retained, excluding_nobody);
+        assert_eq!(retained.steps[0].user_id, "user-head");
+
+        // Excluding the requester (again) changes nothing: the requester is
+        // always forbidden exactly once in the retained set.
+        let excluding_requester = staff_department_route_excluding(
+            &mut connection,
+            "company",
+            "user-requester",
+            &["user-requester".to_owned()],
+            &people,
+        )
+        .await
+        .unwrap();
+        assert_eq!(retained, excluding_requester);
+
+        // The preparer is the head: the retained route escalates to the
+        // nearest eligible manager above the head, keeping the head as the
+        // snapshot's original person.
+        let route = staff_department_route_excluding(
+            &mut connection,
+            "company",
+            "user-requester",
+            &["user-head".to_owned()],
+            &people,
+        )
+        .await
+        .unwrap();
+        assert_eq!(route.steps.len(), 1);
+        assert_eq!(route.steps[0].user_id, "user-senior");
+        assert_eq!(route.checks, vec![check("staff-engagement", "eng-senior", 4)]);
+        assert_eq!(
+            snapshot(&route.steps[0]),
+            json!({
+                "departmentId": "dept-head",
+                "departmentPolicyId": null,
+                "departmentPolicyVersion": 0,
+                "selector": {"kind": "person", "personId": "person-head"},
+                "selectedPersonId": "person-senior",
+                "selectedPositionId": null,
+                "originalPersonId": "person-head",
+            })
+        );
+
+        // Excluding that manager too skips to the next eligible person in
+        // the same reporting chain.
+        let route = staff_department_route_excluding(
+            &mut connection,
+            "company",
+            "user-requester",
+            &["user-head".to_owned(), "user-senior".to_owned()],
+            &people,
+        )
+        .await
+        .unwrap();
+        assert_eq!(route.steps[0].user_id, "user-top");
+        assert_eq!(snapshot(&route.steps[0])["selectedPersonId"], "person-top");
+        assert_eq!(snapshot(&route.steps[0])["originalPersonId"], "person-head");
+
+        // Exclusion applies per policy selector, not only to the head seat:
+        // the first dept-policy step escalates while the position step
+        // still selects its holder.
+        let policy_people = vec![
+            person(
+                "user-requester",
+                "person-requester",
+                Some("dept-policy"),
+                None,
+                Some(5),
+                None,
+                "eng-requester",
+                1,
+            ),
+            person(
+                "user-head",
+                "person-head",
+                Some("dept-policy"),
+                Some("pos-head"),
+                Some(3),
+                Some("person-senior"),
+                "eng-head",
+                7,
+            ),
+            person(
+                "user-senior",
+                "person-senior",
+                Some("dept-policy"),
+                None,
+                Some(2),
+                None,
+                "eng-senior",
+                4,
+            ),
+            person(
+                "user-mgr",
+                "person-mgr",
+                Some("dept-policy"),
+                Some("pos-mgr"),
+                Some(2),
+                None,
+                "eng-mgr",
+                2,
+            ),
+        ];
+        let route = staff_department_route_excluding(
+            &mut connection,
+            "company",
+            "user-requester",
+            &["user-head".to_owned()],
+            &policy_people,
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            route.steps.iter().map(|step| step.user_id.as_str()).collect::<Vec<_>>(),
+            vec!["user-senior", "user-mgr"]
+        );
+        assert_eq!(
+            route.checks,
+            vec![
+                check("department-policy", "policy-1", 5),
+                check("staff-engagement", "eng-senior", 4),
+                check("staff-engagement", "eng-mgr", 2),
+            ]
+        );
+        assert_eq!(snapshot(&route.steps[0])["originalPersonId"], "person-head");
+        assert_eq!(snapshot(&route.steps[0])["selectedPersonId"], "person-senior");
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn excluded_head_without_an_eligible_manager_blocks() {
+    fixture::with_database(2, |pool| async move {
+        setup(&pool).await;
+        let mut connection = pool.raw().acquire().await.unwrap();
+
+        let people = vec![
+            person(
+                "user-requester",
+                "person-requester",
+                Some("dept-head"),
+                None,
+                Some(5),
+                None,
+                "eng-requester",
+                1,
+            ),
+            person(
+                "user-head",
+                "person-head",
+                Some("dept-head"),
+                Some("pos-head"),
+                Some(3),
+                Some("person-senior"),
+                "eng-head",
+                7,
+            ),
+            person(
+                "user-senior",
+                "person-senior",
+                Some("company"),
+                None,
+                Some(2),
+                Some("person-top"),
+                "eng-senior",
+                4,
+            ),
+            person(
+                "user-top",
+                "person-top",
+                Some("company"),
+                None,
+                Some(1),
+                None,
+                "eng-top",
+                5,
+            ),
+            person(
+                "user-ceo",
+                "person-ceo",
+                Some("company"),
+                Some("pos-ceo"),
+                Some(1),
+                None,
+                "eng-ceo",
+                9,
+            ),
+        ];
+
+        // Every manager above the excluded head and the CEO fallback are
+        // excluded: the retained independent-approver blocker stands.
+        let route = staff_department_route_excluding(
+            &mut connection,
+            "company",
+            "user-requester",
+            &[
+                "user-head".to_owned(),
+                "user-senior".to_owned(),
+                "user-top".to_owned(),
+                "user-ceo".to_owned(),
+            ],
+            &people,
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            route,
+            DepartmentRouteFact {
+                steps: vec![],
+                checks: vec![],
+                blocked_reason: Some(
+                    "Appoint a higher reporting manager or independent CEO for this request.".into()
+                ),
+            }
+        );
+
+        // The same blocker stands when no CEO fact is supplied at all.
+        let without_ceo: Vec<_> = people
+            .into_iter()
+            .filter(|person| person.user_id != "user-ceo")
+            .collect();
+        let route = staff_department_route_excluding(
+            &mut connection,
+            "company",
+            "user-requester",
+            &[
+                "user-head".to_owned(),
+                "user-senior".to_owned(),
+                "user-top".to_owned(),
+            ],
+            &without_ceo,
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            route.blocked_reason.as_deref(),
+            Some("Appoint a higher reporting manager or independent CEO for this request.")
+        );
     })
     .await;
 }
