@@ -19,6 +19,12 @@ pub mod legal_request_attachment_source {
     };
 }
 
+pub mod native_records_read_sql {
+    pub use crate::adapters::native_records_read_sql::{
+        NativeReadStatement, RD_SOURCE_POLICY_ASSIGNMENT_GRANT, read_statement,
+    };
+}
+
 pub mod native_records_guard_sql {
     pub use crate::adapters::native_records_guard_sql::{
         GUARD_EMPLOYEE_REQUEST_OWNER_VERSION, GUARD_EMPLOYEE_REQUEST_VERSION,
