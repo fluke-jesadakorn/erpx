@@ -24,9 +24,11 @@ pub(crate) mod commerce_fulfillment_policy;
 pub(crate) mod legal_item_policy;
 pub(crate) mod asset_descriptor_policy;
 pub(crate) mod records_descriptor_policy;
+pub(crate) mod purchase_order_receipt_policy;
 pub(crate) mod inventory_transit_policy;
 pub(crate) mod generic_descriptor_policy;
 pub(crate) mod commerce_order_delivery_policy;
+pub(crate) mod purchase_receipt_policy;
 
 pub(crate) mod field_visit_intake;
 
