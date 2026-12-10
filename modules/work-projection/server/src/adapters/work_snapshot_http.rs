@@ -409,8 +409,8 @@ mod tests {
     fn serializes_the_retained_snapshot_names_without_presentation_fields() {
         let snapshot = NativeWorkSnapshot {
             items: vec![WorkItemFact {
-            category: None,
-            setup_reason: None,
+                category: None,
+                setup_reason: None,
                 id: "maintenance:work".into(),
                 kind: "maintenance_work".into(),
                 queue: WorkQueue::Todo,
@@ -429,6 +429,84 @@ mod tests {
         assert_eq!(value["items"][0]["queue"], "todo");
         assert_eq!(value["unavailableSources"][0], "supportWork");
         assert!(value["items"][0].get("title").is_none());
+    }
+
+    fn fact_with_decoration(category: Option<&str>, setup_reason: Option<&str>) -> WorkItemFact {
+        WorkItemFact {
+            category: category.map(str::to_owned),
+            setup_reason: setup_reason.map(str::to_owned),
+            id: "order-1".into(),
+            kind: "order".into(),
+            queue: WorkQueue::Todo,
+            can_act: Some(true),
+            action_kind: Some("approval".into()),
+            relationships: vec!["requested".into()],
+            updated_at: 7,
+            source_id: Some("order-1".into()),
+            presentation: None,
+            href: "/commerce/orders/order-1".into(),
+        }
+    }
+
+    /// Additive emission contract: undecorated facts keep the exact
+    /// retained key set; decorated facts gain `category` /
+    /// `setupReason` only when present (the team view reads
+    /// `category === "setup"`), independently per field.
+    #[test]
+    fn category_and_setup_reason_emit_only_when_present() {
+        let retained_keys = [
+            "id",
+            "type",
+            "queue",
+            "canAct",
+            "actionKind",
+            "relationships",
+            "updatedAt",
+            "sourceId",
+            "href",
+        ];
+        let snapshot = |item: WorkItemFact| NativeWorkSnapshot {
+            items: vec![item],
+            unavailable_sources: vec!["otherFlowWork"],
+        };
+
+        // None/None: exact retained shape, no additive keys.
+        let value = native_work_snapshot_json(&snapshot(fact_with_decoration(None, None)));
+        let item = value["items"][0].as_object().unwrap();
+        let keys: std::collections::BTreeSet<&str> = item.keys().map(String::as_str).collect();
+        let expected: std::collections::BTreeSet<&str> = retained_keys.into_iter().collect();
+        assert_eq!(
+            keys, expected,
+            "undecorated facts must not gain additive keys"
+        );
+        assert_eq!(value["unavailableSources"], json!(["otherFlowWork"]));
+
+        // Setup: both keys present with exact values.
+        let value = native_work_snapshot_json(&snapshot(fact_with_decoration(
+            Some("setup"),
+            Some("Finance period is closed"),
+        )));
+        assert_eq!(value["items"][0]["category"], "setup");
+        assert_eq!(value["items"][0]["setupReason"], "Finance period is closed");
+        assert_eq!(value["items"][0]["type"], "order");
+
+        // Operational without a setup reason: category only.
+        let value =
+            native_work_snapshot_json(&snapshot(fact_with_decoration(Some("operational"), None)));
+        assert_eq!(value["items"][0]["category"], "operational");
+        assert!(value["items"][0].get("setupReason").is_none());
+
+        // Setup reason without category: independent emission.
+        let value =
+            native_work_snapshot_json(&snapshot(fact_with_decoration(None, Some("blocked"))));
+        assert!(value["items"][0].get("category").is_none());
+        assert_eq!(value["items"][0]["setupReason"], "blocked");
+
+        // Empty strings are emitted verbatim: truthiness lives in the
+        // decoration decision upstream, emission is presence-based.
+        let value = native_work_snapshot_json(&snapshot(fact_with_decoration(Some(""), Some(""))));
+        assert_eq!(value["items"][0]["category"], "");
+        assert_eq!(value["items"][0]["setupReason"], "");
     }
 
     #[test]
