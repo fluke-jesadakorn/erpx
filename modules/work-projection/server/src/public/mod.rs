@@ -23,6 +23,7 @@ pub mod work_card_preferences_http;
 pub mod work_card_selection;
 pub mod work_home_unread_http;
 pub mod work_snapshot_sources;
+pub mod other_flow_work;
 pub mod workspace_preference;
 
 pub mod work_navigation_read;
