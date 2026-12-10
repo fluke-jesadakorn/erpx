@@ -5,12 +5,8 @@ import {requestProductOrigin} from '@erpx/platform-runtime-ui/lib/product-hosts'
 import "server-only";
 import { z } from "zod";
 import { currentSession, requirePlatformContext } from "@erpx/identity-access-server/public/authorization";
-import { withPlatformCommercialAuthority, type PlatformCommercialLease } from "@erpx/identity-access-server/public/platform-commercial-authority";
-import { activeHoldingBindings, holdingResources, runtimeEnv } from "../../../../../platform/runtime/server/src/public/runtime";
-import type { PostgresDatabase } from "@erpx/platform-runtime-server/public/runtime/postgres";
 import { ApiError, errorResponse } from "@erpx/platform-runtime-server/public/http";
 import { productHostForHost } from "@erpx/platform-runtime-ui/lib/product-hosts";
-import { legacyGrantMigration } from "@erpx/commercial-server/adapters/legacy-grant-migration";
 
 const text = z.string().trim().min(3).max(1000);
 const previewSchema = z.object({ holdingId: z.string().min(1).max(100), companyId: z.string().min(1).max(100), reason: text, evidence: text }).strict();
@@ -22,14 +18,6 @@ const applySchema = z.object({ holdingId: z.string().min(1).max(100), token: z.s
   }).strict() }).strict()).min(1).max(100),
 }).strict() }).strict();
 const lifecyclePreviewSchema = applySchema.omit({ token: true });
-
-async function provider<T>(manage: boolean, run: (lease: PlatformCommercialLease, env: Awaited<ReturnType<typeof runtimeEnv>>) => Promise<T>) {
-  const [{ session }, context, env] = await Promise.all([currentSession(), requirePlatformContext(), runtimeEnv()]);
-  if (env.ERPX_ENVIRONMENT !== "local") throw new ApiError(404, "NOT_FOUND", "Not found.");
-  return withPlatformCommercialAuthority(env.CONTROL_DB as PostgresDatabase,
-    { userId: context.userId, sessionId: session.session.id, assignmentId: context.assignmentId, role: context.role, roleRevision: context.iam!.roleRevision },
-    manage ? "platform.commercial.manage" : "platform.commercial.read", manage, lease => run(lease, env));
-}
 
 type NativePlatformActor = Readonly<{ assignmentId: string; role: string }>;
 
@@ -128,7 +116,7 @@ export async function providerCommercialApi(request: Request, path: string[]) {
     let input: unknown;
     try { input = JSON.parse(body); } catch { throw new ApiError(422, "INVALID_JSON", "Submit a valid JSON request."); }
     if (!["legacy-grants/preview", "legacy-grants/apply", "packages/preview", "packages/apply"].includes(path.join("/"))) throw new ApiError(404, "NOT_FOUND", "Not found.");
-    if (path[0] === "packages") await currentSession();
+    await currentSession();
     const apply = path.at(-1) === "apply";
     if (path[0] === "packages") {
       if (apply) {
@@ -141,21 +129,15 @@ export async function providerCommercialApi(request: Request, path: string[]) {
       const data = await nativePlatformCommercial(request.headers, "POST", "/api/v1/platform/commercial/package-grants/batches/preview", body);
       return Response.json({ data }, { headers });
     }
-    const result = await provider(apply, async (lease, env) => {
-      const action = apply ? { kind: "apply" as const, value: applySchema.parse(input) }
-        : { kind: "legacy-preview" as const, value: previewSchema.parse(input) };
-      const holdingId = action.value.holdingId;
-      if (!(await activeHoldingBindings()).some(holding => holding.id === holdingId)) throw new ApiError(404, "HOLDING_NOT_FOUND", "Select an active Holding.");
-      const { write } = await holdingResources(holdingId);
-      const service = legacyGrantMigration(write as PostgresDatabase, holdingId, lease, env.BETTER_AUTH_SECRET);
-      if (action.kind === "apply") {
-        const value = action.value;
-        if (request.headers.get("Idempotency-Key") !== value.request.idempotencyKey) throw new ApiError(422, "IDEMPOTENCY_KEY_REQUIRED", "Use the reviewed Idempotency-Key.");
-        return { receipt: await service.apply(value.request, value.token) };
-      }
-      return service.preview(action.value.companyId, action.value.reason, action.value.evidence);
-    });
-    return Response.json({ data: result }, { headers });
+    if (apply) {
+      const value = applySchema.parse(input);
+      if (request.headers.get("Idempotency-Key") !== value.request.idempotencyKey) throw new ApiError(422, "IDEMPOTENCY_KEY_REQUIRED", "Use the reviewed Idempotency-Key.");
+      const data = await nativePlatformCommercial(request.headers, "POST", "/api/v1/platform/commercial/package-grants/legacy/apply", body);
+      return Response.json({ data }, { headers });
+    }
+    previewSchema.parse(input);
+    const data = await nativePlatformCommercial(request.headers, "POST", "/api/v1/platform/commercial/package-grants/legacy/preview", body);
+    return Response.json({ data }, { headers });
   } catch (error) {
     if(error instanceof NativeCompanyPackagesError){const failure=nativeCompanyPackagesFailure(error);if(failure)error=new ApiError(failure.status,failure.code,failure.message);}
     if(error instanceof Error&&error.message==="NATIVE_SERVICE_PACKAGE_REQUIRED")error=new ApiError(503,"NATIVE_SERVICE_PACKAGE_REQUIRED","Use the native Service package lifecycle.");

@@ -320,7 +320,11 @@ function testConfiguration(port: number, control: Lease, controlRead: Lease, hol
     requireEmailVerification: true,
     passwordWorkers: 2,
     maximumRequests: 16,
-    requestTimeoutMs: 10000,
+    // The commercial boot suite's directory temporal test sleeps the batch
+    // receipt for 15s inside the apply transaction; the default 10s request
+    // budget would abort it with PRIVATE_API_REQUEST_TIMEOUT instead of the
+    // stale-lease rejection under test.
+    requestTimeoutMs: 60000,
     accountBootstrap: true,
     // Mirrors the proven tests/support/native-account-sso.ts Test-profile ring.
     accountSecurityKeys: {
@@ -378,6 +382,11 @@ function testConfiguration(port: number, control: Lease, controlRead: Lease, hol
     // routes are not mounted at all (404).
     fieldServiceReads: [{ holdingId: 'h001', companyId: 'acme-co' }],
     commerceCompanies: [{ holdingId: 'h001', companyId: 'acme-co' }],
+    // Mounts the native Platform Commercial package-grants router (incl.
+    // legacy preview/apply) used by the commercial boot suite through
+    // HTTP; the secret mirrors the suite's fictional review secret so
+    // saved TS-signed reviews verify against the native signer.
+    commercialPackageGrants: { reviewSecret: process.env.ERPX_TEST_COMMERCIAL_REVIEW_SECRET ?? 'fictional-commercial-review-secret-for-native-tests' },
     operationsCompanies: [{ holdingId: 'h001', companyId: 'acme-co' }],
   };
 }
