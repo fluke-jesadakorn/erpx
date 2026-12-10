@@ -1536,6 +1536,10 @@ async fn run_package_grant(
                     if review.wrote {
                         review.retain(&mut unit, &result).await?;
                     }
+                    erpx_finance_server::public::finance_deferred_effects::flush_finance_deferred_effects(
+                        &mut unit,
+                    )
+                    .await?;
                     serde_json::json!({ "receipt": result })
                 }
                 PackageGrantHttpCommand::LegacyPreview(input) => {
@@ -1640,12 +1644,12 @@ async fn run_package_grant(
                     lock_legacy_module_access(&mut unit).await?;
                     let lease =
                         legacy_lease_snapshot(&mut unit, company.as_str(), clock.now().get()).await?;
-                    if lease.facts.revision != claims.authority_revision {
-                        return Err(legacy_stale(
-                            "Legacy access changed. Preview this Company again.",
-                        )
-                        .into());
-                    }
+                    // No pre-apply revision equality check here: the
+                    // retained migrator compares the source revision
+                    // lazily inside the review verify callback, which
+                    // apply_batch skips entirely when it replays an
+                    // already-committed receipt. Checking here would
+                    // throw stale instead of recovering the receipt.
                     let normalized =
                         erpx_commercial_server::public::purchases::normalize_grant_batch(
                             catalogue, input,
@@ -1683,6 +1687,10 @@ async fn run_package_grant(
                     if legacy_review.wrote {
                         legacy_review.retain(&mut unit, &result).await?;
                     }
+                    erpx_finance_server::public::finance_deferred_effects::flush_finance_deferred_effects(
+                        &mut unit,
+                    )
+                    .await?;
                     {
                         let mut policy = PlatformPackageGrantPolicy::new(
                             control,
