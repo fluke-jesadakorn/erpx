@@ -25,6 +25,7 @@ pub(crate) mod commerce_fulfillment_policy;
 pub(crate) mod legal_item_policy;
 pub(crate) mod employee_request_policy;
 pub(crate) mod project_policy;
+pub(crate) mod staff_task_policy;
 pub(crate) mod asset_descriptor_policy;
 pub(crate) mod records_descriptor_policy;
 pub(crate) mod purchase_order_receipt_policy;
@@ -32,7 +33,10 @@ pub(crate) mod inventory_transit_policy;
 pub(crate) mod generic_descriptor_policy;
 pub(crate) mod commerce_order_delivery_policy;
 pub(crate) mod messaging_room_policy;
+pub(crate) mod leave_request_policy;
 pub(crate) mod purchase_receipt_policy;
+pub(crate) mod expense_claim_policy;
+pub(crate) mod invoice_payment_policy;
 
 pub(crate) mod field_visit_intake;
 
@@ -45,3 +49,4 @@ pub(crate) mod portal_collaboration_policy;
 pub(crate) mod remaining_operational_policy;
 pub(crate) mod sensitive_policy;
 pub(crate) mod social_draft_policy;
+pub(crate) mod expense_payment_policy;
