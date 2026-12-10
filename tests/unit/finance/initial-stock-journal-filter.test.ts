@@ -65,3 +65,27 @@ describe('native initial-stock journal filter',()=>{
   expect(source).not.toContain('finance_search_clock.now_ms');
  });
 });
+
+describe('finance notification scope per-kind alternatives',()=>{
+ it('splits the finance predicate into bounded, bind-exact alternatives',async()=>{
+  vi.stubEnv('ERPX_FINANCE_PACKAGE_ENFORCEMENT','enforced');
+  vi.stubEnv('ERPX_ENVIRONMENT','local');
+  const { financeNotificationReadScope } = await import('../../../modules/finance/server/src/adapters/document-purchases');
+  const actor = { userId:'u1', assignmentId:'a1', role:'holding_owner', companyId:'company-1', branchId:null, departmentId:null, holdingId:'h001', holdingSlug:'test' } as never;
+  const scope = await financeNotificationReadScope(null as never, actor, 'staff');
+  const alternatives = (scope as { alternatives?: Array<{where:string,args:unknown[]}> }).alternatives;
+  expect(Array.isArray(alternatives)).toBe(true);
+  const alts = alternatives!;
+  expect(alts.length).toBeGreaterThan(10);
+  for (const alt of alts) {
+    expect(alt.where.length).toBeLessThan(32_000);
+    expect(alt.where.match(/\?/g)?.length ?? 0).toBe(alt.args.length);
+  }
+  expect(alts[0].where).toContain("record_type NOT IN ('invoice','journal','refund','supplier_batch')");
+  expect(alts[0].args).toEqual([]);
+  expect(alts.some(alt=>alt.where.includes("record_type='journal'") && alt.args.length===6)).toBe(true);
+  // Union covers every kind branch of the unsplit predicate.
+  const joined = alts.map(alt=>alt.where).join(' ');
+  for (const kind of ['invoice','journal','refund','supplier_batch']) expect(joined).toContain(`'${kind}'`);
+ });
+});

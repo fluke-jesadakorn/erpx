@@ -1,7 +1,10 @@
 import 'server-only';
 
-/** One already-computed owner scope fragment (predicate + ordered binds). */
-export type NotificationScope = Readonly<{ where: string; args: readonly unknown[] }>;
+/** One already-computed owner scope fragment (predicate + ordered binds).
+ * `alternatives`, when present, are builder-authored OR disjuncts of this
+ * scope (union semantics, exact binds); the chunked read unions them
+ * instead of textually expanding the joined predicate. */
+export type NotificationScope = Readonly<{ where: string; args: readonly unknown[]; alternatives?: readonly NotificationScope[] }>;
 
 /**
  * Request-shape budgets for one chunked staff-notification plan request.
@@ -243,6 +246,7 @@ function expandSegment(segment: Segment, budget: number, depth: number): Segment
  * each carrying only its own binds (tracked by placeholder order).
  * Unioning the alternatives reproduces the original predicate exactly. */
 export function expandNotificationScope(scope: NotificationScope, budget = NOTIFICATION_ALTERNATIVE_BUDGET): NotificationScope[] {
+  if (scope.alternatives?.length) return [...scope.alternatives];
   if (scope.where.length <= budget) return [scope];
   const marks = scope.args.map((_, index) => index);
   const alternatives = expandSegment({ text: scope.where, marks }, budget, 0);
@@ -294,7 +298,7 @@ export async function notificationChunkedRead<T extends { id: string }>(
   for (const alternatives of expanded) {
     const next: NotificationScope[][] = [];
     for (const combo of combos) for (const alt of alternatives) next.push([...combo, alt]);
-    if (next.length > 16) return notificationChunkedReadUnsplit(read, scopes, headValues, tailValues);
+    if (next.length > 256) return notificationChunkedReadUnsplit(read, scopes, headValues, tailValues);
     combos.length = 0;
     combos.push(...next);
   }

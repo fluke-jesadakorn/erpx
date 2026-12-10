@@ -247,7 +247,49 @@ export async function financeNotificationReadScope(database:SqlDatabase,actor:Wo
   const initialAllowed=`EXISTS(SELECT 1 FROM finance_journals d WHERE d.id=${id} AND d.company_id=${company} AND ${clockProbeSql(initialPhysicalStockFinanceJournalFilter('d','finance_notice_clock.now_ms'),'finance_notice_clock')})`;
   const current=`(SELECT ${assignmentReadSql('finance_notice_scope','finance.read')} FROM (${FINANCE_SCOPE_BIND_SQL}) finance_notice_scope)`;
   const ordinary=mode==='enforced'?`(${document('invoice')} OR ${document('journal')} OR ${document('refund')} OR ${document('supplier-batch')})`:'TRUE';
-  return {clock:`${materializedClockCteSql('finance_notice_clock', packageClockSql)} `,where:`(${type} NOT IN ('invoice','journal','refund','supplier_batch') OR CASE WHEN ${type}='journal' AND ${knownInitial} THEN ${initialRow} AND ${initialAllowed} AND ${current} ELSE ${mode==='enforced'?`${current} AND `:''}${ordinary} END)`,args:mode==='enforced'?[actor.assignmentId,actor.userId,actor.role,actor.companyId,actor.branchId,actor.departmentId,actor.assignmentId,actor.userId,actor.role,actor.companyId,actor.branchId,actor.departmentId]:[actor.assignmentId,actor.userId,actor.role,actor.companyId,actor.branchId,actor.departmentId]};
+  // Per-kind alternatives for body-bounded plan requests: each entry is one
+  // disjunct of the unsplit predicate (pass-through, initial-journal per
+  // marker, ordinary per document-kind foundation branch), so unioning the
+  // alternatives reproduces the unsplit where exactly. Binds are exact:
+  // only the shared current-assignment fragment carries placeholders.
+  const currentArgs=[actor.assignmentId,actor.userId,actor.role,actor.companyId,actor.branchId,actor.departmentId];
+  const docBranches=(kind:"invoice"|"journal"|"refund"|"supplier-batch")=>{
+    const kindName=kind==="supplier-batch"?"supplier_batch":kind;
+    const exists=(condition:string)=>`(${type}='${kindName}' AND EXISTS(SELECT 1 FROM ${tables[kind]} d WHERE d.id=${id} AND d.company_id=${company} AND ${condition}))`;
+    return [
+      exists(purchase(base(kind))),
+      ...foundations.map(capability=>exists(`(${purchase(capability)} AND ${ownerPredicate(kind,capability)}${capability==="finance.service-invoice"&&kind==="journal"?` AND (NOT ${servicePartsPredicate(kind)} OR ${purchase("service.parts-assets")})`:""})`)),
+    ];
+  };
+  const markers=[rootOwnerExistsSql(roots('journal'), inventoryFinanceRecordSources.initialPhysicalCountMarkedJournal, 'marker'),manufacturingInitialStockJournalMarkedPredicate('d'),posInitialStockJournalMarkedPredicate('d'),serviceInitialStockJournalMarkedPredicate('d')];
+  const knownInitialOf=(marker:string)=>`EXISTS(SELECT 1 FROM finance_journals d WHERE d.id=${id} AND d.company_id=${company} AND ${marker})`;
+  // Initial-journal branch, fully distributed: knownInitial (per marker)
+  // AND initialRow (per row source) AND initialAllowed (per CASE branch,
+  // with negated higher-priority markers) AND current. Unioning these
+  // alternatives reproduces the unsplit THEN branch exactly.
+  const rowBranches=[initialStockJournalPredicate,manufacturingInitialStockJournalPredicate('d'),posInitialStockJournalPredicate('d'),serviceInitialStockJournalPredicate('d')];
+  const rowOf=(branch:string)=>`EXISTS(SELECT 1 FROM finance_journals d WHERE d.id=${id} AND d.company_id=${company} AND ${branch})`;
+  const validInitial=`EXISTS(SELECT 1 FROM finance_journals initial_finance_document WHERE initial_finance_document.id=d.id AND initial_finance_document.company_id=d.company_id AND ${rootOwnerExistsSql(roots('journal','initial_finance_document'), inventoryFinanceRecordSources.salesInitialPhysicalCountJournal, 'source')} AND ${['sales.orders','inventory.stock-core','finance.sales-posting'].map(cap=>purchasedCapabilityPredicate('initial_finance_document.company_id',cap,'history','finance_notice_clock.now_ms')).join(' AND ')} AND ${['sales','inventory','finance'].map(module=>scheduledFeaturePredicate('initial_finance_document.company_id',module)).join(' AND ')})`;
+  const allowedBranches=[
+    `${serviceInitialStockJournalMarkedPredicate('d')} AND ${serviceInitialStockJournalReadPredicate('d','finance_notice_clock.now_ms')}`,
+    `NOT ${serviceInitialStockJournalMarkedPredicate('d')} AND ${posInitialStockJournalMarkedPredicate('d')} AND ${posInitialStockJournalReadPredicate('d','finance_notice_clock.now_ms')}`,
+    `NOT ${serviceInitialStockJournalMarkedPredicate('d')} AND NOT ${posInitialStockJournalMarkedPredicate('d')} AND ${manufacturingInitialStockJournalMarkedPredicate('d')} AND ${manufacturingInitialStockJournalReadPredicate('d','finance_notice_clock.now_ms')}`,
+    `NOT ${serviceInitialStockJournalMarkedPredicate('d')} AND NOT ${posInitialStockJournalMarkedPredicate('d')} AND NOT ${manufacturingInitialStockJournalMarkedPredicate('d')} AND ${validInitial}`,
+  ];
+  const journalInitial=markers.flatMap(marker=>rowBranches.flatMap(branch=>allowedBranches.map(allowed=>({where:`(${type}='journal' AND ${knownInitialOf(marker)} AND ${rowOf(branch)} AND ${allowed} AND ${current})`,args:currentArgs}))));
+  const alternatives=[
+    {where:`(${type} NOT IN ('invoice','journal','refund','supplier_batch'))`,args:[] as unknown[]},
+    ...journalInitial,
+    ...(mode==='enforced'
+      ? [
+          ...docBranches('journal').map(branch=>({where:`(${type}='journal' AND NOT ${knownInitial} AND ${current} AND ${branch})`,args:currentArgs})),
+          ...docBranches('invoice').map(branch=>({where:`(${current} AND ${branch})`,args:currentArgs})),
+          ...docBranches('refund').map(branch=>({where:`(${current} AND ${branch})`,args:currentArgs})),
+          ...docBranches('supplier-batch').map(branch=>({where:`(${current} AND ${branch})`,args:currentArgs})),
+        ]
+      : [{where:`(${type} IN ('invoice','refund','supplier_batch') OR (${type}='journal' AND NOT ${knownInitial}))`,args:[] as unknown[]}]),
+  ];
+  return {clock:`${materializedClockCteSql('finance_notice_clock', packageClockSql)} `,where:`(${type} NOT IN ('invoice','journal','refund','supplier_batch') OR CASE WHEN ${type}='journal' AND ${knownInitial} THEN ${initialRow} AND ${initialAllowed} AND ${current} ELSE ${mode==='enforced'?`${current} AND `:''}${ordinary} END)`,args:mode==='enforced'?[actor.assignmentId,actor.userId,actor.role,actor.companyId,actor.branchId,actor.departmentId,actor.assignmentId,actor.userId,actor.role,actor.companyId,actor.branchId,actor.departmentId]:[actor.assignmentId,actor.userId,actor.role,actor.companyId,actor.branchId,actor.departmentId],alternatives};
 }
 export function financeRefundHistoryPredicate(alias:string,clock:string){
  const purchased=(capability:string)=>purchasedCapabilityPredicate(`${alias}.company_id`,capability,"history",clock);
