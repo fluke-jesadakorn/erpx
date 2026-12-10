@@ -90,6 +90,101 @@ pub trait InventoryPurchaseAccessPort: Send + Sync {
     ) -> PgWorkFuture<'a, BTreeMap<String, InventoryPurchasedAccess>, BusinessError>;
 }
 
+/// One purchase decision code, mirroring the Commercial
+/// `PackageDecisionCode` wire values one-to-one. Unlike the boolean
+/// axes above, codes stay **raw decisions** in every non-disabled
+/// mode (shadow admits the booleans but still reports the raw code,
+/// exactly like retained `readPurchasedAccesses`).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum InventoryPackageDecisionCode {
+    Granted,
+    PackageRequired,
+    PackageDraining,
+    PackageInactive,
+    DependencyRequired,
+}
+
+impl InventoryPackageDecisionCode {
+    /// Retained wire spelling (`decision.code`).
+    pub fn wire(self) -> &'static str {
+        match self {
+            Self::Granted => "GRANTED",
+            Self::PackageRequired => "PACKAGE_REQUIRED",
+            Self::PackageDraining => "PACKAGE_DRAINING",
+            Self::PackageInactive => "PACKAGE_INACTIVE",
+            Self::DependencyRequired => "DEPENDENCY_REQUIRED",
+        }
+    }
+
+    pub fn from_wire(value: &str) -> Option<Self> {
+        match value {
+            "GRANTED" => Some(Self::Granted),
+            "PACKAGE_REQUIRED" => Some(Self::PackageRequired),
+            "PACKAGE_DRAINING" => Some(Self::PackageDraining),
+            "PACKAGE_INACTIVE" => Some(Self::PackageInactive),
+            "DEPENDENCY_REQUIRED" => Some(Self::DependencyRequired),
+            _ => None,
+        }
+    }
+
+    pub fn is_granted(self) -> bool {
+        matches!(self, Self::Granted)
+    }
+}
+
+/// Per-purpose raw decision codes for one capability (retained
+/// `PurchasedAccess.codes`).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct InventoryPurchasedAccessCodes {
+    pub new_work: InventoryPackageDecisionCode,
+    pub settle_existing: InventoryPackageDecisionCode,
+    pub history: InventoryPackageDecisionCode,
+}
+
+/// Codes-aware Commercial purchase facts bound by composition,
+/// alongside [`InventoryPurchaseAccessPort`]: per-capability raw
+/// decision codes for one company at `now`. Composition maps the
+/// Commercial reader's `PurchasedAccess.codes` one-to-one
+/// (`GRANTED`/`PACKAGE_REQUIRED`/`PACKAGE_DRAINING`/`PACKAGE_INACTIVE`/
+/// `DEPENDENCY_REQUIRED`); decisions that hinge on the code itself
+/// (retained lot capability selection) consume this port instead
+/// of the boolean axes.
+pub trait InventoryPurchasedAccessCodesPort: Send + Sync {
+    fn purchased_access_codes<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        company: &'a str,
+        capabilities: &'a [&'a str],
+        mode: InventoryEnforcementMode,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, BTreeMap<String, InventoryPurchasedAccessCodes>, BusinessError>;
+}
+
+/// Fail-loud codes port used when composition has not bound the
+/// Commercial catalogue reader.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct UnavailableInventoryPurchasedAccessCodesPort;
+
+impl InventoryPurchasedAccessCodesPort for UnavailableInventoryPurchasedAccessCodesPort {
+    fn purchased_access_codes<'a>(
+        &'a self,
+        _connection: &'a mut PgConnection,
+        _company: &'a str,
+        _capabilities: &'a [&'a str],
+        _mode: InventoryEnforcementMode,
+        _now: TimestampMillis,
+    ) -> PgWorkFuture<'a, BTreeMap<String, InventoryPurchasedAccessCodes>, BusinessError> {
+        Box::pin(async {
+            Err(BusinessError::new(
+                FailureKind::Unavailable,
+                "INVENTORY_PURCHASE_ACCESS_UNAVAILABLE",
+                "Bind the inventory purchased-access codes port.",
+            )
+            .into())
+        })
+    }
+}
+
 pub(crate) fn numbered(sql: &str) -> String {
     let mut out = String::with_capacity(sql.len() + 8);
     let mut index = 0_usize;

@@ -4,6 +4,8 @@
 //! `InventoryFlowPurchaseGuard` port (count/transfer access facts);
 //! the decoration and derivation stay in the Workflow crate.
 pub use crate::adapters::flow_purchase_guard::{
-    InventoryEnforcementMode, InventoryFlowActor, InventoryPurchasedAccess,
-    InventoryPurchaseAccessPort, require_count_flow_read, require_transfer_flow_read,
+    InventoryEnforcementMode, InventoryFlowActor, InventoryPackageDecisionCode,
+    InventoryPurchaseAccessPort, InventoryPurchasedAccess, InventoryPurchasedAccessCodes,
+    InventoryPurchasedAccessCodesPort, UnavailableInventoryPurchasedAccessCodesPort,
+    require_count_flow_read, require_transfer_flow_read,
 };
