@@ -217,13 +217,17 @@ export async function nativeOwnerGuard(
   return assertionPlan(db, key, step, statement);
 }
 
-type GuardContext = Readonly<{ db?: SqlDatabase; companyId?: string; now?: number }>;
+type GuardContext = Readonly<{ holdingId?: string; db?: SqlDatabase; key?: string; companyId?: string; now?: number }>;
 
 /** One portal-scoped owner guard descriptor. Planning and the unchanged
  * Workflow assertion run at batch time on the caller's own unit, so this
  * synchronous effect composes no guard SQL in TypeScript and keeps the
  * caller's locks in place. The portal read config selects the holding and
- * fails closed when it is ambiguous. */
+ * fails closed when it is ambiguous. Caller-unit flushes supply
+ * `{holdingId, companyId, db, key, now}` through withContext; forward it
+ * merged with the creation defaults to the Workflow assertion so it executes
+ * on that unit. Without a caller context the inner descriptor is left
+ * untouched, preserving the prior fallback exactly. */
 export function nativePortalGuard(
   kind: string,
   key: string,
@@ -235,9 +239,14 @@ export function nativePortalGuard(
   const bound = [...values];
   const execute = async (): Promise<SqlResult<Record<string, unknown>>> => {
     const planned = await nativePortalReadStatement(kind, bound);
-    return assertionPlan(context?.db ?? db, key, step, planned)
-      .withContext({ db: context?.db ?? db, companyId: context?.companyId, now: context?.now })
-      .run();
+    const guard = assertionPlan(context?.db ?? db, context?.key ?? key, step, planned);
+    if (!context) return guard.run();
+    return guard.withContext({
+      ...context,
+      db: context.db ?? db,
+      key: context.key ?? key,
+      now: context.now ?? Date.now(),
+    }).run();
   };
   const descriptor = {
     __nativeWrite: true as const,

@@ -269,11 +269,15 @@ export async function nativeBenefitReadAll<T>(
   return executeNativeAll<T>(db, statement);
 }
 
-type GuardContext = Readonly<{ db?: SqlDatabase; companyId?: string; now?: number }>;
+type GuardContext = Readonly<{ holdingId?: string; db?: SqlDatabase; key?: string; companyId?: string; now?: number }>;
 
 /** One owner-planned caller-unit guard. Planning and the unchanged Workflow
  * assertion run at batch time on the caller's own unit, so no guard SQL is
- * composed in TypeScript and caller locks stay in place. */
+ * composed in TypeScript and caller locks stay in place. Caller-unit flushes
+ * supply `{holdingId, companyId, db, key, now}` through withContext; forward
+ * it merged with the creation defaults to the Workflow assertion so it
+ * executes on that unit. Without a caller context the inner descriptor is
+ * left untouched, preserving the prior fallback exactly. */
 export function nativeBenefitGuard(
   db: SqlDatabase,
   kind: string,
@@ -286,9 +290,14 @@ export function nativeBenefitGuard(
   const execute = async (): Promise<SqlResult<Record<string, unknown>>> => {
     const cfg = benefitOwnerReadConfiguration(process.env[NATIVE_BENEFITS_OWNER_READ_CONFIG]);
     const planned = await createBenefitOwnerReadClient(cfg, httpPost)(kind, bound);
-    return assertionPlan(context?.db ?? db, key, step, planned)
-      .withContext({ db: context?.db ?? db, companyId: context?.companyId, now: context?.now })
-      .run();
+    const guard = assertionPlan(context?.db ?? db, context?.key ?? key, step, planned);
+    if (!context) return guard.run();
+    return guard.withContext({
+      ...context,
+      db: context.db ?? db,
+      key: context.key ?? key,
+      now: context.now ?? Date.now(),
+    }).run();
   };
   const descriptor = {
     __nativeWrite: true as const,
