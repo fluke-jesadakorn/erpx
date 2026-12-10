@@ -247,7 +247,12 @@ export async function nativeOrgUnboundOne<T = Record<string, unknown>>(
 /** Plan one allow-listed caller-unit guard and hand it to the unchanged
  * Workflow assertion writer, which records the audit row and executes the
  * condition on the caller's open unit. The condition is selected by the Rust
- * owner registry; this bridge accepts no SQL from a caller. */
+ * owner registry; this bridge accepts no SQL from a caller. Caller-unit
+ * flushes supply `{holdingId, companyId, db, key, now}` through withContext;
+ * forward it merged with the creation defaults to the Workflow assertion so
+ * it executes on that unit. Without a caller context the creation defaults
+ * are forwarded unchanged, as before (the Organization commit flush runs
+ * descriptors via run() only). */
 export function nativeOrgGuard(
   kind: string,
   key: string,
@@ -257,17 +262,26 @@ export function nativeOrgGuard(
   companyId: string,
 ): SqlStatement {
   const bound = [...values];
-  const context: { companyId?: string; now?: number } = {};
+  let context: { holdingId?: string; companyId?: string; db?: SqlDatabase; key?: string; now?: number } | undefined;
   const run = async () => {
-    const planned = await nativeOrgSql(context.companyId ?? companyId, kind, bound);
-    return assertionPlan(db, key, step, { sql: planned.query, values: planned.args })
-      .withContext({ db, companyId: context.companyId ?? companyId, key, now: context.now ?? Date.now() })
+    const effectiveCompanyId = context?.companyId ?? companyId;
+    const planned = await nativeOrgSql(effectiveCompanyId, kind, bound);
+    const effectiveDb = context?.db ?? db;
+    const effectiveKey = context?.key ?? key;
+    return assertionPlan(effectiveDb, effectiveKey, step, { sql: planned.query, values: planned.args })
+      .withContext({
+        ...context,
+        companyId: effectiveCompanyId,
+        db: effectiveDb,
+        key: effectiveKey,
+        now: context?.now ?? Date.now(),
+      })
       .run();
   };
   const descriptor = {
     __nativeWrite: true as const,
-    withContext(next: { companyId?: string; now?: number }) {
-      Object.assign(context, next);
+    withContext(next: { holdingId?: string; companyId?: string; db?: SqlDatabase; key?: string; now?: number }) {
+      context = { ...context, ...next };
       return descriptor;
     },
     bind(...extra: unknown[]) {
