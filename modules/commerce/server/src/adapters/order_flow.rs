@@ -914,6 +914,7 @@ mod tests {
             has_commerce_read: true,
             has_leave_evidence_read: false,
             has_authority_context: false,
+            permissions: None,
             session_id: None,
             authority_revision: None,
             assignment_version: None,
