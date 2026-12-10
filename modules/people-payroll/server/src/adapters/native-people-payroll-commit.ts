@@ -126,7 +126,9 @@ export async function runPpEffects(database: SqlDatabase, actor: Pick<CommandAct
     const batch = pending.splice(0);
     results.push(...await database.batch(batch));
   };
-  for (const effect of effects as SqlStatement[]) {
+  for (const item of effects) {
+    const effect = (item && typeof (item as { then?: unknown }).then === 'function' ? await item : item) as SqlStatement;
+    if (!effect) continue;
     const candidate = effect as SqlStatement & {
       sql?: unknown;
       __nativeWrite?: boolean;

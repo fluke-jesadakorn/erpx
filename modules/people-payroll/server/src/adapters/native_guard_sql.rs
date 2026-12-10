@@ -957,17 +957,17 @@ const GUARDS: &[NativeGuardStatement] = &[
     },
     NativeGuardStatement {
         kind: PP_GUARD_WORKFORCE_SOURCE_TIME,
-        condition: r#"(SELECT jsonb_build_object('source',to_jsonb(r),'engagement',to_jsonb(e),'person',jsonb_build_object('id',p.id,'companyId',p.company_id,'userId',p.user_id,'status',p.status,'version',p.version,'mergedIntoId',p.merged_into_id))::text image FROM hr_time_entries r LEFT JOIN hr_engagements e ON e.id=r.engagement_id AND e.company_id=r.company_id LEFT JOIN hr_people p ON p.id=e.person_id AND p.company_id=e.company_id WHERE r.id=? AND r.company_id=?`)=?"#,
+        condition: r#"(SELECT jsonb_build_object('source',to_jsonb(r),'engagement',to_jsonb(e),'person',jsonb_build_object('id',p.id,'companyId',p.company_id,'userId',p.user_id,'status',p.status,'version',p.version,'mergedIntoId',p.merged_into_id))::text image FROM hr_time_entries r LEFT JOIN hr_engagements e ON e.id=r.engagement_id AND e.company_id=r.company_id LEFT JOIN hr_people p ON p.id=e.person_id AND p.company_id=e.company_id WHERE r.id=? AND r.company_id=?)=?"#,
         bind_count: 3,
     },
     NativeGuardStatement {
         kind: PP_GUARD_WORKFORCE_SOURCE_LEAVE,
-        condition: r#"(SELECT jsonb_build_object('source',to_jsonb(r),'engagement',to_jsonb(e),'person',jsonb_build_object('id',p.id,'companyId',p.company_id,'userId',p.user_id,'status',p.status,'version',p.version,'mergedIntoId',p.merged_into_id))::text image FROM leave_requests r LEFT JOIN hr_engagements e ON e.id=r.engagement_id AND e.company_id=r.company_id LEFT JOIN hr_people p ON p.id=e.person_id AND p.company_id=e.company_id WHERE r.id=? AND r.company_id=?`)=?"#,
+        condition: r#"(SELECT jsonb_build_object('source',to_jsonb(r),'engagement',to_jsonb(e),'person',jsonb_build_object('id',p.id,'companyId',p.company_id,'userId',p.user_id,'status',p.status,'version',p.version,'mergedIntoId',p.merged_into_id))::text image FROM leave_requests r LEFT JOIN hr_engagements e ON e.id=r.engagement_id AND e.company_id=r.company_id LEFT JOIN hr_people p ON p.id=e.person_id AND p.company_id=e.company_id WHERE r.id=? AND r.company_id=?)=?"#,
         bind_count: 3,
     },
     NativeGuardStatement {
         kind: PP_GUARD_WORKFORCE_SOURCE_OVERTIME,
-        condition: r#"(SELECT jsonb_build_object('source',to_jsonb(r),'engagement',to_jsonb(e),'person',jsonb_build_object('id',p.id,'companyId',p.company_id,'userId',p.user_id,'status',p.status,'version',p.version,'mergedIntoId',p.merged_into_id))::text image FROM overtime_requests r LEFT JOIN hr_engagements e ON e.id=r.engagement_id AND e.company_id=r.company_id LEFT JOIN hr_people p ON p.id=e.person_id AND p.company_id=e.company_id WHERE r.id=? AND r.company_id=?`)=?"#,
+        condition: r#"(SELECT jsonb_build_object('source',to_jsonb(r),'engagement',to_jsonb(e),'person',jsonb_build_object('id',p.id,'companyId',p.company_id,'userId',p.user_id,'status',p.status,'version',p.version,'mergedIntoId',p.merged_into_id))::text image FROM overtime_requests r LEFT JOIN hr_engagements e ON e.id=r.engagement_id AND e.company_id=r.company_id LEFT JOIN hr_people p ON p.id=e.person_id AND p.company_id=e.company_id WHERE r.id=? AND r.company_id=?)=?"#,
         bind_count: 3,
     },
     NativeGuardStatement {

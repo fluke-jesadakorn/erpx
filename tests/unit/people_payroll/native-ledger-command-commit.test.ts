@@ -1,5 +1,102 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+// Fakes for the runPpEffects descriptor-flush tests below. A fake database
+// reproduces the driver batch contract: only statements prepared on that
+// same database instance may batch, anything else is cross-db.
+const ppFx = vi.hoisted(() => {
+  const state = {
+    order: [] as string[],
+    failLabel: null as string | null,
+    failError: null as Error | null,
+  };
+  const result = () => ({ results: [] as Array<Record<string, unknown>>, success: true, meta: { changes: 1, duration: 0 } });
+  const maybeFail = (label: string) => {
+    if (state.failLabel === label) throw state.failError ?? new Error(label);
+  };
+  function db(label: string) {
+    const database = {
+      label,
+      prepare(sql: string) {
+        const statement = {
+          sql,
+          database,
+          bind(..._args: unknown[]) { return statement; },
+          async run() { state.order.push(`run:${label}:${sql}`); maybeFail(sql); return result(); },
+          async first() { return null; },
+          async all() { return result(); },
+          async raw() { return []; },
+        };
+        return statement;
+      },
+      async batch(statements: Array<{ sql?: unknown; database?: unknown }>) {
+        if (statements.some((statement) => typeof statement.sql !== 'string' || statement.database !== database)) throw new Error('CROSS_DATABASE_TRANSACTION');
+        state.order.push(`batch:${label}:${statements.map((statement) => String(statement.sql)).join(',')}`);
+        return statements.map(() => result());
+      },
+      async exec() { return { count: 1, duration: 0 }; },
+    };
+    return database;
+  }
+  function lazy(label: string) {
+    const descriptor = {
+      bind() { return descriptor; },
+      async run() { state.order.push(`lazy:${label}`); maybeFail(label); return result(); },
+      async first() { await descriptor.run(); return null; },
+      async all() { return descriptor.run(); },
+      async raw() { return []; },
+    };
+    return descriptor;
+  }
+  function marker(label: string) {
+    let context: { db?: { label: string }; companyId?: string } | undefined;
+    const descriptor = {
+      __nativeWrite: true,
+      kind: label,
+      values: [] as unknown[],
+      withContext(next: { db?: { label: string }; companyId?: string }) { context = next; return descriptor; },
+      bind() { return descriptor; },
+      async run() { state.order.push(`marker:${label}@${context?.db?.label}:${context?.companyId}`); maybeFail(label); return result(); },
+      async first() { await descriptor.run(); return null; },
+      async all() { return descriptor.run(); },
+      async raw() { return []; },
+    };
+    return descriptor;
+  }
+  return { state, result, db, lazy, marker };
+});
+vi.mock('server-only', () => ({}));
+vi.mock('@erpx/identity-access-server/public/iam-store', () => ({
+  iamMutationGuards: () => [],
+}));
+vi.mock('@erpx/identity-access-server/public/workflow-command-authority', () => ({
+  createWorkflowCommandGuards: () => ({
+    workflowWorkContextGuards: () => [],
+    workflowAssignmentGuard: () => ppFx.lazy('assignment-guard'),
+  }),
+  workflowActiveContext: async () => null,
+  workflowActiveGrant: async () => false,
+}));
+vi.mock('@erpx/workflow-server/public/command-assertions', () => ({ assertion: {} }));
+vi.mock('@erpx/workflow-server/public/command-assertion-effects', () => ({
+  clearWorkflowCommandAssertions: () => ({ run: async () => ppFx.result() }),
+}));
+vi.mock('@erpx/workflow-server/public/command-guards', () => ({
+  workContextGuards: () => [],
+  financialConstraintError: () => null,
+}));
+vi.mock('@erpx/workflow-server/public/command-policies', () => ({
+  prepareOwnerCommandStatements: async (_db: unknown, _actor: unknown, _key: string, _operation: string, _input: unknown, _recordId: string, _version: number, effects: unknown) => effects,
+}));
+vi.mock('@erpx/workflow-server/public/commands', () => ({
+  replayCommand: async () => null,
+}));
+vi.mock('@erpx/people-payroll-server/adapters/native-people-payroll-command', () => ({
+  nativePpLedger: async () => undefined,
+  nativePpWriteOf: () => null,
+  withPpCallerUnit: (_db: unknown, _ledger: boolean, run: () => Promise<unknown>) => run(),
+}));
+import { runPpEffects } from '../../../modules/people-payroll/server/src/adapters/native-people-payroll-commit';
 
 const src = (relative: string): string =>
   readFileSync(new URL(relative, import.meta.url), 'utf8');
@@ -146,5 +243,64 @@ describe('native people-payroll caller ledger commit', () => {
     expect(composition).toMatch(/IDEMPOTENCY_CONFLICT/);
     expect(composition).toMatch(/PeoplePayrollNativeBackend/);
     expect(composition).toMatch(/people_payroll_native_router_for_targets/);
+  });
+});
+
+describe('runPpEffects descriptor flush (workforce lock sites)', () => {
+  const actor = { companyId: 'acme-co' };
+  const reset = () => {
+    ppFx.state.order.length = 0;
+    ppFx.state.failLabel = null;
+    ppFx.state.failError = null;
+  };
+
+  it('runs descriptors via run() in order, flushing real statements around them', async () => {
+    reset();
+    const caller = ppFx.db('caller');
+    const results = await runPpEffects(caller as never, actor, [
+      caller.prepare('sql-a'),
+      ppFx.marker('pp-lock'),
+      ppFx.lazy('lazy-1'),
+      caller.prepare('sql-b'),
+      Promise.resolve(ppFx.lazy('thenable-lazy')),
+    ]);
+    expect(ppFx.state.order).toEqual([
+      'batch:caller:sql-a',
+      'marker:pp-lock@caller:acme-co',
+      'lazy:lazy-1',
+      'batch:caller:sql-b',
+      'lazy:thenable-lazy',
+    ]);
+    expect(results).toHaveLength(2);
+  });
+
+  it('still refuses a real statement prepared on another database', async () => {
+    reset();
+    const caller = ppFx.db('caller');
+    const foreign = ppFx.db('foreign');
+    await expect(runPpEffects(caller as never, actor, [
+      foreign.prepare('foreign-sql'),
+      ppFx.lazy('after-foreign'),
+    ])).rejects.toThrow('CROSS_DATABASE_TRANSACTION');
+    expect(ppFx.state.order).toEqual([]);
+  });
+
+  it('propagates descriptor failures unchanged', async () => {
+    reset();
+    const caller = ppFx.db('caller');
+    ppFx.state.failLabel = 'lazy-1';
+    ppFx.state.failError = new Error('BOOM_UNMAPPED');
+    await expect(runPpEffects(caller as never, actor, [
+      caller.prepare('sql-a'),
+      ppFx.lazy('lazy-1'),
+    ])).rejects.toThrow('BOOM_UNMAPPED');
+    expect(ppFx.state.order).toEqual(['batch:caller:sql-a', 'lazy:lazy-1']);
+  });
+
+  it('workforce purchases route lock families through runPpEffects, not database.batch', () => {
+    const workforce = adapter('workforce-purchases');
+    expect(workforce).toContain('runPpEffects(database,actor,[locks[0]');
+    expect(workforce).toContain('runPpEffects(database,{companyId:""},[locks[0]');
+    expect(workforce).not.toContain('database.batch([locks[0]');
   });
 });
