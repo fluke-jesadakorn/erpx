@@ -5,6 +5,7 @@ pub mod import_batches;
 pub(crate) mod initial_count_modules;
 pub mod native_documents;
 pub mod payment_status;
+pub mod property_cutover;
 pub mod refund;
 pub mod room_board;
 pub mod scheduled_legal;

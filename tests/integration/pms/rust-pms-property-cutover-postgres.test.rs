@@ -1,0 +1,130 @@
+//! Native PMS property cutover-facts read over real migrated PostgreSQL.
+//! Owner-local read projection, not a command or acceptance claim.
+//!
+//! Registration note for the lead: this file needs one `[[test]]` block in
+//! `modules/pms/server/Cargo.toml` (`pms_property_cutover_postgres`), which
+//! is outside the worker scope that produced it.
+#![allow(dead_code)]
+#[path = "../../support/rust-postgres.rs"]
+mod fixture;
+use erpx_platform_runtime_server::public::postgres::{
+    DatabasePool, MigrationTrack, PgTransactionError, load_migrations, migrate_database,
+};
+use erpx_pms_server::public::property_cutover::*;
+
+async fn migrate(pool: &DatabasePool) {
+    let root =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
+    let migrations = load_migrations(&root, MigrationTrack::HoldingWrite)
+        .await
+        .unwrap();
+    migrate_database(pool, MigrationTrack::HoldingWrite, &migrations)
+        .await
+        .unwrap();
+}
+
+fn config(approved_by: Option<&str>) -> String {
+    serde_json::json!({
+        "country": "TH",
+        "currency": "THB",
+        "minorUnit": 2,
+        "timezone": "Asia/Bangkok",
+        "checkIn": "14:00",
+        "checkOut": "12:00",
+        "cancellationPolicy": "",
+        "chartId": "chart-1",
+        "accounts": {
+            "cash": "cash", "bank": "bank", "edc": "edc", "receivable": "receivable",
+            "advance": "advance", "deposit": "deposit", "revenue": "revenue",
+            "service": "service", "tax": "tax", "prepaidTax": "prepaidTax",
+            "inventory": "inventory", "consumption": "consumption",
+            "commission": "commission", "cashDifference": "cashDifference"
+        },
+        "taxBps": 700,
+        "serviceBps": 1000,
+        "taxInclusive": false,
+        "advanceTax": true,
+        "preparedBy": "maker",
+        "approvedBy": approved_by,
+        "revision": 1
+    })
+    .to_string()
+}
+
+async fn property(pool: &DatabasePool, id: &str, company: &str, branch: &str, config: String) {
+    sqlx::query(
+        "INSERT INTO pms_properties(id,company_id,branch_id,name,business_date,state,config_json,version,created_by,updated_at) VALUES($1,$2,$3,'Riverside','2026-11-01','open',$4,3,'maker',1)",
+    )
+    .bind(id)
+    .bind(company)
+    .bind(branch)
+    .bind(config)
+    .execute(pool.raw())
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn cutover_facts_and_gate_read_the_property_row() {
+    fixture::with_database(2, |holding| async move {
+        migrate(&holding).await;
+        property(&holding, "property-1", "company", "north", config(Some("reviewer"))).await;
+        property(&holding, "property-2", "company", "south", config(None)).await;
+        property(&holding, "property-x", "other", "north", config(Some("reviewer"))).await;
+
+        let mut tx = holding.raw().begin().await.unwrap();
+        let mut repo = PgPmsPropertyCutover::new(&mut tx);
+
+        let facts = property_cutover_facts("company", "property-1", &mut repo)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(facts.property_version, 3);
+        assert_eq!(facts.business_date, "2026-11-01");
+        assert_eq!(facts.state, "open");
+        assert_eq!(facts.currency.as_deref(), Some("THB"));
+        assert_eq!(facts.chart_id.as_deref(), Some("chart-1"));
+        assert_eq!(facts.approved_by.as_deref(), Some("reviewer"));
+        assert_eq!(facts.branch_id, "north");
+        assert!(
+            check_cutover(&facts, 3, "2026-11-01").is_ok(),
+            "the seeded approved THB property passes the retained gate"
+        );
+
+        // Unapproved config reads honestly and fails the accounting gate.
+        let unapproved = property_cutover_facts("company", "property-2", &mut repo)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(unapproved.approved_by, None);
+        assert_eq!(
+            check_cutover(&unapproved, 3, "2026-11-01")
+                .unwrap_err()
+                .code,
+            "PMS_IMPORT_ACCOUNTING"
+        );
+
+        // Foreign and missing properties are both concealed as absence.
+        assert!(
+            property_cutover_facts("company", "property-x", &mut repo)
+                .await
+                .unwrap()
+                .is_none()
+        );
+        match check_property_cutover("company", "property-x", 3, "2026-11-01", &mut repo)
+            .await
+            .unwrap_err()
+        {
+            PgTransactionError::Business(error) => assert_eq!(error.code, "PMS_NOT_FOUND"),
+            other => panic!("unexpected error: {other:?}"),
+        }
+        match check_property_cutover("company", "property-1", 2, "2026-11-01", &mut repo)
+            .await
+            .unwrap_err()
+        {
+            PgTransactionError::Business(error) => assert_eq!(error.code, "PMS_IMPORT_STALE"),
+            other => panic!("unexpected error: {other:?}"),
+        }
+    })
+    .await;
+}

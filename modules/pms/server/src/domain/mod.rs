@@ -13,6 +13,7 @@ pub(crate) mod guest_account;
 pub mod import_batches;
 pub(crate) mod night_audit;
 pub mod payment_status;
+pub mod property_cutover;
 pub(crate) mod pms_command;
 pub(crate) mod pms_import;
 pub(crate) mod pms_owner_write;

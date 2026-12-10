@@ -13,6 +13,7 @@ pub mod native_lane_19;
 pub mod native_lane_20;
 pub mod night_audit;
 pub mod payment_status;
+pub mod property_cutover;
 pub mod pms_command;
 pub mod pms_http;
 pub mod pms_import;

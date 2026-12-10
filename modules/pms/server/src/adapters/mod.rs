@@ -23,6 +23,7 @@ pub mod night_audit_postgres;
 pub mod night_audit_worker;
 pub mod payment_status_http;
 pub mod payment_status_postgres;
+pub mod property_cutover_postgres;
 pub(crate) mod pms_command_http;
 pub(crate) mod pms_command_postgres;
 pub mod pms_http;
