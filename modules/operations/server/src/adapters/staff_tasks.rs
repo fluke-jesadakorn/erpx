@@ -75,6 +75,7 @@ pub async fn lock_staff_task_sources(connection: &mut PgConnection) -> Result<()
 }
 
 const TASK_SELECT: &str = "SELECT (to_jsonb(t) || jsonb_build_object(\
+ 'source_post_id',o.post_id,\
  'active_delegation_id',d.id,\
  'active_delegate_user_id',d.delegate_user_id,\
  'active_delegate_name',d.delegate_user_id,\
@@ -82,6 +83,7 @@ const TASK_SELECT: &str = "SELECT (to_jsonb(t) || jsonb_build_object(\
  'active_delegate_reason',d.reason,\
  'active_delegate_version',d.version))::text image \
  FROM staff_tasks t \
+ LEFT JOIN social_task_origins o ON o.task_id=t.id \
  LEFT JOIN LATERAL (SELECT sd.id,sd.delegate_user_id,sd.expires_at,sd.reason,sd.version \
    FROM staff_task_delegations sd \
    WHERE sd.task_id=t.id AND sd.company_id=t.company_id AND sd.status='active' \
@@ -111,7 +113,7 @@ async fn read_task(
 ) -> Result<Option<TaskRow>, Error> {
     let sql = format!(
         "{TASK_SELECT} WHERE t.id=$1 AND t.company_id=$2 AND {} \
-         AND octet_length((to_jsonb(t)||jsonb_build_object('active_delegation_id',d.id,\
+         AND octet_length((to_jsonb(t)||jsonb_build_object('source_post_id',o.post_id,'active_delegation_id',d.id,\
           'active_delegate_user_id',d.delegate_user_id,'active_delegate_name',d.delegate_user_id,\
           'active_delegate_expires_at',d.expires_at,'active_delegate_reason',d.reason,\
           'active_delegate_version',d.version))::text)<={MAX_DETAIL}",

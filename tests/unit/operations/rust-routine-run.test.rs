@@ -44,6 +44,7 @@ impl Repo {
             assignee_user_id: plan.input.assignee_user_id.clone(),
             due_at: plan.due_at,
             project_id: plan.input.project_id.clone(),
+            source_post_id: None,
             start_approvers_json: serde_json::to_string(&plan.input.start_approvers).unwrap(),
             completion_approvers_json: serde_json::to_string(&plan.input.completion_approvers)
                 .unwrap(),

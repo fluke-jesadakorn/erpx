@@ -129,6 +129,11 @@ pub struct TaskRow {
     #[serde(default)]
     pub due_at: Option<i64>,
     pub project_id: Option<String>,
+    /// Collaboration source post (`social_task_origins.post_id`), joined by
+    /// the owner read exactly as the retained TS `taskSelect` derives it.
+    /// `Some` makes the task a service task for route validation.
+    #[serde(default)]
+    pub source_post_id: Option<String>,
     #[serde(default = "empty_json")]
     pub start_approvers_json: String,
     #[serde(default = "empty_json")]
@@ -189,6 +194,11 @@ impl TaskRow {
             && self.schedule_id.is_none()
             && self.start_approvers()?.is_empty()
             && self.completion_approvers()?.is_empty())
+    }
+    /// Retained `!!source_post_id` service-task derivation (TS
+    /// `taskWorkState` route phase and `saveTask` configuration validation).
+    pub fn is_service_task(&self) -> bool {
+        self.source_post_id.is_some()
     }
     pub fn is_terminal(&self) -> bool {
         matches!(self.state.as_str(), "completed" | "cancelled")
@@ -985,6 +995,7 @@ mod tests {
             assignee_user_id: "assignee".into(),
             due_at: Some(1_790_000_000_000),
             project_id: Some("proj-1".into()),
+            source_post_id: None,
             start_approvers_json: "[]".into(),
             completion_approvers_json: "[]".into(),
             state: state.into(),

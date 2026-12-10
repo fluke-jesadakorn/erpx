@@ -31,6 +31,7 @@ fn task() -> TaskRow {
         assignee_user_id: "worker".into(),
         due_at: Some(1_800_000_000_000),
         project_id: None,
+        source_post_id: None,
         start_approvers_json: "[]".into(),
         completion_approvers_json: "[]".into(),
         state: "ready".into(),

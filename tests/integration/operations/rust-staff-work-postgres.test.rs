@@ -3,10 +3,10 @@
 #[path = "../../support/operations/rust-operations-database.rs"]
 mod fixture;
 use erpx_operations_server::public::staff_tasks::{
-    AlertPlan, ApprovalView, PgStaffTaskSources, PgStaffTasks, ProjectFact, RouteFact,
+    AlertPlan, ApprovalView, PgStaffTaskSources, PgStaffTasks, PostFact, ProjectFact, RouteFact,
     SaveTaskCommand, SaveTaskPlan, StaffTaskActor, StaffTaskFactDelegates, StaffTaskFuture,
     StaffTaskRepository, TaskReceipt, TaskScope, TransitionTaskCommand, TransitionTaskPlan,
-    list_tasks, lock_staff_task_sources, plan_transition, staff_task_work_rows,
+    list_tasks, lock_staff_task_sources, plan_transition, staff_task_work_rows, task_detail,
 };
 use erpx_platform_runtime_server::public::postgres::{
     DatabasePool, MigrationTrack, load_migrations, migrate_database,
@@ -447,6 +447,201 @@ async fn staff_task_work_rows_scope_actions_and_blocked_over_postgres() {
                 .unwrap()
                 .is_empty()
         );
+
+        tx.rollback().await.unwrap();
+    })
+    .await;
+}
+
+/// Post-source delegate: `post-readable` reads, every other post is
+/// unreadable (the retained `readablePost` 404 shape), and route calls are
+/// recorded so the `service_task` derivation is observable. A service-task
+/// route is blocked, proving the flag reached the Workflow port.
+struct PostDelegates {
+    routes: Vec<(String, String, bool)>,
+}
+
+impl StaffTaskFactDelegates for PostDelegates {
+    fn same_person<'a>(
+        &'a mut self,
+        unit: Option<&'a mut sqlx::PgConnection>,
+        actor: &'a StaffTaskActor,
+        user_id: &'a str,
+    ) -> StaffTaskFuture<'a, bool, erpx_platform_shared_server::public::BusinessError> {
+        Box::pin(async move {
+            let Some(connection) = unit else {
+                return Ok(actor.user_id == user_id);
+            };
+            Ok(sqlx::query_scalar::<_, bool>("SELECT iam_same_person($1, $2, $3)")
+                .bind(user_id)
+                .bind(&actor.user_id)
+                .bind(&actor.company_id)
+                .fetch_one(&mut *connection)
+                .await
+                .unwrap())
+        })
+    }
+
+    fn readable_post<'a>(
+        &'a mut self,
+        _unit: Option<&'a mut sqlx::PgConnection>,
+        _actor: &'a StaffTaskActor,
+        post_id: &'a str,
+    ) -> StaffTaskFuture<
+        'a,
+        Option<PostFact>,
+        erpx_platform_shared_server::public::BusinessError,
+    > {
+        Box::pin(async move {
+            Ok((post_id == "post-readable").then(|| PostFact {
+                id: post_id.to_owned(),
+                author_id: "author".into(),
+            }))
+        })
+    }
+
+    fn task_route<'a>(
+        &'a mut self,
+        _unit: Option<&'a mut sqlx::PgConnection>,
+        _scope: &'a TaskScope,
+        _creator_user_id: &'a str,
+        assignee_user_id: &'a str,
+        phase: &'a str,
+        _approvers: &'a [String],
+        service_task: bool,
+    ) -> StaffTaskFuture<'a, RouteFact, erpx_platform_shared_server::public::BusinessError> {
+        Box::pin(async move {
+            self.routes
+                .push((assignee_user_id.to_owned(), phase.to_owned(), service_task));
+            Ok(RouteFact {
+                blocked_reason: service_task.then(|| "Service route blocked".to_owned()),
+            })
+        })
+    }
+
+    fn approval_view<'a>(
+        &'a mut self,
+        _unit: Option<&'a mut sqlx::PgConnection>,
+        _actor: &'a StaffTaskActor,
+        _task: &'a erpx_operations_server::public::staff_tasks::TaskRow,
+    ) -> StaffTaskFuture<'a, ApprovalView, erpx_platform_shared_server::public::BusinessError> {
+        Box::pin(async move {
+            Ok(ApprovalView {
+                state: "pending".into(),
+                phase: Some("start".into()),
+                can_decide: false,
+                blocked_reason: None,
+                steps: serde_json::json!([]),
+            })
+        })
+    }
+
+    fn attachments<'a>(
+        &'a mut self,
+        _unit: Option<&'a mut sqlx::PgConnection>,
+        _actor: &'a StaffTaskActor,
+        _task_id: &'a str,
+    ) -> StaffTaskFuture<
+        'a,
+        Vec<erpx_operations_server::public::staff_tasks::AttachmentRow>,
+        erpx_platform_shared_server::public::BusinessError,
+    > {
+        Box::pin(async move { Ok(Vec::new()) })
+    }
+
+    fn person_name<'a>(
+        &'a mut self,
+        _unit: Option<&'a mut sqlx::PgConnection>,
+        _company_id: &'a str,
+        _user_id: &'a str,
+    ) -> StaffTaskFuture<'a, Option<String>, erpx_platform_shared_server::public::BusinessError> {
+        Box::pin(async move { Ok(None) })
+    }
+}
+
+#[tokio::test]
+async fn work_rows_skip_unreadable_post_tasks_and_derive_service_route_flag() {
+    fixture::with_database(2, |holding| async move {
+        migrate(&holding).await;
+        sqlx::raw_sql(
+            "INSERT INTO staff_tasks(id,company_id,branch_id,department_id,title,creator_user_id,\
+             assignee_user_id,due_at,start_approvers_json,state,version,created_at,updated_at) VALUES\
+             ('task-post-readable','company','branch','department','Post readable','creator','worker-r',1790000000000,'[\"approver\"]','draft',1,0,300),\
+             ('task-post-unreadable','company','branch','department','Post unreadable','creator','worker-u',1790000000000,'[\"approver\"]','draft',1,0,200),\
+             ('task-plain','company','branch','department','Plain','creator','worker-p',1790000000000,'[\"approver\"]','draft',1,0,100);\
+             INSERT INTO social_posts(id,author_id,author_name,company_id,body,state,created_at,updated_at) VALUES\
+             ('post-readable','author','Author','company','Readable source post','published',0,0),\
+             ('post-unreadable','author','Author','company','Unreadable source post','published',0,0);\
+             INSERT INTO social_task_origins(post_id,task_id,source_version,source_hash,created_by,created_at) VALUES\
+             ('post-readable','task-post-readable',1,'hash-r','creator',0),\
+             ('post-unreadable','task-post-unreadable',1,'hash-u','creator',0);",
+        )
+        .execute(holding.raw())
+        .await
+        .unwrap();
+
+        let mut tx = serializable(&holding).await;
+        lock_staff_task_sources(&mut tx).await.unwrap();
+        let mut repository = PgStaffTasks::new(&mut tx);
+        let mut sources = PgStaffTaskSources::new(PostDelegates { routes: Vec::new() });
+        let now = NOW.load(Ordering::SeqCst);
+        let rows = staff_task_work_rows(&actor(), &mut repository, &mut sources, now)
+            .await
+            .unwrap();
+        let ids: Vec<&str> = rows.iter().map(|row| row.id.as_str()).collect();
+        assert!(ids.contains(&"task-post-readable"), "readable post kept: {ids:?}");
+        assert!(ids.contains(&"task-plain"), "plain task kept: {ids:?}");
+        assert!(
+            !ids.contains(&"task-post-unreadable"),
+            "unreadable post task skipped exactly as retained listTasks: {ids:?}"
+        );
+        let readable = rows
+            .iter()
+            .find(|row| row.id == "task-post-readable")
+            .unwrap();
+        assert_eq!(
+            readable.blocked_reason.as_deref(),
+            Some("Service route blocked"),
+            "post-sourced draft derives service_task=true at route phase"
+        );
+        let plain = rows.iter().find(|row| row.id == "task-plain").unwrap();
+        assert_eq!(plain.blocked_reason, None, "plain draft derives service_task=false");
+        let routes = &sources.delegates().routes;
+        assert!(
+            routes.contains(&("worker-r".to_owned(), "start".to_owned(), true)),
+            "recorded service route for post task: {routes:?}"
+        );
+        assert!(
+            routes.contains(&("worker-p".to_owned(), "start".to_owned(), false)),
+            "recorded plain route for plain task: {routes:?}"
+        );
+        assert!(
+            !routes.iter().any(|(assignee, _, _)| assignee == "worker-u"),
+            "unreadable task never reaches route phase: {routes:?}"
+        );
+
+        // Detail parity (retained getTask): unreadable source refuses with
+        // the readablePost 404; readable source reads.
+        let error = task_detail(&actor(), &mut repository, &mut sources, "task-post-unreadable", now)
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(
+                error,
+                erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(
+                    erpx_platform_shared_server::public::BusinessError {
+                        code: "POST_NOT_FOUND",
+                        ..
+                    }
+                )
+            ),
+            "unreadable detail refuses POST_NOT_FOUND: {error:?}"
+        );
+        let detail = task_detail(&actor(), &mut repository, &mut sources, "task-post-readable", now)
+            .await
+            .unwrap();
+        assert_eq!(detail.task.id, "task-post-readable");
+        assert_eq!(detail.task.source_post_id.as_deref(), Some("post-readable"));
 
         tx.rollback().await.unwrap();
     })

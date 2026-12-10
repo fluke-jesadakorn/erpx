@@ -551,6 +551,18 @@ where
         }
         let access = facts(actor, &row, repository, sources).await?;
         if access.can_read() {
+            // Retained `listTasks` source filter (TS staff-tasks.ts:75-76):
+            // a collaboration-sourced row whose post is no longer readable
+            // by this actor is skipped exactly like a 404 `readablePost`;
+            // any other source error propagates.
+            if let Some(post_id) = row.source_post_id.as_deref() {
+                let fact = sources
+                    .readable_post(repository.connection(), actor, post_id)
+                    .await?;
+                if fact.is_none() {
+                    continue;
+                }
+            }
             visible.push(row);
         }
         if visible.len() == MAX_LIST {
@@ -567,10 +579,10 @@ where
 /// assignee/project display names. A `Forbidden`/`NotFound` read
 /// refusal (no `records.read` / no `operations` module) returns an
 /// empty queue; a stale context propagates. Source-row readability
-/// (`readablePost`) is not applied: the native task row carries no
-/// source-post field, so collaboration-sourced rows cannot be
-/// filtered here — composition retains that check with its richer
-/// row source.
+/// is applied by `list_tasks` exactly as retained `listTasks` (rows
+/// whose collaboration post is unreadable are skipped; other source
+/// errors propagate), and the route-phase `service_task` flag is the
+/// retained `!!source_post_id` derivation.
 pub async fn staff_task_work_rows<R, S>(
     actor: &StaffTaskActor,
     repository: &mut R,
@@ -629,7 +641,7 @@ where
                         &row.assignee_user_id,
                         phase,
                         &approvers,
-                        false,
+                        row.is_service_task(),
                     )
                     .await?;
                 blocked = route.blocked_reason;
@@ -681,6 +693,22 @@ where
         .await?
         .ok_or_else(task_not_found)?;
     let access = require_visible(actor, &row, repository, sources).await?;
+    // Retained `getTask` source guard (TS staff-tasks.ts:207-208): an
+    // unreadable collaboration source post refuses the detail read with
+    // the same 404 `readablePost` raises; other source errors propagate.
+    if let Some(post_id) = row.source_post_id.as_deref() {
+        let fact = sources
+            .readable_post(repository.connection(), actor, post_id)
+            .await?;
+        if fact.is_none() {
+            return Err(BusinessError::new(
+                FailureKind::NotFound,
+                "POST_NOT_FOUND",
+                "This post is unavailable.",
+            )
+            .into());
+        }
+    }
     let approval = sources
         .approval_view(repository.connection(), actor, &row)
         .await?;
@@ -991,7 +1019,12 @@ where
             .and_then(|row| row.department_id.clone())
             .or_else(|| staff.department_id.clone()),
     };
-    let service_task = false;
+    // Retained `saveTask` derivation (TS staff-tasks.ts:150):
+    // `!!(source || current?.source_post_id)`.
+    let service_task = input.source.is_some()
+        || current
+            .as_ref()
+            .is_some_and(|row| row.is_service_task());
     let phases = [
         ("start", input.start_approvers.as_slice()),
         ("completion", input.completion_approvers.as_slice()),
@@ -1109,6 +1142,7 @@ fn routine_task_row(
         assignee_user_id: input.assignee_user_id.clone(),
         due_at: routine.due_at_millis.or(input.due_millis()?),
         project_id: input.project_id.clone(),
+        source_post_id: None,
         start_approvers_json: serde_json::to_string(&input.start_approvers).map_err(|_| {
             BusinessError::invalid("TASK_FIELDS_INVALID", "The approval route is invalid.")
         })?,
