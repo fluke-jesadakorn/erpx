@@ -9581,6 +9581,16 @@
         "commit": "9d6d660f9",
         "bundles": [],
         "evidence": "Local takeover: the two remaining sushi workers (commerce composition suite conversion, collaboration operational-exception slice B) were interrupted with WIP preserved (commerce test-infra edits + run logs in .scratch/dev/verify/commerce-suite-run*.log showing a boot-build loop at run10; collaboration had no edits yet). Their slices were handed to Muse Ember 1.1 balanced across providers: meta takes over the commerce suite (ses_da17cd6cbffe5QJy1cePeTZPo7), opencode takes over collaboration slice B (ses_da17cc94dffe2b6C7UwINA4qjR), bringing active capacity to meta 3 / opencode 3 / opencode-go 3 with no local workers. Per-provider 150M/min ceilings and gradual +1 ramp with rate-limit backoff remain in force."
+      },
+      {
+        "at": "2026-12-10T06:08:47.378Z",
+        "commit": "5a0f4eae960d188331b0fac3d2df8847de71155a",
+        "bundles": [
+          "cutover.work_projection.feed-navigation-runtime",
+          "cutover.crm.oasis-link-quote",
+          "cutover.collaboration.inbox-notifications-route"
+        ],
+        "evidence": "Five merges. Sales e959353dc: customerFollowupWork port (purchase-filtered list/filter/authority via registered plans, deny-to-empty); sales lib 105/0. Procurement 6e5b9c05c: rfqWork+supplierPromiseWork ports over RD_RFQ_WORK_ROWS/RD_PROMISE_WORK_ROWS with independence/purchase overlays; procurement lib 97/0 (rfq_transition_stage.rs preserved WIP excluded from the commit). Workflow order 78520ade7: PgOrderFlowResolver guarded by the commerce contract (remaps, decoration, skip mapping); workflow lib 105/0. Invoice ports 86bf975f2: finance legacy fence/record/journal reads, records definitions-request, people-payroll spendingUsers; all three libs green (finance 258, records 122, people 331). CRM a5a7a91b0: intake descriptors + owner prepares + retained lead-create for all 7 commands; crm lib 119/0, identity-family PG 2/2. Collab takeover 48e88cee0: ExceptionSourcePolicy port + five-kind re-proof with fail-closed unbound semantics; collaboration lib 292/0, operations lib 152/0, inbox PG 16/16. Catalogue 5a0f4eae9 registers sales-followup and procurement-work suites (unit/PG green under the official runner). Ramp refilled +1 per muse provider with no rate-limit errors observed; locals remain 0."
       }
     ],
     "historicalExecutionPlans": [
