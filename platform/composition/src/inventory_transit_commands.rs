@@ -815,7 +815,19 @@ impl<C: Clock + Sync> PgOwnerCommandEffects for Effects<'_, C> {
                 .await?;
                 self.evidence = evidence;
                 self.parent_transfer = parent;
-                Prepared::Receive(plan_receive(&source, input)?)
+                let person_ids: Vec<String> = self
+                    .current
+                    .command_iam_metadata()
+                    .person_user_ids
+                    .iter()
+                    .map(|id| id.as_str().to_owned())
+                    .collect();
+                Prepared::Receive(plan_receive(
+                    &source,
+                    input,
+                    self.current.user_id().as_str(),
+                    &person_ids,
+                )?)
             }
             TransitWrite::Loss(input) => {
                 let (evidence, parent) = prepare_evidence(
@@ -830,7 +842,19 @@ impl<C: Clock + Sync> PgOwnerCommandEffects for Effects<'_, C> {
                 .await?;
                 self.evidence = evidence;
                 self.parent_transfer = parent;
-                Prepared::Loss(plan_loss_request(&source, input)?)
+                let person_ids: Vec<String> = self
+                    .current
+                    .command_iam_metadata()
+                    .person_user_ids
+                    .iter()
+                    .map(|id| id.as_str().to_owned())
+                    .collect();
+                Prepared::Loss(plan_loss_request(
+                    &source,
+                    input,
+                    self.current.user_id().as_str(),
+                    &person_ids,
+                )?)
             }
             TransitWrite::Decide(input) => {
                 let lots = read_proposed_loss_lots(c, &input.proposal_id).await?;

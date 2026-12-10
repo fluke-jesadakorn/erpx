@@ -4011,8 +4011,8 @@ async fn assemble_checked(
                 .flatten();
                 let mode = crate::finance_journal_detail::finance_purchase_mode(config.environment())
                     .map_err(|_| "PRIVATE_API_FINANCE_CONFIGURATION_INVALID")?;
-                let read_only = std::env::var("ERPX_ATTACHMENTS_V2").as_deref() != Ok("true")
-                    && std::env::var("ERPX_ATTACHMENTS_READ_ONLY").as_deref() == Ok("true");
+                let read_only =
+                    erpx_files_server::public::attachment_features::attachments_v2_read_only();
                 let messaging_mode = crate::messaging_attachment_history::messaging_attachment_package_mode(
                     config.environment(),
                 );
@@ -10528,6 +10528,7 @@ async fn assemble_checked(
                         config.policy.clone(),
                         Arc::new(FieldServiceReadScopeHeaders),
                         transfer_targets,
+                        matches!(config.profile, Profile::Test),
                     )
                     .map_err(|_| "PRIVATE_API_INVENTORY_TRANSFER_CONFIGURATION_INVALID")?,
                 );

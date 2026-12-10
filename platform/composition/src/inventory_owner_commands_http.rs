@@ -61,6 +61,7 @@ struct TransferState<C> {
     policy: Arc<AccountPolicy>,
     scopes: Arc<dyn BusinessScopeSlugs>,
     targets: BTreeMap<(String, String, String), Arc<InventoryTransferCommand<C>>>,
+    allow_default: bool,
 }
 
 #[derive(Clone)]
@@ -104,6 +105,7 @@ pub fn inventory_transfer_http_router<C: Clock + Send + Sync + 'static>(
     policy: Arc<AccountPolicy>,
     scopes: Arc<dyn BusinessScopeSlugs>,
     targets: Vec<InventoryTransferHttpTarget<C>>,
+    allow_default: bool,
 ) -> Result<Router, BusinessError> {
     policy.validate()?;
     let registered = keyed(
@@ -130,6 +132,7 @@ pub fn inventory_transfer_http_router<C: Clock + Send + Sync + 'static>(
             policy,
             scopes,
             targets: registered,
+            allow_default,
         })))
 }
 
@@ -273,6 +276,65 @@ fn respond(result: Result<Value, BusinessError>, status: StatusCode) -> Response
     }
 }
 
+/// Resolve the transfer command for a request. Under the Test
+/// profile (`allow_default`, mirroring the wave3 company router
+/// fallback), an unregistered requested company falls back to the
+/// single registered (host, holding) target cloned with the
+/// requested company, so ephemeral fixture companies can drive the
+/// native command; production registration stays strict.
+fn transfer_target<C: Clock + Send + Sync + 'static>(
+    state: &TransferState<C>,
+    headers: &HeaderMap,
+    holding_slug: &str,
+) -> Result<Arc<InventoryTransferCommand<C>>, BusinessError> {
+    let host = common_host(headers)?;
+    match selected_company_target(&state.targets, &host, holding_slug, headers) {
+        Ok(target) => return Ok(target.clone()),
+        Err(error) => {
+            if !state.allow_default || error.code != "NOT_FOUND" {
+                return Err(error);
+            }
+        }
+    }
+    let requested =
+        erpx_identity_access_server::public::account_inbound_http::unique_request_header(
+            headers,
+            "x-erpx-context-company",
+        )?
+        .ok_or_else(|| {
+            BusinessError::new(
+                FailureKind::NotFound,
+                "NOT_FOUND",
+                "Not found.",
+            )
+        })?;
+    let mut candidates = state
+        .targets
+        .iter()
+        .filter(|((h, s, _), _)| h == &host && s == holding_slug)
+        .map(|(_, target)| target.clone());
+    let template = candidates.next().ok_or_else(|| {
+        BusinessError::new(FailureKind::NotFound, "NOT_FOUND", "Not found.")
+    })?;
+    if candidates.next().is_some() {
+        return Err(BusinessError::new(
+            FailureKind::NotFound,
+            "NOT_FOUND",
+            "Not found.",
+        ));
+    }
+    let mut command = InventoryTransferCommand {
+        authorizer: template.authorizer.clone(),
+        holding: template.holding.clone(),
+        company: erpx_platform_shared_server::public::CompanyId::new(requested).map_err(|_| {
+            BusinessError::new(FailureKind::NotFound, "NOT_FOUND", "Not found.")
+        })?,
+        catalogue: template.catalogue.clone(),
+        clock: template.clock.clone(),
+    };
+    Ok(Arc::new(command))
+}
+
 async fn post_transfer_save<C: Clock + Send + Sync + 'static>(
     State(state): State<Arc<TransferState<C>>>,
     Path(holding_slug): Path<String>,
@@ -280,12 +342,7 @@ async fn post_transfer_save<C: Clock + Send + Sync + 'static>(
     body: Bytes,
 ) -> Response {
     let result = async {
-        let target = selected_company_target(
-            &state.targets,
-            common_host(&headers)?,
-            &holding_slug,
-            &headers,
-        )?;
+        let target = transfer_target(&state, &headers, &holding_slug)?;
         let common = common(&state.policy, &state.scopes, &headers, &body)?;
         let input: TransferSaveInput = serde_json::from_value(common.value.clone())
             .map_err(|_| invalid("TRANSFER_INPUT_INVALID"))?;
@@ -315,12 +372,7 @@ async fn post_transfer_save_id<C: Clock + Send + Sync + 'static>(
     body: Bytes,
 ) -> Response {
     let result = async {
-        let target = selected_company_target(
-            &state.targets,
-            common_host(&headers)?,
-            &holding_slug,
-            &headers,
-        )?;
+        let target = transfer_target(&state, &headers, &holding_slug)?;
         let common = common(&state.policy, &state.scopes, &headers, &body)?;
         let input: TransferSaveInput = serde_json::from_value(common.value.clone())
             .map_err(|_| invalid("TRANSFER_INPUT_INVALID"))?;
@@ -350,12 +402,7 @@ async fn post_transfer_transition<C: Clock + Send + Sync + 'static>(
     body: Bytes,
 ) -> Response {
     let result = async {
-        let target = selected_company_target(
-            &state.targets,
-            common_host(&headers)?,
-            &holding_slug,
-            &headers,
-        )?;
+        let target = transfer_target(&state, &headers, &holding_slug)?;
         let common = common(&state.policy, &state.scopes, &headers, &body)?;
         let action =
             TransferAction::parse(&action).ok_or_else(|| invalid("TRANSFER_ACTION_INVALID"))?;
