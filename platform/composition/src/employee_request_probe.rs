@@ -181,18 +181,10 @@ impl<'c> EmployeeRequestAccessPorts for EmployeeRequestPortsImpl<'c> {
             // Retained permissionForRoles(["holding_owner"]): first
             // customer-namespace catalog entry whose roles are exactly
             // holding_owner.
-            let catalog = erpx_identity_access_server::public::permission_catalog::permission_catalog()?;
-            let permission = catalog
-                .definitions()
-                .iter()
-                .find(|definition| {
-                    definition.namespace
-                        == erpx_identity_access_server::public::permission_catalog::PermissionNamespace::Customer
-                        && definition.roles.len() == 1
-                        && definition.roles[0] == "holding_owner"
-                })
-                .map(|definition| definition.id.clone())
-                .unwrap_or_else(|| "unavailable".to_owned());
+            let permission =
+                erpx_identity_access_server::public::permission_catalog::permission_for_roles(&[
+                    "holding_owner",
+                ]);
             let row = sqlx::query(sqlx::AssertSqlSafe(renumber(
                 erpx_identity_access_server::public::control_read_plan::SQL_STAFF_COMPANY_AUTHORITY,
             )))
