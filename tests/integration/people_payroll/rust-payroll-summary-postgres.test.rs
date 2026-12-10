@@ -6,9 +6,10 @@
 mod fixture;
 
 use erpx_people_payroll_server::public::payroll_summary::{
-    PayrollReadActor, PgPayrollRead, payroll_runs, payroll_summary, payroll_work_rows,
-    payroll_history, payroll_work_rows_on,
+    PayrollReadActor, PgPayrollRead, payroll_history, payroll_runs, payroll_summary,
+    payroll_work_rows, payroll_work_rows_on,
 };
+use erpx_people_payroll_server::public::payroll_work_rows::read_payroll_other_flow_work_rows_pg;
 use erpx_platform_runtime_server::public::postgres::{
     DatabasePool, MigrationTrack, PgTransactionError, PgUnitOfWork, TransactionOptions,
     load_migrations, migrate_database,
@@ -75,20 +76,35 @@ async fn history_pages_preserve_full_rows_cursor_and_company_authority() {
 async fn history_safe_integer_boundaries_match_legacy_reader_acceptance() {
     fixture::with_database(2, |pool| async move {
         setup(&pool).await;
-        for value in [9_007_199_254_740_991_i64, -9_007_199_254_740_991, 9_007_199_254_740_992, -9_007_199_254_740_992] {
-            sqlx::query("UPDATE hr_payroll_runs SET created_at=$1 WHERE id='run-nov-thb'").bind(value).execute(pool.raw()).await.unwrap();
+        for value in [
+            9_007_199_254_740_991_i64,
+            -9_007_199_254_740_991,
+            9_007_199_254_740_992,
+            -9_007_199_254_740_992,
+        ] {
+            sqlx::query("UPDATE hr_payroll_runs SET created_at=$1 WHERE id='run-nov-thb'")
+                .bind(value)
+                .execute(pool.raw())
+                .await
+                .unwrap();
             let current = actor("company", &["payroll.read"]);
-            let native = PgUnitOfWork::new(pool.clone()).run::<_, BusinessError, _>(TransactionOptions::default(), move |c| {
-                let current = current.clone();
-                Box::pin(async move { payroll_history(c, &current, None, NOW).await })
-            }).await;
+            let native = PgUnitOfWork::new(pool.clone())
+                .run::<_, BusinessError, _>(TransactionOptions::default(), move |c| {
+                    let current = current.clone();
+                    Box::pin(async move { payroll_history(c, &current, None, NOW).await })
+                })
+                .await;
             if value.unsigned_abs() <= 9_007_199_254_740_991 {
                 assert!(!native.unwrap().items.is_empty());
             } else {
-                assert_eq!(business(native.unwrap_err()).code, "DATABASE_NUMBER_OUT_OF_RANGE");
+                assert_eq!(
+                    business(native.unwrap_err()).code,
+                    "DATABASE_NUMBER_OUT_OF_RANGE"
+                );
             }
         }
-    }).await;
+    })
+    .await;
 }
 
 #[tokio::test]
@@ -151,7 +167,8 @@ fn actor(company: &str, permissions: &[&str]) -> PayrollReadActor {
 }
 
 async fn setup(pool: &DatabasePool) {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
+    let root =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
     let files = load_migrations(root, MigrationTrack::HoldingWrite)
         .await
         .unwrap();
@@ -424,13 +441,9 @@ async fn in_process_work_rows_require_the_callers_serializable_transaction_and_c
         setup(&pool).await;
 
         let mut outside = pool.raw().acquire().await.unwrap();
-        let error = payroll_work_rows_on(
-            &mut outside,
-            &actor("company", &["payroll.read"]),
-            NOW,
-        )
-        .await
-        .unwrap_err();
+        let error = payroll_work_rows_on(&mut outside, &actor("company", &["payroll.read"]), NOW)
+            .await
+            .unwrap_err();
         assert_eq!(error.code, "PAYROLL_READ_TRANSACTION_REQUIRED");
         drop(outside);
 
@@ -477,6 +490,64 @@ async fn in_process_work_rows_require_the_callers_serializable_transaction_and_c
                         .await
                         .unwrap_err();
                     assert_eq!(error.code, "WORK_CONTEXT_CHANGED");
+                    Ok(())
+                })
+            })
+            .await
+            .unwrap();
+    })
+    .await;
+}
+
+/// The Work Projection `otherFlowWork` payroll arm maps the owner
+/// work rows field-for-field (title = pay_date, archive/source
+/// predicates inert) on the caller's serializable unit; a foreign
+/// Company sees only its own runs and a denied actor propagates
+/// unchanged.
+#[tokio::test]
+async fn other_flow_work_rows_map_owner_rows_and_scope() {
+    fixture::with_database(2, |pool| async move {
+        setup(&pool).await;
+        PgUnitOfWork::new(pool.clone())
+            .run::<(), BusinessError, _>(TransactionOptions::default(), move |connection| {
+                Box::pin(async move {
+                    let current = actor("company", &["payroll.read"]);
+                    let rows =
+                        read_payroll_other_flow_work_rows_pg(&mut *connection, &current, NOW)
+                            .await?;
+                    assert_eq!(
+                        rows.iter().map(|row| row.id.as_str()).collect::<Vec<_>>(),
+                        vec!["run-nov-thb", "run-oct-usd", "run-oct-thb"]
+                    );
+                    assert_eq!(rows[0].title, "2026-11-30");
+                    assert_eq!(rows[0].updated_at, 3);
+                    assert_eq!(rows[0].archived_at, None);
+                    assert_eq!(rows[0].source_type, None);
+                    assert_eq!(rows[0].created_by.as_deref(), Some("user"));
+
+                    let foreign = actor("foreign", &["payroll.read"]);
+                    let rows =
+                        read_payroll_other_flow_work_rows_pg(&mut *connection, &foreign, NOW)
+                            .await?;
+                    assert_eq!(
+                        rows.iter().map(|row| row.id.as_str()).collect::<Vec<_>>(),
+                        vec!["run-foreign"]
+                    );
+
+                    let denied = actor("company", &["payroll.payment.read"]);
+                    let error =
+                        read_payroll_other_flow_work_rows_pg(&mut *connection, &denied, NOW)
+                            .await
+                            .unwrap_err();
+                    match error {
+                        PgTransactionError::Business(error) => {
+                            assert_eq!(error.code, "PERMISSION_REQUIRED");
+                            assert_eq!(error.kind, FailureKind::Forbidden);
+                        }
+                        PgTransactionError::Persistence(_) => {
+                            panic!("business error must stay business")
+                        }
+                    }
                     Ok(())
                 })
             })
