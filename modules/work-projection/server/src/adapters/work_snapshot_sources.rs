@@ -156,6 +156,9 @@ pub fn approval_items(rows: &[ApprovalQueueRow]) -> Vec<WorkItemFact> {
         .collect()
 }
 
+/// Mirrors `operationsExceptionWork`: the owner row already carries the
+/// retained title/detail/status/due/responsible/next-action presentation,
+/// and the retained href is `/operations/{id}`.
 pub fn operation_exception_items(items: &[ExceptionWork]) -> Vec<WorkItemFact> {
     items
         .iter()
@@ -164,7 +167,7 @@ pub fn operation_exception_items(items: &[ExceptionWork]) -> Vec<WorkItemFact> {
                 "operations_exception",
                 value.kind,
                 &value.id,
-                "",
+                &format!("/operations/{}", value.id),
                 value.queue,
                 value.can_act,
                 value.updated_at,
@@ -174,11 +177,23 @@ pub fn operation_exception_items(items: &[ExceptionWork]) -> Vec<WorkItemFact> {
                 .iter()
                 .map(|v| (*v).to_owned())
                 .collect();
+            fact.presentation = Some(WorkItemPresentation {
+                title: value.title.clone(),
+                detail: value.detail.clone(),
+                status: value.status.clone(),
+                due_at: (value.due_at != 0).then_some(value.due_at),
+                responsible_queue: value.responsible_queue.to_owned(),
+                next_action: value.next_action.to_owned(),
+                blocker: None,
+            });
             fact
         })
         .collect()
 }
 
+/// Mirrors `collaborationActionWork`: the owner row already carries the
+/// retained presentation, and the retained item has no `actionKind` — the
+/// display next-action belongs in presentation, never in `action_kind`.
 pub fn collaboration_action_items(items: &[ActionWork]) -> Vec<WorkItemFact> {
     items
         .iter()
@@ -197,7 +212,15 @@ pub fn collaboration_action_items(items: &[ActionWork]) -> Vec<WorkItemFact> {
                 .iter()
                 .map(|v| (*v).to_owned())
                 .collect();
-            fact.action_kind = Some(value.next_action.to_owned());
+            fact.presentation = Some(WorkItemPresentation {
+                title: value.title.clone(),
+                detail: value.detail.clone(),
+                status: value.status.clone(),
+                due_at: (value.due_at != 0).then_some(value.due_at),
+                responsible_queue: value.responsible_queue.to_owned(),
+                next_action: value.next_action.to_owned(),
+                blocker: value.blocker.map(str::to_owned),
+            });
             fact
         })
         .collect()
@@ -1766,12 +1789,46 @@ mod tests {
         let operation = operation_exception_items(&[exception]);
         assert_eq!(operation[0].queue, WorkQueue::Todo);
         assert_eq!(operation[0].updated_at, 11);
+        assert_eq!(operation[0].href, "/operations/exception-1");
+        let presentation = operation[0].presentation.as_ref().unwrap();
+        assert_eq!(presentation.title, "Exception");
+        assert_eq!(presentation.next_action, "Acknowledge the exception");
+        assert_eq!(presentation.due_at, Some(12));
+        assert!(operation_exception_items(&[]).is_empty());
         let collaboration = collaboration_action_items(&[action]);
-        assert_eq!(
-            collaboration[0].action_kind.as_deref(),
-            Some("Complete with evidence")
-        );
+        // The retained item carries no actionKind: the display next-action
+        // is presentation, never an action kind.
+        assert_eq!(collaboration[0].action_kind, None);
+        let presentation = collaboration[0].presentation.as_ref().unwrap();
+        assert_eq!(presentation.next_action, "Complete with evidence");
+        assert_eq!(presentation.responsible_queue, "Assigned action owner");
+        assert_eq!(presentation.due_at, Some(22));
         assert_eq!(collaboration[0].relationships, ["assigned"]);
+        assert!(collaboration_action_items(&[]).is_empty());
+        let blocked = erpx_collaboration_server::public::collaboration_work::ActionWork {
+            id: "action-2".into(),
+            kind: "collaboration_action",
+            title: "Blocked".into(),
+            detail: "Detail".into(),
+            href: "/collaboration".into(),
+            status: "open".into(),
+            updated_at: 23,
+            due_at: 0,
+            queue: "waiting",
+            can_act: false,
+            responsible_queue: "Assigned action owner",
+            next_action: "Review routing and source context",
+            blocker: Some("Assigned owner is no longer eligible; reviewer reassignment is required"),
+            relationships: vec!["team"],
+        };
+        let blocked = collaboration_action_items(&[blocked]);
+        let presentation = blocked[0].presentation.as_ref().unwrap();
+        assert_eq!(
+            presentation.blocker.as_deref(),
+            Some("Assigned owner is no longer eligible; reviewer reassignment is required")
+        );
+        assert_eq!(presentation.due_at, None, "zero due sentinel stays unset");
+        assert_eq!(blocked[0].queue, WorkQueue::Waiting);
         let financial = field_financial_items(&[field]);
         assert_eq!(financial[0].id, "field_financial:invoice-1");
         assert_eq!(financial[0].kind, "invoice");

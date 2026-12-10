@@ -7,16 +7,19 @@ use crate::adapters::work_snapshot_sources::{
     BenefitWorkRows, CustomerDuplicateAuthority, ExpenseWorkAuthority, ExpenseWorkRow,
     LeaveWorkRow, QualityWorkAuthority, StaffTaskWorkRow, StockCountWorkAuthority,
     StockCountWorkRow, TransferWorkAuthority, TransferWorkRow, approval_items,
-    benefit_election_items, customer_duplicate_items, expense_items, field_service_items,
-    leave_items, learning_assignment_items, maintenance_items, marketing_candidate_items,
+    benefit_election_items, collaboration_action_items, customer_duplicate_items,
+    expense_items, field_service_items, leave_items, learning_assignment_items,
+    maintenance_items, marketing_candidate_items, operation_exception_items,
     organization_workspace_change_items, preventive_plan_items, quality_hold_items,
     redact_benefit_items, staff_task_items, stock_count_items, support_incident_items,
     support_session_items, support_ticket_items, transfer_items,
 };
+use erpx_collaboration_server::public::collaboration_work::ActionWork;
 use erpx_customer_authority_server::public::duplicates::DuplicateReviewRow;
 use erpx_field_service_server::public::work::FieldServiceWorkItem;
 use erpx_learning_server::public::learning::AssignmentRow;
 use erpx_marketing_server::public::lead_candidate::MarketingLeadCandidateRow;
+use erpx_operations_server::public::field_exceptions::ExceptionWork;
 use erpx_quality_server::public::quality_read::QualityHold;
 use erpx_support_server::public::incident::IncidentWorkItem;
 use erpx_support_server::public::session::SessionWorkItem;
@@ -63,8 +66,6 @@ const UNAVAILABLE_SOURCES: &[&str] = &[
     "supportAlertWork",
     "supportPolicyWork",
     "projectHandoffWork",
-    "collaborationActionWork",
-    "operationsExceptionWork",
     "talentWork",
     "manufacturingWork",
     "customerAccessWork",
@@ -142,7 +143,7 @@ fn domain_unavailable_labels(beta: bool, modules: &[String], probe_bound: bool) 
 }
 
 /// Retained `WorkSource` readers composed through [`DomainWorkProbe`]
-/// (F4 batch 1), in retained job order: `(source name, production module,
+/// (F4 batches 1–2), in retained job order: `(source name, production module,
 /// beta skips the job)`. Their unavailable identity is the `WorkSource`
 /// name itself, unlike the F3 domain labels. `legalWork` is deliberately
 /// not here: its retained mapper covers only the records branch, while the
@@ -152,6 +153,8 @@ const PROBE_WORK_SOURCES: &[(&str, &str, bool)] = &[
     ("supportWork", "support", true),
     ("supportSessionWork", "support", true),
     ("fieldServiceWork", "field_service", true),
+    ("collaborationActionWork", "collaboration", true),
+    ("operationsExceptionWork", "operations", true),
     ("learningWork", "learning", true),
     ("benefitWork", "benefits", true),
     ("marketingWork", "marketing", true),
@@ -300,6 +303,18 @@ pub trait DomainWorkProbe: Send + Sync {
         current: &'a AuthorizedWorkContext,
         now: TimestampMillis,
     ) -> PgWorkFuture<'a, Vec<QualityHold>, BusinessError>;
+    fn collaboration_action_rows<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        current: &'a AuthorizedWorkContext,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Vec<ActionWork>, BusinessError>;
+    fn operations_exception_rows<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        current: &'a AuthorizedWorkContext,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Vec<ExceptionWork>, BusinessError>;
 }
 
 fn approval_actor(current: &AuthorizedWorkContext) -> ApprovalOversightActor {
@@ -600,9 +615,28 @@ pub async fn read_native_work_snapshot_with_domain_probe(
             .await?;
             items.extend(field_service_items(&rows));
         }
-        // The retained Learning and Marketing owner reads return an empty
-        // queue without `records.read`; the bound probe is not consulted.
+        // The retained Collaboration, Operations-exception, Learning and
+        // Marketing owner reads return an empty queue without
+        // `records.read`; the bound probe is not consulted for them.
         let can_read_records = current.has_permission("records.read");
+        if can_read_records && domain_source_applicable(beta, modules, "collaboration", true) {
+            let rows = probe_rows(
+                probe.collaboration_action_rows(connection, current, now),
+                "collaborationActionWork",
+                &mut degraded_sources,
+            )
+            .await?;
+            items.extend(collaboration_action_items(&rows));
+        }
+        if can_read_records && domain_source_applicable(beta, modules, "operations", true) {
+            let rows = probe_rows(
+                probe.operations_exception_rows(connection, current, now),
+                "operationsExceptionWork",
+                &mut degraded_sources,
+            )
+            .await?;
+            items.extend(operation_exception_items(&rows));
+        }
         if can_read_records && domain_source_applicable(beta, modules, "learning", true) {
             let rows = probe_rows(
                 probe.learning_assignment_rows(connection, current, now),
@@ -799,6 +833,8 @@ mod tests {
                         | "supportWork"
                         | "supportSessionWork"
                         | "fieldServiceWork"
+                        | "collaborationActionWork"
+                        | "operationsExceptionWork"
                         | "learningWork"
                         | "benefitWork"
                         | "marketingWork"
@@ -879,6 +915,8 @@ mod tests {
         let all = modules(&[
             "support",
             "field_service",
+            "collaboration",
+            "operations",
             "learning",
             "benefits",
             "marketing",
@@ -892,6 +930,8 @@ mod tests {
                 "supportWork",
                 "supportSessionWork",
                 "fieldServiceWork",
+                "collaborationActionWork",
+                "operationsExceptionWork",
                 "learningWork",
                 "benefitWork",
                 "marketingWork",
@@ -899,7 +939,7 @@ mod tests {
                 "qualityWork",
             ]
         );
-        // Every F4 batch-1 job is skipped for beta actors: absent, not gaps.
+        // Every F4 job is skipped for beta actors: absent, not gaps.
         assert!(probe_work_unavailable_labels(true, &all, false).is_empty());
         // Disabled modules leave no gap for their sources.
         assert_eq!(
