@@ -9630,6 +9630,14 @@
           "cutover.work_projection.feed-navigation-runtime"
         ],
         "evidence": "Workflow expense resolver: PgExpenseFlowResolver (guard -> instance/steps -> fresh route only when unsaved -> pool candidates -> strict spending pools -> journal posted_by -> shared materialization) with exact v1 remaps, policy-department steps, fixed-step loop and status-based decoration; PgCombinedFlowResolver now covers all 11 kinds. Workflow lib 110/0, DB-gated expense derivation passes (fresh policy route, saved gl_posting, pool revalidation, decoration block, guard denial, batch alignment). Composition still owes the guard/facts bindings (people-payroll route-stack landed at 2ba5acb2d); payroll decoration refusal follow-up in progress."
+      },
+      {
+        "at": "2026-12-10T06:34:35.676Z",
+        "commit": "797a68969a44dfaca6e473a8af6c107bce6e0d83",
+        "bundles": [
+          "cutover.work_projection.feed-navigation-runtime"
+        ],
+        "evidence": "Org excluded-aware department route: staff_department_route_excluding seeds the forbidden set with the requester plus the caller excluded ids (verbatim user ids, TS parity) and escalates to the reporting chain/CEO exactly like department-authority.ts; the existing 4-arg fn delegates with an empty excluded set so all callers compile unchanged. Org lib 125/0, staff_department_route PG 8/8 (head excluded -> senior, all excluded -> INDEPENDENT_APPROVER_REQUIRED blocker, dept-policy selector parity). Composition ExpenseDepartmentPort must call the excluding variant (never drop excluded); departmentStepEligible org port in progress on the refilled meta slot."
       }
     ],
     "historicalExecutionPlans": [
