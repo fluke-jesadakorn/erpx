@@ -6,20 +6,21 @@
 use crate::adapters::work_snapshot_sources::{
     BenefitWorkRows, CustomerAccessAuthority, CustomerAccessWorkRows,
     CustomerDuplicateAuthority, CustomerIdentityAuthority, ExpenseWorkAuthority,
-    ExpenseWorkRow, FinanceExpansionWorkRows, LandedCostWorkPresentationRow, LeaveWorkRow,
-    LegalWorkAuthority, LegalWorkRows, ManufacturingWorkPresentationRow,
-    OvertimeWorkPresentationRow, PosWorkRows, ProjectHandoffWorkPresentationRow,
-    QualityAlertAuthority,
+    EmployeeRequestWorkPresentationRow, ExpenseWorkRow, FieldFinancialWorkRows,
+    FinanceExpansionWorkRows, LandedCostWorkPresentationRow, LeaveWorkRow, LegalWorkAuthority,
+    LegalWorkRows, ManufacturingWorkPresentationRow, OvertimeWorkPresentationRow, PmsWorkRows,
+    PosWorkRows, ProjectHandoffWorkPresentationRow, QualityAlertAuthority,
     QualityAlertWorkRow, QualityWorkAuthority, RefundWorkRows, StaffTaskWorkRow,
     StockCountWorkAuthority, StockCountWorkRow, SupplierBillWorkRows, SupportAlertAuthority,
     SupportAlertWorkRows, TalentWorkPresentationRow, TransferWorkAuthority,
     TransferWorkRow, approval_items, benefit_election_items, collaboration_action_items,
     company_business_acceptance_items, customer_access_items, customer_duplicate_items,
     customer_identity_items, expense_items,
-    field_service_items, finance_expansion_items, landed_cost_items, leave_items,
+    department_override_items, employee_request_items, field_service_items,
+    field_financial_work_items, finance_expansion_items, landed_cost_items, leave_items,
     learning_assignment_items, legal_items, maintenance_items, manufacturing_items,
     marketing_candidate_items, operation_exception_items, organization_workspace_change_items,
-    overtime_items, pos_items, preventive_plan_items, project_handoff_items,
+    overtime_items, pms_items, pos_items, preventive_plan_items, project_handoff_items,
     quality_alert_items, quality_hold_items, redact_benefit_items, redact_customer_access_items,
     refund_items, staff_task_items, stock_count_items, supplier_bill_items, support_alert_items,
     support_incident_items, support_policy_items, talent_items,
@@ -29,6 +30,7 @@ use erpx_collaboration_server::public::collaboration_work::ActionWork;
 use erpx_customer_authority_server::public::access::AccessBindingRow;
 use erpx_customer_authority_server::public::duplicates::DuplicateReviewRow;
 use erpx_customer_authority_server::public::identity::IdentityChangeRow;
+use erpx_field_service_server::public::field_financial_work::FieldFinancialWorkActor;
 use erpx_field_service_server::public::work::FieldServiceWorkItem;
 use erpx_finance_server::public::finance_expansion_work::FinanceExpansionWorkActor;
 use erpx_finance_server::public::refund_work::RefundWorkActor;
@@ -46,6 +48,7 @@ use erpx_identity_access_server::public::command_metadata::project_command_iam;
 use erpx_identity_access_server::public::effective_authority::AuthorizedWorkContext;
 use erpx_identity_access_server::public::work_context::WorkScopeKind;
 use erpx_maintenance_server::public::read::{read_maintenance_plans, read_maintenance_workspace};
+use erpx_organization_server::public::department_override_work::DepartmentOverrideWorkRow;
 use erpx_organization_server::public::company_business_acceptance_work::{
     CompanyBusinessAcceptanceWorkActor, read_company_business_acceptance_work_rows,
 };
@@ -77,16 +80,12 @@ fn source_unavailable(error: &Error) -> bool {
 /// Sources whose TypeScript work readers have no native owner public read yet.
 /// They are explicit gaps, not empty results.
 const UNAVAILABLE_SOURCES: &[&str] = &[
-    "fieldFinancialWork",
     "crmWork",
     "customerFollowupWork",
     "rfqWork",
     "supplierPromiseWork",
     "transitWork",
     "supplierBatchWork",
-    "pmsWork",
-    "employeeRequestWork",
-    "departmentOverrideWork",
     "retirementWork",
     "peopleLifecycleWork",
     "otherFlowWork",
@@ -120,6 +119,20 @@ pub const LEAVE_WORK_LABEL: &str = "Leave requests";
 /// that owner's read. A skipped source is absent, never unavailable.
 fn domain_source_applicable(beta: bool, modules: &[String], module: &str, beta_skips: bool) -> bool {
     (!beta || !beta_skips) && modules.iter().any(|enabled| enabled == module)
+}
+
+/// Retained construction of `departmentOverrideWork`, exactly: the TS
+/// job is built unconditionally (no beta skip, `work-items.ts`), but
+/// the retained production module map has **no** `Department overrides`
+/// entry, so the production pass always splices the job out
+/// (`sources[label] ?? []` matches no enabled module). This native
+/// snapshot mirrors the retained *production* gating — the same
+/// policy `domain_source_applicable` documents for module gates — so
+/// the probe is never consulted and the source is absent (never
+/// unavailable) here. The retained development construction (job
+/// loaded) is intentionally not reproduced.
+fn department_override_applicable() -> bool {
+    false
 }
 
 /// The domain labels an unbound probe leaves unavailable, in retained job
@@ -157,6 +170,13 @@ const PROBE_WORK_SOURCES: &[(&str, &str, bool)] = &[
     ("financeExpansionWork", "finance", true),
     ("legalWork", "legal", false),
     ("overtimeWork", "people_payroll", true),
+    ("pmsWork", "pms", true),
+    ("employeeRequestWork", "people_payroll", false),
+    // No retained production module: the production pass always splices
+    // this job out, so the empty module means never applicable (and
+    // never an unbound-probe gap) in the native snapshot. See
+    // `department_override_applicable`.
+    ("departmentOverrideWork", "", false),
     ("posWork", "pos", true),
     ("supportAlertWork", "support", true),
     ("incidentWork", "support", true),
@@ -180,6 +200,7 @@ const PROBE_WORK_SOURCES: &[(&str, &str, bool)] = &[
     ("qualityWork", "quality", true),
     ("qualityAlertWork", "quality", true),
     ("refundWork", "sales", true),
+    ("fieldFinancialWork", "finance", false),
 ];
 
 /// The probe-composed source names an unbound probe leaves unavailable:
@@ -496,6 +517,65 @@ pub trait DomainWorkProbe: Send + Sync {
         _current: &'a AuthorizedWorkContext,
         _now: TimestampMillis,
     ) -> PgWorkFuture<'a, Vec<LandedCostWorkPresentationRow>, BusinessError> {
+        unbound_work_source()
+    }
+    /// `pmsWork` read. Default: unbound (degrades by label); a binding
+    /// applies the retained PMS presentation, appends the POS
+    /// room-charge rows (`stage == "pms"`), and returns them with the
+    /// resolved `pms.front-desk` purchase axes in [`PmsWorkRows`] for
+    /// the WP-side history-skip / settle-existing drain overlay.
+    fn pms_rows<'a>(
+        &'a self,
+        _connection: &'a mut PgConnection,
+        _current: &'a AuthorizedWorkContext,
+        _now: TimestampMillis,
+    ) -> PgWorkFuture<'a, PmsWorkRows, BusinessError> {
+        unbound_work_source()
+    }
+    /// `employeeRequestWork` read. Default: unbound (degrades by
+    /// label); a binding enumerates candidates via the retained list
+    /// binds, runs `requestAccess` per candidate (dropping NOT_FOUND,
+    /// propagating other failures), reads the facts batch, applies
+    /// `employee_request_work_item`, and returns already-presented
+    /// transport rows.
+    fn employee_request_rows<'a>(
+        &'a self,
+        _connection: &'a mut PgConnection,
+        _current: &'a AuthorizedWorkContext,
+        _now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Vec<EmployeeRequestWorkPresentationRow>, BusinessError> {
+        unbound_work_source()
+    }
+    /// `departmentOverrideWork` read. Default: unbound (degrades by
+    /// label). The native snapshot never consults this method (see
+    /// `department_override_applicable`): the retained production pass
+    /// always splices the job out, so no binding is expected today;
+    /// the method exists so a future applicable binding needs no WP
+    /// surface change. A binding would supply roster person facts,
+    /// Records pending rows and the Identity people-manager fact to
+    /// `read_department_override_work_rows` and return owner rows.
+    fn department_override_rows<'a>(
+        &'a self,
+        _connection: &'a mut PgConnection,
+        _current: &'a AuthorizedWorkContext,
+        _now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Vec<DepartmentOverrideWorkRow>, BusinessError> {
+        unbound_work_source()
+    }
+    /// `fieldFinancialWork` read. Default: unbound (degrades by
+    /// label); a binding acquires the Field finance locks, enumerates
+    /// candidates, runs the per-row invoice-history / journal-flow
+    /// owner reads on the same connection (per-row Forbidden/NotFound
+    /// = skip the row; other failures propagate), and returns
+    /// `(row, record, flow)` triples in [`FieldFinancialWorkRows`].
+    /// WP applies the owner presentation mapper; its Conflict
+    /// failures propagate fail-closed, never degraded.
+    fn field_financial_rows<'a>(
+        &'a self,
+        _connection: &'a mut PgConnection,
+        _current: &'a AuthorizedWorkContext,
+        _now: TimestampMillis,
+    ) -> PgWorkFuture<'a, FieldFinancialWorkRows, BusinessError> {
         unbound_work_source()
     }
 }
@@ -871,6 +951,36 @@ pub async fn read_native_work_snapshot_with_domain_probe(
             .await?;
             items.extend(overtime_items(&rows));
         }
+        if domain_source_applicable(beta, modules, "pms", true) {
+            match probe.pms_rows(connection, current, now).await {
+                Ok(work) => items.extend(pms_items(&work)),
+                Err(error) if source_unavailable(&error) => {
+                    degraded_sources.push("pmsWork");
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        if domain_source_applicable(beta, modules, "people_payroll", false) {
+            let rows = probe_rows(
+                probe.employee_request_rows(connection, current, now),
+                "employeeRequestWork",
+                &mut degraded_sources,
+            )
+            .await?;
+            items.extend(employee_request_items(&rows));
+        }
+        // Never consulted in the native snapshot: retained production
+        // construction always splices this job out (see
+        // `department_override_applicable`).
+        if department_override_applicable() {
+            let rows = probe_rows(
+                probe.department_override_rows(connection, current, now),
+                "departmentOverrideWork",
+                &mut degraded_sources,
+            )
+            .await?;
+            items.extend(department_override_items(&rows));
+        }
         if domain_source_applicable(beta, modules, "pos", true) {
             match probe.pos_rows(connection, current, now).await {
                 Ok(work) => items.extend(pos_items(&work)),
@@ -1164,6 +1274,34 @@ pub async fn read_native_work_snapshot_with_domain_probe(
                 Err(error) => return Err(error),
             }
         }
+        // Retained job gate: built for any actor (beta included) holding
+        // both `finance.read` and `module.finance.read`, behind the
+        // production `finance` module. Owner mapper Conflicts propagate
+        // fail-closed below; they are never degraded to an empty source.
+        if domain_source_applicable(beta, modules, "finance", false)
+            && current.has_permission("finance.read")
+            && current.has_permission("module.finance.read")
+        {
+            match probe.field_financial_rows(connection, current, now).await {
+                Ok(work) => {
+                    let actor = FieldFinancialWorkActor {
+                        user_id: actor_user_id.to_owned(),
+                        company_id: workspace.company_id.as_str().to_owned(),
+                        branch_id: branch_id.map(str::to_owned),
+                        department_id: department_id.map(str::to_owned),
+                        has_finance_read: current.has_permission("finance.read"),
+                        has_module_finance_read: current.has_permission("module.finance.read"),
+                    };
+                    let facts = field_financial_work_items(&work, &actor)
+                        .map_err(PgTransactionError::Business)?;
+                    items.extend(facts);
+                }
+                Err(error) if source_unavailable(&error) => {
+                    degraded_sources.push("fieldFinancialWork");
+                }
+                Err(error) => return Err(error),
+            }
+        }
     }
 
     let mut unavailable_sources = UNAVAILABLE_SOURCES.to_vec();
@@ -1183,6 +1321,10 @@ pub async fn read_native_work_snapshot_with_domain_probe(
                 | "talentWork"
                 | "manufacturingWork"
                 | "landedCostWork"
+                | "pmsWork"
+                | "employeeRequestWork"
+                | "departmentOverrideWork"
+                | "fieldFinancialWork"
         )
     });
     unavailable_sources.extend(domain_unavailable_labels(
@@ -1299,6 +1441,10 @@ mod tests {
                         | "talentWork"
                         | "manufacturingWork"
                         | "landedCostWork"
+                        | "pmsWork"
+                        | "employeeRequestWork"
+                        | "departmentOverrideWork"
+                        | "fieldFinancialWork"
                         | "legalWork"
                         | "supportAlertWork"
                         | "supportPolicyWork"
@@ -1408,6 +1554,7 @@ mod tests {
             "projects",
             "talent",
             "manufacturing",
+            "pms",
         ]);
         assert_eq!(
             probe_work_unavailable_labels(false, &all, false),
@@ -1415,6 +1562,8 @@ mod tests {
                 "financeExpansionWork",
                 "legalWork",
                 "overtimeWork",
+                "pmsWork",
+                "employeeRequestWork",
                 "posWork",
                 "supportAlertWork",
                 "incidentWork",
@@ -1438,13 +1587,22 @@ mod tests {
                 "qualityWork",
                 "qualityAlertWork",
                 "refundWork",
+                "fieldFinancialWork",
             ]
         );
-        // Every F4 job except Legal is skipped for beta actors: absent, not
-        // gaps. The retained Legal job is constructed for beta actors too.
+        // Department overrides never appear: retained production has no
+        // module entry for it, so it is absent (never a gap) here.
+        assert!(
+            !probe_work_unavailable_labels(false, &all, false)
+                .contains(&"departmentOverrideWork")
+        );
+        // Every F4 job except Legal, employee requests and field
+        // financial work is skipped for beta actors: absent, not gaps.
+        // The retained Legal job is constructed for beta actors too, as
+        // are the two retained no-beta-skip jobs.
         assert_eq!(
             probe_work_unavailable_labels(true, &all, false),
-            vec!["legalWork"]
+            vec!["legalWork", "employeeRequestWork", "fieldFinancialWork"]
         );
         assert_eq!(
             probe_work_unavailable_labels(false, &modules(&["legal", "support"]), false),
@@ -1518,18 +1676,28 @@ mod tests {
                 "{source} composed (not in static gap list)"
             );
         }
-        // Unbound applicable labels in retained registry order.
+        // Unbound applicable labels in retained registry order. The
+        // same module set also enables employeeRequestWork
+        // (`people_payroll`) and fieldFinancialWork (`finance`) from
+        // the later fact-heavy slice.
         let enabled = modules(&["finance", "people_payroll", "procurement", "sales"]);
         assert_eq!(
             probe_work_unavailable_labels(false, &enabled, false),
             vec![
                 "financeExpansionWork",
                 "overtimeWork",
+                "employeeRequestWork",
                 "supplierBillWork",
-                "refundWork"
+                "refundWork",
+                "fieldFinancialWork"
             ]
         );
-        assert!(probe_work_unavailable_labels(true, &enabled, false).is_empty());
+        // Beta: the four are all beta-skipped; only the later
+        // no-beta-skip jobs on these modules remain as labels.
+        assert_eq!(
+            probe_work_unavailable_labels(true, &enabled, false),
+            vec!["employeeRequestWork", "fieldFinancialWork"]
+        );
         assert!(probe_work_unavailable_labels(false, &enabled, true).is_empty());
     }
 
@@ -1602,6 +1770,42 @@ mod tests {
         );
         assert!(probe_work_unavailable_labels(true, &enabled, false).is_empty());
         assert!(probe_work_unavailable_labels(false, &enabled, true).is_empty());
+    }
+
+    #[test]
+    fn four_fact_heavy_sources_follow_retained_gates() {
+        // pmsWork: beta-skip, `pms` module.
+        let pms = modules(&["pms"]);
+        assert!(domain_source_applicable(false, &pms, "pms", true));
+        assert!(!domain_source_applicable(true, &pms, "pms", true));
+        assert!(!UNAVAILABLE_SOURCES.contains(&"pmsWork"));
+        // employeeRequestWork: NO beta skip, `people_payroll` module.
+        let payroll = modules(&["people_payroll"]);
+        assert!(domain_source_applicable(false, &payroll, "people_payroll", false));
+        assert!(domain_source_applicable(true, &payroll, "people_payroll", false));
+        assert!(!UNAVAILABLE_SOURCES.contains(&"employeeRequestWork"));
+        // departmentOverrideWork: retained production splices the job
+        // out unconditionally (no production module entry), so the
+        // native snapshot never consults it and never lists it.
+        assert!(!department_override_applicable());
+        assert!(
+            !probe_work_unavailable_labels(false, &modules(&["organization"]), false)
+                .contains(&"departmentOverrideWork")
+        );
+        assert!(!UNAVAILABLE_SOURCES.contains(&"departmentOverrideWork"));
+        // fieldFinancialWork: NO beta skip, `finance` module (the
+        // snapshot block additionally requires both finance
+        // permissions; see the block docs).
+        let finance = modules(&["finance"]);
+        assert!(domain_source_applicable(false, &finance, "finance", false));
+        assert!(domain_source_applicable(true, &finance, "finance", false));
+        assert!(!domain_source_applicable(
+            false,
+            &modules(&["legal"]),
+            "finance",
+            false
+        ));
+        assert!(!UNAVAILABLE_SOURCES.contains(&"fieldFinancialWork"));
     }
 
     #[tokio::test]

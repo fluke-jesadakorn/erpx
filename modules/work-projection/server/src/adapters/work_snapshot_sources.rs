@@ -6,6 +6,13 @@
 
 use crate::domain::work_card_availability::{WorkItemFact, WorkItemPresentation, WorkQueue};
 use erpx_benefits_server::public::workspace::BenefitElectionRow;
+use erpx_field_service_server::public::field_financial_work::{
+    FieldFinancialWorkActor, FieldFinancialWorkRow, field_financial_work_item,
+};
+use erpx_organization_server::public::department_override_work::{
+    DepartmentOverrideWorkRow, department_override_work_item,
+};
+use serde_json::Value as JsonValue;
 use erpx_collaboration_server::public::collaboration_work::ActionWork;
 use erpx_customer_authority_server::public::access::AccessBindingRow;
 use erpx_customer_authority_server::public::duplicates::DuplicateReviewRow;
@@ -1459,12 +1466,184 @@ pub fn pos_items(work: &PosWorkRows) -> Vec<WorkItemFact> {
     work.rows
         .iter()
         .chain(work.room_charge_reversals.iter())
+        .map(|row| pos_fact(row, row.queue.as_str(), row.can_act))
+        .collect()
+}
+
+/// One already-presented PMS work row. Work Projection does not depend
+/// on the PMS crate: the composition binding reads the owner rows,
+/// applies the retained `PmsWorkRow::view` presentation, and converts
+/// field-for-field into this transport row (`kind` is the retained
+/// WorkItem type `"pms"`, not the PMS record kind).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PmsWorkPresentationRow {
+    pub id: String,
+    pub kind: String,
+    pub title: String,
+    pub detail: String,
+    pub href: String,
+    pub status: String,
+    pub updated_at: i64,
+    pub queue: String,
+    pub can_act: bool,
+    pub action_kind: String,
+    pub responsible_queue: Option<String>,
+    pub next_action: String,
+    pub blocker: Option<String>,
+    pub relationships: Vec<String>,
+}
+
+/// The resolved `pms.front-desk` purchase axes the retained adapter
+/// consulted, transported for the WP-side overlay (`None` at the call
+/// site means enforcement is disabled and leaves rows untouched;
+/// `new_work` is never consulted by the retained overlay and is not
+/// carried).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct PmsWorkPurchaseTransport {
+    pub history: bool,
+    pub settle_existing: bool,
+}
+
+/// One bound `pmsWork` read: the PMS owner rows already presented,
+/// the composition-appended POS room-charge-reversal rows
+/// (`stage == "pms"`, in the shared POS transport shape with kind
+/// `"pms"` — retained type is the stage — title
+/// `"Review Guest Account charge reversal"`, href
+/// `"/pms/guest-accounts?property={property_id}&queue=approval"`,
+/// status/detail/updated_at from the room-charge record), and the
+/// resolved purchase fact. The WP mapper applies the retained
+/// overlay to the combined list: a purchase without `history`
+/// contributes no items at all; a purchase that cannot settle
+/// existing work drains every item (`canAct=false`, queue `waiting`)
+/// on both halves.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct PmsWorkRows {
+    pub rows: Vec<PmsWorkPresentationRow>,
+    pub room_charge_reversals: Vec<PosWorkPresentationRow>,
+    pub purchase: Option<PmsWorkPurchaseTransport>,
+}
+
+/// Mirrors `pmsWork` presentation rows plus the retained purchase
+/// overlay (history skip + settle-existing drain) over PMS rows and
+/// appended room-charge rows alike.
+pub fn pms_items(work: &PmsWorkRows) -> Vec<WorkItemFact> {
+    let Some(purchase) = work.purchase.as_ref() else {
+        return work
+            .rows
+            .iter()
+            .map(|row| pms_fact(row, row.queue.as_str(), row.can_act))
+            .chain(
+                work.room_charge_reversals
+                    .iter()
+                    .map(|row| pos_fact(row, row.queue.as_str(), row.can_act)),
+            )
+            .collect();
+    };
+    if !purchase.history {
+        return Vec::new();
+    }
+    let drained = !purchase.settle_existing;
+    work.rows
+        .iter()
+        .map(|row| {
+            pms_fact(
+                row,
+                if drained { "waiting" } else { row.queue.as_str() },
+                if drained { false } else { row.can_act },
+            )
+        })
+        .chain(work.room_charge_reversals.iter().map(|row| {
+            pos_fact(
+                row,
+                if drained { "waiting" } else { row.queue.as_str() },
+                if drained { false } else { row.can_act },
+            )
+        }))
+        .collect()
+}
+
+fn pms_fact(row: &PmsWorkPresentationRow, queue_value: &str, can_act: bool) -> WorkItemFact {
+    WorkItemFact {
+        id: format!("{}:{}", row.kind, row.id),
+        kind: row.kind.clone(),
+        queue: queue(queue_value),
+        can_act: Some(can_act),
+        action_kind: Some(row.action_kind.clone()),
+        relationships: row.relationships.clone(),
+        updated_at: row.updated_at,
+        source_id: Some(row.id.clone()),
+        presentation: Some(WorkItemPresentation {
+            title: row.title.clone(),
+            detail: row.detail.clone(),
+            status: row.status.clone(),
+            due_at: None,
+            responsible_queue: row.responsible_queue.clone().unwrap_or_default(),
+            next_action: row.next_action.clone(),
+            blocker: row.blocker.clone(),
+        }),
+        href: row.href.clone(),
+    }
+}
+
+fn pos_fact(row: &PosWorkPresentationRow, queue_value: &str, can_act: bool) -> WorkItemFact {
+    WorkItemFact {
+        id: format!("{}:{}", row.kind, row.id),
+        kind: row.kind.clone(),
+        queue: queue(queue_value),
+        can_act: Some(can_act),
+        action_kind: None,
+        relationships: row.relationships.clone(),
+        updated_at: row.updated_at,
+        source_id: Some(row.id.clone()),
+        presentation: Some(WorkItemPresentation {
+            title: row.title.clone(),
+            detail: row.detail.clone(),
+            status: row.status.clone(),
+            due_at: None,
+            responsible_queue: String::new(),
+            next_action: String::new(),
+            blocker: None,
+        }),
+        href: row.href.clone(),
+    }
+}
+
+/// One already-presented employee-request row. Work Projection does not
+/// depend on the Records crate, so the bundle cannot carry owner
+/// `(facts, access)` pairs: the composition binding enumerates
+/// candidate ids from the retained list read, runs `requestAccess` per
+/// candidate on the same connection (dropping NOT_FOUND rows,
+/// propagating other failures), reads the facts batch, applies
+/// `employee_request_work_item` (its `None` routing skip drops the
+/// row composition-side), and converts the presented item
+/// field-for-field into this transport row.
+pub struct EmployeeRequestWorkPresentationRow {
+    pub id: String,
+    pub kind: String,
+    pub title: String,
+    pub detail: String,
+    pub href: String,
+    pub status: String,
+    pub updated_at: i64,
+    pub queue: String,
+    pub can_act: bool,
+    pub action_kind: String,
+    pub responsible_queue: String,
+    pub next_action: String,
+    pub blocker: Option<String>,
+    pub due_at: Option<i64>,
+    pub relationships: Vec<String>,
+}
+
+/// Mirrors `employeeRequestWork` presentation rows into availability facts.
+pub fn employee_request_items(rows: &[EmployeeRequestWorkPresentationRow]) -> Vec<WorkItemFact> {
+    rows.iter()
         .map(|row| WorkItemFact {
             id: format!("{}:{}", row.kind, row.id),
             kind: row.kind.clone(),
             queue: queue(&row.queue),
             can_act: Some(row.can_act),
-            action_kind: None,
+            action_kind: Some(row.action_kind.clone()),
             relationships: row.relationships.clone(),
             updated_at: row.updated_at,
             source_id: Some(row.id.clone()),
@@ -1472,14 +1651,96 @@ pub fn pos_items(work: &PosWorkRows) -> Vec<WorkItemFact> {
                 title: row.title.clone(),
                 detail: row.detail.clone(),
                 status: row.status.clone(),
-                due_at: None,
-                responsible_queue: String::new(),
-                next_action: String::new(),
-                blocker: None,
+                due_at: row.due_at,
+                responsible_queue: row.responsible_queue.clone(),
+                next_action: row.next_action.clone(),
+                blocker: row.blocker.clone(),
             }),
             href: row.href.clone(),
         })
         .collect()
+}
+
+/// Mirrors `departmentOverrideWork` owner rows through the retained
+/// Organization presentation mapper, unchanged. (The native snapshot
+/// never consults this source — see `department_override_applicable`
+/// in `work_snapshot_read.rs` — so this mapper is exercised by unit
+/// tests and ready for a future applicable binding.)
+pub fn department_override_items(
+    rows: &[DepartmentOverrideWorkRow],
+) -> Vec<WorkItemFact> {
+    rows.iter()
+        .filter_map(|row| department_override_work_item(row))
+        .map(|item| WorkItemFact {
+            id: format!("{}:{}", item.kind, item.id),
+            kind: item.kind.clone(),
+            queue: queue(item.queue),
+            can_act: Some(item.can_act),
+            action_kind: Some(item.action_kind.into()),
+            relationships: item.relationships.iter().map(|value| value.to_string()).collect(),
+            updated_at: item.updated_at,
+            source_id: Some(item.id.clone()),
+            presentation: Some(WorkItemPresentation {
+                title: item.title,
+                detail: item.detail,
+                status: item.status.to_owned(),
+                due_at: None,
+                responsible_queue: item.responsible_queue,
+                next_action: item.next_action.into(),
+                blocker: None,
+            }),
+            href: item.href,
+        })
+        .collect()
+}
+
+/// One bound `fieldFinancialWork` read: Field-owned financial
+/// candidates paired with the binding's per-row owner record and Flow
+/// view values, already scope-checked by the per-row invoice-history /
+/// journal-flow reads (Forbidden/NotFound rows never reach WP).
+pub struct FieldFinancialWorkRows {
+    pub rows: Vec<(FieldFinancialWorkRow, JsonValue, JsonValue)>,
+}
+
+/// Mirrors `fieldFinancialWork` presentation through the Field Service
+/// owner mapper. A record/flow mismatch is the owner's `Conflict`
+/// (`FIELD_FINANCIAL_WORK_SOURCE_CHANGED`) and propagates as an error
+/// — source drift must fail the snapshot closed, never degrade to an
+/// empty source. The retained Flow view, `category` and `setupReason`
+/// have no availability-fact field and are not carried (queue,
+/// canAct, blocker and responsible queue already encode their
+/// retained decisions).
+pub fn field_financial_work_items(
+    work: &FieldFinancialWorkRows,
+    actor: &FieldFinancialWorkActor,
+) -> Result<Vec<WorkItemFact>, erpx_platform_shared_server::public::BusinessError> {
+    let mut items = Vec::with_capacity(work.rows.len());
+    for (row, record, flow) in &work.rows {
+        let Some(item) = field_financial_work_item(row, actor, record, flow)? else {
+            continue;
+        };
+        items.push(WorkItemFact {
+            id: format!("{}:{}", item.kind, item.id),
+            kind: item.kind.into(),
+            queue: queue(item.queue),
+            can_act: Some(item.can_act),
+            action_kind: Some(item.action_kind.into()),
+            relationships: item.relationships.iter().map(|value| value.to_string()).collect(),
+            updated_at: item.updated_at,
+            source_id: Some(item.id.clone()),
+            presentation: Some(WorkItemPresentation {
+                title: item.title,
+                detail: item.detail,
+                status: item.status,
+                due_at: None,
+                responsible_queue: item.responsible_queue,
+                next_action: item.next_action,
+                blocker: item.blocker,
+            }),
+            href: item.href,
+        });
+    }
+    Ok(items)
 }
 
 pub struct BenefitElectionWorkRow {
@@ -3190,6 +3451,224 @@ mod tests {
         assert_eq!(presentation.next_action, "");
         assert_eq!(presentation.due_at, None);
         assert_eq!(presentation.blocker, None);
+    }
+
+    #[test]
+    fn pms_rows_apply_history_skip_and_settle_drain_to_both_halves() {
+        let row = PmsWorkPresentationRow {
+            id: "rec-1".into(),
+            kind: "pms".into(),
+            title: "Check-in".into(),
+            detail: "Arrival".into(),
+            href: "/pms/stays?property=prop-1&record=rec-1".into(),
+            status: "pending".into(),
+            updated_at: 10,
+            queue: "todo".into(),
+            can_act: true,
+            action_kind: "work".into(),
+            responsible_queue: Some("Front desk".into()),
+            next_action: "Check in guest".into(),
+            blocker: None,
+            relationships: vec!["assigned".into()],
+        };
+        let room_charge = PosWorkPresentationRow {
+            id: "rc-1".into(),
+            kind: "pms".into(),
+            category: "room-charge".into(),
+            title: "Review Guest Account charge reversal".into(),
+            detail: "Guest account reversal".into(),
+            href: "/pms/guest-accounts?property=prop-1&queue=approval".into(),
+            status: "pending".into(),
+            updated_at: 20,
+            queue: "todo".into(),
+            can_act: true,
+            relationships: vec!["approval".into()],
+        };
+        let bundle = |purchase: Option<PmsWorkPurchaseTransport>| PmsWorkRows {
+            rows: vec![row.clone()],
+            room_charge_reversals: vec![room_charge.clone()],
+            purchase,
+        };
+        // Enforcement disabled: untouched, appended order preserved.
+        let items = pms_items(&bundle(None));
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[0].id, "pms:rec-1");
+        assert_eq!(items[0].queue, WorkQueue::Todo);
+        assert_eq!(items[0].can_act, Some(true));
+        assert_eq!(items[0].action_kind.as_deref(), Some("work"));
+        assert_eq!(
+            items[0].presentation.as_ref().unwrap().responsible_queue,
+            "Front desk"
+        );
+        assert_eq!(items[1].id, "pms:rc-1");
+        assert_eq!(items[1].queue, WorkQueue::Todo);
+        // Drained settle-existing: both halves lose actionability.
+        let drained = pms_items(&bundle(Some(PmsWorkPurchaseTransport {
+            history: true,
+            settle_existing: false,
+        })));
+        assert_eq!(drained.len(), 2);
+        assert_eq!(drained[0].queue, WorkQueue::Waiting);
+        assert_eq!(drained[0].can_act, Some(false));
+        assert_eq!(drained[1].queue, WorkQueue::Waiting);
+        assert_eq!(drained[1].can_act, Some(false));
+        // No history axis: the whole source contributes nothing.
+        assert!(
+            pms_items(&bundle(Some(PmsWorkPurchaseTransport {
+                history: false,
+                settle_existing: true,
+            })))
+            .is_empty()
+        );
+    }
+
+    #[test]
+    fn employee_request_presented_rows_follow_facts() {
+        let row = EmployeeRequestWorkPresentationRow {
+            id: "req-1".into(),
+            kind: "purchase_request".into(),
+            title: "New chair".into(),
+            detail: "Office".into(),
+            href: "/requests/req-1".into(),
+            status: "submitted".into(),
+            updated_at: 42,
+            queue: "todo".into(),
+            can_act: true,
+            action_kind: "work".into(),
+            responsible_queue: "Approver team".into(),
+            next_action: "Review request".into(),
+            blocker: None,
+            due_at: Some(1_795_132_800_000),
+            relationships: vec!["requested".into()],
+        };
+        let items = employee_request_items(&[row]);
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].id, "purchase_request:req-1");
+        assert_eq!(items[0].kind, "purchase_request");
+        assert_eq!(items[0].queue, WorkQueue::Todo);
+        assert_eq!(items[0].can_act, Some(true));
+        assert_eq!(items[0].action_kind.as_deref(), Some("work"));
+        assert_eq!(items[0].relationships, ["requested"]);
+        let presentation = items[0].presentation.as_ref().unwrap();
+        assert_eq!(presentation.title, "New chair");
+        assert_eq!(presentation.due_at, Some(1_795_132_800_000));
+        assert_eq!(presentation.responsible_queue, "Approver team");
+        assert_eq!(presentation.blocker, None);
+    }
+
+    #[test]
+    fn department_override_rows_follow_owner_presentation() {
+        use erpx_organization_server::public::department_override_work::{
+            DepartmentOverrideApprovalWorkRow, DepartmentOverrideRequestWorkRow,
+            DepartmentOverrideWorkRow,
+        };
+        let approval = DepartmentOverrideWorkRow::Approval(DepartmentOverrideApprovalWorkRow {
+            kind: "shift_swap".into(),
+            id: "ovr-1".into(),
+            updated_at: 11,
+            can_override: true,
+            current_ordinal: Some(1),
+            approver_name: Some("Manager A".into()),
+        });
+        let request = DepartmentOverrideWorkRow::Request(DepartmentOverrideRequestWorkRow {
+            id: "req-9".into(),
+            kind: "purchase".into(),
+            updated_at: 12,
+            can_override: true,
+            current_step: Some(2),
+            assigned_user_id: Some("approver-b".into()),
+        });
+        let mut blocked = approval.clone();
+        if let DepartmentOverrideWorkRow::Approval(row) = &mut blocked {
+            row.can_override = false;
+        }
+        let items = department_override_items(&[approval, request, blocked]);
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[0].id, "shift_swap:ovr-1");
+        assert_eq!(items[0].kind, "shift_swap");
+        assert_eq!(items[0].queue, WorkQueue::Todo);
+        assert_eq!(items[0].can_act, Some(true));
+        assert_eq!(items[0].action_kind.as_deref(), Some("override"));
+        assert_eq!(items[0].href, "/work/department-approvals/shift_swap/ovr-1");
+        assert_eq!(
+            items[0].presentation.as_ref().unwrap().responsible_queue,
+            "Manager A"
+        );
+        assert_eq!(items[1].id, "purchase_request:req-9");
+        assert_eq!(items[1].kind, "purchase_request");
+        assert_eq!(items[1].href, "/work/department-approvals/request/req-9");
+    }
+
+    #[test]
+    fn field_financial_rows_map_and_propagate_conflict() {
+        use erpx_field_service_server::public::field_financial_work::{
+            FieldFinancialKind, FieldFinancialWorkActor, FieldFinancialWorkRow,
+        };
+        use serde_json::json;
+        let actor = FieldFinancialWorkActor {
+            user_id: "actor-a".into(),
+            company_id: "company".into(),
+            branch_id: None,
+            department_id: None,
+            has_finance_read: true,
+            has_module_finance_read: true,
+        };
+        let row = FieldFinancialWorkRow {
+            kind: FieldFinancialKind::Invoice,
+            id: "field-invoice-1".into(),
+            billing_release_id: Some("field-billing-1".into()),
+        };
+        let record = json!({
+            "id": "field-invoice-1",
+            "version": 3,
+            "status": "draft",
+            "invoice_number": "INV-1",
+            "updated_at": 42,
+            "created_by": "actor-a",
+        });
+        let flow = json!({
+            "kind": "invoice",
+            "recordId": "field-invoice-1",
+            "recordVersion": 3,
+            "state": "draft",
+            "canAct": true,
+            "canManage": false,
+            "blocker": JsonValue::Null,
+            "steps": [],
+            "current": {"action":"Post invoice","teamName":"Finance","primary":{"userId":"actor-a","name":"Actor A"}},
+            "next": JsonValue::Null,
+            "history": [],
+        });
+        let work = FieldFinancialWorkRows {
+            rows: vec![(row.clone(), record.clone(), flow.clone())],
+        };
+        let items = field_financial_work_items(&work, &actor).unwrap();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].id, "invoice:field-invoice-1");
+        assert_eq!(items[0].kind, "invoice");
+        assert_eq!(items[0].queue, WorkQueue::Todo);
+        assert_eq!(items[0].can_act, Some(true));
+        assert_eq!(items[0].action_kind.as_deref(), Some("work"));
+        assert_eq!(items[0].relationships, ["requested", "assigned"]);
+        assert_eq!(items[0].href, "/finance/invoices/field-invoice-1");
+        let presentation = items[0].presentation.as_ref().unwrap();
+        assert_eq!(presentation.title, "INV-1");
+        assert_eq!(presentation.responsible_queue, "Finance / Actor A");
+        assert_eq!(presentation.blocker, None);
+
+        // Record/flow drift is a Conflict the caller must propagate,
+        // never a degraded empty source.
+        let mut drifted = flow;
+        drifted["state"] = json!("posted");
+        let work = FieldFinancialWorkRows {
+            rows: vec![(row, record, drifted)],
+        };
+        let error = field_financial_work_items(&work, &actor).unwrap_err();
+        assert_eq!(
+            error.kind,
+            erpx_platform_shared_server::public::FailureKind::Conflict
+        );
+        assert_eq!(error.code, "FIELD_FINANCIAL_WORK_SOURCE_CHANGED");
     }
 
     #[test]
