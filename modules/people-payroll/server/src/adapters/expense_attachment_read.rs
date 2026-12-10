@@ -19,23 +19,46 @@
 //! `iam_same_person` alias resolution, workflow-participant/audit-reader
 //! recheck and assignment `expense.review.read` scope predicate remain
 //! composition duties on this same connection, as do current-assignment
-//! freshness (the composition `SelectedAssignment` authorizer; this
-//! facade only rechecks the supplied actor's reader permission and
-//! expiry), the purchased-capability gate behind `canEditExpense`
-//! (`expense_purchase_new_work`), and the Treasury payer roster behind
-//! `paymentDraft`'s write gate. This facade authorizes *reads* only: for
-//! `expense_payment` a read carries no payer gate in the oracle.
+//! freshness (the composition `SelectedAssignment` authorizer; the
+//! claim facade only rechecks the supplied actor's reader permission
+//! and expiry) and the purchased-capability gates (`expense_purchase_new_work`
+//! behind `canEditExpense`; the `people.expenses` purchased-read wrapper
+//! around the whole `paymentDraft` read).
+//!
+//! The payment owner fn (`authorize_expense_payment_attachment`) now
+//! follows the retained `paymentDraft` order exactly: draft read
+//! first (no purpose/reader pre-gate — the Files caller validates the
+//! registered purpose before calling, and a missing draft surfaces as
+//! `PAYMENT_DRAFT_NOT_FOUND` even for a reason-less actor), then the
+//! parent expense through visibility, then — for non-read
+//! operations only — the Treasury gate verbatim
+//! (`draft.status !== "draft" || expense.workflow_stage !== "payment"
+//! || actor ∉ expensePayers(expense)`), with the payer roster itself
+//! read owner-side from the landed plans
+//! (`RD_EXPENSE_WORKFLOW_APPROVED_PEOPLE` approval history plus the
+//! scoped `treasury` role-users read, minus the retained independence
+//! set). This replaces the earlier read-only facade, which pre-gated
+//! purpose/reader before the draft read, carried a divergent
+//! draft-not-found message, and approximated the gate with a stricter
+//! pure candidate; there were no production callers of the old
+//! `authorize_expense_payment_attachment_read` signature (composition
+//! wiring had not landed), so the signature change is documented here
+//! rather than shimmed.
 //!
 //! The caller connection must be in a transaction, as for the other
 //! People owner reads; no transaction is opened or committed here.
 use crate::adapters::expense::PgExpenseReader;
+use crate::adapters::expense_route::role_user_ids;
+use crate::adapters::native_read_sql::{RD_EXPENSE_WORKFLOW_APPROVED_PEOPLE, read_statement};
+use crate::adapters::spending_users::SpendingScope;
 use crate::domain::expense::{
     ExpensePaymentDraft, ExpenseRow, expense_not_found, is_reader, may_edit, require_read,
 };
 use crate::domain::workforce::WorkforceCommandActor;
 use erpx_platform_runtime_server::public::postgres::PgTransactionError;
 use erpx_platform_shared_server::public::{BusinessError, FailureKind, TimestampMillis};
-use sqlx::PgConnection;
+use sqlx::{PgConnection, Row};
+use std::collections::HashSet;
 
 type Error = PgTransactionError<BusinessError>;
 
@@ -77,11 +100,13 @@ pub struct ExpenseClaimAttachmentReadFacts {
 }
 
 /// Exact `expense_payment_drafts` + parent expense facts proven for one
-/// payment content read. Branch/department come from the parent expense
+/// payment owner read. Branch/department come from the parent expense
 /// (the draft carries none); `version` is the *draft* version the Files
 /// scope must carry, mirroring the TS scope. `treasury_candidate` is the
-/// pure independence/stage part of the `paymentDraft` write gate; the
-/// payer roster itself remains a composition duty.
+/// pure status/stage/independence part of the retained `paymentDraft`
+/// gate (`expense_payment_treasury_candidate`); the full gate
+/// additionally requires live roster membership, proven by
+/// `authorize_expense_payment_attachment` for non-read operations.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ExpensePaymentAttachmentReadFacts {
     pub id: String,
@@ -107,10 +132,21 @@ fn changed() -> BusinessError {
 }
 
 fn draft_not_found() -> BusinessError {
+    // Exact retained `paymentDraft` denial (TS
+    // `application/expense-projections.ts`).
     BusinessError::new(
         FailureKind::NotFound,
         "PAYMENT_DRAFT_NOT_FOUND",
-        "Expense payment not found in this company.",
+        "Payment evidence not found in this company.",
+    )
+}
+
+fn treasury_required() -> BusinessError {
+    // Exact retained `paymentDraft` Treasury-gate denial.
+    BusinessError::new(
+        FailureKind::Forbidden,
+        "TREASURY_REQUIRED",
+        "An independent Treasury operator must prepare this payment.",
     )
 }
 
@@ -165,7 +201,12 @@ pub fn authorize_expense_claim_attachment_purpose(
 }
 
 /// Pure purpose/permission decision for a payment read; same order and
-/// failure contract as the claim decision.
+/// failure contract as the claim decision. Retained as a standalone
+/// helper for callers that validate the registered Files purpose
+/// themselves; the payment owner fn
+/// (`authorize_expense_payment_attachment`) deliberately does *not*
+/// call it — in the retained order the draft read comes first and no
+/// reader-permission pre-gate exists.
 pub fn authorize_expense_payment_attachment_purpose(
     actor: &WorkforceCommandActor,
     purpose: &str,
@@ -203,20 +244,73 @@ pub fn expense_claim_can_edit(actor: &WorkforceCommandActor, row: &ExpenseRow) -
     may_edit(actor, row)
 }
 
-/// Pure independence/stage part of the retained `paymentDraft` payer
-/// gate: an editable draft, the expense in its `payment` stage, and an
-/// actor outside the claimant/creator/preparer independence set
-/// (including the recorded accounting preparer). The live Treasury
-/// roster and approval history remain composition duties.
+/// Pure status/stage/independence part of the retained `paymentDraft`
+/// payer gate: the draft is still in `draft` status, the expense is in
+/// its `payment` stage, and the actor is outside the
+/// claimant/creator/preparer independence set (including the recorded
+/// accounting preparer). Deliberately mirrors the TypeScript
+/// condition verbatim: a bound `payment_id` does *not* disqualify —
+/// the retained gate checks `draft.status` only, unlike the domain
+/// `ExpensePaymentDraft::editable` helper. Roster membership (the
+/// live Treasury role users minus the independence/approval history)
+/// is proven separately by [`expense_payment_treasury_gate`] over
+/// [`expense_payment_payers`].
 pub fn expense_payment_treasury_candidate(
     actor: &WorkforceCommandActor,
     expense: &ExpenseRow,
     draft: &ExpensePaymentDraft,
 ) -> bool {
-    draft.editable()
+    draft.status == "draft"
         && expense.workflow_stage == "payment"
         && !expense.is_participant(&actor.user_id)
         && expense.accounting().prepared_by.as_deref() != Some(actor.user_id.as_str())
+}
+
+/// Pure retained `createExpensePayers` logic: the scoped Treasury role
+/// users minus the independence set — claimant, creator, preparer,
+/// the recorded accounting preparer (`accounting_json.preparedBy`) —
+/// and minus everyone recorded as having approved the expense.
+/// Order follows the treasury roster read, as in TypeScript.
+pub fn expense_payment_payers(
+    expense: &ExpenseRow,
+    approved_people: &[String],
+    treasury_users: &[String],
+) -> Vec<String> {
+    let mut forbidden: HashSet<&str> = HashSet::new();
+    if let Some(claimant) = expense.claimant_user_id.as_deref() {
+        forbidden.insert(claimant);
+    }
+    forbidden.insert(expense.created_by.as_str());
+    if let Some(prepared) = expense.prepared_by.as_deref() {
+        forbidden.insert(prepared);
+    }
+    let accounting = expense.accounting();
+    let accounting_preparer = accounting.prepared_by.as_deref();
+    treasury_users
+        .iter()
+        .filter(|user| {
+            !forbidden.contains(user.as_str())
+                && accounting_preparer != Some(user.as_str())
+                && !approved_people.iter().any(|id| id == *user)
+        })
+        .cloned()
+        .collect()
+}
+
+/// The retained `paymentDraft` Treasury gate, verbatim: the draft is
+/// in `draft` status, the expense is in its `payment` stage, and the
+/// actor is in the live payer roster ([`expense_payment_payers`] over
+/// the executed owner reads). A bound `payment_id` alone never fails
+/// this gate.
+pub fn expense_payment_treasury_gate(
+    draft: &ExpensePaymentDraft,
+    expense: &ExpenseRow,
+    payers: &[String],
+    user_id: &str,
+) -> bool {
+    draft.status == "draft"
+        && expense.workflow_stage == "payment"
+        && payers.iter().any(|payer| payer == user_id)
 }
 
 fn claim_facts(actor: &WorkforceCommandActor, row: &ExpenseRow) -> ExpenseClaimAttachmentReadFacts {
@@ -305,24 +399,89 @@ pub async fn authorize_expense_claim_attachment_read(
     Ok(claim_facts(actor, &row))
 }
 
-/// Authorize one `expense_payment` attachment *read* on the caller's
-/// connection and return the exact proven target facts. The draft is
-/// read by id/company, then its parent expense through the same
-/// visibility plan as a claim read; a read carries no payer gate in the
-/// oracle (the payer gate applies only to non-read operations).
+/// Retained `?` -> `$n` bind renumbering for the registered native
+/// read plans, mirroring `expense_work::numbered` (the plans are
+/// stored with `?` binds; sqlx wants numbered binds).
+fn numbered(sql: &str) -> String {
+    let mut out = String::with_capacity(sql.len() + 8);
+    let mut index = 0_usize;
+    for ch in sql.chars() {
+        if ch == '?' {
+            index += 1;
+            out.push('$');
+            out.push_str(&index.to_string());
+        } else {
+            out.push(ch);
+        }
+    }
+    out
+}
+
+/// Live payer roster for one expense (retained `expensePayers`):
+/// recorded approvers from the landed
+/// `RD_EXPENSE_WORKFLOW_APPROVED_PEOPLE` plan (binds
+/// `[expense_id, company_id, expense_id]`), Treasury role users from
+/// the landed scoped role-users read over the expense's own
+/// Company/Branch/Department scope, filtered through
+/// [`expense_payment_payers`]. No SQL is duplicated here — both reads
+/// are the registered owner plans.
+async fn read_expense_payment_payers(
+    connection: &mut PgConnection,
+    expense: &ExpenseRow,
+    now: TimestampMillis,
+) -> Result<Vec<String>, Error> {
+    let statement = read_statement(RD_EXPENSE_WORKFLOW_APPROVED_PEOPLE)
+        .expect("expense workflow approved-people plan must be registered");
+    let rows = sqlx::query(sqlx::AssertSqlSafe(numbered(statement.sql)))
+        .bind(&expense.id)
+        .bind(&expense.company_id)
+        .bind(&expense.id)
+        .fetch_all(&mut *connection)
+        .await?;
+    let mut approved = Vec::with_capacity(rows.len());
+    for row in &rows {
+        approved.push(row.try_get::<String, _>("approver_user_id")?);
+    }
+    let scope = SpendingScope {
+        company_id: expense.company_id.clone(),
+        branch_id: expense.branch_id.clone(),
+        department_id: expense.department_id.clone(),
+    };
+    let treasury = role_user_ids(connection, &scope, Some("treasury"), now).await?;
+    Ok(expense_payment_payers(expense, &approved, &treasury))
+}
+
+/// The retained `paymentDraft` owner read, in exact TypeScript order
+/// on the caller's connection:
 ///
-/// Failures: as for a claim read, plus a missing/foreign draft is
-/// NotFound `PAYMENT_DRAFT_NOT_FOUND` (the retained `paymentDraft`
-/// outcome) and an invisible parent expense is NotFound
-/// `EXPENSE_NOT_FOUND`.
-pub async fn authorize_expense_payment_attachment_read(
+/// 1. the draft by id/Company — missing or foreign draft is NotFound
+///    `PAYMENT_DRAFT_NOT_FOUND` ("Payment evidence not found in this
+///    company."), ahead of every other denial (no purpose or
+///    reader-permission pre-gate exists in the oracle; the Files
+///    caller validates the registered purpose before calling);
+/// 2. the parent expense through the same visibility plan as a claim
+///    read — missing/invisible expense is NotFound `EXPENSE_NOT_FOUND`;
+/// 3. only for non-read operations (`editable`), the Treasury gate
+///    verbatim ([`expense_payment_treasury_gate`] over the live
+///    roster from [`read_expense_payment_payers`]) — failure is
+///    Forbidden `TREASURY_REQUIRED`. As in TypeScript, the roster is
+///    only read when the draft status and expense stage already pass.
+///
+/// Reads (`editable == false`) carry no payer gate. The surrounding
+/// `people.expenses` purchased-read wrapper, same-person alias
+/// resolution and the workflow-participant/audit-reader recheck
+/// remain composition duties (see the module header). This replaces
+/// the former `authorize_expense_payment_attachment_read`, whose
+/// purpose/reader pre-gate ran before the draft read; it had no
+/// production callers (composition wiring had not landed), so the
+/// signature change is the documented breaking change.
+pub async fn authorize_expense_payment_attachment(
     connection: &mut PgConnection,
     actor: &WorkforceCommandActor,
     id: &str,
-    purpose: &str,
+    editable: bool,
     now: TimestampMillis,
 ) -> Result<ExpensePaymentAttachmentReadFacts, Error> {
-    authorize_expense_payment_attachment_purpose(actor, purpose, now)?;
     let draft = PgExpenseReader::new(&mut *connection)
         .payment_draft(&actor.company_id, id)
         .await?
@@ -332,6 +491,18 @@ pub async fn authorize_expense_payment_attachment_read(
         .ok_or_else(|| Error::Business(expense_not_found()))?;
     if !expense_claim_attachment_eligible(actor, &expense) {
         return Err(Error::Business(expense_not_found()));
+    }
+    if editable {
+        // TypeScript short-circuits: the roster is only consulted
+        // when the draft status and expense stage already pass.
+        let stage_ok = draft.status == "draft" && expense.workflow_stage == "payment";
+        let payer_ok = stage_ok && {
+            let payers = read_expense_payment_payers(connection, &expense, now).await?;
+            expense_payment_treasury_gate(&draft, &expense, &payers, &actor.user_id)
+        };
+        if !payer_ok {
+            return Err(Error::Business(treasury_required()));
+        }
     }
     Ok(payment_facts(actor, &expense, &draft))
 }
@@ -361,14 +532,15 @@ pub async fn require_expense_claim_attachment_read_current(
 /// effects, before commit: the draft and its parent expense must still
 /// be exactly the proven tuple (including recomputed
 /// `treasury_candidate`). Any drift fails with Conflict
-/// `ATTACHMENT_FILE_READ_CHANGED`.
+/// `ATTACHMENT_FILE_READ_CHANGED`. Like the owner read itself, this
+/// revalidation follows the retained order (draft, then parent
+/// expense) with no reader-permission pre-gate; the former `now`
+/// expiry parameter is gone with that pre-gate.
 pub async fn require_expense_payment_attachment_read_current(
     connection: &mut PgConnection,
     actor: &WorkforceCommandActor,
     facts: &ExpensePaymentAttachmentReadFacts,
-    now: TimestampMillis,
 ) -> Result<(), Error> {
-    require_read(actor, now)?;
     let draft = PgExpenseReader::new(&mut *connection)
         .payment_draft(&actor.company_id, &facts.id)
         .await?
@@ -382,6 +554,10 @@ pub async fn require_expense_payment_attachment_read_current(
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "../../../../../tests/support/rust-postgres.rs"]
+mod fixture;
 
 #[cfg(test)]
 mod tests {
@@ -502,9 +678,8 @@ mod tests {
             authorize_expense_payment_attachment_purpose(&reviewer(), "payment_slip", NOW).is_ok()
         );
         for purpose in ["receipt", "merchant_receipt", "supporting_document"] {
-            let error =
-                authorize_expense_payment_attachment_purpose(&reviewer(), purpose, NOW)
-                    .unwrap_err();
+            let error = authorize_expense_payment_attachment_purpose(&reviewer(), purpose, NOW)
+                .unwrap_err();
             assert_eq!(error.code, "ATTACHMENT_POLICY_UNKNOWN", "{purpose}");
         }
     }
@@ -563,7 +738,10 @@ mod tests {
         // department scope remains eligible, mirroring the read plan.
         let mut branch_colleague = actor("colleague", &["expense.prepare"]);
         branch_colleague.branch_id = Some(RecordId::new("branch").unwrap());
-        assert!(expense_claim_attachment_eligible(&branch_colleague, &record));
+        assert!(expense_claim_attachment_eligible(
+            &branch_colleague,
+            &record
+        ));
         let mut department_colleague = actor("colleague", &["expense.prepare"]);
         department_colleague.department_id = Some(RecordId::new("department").unwrap());
         assert!(expense_claim_attachment_eligible(
@@ -632,7 +810,11 @@ mod tests {
         expense.status = "posted".into();
         expense.workflow_stage = "payment".into();
         let payer = actor("payer", &["expense.pay", "expense.read"]);
-        assert!(expense_payment_treasury_candidate(&payer, &expense, &draft()));
+        assert!(expense_payment_treasury_candidate(
+            &payer,
+            &expense,
+            &draft()
+        ));
         // Claimant/creator/preparer are never their own payer.
         assert!(!expense_payment_treasury_candidate(
             &owner(),
@@ -644,7 +826,7 @@ mod tests {
             &expense,
             &draft()
         ));
-        // Wrong stage, confirmed draft, or bound payment: not a candidate.
+        // Wrong stage or a confirmed draft: not a candidate.
         let mut gl_posting = expense.clone();
         gl_posting.workflow_stage = "gl_posting".into();
         assert!(!expense_payment_treasury_candidate(
@@ -656,10 +838,102 @@ mod tests {
         confirmed.status = "confirmed".into();
         confirmed.payment_id = Some("payment-1".into());
         assert!(!expense_payment_treasury_candidate(
-            &payer,
-            &expense,
-            &confirmed
+            &payer, &expense, &confirmed
         ));
+        // TS-verbatim: a bound payment_id alone does not disqualify —
+        // the retained gate checks draft.status only. (The former
+        // facade used draft.editable(), which also required
+        // payment_id IS NULL; that divergence is fixed.)
+        let mut bound = draft();
+        bound.payment_id = Some("payment-1".into());
+        assert!(expense_payment_treasury_candidate(&payer, &expense, &bound));
+    }
+
+    #[test]
+    fn treasury_gate_matches_typescript_condition_verbatim() {
+        let mut expense = row();
+        expense.status = "posted".into();
+        expense.workflow_stage = "payment".into();
+        let payers = vec!["payer".to_string()];
+        // Draft status + payment stage + roster membership passes —
+        // including a draft that already carries a payment_id.
+        let mut bound = draft();
+        bound.payment_id = Some("payment-1".into());
+        assert!(expense_payment_treasury_gate(
+            &bound, &expense, &payers, "payer"
+        ));
+        // Confirmed draft fails.
+        let mut confirmed = draft();
+        confirmed.status = "confirmed".into();
+        assert!(!expense_payment_treasury_gate(
+            &confirmed, &expense, &payers, "payer"
+        ));
+        // Wrong stage fails.
+        let mut gl_posting = expense.clone();
+        gl_posting.workflow_stage = "gl_posting".into();
+        assert!(!expense_payment_treasury_gate(
+            &draft(),
+            &gl_posting,
+            &payers,
+            "payer"
+        ));
+        // Actor outside the roster fails.
+        assert!(!expense_payment_treasury_gate(
+            &draft(),
+            &expense,
+            &payers,
+            "outsider"
+        ));
+        assert!(!expense_payment_treasury_gate(
+            &draft(),
+            &expense,
+            &[],
+            "payer"
+        ));
+    }
+
+    #[test]
+    fn payers_filter_excludes_independence_set_and_approvers() {
+        let mut expense = row();
+        expense.accounting_json = json!({"preparedBy": "accounting-preparer"});
+        let treasury = vec![
+            "owner".to_string(),               // claimant + creator
+            "preparer".to_string(),            // prepared_by
+            "accounting-preparer".to_string(), // accounting_json.preparedBy
+            "approver".to_string(),            // recorded approver
+            "payer".to_string(),
+            "payer-2".to_string(),
+        ];
+        let approved = vec!["approver".to_string()];
+        assert_eq!(
+            expense_payment_payers(&expense, &approved, &treasury),
+            vec!["payer".to_string(), "payer-2".to_string()]
+        );
+        // Without approval history the approver is roster-eligible;
+        // the independence set still applies.
+        assert_eq!(
+            expense_payment_payers(&expense, &[], &treasury),
+            vec![
+                "approver".to_string(),
+                "payer".to_string(),
+                "payer-2".to_string()
+            ]
+        );
+    }
+
+    #[test]
+    fn draft_not_found_message_matches_typescript_oracle() {
+        let error = draft_not_found();
+        assert_eq!(error.code, "PAYMENT_DRAFT_NOT_FOUND");
+        assert_eq!(error.kind, FailureKind::NotFound);
+        assert_eq!(error.message, "Payment evidence not found in this company.");
+        let error = treasury_required();
+        assert_eq!(error.code, "TREASURY_REQUIRED");
+        assert_eq!(error.kind, FailureKind::Forbidden);
+        assert_eq!(
+            error.message,
+            "An independent Treasury operator must prepare this payment."
+        );
     }
 
     #[test]
@@ -681,5 +955,207 @@ mod tests {
         assert_eq!(facts.draft_status, "draft");
         assert_eq!(facts.version, 2);
         assert!(facts.treasury_candidate);
+    }
+
+    // -- DB-gated owner-order proofs -------------------------------------
+    // Seeds mirror the landed spending-users/leave-flow fixtures:
+    // a Treasury payer rostered by assignment role, two expenses
+    // (payment stage / gl_posting stage) and drafts exercising the
+    // exact TS `paymentDraft` order.
+
+    async fn payment_setup(pool: &erpx_platform_runtime_server::public::postgres::DatabasePool) {
+        use erpx_platform_runtime_server::public::postgres::{
+            MigrationTrack, load_migrations, migrate_database,
+        };
+        let root =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
+        let files = load_migrations(&root, MigrationTrack::HoldingWrite)
+            .await
+            .unwrap();
+        migrate_database(pool, MigrationTrack::HoldingWrite, &files)
+            .await
+            .unwrap();
+        sqlx::raw_sql(
+            "INSERT INTO hr_people(id,user_id,company_id,legal_name,country_code,status,version,created_by,created_at,updated_at) VALUES \
+             ('p-payer','payer-user','company','Payer User','TH','active',1,'system',0,0);\
+             INSERT INTO hr_engagements(id,person_id,company_id,branch_id,department_id,worker_type,employment_type,status,start_date,end_date,manager_person_id,job_title,currency,version,created_by,created_at,updated_at,level_id,position_id) VALUES \
+             ('e-payer','p-payer','company',NULL,NULL,'employee','salaried','active','2020-01-01',NULL,NULL,'Treasury','THB',1,'system',0,0,NULL,NULL);\
+             INSERT INTO assignments(id,user_id,role,modules_json,company_id,branch_id,valid_from,valid_until,revoked_at,version,scope_kind,scope_node_id,parent_id,source,source_id) VALUES \
+             ('a-payer','payer-user','treasury','[]','company',NULL,0,9000000000000,NULL,1,'holding',NULL,NULL,'manual',NULL);\
+             INSERT INTO finance_expenses(id,company_id,created_by,status,version,created_at,updated_at,claimant_user_id,workflow_version,workflow_stage,accounting_json) VALUES \
+             ('expense-1','company','owner-user','posted',9,1,1,'owner-user',1,'payment','{}'),\
+             ('expense-2','company','owner-user','posted',9,1,1,'owner-user',1,'gl_posting','{}');\
+             INSERT INTO finance_payments(id,company_id,kind,payment_number,payment_date,currency,amount_minor,outstanding_minor,created_by,created_at,updated_at) VALUES \
+             ('payment-1','company','payment','PAY-1','2026-02-01','THB',100,100,'owner-user',1,1);\
+             INSERT INTO expense_payment_drafts(id,expense_id,company_id,created_by,status,payment_id,version,created_at,updated_at) VALUES \
+             ('draft-1','expense-1','company','owner-user','draft',NULL,2,1,1),\
+             ('draft-2','expense-1','company','owner-user','draft','payment-1',2,1,1),\
+             ('draft-3','expense-1','company','owner-user','confirmed','payment-1',2,1,1),\
+             ('draft-4','expense-1','other-company','owner-user','draft',NULL,2,1,1),\
+             ('draft-5','expense-2','company','owner-user','draft',NULL,2,1,1);",
+        )
+        .execute(pool.raw())
+        .await
+        .unwrap();
+    }
+
+    fn business_code(error: &Error) -> (&str, &str, FailureKind) {
+        match error {
+            Error::Business(error) => (error.code, error.message, error.kind),
+            Error::Persistence(_) => panic!("persistence error must stay persistence"),
+        }
+    }
+
+    #[tokio::test]
+    async fn payment_owner_order_draft_then_expense_then_treasury_gate() {
+        use sqlx::Connection as _;
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            return;
+        }
+        let payer = actor("payer-user", &["expense.read", "expense.pay"]);
+        let claimant = actor("owner-user", &["expense.read"]);
+        let outsider_no_reader = actor("outsider", &[]);
+        let outsider_prepare_only = actor("outsider", &["expense.prepare"]);
+        super::fixture::with_database(2, |pool| async move {
+            payment_setup(&pool).await;
+            let mut connection = pool.raw().acquire().await.unwrap();
+            let mut transaction = connection.begin().await.unwrap();
+
+            // (1) Draft-missing beats every reader/Treasury denial:
+            // a reason-less actor sees PAYMENT_DRAFT_NOT_FOUND with
+            // the exact TS message, for reads and writes alike. (The
+            // former facade pre-gate answered PERMISSION_REQUIRED.)
+            for editable in [false, true] {
+                let error = authorize_expense_payment_attachment(
+                    &mut transaction,
+                    &outsider_no_reader,
+                    "draft-missing",
+                    editable,
+                    NOW,
+                )
+                .await
+                .unwrap_err();
+                let (code, message, kind) = business_code(&error);
+                assert_eq!(code, "PAYMENT_DRAFT_NOT_FOUND", "editable={editable}");
+                assert_eq!(
+                    message, "Payment evidence not found in this company.",
+                    "editable={editable}"
+                );
+                assert_eq!(kind, FailureKind::NotFound);
+            }
+
+            // (2) Foreign-company draft is not found in this company;
+            // a found draft whose parent expense is invisible to the
+            // actor surfaces EXPENSE_NOT_FOUND (draft order first,
+            // then visibility).
+            let error = authorize_expense_payment_attachment(
+                &mut transaction,
+                &payer,
+                "draft-4",
+                false,
+                NOW,
+            )
+            .await
+            .unwrap_err();
+            assert_eq!(business_code(&error).0, "PAYMENT_DRAFT_NOT_FOUND");
+            let error = authorize_expense_payment_attachment(
+                &mut transaction,
+                &outsider_prepare_only,
+                "draft-1",
+                false,
+                NOW,
+            )
+            .await
+            .unwrap_err();
+            assert_eq!(business_code(&error).0, "EXPENSE_NOT_FOUND");
+
+            // (3) Happy non-read path: Treasury payer at payment
+            // stage with a draft-status draft passes; facts carry
+            // the draft version and expense scope.
+            let facts = authorize_expense_payment_attachment(
+                &mut transaction,
+                &payer,
+                "draft-1",
+                true,
+                NOW,
+            )
+            .await
+            .unwrap();
+            assert_eq!(facts.id, "draft-1");
+            assert_eq!(facts.expense_id, "expense-1");
+            assert_eq!(facts.version, 2);
+            assert_eq!(facts.expense_version, 9);
+            assert!(facts.treasury_candidate);
+
+            // (4) TS-verbatim: a bound payment_id does not fail the
+            // gate while status is still draft.
+            let facts = authorize_expense_payment_attachment(
+                &mut transaction,
+                &payer,
+                "draft-2",
+                true,
+                NOW,
+            )
+            .await
+            .unwrap();
+            assert_eq!(facts.payment_id.as_deref(), Some("payment-1"));
+            assert!(facts.treasury_candidate);
+
+            // (5) Confirmed draft: non-read is TREASURY_REQUIRED with
+            // the exact oracle message; a plain read still passes.
+            let error = authorize_expense_payment_attachment(
+                &mut transaction,
+                &payer,
+                "draft-3",
+                true,
+                NOW,
+            )
+            .await
+            .unwrap_err();
+            let (code, message, kind) = business_code(&error);
+            assert_eq!(code, "TREASURY_REQUIRED");
+            assert_eq!(
+                message,
+                "An independent Treasury operator must prepare this payment."
+            );
+            assert_eq!(kind, FailureKind::Forbidden);
+            let facts = authorize_expense_payment_attachment(
+                &mut transaction,
+                &payer,
+                "draft-3",
+                false,
+                NOW,
+            )
+            .await
+            .unwrap();
+            assert_eq!(facts.draft_status, "confirmed");
+
+            // (6) Wrong stage (gl_posting): TREASURY_REQUIRED.
+            let error = authorize_expense_payment_attachment(
+                &mut transaction,
+                &payer,
+                "draft-5",
+                true,
+                NOW,
+            )
+            .await
+            .unwrap_err();
+            assert_eq!(business_code(&error).0, "TREASURY_REQUIRED");
+
+            // (7) The claimant is never their own payer.
+            let error = authorize_expense_payment_attachment(
+                &mut transaction,
+                &claimant,
+                "draft-1",
+                true,
+                NOW,
+            )
+            .await
+            .unwrap_err();
+            assert_eq!(business_code(&error).0, "TREASURY_REQUIRED");
+
+            transaction.rollback().await.unwrap();
+        })
+        .await;
     }
 }
