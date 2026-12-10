@@ -88,6 +88,12 @@ pub struct FlowResolutionActor {
     /// (the permission definition's roles include the actor role)
     /// applies; `Some(list)` admits exactly the listed ids.
     pub permissions: Option<Vec<String>>,
+    /// The actor's display name (retained `actor.name` on the
+    /// runtime WorkContext). Used only by the people-roster miss
+    /// fallback: a roster-less member who is the actor is named
+    /// from this field, exactly as retained `readFlow` does.
+    /// `None` keeps the previous legal-name behavior.
+    pub display_name: Option<String>,
 }
 
 impl FlowResolutionActor {
@@ -96,6 +102,12 @@ impl FlowResolutionActor {
     /// this (or sets the field) when it binds the enriched producer.
     pub fn with_permissions(mut self, permissions: Vec<String>) -> Self {
         self.permissions = Some(permissions);
+        self
+    }
+
+    /// Attach the actor display name (see [`Self::display_name`]).
+    pub fn with_display_name(mut self, display_name: String) -> Self {
+        self.display_name = Some(display_name);
         self
     }
 
@@ -3174,6 +3186,7 @@ mod tests {
             emergency_until: None,
             hr_appointment_version: None,
             permissions: permissions.map(|list| list.into_iter().map(str::to_owned).collect()),
+            display_name: None,
         }
     }
 
@@ -3191,6 +3204,14 @@ mod tests {
         let actor = permission_actor("viewer", None)
             .with_permissions(vec!["workflow.finance_approver".into()]);
         assert!(actor.has_workflow_permission("finance_approver"));
+    }
+
+    #[test]
+    fn display_name_builder_attaches_actor_name() {
+        let actor = permission_actor("viewer", None);
+        assert_eq!(actor.display_name, None);
+        let actor = actor.with_display_name("Solo Display".to_owned());
+        assert_eq!(actor.display_name.as_deref(), Some("Solo Display"));
     }
 
     #[test]

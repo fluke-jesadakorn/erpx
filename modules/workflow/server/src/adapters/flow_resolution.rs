@@ -1598,10 +1598,9 @@ async fn resolve_document_inner(
     // Retained `known` FlowPerson roster: the registered people plan
     // already selects legal_name/team_name; members (assignment
     // holders without an active engagement) join with their legal
-    // name and the retained "Company" team. The retained actor-name
-    // fallback for a member who is the actor needs the actor display
-    // name, which `FlowResolutionActor` does not carry; the legal
-    // name stands in (flagged divergence, member-only edge).
+    // name and the retained "Company" team, with the retained
+    // actor-name arm for a member who is the actor themselves
+    // (`actor.display_name`, exact TS `actor.name` shape).
     let mut known_people: std::collections::BTreeMap<String, (String, String)> =
         std::collections::BTreeMap::new();
     for row in sqlx::query(SQL_WORKFLOW_FLOW_ROUTING_PEOPLE)
@@ -1642,16 +1641,26 @@ async fn resolve_document_inner(
     {
         let user_id = text_of(&row, "user_id");
         let legal_name = text_of(&row, "legal_name");
-        known_people.entry(user_id.clone()).or_insert_with(|| {
-            (
-                if legal_name.is_empty() {
-                    user_id
-                } else {
-                    legal_name
-                },
-                "Company".to_owned(),
-            )
-        });
+        // Retained roster-miss naming (`readFlow` members arm): the
+        // actor themselves take `actor.name` when carried; every
+        // other member takes their legal name.
+        let name = if user_id == actor.user_id {
+            match &actor.display_name {
+                Some(display_name) => display_name.clone(),
+                None => {
+                    if legal_name.is_empty() {
+                        user_id.clone()
+                    } else {
+                        legal_name
+                    }
+                }
+            }
+        } else if legal_name.is_empty() {
+            user_id.clone()
+        } else {
+            legal_name
+        };
+        known_people.entry(user_id).or_insert((name, "Company".to_owned()));
     }
     let known: HashSet<String> = known_people.keys().cloned().collect();
 
@@ -3136,6 +3145,7 @@ mod tests {
             emergency_until: None,
             hr_appointment_version: None,
             permissions: None,
+            display_name: None,
         }
     }
 
@@ -3354,9 +3364,11 @@ mod tests {
              ('a-mgr','mgr-user','mgr-role','[]','company',NULL,0,9000000000000,NULL,1,'holding',NULL,NULL,'manual',NULL),\
              ('a-fin','fin-user','fin-role','[]','company','branch-2',0,9000000000000,NULL,1,'branch','branch-2',NULL,'manual',NULL),\
              ('a-fin2','fin2-user','fin-role','[]','company',NULL,0,9000000000000,NULL,1,'holding',NULL,NULL,'manual',NULL),\
-             ('a-fin3','fin3-user','fin-role','[]','company',NULL,0,9000000000000,NULL,1,'holding',NULL,NULL,'manual',NULL);\
+             ('a-fin3','fin3-user','fin-role','[]','company',NULL,0,9000000000000,NULL,1,'holding',NULL,NULL,'manual',NULL),\
+             ('a-solo','solo-user','owner','[]','company',NULL,0,9000000000000,NULL,1,'holding',NULL,NULL,'manual',NULL);\
              INSERT INTO staff_tasks(id,company_id,title,creator_user_id,assignee_user_id,due_at,state,blocked_reason,start_approvers_json,created_at,updated_at) VALUES \
              ('task-ready','company','Ready task','creator-user','assignee-user',1,'ready',NULL,'[]',1,1),\
+             ('task-solo','company','Solo task','creator-user','solo-user',1,'ready',NULL,'[]',1,1),\
              ('task-ghost','company','Ghost task','creator-user','ghost-user',1,'ready',NULL,'[]',1,1),\
              ('task-completed','company','Done task','creator-user','assignee-user',1,'completed',NULL,'[]',1,1),\
              ('task-blocked','company','Held task','creator-user','assignee-user',1,'ready','Vendor hold.','[]',1,1),\
@@ -3622,6 +3634,51 @@ mod tests {
                 )
                 .await
                 .unwrap();
+            assert!(enriched.can_act);
+            // Roster-less self member: solo-user has an assignment
+            // (member roster) but no hr_people row. With a display
+            // name the retained actor.name arm names the primary;
+            // without one the legal-name fallback (user id) stands.
+            let solo_actor = FlowResolutionActor {
+                user_id: "solo-user".into(),
+                ..actor("a-solo")
+            };
+            let enriched = resolver
+                .resolve_enriched_item(
+                    &mut transaction,
+                    &solo_actor,
+                    FlowKind::StaffTask,
+                    "task-solo",
+                    now(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(
+                enriched.current_primary,
+                Some(crate::domain::flow_work::EnrichedPrimary {
+                    user_id: "solo-user".into(),
+                    name: "solo-user".into(),
+                })
+            );
+            assert!(enriched.can_act);
+            let solo_named = solo_actor.clone().with_display_name("Solo Display".into());
+            let enriched = resolver
+                .resolve_enriched_item(
+                    &mut transaction,
+                    &solo_named,
+                    FlowKind::StaffTask,
+                    "task-solo",
+                    now(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(
+                enriched.current_primary,
+                Some(crate::domain::flow_work::EnrichedPrimary {
+                    user_id: "solo-user".into(),
+                    name: "Solo Display".into(),
+                })
+            );
             assert!(enriched.can_act);
             // Unknown assignee: no primary, ineligible blocker, and the
             // team falls back to the spaced role name.
