@@ -1267,6 +1267,240 @@ impl PgOvertimeFlowFacts {
     }
 }
 
+/// Failure of [`PgOvertimeFlowFacts::submit_actuals`]: a
+/// transaction/business error, or the preview blocker list
+/// (composition throws it joined as `409 OVERTIME_BLOCKED`, in
+/// retained order after the static gates).
+#[derive(Debug)]
+pub enum OvertimeActualsError {
+    Tx(PgTransactionError<BusinessError>),
+    Blocked(Vec<String>),
+}
+
+impl From<PgTransactionError<BusinessError>> for OvertimeActualsError {
+    fn from(error: PgTransactionError<BusinessError>) -> Self {
+        Self::Tx(error)
+    }
+}
+
+impl From<sqlx::Error> for OvertimeActualsError {
+    fn from(error: sqlx::Error) -> Self {
+        Self::Tx(PgTransactionError::from(error))
+    }
+}
+
+/// Result of a successful actuals submission.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct OvertimeActualsOutcome {
+    pub next_state: &'static str,
+    pub instance_id: String,
+    pub preview: OvertimePreviewOutcome,
+}
+
+fn actuals_action_denied() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Forbidden,
+        "OVERTIME_ACTION",
+        "This action is not available to you at the current stage.",
+    )
+}
+
+fn actuals_mode_denied() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Conflict,
+        "OVERTIME_MODE",
+        "Start a new request to change between advance and retrospective.",
+    )
+}
+
+fn actuals_engagement_denied() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Conflict,
+        "ENGAGEMENT_CHANGED",
+        "This request belongs to a previous engagement. Start a new request.",
+    )
+}
+
+/// Retained overtime actuals authorization (`applyCommand`,
+/// `actuals` arm) over already-read facts, in exact TS order
+/// relative to the pure gates: permitted (creator in
+/// `authorized`/`returned` — the `getOvertime` actuals grant) →
+/// mode → engagement → preview blockers. The verdict is always
+/// the non-authorization arm (`actual` is true by action):
+/// full route, phase `request`, next state
+/// `pending_verification`.
+pub fn overtime_actuals_decision(
+    actor_user_id: &str,
+    input_mode: &str,
+    row: &OvertimeSubmitRowFacts,
+    staff_engagement_id: &str,
+    route: &OvertimeFlowRouteFact,
+    blockers: &[String],
+) -> OvertimeSubmitDecision {
+    if row.created_by != actor_user_id
+        || !["authorized", "returned"].contains(&row.state.as_str())
+    {
+        return OvertimeSubmitDecision::Denied(actuals_action_denied());
+    }
+    if input_mode != row.mode {
+        return OvertimeSubmitDecision::Denied(actuals_mode_denied());
+    }
+    if staff_engagement_id != row.engagement_id {
+        return OvertimeSubmitDecision::Denied(actuals_engagement_denied());
+    }
+    if !blockers.is_empty() {
+        return OvertimeSubmitDecision::Blocked(blockers.to_vec());
+    }
+    OvertimeSubmitDecision::Ready(OvertimeSubmitVerdict {
+        authorization: false,
+        phase: "request",
+        next_state: "pending_verification",
+        steps: route.steps.clone(),
+    })
+}
+
+impl PgOvertimeFlowFacts {
+    /// Submit actual hours for one authorized/returned overtime
+    /// row, in retained effect order:
+    ///
+    /// 1. permitted + mode pre-gates (before any read, exactly as
+    ///    retained — permitted at the permitted-actions check,
+    ///    mode before preview);
+    /// 2. preview with `actual = true` and self-exclusion
+    ///    (registered plans verbatim via
+    ///    [`PgOvertimeFlowFacts::overtime_preview`]);
+    /// 3. engagement gate, then blocker gate
+    ///    ([`OvertimeActualsError::Blocked`] carries the joined
+    ///    throw to composition);
+    /// 4. details UPDATE (`pp_overtime_stmt_2`);
+    /// 5. workflow open via the bound port (phase `request`, full
+    ///    route steps verbatim);
+    /// 6. snapshot (`pp_overtime_stmt_3`, authorization `false` →
+    ///    actuals snapshot, decision note cleared);
+    /// 7. state UPDATE (`pp_overtime_stmt_6` →
+    ///    `pending_verification`, version+1).
+    #[allow(clippy::too_many_arguments)]
+    pub async fn submit_actuals<P>(
+        &self,
+        connection: &mut PgConnection,
+        port: &P,
+        key: &str,
+        actor: &OvertimeFlowFactsActor,
+        record_id: &str,
+        branch_id: Option<&str>,
+        department_id: Option<&str>,
+        row: &OvertimeSubmitRowFacts,
+        row_version: i64,
+        staff: &OvertimePreviewStaffFacts,
+        input: &OvertimePreviewInput,
+        now: TimestampMillis,
+    ) -> Result<OvertimeActualsOutcome, OvertimeActualsError>
+    where
+        P: OvertimeApprovalOpenPort,
+    {
+        if row.created_by != actor.user_id
+            || !["authorized", "returned"].contains(&row.state.as_str())
+        {
+            return Err(OvertimeActualsError::Tx(actuals_action_denied().into()));
+        }
+        if input.mode != row.mode {
+            return Err(OvertimeActualsError::Tx(actuals_mode_denied().into()));
+        }
+
+        let preview = self
+            .overtime_preview(
+                connection,
+                actor,
+                staff,
+                input,
+                true,
+                Some(record_id),
+                now,
+            )
+            .await?;
+
+        if staff.engagement_id != row.engagement_id {
+            return Err(OvertimeActualsError::Tx(
+                actuals_engagement_denied().into(),
+            ));
+        }
+        if !preview.blockers.is_empty() {
+            return Err(OvertimeActualsError::Blocked(preview.blockers.clone()));
+        }
+        let verdict = match overtime_actuals_decision(
+            &actor.user_id,
+            &input.mode,
+            row,
+            &staff.engagement_id,
+            &preview.route,
+            &preview.blockers,
+        ) {
+            OvertimeSubmitDecision::Ready(verdict) => verdict,
+            OvertimeSubmitDecision::Denied(error) => {
+                return Err(OvertimeActualsError::Tx(error.into()));
+            }
+            OvertimeSubmitDecision::Blocked(blockers) => {
+                return Err(OvertimeActualsError::Blocked(blockers));
+            }
+        };
+
+        let details_stmt = crate::adapters::native_command_sql::statement("pp_overtime_stmt_2")
+            .expect("overtime details statement must be registered");
+        sqlx::query(sqlx::AssertSqlSafe(details_stmt.sql))
+            .bind(&input.start_local)
+            .bind(&input.end_local)
+            .bind(&input.timezone)
+            .bind(preview.starts_at)
+            .bind(preview.ends_at)
+            .bind(input.break_minutes)
+            .bind(preview.minutes)
+            .bind(&input.reason)
+            .bind(&input.late_explanation)
+            .bind(&input.roster_shift_id)
+            .bind(record_id)
+            .execute(&mut *connection)
+            .await?;
+
+        let request = overtime_submission_open_request(
+            key,
+            actor,
+            record_id,
+            branch_id,
+            department_id,
+            row,
+            row_version + 1,
+            &verdict,
+            now,
+        );
+        let instance_id = port.open_submission(connection, &request).await?;
+
+        let stmt = crate::adapters::native_command_sql::statement("pp_overtime_stmt_3")
+            .expect("overtime snapshot statement must be registered");
+        sqlx::query(sqlx::AssertSqlSafe(stmt.sql))
+            .bind(overtime_preview_snapshot_json(input, &preview))
+            .bind(record_id)
+            .bind(false)
+            .execute(&mut *connection)
+            .await?;
+
+        let state_stmt = crate::adapters::native_command_sql::statement("pp_overtime_stmt_6")
+            .expect("overtime state statement must be registered");
+        sqlx::query(sqlx::AssertSqlSafe(state_stmt.sql))
+            .bind(verdict.next_state)
+            .bind(row_version + 1)
+            .bind(now.get())
+            .bind(record_id)
+            .execute(&mut *connection)
+            .await?;
+
+        Ok(OvertimeActualsOutcome {
+            next_state: verdict.next_state,
+            instance_id,
+            preview,
+        })
+    }
+}
+
 #[cfg(test)]
 #[path = "../../../../../tests/support/rust-postgres.rs"]
 mod fixture;
@@ -2046,6 +2280,79 @@ mod tests {
     }
 
     #[test]
+    fn actuals_decision_gates_and_full_route_verdict() {
+        let route = submit_route();
+
+        // Authorized and returned owners pass with the full route.
+        for state in ["authorized", "returned"] {
+            let verdict = ready(overtime_actuals_decision(
+                "requester-user",
+                "advance",
+                &submit_row("advance", state),
+                "e-req",
+                &route,
+                &[],
+            ));
+            assert!(!verdict.authorization);
+            assert_eq!(verdict.phase, "request");
+            assert_eq!(verdict.next_state, "pending_verification");
+            assert_eq!(verdict.steps.len(), 2);
+        }
+
+        // Draft rows and non-creators are denied before mode checks.
+        for (actor_user, row_state) in [("requester-user", "draft"), ("other-user", "authorized")] {
+            let error = denied(overtime_actuals_decision(
+                actor_user,
+                "retrospective",
+                &submit_row("advance", row_state),
+                "e-other",
+                &route,
+                &["blocked".into()],
+            ));
+            assert_eq!(error.kind, FailureKind::Forbidden);
+            assert_eq!(error.code, "OVERTIME_ACTION");
+        }
+
+        // Mode mismatch precedes engagement and blockers.
+        let error = denied(overtime_actuals_decision(
+            "requester-user",
+            "retrospective",
+            &submit_row("advance", "authorized"),
+            "e-other",
+            &route,
+            &["blocked".into()],
+        ));
+        assert_eq!(error.code, "OVERTIME_MODE");
+
+        // Engagement mismatch precedes blockers.
+        let error = denied(overtime_actuals_decision(
+            "requester-user",
+            "advance",
+            &submit_row("advance", "authorized"),
+            "e-other",
+            &route,
+            &["blocked".into()],
+        ));
+        assert_eq!(error.code, "ENGAGEMENT_CHANGED");
+
+        // Blockers ride as the ordered list.
+        let decision = overtime_actuals_decision(
+            "requester-user",
+            "advance",
+            &submit_row("advance", "returned"),
+            "e-req",
+            &route,
+            &["The interval must fall within your engagement dates.".into()],
+        );
+        assert_eq!(
+            decision,
+            OvertimeSubmitDecision::Blocked(vec![
+                "The interval must fall within your engagement dates.".to_owned(),
+            ])
+        );
+    }
+
+    #[test]
     fn submission_open_request_maps_verdict_verbatim() {
         let actor = actor("company");
         let row = submit_row("advance", "draft");
@@ -2131,13 +2438,28 @@ mod tests {
                 if existing.is_some() {
                     return Ok(instance_id);
                 }
+                sqlx::query(
+                    "UPDATE approval_instances SET state='superseded',version=version+1,updated_at=$1 WHERE record_type='overtime' AND record_id=$2 AND company_id=$3 AND state IN ('pending','blocked')",
+                )
+                .bind(request.now)
+                .bind(&request.record_id)
+                .bind(&request.company_id)
+                .execute(&mut *connection)
+                .await?;
+                let cycle: i64 = sqlx::query_scalar(
+                    "SELECT COALESCE(MAX(cycle),0)+1 FROM approval_instances WHERE record_type='overtime' AND record_id=$1 AND phase=$2",
+                )
+                .bind(&request.record_id)
+                .bind(&request.phase)
+                .fetch_one(&mut *connection)
+                .await?;
                 let state = if request.steps.is_empty() {
                     "approved"
                 } else {
                     "pending"
                 };
                 sqlx::query(
-                    "INSERT INTO approval_instances(id,company_id,branch_id,department_id,record_type,record_id,phase,cycle,requester_user_id,assignee_user_id,state,current_step,version,created_at,updated_at) VALUES($1,$2,$3,$4,'overtime',$5,$6,1,$7,$8,$9,0,1,$10,$10)",
+                    "INSERT INTO approval_instances(id,company_id,branch_id,department_id,record_type,record_id,phase,cycle,requester_user_id,assignee_user_id,state,current_step,version,created_at,updated_at) VALUES($1,$2,$3,$4,'overtime',$5,$6,$11,$7,$8,$9,0,1,$10,$10)",
                 )
                 .bind(&instance_id)
                 .bind(&request.company_id)
@@ -2149,6 +2471,7 @@ mod tests {
                 .bind(&request.assignee_user_id)
                 .bind(state)
                 .bind(request.now)
+                .bind(cycle)
                 .execute(&mut *connection)
                 .await?;
                 for (ordinal, step) in request.steps.iter().enumerate() {
@@ -2737,6 +3060,172 @@ mod tests {
             .await
             .unwrap();
             assert_eq!(instance_state, "superseded");
+
+            transaction.rollback().await.unwrap();
+        })
+        .await;
+    }
+
+    fn actuals_input() -> OvertimePreviewInput {
+        OvertimePreviewInput {
+            mode: "advance".into(),
+            start_local: "2026-01-10T09:00".into(),
+            end_local: "2026-01-10T11:00".into(),
+            timezone: "UTC".into(),
+            break_minutes: 0,
+            reason: "Actual reason".into(),
+            late_explanation: String::new(),
+            roster_shift_id: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn submit_actuals_authorized_returned_and_denials() {
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            return;
+        }
+        fixture::with_database(2, |pool| async move {
+            setup(&pool).await;
+            let mut connection = pool.raw().acquire().await.unwrap();
+            let mut transaction = connection.begin().await.unwrap();
+            let facts = PgOvertimeFlowFacts;
+            let actor = actor("company");
+            let port = FakeOpenPort::default();
+
+            // Authorized actuals: details updated, full-route
+            // request instance opened, actuals snapshot persisted,
+            // planned snapshot untouched, state pending_verification.
+            let outcome = facts
+                .submit_actuals(
+                    &mut transaction,
+                    &port,
+                    "act-1",
+                    &actor,
+                    "ot-draft",
+                    Some("branch-1"),
+                    Some("dept-a"),
+                    &submit_row("advance", "authorized"),
+                    1,
+                    &preview_staff(),
+                    &actuals_input(),
+                    now(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(outcome.next_state, "pending_verification");
+            assert_eq!(outcome.instance_id, "approval-act-1");
+            assert!(outcome.preview.can_submit);
+            let phase: String = sqlx::query_scalar(
+                "SELECT phase FROM approval_instances WHERE id='approval-act-1'",
+            )
+            .fetch_one(&mut *transaction)
+            .await
+            .unwrap();
+            assert_eq!(phase, "request");
+            let step_count: i64 = sqlx::query_scalar(
+                "SELECT count(*)::bigint FROM approval_steps WHERE instance_id='approval-act-1'",
+            )
+            .fetch_one(&mut *transaction)
+            .await
+            .unwrap();
+            assert_eq!(step_count, 2);
+            let (state, version, reason, actuals, planned): (String, i64, String, Value, Option<Value>) =
+                sqlx::query_as(
+                    "SELECT state,version::bigint,reason,actuals_snapshot,planned_snapshot FROM overtime_requests WHERE id='ot-draft'",
+                )
+                .fetch_one(&mut *transaction)
+                .await
+                .unwrap();
+            assert_eq!((state.as_str(), version, reason.as_str()), ("pending_verification", 2, "Actual reason"));
+            assert_eq!(actuals["mode"], "advance");
+            assert_eq!(actuals["minutes"], 120);
+            assert_eq!(actuals["reason"], "Actual reason");
+            assert_eq!(planned, None);
+
+            // Wrong state (draft facts): denied before any write.
+            let calls_before = port.calls.lock().unwrap().len();
+            let error = facts
+                .submit_actuals(
+                    &mut transaction,
+                    &port,
+                    "act-2",
+                    &actor,
+                    "ot-draft",
+                    Some("branch-1"),
+                    Some("dept-a"),
+                    &submit_row("advance", "draft"),
+                    2,
+                    &preview_staff(),
+                    &actuals_input(),
+                    now(),
+                )
+                .await
+                .unwrap_err();
+            match error {
+                OvertimeActualsError::Tx(PgTransactionError::Business(error)) => {
+                    assert_eq!(error.kind, FailureKind::Forbidden);
+                    assert_eq!(error.code, "OVERTIME_ACTION");
+                }
+                other => panic!("expected business denial, got {other:?}"),
+            }
+            assert_eq!(port.calls.lock().unwrap().len(), calls_before);
+
+            // Blocked preview (missing roster shift): Blocked arm,
+            // still no instance or state write.
+            let mut blocked_input = actuals_input();
+            blocked_input.roster_shift_id = Some("missing-shift".into());
+            let error = facts
+                .submit_actuals(
+                    &mut transaction,
+                    &port,
+                    "act-3",
+                    &actor,
+                    "ot-draft",
+                    Some("branch-1"),
+                    Some("dept-a"),
+                    &submit_row("advance", "returned"),
+                    2,
+                    &preview_staff(),
+                    &blocked_input,
+                    now(),
+                )
+                .await
+                .unwrap_err();
+            match error {
+                OvertimeActualsError::Blocked(blockers) => assert_eq!(
+                    blockers,
+                    ["The roster reference must be one of your published assigned shifts."]
+                ),
+                other => panic!("expected Blocked, got {other:?}"),
+            }
+            assert_eq!(port.calls.lock().unwrap().len(), calls_before);
+
+            // Returned actuals pass again at the next version.
+            let outcome = facts
+                .submit_actuals(
+                    &mut transaction,
+                    &port,
+                    "act-4",
+                    &actor,
+                    "ot-draft",
+                    Some("branch-1"),
+                    Some("dept-a"),
+                    &submit_row("advance", "returned"),
+                    2,
+                    &preview_staff(),
+                    &actuals_input(),
+                    now(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(outcome.instance_id, "approval-act-4");
+            let version: i64 = sqlx::query_scalar(
+                "SELECT version::bigint FROM overtime_requests WHERE id='ot-draft'",
+            )
+            .fetch_one(&mut *transaction)
+            .await
+            .unwrap();
+            assert_eq!(version, 3);
 
             transaction.rollback().await.unwrap();
         })
