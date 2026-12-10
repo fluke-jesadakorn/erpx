@@ -9845,6 +9845,14 @@
           "cutover.work_projection.feed-navigation-runtime"
         ],
         "evidence": "Records employee-request work port: typed facts over the extended shared SCOPED_SELECT (updated_at/needed_date/blocked_reason added once), pure detail/presentation derivations (blocker/action/queue tables incl. approval stages), batch read deny-to-empty for missing/foreign/out-of-scope with malformed-row propagation; records lib 132/0 incl. DB-gated scope/deny/malformed tests (the one commerce CTE oracle failure is pre-existing at base). Composition still owes candidate enumeration + requestAccess + snapshot wiring. Commerce suite at 36/5 after the lead company_command fallback (93b533679) and matrix configs; workforce-purchases descriptor batching fix in progress on the meta session."
+      },
+      {
+        "at": "2026-12-10T08:07:43.535Z",
+        "commit": "662c5da8693dfd54a5dbb6a4bd50eda3f4f7b7a5",
+        "bundles": [
+          "cutover.work_projection.feed-navigation-runtime"
+        ],
+        "evidence": "Inventory landed-cost port: typed rows over the lane-17 plan (numbered_owner_sql helper added, SQL bytes unchanged), deny-to-empty actor rules (no finance.read/department/history) before SQL, byte-exact presentation incl. minorToDecimal and end-of-day due; inventory lib 144/0. Guard-context final sweep: manage-erpx (db/holding dropped, key frozen -> normalized with forced-forward fallback preserved), marketing (holdingId dropped, now not default-filled -> normalized), PMS (widen-only by design, no inner descriptor). Final grep: zero replace-semantics and zero raw forwards remain in production adapters; remaining declarations all carry the full contract. All three suites pass under the official runner after catalogue registration; full touched unit dirs green except pre-existing stale pins (settlement-source-dedupe, pms-read-tail-r17 counts). The guard-context family (groups A + B + residual) is closed."
       }
     ],
     "historicalExecutionPlans": [
