@@ -9257,6 +9257,19 @@
           "cutover.collaboration.inbox-notifications-route"
         ],
         "evidence": "Collaboration inbox cutover census (read-only): the GET notifications TS fallback remains (route.ts:26-30, native branch gated by ERPX_NATIVE_COLLABORATION_CONFIG). Handbook effective authority parity is complete; social/Handover/PMS/collaboration_action linked sources are native with signed proofs. Two real blockers remain: the native operational-exception path re-proves only staff_task linked sources while the oracle drops all kinds via visibleSourceRecord (inbox_operations.rs:45-49), and specialist/employee owner delegates are not yet qualified with signed mounted-Inbox cases. Collaboration lib 291/0 and native-inbox-screen 13/13 pass. Slices A-E recorded in the task nextAction; route removal stays blocked."
+      },
+      {
+        "at": "2026-12-10T00:48:21.504Z",
+        "commit": "11cc42f96afa195eb0729ae36018c3c8dc49de3c",
+        "bundles": [
+          "retire.files.next-read-family-1",
+          "retire.files.next-read-family-2",
+          "retire.files.next-read-family-3",
+          "retire.files.next-read-family-4",
+          "retire.files.next-read-family-5",
+          "retire.files.next-read-family-6"
+        ],
+        "evidence": "Closed the six Files next-read-family queue placeholders as stale after a read-only census: they never recorded a concrete family, the queued Files read tail is already retired, and modules/files/server/src carries 0 executed TS statements (strict audit 0). Decisive closures e4524a510/ac1e0d837; text-only read-tail SQL helpers and dedupe pins are intentionally retained. Checks at HEAD: files lib 139/0 with ERPX_BUN_BIN pinned, files.read-tail-r54-dedupe 8/0, strict audit 0. Ledger now migrated 2918, blocked 446, pending 49."
       }
     ],
     "historicalExecutionPlans": [
@@ -9348,17 +9361,17 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33555,
+    "revision": 33586,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
-      "runId": "run-20261210-g5-lead-r7",
+      "runId": "run-20261210-g5-lead-r8",
       "agentId": "g5-lead",
-      "startedAt": "2026-12-09T23:07:57.369Z",
-      "heartbeatAt": "2026-12-09T23:07:57.369Z",
-      "expiresAt": "2026-12-09T23:37:57.370Z",
-      "generation": 339,
-      "tokenHash": "ebbb469b1d0a2a57470df3a9fbe5baabd6f09d35a8c86574ed9cf4b3dced2970"
+      "startedAt": "2026-12-10T00:47:41.135Z",
+      "heartbeatAt": "2026-12-10T00:47:41.135Z",
+      "expiresAt": "2026-12-10T01:17:41.136Z",
+      "generation": 340,
+      "tokenHash": "26bf7ef2a542c78bee8850f546d648846f11ef6585fe333bba38761d2c736c74"
     },
     "coordinationPolicy": {
       "updatedAt": "2026-12-09T16:05:00Z",
@@ -258678,24 +258691,52 @@
       {
         "goalId": "G4",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
         "claim": null,
         "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "implementedCommit": "11cc42f96afa195eb0729ae36018c3c8dc49de3c",
+        "lastPushedSha": "11cc42f96afa195eb0729ae36018c3c8dc49de3c",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "11cc42f96afa195eb0729ae36018c3c8dc49de3c",
+            "before": 1,
+            "after": 0,
+            "note": "Queue placeholder for the next Files read family (no concrete family was ever recorded). Verified at HEAD: the queued next family is empty, modules/files/server/src has 0 executed TS statements (strict audit 0), and the Files read tail closed at e4524a510/ac1e0d837. Text-only read-tail SQL helpers and dedupe pins are intentionally retained. Closed as stale for retire.files.next-read-family-1."
+          },
+          {
+            "command": "cargo test -p erpx-files-server --lib",
+            "result": "passed",
+            "sourceSha": "11cc42f96afa195eb0729ae36018c3c8dc49de3c",
+            "note": "139 passed / 0 failed with ERPX_BUN_BIN pinned."
+          },
+          {
+            "command": "bun scripts/testing/test.ts --suite=files.read-tail-r54-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "11cc42f96afa195eb0729ae36018c3c8dc49de3c",
+            "note": "8 passed / 0 failed."
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts --check",
+            "result": "passed",
+            "sourceSha": "11cc42f96afa195eb0729ae36018c3c8dc49de3c",
+            "after": 0,
+            "note": "TS_SQL_EXECUTION_AUDIT:0."
+          }
+        ],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "handoff": {
-          "runId": "run-20261125-g",
-          "agentId": "retire-files",
-          "at": "2026-11-25T20:18:33.167Z",
-          "previousStatus": "in_progress",
+          "runId": "run-20261210-g5-lead-r8",
+          "agentId": "g5-lead",
+          "at": "2026-12-10T00:47:43.396Z",
+          "previousStatus": "ready_for_integration",
           "reason": "handoff",
-          "nextAction": "Reported cut landed; next family queued"
+          "nextAction": "Integrate and close."
         },
         "scopeRefinementRequired": false,
         "id": "retire.files.next-read-family-1",
@@ -258708,7 +258749,7 @@
         "resources": [
           "owner:files"
         ],
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Reported cut landed; next family queued"
+        "nextAction": "None; stale queue placeholder verified empty at HEAD."
       },
       {
         "goalId": "G4",
@@ -260149,24 +260190,52 @@
       {
         "goalId": "G4",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
         "claim": null,
         "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "implementedCommit": "11cc42f96afa195eb0729ae36018c3c8dc49de3c",
+        "lastPushedSha": "11cc42f96afa195eb0729ae36018c3c8dc49de3c",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "11cc42f96afa195eb0729ae36018c3c8dc49de3c",
+            "before": 1,
+            "after": 0,
+            "note": "Queue placeholder for the next Files read family (no concrete family was ever recorded). Verified at HEAD: the queued next family is empty, modules/files/server/src has 0 executed TS statements (strict audit 0), and the Files read tail closed at e4524a510/ac1e0d837. Text-only read-tail SQL helpers and dedupe pins are intentionally retained. Closed as stale for retire.files.next-read-family-2."
+          },
+          {
+            "command": "cargo test -p erpx-files-server --lib",
+            "result": "passed",
+            "sourceSha": "11cc42f96afa195eb0729ae36018c3c8dc49de3c",
+            "note": "139 passed / 0 failed with ERPX_BUN_BIN pinned."
+          },
+          {
+            "command": "bun scripts/testing/test.ts --suite=files.read-tail-r54-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "11cc42f96afa195eb0729ae36018c3c8dc49de3c",
+            "note": "8 passed / 0 failed."
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts --check",
+            "result": "passed",
+            "sourceSha": "11cc42f96afa195eb0729ae36018c3c8dc49de3c",
+            "after": 0,
+            "note": "TS_SQL_EXECUTION_AUDIT:0."
+          }
+        ],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "handoff": {
-          "runId": "run-20261125-g",
-          "agentId": "retire-files",
-          "at": "2026-11-25T20:25:06.406Z",
-          "previousStatus": "in_progress",
+          "runId": "run-20261210-g5-lead-r8",
+          "agentId": "g5-lead",
+          "at": "2026-12-10T00:47:47.689Z",
+          "previousStatus": "ready_for_integration",
           "reason": "handoff",
-          "nextAction": "Scalar projection heads 204->201; next files family queued"
+          "nextAction": "Integrate and close."
         },
         "scopeRefinementRequired": false,
         "id": "retire.files.next-read-family-2",
@@ -260179,7 +260248,7 @@
         "resources": [
           "owner:files"
         ],
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Scalar projection heads 204->201; next files family queued"
+        "nextAction": "None; stale queue placeholder verified empty at HEAD."
       },
       {
         "goalId": "G4",
@@ -261432,24 +261501,52 @@
       {
         "goalId": "G4",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
         "claim": null,
         "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "implementedCommit": "11cc42f96afa195eb0729ae36018c3c8dc49de3c",
+        "lastPushedSha": "11cc42f96afa195eb0729ae36018c3c8dc49de3c",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "11cc42f96afa195eb0729ae36018c3c8dc49de3c",
+            "before": 1,
+            "after": 0,
+            "note": "Queue placeholder for the next Files read family (no concrete family was ever recorded). Verified at HEAD: the queued next family is empty, modules/files/server/src has 0 executed TS statements (strict audit 0), and the Files read tail closed at e4524a510/ac1e0d837. Text-only read-tail SQL helpers and dedupe pins are intentionally retained. Closed as stale for retire.files.next-read-family-3."
+          },
+          {
+            "command": "cargo test -p erpx-files-server --lib",
+            "result": "passed",
+            "sourceSha": "11cc42f96afa195eb0729ae36018c3c8dc49de3c",
+            "note": "139 passed / 0 failed with ERPX_BUN_BIN pinned."
+          },
+          {
+            "command": "bun scripts/testing/test.ts --suite=files.read-tail-r54-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "11cc42f96afa195eb0729ae36018c3c8dc49de3c",
+            "note": "8 passed / 0 failed."
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts --check",
+            "result": "passed",
+            "sourceSha": "11cc42f96afa195eb0729ae36018c3c8dc49de3c",
+            "after": 0,
+            "note": "TS_SQL_EXECUTION_AUDIT:0."
+          }
+        ],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "handoff": {
-          "runId": "run-20261125-g",
-          "agentId": "retire-files",
-          "at": "2026-11-25T20:31:26.409Z",
-          "previousStatus": "in_progress",
+          "runId": "run-20261210-g5-lead-r8",
+          "agentId": "g5-lead",
+          "at": "2026-12-10T00:47:52.039Z",
+          "previousStatus": "ready_for_integration",
           "reason": "handoff",
-          "nextAction": "Reported round landed; next family queued separately"
+          "nextAction": "Integrate and close."
         },
         "scopeRefinementRequired": false,
         "id": "retire.files.next-read-family-3",
@@ -261462,7 +261559,7 @@
         "resources": [
           "owner:files"
         ],
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Reported round landed; next family queued separately"
+        "nextAction": "None; stale queue placeholder verified empty at HEAD."
       },
       {
         "goalId": "G4",
@@ -261882,24 +261979,52 @@
       {
         "goalId": "G4",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
         "claim": null,
         "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "implementedCommit": "11cc42f96afa195eb0729ae36018c3c8dc49de3c",
+        "lastPushedSha": "11cc42f96afa195eb0729ae36018c3c8dc49de3c",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "11cc42f96afa195eb0729ae36018c3c8dc49de3c",
+            "before": 1,
+            "after": 0,
+            "note": "Queue placeholder for the next Files read family (no concrete family was ever recorded). Verified at HEAD: the queued next family is empty, modules/files/server/src has 0 executed TS statements (strict audit 0), and the Files read tail closed at e4524a510/ac1e0d837. Text-only read-tail SQL helpers and dedupe pins are intentionally retained. Closed as stale for retire.files.next-read-family-4."
+          },
+          {
+            "command": "cargo test -p erpx-files-server --lib",
+            "result": "passed",
+            "sourceSha": "11cc42f96afa195eb0729ae36018c3c8dc49de3c",
+            "note": "139 passed / 0 failed with ERPX_BUN_BIN pinned."
+          },
+          {
+            "command": "bun scripts/testing/test.ts --suite=files.read-tail-r54-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "11cc42f96afa195eb0729ae36018c3c8dc49de3c",
+            "note": "8 passed / 0 failed."
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts --check",
+            "result": "passed",
+            "sourceSha": "11cc42f96afa195eb0729ae36018c3c8dc49de3c",
+            "after": 0,
+            "note": "TS_SQL_EXECUTION_AUDIT:0."
+          }
+        ],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "handoff": {
-          "runId": "run-20261125-g",
-          "agentId": "retire-files",
-          "at": "2026-11-25T20:37:24.473Z",
-          "previousStatus": "in_progress",
+          "runId": "run-20261210-g5-lead-r8",
+          "agentId": "g5-lead",
+          "at": "2026-12-10T00:47:56.267Z",
+          "previousStatus": "ready_for_integration",
           "reason": "handoff",
-          "nextAction": "Reported cut landed; next family queued"
+          "nextAction": "Integrate and close."
         },
         "scopeRefinementRequired": false,
         "id": "retire.files.next-read-family-4",
@@ -261912,7 +262037,7 @@
         "resources": [
           "owner:files"
         ],
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Reported cut landed; next family queued"
+        "nextAction": "None; stale queue placeholder verified empty at HEAD."
       },
       {
         "goalId": "G4",
@@ -264103,24 +264228,52 @@
       {
         "goalId": "G4",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
         "claim": null,
         "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "implementedCommit": "11cc42f96afa195eb0729ae36018c3c8dc49de3c",
+        "lastPushedSha": "11cc42f96afa195eb0729ae36018c3c8dc49de3c",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "11cc42f96afa195eb0729ae36018c3c8dc49de3c",
+            "before": 1,
+            "after": 0,
+            "note": "Queue placeholder for the next Files read family (no concrete family was ever recorded). Verified at HEAD: the queued next family is empty, modules/files/server/src has 0 executed TS statements (strict audit 0), and the Files read tail closed at e4524a510/ac1e0d837. Text-only read-tail SQL helpers and dedupe pins are intentionally retained. Closed as stale for retire.files.next-read-family-5."
+          },
+          {
+            "command": "cargo test -p erpx-files-server --lib",
+            "result": "passed",
+            "sourceSha": "11cc42f96afa195eb0729ae36018c3c8dc49de3c",
+            "note": "139 passed / 0 failed with ERPX_BUN_BIN pinned."
+          },
+          {
+            "command": "bun scripts/testing/test.ts --suite=files.read-tail-r54-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "11cc42f96afa195eb0729ae36018c3c8dc49de3c",
+            "note": "8 passed / 0 failed."
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts --check",
+            "result": "passed",
+            "sourceSha": "11cc42f96afa195eb0729ae36018c3c8dc49de3c",
+            "after": 0,
+            "note": "TS_SQL_EXECUTION_AUDIT:0."
+          }
+        ],
         "retainedLegacy": [],
-        "blocker": "handoff",
+        "blocker": null,
         "handoff": {
-          "runId": "run-20261125-g",
-          "agentId": "retire-files",
-          "at": "2026-11-25T20:45:14.379Z",
-          "previousStatus": "in_progress",
+          "runId": "run-20261210-g5-lead-r8",
+          "agentId": "g5-lead",
+          "at": "2026-12-10T00:48:00.575Z",
+          "previousStatus": "ready_for_integration",
           "reason": "handoff",
-          "nextAction": "Reported cut landed; next family queued"
+          "nextAction": "Integrate and close."
         },
         "scopeRefinementRequired": false,
         "id": "retire.files.next-read-family-5",
@@ -264133,7 +264286,7 @@
         "resources": [
           "owner:files"
         ],
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Reported cut landed; next family queued"
+        "nextAction": "None; stale queue placeholder verified empty at HEAD."
       },
       {
         "goalId": "G4",
@@ -265239,24 +265392,52 @@
       {
         "goalId": "G4",
         "kind": "migration",
-        "status": "blocked",
+        "status": "migrated",
         "dependsOn": [],
         "requiredPorts": [],
         "workflowIds": [],
         "claim": null,
         "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
-        "checks": [],
+        "implementedCommit": "11cc42f96afa195eb0729ae36018c3c8dc49de3c",
+        "lastPushedSha": "11cc42f96afa195eb0729ae36018c3c8dc49de3c",
+        "checks": [
+          {
+            "command": "retirement:ts-statements",
+            "result": "passed",
+            "sourceSha": "11cc42f96afa195eb0729ae36018c3c8dc49de3c",
+            "before": 1,
+            "after": 0,
+            "note": "Queue placeholder for the next Files read family (no concrete family was ever recorded). Verified at HEAD: the queued next family is empty, modules/files/server/src has 0 executed TS statements (strict audit 0), and the Files read tail closed at e4524a510/ac1e0d837. Text-only read-tail SQL helpers and dedupe pins are intentionally retained. Closed as stale for retire.files.next-read-family-6."
+          },
+          {
+            "command": "cargo test -p erpx-files-server --lib",
+            "result": "passed",
+            "sourceSha": "11cc42f96afa195eb0729ae36018c3c8dc49de3c",
+            "note": "139 passed / 0 failed with ERPX_BUN_BIN pinned."
+          },
+          {
+            "command": "bun scripts/testing/test.ts --suite=files.read-tail-r54-dedupe.unit",
+            "result": "passed",
+            "sourceSha": "11cc42f96afa195eb0729ae36018c3c8dc49de3c",
+            "note": "8 passed / 0 failed."
+          },
+          {
+            "command": "bun scripts/testing/ts-sql-execution-audit.ts --check",
+            "result": "passed",
+            "sourceSha": "11cc42f96afa195eb0729ae36018c3c8dc49de3c",
+            "after": 0,
+            "note": "TS_SQL_EXECUTION_AUDIT:0."
+          }
+        ],
         "retainedLegacy": [],
-        "blocker": "Recovery: Operator stopped all subagents at 2026-11-26 11:48 +07; stale generation-177 claims reviewed, WIP preserved on disk and committed through 0fea582cd; lead resumes with Rust-execution route-retirement plan.",
+        "blocker": null,
         "handoff": {
-          "runId": "run-20261125-g",
-          "agentId": "retire-files",
-          "at": "2026-11-26T04:52:12.207Z",
-          "previousStatus": "in_progress",
-          "reason": "Recovery: Operator stopped all subagents at 2026-11-26 11:48 +07; stale generation-177 claims reviewed, WIP preserved on disk and committed through 0fea582cd; lead resumes with Rust-execution route-retirement plan.",
-          "nextAction": "Cut the next safe files read family (192->lower); tests"
+          "runId": "run-20261210-g5-lead-r8",
+          "agentId": "g5-lead",
+          "at": "2026-12-10T00:48:04.276Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "handoff",
+          "nextAction": "Integrate and close."
         },
         "scopeRefinementRequired": false,
         "id": "retire.files.next-read-family-6",
@@ -265269,7 +265450,7 @@
         "resources": [
           "owner:files"
         ],
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Cut the next safe files read family (192->lower); tests"
+        "nextAction": "None; stale queue placeholder verified empty at HEAD."
       },
       {
         "goalId": "G4",
@@ -360431,20 +360612,20 @@
       "workflowDenominator": 206,
       "baselineAssessment": "source inventory pending",
       "totalPackets": 3321,
-      "migratedPackets": 2847,
+      "migratedPackets": 2853,
       "statusCounts": {
         "pending": 45,
         "in_progress": 0,
         "ready_for_integration": 9,
         "integrating": 0,
-        "migrated": 2847,
-        "blocked": 420,
+        "migrated": 2853,
+        "blocked": 414,
         "deferred": 0,
         "done": 0
       }
     },
-    "lastCoordinatorGeneration": 339,
-    "updatedAt": "2026-12-09T23:08:02.199Z",
+    "lastCoordinatorGeneration": 340,
+    "updatedAt": "2026-12-10T00:48:05.736Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
@@ -360480,10 +360661,10 @@
       }
     },
     "lastRecovery": {
-      "previousRunId": "run-20261210-g5-lead-r6",
-      "runId": "run-20261210-g5-lead-r7",
-      "at": "2026-12-09T23:07:57.370Z",
-      "reason": "Lease expired while verifying the work-projection leave calendar closure; checkout reviewed, no claims, known WIP only.",
+      "previousRunId": "run-20261210-g5-lead-r7",
+      "runId": "run-20261210-g5-lead-r8",
+      "at": "2026-12-10T00:47:41.136Z",
+      "reason": "Lease expired while closing the verified-stale Files read-family placeholders; checkout reviewed, no claims, known WIP preserved.",
       "wipReviewed": true,
       "previousRunStopped": true
     },
