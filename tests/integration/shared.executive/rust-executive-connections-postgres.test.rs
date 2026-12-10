@@ -10,10 +10,14 @@ use erpx_platform_runtime_server::public::executive_connections::{
     ConnectionActor, ExecutiveConnectionsStore, PgExecutiveConnections, commit_create, connections,
     consume_rate, hash_secret, list, prepare_create,
 };
-use erpx_platform_runtime_server::public::postgres::{
-    DatabasePool, MigrationTrack, load_migrations, migrate_database,
+use erpx_platform_runtime_server::public::executive_generation::{
+    ExecutiveGenerationCancel, ExecutiveGenerationCancelOutcome, PgExecutiveGeneration,
 };
-use erpx_platform_shared_server::public::{Clock, TimestampMillis};
+use erpx_platform_runtime_server::public::postgres::{
+    DatabasePool, MigrationTrack, PgTransactionError, PgUnitOfWork, TransactionOptions,
+    load_migrations, migrate_database,
+};
+use erpx_platform_shared_server::public::{BusinessError, Clock, TimestampMillis};
 use serde_json::json;
 use std::path::Path;
 
@@ -368,7 +372,7 @@ fn executive_canvas_keeps_no_typescript_reorder_read_oracle() {
 fn native_reorder_oracle_is_a_registered_test_target() {
     let manifest = include_str!("../../../platform/runtime/server/Cargo.toml");
     assert!(manifest.contains("name = \"executive_connections_postgres\""));
-    assert!(manifest.contains("path = \"../../tests/integration/shared.executive/rust-executive-connections-postgres.test.rs\""));
+    assert!(manifest.contains("path = \"../../../tests/integration/shared.executive/rust-executive-connections-postgres.test.rs\""));
 }
 
 /// Native executive reorder read oracle. The executive canvas suite used to
@@ -452,6 +456,127 @@ async fn native_reorder_policy_read_is_company_and_branch_scoped() {
             format!("{error}").contains("INVENTORY_REORDER_POLICY_EVENT_IMMUTABLE"),
             "unexpected event mutation error: {error}"
         );
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn executive_generation_cancel_binds_company_report_and_actor_ownership() {
+    fixture::with_database(2, |holding| async move {
+        migrations(&holding, MigrationTrack::HoldingWrite).await;
+        sqlx::raw_sql(
+            "INSERT INTO executive_reports(id,company_id,owner_id,definition_json,filters_json,version,created_at,updated_at) VALUES \
+             ('report-gen','company','learner','{}','{}',1,0,0),\
+             ('report-gen-other','company','learner','{}','{}',1,0,0);\
+             INSERT INTO executive_generation_jobs(id,report_id,company_id,user_id,assignment_id,scope_key,question,input_json,actor_json,provider_json,state,proposal_json,error,lease_token,lease_until,attempts,created_at,updated_at) VALUES \
+             ('job-queued','report-gen','company','learner','assignment-learner','[]','Q','{}','{}','{}','queued',NULL,NULL,NULL,NULL,0,0,0),\
+             ('job-running','report-gen','company','learner','assignment-learner','[]','Q','{}','{}','{}','running',NULL,NULL,'lease-1',1800000120000,1,0,0),\
+             ('job-ready','report-gen','company','learner','assignment-learner','[]','Q','{}','{}','{}','ready','{}',NULL,'lease-1',1800000120000,1,0,0),\
+             ('job-peer','report-gen','company','peer','assignment-peer','[]','Q','{}','{}','{}','queued',NULL,NULL,NULL,NULL,0,0,0),\
+             ('job-foreign','report-gen-other','foreign','learner','assignment-learner','[]','Q','{}','{}','{}','queued',NULL,NULL,NULL,NULL,0,0,0),\
+             ('job-other-report','report-gen-other','company','learner','assignment-learner','[]','Q','{}','{}','{}','queued',NULL,NULL,NULL,NULL,0,0,0);",
+        )
+        .execute(holding.raw())
+        .await
+        .unwrap();
+
+        fn cancel_request(job_id: &str) -> ExecutiveGenerationCancel {
+            ExecutiveGenerationCancel::new(
+                "company".into(),
+                "report-gen".into(),
+                job_id.into(),
+                "learner".into(),
+                "assignment-learner".into(),
+            )
+            .unwrap()
+        }
+
+        async fn run_cancel(
+            pool: &DatabasePool,
+            request: ExecutiveGenerationCancel,
+        ) -> Result<ExecutiveGenerationCancelOutcome, BusinessError> {
+            match PgUnitOfWork::new(pool.clone())
+                .run::<_, BusinessError, _>(TransactionOptions::default(), move |connection| {
+                    let request = request.clone();
+                    Box::pin(async move {
+                        PgExecutiveGeneration::new(connection)
+                            .cancel(&request, NOW)
+                            .await
+                    })
+                })
+                .await
+            {
+                Ok(outcome) => Ok(outcome),
+                Err(PgTransactionError::Business(error)) => Err(error),
+                Err(other) => panic!("expected an owner business result, got {other:?}"),
+            }
+        }
+
+        async fn state(pool: &DatabasePool, job_id: &str) -> (String, i64) {
+            sqlx::query_as("SELECT state,updated_at FROM executive_generation_jobs WHERE id=$1")
+                .bind(job_id)
+                .fetch_one(pool.raw())
+                .await
+                .unwrap()
+        }
+
+        // Owned active jobs cancel; the leased running job cancels too.
+        assert_eq!(
+            run_cancel(&holding, cancel_request("job-queued")).await.unwrap(),
+            ExecutiveGenerationCancelOutcome::Cancelled
+        );
+        assert_eq!(state(&holding, "job-queued").await, ("cancelled".into(), NOW));
+        assert_eq!(
+            run_cancel(&holding, cancel_request("job-running")).await.unwrap(),
+            ExecutiveGenerationCancelOutcome::Cancelled
+        );
+        assert_eq!(state(&holding, "job-running").await.0, "cancelled");
+
+        // Terminal, foreign-owned, foreign-company and wrong-report jobs are
+        // the retained command's success-no-op and stay untouched.
+        for (job_id, expected) in [
+            ("job-ready", "ready"),
+            ("job-peer", "queued"),
+            ("job-foreign", "queued"),
+            ("job-other-report", "queued"),
+        ] {
+            assert_eq!(
+                run_cancel(&holding, cancel_request(job_id)).await.unwrap(),
+                ExecutiveGenerationCancelOutcome::NotActive,
+                "{job_id}"
+            );
+            assert_eq!(state(&holding, job_id).await.0, expected, "{job_id}");
+        }
+
+        // The same job cancels under its own report binding.
+        let mut own = cancel_request("job-other-report");
+        own.report_id = "report-gen-other".into();
+        assert_eq!(
+            run_cancel(&holding, own).await.unwrap(),
+            ExecutiveGenerationCancelOutcome::Cancelled
+        );
+
+        // Invalid ownership facts fail before any row is touched.
+        let mut invalid_request = cancel_request("job-peer");
+        invalid_request.user_id = String::new();
+        let error = run_cancel(&holding, invalid_request).await.unwrap_err();
+        assert_eq!(error.code, "EXECUTIVE_GENERATION_CANCEL_INVALID");
+        assert_eq!(state(&holding, "job-peer").await.0, "queued");
+
+        // The effect requires the caller's transaction, like native enqueue.
+        let mut connection = holding.raw().acquire().await.unwrap();
+        let error = PgExecutiveGeneration::new(&mut connection)
+            .cancel(&cancel_request("job-peer"), NOW)
+            .await
+            .unwrap_err();
+        match error {
+            PgTransactionError::Persistence(error) => {
+                assert_eq!(error.code, "EXECUTIVE_GENERATION_TRANSACTION_REQUIRED");
+            }
+            PgTransactionError::Business(error) => {
+                panic!("expected persistence guard, got business {error:?}")
+            }
+        }
     })
     .await;
 }

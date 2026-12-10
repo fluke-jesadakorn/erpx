@@ -3,7 +3,12 @@
 pub use crate::adapters::executive_generation_postgres::{
     CurrentExecutiveGenerationSource, ExecutiveGenerationLease, ExecutiveGenerationReport,
     ExecutiveGenerationTerminal, PgExecutiveGeneration, QueuedExecutiveGeneration,
-    load_current_executive_generation_source, load_executive_generation_settlement,
+    cancel_executive_generation, load_current_executive_generation_source,
+    load_executive_generation_settlement,
+};
+pub use crate::domain::executive_generation::{
+    CANCEL_OPERATION, CANCEL_SQL, ExecutiveGenerationCancel, ExecutiveGenerationCancelOutcome,
+    cancel_result, parse_job_id,
 };
 use erpx_platform_shared_server::public::BusinessError;
 use serde::{Deserialize, Serialize};

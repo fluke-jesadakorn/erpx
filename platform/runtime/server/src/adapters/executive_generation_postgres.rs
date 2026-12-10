@@ -1,6 +1,9 @@
 //! Executive report and job persistence on the caller's Holding transaction.
 
 use crate::{
+    domain::executive_generation::{
+        CANCEL_SQL, ExecutiveGenerationCancel, ExecutiveGenerationCancelOutcome, invalid,
+    },
     domain::feature_predicate::{
         FeaturePredicateConfig, native_generation_job, native_interruption_sql,
         native_lease_claim_sql, scheduled_predicate,
@@ -530,4 +533,45 @@ impl<'c> PgExecutiveGeneration<'c> {
         }
         Ok(())
     }
+
+    /// Cancel one owned active job: the retained command's single effect
+    /// (`runtime_stmt_13`), additionally bound to the actor's company.
+    /// Zero affected rows is the retained success-no-op (`NotActive`):
+    /// terminal, foreign or missing jobs are left untouched and the
+    /// caller's receipt still commits. Runs on the caller's transaction.
+    pub async fn cancel(
+        &mut self,
+        request: &ExecutiveGenerationCancel,
+        now: i64,
+    ) -> Result<ExecutiveGenerationCancelOutcome, Error> {
+        request.validate()?;
+        if now < 0 {
+            return Err(invalid().into());
+        }
+        if !self.0.is_in_transaction() {
+            return Err(PersistenceError::new("EXECUTIVE_GENERATION_TRANSACTION_REQUIRED").into());
+        }
+        let rows = sqlx::query(CANCEL_SQL)
+            .bind(now)
+            .bind(&request.job_id)
+            .bind(&request.report_id)
+            .bind(&request.company_id)
+            .bind(&request.user_id)
+            .bind(&request.assignment_id)
+            .execute(&mut *self.0)
+            .await?
+            .rows_affected();
+        Ok(ExecutiveGenerationCancelOutcome::from_rows(rows))
+    }
+}
+
+/// Free-function form for command effects that already hold the connection.
+pub async fn cancel_executive_generation(
+    connection: &mut PgConnection,
+    request: &ExecutiveGenerationCancel,
+    now: i64,
+) -> Result<ExecutiveGenerationCancelOutcome, Error> {
+    PgExecutiveGeneration::new(connection)
+        .cancel(request, now)
+        .await
 }
