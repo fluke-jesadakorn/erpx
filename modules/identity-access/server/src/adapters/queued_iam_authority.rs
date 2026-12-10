@@ -262,7 +262,13 @@ mod tests {
              INSERT INTO iam_members(company_id,user_id,status,login_policy,version,principal_id,person_id) VALUES \
              ('company','user-1','active','local',5,'principal-1','person-1'),\
              ('company','user-1-alias','active','local',5,'principal-1-alias','person-1'),\
-             ('company','user-suspended','suspended','local',5,'principal-2',NULL)",
+             ('company','user-suspended','suspended','local',5,'principal-2',NULL);\
+             INSERT INTO hr_people(id,user_id,company_id,legal_name,preferred_name,email,phone,country_code,status,version,created_by,created_at,updated_at,merged_into_id,work_email,work_phone) VALUES \
+             ('person-hr','user-1','company','Worker One',NULL,NULL,NULL,'TH','active',1,'fixture',0,0,NULL,NULL,NULL);\
+             INSERT INTO hr_engagements(id,person_id,company_id,branch_id,department_id,worker_type,employment_type,status,start_date,end_date,manager_person_id,job_title,currency,version,created_by,created_at,updated_at,pay_group_id,level_id,position_id,self_service_top_level) VALUES \
+             ('eng-hr','person-hr','company',NULL,NULL,'employee','salaried','active','2000-01-01',NULL,NULL,'Worker','THB',1,'fixture',0,0,NULL,NULL,NULL,false);\
+             INSERT INTO authority_seats(company_id,kind,scope_id,version,position_id,person_id,effective_at) VALUES \
+             ('company','hr','company',7,NULL,'person-hr',0)",
         )
         .execute(pool.raw())
         .await
@@ -306,7 +312,32 @@ mod tests {
             .unwrap();
             assert_eq!(current.identity_version, 5);
             assert_eq!(current.role_revision, 2);
-            assert_eq!(current.permissions, vec!["inventory.read".to_string()]);
+            // HR appointment (seeded seat) adjusts effective
+            // permissions only; grantable stays verbatim.
+            assert_eq!(current.hr_appointment_version, Some(7));
+            assert_eq!(
+                current.permissions,
+                vec![
+                    "inventory.read".to_string(),
+                    "people.read".to_string(),
+                    "people.manage".to_string(),
+                    "leave.policy.manage".to_string(),
+                    "module.people_payroll.read".to_string(),
+                ]
+            );
+            // Typed projection carries the same snapshot field-for-field.
+            let metadata = current.command_iam_metadata(Some(now + 3_600_000)).unwrap();
+            assert_eq!(metadata.hr_appointment_version, Some(7));
+            assert_eq!(metadata.permissions, current.permissions);
+            assert_eq!(
+                metadata.grantable_permissions,
+                current.grantable_permissions
+            );
+            assert_eq!(metadata.principal_id, current.principal_id);
+            assert_eq!(
+                metadata.person_user_ids.len(),
+                current.person_user_ids.len()
+            );
             // Full snapshot fields from the same plan row.
             assert_eq!(
                 current.grantable_permissions,

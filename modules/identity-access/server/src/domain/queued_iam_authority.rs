@@ -31,11 +31,17 @@
 //! `DIRECTORY_ACCESS_UNAVAILABLE`, `EMERGENCY_ACCESS_REQUIRED`)
 //! lives in the PG adapter (`crate::adapters::queued_iam_authority`)
 //! executing the registered `SQL_IAM_AUTHORITY_COMPANY` /
-//! `SQL_IAM_AUTHORITY_PLATFORM` plans verbatim.
+//! `SQL_IAM_AUTHORITY_PLATFORM` plans verbatim. The loaded snapshot
+//! projects 1:1 onto `CommandIamMetadata` via
+//! `CurrentIamAuthority::command_iam_metadata` (typed wrappers,
+//! admission guards mirroring `command_metadata::project`).
 
-use super::effective_authority::authority_error;
+use super::effective_authority::{CommandIamMetadata, authority_error};
 use super::permission_catalog::{PermissionAvailability, PermissionCatalog};
-use erpx_platform_shared_server::public::BusinessError;
+use erpx_platform_shared_server::public::{BusinessError, RecordId, UserId};
+use std::collections::BTreeSet;
+
+const MAX_SAFE_INTEGER: i64 = 9_007_199_254_740_991;
 
 /// The IAM snapshot fields captured when the queued work was
 /// admitted (`actor.iam`). `None` is TypeScript `undefined`: the
@@ -84,6 +90,73 @@ pub fn queued_person_user_ids(user_id: &str, aliases: &[String]) -> Vec<String> 
         }
     }
     ids
+}
+
+impl CurrentIamAuthority {
+    /// Typed projection onto `CommandIamMetadata` (the metadata
+    /// shape composition binds 1:1), applying the same admission
+    /// guards as `command_metadata::project` that need no sealed
+    /// context: safe-integer bounds on every numeric field,
+    /// non-empty principal, non-empty deduped person ids that parse
+    /// as typed identifiers, emergency/fresh mutual exclusion, and
+    /// the fresh-until expiry guard against `expires_at` when the
+    /// caller supplies the queued selection expiry (a directory
+    /// freshness deadline already past is unavailable, mirroring
+    /// `project`). Any failure is the exact
+    /// `COMMAND_IAM_METADATA_UNAVAILABLE` refusal. The snapshot
+    /// itself remains data, never a permission proof — composition
+    /// must still run the queued checks that produced it.
+    pub fn command_iam_metadata(
+        &self,
+        expires_at: Option<i64>,
+    ) -> Result<CommandIamMetadata, BusinessError> {
+        let unavailable = || {
+            authority_error(
+                "COMMAND_IAM_METADATA_UNAVAILABLE",
+                "The current command authority metadata is unavailable.",
+            )
+        };
+        let safe = |value: i64, minimum: i64| (minimum..=MAX_SAFE_INTEGER).contains(&value);
+        if !safe(self.role_revision, 1)
+            || !safe(self.identity_version, 0)
+            || self.hr_appointment_version.is_some_and(|v| !safe(v, 1))
+            || self.emergency_until.is_some_and(|v| !safe(v, 0))
+            || self.fresh_until.is_some_and(|v| !safe(v, 0))
+            || self.principal_id.is_empty()
+            || self.person_user_ids.is_empty()
+            || self.emergency_until.is_some() && self.fresh_until.is_some()
+            || self
+                .fresh_until
+                .is_some_and(|deadline| expires_at.is_some_and(|expiry| deadline < expiry))
+        {
+            return Err(unavailable());
+        }
+        let mut person_user_ids = Vec::with_capacity(self.person_user_ids.len());
+        for id in &self.person_user_ids {
+            person_user_ids.push(UserId::new(id.clone()).map_err(|_| unavailable())?);
+        }
+        if person_user_ids.iter().collect::<BTreeSet<_>>().len() != person_user_ids.len() {
+            return Err(unavailable());
+        }
+        let person_id = self
+            .person_id
+            .as_ref()
+            .map(|id| RecordId::new(id.clone()))
+            .transpose()
+            .map_err(|_| unavailable())?;
+        Ok(CommandIamMetadata {
+            person_user_ids,
+            emergency_until: self.emergency_until,
+            role_revision: self.role_revision,
+            identity_version: self.identity_version,
+            permissions: self.permissions.clone(),
+            hr_appointment_version: self.hr_appointment_version,
+            grantable_permissions: self.grantable_permissions.clone(),
+            principal_id: self.principal_id.clone(),
+            person_id,
+            fresh_until: self.fresh_until,
+        })
+    }
 }
 
 /// TS `freshUntil`: directory members stay fresh for five minutes
@@ -270,6 +343,141 @@ mod tests {
             None
         );
         assert_eq!(queued_fresh_until(None, Some(1_700_000_100_000)), None);
+    }
+
+    #[test]
+    fn projection_carries_every_field_typed() {
+        let snapshot = current();
+        let metadata = snapshot.command_iam_metadata(None).unwrap();
+        assert_eq!(metadata.identity_version, 5);
+        assert_eq!(metadata.role_revision, 2);
+        assert_eq!(metadata.hr_appointment_version, Some(7));
+        assert_eq!(metadata.emergency_until, None);
+        assert_eq!(metadata.permissions, snapshot.permissions);
+        assert_eq!(
+            metadata.grantable_permissions,
+            snapshot.grantable_permissions
+        );
+        assert_eq!(metadata.principal_id, "principal-1");
+        assert_eq!(
+            metadata.person_id.as_ref().map(|id| id.as_str()),
+            Some("person-1")
+        );
+        assert_eq!(
+            metadata
+                .person_user_ids
+                .iter()
+                .map(|id| id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["user-1"]
+        );
+        assert_eq!(metadata.fresh_until, None);
+    }
+
+    #[test]
+    fn projection_rejects_each_unavailable_guard() {
+        let unavailable = |snapshot: &CurrentIamAuthority, expires_at: Option<i64>| {
+            let error = snapshot.command_iam_metadata(expires_at).unwrap_err();
+            assert_eq!(error.code, "COMMAND_IAM_METADATA_UNAVAILABLE");
+            assert_eq!(
+                error.message,
+                "The current command authority metadata is unavailable."
+            );
+        };
+        let base = current();
+        unavailable(
+            &CurrentIamAuthority {
+                role_revision: 0,
+                ..base.clone()
+            },
+            None,
+        );
+        unavailable(
+            &CurrentIamAuthority {
+                identity_version: -1,
+                ..base.clone()
+            },
+            None,
+        );
+        unavailable(
+            &CurrentIamAuthority {
+                hr_appointment_version: Some(0),
+                ..base.clone()
+            },
+            None,
+        );
+        unavailable(
+            &CurrentIamAuthority {
+                emergency_until: Some(-1),
+                ..base.clone()
+            },
+            None,
+        );
+        unavailable(
+            &CurrentIamAuthority {
+                fresh_until: Some(-1),
+                ..base.clone()
+            },
+            None,
+        );
+        unavailable(
+            &CurrentIamAuthority {
+                principal_id: String::new(),
+                ..base.clone()
+            },
+            None,
+        );
+        unavailable(
+            &CurrentIamAuthority {
+                person_user_ids: vec![],
+                ..base.clone()
+            },
+            None,
+        );
+        unavailable(
+            &CurrentIamAuthority {
+                person_user_ids: vec!["user-1".into(), "user-1".into()],
+                ..base.clone()
+            },
+            None,
+        );
+        unavailable(
+            &CurrentIamAuthority {
+                person_user_ids: vec!["user-1".into(), String::new()],
+                ..base.clone()
+            },
+            None,
+        );
+        unavailable(
+            &CurrentIamAuthority {
+                person_id: Some(String::new()),
+                ..base.clone()
+            },
+            None,
+        );
+        // Emergency and directory freshness are mutually exclusive.
+        unavailable(
+            &CurrentIamAuthority {
+                emergency_until: Some(10),
+                fresh_until: Some(10),
+                ..base.clone()
+            },
+            None,
+        );
+    }
+
+    #[test]
+    fn projection_fresh_guard_uses_expiry_input() {
+        let snapshot = CurrentIamAuthority {
+            fresh_until: Some(1_000),
+            ..current()
+        };
+        // Deadline already past the queued selection expiry refuses.
+        assert!(snapshot.command_iam_metadata(Some(1_001)).is_err());
+        // Equal is not past (retained `<` guard), later expiry passes.
+        assert!(snapshot.command_iam_metadata(Some(1_000)).is_ok());
+        assert!(snapshot.command_iam_metadata(Some(999)).is_ok());
+        assert!(snapshot.command_iam_metadata(None).is_ok());
     }
 
     #[test]
