@@ -86,6 +86,9 @@ use erpx_inventory_server::public::transfer_work::{
 use erpx_people_payroll_server::public::expense_work::{
     ExpenseWorkActor, ExpenseWorkPurchase, read_expense_work_rows_pg,
 };
+use erpx_people_payroll_server::public::leave_work::{
+    LeaveWorkActor, LeaveWorkPurchase, read_leave_work_rows_pg,
+};
 use erpx_customer_authority_server::public::access::AccessActor;
 use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
 use erpx_procurement_server::public::procurement_work::{
@@ -592,15 +595,6 @@ fn people_package_mode() -> Result<PackageEnforcementMode, Error> {
 }
 
 impl DomainWorkProbe for WorkSnapshotProbe {
-    fn leave_rows<'a>(
-        &'a self,
-        _connection: &'a mut PgConnection,
-        _current: &'a AuthorizedWorkContext,
-        _now: TimestampMillis,
-    ) -> PgWorkFuture<'a, Vec<LeaveWorkRow>, BusinessError> {
-        Box::pin(async move { unavailable() })
-    }
-
     fn support_ticket_rows<'a>(
         &'a self,
         connection: &'a mut PgConnection,
@@ -3454,6 +3448,84 @@ impl DomainWorkProbe for WorkSnapshotProbe {
                     permitted_actions: row.permitted_actions,
                     blocked_reason: row.blocked_reason,
                     current_approver_name: row.current_approver_name,
+                })
+                .collect())
+        })
+    }
+
+    fn leave_rows<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        current: &'a AuthorizedWorkContext,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Vec<LeaveWorkRow>, BusinessError> {
+        Box::pin(async move {
+            let selected = current.selection();
+            let workspace = selected.workspace();
+            let assignment = selected.assignment();
+            let actor = LeaveWorkActor {
+                user_id: current.user_id().as_str().to_owned(),
+                company_id: workspace.company_id.as_str().to_owned(),
+                branch_id: workspace
+                    .branch_id
+                    .as_ref()
+                    .map(|id| id.as_str().to_owned()),
+                department_id: workspace
+                    .department_id
+                    .as_ref()
+                    .map(|id| id.as_str().to_owned()),
+                assignment_id: assignment.id.as_str().to_owned(),
+                role: assignment.role.clone(),
+                permissions: current
+                    .command_iam_metadata()
+                    .permissions
+                    .clone(),
+            };
+            let mode = people_package_mode()?;
+            let purchase = match mode {
+                PackageEnforcementMode::Disabled => None,
+                _ => {
+                    let axes = purchase_axes(
+                        connection,
+                        current.holding_id(),
+                        &workspace.company_id,
+                        &["people.leave"],
+                        &[
+                            CapabilityPurpose::NewWork,
+                            CapabilityPurpose::SettleExisting,
+                            CapabilityPurpose::History,
+                        ],
+                        mode,
+                        now,
+                    )
+                    .await?;
+                    let (new_work, settle_existing, history) =
+                        axes_of(&axes, "people.leave");
+                    Some(LeaveWorkPurchase {
+                        new_work,
+                        settle_existing,
+                        history,
+                        enforced: mode == PackageEnforcementMode::Enforced,
+                    })
+                }
+            };
+            let rows =
+                read_leave_work_rows_pg(connection, &actor, purchase.as_ref(), now).await?;
+            Ok(rows
+                .into_iter()
+                .map(|row| LeaveWorkRow {
+                    id: row.id,
+                    number: row.number,
+                    state: row.state,
+                    start_date: row.start_date,
+                    days: row.days,
+                    handover_note: row.handover_note,
+                    queue: row.queue,
+                    is_approval: row.is_approval,
+                    current_approver: row.current_approver,
+                    blocked_reason: row.blocked_reason,
+                    created_by: row.created_by,
+                    updated_at: row.updated_at,
                 })
                 .collect())
         })
