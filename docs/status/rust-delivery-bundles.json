@@ -9707,6 +9707,14 @@
           "cutover.work_projection.feed-navigation-runtime"
         ],
         "evidence": "Support SLA typed port d8b9e1b44 + suites 5b43e8578: SlaAlertWorkRow/port over RD_SLA_ALERTS with raw can_ack and settle passthrough; support lib 146/0, sla_alert_work unit 3/3 and PG 1/1 under the official runner (lead fixed the PG test's missing Clock import, 19b0f1e58). PMS record-diff money capture 81d1f1968: pure changed-record quote computation (stay-first identical-skip, TS collection order, entry inputs with transfer/night resolutions) with golden-style tests from the retained TS logic; PMS lib 267/0. People-payroll purchase-authority image 9d2107ba2: catalogue history first, then RD_EXPENSE_PURCHASE_AUTHORITY[_CONTEXT] image (21/27 binds, 403 EXPENSE_ACCESS_CHANGED), disabled short-circuit; people lib 343/0 with the DB-gated ordering test executed. Ramp refilled +1 per muse provider (meta identity session digest, opencode Home Social cross-db flush, opencode-go PMS currency_scale plumbing); no rate-limit errors observed."
+      },
+      {
+        "at": "2026-12-10T07:09:21.550Z",
+        "commit": "118e8403792d466fd9639b8947f0a81e1fbbb86a",
+        "bundles": [
+          "cutover.pms.imports-post-write"
+        ],
+        "evidence": "PMS currency_scale plumbing: CutoverFacts now carries currency_scale projected from config.minorUnit (absent -> retained default 2, present integer 0..=12 verbatim, structurally invalid -> fail-closed read-invalid; divergences from TS undefined-handling documented and unreachable post-gate for THB) plus money_capture_facts() for the composition bind. PMS lib 268/0, cutover unit 9/9, PG property-cutover 4/4 (currency_scale==2 asserted). Benefits election work-rows port in progress on the refilled opencode-go slot; no rate-limit errors observed."
       }
     ],
     "historicalExecutionPlans": [
