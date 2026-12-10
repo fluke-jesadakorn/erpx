@@ -1,6 +1,7 @@
 pub(crate) mod expense;
 pub(crate) mod expense_attachment_read;
 pub(crate) mod expense_route;
+pub(crate) mod expense_work;
 pub(crate) mod identity_facts;
 pub(crate) mod invitation_person_link;
 pub(crate) mod leave;

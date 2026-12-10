@@ -1,6 +1,7 @@
 pub mod expense;
 pub mod expense_attachment_read;
 pub mod expense_route;
+pub mod expense_work;
 pub mod identity_facts;
 pub mod invitation_person_link;
 pub mod leave;
