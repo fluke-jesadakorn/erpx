@@ -6,8 +6,8 @@
 //! the command receipt/audit/outbox ledger written in the caller's transaction.
 //! It never opens another transaction and writes no other owner's rows.
 use crate::domain::import_simulate::{
-    ImportDefinition, PricingConfig, SimulateInput, SimulateOutput, parse_import_definition,
-    simulate_import,
+    ImportDefinition, PricingConfig, SimulateInput, SimulateOutput, find_record,
+    opening_document_id, opening_payment_id, parse_import_definition, simulate_import,
 };
 use crate::domain::pms_import::{
     AppliedInput, ApproveInput, BalanceInput, BatchState, DocumentInput, ImportPocket,
@@ -124,6 +124,51 @@ pub struct AppliedWrite<'a> {
     pub version: i64,
 }
 
+/// One Finance customer-party write for an applied link
+/// (`tx.party`, `application/import.ts:366`): the guest's Finance party,
+/// created as an active THB customer. `code` is the retained `fact2`
+/// (`PMS-<guestId>`); `now`/`now2` are the retained `now`/`now2` pair, both
+/// the apply instant.
+#[derive(Clone, Copy, Debug)]
+pub struct PartyWrite<'a> {
+    pub party_id: &'a str,
+    pub company_id: &'a str,
+    pub code: &'a str,
+    pub name: &'a str,
+    pub now: i64,
+    pub now2: i64,
+}
+
+/// One Finance opening receipt payment for a non-due opening entry
+/// (`tx.payment`, `application/import.ts:370`): a settled THB receipt whose
+/// number is the retained `fact3` (`OPENING-<entryId>`), booked against the
+/// batch's opening journal by the preparer and approved by the Finance
+/// approver.
+#[derive(Clone, Copy, Debug)]
+pub struct PaymentWrite<'a> {
+    pub payment_id: &'a str,
+    pub company_id: &'a str,
+    pub party_id: &'a str,
+    pub payment_number: &'a str,
+    pub cutover_date: &'a str,
+    pub total: i64,
+    pub journal_id: Option<&'a str>,
+    pub created_by: &'a str,
+    pub approved_by: &'a str,
+    pub now: i64,
+    pub now2: i64,
+}
+
+/// The simulated-record delta one apply persists (`tx.persist`,
+/// `application/import.ts:363`): the records whose serialized form differs
+/// from the initial snapshot (new or changed), in snapshot order, for one
+/// property. The adapter upserts them in the retained 500-row batches.
+#[derive(Clone, Copy, Debug)]
+pub struct PersistRecordsWrite<'a> {
+    pub property_id: &'a str,
+    pub records: &'a [PmsRecord],
+}
+
 /// The stored batch facts approve/applied need before their transition: the
 /// batch state/version plus the property the definition was previewed
 /// against and that definition's expected property version / cutover date
@@ -233,6 +278,38 @@ pub trait PmsImportCommandRepository: Send {
     fn applied<'a>(
         &'a mut self,
         command: &'a AppliedWrite<'a>,
+    ) -> PmsImportCommandFuture<'a, (), Self::Error>;
+    /// Arm the owner write-context guard on this unit (`tx.writeContext({})`,
+    /// `application/import.ts:360`): the retained zero-bind
+    /// `set_config('erpx.pms_write','on',true)` read, run before the first
+    /// apply mutation so the owner-workflow triggers admit this unit's
+    /// writes. Real adapters reuse the merged `PMS_RD_WRITE_CONTEXT` read
+    /// plan on the same connection; no SQL lives here.
+    fn write_context<'a>(&'a mut self) -> PmsImportCommandFuture<'a, (), Self::Error>;
+    /// Persist the simulated record delta versus the initial snapshot
+    /// (`tx.persist(snapshot, original)`, `application/import.ts:363`): the
+    /// upsert of exactly the changed/new records in snapshot order. Real
+    /// adapters reuse the retained `pms_w097` record-batch plan on the same
+    /// connection; no new statement is added.
+    fn persist_records<'a>(
+        &'a mut self,
+        command: &'a PersistRecordsWrite<'a>,
+    ) -> PmsImportCommandFuture<'a, (), Self::Error>;
+    /// Create/find the Finance customer party one applied link stamps
+    /// (`tx.party`, `application/import.ts:366`). The party row is
+    /// Finance-owned; the merged adapter executes the existing
+    /// `finance_pms_party` plan text on this unit.
+    fn party<'a>(
+        &'a mut self,
+        command: &'a PartyWrite<'a>,
+    ) -> PmsImportCommandFuture<'a, (), Self::Error>;
+    /// Create the settled opening receipt payment one non-due opening entry
+    /// stamps (`tx.payment`, `application/import.ts:370`). The payment row
+    /// is Finance-owned; the merged adapter executes the existing
+    /// `finance_pms_payment` plan text on this unit.
+    fn payment<'a>(
+        &'a mut self,
+        command: &'a PaymentWrite<'a>,
     ) -> PmsImportCommandFuture<'a, (), Self::Error>;
 }
 
@@ -355,8 +432,87 @@ async fn run_simulation<R: PmsImportCommandRepository>(
     property_id: &str,
     input: &SimulateInput<'_>,
 ) -> Result<SimulateOutput, R::Error> {
+    Ok(run_simulation_with_initial(repository, property_id, input)
+        .await?
+        .1)
+}
+
+/// [`run_simulation`] plus the untouched initial snapshot records, which
+/// applied needs as the baseline its record delta is computed against
+/// (`tx.persist(snapshot, new Map(initial.records...))`,
+/// `application/import.ts:363`). The simulation mutates its own clone, so
+/// the baseline stays byte-identical to the loaded snapshot.
+async fn run_simulation_with_initial<R: PmsImportCommandRepository>(
+    repository: &mut R,
+    property_id: &str,
+    input: &SimulateInput<'_>,
+) -> Result<(Vec<PmsRecord>, SimulateOutput), R::Error> {
     let records = repository.snapshot_records(property_id).await?;
-    simulate_import(records, input).map_err(|error| R::Error::from(error.abort_business_error()))
+    let initial = records.clone();
+    let output = simulate_import(records, input)
+        .map_err(|error| R::Error::from(error.abort_business_error()))?;
+    Ok((initial, output))
+}
+
+/// The retained `persistPmsRecords` delta selection
+/// (`application/pms.ts:2127`): every simulated record whose serialized
+/// form differs from the initial snapshot (a new id, or a changed record),
+/// in simulated snapshot order. Records the simulation only read are
+/// excluded, exactly as the TS `original.get(row.id) !== JSON.stringify(row)`
+/// filter excludes them.
+fn record_delta(initial: &[PmsRecord], simulated: &[PmsRecord]) -> Vec<PmsRecord> {
+    use std::collections::HashMap;
+    let baseline: HashMap<&str, &PmsRecord> = initial
+        .iter()
+        .map(|record| (record.id.as_str(), record))
+        .collect();
+    simulated
+        .iter()
+        .filter(|record| baseline.get(record.id.as_str()) != Some(&record))
+        .cloned()
+        .collect()
+}
+
+/// Stamp every synthetic opening entry with the batch's opening journal id
+/// (`application/import.ts:361-362`): entries whose `reference` is this
+/// batch get `originalId = opening_journal_id ?? ""`, in place, before the
+/// delta is computed so the persisted rows carry the stamp.
+fn stamp_opening_entries(
+    records: &mut [PmsRecord],
+    batch_id: &str,
+    opening_journal_id: Option<&str>,
+) {
+    for record in records.iter_mut() {
+        if record.kind == "entry"
+            && record.data.get("reference").and_then(Value::as_str) == Some(batch_id)
+        {
+            if let Some(data) = record.data.as_object_mut() {
+                data.insert(
+                    "originalId".to_owned(),
+                    Value::String(opening_journal_id.unwrap_or_default().to_owned()),
+                );
+            }
+        }
+    }
+}
+
+/// The retained entry-kind to pocket mapping (`application/import.ts:368`):
+/// `charge` is the due pocket, `deposit` the deposit pocket, and every
+/// other entry kind (the synthetic opening `payment` entries) is advance.
+fn pocket_of(entry_kind: &str) -> ImportPocket {
+    match entry_kind {
+        "charge" => ImportPocket::Due,
+        "deposit" => ImportPocket::Deposit,
+        _ => ImportPocket::Advance,
+    }
+}
+
+fn pocket_name(pocket: ImportPocket) -> &'static str {
+    match pocket {
+        ImportPocket::Advance => "advance",
+        ImportPocket::Deposit => "deposit",
+        ImportPocket::Due => "due",
+    }
 }
 
 fn scope_company(actor: &PmsImportActor, company: &CompanyId) -> Result<(), BusinessError> {
@@ -896,10 +1052,11 @@ pub async fn applied<R: PmsImportCommandRepository>(
     // to approve — the stored definition over the current snapshot as the
     // preparer (`batch.created_by`) — and any collect-class error blocks
     // the apply before verification or any write. Abort-class failures
-    // fail the whole apply, exactly as the TS simulation throws.
+    // fail the whole apply, exactly as the TS simulation throws. The
+    // untouched initial snapshot rides along as the record-delta baseline.
     let definition = parse_import_definition(&batch.definition_json).map_err(R::Error::from)?;
     let borrowed = definition.borrowed_rows();
-    let output = run_simulation(
+    let (initial, mut output) = run_simulation_with_initial(
         repository,
         &batch.property_id,
         &simulation_input(
@@ -923,11 +1080,181 @@ pub async fn applied<R: PmsImportCommandRepository>(
     // NEXT STEP — verify_opening bind (not wired in this slice): same
     // bind as approve (see there), with
     // `journal_id: batch.opening_journal_id` and the re-simulated totals.
-    // The apply writes after it (persist the simulated records, stamp
-    // opening entries with the journal id, party/payment/balance/document
-    // per link, property bump) are the following slice; this command
-    // still only transitions the batch, as before.
-    let result = json!({"id": id, "state": "applied", "version": version});
+    // It must run here, after the simulation gate and before the first
+    // write below; it stays a composition bind because its facts port is
+    // Finance-owned. The TS money-snapshot capture inside `persist`
+    // (`capturePmsMoneyRecords`) likewise remains a composition-side port.
+    let approved_by = batch
+        .approved_by
+        .as_deref()
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| {
+            R::Error::from(crate::domain::pms_import::conflict(
+                "PMS_IMPORT_APPROVAL",
+                "Finance must approve this unchanged preview before applying it.",
+            ))
+        })?;
+    // Retained apply writes (`application/import.ts:360-373`), in order, all
+    // on this repository's one connection/unit: arm the write context, stamp
+    // the opening entries with the journal id, persist the simulated record
+    // delta against the initial snapshot, then per link stamp the guest
+    // party and, per opening entry, the payment (non-due pockets), balance
+    // and opening document. Any failure aborts the command before the
+    // ledger, the property bump or the batch transition below — and in the
+    // real adapter the caller's transaction rolls every write back.
+    repository.write_context().await?;
+    stamp_opening_entries(&mut output.records, id, batch.opening_journal_id.as_deref());
+    let delta = record_delta(&initial, &output.records);
+    repository
+        .persist_records(&PersistRecordsWrite {
+            property_id: &batch.property_id,
+            records: &delta,
+        })
+        .await?;
+    for link in &output.links {
+        let guest_account = find_record(&output.records, "guest_account", &link.guest_account_id)
+            .ok_or_else(|| R::Error::from(invalid()))?;
+        let guest_id = guest_account
+            .data
+            .get("guestId")
+            .and_then(Value::as_str)
+            .ok_or_else(|| R::Error::from(invalid()))?
+            .to_owned();
+        let guest = find_record(&output.records, "guest", &guest_id)
+            .ok_or_else(|| R::Error::from(invalid()))?;
+        let party_id = guest_account
+            .data
+            .get("partyId")
+            .and_then(Value::as_str)
+            .filter(|value| !value.is_empty())
+            .map(str::to_owned)
+            .unwrap_or_else(|| format!("pms-guest-{guest_id}"));
+        let guest_name = guest
+            .data
+            .get("name")
+            .and_then(Value::as_str)
+            .ok_or_else(|| R::Error::from(invalid()))?
+            .to_owned();
+        let guest_data = guest.data.clone();
+        let guest_account_data = guest_account.data.clone();
+        let code = format!("PMS-{guest_id}");
+        repository
+            .party(&PartyWrite {
+                party_id: &party_id,
+                company_id: &actor.company_id,
+                code: &code,
+                name: &guest_name,
+                now,
+                now2: now,
+            })
+            .await?;
+        for entry in output.records.iter().filter(|entry| {
+            entry.kind == "entry"
+                && entry.data.get("guestAccountId").and_then(Value::as_str)
+                    == Some(link.guest_account_id.as_str())
+                && entry.data.get("reference").and_then(Value::as_str) == Some(id)
+        }) {
+            let pocket = pocket_of(
+                entry
+                    .data
+                    .get("kind")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default(),
+            );
+            let total = entry
+                .data
+                .get("total")
+                .and_then(Value::as_i64)
+                .ok_or_else(|| R::Error::from(invalid()))?;
+            let payment_id = if pocket == ImportPocket::Due {
+                None
+            } else {
+                Some(opening_payment_id(
+                    id,
+                    &link.source_key,
+                    pocket_name(pocket),
+                ))
+            };
+            if let Some(payment_id) = payment_id.as_deref() {
+                let payment_number = format!("OPENING-{}", entry.id);
+                repository
+                    .payment(&PaymentWrite {
+                        payment_id,
+                        company_id: &actor.company_id,
+                        party_id: &party_id,
+                        payment_number: &payment_number,
+                        cutover_date: &batch.cutover_date,
+                        total,
+                        journal_id: batch.opening_journal_id.as_deref(),
+                        created_by: &batch.created_by,
+                        approved_by,
+                        now,
+                        now2: now,
+                    })
+                    .await?;
+            }
+            repository
+                .balance(&BalanceWrite {
+                    id,
+                    source_key: &link.source_key,
+                    property_id: &batch.property_id,
+                    guest_account_id: &link.guest_account_id,
+                    entry_id: &entry.id,
+                    pocket,
+                    total,
+                    payment_id: payment_id.as_deref(),
+                    invoice_id: if pocket == ImportPocket::Due {
+                        link.opening_invoice_id.as_deref()
+                    } else {
+                        None
+                    },
+                })
+                .await?;
+            let document_id = opening_document_id(&entry.id);
+            let finance_id = payment_id.as_deref().or(link.opening_invoice_id.as_deref());
+            let mut document = serde_json::Map::new();
+            document.insert(
+                "property".to_owned(),
+                json!({"name": facts.name, "country": "TH", "currency": "THB", "branchId": facts.branch_id}),
+            );
+            document.insert("guest".to_owned(), guest_data.clone());
+            document.insert("guestAccount".to_owned(), guest_account_data.clone());
+            document.insert(
+                "entries".to_owned(),
+                json!([serde_json::to_value(entry).map_err(|_| R::Error::from(invalid()))?]),
+            );
+            document.insert("amount".to_owned(), json!(total));
+            document.insert("businessDate".to_owned(), json!(batch.cutover_date));
+            document.insert("issuedBy".to_owned(), json!(batch.created_by));
+            if let Some(revision) = &facts.revision {
+                document.insert("accountingRevision".to_owned(), revision.clone());
+            }
+            document.insert(
+                "openingJournalId".to_owned(),
+                match &batch.opening_journal_id {
+                    Some(journal_id) => json!(journal_id),
+                    None => Value::Null,
+                },
+            );
+            let snapshot_json = serde_json::to_string(&Value::Object(document))
+                .map_err(|_| R::Error::from(invalid()))?;
+            repository
+                .document(&DocumentWrite {
+                    id: &document_id,
+                    property_id: &batch.property_id,
+                    guest_account_id: &link.guest_account_id,
+                    finance_id,
+                    snapshot_json: &snapshot_json,
+                    now,
+                })
+                .await?;
+        }
+    }
+    // The retained result (`application/import.ts:375`): the applied batch
+    // at its next version, plus the property id and the property version
+    // the bump below produces (`initial.property.version + 1` — the gated
+    // facts carry that same initial property version).
+    let result = json!({"id": id, "state": "applied", "version": version, "propertyId": batch.property_id, "propertyVersion": facts.property_version + 1});
     write_ledger(
         repository,
         &native_key,
@@ -941,6 +1268,14 @@ pub async fn applied<R: PmsImportCommandRepository>(
         now,
     )
     .await?;
+    // The retained execute effects (`application/import.ts:376-379`), in
+    // order, on this same unit: property bump, then the batch transition.
+    repository
+        .property(&PropertyWrite {
+            now,
+            property_id: &batch.property_id,
+        })
+        .await?;
     repository
         .applied(&AppliedWrite { now, id, version })
         .await?;
@@ -953,6 +1288,7 @@ mod tests {
     use crate::application::property_cutover::{
         PmsPropertyCutoverFuture, PmsPropertyCutoverRepository,
     };
+    use crate::domain::import_simulate::opening_entry_id;
     use crate::domain::property_cutover::CutoverFacts;
     use serde_json::json;
 
@@ -963,10 +1299,32 @@ mod tests {
         approves: usize,
         approve_users: Vec<String>,
         applieds: usize,
+        properties: usize,
         cutover_calls: usize,
         same_person_calls: usize,
         snapshot_calls: usize,
         records: Vec<PmsRecord>,
+        /// Business-write order across the apply orchestration (the
+        /// call-sequence the TS flow writes in): `write_context`, `persist`,
+        /// then per link `party`/`payment`/`balance`/`document`, and finally
+        /// `ledger`/`property`/`applied`.
+        order: Vec<String>,
+        persisted: Vec<PmsRecord>,
+        parties: Vec<(String, String, String)>,
+        payments: Vec<(String, String, String, i64, Option<String>)>,
+        balances: Vec<(
+            String,
+            String,
+            String,
+            ImportPocket,
+            i64,
+            Option<String>,
+            Option<String>,
+        )>,
+        documents: Vec<(String, Option<String>, String)>,
+        /// When set, the payment write fails, to prove a mid-apply failure
+        /// aborts before the ledger/property/applied tail.
+        fail_payment: bool,
         /// The probe result the `iam_same_person` SQL would return: `true`
         /// simulates actor and creator sharing a person (directly or via a
         /// person alias).
@@ -988,6 +1346,8 @@ mod tests {
             accounts: crate::domain::property_cutover::CutoverAccounts::default(),
             approved_by: Some("reviewer".into()),
             branch_id: "north".into(),
+            name: "Riverside".into(),
+            revision: Some(json!(7)),
             pricing: PricingConfig::default(),
         }
     }
@@ -1022,17 +1382,6 @@ mod tests {
         }
     }
 
-    macro_rules! stub {
-        ($name:ident, $arg:ty) => {
-            fn $name<'a>(
-                &'a mut self,
-                _command: &'a $arg,
-            ) -> PmsImportCommandFuture<'a, (), Self::Error> {
-                Box::pin(async move { Ok(()) })
-            }
-        };
-    }
-
     impl PmsImportCommandRepository for Fake {
         type Error = BusinessError;
 
@@ -1063,6 +1412,7 @@ mod tests {
             _entry: &'a ImportLedgerEntry<'a>,
         ) -> PmsImportCommandFuture<'a, (), Self::Error> {
             self.ledgers += 1;
+            self.order.push("ledger".to_owned());
             Box::pin(async move { Ok(()) })
         }
         fn batch<'a>(
@@ -1124,14 +1474,94 @@ mod tests {
             self.approve_users.push(command.user_id.to_owned());
             Box::pin(async move { Ok(()) })
         }
-        stub!(balance, BalanceWrite);
-        stub!(document, DocumentWrite);
-        stub!(property, PropertyWrite);
+        fn balance<'a>(
+            &'a mut self,
+            command: &'a BalanceWrite<'a>,
+        ) -> PmsImportCommandFuture<'a, (), Self::Error> {
+            self.order.push("balance".to_owned());
+            self.balances.push((
+                command.source_key.to_owned(),
+                command.guest_account_id.to_owned(),
+                command.entry_id.to_owned(),
+                command.pocket,
+                command.total,
+                command.payment_id.map(str::to_owned),
+                command.invoice_id.map(str::to_owned),
+            ));
+            Box::pin(async move { Ok(()) })
+        }
+        fn document<'a>(
+            &'a mut self,
+            command: &'a DocumentWrite<'a>,
+        ) -> PmsImportCommandFuture<'a, (), Self::Error> {
+            self.order.push("document".to_owned());
+            self.documents.push((
+                command.id.to_owned(),
+                command.finance_id.map(str::to_owned),
+                command.snapshot_json.to_owned(),
+            ));
+            Box::pin(async move { Ok(()) })
+        }
+        fn property<'a>(
+            &'a mut self,
+            _command: &'a PropertyWrite<'a>,
+        ) -> PmsImportCommandFuture<'a, (), Self::Error> {
+            self.properties += 1;
+            self.order.push("property".to_owned());
+            Box::pin(async move { Ok(()) })
+        }
         fn applied<'a>(
             &'a mut self,
             _command: &'a AppliedWrite<'a>,
         ) -> PmsImportCommandFuture<'a, (), Self::Error> {
             self.applieds += 1;
+            self.order.push("applied".to_owned());
+            Box::pin(async move { Ok(()) })
+        }
+        fn write_context<'a>(&'a mut self) -> PmsImportCommandFuture<'a, (), Self::Error> {
+            self.order.push("write_context".to_owned());
+            Box::pin(async move { Ok(()) })
+        }
+        fn persist_records<'a>(
+            &'a mut self,
+            command: &'a PersistRecordsWrite<'a>,
+        ) -> PmsImportCommandFuture<'a, (), Self::Error> {
+            self.order.push("persist".to_owned());
+            self.persisted.extend(command.records.iter().cloned());
+            Box::pin(async move { Ok(()) })
+        }
+        fn party<'a>(
+            &'a mut self,
+            command: &'a PartyWrite<'a>,
+        ) -> PmsImportCommandFuture<'a, (), Self::Error> {
+            self.order.push("party".to_owned());
+            self.parties.push((
+                command.party_id.to_owned(),
+                command.code.to_owned(),
+                command.name.to_owned(),
+            ));
+            Box::pin(async move { Ok(()) })
+        }
+        fn payment<'a>(
+            &'a mut self,
+            command: &'a PaymentWrite<'a>,
+        ) -> PmsImportCommandFuture<'a, (), Self::Error> {
+            self.order.push("payment".to_owned());
+            if self.fail_payment {
+                return Box::pin(async move {
+                    Err(crate::domain::pms_import::conflict(
+                        "TEST_PAYMENT_FAILED",
+                        "Injected payment failure.",
+                    ))
+                });
+            }
+            self.payments.push((
+                command.payment_id.to_owned(),
+                command.party_id.to_owned(),
+                command.payment_number.to_owned(),
+                command.total,
+                command.journal_id.map(str::to_owned),
+            ));
             Box::pin(async move { Ok(()) })
         }
     }
@@ -1537,12 +1967,21 @@ mod tests {
         assert_eq!(result["id"], "b");
         assert_eq!(result["state"], "applied");
         assert_eq!(result["version"], 3);
+        assert_eq!(result["propertyId"], "p");
+        assert_eq!(result["propertyVersion"], 2);
         assert_eq!(repo.cutover_calls, 1);
         assert_eq!(
             repo.snapshot_calls, 1,
             "applied re-simulates the stored definition"
         );
+        // Empty definition: write context + (empty) persist, no links, then
+        // the ledger, the property bump and the batch transition.
+        assert_eq!(
+            repo.order,
+            ["write_context", "persist", "ledger", "property", "applied"]
+        );
         assert_eq!(repo.ledgers, 1);
+        assert_eq!(repo.properties, 1);
         assert_eq!(repo.applieds, 1);
     }
 
@@ -1921,7 +2360,282 @@ mod tests {
         assert_eq!(error.code, "PMS_IMPORT_ERRORS");
         assert_eq!(error.message, "Preview contains errors.");
         assert_eq!(repo.snapshot_calls, 1);
+        assert!(repo.order.is_empty(), "a gated apply writes nothing");
+        assert!(repo.persisted.is_empty());
         assert_eq!(repo.ledgers, 0);
+        assert_eq!(repo.properties, 0);
+        assert_eq!(repo.applieds, 0);
+    }
+
+    fn record(id: &str, kind: &str, data: Value) -> PmsRecord {
+        PmsRecord {
+            id: id.to_owned(),
+            kind: kind.to_owned(),
+            version: 1,
+            updated_at: 1,
+            data,
+        }
+    }
+
+    /// The delta is exactly the new/changed simulated records, in snapshot
+    /// order — the retained `persistPmsRecords` selection.
+    #[test]
+    fn record_delta_selects_only_new_or_changed_records() {
+        let initial = vec![
+            record("a", "guest", json!({"name": "Same"})),
+            record("b", "guest", json!({"name": "Before"})),
+        ];
+        let simulated = vec![
+            record("a", "guest", json!({"name": "Same"})),
+            record("b", "guest", json!({"name": "After"})),
+            record("c", "entry", json!({"total": 5})),
+        ];
+        let delta = record_delta(&initial, &simulated);
+        let ids: Vec<&str> = delta.iter().map(|record| record.id.as_str()).collect();
+        assert_eq!(ids, ["b", "c"]);
+    }
+
+    /// A definition with all three opening pockets (due needs its Finance
+    /// invoice id), journal-stamped, over an empty snapshot.
+    fn stamped_definition() -> Value {
+        let mut definition = full_definition();
+        definition["reservations"][0]["opening"] =
+            json!({"due": 700, "advance": 500, "advanceTax": 0, "deposit": 300});
+        definition["reservations"][0]["openingInvoiceId"] = json!("inv-1");
+        definition
+    }
+
+    fn applied_batch(definition: &Value) -> BatchFacts {
+        let mut batch = batch_with_definition(BatchState::Approved, 2, definition);
+        batch.approved_by = Some("reviewer".into());
+        batch.opening_journal_id = Some("journal-1".into());
+        batch
+    }
+
+    /// The full TS apply order (`application/import.ts:360-379`): write
+    /// context, journal stamp, record delta persist, then per link the
+    /// party and the per-entry payment/balance/document writes, then the
+    /// ledger, property bump and batch transition — returning the exact
+    /// retained result shape.
+    #[tokio::test]
+    async fn applied_orchestrates_the_retained_write_order_and_result_shape() {
+        let mut repo = Fake {
+            batch: Some(applied_batch(&stamped_definition())),
+            cutover: Some(cutover_facts()),
+            ..Fake::default()
+        };
+        let result = applied(&actor(), &applied_raw_with_version(2), "key", &mut repo)
+            .await
+            .unwrap();
+        assert_eq!(
+            result,
+            json!({"id": "b", "state": "applied", "version": 3, "propertyId": "p", "propertyVersion": 2})
+        );
+        assert_eq!(
+            repo.order,
+            [
+                "write_context",
+                "persist",
+                "party", //
+                "balance",
+                "document", //
+                "payment",
+                "balance",
+                "document", //
+                "payment",
+                "balance",
+                "document", //
+                "ledger",
+                "property",
+                "applied",
+            ]
+        );
+
+        let guest_account = repo
+            .persisted
+            .iter()
+            .find(|record| record.kind == "guest_account")
+            .unwrap()
+            .clone();
+        let guest_id = guest_account.data["guestId"].as_str().unwrap().to_owned();
+        let party_id = format!("pms-guest-{guest_id}");
+        assert_eq!(
+            repo.parties,
+            [(
+                party_id.clone(),
+                format!("PMS-{guest_id}"),
+                "Guest One".to_owned()
+            )]
+        );
+
+        // Every persisted opening entry carries the journal stamp.
+        let entries: Vec<&PmsRecord> = repo
+            .persisted
+            .iter()
+            .filter(|record| record.kind == "entry")
+            .collect();
+        assert_eq!(entries.len(), 3);
+        for entry in &entries {
+            assert_eq!(entry.data["reference"], "b");
+            assert_eq!(entry.data["originalId"], "journal-1");
+        }
+
+        let due_id = opening_entry_id("b", "res1", "due");
+        let advance_id = opening_entry_id("b", "res1", "advance");
+        let deposit_id = opening_entry_id("b", "res1", "deposit");
+        let advance_payment = opening_payment_id("b", "res1", "advance");
+        let deposit_payment = opening_payment_id("b", "res1", "deposit");
+        assert_eq!(
+            repo.payments,
+            [
+                (
+                    advance_payment.clone(),
+                    party_id.clone(),
+                    format!("OPENING-{advance_id}"),
+                    500,
+                    Some("journal-1".to_owned()),
+                ),
+                (
+                    deposit_payment.clone(),
+                    party_id.clone(),
+                    format!("OPENING-{deposit_id}"),
+                    300,
+                    Some("journal-1".to_owned()),
+                ),
+            ]
+        );
+        assert_eq!(
+            repo.balances,
+            [
+                (
+                    "res1".to_owned(),
+                    guest_account.id.clone(),
+                    due_id.clone(),
+                    ImportPocket::Due,
+                    700,
+                    None,
+                    Some("inv-1".to_owned()),
+                ),
+                (
+                    "res1".to_owned(),
+                    guest_account.id.clone(),
+                    advance_id.clone(),
+                    ImportPocket::Advance,
+                    500,
+                    Some(advance_payment.clone()),
+                    None,
+                ),
+                (
+                    "res1".to_owned(),
+                    guest_account.id.clone(),
+                    deposit_id.clone(),
+                    ImportPocket::Deposit,
+                    300,
+                    Some(deposit_payment.clone()),
+                    None,
+                ),
+            ]
+        );
+
+        assert_eq!(repo.documents.len(), 3);
+        let expected_finance = [
+            Some("inv-1".to_owned()),
+            Some(advance_payment),
+            Some(deposit_payment),
+        ];
+        let expected_amounts = [700, 500, 300];
+        for (index, (id, finance_id, snapshot_json)) in repo.documents.iter().enumerate() {
+            assert_eq!(finance_id, &expected_finance[index]);
+            let snapshot: Value = serde_json::from_str(snapshot_json).unwrap();
+            assert_eq!(snapshot["property"]["name"], "Riverside");
+            assert_eq!(snapshot["property"]["country"], "TH");
+            assert_eq!(snapshot["property"]["currency"], "THB");
+            assert_eq!(snapshot["property"]["branchId"], "north");
+            assert_eq!(snapshot["guest"]["name"], "Guest One");
+            assert_eq!(snapshot["guestAccount"]["guestId"], guest_id);
+            assert_eq!(snapshot["entries"].as_array().unwrap().len(), 1);
+            assert_eq!(snapshot["entries"][0]["data"]["originalId"], "journal-1");
+            assert_eq!(snapshot["amount"], expected_amounts[index]);
+            assert_eq!(snapshot["businessDate"], "2026-01-01");
+            assert_eq!(snapshot["issuedBy"], "maker");
+            assert_eq!(snapshot["accountingRevision"], 7);
+            assert_eq!(snapshot["openingJournalId"], "journal-1");
+            assert_eq!(
+                id,
+                &opening_document_id(&entries[index].id),
+                "document id is id(entryId, \"document\")"
+            );
+        }
+        assert_eq!(repo.ledgers, 1);
+        assert_eq!(repo.properties, 1);
+        assert_eq!(repo.applieds, 1);
+    }
+
+    /// An unchanged pre-existing record is not re-persisted, and with no
+    /// opening journal the retained stamp writes the empty string.
+    #[tokio::test]
+    async fn applied_delta_skips_unchanged_records_and_stamps_empty_journal() {
+        let mut definition = full_definition();
+        definition["guests"][0]["existingId"] = json!("guest-existing");
+        let mut batch = batch_with_definition(BatchState::Approved, 2, &definition);
+        batch.approved_by = Some("reviewer".into());
+        let mut repo = Fake {
+            batch: Some(batch),
+            cutover: Some(cutover_facts()),
+            records: vec![record(
+                "guest-existing",
+                "guest",
+                json!({"id": "guest-existing", "name": "Guest One"}),
+            )],
+            ..Fake::default()
+        };
+        let result = applied(&actor(), &applied_raw_with_version(2), "key", &mut repo)
+            .await
+            .unwrap();
+        assert_eq!(result["state"], "applied");
+        assert!(
+            !repo
+                .persisted
+                .iter()
+                .any(|record| record.id == "guest-existing"),
+            "the unchanged existing guest is not in the persisted delta"
+        );
+        let entry = repo
+            .persisted
+            .iter()
+            .find(|record| record.kind == "entry")
+            .unwrap();
+        assert_eq!(entry.data["originalId"], "", "no journal stamps empty");
+        assert_eq!(
+            repo.parties,
+            [(
+                "pms-guest-guest-existing".to_owned(),
+                "PMS-guest-existing".to_owned(),
+                "Guest One".to_owned(),
+            )]
+        );
+    }
+
+    /// A failure mid-apply (the opening payment write) aborts the command:
+    /// no balance/document for that entry and no ledger, property bump or
+    /// batch transition afterwards.
+    #[tokio::test]
+    async fn applied_failure_aborts_before_ledger_property_and_transition() {
+        let mut repo = Fake {
+            batch: Some(applied_batch(&full_definition())),
+            cutover: Some(cutover_facts()),
+            fail_payment: true,
+            ..Fake::default()
+        };
+        let error = applied(&actor(), &applied_raw_with_version(2), "key", &mut repo)
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, "TEST_PAYMENT_FAILED");
+        assert_eq!(repo.order, ["write_context", "persist", "party", "payment"]);
+        assert!(repo.balances.is_empty());
+        assert!(repo.documents.is_empty());
+        assert_eq!(repo.ledgers, 0);
+        assert_eq!(repo.properties, 0);
         assert_eq!(repo.applieds, 0);
     }
 }

@@ -54,6 +54,25 @@ it("rollout mutation requires company scope before loading persistence",async()=
 it("formal delivery acceptance requires all four retained evidence gates",()=>{for(const missing of ["automated","browser","provider","production"]as const)expect(productionAccepted({automated:true,browser:true,provider:true,production:true,[missing]:false})).toBe(false);expect(productionAccepted(undefined)).toBe(false);expect(productionAccepted({automated:true,browser:true,provider:true,production:true})).toBe(true);});
 it("PMS source rules keep housekeeping away from guest account and refund money",()=>{const source: PmsSource={id:"source",property_id:"hotel",company_id:"company",branch_id:"branch",property_name:"Hotel",business_date:"2026-10-05",kind:"task",data:{},version:1,updated_at:100};const housekeeper={...actor,role:"pms_housekeeping"};expect(pmsSourceAllowed(housekeeper,source)).toBe(true);for(const kind of ["guest_account","refund","transfer"])expect(pmsSourceAllowed(housekeeper,{...source,kind})).toBe(false);});
 it("PMS import permission withdrawal prevents preview validation and unit-of-work acquisition",async()=>{const app=createPmsImport<never>({clock,hash:()=>"digest",require:()=>{throw error(403,"REVOKED");},error,isBusinessError:(_e):_e is Error&{code:string}=>{void _e;return false;}});await expect(app.previewPmsImport(repository<PmsImportRepository<never>>({}),actor,{},"key")).rejects.toThrow("REVOKED");});
+it("PMS import apply performs one native applied call and no TypeScript persist or per-link writes",async()=>{
+ const s=snapshot();s.property.state="open";s.property.config.approvedBy="reviewer";
+ const definition={propertyId:"hotel",expectedVersion:1,cutoverDate:"2026-10-05",source:"legacy",currency:"THB",roomTypes:[],rooms:[],rates:[],guests:[],reservations:[]};
+ const batch={id:"batch-1",property_id:"hotel",cutover_date:"2026-10-05",property_version:1,definition_json:JSON.stringify(definition),report_json:"{}",state:"approved",created_by:"maker",approved_by:"reviewer",opening_journal_id:null,version:2,created_at:1};
+ const applied={id:"batch-1",state:"applied",version:3,propertyId:"hotel",propertyVersion:2};
+ const appliedNative=vi.fn(async(_facts:unknown)=>applied),execute=vi.fn(async(..._args:unknown[])=>applied);
+ // The proxy unit throws on any operation not listed, so a TS persist,
+ // party, payment, balance or document write would fail this test.
+ const tx=repository<PmsImportRepository<never>>({replay:async()=>null,batch:async()=>batch,snapshot:async()=>s,appliedNative,execute} as never);
+ const db=repository<PmsImportRepository<never>>({transaction:async work=>work(tx)});
+ const app=createPmsImport<never>({clock,hash:()=>"digest",require:()=>{},error,isBusinessError:(_e):_e is Error&{code:string}=>{void _e;return false;}});
+ await expect(app.applyPmsImport(db,actor,{id:"batch-1",expectedVersion:2},"key")).resolves.toEqual(applied);
+ expect(appliedNative).toHaveBeenCalledOnce();
+ expect(appliedNative).toHaveBeenCalledWith({now:100,id:"batch-1",expectedVersion:2});
+ expect(execute).toHaveBeenCalledOnce();
+ expect(execute.mock.calls[0]?.[5]).toBe(3);
+ expect(execute.mock.calls[0]?.[6]).toEqual(applied);
+ expect(execute.mock.calls[0]?.[7]).toEqual([]);
+});
 it("PMS refund approval checks operational permission before querying the payment",async()=>{const permissions:string[]=[];const ports=repository<PmsBookingRefundPorts>({clock,require:(_actor,permission)=>{permissions.push(permission);throw error(403,"REVOKED");},error});const app=createPmsBookingRefund(ports);await expect(app.approveBookingRefund(repository<PmsBookingRefundRepository>({}),{...actor,branchId:"branch"},"payment")).rejects.toThrow("REVOKED");expect(permissions).toEqual(["pms.approve"]);});
 it("Finance receipt recovery requires an owner reason before consulting Stripe",async()=>{const app=createPmsBookingRefund(repository<PmsBookingRefundPorts>({clock,require:()=>{},error}));await expect(app.recoverBookingReceipt(repository<PmsBookingRefundRepository>({}),actor,"refund","no")).rejects.toThrow("PMS_RECEIPT_RECOVERY_INPUT");});
 const main=(overrides:Partial<Parameters<typeof createPmsApplication<never>>[0]>={})=>createPmsApplication<never>(repository<Parameters<typeof createPmsApplication<never>>[0]>({clock,uuid:()=>"00000000-0000-4000-8000-000000000001",hash:()=>"digest",require:()=>{},error,isBusinessError:(value):value is Error&{code:string}=>{void value;return false;},environment:()=>"development",...overrides}));

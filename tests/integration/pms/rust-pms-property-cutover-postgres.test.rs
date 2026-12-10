@@ -12,7 +12,7 @@ use erpx_platform_runtime_server::public::postgres::{
 };
 use erpx_platform_shared_server::public::CompanyId;
 use erpx_pms_server::public::pms_import::{
-    PgPmsImportCommand, PmsImportActor, PmsImportCommandRepository,
+    PgPmsImportCommand, PmsImportActor, PmsImportCommandRepository, applied,
 };
 use erpx_pms_server::public::property_cutover::*;
 
@@ -334,6 +334,129 @@ async fn import_snapshot_records_loads_only_planner_kinds_for_the_property() {
         );
         assert_eq!(records[0].kind, "room_type");
         assert!(repo.snapshot_records("property-x").await.unwrap().is_empty());
+    })
+    .await;
+}
+
+/// The full retained apply over real PostgreSQL on the command connection:
+/// the simulated record delta persists (the opening entry stamped with the
+/// empty journal id), the per-link party/payment/balance/document rows are
+/// written, the property version bumps, and the batch transitions to
+/// applied — all in the one serializable unit, returning the retained
+/// `{id, state, version, propertyId, propertyVersion}` shape.
+#[tokio::test]
+async fn import_applied_persists_the_simulated_delta_and_opening_rows() {
+    fixture::with_database(2, |holding| async move {
+        migrate(&holding).await;
+        sqlx::query(
+            "INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,branch_id,status) VALUES('company','company','acme','Acme',NULL,'company',NULL,'active')",
+        )
+        .execute(holding.raw())
+        .await
+        .unwrap();
+        // property-1: version 3, open business date 2026-11-01, THB approved.
+        property(
+            &holding,
+            "property-1",
+            "company",
+            "north",
+            config(Some("reviewer")),
+        )
+        .await;
+        let definition = serde_json::json!({
+            "propertyId": "property-1", "expectedVersion": 3, "cutoverDate": "2026-11-01",
+            "source": "legacy", "currency": "THB",
+            "roomTypes": [{"key": "std", "name": "Standard", "capacity": 2}],
+            "rooms": [{"key": "r1", "number": "101", "typeKey": "std"}],
+            "rates": [{"key": "base", "name": "Base", "typeKey": "std",
+                       "from": "2026-11-01", "to": "2026-12-31", "priceMinor": 100000}],
+            "guests": [{"key": "g1", "name": "Guest One"}],
+            "reservations": [{"key": "res1", "guestKey": "g1", "typeKey": "std", "rateKey": "base",
+                              "roomKey": "r1", "arrival": "2026-11-02", "departure": "2026-11-05",
+                              "adults": 1, "state": "reserved",
+                              "opening": {"due": 0, "advance": 500, "advanceTax": 0, "deposit": 0}}]
+        });
+        sqlx::query(
+            "INSERT INTO pms_import_batches(id,company_id,property_id,cutover_date,property_version,definition_json,report_json,state,created_by,approved_by,version,created_at,updated_at) VALUES('batch-apply','company','property-1','2026-11-01',3,$1,'{}','approved','maker','reviewer',2,1,1)",
+        )
+        .bind(definition.to_string())
+        .execute(holding.raw())
+        .await
+        .unwrap();
+
+        let mut tx = holding.raw().begin().await.unwrap();
+        sqlx::query("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        let actor = PmsImportActor::new("user", "assignment", "company", "{}");
+        let result = {
+            let mut repo = PgPmsImportCommand::new(&mut tx, &actor);
+            applied(
+                &actor,
+                &serde_json::json!({"now": 1, "id": "batch-apply", "expectedVersion": 2}),
+                "apply-key",
+                &mut repo,
+            )
+            .await
+            .unwrap()
+        };
+        assert_eq!(
+            result,
+            serde_json::json!({"id": "batch-apply", "state": "applied", "version": 3, "propertyId": "property-1", "propertyVersion": 4})
+        );
+
+        async fn count(tx: &mut sqlx::Transaction<'_, sqlx::Postgres>, sql: &'static str) -> i64 {
+            sqlx::query_scalar::<_, i64>(sql)
+                .fetch_one(&mut **tx)
+                .await
+                .unwrap()
+        }
+        assert_eq!(
+            count(&mut tx, "SELECT count(*) FROM pms_records WHERE property_id='property-1' AND kind='entry'").await,
+            1,
+            "the simulated opening entry persisted"
+        );
+        let original_id = sqlx::query_scalar::<_, String>(
+            "SELECT data_json::jsonb->>'originalId' FROM pms_records WHERE property_id='property-1' AND kind='entry'",
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+        assert_eq!(original_id, "", "no opening journal stamps the empty string");
+        assert_eq!(
+            count(&mut tx, "SELECT count(*) FROM finance_parties WHERE company_id='company' AND code LIKE 'PMS-%'").await,
+            1,
+            "the per-link guest party persisted"
+        );
+        assert_eq!(
+            count(&mut tx, "SELECT count(*) FROM finance_payments WHERE company_id='company'").await,
+            1,
+            "the advance-pocket opening payment persisted"
+        );
+        assert_eq!(
+            count(&mut tx, "SELECT count(*) FROM pms_import_balances WHERE batch_id='batch-apply'").await,
+            1,
+            "the opening balance persisted"
+        );
+        assert_eq!(
+            count(&mut tx, "SELECT count(*) FROM pms_documents WHERE property_id='property-1' AND kind='opening'").await,
+            1,
+            "the opening document persisted"
+        );
+        assert_eq!(
+            count(&mut tx, "SELECT version::bigint FROM pms_properties WHERE id='property-1'").await,
+            4,
+            "the property bump is in the same unit"
+        );
+        let batch = sqlx::query_scalar::<_, String>(
+            "SELECT state||':'||version::text FROM pms_import_batches WHERE id='batch-apply'",
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+        assert_eq!(batch, "applied:3");
+        tx.rollback().await.unwrap();
     })
     .await;
 }

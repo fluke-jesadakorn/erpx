@@ -50,6 +50,14 @@ pub struct CutoverFacts {
     /// (the retained flow treats every falsy value as unapproved).
     pub approved_by: Option<String>,
     pub branch_id: String,
+    /// The property row's display name (`pms_properties.name`), stamped into
+    /// every opening document snapshot (`snapshot.property.name`).
+    pub name: String,
+    /// `config.revision` cloned verbatim (`snapshot.property.config.revision`,
+    /// the document snapshot's `accountingRevision`); `None` when absent or
+    /// null, in which case the snapshot omits the key as `JSON.stringify`
+    /// omits an `undefined` value.
+    pub revision: Option<Value>,
     /// Nightly tax/service pricing (`config.taxBps`/`serviceBps`/
     /// `taxInclusive`) the import simulation prices reservations with;
     /// absent keys take the retained `defaultConfig` zeroes.
@@ -159,6 +167,11 @@ pub fn project_cutover_facts(
         },
         approved_by: config_text(&config, "approvedBy"),
         branch_id: row.branch_id.clone(),
+        name: row.name.clone(),
+        revision: config
+            .get("revision")
+            .filter(|value| !value.is_null())
+            .cloned(),
         pricing: PricingConfig {
             tax_bps: bps("taxBps")?,
             service_bps: bps("serviceBps")?,
@@ -216,7 +229,8 @@ mod tests {
 
     fn config() -> Value {
         json!({
-            "currency": "THB", "chartId": "chart-1", "approvedBy": "reviewer",
+            "country": "TH",
+            "currency": "THB", "chartId": "chart-1", "approvedBy": "reviewer", "revision": 7,
             "accounts": {
                 "receivable": "acct-receivable", "advance": "acct-advance",
                 "deposit": "acct-deposit", "prepaidTax": "acct-prepaid-tax",
@@ -251,6 +265,8 @@ mod tests {
                 },
                 approved_by: Some("reviewer".into()),
                 branch_id: "north".into(),
+                name: "Riverside".into(),
+                revision: Some(json!(7)),
                 // The test config carries no pricing keys: defaults.
                 pricing: PricingConfig::default(),
             }
@@ -276,6 +292,7 @@ mod tests {
         assert_eq!(bare.currency, None);
         assert_eq!(bare.chart_id, None);
         assert_eq!(bare.approved_by, None);
+        assert_eq!(bare.revision, None, "absent revision stays absent");
         // No `accounts` object projects as five absent control accounts.
         assert_eq!(bare.accounts, CutoverAccounts::default());
         // Empty-string account ids are absent, like every other config text.

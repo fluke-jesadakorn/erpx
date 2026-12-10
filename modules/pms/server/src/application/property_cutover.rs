@@ -89,6 +89,8 @@ mod tests {
             accounts: crate::domain::property_cutover::CutoverAccounts::default(),
             approved_by: Some("reviewer".into()),
             branch_id: "north".into(),
+            name: "Riverside".into(),
+            revision: Some(serde_json::json!(1)),
             pricing: crate::domain::import_simulate::PricingConfig::default(),
         }
     }

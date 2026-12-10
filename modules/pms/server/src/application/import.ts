@@ -22,6 +22,15 @@ export type Batch = {
     version: number;
     created_at: number;
 };
+/** The retained apply result (`application/import.ts:375`), returned by the
+ * single native applied command that owns every apply write. */
+export type AppliedImportResult = {
+    id: string;
+    state: "applied";
+    version: number;
+    propertyId: string;
+    propertyVersion: number;
+};
 export type PmsImportUnit<Effect> = {
     batches(facts: {
         companyId: string;
@@ -76,57 +85,18 @@ export type PmsImportUnit<Effect> = {
         fact2: number;
         id: string;
     }): Effect;
-    writeContext(facts: Record<string, never>): Promise<Record<string, unknown> | null>;
-    party(facts: {
-        partyId: string;
-        companyId: string;
-        fact2: string;
-        name: string;
-        now: number;
-        now2: number;
-    }): Promise<PmsImportRows<Record<string, unknown>>>;
-    payment(facts: {
-        paymentId: string;
-        companyId: string;
-        partyId: string;
-        fact3: string;
-        cutoverDate: string;
-        total: number;
-        opening_journal_id: string | null;
-        created_by: string;
-        approved_by: string;
-        now: number;
-        now2: number;
-    }): Promise<PmsImportRows<Record<string, unknown>>>;
-    balance(facts: {
-        id: string;
-        sourceKey: string;
-        property_id: string;
-        id2: string;
-        id3: string;
-        pocket: "advance" | "deposit" | "due";
-        total: number;
-        paymentId: string | null;
-        fact8: string | null;
-    }): Promise<PmsImportRows<Record<string, unknown>>>;
-    document(facts: {
-        fact0: string;
-        property_id: string;
-        id: string;
-        fact3: string | null;
-        fact4: string;
-        now: number;
-    }): Promise<PmsImportRows<Record<string, unknown>>>;
-    property(facts: {
-        now: number;
-        property_id: string;
-    }): Effect;
-    applied(facts: {
+    /** The single native applied command: stamps the opening entries,
+     * persists the simulated record delta, writes party/payment/balance/
+     * document per link, bumps the property and transitions the batch in
+     * the native owner's own unit, returning the retained result. Apply
+     * performs no other writes — there is no TypeScript persist or
+     * per-link write path left to double-apply against it. */
+    appliedNative(facts: {
         now: number;
         id: string;
-    }): Effect;
+        expectedVersion: number;
+    }): Promise<AppliedImportResult>;
     snapshot(actor: WorkContext, id: string, lock?: boolean): Promise<Snapshot>;
-    persist(snapshot: Snapshot, original: Map<string, string>): Promise<void>;
     replay<Result extends object = Record<string, unknown>>(actor: WorkContext, key: string, operation: string, id: string, input: unknown): Promise<Result | null>;
     execute<Result extends object>(actor: WorkContext, key: string, operation: string, input: unknown, id: string, version: number, result: Result, effects: Effect[], scope: {
         companyId: string;
@@ -353,30 +323,23 @@ export function createPmsImport<Effect>(ports: {
             checkCutover(initial, definition);
             if (batch.version !== input.expectedVersion || batch.state !== "approved" || !batch.approved_by)
                 throw failed("PMS_IMPORT_APPROVAL", "Finance must approve this unchanged preview before applying it.");
-            const now = ports.clock.now(), { snapshot, report, links } = simulate(initial, definition, batch.id, batch.created_by, now);
+            const now = ports.clock.now(), { snapshot, report } = simulate(initial, definition, batch.id, batch.created_by, now);
             if (!report.canApprove)
                 throw failed("PMS_IMPORT_ERRORS", "Preview contains errors.");
             await verifyOpening(tx, actor, snapshot, report, batch.opening_journal_id, definition, batch.id);
-            await tx.writeContext({});
-            for (const entry of records(snapshot, "entry").filter(entry => entry.data.reference === batch.id))
-                entry.data.originalId = batch.opening_journal_id ?? "";
-            await tx.persist(snapshot, new Map(initial.records.map(item => [item.id, JSON.stringify(item)])));
-            for (const link of links) {
-                const guestAccount = record(snapshot, "guest_account", link.guestAccountId), guest = record(snapshot, "guest", guestAccount.data.guestId), partyId = guestAccount.data.partyId || `pms-guest-${guest.id}`;
-                await tx.party({ partyId: partyId, companyId: actor.companyId, fact2: `PMS-${guest.id}`, name: guest.data.name, now: now, now2: now });
-                for (const entry of records(snapshot, "entry").filter(entry => entry.data.guestAccountId === guestAccount.id && entry.data.reference === batch.id)) {
-                    const pocket = entry.data.kind === "charge" ? "due" : entry.data.kind === "deposit" ? "deposit" : "advance", paymentId = pocket === "due" ? null : id(batch.id, link.sourceKey, pocket, "credit");
-                    if (paymentId)
-                        await tx.payment({ paymentId: paymentId, companyId: actor.companyId, partyId: partyId, fact3: `OPENING-${entry.id}`, cutoverDate: definition.cutoverDate, total: entry.data.total, opening_journal_id: batch.opening_journal_id, created_by: batch.created_by, approved_by: batch.approved_by, now: now, now2: now });
-                    await tx.balance({ id: batch.id, sourceKey: link.sourceKey, property_id: batch.property_id, id2: guestAccount.id, id3: entry.id, pocket: pocket, total: entry.data.total, paymentId: paymentId, fact8: pocket === "due" ? link.openingInvoiceId ?? null : null });
-                    await tx.document({ fact0: id(entry.id, "document"), property_id: batch.property_id, id: guestAccount.id, fact3: paymentId ?? link.openingInvoiceId ?? null, fact4: JSON.stringify({ property: { name: snapshot.property.name, country: "TH", currency: "THB", branchId: snapshot.property.branchId }, guest: guest.data, guestAccount: guestAccount.data, entries: [entry], amount: entry.data.total, businessDate: definition.cutoverDate, issuedBy: batch.created_by, accountingRevision: snapshot.property.config.revision, openingJournalId: batch.opening_journal_id }), now: now });
-                }
-            }
-            const result = { id: batch.id, state: "applied", version: batch.version + 1, propertyId: batch.property_id, propertyVersion: initial.property.version + 1 };
-            await tx.execute(actor, key, "pms.import.apply", input, batch.id, result.version, result, [
-                tx.property({ now: now, property_id: batch.property_id }),
-                tx.applied({ now: now, id: batch.id })
-            ], { companyId: actor.companyId, branchId: snapshot.property.branchId, departmentId: null });
+            // Every apply write is native-owned: the single applied command
+            // below stamps the opening entries, persists the simulated
+            // record delta, writes the party/payment/balance/document rows
+            // per link, bumps the property and transitions the batch in its
+            // own unit. TypeScript keeps only the replay, the cutover and
+            // approval gates, the simulation gate and verifyOpening above
+            // (until the composition verify_opening bind lands), plus the
+            // ledger receipt below — so no path can double-apply. The
+            // ledger execute carries no effects: the native command already
+            // wrote its own receipt in its unit, and this bare-key receipt
+            // preserves the workflow replay contract for retries.
+            const result = await tx.appliedNative({ now: now, id: batch.id, expectedVersion: input.expectedVersion });
+            await tx.execute(actor, key, "pms.import.apply", input, batch.id, result.version, result, [], { companyId: actor.companyId, branchId: snapshot.property.branchId, departmentId: null });
             return result;
         });
     }

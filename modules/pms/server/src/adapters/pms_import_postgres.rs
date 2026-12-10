@@ -8,8 +8,8 @@
 use crate::adapters::property_cutover_postgres::PgPmsPropertyCutover;
 use crate::application::pms_import::{
     AppliedWrite, ApproveWrite, BalanceWrite, BatchFacts, DocumentWrite, ImportLedgerEntry,
-    PmsImportActor, PmsImportCommandFuture, PmsImportCommandRepository, PreviewWrite,
-    PropertyWrite, StoredImportReceipt,
+    PartyWrite, PaymentWrite, PersistRecordsWrite, PmsImportActor, PmsImportCommandFuture,
+    PmsImportCommandRepository, PreviewWrite, PropertyWrite, StoredImportReceipt,
 };
 use crate::domain::pms_import::{BatchState, idempotency_conflict, invalid};
 use erpx_platform_runtime_server::public::postgres::{PersistenceError, PgTransactionError};
@@ -462,7 +462,7 @@ impl PmsImportCommandRepository for PgPmsImportCommand<'_> {
         Box::pin(async move {
             self.ready().await?;
             let changed = sqlx::query(
-                "UPDATE pms_import_batches SET state='applied',version=$3,updated_at=$4 \
+                "UPDATE pms_import_batches SET state='applied',version=$2,updated_at=$3 \
                  WHERE id=$1 AND state='approved'",
             )
             .bind(command.id)
@@ -479,6 +479,146 @@ impl PmsImportCommandRepository for PgPmsImportCommand<'_> {
                 )
                 .into());
             }
+            Ok(())
+        })
+    }
+
+    fn write_context<'a>(&'a mut self) -> PmsImportCommandFuture<'a, (), Self::Error> {
+        Box::pin(async move {
+            self.ready().await?;
+            // The retained owner write-context guard, executed from its
+            // merged native read plan (`PMS_RD_WRITE_CONTEXT`:
+            // `SELECT set_config('erpx.pms_write','on',true)`) on this
+            // command's own unit — the same statement `tx.writeContext({})`
+            // ran in the TS flow before its mutations.
+            let statement = crate::adapters::native_read_sql::read_statement(
+                crate::adapters::native_read_sql::PMS_RD_WRITE_CONTEXT,
+            )
+            .expect("write-context read plan");
+            sqlx::query(sqlx::AssertSqlSafe(statement.sql))
+                .execute(&mut *self.connection)
+                .await
+                .map_err(write_error)?;
+            Ok(())
+        })
+    }
+
+    fn persist_records<'a>(
+        &'a mut self,
+        command: &'a PersistRecordsWrite<'a>,
+    ) -> PmsImportCommandFuture<'a, (), Self::Error> {
+        Box::pin(async move {
+            self.ready().await?;
+            // The retained `persistPmsRecords` batch: changed records in
+            // snapshot order, 500 per statement, upserted through the
+            // existing `pms_w097` owner-write plan with the exact TS fact
+            // shape `{id, id2: propertyId, kind, fact3: dataJson, version,
+            // updatedAt}`. No new statement is introduced.
+            for chunk in command.records.chunks(500) {
+                let facts: Vec<Value> = chunk
+                    .iter()
+                    .map(|record| {
+                        serde_json::json!({
+                            "id": record.id,
+                            "id2": command.property_id,
+                            "kind": record.kind,
+                            "fact3": serde_json::to_string(&record.data).unwrap_or_default(),
+                            "version": record.version,
+                            "updatedAt": record.updated_at,
+                        })
+                    })
+                    .collect();
+                let payload = serde_json::to_string(&facts).map_err(|_| invalid())?;
+                let statement = crate::domain::pms_owner_write::statement(
+                    "pms_w097",
+                    vec![Value::String(payload)],
+                )
+                .map_err(Error::from)?;
+                // Same `?` -> `$n` positional conversion the owner-write
+                // executor applies to its planned statements.
+                let mut sql = String::with_capacity(statement.sql.len() + 4);
+                let mut ordinal = 0usize;
+                for ch in statement.sql.chars() {
+                    if ch == '?' {
+                        ordinal += 1;
+                        sql.push('$');
+                        sql.push_str(&ordinal.to_string());
+                    } else {
+                        sql.push(ch);
+                    }
+                }
+                let mut query = sqlx::query(sqlx::AssertSqlSafe(sql));
+                for value in &statement.values {
+                    query = match value {
+                        Value::String(text) => query.bind(text.clone()),
+                        other => query.bind(other.to_string()),
+                    };
+                }
+                query
+                    .execute(&mut *self.connection)
+                    .await
+                    .map_err(write_error)?;
+            }
+            Ok(())
+        })
+    }
+
+    fn party<'a>(
+        &'a mut self,
+        command: &'a PartyWrite<'a>,
+    ) -> PmsImportCommandFuture<'a, (), Self::Error> {
+        Box::pin(async move {
+            self.ready().await?;
+            // The existing `finance_pms_party` plan text (collaboration
+            // native finance statement), executed on this unit with the
+            // same bind order the TS finance facts used.
+            sqlx::query(
+                "INSERT INTO finance_parties(id,company_id,kind,code,name,currency,status,\
+                 created_at,updated_at) VALUES($1,$2,'customer',$3,$4,'THB','active',$5,$6) \
+                 ON CONFLICT(id) DO NOTHING",
+            )
+            .bind(command.party_id)
+            .bind(command.company_id)
+            .bind(command.code)
+            .bind(command.name)
+            .bind(command.now)
+            .bind(command.now2)
+            .execute(&mut *self.connection)
+            .await
+            .map_err(write_error)?;
+            Ok(())
+        })
+    }
+
+    fn payment<'a>(
+        &'a mut self,
+        command: &'a PaymentWrite<'a>,
+    ) -> PmsImportCommandFuture<'a, (), Self::Error> {
+        Box::pin(async move {
+            self.ready().await?;
+            // The existing `finance_pms_payment` plan text (collaboration
+            // native finance statement), executed on this unit with the
+            // same bind order the TS finance facts used.
+            sqlx::query(
+                "INSERT INTO finance_payments(id,company_id,party_id,kind,payment_number,\
+                 payment_date,currency,amount_minor,outstanding_minor,status,journal_id,\
+                 created_by,approved_by,created_at,updated_at) \
+                 VALUES($1,$2,$3,'receipt',$4,$5,'THB',$6,0,'settled',$7,$8,$9,$10,$11)",
+            )
+            .bind(command.payment_id)
+            .bind(command.company_id)
+            .bind(command.party_id)
+            .bind(command.payment_number)
+            .bind(command.cutover_date)
+            .bind(command.total)
+            .bind(command.journal_id)
+            .bind(command.created_by)
+            .bind(command.approved_by)
+            .bind(command.now)
+            .bind(command.now2)
+            .execute(&mut *self.connection)
+            .await
+            .map_err(write_error)?;
             Ok(())
         })
     }

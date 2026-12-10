@@ -6,19 +6,28 @@ import { replayCommand } from "@erpx/workflow-server/public/commands";
 import { nativePmsExecuteCommand } from "../native-pms-command-ledger";
 import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
-import { loadPms, persistPmsRecords } from "../../public/pms";
+import { loadPms } from "../../public/pms";
 import { createPmsImport, type Batch, type PmsImportUnit, type PmsImportRepository } from "@erpx/pms-server/application/import";
 import { pmsImportFinanceFacts } from "@erpx/finance-server/public/pms-import-facts";
 import { nativePmsConfiguration, nativePmsImportCommand, NativePmsError } from "@erpx/pms-ui/public/native-pms";
 import { importBatches } from "../native-lane-20/import-batch-client";
-import { nativePmsLockFirst, nativePmsReadFirst, PMS_LOCK_IMPORT_BATCH, PMS_RD_WRITE_CONTEXT } from "../native-pms-read";
+import { nativePmsLockFirst, PMS_LOCK_IMPORT_BATCH } from "../native-pms-read";
 
 /**
- * Cutover-import write authority is native. The six retained write facts are
+ * Cutover-import write authority is native. The retained write facts are
  * dispatched to the pms axum command router (typed CommandKind, exact Host and
  * Origin derived from the registered Holding, Idempotency-Key); this adapter
  * keeps only owner reads and the Finance opening facts. There is no TypeScript
  * SQL fallback: a missing native configuration fails closed.
+ *
+ * Apply is a single native `applied` command: the native owner stamps the
+ * opening entries, persists the simulated record delta, writes the
+ * party/payment/balance/document rows per link, bumps the property and
+ * transitions the batch in its own unit. This adapter therefore has no
+ * TypeScript persist or per-link write path left to double-apply against it.
+ * The standalone balance/document/property kinds remain available in the
+ * native client allowlist and the Rust route for transitional direct-fact
+ * callers; no TypeScript unit caller remains for them.
  */
 function nativeWrite(actor: WorkContext, command: string, facts: Record<string, unknown>, key: string): any {
     const raw = process.env.ERPX_NATIVE_PMS_CONFIG;
@@ -88,55 +97,19 @@ function unit(db: SqlDatabase, actor: WorkContext, key = ""): PmsImportUnit<SqlS
             now: facts.fact2,
             id: facts.id,
         }),
-        writeContext: () => nativePmsReadFirst(PMS_RD_WRITE_CONTEXT, [], db),
-        party: facts => finance.party(facts),
-        payment: facts => finance.payment(facts),
-        balance: (facts: {
-            id: string;
-            sourceKey: string;
-            property_id: string;
-            id2: string;
-            id3: string;
-            pocket: "advance" | "deposit" | "due";
-            total: number;
-            paymentId: string | null;
-            fact8: string | null;
-        }) => write("balance", {
-            id: facts.id,
-            sourceKey: facts.sourceKey,
-            propertyId: facts.property_id,
-            guestAccountId: facts.id2,
-            entryId: facts.id3,
-            pocket: facts.pocket,
-            total: facts.total,
-            paymentId: facts.paymentId,
-            invoiceId: facts.fact8,
-        }),
-        document: (facts: {
-            fact0: string;
-            property_id: string;
-            id: string;
-            fact3: string | null;
-            fact4: string;
-            now: number;
-        }) => write("document", {
-            id: facts.fact0,
-            propertyId: facts.property_id,
-            guestAccountId: facts.id,
-            financeId: facts.fact3,
-            snapshotJson: facts.fact4,
-            now: facts.now,
-        }),
-        property: (facts: {
-            now: number;
-            property_id: string;
-        }) => write("property", { now: facts.now, propertyId: facts.property_id }),
-        applied: (facts: {
+        // The one apply write path: the native applied command owns the
+        // entry stamp, the record-delta persistence, every per-link
+        // party/payment/balance/document row, the property bump and the
+        // batch transition, and returns the retained
+        // {id,state:"applied",version,propertyId,propertyVersion} result.
+        // `expectedVersion` binds the native approval check to the version
+        // the caller applied against.
+        appliedNative: (facts: {
             now: number;
             id: string;
-        }) => write("applied", { now: facts.now, id: facts.id }),
+            expectedVersion: number;
+        }) => write("applied", { now: facts.now, id: facts.id, expectedVersion: facts.expectedVersion }),
         snapshot: (actor, id, lock) => loadPms(db, actor, id, lock),
-        persist: (s, original) => persistPmsRecords(db, s, original),
         replay: (...args) => replayCommand(db, ...args),
         execute: (...args) => nativePmsExecuteCommand(db, ...args)
     };

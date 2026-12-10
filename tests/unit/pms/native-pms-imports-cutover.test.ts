@@ -128,6 +128,59 @@ describe('PMS import-batch list Next route retirement', () => {
     expect(application).toContain('NEXT STEP — verify_opening bind (not wired in this slice)');
   });
 
+  it('applies through one native applied command with no TS persist or per-link writes', () => {
+    const application = read('modules/pms/server/src/application/import.ts');
+    const applyBody = application.slice(application.indexOf('async function applyPmsImport'));
+    // Exactly one native applied call, bound to the caller's expected
+    // version, returning the retained result the ledger receipt records.
+    expect(applyBody.match(/tx\.appliedNative\(/g)).toHaveLength(1);
+    expect(applyBody).toContain(
+      'tx.appliedNative({ now: now, id: batch.id, expectedVersion: input.expectedVersion })',
+    );
+    expect(applyBody).toContain(
+      '"pms.import.apply", input, batch.id, result.version, result, []',
+    );
+    // The opening verification stays in TypeScript until the composition
+    // verify_opening bind lands in the native owner.
+    expect(applyBody).toContain(
+      'verifyOpening(tx, actor, snapshot, report, batch.opening_journal_id, definition, batch.id)',
+    );
+    // No TypeScript write path remains in apply that could double-apply
+    // against the native command's own writes.
+    for (const removed of [
+      'tx.writeContext(',
+      'tx.persist(',
+      'tx.party(',
+      'tx.payment(',
+      'tx.balance(',
+      'tx.document(',
+      'tx.property(',
+      'tx.applied(',
+    ])
+      expect(applyBody).not.toContain(removed);
+
+    const adapter = read('modules/pms/server/src/adapters/pms/import.ts');
+    expect(adapter).toContain(
+      'write("applied", { now: facts.now, id: facts.id, expectedVersion: facts.expectedVersion })',
+    );
+    // The adapter dispatches only preview/approve/applied to the native
+    // import router now; the standalone balance/document/property kinds
+    // have no TypeScript unit caller left (transitional direct-fact
+    // callers only, served by the Rust kinds).
+    expect(adapter.match(/write\("(preview|approve|applied)"/g)).toHaveLength(3);
+    for (const removed of [
+      'write("balance"',
+      'write("document"',
+      'write("property"',
+      'persistPmsRecords',
+      'PMS_RD_WRITE_CONTEXT',
+      'finance.party',
+      'finance.payment',
+      'persist:',
+    ])
+      expect(adapter).not.toContain(removed);
+  });
+
   it('routes only the bounded GET read through the proposed native path entry', () => {
     const environment = {
       ERPX_DEV_NATIVE_PATHS: 'acme.jesadakorn.com|GET|/api/v1/holdings/acme/pms/imports',
