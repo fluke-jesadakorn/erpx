@@ -44,9 +44,12 @@ mod tests {
     /// the native assertion-condition contract moved it into this owner file.
     #[test]
     fn contract_is_byte_exact_to_the_retired_typescript_tokens() {
-        let expected = [
-            ("overrideIndependent", "fff7b1f0a451b59c51edf63cac7f2aaab30b05d7536d803aa455f7146828a3d0", 234, 11),
-        ];
+        let expected = [(
+            "overrideIndependent",
+            "fff7b1f0a451b59c51edf63cac7f2aaab30b05d7536d803aa455f7146828a3d0",
+            234,
+            11,
+        )];
         assert_eq!(assertion_conditions().len(), expected.len());
         for (key, hash, len, binds) in expected {
             let sql = assertion_condition(key).unwrap_or_else(|| panic!("missing condition {key}"));
@@ -63,15 +66,27 @@ mod tests {
     #[test]
     fn contract_is_embeddable_and_carries_no_statement_shape() {
         for (key, sql) in assertion_conditions() {
-            for forbidden in [";", "--", "/*", "*/", "INSERT INTO", "DELETE FROM", "UPDATE ", "LOCK TABLE"] {
+            for forbidden in [
+                ";",
+                "--",
+                "/*",
+                "*/",
+                "INSERT INTO",
+                "DELETE FROM",
+                "UPDATE ",
+                "LOCK TABLE",
+            ] {
                 assert!(!sql.contains(forbidden), "{key} contains {forbidden}");
             }
             assert!(sql.len() <= 32768, "{key} exceeds the planner bound");
         }
-        let condition = assertion_condition("overrideIndependent").expect("override-independent condition");
+        let condition =
+            assertion_condition("overrideIndependent").expect("override-independent condition");
         assert!(condition.starts_with("NOT iam_same_person(?, ?, ?) AND "));
         assert!(condition.contains("(?::text IS NULL OR NOT iam_same_person(?, ?, ?))"));
-        assert!(condition.contains("NOT EXISTS(SELECT 1 FROM approval_steps s WHERE s.instance_id=? AND s.ordinal<?"));
+        assert!(condition.contains(
+            "NOT EXISTS(SELECT 1 FROM approval_steps s WHERE s.instance_id=? AND s.ordinal<?"
+        ));
         assert!(condition.ends_with("AND iam_same_person(s.approver_user_id,?,?))"));
     }
 }

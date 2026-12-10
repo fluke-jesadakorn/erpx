@@ -210,9 +210,9 @@ fn valid_origin(origin: &str) -> bool {
 fn valid_slug(slug: &str) -> bool {
     !slug.is_empty()
         && slug.len() <= 128
-        && slug
-            .bytes()
-            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'-' | b'_'))
+        && slug.bytes().all(|byte| {
+            byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'-' | b'_')
+        })
 }
 
 fn target<'a>(
@@ -316,7 +316,9 @@ pub fn native_command_router(
             "/api/v1/holdings/{holding_slug}/workflow/native-command",
             post(command),
         )
-        .with_state(Arc::new(AppState { targets: configured })))
+        .with_state(Arc::new(AppState {
+            targets: configured,
+        })))
 }
 
 /// Render owner `?` placeholders into sqlx's positional `$n` form.
@@ -346,7 +348,10 @@ fn unavailable() -> Error {
     .into()
 }
 
-fn bind(query: sqlx::query::Query<'_, sqlx::Postgres, sqlx::postgres::PgArguments>, value: Value) -> sqlx::query::Query<'_, sqlx::Postgres, sqlx::postgres::PgArguments> {
+fn bind(
+    query: sqlx::query::Query<'_, sqlx::Postgres, sqlx::postgres::PgArguments>,
+    value: Value,
+) -> sqlx::query::Query<'_, sqlx::Postgres, sqlx::postgres::PgArguments> {
     match value {
         Value::Null => query.bind(Option::<&str>::None),
         Value::Bool(flag) => query.bind(flag),
@@ -406,8 +411,9 @@ pub async fn execute_native_command(
     }
 
     let mut family = Vec::with_capacity(command.statements.len() + 1);
-    family.push(workflow_wave3::plan(&command.kind, command.values.clone())
-        .map_err(Error::Business)?);
+    family.push(
+        workflow_wave3::plan(&command.kind, command.values.clone()).map_err(Error::Business)?,
+    );
     for statement in &command.statements {
         family.push(
             workflow_wave3::plan(&statement.kind, statement.values.clone())

@@ -276,7 +276,8 @@ export async function financeNotificationReadScope(database:SqlDatabase,actor:Wo
     `NOT ${serviceInitialStockJournalMarkedPredicate('d')} AND NOT ${posInitialStockJournalMarkedPredicate('d')} AND ${manufacturingInitialStockJournalMarkedPredicate('d')} AND ${manufacturingInitialStockJournalReadPredicate('d','finance_notice_clock.now_ms')}`,
     `NOT ${serviceInitialStockJournalMarkedPredicate('d')} AND NOT ${posInitialStockJournalMarkedPredicate('d')} AND NOT ${manufacturingInitialStockJournalMarkedPredicate('d')} AND ${validInitial}`,
   ];
-  const journalInitial=markers.flatMap(marker=>rowBranches.flatMap(branch=>allowedBranches.map(allowed=>({where:`(${type}='journal' AND ${knownInitialOf(marker)} AND ${rowOf(branch)} AND ${allowed} AND ${current})`,args:currentArgs}))));
+  const allowedOf=(branch:string)=>`EXISTS(SELECT 1 FROM finance_journals d WHERE d.id=${id} AND d.company_id=${company} AND (SELECT ${branch} FROM finance_notice_clock))`;
+  const journalInitial=markers.flatMap(marker=>rowBranches.flatMap(branch=>allowedBranches.map(allowed=>({where:`(${type}='journal' AND ${knownInitialOf(marker)} AND ${rowOf(branch)} AND ${allowedOf(allowed)} AND ${current})`,args:currentArgs}))));
   const alternatives=[
     {where:`(${type} NOT IN ('invoice','journal','refund','supplier_batch'))`,args:[] as unknown[]},
     ...journalInitial,

@@ -703,3 +703,162 @@ describe('inbox candidate chunked ordering',()=>{
   expect(merged.map(row => row.id)).toEqual(['c-row', 'a-row', 'b-row']);
  });
 });
+
+describe('notification chunked read kind pruning',()=>{
+ test('skips alternatives disjoint from candidate kinds without changing the result',async()=>{
+  const { notificationChunkedRead: chunkedRead, chunkNotificationScopes } = await import("../../../modules/collaboration/server/src/adapters/notification-chunks");
+  void chunkNotificationScopes;
+  type Row={id:string;record_type:string;created_at:number;pass:Record<string,boolean>};
+  const rows:Row[]=[
+   {id:'fin-1',record_type:'invoice',created_at:30,pass:{finInvoice:true,finJournal:false,count:true}},
+   {id:'cnt-1',record_type:'stock_count',created_at:20,pass:{finInvoice:false,finJournal:false,count:true}},
+   {id:'none-1',record_type:'invoice',created_at:10,pass:{finInvoice:true,finJournal:false,count:false}},
+  ];
+  let calls=0;
+  const read=async(predicate:string,args:readonly unknown[])=>{
+   calls++;
+   const keys=args.slice(1).map(String).filter(a=>a.startsWith('pass:')).map(a=>a.slice(5));
+   let result=rows.filter(row=>keys.every(k=>row.pass[k]));
+   if(predicate.startsWith('NOT (record_type IN')) result=result.filter(row=>row.record_type!=='stock_count'&&row.record_type!=='inventory_stock_count');
+   if(predicate.startsWith('record_type NOT IN')) result=result.filter(row=>row.record_type!=='invoice'&&row.record_type!=='journal');
+   return result;
+  };
+  const scopes=[
+   {where:'scope-fin',args:[],alternatives:[
+     {where:`record_type='invoice'`,args:['pass:finInvoice']},
+     {where:`record_type NOT IN ('invoice','journal')`,args:[]},
+     ...Array.from({length:38},()=>({where:`record_type='journal'`,args:['pass:finJournal']})),
+   ]},
+   {where:'scope-count',args:[],alternatives:[
+     {where:`record_type IN ('stock_count','inventory_stock_count')`,args:['pass:count']},
+     {where:`NOT (record_type IN ('stock_count','inventory_stock_count'))`,args:[]},
+   ]},
+   {where:'TRUE',args:[]},
+  ];
+  const merged=await chunkedRead(read,scopes,['[]'],[]);
+  expect(merged.map(r=>r.id)).toEqual(['fin-1','cnt-1','none-1']);
+  // Cheapest-first: count (2 alts) runs first, finance prunes journal alt;
+  // TRUE scope skipped. Reads = 2 (count) + 2 (finance invoice + pass-through).
+  expect(calls).toBe(4);
+ });
+ test('alternativeKinds only returns provably mandatory kind sets',async()=>{
+  const { alternativeKinds } = await import("../../../modules/collaboration/server/src/adapters/notification-chunks");
+  expect(alternativeKinds(`record_type='invoice'`)).toEqual(['invoice']);
+  expect(alternativeKinds(`(e.source_type IN ('invoice','refund','supplier_batch'))`)).toEqual(['invoice','refund','supplier_batch']);
+  expect(alternativeKinds(`(staff_notifications.record_type IN ('stock_count','inventory_stock_count') AND NOT (EXISTS(SELECT 1 FROM t WHERE t.id=staff_notifications.record_id)))`)).toEqual(['stock_count','inventory_stock_count']);
+  // Enforced invoice doc branch: kind constraint nested in a conjunct group.
+  expect(alternativeKinds(`((SELECT 1 FROM finance_notice_scope) AND (record_type='invoice' AND EXISTS(SELECT 1 FROM finance_invoices d WHERE d.id=record_id)))`)).toEqual(['invoice']);
+  // Shadow/disabled combined finance alternative: journal hides in a nested OR disjunct.
+  expect(alternativeKinds(`(e.source_type IN ('invoice','refund','supplier_batch') OR (e.source_type='journal' AND NOT EXISTS(SELECT 1 FROM finance_journals d WHERE d.id=e.source_id)))`)?.sort()).toEqual(['invoice','journal','refund','supplier_batch']);
+  // Pass-through and unparseable forms always run.
+  expect(alternativeKinds(`(record_type NOT IN ('invoice','journal','refund','supplier_batch'))`)).toBeUndefined();
+  expect(alternativeKinds(`NOT (record_type IN ('stock_count','inventory_stock_count'))`)).toBeUndefined();
+  expect(alternativeKinds(`CASE WHEN record_type='journal' THEN EXISTS(SELECT 1 FROM t) ELSE TRUE END`)).toBeUndefined();
+  expect(alternativeKinds(`(record_type='invoice' OR module_id='finance')`)).toBeUndefined();
+  expect(alternativeKinds(`(record_type='invoice' AND EXISTS(SELECT 1 FROM t WHERE t.record_type='journal'))`)).toEqual(['invoice']);
+ });
+ test('shadow combined finance alternative still runs for journal-only candidates',async()=>{
+  const { notificationChunkedRead: chunkedRead } = await import("../../../modules/collaboration/server/src/adapters/notification-chunks");
+  type Row={id:string;record_type:string;created_at:number;pass:Record<string,boolean>};
+  const rows:Row[]=[
+   {id:'j1',record_type:'journal',created_at:30,pass:{cheap:true,combined:true,initial:false,passThrough:false}},
+   {id:'i1',record_type:'invoice',created_at:20,pass:{cheap:false,combined:false,initial:false,passThrough:false}},
+  ];
+  const called:string[]=[];
+  const read=async(predicate:string,args:readonly unknown[])=>{
+   const tags=args.slice(1).map(String);
+   called.push(tags.find(t=>t.startsWith('mode:')) ?? predicate);
+   if(tags.includes('mode:cheap')) return rows.filter(r=>r.pass.cheap);
+   if(tags.includes('mode:combined')) return rows.filter(r=>r.pass.combined);
+   if(tags.includes('mode:initial')) return rows.filter(r=>r.record_type==='journal'&&r.pass.initial);
+   if(tags.includes('mode:passThrough')) return rows.filter(r=>r.pass.passThrough);
+   return [];
+  };
+  const scopes=[
+   {where:'TRUE',args:[]},
+   {where:'cheap',args:[],alternatives:[{where:`record_type='journal'`,args:['mode:cheap']}]},
+   {where:'finance-shadow',args:[],alternatives:[
+     {where:`(record_type NOT IN ('invoice','journal','refund','supplier_batch'))`,args:['mode:passThrough']},
+     ...Array.from({length:64},()=>({where:`(record_type='journal' AND EXISTS(SELECT 1 FROM finance_journals d WHERE d.id=record_id))`,args:['mode:initial']})),
+     {where:`(record_type IN ('invoice','refund','supplier_batch') OR (record_type='journal' AND NOT EXISTS(SELECT 1 FROM finance_journals d WHERE d.id=record_id)))`,args:['mode:combined']},
+   ]},
+  ];
+  const merged=await chunkedRead(read,scopes,['[]'],[]);
+  expect(merged.map(r=>r.id)).toEqual(['j1']);
+  // 1 cheap + 1 pass-through + 64 journal-initial + 1 combined (journal present).
+  expect(called.filter(t=>t==='mode:initial').length).toBe(64);
+  expect(called.filter(t=>t==='mode:combined').length).toBe(1);
+  expect(called.length).toBe(67);
+ });
+ test('enforced finance/count shapes prune disjoint kinds at builder scale',async()=>{
+  const { notificationChunkedRead: chunkedRead } = await import("../../../modules/collaboration/server/src/adapters/notification-chunks");
+  type Row={id:string;record_type:string;created_at:number};
+  const rows:Row[]=[
+   {id:'i1',record_type:'invoice',created_at:30},
+   {id:'s1',record_type:'stock_count',created_at:20},
+   {id:'r1',record_type:'refund',created_at:10},
+  ];
+  const called:Record<string,number>={};
+  const read=async(predicate:string,args:readonly unknown[])=>{
+   void predicate;
+   const tag=args.slice(1).map(String).find(t=>t.startsWith('mode:')) ?? 'none';
+   called[tag]=(called[tag] ?? 0)+1;
+   if(tag==='mode:cheap') return [rows[0],rows[1]];
+   if(tag==='mode:countPass') return [rows[0]];
+   if(tag==='mode:countBranch') return [rows[1]];
+   if(tag==='mode:finPass') return [rows[1]];
+   if(tag==='mode:invoiceDoc') return [rows[0]];
+   if(tag==='mode:refundDoc') return [rows[2]];
+   return [];
+  };
+  const doc=(kind:string,tag:string)=>Array.from({length:11},()=>({where:`((SELECT 1 FROM finance_notice_scope) AND (record_type='${kind}' AND EXISTS(SELECT 1 FROM finance_docs d WHERE d.id=record_id)))`,args:[tag]}));
+  const scopes=[
+   {where:'cheap',args:[],alternatives:[{where:`module_id<>'finance'`,args:['mode:cheap']}]},
+   {where:'count',args:[],alternatives:[
+     {where:`NOT (staff_notifications.record_type IN ('stock_count','inventory_stock_count'))`,args:['mode:countPass']},
+     ...Array.from({length:5},()=>({where:`(staff_notifications.record_type IN ('stock_count','inventory_stock_count') AND EXISTS(SELECT 1 FROM c WHERE c.id=staff_notifications.record_id))`,args:['mode:countBranch']})),
+   ]},
+   {where:'finance',args:[],alternatives:[
+     {where:`(record_type NOT IN ('invoice','journal','refund','supplier_batch'))`,args:['mode:finPass']},
+     ...Array.from({length:64},()=>({where:`(record_type='journal' AND EXISTS(SELECT 1 FROM finance_journals d WHERE d.id=record_id))`,args:['mode:initial']})),
+     ...doc('journal','mode:journalDoc'),
+     ...doc('invoice','mode:invoiceDoc'),
+     ...doc('refund','mode:refundDoc'),
+     ...doc('supplier_batch','mode:supplierDoc'),
+   ]},
+  ];
+  const merged=await chunkedRead(read,scopes,['[]'],[]);
+  expect(merged.map(r=>r.id)).toEqual(['i1','s1']);
+  // Candidates carry {invoice, stock_count}: journal (64+11), refund (11) and
+  // supplier_batch (11) alternatives are disjoint and pruned; invoice runs.
+  expect(called).toEqual({'mode:cheap':1,'mode:countPass':1,'mode:countBranch':5,'mode:finPass':1,'mode:invoiceDoc':11});
+ });
+ test('no finance/stock candidates leaves only the pass-through reads (shadow/disabled shapes)',async()=>{
+  const { notificationChunkedRead: chunkedRead } = await import("../../../modules/collaboration/server/src/adapters/notification-chunks");
+  type Row={id:string;record_type:string;created_at:number};
+  const rows:Row[]=[{id:'c1',record_type:'commerce_order',created_at:10}];
+  const called:string[]=[];
+  const read=async(predicate:string,args:readonly unknown[])=>{
+   void predicate;
+   const tag=args.slice(1).map(String).find(t=>t.startsWith('mode:')) ?? 'none';
+   called.push(tag);
+   return rows;
+  };
+  const scopes=[
+   {where:'cheap',args:[],alternatives:[{where:`module_id<>'commerce'`,args:['mode:cheap']}]},
+   {where:'count-shadow',args:[],alternatives:[
+     {where:`NOT (record_type IN ('stock_count','inventory_stock_count'))`,args:['mode:countPass']},
+     {where:`(record_type IN ('stock_count','inventory_stock_count') AND NOT (EXISTS(SELECT 1 FROM m WHERE m.id=record_id)))`,args:['mode:countRelevant']},
+     ...Array.from({length:5},()=>({where:`(record_type IN ('stock_count','inventory_stock_count') AND EXISTS(SELECT 1 FROM c WHERE c.id=record_id))`,args:['mode:countBranch']})),
+   ]},
+   {where:'finance-shadow',args:[],alternatives:[
+     {where:`(record_type NOT IN ('invoice','journal','refund','supplier_batch'))`,args:['mode:finPass']},
+     ...Array.from({length:64},()=>({where:`(record_type='journal' AND EXISTS(SELECT 1 FROM finance_journals d WHERE d.id=record_id))`,args:['mode:initial']})),
+     {where:`(record_type IN ('invoice','refund','supplier_batch') OR (record_type='journal' AND NOT EXISTS(SELECT 1 FROM finance_journals d WHERE d.id=record_id)))`,args:['mode:combined']},
+   ]},
+  ];
+  const merged=await chunkedRead(read,scopes,['[]'],[]);
+  expect(merged.map(r=>r.id)).toEqual(['c1']);
+  expect(called).toEqual(['mode:cheap','mode:countPass','mode:finPass']);
+ });
+});

@@ -329,6 +329,98 @@ async fn a_mismatched_or_foreign_source_projection_fails_closed() {
     }
 }
 
+/// TS parity (queue census delta 1): candidates truncate silently at
+/// 200 — the TS SQL `LIMIT 200` fired before visibility filtering and
+/// the TS application raised no count error. A repository returning
+/// more than 200 rows keeps the first 200 in repository order.
+#[tokio::test]
+async fn workspace_truncates_candidates_at_200_without_error() {
+    let exceptions = (0..205)
+        .map(|index| row(&format!("cand-{index:04}"), "open", "service", 100))
+        .collect::<Vec<_>>();
+    let mut repo = Repo {
+        data: WorkspaceData {
+            exceptions,
+            policies: vec![],
+        },
+        history: vec![],
+        seen: Arc::new(Mutex::new(Vec::new())),
+    };
+    let mut sources = Sources(BTreeMap::new());
+    let mut people = People(vec![]);
+    let result = operations_workspace(&actor(), &mut repo, &mut sources, &mut people, 200)
+        .await
+        .unwrap();
+    assert_eq!(result.exceptions.len(), 200);
+    assert_eq!(result.exceptions[0].row.id, "cand-0000");
+    assert_eq!(result.exceptions[199].row.id, "cand-0199");
+    assert!(result.exceptions.iter().all(|view| view.row.id != "cand-0204"));
+}
+
+/// TS parity: policies and people reads carry no LIMIT and the TS
+/// application raises no count bound (the retired Rust >500/>1000
+/// errors are removed; people sort/dedup/value checks remain).
+#[tokio::test]
+async fn workspace_policies_and_people_have_no_count_bound() {
+    let policies = (0..501)
+        .map(|index| policy(&format!("policy-{index:04}")))
+        .collect::<Vec<_>>();
+    let people_rows = (0..1001)
+        .map(|index| PersonOption {
+            id: format!("user-{index:04}"),
+            name: format!("User {index:04}"),
+        })
+        .collect::<Vec<_>>();
+    let mut repo = Repo {
+        data: WorkspaceData {
+            exceptions: vec![row("visible", "open", "service", 100)],
+            policies,
+        },
+        history: vec![],
+        seen: Arc::new(Mutex::new(Vec::new())),
+    };
+    let mut sources = Sources(BTreeMap::new());
+    let mut people = People(people_rows);
+    let result = operations_workspace(&actor(), &mut repo, &mut sources, &mut people, 200)
+        .await
+        .unwrap();
+    assert_eq!(result.policies.len(), 501);
+    assert_eq!(result.people.len(), 1001);
+}
+
+/// TS parity: the history read carries no LIMIT or count bound (the
+/// retired Rust >500 error is removed).
+#[tokio::test]
+async fn detail_history_has_no_count_bound() {
+    let history = (0..501)
+        .map(|index| OperationsEventRow {
+            id: format!("event-{index:04}"),
+            exception_id: "visible".into(),
+            version: index + 1,
+            action: "open".into(),
+            actor_id: "maker".into(),
+            reason: "Synthetic issue".into(),
+            status: "open".into(),
+            details_json: "{}".into(),
+            created_at: index,
+        })
+        .collect::<Vec<_>>();
+    let mut repo = Repo {
+        data: WorkspaceData {
+            exceptions: vec![row("visible", "open", "service", 100)],
+            policies: vec![],
+        },
+        history,
+        seen: Arc::new(Mutex::new(Vec::new())),
+    };
+    let mut sources = Sources(BTreeMap::new());
+    let mut people = People(vec![]);
+    let detail = operations_detail(&actor(), &mut repo, &mut sources, &mut people, "visible", 200)
+        .await
+        .unwrap();
+    assert_eq!(detail.history.len(), 501);
+}
+
 #[test]
 fn summary_ignores_terminal_status_and_counts_overdue_by_current_time() {
     let rows = vec![

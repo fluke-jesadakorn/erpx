@@ -8,8 +8,8 @@ use super::application::{FailedMetricsRead, ReadFailedMetrics};
 use super::domain::{LaneTarget, invalid, unavailable};
 use super::postgres::PgFailedMetricsRead;
 use erpx_platform_runtime_server::public::http_support::{
-    HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Request, Response, Router,
-    State, StatusCode, header, routing::get, serde_json,
+    HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Request, Response, Router, State,
+    StatusCode, header, routing::get, serde_json,
 };
 use erpx_platform_runtime_server::public::postgres::DatabasePool;
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
@@ -40,9 +40,9 @@ fn configuration_invalid() -> BusinessError {
 fn valid_slug(slug: &str) -> bool {
     !slug.is_empty()
         && slug.len() <= 128
-        && slug
-            .bytes()
-            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-' || byte == b'_')
+        && slug.bytes().all(|byte| {
+            byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-' || byte == b'_'
+        })
 }
 
 fn valid_origin(origin: &str) -> bool {
@@ -52,7 +52,9 @@ fn valid_origin(origin: &str) -> bool {
             None => (rest, None),
         };
         !host.is_empty()
-            && !host.bytes().any(|byte| matches!(byte, b'/' | b'?' | b'#' | b'@' | b':'))
+            && !host
+                .bytes()
+                .any(|byte| matches!(byte, b'/' | b'?' | b'#' | b'@' | b':'))
             && port.is_none_or(|port| {
                 (1..=5).contains(&port.len())
                     && port.bytes().all(|byte| byte.is_ascii_digit())
@@ -238,8 +240,14 @@ mod tests {
 
     #[test]
     fn maps_failure_kinds_to_the_shared_status_contract() {
-        assert_eq!(status(FailureKind::InvalidInput), StatusCode::UNPROCESSABLE_ENTITY);
-        assert_eq!(status(FailureKind::Unavailable), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(
+            status(FailureKind::InvalidInput),
+            StatusCode::UNPROCESSABLE_ENTITY
+        );
+        assert_eq!(
+            status(FailureKind::Unavailable),
+            StatusCode::SERVICE_UNAVAILABLE
+        );
         assert_eq!(status(FailureKind::Forbidden), StatusCode::FORBIDDEN);
         assert_eq!(status(FailureKind::NotFound), StatusCode::NOT_FOUND);
     }
@@ -266,13 +274,15 @@ mod tests {
                 northstar.clone(),
             ),
         ];
-        assert!(router_with_reader(
-            targets
-                .iter()
-                .map(|(target, reader)| (target.clone(), reader.clone()))
-                .collect(),
-        )
-        .is_ok());
+        assert!(
+            router_with_reader(
+                targets
+                    .iter()
+                    .map(|(target, reader)| (target.clone(), reader.clone()))
+                    .collect(),
+            )
+            .is_ok()
+        );
         let state = build_state(targets).unwrap();
         let lane_a = state
             .lanes
@@ -284,7 +294,10 @@ mod tests {
             .expect("northstar lane");
         assert!(Arc::ptr_eq(lane_a.handler.reader(), &acme));
         assert!(Arc::ptr_eq(lane_b.handler.reader(), &northstar));
-        assert!(!Arc::ptr_eq(lane_a.handler.reader(), lane_b.handler.reader()));
+        assert!(!Arc::ptr_eq(
+            lane_a.handler.reader(),
+            lane_b.handler.reader()
+        ));
         assert_eq!(lane_a.handler.execute().await.unwrap().count, 3);
         assert_eq!(lane_b.handler.execute().await.unwrap().count, 9);
     }

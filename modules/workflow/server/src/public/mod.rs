@@ -13,6 +13,7 @@ pub mod approval_decision_guards;
 pub mod approval_open_guards;
 pub mod approval_oversight;
 pub mod approval_oversight_http;
+pub mod task_route;
 
 pub mod journal_post_flow;
 
@@ -40,9 +41,9 @@ pub mod field_journal_flow;
 pub mod asset_purchase_receipt;
 pub mod customer_portal_events;
 pub mod flow_command_target;
+pub mod legacy_approval_init;
 pub mod quality_return_receipts;
 pub mod staff_approval;
-pub mod legacy_approval_init;
 pub mod task_cancel;
 pub mod task_decision;
 pub mod task_reroute;

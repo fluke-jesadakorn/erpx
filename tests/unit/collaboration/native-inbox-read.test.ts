@@ -95,7 +95,7 @@ describe('native inbox read family', () => {
     expect(inbox).not.toContain('legacyNativeUnion');
     expect(inbox).not.toContain('db.prepare');
     expect(inbox).toContain("nativeOwnerReadAll<Candidate>(db,actor.companyId,`inbox_candidates_${view==='all'?'all':'unread'}${category?'_category':''}${search?'_search':''}${cursor?'_cursor':''}`");
-    expect(inbox).toContain("{ctePrefix:scope.clock,runtimePredicate:[scope.where,commerce.where,");
+    expect(inbox).toContain("{ctePrefix:scope.clock,runtimePredicate:predicate}");
   });
 
   it('pins the owner planner SQL byte for byte against the retired literals', () => {
@@ -109,8 +109,9 @@ describe('native inbox read family', () => {
 
   it('leaves the dynamic owner predicates, binds and locks at the caller', () => {
     const inbox = src('inbox.ts');
-    expect(inbox).toContain('runtimePredicate:[scope.where,commerce.where,payroll.where,basePeople.where,');
-    expect(inbox).toContain('JSON.stringify(native),actor.companyId,actor.userId,...scope.args');
+    expect(inbox).toContain('notificationChunkedRead<Candidate>(');
+    expect(inbox).toContain('const scopes:NotificationScope[]=[scope,commerce,payroll,basePeople,count,procurement,');
+    expect(inbox).toContain('[JSON.stringify(native),actor.companyId,actor.userId]');
     expect(inbox).not.toContain('ORDER BY d.delivered_at DESC,d.id DESC LIMIT 100), combined AS');
     const planner = src('notification_statement.rs');
     expect(planner).toContain('inbox_candidates_unread_category_search_cursor');

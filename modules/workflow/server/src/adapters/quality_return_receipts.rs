@@ -5,7 +5,9 @@
 //! approval authority and must be followed by the full TypeScript-equivalent
 //! join and current IAM/purchase checks.
 use erpx_platform_runtime_server::public::postgres::{PersistenceError, PgTransactionError};
-use erpx_platform_shared_server::public::{BusinessError, CompanyId, FailureKind, RecordId, UserId};
+use erpx_platform_shared_server::public::{
+    BusinessError, CompanyId, FailureKind, RecordId, UserId,
+};
 use sqlx::{Connection, PgConnection, Row};
 
 type Error = PgTransactionError<BusinessError>;

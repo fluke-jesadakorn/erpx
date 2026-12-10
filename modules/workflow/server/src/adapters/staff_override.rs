@@ -129,8 +129,13 @@ pub async fn can_override_staff_step(
     now: i64,
 ) -> Result<bool, Error> {
     let people = staff_people(connection, &context.company_id, now).await?;
-    let assigned = active_staff(connection, &context.company_id, &context.assigned_user_id, now)
-        .await;
+    let assigned = active_staff(
+        connection,
+        &context.company_id,
+        &context.assigned_user_id,
+        now,
+    )
+    .await;
     let reviewer = active_staff(connection, &actor.company_id, &actor.user_id, now).await;
     let (Some(assigned), Some(reviewer)) = (assigned, reviewer) else {
         return Ok(false);
@@ -158,7 +163,10 @@ pub async fn can_override_staff_step(
         })
         .collect();
     let chain = reporting_chain(&chain_people, &assigned.person_id)?;
-    if !chain.iter().any(|person| person.person_id == reviewer.person_id) {
+    if !chain
+        .iter()
+        .any(|person| person.person_id == reviewer.person_id)
+    {
         return Ok(false);
     }
     let appointed = sqlx::query_scalar::<_, i32>(SQL_APPOINTED_AUTHORITY)
@@ -349,10 +357,12 @@ mod tests {
                 .unwrap()
             );
             // Reporting cycle: the retained 409 propagates unchanged.
-            sqlx::query("UPDATE hr_engagements SET manager_person_id='p-assigned' WHERE id='e-reviewer'")
-                .execute(&mut *tx)
-                .await
-                .unwrap();
+            sqlx::query(
+                "UPDATE hr_engagements SET manager_person_id='p-assigned' WHERE id='e-reviewer'",
+            )
+            .execute(&mut *tx)
+            .await
+            .unwrap();
             let error = can_override_staff_step(
                 &mut tx,
                 &context("assigned-user"),
@@ -363,7 +373,10 @@ mod tests {
             .unwrap_err();
             match error {
                 PgTransactionError::Business(error) => {
-                    assert_eq!(error.kind, erpx_platform_shared_server::public::FailureKind::Conflict);
+                    assert_eq!(
+                        error.kind,
+                        erpx_platform_shared_server::public::FailureKind::Conflict
+                    );
                     assert_eq!(error.code, "REPORTING_CYCLE");
                 }
                 PgTransactionError::Persistence(_) => panic!("cycle must stay business"),

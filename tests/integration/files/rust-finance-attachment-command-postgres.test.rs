@@ -11,7 +11,7 @@ mod fixture;
 
 use erpx_files_server::public::finance_attachment_command::{
     FinanceAttachmentActor, FinanceAttachmentCommand, FinanceAttachmentVersionPort,
-    FinanceVersionStep, execute_on_unit,
+    FinanceVersionStep, bind_finance_attachment, execute_on_unit,
 };
 use erpx_finance_server::public::attachment_version::{
     AttachmentVersionActor, assert_attachment_version, bump_attachment_version,
@@ -21,7 +21,7 @@ use erpx_platform_runtime_server::public::postgres::{
     TransactionOptions, load_migrations, migrate_database,
 };
 use erpx_platform_shared_server::public::{BusinessError, CommandKey, FailureKind};
-use sqlx::{PgConnection, Row};
+use sqlx::{Connection, PgConnection, Row};
 use std::sync::{Arc, Mutex};
 
 type Error = PgTransactionError<BusinessError>;
@@ -510,6 +510,141 @@ async fn caller_rollback_stages_no_files_or_finance_effect() {
                 .await
                 .unwrap();
         assert_eq!(events, 0);
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn contended_set_row_lock_surfaces_bounded_unavailable() {
+    fixture::with_database(2, |pool| async move {
+        setup(&pool).await;
+        // Holder transaction locks the exact set row, mirroring a
+        // caller/harness transaction that seeded the set and has
+        // not committed. The bind unit must fail bounded (session
+        // lock_timeout shortened here to keep the proof fast),
+        // never block indefinitely behind the blanket table lock
+        // this path used to take first.
+        let mut holder = pool.raw().acquire().await.unwrap();
+        let mut holder_tx = holder.begin().await.unwrap();
+        sqlx::query("SELECT id FROM attachment_sets WHERE id='set-1' FOR UPDATE")
+            .execute(&mut *holder_tx)
+            .await
+            .unwrap();
+
+        let port = PgFinancePort::default();
+        let input = Input::new("finance_journal", 1, NOW, KEY);
+        let started = std::time::Instant::now();
+        let outcome: Result<_, Error> = PgUnitOfWork::new(pool.clone())
+            .run_once::<_, BusinessError, _>(TransactionOptions::default(), {
+                let port = port.clone();
+                let input = input.clone();
+                move |c| {
+                    Box::pin(async move {
+                        sqlx::query("SET LOCAL lock_timeout = '250ms'")
+                            .execute(&mut *c)
+                            .await?;
+                        execute_on_unit(c, &port, &input.view())
+                            .await
+                            .map_err(PgTransactionError::Business)
+                    })
+                }
+            })
+            .await;
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(5),
+            "contended bind must surface within the lock bound, took {:?}",
+            started.elapsed()
+        );
+        assert_eq!(denied(&outcome), "FINANCE_ATTACHMENT_BINDING_UNAVAILABLE");
+        holder_tx.rollback().await.unwrap();
+        drop(holder);
+
+        // Uncontended bind on the same seed still succeeds after
+        // the holder releases (regression guard for the lock change).
+        let result = run(&pool, {
+            let port = PgFinancePort::default();
+            let input = Input::new("finance_journal", 1, NOW, KEY);
+            move |c| {
+                Box::pin(async move {
+                    execute_on_unit(c, &port, &input.view())
+                        .await
+                        .map_err(PgTransactionError::Business)
+                })
+            }
+        })
+        .await
+        .unwrap();
+        assert_eq!(result.version, 2);
+        assert!(result.changed);
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn unbounded_session_lock_timeout_is_bounded_by_the_owner_and_retryable() {
+    fixture::with_database(2, |pool| async move {
+        setup(&pool).await;
+        // Holder locks the exact set row and never releases within the
+        // bound. The bind unit explicitly disables its session lock
+        // timeout, so only the owner's own bound can stop the wait:
+        // it must surface bounded (owner 10s) as the retryable typed
+        // persistence error, never as an indefinite wait.
+        let mut holder = pool.raw().acquire().await.unwrap();
+        let mut holder_tx = holder.begin().await.unwrap();
+        sqlx::query("SELECT id FROM attachment_sets WHERE id='set-1' FOR UPDATE")
+            .execute(&mut *holder_tx)
+            .await
+            .unwrap();
+
+        let port = PgFinancePort::default();
+        let input = Input::new("finance_journal", 1, NOW, KEY);
+        let started = std::time::Instant::now();
+        let outcome: Result<_, Error> = PgUnitOfWork::new(pool.clone())
+            .run_once::<_, BusinessError, _>(TransactionOptions::default(), {
+                let port = port.clone();
+                let input = input.clone();
+                move |c| {
+                    Box::pin(async move {
+                        sqlx::query("SET LOCAL lock_timeout = '0'")
+                            .execute(&mut *c)
+                            .await?;
+                        bind_finance_attachment(c, &port, &input.view()).await
+                    })
+                }
+            })
+            .await;
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(20),
+            "owner-bounded bind must surface, took {:?}",
+            started.elapsed()
+        );
+        assert!(
+            matches!(&outcome, Err(PgTransactionError::Persistence(ref e))
+                if e.code == "PRE_SNAPSHOT_LOCK_CONTENDED"
+                    && e.sql_state() == Some("55P03")
+                    && e.retryable()),
+            "expected bounded retryable lock contention, got {outcome:?}"
+        );
+        holder_tx.rollback().await.unwrap();
+        drop(holder);
+
+        // Uncontended bind on the same seed still succeeds unchanged.
+        let result = run(&pool, {
+            let port = PgFinancePort::default();
+            let input = Input::new("finance_journal", 1, NOW, KEY);
+            move |c| {
+                Box::pin(async move {
+                    execute_on_unit(c, &port, &input.view())
+                        .await
+                        .map_err(PgTransactionError::Business)
+                })
+            }
+        })
+        .await
+        .unwrap();
+        assert_eq!(result.version, 2);
+        assert!(result.changed);
+        assert!(!result.replay);
     })
     .await;
 }

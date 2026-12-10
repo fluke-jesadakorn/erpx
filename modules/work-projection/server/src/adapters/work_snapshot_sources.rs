@@ -2393,7 +2393,7 @@ pub struct ExpenseWorkRow {
     pub updated_at: i64,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct ExpenseWorkAuthority<'a> {
     pub actor_user_id: &'a str,
     pub can_post_expenses: bool,
@@ -2404,6 +2404,19 @@ pub struct ExpenseWorkAuthority<'a> {
     /// predicates consult it, while application-level independence
     /// and ownership stay exact-actor as retained.
     pub same_person: &'a dyn Fn(&str) -> bool,
+}
+
+impl std::fmt::Debug for ExpenseWorkAuthority<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ExpenseWorkAuthority")
+            .field("actor_user_id", &self.actor_user_id)
+            .field("can_post_expenses", &self.can_post_expenses)
+            .field("can_pay", &self.can_pay)
+            .field("can_manage_iam", &self.can_manage_iam)
+            .field("finance_scope", &self.finance_scope)
+            .field("same_person", &"Fn")
+            .finish()
+    }
 }
 
 /// Mirrors the expense branch of `getDomainWork`
@@ -2457,7 +2470,7 @@ pub fn expense_items(
                         .is_some_and(|id| same(id)))
                 && row.status == "in_review"
                 && review_independent;
-            let actionable = can_edit || can_review || post || reimburse;
+            let actionable = can_edit || may_review || post || reimburse;
             let blocked_for_manager = row
                 .approval_blocked_reason
                 .as_deref()
@@ -2504,7 +2517,7 @@ pub fn expense_items(
             if own {
                 relationships.push("requested".to_owned());
             }
-            if can_review || post {
+            if may_review || post {
                 relationships.push("approval".to_owned());
             }
             if reimburse {
@@ -2554,7 +2567,7 @@ pub fn expense_items(
                 },
                 can_act: Some(actionable),
                 action_kind: Some(
-                    if can_review && stage != "accounts_review" {
+                    if may_review && stage != "accounts_review" {
                         "approval"
                     } else {
                         "work"
@@ -2929,7 +2942,7 @@ pub fn staff_task_items(rows: &[StaffTaskWorkRow], actor_user_id: &str) -> Vec<W
                     &row.state,
                     &responsible_queue,
                     // Retained staff items carry no nextAction field.
-                    ""
+                    "",
                     row.blocked_reason.clone(),
                     row.due_at,
                 ),
@@ -3001,7 +3014,7 @@ pub fn leave_items(rows: &[LeaveWorkRow], actor_user_id: &str) -> Vec<WorkItemFa
                     &row.state,
                     &responsible_queue,
                     // Retained leave items carry no nextAction field.
-                    ""
+                    "",
                     row.blocked_reason.clone(),
                     None,
                 ),

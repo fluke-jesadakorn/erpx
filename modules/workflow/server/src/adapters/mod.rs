@@ -16,6 +16,7 @@ pub mod approval_decision_guards;
 pub mod approval_open_guards;
 pub mod approval_oversight_http;
 pub mod approval_oversight_postgres;
+pub mod task_route;
 
 pub(crate) mod journal_post_flow;
 
@@ -42,11 +43,11 @@ pub mod asset_purchase_receipt;
 pub(crate) mod customer_portal_events;
 pub mod flow_resolution;
 pub(crate) mod flow_resolution_sql;
+pub mod legacy_approval_init;
 pub mod native_lane_32;
 pub(crate) mod quality_return_receipts;
 pub(crate) mod rfq_command_receipt;
 pub mod staff_approval;
-pub mod legacy_approval_init;
 pub mod staff_override;
 pub(crate) mod task_cancel;
 pub(crate) mod task_decision;

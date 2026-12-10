@@ -90,7 +90,9 @@ pub(crate) async fn stage_transition(
     {
         let guarded:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM public.procurement_rfqs WHERE id=$1 AND company_id=$2 AND ($3::text IS NULL OR branch_id=$3) AND ($4::text IS NULL OR department_id=$4) AND status=$5 AND version=$6)")
             .bind(input.id).bind(input.company_id).bind(input.branch_id).bind(input.department_id).bind(input.expected_status).bind(input.expected_version).fetch_one(&mut *c).await?;
-        if !guarded { return Ok(false); }
+        if !guarded {
+            return Ok(false);
+        }
     }
     // Preserve TS statement boundaries: each UPDATE may fire independent
     // work-cache and business triggers. Cancel has no action-specific UPDATE.

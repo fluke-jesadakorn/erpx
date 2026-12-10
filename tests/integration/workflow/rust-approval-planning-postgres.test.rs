@@ -13,6 +13,7 @@ use erpx_platform_runtime_server::public::postgres::{
 use erpx_platform_shared_server::public::BusinessError;
 use erpx_workflow_server::public::approval_decision_guards::{
     ApprovalDecisionGuardConditions, ApprovalDecisionGuardFacts, ApprovalDecisionGuardPort,
+    execute_decision_notifications, plan_and_execute_decision_notifications,
     plan_decision_notifications, stage_and_execute_decision_guards, stage_decision_guards,
 };
 use erpx_workflow_server::public::approval_open_guards::{
@@ -1635,6 +1636,212 @@ async fn staged_guard_executor_maps_stale_version_and_passes_fresh() {
             .unwrap();
         assert!(fresh.final_decision);
         assert_eq!(instance(&pool, &id).await, ("approved".into(), 0, 2));
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn decision_notification_executor_lands_exact_rows_refuses_misalignment_and_noops_empty() {
+    fixture::with_database(3, |pool| async move {
+        setup(&pool).await;
+        async fn notify(
+            pool: &DatabasePool,
+            step: StaffApprovalStep,
+            record: String,
+            approve: bool,
+            has_next: bool,
+            next: Vec<String>,
+            ids: Vec<String>,
+        ) -> Result<usize, Error> {
+            PgUnitOfWork::new(pool.clone())
+                .run(TransactionOptions::default(), move |c| {
+                    let step = step.clone();
+                    let record = record.clone();
+                    let next = next.clone();
+                    let ids = ids.clone();
+                    Box::pin(async move {
+                        let facts = ApprovalDecisionGuardFacts {
+                            key: "decision:notify",
+                            company_id: "company",
+                            kind: "expense",
+                            record_id: &record,
+                            actor_user_id: "alice",
+                            actor_assignment_id: "assignment",
+                            actor_role: "admin",
+                            approve,
+                            is_override: false,
+                            instance_id: "inst-notify",
+                            instance_version: 1,
+                            instance_requester_user_id: "requester",
+                            instance_assignee_user_id: None,
+                            instance_branch_id: None,
+                            instance_department_id: None,
+                            step: &step,
+                            step_id: "inst-notify-0",
+                            step_ordinal: 0,
+                            step_pool_present: false,
+                            record_version: 5,
+                            now: 200,
+                            authority_snapshot_guard: None,
+                            has_next,
+                            next_recipients: &next,
+                        };
+                        Ok(plan_and_execute_decision_notifications(c, &facts, &ids)
+                            .await?
+                            .len())
+                    })
+                })
+                .await
+        }
+        let step0 = step("alice", &[]);
+
+        // Advancing approval: requester outcome first, then both
+        // precomputed next recipients, exact landed rows.
+        let planned = notify(
+            &pool,
+            step0.clone(),
+            "expense-dn-adv".into(),
+            true,
+            true,
+            vec!["bob".into(), "carol".into()],
+            vec!["dn-adv-1".into(), "dn-adv-2".into(), "dn-adv-3".into()],
+        )
+        .await
+        .unwrap();
+        assert_eq!(planned, 3);
+        let rows: Vec<(String, String, String, String, String, i64, String, i64)> =
+            sqlx::query_as(
+                "SELECT id,company_id,user_id,record_type,record_id,record_version,message,created_at \
+                 FROM staff_notifications WHERE id LIKE 'dn-adv-%' ORDER BY id",
+            )
+            .fetch_all(pool.raw())
+            .await
+            .unwrap();
+        assert_eq!(
+            rows,
+            [
+                (
+                    "dn-adv-1".into(),
+                    "company".into(),
+                    "requester".into(),
+                    "expense".into(),
+                    "expense-dn-adv".into(),
+                    6,
+                    "Step approved; awaiting the next decision".into(),
+                    200,
+                ),
+                (
+                    "dn-adv-2".into(),
+                    "company".into(),
+                    "bob".into(),
+                    "expense".into(),
+                    "expense-dn-adv".into(),
+                    6,
+                    "Approval needs your decision".into(),
+                    200,
+                ),
+                (
+                    "dn-adv-3".into(),
+                    "company".into(),
+                    "carol".into(),
+                    "expense".into(),
+                    "expense-dn-adv".into(),
+                    6,
+                    "Approval needs your decision".into(),
+                    200,
+                ),
+            ]
+        );
+
+        // Reject (next present but ignored) and final approval land
+        // the requester row only.
+        notify(
+            &pool,
+            step0.clone(),
+            "expense-dn-rej".into(),
+            false,
+            true,
+            vec!["bob".into()],
+            vec!["dn-rej-1".into()],
+        )
+        .await
+        .unwrap();
+        notify(
+            &pool,
+            step0.clone(),
+            "expense-dn-fin".into(),
+            true,
+            false,
+            vec!["bob".into()],
+            vec!["dn-fin-1".into()],
+        )
+        .await
+        .unwrap();
+        let singles: Vec<(String, String, String)> = sqlx::query_as(
+            "SELECT id,user_id,message FROM staff_notifications \
+             WHERE id IN ('dn-rej-1','dn-fin-1') ORDER BY id",
+        )
+        .fetch_all(pool.raw())
+        .await
+        .unwrap();
+        assert_eq!(
+            singles,
+            [
+                (
+                    "dn-fin-1".into(),
+                    "requester".into(),
+                    "Approval complete".into(),
+                ),
+                (
+                    "dn-rej-1".into(),
+                    "requester".into(),
+                    "Rejected: correction required".into(),
+                ),
+            ]
+        );
+
+        // Misaligned ids refuse before any row lands.
+        let refused = notify(
+            &pool,
+            step0.clone(),
+            "expense-dn-bad".into(),
+            true,
+            true,
+            vec!["bob".into(), "carol".into()],
+            vec!["dn-bad-1".into(), "dn-bad-2".into()],
+        )
+        .await
+        .err()
+        .expect("misaligned notification ids must refuse");
+        assert_eq!(
+            business(refused).code,
+            "APPROVAL_DECISION_GUARD_INPUT_INVALID"
+        );
+        let bad_rows: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM staff_notifications WHERE id LIKE 'dn-bad-%'",
+        )
+        .fetch_one(pool.raw())
+        .await
+        .unwrap();
+        assert_eq!(bad_rows, 0);
+
+        // Executing no planned statements is a no-op.
+        PgUnitOfWork::new(pool.clone())
+            .run(TransactionOptions::default(), move |c| {
+                Box::pin(async move {
+                    execute_decision_notifications(c, &[]).await?;
+                    Ok(())
+                })
+            })
+            .await
+            .unwrap();
+        let total: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM staff_notifications WHERE id LIKE 'dn-%'",
+        )
+        .fetch_one(pool.raw())
+        .await
+        .unwrap();
+        assert_eq!(total, 5);
     })
     .await;
 }

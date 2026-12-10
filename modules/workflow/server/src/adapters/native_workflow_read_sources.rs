@@ -14,8 +14,7 @@ use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
 /// Native-owned Workflow fixed-read and source-lock SQL contract.
-pub const WORKFLOW_READ_SOURCES_JSON: &str =
-    include_str!("native-workflow-read-sources.json");
+pub const WORKFLOW_READ_SOURCES_JSON: &str = include_str!("native-workflow-read-sources.json");
 
 /// Every fixed statement, keyed exactly as the TypeScript contract import reads it.
 pub fn read_sources() -> &'static BTreeMap<String, String> {
@@ -46,14 +45,54 @@ mod tests {
     #[test]
     fn contract_is_byte_exact_to_the_retired_typescript_tokens() {
         let expected = [
-            ("approvalStepsByInstance", "0f8d3ba9d9decb60d659b143be773bb571cb370ce8d70528e00cef770c8228ec", 65, 1),
-            ("approvalStepByOrdinal", "486aaec0293b28eb016fb3a8901ba98c001005bfb64ad76d8e195aa3b4297d1c", 62, 2),
-            ("approvalStepApproverByOrdinal", "79304a2a36a5065f6ddcc8776269d468a556948fe1043efe16e69d62ee112204", 77, 2),
-            ("commandReceiptRecordId", "0e7e6c5065d1d28e17c03cd1e9edab76092d289055070b2b33c77486b551d9ae", 57, 1),
-            ("commandReceiptResultByOperation", "0e4a5b48edecbf8f4932f9830118a103e45a0df526395008decdb1077a45fb99", 75, 2),
-            ("commandReceiptOperation", "d437f3aff79884037e61a7577ae952cbe4a77a33feea70fa7fc8fdb1b8e7f031", 57, 1),
-            ("workSettlementReadLock", "6d3a2eb345ce16fa591bca9805f8ac59228efb4be4dc3ecd9a9b3cadbcedbd72", 91, 0),
-            ("workTaskSourceLock", "e36f685f5b439adcdcd6e6568ff5aa809ef2e6585a3b8544337bf23d9eea3855", 91, 0),
+            (
+                "approvalStepsByInstance",
+                "0f8d3ba9d9decb60d659b143be773bb571cb370ce8d70528e00cef770c8228ec",
+                65,
+                1,
+            ),
+            (
+                "approvalStepByOrdinal",
+                "486aaec0293b28eb016fb3a8901ba98c001005bfb64ad76d8e195aa3b4297d1c",
+                62,
+                2,
+            ),
+            (
+                "approvalStepApproverByOrdinal",
+                "79304a2a36a5065f6ddcc8776269d468a556948fe1043efe16e69d62ee112204",
+                77,
+                2,
+            ),
+            (
+                "commandReceiptRecordId",
+                "0e7e6c5065d1d28e17c03cd1e9edab76092d289055070b2b33c77486b551d9ae",
+                57,
+                1,
+            ),
+            (
+                "commandReceiptResultByOperation",
+                "0e4a5b48edecbf8f4932f9830118a103e45a0df526395008decdb1077a45fb99",
+                75,
+                2,
+            ),
+            (
+                "commandReceiptOperation",
+                "d437f3aff79884037e61a7577ae952cbe4a77a33feea70fa7fc8fdb1b8e7f031",
+                57,
+                1,
+            ),
+            (
+                "workSettlementReadLock",
+                "6d3a2eb345ce16fa591bca9805f8ac59228efb4be4dc3ecd9a9b3cadbcedbd72",
+                91,
+                0,
+            ),
+            (
+                "workTaskSourceLock",
+                "e36f685f5b439adcdcd6e6568ff5aa809ef2e6585a3b8544337bf23d9eea3855",
+                91,
+                0,
+            ),
         ];
         assert_eq!(read_sources().len(), expected.len());
         for (key, hash, len, binds) in expected {
@@ -90,11 +129,15 @@ mod tests {
         }
         assert_eq!(
             read_source("workSettlementReadLock"),
-            Some("LOCK TABLE approval_instances,approval_steps,approval_decisions,outbox_events IN SHARE MODE"),
+            Some(
+                "LOCK TABLE approval_instances,approval_steps,approval_decisions,outbox_events IN SHARE MODE"
+            ),
         );
         assert_eq!(
             read_source("workTaskSourceLock"),
-            Some("LOCK TABLE approval_instances,approval_steps,approval_decisions IN SHARE ROW EXCLUSIVE MODE"),
+            Some(
+                "LOCK TABLE approval_instances,approval_steps,approval_decisions IN SHARE ROW EXCLUSIVE MODE"
+            ),
         );
     }
 }

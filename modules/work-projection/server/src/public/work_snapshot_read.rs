@@ -1,8 +1,9 @@
 //! Native Work Projection snapshot composition contract.
 pub use crate::adapters::work_snapshot_read::{
-    read_native_work_snapshot, read_native_work_snapshot_with_domain_probe, DomainWorkProbe,
-    NativeWorkSnapshot, EXPENSE_WORK_LABEL, LEAVE_WORK_LABEL, STAFF_TASK_WORK_LABEL,
-    STOCK_COUNT_WORK_LABEL, TRANSFER_WORK_LABEL,
+    WorkSnapshotOptions, read_native_work_snapshot, read_native_work_snapshot_with_domain_probe,
+    read_native_work_snapshot_with_options, DomainWorkProbe, NativeWorkSnapshot,
+    EXPENSE_WORK_LABEL, LEAVE_WORK_LABEL, STAFF_TASK_WORK_LABEL, STOCK_COUNT_WORK_LABEL,
+    TRANSFER_WORK_LABEL,
 };
 pub use crate::adapters::work_snapshot_sources::{
     BenefitWorkRows, CrmWorkPresentationRow, CustomerAccessWorkRows,

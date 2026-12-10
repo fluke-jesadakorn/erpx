@@ -11,7 +11,9 @@ use crate::{
     },
 };
 use erpx_platform_runtime_server::public::postgres::{PersistenceError, PgTransactionError};
-use erpx_platform_shared_server::public::{BusinessError, Clock, CompanyId, FailureKind, IdentifierSource};
+use erpx_platform_shared_server::public::{
+    BusinessError, Clock, CompanyId, FailureKind, IdentifierSource,
+};
 use sqlx::{Connection, PgConnection, Row};
 use std::future::Future;
 type Error = PgTransactionError<BusinessError>;

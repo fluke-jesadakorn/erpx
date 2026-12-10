@@ -949,7 +949,6 @@ impl<'a> DecisionMode<'a> {
     fn is_override(self) -> bool {
         matches!(self, DecisionMode::Override(_))
     }
-
 }
 
 /// Prepare a task approve/reject decision, recording the decision and advancing

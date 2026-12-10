@@ -8,6 +8,10 @@ import {attachmentLotImage,countAttachmentImage,countAttachmentQualityImage,coun
 import {countStatus} from '../../../modules/inventory/server/src/adapters/native-count-status';
 import {purchaseReplayExists,commandReplayExists} from '../../../modules/inventory/server/src/adapters/native-replay-probe';
 import {lotBalanceVersion,transferStatus} from '../../../modules/inventory/server/src/adapters/native-scoped-field';
+vi.mock('../../../modules/inventory/server/src/adapters/native-inventory-read', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../modules/inventory/server/src/adapters/native-inventory-read')>();
+  return { ...actual, nativeInventoryReadAll: vi.fn(async () => ({ results: [], success: true, meta: { changes: 1, duration: 0 } })) };
+});
 
 const RETIRED_SQL='SELECT id,company_id,branch_id,warehouse_id FROM inventory_counts WHERE id=? AND company_id=? AND (?::text IS NULL OR branch_id=?)';
 const root=resolve(new URL('.',import.meta.url).pathname,'../../..');
@@ -517,5 +521,20 @@ describe('count notification scope per-kind alternatives',()=>{
   expect(alts.slice(1).every(alt=>alt.args.length===5)).toBe(true);
   const joined = alts.map(alt=>alt.where).join(' ');
   for (const marker of ['service','pos','manufacturing']) expect(joined.toLowerCase()).toContain(marker);
+ });
+});
+
+describe('stock effect descriptors execute on the caller unit',()=>{
+ it('brands statements and plans onto withContext db instead of HTTP-executing',async()=>{
+  const { commerceInventoryTransitSourcesStockEffects } = await import('../../../modules/inventory/server/src/adapters/commerce-stock-owner-effects');
+  const { nativeInventoryReadAll } = await import('../../../modules/inventory/server/src/adapters/native-inventory-read');
+  const descriptor = commerceInventoryTransitSourcesStockEffects(null as never).prepareReceiveStock(3000, 1000, 'wh-target', 'prod-1') as unknown as Record<string, unknown>;
+  expect(descriptor.__nativeWrite).toBe(true);
+  expect(descriptor.kind).toBe('inventory_stmt_9');
+  const txDb = { marker: 'tx' };
+  const contextual = (descriptor.withContext as (ctx: unknown) => any)({ db: txDb, companyId: 'company-1' });
+  const result = await contextual.run();
+  expect(result).toEqual({ results: [], success: true, meta: { changes: 1, duration: 0 } });
+  expect(nativeInventoryReadAll).toHaveBeenCalledWith('inventory_stmt_9', [3000, 1000, 'wh-target', 'prod-1'], txDb);
  });
 });

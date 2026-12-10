@@ -608,6 +608,36 @@ pub fn plan_decision_notifications(
         .collect())
 }
 
+/// Execute planned decision notifications on the caller's
+/// connection in retained order (requester outcome first, then
+/// next-step recipients), reusing the open-path statement
+/// executor shape. An empty slice is a no-op.
+pub async fn execute_decision_notifications(
+    connection: &mut PgConnection,
+    statements: &[WorkflowWave3Statement],
+) -> TxResult<()> {
+    crate::adapters::approval_open_guards::execute_approval_open_statements(
+        connection, statements,
+    )
+    .await
+}
+
+/// Plan decision notifications (alignment-checked) and execute
+/// them on the caller's connection in one call, returning the
+/// planned statements. A denied persistence failure surfaces
+/// through the retained guard taxonomy.
+pub async fn plan_and_execute_decision_notifications(
+    connection: &mut PgConnection,
+    facts: &ApprovalDecisionGuardFacts<'_>,
+    notification_ids: &[String],
+) -> Result<Vec<WorkflowWave3Statement>, BusinessError> {
+    let statements = plan_decision_notifications(facts, notification_ids)?;
+    execute_decision_notifications(connection, &statements)
+        .await
+        .map_err(crate::adapters::approval_open_guards::map_guard_error)?;
+    Ok(statements)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -810,6 +840,81 @@ mod tests {
             Value::String("Rejected: correction required".into())
         );
         let error = plan_decision_notifications(&f, &[]).unwrap_err();
+        assert_eq!(error.code, "APPROVAL_DECISION_GUARD_INPUT_INVALID");
+    }
+
+    #[test]
+    fn advancing_notifications_order_messages_and_alignment() {
+        let step = step("named", "alice", None);
+        let mut f = facts(&step, false, "expense");
+        f.has_next = true;
+        f.next_recipients = &["bob".into(), "carol".into()];
+        let statements = plan_decision_notifications(
+            &f,
+            &["n-1".into(), "n-2".into(), "n-3".into()],
+        )
+        .unwrap();
+        assert_eq!(statements.len(), 3);
+        // Retained order: requester outcome, then next recipients.
+        let users: Vec<&str> = statements
+            .iter()
+            .map(|s| s.values[2].as_str().unwrap())
+            .collect();
+        assert_eq!(users, ["requester-1", "bob", "carol"]);
+        let ids: Vec<&str> = statements
+            .iter()
+            .map(|s| s.values[0].as_str().unwrap())
+            .collect();
+        assert_eq!(ids, ["n-1", "n-2", "n-3"]);
+        assert_eq!(
+            statements[0].values[6],
+            Value::String("Step approved; awaiting the next decision".into())
+        );
+        for next in &statements[1..] {
+            assert_eq!(
+                next.values[6],
+                Value::String("Approval needs your decision".into())
+            );
+            assert_eq!(next.values[5], number(4));
+        }
+        // Too few or too many ids refuse.
+        for bad in [
+            vec!["n-1".into(), "n-2".into()],
+            vec![
+                "n-1".into(),
+                "n-2".into(),
+                "n-3".into(),
+                "n-4".into(),
+            ],
+        ] {
+            let error = plan_decision_notifications(&f, &bad).unwrap_err();
+            assert_eq!(error.code, "APPROVAL_DECISION_GUARD_INPUT_INVALID");
+        }
+    }
+
+    #[test]
+    fn final_and_reject_notifications_ignore_next_recipients() {
+        let step = step("named", "alice", None);
+        let mut f = facts(&step, false, "expense");
+        f.next_recipients = &["bob".into()];
+        // Final approval: requester only, next ignored.
+        let statements = plan_decision_notifications(&f, &["n-1".into()]).unwrap();
+        assert_eq!(statements.len(), 1);
+        assert_eq!(
+            statements[0].values[6],
+            Value::String("Approval complete".into())
+        );
+        // Reject with a next step present: still requester only.
+        f.approve = false;
+        f.has_next = true;
+        let statements = plan_decision_notifications(&f, &["n-1".into()]).unwrap();
+        assert_eq!(statements.len(), 1);
+        assert_eq!(statements[0].values[2], Value::String("requester-1".into()));
+        assert_eq!(
+            statements[0].values[6],
+            Value::String("Rejected: correction required".into())
+        );
+        let error = plan_decision_notifications(&f, &["n-1".into(), "n-2".into()]).unwrap_err();
         assert_eq!(error.code, "APPROVAL_DECISION_GUARD_INPUT_INVALID");
     }
 }

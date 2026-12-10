@@ -17,7 +17,9 @@ use crate::domain::{
     },
 };
 use erpx_platform_runtime_server::public::postgres::PgTransactionError;
-use erpx_platform_shared_server::public::{BusinessError, Clock, CompanyId, FailureKind, IdentifierSource};
+use erpx_platform_shared_server::public::{
+    BusinessError, Clock, CompanyId, FailureKind, IdentifierSource,
+};
 use sqlx::{PgConnection, Row};
 use std::future::Future;
 

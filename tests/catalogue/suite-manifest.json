@@ -69970,7 +69970,7 @@
     "inventory"
    ],
    "files": [
-    "tests/integration/inventory/rust-transit-count-writers-postgres.rs"
+    "tests/integration/inventory/rust-transit-count-writers-postgres.test.rs"
    ],
    "fixture": "postgres",
    "requires": {

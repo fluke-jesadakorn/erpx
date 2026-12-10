@@ -287,6 +287,85 @@ function compareRows(order: NotificationOrder, a: Record<string, unknown>, b: Re
  * first expanded into OR alternatives (`expandNotificationScope`); the
  * per-alternative intersections are unioned and re-sorted with `order`.
  */
+/**
+ * Document kinds an alternative predicate can pass, derived from its text.
+ * Only *mandatory* kind constraints count: an exact
+ * `record_type='x'` / `<alias>.source_type IN (...)` at the top of the
+ * predicate, a top-level conjunct carrying one (possibly nested in a
+ * parenthesised AND group), or a top-level disjunction whose every
+ * disjunct carries one (union). Anything else — pass-through
+ * `NOT IN (...)`, leading `NOT (...)`, CASE expressions, kind literals
+ * inside subqueries, or mixed ORs — returns `undefined` (always run),
+ * so pruning can only skip alternatives that provably cannot match any
+ * candidate row kind.
+ */
+export function alternativeKinds(where: string): string[] | undefined {
+  const mandatory = (expr: string): string[] | undefined => {
+    let segment: Segment = { text: expr.trim(), marks: [] };
+    for (;;) {
+      const unwrapped = unwrapSegment(segment);
+      if (!unwrapped) break;
+      segment = unwrapped;
+    }
+    const text = segment.text.trim();
+    if (!text || /^NOT\b/i.test(text)) return undefined;
+    const orParts = splitTopLevel(segment, 'OR');
+    if (orParts.length > 1) {
+      const union = new Set<string>();
+      for (const part of orParts) {
+        const kinds = mandatory(part.text);
+        if (!kinds) return undefined;
+        kinds.forEach(kind => union.add(kind));
+      }
+      return [...union];
+    }
+    const andParts = splitTopLevel(segment, 'AND');
+    if (andParts.length > 1) {
+      let intersection: Set<string> | undefined;
+      for (const part of andParts) {
+        const kinds = mandatory(part.text);
+        if (!kinds) continue;
+        intersection = intersection
+          ? new Set([...intersection].filter(kind => kinds.includes(kind)))
+          : new Set(kinds);
+        if (!intersection.size) return undefined;
+      }
+      return intersection ? [...intersection] : undefined;
+    }
+    const equality = text.match(/^(?:[\w]+\.)?(?:record_type|source_type)\s*=\s*'([^']+)'$/i);
+    if (equality) return [equality[1]];
+    const list = text.match(/^(?:[\w]+\.)?(?:record_type|source_type)\s+IN\s*\(([^)]*)\)$/i);
+    if (list) {
+      const kinds = [...list[1].matchAll(/'([^']+)'/g)].map(match => match[1]);
+      const rest = list[1].replace(/'[^']*'/g, '').replace(/[,\s]/g, '');
+      return kinds.length && !rest ? kinds : undefined;
+    }
+    return undefined;
+  };
+  const kinds = mandatory(where);
+  return kinds?.length ? kinds : undefined;
+}
+
+/** Record kinds carried by the native-row projection JSON (head bind 0). */
+function headKinds(headValues: readonly unknown[]): Set<string> | undefined {
+  const first = headValues[0];
+  if (typeof first !== 'string' || !first.startsWith('[')) return undefined;
+  try {
+    const parsed = JSON.parse(first) as Array<Record<string, unknown>>;
+    if (!Array.isArray(parsed)) return undefined;
+    const kinds = new Set<string>();
+    for (const row of parsed) {
+      for (const key of ['record_type', 'source_type', 'kind']) {
+        const value = row?.[key];
+        if (typeof value === 'string') kinds.add(value);
+      }
+    }
+    return kinds;
+  } catch {
+    return undefined;
+  }
+}
+
 export async function notificationChunkedRead<T extends { id: string }>(
   read: (predicate: string, args: readonly unknown[]) => Promise<readonly T[]>,
   scopes: readonly NotificationScope[],
@@ -302,19 +381,47 @@ export async function notificationChunkedRead<T extends { id: string }>(
     // alternative's predicate/binds, so it is a superset of the full read
     // under the same ordering/limit). Intersecting the per-scope unions
     // equals the unsplit AND with Σ alternatives reads instead of Π combos.
-    const perScope: Array<Map<string, T>> = [];
-    for (const alternatives of expanded) {
+    // Scopes run cheapest-first; once a candidate set exists, alternatives
+    // whose document kinds (derived from their predicate text) are disjoint
+    // from the kinds present in the candidates (plus native-row kinds from
+    // the head JSON) are skipped — candidates always remain a superset of
+    // the final result, so pruning cannot drop a surviving row. TRUE-only
+    // scopes contribute nothing and are skipped outright.
+    const ordered = expanded
+      .map(alternatives => ({ alternatives }))
+      .sort((a, b) => a.alternatives.length - b.alternatives.length);
+    let candidates: Map<string, T> | undefined;
+    let presentKinds: Set<string> | undefined;
+    const nativeKinds = headKinds(headValues);
+    for (const { alternatives } of ordered) {
+      if (alternatives.every(alt => alt.where.trim() === 'TRUE' || alt.where.trim() === '(TRUE)')) continue;
+      const relevant = candidates === undefined
+        ? alternatives
+        : alternatives.filter(alt => {
+            const kinds = alternativeKinds(alt.where);
+            return !kinds || !presentKinds || kinds.some(kind => presentKinds!.has(kind));
+          });
       const union = new Map<string, T>();
-      for (const alt of alternatives) {
+      for (const alt of relevant) {
         const rows = await read(alt.where, [...headValues, ...alt.args, ...tailValues]);
         for (const row of rows) if (!union.has(row.id)) union.set(row.id, row);
       }
-      perScope.push(union);
+      candidates = candidates === undefined
+        ? union
+        : new Map([...candidates].filter(([id]) => union.has(id)));
+      if (!candidates.size) return [];
+      presentKinds = new Set(nativeKinds ?? []);
+      for (const row of candidates.values()) {
+        // Collect every kind-shaped field (staff rows carry record_type,
+        // inbox rows source_type); a superset of present kinds can only
+        // reduce pruning, never cause a wrong skip.
+        for (const key of ['record_type', 'source_type', 'kind']) {
+          const kind = (row as Record<string, unknown>)[key];
+          if (typeof kind === 'string') presentKinds.add(kind);
+        }
+      }
     }
-    const [first, ...rest] = perScope;
-    if (!first) return [];
-    return [...first.values()]
-      .filter(row => rest.every(set => set.has(row.id)))
+    return [...(candidates?.values() ?? [])]
       .sort((a, b) => compareRows(order, a as Record<string, unknown>, b as Record<string, unknown>));
   }
   const combos: NotificationScope[][] = [[]];

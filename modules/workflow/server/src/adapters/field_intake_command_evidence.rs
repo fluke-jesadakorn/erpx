@@ -376,8 +376,9 @@ pub async fn verify_historical_field_intake_command(
             .ok_or_else(changed)
     };
     let mut historical = actor.clone();
-    historical.assignment_id = erpx_platform_shared_server::public::AssignmentId::new(text("assignmentId")?)
-        .map_err(|_| changed())?;
+    historical.assignment_id =
+        erpx_platform_shared_server::public::AssignmentId::new(text("assignmentId")?)
+            .map_err(|_| changed())?;
     historical.role = text("role")?;
     historical.branch_id = field("branchId")?;
     historical.department_id = field("departmentId")?;

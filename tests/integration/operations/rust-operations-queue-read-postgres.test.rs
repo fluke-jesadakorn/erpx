@@ -583,6 +583,8 @@ async fn pg_source_visibility_proves_owner_kinds_and_hides_foreign_or_out_of_sco
              INSERT INTO assignments(id,user_id,role,modules_json,company_id,valid_from,valid_until,version,scope_kind,scope_node_id,revoked_at)VALUES\
               ('assignment-revoked','user','ops_agent','[]','company',0,9007199254740991,3,'holding',NULL,1),\
               ('assignment-foreign','other-user','ops_agent','[]','company',0,9007199254740991,3,'holding',NULL,NULL) ON CONFLICT DO NOTHING;\
+             INSERT INTO active_work_contexts(session_id,user_id,company_id,assignment_id,assignment_version,revision,expires_at,updated_at)VALUES\
+              ('session-1','user','company','assignment-1',3,7,9007199254740991,0) ON CONFLICT DO NOTHING;\
              INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,branch_id,status)VALUES\
               ('company','company','company','Company',NULL,'company',NULL,'active'),\
               ('branch','branch','branch','Branch One','company','company',NULL,'active'),\
@@ -650,7 +652,8 @@ async fn pg_source_visibility_proves_owner_kinds_and_hides_foreign_or_out_of_sco
         .unwrap();
         let mut tx = serializable(&holding).await;
         let mut port = PgOperationsSourceVisibility::new(&owner_actor(), "assignment-1", "ops_agent", 200)
-            .with_purchase_history(PurchaseHistory::granting());
+            .with_purchase_history(PurchaseHistory::granting())
+            .with_work_context("session-1", 7, 3);
         for (kind, source_id, href, label, version, status) in [
             ("commerce_order", "order-visible", "/commerce/orders/order-visible", "Commerce order · SO-VIS", 2, "confirmed"),
             ("support_ticket", "ticket-visible", "/support/ticket-visible", "Support ticket · Visible support case", 2, "open"),
@@ -934,6 +937,39 @@ async fn pg_source_visibility_proves_owner_kinds_and_hides_foreign_or_out_of_sco
             }
         }
 
+        // Maintenance work-context re-proof: stale revision /
+        // assignment-version and unbound snapshots propagate
+        // WORK_CONTEXT_CHANGED (409, never hidden); current passes
+        // (main visible loop above).
+        for (label, builder) in [
+            ("stale-revision", Some(("session-1", 8, 3))),
+            ("stale-assignment-version", Some(("session-1", 7, 99))),
+            ("unbound", None),
+        ] {
+            let mut context_port =
+                PgOperationsSourceVisibility::new(&owner_actor(), "assignment-1", "ops_agent", 200)
+                    .with_purchase_history(PurchaseHistory::granting());
+            if let Some((session, revision, version)) = builder {
+                context_port = context_port.with_work_context(session, revision, version);
+            }
+            match context_port
+                .visible(
+                    Some(&mut tx),
+                    &exception_row("e-ctx", "maintenance_plan", "plan-visible", "company"),
+                )
+                .await
+                .unwrap_err()
+            {
+                erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(e) => {
+                    assert_eq!(e.kind, FailureKind::Conflict, "{label}");
+                    assert_eq!(e.code, "WORK_CONTEXT_CHANGED", "{label}");
+                }
+                erpx_platform_runtime_server::public::postgres::PgTransactionError::Persistence(_) => {
+                    panic!("business error must stay business")
+                }
+            }
+        }
+
         // Asset digest recheck (TS double-read): absent first read
         // hides; drift or deletion before the recheck propagates
         // SOURCE_RECORD_CHANGED (409) through the assets owner
@@ -1186,6 +1222,130 @@ async fn queue_people_read_executes_identity_assignment_plan_verbatim() {
             .await
             .unwrap_err();
         assert!(format!("{refused:?}").contains("IDENTITY_CONTROL_READ_PLAN_INVALID"));
+        tx.rollback().await.unwrap();
+    })
+    .await;
+}
+
+/// Queue census delta 1 (DB pin): TS candidates silently truncate at
+/// `LIMIT 200` (newest first) instead of erroring, and the TS policies
+/// read has no limit or count bound. 205 candidates in the actor scope
+/// return exactly the newest 200 with no error.
+#[tokio::test]
+async fn pg_workspace_candidates_truncate_at_200_silently() {
+    fixture::with_database(2, |holding| async move {
+        migrate(&holding).await;
+        seed(&holding).await;
+        sqlx::raw_sql(
+            "INSERT INTO operations_exceptions(id,company_id,branch_id,department_id,area,source_kind,source_id,source_version,source_reference_json,policy_id,policy_snapshot_json,title,issue,priority,status,owner_id,due_at,version,created_by,created_at,updated_at)\
+             SELECT 'trunc-'||lpad(g::text,4,'0'),'company','branch',NULL,'service','staff_task','task-'||g,1,'{\"kind\":\"staff_task\",\"id\":\"task\"}','policy-service','{\"id\":\"policy-service\"}','Trunc task','Bulk issue','normal','open','owner',100,1,'maker',0,1000+g FROM generate_series(0,204) g;",
+        )
+        .execute(holding.raw())
+        .await
+        .unwrap();
+        let mut tx = serializable(&holding).await;
+        let mut repository = PgOperationsRead::new(&mut tx);
+        let mut sources = Sources { hidden: vec![] };
+        let mut people = People;
+        let workspace =
+            operations_workspace(&actor(), &mut repository, &mut sources, &mut people, 200)
+                .await
+                .unwrap();
+        assert_eq!(workspace.exceptions.len(), 200);
+        let ids: Vec<&str> = workspace
+            .exceptions
+            .iter()
+            .map(|view| view.row.id.as_str())
+            .collect();
+        // Newest-first: updated_at 1000..1204 trunc rows plus the two
+        // older seeded rows compete; the newest 200 trunc rows win.
+        assert_eq!(ids[0], "trunc-0204");
+        assert_eq!(ids[199], "trunc-0005");
+        assert!(!ids.contains(&"trunc-0004"));
+        assert!(!ids.contains(&"exception-open"));
+        assert!(!ids.contains(&"exception-closed"));
+        tx.rollback().await.unwrap();
+    })
+    .await;
+}
+
+/// Queue census delta 2 (DB pin): the policies field-exclusion keeps
+/// the original TS ARRAY containment semantics — only a non-empty
+/// array holding nothing but `field_service_order` is excluded.
+/// Mixed, empty and (never writer-produced) scalar shapes stay
+/// visible; the scalar plan form would exclude only the scalar shape
+/// and leak every field-only array, which no writer can produce.
+#[tokio::test]
+async fn pg_workspace_policies_exclude_only_field_only_arrays() {
+    fixture::with_database(2, |holding| async move {
+        migrate(&holding).await;
+        seed(&holding).await;
+        sqlx::raw_sql(
+            "INSERT INTO operations_queue_policies(id,company_id,area,name,revision,source_kinds_json,target_minutes,status,created_by,reviewed_by,version,created_at,updated_at)VALUES\
+             ('policy-mixed','company','mixed','Mixed queue',1,'[\"staff_task\",\"field_service_order\"]',60,'published','maker','reviewer',2,0,1),\
+             ('policy-empty','company','empty','Empty queue',1,'[]',60,'published','maker','reviewer',2,0,1),\
+             ('policy-scalar','company','scalar','Scalar queue',1,'\"field_service_order\"',60,'published','maker','reviewer',2,0,1);",
+        )
+        .execute(holding.raw())
+        .await
+        .unwrap();
+        let mut tx = serializable(&holding).await;
+        let mut repository = PgOperationsRead::new(&mut tx);
+        let mut sources = Sources { hidden: vec![] };
+        let mut people = People;
+        let workspace =
+            operations_workspace(&actor(), &mut repository, &mut sources, &mut people, 200)
+                .await
+                .unwrap();
+        let ids: Vec<&str> = workspace
+            .policies
+            .iter()
+            .map(|policy| policy.id.as_str())
+            .collect();
+        assert!(ids.contains(&"policy-service"), "{ids:?}");
+        assert!(ids.contains(&"policy-mixed"), "{ids:?}");
+        assert!(ids.contains(&"policy-empty"), "{ids:?}");
+        assert!(ids.contains(&"policy-scalar"), "{ids:?}");
+        // Seeded field-only array policy is the one exclusion.
+        assert!(!ids.contains(&"policy-field"), "{ids:?}");
+        assert_eq!(ids.len(), 4, "{ids:?}");
+        tx.rollback().await.unwrap();
+    })
+    .await;
+}
+
+/// TS parity (DB pin): policies and history reads carry no LIMIT or
+/// count bound — 505 bulk policies and 501 history events pass
+/// without the retired >500 errors (payload octet caps remain).
+#[tokio::test]
+async fn pg_workspace_policies_and_history_have_no_count_bound() {
+    fixture::with_database(2, |holding| async move {
+        migrate(&holding).await;
+        seed(&holding).await;
+        sqlx::raw_sql(
+            "INSERT INTO operations_queue_policies(id,company_id,area,name,revision,source_kinds_json,target_minutes,status,created_by,reviewed_by,version,created_at,updated_at)\
+             SELECT 'policy-bulk-'||lpad(g::text,4,'0'),'company','bulk','Bulk queue',1,'[\"staff_task\"]',60,'published','maker','reviewer',2,0,1 FROM generate_series(1,505) g;\
+             INSERT INTO operations_exception_events(id,exception_id,version,action,actor_id,reason,status,details_json,created_at)\
+             SELECT 'event-bulk-'||lpad(g::text,4,'0'),'exception-open',100+g,'open','maker','Bulk issue','open','{}',g FROM generate_series(1,500) g;",
+        )
+        .execute(holding.raw())
+        .await
+        .unwrap();
+        let mut tx = serializable(&holding).await;
+        let mut repository = PgOperationsRead::new(&mut tx);
+        let mut sources = Sources { hidden: vec![] };
+        let mut people = People;
+        let workspace =
+            operations_workspace(&actor(), &mut repository, &mut sources, &mut people, 200)
+                .await
+                .unwrap();
+        // 505 bulk + seeded policy-service; seeded policy-field excluded.
+        assert_eq!(workspace.policies.len(), 506);
+        let history = read_operations_history(&mut tx, "exception-open")
+            .await
+            .unwrap();
+        // 500 bulk + seeded event-open.
+        assert_eq!(history.len(), 501);
         tx.rollback().await.unwrap();
     })
     .await;
