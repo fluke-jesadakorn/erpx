@@ -15,6 +15,7 @@ pub mod operations_http;
 pub mod operations_commands;
 
 pub mod staff_tasks;
+pub mod staff_task_owner;
 
 pub mod workflow_projection_source;
 

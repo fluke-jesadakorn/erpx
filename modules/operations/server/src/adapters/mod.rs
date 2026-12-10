@@ -12,6 +12,7 @@ pub(crate) mod record_source;
 
 pub(crate) mod operations_http;
 
+pub(crate) mod staff_task_owner;
 pub(crate) mod staff_task_sources;
 
 pub(crate) mod workflow_projection_source;
