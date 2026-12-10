@@ -293,6 +293,72 @@ pub fn purchase_visible(purchase: Option<&PosSalesPurchase>) -> bool {
     purchase.is_none_or(|purchase| purchase.history)
 }
 
+/// The WorkItem `type` the retained mapping stamps on every row,
+/// regardless of queue category.
+pub const WORK_TYPE: &str = "pos";
+
+/// The exact presentation row of the retained `posWork` mapping plus
+/// the retained `pos.sales` drain overlay, consolidated so a Work
+/// Projection binding cannot drop a field: `kind` is the retained
+/// WorkItem type (`"pos"` for every category), `category` keeps the
+/// queue discriminator (`cash`/`refund`/`shift`/`job`), and
+/// `queue`/`can_act` are the purchase-redacted facts. The retained
+/// item carries no blocker, due date, next action, responsible queue
+/// or action kind, so none is invented here.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PosWorkItem {
+    pub id: String,
+    pub kind: &'static str,
+    pub category: &'static str,
+    pub title: String,
+    pub detail: String,
+    pub href: String,
+    pub status: String,
+    pub updated_at: i64,
+    pub queue: &'static str,
+    pub can_act: bool,
+    pub relationships: Vec<&'static str>,
+}
+
+/// Map one row to its work item. `purchase` is the resolved `pos.sales`
+/// fact (`None` = enforcement disabled); callers gate on
+/// [`purchase_visible`] first (see [`pos_work_items`]).
+pub fn pos_work_item(row: &PosWorkRow, purchase: Option<&PosSalesPurchase>) -> PosWorkItem {
+    let presentation = row.presentation();
+    PosWorkItem {
+        id: row.id().to_owned(),
+        kind: WORK_TYPE,
+        category: row.kind(),
+        title: presentation.title,
+        detail: presentation.detail,
+        href: presentation.href,
+        status: presentation.status,
+        updated_at: presentation.updated_at,
+        queue: row.purchase_queue(purchase),
+        can_act: row.purchase_can_act(purchase),
+        relationships: vec![row.relationship()],
+    }
+}
+
+/// Map scoped rows to work items, applying the retained history gate:
+/// a purchase without `history` contributes no items at all (the
+/// retained adapter returned `[]` before reading rows). Row order is
+/// preserved exactly as the owner read returned it (cash, refunds,
+/// shifts, jobs). Room-charge reversal rows are not mapped here; the
+/// binding appends them from the `native_room_charges` port and
+/// applies the same drain overlay (see the public module docs).
+pub fn pos_work_items(
+    rows: &[PosWorkRow],
+    purchase: Option<&PosSalesPurchase>,
+) -> Vec<PosWorkItem> {
+    if !purchase_visible(purchase) {
+        return Vec::new();
+    }
+    rows.iter()
+        .map(|row| pos_work_item(row, purchase))
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -414,6 +480,62 @@ mod tests {
             history: false,
             ..draining
         })));
+    }
+
+    #[test]
+    fn consolidated_item_matches_the_retained_mapping_and_drain_overlay() {
+        let item = pos_work_item(&cash(), None);
+        assert_eq!(item.id, "move-1");
+        assert_eq!(item.kind, "pos");
+        assert_eq!(item.category, "cash");
+        assert_eq!(item.title, "POS · Review cash drawer");
+        assert_eq!(item.detail, "float");
+        assert_eq!(item.href, "/pos?tab=shifts&queue=approval");
+        assert_eq!(item.status, "requested");
+        assert_eq!(item.updated_at, 100);
+        assert_eq!(item.queue, "todo");
+        assert!(item.can_act);
+        assert_eq!(item.relationships, ["approval"]);
+
+        let job_item = pos_work_item(&job(), None);
+        assert_eq!(job_item.kind, "pos");
+        assert_eq!(job_item.category, "job");
+        assert_eq!(job_item.relationships, ["team"]);
+        assert_eq!(job_item.href, "/pos?tab=reports");
+
+        // Draining purchase (settle_existing=false): every category
+        // waits and loses its action; new_work alone changes nothing.
+        let draining = PosSalesPurchase {
+            new_work: false,
+            settle_existing: false,
+            history: true,
+        };
+        for row in [cash(), refund(), shift(Some(150), Some(70)), job()] {
+            let item = pos_work_item(&row, Some(&draining));
+            assert_eq!(item.queue, "waiting", "{row:?}");
+            assert!(!item.can_act, "{row:?}");
+            assert_eq!(item.kind, "pos");
+        }
+        let no_new = PosSalesPurchase {
+            settle_existing: true,
+            ..draining
+        };
+        assert!(pos_work_item(&cash(), Some(&no_new)).can_act);
+
+        // History gate: no items at all without history.
+        let historyless = PosSalesPurchase {
+            history: false,
+            ..draining
+        };
+        assert!(pos_work_items(&[cash(), job()], Some(&historyless)).is_empty());
+        assert_eq!(pos_work_items(&[cash(), job()], None).len(), 2);
+        assert_eq!(
+            pos_work_items(&[cash(), job()], Some(&draining))
+                .iter()
+                .map(|item| item.category)
+                .collect::<Vec<_>>(),
+            ["cash", "job"]
+        );
     }
 
     #[test]

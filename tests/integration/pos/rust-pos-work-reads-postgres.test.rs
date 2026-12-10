@@ -10,16 +10,18 @@
 //! guard fail closed. The final test covers the Stripe by-id payment registry
 //! statement: its `FOR UPDATE` lock is taken on the caller's unit and blocks a
 //! second caller until the holder commits.
-use erpx_pos_server::public::owner_writes_http::{
-    POS_READPOSCASHMOVEMENTS2_242, POS_READPOSJOBS1_245, POS_READPOSREFUNDS3_230,
-    POS_READPOSSHIFTS1_236, STRIPE_READPOSPAYMENTSBYID_527, owner_write_statement,
-};
 use erpx_platform_runtime_server::public::postgres::{
     DatabaseConfig, DatabasePool, MigrationTrack, PgTransactionError, PoolLimits, connect_pool,
     load_migrations, migrate_database,
 };
 use erpx_platform_shared_server::public::{CompanyId, RecordId, TimestampMillis};
-use erpx_pos_server::public::pos_work::{PgPosWork, PosWorkRow, pos_work};
+use erpx_pos_server::public::owner_writes_http::{
+    POS_READPOSCASHMOVEMENTS2_242, POS_READPOSJOBS1_245, POS_READPOSREFUNDS3_230,
+    POS_READPOSSHIFTS1_236, STRIPE_READPOSPAYMENTSBYID_527, owner_write_statement,
+};
+use erpx_pos_server::public::pos_work::{
+    PgPosWork, PosSalesPurchase, PosWorkRow, WORK_TYPE, pos_work, pos_work_items,
+};
 use erpx_pos_server::public::read::PosReadActor;
 use serde_json::Value;
 use sqlx::{AssertSqlSafe, Connection, PgConnection, Row, postgres::PgConnectOptions};
@@ -76,22 +78,22 @@ async fn read_ids(
         sqlx::query(AssertSqlSafe(pg(&statement.sql))),
         &statement.values,
     )
-        .fetch_all(&mut *connection)
-        .await
-        .unwrap();
+    .fetch_all(&mut *connection)
+    .await
+    .unwrap();
     rows.sort_by(|left, right| {
         left.try_get::<String, _>("id")
             .unwrap()
             .cmp(&right.try_get::<String, _>("id").unwrap())
     });
-    rows
-        .into_iter()
+    rows.into_iter()
         .map(|row| row.try_get::<String, _>("id").unwrap())
         .collect()
 }
 
 async fn migrate(pool: &DatabasePool) {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
+    let root =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
     let files = load_migrations(root, MigrationTrack::HoldingWrite)
         .await
         .unwrap();
@@ -549,7 +551,10 @@ fn work_actor(
         company_id: CompanyId::new("company").unwrap(),
         branch_id: branch.map(|value| RecordId::new(value).unwrap()),
         department_id: department.map(|value| RecordId::new(value).unwrap()),
-        permissions: permissions.iter().map(|value| (*value).to_owned()).collect(),
+        permissions: permissions
+            .iter()
+            .map(|value| (*value).to_owned())
+            .collect(),
         modules: vec!["pos".to_owned()],
         expires_at: i64::MAX,
     }
@@ -616,10 +621,7 @@ fn pos_work_port_returns_retained_order_and_presentation() {
                 .await
                 .unwrap();
             drop(repository);
-            assert_eq!(
-                ids_of_kind(&rows, "cash"),
-                ["move-alice", "move-other"]
-            );
+            assert_eq!(ids_of_kind(&rows, "cash"), ["move-alice", "move-other"]);
             assert_eq!(
                 ids_of_kind(&rows, "refund"),
                 ["refund-alice", "refund-branch-other"]
@@ -652,10 +654,13 @@ fn pos_work_port_denies_without_approve_or_department_scope() {
                 .begin_with("BEGIN ISOLATION LEVEL SERIALIZABLE")
                 .await
                 .unwrap();
+            let mut no_module = work_actor("bob", Some("branch"), None, &["pos.approve"]);
+            no_module.modules = vec!["sales".to_owned()];
             for who in [
                 work_actor("bob", Some("branch"), None, &["pos.read"]),
                 work_actor("bob", None, Some("dept"), &["pos.approve"]),
                 work_actor("bob", None, None, &[]),
+                no_module,
             ] {
                 let mut repository = PgPosWork::new(&mut transaction);
                 let rows = pos_work(&mut repository, &who, TimestampMillis::new(0))
@@ -683,6 +688,71 @@ fn pos_work_port_denies_without_approve_or_department_scope() {
                 erpx_platform_shared_server::public::FailureKind::Unavailable
             );
             read_committed.rollback().await.unwrap();
+        })
+    });
+}
+
+#[test]
+fn pos_work_items_consolidated_mapper_over_db_rows() {
+    with_database(|pool| {
+        Box::pin(async move {
+            setup(&pool).await;
+            let mut connection = pool.raw().acquire().await.unwrap();
+            let mut transaction = connection
+                .begin_with("BEGIN ISOLATION LEVEL SERIALIZABLE")
+                .await
+                .unwrap();
+            // Company-wide approver sees all four categories in retained
+            // order; every consolidated item carries the retained
+            // WorkItem type "pos" regardless of category.
+            let who = work_actor("bob", None, None, &["pos.approve"]);
+            let mut repository = PgPosWork::new(&mut transaction);
+            let rows = pos_work(&mut repository, &who, TimestampMillis::new(0))
+                .await
+                .unwrap();
+            drop(repository);
+            let items = pos_work_items(&rows, None);
+            assert_eq!(
+                items.iter().map(|item| item.category).collect::<Vec<_>>(),
+                ["cash", "cash", "refund", "refund", "shift", "shift", "job"]
+            );
+            assert!(items.iter().all(|item| item.kind == WORK_TYPE));
+            assert!(items.iter().all(|item| item.kind == "pos"));
+            assert!(
+                items
+                    .iter()
+                    .all(|item| item.can_act && item.queue == "todo")
+            );
+            assert_eq!(items.last().unwrap().relationships, ["team"]);
+            assert_eq!(items[0].relationships, ["approval"]);
+            assert_eq!(items[0].title, "POS · Review cash drawer");
+            assert_eq!(
+                items.last().unwrap().title,
+                "POS · Payment item requires review"
+            );
+
+            // Draining pos.sales purchase: every item waits and loses
+            // its action (the retained combined-list overlay).
+            let draining = PosSalesPurchase {
+                new_work: false,
+                settle_existing: false,
+                history: true,
+            };
+            let items = pos_work_items(&rows, Some(&draining));
+            assert_eq!(items.len(), 7);
+            assert!(
+                items
+                    .iter()
+                    .all(|item| !item.can_act && item.queue == "waiting")
+            );
+
+            // History-less purchase: the whole source contributes nothing.
+            let historyless = PosSalesPurchase {
+                history: false,
+                ..draining
+            };
+            assert!(pos_work_items(&rows, Some(&historyless)).is_empty());
+            transaction.rollback().await.unwrap();
         })
     });
 }
