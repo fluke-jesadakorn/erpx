@@ -743,6 +743,381 @@ pub async fn list_employee_request_candidate_ids(
     }
     Ok(ids)
 }
+
+/// The queued Work-context facts captured with the original actor
+/// (`actor.authority` in the retained TS), when the caller carries them.
+/// `revision`/`assignment_version` are the selection's revision and the
+/// assignment version at capture time.
+#[derive(Clone, Copy, Debug)]
+pub struct QueuedWorkAuthority<'a> {
+    pub session_id: &'a str,
+    pub revision: i64,
+    pub assignment_version: i64,
+}
+
+/// Inputs of the retained `requireQueuedCommandAuthority(db, actor,
+/// permission)` permission branch for one queued actor, narrowed to the
+/// facts the check binds. `queued_assignment_version` is the actor's
+/// stamped assignment version (`actor.iam.queuedAssignmentVersion`):
+/// `None` leaves the plan's version predicate open exactly like the TS
+/// `?? null` binds. `authority` is `actor.authority`; when present its
+/// session feeds both the plan's revoked-session binds and the
+/// active-context revalidation below.
+#[derive(Clone, Copy, Debug)]
+pub struct QueuedPermissionAuthority<'a> {
+    pub assignment_id: &'a str,
+    pub user_id: &'a str,
+    pub role: &'a str,
+    pub permission: &'a str,
+    pub queued_assignment_version: Option<i64>,
+    pub company_id: &'a str,
+    pub branch_id: Option<&'a str>,
+    pub department_id: Option<&'a str>,
+    pub authority: Option<QueuedWorkAuthority<'a>>,
+}
+
+fn queued_changed(message: &'static str) -> PgTransactionError<BusinessError> {
+    BusinessError::new(FailureKind::Forbidden, "QUEUED_AUTHORITY_CHANGED", message).into()
+}
+
+fn validate_queued_scope_ids(
+    company_id: &str,
+    branch_id: Option<&str>,
+    department_id: Option<&str>,
+    user_id: &str,
+    assignment_id: &str,
+    session_id: Option<&str>,
+) -> Result<(), BusinessError> {
+    validate_candidate_scope(company_id, branch_id, department_id, user_id)?;
+    RecordId::new(assignment_id)?;
+    if let Some(session_id) = session_id {
+        RecordId::new(session_id)?;
+    }
+    Ok(())
+}
+
+fn validate_queued_permission_scope(input: &QueuedPermissionAuthority<'_>) -> Result<(), BusinessError> {
+    validate_queued_scope_ids(
+        input.company_id,
+        input.branch_id,
+        input.department_id,
+        input.user_id,
+        input.assignment_id,
+        input.authority.map(|authority| authority.session_id),
+    )
+}
+
+/// Retained step 2 shared by both queued branches: when the actor carries
+/// an `authority`, its captured Work context must still be the active one
+/// (`SQL_WORKFLOW_ACTIVE_CONTEXT` revision/assignment/version match) and
+/// the active grant must hold at `now` (`SQL_WORKFLOW_ACTIVE_GRANT`),
+/// else `403 QUEUED_AUTHORITY_CHANGED` ("The original queued Work context
+/// changed.").
+async fn require_queued_work_context(
+    connection: &mut PgConnection,
+    authority: QueuedWorkAuthority<'_>,
+    assignment_id: &str,
+    user_id: &str,
+    role: &str,
+    company_id: &str,
+    now: i64,
+) -> Result<(), PgTransactionError<BusinessError>> {
+    let context = sqlx::query(sqlx::AssertSqlSafe(renumber(SQL_WORKFLOW_ACTIVE_CONTEXT)))
+        .bind(authority.session_id)
+        .bind(company_id)
+        .fetch_optional(&mut *connection)
+        .await?;
+    let context_current = context.as_ref().is_some_and(|row| {
+        row.try_get::<i64, _>("revision").ok() == Some(authority.revision)
+            && row.try_get::<String, _>("assignment_id").ok().as_deref() == Some(assignment_id)
+            && row.try_get::<i64, _>("assignment_version").ok() == Some(authority.assignment_version)
+    });
+    let grant: Option<i32> = sqlx::query_scalar(sqlx::AssertSqlSafe(renumber(SQL_WORKFLOW_ACTIVE_GRANT)))
+        .bind(authority.session_id)
+        .bind(company_id)
+        .bind(user_id)
+        .bind(assignment_id)
+        .bind(user_id)
+        .bind(role)
+        .bind(authority.assignment_version)
+        .bind(now)
+        .bind(now)
+        .bind(now)
+        .fetch_optional(&mut *connection)
+        .await?;
+    if !context_current || grant.is_none() {
+        return Err(queued_changed("The original queued Work context changed."));
+    }
+    Ok(())
+}
+
+/// Retained final step shared by both queued branches:
+/// [`SQL_QUEUED_ASSIGNMENT_VERSION`] binds `[assignment_id, company_id,
+/// user_id, role]`; a missing (retained falsy, so also `0`) version is
+/// `403 QUEUED_AUTHORITY_CHANGED` ("The original queued assignment is
+/// unavailable."). Returns the current version for the caller to stamp.
+async fn queued_assignment_version(
+    connection: &mut PgConnection,
+    assignment_id: &str,
+    company_id: &str,
+    user_id: &str,
+    role: &str,
+) -> Result<i64, PgTransactionError<BusinessError>> {
+    let version: Option<i64> = sqlx::query_scalar(sqlx::AssertSqlSafe(renumber(SQL_QUEUED_ASSIGNMENT_VERSION)))
+        .bind(assignment_id)
+        .bind(company_id)
+        .bind(user_id)
+        .bind(role)
+        .fetch_optional(&mut *connection)
+        .await?;
+    match version {
+        Some(version) if version != 0 => Ok(version),
+        _ => Err(queued_changed("The original queued assignment is unavailable.")),
+    }
+}
+
+/// Owner-local identity half of `requireQueuedCommandAuthority` for the
+/// permission branch, executing the registered plans verbatim (renumbered)
+/// on the caller's connection in the retained order:
+///
+/// 1. [`SQL_QUEUED_PERMISSION_AUTHORITY`] with binds
+///    `[assignment_id, user_id, role, permission, user_id,
+///    authority.session_id?, queued_assignment_version?, assignment_id,
+///    queued_assignment_version?, company_id, branch_id?, department_id?]`
+///    — denied is `403 QUEUED_AUTHORITY_CHANGED` ("The original queued
+///    assignment or principal is no longer current."). The plan itself
+///    revalidates the assignment/principal as active now (including the
+///    queued version when stamped) and `iam_role_allows(role, company,
+///    permission)` against the current published revision.
+/// 2. When `authority` is present, the active Work context must still be
+///    the captured one (`SQL_WORKFLOW_ACTIVE_CONTEXT` revision/assignment/
+///    version match) and the active grant must hold at `now`
+///    (`SQL_WORKFLOW_ACTIVE_GRANT`) — otherwise `403
+///    QUEUED_AUTHORITY_CHANGED` ("The original queued Work context
+///    changed."), the retained `workflowActiveContext`/
+///    `workflowActiveGrant` step.
+/// 3. [`SQL_QUEUED_ASSIGNMENT_VERSION`] binds `[assignment_id, company_id,
+///    user_id, role]`; a missing (retained falsy, so also `0`) version is
+///    `403 QUEUED_AUTHORITY_CHANGED` ("The original queued assignment is
+///    unavailable."). The current version is returned for the caller to
+///    stamp as the queued assignment version, mirroring the retained
+///    `{...actor, iam: {...current, queuedAssignmentVersion: version}}`.
+///
+/// Steps of the retained TS check that are deliberately **not** duplicated
+/// here (composition pairing, do not re-implement in callers): the
+/// `loadIamAuthority` field comparisons and the `hasPermission` registry
+/// re-check — the plan's current-revision `iam_role_allows` bind already
+/// revalidates the permission, and admission-time authority is the
+/// caller's retained selection. The permission here must be `'inventory.read'`
+/// for marked stock counts; the production-module assertions for the
+/// marked kind (`assertProductionModuleEnabled` per module, PMS feature
+/// availability) stay with the composition binding of inventory's
+/// `MarkedCountAuthorityPort`, in retained order after this check. The
+/// caller retains the queued source leases first
+/// (`lockQueuedCommandAuthority`: `PC_LOCK_QUEUED_AUTHORITY_SHARE` plus the
+/// organization/people locks); this fn only reads.
+pub async fn require_queued_permission_authority(
+    connection: &mut PgConnection,
+    input: &QueuedPermissionAuthority<'_>,
+    now: i64,
+) -> Result<i64, PgTransactionError<BusinessError>> {
+    validate_queued_permission_scope(input)?;
+    let session_id = input.authority.map(|authority| authority.session_id);
+    let allowed: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(renumber(SQL_QUEUED_PERMISSION_AUTHORITY)))
+        .bind(input.assignment_id)
+        .bind(input.user_id)
+        .bind(input.role)
+        .bind(input.permission)
+        .bind(input.user_id)
+        .bind(session_id)
+        .bind(input.queued_assignment_version)
+        .bind(input.assignment_id)
+        .bind(input.queued_assignment_version)
+        .bind(input.company_id)
+        .bind(input.branch_id)
+        .bind(input.department_id)
+        .fetch_one(&mut *connection)
+        .await?;
+    if !allowed {
+        return Err(queued_changed("The original queued assignment or principal is no longer current."));
+    }
+    if let Some(authority) = input.authority {
+        require_queued_work_context(
+            connection,
+            authority,
+            input.assignment_id,
+            input.user_id,
+            input.role,
+            input.company_id,
+            now,
+        )
+        .await?;
+    }
+    queued_assignment_version(connection, input.assignment_id, input.company_id, input.user_id, input.role).await
+}
+
+/// Inputs of the retained `requireQueuedAccountAuthority(db, actor)`
+/// account branch for one queued actor: the same actor facts the
+/// permission branch binds, plus the captured IAM snapshot fields the
+/// account plans bind (`identityVersion`, `roleRevision`,
+/// `hrAppointmentVersion`, `emergencyUntil`, each `undefined` in TS when
+/// absent → here `None`, leaving that plan predicate open). The entry
+/// condition is exact: this fn is the permission-free branch — callers
+/// that need a named permission use
+/// [`require_queued_permission_authority`] instead.
+#[derive(Clone, Copy, Debug)]
+pub struct QueuedAccountAuthority<'a> {
+    pub assignment_id: &'a str,
+    pub user_id: &'a str,
+    pub role: &'a str,
+    pub company_id: &'a str,
+    pub branch_id: Option<&'a str>,
+    pub department_id: Option<&'a str>,
+    pub authority: Option<QueuedWorkAuthority<'a>>,
+    pub identity_version: Option<i64>,
+    pub role_revision: Option<i64>,
+    pub emergency_until: Option<i64>,
+    pub hr_appointment_version: Option<i64>,
+    pub queued_assignment_version: Option<i64>,
+}
+
+fn validate_queued_account_scope(input: &QueuedAccountAuthority<'_>) -> Result<(), BusinessError> {
+    validate_queued_scope_ids(
+        input.company_id,
+        input.branch_id,
+        input.department_id,
+        input.user_id,
+        input.assignment_id,
+        input.authority.map(|authority| authority.session_id),
+    )
+}
+
+/// Owner-local identity half of `requireQueuedAccountAuthority` (the
+/// permission-free account branch of `requireQueuedCommandAuthority`),
+/// executing the registered plan verbatim (renumbered) on the caller's
+/// connection. The plan kind is selected by the exact retained entry
+/// condition — `authority` present or not, then `hr_appointment_version`
+/// defined or not:
+///
+/// | authority | hr version | plan |
+/// |---|---|---|
+/// | no | no | [`SQL_QUEUED_ACCOUNT_AUTHORITY`] |
+/// | no | yes | [`SQL_QUEUED_ACCOUNT_HR`] |
+/// | yes | no | [`SQL_QUEUED_ACCOUNT_AUTHORITY_CONTEXT`] |
+/// | yes | yes | [`SQL_QUEUED_ACCOUNT_CONTEXT_HR`] |
+///
+/// Binds are the retained `currentAssignmentReadScope(actor,
+/// 'workforce_actor_scope')` args followed by the shared tail
+/// `[user_id, authority.session_id?, queued_assignment_version?,
+/// assignment_id, queued_assignment_version?, company_id, branch_id?,
+/// department_id?]`: scope `[assignment_id, user_id, role,
+/// authority.assignment_version ?? queued_assignment_version? (×2),
+/// role_revision? (×2), authority.session_id?, company_id, user_id,
+/// identity_version?, company_id, user_id, identity_version?,
+/// emergency_until? (×2)]`, then authority `[session_id, company_id,
+/// user_id, assignment_id, revision, assignment_version]`, then HR
+/// `[company_id, company_id, hr_appointment_version, user_id]`. Denied
+/// is `403 QUEUED_AUTHORITY_CHANGED` ("The original queued assignment
+/// or principal is no longer current."); the shared active-context and
+/// assignment-version steps then run exactly as in
+/// [`require_queued_permission_authority`] (same codes/messages).
+/// The `loadIamAuthority` field-comparison step is not duplicated here
+/// for the same reason documented there; the account plans bind the
+/// captured IAM fields directly. The caller retains the queued source
+/// leases first; this fn only reads.
+pub async fn require_queued_account_authority(
+    connection: &mut PgConnection,
+    input: &QueuedAccountAuthority<'_>,
+    now: i64,
+) -> Result<i64, PgTransactionError<BusinessError>> {
+    validate_queued_account_scope(input)?;
+    let session_id = input.authority.map(|authority| authority.session_id);
+    let version_fact = input
+        .authority
+        .map(|authority| authority.assignment_version)
+        .or(input.queued_assignment_version);
+    enum Bind<'a> {
+        Text(Option<&'a str>),
+        Int(Option<i64>),
+    }
+    use Bind::{Int, Text};
+    let mut binds: Vec<Bind<'_>> = vec![
+        Text(Some(input.assignment_id)),
+        Text(Some(input.user_id)),
+        Text(Some(input.role)),
+        Int(version_fact),
+        Int(version_fact),
+        Int(input.role_revision),
+        Int(input.role_revision),
+        Text(session_id),
+        Text(Some(input.company_id)),
+        Text(Some(input.user_id)),
+        Int(input.identity_version),
+        Text(Some(input.company_id)),
+        Text(Some(input.user_id)),
+        Int(input.identity_version),
+        Int(input.emergency_until),
+        Int(input.emergency_until),
+    ];
+    if let Some(authority) = input.authority {
+        binds.extend([
+            Text(Some(authority.session_id)),
+            Text(Some(input.company_id)),
+            Text(Some(input.user_id)),
+            Text(Some(input.assignment_id)),
+            Int(Some(authority.revision)),
+            Int(Some(authority.assignment_version)),
+        ]);
+    }
+    if let Some(hr_version) = input.hr_appointment_version {
+        binds.extend([
+            Text(Some(input.company_id)),
+            Text(Some(input.company_id)),
+            Int(Some(hr_version)),
+            Text(Some(input.user_id)),
+        ]);
+    }
+    binds.extend([
+        Text(Some(input.user_id)),
+        Text(session_id),
+        Int(input.queued_assignment_version),
+        Text(Some(input.assignment_id)),
+        Int(input.queued_assignment_version),
+        Text(Some(input.company_id)),
+        Text(input.branch_id),
+        Text(input.department_id),
+    ]);
+    let sql = match (input.authority.is_some(), input.hr_appointment_version.is_some()) {
+        (false, false) => SQL_QUEUED_ACCOUNT_AUTHORITY,
+        (false, true) => SQL_QUEUED_ACCOUNT_HR,
+        (true, false) => SQL_QUEUED_ACCOUNT_AUTHORITY_CONTEXT,
+        (true, true) => SQL_QUEUED_ACCOUNT_CONTEXT_HR,
+    };
+    let mut query = sqlx::query(sqlx::AssertSqlSafe(renumber(sql)));
+    for bind in binds {
+        query = match bind {
+            Text(value) => query.bind(value),
+            Int(value) => query.bind(value),
+        };
+    }
+    let allowed: bool = query.fetch_one(&mut *connection).await?.try_get("allowed")?;
+    if !allowed {
+        return Err(queued_changed("The original queued assignment or principal is no longer current."));
+    }
+    if let Some(authority) = input.authority {
+        require_queued_work_context(
+            connection,
+            authority,
+            input.assignment_id,
+            input.user_id,
+            input.role,
+            input.company_id,
+            now,
+        )
+        .await?;
+    }
+    queued_assignment_version(connection, input.assignment_id, input.company_id, input.user_id, input.role).await
+}
 pub const SQL_IAM_AUTHORITY_PLATFORM: &str = r#"WITH requested AS (
         SELECT ?::text company_id, ?::text user_id, ?::text role_id, ?::text session_id, ?::bigint observed_now
     ), member AS (
@@ -4666,6 +5041,189 @@ mod employee_request_candidate_tests {
                 }
                 PgTransactionError::Persistence(_) => panic!("business error must stay business"),
             }
+        })
+        .await;
+    }
+}
+
+#[cfg(test)]
+mod queued_permission_authority_tests {
+    use super::{
+        require_queued_permission_authority, validate_queued_permission_scope, QueuedPermissionAuthority,
+        QueuedWorkAuthority,
+    };
+    use crate::people_fixture as fixture;
+    use erpx_platform_runtime_server::public::postgres::{
+        DatabasePool, MigrationTrack, PgTransactionError, load_migrations, migrate_database,
+    };
+    use erpx_platform_shared_server::public::FailureKind;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn now_ms() -> i64 {
+        SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis() as i64
+    }
+
+    fn input<'a>(assignment_id: &'a str, user_id: &'a str, role: &'a str) -> QueuedPermissionAuthority<'a> {
+        QueuedPermissionAuthority {
+            assignment_id,
+            user_id,
+            role,
+            permission: "inventory.read",
+            queued_assignment_version: None,
+            company_id: "company",
+            branch_id: None,
+            department_id: None,
+            authority: None,
+        }
+    }
+
+    #[test]
+    fn queued_scope_bounds_fail_closed_before_any_read() {
+        assert!(validate_queued_permission_scope(&input("a-1", "user-1", "queued-counter")).is_ok());
+        let mut bad = input("", "user-1", "queued-counter");
+        assert_eq!(validate_queued_permission_scope(&bad).unwrap_err().code, "INVALID_IDENTIFIER");
+        bad = input("a-1", "user-1", "queued-counter");
+        bad.company_id = "";
+        assert_eq!(validate_queued_permission_scope(&bad).unwrap_err().code, "INVALID_IDENTIFIER");
+        bad = input("a-1", "user-1", "queued-counter");
+        let long_branch = "x".repeat(201);
+        bad.branch_id = Some(&long_branch);
+        assert_eq!(validate_queued_permission_scope(&bad).unwrap_err().code, "INVALID_IDENTIFIER");
+        bad = input("a-1", "user-1", "queued-counter");
+        bad.authority = Some(QueuedWorkAuthority { session_id: "", revision: 7, assignment_version: 3 });
+        let error = validate_queued_permission_scope(&bad).unwrap_err();
+        assert_eq!(error.kind, FailureKind::InvalidInput);
+        assert_eq!(error.code, "INVALID_IDENTIFIER");
+    }
+
+    async fn setup(pool: &DatabasePool) {
+        let root =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
+        let files = load_migrations(root, MigrationTrack::HoldingWrite)
+            .await
+            .unwrap();
+        migrate_database(pool, MigrationTrack::HoldingWrite, &files)
+            .await
+            .unwrap();
+        let now = now_ms();
+        sqlx::raw_sql(
+            "INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status) VALUES \
+             ('*','queued-counter','Queued counter',false,1,'active'),\
+             ('*','queued-reader','Queued reader',false,1,'active');\
+             INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at) VALUES \
+             ('*','queued-counter',1,'[\"inventory.read\"]','[]','[\"holding\",\"branch\",\"department\"]','fixture',0),\
+             ('*','queued-reader',1,'[\"records.read\"]','[]','[\"holding\",\"branch\",\"department\"]','fixture',0);\
+             INSERT INTO assignments(id,user_id,role,modules_json,company_id,branch_id,valid_from,valid_until,revoked_at,version,scope_kind,scope_node_id,parent_id,source,source_id) VALUES \
+             ('a-1','user-1','queued-counter','[]','company',NULL,0,9999999999999,NULL,3,'holding',NULL,NULL,'manual',NULL),\
+             ('a-2','user-2','queued-counter','[]','company',NULL,0,9999999999999,NULL,1,'holding',NULL,NULL,'manual',NULL),\
+             ('a-3','user-1','queued-reader','[]','company',NULL,0,9999999999999,NULL,1,'holding',NULL,NULL,'manual',NULL),\
+             ('a-branch','user-1','queued-counter','[]','company','branch-1',0,9999999999999,NULL,1,'branch','branch-1',NULL,'manual',NULL)",
+        )
+        .execute(pool.raw())
+        .await
+        .unwrap();
+        for (session_id, revision) in [("sess-ok", 7i64), ("sess-stale", 9i64)] {
+            sqlx::query("INSERT INTO active_work_contexts(session_id,user_id,company_id,assignment_id,assignment_version,revision,expires_at,updated_at) VALUES ($1,'user-1','company','a-1',3,$2,$3,$4)")
+                .bind(session_id)
+                .bind(revision)
+                .bind(now + 3_600_000)
+                .bind(now)
+                .execute(pool.raw())
+                .await
+                .unwrap();
+        }
+        sqlx::query("INSERT INTO iam_revoked_sessions(session_id,company_id,user_id,revoked_at) VALUES ('sess-revoked','company','user-1',$1)")
+            .bind(now)
+            .execute(pool.raw())
+            .await
+            .unwrap();
+    }
+
+    fn changed(error: PgTransactionError<erpx_platform_shared_server::public::BusinessError>) -> (FailureKind, &'static str, &'static str) {
+        match error {
+            PgTransactionError::Business(error) => (error.kind, error.code, error.message),
+            PgTransactionError::Persistence(_) => panic!("business error must stay business"),
+        }
+    }
+
+    #[tokio::test]
+    async fn queued_permission_authority_authorized_and_denials_over_postgres() {
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            return;
+        }
+        fixture::with_database(2, |pool| async move {
+            setup(&pool).await;
+            let mut connection = pool.raw().acquire().await.unwrap();
+            let now = now_ms();
+
+            // Authorized: open queued version, then stamped-current.
+            assert_eq!(
+                require_queued_permission_authority(&mut connection, &input("a-1", "user-1", "queued-counter"), now)
+                    .await
+                    .unwrap(),
+                3
+            );
+            let mut stamped = input("a-1", "user-1", "queued-counter");
+            stamped.queued_assignment_version = Some(3);
+            assert_eq!(
+                require_queued_permission_authority(&mut connection, &stamped, now).await.unwrap(),
+                3
+            );
+
+            // Stale queued assignment version refuses at the plan step.
+            let mut stale = input("a-1", "user-1", "queued-counter");
+            stale.queued_assignment_version = Some(2);
+            assert_eq!(
+                changed(require_queued_permission_authority(&mut connection, &stale, now).await.unwrap_err()),
+                (FailureKind::Forbidden, "QUEUED_AUTHORITY_CHANGED", "The original queued assignment or principal is no longer current.")
+            );
+
+            // Foreign assignment (another user's) and missing permission refuse identically.
+            assert_eq!(
+                changed(require_queued_permission_authority(&mut connection, &input("a-2", "user-1", "queued-counter"), now).await.unwrap_err()),
+                (FailureKind::Forbidden, "QUEUED_AUTHORITY_CHANGED", "The original queued assignment or principal is no longer current.")
+            );
+            assert_eq!(
+                changed(require_queued_permission_authority(&mut connection, &input("a-3", "user-1", "queued-reader"), now).await.unwrap_err()),
+                (FailureKind::Forbidden, "QUEUED_AUTHORITY_CHANGED", "The original queued assignment or principal is no longer current.")
+            );
+
+            // Branch scope must match the assignment scope node.
+            let mut foreign_branch = input("a-branch", "user-1", "queued-counter");
+            foreign_branch.branch_id = Some("branch-2");
+            assert_eq!(
+                changed(require_queued_permission_authority(&mut connection, &foreign_branch, now).await.unwrap_err()),
+                (FailureKind::Forbidden, "QUEUED_AUTHORITY_CHANGED", "The original queued assignment or principal is no longer current.")
+            );
+            let mut own_branch = input("a-branch", "user-1", "queued-counter");
+            own_branch.branch_id = Some("branch-1");
+            assert_eq!(
+                require_queued_permission_authority(&mut connection, &own_branch, now).await.unwrap(),
+                1
+            );
+
+            // Revoked queued session refuses at the plan step.
+            let mut revoked = input("a-1", "user-1", "queued-counter");
+            revoked.authority = Some(QueuedWorkAuthority { session_id: "sess-revoked", revision: 7, assignment_version: 3 });
+            assert_eq!(
+                changed(require_queued_permission_authority(&mut connection, &revoked, now).await.unwrap_err()),
+                (FailureKind::Forbidden, "QUEUED_AUTHORITY_CHANGED", "The original queued assignment or principal is no longer current.")
+            );
+
+            // Matching captured Work context passes; a stale revision refuses
+            // with the retained context message.
+            let mut current = input("a-1", "user-1", "queued-counter");
+            current.authority = Some(QueuedWorkAuthority { session_id: "sess-ok", revision: 7, assignment_version: 3 });
+            assert_eq!(
+                require_queued_permission_authority(&mut connection, &current, now).await.unwrap(),
+                3
+            );
+            let mut stale_context = input("a-1", "user-1", "queued-counter");
+            stale_context.authority = Some(QueuedWorkAuthority { session_id: "sess-stale", revision: 7, assignment_version: 3 });
+            assert_eq!(
+                changed(require_queued_permission_authority(&mut connection, &stale_context, now).await.unwrap_err()),
+                (FailureKind::Forbidden, "QUEUED_AUTHORITY_CHANGED", "The original queued Work context changed.")
+            );
         })
         .await;
     }
