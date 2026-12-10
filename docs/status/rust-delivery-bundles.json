@@ -9270,6 +9270,14 @@
           "retire.files.next-read-family-6"
         ],
         "evidence": "Closed the six Files next-read-family queue placeholders as stale after a read-only census: they never recorded a concrete family, the queued Files read tail is already retired, and modules/files/server/src carries 0 executed TS statements (strict audit 0). Decisive closures e4524a510/ac1e0d837; text-only read-tail SQL helpers and dedupe pins are intentionally retained. Checks at HEAD: files lib 139/0 with ERPX_BUN_BIN pinned, files.read-tail-r54-dedupe 8/0, strict audit 0. Ledger now migrated 2918, blocked 446, pending 49."
+      },
+      {
+        "at": "2026-12-10T01:20:46.644Z",
+        "commit": "d32a96b09fca0939f20b125f16e18e44b8a13cc3",
+        "bundles": [
+          "retire.r3.leave-calendar-route"
+        ],
+        "evidence": "Closed stale leave-calendar route retirement: all four allowlisted Next route files and the platform/workplace export were already deleted by c3f1d5afd, the mounted Axum leave-calendar router and signed SSR transport are live, and the linked authority task authority.leave-calendar-read is migrated at the same commit (companion verify tasks done). Leave-self-service.ts now has 0 SQL statements after the two calendar reads moved native. Checks at HEAD: people-payroll lib 307/0, leave-self-service 37/37, rust-leave 9/9, and git ls-files confirms all four route paths absent. Ledger now migrated 2919, blocked 445."
       }
     ],
     "historicalExecutionPlans": [
@@ -9361,17 +9369,17 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33586,
+    "revision": 33593,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
-      "runId": "run-20261210-g5-lead-r8",
+      "runId": "run-20261210-g5-lead-r9",
       "agentId": "g5-lead",
-      "startedAt": "2026-12-10T00:47:41.135Z",
-      "heartbeatAt": "2026-12-10T00:47:41.135Z",
-      "expiresAt": "2026-12-10T01:17:41.136Z",
-      "generation": 340,
-      "tokenHash": "26bf7ef2a542c78bee8850f546d648846f11ef6585fe333bba38761d2c736c74"
+      "startedAt": "2026-12-10T01:20:25.842Z",
+      "heartbeatAt": "2026-12-10T01:20:25.842Z",
+      "expiresAt": "2026-12-10T01:50:25.843Z",
+      "generation": 341,
+      "tokenHash": "302ad1fab41495ed4e6eaacc38053cf337846e768f42d36a9cf90f5892981880"
     },
     "coordinationPolicy": {
       "updatedAt": "2026-12-09T16:05:00Z",
@@ -287978,37 +287986,73 @@
           "apps/compat/src/app/api/v1/holdings/[holdingSlug]/leave/calendar/route.ts",
           "apps/people/src/app/api/v1/holdings/[holdingSlug]/leave/calendar/route.ts",
           "platform/workplace/package.json",
+          "modules/people-payroll/server/src/adapters/leave-self-service.ts",
+          "modules/people-payroll/server/src/adapters/native-leave-calendar-read.ts",
+          "modules/people-payroll/server/src/adapters/native_leave_calendar/http.rs",
+          "platform/composition/src/people_payroll.rs",
           "tests/unit/people_payroll/**",
           "tests/integration/people_payroll/**"
         ],
         "resources": [
           "route:leave-calendar"
         ],
-        "status": "blocked",
+        "status": "migrated",
         "claim": null,
         "baseSha": null,
-        "implementedCommit": null,
-        "lastPushedSha": null,
+        "implementedCommit": "d32a96b09fca0939f20b125f16e18e44b8a13cc3",
+        "lastPushedSha": "d32a96b09fca0939f20b125f16e18e44b8a13cc3",
         "checks": [
           {
             "command": "native leave calendar authority and SSR audit (Codex)",
             "result": "failed",
             "sourceSha": "a1153281c",
             "detail": "Native native_leave_calendar lacks people.workforce purchased-package enforcement and current authority/context revalidation, and SSR still reads through the TS route. Route retirement is blocked until those gates and the SSR cutover are native."
+          },
+          {
+            "command": "retirement:ts-statements -- ':(glob)modules/people-payroll/server/src/adapters/leave-self-service.ts'",
+            "result": "passed",
+            "sourceSha": "d32a96b09fca0939f20b125f16e18e44b8a13cc3",
+            "before": 2,
+            "after": 0,
+            "note": "Leave-calendar route and its two TS SQL readers were removed by c3f1d5afd; the file now delegates to the native leave-calendar transport. The linked authority task authority.leave-calendar-read is migrated at the same commit and the SSR cutover plus signed parity tests landed."
+          },
+          {
+            "command": "cargo test -p erpx-people-payroll-server --lib",
+            "result": "passed",
+            "sourceSha": "d32a96b09fca0939f20b125f16e18e44b8a13cc3",
+            "note": "307 passed / 0 failed."
+          },
+          {
+            "command": "bun scripts/testing/test.ts --suite=people_payroll.leave-self-service.unit",
+            "result": "passed",
+            "sourceSha": "d32a96b09fca0939f20b125f16e18e44b8a13cc3",
+            "note": "37 passed / 0 failed (3 files)."
+          },
+          {
+            "command": "bun scripts/testing/test.ts --suite=people_payroll.rust-leave.unit",
+            "result": "passed",
+            "sourceSha": "d32a96b09fca0939f20b125f16e18e44b8a13cc3",
+            "note": "9 passed / 0 failed."
+          },
+          {
+            "command": "git ls-files platform/workplace/src/routes/api/v1/holdings/[holdingSlug]/leave/calendar/route.ts apps/launcher/src/app/api/v1/holdings/[holdingSlug]/leave/calendar/route.ts apps/compat/src/app/api/v1/holdings/[holdingSlug]/leave/calendar/route.ts apps/people/src/app/api/v1/holdings/[holdingSlug]/leave/calendar/route.ts",
+            "result": "passed",
+            "sourceSha": "d32a96b09fca0939f20b125f16e18e44b8a13cc3",
+            "note": "All four allowlisted Next route files are absent at HEAD (deleted by c3f1d5afd), and the platform/workplace export was removed in the same commit."
           }
         ],
         "retainedLegacy": [],
-        "blocker": "released with work preserved",
+        "blocker": null,
         "handoff": {
-          "runId": "run-20261128-r3integ2",
-          "agentId": "codex",
-          "at": "2026-11-28T05:27:20.963Z",
-          "previousStatus": "blocked",
-          "reason": "released with work preserved",
-          "nextAction": "DO NOT CUT. Native leave calendar lacks people.workforce purchased enforcement and current authority revalidation; SSR still uses the TS route. Follow-up task authority.leave-calendar-read must add the gates + SSR cutover and proof before deletion."
+          "runId": "run-20261210-g5-lead-r9",
+          "agentId": "g5-lead",
+          "at": "2026-12-10T01:20:29.365Z",
+          "previousStatus": "ready_for_integration",
+          "reason": "handoff",
+          "nextAction": "Integrate and close."
         },
-        "nextAction": "BLOCKED BY AUTHORITY/PARITY: do not cut. Re-scope only after the linked authority follow-up task lands and real-session/SSR parity is proven.",
-        "scopeRefinementRequired": true
+        "nextAction": "None; leave-calendar route already retired at c3f1d5afd with migrated authority.",
+        "scopeRefinementRequired": false
       },
       {
         "id": "retire.r3.posts-revisions-route",
@@ -360624,8 +360668,8 @@
         "done": 0
       }
     },
-    "lastCoordinatorGeneration": 340,
-    "updatedAt": "2026-12-10T00:48:05.736Z",
+    "lastCoordinatorGeneration": 341,
+    "updatedAt": "2026-12-10T01:20:31.137Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
@@ -360661,10 +360705,10 @@
       }
     },
     "lastRecovery": {
-      "previousRunId": "run-20261210-g5-lead-r7",
-      "runId": "run-20261210-g5-lead-r8",
-      "at": "2026-12-10T00:47:41.136Z",
-      "reason": "Lease expired while closing the verified-stale Files read-family placeholders; checkout reviewed, no claims, known WIP preserved.",
+      "previousRunId": "run-20261210-g5-lead-r8",
+      "runId": "run-20261210-g5-lead-r9",
+      "at": "2026-12-10T01:20:25.843Z",
+      "reason": "Lease expired while closing the verified-stale leave-calendar route record; checkout reviewed, no claims, known WIP preserved.",
       "wipReviewed": true,
       "previousRunStopped": true
     },
