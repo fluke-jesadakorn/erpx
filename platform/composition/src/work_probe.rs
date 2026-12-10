@@ -53,7 +53,17 @@ use erpx_projects_server::public::project_handoff_work::{
 use erpx_talent_server::public::talent_work::{
     PgTalentWork, TalentApplicationsPurchase, talent_work, talent_work_items,
 };
+use erpx_crm_server::public::crm_work::{
+    CrmSalesPurchase, PgCrmWork, crm_work, filter_crm_work_entries,
+};
+use erpx_crm_server::public::native_read_workspace_sql::read_statement as crm_read_statement;
+use erpx_inventory_server::public::transit_work::{
+    TransitSourceAccess, TransitWorkActor, read_transit_work_rows, transit_work_item,
+};
 use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
+use erpx_sales_server::public::customer_followup_work::{
+    FollowupActor, PgCustomerFollowupWork, customer_followup_work,
+};
 use erpx_field_service_server::public::field_financial_work::{
     FieldFinancialKind, FieldFinancialPurchaseAccess, FieldFinancialWorkActor,
     lock_field_financial_work_sources, read_field_financial_work_rows,
@@ -73,13 +83,14 @@ use erpx_work_projection_server::public::work_capability_probes::{
     PeopleEnforcementMode, people_package_enforcement_mode,
 };
 use erpx_work_projection_server::public::work_snapshot_read::{
-    BenefitWorkRows, CustomerAccessWorkRows, DomainWorkProbe, ExpenseWorkRow,
+    BenefitWorkRows, CrmWorkPresentationRow, CustomerAccessWorkRows,
+    CustomerFollowupWorkPresentationRow, DomainWorkProbe, ExpenseWorkRow,
     FinanceExpansionWorkRows, LandedCostWorkPresentationRow, LeaveWorkRow, LegalWorkRows,
     ManufacturingWorkPresentationRow, OvertimeWorkPresentationRow,
     FieldFinancialWorkRows, PmsWorkPresentationRow, PmsWorkPurchaseTransport, PmsWorkRows,
     PosWorkPresentationRow, PosWorkRows, ProjectHandoffWorkPresentationRow,
     QualityAlertWorkRow, RefundWorkRows, StaffTaskWorkRow, StockCountWorkRow,
-    TalentWorkPresentationRow,
+    TalentWorkPresentationRow, TransitWorkPresentationRow,
     SupportAlertWorkRows,
     TransferWorkRow,
 };
@@ -1660,6 +1671,355 @@ impl DomainWorkProbe for WorkSnapshotProbe {
                 }
             }
             Ok(FieldFinancialWorkRows { rows: paired })
+        })
+    }
+
+    fn crm_rows<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        current: &'a AuthorizedWorkContext,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Vec<CrmWorkPresentationRow>, BusinessError> {
+        Box::pin(async move {
+            let selected = current.selection();
+            let workspace = selected.workspace();
+            let person_user_ids: Vec<String> = current
+                .command_iam_metadata()
+                .person_user_ids
+                .iter()
+                .map(|id| id.as_str().to_owned())
+                .collect();
+            let actor = erpx_crm_server::public::activity_workspace::ActivityActor {
+                user_id: current.user_id().as_str().to_owned(),
+                company_id: workspace.company_id.as_str().to_owned(),
+                branch_id: workspace
+                    .branch_id
+                    .as_ref()
+                    .map(|id| id.as_str().to_owned()),
+                department_id: workspace
+                    .department_id
+                    .as_ref()
+                    .map(|id| id.as_str().to_owned()),
+                can_sales: current.has_permission("commerce.sales"),
+                can_manage: current.has_permission("commerce.manage"),
+                has_read: current.has_permission("commerce.read"),
+                same_person_ids: person_user_ids.clone(),
+            };
+            let mode = package_mode("ERPX_COMMERCE_PACKAGE_ENFORCEMENT")
+                .map_err(PgTransactionError::Business)?;
+            let purchase = match mode {
+                PackageEnforcementMode::Disabled => None,
+                _ => {
+                    let axes = purchase_axes(
+                        connection,
+                        current.holding_id(),
+                        &workspace.company_id,
+                        &["sales.crm"],
+                        &[
+                            CapabilityPurpose::NewWork,
+                            CapabilityPurpose::SettleExisting,
+                            CapabilityPurpose::History,
+                        ],
+                        mode,
+                        now,
+                    )
+                    .await?;
+                    let (new_work, settle_existing, history) = axes_of(&axes, "sales.crm");
+                    Some(CrmSalesPurchase {
+                        new_work,
+                        settle_existing,
+                        history,
+                    })
+                }
+            };
+            let entries = crm_work(
+                &mut PgCrmWork::new(connection),
+                &actor,
+                purchase.as_ref(),
+            )
+            .await
+            .map_err(PgTransactionError::Business)?;
+            // Enforced filter stage (retained filterCRMPurchasedWork):
+            // execute the analytics work-filter plan variant selected by
+            // the actor's sales/read/pms permissions and rewrite entries.
+            let entries = match mode {
+                PackageEnforcementMode::Enforced if !entries.is_empty() => {
+                    let sales = current.has_permission("commerce.sales");
+                    let read = current.has_permission("commerce.read");
+                    let pms = current.has_permission("pms.read");
+                    let kind = match (sales, read, pms) {
+                        (true, true, true) => "crm_rd_analytics_work_filter",
+                        (true, true, false) => "crm_rd_analytics_work_filter_pms_denied",
+                        (true, false, true) => "crm_rd_analytics_work_filter_read_denied",
+                        (true, false, false) => {
+                            "crm_rd_analytics_work_filter_read_denied_pms_denied"
+                        }
+                        (false, true, true) => "crm_rd_analytics_work_filter_sales_denied",
+                        (false, true, false) => {
+                            "crm_rd_analytics_work_filter_sales_denied_pms_denied"
+                        }
+                        (false, false, true) => {
+                            "crm_rd_analytics_work_filter_sales_denied_read_denied"
+                        }
+                        (false, false, false) => {
+                            "crm_rd_analytics_work_filter_sales_denied_read_denied_pms_denied"
+                        }
+                    };
+                    let statement = crm_read_statement(kind)
+                        .ok_or_else(|| -> Error { unavailable::<()>().unwrap_err() })?;
+                    let mut ids: Vec<String> = Vec::new();
+                    for entry in &entries {
+                        if !ids.iter().any(|id| id == &entry.id) {
+                            ids.push(entry.id.clone());
+                        }
+                    }
+                    let branch = workspace
+                        .branch_id
+                        .as_ref()
+                        .map(|id| id.as_str().to_owned());
+                    let department = workspace
+                        .department_id
+                        .as_ref()
+                        .map(|id| id.as_str().to_owned());
+                    let assignment = selected.assignment();
+                    let user_id = current.user_id().as_str();
+                    let scope_args: Vec<Option<String>> = vec![
+                        branch.clone(),
+                        branch.clone(),
+                        department.clone(),
+                        department.clone(),
+                        branch.clone(),
+                        Some(user_id.to_owned()),
+                        branch.clone(),
+                        department.clone(),
+                        department.clone(),
+                        branch.clone(),
+                        department.clone(),
+                        Some(assignment.id.as_str().to_owned()),
+                        Some(user_id.to_owned()),
+                        Some(assignment.role.as_str().to_owned()),
+                        branch.clone(),
+                        branch.clone(),
+                        Some(assignment.id.as_str().to_owned()),
+                        Some(user_id.to_owned()),
+                        Some(assignment.role.as_str().to_owned()),
+                    ];
+                    let mut query = sqlx::query(sqlx::AssertSqlSafe(renumber(statement.sql)))
+                        .bind(assignment.id.as_str())
+                        .bind(user_id)
+                        .bind(assignment.role.as_str())
+                        .bind(user_id)
+                        .bind(user_id)
+                        .bind(workspace.company_id.as_str())
+                        .bind(ids.join(","));
+                    for arg in &scope_args {
+                        query = query.bind(arg.as_deref());
+                    }
+                    let fetched = query.fetch_all(&mut *connection).await?;
+                    let mut visible = std::collections::BTreeMap::new();
+                    for row in fetched {
+                        let id: String = row.try_get("id")?;
+                        let row_kind: String = row.try_get("kind")?;
+                        let can_act: bool = row.try_get("can_act")?;
+                        visible.insert((row_kind, id), can_act);
+                    }
+                    let settle_existing = purchase
+                        .as_ref()
+                        .is_some_and(|purchase| purchase.settle_existing);
+                    filter_crm_work_entries(entries, &visible, settle_existing)
+                }
+                _ => entries,
+            };
+            Ok(entries
+                .into_iter()
+                .map(|entry| CrmWorkPresentationRow {
+                    id: entry.id,
+                    kind: entry.kind.to_owned(),
+                    title: entry.title,
+                    detail: entry.detail,
+                    href: entry.href,
+                    status: entry.status,
+                    updated_at: entry.updated_at,
+                    queue: entry.queue.to_owned(),
+                    can_act: entry.can_act,
+                    action_kind: entry.action_kind.map(str::to_owned),
+                    responsible_queue: entry.responsible_queue,
+                    next_action: entry.next_action,
+                    due_at: entry.due_at,
+                    blocker: entry.blocker,
+                    relationships: entry
+                        .relationships
+                        .iter()
+                        .map(|value| (*value).to_owned())
+                        .collect(),
+                })
+                .collect())
+        })
+    }
+
+    fn customer_followup_rows<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        current: &'a AuthorizedWorkContext,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Vec<CustomerFollowupWorkPresentationRow>, BusinessError> {
+        Box::pin(async move {
+            let selected = current.selection();
+            let workspace = selected.workspace();
+            let assignment = selected.assignment();
+            let actor = FollowupActor {
+                user_id: current.user_id().as_str().to_owned(),
+                company_id: workspace.company_id.as_str().to_owned(),
+                branch_id: workspace
+                    .branch_id
+                    .as_ref()
+                    .map(|id| id.as_str().to_owned()),
+                department_id: workspace
+                    .department_id
+                    .as_ref()
+                    .map(|id| id.as_str().to_owned()),
+                assignment_id: assignment.id.as_str().to_owned(),
+                role: assignment.role.clone(),
+                session_id: Some(current.session_id().as_str().to_owned()),
+                assignment_version: Some(assignment.version),
+                permissions: current
+                    .command_iam_metadata()
+                    .permissions
+                    .clone(),
+            };
+            let mode = package_mode("ERPX_COMMERCE_PACKAGE_ENFORCEMENT")
+                .map_err(PgTransactionError::Business)?;
+            let items = customer_followup_work(
+                &mut PgCustomerFollowupWork::new(connection, mode),
+                &actor,
+                mode,
+                now,
+            )
+            .await
+            .map_err(PgTransactionError::Business)?;
+            Ok(items
+                .into_iter()
+                .map(|item| {
+                    let presented = item.presentation;
+                    CustomerFollowupWorkPresentationRow {
+                        id: presented.id,
+                        kind: presented.work_type.to_owned(),
+                        title: presented.title,
+                        detail: presented.detail,
+                        href: presented.href,
+                        status: presented.status,
+                        updated_at: presented.updated_at,
+                        queue: presented.queue.to_owned(),
+                        can_act: presented.can_act,
+                        action_kind: presented.action_kind.map(str::to_owned),
+                        responsible_queue: presented.responsible_queue,
+                        next_action: presented.next_action,
+                        due_at: presented.due_at,
+                        blocker: presented.blocker.map(str::to_owned),
+                        relationships: presented
+                            .relationships
+                            .iter()
+                            .map(|value| (*value).to_owned())
+                            .collect(),
+                    }
+                })
+                .collect())
+        })
+    }
+
+    fn transit_rows<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        current: &'a AuthorizedWorkContext,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Vec<TransitWorkPresentationRow>, BusinessError> {
+        Box::pin(async move {
+            let selected = current.selection();
+            let workspace = selected.workspace();
+            let actor = TransitWorkActor {
+                user_id: current.user_id().as_str().to_owned(),
+                company_id: workspace.company_id.as_str().to_owned(),
+                branch_id: workspace
+                    .branch_id
+                    .as_ref()
+                    .map(|id| id.as_str().to_owned()),
+                department_id: workspace
+                    .department_id
+                    .as_ref()
+                    .map(|id| id.as_str().to_owned()),
+                person_user_ids: current
+                    .command_iam_metadata()
+                    .person_user_ids
+                    .iter()
+                    .map(|id| id.as_str().to_owned())
+                    .collect(),
+                has_inventory_read: current.has_permission("inventory.read"),
+                has_inventory_prepare: current.has_permission("inventory.prepare"),
+                has_finance_approve: current.has_permission("finance.approve"),
+            };
+            let mode = package_mode("ERPX_COMMERCE_PACKAGE_ENFORCEMENT")
+                .map_err(PgTransactionError::Business)?;
+            let access = match mode {
+                PackageEnforcementMode::Disabled => None,
+                _ => {
+                    let capabilities = ["supply.transfers", "finance.inventory-valuation"];
+                    let axes = purchase_axes(
+                        connection,
+                        current.holding_id(),
+                        &workspace.company_id,
+                        &capabilities,
+                        &[
+                            CapabilityPurpose::NewWork,
+                            CapabilityPurpose::SettleExisting,
+                            CapabilityPurpose::History,
+                        ],
+                        mode,
+                        now,
+                    )
+                    .await?;
+                    let (new_work, settle_existing, history) =
+                        axes_of(&axes, "supply.transfers");
+                    Some(TransitSourceAccess {
+                        new_work,
+                        settle_existing,
+                        loss_settle_existing: settle_existing
+                            && axis(
+                                &axes,
+                                "finance.inventory-valuation",
+                                CapabilityPurpose::SettleExisting,
+                            ),
+                        history,
+                    })
+                }
+            };
+            let rows =
+                read_transit_work_rows(connection, &actor, access.as_ref()).await?;
+            Ok(rows
+                .iter()
+                .map(|row| {
+                    let item = transit_work_item(row, &actor);
+                    TransitWorkPresentationRow {
+                        id: item.id,
+                        kind: item.kind.to_owned(),
+                        title: item.title,
+                        detail: item.detail,
+                        href: item.href,
+                        status: item.status,
+                        updated_at: item.updated_at,
+                        queue: item.queue.as_str().to_owned(),
+                        can_act: item.can_act,
+                        due_at: item.due_at,
+                        responsible_queue: item.responsible_queue.to_owned(),
+                        next_action: item.next_action.to_owned(),
+                        blocker: item.blocker,
+                        relationships: item
+                            .relationships
+                            .iter()
+                            .map(|value| (*value).to_owned())
+                            .collect(),
+                    }
+                })
+                .collect())
         })
     }
 
