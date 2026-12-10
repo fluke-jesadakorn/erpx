@@ -9409,6 +9409,16 @@
           "cutover.learning.executive-generation-authority"
         ],
         "evidence": "PMS S1 b96d17266: the Finance opening-facts port (five existing native SQL literals) and pms verify_opening checks landed with fake-driven tests and CutoverFacts.accounts; finance lib 236/0, pms lib 215/0, pms cutover unit 7/7, finance read-plan 206/206; wiring waits for S3 totals. Runtime b4f892c6a: the executive-generation cancel effect was relocated from Learning to platform/runtime/server (Learning crate restored byte-identical), with validation, company-bound SQL, tx-required guard and outcome contract; runtime lib 74/0 and the executive-connections PG suite 6/0 (its pre-existing manifest-path assertion fixed). Composition route/ledger/mount and the native drain remain lead-side."
+      },
+      {
+        "at": "2026-12-10T03:07:25.528Z",
+        "commit": "c4a2b6721",
+        "bundles": [
+          "cutover.work_projection.front-quick-access",
+          "cutover.work_projection.feed-navigation-runtime",
+          "cutover.work_projection.main-navigation-ingress"
+        ],
+        "evidence": "Work Projection census: front-quick-access is functionally stale (native callers + deleted TS unit/SSR at 894275499/4e7f6a65f, audit 4367->4358) but identity_access.product-sso.integration is still red at HEAD (75 failed / 1 passed of 76), so it stays open pending that suite or a scoped parity gate. feed-navigation-runtime is real/partial: POST is native but SSR still uses the TS snapshot and the native snapshot composes only 3/43 sources (expense/routing hardcoded gaps); F1-F5 slices recorded. main-navigation-ingress is derivative/lead-only: GET stays fenced 404 in both gateways until F5. Work-projection lib 148/0, private-session preferences 4/4, quick-access/native-snapshot unit 40/40, workspace-supervisor 18/18."
       }
     ],
     "historicalExecutionPlans": [
@@ -285301,7 +285311,7 @@
           "Signed Holding browser and SSR navigation data use a bounded authoritative native read",
           "Acme/Apps trace shows the Feed and launcher work without the retained full TS Work snapshot on that request"
         ],
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Chrome Acme Feed lists unavailable owner sources. HY4 Rust work snapshot 117 unit tests pass; partial patch still lacks Stock count, expense creation and routing parity. Continue from current WIP and verify actual My Work actions in both Holdings."
+        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Chrome Acme Feed lists unavailable owner sources. HY4 Rust work snapshot 117 unit tests pass; partial patch still lacks Stock count, expense creation and routing parity. Continue from current WIP and verify actual My Work actions in both Holdings. Census 2026-12-10: POST read-home is native but SSR still runs the full TS snapshot (layout.tsx:170-175 -> navigation-snapshot.ts) and the native snapshot composes only 3 of 43 sources (work_snapshot_read.rs:41-82), so GET would return work:null; expense and routing are hardcoded gaps in work_navigation_execution.rs:290-295. Slices: F1 expense parity via commercial PgCapabilityDecisionReader (work_capability_probes.rs / work_navigation_execution.rs / work_navigation_read.rs), F2 routing parity, F3/F4 snapshot source composition, F5 SSR switch, then the ingress flip."
       },
       {
         "id": "cutover.apps.sales-quotation-approvals",
@@ -286687,7 +286697,7 @@
           "reason": "handoff",
           "nextAction": "Complete expense and routing-attention source parity in cutover.work_projection.feed-navigation-runtime before admitting GET."
         },
-        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Complete expense and routing-attention source parity in cutover.work_projection.feed-navigation-runtime before admitting GET."
+        "nextAction": "Scopes remapped from packages/* to the current modules/platform layout on 2026-12-03. Original: Complete expense and routing-attention source parity in cutover.work_projection.feed-navigation-runtime before admitting GET. Census 2026-12-10: POST ingress is exact, but GET is deliberately fenced 404 in both gateways (native-cutover-routes.ts:384-390, workspace-gateway-runtime.ts:436-439, compiled-workspace-gateway.ts:381-385) pending feed parity; the composition router already admits GET. Keep this task derivative/lead-only: flip I1-I4 ingress after feed F5, then delete the fencing."
       },
       {
         "id": "cutover.nextapi.benefits-native",
@@ -312312,7 +312322,7 @@
           "nextAction": "Caller repoint verified and pushed at 208dfbccd: 13 more integration tests fixed (27 to 14 failures), withCurrentSelfAccountPreferences removed and its scoped consumers down from 3 to 0, and the account-quick-access oracle regression repaired in the integration commit. Blocked from the migrated transition because no statement was retired (identity_access 370 and repo-wide 4367 unchanged) and identity_access.product-sso.integration still reports 14 failures in the identity_access MFA and provider-context callers. Next: miggrate.surface.legal-portal deletes the retained TypeScript unit, its public re-export, account-preference-session.ts and the PC_PREF_* kinds, which is the actual retirement delta (identity_access 370 to 360, repo-wide 4367 to 4357)."
         },
         "scopeRefinementRequired": false,
-        "nextAction": "Caller repoint verified and pushed at 208dfbccd: 13 more integration tests fixed (27 to 14 failures), withCurrentSelfAccountPreferences removed and its scoped consumers down from 3 to 0, and the account-quick-access oracle regression repaired in the integration commit. Blocked from the migrated transition because no statement was retired (identity_access 370 and repo-wide 4367 unchanged) and identity_access.product-sso.integration still reports 14 failures in the identity_access MFA and provider-context callers. Next: miggrate.surface.legal-portal deletes the retained TypeScript unit, its public re-export, account-preference-session.ts and the PC_PREF_* kinds, which is the actual retirement delta (identity_access 370 to 360, repo-wide 4367 to 4357)."
+        "nextAction": "Census at c4a2b6721: the quick-access seam is native - front/portal/legal callers and 22 SSR sites use the native session-preferences command, and 894275499/4e7f6a65f deleted the TS private-session unit and switched SSR (audit 4367 -> 4358, reader 3 -> 0, entrypoints 0). However identity_access.product-sso.integration is still red at HEAD (75 failed / 1 passed of 76), so the task stays open; do not close on the retirement delta alone. Resolve the product-sso suite (or define a scoped quick-access parity gate) first, then close with a retirement check attributing the 9-statement drop."
       },
       {
         "id": "cutover.identity_access.legal-portal-quick-access",
