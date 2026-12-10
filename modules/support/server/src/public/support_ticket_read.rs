@@ -17,3 +17,7 @@ pub use crate::adapters::support_ticket_read::{
     read_ticket_detail,
     read_ticket_history, read_ticket_incidents, read_ticket_recipients, read_ticket_workspace,
 };
+pub use crate::adapters::support_ticket_files_facts::{
+    PgSupportTicketFilesFacts, SupportTicketFilesActor, SupportTicketFilesFacts,
+    SupportTicketSourceVisibilityPort,
+};
