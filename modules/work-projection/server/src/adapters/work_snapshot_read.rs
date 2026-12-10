@@ -55,7 +55,10 @@ use crate::adapters::other_flow_work::{
     OtherFlowKind, OtherFlowResolved, OtherFlowWorkActor, OtherFlowWorkProbe, OtherFlowWorkRow,
     other_flow_work,
 };
-use crate::domain::work_card_availability::{WorkItemFact, merge_work_items};
+use erpx_workflow_server::public::flow_work::{
+    EnrichCategory, EnrichQueue, EnrichedFlowFact, WorkEnrichItem, decorate_batch, work_flow_kind,
+};
+use crate::domain::work_card_availability::{WorkItemFact, WorkQueue, merge_work_items};
 use erpx_identity_access_server::public::command_metadata::project_command_iam;
 use erpx_identity_access_server::public::effective_authority::AuthorizedWorkContext;
 use erpx_identity_access_server::public::work_context::WorkScopeKind;
@@ -737,6 +740,22 @@ pub trait DomainWorkProbe: Send + Sync {
     ) -> PgWorkFuture<'a, (), BusinessError> {
         unbound_work_source()
     }
+    /// Enriched flow facts for decoration, aligned with `refs`
+    /// (`(flow kind, record id)` per retained `resolveFlow` call).
+    /// Default: every ref unresolved (`None`), so decoration is a
+    /// no-op and the snapshot shape is unchanged today; a binding
+    /// resolves via the Workflow enriched producer on the same
+    /// connection. A 403/404 batch refusal arrives as an error and
+    /// the assembly keeps every item undecorated.
+    fn enriched_flow_facts<'a>(
+        &'a self,
+        _connection: &'a mut PgConnection,
+        _current: &'a AuthorizedWorkContext,
+        _now: TimestampMillis,
+        refs: &'a [(String, String)],
+    ) -> PgWorkFuture<'a, Vec<Option<EnrichedFlowFact>>, BusinessError> {
+        Box::pin(async move { Ok(vec![None; refs.len()]) })
+    }
 }
 
 /// Adapter presenting a bound [`DomainWorkProbe`] as the
@@ -811,6 +830,111 @@ fn dedupe_unavailable_labels(sources: Vec<&'static str>) -> Vec<&'static str> {
     sources
         .into_iter()
         .filter(|source| seen.insert(*source))
+        .collect()
+}
+
+/// Flow-resolution refs for decoration, in item order: one
+/// `(work_flow_kind(kind), source_id ?? id)` per non-exempt item.
+/// Exempt kinds resolve nothing and keep their facts `None`.
+fn enrichment_refs(items: &[WorkItemFact]) -> Vec<(String, String)> {
+    items
+        .iter()
+        .filter_map(|item| {
+            work_flow_kind(&item.kind).map(|kind| {
+                (
+                    kind,
+                    item.source_id.clone().unwrap_or_else(|| item.id.clone()),
+                )
+            })
+        })
+        .collect()
+}
+
+/// Realign probe facts (non-exempt refs only) onto every item;
+/// exempt and short positions stay `None` (undecorated).
+fn align_enrichment_facts(
+    items: &[WorkItemFact],
+    facts: &[Option<EnrichedFlowFact>],
+) -> Vec<Option<EnrichedFlowFact>> {
+    let mut facts = facts.iter().cloned();
+    items
+        .iter()
+        .map(|item| {
+            if work_flow_kind(&item.kind).is_some() {
+                facts.next().unwrap_or(None)
+            } else {
+                None
+            }
+        })
+        .collect()
+}
+
+fn enrich_item_of(item: &WorkItemFact) -> WorkEnrichItem {
+    let presentation = item.presentation.as_ref();
+    let vacant = |value: &str| (!value.is_empty()).then(|| value.to_owned());
+    WorkEnrichItem {
+        kind: item.kind.clone(),
+        record_id: item.source_id.clone().unwrap_or_else(|| item.id.clone()),
+        queue: match item.queue {
+            WorkQueue::Todo => EnrichQueue::Todo,
+            WorkQueue::Waiting => EnrichQueue::Waiting,
+            WorkQueue::Completed => EnrichQueue::Completed,
+        },
+        can_act: item.can_act,
+        category: match item.category.as_deref() {
+            Some("setup") => Some(EnrichCategory::Setup),
+            Some("operational") => Some(EnrichCategory::Operational),
+            _ => None,
+        },
+        setup_reason: item.setup_reason.clone(),
+        next_action: presentation.and_then(|p| vacant(&p.next_action)),
+        responsible_queue: presentation.and_then(|p| vacant(&p.responsible_queue)),
+        blocker: presentation.and_then(|p| p.blocker.clone()),
+        relationships: item.relationships.clone(),
+    }
+}
+
+fn apply_decorated(item: &WorkItemFact, decorated: &WorkEnrichItem) -> WorkItemFact {
+    let mut item = item.clone();
+    item.queue = match decorated.queue {
+        EnrichQueue::Todo => WorkQueue::Todo,
+        EnrichQueue::Waiting => WorkQueue::Waiting,
+        EnrichQueue::Completed => WorkQueue::Completed,
+    };
+    item.can_act = decorated.can_act;
+    item.category = decorated.category.map(|category| category.as_str().to_owned());
+    item.setup_reason = decorated.setup_reason.clone();
+    item.relationships = decorated.relationships.clone();
+    if let Some(presentation) = item.presentation.as_mut() {
+        presentation.next_action = decorated
+            .next_action
+            .clone()
+            .unwrap_or_default();
+        presentation.responsible_queue = decorated
+            .responsible_queue
+            .clone()
+            .unwrap_or_default();
+        presentation.blocker = decorated.blocker.clone();
+    }
+    item
+}
+
+/// Apply the retained enrichment decoration to assembled snapshot
+/// items (the retained per-job `ports.enrich` point, composed here
+/// at assembly). Exempt kinds and `None` facts pass through
+/// undecorated exactly (producer contract); a short fact slice
+/// leaves the tail undecorated.
+fn decorate_snapshot_items(
+    items: &[WorkItemFact],
+    facts: &[Option<EnrichedFlowFact>],
+    actor_user_id: &str,
+) -> Vec<WorkItemFact> {
+    let enrich_items: Vec<WorkEnrichItem> = items.iter().map(enrich_item_of).collect();
+    let decorated = decorate_batch(actor_user_id, &enrich_items, facts);
+    items
+        .iter()
+        .zip(decorated.iter())
+        .map(|(item, decorated)| apply_decorated(item, decorated))
         .collect()
 }
 
@@ -1624,6 +1748,34 @@ pub async fn read_native_work_snapshot_with_domain_probe(
                 Err(error) => return Err(error),
             }
         }
+
+        // Retained per-job enrichment point, composed at assembly:
+        // resolve one enriched fact per non-exempt item and apply
+        // the Workflow decoration. Unbound/unresolved facts keep
+        // every item undecorated (behavior unchanged); a 403/404
+        // batch refusal does the same. Other failures fail closed.
+        {
+            let refs = enrichment_refs(&items);
+            if !refs.is_empty() {
+                let facts = match probe
+                    .enriched_flow_facts(connection, current, now, &refs)
+                    .await
+                {
+                    Ok(facts) => facts,
+                    Err(PgTransactionError::Business(error))
+                        if matches!(
+                            error.kind,
+                            FailureKind::Forbidden | FailureKind::NotFound
+                        ) =>
+                    {
+                        vec![None; refs.len()]
+                    }
+                    Err(error) => return Err(error),
+                };
+                let facts = align_enrichment_facts(&items, &facts);
+                items = decorate_snapshot_items(&items, &facts, current.user_id().as_str());
+            }
+        }
     }
 
     let mut unavailable_sources = UNAVAILABLE_SOURCES.to_vec();
@@ -1827,6 +1979,109 @@ mod tests {
         );
         assert!(dedupe_unavailable_labels(Vec::new()).is_empty());
         assert_eq!(UNAVAILABLE_SOURCES, &["otherFlowWork"]);
+    }
+
+    fn snapshot_item(kind: &str, id: &str, source_id: Option<&str>) -> WorkItemFact {
+        WorkItemFact {
+            category: None,
+            setup_reason: None,
+            id: id.into(),
+            kind: kind.into(),
+            queue: WorkQueue::Todo,
+            can_act: None,
+            action_kind: None,
+            relationships: vec!["assigned".into(), "approval".into(), "requested".into()],
+            updated_at: 1,
+            source_id: source_id.map(str::to_owned),
+            presentation: Some(crate::domain::work_card_availability::WorkItemPresentation {
+                title: "Title".into(),
+                detail: "Detail".into(),
+                status: "submitted".into(),
+                due_at: None,
+                responsible_queue: String::new(),
+                next_action: String::new(),
+                blocker: None,
+            }),
+            href: "/work".into(),
+        }
+    }
+
+    fn flow_fact() -> EnrichedFlowFact {
+        EnrichedFlowFact {
+            can_act: false,
+            has_current: true,
+            current_action: Some("Review".into()),
+            current_team_name: Some("Finance".into()),
+            current_primary: Some(erpx_workflow_server::public::flow_work::EnrichedPrimary {
+                user_id: "reviewer".into(),
+                name: "Reviewer".into(),
+            }),
+            blocker: None,
+            step_primary_user_ids: vec!["reviewer".into()],
+            history_actor_names: Vec::new(),
+            history_actor_user_ids: Vec::new(),
+            can_manage: false,
+            current_key: Some("in_review".into()),
+            state: Some("submitted".into()),
+        }
+    }
+
+    #[test]
+    fn decoration_applies_retained_field_table() {
+        let items = vec![snapshot_item("order", "order-1", Some("order-1"))];
+        let decorated = decorate_snapshot_items(&items, &[Some(flow_fact())], "owner");
+        let item = &decorated[0];
+        assert_eq!(item.queue, WorkQueue::Waiting);
+        assert_eq!(item.can_act, Some(false));
+        assert_eq!(item.relationships, vec!["requested".to_owned()]);
+        assert_eq!(item.category.as_deref(), Some("operational"));
+        assert_eq!(item.setup_reason, None);
+        let presentation = item.presentation.as_ref().unwrap();
+        assert_eq!(presentation.responsible_queue, "Finance / Reviewer");
+        assert_eq!(presentation.next_action, "Review");
+    }
+
+    #[test]
+    fn decoration_setup_category_and_none_passthrough() {
+        let mut setup_fact = flow_fact();
+        setup_fact.has_current = false;
+        setup_fact.current_primary = None;
+        setup_fact.blocker = Some("setup-reason".into());
+        let items = vec![snapshot_item("invoice", "inv-1", None)];
+        let decorated = decorate_snapshot_items(&items, &[Some(setup_fact)], "owner");
+        assert_eq!(decorated[0].category.as_deref(), Some("setup"));
+        assert_eq!(decorated[0].setup_reason.as_deref(), Some("setup-reason"));
+        assert_eq!(decorated[0].queue, WorkQueue::Todo);
+
+        let undecorated = decorate_snapshot_items(&items, &[None], "owner");
+        assert_eq!(undecorated, items);
+    }
+
+    #[test]
+    fn decoration_exempt_kinds_pass_through() {
+        let items = vec![snapshot_item("legal", "legal-1", None)];
+        let decorated = decorate_snapshot_items(&items, &[Some(flow_fact())], "owner");
+        assert_eq!(decorated, items);
+    }
+
+    #[test]
+    fn enrichment_refs_skip_exempt_and_prefer_source_id() {
+        let items = vec![
+            snapshot_item("order", "order:1", Some("order-1")),
+            snapshot_item("legal", "legal-1", None),
+            snapshot_item("invoice", "inv-1", None),
+        ];
+        assert_eq!(
+            enrichment_refs(&items),
+            vec![
+                ("order".to_owned(), "order-1".to_owned()),
+                ("invoice".to_owned(), "inv-1".to_owned()),
+            ]
+        );
+        let aligned = align_enrichment_facts(&items, &[Some(flow_fact())]);
+        assert!(aligned[0].is_some());
+        assert!(aligned[1].is_none());
+        assert!(aligned[2].is_none());
     }
 
     fn modules(names: &[&str]) -> Vec<String> {

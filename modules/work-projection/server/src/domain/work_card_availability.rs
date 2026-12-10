@@ -35,6 +35,12 @@ pub struct WorkItemFact {
     pub queue: WorkQueue,
     pub can_act: Option<bool>,
     pub action_kind: Option<String>,
+    /// Retained Work item category (`operational` / `setup`), set only
+    /// by flow decoration at snapshot assembly; `None` until decorated.
+    pub category: Option<String>,
+    /// Retained decoration setup reason (the flow blocker when the
+    /// category is `setup`); `None` until decorated.
+    pub setup_reason: Option<String>,
     pub relationships: Vec<String>,
     pub updated_at: i64,
     pub source_id: Option<String>,
@@ -281,6 +287,8 @@ mod tests {
 
     fn item(id: &str, kind: &str, queue: WorkQueue) -> WorkItemFact {
         WorkItemFact {
+            category: None,
+            setup_reason: None,
             id: id.into(),
             kind: kind.into(),
             queue,

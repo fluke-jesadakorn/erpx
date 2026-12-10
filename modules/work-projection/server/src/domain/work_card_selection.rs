@@ -71,6 +71,8 @@ mod tests {
         };
         let snapshot = WorkSnapshotFact {
             items: vec![WorkItemFact {
+            category: None,
+            setup_reason: None,
                 id: "approval-1".into(),
                 kind: "expense".into(),
                 queue: WorkQueue::Todo,

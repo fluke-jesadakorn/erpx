@@ -123,6 +123,8 @@ mod tests {
 
     fn item(id: &str, updated_at: i64, queue: WorkQueue) -> WorkItemFact {
         WorkItemFact {
+            category: None,
+            setup_reason: None,
             id: id.into(),
             kind: "staff_task".into(),
             queue,

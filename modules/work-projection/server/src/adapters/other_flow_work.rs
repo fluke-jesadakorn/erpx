@@ -221,6 +221,8 @@ pub fn other_flow_item(
         relationships.push("assigned".to_owned());
     }
     Some(WorkItemFact {
+            category: None,
+            setup_reason: None,
         id: row.id.clone(),
         kind: row.kind.as_str().to_owned(),
         queue: other_flow_queue(&resolved.fact),

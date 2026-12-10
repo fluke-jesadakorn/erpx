@@ -91,6 +91,8 @@ mod tests {
     #[test]
     fn renders_the_exact_browser_snapshot_keys() {
         let item = WorkItemFact {
+            category: None,
+            setup_reason: None,
             id: "task-1".into(),
             kind: "staff_task".into(),
             queue: WorkQueue::Todo,

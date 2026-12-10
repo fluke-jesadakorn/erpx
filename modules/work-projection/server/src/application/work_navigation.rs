@@ -182,6 +182,8 @@ mod tests {
             _: TimestampMillis,
         ) -> Result<crate::domain::work_navigation::WorkNavigationFact, Self::Error> {
             let item = WorkItemFact {
+            category: None,
+            setup_reason: None,
                 id: "task-1".into(),
                 kind: "staff_task".into(),
                 queue: WorkQueue::Todo,

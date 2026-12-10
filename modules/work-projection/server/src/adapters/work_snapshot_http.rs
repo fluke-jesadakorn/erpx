@@ -172,17 +172,29 @@ pub fn native_work_snapshot_json(snapshot: &NativeWorkSnapshot) -> Value {
         "items": snapshot
             .items
             .iter()
-            .map(|item| json!({
-                "id": item.id,
-                "type": item.kind,
-                "queue": queue_name(item.queue),
-                "canAct": item.can_act,
-                "actionKind": item.action_kind,
-                "relationships": item.relationships,
-                "updatedAt": item.updated_at,
-                "sourceId": item.source_id,
-                "href": item.href,
-            }))
+            .map(|item| {
+                let mut value = json!({
+                    "id": item.id,
+                    "type": item.kind,
+                    "queue": queue_name(item.queue),
+                    "canAct": item.can_act,
+                    "actionKind": item.action_kind,
+                    "relationships": item.relationships,
+                    "updatedAt": item.updated_at,
+                    "sourceId": item.source_id,
+                    "href": item.href,
+                });
+                // Additive only: undecorated facts keep the exact
+                // retained wire shape; decorated facts gain the
+                // retained `category` / `setupReason` fields.
+                if let Some(category) = &item.category {
+                    value["category"] = json!(category);
+                }
+                if let Some(setup_reason) = &item.setup_reason {
+                    value["setupReason"] = json!(setup_reason);
+                }
+                value
+            })
             .collect::<Vec<_>>(),
         "unavailableSources": snapshot.unavailable_sources,
     })
@@ -397,6 +409,8 @@ mod tests {
     fn serializes_the_retained_snapshot_names_without_presentation_fields() {
         let snapshot = NativeWorkSnapshot {
             items: vec![WorkItemFact {
+            category: None,
+            setup_reason: None,
                 id: "maintenance:work".into(),
                 kind: "maintenance_work".into(),
                 queue: WorkQueue::Todo,

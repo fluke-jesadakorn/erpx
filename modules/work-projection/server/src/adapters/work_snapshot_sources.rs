@@ -66,6 +66,8 @@ fn item(
     updated_at: i64,
 ) -> WorkItemFact {
     WorkItemFact {
+            category: None,
+            setup_reason: None,
         id: format!("{prefix}:{id}"),
         kind: kind.to_owned(),
         queue: queue(queue_value),
@@ -192,6 +194,8 @@ pub fn support_alert_items(
             let can_act =
                 !done && authority.can_manage && settle_existing && row.can_ack > 0;
             WorkItemFact {
+            category: None,
+            setup_reason: None,
                 id: format!("support_sla_alert:{}", row.id),
                 kind: "support_sla_alert".into(),
                 queue: if done {
@@ -423,6 +427,8 @@ pub struct ProjectedWorkRow {
 pub fn projected_work_items(rows: &[ProjectedWorkRow]) -> Vec<WorkItemFact> {
     rows.iter()
         .map(|row| WorkItemFact {
+            category: None,
+            setup_reason: None,
             id: format!("projected:{}", row.id),
             kind: row.source_type.clone(),
             queue: queue(&row.queue),
@@ -456,6 +462,8 @@ pub fn maintenance_items(
                 vec!["team".to_owned()]
             };
             WorkItemFact {
+            category: None,
+            setup_reason: None,
                 id: format!("maintenance:{}", row.id),
                 kind: "maintenance_work".into(),
                 queue: if terminal {
@@ -520,6 +528,8 @@ pub fn preventive_plan_items(
                 vec!["team".to_owned()]
             };
             WorkItemFact {
+            category: None,
+            setup_reason: None,
                 id: format!("maintenance_plan:{}", row.id),
                 kind: "maintenance_plan".into(),
                 queue: if terminal {
@@ -640,6 +650,8 @@ pub fn legal_work_items(
         .map(|row| {
             let own = row.owner_id == actor_user_id;
             let mut fact = WorkItemFact {
+            category: None,
+            setup_reason: None,
                 id: format!("legal:{}", row.id),
                 kind: "legal".into(),
                 queue: if own {
@@ -674,6 +686,8 @@ pub fn legal_task_items(
     rows.iter()
         .map(|row| {
             let mut fact = WorkItemFact {
+            category: None,
+            setup_reason: None,
                 id: format!("legal-task:{}", row.id),
                 kind: "legal".into(),
                 queue: WorkQueue::Todo,
@@ -703,6 +717,8 @@ pub fn legal_approval_items(
     rows.iter()
         .map(|row| {
             let mut fact = WorkItemFact {
+            category: None,
+            setup_reason: None,
                 id: format!("legal-approval:{}", row.id),
                 kind: "legal".into(),
                 queue: WorkQueue::Todo,
@@ -804,6 +820,8 @@ pub fn quality_hold_items(
                 vec!["team".to_owned()]
             };
             WorkItemFact {
+            category: None,
+            setup_reason: None,
                 id: format!("quality_hold:{}", row.id),
                 kind: "quality_hold".into(),
                 queue: if completed {
@@ -841,6 +859,8 @@ pub fn learning_assignment_items(
             let own = row.learner_id == actor_user_id && row.learner_eligible;
             let can_act = !terminal && (own || can_review);
             WorkItemFact {
+            category: None,
+            setup_reason: None,
                 id: format!("learning_assignment:{}", row.id),
                 kind: "learning_assignment".into(),
                 queue: if terminal {
@@ -878,6 +898,8 @@ pub fn marketing_candidate_items(
         .map(|row| {
             let own = row.created_by == actor_user_id;
             WorkItemFact {
+            category: None,
+            setup_reason: None,
                 id: format!("marketing_candidate:{}", row.id),
                 kind: "marketing_candidate".into(),
                 queue: if own {
@@ -927,6 +949,8 @@ pub fn organization_change_items(
                 row.company_id, change.id, change.id
             );
             WorkItemFact {
+            category: None,
+            setup_reason: None,
                 id: format!("organization_change:{}", change.id),
                 kind: "organization_change".into(),
                 queue: if completed {
@@ -970,6 +994,8 @@ pub fn organization_workspace_change_items(
             let completed = matches!(change.state.as_str(), "applied" | "cancelled");
             let can_act = review || correct;
             WorkItemFact {
+            category: None,
+            setup_reason: None,
                 id: format!("organization_change:{}", change.id),
                 kind: "organization_change".into(),
                 queue: if completed {
@@ -1029,6 +1055,8 @@ pub fn company_business_acceptance_items(
     rows.iter()
         .filter_map(|row| company_business_acceptance_work_item(row, actor))
         .map(|item| WorkItemFact {
+            category: None,
+            setup_reason: None,
             id: format!("{}:{}", item.kind, item.id),
             kind: item.kind.into(),
             queue: queue(item.queue.as_str()),
@@ -1067,6 +1095,8 @@ pub fn refund_items(work: &RefundWorkRows, actor: &RefundWorkActor) -> Vec<WorkI
         .iter()
         .map(|(row, fact)| refund_work_item(row, actor, fact.as_ref()))
         .map(|item| WorkItemFact {
+            category: None,
+            setup_reason: None,
             id: format!("{}:{}", item.kind, item.id),
             kind: item.kind.into(),
             queue: queue(item.queue.as_str()),
@@ -1108,6 +1138,8 @@ pub fn supplier_bill_items(
         .iter()
         .filter_map(|(row, flow)| supplier_bill_work_item(row, actor, flow.as_ref()))
         .map(|item| WorkItemFact {
+            category: None,
+            setup_reason: None,
             id: format!("{}:{}", item.kind, item.id),
             kind: item.kind.into(),
             queue: queue(item.queue.as_str()),
@@ -1147,6 +1179,8 @@ pub fn finance_expansion_items(
     finance_expansion_work_items(&work.bundle, actor, work.access.as_ref())
         .into_iter()
         .map(|item| WorkItemFact {
+            category: None,
+            setup_reason: None,
             id: format!("{}:{}", item.kind, item.id),
             kind: item.kind.into(),
             queue: queue(item.queue.as_str()),
@@ -1195,6 +1229,8 @@ pub struct OvertimeWorkPresentationRow {
 pub fn overtime_items(rows: &[OvertimeWorkPresentationRow]) -> Vec<WorkItemFact> {
     rows.iter()
         .map(|row| WorkItemFact {
+            category: None,
+            setup_reason: None,
             id: format!("{}:{}", row.kind, row.id),
             kind: row.kind.clone(),
             queue: queue(&row.queue),
@@ -1245,6 +1281,8 @@ pub struct ProjectHandoffWorkPresentationRow {
 pub fn project_handoff_items(rows: &[ProjectHandoffWorkPresentationRow]) -> Vec<WorkItemFact> {
     rows.iter()
         .map(|row| WorkItemFact {
+            category: None,
+            setup_reason: None,
             id: format!("{}:{}", row.kind, row.id),
             kind: row.kind.clone(),
             queue: queue(&row.queue),
@@ -1294,6 +1332,8 @@ pub struct LandedCostWorkPresentationRow {
 pub fn landed_cost_items(rows: &[LandedCostWorkPresentationRow]) -> Vec<WorkItemFact> {
     rows.iter()
         .map(|row| WorkItemFact {
+            category: None,
+            setup_reason: None,
             id: format!("{}:{}", row.kind, row.id),
             kind: row.kind.clone(),
             queue: queue(&row.queue),
@@ -1343,6 +1383,8 @@ pub struct TalentWorkPresentationRow {
 pub fn talent_items(rows: &[TalentWorkPresentationRow]) -> Vec<WorkItemFact> {
     rows.iter()
         .map(|row| WorkItemFact {
+            category: None,
+            setup_reason: None,
             id: format!("{}:{}", row.kind, row.id),
             kind: row.kind.clone(),
             queue: queue(&row.queue),
@@ -1393,6 +1435,8 @@ pub struct ManufacturingWorkPresentationRow {
 pub fn manufacturing_items(rows: &[ManufacturingWorkPresentationRow]) -> Vec<WorkItemFact> {
     rows.iter()
         .map(|row| WorkItemFact {
+            category: None,
+            setup_reason: None,
             id: format!("{}:{}", row.kind, row.id),
             kind: row.kind.clone(),
             queue: queue(&row.queue),
@@ -1564,6 +1608,8 @@ pub fn pms_items(work: &PmsWorkRows) -> Vec<WorkItemFact> {
 
 fn pms_fact(row: &PmsWorkPresentationRow, queue_value: &str, can_act: bool) -> WorkItemFact {
     WorkItemFact {
+            category: None,
+            setup_reason: None,
         id: format!("{}:{}", row.kind, row.id),
         kind: row.kind.clone(),
         queue: queue(queue_value),
@@ -1587,6 +1633,8 @@ fn pms_fact(row: &PmsWorkPresentationRow, queue_value: &str, can_act: bool) -> W
 
 fn pos_fact(row: &PosWorkPresentationRow, queue_value: &str, can_act: bool) -> WorkItemFact {
     WorkItemFact {
+            category: None,
+            setup_reason: None,
         id: format!("{}:{}", row.kind, row.id),
         kind: row.kind.clone(),
         queue: queue(queue_value),
@@ -1639,6 +1687,8 @@ pub struct EmployeeRequestWorkPresentationRow {
 pub fn employee_request_items(rows: &[EmployeeRequestWorkPresentationRow]) -> Vec<WorkItemFact> {
     rows.iter()
         .map(|row| WorkItemFact {
+            category: None,
+            setup_reason: None,
             id: format!("{}:{}", row.kind, row.id),
             kind: row.kind.clone(),
             queue: queue(&row.queue),
@@ -1672,6 +1722,8 @@ pub fn department_override_items(
     rows.iter()
         .filter_map(|row| department_override_work_item(row))
         .map(|item| WorkItemFact {
+            category: None,
+            setup_reason: None,
             id: format!("{}:{}", item.kind, item.id),
             kind: item.kind.clone(),
             queue: queue(item.queue),
@@ -1720,6 +1772,8 @@ pub fn field_financial_work_items(
             continue;
         };
         items.push(WorkItemFact {
+            category: None,
+            setup_reason: None,
             id: format!("{}:{}", item.kind, item.id),
             kind: item.kind.into(),
             queue: queue(item.queue),
@@ -1775,6 +1829,8 @@ pub struct CrmWorkPresentationRow {
 pub fn crm_items(rows: &[CrmWorkPresentationRow]) -> Vec<WorkItemFact> {
     rows.iter()
         .map(|row| WorkItemFact {
+            category: None,
+            setup_reason: None,
             id: format!("{}:{}", row.kind, row.id),
             kind: row.kind.clone(),
             queue: queue(&row.queue),
@@ -1827,6 +1883,8 @@ pub fn customer_followup_items(
 ) -> Vec<WorkItemFact> {
     rows.iter()
         .map(|row| WorkItemFact {
+            category: None,
+            setup_reason: None,
             id: format!("{}:{}", row.kind, row.id),
             kind: row.kind.clone(),
             queue: queue(&row.queue),
@@ -1878,6 +1936,8 @@ pub struct TransitWorkPresentationRow {
 pub fn transit_items(rows: &[TransitWorkPresentationRow]) -> Vec<WorkItemFact> {
     rows.iter()
         .map(|row| WorkItemFact {
+            category: None,
+            setup_reason: None,
             id: format!("{}:{}", row.kind, row.id),
             kind: row.kind.clone(),
             queue: queue(&row.queue),
@@ -1931,6 +1991,8 @@ pub struct RfqWorkPresentationRow {
 pub fn rfq_items(rows: &[RfqWorkPresentationRow]) -> Vec<WorkItemFact> {
     rows.iter()
         .map(|row| WorkItemFact {
+            category: None,
+            setup_reason: None,
             id: format!("{}:{}", row.kind, row.id),
             kind: row.kind.clone(),
             queue: queue(&row.queue),
@@ -1982,6 +2044,8 @@ pub struct SupplierPromiseWorkPresentationRow {
 pub fn supplier_promise_items(rows: &[SupplierPromiseWorkPresentationRow]) -> Vec<WorkItemFact> {
     rows.iter()
         .map(|row| WorkItemFact {
+            category: None,
+            setup_reason: None,
             id: format!("{}:{}", row.kind, row.id),
             kind: row.kind.clone(),
             queue: queue(&row.queue),
@@ -2033,6 +2097,8 @@ pub struct RetirementWorkPresentationRow {
 pub fn retirement_items(rows: &[RetirementWorkPresentationRow]) -> Vec<WorkItemFact> {
     rows.iter()
         .map(|row| WorkItemFact {
+            category: None,
+            setup_reason: None,
             id: format!("{}:{}", row.kind, row.id),
             kind: row.kind.clone(),
             queue: queue(&row.queue),
@@ -2082,6 +2148,8 @@ pub struct SupplierBatchWorkPresentationRow {
 pub fn supplier_batch_items(rows: &[SupplierBatchWorkPresentationRow]) -> Vec<WorkItemFact> {
     rows.iter()
         .map(|row| WorkItemFact {
+            category: None,
+            setup_reason: None,
             id: format!("{}:{}", row.kind, row.id),
             kind: row.kind.clone(),
             queue: queue(&row.queue),
@@ -2138,6 +2206,8 @@ pub fn people_lifecycle_items(
 ) -> Vec<WorkItemFact> {
     rows.iter()
         .map(|row| WorkItemFact {
+            category: None,
+            setup_reason: None,
             id: format!("{}:{}", row.kind, row.id),
             kind: row.kind.clone(),
             queue: queue(&row.queue),
@@ -2186,6 +2256,8 @@ pub fn benefit_election_items(
                 own
             };
             WorkItemFact {
+            category: None,
+            setup_reason: None,
                 id: format!("benefit_enrollment:{}", election.id),
                 kind: "benefit_enrollment".into(),
                 queue: if can_act {
@@ -2458,6 +2530,8 @@ pub fn expense_items(
                 minor_to_decimal(outstanding)
             );
             Some(WorkItemFact {
+            category: None,
+            setup_reason: None,
                 id: format!("expense:{}", row.id),
                 kind: "expense".into(),
                 queue: if actionable {
@@ -2586,6 +2660,8 @@ pub fn stock_count_items(
             };
             let title = format!("{} · {}", row.number, row.warehouse_name);
             Some(WorkItemFact {
+            category: None,
+            setup_reason: None,
                 id: format!("stock_count:{}", row.id),
                 kind: "stock_count".into(),
                 queue: if editable || review {
@@ -2712,6 +2788,8 @@ pub fn transfer_items(
                 row.number, row.source_warehouse_name, row.target_warehouse_name
             );
             Some(WorkItemFact {
+            category: None,
+            setup_reason: None,
                 id: format!("transfer:{}", row.id),
                 kind: "transfer".into(),
                 queue: if editable || review {
@@ -2818,6 +2896,8 @@ pub fn staff_task_items(rows: &[StaffTaskWorkRow], actor_user_id: &str) -> Vec<W
                 relationships.push("approval".to_owned());
             }
             WorkItemFact {
+            category: None,
+            setup_reason: None,
                 id: format!("staff_task:{}", row.id),
                 kind: "staff_task".into(),
                 queue: if actionable {
@@ -2899,6 +2979,8 @@ pub fn leave_items(rows: &[LeaveWorkRow], actor_user_id: &str) -> Vec<WorkItemFa
                 relationships.push("approval".to_owned());
             }
             WorkItemFact {
+            category: None,
+            setup_reason: None,
                 id: format!("leave:{}", row.id),
                 kind: "leave".into(),
                 queue: queue(&row.queue),
@@ -2960,6 +3042,8 @@ pub fn customer_duplicate_items(
             let can_act = can_review || can_merge;
             let completed = row.status != "pending";
             WorkItemFact {
+            category: None,
+            setup_reason: None,
                 id: format!("customer_duplicate:{}", row.id),
                 kind: "customer_duplicate".into(),
                 queue: if can_act {
@@ -3032,6 +3116,8 @@ pub fn customer_access_items(
                 "Verify the recipient and authority evidence before sharing this source."
                     .to_owned();
             WorkItemFact {
+            category: None,
+            setup_reason: None,
                 id: format!("customer_access:{}", row.id),
                 kind: "customer_access".into(),
                 queue: if pending_live {
@@ -3121,6 +3207,8 @@ pub fn customer_identity_items(
                 && row.actor_eligible
                 && authority.can_approve;
             WorkItemFact {
+            category: None,
+            setup_reason: None,
                 id: format!("customer_identity:{}", row.id),
                 kind: "customer_identity".into(),
                 queue: if pending {
@@ -3233,6 +3321,8 @@ pub fn quality_alert_items(
                 relationships.retain(|value| value != "assigned" && value != "approval");
             }
             WorkItemFact {
+            category: None,
+            setup_reason: None,
                 id: format!("quality_alert:{}", alert.id),
                 kind: "quality_alert".into(),
                 queue: if completed {
@@ -5038,6 +5128,8 @@ mod tests {
         assert_eq!(
             support_ticket_items(&[ticket])[0],
             WorkItemFact {
+            category: None,
+            setup_reason: None,
                 id: "support_ticket:ticket-1".into(),
                 kind: "support_ticket".into(),
                 queue: WorkQueue::Todo,
