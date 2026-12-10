@@ -9901,6 +9901,14 @@
           "cutover.work_projection.feed-navigation-runtime"
         ],
         "evidence": "Work Projection binding wave: companyBusinessAcceptanceWork direct-bound in WP snapshot (197b448bb, WP lib 185 + DB harness green, harness seed fixed honestly). Composition DomainWorkProbe scaffold bound in native_work_snapshot (524dd3efc) with benefit_rows wired; then overtime + financeExpansion (7818cef34), refund with document-history capability selection (8e36837ba), talent/manufacturing/landed-cost/pos(+room-charge append)/project-handoff (d466396fd), pms (+room-charge append) and field-financial (per-row invoice-history/journal-flow reads, Conflict propagates) (3935a8b5e). WP trait extended for refund/supplierBill/financeExpansion/overtime (7ab40a674) and handoff/landedCost/talent/manufacturing/pos (d466396fd) and pms/employeeRequest/departmentOverride/fieldFinancial (d466396fd WP commit, lib 202) — departmentOverride intentionally never consulted (retained production splices it out). Owner ports: talent/manufacturing/POS consolidated mappers, CRM combined lead+activity port (53ad09770), sales followup proofs. Commerce Messages root causes fixed: owner-write target forwarding (7ab40a674) + markNativeWrite target preservation (e96f28822) + wave3 company-router Test-profile default fallback (9265289f4); suite still 36/5 with send-execution sqlx capture in progress (meta follow-up 16). Remaining probe methods still scaffolded: supplierBill (order-flow facts port is its own slice), employeeRequest (records requestAccess port missing), domain expense/stock/transfer/staff/leave, support/legal/learning/marketing/customer/collaboration/operations/quality groups."
+      },
+      {
+        "at": "2026-12-10T10:33:59.849Z",
+        "commit": "781681cbff7b3f868b04f98cd0d2148fa4fa0e01",
+        "bundles": [
+          "cutover.work_projection.feed-navigation-runtime"
+        ],
+        "evidence": "Commerce provider-legacy-grants suite GREEN 41/41 at pushed HEAD 781681cbf under the official runner (ERPX_TEST_NATIVE_COMPOSITION=1 bun scripts/testing/test.ts integration --suite=commercial.provider-legacy-grants.integration, EXIT 0; typecheck green both projects). Held test-infra committed: boot-suite commercial mode (leased fixture DBs, SSO proxy, env matrix), COMPOSITION_SUITES registration, suite fixture transport/device rows, runtime-env fixture-prefix reuse. Fixes behind green: wf1a7 Test-profile pool fallback, native-command caller-transaction plan execution (deadlock class eliminated), owner-write target preservation (FU13/FU14), wave3 receipt-read default-company fallback, Home Social descriptor branding + guard flush + per-purpose decisions split, routine-template visibility scope operand, launcher module-free operations landing. legacy-grant-migration.ts intentionally kept: suite + provider-commercial production adapter still import it; deletion is a separate retirement slice with its own parity proof. WP probe bindings landed since: employeeRequest (full ports assembly), retirement + lifecycle (enforced people-work source read), supplier batch, support ticket/incident/session, quality alert, marketing, customer access/duplicate/identity, collaboration action, operations exception, stock-count/transfer/expense, leave, staff-task. Remaining scaffolds: legal (predicate generators in flight), quality_hold (per-hold resolver landed, composition wiring next), supplier_bill (workflow order-steps exposure landed, composition guard/facts wiring next)."
       }
     ],
     "historicalExecutionPlans": [
@@ -9992,15 +10000,15 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33601,
+    "revision": 33613,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
       "runId": "run-20261210-g5-lead-r12",
       "agentId": "g5-lead",
       "startedAt": "2026-12-10T08:31:33.569Z",
-      "heartbeatAt": "2026-12-10T09:04:31.223Z",
-      "expiresAt": "2026-12-10T09:34:31.223Z",
+      "heartbeatAt": "2026-12-10T10:33:59.968Z",
+      "expiresAt": "2026-12-10T11:03:59.968Z",
       "generation": 344,
       "tokenHash": "58dba6277182bfd101d63c4c4200e3477be288db025cb5627eba3e7ec6faee34"
     },
@@ -361330,7 +361338,7 @@
       }
     },
     "lastCoordinatorGeneration": 344,
-    "updatedAt": "2026-12-10T09:04:31.231Z",
+    "updatedAt": "2026-12-10T10:33:59.977Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
