@@ -58,7 +58,7 @@ const HOME_FLAGS: [&str; 8] = [
     "__PERM_PMS_MAINTENANCE__",
 ];
 
-fn release_version() -> &'static str {
+pub(crate) fn release_version() -> &'static str {
     static VERSION: OnceLock<String> = OnceLock::new();
     VERSION
         .get_or_init(|| {
@@ -337,7 +337,7 @@ fn validate_roster_identity(identity: &str) -> bool {
 /// SQL; this planner re-validates its fixed segments and literal formats
 /// and reconstructs it identity-exact before substitution (fail-closed on
 /// any mismatch). Mirrors the Legal eng-kind validation.
-fn validate_eng_predicate(fragment: &str, artifact: &str) -> bool {
+pub(crate) fn validate_eng_predicate(fragment: &str, artifact: &str) -> bool {
     if fragment.is_empty() || fragment.len() > 32768 {
         return false;
     }
