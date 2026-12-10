@@ -60,10 +60,10 @@ describe('quality read-tail r29 native hold/spec probes and CAS guards', () => {
     expect(client).toContain('export async function nativeQualityReadFirst<T>(');
     expect(client).toContain('export function nativeQualityGuardAssertion(');
     expect(client).toContain('const statement=await nativeQualityReadSql(kind,values);');
-    expect(client).toContain('const guard=assertionPlan(db,commandId,step,{sql:statement.sql,values:statement.values});');
-    expect(client).toContain('return (context?guard.withContext(context):guard).run();');
+    expect(client).toContain('const guard=assertionPlan(context?.db ?? db,context?.key ?? commandId,step,{sql:statement.sql,values:statement.values});');
+    expect(client).toContain('return guard.withContext({...context,db:context.db ?? db,key:context.key ?? commandId,now:context.now ?? Date.now()}).run();');
     expect(client).toContain('__nativeWrite:true');
-    expect(client).toContain('withContext(next:GuardContext){context=next;return descriptor;}');
+    expect(client).toContain('withContext(next:GuardContext){context={...context,...next};return descriptor;}');
     expect(client).toContain('import {assertionPlan} from "@erpx/workflow-server/public/command-assertions";');
   });
 

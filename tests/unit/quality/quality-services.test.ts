@@ -137,8 +137,8 @@ describe('quality attachment owner version-guard dedupe',()=>{
   expect(operational).toContain('nativeQualityGuardAssertion(');
   expect(bridge).toContain('export async function nativeQualityReadSql(');
   expect(bridge).toContain('export function nativeQualityGuardAssertion(');
-  expect(bridge).toContain('const guard=assertionPlan(db,commandId,step,{sql:statement.sql,values:statement.values});');
-  expect(bridge).toContain('return (context?guard.withContext(context):guard).run();');
+  expect(bridge).toContain('const guard=assertionPlan(context?.db ?? db,context?.key ?? commandId,step,{sql:statement.sql,values:statement.values});');
+  expect(bridge).toContain('return guard.withContext({...context,db:context.db ?? db,key:context.key ?? commandId,now:context.now ?? Date.now()}).run();');
  });
 });
 describe('retired Quality dead read branch',()=>{

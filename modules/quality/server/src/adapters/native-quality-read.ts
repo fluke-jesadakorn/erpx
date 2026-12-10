@@ -224,13 +224,17 @@ export async function nativeQualityLock(kind:string,db:SqlDatabase):Promise<SqlS
   return [nativeStatement(db, {sql:entry.sql,values:[]})];
 }
 
-type GuardContext = Readonly<{companyId?:string;db?:SqlDatabase;now?:number;key?:string}>;
+type GuardContext = Readonly<{holdingId?:string;companyId?:string;db?:SqlDatabase;key?:string;now?:number}>;
 
 /** One closed attachment CAS guard as a native write descriptor. Planning is
  * deferred to run() time: the Workflow batch boundary attaches its caller
  * context first, then this descriptor asks the Quality owner for the exact
  * guard statement and delegates to the unchanged Workflow assertion on that
- * same open unit. No guard SQL is ever composed in TypeScript. */
+ * same open unit. No guard SQL is ever composed in TypeScript. Caller-unit
+ * flushes supply `{holdingId, companyId, db, key, now}` through withContext
+ * (spread-merged); forward it merged with the creation defaults so the
+ * assertion executes on that unit. Without a caller context the inner
+ * descriptor is left untouched, preserving the prior fallback exactly. */
 export function nativeQualityGuardAssertion(
   db:SqlDatabase,
   commandId:string,
@@ -241,14 +245,15 @@ export function nativeQualityGuardAssertion(
   let context:GuardContext|undefined;
   const execute=async():Promise<SqlResult<Record<string,unknown>>>=>{
    const statement=await nativeQualityReadSql(kind,values);
-   const guard=assertionPlan(db,commandId,step,{sql:statement.sql,values:statement.values});
-   return (context?guard.withContext(context):guard).run();
+   const guard=assertionPlan(context?.db ?? db,context?.key ?? commandId,step,{sql:statement.sql,values:statement.values});
+   if(!context)return guard.run();
+   return guard.withContext({...context,db:context.db ?? db,key:context.key ?? commandId,now:context.now ?? Date.now()}).run();
   };
   const descriptor={
    __nativeWrite:true,
    kind,
    values,
-   withContext(next:GuardContext){context=next;return descriptor;},
+   withContext(next:GuardContext){context={...context,...next};return descriptor;},
    bind(){return descriptor;},
    run(){return execute();},
    async first<T>(){await execute();return null as T|null;},
@@ -262,7 +267,10 @@ export function nativeQualityGuardAssertion(
  * descriptor above: planning is deferred to run() time through the same
  * owner plan route, then the planned statement executes with run semantics
  * on the caller's already-open unit. Values are complete at construction,
- * so bind() is a no-op self-return exactly as on the guard descriptor. */
+ * so bind() is a no-op self-return exactly as on the guard descriptor.
+ * Caller-unit flushes supply their context through withContext
+ * (spread-merged); the write executes on `context.db` when supplied, else
+ * the creation db. */
 export function nativeQualityWriteStatement(
   db:SqlDatabase,
   kind:string,
@@ -277,7 +285,7 @@ export function nativeQualityWriteStatement(
    __nativeWrite:true,
    kind,
    values,
-   withContext(next:GuardContext){context=next;return descriptor;},
+   withContext(next:GuardContext){context={...context,...next};return descriptor;},
    bind(){return descriptor;},
    run(){return execute();},
    async first<T>(){return ((await execute()).results[0] as T|undefined) ?? null as T|null;},
