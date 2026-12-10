@@ -46,7 +46,7 @@ export async function nativeOwnerReadFirst<T = Record<string, unknown>>(
   return executeNativeFirst<T>(db, await nativeOwnerReadPlan(companyId, kind, values, fragments), column);
 }
 
-type GuardContext = Readonly<{ companyId?: string; db?: SqlDatabase; key?: string; now?: number }>;
+type GuardContext = Readonly<{ holdingId?: string; companyId?: string; db?: SqlDatabase; key?: string; now?: number }>;
 
 export type NativeCollaborationGuard = SqlStatement & {
   readonly __nativeGuard: true;
@@ -55,7 +55,11 @@ export type NativeCollaborationGuard = SqlStatement & {
 
 /** One owner-planned caller-unit guard descriptor. Planning and the unchanged
  * Workflow assertion run at batch time on the caller's own unit, so no guard SQL
- * is composed in TypeScript and caller locks stay in place. */
+ * is composed in TypeScript and caller locks stay in place. Caller-unit flushes
+ * supply `{holdingId, companyId, db, key, now}` through withContext; forward it
+ * merged with the creation defaults so the assertion executes on that unit.
+ * Without a caller context the inner descriptor is left untouched, preserving
+ * the prior fallback exactly. */
 export function nativeCollaborationGuard(
   db: SqlDatabase,
   companyId: string,
@@ -70,7 +74,13 @@ export function nativeCollaborationGuard(
   const execute = async (): Promise<SqlResult<Record<string, unknown>>> => {
     const plan = await nativeOwnerReadPlan(context?.companyId ?? companyId, kind, bound, fragments);
     const guard = assertionPlan(context?.db ?? db, context?.key ?? key, step, plan);
-    return (context ? guard.withContext(context) : guard).run();
+    if (!context) return guard.run();
+    return guard.withContext({
+      ...context,
+      db: context.db ?? db,
+      key: context.key ?? key,
+      now: context.now ?? Date.now(),
+    }).run();
   };
   const descriptor = {
     __nativeGuard: true as const,
