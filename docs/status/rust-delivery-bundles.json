@@ -9825,6 +9825,12 @@
         "commit": "c14e7e61effe17080185da384447e9389a4c451a",
         "bundles": [],
         "evidence": "Agent guard normalization: nativeAgentGuard widened with holdingId + spread-merge and merged forwarding (creation defaults fill db/key/companyId/now), with the organization-style deliberate deviation preserved (no-context path forwards creation defaults exactly as before, documented — literal untouched would regress direct run() to the wave3-execute transaction); lock widened with spread-merge and merged-db execution. New suite 8/8 under the official runner after catalogue registration; agent unit dir 144/144; tsc clean both projects. Group B remaining: collaboration (in progress), pos, manage-erpx, crm, projects, records, inventory, people-payroll, finance, pms, marketing."
+      },
+      {
+        "at": "2026-12-10T07:59:51.392Z",
+        "commit": "59709ae0ba56615706ca12f04723a9b8c3e33f66",
+        "bundles": [],
+        "evidence": "Collaboration guard normalization: nativeCollaborationGuard widened with holdingId + spread-merge + defaults-filled forwarding, identity-pattern untouched fallback (prior no-context behavior was already untouched-inner); nativeOwnerWriteDescriptor deliberately skipped (different shape: context consumed directly for the owner-write HTTP call, no inner workflow descriptor). New suite 7/7 under the official runner after catalogue registration; collaboration unit dir 604 passed with 17 pre-existing failures (read-tail pins + wave3-env guard test, proven pre-existing). POS normalization in progress to close group B."
       }
     ],
     "historicalExecutionPlans": [
