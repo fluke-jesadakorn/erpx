@@ -442,13 +442,13 @@ async fn native_quality_count_checks_actual_snapshots_and_scraps_the_lot_not_the
             assert!(version.status.success());
             assert_eq!(String::from_utf8(version.stdout).unwrap().trim(),"1.4.3");
             let js=r#"import pg from 'pg'; import {createHash} from 'node:crypto';
-await import(new URL('../server-runtime/src/adapters/runtime/postgres.ts','file://'+process.cwd()+'/').href);const {Client}=pg;
+await import(new URL('../../../platform/runtime/server/src/adapters/runtime/postgres.ts','file://'+process.cwd()+'/').href);const {Client}=pg;
 const u=new URL(process.env.ERPX_TEST_ADMIN_URL);u.pathname='/'+process.env.COUNT_TEST_DB;const c=new Client({connectionString:u.toString()});await c.connect();
 const lines=(await c.query(`SELECT l.*,p.sku,p.tracking_mode,s.quantity_milli current_quantity_milli,s.value_minor current_value_minor,COALESCE(s.version,0) current_version FROM inventory_count_lines l JOIN commerce_products p ON p.id=l.product_id LEFT JOIN commerce_stock s ON s.product_id=l.product_id AND s.warehouse_id=$1 WHERE l.count_id=$2 ORDER BY l.ordinal`,['warehouse','count-quality'])).rows;
 const lotLines=(await c.query(`SELECT cl.*,b.quantity_milli current_quantity_milli,b.value_minor current_value_minor,COALESCE(b.version,0) current_version FROM inventory_count_lot_lines cl JOIN inventory_count_lines l ON l.id=cl.count_line_id LEFT JOIN inventory_lot_balances b ON b.lot_id=cl.result_lot_id AND b.warehouse_id=$1 WHERE l.count_id=$2 ORDER BY l.ordinal,cl.id`,['warehouse','count-quality'])).rows;
 const digest=createHash('sha256').update(JSON.stringify({reason:'Approved scrap',lines,lotLines})).digest('hex');process.stdout.write(JSON.stringify({lines:JSON.stringify(lines),lots:JSON.stringify(lotLines),digest}));await c.end();"#;
-            let output=std::process::Command::new(bun).arg("-e").arg(js).env("COUNT_TEST_DB",db).current_dir(env!("CARGO_MANIFEST_DIR")).output().expect("pinned Bun reference");
-            assert!(output.status.success(),"pinned Bun reference failed");
+            let output=std::process::Command::new(bun).args(["--conditions=react-server", "-e"]).arg(js).env("COUNT_TEST_DB",db).current_dir(env!("CARGO_MANIFEST_DIR")).output().expect("pinned Bun reference");
+            assert!(output.status.success(),"pinned Bun reference failed: {}",String::from_utf8_lossy(&output.stderr));
             let oracle:serde_json::Value=serde_json::from_slice(&output.stdout).expect("Bun reference JSON");
             assert_eq!(projection.lines_json(),oracle["lines"].as_str().unwrap());
             assert_eq!(projection.lot_lines_json(),oracle["lots"].as_str().unwrap());

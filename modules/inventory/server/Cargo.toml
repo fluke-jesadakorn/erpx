@@ -97,3 +97,7 @@ path = "../../../tests/integration/inventory/rust-supply-package-obligations-pos
 [[test]]
 name = "native_transfer_list_http"
 path = "../../../tests/unit/inventory/rust-native-transfer-list-http.test.rs"
+
+[[test]]
+name = "transit_count_writers_postgres"
+path = "../../../tests/integration/inventory/rust-transit-count-writers-postgres.rs"
