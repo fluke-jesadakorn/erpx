@@ -24,11 +24,15 @@
 //! - reads (`ticket`, `incident`, `session`, `workspace_rows`,
 //!   `link_count`, `target_eligible`, `capability_active`):
 //!   implemented on the caller connection as documented per fn.
-//! - `commit_*`: **fail loud** `Unavailable`. Ticket/incident/
-//!   session command execution remains with the existing native
-//!   command bindings (pool/unit-of-work command paths); these
-//!   read ports never fake a commit, and the Work Projection
-//!   `work()` paths never call them.
+//! - session `commit_change`: executes the planned decision
+//!   (approve/reject/revoke + capability effects) on the caller
+//!   connection, mirroring the composition executor's retained
+//!   write shapes. Ticket/incident `commit_*` and session
+//!   `commit_request` stay **fail loud** `Unavailable`: those
+//!   writes remain with the existing native command bindings
+//!   (pool/unit-of-work command paths); these read ports never
+//!   fake a commit, and the Work Projection `work()` paths never
+//!   call them.
 use crate::adapters::native_support_read_sql::{
     RD_INCIDENT_BY_ID, RD_INCIDENT_WORK, RD_SESSION_BY_ID, RD_SESSION_TARGET_ELIGIBLE,
     RD_TICKET_BY_ID, RD_TICKET_WORK, read_statement,
@@ -940,16 +944,201 @@ impl SessionPorts for PgSessionPorts<'_> {
 
     async fn commit_change(
         &mut self,
-        _actor: &SessionActor,
-        _key: &str,
-        _plan: &crate::domain::session::SessionChangePlan,
+        actor: &SessionActor,
+        key: &str,
+        plan: &crate::domain::session::SessionChangePlan,
         _input: &Value,
     ) -> Result<Value, BusinessError> {
-        Err(BusinessError::new(
-            FailureKind::Unavailable,
-            "SUPPORT_SESSION_COMMIT_PORT_UNAVAILABLE",
-            "Session command commits are bound by the native command path, not this read port.",
-        ))
+        self.apply_session_change(actor, key, plan)
+            .await
+            .map_err(|error| {
+                business(
+                    error,
+                    "SUPPORT_SESSION_COMMIT_UNAVAILABLE",
+                    "The session decision write is unavailable.",
+                )
+            })?;
+        Ok(serde_json::json!({
+            "id": plan.id,
+            "status": plan.status.as_str(),
+            "version": plan.version,
+        }))
+    }
+}
+
+fn session_changed() -> Error {
+    BusinessError::new(
+        FailureKind::Conflict,
+        "SUPPORT_SESSION_CHANGED",
+        "The Support session changed. Reload before retrying.",
+    )
+    .into()
+}
+
+impl<'c> PgSessionPorts<'c> {
+    /// Execute one planned session decision on the caller's
+    /// connection, mirroring the composition executor's retained
+    /// write shapes verbatim: version-CAS session UPDATE, session
+    /// event INSERT, capability cascade for revoke/issue/revoke-
+    /// capability, session version bump for capability actions,
+    /// and the updated-session notification. A CAS miss is the
+    /// retained `SUPPORT_SESSION_CHANGED` conflict. No transaction
+    /// is opened or committed here.
+    async fn apply_session_change(
+        &mut self,
+        actor: &SessionActor,
+        key: &str,
+        plan: &crate::domain::session::SessionChangePlan,
+    ) -> Result<(), Error> {
+        let expected = plan
+            .version
+            .checked_sub(1)
+            .filter(|version| *version >= 1)
+            .ok_or_else(session_changed)?;
+        match plan.action {
+            "approve" | "reject" => {
+                let updated = sqlx::query("UPDATE support_sessions SET status=$1,reviewed_by=$2,reviewed_at=$3,version=version+1,updated_at=$3 WHERE id=$4 AND company_id=$5 AND version=$6")
+                    .bind(plan.status.as_str())
+                    .bind(&actor.user_id)
+                    .bind(plan.event_at)
+                    .bind(&plan.id)
+                    .bind(&plan.company_id)
+                    .bind(expected)
+                    .execute(&mut *self.connection)
+                    .await?
+                    .rows_affected();
+                if updated != 1 {
+                    return Err(session_changed());
+                }
+                self.insert_session_event(key, plan, &actor.user_id).await?;
+            }
+            "revoke" => {
+                let updated = sqlx::query("UPDATE support_sessions SET status='revoked',reviewed_by=coalesce(reviewed_by,$1),reviewed_at=coalesce(reviewed_at,$2),revoked_by=$1,revoked_at=$2,version=version+1,updated_at=$2 WHERE id=$3 AND company_id=$4 AND version=$5")
+                    .bind(&actor.user_id)
+                    .bind(plan.event_at)
+                    .bind(&plan.id)
+                    .bind(&plan.company_id)
+                    .bind(expected)
+                    .execute(&mut *self.connection)
+                    .await?
+                    .rows_affected();
+                if updated != 1 {
+                    return Err(session_changed());
+                }
+                self.insert_session_event(key, plan, &actor.user_id).await?;
+                sqlx::query("INSERT INTO support_capability_events(id,capability_id,version,action,actor_id,reason,status,created_at) SELECT $1||id,id,version+1,'session-revoke',$2,$3,'revoked',$4 FROM support_capabilities WHERE session_id=$5 AND status='active'")
+                    .bind(format!("support-cap-event-{key}-"))
+                    .bind(&actor.user_id)
+                    .bind(&plan.reason)
+                    .bind(plan.event_at)
+                    .bind(&plan.id)
+                    .execute(&mut *self.connection)
+                    .await?;
+                sqlx::query("UPDATE support_capabilities SET status='revoked',revoked_by=$1,revoked_at=$2,version=version+1,updated_at=$2 WHERE session_id=$3 AND status='active'")
+                    .bind(&actor.user_id)
+                    .bind(plan.event_at)
+                    .bind(&plan.id)
+                    .execute(&mut *self.connection)
+                    .await?;
+            }
+            "issue-capability" => {
+                let code = plan.capability_code.ok_or_else(session_changed)?;
+                sqlx::query("INSERT INTO support_capabilities(id,session_id,code,status,reason,issued_by,created_at,updated_at) VALUES($1,$2,$3,'active',$4,$5,$6,$6) ON CONFLICT(session_id,code) DO UPDATE SET status='active',reason=excluded.reason,revoked_by=NULL,revoked_at=NULL,version=support_capabilities.version+1,updated_at=excluded.updated_at")
+                    .bind(format!("support-capability-{key}"))
+                    .bind(&plan.id)
+                    .bind(code.as_str())
+                    .bind(&plan.reason)
+                    .bind(&actor.user_id)
+                    .bind(plan.event_at)
+                    .execute(&mut *self.connection)
+                    .await?;
+                sqlx::query("INSERT INTO support_capability_events(id,capability_id,version,action,actor_id,reason,status,created_at) SELECT $1||id,id,version,CASE WHEN version=1 THEN 'issue' ELSE 'reissue' END,$2,$3,'active',$4 FROM support_capabilities WHERE session_id=$5 AND code=$6")
+                    .bind(format!("support-cap-event-{key}-"))
+                    .bind(&actor.user_id)
+                    .bind(&plan.reason)
+                    .bind(plan.event_at)
+                    .bind(&plan.id)
+                    .bind(code.as_str())
+                    .execute(&mut *self.connection)
+                    .await?;
+                self.bump_session(plan, expected).await?;
+            }
+            "revoke-capability" => {
+                let capability_id = plan.capability_id.as_deref().ok_or_else(session_changed)?;
+                let expected_capability = plan
+                    .expected_capability_version
+                    .ok_or_else(session_changed)?;
+                let updated = sqlx::query("UPDATE support_capabilities SET status='revoked',revoked_by=$1,revoked_at=$2,version=version+1,updated_at=$2 WHERE id=$3 AND session_id=$4 AND version=$5 AND status='active'")
+                    .bind(&actor.user_id)
+                    .bind(plan.event_at)
+                    .bind(capability_id)
+                    .bind(&plan.id)
+                    .bind(expected_capability)
+                    .execute(&mut *self.connection)
+                    .await?
+                    .rows_affected();
+                if updated != 1 {
+                    return Err(session_changed());
+                }
+                sqlx::query("INSERT INTO support_capability_events(id,capability_id,version,action,actor_id,reason,status,created_at) SELECT $1,id,version,'revoke',$2,$3,'revoked',$4 FROM support_capabilities WHERE id=$5")
+                    .bind(format!("support-cap-event-{key}"))
+                    .bind(&actor.user_id)
+                    .bind(&plan.reason)
+                    .bind(plan.event_at)
+                    .bind(capability_id)
+                    .execute(&mut *self.connection)
+                    .await?;
+                self.bump_session(plan, expected).await?;
+            }
+            _ => return Err(session_changed()),
+        }
+        sqlx::query("INSERT INTO staff_notifications(id,company_id,user_id,record_type,record_id,record_version,message,created_at) SELECT $1,company_id,requested_for,'support_session',id,version,'Temporary support access changed: review current grants',updated_at FROM support_sessions WHERE id=$2 ON CONFLICT DO NOTHING")
+            .bind(format!("support-session-notice-{key}"))
+            .bind(&plan.id)
+            .execute(&mut *self.connection)
+            .await?;
+        Ok(())
+    }
+
+    async fn insert_session_event(
+        &mut self,
+        key: &str,
+        plan: &crate::domain::session::SessionChangePlan,
+        actor_id: &str,
+    ) -> Result<(), Error> {
+        let event = plan.session_event().ok_or_else(session_changed)?;
+        sqlx::query("INSERT INTO support_session_events(id,session_id,version,action,actor_id,reason,status,expires_at,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)")
+            .bind(format!("support-session-event-{key}"))
+            .bind(&plan.id)
+            .bind(plan.version)
+            .bind(event)
+            .bind(actor_id)
+            .bind(&plan.reason)
+            .bind(plan.status.as_str())
+            .bind(plan.expires_at)
+            .bind(plan.event_at)
+            .execute(&mut *self.connection)
+            .await?;
+        Ok(())
+    }
+
+    async fn bump_session(
+        &mut self,
+        plan: &crate::domain::session::SessionChangePlan,
+        expected: i64,
+    ) -> Result<(), Error> {
+        let updated = sqlx::query("UPDATE support_sessions SET version=version+1,updated_at=$1 WHERE id=$2 AND company_id=$3 AND version=$4")
+            .bind(plan.event_at)
+            .bind(&plan.id)
+            .bind(&plan.company_id)
+            .bind(expected)
+            .execute(&mut *self.connection)
+            .await?
+            .rows_affected();
+        if updated != 1 {
+            return Err(session_changed());
+        }
+        Ok(())
     }
 }
 
@@ -1010,14 +1199,19 @@ mod tests {
              INSERT INTO hr_people(id,user_id,company_id,legal_name,country_code,status,version,created_by,created_at,updated_at) VALUES \
              ('p-agent','agent-user','company','Agent','TH','active',1,'fixture',0,0),\
              ('p-owner','owner-user','company','Owner','TH','active',1,'fixture',0,0),\
-             ('p-req','requester-user','company','Requester','TH','active',1,'fixture',0,0);\
+             ('p-req','requester-user','company','Requester','TH','active',1,'fixture',0,0),\
+             ('p-manager','manager-user','company','Manager','TH','active',1,'fixture',0,0);\
+             INSERT INTO iam_members(company_id,user_id,principal_id,person_id,status,login_policy,version) VALUES \
+             ('company','manager-user','local:manager-user','p-manager','active','local',1);\
              INSERT INTO hr_engagements(id,person_id,company_id,branch_id,department_id,worker_type,employment_type,status,start_date,end_date,job_title,currency,version,created_by,created_at,updated_at) VALUES \
              ('e-agent','p-agent','company','branch-1','dept-1','employee','salaried','active','2000-01-01','2999-12-31','Staff','THB',1,'fixture',0,0),\
              ('e-owner','p-owner','company','branch-1','dept-1','employee','salaried','active','2000-01-01','2999-12-31','Staff','THB',1,'fixture',0,0),\
-             ('e-req','p-req','company','branch-1','dept-1','employee','salaried','active','2000-01-01','2999-12-31','Staff','THB',1,'fixture',0,0);\
+             ('e-req','p-req','company','branch-1','dept-1','employee','salaried','active','2000-01-01','2999-12-31','Staff','THB',1,'fixture',0,0),\
+             ('e-manager','p-manager','company','branch-1','dept-1','employee','salaried','active','2000-01-01','2999-12-31','Staff','THB',1,'fixture',0,0);\
              INSERT INTO assignments(id,user_id,role,modules_json,company_id,branch_id,valid_from,valid_until,revoked_at,version,scope_kind,scope_node_id,parent_id,source,source_id) VALUES \
              ('a-agent','agent-user','support-role','[]','company','branch-1',0,9000000000000,NULL,1,'holding',NULL,NULL,'manual',NULL),\
-             ('a-owner','owner-user','support-role','[]','company','branch-1',0,9000000000000,NULL,1,'holding',NULL,NULL,'manual',NULL);\
+             ('a-owner','owner-user','support-role','[]','company','branch-1',0,9000000000000,NULL,1,'holding',NULL,NULL,'manual',NULL),\
+             ('a-manager','manager-user','support-role','[]','company','branch-1',0,9000000000000,NULL,1,'holding',NULL,NULL,'manual',NULL);\
              INSERT INTO support_tickets(id,company_id,branch_id,department_id,title,issue,status,source_kind,owner_id,due_date,created_by,version,created_at,updated_at) VALUES \
              ('ticket-1','company','branch-1','dept-1','Printer broken','Paper jam','open','general','agent-user','2027-01-01','agent-user',1,10,100),\
              ('ticket-2','company','branch-1','dept-1','Other ticket','Details','open','general','owner-user','2027-01-01','owner-user',1,10,90);\
@@ -1026,7 +1220,8 @@ mod tests {
              INSERT INTO support_incident_tickets(incident_id,ticket_id,active,linked_by,linked_at,linked_version) VALUES \
              ('incident-1','ticket-1',true,'agent-user',50,1);\
              INSERT INTO support_sessions(id,company_id,branch_id,department_id,ticket_id,ticket_version,requested_for,reason,status,created_by,expires_at,version,created_at,updated_at) VALUES \
-             ('session-1','company','branch-1','dept-1','ticket-1',1,'owner-user','Help','pending','agent-user',9999999999999,1,10,100);\
+             ('session-1','company','branch-1','dept-1','ticket-1',1,'owner-user','Help','pending','agent-user',9999999999999,1,10,100),\
+             ('session-2','company','branch-1','dept-1','ticket-1',1,'owner-user','Help','pending','agent-user',9999999999999,1,10,100);\
              INSERT INTO support_capabilities(id,session_id,code,status,reason,issued_by,version,created_at,updated_at) VALUES \
              ('cap-1','session-1','customer_order_context','active','ctx','agent-user',1,10,100)",
         )
@@ -1195,6 +1390,240 @@ mod tests {
                     .await
                     .unwrap()
             );
+            tx.rollback().await.unwrap();
+        })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn session_decision_writes_approve_reject_revoke_over_postgres() {
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            return;
+        }
+        fixture::with_database(2, |pool| async move {
+            setup(&pool).await;
+            let mut connection = pool.raw().acquire().await.unwrap();
+            let mut tx = connection
+                .begin_with("BEGIN ISOLATION LEVEL SERIALIZABLE")
+                .await
+                .unwrap();
+            use crate::application::session::{SessionPorts as _, change_session};
+            use crate::domain::session::{
+                CapabilityCode, SessionAction, plan_change,
+            };
+            let manager = SessionActor {
+                user_id: "manager-user".into(),
+                company_id: "company".into(),
+                branch_id: Some("branch-1".into()),
+                department_id: Some("dept-1".into()),
+                permissions: SessionPermissions {
+                    can_read: true,
+                    can_work: true,
+                    can_manage: true,
+                },
+                same_person_ids: Vec::new(),
+            };
+            let mut sessions = PgSessionPorts::new(&mut tx, "a-manager", "support-role", NOW);
+
+            // Approve happy path: status/version/reviewed seat the
+            // decision, with its event + owner notification.
+            let result = change_session(
+                &mut sessions,
+                &manager,
+                "session-1",
+                &SessionAction::Approve {
+                    expected_version: 1,
+                    reason: "Reviewed".into(),
+                },
+                "key-approve-1",
+            )
+            .await
+            .unwrap();
+            assert_eq!(result["status"], "approved");
+            assert_eq!(result["version"], 2);
+            let row: (String, i64, Option<String>) = sqlx::query_as(
+                "SELECT status,version,reviewed_by FROM support_sessions WHERE id='session-1'",
+            )
+            .fetch_one(&mut *sessions.connection)
+            .await
+            .unwrap();
+            assert_eq!(row, ("approved".into(), 2, Some("manager-user".into())));
+            let event: (String, i64) = sqlx::query_as(
+                "SELECT action,version FROM support_session_events WHERE session_id='session-1' AND version=2",
+            )
+            .fetch_one(&mut *sessions.connection)
+            .await
+            .unwrap();
+            assert_eq!(event, ("approve".into(), 2));
+            let notified: i64 = sqlx::query_scalar(
+                "SELECT COUNT(*) FROM staff_notifications WHERE record_id='session-1' AND user_id='owner-user'",
+            )
+            .fetch_one(&mut *sessions.connection)
+            .await
+            .unwrap();
+            assert_eq!(notified, 1);
+
+            // Terminal-state denial: approving again at the current
+            // version fails the pending-status requirement.
+            let error = change_session(
+                &mut sessions,
+                &manager,
+                "session-1",
+                &SessionAction::Approve {
+                    expected_version: 2,
+                    reason: "Again".into(),
+                },
+                "key-approve-2",
+            )
+            .await
+            .unwrap_err();
+            assert_eq!(error.code, "SUPPORT_SESSION_STATE_CHANGED");
+
+            // Stale version denial at the plan layer.
+            let error = change_session(
+                &mut sessions,
+                &manager,
+                "session-2",
+                &SessionAction::Reject {
+                    expected_version: 99,
+                    reason: "Stale".into(),
+                },
+                "key-reject-stale",
+            )
+            .await
+            .unwrap_err();
+            assert_eq!(error.code, "SUPPORT_SESSION_STATE_CHANGED");
+
+            // Non-reviewer denial: the creator (even as manager)
+            // cannot review their own request.
+            let creator_manager = SessionActor {
+                user_id: "agent-user".into(),
+                ..manager.clone()
+            };
+            let error = change_session(
+                &mut sessions,
+                &creator_manager,
+                "session-2",
+                &SessionAction::Approve {
+                    expected_version: 1,
+                    reason: "Self review".into(),
+                },
+                "key-approve-self",
+            )
+            .await
+            .unwrap_err();
+            assert_eq!(error.code, "INDEPENDENT_SESSION_REVIEWER_REQUIRED");
+            assert_eq!(error.kind, FailureKind::Forbidden);
+
+            // Reject happy path on the second session.
+            let result = change_session(
+                &mut sessions,
+                &manager,
+                "session-2",
+                &SessionAction::Reject {
+                    expected_version: 1,
+                    reason: "Not now".into(),
+                },
+                "key-reject-1",
+            )
+            .await
+            .unwrap();
+            assert_eq!(result["status"], "rejected");
+            assert_eq!(result["version"], 2);
+
+            // Issue a capability on the approved session, then
+            // revoke the session: capabilities cascade to revoked
+            // with session-revoke events, session version bumped.
+            let result = change_session(
+                &mut sessions,
+                &manager,
+                "session-1",
+                &SessionAction::IssueCapability {
+                    expected_version: 2,
+                    code: CapabilityCode::CustomerOrderContext,
+                    reason: "Context needed".into(),
+                },
+                "key-issue-1",
+            )
+            .await
+            .unwrap();
+            assert_eq!(result["version"], 3);
+            change_session(
+                &mut sessions,
+                &manager,
+                "session-1",
+                &SessionAction::Revoke {
+                    expected_version: 3,
+                    reason: "Access no longer needed".into(),
+                },
+                "key-revoke-1",
+            )
+            .await
+            .unwrap();
+            let row: (String, i64) = sqlx::query_as(
+                "SELECT status,version FROM support_sessions WHERE id='session-1'",
+            )
+            .fetch_one(&mut *sessions.connection)
+            .await
+            .unwrap();
+            assert_eq!(row, ("revoked".into(), 4));
+            let capability: (String, i64) = sqlx::query_as(
+                "SELECT status,version FROM support_capabilities WHERE session_id='session-1' AND code='customer_order_context'",
+            )
+            .fetch_one(&mut *sessions.connection)
+            .await
+            .unwrap();
+            // Seeded cap-1 (v1) -> reissue bumps to v2 -> revoke to v3.
+            assert_eq!(capability, ("revoked".into(), 3));
+            let cascade_events: i64 = sqlx::query_scalar(
+                "SELECT COUNT(*) FROM support_capability_events WHERE action='session-revoke'",
+            )
+            .fetch_one(&mut *sessions.connection)
+            .await
+            .unwrap();
+            assert_eq!(cascade_events, 1);
+
+            // Executor CAS: a plan built on a stale snapshot fails
+            // at the UPDATE guard, never partially writing.
+            let snapshot = sessions.session(&manager, "session-2").await.unwrap();
+            let plan = match plan_change(
+                &manager,
+                &snapshot,
+                &SessionAction::Reject {
+                    expected_version: snapshot.version,
+                    reason: "Stale plan".into(),
+                },
+                NOW,
+            ) {
+                // session-2 is rejected (terminal): rebuild a plan
+                // shape directly against the current row instead.
+                Err(_) => {
+                    let pending = crate::domain::session::SessionSnapshot {
+                        status: crate::domain::session::SessionStatus::Pending,
+                        version: 1,
+                        ..snapshot.clone()
+                    };
+                    match plan_change(
+                        &manager,
+                        &pending,
+                        &SessionAction::Approve {
+                            expected_version: 1,
+                            reason: "Stale plan".into(),
+                        },
+                        NOW,
+                    ) {
+                        Ok(crate::domain::session::SessionPlan::Change(plan)) => plan,
+                        other => panic!("expected stale plan, got {other:?}"),
+                    }
+                }
+                Ok(crate::domain::session::SessionPlan::Change(plan)) => plan,
+                other => panic!("unexpected plan outcome {other:?}"),
+            };
+            let error = sessions
+                .commit_change(&manager, "key-cas-stale", &plan, &serde_json::json!({}))
+                .await
+                .unwrap_err();
+            assert_eq!(error.code, "SUPPORT_SESSION_CHANGED");
             tx.rollback().await.unwrap();
         })
         .await;
