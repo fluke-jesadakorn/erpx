@@ -15,3 +15,9 @@ pub use crate::adapters::feature_availability::{
     oasis_demo_staging_enabled_with, production_feature_guard, production_feature_guard_with,
     production_route_gate, scheduled_feature_predicate,
 };
+pub use crate::adapters::feature_availability_pg::{
+    PgFeatureAvailability, PgFeatureAvailabilityError, assert_production_feature_route_pg,
+    assert_production_module_enabled_pg, execute_production_feature_guard,
+    feature_availability_business_error, isolated_engineering_verification, rollout_active,
+    rollout_enabled_modules,
+};

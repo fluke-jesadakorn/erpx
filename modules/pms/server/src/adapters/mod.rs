@@ -2,6 +2,7 @@ pub mod attachment_record;
 pub(crate) mod initial_count_modules;
 pub(crate) mod scheduled_inventory_rollouts;
 pub mod feature_availability;
+pub mod feature_availability_pg;
 pub mod scheduled_legal;
 
 pub mod booking_postgres;
