@@ -10000,17 +10000,17 @@
       }
     ],
     "schemaVersion": 2,
-    "revision": 33642,
+    "revision": 33676,
     "targetBranch": "codex/rust-backend-migration",
     "planRef": "docs/production-plan.md#rust-migration-current",
     "coordinator": {
-      "runId": "run-20261210-g5-lead-r13",
+      "runId": "run-20261211-g5-lead-r14",
       "agentId": "g5-lead",
-      "startedAt": "2026-12-10T12:12:45.378Z",
-      "heartbeatAt": "2026-12-10T14:10:08.307Z",
-      "expiresAt": "2026-12-10T14:40:08.307Z",
-      "generation": 345,
-      "tokenHash": "a66e068f3167d6ac8b876ab8f6c5424baeb5582f441b923cea43fe9532c50e6b"
+      "startedAt": "2026-12-10T17:42:25.070Z",
+      "heartbeatAt": "2026-12-10T17:42:25.070Z",
+      "expiresAt": "2026-12-10T18:12:25.072Z",
+      "generation": 346,
+      "tokenHash": "456812401459311b0d3aa5369affae9a84833bd9ee298f1f39eba64c471757d5"
     },
     "coordinationPolicy": {
       "updatedAt": "2026-12-09T19:30:00Z",
@@ -361337,8 +361337,8 @@
         "done": 0
       }
     },
-    "lastCoordinatorGeneration": 345,
-    "updatedAt": "2026-12-10T14:10:08.316Z",
+    "lastCoordinatorGeneration": 346,
+    "updatedAt": "2026-12-10T17:42:25.096Z",
     "handoff": {
       "fromRun": "run-20261207-g5-lead-r34",
       "verifiedPushedCheckpoint": "639a7544b7e0013b9780112cb13790ed4239cddc",
@@ -361374,10 +361374,10 @@
       }
     },
     "lastRecovery": {
-      "previousRunId": "run-20261210-g5-lead-r12",
-      "runId": "run-20261210-g5-lead-r13",
-      "at": "2026-12-10T12:12:45.378Z",
-      "reason": "r12 lease expired 2026-12-10T12:04Z; lead reviewed WIP, HEAD, remote and active worker slices in shared checkout before recovery",
+      "previousRunId": "run-20261210-g5-lead-r13",
+      "runId": "run-20261211-g5-lead-r14",
+      "at": "2026-12-10T17:42:25.073Z",
+      "reason": "Operator directed takeover into new session. Source session ses_dae9d7ba8ffeol2PEvMPEV42Jl interrupted with 3 subagents cancelled and heartbeat confirmed stopped; ledger had 0 claimed tasks; WIP preserved as refs/takeover/wip-20261211 (e9956305a, 94 files) and will be reviewed before commit.",
       "wipReviewed": true,
       "previousRunStopped": true
     },
