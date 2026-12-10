@@ -9763,6 +9763,12 @@
         "commit": "a5e606e5f",
         "bundles": [],
         "evidence": "Commerce suite follow-up 5 (test-infra WIP still held uncommitted by design): temporalFixture('directory') now seeds ldaps connection config plus selection/observation rows with observed_at equal to the identity's, arm() updates both stamps to deadline-300000, and the deadline widened 4s -> 15s. Suite 32/9 -> 33/8 (directory-expiry rollback case passes). Remaining 8: collaboration registry SQL syntax error (work_package_obligation_facts IS syntax — follow-up in progress), POS x2 + self-service composition company registration, Messages session null, routine-history TRUE scope, standalone Routines SSO, Home Social deeper layer."
+      },
+      {
+        "at": "2026-12-10T07:31:07.401Z",
+        "commit": "f32c6308de6ccb103db446c228351c1717f8b5ea",
+        "bundles": [],
+        "evidence": "Operations guard normalization: the single operations descriptor (nativeOperationsGuard, inherited by all operations guards) now spread-merges caller context, widens to the full workflow contract, and forwards merged context with creation-default fills to assertionPlan + inner descriptor; untouched fallback preserved. Suite 7/7 under the official runner after catalogue registration, operations unit dir 334/334, tsc clean. Census of remaining variants: group A replace-not-merge (commerce, manufacturing x2, planning x2, procurement, quality x2) and group B merge-but-subset (collaboration, maintenance x3, manage-erpx, crm, projects, records, inventory, people-payroll x3, finance, pms, agent x2, marketing, pos) — commerce normalization in progress on the same session."
       }
     ],
     "historicalExecutionPlans": [
