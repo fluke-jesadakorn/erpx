@@ -97,7 +97,7 @@ use crate::adapters::expense_flow_facts::ExpenseFlowFactsActor;
 use crate::adapters::expense_ports::{PgExpenseDepartmentPort, PgExpenseIdentityPort};
 use crate::adapters::expense_route::{ExpenseDepartmentPort, ExpenseIdentityPort, RouteStepFact};
 use crate::adapters::staff_facts::staff_people;
-use erpx_platform_runtime_server::public::postgres::PgTransactionError;
+use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
 use erpx_platform_shared_server::public::{BusinessError, TimestampMillis};
 use serde_json::{Value, json};
 use sqlx::{PgConnection, Row};
@@ -519,6 +519,7 @@ pub struct OvertimePreviewInput {
     pub end_local: String,
     pub timezone: String,
     pub break_minutes: i64,
+    pub reason: String,
     pub late_explanation: String,
     pub roster_shift_id: Option<String>,
 }
@@ -795,6 +796,185 @@ impl PgOvertimeFlowFacts {
             minutes,
             reviewers,
         })
+    }
+}
+
+/// One approval step handed to the workflow open port
+/// (field-for-field the workflow `StaffApprovalStep` subset).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct OvertimeApprovalOpenStep {
+    pub user_id: String,
+    pub authority: String,
+    pub candidate_user_ids: Vec<String>,
+    pub required_role: Option<String>,
+    pub stage: Option<String>,
+    /// `JSON.stringify(step.snapshot)` when the step carries one.
+    pub snapshot_json: Option<String>,
+}
+
+/// Workflow approval-open request for one overtime submission
+/// (field-for-field the workflow `OpenOwnerApproval` subset with
+/// `kind = "overtime"` fixed; `assignee` is always `None` on the
+/// retained overtime submit path).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct OvertimeSubmissionOpenRequest {
+    pub key: String,
+    pub company_id: String,
+    pub branch_id: Option<String>,
+    pub department_id: Option<String>,
+    pub record_id: String,
+    pub phase: String,
+    pub requester_user_id: String,
+    pub assignee_user_id: Option<String>,
+    pub record_version: i64,
+    pub steps: Vec<OvertimeApprovalOpenStep>,
+    pub now: i64,
+}
+
+/// Workflow-owned approval-open port. People Payroll has no
+/// workflow dependency, so composition binds this port to the
+/// landed workflow `open_owner_approval` (instance/step writes,
+/// cycle supersede, same-key replay): identical inputs/outputs,
+/// errors propagate unchanged. The default-shaped expectation is
+/// fail-loud — an unbound port must never fabricate an instance.
+pub trait OvertimeApprovalOpenPort: Send + Sync {
+    fn open_submission<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        request: &'a OvertimeSubmissionOpenRequest,
+    ) -> PgWorkFuture<'a, String, BusinessError>;
+}
+
+/// Build the workflow open request from a submit verdict: phase
+/// and steps verbatim (the verdict already filtered
+/// `department_approval` steps for authorization), requester is
+/// the row creator, assignee `null` — exactly the retained
+/// `openApproval(key, 'overtime', id, phase, row.created_by, null,
+/// route, version)` call.
+pub fn overtime_submission_open_request(
+    key: &str,
+    actor: &OvertimeFlowFactsActor,
+    record_id: &str,
+    branch_id: Option<&str>,
+    department_id: Option<&str>,
+    row: &OvertimeSubmitRowFacts,
+    record_version: i64,
+    verdict: &OvertimeSubmitVerdict,
+    now: TimestampMillis,
+) -> OvertimeSubmissionOpenRequest {
+    OvertimeSubmissionOpenRequest {
+        key: key.to_owned(),
+        company_id: actor.company_id.clone(),
+        branch_id: branch_id.map(str::to_owned),
+        department_id: department_id.map(str::to_owned),
+        record_id: record_id.to_owned(),
+        phase: verdict.phase.to_owned(),
+        requester_user_id: row.created_by.clone(),
+        assignee_user_id: None,
+        record_version,
+        steps: verdict
+            .steps
+            .iter()
+            .map(|step| OvertimeApprovalOpenStep {
+                user_id: step.user_id.clone(),
+                authority: step.authority.clone(),
+                candidate_user_ids: step.candidate_user_ids.clone(),
+                required_role: step.required_role.clone(),
+                stage: step.stage.clone(),
+                snapshot_json: step.snapshot.as_ref().map(|v| v.to_string()),
+            })
+            .collect(),
+        now: now.get(),
+    }
+}
+
+/// Retained preview snapshot JSON (`JSON.stringify(p)` where `p`
+/// is the preview result): input fields in schema order, then
+/// `startsAt`, `endsAt`, `minutes`, `hours`, `blockers`,
+/// `canSubmit`, `reviewers`.
+pub fn overtime_preview_snapshot_json(
+    input: &OvertimePreviewInput,
+    outcome: &OvertimePreviewOutcome,
+) -> String {
+    serde_json::json!({
+        "mode": input.mode,
+        "startLocal": input.start_local,
+        "endLocal": input.end_local,
+        "timezone": input.timezone,
+        "breakMinutes": input.break_minutes,
+        "reason": input.reason,
+        "lateExplanation": input.late_explanation,
+        "rosterShiftId": input.roster_shift_id,
+        "startsAt": outcome.starts_at,
+        "endsAt": outcome.ends_at,
+        "minutes": outcome.minutes,
+        "hours": outcome.minutes as f64 / 60.0,
+        "blockers": outcome.blockers,
+        "canSubmit": outcome.can_submit,
+        "reviewers": outcome
+            .reviewers
+            .iter()
+            .map(|reviewer| serde_json::json!({
+                "stage": reviewer.stage_label,
+                "userId": reviewer.user_id,
+                "name": reviewer.name,
+            }))
+            .collect::<Vec<_>>(),
+    })
+    .to_string()
+}
+
+impl PgOvertimeFlowFacts {
+    /// Open the submission approval and persist the preview
+    /// snapshot, in retained effect order: the workflow open port
+    /// first (instance/step writes), then the people-owned
+    /// snapshot statement (`pp_overtime_stmt_3`: planned snapshot
+    /// under authorization, actuals snapshot otherwise,
+    /// `decision_note` cleared). Port errors propagate unchanged
+    /// and happen before any snapshot write. Returns the instance
+    /// id (`approval-{key}` from the bound port).
+    #[allow(clippy::too_many_arguments)]
+    pub async fn open_submission_approval<P>(
+        &self,
+        connection: &mut PgConnection,
+        port: &P,
+        key: &str,
+        actor: &OvertimeFlowFactsActor,
+        record_id: &str,
+        branch_id: Option<&str>,
+        department_id: Option<&str>,
+        row: &OvertimeSubmitRowFacts,
+        record_version: i64,
+        verdict: &OvertimeSubmitVerdict,
+        input: &OvertimePreviewInput,
+        outcome: &OvertimePreviewOutcome,
+        now: TimestampMillis,
+    ) -> TxResult<String>
+    where
+        P: OvertimeApprovalOpenPort,
+    {
+        let request = overtime_submission_open_request(
+            key,
+            actor,
+            record_id,
+            branch_id,
+            department_id,
+            row,
+            record_version,
+            verdict,
+            now,
+        );
+        let instance_id = port.open_submission(connection, &request).await?;
+
+        let stmt = crate::adapters::native_command_sql::statement("pp_overtime_stmt_3")
+            .expect("overtime snapshot statement must be registered");
+        sqlx::query(sqlx::AssertSqlSafe(stmt.sql))
+            .bind(overtime_preview_snapshot_json(input, outcome))
+            .bind(record_id)
+            .bind(verdict.authorization)
+            .execute(&mut *connection)
+            .await?;
+        Ok(instance_id)
     }
 }
 
@@ -1392,6 +1572,7 @@ mod tests {
             end_local: "2026-02-01T11:00".into(),
             timezone: "UTC".into(),
             break_minutes: 0,
+            reason: "Reason".into(),
             late_explanation: String::new(),
             roster_shift_id: None,
         }
@@ -1515,6 +1696,343 @@ mod tests {
                     "The roster reference must be one of your published assigned shifts.",
                 ]
             );
+
+            transaction.rollback().await.unwrap();
+        })
+        .await;
+    }
+
+    #[test]
+    fn submission_open_request_maps_verdict_verbatim() {
+        let actor = actor("company");
+        let row = submit_row("advance", "draft");
+        let route = submit_route();
+        let verdict = ready(overtime_submit_decision(
+            "requester-user",
+            "advance",
+            &row,
+            "e-req",
+            &route,
+            &[],
+        ));
+        let request = overtime_submission_open_request(
+            "key-1",
+            &actor,
+            "ot-1",
+            Some("branch-1"),
+            Some("dept-a"),
+            &row,
+            3,
+            &verdict,
+            now(),
+        );
+        assert_eq!(request.key, "key-1");
+        assert_eq!(request.company_id, "company");
+        assert_eq!(request.branch_id.as_deref(), Some("branch-1"));
+        assert_eq!(request.department_id.as_deref(), Some("dept-a"));
+        assert_eq!(request.record_id, "ot-1");
+        assert_eq!(request.phase, "start");
+        assert_eq!(request.requester_user_id, "requester-user");
+        assert_eq!(request.assignee_user_id, None);
+        assert_eq!(request.record_version, 3);
+        assert_eq!(request.now, NOW);
+        assert_eq!(request.steps.len(), 1);
+        assert_eq!(request.steps[0].user_id, "head-user");
+        assert_eq!(request.steps[0].stage.as_deref(), Some("department_approval"));
+        assert_eq!(request.steps[0].snapshot_json, None);
+    }
+
+    /// Test-local workflow open-port double: same-key replay returns
+    /// the existing instance; a scripted phase fails with the
+    /// workflow idempotency-conflict outcome. Records the planned
+    /// snapshot visible at call time to prove open-before-snapshot
+    /// ordering.
+    #[derive(Default)]
+    struct FakeOpenPort {
+        calls: std::sync::Mutex<Vec<OvertimeSubmissionOpenRequest>>,
+        planned_at_call: std::sync::Mutex<Vec<Option<String>>>,
+        fail_phase: Option<String>,
+    }
+
+    impl OvertimeApprovalOpenPort for FakeOpenPort {
+        fn open_submission<'a>(
+            &'a self,
+            connection: &'a mut PgConnection,
+            request: &'a OvertimeSubmissionOpenRequest,
+        ) -> PgWorkFuture<'a, String, BusinessError> {
+            Box::pin(async move {
+                self.calls.lock().unwrap().push(request.clone());
+                let planned: Option<String> = sqlx::query_scalar(
+                    "SELECT planned_snapshot::text FROM overtime_requests WHERE id=$1",
+                )
+                .bind(&request.record_id)
+                .fetch_optional(&mut *connection)
+                .await?
+                .flatten();
+                self.planned_at_call.lock().unwrap().push(planned);
+                if self.fail_phase.as_deref() == Some(request.phase.as_str()) {
+                    return Err(BusinessError::new(
+                        FailureKind::Conflict,
+                        "IDEMPOTENCY_CONFLICT",
+                        "This command key was already used for a different approval decision.",
+                    )
+                    .into());
+                }
+                let instance_id = format!("approval-{}", request.key);
+                let existing: Option<String> = sqlx::query_scalar(
+                    "SELECT id FROM approval_instances WHERE id=$1",
+                )
+                .bind(&instance_id)
+                .fetch_optional(&mut *connection)
+                .await?;
+                if existing.is_some() {
+                    return Ok(instance_id);
+                }
+                let state = if request.steps.is_empty() {
+                    "approved"
+                } else {
+                    "pending"
+                };
+                sqlx::query(
+                    "INSERT INTO approval_instances(id,company_id,branch_id,department_id,record_type,record_id,phase,cycle,requester_user_id,assignee_user_id,state,current_step,version,created_at,updated_at) VALUES($1,$2,$3,$4,'overtime',$5,$6,1,$7,$8,$9,0,1,$10,$10)",
+                )
+                .bind(&instance_id)
+                .bind(&request.company_id)
+                .bind(&request.branch_id)
+                .bind(&request.department_id)
+                .bind(&request.record_id)
+                .bind(&request.phase)
+                .bind(&request.requester_user_id)
+                .bind(&request.assignee_user_id)
+                .bind(state)
+                .bind(request.now)
+                .execute(&mut *connection)
+                .await?;
+                for (ordinal, step) in request.steps.iter().enumerate() {
+                    let pool_json = if step.candidate_user_ids.len() > 1 {
+                        Some(serde_json::to_string(&step.candidate_user_ids).unwrap())
+                    } else {
+                        None
+                    };
+                    sqlx::query(
+                        "INSERT INTO approval_steps(id,instance_id,ordinal,approver_user_id,authority,approver_pool_json,required_role,stage,route_snapshot_json) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)",
+                    )
+                    .bind(format!("{instance_id}-{ordinal}"))
+                    .bind(&instance_id)
+                    .bind(ordinal as i64)
+                    .bind(&step.user_id)
+                    .bind(&step.authority)
+                    .bind(pool_json)
+                    .bind(&step.required_role)
+                    .bind(&step.stage)
+                    .bind(&step.snapshot_json)
+                    .execute(&mut *connection)
+                    .await?;
+                }
+                Ok(instance_id)
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn open_submission_start_request_replay_and_conflict() {
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            return;
+        }
+        fixture::with_database(2, |pool| async move {
+            setup(&pool).await;
+            let mut connection = pool.raw().acquire().await.unwrap();
+            let mut transaction = connection.begin().await.unwrap();
+            let facts = PgOvertimeFlowFacts;
+            let actor = actor("company");
+            let route = facts
+                .overtime_route_steps(
+                    &mut transaction,
+                    &actor,
+                    "company",
+                    "requester-user",
+                    &[],
+                    now(),
+                )
+                .await
+                .unwrap();
+            let outcome = facts
+                .overtime_preview(
+                    &mut transaction,
+                    &actor,
+                    &preview_staff(),
+                    &preview_input(),
+                    false,
+                    None,
+                    now(),
+                )
+                .await
+                .unwrap();
+            let port = FakeOpenPort::default();
+
+            // Advance authorization: phase start, department step
+            // only, planned snapshot persisted after the open.
+            let verdict = ready(facts.submit_decision(
+                &actor,
+                "advance",
+                &submit_row("advance", "draft"),
+                "e-req",
+                &route,
+                &outcome.blockers,
+            ));
+            let instance_id = facts
+                .open_submission_approval(
+                    &mut transaction,
+                    &port,
+                    "key-1",
+                    &actor,
+                    "ot-draft",
+                    Some("branch-1"),
+                    Some("dept-a"),
+                    &submit_row("advance", "draft"),
+                    1,
+                    &verdict,
+                    &preview_input(),
+                    &outcome,
+                    now(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(instance_id, "approval-key-1");
+            assert_eq!(port.planned_at_call.lock().unwrap()[0], None);
+            let steps: Vec<(String, Option<String>, Option<String>)> = sqlx::query_as(
+                "SELECT approver_user_id,stage,state FROM approval_steps WHERE instance_id=$1 ORDER BY ordinal",
+            )
+            .bind(&instance_id)
+            .fetch_all(&mut *transaction)
+            .await
+            .unwrap();
+            assert_eq!(steps, vec![("head-user".to_owned(), Some("department_approval".to_owned()), Some("pending".to_owned()))]);
+            let planned: Value = sqlx::query_scalar(
+                "SELECT planned_snapshot FROM overtime_requests WHERE id='ot-draft'",
+            )
+            .fetch_one(&mut *transaction)
+            .await
+            .unwrap();
+            assert_eq!(planned["mode"], "advance");
+            assert_eq!(planned["minutes"], 120);
+            assert_eq!(planned["hours"].as_f64(), Some(2.0));
+            assert_eq!(planned["canSubmit"], true);
+            assert_eq!(planned["reason"], "Reason");
+            assert_eq!(planned["reviewers"][1]["stage"], "Independent HR approval");
+
+            // Same-key replay: same instance, no duplicate steps.
+            let replayed = facts
+                .open_submission_approval(
+                    &mut transaction,
+                    &port,
+                    "key-1",
+                    &actor,
+                    "ot-draft",
+                    Some("branch-1"),
+                    Some("dept-a"),
+                    &submit_row("advance", "draft"),
+                    1,
+                    &verdict,
+                    &preview_input(),
+                    &outcome,
+                    now(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(replayed, instance_id);
+            let step_count: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM approval_steps WHERE instance_id=$1",
+            )
+            .bind(&instance_id)
+            .fetch_one(&mut *transaction)
+            .await
+            .unwrap();
+            assert_eq!(step_count, 1);
+
+            // Retrospective: full route under phase request, actuals
+            // snapshot written, planned snapshot untouched.
+            let retro_verdict = ready(facts.submit_decision(
+                &actor,
+                "retrospective",
+                &submit_row("retrospective", "draft"),
+                "e-req",
+                &route,
+                &[],
+            ));
+            let retro_id = facts
+                .open_submission_approval(
+                    &mut transaction,
+                    &port,
+                    "key-2",
+                    &actor,
+                    "ot-draft",
+                    Some("branch-1"),
+                    Some("dept-a"),
+                    &submit_row("retrospective", "draft"),
+                    2,
+                    &retro_verdict,
+                    &preview_input(),
+                    &outcome,
+                    now(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(retro_id, "approval-key-2");
+            let phases: Vec<String> = sqlx::query_scalar(
+                "SELECT phase FROM approval_instances WHERE id=$1",
+            )
+            .bind(&retro_id)
+            .fetch_all(&mut *transaction)
+            .await
+            .unwrap();
+            assert_eq!(phases, ["request"]);
+            let (planned_after, actuals_after): (Value, Value) = sqlx::query_as(
+                "SELECT planned_snapshot,actuals_snapshot FROM overtime_requests WHERE id='ot-draft'",
+            )
+            .fetch_one(&mut *transaction)
+            .await
+            .unwrap();
+            assert_eq!(planned_after, planned);
+            assert_eq!(actuals_after["mode"], "advance");
+
+            // Port conflict propagates before any snapshot write.
+            let failing = FakeOpenPort {
+                fail_phase: Some("start".into()),
+                ..Default::default()
+            };
+            let error = facts
+                .open_submission_approval(
+                    &mut transaction,
+                    &failing,
+                    "key-3",
+                    &actor,
+                    "ot-draft",
+                    Some("branch-1"),
+                    Some("dept-a"),
+                    &submit_row("advance", "draft"),
+                    3,
+                    &verdict,
+                    &preview_input(),
+                    &outcome,
+                    now(),
+                )
+                .await
+                .unwrap_err();
+            match error {
+                PgTransactionError::Business(error) => {
+                    assert_eq!(error.kind, FailureKind::Conflict);
+                    assert_eq!(error.code, "IDEMPOTENCY_CONFLICT");
+                }
+                PgTransactionError::Persistence(_) => panic!("business error must stay business"),
+            }
+            let planned_final: Value = sqlx::query_scalar(
+                "SELECT planned_snapshot FROM overtime_requests WHERE id='ot-draft'",
+            )
+            .fetch_one(&mut *transaction)
+            .await
+            .unwrap();
+            assert_eq!(planned_final, planned);
 
             transaction.rollback().await.unwrap();
         })
