@@ -10,7 +10,8 @@ use crate::adapters::work_snapshot_sources::{
     QualityAlertWorkRow, QualityWorkAuthority, StaffTaskWorkRow, StockCountWorkAuthority,
     StockCountWorkRow, SupportAlertAuthority, SupportAlertWorkRows, TransferWorkAuthority,
     TransferWorkRow, approval_items, benefit_election_items, collaboration_action_items,
-    customer_access_items, customer_duplicate_items, customer_identity_items, expense_items,
+    company_business_acceptance_items, customer_access_items, customer_duplicate_items,
+    customer_identity_items, expense_items,
     field_service_items, leave_items, learning_assignment_items, legal_items,
     maintenance_items, marketing_candidate_items, operation_exception_items,
     organization_workspace_change_items, preventive_plan_items, quality_alert_items,
@@ -36,6 +37,9 @@ use erpx_identity_access_server::public::command_metadata::project_command_iam;
 use erpx_identity_access_server::public::effective_authority::AuthorizedWorkContext;
 use erpx_identity_access_server::public::work_context::WorkScopeKind;
 use erpx_maintenance_server::public::read::{read_maintenance_plans, read_maintenance_workspace};
+use erpx_organization_server::public::company_business_acceptance_work::{
+    CompanyBusinessAcceptanceWorkActor, read_company_business_acceptance_work_rows,
+};
 use erpx_organization_server::public::organization_nodes::{
     ChangeFilters, OrganizationAuthority, OrganizationCommand, OrganizationCommandActor,
     PgOrganizationNodes, read_workspace,
@@ -66,7 +70,6 @@ fn source_unavailable(error: &Error) -> bool {
 const UNAVAILABLE_SOURCES: &[&str] = &[
     "fieldFinancialWork",
     "financeExpansionWork",
-    "companyBusinessAcceptanceWork",
     "posWork",
     "crmWork",
     "projectHandoffWork",
@@ -533,6 +536,51 @@ pub async fn read_native_work_snapshot_with_domain_probe(
         }
     }
 
+    // Retained job construction: built only for non-beta actors behind
+    // the production `organization` module gate. When not applicable the
+    // source is absent, never unavailable; the owner port itself denies
+    // to empty for beta/branch/department/non-Holding/no-manage actors.
+    if domain_source_applicable(current.beta(), current.modules(), "organization", true) {
+        let selected = current.selection();
+        let workspace = selected.workspace();
+        let assignment = selected.assignment();
+        let actor = CompanyBusinessAcceptanceWorkActor {
+            user_id: current.user_id().as_str().to_owned(),
+            company_id: workspace.company_id.as_str().to_owned(),
+            assignment_id: assignment.id.as_str().to_owned(),
+            branch_id: workspace
+                .branch_id
+                .as_ref()
+                .map(|id| id.as_str().to_owned()),
+            department_id: workspace
+                .department_id
+                .as_ref()
+                .map(|id| id.as_str().to_owned()),
+            scope_kind: match assignment.scope_kind {
+                WorkScopeKind::Holding => "holding",
+                WorkScopeKind::Branch => "branch",
+                WorkScopeKind::Department => "department",
+            }
+            .to_owned(),
+            beta: current.beta(),
+            has_organization_manage: current.has_permission("organization.manage"),
+            person_user_ids: current
+                .command_iam_metadata()
+                .person_user_ids
+                .iter()
+                .map(|id| id.as_str().to_owned())
+                .collect(),
+        };
+        match read_company_business_acceptance_work_rows(&mut *connection, &actor, now.get()).await
+        {
+            Ok(rows) => items.extend(company_business_acceptance_items(&rows, &actor)),
+            Err(error) if source_unavailable(&error) => {
+                degraded_sources.push("companyBusinessAcceptanceWork");
+            }
+            Err(error) => return Err(error),
+        }
+    }
+
     if let Some(probe) = probe {
         let workspace = current.selection().workspace();
         let branch_id = workspace.branch_id.as_ref().map(|id| id.as_str());
@@ -857,7 +905,10 @@ pub async fn read_native_work_snapshot_with_domain_probe(
     unavailable_sources.retain(|source| {
         !matches!(
             *source,
-            "maintenanceWork" | "preventivePlanWork" | "organizationChangeWork"
+            "maintenanceWork"
+                | "preventivePlanWork"
+                | "organizationChangeWork"
+                | "companyBusinessAcceptanceWork"
         )
     });
     unavailable_sources.extend(domain_unavailable_labels(
@@ -964,6 +1015,7 @@ mod tests {
                     "maintenanceWork"
                         | "preventivePlanWork"
                         | "organizationChangeWork"
+                        | "companyBusinessAcceptanceWork"
                         | "legalWork"
                         | "supportAlertWork"
                         | "supportPolicyWork"
@@ -1115,6 +1167,24 @@ mod tests {
         for name in probe_work_unavailable_labels(false, &all, false) {
             assert!(!UNAVAILABLE_SOURCES.contains(&name), "{name}");
         }
+    }
+
+    #[test]
+    fn company_business_acceptance_applicability_mirrors_retained_job_construction() {
+        // Retained: built only for non-beta actors behind the production
+        // `organization` module gate. Not applicable = absent, never
+        // unavailable (the static gap list no longer carries the source;
+        // a degraded applicable read surfaces once via degraded_sources).
+        let org = modules(&["organization"]);
+        assert!(domain_source_applicable(false, &org, "organization", true));
+        assert!(!domain_source_applicable(true, &org, "organization", true));
+        assert!(!domain_source_applicable(
+            false,
+            &modules(&["finance"]),
+            "organization",
+            true
+        ));
+        assert!(!UNAVAILABLE_SOURCES.contains(&"companyBusinessAcceptanceWork"));
     }
 
     #[tokio::test]

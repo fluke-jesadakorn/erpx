@@ -15,6 +15,10 @@ use erpx_learning_server::public::learning::AssignmentRow;
 use erpx_maintenance_server::public::read::{MaintenancePlanRow, MaintenanceWorkRow};
 use erpx_marketing_server::public::lead_candidate::MarketingLeadCandidateRow;
 use erpx_operations_server::public::field_exceptions::ExceptionWork;
+use erpx_organization_server::public::company_business_acceptance_work::{
+    CompanyBusinessAcceptanceWorkActor, CompanyBusinessAcceptanceWorkRow,
+    company_business_acceptance_work_item,
+};
 use erpx_organization_server::public::organization_nodes::{
     ChangeRow, NodeChangeState, WorkspaceChange,
 };
@@ -992,6 +996,40 @@ pub fn organization_workspace_change_items(
                     change.id, change.id
                 ),
             }
+        })
+        .collect()
+}
+
+/// Mirrors `companyBusinessAcceptanceWork`: the owner port already carries
+/// the retained presentation (title/detail/status/queue/canAct/responsible/
+/// nextAction/relationships, no blocker, due date or action kind); the
+/// retained row id is the Company id. Draft/revoked rows were already
+/// filtered owner-side and are dropped again by the retained mapper.
+pub fn company_business_acceptance_items(
+    rows: &[CompanyBusinessAcceptanceWorkRow],
+    actor: &CompanyBusinessAcceptanceWorkActor,
+) -> Vec<WorkItemFact> {
+    rows.iter()
+        .filter_map(|row| company_business_acceptance_work_item(row, actor))
+        .map(|item| WorkItemFact {
+            id: format!("{}:{}", item.kind, item.id),
+            kind: item.kind.into(),
+            queue: queue(item.queue.as_str()),
+            can_act: Some(item.can_act),
+            action_kind: None,
+            relationships: item.relationships.iter().map(|value| value.to_string()).collect(),
+            updated_at: item.updated_at,
+            source_id: Some(item.id.clone()),
+            presentation: Some(WorkItemPresentation {
+                title: item.title.into(),
+                detail: item.detail,
+                status: item.status,
+                due_at: None,
+                responsible_queue: item.responsible_queue.into(),
+                next_action: item.next_action.into(),
+                blocker: None,
+            }),
+            href: item.href.into(),
         })
         .collect()
 }
@@ -2231,6 +2269,79 @@ mod tests {
         let waiting = maintenance_items(&[row], "someone", false);
         assert_eq!(waiting[0].queue, WorkQueue::Waiting);
         assert_eq!(waiting[0].relationships, ["team"]);
+    }
+
+    #[test]
+    fn company_business_acceptance_rows_follow_owner_presentation() {
+        use erpx_organization_server::public::company_business_acceptance_work::{
+            CompanyBusinessAcceptanceWorkActor, CompanyBusinessAcceptanceWorkRow,
+        };
+        let actor = CompanyBusinessAcceptanceWorkActor {
+            user_id: "reviewer".into(),
+            company_id: "company".into(),
+            assignment_id: "grant".into(),
+            branch_id: None,
+            department_id: None,
+            scope_kind: "holding".into(),
+            beta: false,
+            has_organization_manage: true,
+            person_user_ids: Vec::new(),
+        };
+        let row = CompanyBusinessAcceptanceWorkRow {
+            company_id: "company".into(),
+            status: "submitted".into(),
+            version: 2,
+            requested_by: "owner".into(),
+            reviewed_by: None,
+            requested_at: 100,
+            reviewed_at: None,
+            reason: "Readiness reviewed".into(),
+            review_reason: None,
+            updated_at: 100,
+        };
+        let items = company_business_acceptance_items(&[row.clone()], &actor);
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].id, "company_business_acceptance:company");
+        assert_eq!(items[0].kind, "company_business_acceptance");
+        assert_eq!(items[0].queue, WorkQueue::Todo);
+        assert_eq!(items[0].can_act, Some(true));
+        assert_eq!(items[0].action_kind, None);
+        assert_eq!(items[0].relationships, ["approval"]);
+        assert_eq!(items[0].updated_at, 100);
+        assert_eq!(items[0].source_id.as_deref(), Some("company"));
+        assert_eq!(
+            items[0].href,
+            "/settings/business-readiness#company-setup-acceptance"
+        );
+        let presentation = items[0].presentation.as_ref().unwrap();
+        assert_eq!(presentation.title, "Company setup acceptance");
+        assert_eq!(
+            presentation.detail,
+            "Review the Company setup evidence and accept or return it."
+        );
+        assert_eq!(presentation.status, "submitted");
+        assert_eq!(presentation.due_at, None);
+        assert_eq!(presentation.responsible_queue, "Company administrator");
+        assert_eq!(presentation.next_action, "Accept or return Company setup");
+        assert_eq!(presentation.blocker, None);
+
+        // Draft rows are filtered by the retained mapper owner-side.
+        let mut draft = row.clone();
+        draft.status = "draft".into();
+        assert!(company_business_acceptance_items(&[draft], &actor).is_empty());
+
+        // The requester sees their rejected row as correction work.
+        let mut requester = actor.clone();
+        requester.user_id = "owner".into();
+        let mut rejected = row;
+        rejected.status = "rejected".into();
+        let items = company_business_acceptance_items(&[rejected], &requester);
+        assert_eq!(items[0].queue, WorkQueue::Todo);
+        assert_eq!(items[0].relationships, ["requested"]);
+        assert_eq!(
+            items[0].presentation.as_ref().unwrap().next_action,
+            "Correct the Company setup evidence"
+        );
     }
 
     #[test]
