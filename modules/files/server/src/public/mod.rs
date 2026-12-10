@@ -40,6 +40,7 @@ pub mod field_visit_bind;
 pub mod finance_operations_policy;
 pub mod quality_hold_policy;
 pub mod remaining_operational_policy;
+pub mod sensitive_policy;
 pub mod record_version_receipts;
 
 pub mod field_visit_intake;
