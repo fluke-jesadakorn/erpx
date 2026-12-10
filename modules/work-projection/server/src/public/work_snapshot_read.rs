@@ -5,12 +5,13 @@ pub use crate::adapters::work_snapshot_read::{
     STOCK_COUNT_WORK_LABEL, TRANSFER_WORK_LABEL,
 };
 pub use crate::adapters::work_snapshot_sources::{
-    BenefitWorkRows, CustomerAccessWorkRows, EmployeeRequestWorkPresentationRow,
-    ExpenseWorkAuthority, ExpenseWorkRow, FieldFinancialWorkRows, FinanceExpansionWorkRows,
+    BenefitWorkRows, CrmWorkPresentationRow, CustomerAccessWorkRows,
+    CustomerFollowupWorkPresentationRow, EmployeeRequestWorkPresentationRow, ExpenseWorkAuthority,
+    ExpenseWorkRow, FieldFinancialWorkRows, FinanceExpansionWorkRows,
     LandedCostWorkPresentationRow, LeaveWorkRow, LegalWorkRows,
     ManufacturingWorkPresentationRow, OvertimeWorkPresentationRow, PmsWorkPresentationRow,
     PmsWorkPurchaseTransport, PmsWorkRows, PosWorkPresentationRow, PosWorkRows,
     ProjectHandoffWorkPresentationRow, QualityAlertWorkRow, RefundWorkRows, StaffTaskWorkRow,
     StockCountWorkAuthority, StockCountWorkRow, SupplierBillWorkRows, SupportAlertWorkRows,
-    TalentWorkPresentationRow, TransferWorkAuthority, TransferWorkRow,
+    TalentWorkPresentationRow, TransitWorkPresentationRow, TransferWorkAuthority, TransferWorkRow,
 };
