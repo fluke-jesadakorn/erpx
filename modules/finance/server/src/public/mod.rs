@@ -137,6 +137,7 @@ pub mod sales_receipts;
 pub mod sales_invoice_edit;
 
 pub mod finance_invoice_read;
+pub mod invoice_flow;
 pub mod journal_flow_guard;
 
 pub mod finance_setup;

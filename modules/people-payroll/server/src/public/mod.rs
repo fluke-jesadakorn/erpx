@@ -35,6 +35,7 @@ pub mod field_service_workspace;
 pub mod learning_person;
 pub mod operations_people;
 pub mod service_count_flow_people;
+pub mod spending_users;
 
 pub mod staff_facts;
 

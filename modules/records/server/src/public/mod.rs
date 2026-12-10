@@ -7,6 +7,7 @@ pub mod request_ai_drain;
 pub mod commerce_request_links;
 pub mod commerce_selected_request;
 pub mod employee_request_source;
+pub mod flow_routing_request;
 pub mod employee_request_save;
 pub mod employee_request_attachment;
 

@@ -10,6 +10,7 @@ pub(crate) mod field_attachment_routing;
 pub(crate) mod field_history_candidates;
 pub(crate) mod field_history_money_lines;
 pub(crate) mod finance_invoice_read;
+pub(crate) mod invoice_flow;
 pub(crate) mod journal_flow_guard;
 pub(crate) mod finance_opening;
 pub(crate) mod finance_reports;

@@ -34,6 +34,7 @@ pub(crate) mod field_service_workspace;
 pub(crate) mod learning_person;
 pub(crate) mod operations_people;
 pub(crate) mod service_count_flow_people;
+pub(crate) mod spending_users;
 
 pub(crate) mod staff_facts;
 
