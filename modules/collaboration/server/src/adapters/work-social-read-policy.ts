@@ -76,7 +76,19 @@ export async function workSocialPresentation(database:SqlDatabase,actor:StaffAct
  const enforcedProjectRead=(purpose:CapabilityPurpose)=>project==='enforced'?projectOnlyReadWhere(purpose):'TRUE';
  const ownerDecision=(purpose:CapabilityPurpose)=>mode==='enforced'?`(${purchasedReadWhere(project==='enforced',false,operationalHandoverReceiptPredicate('p'),purpose)}) AND ${socialPurchaseActorExists(`NOT (${operationalHandoverReceiptPredicate('p')}) OR ${project!=='enforced'?'TRUE':`NOT EXISTS(${projectPurchaseSourceAbsent(sourceRows,projectSocialPurchaseSources,purchasedCapabilityPredicate('p.company_id','projects.handover',purpose,'social_purchase_actor.now_ms'))})`}`)}`:enforcedProjectRead(purpose);
  const decision=(purpose:CapabilityPurpose)=>`(${ownerDecision(purpose)}) AND ${enforcedProjectRead(purpose)} AND ${pms==='enforced'?pmsRead(purpose):'TRUE'}`;
- const rows=(await nativeOwnerReadAll<{id:string;new_work:boolean;settle_existing:boolean;history:boolean}>(database,actor.companyId,'work_social_presentation_decisions',[...scope.args,JSON.stringify(ids),actor.companyId,actor.userId,Date.now(),Date.now(),actor.assignmentId],{ctePrefix:scope.prefix,runtimePredicate:`(${decision('new-work')}) new_work,(${decision('settle-existing')}) settle_existing,(${decision('history')}) history`})).results;
+ // One read per purpose: the composite runtimePredicate (three decision
+ // expansions) exceeds the native notification-statement body bound
+ // (32KB, measured ~76KB for the predicate alone). Each split read carries
+ // the identical scope args/ids/now binds inside the same caller tx, and
+ // rows merge by post id — the Rust template and fence are unchanged.
+ const decisionNow=Date.now();
+ const decisionValues=[...scope.args,JSON.stringify(ids),actor.companyId,actor.userId,decisionNow,decisionNow,actor.assignmentId];
+ const readPurpose=async(purpose:CapabilityPurpose,alias:'new_work'|'settle_existing'|'history')=>{
+  const rows=(await nativeOwnerReadAll<{id:string;[alias:string]:unknown}>(database,actor.companyId,'work_social_presentation_decisions',decisionValues,{ctePrefix:scope.prefix,runtimePredicate:`(${decision(purpose)}) ${alias}`})).results;
+  return new Map(rows.map(row=>[row.id,row[alias]===true]));
+ };
+ const newWorkById=await readPurpose('new-work','new_work'),settleExistingById=await readPurpose('settle-existing','settle_existing'),historyById=await readPurpose('history','history');
+ const rows=[...new Set([...newWorkById.keys(),...settleExistingById.keys(),...historyById.keys()])].map(id=>({id,new_work:newWorkById.get(id)??false,settle_existing:settleExistingById.get(id)??false,history:historyById.get(id)??false}));
  return {context,purchase,posts:Object.fromEntries(rows.map(row=>[row.id,{newWork:row.new_work,settleExisting:row.settle_existing,history:row.history,revision,createTask:row.new_work&&taskReady&&accesses['work.actions'].newWork}]))};
 }
 export async function requireWorkSocialRead(database:SqlDatabase,actor:Reader,id:string){
