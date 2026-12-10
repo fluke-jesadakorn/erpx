@@ -195,6 +195,7 @@ macro_rules! unbound_probe_rows {
 #[derive(Clone)]
 struct OtherFlowStub {
     bound: bool,
+    decoration: Option<EnrichedFlowFact>,
 }
 
 impl DomainWorkProbe for OtherFlowStub {
@@ -348,12 +349,21 @@ impl DomainWorkProbe for OtherFlowStub {
                         can_manage: false,
                         current_key: Some("submitted".into()),
                         state: Some("submitted".into()),
+                        route_blocked_reason: None,
                     },
-                    current_key: Some("submitted".into()),
-                    state: "submitted".into(),
                 })
                 .collect())
         })
+    }
+
+    fn enriched_flow_facts<'a>(
+        &'a self,
+        _connection: &'a mut PgConnection,
+        _current: &'a AuthorizedWorkContext,
+        _now: TimestampMillis,
+        refs: &'a [(String, String)],
+    ) -> PgWorkFuture<'a, Vec<Option<EnrichedFlowFact>>, BusinessError> {
+        Box::pin(async move { Ok(vec![self.decoration.clone(); refs.len()]) })
     }
 }
 
@@ -369,7 +379,10 @@ async fn other_flow_stub_probe_flows_and_unbound_reports_once() {
             seed(&holding).await;
             let now = clock.now();
 
-            let bound = OtherFlowStub { bound: true };
+            let bound = OtherFlowStub {
+                bound: true,
+                decoration: None,
+            };
             authorizer
                 .execute_with_sources(
                     "acme.example.test",
@@ -378,6 +391,7 @@ async fn other_flow_stub_probe_flows_and_unbound_reports_once() {
                     read_request(),
                     ReadSources,
                     move |connection, current| {
+                        let bound = bound.clone();
                         Box::pin(async move {
                             let snapshot = read_native_work_snapshot_with_domain_probe(
                                 connection,
@@ -411,7 +425,10 @@ async fn other_flow_stub_probe_flows_and_unbound_reports_once() {
                 .await
                 .unwrap();
 
-            let unbound = OtherFlowStub { bound: false };
+            let unbound = OtherFlowStub {
+                bound: false,
+                decoration: None,
+            };
             authorizer
                 .execute_with_sources(
                     "acme.example.test",
@@ -420,6 +437,7 @@ async fn other_flow_stub_probe_flows_and_unbound_reports_once() {
                     read_request(),
                     ReadSources,
                     move |connection, current| {
+                        let unbound = unbound.clone();
                         Box::pin(async move {
                             let snapshot = read_native_work_snapshot_with_domain_probe(
                                 connection,
@@ -613,9 +631,8 @@ impl DomainWorkProbe for RealJournalProbe {
                         can_manage: false,
                         current_key: Some("in_review".into()),
                         state: Some("in_review".into()),
+                        route_blocked_reason: None,
                     },
-                    current_key: Some("in_review".into()),
-                    state: "in_review".into(),
                 })
                 .collect())
         })
@@ -654,6 +671,7 @@ async fn other_flow_real_journal_rows_flow_into_snapshot() {
                     read_request(),
                     ReadSources,
                     move |connection, current| {
+                        let probe = probe.clone();
                         Box::pin(async move {
                             let snapshot = read_native_work_snapshot_with_domain_probe(
                                 connection,
@@ -851,9 +869,8 @@ impl DomainWorkProbe for CountingOtherFlowProbe {
                         can_manage: false,
                         current_key: Some("submitted".into()),
                         state: Some("submitted".into()),
+                        route_blocked_reason: None,
                     },
-                    current_key: Some("submitted".into()),
-                    state: "submitted".into(),
                 })
                 .collect())
         })
@@ -898,6 +915,7 @@ async fn other_flow_beta_context_reads_nothing() {
                     },
                     ReadSources,
                     move |connection, current| {
+                        let probe = probe.clone();
                         Box::pin(async move {
                             assert!(current.beta(), "fixture company must derive beta");
                             let snapshot = read_native_work_snapshot_with_domain_probe(
@@ -935,6 +953,157 @@ async fn other_flow_beta_context_reads_nothing() {
                 0,
                 "beta must return before any flow resolution"
             );
+        })
+        .await;
+    })
+    .await;
+}
+
+fn blocking_decoration_fact() -> EnrichedFlowFact {
+    EnrichedFlowFact {
+        can_act: false,
+        has_current: false,
+        current_action: None,
+        current_team_name: None,
+        current_primary: None,
+        blocker: Some("Finance period is closed".into()),
+        step_primary_user_ids: Vec::new(),
+        history_actor_names: Vec::new(),
+        history_actor_user_ids: Vec::new(),
+        can_manage: false,
+        current_key: None,
+        state: Some("blocked".into()),
+        route_blocked_reason: None,
+    }
+}
+
+/// Decoration at snapshot assembly: a bound probe whose enriched
+/// facts carry a blocker decorates the non-exempt order item
+/// (`category=setup`, setupReason, assigned stripped, queue kept,
+/// JSON gains the additive fields); the same probe with `None`
+/// facts leaves the item byte-identical undecorated.
+#[tokio::test]
+async fn other_flow_decoration_setup_category_and_none_passthrough() {
+    fixture::with_database(2, |control| async move {
+        fixture::with_database(2, move |holding| async move {
+            let (authorizer, clock) = setup(&control, &holding).await;
+            seed(&holding).await;
+            let now = clock.now();
+
+            let decorated = OtherFlowStub {
+                bound: true,
+                decoration: Some(blocking_decoration_fact()),
+            };
+            authorizer
+                .execute_with_sources(
+                    "acme.example.test",
+                    proof(),
+                    input(),
+                    read_request(),
+                    ReadSources,
+                    move |connection, current| {
+                        let decorated = decorated.clone();
+                        Box::pin(async move {
+                            let snapshot = read_native_work_snapshot_with_domain_probe(
+                                connection,
+                                current,
+                                now,
+                                Some(&decorated),
+                            )
+                            .await?;
+                            let item = snapshot
+                                .items
+                                .iter()
+                                .find(|item| item.id == "order-1")
+                                .expect("decorated order item");
+                            assert_eq!(item.category.as_deref(), Some("setup"));
+                            assert_eq!(
+                                item.setup_reason.as_deref(),
+                                Some("Finance period is closed")
+                            );
+                            assert_eq!(item.queue, WorkQueue::Todo);
+                            assert_eq!(item.can_act, Some(true));
+                            assert_eq!(item.relationships, vec!["requested".to_owned()]);
+                            let presentation = item.presentation.as_ref().unwrap();
+                            assert_eq!(
+                                presentation.blocker.as_deref(),
+                                Some("Finance period is closed")
+                            );
+                            let json =
+                                erpx_work_projection_server::public::work_snapshot_http::native_work_snapshot_json(
+                                    &snapshot,
+                                );
+                            let json_item = json["items"]
+                                .as_array()
+                                .unwrap()
+                                .iter()
+                                .find(|value| value["id"] == "order-1")
+                                .unwrap();
+                            assert_eq!(json_item["category"], "setup");
+                            assert_eq!(json_item["setupReason"], "Finance period is closed");
+                            Ok(())
+                        })
+                    },
+                )
+                .await
+                .unwrap();
+
+            let undecorated = OtherFlowStub {
+                bound: true,
+                decoration: None,
+            };
+            authorizer
+                .execute_with_sources(
+                    "acme.example.test",
+                    proof(),
+                    input(),
+                    read_request(),
+                    ReadSources,
+                    move |connection, current| {
+                        let undecorated = undecorated.clone();
+                        Box::pin(async move {
+                            let snapshot = read_native_work_snapshot_with_domain_probe(
+                                connection,
+                                current,
+                                now,
+                                Some(&undecorated),
+                            )
+                            .await?;
+                            let item = snapshot
+                                .items
+                                .iter()
+                                .find(|item| item.id == "order-1")
+                                .expect("undecorated order item");
+                            assert_eq!(item.category, None);
+                            assert_eq!(item.setup_reason, None);
+                            assert_eq!(item.queue, WorkQueue::Todo);
+                            assert_eq!(item.can_act, Some(true));
+                            assert_eq!(
+                                item.relationships,
+                                vec!["requested".to_owned(), "assigned".to_owned()]
+                            );
+                            assert_eq!(
+                                item.presentation.as_ref().unwrap().blocker,
+                                None
+                            );
+                            let json =
+                                erpx_work_projection_server::public::work_snapshot_http::native_work_snapshot_json(
+                                    &snapshot,
+                                );
+                            let json_item = json["items"]
+                                .as_array()
+                                .unwrap()
+                                .iter()
+                                .find(|value| value["id"] == "order-1")
+                                .unwrap();
+                            assert!(json_item.get("category").is_none());
+                            assert!(json_item.get("setupReason").is_none());
+                            Ok(())
+                        })
+                    },
+                )
+                .await
+                .unwrap();
         })
         .await;
     })
