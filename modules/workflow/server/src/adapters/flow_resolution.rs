@@ -2315,9 +2315,18 @@ async fn resolve_document_inner(
             }
         }
         if want_steps {
+            // Retained `FlowStep.primary` rule: the selected user is
+            // the primary only when they are among the step's
+            // candidates; a saved/configured selection outside the
+            // candidate pool resolves to null, which is also what
+            // drives the step blocker above.
             step_facts.push(crate::domain::flow_resolution::OrderFlowStepFact {
                 key: step.key.clone(),
-                primary_user_id: selected_principal.map(str::to_owned),
+                primary_user_id: if has_primary {
+                    selected_principal.map(str::to_owned)
+                } else {
+                    None
+                },
                 primary_name: None,
                 blocker: blocker.clone(),
             });
@@ -6227,6 +6236,34 @@ mod tests {
                 .expect("invoicing step");
             assert_eq!(invoicing.primary_user_id.as_deref(), Some("prep-user"));
             assert_eq!(invoicing.primary_name.as_deref(), Some("Prep User"));
+            assert_eq!(
+                invoicing.blocker.as_deref(),
+                Some("Supplier invoice matching requires independent review or supplier correction before AP preparation.")
+            );
+
+            // Non-candidate saved primary resolves to null (retained
+            // FlowStep.primary rule): a saved route primary naming
+            // mgr-user (known staff, not an invoicing candidate)
+            // yields no primary and no display name, while the
+            // definition blocker is preserved.
+            sqlx::query(
+                "INSERT INTO flow_routes(company_id,kind,record_id,version,defaults_revision,steps_json,created_at) VALUES \
+                 ('company','order','order-inv',1,0,'{\"invoicing\":{\"primaryUserId\":\"mgr-user\",\"teamName\":\"Company\",\"defaultRevision\":0}}',1)",
+            )
+            .execute(&mut *transaction)
+            .await
+            .unwrap();
+            let steps = order
+                .resolve_order_steps(&mut transaction, &actor("a-owner"), "order-inv", now())
+                .await
+                .unwrap()
+                .expect("order steps");
+            let invoicing = steps
+                .iter()
+                .find(|step| step.key == "invoicing")
+                .expect("invoicing step");
+            assert_eq!(invoicing.primary_user_id, None);
+            assert_eq!(invoicing.primary_name, None);
             assert_eq!(
                 invoicing.blocker.as_deref(),
                 Some("Supplier invoice matching requires independent review or supplier correction before AP preparation.")

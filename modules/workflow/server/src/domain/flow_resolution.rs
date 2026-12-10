@@ -689,7 +689,8 @@ pub struct OrderFlowFacts {
 /// the step key, its selected primary (canonical user id +
 /// display name) and its effective blocker. Steps are returned
 /// for every defined step in retained order; `primary_user_id`
-/// is `None` when no candidate could be selected.
+/// is `None` when the selected user is not among the step's
+/// candidates (the retained `FlowStep.primary` null rule).
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct OrderFlowStepFact {
     pub key: String,
