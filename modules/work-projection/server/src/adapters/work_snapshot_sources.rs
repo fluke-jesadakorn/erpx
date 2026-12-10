@@ -1210,6 +1210,278 @@ pub fn overtime_items(rows: &[OvertimeWorkPresentationRow]) -> Vec<WorkItemFact>
         .collect()
 }
 
+/// One already-presented Project handoff row. Work Projection does not
+/// depend on the Projects crate: the composition binding reads the
+/// owner rows, applies the retained presentation plus the
+/// `projects.handover` purchase overlay (`purchase_can_act` /
+/// `purchase_queue`), and converts field-for-field into this transport
+/// row (`action_kind` is the retained `"approval"`; the retained
+/// `source.version` has no availability-fact field and is not carried).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ProjectHandoffWorkPresentationRow {
+    pub id: String,
+    pub kind: String,
+    pub title: String,
+    pub detail: String,
+    pub href: String,
+    pub status: String,
+    pub updated_at: i64,
+    pub queue: String,
+    pub can_act: bool,
+    pub action_kind: String,
+    pub responsible_queue: String,
+    pub next_action: String,
+    pub relationships: Vec<String>,
+}
+
+/// Mirrors `projectHandoffWork` presentation rows into availability facts.
+pub fn project_handoff_items(rows: &[ProjectHandoffWorkPresentationRow]) -> Vec<WorkItemFact> {
+    rows.iter()
+        .map(|row| WorkItemFact {
+            id: format!("{}:{}", row.kind, row.id),
+            kind: row.kind.clone(),
+            queue: queue(&row.queue),
+            can_act: Some(row.can_act),
+            action_kind: Some(row.action_kind.clone()),
+            relationships: row.relationships.clone(),
+            updated_at: row.updated_at,
+            source_id: Some(row.id.clone()),
+            presentation: Some(WorkItemPresentation {
+                title: row.title.clone(),
+                detail: row.detail.clone(),
+                status: row.status.clone(),
+                due_at: None,
+                responsible_queue: row.responsible_queue.clone(),
+                next_action: row.next_action.clone(),
+                blocker: None,
+            }),
+            href: row.href.clone(),
+        })
+        .collect()
+}
+
+/// One already-presented landed-cost row. Work Projection does not
+/// depend on the Inventory crate: the composition binding reads the
+/// owner rows, applies `landed_cost_work_item`, and converts
+/// field-for-field into this transport row (`due_at` is the owner
+/// epoch-millis fact; `0` means unparseable and maps to no due date).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct LandedCostWorkPresentationRow {
+    pub id: String,
+    pub kind: String,
+    pub title: String,
+    pub detail: String,
+    pub href: String,
+    pub status: String,
+    pub updated_at: i64,
+    pub queue: String,
+    pub can_act: bool,
+    pub action_kind: String,
+    pub due_at: i64,
+    pub responsible_queue: String,
+    pub next_action: String,
+    pub relationships: Vec<String>,
+}
+
+/// Mirrors `landedCostWork` presentation rows into availability facts.
+pub fn landed_cost_items(rows: &[LandedCostWorkPresentationRow]) -> Vec<WorkItemFact> {
+    rows.iter()
+        .map(|row| WorkItemFact {
+            id: format!("{}:{}", row.kind, row.id),
+            kind: row.kind.clone(),
+            queue: queue(&row.queue),
+            can_act: Some(row.can_act),
+            action_kind: Some(row.action_kind.clone()),
+            relationships: row.relationships.clone(),
+            updated_at: row.updated_at,
+            source_id: Some(row.id.clone()),
+            presentation: Some(WorkItemPresentation {
+                title: row.title.clone(),
+                detail: row.detail.clone(),
+                status: row.status.clone(),
+                due_at: (row.due_at != 0).then_some(row.due_at),
+                responsible_queue: row.responsible_queue.clone(),
+                next_action: row.next_action.clone(),
+                blocker: None,
+            }),
+            href: row.href.clone(),
+        })
+        .collect()
+}
+
+/// One already-presented talent application row. Work Projection does
+/// not depend on the Talent crate: the composition binding applies the
+/// `recruit.applications` history gate and purchase overlay
+/// (`talent_work_items`) and converts field-for-field. The retained
+/// item carries no responsible queue, due date or action kind, so
+/// `responsible_queue` is the empty string and none is invented.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TalentWorkPresentationRow {
+    pub id: String,
+    pub kind: String,
+    pub title: String,
+    pub detail: String,
+    pub href: String,
+    pub status: String,
+    pub updated_at: i64,
+    pub queue: String,
+    pub can_act: bool,
+    pub next_action: String,
+    pub responsible_queue: String,
+    pub blocker: Option<String>,
+    pub relationships: Vec<String>,
+}
+
+/// Mirrors `talentWork` presentation rows into availability facts.
+pub fn talent_items(rows: &[TalentWorkPresentationRow]) -> Vec<WorkItemFact> {
+    rows.iter()
+        .map(|row| WorkItemFact {
+            id: format!("{}:{}", row.kind, row.id),
+            kind: row.kind.clone(),
+            queue: queue(&row.queue),
+            can_act: Some(row.can_act),
+            action_kind: None,
+            relationships: row.relationships.clone(),
+            updated_at: row.updated_at,
+            source_id: Some(row.id.clone()),
+            presentation: Some(WorkItemPresentation {
+                title: row.title.clone(),
+                detail: row.detail.clone(),
+                status: row.status.clone(),
+                due_at: None,
+                responsible_queue: row.responsible_queue.clone(),
+                next_action: row.next_action.clone(),
+                blocker: row.blocker.clone(),
+            }),
+            href: row.href.clone(),
+        })
+        .collect()
+}
+
+/// One already-presented manufacturing order row. Work Projection does
+/// not depend on the Manufacturing crate: the composition binding
+/// applies both retained purchase-history stages
+/// (`manufacturing_work_items`) and converts field-for-field. The
+/// retained item carries no responsible queue, due date or action
+/// kind, so `responsible_queue` is the empty string and none is
+/// invented.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ManufacturingWorkPresentationRow {
+    pub id: String,
+    pub kind: String,
+    pub title: String,
+    pub detail: String,
+    pub href: String,
+    pub status: String,
+    pub updated_at: i64,
+    pub queue: String,
+    pub can_act: bool,
+    pub next_action: String,
+    pub responsible_queue: String,
+    pub blocker: Option<String>,
+    pub relationships: Vec<String>,
+}
+
+/// Mirrors `manufacturingWork` presentation rows into availability facts.
+pub fn manufacturing_items(rows: &[ManufacturingWorkPresentationRow]) -> Vec<WorkItemFact> {
+    rows.iter()
+        .map(|row| WorkItemFact {
+            id: format!("{}:{}", row.kind, row.id),
+            kind: row.kind.clone(),
+            queue: queue(&row.queue),
+            can_act: Some(row.can_act),
+            action_kind: None,
+            relationships: row.relationships.clone(),
+            updated_at: row.updated_at,
+            source_id: Some(row.id.clone()),
+            presentation: Some(WorkItemPresentation {
+                title: row.title.clone(),
+                detail: row.detail.clone(),
+                status: row.status.clone(),
+                due_at: None,
+                responsible_queue: row.responsible_queue.clone(),
+                next_action: row.next_action.clone(),
+                blocker: row.blocker.clone(),
+            }),
+            href: row.href.clone(),
+        })
+        .collect()
+}
+
+/// One already-presented POS row. Work Projection does not depend on
+/// the POS crate: the composition binding applies `pos_work_items`
+/// (history gate + settle-existing drain overlay) and converts
+/// field-for-field. `category` is the retained queue discriminator
+/// (`cash`/`refund`/`shift`/`job`); the availability fact has no
+/// category field, so the WP mapper does not consume it — it is
+/// carried only to keep the transport contract explicit. The retained
+/// item carries no blocker, due date, next action, responsible queue
+/// or action kind, so none is invented here.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PosWorkPresentationRow {
+    pub id: String,
+    pub kind: String,
+    pub category: String,
+    pub title: String,
+    pub detail: String,
+    pub href: String,
+    pub status: String,
+    pub updated_at: i64,
+    pub queue: String,
+    pub can_act: bool,
+    pub relationships: Vec<String>,
+}
+
+/// One bound `posWork` read: the POS owner rows already presented,
+/// followed by the composition-appended room-charge-reversal rows in
+/// the same transport shape. Append contract: the binding reads the
+/// separate `native_room_charges` port (pool-backed) with the actor's
+/// `pos.approve` fact, person aliases, no department and the `pos.sales`
+/// package decision; keeps only `stage == "pos"` rows; maps each as
+/// kind `"pos"`, category `"room-charge"` (transport-only), title
+/// `"Review Guest Account charge reversal"`, href
+/// `"/pos?tab=history&queue=approval"`, queue from its possibly
+/// pre-drained `canAct`, relationships `["approval"]`, with
+/// status/detail/updated_at from the room-charge record — then applies
+/// the same settle-existing drain overlay to the combined list
+/// (`canAct=false` + `waiting` on both halves when drained) before
+/// handing rows to WP. WP emits `rows` first, then
+/// `room_charge_reversals`, preserving retained order.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct PosWorkRows {
+    pub rows: Vec<PosWorkPresentationRow>,
+    pub room_charge_reversals: Vec<PosWorkPresentationRow>,
+}
+
+/// Mirrors `posWork` presentation rows (POS owner half, then the
+/// composition-appended room-charge half) into availability facts.
+pub fn pos_items(work: &PosWorkRows) -> Vec<WorkItemFact> {
+    work.rows
+        .iter()
+        .chain(work.room_charge_reversals.iter())
+        .map(|row| WorkItemFact {
+            id: format!("{}:{}", row.kind, row.id),
+            kind: row.kind.clone(),
+            queue: queue(&row.queue),
+            can_act: Some(row.can_act),
+            action_kind: None,
+            relationships: row.relationships.clone(),
+            updated_at: row.updated_at,
+            source_id: Some(row.id.clone()),
+            presentation: Some(WorkItemPresentation {
+                title: row.title.clone(),
+                detail: row.detail.clone(),
+                status: row.status.clone(),
+                due_at: None,
+                responsible_queue: String::new(),
+                next_action: String::new(),
+                blocker: None,
+            }),
+            href: row.href.clone(),
+        })
+        .collect()
+}
+
 pub struct BenefitElectionWorkRow {
     pub election: BenefitElectionRow,
     /// Owner read fact; the workspace election row does not carry it.
@@ -2722,6 +2994,200 @@ mod tests {
         assert_eq!(presentation.title, "Overtime request");
         assert_eq!(presentation.next_action, "HR approval");
         assert_eq!(presentation.responsible_queue, "HR");
+        assert_eq!(presentation.due_at, None);
+        assert_eq!(presentation.blocker, None);
+    }
+
+    #[test]
+    fn project_handoff_rows_follow_presented_facts() {
+        let row = ProjectHandoffWorkPresentationRow {
+            id: "handoff-1".into(),
+            kind: "project_handoff".into(),
+            title: "Project Alpha".into(),
+            detail: "Awaiting handoff acceptance".into(),
+            href: "/projects/project-1/handoffs/handoff-1".into(),
+            status: "pending".into(),
+            updated_at: 100,
+            queue: "todo".into(),
+            can_act: true,
+            action_kind: "approval".into(),
+            responsible_queue: "Project recipient".into(),
+            next_action: "Review and accept the handoff".into(),
+            relationships: vec!["approval".into()],
+        };
+        let items = project_handoff_items(&[row]);
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].id, "project_handoff:handoff-1");
+        assert_eq!(items[0].kind, "project_handoff");
+        assert_eq!(items[0].queue, WorkQueue::Todo);
+        assert_eq!(items[0].can_act, Some(true));
+        assert_eq!(items[0].action_kind.as_deref(), Some("approval"));
+        assert_eq!(items[0].relationships, ["approval"]);
+        assert_eq!(items[0].source_id.as_deref(), Some("handoff-1"));
+        assert_eq!(items[0].href, "/projects/project-1/handoffs/handoff-1");
+        let presentation = items[0].presentation.as_ref().unwrap();
+        assert_eq!(presentation.title, "Project Alpha");
+        assert_eq!(presentation.status, "pending");
+        assert_eq!(presentation.due_at, None);
+        assert_eq!(presentation.responsible_queue, "Project recipient");
+        assert_eq!(presentation.next_action, "Review and accept the handoff");
+        assert_eq!(presentation.blocker, None);
+    }
+
+    #[test]
+    fn landed_cost_rows_follow_presented_facts_and_due_filter() {
+        let row = LandedCostWorkPresentationRow {
+            id: "lc-1".into(),
+            kind: "landed_cost".into(),
+            title: "Landed cost · LC-1".into(),
+            detail: "PO-1 · FUL-1 · THB 107.00".into(),
+            href: "/landed-costs/lc-1".into(),
+            status: "submitted".into(),
+            updated_at: 42,
+            queue: "todo".into(),
+            can_act: true,
+            action_kind: "approval".into(),
+            due_at: 1_795_219_199_000,
+            responsible_queue: "Independent Company Finance approver".into(),
+            next_action: "Review allocation evidence and approve or reject".into(),
+            relationships: vec!["approval".into(), "team".into()],
+        };
+        let mut undated = row.clone();
+        undated.id = "lc-2".into();
+        undated.due_at = 0;
+        let items = landed_cost_items(&[row, undated]);
+        assert_eq!(items[0].id, "landed_cost:lc-1");
+        assert_eq!(items[0].kind, "landed_cost");
+        assert_eq!(items[0].queue, WorkQueue::Todo);
+        assert_eq!(items[0].can_act, Some(true));
+        assert_eq!(items[0].action_kind.as_deref(), Some("approval"));
+        assert_eq!(items[0].relationships, ["approval", "team"]);
+        assert_eq!(items[0].href, "/landed-costs/lc-1");
+        let presentation = items[0].presentation.as_ref().unwrap();
+        assert_eq!(presentation.title, "Landed cost · LC-1");
+        assert_eq!(presentation.due_at, Some(1_795_219_199_000));
+        assert_eq!(presentation.blocker, None);
+        // Owner due_at 0 (unparseable date) maps to no due date.
+        assert_eq!(
+            items[1].presentation.as_ref().unwrap().due_at,
+            None
+        );
+    }
+
+    #[test]
+    fn talent_rows_follow_presented_facts() {
+        let row = TalentWorkPresentationRow {
+            id: "app-1".into(),
+            kind: "talent_application".into(),
+            title: "Anong Candidate".into(),
+            detail: "Service specialist".into(),
+            href: "/talent/applications/app-1".into(),
+            status: "applied".into(),
+            updated_at: 7,
+            queue: "todo".into(),
+            can_act: true,
+            next_action: "Review application".into(),
+            responsible_queue: String::new(),
+            blocker: None,
+            relationships: vec!["approval".into()],
+        };
+        let items = talent_items(&[row]);
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].id, "talent_application:app-1");
+        assert_eq!(items[0].kind, "talent_application");
+        assert_eq!(items[0].queue, WorkQueue::Todo);
+        assert_eq!(items[0].can_act, Some(true));
+        assert_eq!(items[0].action_kind, None);
+        assert_eq!(items[0].relationships, ["approval"]);
+        let presentation = items[0].presentation.as_ref().unwrap();
+        assert_eq!(presentation.title, "Anong Candidate");
+        assert_eq!(presentation.responsible_queue, "");
+        assert_eq!(presentation.next_action, "Review application");
+        assert_eq!(presentation.due_at, None);
+        assert_eq!(presentation.blocker, None);
+    }
+
+    #[test]
+    fn manufacturing_rows_follow_presented_facts() {
+        let row = ManufacturingWorkPresentationRow {
+            id: "order-1".into(),
+            kind: "manufacturing_order".into(),
+            title: "Widget".into(),
+            detail: "10 units".into(),
+            href: "/manufacturing/orders/order-1".into(),
+            status: "planned".into(),
+            updated_at: 9,
+            queue: "todo".into(),
+            can_act: true,
+            next_action: "Start production".into(),
+            responsible_queue: String::new(),
+            blocker: None,
+            relationships: vec!["team".into()],
+        };
+        let items = manufacturing_items(&[row]);
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].id, "manufacturing_order:order-1");
+        assert_eq!(items[0].kind, "manufacturing_order");
+        assert_eq!(items[0].queue, WorkQueue::Todo);
+        assert_eq!(items[0].can_act, Some(true));
+        assert_eq!(items[0].action_kind, None);
+        assert_eq!(items[0].relationships, ["team"]);
+        let presentation = items[0].presentation.as_ref().unwrap();
+        assert_eq!(presentation.title, "Widget");
+        assert_eq!(presentation.responsible_queue, "");
+        assert_eq!(presentation.next_action, "Start production");
+        assert_eq!(presentation.due_at, None);
+        assert_eq!(presentation.blocker, None);
+    }
+
+    #[test]
+    fn pos_rows_then_room_charge_rows_follow_presented_facts() {
+        let cash = PosWorkPresentationRow {
+            id: "move-1".into(),
+            kind: "pos".into(),
+            category: "cash".into(),
+            title: "Cash movement".into(),
+            detail: "float".into(),
+            href: "/pos/movements/move-1".into(),
+            status: "open".into(),
+            updated_at: 100,
+            queue: "todo".into(),
+            can_act: true,
+            relationships: vec!["approval".into()],
+        };
+        let room_charge = PosWorkPresentationRow {
+            id: "rc-1".into(),
+            kind: "pos".into(),
+            category: "room-charge".into(),
+            title: "Review Guest Account charge reversal".into(),
+            detail: "Guest account reversal".into(),
+            href: "/pos?tab=history&queue=approval".into(),
+            status: "pending".into(),
+            updated_at: 200,
+            queue: "waiting".into(),
+            can_act: false,
+            relationships: vec!["approval".into()],
+        };
+        let work = PosWorkRows {
+            rows: vec![cash],
+            room_charge_reversals: vec![room_charge],
+        };
+        let items = pos_items(&work);
+        assert_eq!(items.len(), 2);
+        // Retained append order: POS owner rows first, room charges after.
+        assert_eq!(items[0].id, "pos:move-1");
+        assert_eq!(items[0].queue, WorkQueue::Todo);
+        assert_eq!(items[0].can_act, Some(true));
+        assert_eq!(items[1].id, "pos:rc-1");
+        assert_eq!(items[1].kind, "pos");
+        assert_eq!(items[1].queue, WorkQueue::Waiting);
+        assert_eq!(items[1].can_act, Some(false));
+        assert_eq!(items[1].action_kind, None);
+        assert_eq!(items[1].href, "/pos?tab=history&queue=approval");
+        let presentation = items[1].presentation.as_ref().unwrap();
+        assert_eq!(presentation.title, "Review Guest Account charge reversal");
+        assert_eq!(presentation.responsible_queue, "");
+        assert_eq!(presentation.next_action, "");
         assert_eq!(presentation.due_at, None);
         assert_eq!(presentation.blocker, None);
     }

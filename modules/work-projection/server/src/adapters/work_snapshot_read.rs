@@ -6,20 +6,23 @@
 use crate::adapters::work_snapshot_sources::{
     BenefitWorkRows, CustomerAccessAuthority, CustomerAccessWorkRows,
     CustomerDuplicateAuthority, CustomerIdentityAuthority, ExpenseWorkAuthority,
-    ExpenseWorkRow, FinanceExpansionWorkRows, LeaveWorkRow, LegalWorkAuthority, LegalWorkRows,
-    OvertimeWorkPresentationRow, QualityAlertAuthority,
+    ExpenseWorkRow, FinanceExpansionWorkRows, LandedCostWorkPresentationRow, LeaveWorkRow,
+    LegalWorkAuthority, LegalWorkRows, ManufacturingWorkPresentationRow,
+    OvertimeWorkPresentationRow, PosWorkRows, ProjectHandoffWorkPresentationRow,
+    QualityAlertAuthority,
     QualityAlertWorkRow, QualityWorkAuthority, RefundWorkRows, StaffTaskWorkRow,
     StockCountWorkAuthority, StockCountWorkRow, SupplierBillWorkRows, SupportAlertAuthority,
-    SupportAlertWorkRows, TransferWorkAuthority,
+    SupportAlertWorkRows, TalentWorkPresentationRow, TransferWorkAuthority,
     TransferWorkRow, approval_items, benefit_election_items, collaboration_action_items,
     company_business_acceptance_items, customer_access_items, customer_duplicate_items,
     customer_identity_items, expense_items,
-    field_service_items, finance_expansion_items, leave_items, learning_assignment_items,
-    legal_items, maintenance_items, marketing_candidate_items, operation_exception_items,
-    organization_workspace_change_items, overtime_items, preventive_plan_items,
+    field_service_items, finance_expansion_items, landed_cost_items, leave_items,
+    learning_assignment_items, legal_items, maintenance_items, manufacturing_items,
+    marketing_candidate_items, operation_exception_items, organization_workspace_change_items,
+    overtime_items, pos_items, preventive_plan_items, project_handoff_items,
     quality_alert_items, quality_hold_items, redact_benefit_items, redact_customer_access_items,
     refund_items, staff_task_items, stock_count_items, supplier_bill_items, support_alert_items,
-    support_incident_items, support_policy_items,
+    support_incident_items, support_policy_items, talent_items,
     support_session_items, support_ticket_items, transfer_items,
 };
 use erpx_collaboration_server::public::collaboration_work::ActionWork;
@@ -75,13 +78,8 @@ fn source_unavailable(error: &Error) -> bool {
 /// They are explicit gaps, not empty results.
 const UNAVAILABLE_SOURCES: &[&str] = &[
     "fieldFinancialWork",
-    "posWork",
     "crmWork",
-    "projectHandoffWork",
-    "talentWork",
-    "manufacturingWork",
     "customerFollowupWork",
-    "landedCostWork",
     "rfqWork",
     "supplierPromiseWork",
     "transitWork",
@@ -159,21 +157,26 @@ const PROBE_WORK_SOURCES: &[(&str, &str, bool)] = &[
     ("financeExpansionWork", "finance", true),
     ("legalWork", "legal", false),
     ("overtimeWork", "people_payroll", true),
+    ("posWork", "pos", true),
     ("supportAlertWork", "support", true),
     ("incidentWork", "support", true),
     ("supportPolicyWork", "support", true),
     ("supportWork", "support", true),
     ("supportSessionWork", "support", true),
+    ("projectHandoffWork", "projects", true),
     ("fieldServiceWork", "field_service", true),
     ("collaborationActionWork", "collaboration", true),
     ("operationsExceptionWork", "operations", true),
     ("learningWork", "learning", true),
     ("benefitWork", "benefits", true),
+    ("talentWork", "talent", true),
     ("marketingWork", "marketing", true),
+    ("manufacturingWork", "manufacturing", true),
     ("customerAccessWork", "customer_authority", true),
     ("customerDuplicateWork", "customer_authority", true),
     ("customerIdentityWork", "customer_authority", true),
     ("supplierBillWork", "procurement", true),
+    ("landedCostWork", "inventory", true),
     ("qualityWork", "quality", true),
     ("qualityAlertWork", "quality", true),
     ("refundWork", "sales", true),
@@ -429,6 +432,70 @@ pub trait DomainWorkProbe: Send + Sync {
         _current: &'a AuthorizedWorkContext,
         _now: TimestampMillis,
     ) -> PgWorkFuture<'a, RefundWorkRows, BusinessError> {
+        unbound_work_source()
+    }
+    /// `posWork` read. Default: unbound (degrades by label); a binding
+    /// applies the POS owner presentation + history gate, appends the
+    /// pool-backed room-charge-reversal rows (see `PosWorkRows`), and
+    /// applies the combined settle-existing drain overlay before
+    /// returning already-presented transport rows.
+    fn pos_rows<'a>(
+        &'a self,
+        _connection: &'a mut PgConnection,
+        _current: &'a AuthorizedWorkContext,
+        _now: TimestampMillis,
+    ) -> PgWorkFuture<'a, PosWorkRows, BusinessError> {
+        unbound_work_source()
+    }
+    /// `projectHandoffWork` read. Default: unbound (degrades by label);
+    /// a binding resolves the current-authority witness and
+    /// `projects.handover` purchase on the caller's connection,
+    /// applies the retained presentation + purchase overlay, and
+    /// returns already-presented transport rows.
+    fn project_handoff_rows<'a>(
+        &'a self,
+        _connection: &'a mut PgConnection,
+        _current: &'a AuthorizedWorkContext,
+        _now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Vec<ProjectHandoffWorkPresentationRow>, BusinessError> {
+        unbound_work_source()
+    }
+    /// `talentWork` read. Default: unbound (degrades by label); a
+    /// binding resolves the `recruit.applications` purchase and the
+    /// retained `recruit.candidates` history checks (denials = empty
+    /// rows), applies `talent_work_items`, and returns
+    /// already-presented transport rows.
+    fn talent_rows<'a>(
+        &'a self,
+        _connection: &'a mut PgConnection,
+        _current: &'a AuthorizedWorkContext,
+        _now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Vec<TalentWorkPresentationRow>, BusinessError> {
+        unbound_work_source()
+    }
+    /// `manufacturingWork` read. Default: unbound (degrades by label);
+    /// a binding resolves the two-stage `manufacturing.execution`
+    /// purchase snapshot on the caller's connection, applies
+    /// `manufacturing_work_items`, and returns already-presented
+    /// transport rows.
+    fn manufacturing_rows<'a>(
+        &'a self,
+        _connection: &'a mut PgConnection,
+        _current: &'a AuthorizedWorkContext,
+        _now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Vec<ManufacturingWorkPresentationRow>, BusinessError> {
+        unbound_work_source()
+    }
+    /// `landedCostWork` read. Default: unbound (degrades by label); a
+    /// binding resolves the `landedCostSourceAccess` axes on the
+    /// caller's connection, applies `landed_cost_work_item` per row,
+    /// and returns already-presented transport rows.
+    fn landed_cost_rows<'a>(
+        &'a self,
+        _connection: &'a mut PgConnection,
+        _current: &'a AuthorizedWorkContext,
+        _now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Vec<LandedCostWorkPresentationRow>, BusinessError> {
         unbound_work_source()
     }
 }
@@ -804,6 +871,15 @@ pub async fn read_native_work_snapshot_with_domain_probe(
             .await?;
             items.extend(overtime_items(&rows));
         }
+        if domain_source_applicable(beta, modules, "pos", true) {
+            match probe.pos_rows(connection, current, now).await {
+                Ok(work) => items.extend(pos_items(&work)),
+                Err(error) if source_unavailable(&error) => {
+                    degraded_sources.push("posWork");
+                }
+                Err(error) => return Err(error),
+            }
+        }
         if domain_source_applicable(beta, modules, "support", true) {
             let tickets = probe_rows(
                 probe.support_ticket_rows(connection, current, now),
@@ -848,6 +924,15 @@ pub async fn read_native_work_snapshot_with_domain_probe(
             )
             .await?;
             items.extend(support_policy_items(&policies));
+        }
+        if domain_source_applicable(beta, modules, "projects", true) {
+            let rows = probe_rows(
+                probe.project_handoff_rows(connection, current, now),
+                "projectHandoffWork",
+                &mut degraded_sources,
+            )
+            .await?;
+            items.extend(project_handoff_items(&rows));
         }
         if domain_source_applicable(beta, modules, "field_service", true) {
             let rows = probe_rows(
@@ -915,6 +1000,15 @@ pub async fn read_native_work_snapshot_with_domain_probe(
                 Err(error) => return Err(error),
             }
         }
+        if domain_source_applicable(beta, modules, "talent", true) {
+            let rows = probe_rows(
+                probe.talent_rows(connection, current, now),
+                "talentWork",
+                &mut degraded_sources,
+            )
+            .await?;
+            items.extend(talent_items(&rows));
+        }
         if can_read_records && domain_source_applicable(beta, modules, "marketing", true) {
             let rows = probe_rows(
                 probe.marketing_candidate_rows(connection, current, now),
@@ -923,6 +1017,15 @@ pub async fn read_native_work_snapshot_with_domain_probe(
             )
             .await?;
             items.extend(marketing_candidate_items(&rows, actor_user_id));
+        }
+        if domain_source_applicable(beta, modules, "manufacturing", true) {
+            let rows = probe_rows(
+                probe.manufacturing_rows(connection, current, now),
+                "manufacturingWork",
+                &mut degraded_sources,
+            )
+            .await?;
+            items.extend(manufacturing_items(&rows));
         }
         if domain_source_applicable(beta, modules, "customer_authority", true) {
             match probe.customer_access_rows(connection, current, now).await {
@@ -998,6 +1101,15 @@ pub async fn read_native_work_snapshot_with_domain_probe(
                 Err(error) => return Err(error),
             }
         }
+        if domain_source_applicable(beta, modules, "inventory", true) {
+            let rows = probe_rows(
+                probe.landed_cost_rows(connection, current, now),
+                "landedCostWork",
+                &mut degraded_sources,
+            )
+            .await?;
+            items.extend(landed_cost_items(&rows));
+        }
         if domain_source_applicable(beta, modules, "quality", true) {
             let rows = probe_rows(
                 probe.quality_hold_rows(connection, current, now),
@@ -1066,6 +1178,11 @@ pub async fn read_native_work_snapshot_with_domain_probe(
                 | "overtimeWork"
                 | "supplierBillWork"
                 | "refundWork"
+                | "posWork"
+                | "projectHandoffWork"
+                | "talentWork"
+                | "manufacturingWork"
+                | "landedCostWork"
         )
     });
     unavailable_sources.extend(domain_unavailable_labels(
@@ -1177,6 +1294,11 @@ mod tests {
                         | "overtimeWork"
                         | "supplierBillWork"
                         | "refundWork"
+                        | "posWork"
+                        | "projectHandoffWork"
+                        | "talentWork"
+                        | "manufacturingWork"
+                        | "landedCostWork"
                         | "legalWork"
                         | "supportAlertWork"
                         | "supportPolicyWork"
@@ -1279,8 +1401,13 @@ mod tests {
             "marketing",
             "customer_authority",
             "procurement",
+            "inventory",
             "quality",
             "sales",
+            "pos",
+            "projects",
+            "talent",
+            "manufacturing",
         ]);
         assert_eq!(
             probe_work_unavailable_labels(false, &all, false),
@@ -1288,21 +1415,26 @@ mod tests {
                 "financeExpansionWork",
                 "legalWork",
                 "overtimeWork",
+                "posWork",
                 "supportAlertWork",
                 "incidentWork",
                 "supportPolicyWork",
                 "supportWork",
                 "supportSessionWork",
+                "projectHandoffWork",
                 "fieldServiceWork",
                 "collaborationActionWork",
                 "operationsExceptionWork",
                 "learningWork",
                 "benefitWork",
+                "talentWork",
                 "marketingWork",
+                "manufacturingWork",
                 "customerAccessWork",
                 "customerDuplicateWork",
                 "customerIdentityWork",
                 "supplierBillWork",
+                "landedCostWork",
                 "qualityWork",
                 "qualityAlertWork",
                 "refundWork",
@@ -1423,6 +1555,53 @@ mod tests {
         .unwrap();
         assert!(rows.is_empty());
         assert_eq!(degraded, ["refundWork"]);
+    }
+
+    #[test]
+    fn five_new_probe_sources_follow_retained_gates_and_labels() {
+        // Retained job construction: posWork behind `pos`,
+        // projectHandoffWork behind `projects`, talentWork behind
+        // `talent`, manufacturingWork behind `manufacturing`,
+        // landedCostWork behind `inventory`; all five beta-skipped.
+        for (source, module) in [
+            ("posWork", "pos"),
+            ("projectHandoffWork", "projects"),
+            ("talentWork", "talent"),
+            ("manufacturingWork", "manufacturing"),
+            ("landedCostWork", "inventory"),
+        ] {
+            let enabled = modules(&[module]);
+            assert!(
+                domain_source_applicable(false, &enabled, module, true),
+                "{source} applicable"
+            );
+            assert!(
+                !domain_source_applicable(true, &enabled, module, true),
+                "{source} beta-skipped"
+            );
+            assert!(
+                !domain_source_applicable(false, &modules(&["legal"]), module, true),
+                "{source} module-gated"
+            );
+            assert!(
+                !UNAVAILABLE_SOURCES.contains(&source),
+                "{source} composed (not in static gap list)"
+            );
+        }
+        // Unbound applicable labels in retained registry order.
+        let enabled = modules(&["pos", "projects", "talent", "manufacturing", "inventory"]);
+        assert_eq!(
+            probe_work_unavailable_labels(false, &enabled, false),
+            vec![
+                "posWork",
+                "projectHandoffWork",
+                "talentWork",
+                "manufacturingWork",
+                "landedCostWork"
+            ]
+        );
+        assert!(probe_work_unavailable_labels(true, &enabled, false).is_empty());
+        assert!(probe_work_unavailable_labels(false, &enabled, true).is_empty());
     }
 
     #[tokio::test]

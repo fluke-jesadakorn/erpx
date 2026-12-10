@@ -6,8 +6,9 @@ pub use crate::adapters::work_snapshot_read::{
 };
 pub use crate::adapters::work_snapshot_sources::{
     BenefitWorkRows, CustomerAccessWorkRows, ExpenseWorkAuthority, ExpenseWorkRow,
-    FinanceExpansionWorkRows, LeaveWorkRow, LegalWorkRows, OvertimeWorkPresentationRow,
-    QualityAlertWorkRow, RefundWorkRows, StaffTaskWorkRow, StockCountWorkAuthority,
-    StockCountWorkRow, SupplierBillWorkRows, SupportAlertWorkRows, TransferWorkAuthority,
-    TransferWorkRow,
+    FinanceExpansionWorkRows, LandedCostWorkPresentationRow, LeaveWorkRow, LegalWorkRows,
+    ManufacturingWorkPresentationRow, OvertimeWorkPresentationRow, PosWorkPresentationRow,
+    PosWorkRows, ProjectHandoffWorkPresentationRow, QualityAlertWorkRow, RefundWorkRows,
+    StaffTaskWorkRow, StockCountWorkAuthority, StockCountWorkRow, SupplierBillWorkRows,
+    SupportAlertWorkRows, TalentWorkPresentationRow, TransferWorkAuthority, TransferWorkRow,
 };
