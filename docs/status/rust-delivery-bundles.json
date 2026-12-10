@@ -9721,6 +9721,12 @@
         "commit": "c1b4b23e9071d7226f34c505480d24532efb70e9",
         "bundles": [],
         "evidence": "Home Social CROSS_DATABASE_TRANSACTION fix: runGuardEffects now runs lazy guard descriptors via their own run() in original order and batches only real prepared statements on the caller db (mirroring the commerce runEffects pattern); marker descriptors still receive the caller db via withContext, genuine cross-db statements still fail closed, and failure mapping (PERIOD_CLOSED -> 409 ApiError) is unchanged. Guard-read suite 17/17 (4 new: same-db order, thenable+marker context, cross-db refusal, failure mapping), collaboration lib 292/0, collab suites 149/149, tsc clean in touched projects (root tsc red only from concurrent boot-suite WIP). planIdentityAssertion withContext latent item is in progress on the refilled opencode slot."
+      },
+      {
+        "at": "2026-12-10T07:19:09.570Z",
+        "commit": "df35b828ad3c0c7107216e8a7df0e1bf3e6d5f84",
+        "bundles": [],
+        "evidence": "Identity session digest interconversion f799eddeb: both stored forms accepted (plain SHA-256 base64url ssoHash and labelled SHA-256 hex), minting unchanged, cookie boundary accepts base64url43 via presented_session, portal verify tries [verbatim, ssoHash, labelled-hex]; identity lib 223/0, account_sso PG 19/19, TS vectors match arithmetically (live product-sso suite needs the native read service serving). Benefits election work port 0643676a6: typed rows over the workspace elections read with ack-by preserved and deny-to-empty; benefits lib 64/0, workspace PG 10/10. Identity assertion fix df35b828a (+ catalogue): planIdentityAssertion forwards merged caller context ({holdingId,companyId,db,key,now} over creation defaults) to the inner guard so flushes execute on the caller unit, untouched wave3-execute fallback otherwise; assertion-context suite 5/5 under the official runner, identity typecheck clean. Org nativeOrgGuard db-override fix in progress on the refilled opencode-go slot."
       }
     ],
     "historicalExecutionPlans": [
