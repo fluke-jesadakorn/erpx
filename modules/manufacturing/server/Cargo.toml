@@ -41,6 +41,14 @@ name = "manufacturing_bom_postgres"
 path = "../../../tests/integration/manufacturing/rust-manufacturing-bom-postgres.test.rs"
 
 [[test]]
+name = "manufacturing_work"
+path = "../../../tests/unit/manufacturing/rust-manufacturing-work.test.rs"
+
+[[test]]
+name = "manufacturing_work_postgres"
+path = "../../../tests/integration/manufacturing/rust-manufacturing-work-postgres.test.rs"
+
+[[test]]
 name = "manufacturing_specification"
 path = "../../../tests/unit/manufacturing/rust-manufacturing-specification.test.rs"
 

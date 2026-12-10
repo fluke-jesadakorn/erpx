@@ -5,6 +5,7 @@ pub mod owner_write_wave3_http;
 pub mod bom;
 pub mod bom_http;
 pub mod lots;
+pub mod manufacturing_work;
 pub mod native_command;
 pub mod native_command_http;
 pub mod native_plan;
