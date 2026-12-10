@@ -122,6 +122,13 @@ pub fn statement(kind: LaneReadKind) -> String {
     format!("SELECT to_jsonb(__lane17)::text FROM ({sql}) __lane17")
 }
 
+/// Numbered owner SQL without the JSON transport wrapper, for typed
+/// caller-connection reads that reuse the same retained statement
+/// (the work-rows ports). Bind order is unchanged.
+pub fn numbered_owner_sql(kind: LaneReadKind) -> String {
+    numbered(owner_sql(kind))
+}
+
 fn invalid() -> BusinessError {
     BusinessError::invalid(
         "INVENTORY_LANE17_BIND_INVALID",
@@ -271,6 +278,16 @@ mod tests {
         assert!(sql.contains("l2.id=__lane17.count_line_id"));
         assert!(!sql.contains("go.company_id"));
         assert!(sql.contains("ORDER BY l.ordinal,cl.id"));
+    }
+
+    #[test]
+    fn numbered_owner_sql_drops_only_the_json_transport_wrapper() {
+        let sql = numbered_owner_sql(LaneReadKind::LandedCostWorkRows);
+        assert!(sql.starts_with("SELECT c.*,f.number fulfillment_number"));
+        assert!(sql.contains("c.company_id=$1"));
+        assert!(sql.contains("($2::text IS NULL OR c.branch_id=$3)"));
+        assert!(!sql.contains('?'));
+        assert!(!sql.contains("to_jsonb(__lane17)"));
     }
 
     #[test]
