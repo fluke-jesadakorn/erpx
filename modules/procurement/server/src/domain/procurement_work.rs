@@ -383,6 +383,79 @@ pub struct RfqWorkPresentation {
     pub relationship: String,
 }
 
+/// One consolidated RFQ work item: the retained base presentation
+/// with the retained `supply.purchasing` drain overlay applied to
+/// `queue`/`can_act` only. Mirroring the retained adapter map
+/// (`{...item, canAct: false, queue: "waiting"}`), the drain never
+/// rewrites `action_kind` or `relationship`: a drained actionable
+/// review row keeps `actionKind: "approval"` and its base
+/// relationship while waiting with `canAct: false`.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RfqWorkItem {
+    pub id: String,
+    pub item_type: String,
+    pub title: String,
+    pub detail: String,
+    pub href: String,
+    pub status: String,
+    pub updated_at: i64,
+    pub queue: String,
+    pub can_act: bool,
+    pub action_kind: String,
+    pub due_at: i64,
+    pub responsible_queue: String,
+    pub next_action: String,
+    pub blocker: Option<String>,
+    pub relationship: String,
+}
+
+/// Map one row with its resolved `supply.purchasing` purchase fact
+/// (`None` = enforcement disabled). History visibility is the
+/// caller's first stage ([`purchase_visible`], applied by
+/// [`rfq_work_items`]).
+pub fn rfq_work_item(
+    row: &RfqWorkRow,
+    actor: &ProcurementWorkActor,
+    purchase: Option<&ProcurementPurchasingAccess>,
+) -> RfqWorkItem {
+    let base = row.presentation(actor);
+    RfqWorkItem {
+        id: row.id.clone(),
+        item_type: base.item_type,
+        title: base.title,
+        detail: base.detail,
+        href: base.href,
+        status: base.status,
+        updated_at: base.updated_at,
+        queue: row.purchase_queue(actor, purchase).to_owned(),
+        can_act: row.purchase_can_act(actor, purchase),
+        action_kind: base.action_kind,
+        due_at: base.due_at,
+        responsible_queue: base.responsible_queue,
+        next_action: base.next_action,
+        blocker: base.blocker,
+        relationship: base.relationship,
+    }
+}
+
+/// Map scoped rows to work items, applying the retained purchase
+/// stages in order: a purchase without history contributes no items
+/// at all; otherwise the new-work drain rewrites
+/// `canAct`/`queue` per [`rfq_work_item`]. Row order is preserved
+/// exactly as the owner read returned it (`needed_date`).
+pub fn rfq_work_items(
+    rows: &[RfqWorkRow],
+    actor: &ProcurementWorkActor,
+    purchase: Option<&ProcurementPurchasingAccess>,
+) -> Vec<RfqWorkItem> {
+    if !purchase_visible(purchase) {
+        return Vec::new();
+    }
+    rows.iter()
+        .map(|row| rfq_work_item(row, actor, purchase))
+        .collect()
+}
+
 /// One supplier-promise work row, as projected by
 /// `RD_PROMISE_WORK_ROWS` (`o.*` plus `followup_date`, `outstanding`,
 /// `promised`, `candidates`). Only the columns the retained
@@ -836,6 +909,44 @@ mod tests {
             history: false,
             ..draining
         })));
+    }
+
+    #[test]
+    fn consolidated_rfq_items_apply_history_and_drain_without_rewriting_kind() {
+        let buyer = actor(&["commerce.read", "commerce.purchase", "commerce.approve"]);
+        let rows = vec![rfq("collecting"), rfq("review")];
+
+        let base = rfq_work_items(&rows, &buyer, None);
+        assert_eq!(base.len(), 2);
+        assert_eq!(base[0].item_type, "procurement_rfq");
+        assert_eq!(base[0].title, "Supplier quotations · Steel brackets");
+        assert_eq!(base[1].action_kind, "approval");
+        assert!(base[1].can_act);
+
+        // Retained drain quirk: canAct/queue rewrite only. A drained
+        // actionable review keeps actionKind "approval" and the base
+        // "assigned" relationship while waiting.
+        let draining = ProcurementPurchasingAccess {
+            new_work: false,
+            settle_existing: true,
+            history: true,
+        };
+        let drained = rfq_work_items(&rows, &buyer, Some(&draining));
+        assert!(
+            drained
+                .iter()
+                .all(|item| !item.can_act && item.queue == "waiting")
+        );
+        assert_eq!(drained[1].action_kind, "approval");
+        assert_eq!(drained[1].relationship, "assigned");
+        assert_eq!(drained[0].action_kind, "work");
+
+        // History gate: no items at all without history.
+        let historyless = ProcurementPurchasingAccess {
+            history: false,
+            ..draining
+        };
+        assert!(rfq_work_items(&rows, &buyer, Some(&historyless)).is_empty());
     }
 
     #[test]

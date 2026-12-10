@@ -18,7 +18,8 @@ use erpx_platform_runtime_server::public::postgres::{
 };
 use erpx_platform_shared_server::public::{BusinessError, CompanyId, RecordId, TimestampMillis};
 use erpx_procurement_server::public::procurement_work::{
-    PgProcurementWork, ProcurementWorkActor, rfq_work, supplier_promise_work,
+    PgProcurementWork, ProcurementPurchasingAccess, ProcurementWorkActor, rfq_work, rfq_work_items,
+    supplier_promise_work,
 };
 
 const NOW: TimestampMillis = TimestampMillis::new(1_800_000_000_000);
@@ -317,6 +318,100 @@ async fn transaction_guards_require_serializable_and_reads_do_not_mutate() {
                 .unwrap();
         assert_eq!(before_rfqs, after_rfqs);
         assert_eq!(before_promises, after_promises);
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn rfq_work_department_approved_independence_and_consolidated_items() {
+    fixture::with_database(2, |pool| async move {
+        setup(&pool).await;
+        sqlx::raw_sql(
+            "INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,branch_id,status,hierarchy_revision) VALUES \
+             ('dept','department','dept','Dept','branch','company','branch','active',1);\
+             INSERT INTO procurement_rfqs(id,company_id,branch_id,department_id,warehouse_id,currency,title,demand_evidence,needed_date,status,created_by,version,created_at,updated_at) VALUES \
+             ('rfq-dept','company','branch','dept','warehouse','THB','Dept fasteners','Dept needs fasteners','2026-11-13','collecting','head',1,10,10),\
+             ('rfq-approved','company','branch',NULL,'warehouse','THB','Approved film','Approved demand evidence','2026-11-14','approved','head',1,10,10),\
+             ('rfq-ordered','company','branch',NULL,'warehouse','THB','Ordered film','Ordered demand evidence','2026-11-16','ordered','head',1,10,10),\
+             ('rfq-cancelled','company','branch',NULL,'warehouse','THB','Cancelled film','Cancelled demand evidence','2026-11-17','cancelled','head',1,10,10);",
+        )
+        .execute(pool.raw())
+        .await
+        .unwrap();
+
+        let owner = actor("company", "branch");
+        let mut dept_actor = actor("company", "branch");
+        dept_actor.department_id = Some(RecordId::new("dept").unwrap());
+        let mut submitter = actor("company", "branch");
+        submitter.user_id = "owner".into();
+        PgUnitOfWork::new(pool.clone())
+            .run::<(), BusinessError, _>(TransactionOptions::default(), move |connection| {
+                let (owner, dept_actor, submitter) = (owner.clone(), dept_actor.clone(), submitter.clone());
+                Box::pin(async move {
+                    let mut reader = PgProcurementWork::new(connection);
+
+                    // Branch actor (no department): every open status in
+                    // needed_date order; ordered/cancelled stay out.
+                    let rfqs = rfq_work(&mut reader, &owner, NOW).await?;
+                    assert_eq!(
+                        rfqs.iter().map(|row| row.id.as_str()).collect::<Vec<_>>(),
+                        ["rfq-owned", "rfq-dept", "rfq-approved", "rfq-review"]
+                    );
+                    let approved = rfqs[2].presentation(&owner);
+                    assert_eq!(approved.status, "approved");
+                    assert_eq!(approved.action_kind, "work");
+                    assert!(approved.can_act);
+                    assert_eq!(approved.responsible_queue, "Purchasing team");
+                    assert_eq!(
+                        approved.next_action,
+                        "Create purchase order from approved offer"
+                    );
+
+                    // Department scope narrows to the dept row only.
+                    let dept_rows = rfq_work(&mut reader, &dept_actor, NOW).await?;
+                    assert_eq!(
+                        dept_rows.iter().map(|row| row.id.as_str()).collect::<Vec<_>>(),
+                        ["rfq-dept"]
+                    );
+
+                    // Review independence over DB rows: the submitter
+                    // (submitted_by='owner' on rfq-review) cannot act.
+                    let review = rfqs[3].presentation(&submitter);
+                    assert!(!review.can_act);
+                    assert_eq!(review.action_kind, "work");
+                    assert_eq!(review.queue, "waiting");
+
+                    // Consolidated mapper over the same DB rows: base
+                    // facts, then the retained new-work drain (which
+                    // never rewrites actionKind/relationship), then
+                    // the history gate.
+                    let items = rfq_work_items(&rfqs, &owner, None);
+                    assert_eq!(items.len(), 4);
+                    assert!(items.iter().all(|item| item.item_type == "procurement_rfq"));
+                    let review_item = items.iter().find(|item| item.id == "rfq-review").unwrap();
+                    assert!(review_item.can_act);
+                    assert_eq!(review_item.action_kind, "approval");
+                    let draining = ProcurementPurchasingAccess {
+                        new_work: false,
+                        settle_existing: true,
+                        history: true,
+                    };
+                    let drained = rfq_work_items(&rfqs, &owner, Some(&draining));
+                    assert!(drained.iter().all(|item| !item.can_act && item.queue == "waiting"));
+                    let drained_review =
+                        drained.iter().find(|item| item.id == "rfq-review").unwrap();
+                    assert_eq!(drained_review.action_kind, "approval");
+                    assert_eq!(drained_review.relationship, "assigned");
+                    let historyless = ProcurementPurchasingAccess {
+                        history: false,
+                        ..draining
+                    };
+                    assert!(rfq_work_items(&rfqs, &owner, Some(&historyless)).is_empty());
+                    Ok(())
+                })
+            })
+            .await
+            .unwrap();
     })
     .await;
 }

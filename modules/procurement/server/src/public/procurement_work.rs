@@ -3,15 +3,22 @@
 //! Work Projection binds these ports on its serializable Holding
 //! transaction: construct [`PgProcurementWork`] over the caller's
 //! connection, call [`rfq_work`] and/or [`supplier_promise_work`]
-//! with the selected-context [`ProcurementWorkActor`], and map the
-//! returned rows with the retained presentation facts each row
-//! derives. Authorization and owner refusals arrive as an empty
-//! row list (see the application module); the `procurement`
-//! production module gate, the `!beta` job skips and the
-//! `supply.purchasing` purchase facts remain binding concerns —
-//! apply [`purchase_visible`] before reading and supply the
-//! purchase to each row's `purchase_can_act`/`purchase_queue`
-//! helpers. `RD_RFQ_WORK_ROWS` and `RD_PROMISE_WORK_ROWS` are the
+//! with the selected-context [`ProcurementWorkActor`], and map RFQ
+//! rows with [`rfq_work_items`] over the resolved
+//! `supply.purchasing` purchase (`None` = enforcement disabled; it
+//! applies the retained history gate and new-work drain, preserving
+//! base `actionKind`/`relationships` exactly as the retained
+//! adapter map does). Promise rows map via their presentation +
+//! `purchase_can_act`/`purchase_queue` helpers (settle-existing
+//! drain). Authorization and owner refusals arrive as an empty row
+//! list (see the application module); the `procurement` production
+//! module gate and the `!beta` job skips remain binding concerns
+//! (the owner read additionally denies actors without the
+//! `procurement` module). Resolve the purchase on the same
+//! connection (`procurementPurchaseAccess` equivalent: current
+//! `commerce.read` authority re-check plus `supply.purchasing`
+//! axes) and skip the source entirely when [`purchase_visible`] is
+//! false. `RD_RFQ_WORK_ROWS` and `RD_PROMISE_WORK_ROWS` are the
 //! registered owner plans the adapter executes verbatim (the same
 //! plan-reuse style as `RD_ATTACHMENT_POLICY_RFQ_DESCRIPTOR`);
 //! [`read_statement`] resolves them by kind.
@@ -25,6 +32,6 @@ pub use crate::application::procurement_work::{
 };
 pub use crate::domain::procurement_work::{
     PROMISE_WORK_TYPE, ProcurementPurchasingAccess, ProcurementWorkActor, RFQ_WORK_TYPE,
-    RfqWorkPresentation, RfqWorkRow, SupplierPromiseWorkPresentation, SupplierPromiseWorkRow,
-    purchase_visible, source_invalid,
+    RfqWorkItem, RfqWorkPresentation, RfqWorkRow, SupplierPromiseWorkPresentation,
+    SupplierPromiseWorkRow, purchase_visible, rfq_work_item, rfq_work_items, source_invalid,
 };
