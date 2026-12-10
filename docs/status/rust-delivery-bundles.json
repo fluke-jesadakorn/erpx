@@ -9853,6 +9853,14 @@
           "cutover.work_projection.feed-navigation-runtime"
         ],
         "evidence": "Inventory landed-cost port: typed rows over the lane-17 plan (numbered_owner_sql helper added, SQL bytes unchanged), deny-to-empty actor rules (no finance.read/department/history) before SQL, byte-exact presentation incl. minorToDecimal and end-of-day due; inventory lib 144/0. Guard-context final sweep: manage-erpx (db/holding dropped, key frozen -> normalized with forced-forward fallback preserved), marketing (holdingId dropped, now not default-filled -> normalized), PMS (widen-only by design, no inner descriptor). Final grep: zero replace-semantics and zero raw forwards remain in production adapters; remaining declarations all carry the full contract. All three suites pass under the official runner after catalogue registration; full touched unit dirs green except pre-existing stale pins (settlement-source-dedupe, pms-read-tail-r17 counts). The guard-context family (groups A + B + residual) is closed."
+      },
+      {
+        "at": "2026-12-10T08:15:27.676Z",
+        "commit": "57e3fa332e2e18ae629e814646f8875b9f312acb",
+        "bundles": [
+          "cutover.work_projection.feed-navigation-runtime"
+        ],
+        "evidence": "Quality holds port d0420ffb1: typed workspace hold rows over the existing workspace read with per-hold source-access history filtering and raw same-person fields preserved for WP injection; quality lib 62/0, work-projection suite 11/11, DB-gated hold test 2/2. Known WP gap: QualityHold carries no settle axis so WP cannot downgrade can_act on settle_existing=false yet (composition decision). Finance supplier-bill port 57e3fa332: typed rows + byte-exact presentation over the procurement workspace plans (renumbered, dedupe flagged for the binding slice), deny-to-empty and settle drain; finance lib supplier_bill_work 10/0. Staging was surgical around the concurrent refund worker's finance mod lines (temporarily excluded, restored uncommitted). Benefits dependents port in progress on the refilled meta slot."
       }
     ],
     "historicalExecutionPlans": [
