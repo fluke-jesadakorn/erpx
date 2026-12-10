@@ -65,6 +65,20 @@ pub struct FlowResolutionActor {
     /// Retained `hasPermission(actor, "inventory.read")` result,
     /// projected by composition from the authorized context.
     pub has_inventory_read: bool,
+    /// Retained `hasPermission(actor, "leave.evidence.read")` result.
+    pub has_leave_evidence_read: bool,
+    /// Whether the actor carries an admitted authority context
+    /// (`actor.authority`), selecting the workforce source variant.
+    pub has_authority_context: bool,
+    pub session_id: Option<String>,
+    pub authority_revision: Option<i64>,
+    /// `authority.assignmentVersion ?? iam.queuedAssignmentVersion`.
+    pub assignment_version: Option<i64>,
+    pub role_revision: Option<i64>,
+    pub identity_version: Option<i64>,
+    pub emergency_until: Option<i64>,
+    /// `iam.hrAppointmentVersion` (`None` = no HR appointment binding).
+    pub hr_appointment_version: Option<i64>,
 }
 
 /// The `current`/`blocker` subset of one resolved flow, before
@@ -253,7 +267,11 @@ pub struct ApprovalStepFact {
     pub ordinal: i64,
     pub approver_user_id: String,
     pub state: String,
+    pub authority: Option<String>,
     pub has_department_policy: bool,
+    /// Snapshot carries `departmentPolicyVersion` (any value) or a
+    /// truthy `appointedPersonId`: the step is a personal approver.
+    pub personal_approver: bool,
 }
 
 /// Owner facts `definitions()` reads for the four unguarded kinds,
@@ -271,6 +289,78 @@ pub struct DefinitionInputs {
     pub payment_batch_status: Option<String>,
     pub payment_batch_created_by: Option<String>,
     pub role_pools: std::collections::BTreeMap<String, Vec<String>>,
+    /// `peopleRequestRoute` steps, read only when no approval steps
+    /// are saved (the retained definitions condition).
+    pub leave_route_steps: Vec<LeaveRouteStep>,
+}
+
+/// One `peopleRequestRoute` step for a leave with no saved steps.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct LeaveRouteStep {
+    pub authority: String,
+    pub user_id: String,
+}
+
+/// One active-staff fact for the reporting chain.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct StaffPersonFact {
+    pub person_id: String,
+    pub user_id: String,
+    pub manager_person_id: Option<String>,
+    pub branch_id: Option<String>,
+    pub department_id: Option<String>,
+    pub self_service_top_level: bool,
+}
+
+fn reporting_conflict(code: &'static str, message: &'static str) -> BusinessError {
+    BusinessError::new(FailureKind::Conflict, code, message)
+}
+
+/// Retained `reportingChain` (`operations-server/domain/staff-policy`):
+/// walk `manager_person_id` from the requester, requiring exactly one
+/// active engagement per manager.
+pub fn reporting_chain(
+    people: &[StaffPersonFact],
+    person_id: &str,
+) -> Result<Vec<StaffPersonFact>, BusinessError> {
+    let mut chain = Vec::new();
+    let mut seen: std::collections::HashSet<String> =
+        std::collections::HashSet::from([person_id.to_owned()]);
+    let mut next: Option<String> = people
+        .iter()
+        .find(|person| person.person_id == person_id)
+        .and_then(|person| person.manager_person_id.clone());
+    while next.is_some() {
+        let manager_id = next.clone().unwrap();
+        let manager_id = manager_id.as_str();
+        if seen.contains(manager_id) {
+            return Err(reporting_conflict(
+                "REPORTING_CYCLE",
+                "A reporting cycle must be corrected before submission.",
+            ));
+        }
+        seen.insert(manager_id.to_owned());
+        let matches: Vec<&StaffPersonFact> = people
+            .iter()
+            .filter(|person| person.person_id == manager_id)
+            .collect();
+        if matches.len() != 1 {
+            return Err(reporting_conflict(
+                "MANAGER_UNAVAILABLE",
+                "The reporting manager needs one active engagement and account.",
+            ));
+        }
+        let manager = matches[0].clone();
+        next = manager.manager_person_id.clone();
+        chain.push(manager);
+        if chain.len() > 100 {
+            return Err(reporting_conflict(
+                "REPORTING_CYCLE",
+                "The reporting chain is too deep to resolve safely.",
+            ));
+        }
+    }
+    Ok(chain)
 }
 
 /// The retained `definitions()` result subset: steps, remapped current
@@ -573,6 +663,45 @@ pub fn definitions(
             }
             terminal = terminal || inputs.payment_batch_status.as_deref() == Some("settled");
         }
+        FlowKind::Leave => {
+            steps.push(step(
+                "draft",
+                "requester",
+                vec![draft_owner.clone()],
+                Some(draft_owner.clone()),
+            ));
+            if !inputs.approval_steps.is_empty() {
+                for approval in &inputs.approval_steps {
+                    steps.push(step(
+                        &format!("approval_{}", approval.ordinal),
+                        if approval.personal_approver {
+                            "personal_approver"
+                        } else {
+                            approval.authority.as_deref().unwrap_or("")
+                        },
+                        vec![approval.approver_user_id.clone()],
+                        Some(approval.approver_user_id.clone()),
+                    ));
+                }
+            } else {
+                for (index, route_step) in inputs.leave_route_steps.iter().enumerate() {
+                    steps.push(step(
+                        &format!("approval_{index}"),
+                        &route_step.authority,
+                        vec![route_step.user_id.clone()],
+                        Some(route_step.user_id.clone()),
+                    ));
+                }
+            }
+            current = match current.as_str() {
+                "pending_approval" => {
+                    format!("approval_{}", inputs.instance_current_step.unwrap_or(0))
+                }
+                "rejected" => "draft".to_owned(),
+                _ => current,
+            };
+            terminal = terminal || current == "approved";
+        }
         FlowKind::StockCount | FlowKind::Transfer => {
             let transfer = kind == FlowKind::Transfer;
             steps.push(step(
@@ -827,7 +956,9 @@ mod tests {
                 ordinal: 0,
                 approver_user_id: "rerouted".into(),
                 state: "pending".into(),
+                authority: None,
                 has_department_policy: true,
+                personal_approver: false,
             }],
             ..DefinitionInputs::default()
         };
@@ -1077,6 +1208,117 @@ mod tests {
         };
         assert!(decoration_manage_blocked(Some(&denied), "draft"));
         assert!(!decoration_manage_blocked(Some(&denied), "submitted"));
+    }
+
+    #[test]
+    fn leave_definitions_saved_steps_route_steps_and_remaps() {
+        let row = row_of(vec![("state", "pending_approval"), ("created_by", "owner")]);
+        // Saved instance steps win over the route; snapshot policy
+        // makes the step a personal approver.
+        let inputs = DefinitionInputs {
+            instance_current_step: Some(1),
+            approval_steps: vec![
+                ApprovalStepFact {
+                    stage: Some("department_approval".into()),
+                    ordinal: 0,
+                    approver_user_id: "mgr".into(),
+                    state: "approved".into(),
+                    authority: Some("named".into()),
+                    has_department_policy: true,
+                    personal_approver: true,
+                },
+                ApprovalStepFact {
+                    stage: Some("hr_approval".into()),
+                    ordinal: 1,
+                    approver_user_id: "hr".into(),
+                    state: "pending".into(),
+                    authority: Some("hr_admin".into()),
+                    has_department_policy: false,
+                    personal_approver: false,
+                },
+            ],
+            leave_route_steps: vec![LeaveRouteStep {
+                authority: "named".into(),
+                user_id: "unused".into(),
+            }],
+            ..DefinitionInputs::default()
+        };
+        let resolved = definitions(FlowKind::Leave, &row, &inputs).unwrap();
+        assert_eq!(resolved.current, "approval_1");
+        assert_eq!(resolved.steps.len(), 3);
+        let first = &resolved.steps[1];
+        assert_eq!(first.key, "approval_0");
+        assert_eq!(first.role, "personal_approver");
+        assert_eq!(first.ids, ["mgr"]);
+        assert_eq!(resolved.steps[2].role, "hr_admin");
+
+        // No saved steps: route steps become approval_0.. in order.
+        let inputs = DefinitionInputs {
+            leave_route_steps: vec![
+                LeaveRouteStep {
+                    authority: "named".into(),
+                    user_id: "mgr".into(),
+                },
+                LeaveRouteStep {
+                    authority: "hr_admin".into(),
+                    user_id: "hr".into(),
+                },
+            ],
+            ..DefinitionInputs::default()
+        };
+        let resolved = definitions(FlowKind::Leave, &row, &inputs).unwrap();
+        assert_eq!(resolved.current, "approval_0");
+        assert_eq!(resolved.steps[1].ids, ["mgr"]);
+        assert_eq!(resolved.steps[2].role, "hr_admin");
+
+        // Rejected remaps to draft; approved is terminal.
+        let rejected = row_of(vec![("state", "rejected"), ("created_by", "owner")]);
+        assert_eq!(
+            definitions(FlowKind::Leave, &rejected, &inputs)
+                .unwrap()
+                .current,
+            "draft"
+        );
+        let approved = row_of(vec![("state", "approved"), ("created_by", "owner")]);
+        let resolved = definitions(FlowKind::Leave, &approved, &inputs).unwrap();
+        assert!(resolved.terminal);
+    }
+
+    #[test]
+    fn reporting_chain_walks_and_rejects_cycles() {
+        let person = |id: &str, user: &str, manager: Option<&str>| StaffPersonFact {
+            person_id: id.into(),
+            user_id: user.into(),
+            manager_person_id: manager.map(str::to_owned),
+            branch_id: None,
+            department_id: None,
+            self_service_top_level: false,
+        };
+        let people = vec![
+            person("p1", "u1", Some("p2")),
+            person("p2", "u2", Some("p3")),
+            person("p3", "u3", None),
+        ];
+        let chain = reporting_chain(&people, "p1").unwrap();
+        assert_eq!(
+            chain.iter().map(|p| p.user_id.as_str()).collect::<Vec<_>>(),
+            ["u2", "u3"]
+        );
+        assert!(reporting_chain(&people, "p3").unwrap().is_empty());
+
+        let cyclic = vec![
+            person("p1", "u1", Some("p2")),
+            person("p2", "u2", Some("p1")),
+        ];
+        assert_eq!(
+            reporting_chain(&cyclic, "p1").unwrap_err().code,
+            "REPORTING_CYCLE"
+        );
+        let broken = vec![person("p1", "u1", Some("missing"))];
+        assert_eq!(
+            reporting_chain(&broken, "p1").unwrap_err().code,
+            "MANAGER_UNAVAILABLE"
+        );
     }
 
     #[test]

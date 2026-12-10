@@ -77,6 +77,24 @@ pub trait InventoryFlowPurchaseGuard: Send + Sync {
     ) -> PgWorkFuture<'a, Option<PurchasedAccess>, BusinessError>;
 }
 
+/// The People Payroll workforce purchase guard the retained
+/// flow-routing adapter runs before resolving `leave`
+/// (`requireWorkforceFlowHistory`): disabled enforcement admits with
+/// `None`; otherwise the scoped source must be visible
+/// (`NotFound WORKFORCE_SOURCE_NOT_FOUND`) and the `history` purpose
+/// must be granted (`Forbidden` purchase code) — both skip the item
+/// in the batch driver. Composition binds the People Payroll owner
+/// port (`require_leave_flow_read`) here.
+pub trait WorkforceFlowPurchaseGuard: Send + Sync {
+    fn leave_access<'a>(
+        &'a self,
+        connection: &'a mut sqlx::PgConnection,
+        actor: &'a FlowResolutionActor,
+        id: &'a str,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Option<PurchasedAccess>, BusinessError>;
+}
+
 /// The retained `companyAuthority(actor)` read for the default
 /// `organization.manage` permission. A `false` result is a fact, never
 /// an error: scoped or non-manager actors simply resolve
