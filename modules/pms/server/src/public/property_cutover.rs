@@ -12,6 +12,6 @@ pub use crate::application::property_cutover::{
     property_cutover_facts,
 };
 pub use crate::domain::property_cutover::{
-    CutoverFacts, check_cutover, not_found, project_cutover_facts, read_invalid, request_invalid,
-    validate,
+    CutoverAccounts, CutoverFacts, check_cutover, not_found, project_cutover_facts, read_invalid,
+    request_invalid, validate,
 };

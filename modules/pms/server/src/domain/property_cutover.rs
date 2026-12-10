@@ -11,12 +11,27 @@
 //!
 //! Source facts are one `pms_properties` row (the row already read by the
 //! room-board owner read: `version`, `business_date`, `state`, `branch_id`,
-//! `config_json`) plus three `config_json` keys: `currency`, `chartId` and
-//! `approvedBy` (`domain/pms-model.ts` `Property`/`Config`). No SQL, no
+//! `config_json`) plus the `config_json` keys `currency`, `chartId`,
+//! `approvedBy` and the five opening-verification control accounts under
+//! `accounts` (`domain/pms-model.ts` `Property`/`Config`). No SQL, no
 //! locking and no cross-owner value lives here.
 use crate::domain::room_board::PmsPropertyRow;
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use serde_json::Value;
+
+/// The five `config.accounts` control accounts the retained opening
+/// verification reads (`receivable`, `advance`, `deposit`, `prepaidTax`,
+/// `tax` — `domain/pms-model.ts` `Config.accounts`). Each is `None` when
+/// the key is absent, not a string or empty, matching the falsy treatment
+/// the retained flow gives an unconfigured account.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CutoverAccounts {
+    pub receivable: Option<String>,
+    pub advance: Option<String>,
+    pub deposit: Option<String>,
+    pub prepaid_tax: Option<String>,
+    pub tax: Option<String>,
+}
 
 /// The cutover facts one property row contributes to an import command.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -28,6 +43,8 @@ pub struct CutoverFacts {
     pub currency: Option<String>,
     /// `config.chartId`; `None` when absent, not a string or empty.
     pub chart_id: Option<String>,
+    /// `config.accounts` control accounts; see [`CutoverAccounts`].
+    pub accounts: CutoverAccounts,
     /// `config.approvedBy`; `None` when absent, null, not a string or empty
     /// (the retained flow treats every falsy value as unapproved).
     pub approved_by: Option<String>,
@@ -97,12 +114,27 @@ pub fn project_cutover_facts(
         return Ok(None);
     }
     let config: Value = serde_json::from_str(&row.config_json).map_err(|_| read_invalid())?;
+    let account = |key: &str| {
+        config
+            .get("accounts")
+            .and_then(|accounts| accounts.get(key))
+            .and_then(Value::as_str)
+            .filter(|value| !value.is_empty())
+            .map(str::to_owned)
+    };
     Ok(Some(CutoverFacts {
         property_version: row.version,
         business_date: row.business_date.clone(),
         state: row.state.clone(),
         currency: config_text(&config, "currency"),
         chart_id: config_text(&config, "chartId"),
+        accounts: CutoverAccounts {
+            receivable: account("receivable"),
+            advance: account("advance"),
+            deposit: account("deposit"),
+            prepaid_tax: account("prepaidTax"),
+            tax: account("tax"),
+        },
         approved_by: config_text(&config, "approvedBy"),
         branch_id: row.branch_id.clone(),
     }))
@@ -156,7 +188,14 @@ mod tests {
     }
 
     fn config() -> Value {
-        json!({"currency": "THB", "chartId": "chart-1", "approvedBy": "reviewer"})
+        json!({
+            "currency": "THB", "chartId": "chart-1", "approvedBy": "reviewer",
+            "accounts": {
+                "receivable": "acct-receivable", "advance": "acct-advance",
+                "deposit": "acct-deposit", "prepaidTax": "acct-prepaid-tax",
+                "tax": "acct-tax", "cash": "acct-cash"
+            }
+        })
     }
 
     fn facts() -> CutoverFacts {
@@ -176,6 +215,13 @@ mod tests {
                 state: "open".into(),
                 currency: Some("THB".into()),
                 chart_id: Some("chart-1".into()),
+                accounts: CutoverAccounts {
+                    receivable: Some("acct-receivable".into()),
+                    advance: Some("acct-advance".into()),
+                    deposit: Some("acct-deposit".into()),
+                    prepaid_tax: Some("acct-prepaid-tax".into()),
+                    tax: Some("acct-tax".into()),
+                },
                 approved_by: Some("reviewer".into()),
                 branch_id: "north".into(),
             }
@@ -201,6 +247,19 @@ mod tests {
         assert_eq!(bare.currency, None);
         assert_eq!(bare.chart_id, None);
         assert_eq!(bare.approved_by, None);
+        // No `accounts` object projects as five absent control accounts.
+        assert_eq!(bare.accounts, CutoverAccounts::default());
+        // Empty-string account ids are absent, like every other config text.
+        let empty_accounts = project_cutover_facts(
+            &row(
+                "company",
+                json!({"accounts": {"receivable": "", "advance": 7, "tax": null}}),
+            ),
+            "company",
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(empty_accounts.accounts, CutoverAccounts::default());
         let mut bad = row("company", config());
         bad.config_json = "{not json".into();
         assert_eq!(

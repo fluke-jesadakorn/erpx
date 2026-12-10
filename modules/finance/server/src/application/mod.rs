@@ -4,4 +4,5 @@ pub(crate) mod journal_review;
 
 pub(crate) mod finance_owner_write;
 pub(crate) mod manual_draft_edit;
+pub(crate) mod pms_import_opening;
 pub(crate) mod parts_draft;

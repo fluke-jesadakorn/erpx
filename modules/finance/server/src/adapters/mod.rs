@@ -122,6 +122,7 @@ pub(crate) mod supplier_batch;
 
 pub(crate) mod commerce_reservation_party;
 
+pub(crate) mod pms_import_opening_postgres;
 pub(crate) mod portal_commerce_locks;
 
 pub(crate) mod finance_owner_write;

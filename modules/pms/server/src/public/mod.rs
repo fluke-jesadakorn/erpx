@@ -8,6 +8,7 @@ pub mod front_desk;
 pub mod guest_account;
 pub mod home_metrics;
 pub mod import_batches;
+pub mod import_opening;
 pub mod native_documents;
 pub mod native_lane_19;
 pub mod native_lane_20;

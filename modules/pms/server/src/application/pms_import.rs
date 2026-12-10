@@ -807,6 +807,7 @@ mod tests {
             state: "open".into(),
             currency: Some("THB".into()),
             chart_id: Some("chart-1".into()),
+            accounts: crate::domain::property_cutover::CutoverAccounts::default(),
             approved_by: Some("reviewer".into()),
             branch_id: "north".into(),
         }

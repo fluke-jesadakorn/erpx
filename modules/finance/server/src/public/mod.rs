@@ -164,6 +164,7 @@ pub mod supplier_batch;
 
 pub mod commerce_reservation_party;
 
+pub mod pms_import_opening;
 pub mod portal_commerce_locks;
 
 pub mod finance_owner_write;

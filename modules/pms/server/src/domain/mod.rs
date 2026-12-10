@@ -11,6 +11,7 @@ pub mod room_board;
 
 pub(crate) mod guest_account;
 pub mod import_batches;
+pub mod import_opening;
 pub(crate) mod night_audit;
 pub mod payment_status;
 pub mod property_cutover;
