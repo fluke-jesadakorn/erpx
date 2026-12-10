@@ -60,6 +60,10 @@ use erpx_crm_server::public::native_read_workspace_sql::read_statement as crm_re
 use erpx_inventory_server::public::transit_work::{
     TransitSourceAccess, TransitWorkActor, read_transit_work_rows, transit_work_item,
 };
+use erpx_finance_server::public::supplier_batch_work::{
+    SupplierBatchPurchaseAccess, SupplierBatchWorkActor, read_supplier_batch_work_rows,
+    supplier_batch_work_items,
+};
 use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
 use erpx_procurement_server::public::procurement_work::{
     PgProcurementWork, ProcurementPurchasingAccess, ProcurementWorkActor, rfq_work,
@@ -98,6 +102,7 @@ use erpx_work_projection_server::public::work_snapshot_read::{
     FieldFinancialWorkRows, PmsWorkPresentationRow, PmsWorkPurchaseTransport, PmsWorkRows,
     PosWorkPresentationRow, PosWorkRows, ProjectHandoffWorkPresentationRow,
     QualityAlertWorkRow, RefundWorkRows, RfqWorkPresentationRow, StaffTaskWorkRow,
+    SupplierBatchWorkPresentationRow,
     StockCountWorkRow, SupplierPromiseWorkPresentationRow,
     TalentWorkPresentationRow, TransitWorkPresentationRow,
     SupportAlertWorkRows,
@@ -2269,6 +2274,117 @@ impl DomainWorkProbe for WorkSnapshotProbe {
                     next_action: item.next_action,
                     blocker: item.blocker,
                     relationships: vec![item.relationship],
+                })
+                .collect())
+        })
+    }
+
+    fn supplier_batch_rows<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        current: &'a AuthorizedWorkContext,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Vec<SupplierBatchWorkPresentationRow>, BusinessError> {
+        Box::pin(async move {
+            let selected = current.selection();
+            let workspace = selected.workspace();
+            let actor = SupplierBatchWorkActor {
+                user_id: current.user_id().as_str().to_owned(),
+                company_id: workspace.company_id.as_str().to_owned(),
+                branch_id: workspace
+                    .branch_id
+                    .as_ref()
+                    .map(|id| id.as_str().to_owned()),
+                department_id: workspace
+                    .department_id
+                    .as_ref()
+                    .map(|id| id.as_str().to_owned()),
+                person_user_ids: current
+                    .command_iam_metadata()
+                    .person_user_ids
+                    .iter()
+                    .map(|id| id.as_str().to_owned())
+                    .collect(),
+                has_finance_read: current.has_permission("finance.read"),
+                has_finance_write: current.has_permission("finance.write"),
+                has_finance_approve: current.has_permission("finance.approve"),
+                has_finance_pay: current.has_permission("finance.pay"),
+            };
+            let mode = crate::finance_supplier_batch::supplier_batch_purchase_mode()
+                .map_err(PgTransactionError::Business)?;
+            let (purchase, source_only) = match mode {
+                PackageEnforcementMode::Disabled => (None, false),
+                _ => {
+                    let capabilities = ["finance.banking", "finance.inventory-valuation"];
+                    let axes = purchase_axes(
+                        connection,
+                        current.holding_id(),
+                        &workspace.company_id,
+                        &capabilities,
+                        &[
+                            CapabilityPurpose::NewWork,
+                            CapabilityPurpose::SettleExisting,
+                            CapabilityPurpose::History,
+                        ],
+                        mode,
+                        now,
+                    )
+                    .await?;
+                    let in_scope = finance_current_scope(connection, current).await?;
+                    let scoped = |cap: &str, purpose: CapabilityPurpose| {
+                        in_scope && axis(&axes, cap, purpose)
+                    };
+                    let purchase = SupplierBatchPurchaseAccess {
+                        new_work: scoped("finance.banking", CapabilityPurpose::NewWork)
+                            || scoped(
+                                "finance.inventory-valuation",
+                                CapabilityPurpose::NewWork,
+                            ),
+                        settle_existing: scoped(
+                            "finance.banking",
+                            CapabilityPurpose::SettleExisting,
+                        ) || scoped(
+                            "finance.inventory-valuation",
+                            CapabilityPurpose::SettleExisting,
+                        ),
+                        history: scoped("finance.banking", CapabilityPurpose::History)
+                            || scoped(
+                                "finance.inventory-valuation",
+                                CapabilityPurpose::History,
+                            ),
+                    };
+                    let source_only =
+                        !scoped("finance.banking", CapabilityPurpose::History);
+                    (Some(purchase), source_only)
+                }
+            };
+            let rows = read_supplier_batch_work_rows(
+                connection,
+                &actor,
+                purchase.as_ref(),
+                source_only,
+            )
+            .await?;
+            Ok(supplier_batch_work_items(&rows, &actor, purchase.as_ref())
+                .into_iter()
+                .map(|item| SupplierBatchWorkPresentationRow {
+                    id: item.id,
+                    kind: item.kind.to_owned(),
+                    title: item.title.to_owned(),
+                    detail: item.detail,
+                    href: item.href,
+                    status: item.status,
+                    updated_at: item.updated_at,
+                    queue: item.queue.to_owned(),
+                    can_act: item.can_act,
+                    action_kind: item.action_kind.to_owned(),
+                    responsible_queue: item.responsible_queue.to_owned(),
+                    next_action: item.next_action.to_owned(),
+                    relationships: item
+                        .relationships
+                        .iter()
+                        .map(|value| (*value).to_owned())
+                        .collect(),
                 })
                 .collect())
         })
