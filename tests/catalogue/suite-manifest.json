@@ -176194,6 +176194,102 @@
     ],
     "migratedSlots": []
    }
+  },
+  {
+   "id": "talent.rust-talent-work.unit",
+   "lane": "unit",
+   "owner": "talent",
+   "modules": [
+    "talent"
+   ],
+   "files": [
+    "tests/unit/talent/rust-talent-work.test.rs"
+   ],
+   "fixture": "none",
+   "requires": {
+    "jobs": false,
+    "scanner": false
+   },
+   "ci": {
+    "critical": true,
+    "reason": "Native Talent work-rows port must retain presentation, eligibility and purchase-redaction parity with the TS talentWork contract."
+   },
+   "framework": "cargo",
+   "cargo": {
+    "package": "erpx-talent-server",
+    "targets": [
+     "talent_work"
+    ]
+   },
+   "verificationInputs": [
+    "Cargo.toml",
+    "Cargo.lock",
+    "rust-toolchain.toml",
+    "modules/talent/server/Cargo.toml"
+   ],
+   "apps": [
+    "recruit"
+   ],
+   "packages": [
+    "@erpx/platform-runtime-server",
+    "@erpx/platform-shared-server",
+    "@erpx/talent-server"
+   ]
+  },
+  {
+   "id": "talent.rust-talent-work-postgres.integration",
+   "lane": "integration",
+   "owner": "talent",
+   "modules": [
+    "talent"
+   ],
+   "files": [
+    "tests/integration/talent/rust-talent-work-postgres.test.rs"
+   ],
+   "fixture": "postgres",
+   "requires": {
+    "jobs": false,
+    "scanner": false
+   },
+   "ci": {
+    "critical": true,
+    "reason": "Native Talent work rows over migrated PostgreSQL must retain branch scope, terminal exclusion, owner eligibility and denial-to-empty semantics."
+   },
+   "apps": [
+    "recruit"
+   ],
+   "framework": "cargo",
+   "cargo": {
+    "package": "erpx-talent-server",
+    "targets": [
+     "talent_work_postgres"
+    ]
+   },
+   "verificationInputs": [
+    "Cargo.toml",
+    "Cargo.lock",
+    "rust-toolchain.toml",
+    "modules/talent/server/Cargo.toml"
+   ],
+   "postgres": {
+    "mode": "raw",
+    "slots": [
+     "CONTROL_DB",
+     "CONTROL_READ_DB",
+     "H001_DB",
+     "H001_READ_DB",
+     "H002_DB",
+     "H002_READ_DB",
+     "H003_DB",
+     "H003_READ_DB"
+    ],
+    "migratedSlots": []
+   },
+   "packages": [
+    "@erpx/platform-runtime-server",
+    "@erpx/platform-shared-server",
+    "@erpx/talent-server"
+   ]
   }
  ]
 }
