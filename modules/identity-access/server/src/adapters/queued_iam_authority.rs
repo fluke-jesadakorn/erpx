@@ -26,7 +26,8 @@ use super::control_read_plan::{SQL_IAM_AUTHORITY_COMPANY, SQL_IAM_AUTHORITY_PLAT
 use super::permission_catalog::permission_catalog;
 use crate::domain::effective_authority::effective_authority_permissions;
 use crate::domain::queued_iam_authority::{
-    CapturedIamAuthority, CurrentIamAuthority, compare_queued_iam_fields, require_queued_permission,
+    CapturedIamAuthority, CurrentIamAuthority, compare_queued_iam_fields, queued_fresh_until,
+    queued_person_user_ids, require_queued_permission,
 };
 use erpx_platform_runtime_server::public::postgres::PgTransactionError;
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
@@ -85,6 +86,10 @@ fn string_list(value: Option<&Value>) -> Vec<String> {
 /// with the queued assignment version, mirroring the retained
 /// `{...actor, iam: {...current, queuedAssignmentVersion}}`.
 ///
+/// The returned snapshot is the full `loadIamAuthority` shape
+/// (person ids/principal/freshness/grantable included, from the
+/// same plan row — no extra reads).
+///
 /// Load denials mirror `createIamAuthority` exactly, in order:
 /// missing role `403 ROLE_UNAVAILABLE`; member present but not
 /// active `403 IDENTITY_SUSPENDED`; directory login stale/disabled
@@ -93,8 +98,7 @@ fn string_list(value: Option<&Value>) -> Vec<String> {
 /// EMERGENCY_ACCESS_REQUIRED`. A hypothetically rowless plan read
 /// is `IAM_AUTHORITY_UNAVAILABLE` (TS `500`; here the `Unavailable`
 /// kind — unreachable in practice because the requested CTE always
-/// yields one row). Person/aliases facts are loaded by the plan
-/// but consumed by no step-6/7 decision, so they are not decoded.
+/// yields one row).
 pub async fn require_queued_iam_authority(
     connection: &mut PgConnection,
     input: &QueuedIamAuthority<'_>,
@@ -123,6 +127,8 @@ pub async fn require_queued_iam_authority(
     };
     let role: Option<Value> = row.try_get("role")?;
     let member: Option<Value> = row.try_get("member")?;
+    let person_id: Option<String> = row.try_get("person_id")?;
+    let aliases: Option<Value> = row.try_get("aliases")?;
     let emergency: Option<Value> = row.try_get("emergency")?;
     let hr_appointment: Option<Value> = row.try_get("hr_appointment")?;
 
@@ -185,6 +191,21 @@ pub async fn require_queued_iam_authority(
             &string_list(role.get("permissions")),
             hr_version.is_some(),
         ),
+        // Full-snapshot fields, verbatim from the plan row exactly as
+        // `createIamAuthority` projects them (grantable is never
+        // HR-adjusted; person ids dedupe user-first).
+        grantable_permissions: string_list(role.get("grantablePermissions")),
+        principal_id: member
+            .as_ref()
+            .and_then(|m| text(m, "principal_id"))
+            .map(str::to_owned)
+            .unwrap_or_else(|| format!("local:{}", input.user_id)),
+        person_id,
+        person_user_ids: queued_person_user_ids(input.user_id, &string_list(aliases.as_ref())),
+        fresh_until: queued_fresh_until(
+            member.as_ref().and_then(|m| text(m, "login_policy")),
+            member.as_ref().and_then(|m| int(m, "observed_at")),
+        ),
     };
     compare_queued_iam_fields(&input.captured, &current)?;
     if let Some(permission) = input.permission {
@@ -236,11 +257,12 @@ mod tests {
              ('*','queued-iam-counter','Queued IAM counter',false,2,'active'),\
              ('*','queued-iam-reader','Queued IAM reader',false,1,'active');\
              INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at) VALUES \
-             ('*','queued-iam-counter',2,'[\"inventory.read\"]','[]','[\"holding\",\"branch\",\"department\"]','fixture',0),\
+             ('*','queued-iam-counter',2,'[\"inventory.read\"]','[\"inventory.write\"]','[\"holding\",\"branch\",\"department\"]','fixture',0),\
              ('*','queued-iam-reader',1,'[\"records.read\"]','[]','[\"holding\",\"branch\",\"department\"]','fixture',0);\
-             INSERT INTO iam_members(company_id,user_id,status,login_policy,version,principal_id) VALUES \
-             ('company','user-1','active','local',5,'principal-1'),\
-             ('company','user-suspended','suspended','local',5,'principal-2')",
+             INSERT INTO iam_members(company_id,user_id,status,login_policy,version,principal_id,person_id) VALUES \
+             ('company','user-1','active','local',5,'principal-1','person-1'),\
+             ('company','user-1-alias','active','local',5,'principal-1-alias','person-1'),\
+             ('company','user-suspended','suspended','local',5,'principal-2',NULL)",
         )
         .execute(pool.raw())
         .await
@@ -285,6 +307,25 @@ mod tests {
             assert_eq!(current.identity_version, 5);
             assert_eq!(current.role_revision, 2);
             assert_eq!(current.permissions, vec!["inventory.read".to_string()]);
+            // Full snapshot fields from the same plan row.
+            assert_eq!(
+                current.grantable_permissions,
+                vec!["inventory.write".to_string()]
+            );
+            assert_eq!(current.principal_id, "principal-1");
+            assert_eq!(current.person_id.as_deref(), Some("person-1"));
+            assert_eq!(
+                current.person_user_ids.first().map(String::as_str),
+                Some("user-1")
+            );
+            assert_eq!(current.person_user_ids.len(), 2);
+            assert!(
+                current
+                    .person_user_ids
+                    .iter()
+                    .any(|id| id == "user-1-alias")
+            );
+            assert_eq!(current.fresh_until, None);
 
             // Step 6: each captured-field mismatch, exact code/message.
             let mut stale = input("queued-iam-counter", "user-1");
@@ -385,6 +426,36 @@ mod tests {
                 require_queued_iam_authority(&mut connection, &account, now)
                     .await
                     .is_ok()
+            );
+
+            // Memberless actor: identity 0, `local:` principal fallback,
+            // single person id, no freshness deadline.
+            let mut nomember = input("queued-iam-counter", "user-nomember");
+            nomember.captured.identity_version = Some(0);
+            let current = require_queued_iam_authority(&mut connection, &nomember, now)
+                .await
+                .unwrap();
+            assert_eq!(current.identity_version, 0);
+            assert_eq!(current.principal_id, "local:user-nomember");
+            assert_eq!(current.person_id, None);
+            assert_eq!(current.person_user_ids, vec!["user-nomember".to_string()]);
+            assert_eq!(current.fresh_until, None);
+
+            // Platform plan variant: `*` roles resolve, HR is always
+            // absent, member stays null across companies.
+            let mut platform = input("queued-iam-counter", "user-1");
+            platform.company_id = "platform";
+            platform.captured.identity_version = Some(0);
+            platform.scope = Some("holding");
+            let current = require_queued_iam_authority(&mut connection, &platform, now)
+                .await
+                .unwrap();
+            assert_eq!(current.hr_appointment_version, None);
+            assert_eq!(current.principal_id, "local:user-1");
+            assert_eq!(current.person_id, None);
+            assert_eq!(
+                current.grantable_permissions,
+                vec!["inventory.write".to_string()]
             );
 
             // Load denials precede step 6, in retained order.

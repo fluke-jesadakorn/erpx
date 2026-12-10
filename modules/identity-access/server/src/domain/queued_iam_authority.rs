@@ -51,9 +51,15 @@ pub struct CapturedIamAuthority {
     pub emergency_until: Option<Option<i64>>,
 }
 
-/// The authority freshly loaded inside the queued check
-/// (`loadIamAuthority` result projection). `hr_appointment_version`
-/// `None` is TS `undefined`; `emergency_until` `None` is TS `null`.
+/// The authority freshly loaded inside the queued check — the full
+/// `loadIamAuthority` return shape (`PermissionActor['iam']`, the
+/// same field set as `CommandIamMetadata` composition projects):
+/// `hr_appointment_version` `None` is TS `undefined`;
+/// `emergency_until`/`fresh_until` `None` is TS `null`.
+/// `principal_id` falls back to `local:{user_id}` when the member
+/// row (or its principal) is absent; `grantable_permissions` is the
+/// role revision's list verbatim (no HR-appointment adjustment —
+/// that applies only to `permissions`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CurrentIamAuthority {
     pub identity_version: i64,
@@ -61,6 +67,35 @@ pub struct CurrentIamAuthority {
     pub hr_appointment_version: Option<i64>,
     pub emergency_until: Option<i64>,
     pub permissions: Vec<String>,
+    pub grantable_permissions: Vec<String>,
+    pub principal_id: String,
+    pub person_id: Option<String>,
+    pub person_user_ids: Vec<String>,
+    pub fresh_until: Option<i64>,
+}
+
+/// TS `[...new Set([userId, ...aliases])]`: the actor's own id
+/// first, then each alias not already present, order preserved.
+pub fn queued_person_user_ids(user_id: &str, aliases: &[String]) -> Vec<String> {
+    let mut ids = vec![user_id.to_owned()];
+    for alias in aliases {
+        if !ids.contains(alias) {
+            ids.push(alias.clone());
+        }
+    }
+    ids
+}
+
+/// TS `freshUntil`: directory members stay fresh for five minutes
+/// from the identity observation (`observed_at + 300000`, with a
+/// missing observation reading as `Number(null) === 0`); every
+/// other login policy has no freshness deadline (`null`).
+pub fn queued_fresh_until(login_policy: Option<&str>, observed_at: Option<i64>) -> Option<i64> {
+    if login_policy == Some("directory") {
+        Some(observed_at.unwrap_or(0) + 300_000)
+    } else {
+        None
+    }
 }
 
 /// Step 6 (pure): every captured field that is present must equal
@@ -188,7 +223,53 @@ mod tests {
             hr_appointment_version: Some(7),
             emergency_until: None,
             permissions: vec!["inventory.read".into(), "scoped.read".into()],
+            grantable_permissions: vec!["inventory.write".into()],
+            principal_id: "principal-1".into(),
+            person_id: Some("person-1".into()),
+            person_user_ids: vec!["user-1".into()],
+            fresh_until: None,
         }
+    }
+
+    #[test]
+    fn person_user_ids_dedupe_like_typescript_set() {
+        let aliases = vec![
+            "alias-a".to_string(),
+            "user-1".to_string(),
+            "alias-b".to_string(),
+            "alias-a".to_string(),
+        ];
+        assert_eq!(
+            queued_person_user_ids("user-1", &aliases),
+            vec![
+                "user-1".to_string(),
+                "alias-a".to_string(),
+                "alias-b".to_string()
+            ]
+        );
+        assert_eq!(
+            queued_person_user_ids("user-1", &[]),
+            vec!["user-1".to_string()]
+        );
+    }
+
+    #[test]
+    fn fresh_until_is_directory_only() {
+        assert_eq!(
+            queued_fresh_until(Some("directory"), Some(1_700_000_100_000)),
+            Some(1_700_000_400_000)
+        );
+        // Number(null) === 0 in TS when the observation is absent.
+        assert_eq!(queued_fresh_until(Some("directory"), None), Some(300_000));
+        assert_eq!(
+            queued_fresh_until(Some("local"), Some(1_700_000_100_000)),
+            None
+        );
+        assert_eq!(
+            queued_fresh_until(Some("emergency"), Some(1_700_000_100_000)),
+            None
+        );
+        assert_eq!(queued_fresh_until(None, Some(1_700_000_100_000)), None);
     }
 
     #[test]
