@@ -13,8 +13,8 @@ use erpx_collaboration_server::public::collaboration_work::{
     ActionWork, ActionWorkInput, action_cards_statement, action_work,
 };
 use erpx_commercial_server::public::purchases::{
-    CapabilityPurpose, PackageEnforcementMode, PgCompanyPurchaseReader, PurchaseRequest,
-    current_package_catalogue,
+    CapabilityPurpose, CompanyPurchaseReadPort, PackageEnforcementMode, PgCompanyPurchaseReader,
+    PurchaseRequest, current_package_catalogue,
 };
 use erpx_customer_authority_server::public::duplicates::DuplicateReviewRow;
 use erpx_customer_authority_server::public::identity::IdentityChangeRow;
@@ -43,7 +43,7 @@ use erpx_manufacturing_server::public::manufacturing_work::{
 };
 use erpx_manufacturing_server::public::native_command::PLAN_PURCHASE_WORKSPACE_RECORDS;
 use erpx_people_payroll_server::public::overtime_work::{
-    OvertimeWorkActor, OvertimeWorkPurchase, overtime_work_item, read_overtime_work_rows_pg,
+    OvertimeWorkActor, OvertimeWorkPurchase, overtime_work_item, read_overtime_work_rows,
 };
 use erpx_pos_server::public::native_room_charges::{
     ActorDecision, PackageDecision as RoomChargePackageDecision, PgRoomChargeReader,
@@ -171,6 +171,8 @@ fn unavailable<T>() -> Result<T, PgTransactionError<BusinessError>> {
     .into())
 }
 
+
+
 /// Resolve purchased axes for `capabilities` across `purposes` on the
 /// caller's connection. Each entry is `(capability, purpose, allowed)` with
 /// the retained mode semantics: disabled/shadow permit observationally,
@@ -224,6 +226,92 @@ fn axis(
         .iter()
         .find(|(cap, kept, _)| cap == capability && *kept == purpose)
         .is_some_and(|(_, _, allowed)| *allowed)
+}
+
+/// Commerce-origin adapter for the Quality purchase-source resolver:
+/// maps the quality hold image 1:1 onto the commerce origin image
+/// (spec fields dropped, as retained) and delegates to the landed
+/// commerce PG port on the caller's connection.
+struct QualityOriginAdapter(
+    erpx_commerce_server::public::quality_hold_origin::PgQualityHoldOriginResolver,
+);
+
+impl erpx_quality_server::public::quality_purchase_source::QualityOriginResolver
+    for QualityOriginAdapter
+{
+    fn origin<'a>(
+        &'a mut self,
+        unit: Option<&'a mut PgConnection>,
+        root: &'a erpx_quality_server::public::quality_purchase_source::QualityHoldImage,
+    ) -> erpx_quality_server::public::quality_purchase_source::QualityPurchaseFuture<
+        'a,
+        Option<erpx_quality_server::public::quality_purchase_source::QualityOriginHit>,
+        BusinessError,
+    > {
+        Box::pin(async move {
+            let image =
+                erpx_commerce_server::public::quality_hold_origin::QualityHoldOriginImage {
+                    id: root.id.clone(),
+                    company_id: root.company_id.clone(),
+                    branch_id: root.branch_id.clone(),
+                    warehouse_id: root.warehouse_id.clone(),
+                    product_id: root.product_id.clone(),
+                    lot_id: root.lot_id.clone(),
+                    source_type: root.source_type.clone(),
+                    source_id: root.source_id.clone(),
+                    created_by: root.created_by.clone(),
+                    held_quantity_milli: root.held_quantity_milli,
+                };
+            match self.0.origin(unit, &image).await {
+                Ok(hit) => Ok(hit.map(|hit| {
+                    erpx_quality_server::public::quality_purchase_source::QualityOriginHit {
+                        kind: hit.kind,
+                        witness: hit.witness,
+                    }
+                })),
+                Err(PgTransactionError::Business(error)) => Err(error),
+                Err(PgTransactionError::Persistence(_)) => Err(BusinessError::new(
+                    FailureKind::Unavailable,
+                    "QUALITY_ORIGIN_UNAVAILABLE",
+                    "The Quality origin read is unavailable.",
+                )),
+            }
+        })
+    }
+}
+
+/// Pre-resolved capability axes for the Quality purchase-source
+/// resolver, preloaded in the caller's unit via the commercial
+/// reader (one revision per call, stamped on every capability;
+/// `supply.quality`'s entry is the retained revision source).
+/// Unresolved capabilities fail closed (not purchased).
+struct PreparedQualityAxes {
+    axes: std::collections::BTreeMap<
+        String,
+        erpx_quality_server::public::quality_purchase_source::CapabilityAxes,
+    >,
+    revision: String,
+}
+
+impl erpx_quality_server::public::quality_purchase_source::PurchaseAxesResolver
+    for PreparedQualityAxes
+{
+    fn purchased(
+        &self,
+        capability: &str,
+    ) -> erpx_quality_server::public::quality_purchase_source::CapabilityAxes {
+        self.axes.get(capability).copied().unwrap_or(
+            erpx_quality_server::public::quality_purchase_source::CapabilityAxes {
+                new_work: false,
+                settle_existing: false,
+                history: false,
+            },
+        )
+    }
+
+    fn quality_revision(&self) -> String {
+        self.revision.clone()
+    }
 }
 
 /// The retained Finance current-assignment scope verdict
@@ -855,6 +943,10 @@ fn flow_resolution_actor(current: &AuthorizedWorkContext) -> erpx_workflow_serve
         // (selected revision + assignment version); workforce-only
         // version fields stay unset (order resolution never reads them).
         has_authority_context: true,
+        // Evaluated permission ids projected from the authorized
+        // context (`iam.permissions ?? permissions` retained shape).
+        permissions: Some(current.command_iam_metadata().permissions.clone()),
+        display_name: None,
         session_id: Some(current.session_id().as_str().to_owned()),
         authority_revision: Some(selected.revision()),
         assignment_version: Some(assignment.version),
@@ -1246,6 +1338,8 @@ impl DomainWorkProbe for WorkSnapshotProbe {
                 user_id: current.user_id().as_str().to_owned(),
                 company_id: workspace.company_id.as_str().to_owned(),
                 assignment_id: assignment.id.as_str().to_owned(),
+                role: assignment.role.clone(),
+                permissions: current.command_iam_metadata().permissions.clone(),
             };
             let mode = people_package_enforcement_mode().map_err(PgTransactionError::Business)?;
             let purchase = match mode {
@@ -1280,7 +1374,13 @@ impl DomainWorkProbe for WorkSnapshotProbe {
                     })
                 }
             };
-            let rows = read_overtime_work_rows_pg(connection, &actor, purchase.as_ref()).await?;
+            let rows = read_overtime_work_rows(
+                connection,
+                &actor,
+                purchase.as_ref(),
+                &mut erpx_people_payroll_server::public::overtime_approval::PgOvertimeApprovalFull::new(),
+            )
+            .await?;
             let actor_user_id = actor.user_id.clone();
             Ok(rows
                 .iter()
@@ -3600,6 +3700,7 @@ impl DomainWorkProbe for WorkSnapshotProbe {
                 erpx_operations_server::public::queue_read::PgOperationsSourceVisibility::new(
                     &actor,
                     current.selection().assignment().id.as_str(),
+                    current.selection().assignment().role.clone(),
                     now.get(),
                 );
             let mut people = crate::operations::OperationsPeopleSnapshot(
@@ -4248,11 +4349,150 @@ impl DomainWorkProbe for WorkSnapshotProbe {
 
     fn quality_hold_rows<'a>(
         &'a self,
-        _connection: &'a mut PgConnection,
-        _current: &'a AuthorizedWorkContext,
-        _now: TimestampMillis,
+        connection: &'a mut PgConnection,
+        current: &'a AuthorizedWorkContext,
+        now: TimestampMillis,
     ) -> PgWorkFuture<'a, Vec<QualityHold>, BusinessError> {
-        Box::pin(async move { unavailable() })
+        Box::pin(async move {
+            let selected = current.selection();
+            let workspace = selected.workspace();
+            let assignment = selected.assignment();
+            let quality_read = current.has_permission("quality.read");
+            let permissions: Vec<String> = if quality_read {
+                vec!["quality.read".to_owned()]
+            } else {
+                Vec::new()
+            };
+            let actor = erpx_quality_server::public::quality_read::QualityActor {
+                user_id: current.user_id().clone(),
+                company_id: workspace.company_id.clone(),
+                branch_id: workspace.branch_id.clone(),
+                department_id: workspace.department_id.clone(),
+                permissions: permissions.clone(),
+            };
+            if erpx_quality_server::public::quality_work::quality_work_rows_denied(&actor) {
+                return Ok(Vec::new());
+            }
+            let mode = package_mode("ERPX_COMMERCE_PACKAGE_ENFORCEMENT")?;
+            let mapped = match mode {
+                PackageEnforcementMode::Disabled => {
+                    erpx_quality_server::public::quality_work::MappedSourceAccess::new()
+                }
+                _ => {
+                    // Retained lock order: commerce quality-source
+                    // locks first, then the Quality read-source locks,
+                    // before the first snapshot in this unit.
+                    let commerce_lock = erpx_commerce_server::public::native_commerce_lock_sql::lock_plan(
+                        "commerce_lock_quality_sources",
+                    )
+                    .ok_or_else(|| -> Error {
+                        BusinessError::new(
+                            FailureKind::Unavailable,
+                            "QUALITY_ORIGIN_UNAVAILABLE",
+                            "The Quality origin read is unavailable.",
+                        )
+                        .into()
+                    })?;
+                    sqlx::query(sqlx::AssertSqlSafe(commerce_lock))
+                        .execute(&mut *connection)
+                        .await?;
+                    erpx_quality_server::public::quality_http::lock_quality_read_sources(
+                        connection,
+                    )
+                    .await?;
+                    let capabilities = [
+                        "supply.quality",
+                        "supply.receiving",
+                        "supply.stock",
+                        "sales.orders",
+                        "inventory.stock-core",
+                    ];
+                    let catalogue = current_package_catalogue()?;
+                    let facts = PgCompanyPurchaseReader::new(
+                        current.holding_id().clone(),
+                        workspace.company_id.clone(),
+                        &mut *connection,
+                        &catalogue,
+                    )
+                    .read(&workspace.company_id)
+                    .await?;
+                    let accesses =
+                        erpx_commercial_server::public::capability_decision::purchased_accesses(
+                            &catalogue,
+                            &facts,
+                            workspace.company_id.as_str(),
+                            &capabilities.iter().map(|cap| (*cap).to_owned()).collect::<Vec<_>>(),
+                            mode,
+                            now,
+                        )?;
+                    let mut prepared = std::collections::BTreeMap::new();
+                    for capability in capabilities {
+                        if let Some(access) = accesses.get(capability) {
+                            prepared.insert(
+                                capability.to_owned(),
+                                erpx_quality_server::public::quality_purchase_source::CapabilityAxes {
+                                    new_work: access.new_work,
+                                    settle_existing: access.settle_existing,
+                                    history: access.history,
+                                },
+                            );
+                        }
+                    }
+                    let revision = accesses
+                        .get("supply.quality")
+                        .map(|access| access.revision.clone())
+                        .unwrap_or_default();
+                    let prepared_axes = PreparedQualityAxes { axes: prepared, revision };
+                    let source_actor =
+                        erpx_quality_server::public::quality_purchase_source::QualitySourceActor {
+                            user_id: current.user_id().as_str().to_owned(),
+                            assignment_id: assignment.id.as_str().to_owned(),
+                            role: assignment.role.clone(),
+                            company_id: workspace.company_id.as_str().to_owned(),
+                            branch_id: workspace
+                                .branch_id
+                                .as_ref()
+                                .map(|value| value.as_str().to_owned()),
+                            department_id: workspace
+                                .department_id
+                                .as_ref()
+                                .map(|value| value.as_str().to_owned()),
+                            permissions,
+                        };
+                    let mut origin = QualityOriginAdapter(
+                        erpx_commerce_server::public::quality_hold_origin::PgQualityHoldOriginResolver,
+                    );
+                    let mut read = erpx_quality_server::public::quality_http::PgQualityRead {
+                        connection: &mut *connection,
+                    };
+                    let data = {
+                        use erpx_quality_server::public::quality_read::QualityReadRepository as _;
+                        read.workspace(&workspace.company_id, workspace.branch_id.as_ref())
+                            .await?
+                    };
+                    let mut mapped =
+                        erpx_quality_server::public::quality_work::MappedSourceAccess::new();
+                    for hold in &data.holds {
+                        let access =
+                            erpx_quality_server::public::quality_purchase_source::quality_source_access_pg(
+                                &mut *connection,
+                                &source_actor,
+                                Some(&hold.id),
+                                &mut origin,
+                                &prepared_axes,
+                            )
+                            .await?;
+                        mapped = mapped.with(&hold.id, Some(access));
+                    }
+                    mapped
+                }
+            };
+            erpx_quality_server::public::quality_work::read_quality_hold_rows(
+                connection, &actor, &mapped,
+            )
+            .await
+            .map_err(PgTransactionError::Business)
+        })
     }
 
     fn collaboration_action_rows<'a>(
