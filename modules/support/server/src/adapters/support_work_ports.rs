@@ -24,18 +24,18 @@
 //! - reads (`ticket`, `incident`, `session`, `workspace_rows`,
 //!   `link_count`, `target_eligible`, `capability_active`):
 //!   implemented on the caller connection as documented per fn.
-//! - session `commit_change` / `commit_request`: execute the
-//!   planned decision/creation (session + event + capability +
-//!   notification writes) on the caller connection, mirroring
-//!   the composition executor's retained write shapes verbatim.
-//!   Ticket/incident `commit_*` stay **fail loud** `Unavailable`:
-//!   those writes remain with the existing native command
-//!   bindings (pool/unit-of-work command paths); these read ports
-//!   never fake a commit, and the Work Projection `work()` paths
-//!   never call them.
+//! - session `commit_change` / `commit_request` and ticket
+//!   `commit_create`: execute the planned writes (rows + events
+//!   + notifications) on the caller connection, mirroring the
+//!   composition executors' retained write shapes verbatim.
+//!   Ticket `commit_change` and incident `commit_*` stay **fail
+//!   loud** `Unavailable`: those writes remain with the existing
+//!   native command bindings (pool/unit-of-work command paths);
+//!   these read ports never fake a commit, and the Work
+//!   Projection `work()` paths never call them.
 use crate::adapters::native_support_read_sql::{
-    RD_INCIDENT_BY_ID, RD_INCIDENT_WORK, RD_SESSION_BY_ID, RD_SESSION_TARGET_ELIGIBLE,
-    RD_TICKET_BY_ID, RD_TICKET_WORK, read_statement,
+    RD_EVIDENCE_ELIGIBILITY, RD_INCIDENT_BY_ID, RD_INCIDENT_WORK, RD_SESSION_BY_ID,
+    RD_SESSION_TARGET_ELIGIBLE, RD_TICKET_BY_ID, RD_TICKET_WORK, read_statement,
 };
 use crate::adapters::support_command_receipt::{replay_support_receipt, support_request_hash};
 use crate::adapters::support_ticket_read::{read_incident_links, read_session_capabilities};
@@ -315,16 +315,25 @@ impl TicketPorts for PgTicketPorts<'_> {
 
     async fn commit_create(
         &mut self,
-        _actor: &TicketActor,
-        _key: &str,
-        _plan: &crate::domain::ticket::TicketCreatePlan,
-        _input: &Value,
+        actor: &TicketActor,
+        key: &str,
+        plan: &crate::domain::ticket::TicketCreatePlan,
+        input: &Value,
     ) -> Result<Value, BusinessError> {
-        Err(BusinessError::new(
-            FailureKind::Unavailable,
-            "SUPPORT_TICKET_COMMIT_PORT_UNAVAILABLE",
-            "Ticket command commits are bound by the native command path, not this read port.",
-        ))
+        self.apply_ticket_create(actor, key, plan, input)
+            .await
+            .map_err(|error| {
+                business(
+                    error,
+                    "SUPPORT_TICKET_COMMIT_UNAVAILABLE",
+                    "The ticket creation write is unavailable.",
+                )
+            })?;
+        Ok(serde_json::json!({
+            "id": plan.id,
+            "status": plan.status.as_str(),
+            "version": 1,
+        }))
     }
 
     async fn commit_change(
@@ -384,6 +393,140 @@ impl TicketPorts for PgTicketPorts<'_> {
             out.push((snapshot, title));
         }
         Ok(out)
+    }
+}
+
+fn ticket_changed() -> Error {
+    BusinessError::new(
+        FailureKind::Conflict,
+        "SUPPORT_TICKET_CHANGED",
+        "The Support ticket changed. Reload before retrying.",
+    )
+    .into()
+}
+
+const TICKET_CREATED_NOTIFICATION: &str = "INSERT INTO staff_notifications(id,company_id,user_id,record_type,record_id,record_version,message,created_at) SELECT $1,company_id,owner_id,'support_ticket',id,version,'New customer support case: accept and review the issue',updated_at FROM support_tickets WHERE id=$2";
+const TICKET_REOPENED_NOTIFICATION: &str = "INSERT INTO staff_notifications(id,company_id,user_id,record_type,record_id,record_version,message,created_at) SELECT DISTINCT $1||m.user_id,t.company_id,m.user_id,'support_ticket',t.id,t.version,'New issue needs Support triage',t.updated_at FROM support_tickets t JOIN (SELECT \"id\",\"user_id\",\"role\",\"modules_json\",\"company_id\",\"branch_id\",\"valid_from\",\"valid_until\",\"revoked_at\",\"version\",\"scope_kind\",\"scope_node_id\",\"parent_id\",\"source\",\"source_id\" FROM assignments) m ON m.company_id=t.company_id WHERE t.id=$2 AND m.user_id<>t.created_by AND iam_assignment_active(m.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_role_allows(m.role,m.company_id,'support.manage') AND (m.scope_kind='holding' OR (m.scope_kind='branch' AND m.scope_node_id=t.branch_id) OR (m.scope_kind='department' AND m.scope_node_id=t.department_id)) AND EXISTS(SELECT 1 FROM (SELECT \"id\",\"user_id\",\"role\",\"modules_json\",\"company_id\",\"branch_id\",\"valid_from\",\"valid_until\",\"revoked_at\",\"version\",\"scope_kind\",\"scope_node_id\",\"parent_id\",\"source\",\"source_id\" FROM assignments) a JOIN (SELECT \"id\",\"user_id\",\"company_id\",\"legal_name\",\"preferred_name\",\"email\",\"phone\",\"country_code\",\"status\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"merged_into_id\",\"work_email\",\"work_phone\" FROM hr_people) p ON p.user_id=a.user_id AND p.company_id=a.company_id JOIN (SELECT \"id\",\"person_id\",\"company_id\",\"branch_id\",\"department_id\",\"worker_type\",\"employment_type\",\"status\",\"start_date\",\"end_date\",\"manager_person_id\",\"job_title\",\"currency\",\"version\",\"created_by\",\"created_at\",\"updated_at\",\"pay_group_id\",\"level_id\",\"position_id\",\"self_service_top_level\" FROM hr_engagements) e ON e.person_id=p.id AND e.company_id=p.company_id WHERE a.company_id=t.company_id AND a.user_id=m.user_id AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_role_allows(a.role,a.company_id,'support.work') AND iam_role_allows(a.role,a.company_id,'support.read') AND (a.scope_kind='holding' OR (a.scope_kind='branch' AND a.scope_node_id=t.branch_id) OR (a.scope_kind='department' AND a.scope_node_id=t.department_id)) AND p.status='active' AND p.merged_into_id IS NULL AND e.status='active' AND e.start_date<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') AND (e.end_date IS NULL OR e.end_date>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD'))) ON CONFLICT DO NOTHING";
+
+impl<'c> PgTicketPorts<'c> {
+    /// Execute one planned ticket creation on the caller's
+    /// connection, mirroring the composition executor's retained
+    /// write shapes verbatim (same SQL texts, binds and statement
+    /// order): order-backed tickets load their branch/department/
+    /// customer facts and recheck owner eligibility after insert
+    /// through the registered eligibility plan; general/source
+    /// tickets insert at `triage` with the domain plan's source
+    /// JSON. Replay dedupe stays the application/ledger layer.
+    /// No transaction is opened or committed here.
+    async fn apply_ticket_create(
+        &mut self,
+        actor: &TicketActor,
+        key: &str,
+        plan: &crate::domain::ticket::TicketCreatePlan,
+        input: &Value,
+    ) -> Result<(), Error> {
+        use crate::domain::ticket::SourceKind;
+        let event_id = format!("ticket-event-{key}");
+        if plan.source_kind == SourceKind::SalesOrder {
+            let source_version = input["sourceVersion"]
+                .as_i64()
+                .ok_or_else(ticket_changed)?;
+            let order: Option<(String, Option<String>, String)> = sqlx::query_as(
+                "SELECT o.branch_id,o.department_id,o.party_id FROM commerce_orders o JOIN finance_parties p ON p.id=o.party_id AND p.company_id=o.company_id WHERE o.id=$1 AND o.version=$2 AND o.company_id=$3 AND o.kind IN ('sales','quote') AND p.kind='customer' AND ($4::text IS NULL OR o.branch_id=$4) AND ($5::text IS NULL OR o.department_id=$5)",
+            )
+            .bind(plan.order_id.as_deref().ok_or_else(ticket_changed)?)
+            .bind(source_version)
+            .bind(&plan.company_id)
+            .bind(actor.branch_id.as_deref())
+            .bind(actor.department_id.as_deref())
+            .fetch_optional(&mut *self.connection)
+            .await?;
+            let Some((branch_id, department_id, customer_id)) = order else {
+                return Err(BusinessError::new(
+                    FailureKind::NotFound,
+                    "SUPPORT_ORDER_SOURCE_UNAVAILABLE",
+                    "The order source is unavailable in this scope.",
+                )
+                .into());
+            };
+            sqlx::query("INSERT INTO support_tickets(id,company_id,branch_id,department_id,order_id,customer_id,title,issue,owner_id,due_date,created_by,created_at,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)")
+                .bind(&plan.id)
+                .bind(&plan.company_id)
+                .bind(&branch_id)
+                .bind(&department_id)
+                .bind(plan.order_id.as_deref())
+                .bind(&customer_id)
+                .bind(&plan.title)
+                .bind(&plan.issue)
+                .bind(plan.owner_id.as_deref())
+                .bind(plan.due_date.as_deref())
+                .bind(&plan.created_by)
+                .bind(plan.created_at)
+                .bind(plan.updated_at)
+                .execute(&mut *self.connection)
+                .await?;
+            let owner_id = plan.owner_id.as_deref().ok_or_else(ticket_changed)?;
+            let statement = read_statement(RD_EVIDENCE_ELIGIBILITY).ok_or_else(ticket_changed)?;
+            if statement.bind_count != 2 {
+                return Err(ticket_changed());
+            }
+            let eligible = sqlx::query(sqlx::AssertSqlSafe(numbered(statement.sql)))
+                .bind(&plan.id)
+                .bind(owner_id)
+                .fetch_optional(&mut *self.connection)
+                .await?
+                .is_some();
+            if !eligible {
+                return Err(BusinessError::new(
+                    FailureKind::Conflict,
+                    "SUPPORT_OWNER_INELIGIBLE",
+                    "Choose a currently eligible Support owner.",
+                )
+                .into());
+            }
+            sqlx::query("INSERT INTO support_ticket_events(id,ticket_id,version,action,actor_id,reason,owner_id,due_date,status,created_at,evidence_json) SELECT $1,id,version,'create',$2,$3,owner_id,due_date,status,updated_at,$4::jsonb FROM support_tickets WHERE id=$5")
+                .bind(&event_id)
+                .bind(&plan.created_by)
+                .bind(&plan.issue)
+                .bind(serde_json::to_string(&serde_json::json!({"kind":"order"})).map_err(|_| ticket_changed())?)
+                .bind(&plan.id)
+                .execute(&mut *self.connection)
+                .await?;
+            sqlx::query(TICKET_CREATED_NOTIFICATION)
+                .bind(format!("ticket-notice-{key}"))
+                .bind(&plan.id)
+                .execute(&mut *self.connection)
+                .await?;
+            return Ok(());
+        }
+        sqlx::query("INSERT INTO support_tickets(id,company_id,branch_id,department_id,order_id,customer_id,title,issue,owner_id,due_date,status,source_kind,created_by,created_at,updated_at,source_record_json) VALUES($1,$2,$3,$4,NULL,NULL,$5,$6,NULL,NULL,'triage',$7,$8,$9,$10,$11)")
+            .bind(&plan.id)
+            .bind(&plan.company_id)
+            .bind(&plan.branch_id)
+            .bind(&plan.department_id)
+            .bind(&plan.title)
+            .bind(&plan.issue)
+            .bind(plan.source_kind.as_str())
+            .bind(&plan.created_by)
+            .bind(plan.created_at)
+            .bind(plan.updated_at)
+            .bind(plan.source_record_json.as_deref())
+            .execute(&mut *self.connection)
+            .await?;
+        sqlx::query("INSERT INTO support_ticket_events(id,ticket_id,version,action,actor_id,reason,owner_id,due_date,status,created_at,evidence_json) SELECT $1,id,version,'report',$2,$3,owner_id,due_date,status,updated_at,$4::jsonb FROM support_tickets WHERE id=$5")
+            .bind(&event_id)
+            .bind(&plan.created_by)
+            .bind(&plan.issue)
+            .bind(serde_json::to_string(&serde_json::json!({"kind":"report"})).map_err(|_| ticket_changed())?)
+            .bind(&plan.id)
+            .execute(&mut *self.connection)
+            .await?;
+        sqlx::query(TICKET_REOPENED_NOTIFICATION)
+            .bind(format!("ticket-triage-{key}-"))
+            .bind(&plan.id)
+            .execute(&mut *self.connection)
+            .await?;
+        Ok(())
     }
 }
 
@@ -1352,23 +1495,21 @@ mod tests {
                         issue: "Issue".into(),
                         owner_id: None,
                         due_date: None,
-                        status: crate::domain::ticket::TicketStatus::Open,
+                        status: crate::domain::ticket::TicketStatus::Triage,
                         created_by: "agent-user".into(),
                         created_at: NOW,
                         updated_at: NOW,
-                        event_action: "support.create",
+                        event_action: "report",
                     },
                     &serde_json::json!({}),
                 )
                 .await;
-            assert!(matches!(
-                commit,
-                Err(BusinessError {
-                    kind: FailureKind::Unavailable,
-                    code: "SUPPORT_TICKET_COMMIT_PORT_UNAVAILABLE",
-                    ..
-                })
-            ));
+            // commit_create now executes owner-side: the general
+            // plan inserts at triage (composition write shape).
+            let created = commit.expect("direct commit_create executes");
+            assert_eq!(created["id"], "ticket-key-1");
+            assert_eq!(created["status"], "triage");
+            assert_eq!(created["version"], 1);
             tx.rollback().await.unwrap();
         })
         .await;
@@ -1793,6 +1934,152 @@ mod tests {
                 .commit_request(&owner, "key-create-1", &plan, &serde_json::json!({}))
                 .await;
             assert!(duplicate.is_err(), "duplicate commit must fail closed");
+            transaction.rollback().await.unwrap();
+        })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn ticket_creation_writes_rows_events_and_notifications_over_postgres() {
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            return;
+        }
+        fixture::with_database(2, |pool| async move {
+            setup(&pool).await;
+            let mut connection = pool.raw().acquire().await.unwrap();
+            use crate::application::ticket::{TicketPorts as _, create_ticket};
+            use crate::domain::ticket::{TicketCreate, plan_create};
+            let actor = ticket_actor();
+
+            // General creation: triage row + report event + triage
+            // notifications to eligible managers other than creator.
+            let mut transaction = connection.begin().await.unwrap();
+            let mut ports = PgTicketPorts::new(&mut transaction, "a-agent", "support-role", NOW);
+            let general = TicketCreate::General {
+                title: "Printer jam again".into(),
+                issue: "Paper tray broken".into(),
+            };
+            let result = create_ticket(&mut ports, &actor, &general, "create-general-1")
+                .await
+                .unwrap();
+            assert_eq!(result["id"], "ticket-create-general-1");
+            assert_eq!(result["status"], "triage");
+            assert_eq!(result["version"], 1);
+            let row: (String, String) = sqlx::query_as(
+                "SELECT status,source_kind FROM support_tickets WHERE id='ticket-create-general-1'",
+            )
+            .fetch_one(&mut *ports.connection)
+            .await
+            .unwrap();
+            assert_eq!(row, ("triage".into(), "general".into()));
+            let event: (String, i64) = sqlx::query_as(
+                "SELECT action,version FROM support_ticket_events WHERE ticket_id='ticket-create-general-1' AND version=1",
+            )
+            .fetch_one(&mut *ports.connection)
+            .await
+            .unwrap();
+            assert_eq!(event, ("report".into(), 1));
+            let notified: Vec<String> = sqlx::query_scalar(
+                "SELECT user_id FROM staff_notifications WHERE record_id='ticket-create-general-1' ORDER BY user_id",
+            )
+            .fetch_all(&mut *ports.connection)
+            .await
+            .unwrap();
+            assert_eq!(notified, ["manager-user", "owner-user"]);
+
+            // Order-backed creation: order facts seat branch/
+            // department/customer, owner eligibility rechecked
+            // after insert, create event + owner notification.
+            let order = TicketCreate::Order {
+                order_id: "order-1".into(),
+                source_version: 1,
+                title: "Order problem".into(),
+                issue: "Delivery late".into(),
+                owner_id: "owner-user".into(),
+                due_date: "2027-01-01".into(),
+            };
+            let result = create_ticket(&mut ports, &actor, &order, "create-order-1")
+                .await
+                .unwrap();
+            assert_eq!(result["id"], "ticket-create-order-1");
+            assert_eq!(result["status"], "open");
+            let row: (String, String, String) = sqlx::query_as(
+                "SELECT customer_id,owner_id,status FROM support_tickets WHERE id='ticket-create-order-1'",
+            )
+            .fetch_one(&mut *ports.connection)
+            .await
+            .unwrap();
+            assert_eq!(row, ("party-1".into(), "owner-user".into(), "open".into()));
+            let event: (String, i64) = sqlx::query_as(
+                "SELECT action,version FROM support_ticket_events WHERE ticket_id='ticket-create-order-1' AND version=1",
+            )
+            .fetch_one(&mut *ports.connection)
+            .await
+            .unwrap();
+            assert_eq!(event, ("create".into(), 1));
+            let notified: Vec<String> = sqlx::query_scalar(
+                "SELECT user_id FROM staff_notifications WHERE record_id='ticket-create-order-1' ORDER BY user_id",
+            )
+            .fetch_all(&mut *ports.connection)
+            .await
+            .unwrap();
+            assert_eq!(notified, ["owner-user"]);
+
+            // Duplicate direct commit (no ledger receipt written by
+            // the executor): PK failure surfaces mapped, and the
+            // application replay check is the caller's dedupe duty.
+            let plan = match plan_create(&actor, "create-general-1", &general, NOW).unwrap() {
+                crate::domain::ticket::TicketPlan::Create(plan) => plan,
+                other => panic!("expected create plan, got {other:?}"),
+            };
+            let duplicate = ports
+                .commit_create(&actor, "create-general-1", &plan, &serde_json::json!({}))
+                .await;
+            assert!(duplicate.is_err(), "duplicate commit must fail closed");
+            transaction.rollback().await.unwrap();
+
+            // Ineligible order owner: refused after the insert
+            // inside the executor (same-tx row visible), before
+            // any event/notification; rollback leaves nothing.
+            let mut transaction = connection.begin().await.unwrap();
+            let mut ports = PgTicketPorts::new(&mut transaction, "a-agent", "support-role", NOW);
+            let mut ineligible = order.clone();
+            if let TicketCreate::Order { owner_id, .. } = &mut ineligible {
+                *owner_id = "requester-user".into();
+            }
+            let error = create_ticket(&mut ports, &actor, &ineligible, "create-order-ineligible")
+                .await
+                .unwrap_err();
+            assert_eq!(error.code, "SUPPORT_OWNER_INELIGIBLE");
+            assert_eq!(error.kind, FailureKind::Conflict);
+            let count: i64 = sqlx::query_scalar(
+                "SELECT COUNT(*) FROM support_tickets WHERE id='ticket-create-order-ineligible'",
+            )
+            .fetch_one(&mut *ports.connection)
+            .await
+            .unwrap();
+            assert_eq!(count, 1, "eligibility recheck runs post-insert in-unit");
+            transaction.rollback().await.unwrap();
+
+            // Stale order source version refuses before any insert.
+            let mut transaction = connection.begin().await.unwrap();
+            let mut ports = PgTicketPorts::new(&mut transaction, "a-agent", "support-role", NOW);
+            let mut stale = order.clone();
+            if let TicketCreate::Order { source_version, .. } = &mut stale {
+                *source_version = 99;
+            }
+            let error = create_ticket(&mut ports, &actor, &stale, "create-order-stale")
+                .await
+                .unwrap_err();
+            assert_eq!(error.code, "SUPPORT_ORDER_SOURCE_UNAVAILABLE");
+            assert_eq!(error.kind, FailureKind::NotFound);
+            let count: i64 = sqlx::query_scalar(
+                "SELECT COUNT(*) FROM support_tickets WHERE id='ticket-create-order-stale'",
+            )
+            .fetch_one(&mut *ports.connection)
+            .await
+            .unwrap();
+            assert_eq!(count, 0);
             transaction.rollback().await.unwrap();
         })
         .await;
