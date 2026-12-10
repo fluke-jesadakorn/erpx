@@ -68,14 +68,23 @@ pub struct ExpenseAuthoritySnapshot {
 
 /// Capture the same authority image the retained TypeScript writer captures
 /// before deciding an employee request. Seven company binds, in the retained
-/// order, are exposed for the caller's assertion.
+/// order, are exposed for the caller's assertion. The read executes the
+/// registered `people_payroll_rd_expense_authority_snapshot` plan verbatim;
+/// the retained condition text above (snapshot SQL + `=?::jsonb`) is kept
+/// byte-identical for existing composition consumers.
 pub async fn expense_authority_snapshot(
     connection: &mut PgConnection,
     company_id: &str,
 ) -> Result<ExpenseAuthoritySnapshot, PgTransactionError<BusinessError>> {
     let args = vec![company_id.to_owned(); 7];
+    let statement = crate::adapters::native_read_sql::read_statement(
+        crate::adapters::native_read_sql::RD_EXPENSE_AUTHORITY_SNAPSHOT,
+    )
+    .expect("expense authority snapshot plan must be registered");
+    assert_eq!(statement.bind_count, 7, "snapshot plan bind count drift");
     let mut index = 0;
-    let sql: String = EXPENSE_AUTHORITY_SNAPSHOT_SQL
+    let sql: String = statement
+        .sql
         .chars()
         .map(|character| {
             if character == '?' {
@@ -86,22 +95,21 @@ pub async fn expense_authority_snapshot(
             }
         })
         .collect();
-    let image: serde_json::Value = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
-        .bind(company_id)
-        .bind(company_id)
-        .bind(company_id)
-        .bind(company_id)
-        .bind(company_id)
-        .bind(company_id)
-        .bind(company_id)
-        .fetch_one(connection)
-        .await?;
+    let mut query = sqlx::query_scalar::<_, serde_json::Value>(sqlx::AssertSqlSafe(sql));
+    for arg in &args {
+        query = query.bind(arg);
+    }
+    let image: serde_json::Value = query.fetch_one(connection).await?;
     Ok(ExpenseAuthoritySnapshot {
         snapshot: image.to_string(),
         condition: expense_authority_condition(),
         args,
     })
 }
+
+#[cfg(test)]
+#[path = "../../../../../tests/support/rust-postgres.rs"]
+mod fixture;
 
 #[cfg(test)]
 mod tests {
@@ -135,4 +143,117 @@ mod tests {
         assert!(EXPENSE_AUTHORITY_SNAPSHOT_SQL.contains(SPENDING_TEMPLATE));
         assert!(EXPENSE_AUTHORITY_SNAPSHOT_SQL.contains(ASSIGNMENTS));
     }
+    #[test]
+    fn snapshot_sql_matches_registered_plan_up_to_whitespace() {
+        // The retained condition text is built from
+        // EXPENSE_AUTHORITY_SNAPSHOT_SQL while the read executes the
+        // registered plan; pin semantic identity (whitespace-insensitive)
+        // so the two can never drift into different images.
+        let statement = crate::adapters::native_read_sql::read_statement(
+            crate::adapters::native_read_sql::RD_EXPENSE_AUTHORITY_SNAPSHOT,
+        )
+        .expect("snapshot plan registered");
+        assert_eq!(statement.bind_count, 7);
+        let normalize = |sql: &str| sql.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert_eq!(
+            normalize(EXPENSE_AUTHORITY_SNAPSHOT_SQL),
+            normalize(statement.sql)
+        );
+        // Field-identical contract with the finance evidence guard capture:
+        // condition binds are [7 company args..., snapshot image].
+        let condition = expense_authority_condition();
+        assert_eq!(condition.matches('?').count(), 8);
+        assert!(condition.ends_with("=?::jsonb"));
+    }
+
+    async fn setup(pool: &erpx_platform_runtime_server::public::postgres::DatabasePool) {
+        use erpx_platform_runtime_server::public::postgres::{
+            MigrationTrack, load_migrations, migrate_database,
+        };
+        let root =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
+        let files = load_migrations(&root, MigrationTrack::HoldingWrite)
+            .await
+            .unwrap();
+        migrate_database(pool, MigrationTrack::HoldingWrite, &files)
+            .await
+            .unwrap();
+        sqlx::raw_sql(
+            "INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,branch_id,status,hierarchy_revision) VALUES              ('company','company','main-company','Company',NULL,'company',NULL,'active',1)",
+        )
+        .execute(pool.raw())
+        .await
+        .unwrap();
+    }
+
+    async fn condition_holds(
+        connection: &mut PgConnection,
+        capture: &ExpenseAuthoritySnapshot,
+    ) -> bool {
+        let mut index = 0;
+        let sql: String = capture
+            .condition
+            .chars()
+            .map(|character| {
+                if character == '?' {
+                    index += 1;
+                    format!("${index}")
+                } else {
+                    character.to_string()
+                }
+            })
+            .collect();
+        let mut query = sqlx::query_scalar::<_, bool>(sqlx::AssertSqlSafe(format!("SELECT {sql}")));
+        for arg in &capture.args {
+            query = query.bind(arg);
+        }
+        query.bind(&capture.snapshot).fetch_one(&mut *connection).await.unwrap()
+    }
+
+    #[tokio::test]
+    async fn snapshot_shape_condition_and_empty_company_over_postgres() {
+        use sqlx::Connection as _;
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            return;
+        }
+        fixture::with_database(2, |pool| async move {
+            setup(&pool).await;
+            let mut connection = pool.raw().acquire().await.unwrap();
+            let mut tx = connection.begin().await.unwrap();
+
+            let capture = expense_authority_snapshot(&mut tx, "company").await.unwrap();
+            assert_eq!(capture.args, vec!["company".to_owned(); 7]);
+            let image: serde_json::Value = serde_json::from_str(&capture.snapshot).unwrap();
+            let keys: Vec<&str> = image.as_object().unwrap().keys().map(String::as_str).collect();
+            assert_eq!(
+                keys,
+                ["assignments", "engagements", "levels", "organization", "people", "positions", "template"]
+            );
+            assert!(condition_holds(&mut tx, &capture).await);
+
+            // Any snapshot-covered mutation flips the condition.
+            sqlx::query(
+                "INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,branch_id,status,hierarchy_revision) VALUES ('branch','branch','one','Branch One','company','company','branch','active',1)",
+            )
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+            assert!(!condition_holds(&mut tx, &capture).await);
+
+            // Empty company: every aggregate is absent, image still
+            // captures and self-compares true.
+            let empty = expense_authority_snapshot(&mut tx, "no-such-company").await.unwrap();
+            assert_eq!(empty.args, vec!["no-such-company".to_owned(); 7]);
+            let image: serde_json::Value = serde_json::from_str(&empty.snapshot).unwrap();
+            let object = image.as_object().unwrap();
+            assert_eq!(object.len(), 7);
+            assert!(object.values().all(|value| value.is_null()
+                || value.as_array().is_some_and(|rows| rows.is_empty())));
+            assert!(condition_holds(&mut tx, &empty).await);
+
+            tx.rollback().await.unwrap();
+        })
+        .await;
+    }
+
 }
