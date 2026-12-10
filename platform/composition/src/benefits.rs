@@ -114,7 +114,7 @@ impl HoldingWorkSourcePreparation for BenefitsCommandSources {
     }
 }
 
-async fn benefits_people(
+pub(crate) async fn benefits_people(
     connection: &mut PgConnection,
     company: &CompanyId,
     user_id: &str,
@@ -150,7 +150,7 @@ async fn benefits_people(
     Ok((worker, names, person))
 }
 
-async fn benefits_entitlement(
+pub(crate) async fn benefits_entitlement(
     connection: &mut PgConnection,
     holding: &HoldingId,
     company: &CompanyId,
@@ -195,9 +195,9 @@ async fn benefits_entitlement(
     ))
 }
 
-struct BenefitsPeopleSnapshot {
-    worker: Option<BenefitsWorker>,
-    names: Vec<(String, String)>,
+pub(crate) struct BenefitsPeopleSnapshot {
+    pub(crate) worker: Option<BenefitsWorker>,
+    pub(crate) names: Vec<(String, String)>,
 }
 
 impl BenefitsPeoplePort for BenefitsPeopleSnapshot {
@@ -227,7 +227,7 @@ impl BenefitsPeoplePort for BenefitsPeopleSnapshot {
     }
 }
 
-struct BenefitsEntitlementSnapshot(BenefitsEntitlement);
+pub(crate) struct BenefitsEntitlementSnapshot(pub(crate) BenefitsEntitlement);
 
 impl BenefitsEntitlementPort for BenefitsEntitlementSnapshot {
     type Error = BusinessError;
@@ -287,7 +287,7 @@ fn benefits_work_context(current: &AuthorizedWorkContext) -> String {
     format!("{:x}", hash.finalize())
 }
 
-fn benefits_actor(current: &AuthorizedWorkContext) -> Result<BenefitsActor, BusinessError> {
+pub(crate) fn benefits_actor(current: &AuthorizedWorkContext) -> Result<BenefitsActor, BusinessError> {
     let selected = current.selection();
     let workspace = selected.workspace();
     Ok(BenefitsActor {

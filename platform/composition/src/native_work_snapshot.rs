@@ -25,7 +25,9 @@ use erpx_work_projection_server::public::work_snapshot_http::{
     WorkSnapshotHttpBackend, WorkSnapshotHttpFuture, WorkSnapshotHttpRequest,
     WorkSnapshotHttpResponse, native_work_snapshot_json,
 };
-use erpx_work_projection_server::public::work_snapshot_read::read_native_work_snapshot;
+use erpx_work_projection_server::public::work_snapshot_read::{
+    read_native_work_snapshot_with_domain_probe,
+};
 use sqlx::PgConnection;
 use std::sync::Arc;
 
@@ -146,8 +148,13 @@ impl<C: Clock + Send + Sync + 'static> NativeWorkSnapshotService<C> {
                             return Err(scope().into());
                         }
                         current.require_permission("self.tasks")?;
-                        let snapshot =
-                            read_native_work_snapshot(connection, current, clock.now()).await?;
+                        let snapshot = read_native_work_snapshot_with_domain_probe(
+                            connection,
+                            current,
+                            clock.now(),
+                            Some(&crate::work_probe::WorkSnapshotProbe),
+                        )
+                        .await?;
                         Ok(WorkSnapshotHttpResponse {
                             data: native_work_snapshot_json(&snapshot),
                             context: context(current),
