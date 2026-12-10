@@ -2393,13 +2393,17 @@ pub struct ExpenseWorkRow {
     pub updated_at: i64,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct ExpenseWorkAuthority<'a> {
     pub actor_user_id: &'a str,
     pub can_post_expenses: bool,
     pub can_pay: bool,
     pub can_manage_iam: bool,
     pub finance_scope: bool,
+    /// Alias-aware identity (owner `samePerson`): the edit/review
+    /// predicates consult it, while application-level independence
+    /// and ownership stay exact-actor as retained.
+    pub same_person: &'a dyn Fn(&str) -> bool,
 }
 
 /// Mirrors the expense branch of `getDomainWork`
@@ -2436,16 +2440,23 @@ pub fn expense_items(
                         && authority.can_pay
                         && row.status == "posted"
                 });
+            let same = authority.same_person;
             let may_edit = row.cancelled_at.is_none()
                 && matches!(row.status.as_str(), "draft" | "rejected")
-                && (row.created_by == actor || matches_actor(&row.claimant_user_id));
+                && (same(&row.created_by)
+                    || row.claimant_user_id.as_deref().is_some_and(|id| same(id)));
             let can_edit = row.expense_purchase_new_work != Some(0) && may_edit;
+            let review_independent = !same(&row.created_by)
+                && !row.prepared_by.as_deref().is_some_and(|id| same(id))
+                && !row.claimant_user_id.as_deref().is_some_and(|id| same(id));
             let may_review = row.can_decide == 1
                 && (row.workflow_version == 2
-                    || row.current_approver_id.as_deref() == Some(actor))
+                    || row
+                        .current_approver_id
+                        .as_deref()
+                        .is_some_and(|id| same(id)))
                 && row.status == "in_review"
-                && independent;
-            let can_review = may_settle && may_review;
+                && review_independent;
             let actionable = can_edit || can_review || post || reimburse;
             let blocked_for_manager = row
                 .approval_blocked_reason
@@ -2917,13 +2928,8 @@ pub fn staff_task_items(rows: &[StaffTaskWorkRow], actor_user_id: &str) -> Vec<W
                     detail,
                     &row.state,
                     &responsible_queue,
-                    if actionable {
-                        "Continue staff task"
-                    } else if terminal {
-                        "No further action"
-                    } else {
-                        "Wait for the responsible queue"
-                    },
+                    // Retained staff items carry no nextAction field.
+                    ""
                     row.blocked_reason.clone(),
                     row.due_at,
                 ),
@@ -2994,13 +3000,8 @@ pub fn leave_items(rows: &[LeaveWorkRow], actor_user_id: &str) -> Vec<WorkItemFa
                     detail,
                     &row.state,
                     &responsible_queue,
-                    if row.is_approval {
-                        "Review leave request"
-                    } else if row.queue == "completed" {
-                        "No further action"
-                    } else {
-                        "Wait for the responsible queue"
-                    },
+                    // Retained leave items carry no nextAction field.
+                    ""
                     row.blocked_reason.clone(),
                     None,
                 ),
@@ -5185,19 +5186,23 @@ mod tests {
         }
     }
 
-    fn expense_authority(actor: &str) -> ExpenseWorkAuthority<'_> {
+fn expense_authority<'a>(
+        actor: &'a str,
+        same: &'a dyn Fn(&str) -> bool,
+    ) -> ExpenseWorkAuthority<'a> {
         ExpenseWorkAuthority {
             actor_user_id: actor,
             can_post_expenses: true,
             can_pay: true,
             can_manage_iam: false,
             finance_scope: true,
+            same_person: same,
         }
     }
 
     #[test]
     fn expenses_keep_own_editable_claims_and_drop_unrelated_waiting_rows() {
-        let own = expense_items(&[expense_row("draft", "claimant")], &expense_authority("claimant"));
+        let own = expense_items(&[expense_row("draft", "claimant")], &expense_authority("claimant", &|id| id == "claimant"));
         assert_eq!(own.len(), 1);
         assert_eq!(own[0].id, "expense:expense-1");
         assert_eq!(own[0].kind, "expense");
@@ -5212,15 +5217,15 @@ mod tests {
         // A stranger's non-actionable claim is retained nowhere.
         let mut stranger = expense_row("approved", "someone");
         stranger.workflow_stage = Some("payment".into());
-        assert!(expense_items(&[stranger], &expense_authority("claimant")).is_empty());
-        assert!(expense_items(&[], &expense_authority("claimant")).is_empty());
+        assert!(expense_items(&[stranger], &expense_authority("claimant", &|id| id == "claimant")).is_empty());
+        assert!(expense_items(&[], &expense_authority("claimant", &|id| id == "claimant")).is_empty());
     }
 
     #[test]
     fn expenses_follow_review_independence_and_purchase_markers() {
         let mut review = expense_row("in_review", "creator");
         review.can_decide = 1;
-        let items = expense_items(&[review.clone()], &expense_authority("approver"));
+        let items = expense_items(&[review.clone()], &expense_authority("approver", &|id| id == "approver"));
         assert_eq!(items[0].queue, WorkQueue::Todo);
         assert_eq!(items[0].action_kind.as_deref(), Some("approval"));
         assert_eq!(items[0].relationships, ["approval"]);
@@ -5230,19 +5235,86 @@ mod tests {
         );
         // The creator cannot review their own claim; as its owner they still
         // retain the waiting claim row (the retained own-claim retention).
-        let own_view = expense_items(&[review.clone()], &expense_authority("creator"));
+        let own_view = expense_items(&[review.clone()], &expense_authority("creator", &|id| id == "creator"));
         assert_eq!(own_view.len(), 1);
         assert_eq!(own_view[0].can_act, Some(false));
         assert_eq!(own_view[0].queue, WorkQueue::Waiting);
         review.expense_purchase_settle_existing = Some(0);
-        assert!(expense_items(&[review], &expense_authority("approver")).is_empty());
+        assert!(expense_items(&[review], &expense_authority("approver", &|id| id == "approver")).is_empty());
         // new-work=0 removes the edit fact but the own claim stays visible.
         let mut own = expense_row("draft", "claimant");
         own.expense_purchase_new_work = Some(0);
-        let items = expense_items(&[own], &expense_authority("claimant"));
+        let items = expense_items(&[own], &expense_authority("claimant", &|id| id == "claimant"));
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].can_act, Some(false));
         assert_eq!(items[0].queue, WorkQueue::Waiting);
+    }
+
+    #[test]
+    fn expenses_edit_and_review_use_same_person_aliases() {
+        // Owner `mayEditExpense`/`mayReviewExpense` consult
+        // `samePerson` (alias-aware); application-level independence
+        // and own-retention stay exact-actor.
+        let same_alias = |id: &str| id == "user-1" || id == "alias-1";
+        let authority = expense_authority("user-1", &same_alias);
+
+        let mut aliased_draft = expense_row("draft", "alias-1");
+        aliased_draft.claimant_user_id = None;
+        let items = expense_items(&[aliased_draft.clone()], &authority);
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].can_act, Some(true));
+        assert_eq!(items[0].queue, WorkQueue::Todo);
+        // Exact-only identity cannot edit the aliased draft and the
+        // row is not retained (not own under exact ownership).
+        let exact = expense_authority("user-1", &|id| id == "user-1");
+        assert!(expense_items(&[aliased_draft], &exact).is_empty());
+
+        let mut aliased_review = expense_row("in_review", "creator-x");
+        aliased_review.can_decide = 1;
+        aliased_review.current_approver_id = Some("alias-1".into());
+        let items = expense_items(&[aliased_review.clone()], &authority);
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].action_kind.as_deref(), Some("approval"));
+        assert!(expense_items(&[aliased_review], &exact).is_empty());
+    }
+
+    #[test]
+    fn staff_and_leave_items_carry_no_invented_next_action() {
+        // Retained staff/leave items have no nextAction field; the
+        // native presentation stays vacant instead of inventing one.
+        let task = StaffTaskWorkRow {
+            id: "task-1".into(),
+            title: "Inspect pump".into(),
+            state: "in_progress".into(),
+            assignee_name: "Niran".into(),
+            assignee_user_id: "assignee".into(),
+            creator_user_id: "creator".into(),
+            project_title: None,
+            due_at: None,
+            updated_at: 3,
+            permitted_actions: vec!["complete".into()],
+            blocked_reason: None,
+            current_approver_name: None,
+        };
+        let items = staff_task_items(&[task], "assignee");
+        assert_eq!(items[0].presentation.as_ref().unwrap().next_action, "");
+
+        let row = LeaveWorkRow {
+            id: "leave-1".into(),
+            number: "LV-1".into(),
+            state: "submitted".into(),
+            start_date: "2026-12-01".into(),
+            days: 3,
+            handover_note: "Cover arranged".into(),
+            queue: "todo".into(),
+            is_approval: true,
+            current_approver: Some("Boss".into()),
+            blocked_reason: None,
+            created_by: "requester".into(),
+            updated_at: 8,
+        };
+        let items = leave_items(&[row], "manager");
+        assert_eq!(items[0].presentation.as_ref().unwrap().next_action, "");
     }
 
     #[test]
@@ -5252,7 +5324,7 @@ mod tests {
         let mut postable = expense_row("approved", "creator");
         postable.workflow_version = 1;
         postable.workflow_stage = Some("gl_posting".into());
-        let items = expense_items(&[postable], &expense_authority("finance"));
+        let items = expense_items(&[postable], &expense_authority("finance", &|id| id == "finance"));
         assert_eq!(items[0].can_act, Some(true));
         assert_eq!(items[0].relationships, ["approval"]);
         assert_eq!(
@@ -5263,7 +5335,7 @@ mod tests {
         let mut payable = expense_row("posted", "creator");
         payable.workflow_stage = Some("payment".into());
         payable.can_pay = 1;
-        let items = expense_items(&[payable], &expense_authority("treasury"));
+        let items = expense_items(&[payable], &expense_authority("treasury", &|id| id == "treasury"));
         assert_eq!(items[0].relationships, ["assigned"]);
         assert_eq!(
             items[0].presentation.as_ref().unwrap().responsible_queue,

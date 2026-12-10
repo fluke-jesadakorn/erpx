@@ -1304,6 +1304,7 @@ pub async fn read_native_work_snapshot_with_options(
                             can_pay: current.has_permission("finance.pay"),
                             can_manage_iam: current.has_permission("iam.manage"),
                             finance_scope: branch_id.is_none() && department_id.is_none(),
+                            same_person: &same_person,
                         },
                     ));
                 }
