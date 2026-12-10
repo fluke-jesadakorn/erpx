@@ -1,0 +1,376 @@
+//! Pure steps 6–7 of the retained queued-command authority check
+//! (`requireQueuedCommandAuthority` in
+//! `adapters/queued-command-authority.ts`):
+//!
+//! * Step 6 — after `loadIamAuthority` re-reads the current IAM
+//!   authority, each captured field (`identityVersion`,
+//!   `roleRevision`, `hrAppointmentVersion`, `emergencyUntil`) is
+//!   compared **only when the captured value is present**
+//!   (TypeScript `!== undefined`); any mismatch is `403
+//!   QUEUED_AUTHORITY_CHANGED` ("The original queued IAM authority
+//!   changed."). `emergencyUntil` is tri-state exactly as in
+//!   TypeScript: captured `undefined` skips, captured `null`
+//!   matches only a current `null`, captured number must equal.
+//! * Step 7 — with `iam` replaced by the current authority,
+//!   `hasPermission(actor, permission)` (identity-access-ui
+//!   registry) is re-evaluated; unavailable is `403
+//!   QUEUED_AUTHORITY_CHANGED` ("The original queued permission is
+//!   unavailable."). The registry semantics are mirrored on the
+//!   loaded [`PermissionCatalog`] definitions — no catalog data is
+//!   duplicated here: the definition must exist and be `live`; a
+//!   present workspace scope must be in `permittedScopes` when the
+//!   definition declares them (an absent/empty scope skips the
+//!   check, TS truthiness); `identityBased` definitions authorize
+//!   on identity presence alone; otherwise the **current**
+//!   permission list decides (the TS fallback to actor permissions
+//!   or role names never triggers here because the current
+//!   authority always carries a list).
+//!
+//! The current-authority load itself (including its own denials —
+//! `ROLE_UNAVAILABLE`, `IDENTITY_SUSPENDED`,
+//! `DIRECTORY_ACCESS_UNAVAILABLE`, `EMERGENCY_ACCESS_REQUIRED`)
+//! lives in the PG adapter (`crate::adapters::queued_iam_authority`)
+//! executing the registered `SQL_IAM_AUTHORITY_COMPANY` /
+//! `SQL_IAM_AUTHORITY_PLATFORM` plans verbatim.
+
+use super::effective_authority::authority_error;
+use super::permission_catalog::{PermissionAvailability, PermissionCatalog};
+use erpx_platform_shared_server::public::BusinessError;
+
+/// The IAM snapshot fields captured when the queued work was
+/// admitted (`actor.iam`). `None` is TypeScript `undefined`: the
+/// comparison for that field is skipped entirely.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CapturedIamAuthority {
+    pub identity_version: Option<i64>,
+    pub role_revision: Option<i64>,
+    pub hr_appointment_version: Option<i64>,
+    /// Tri-state like TS `emergencyUntil`: outer `None` is
+    /// `undefined` (skip), `Some(None)` is `null`, `Some(Some(v))`
+    /// is the captured expiry.
+    pub emergency_until: Option<Option<i64>>,
+}
+
+/// The authority freshly loaded inside the queued check
+/// (`loadIamAuthority` result projection). `hr_appointment_version`
+/// `None` is TS `undefined`; `emergency_until` `None` is TS `null`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CurrentIamAuthority {
+    pub identity_version: i64,
+    pub role_revision: i64,
+    pub hr_appointment_version: Option<i64>,
+    pub emergency_until: Option<i64>,
+    pub permissions: Vec<String>,
+}
+
+/// Step 6 (pure): every captured field that is present must equal
+/// the current value, in the retained field order
+/// (`identityVersion`, `roleRevision`, `hrAppointmentVersion`,
+/// `emergencyUntil`). One shared code/message for all mismatches.
+pub fn compare_queued_iam_fields(
+    captured: &CapturedIamAuthority,
+    current: &CurrentIamAuthority,
+) -> Result<(), BusinessError> {
+    let changed = authority_error(
+        "QUEUED_AUTHORITY_CHANGED",
+        "The original queued IAM authority changed.",
+    );
+    if captured
+        .identity_version
+        .is_some_and(|v| v != current.identity_version)
+        || captured
+            .role_revision
+            .is_some_and(|v| v != current.role_revision)
+        || captured
+            .hr_appointment_version
+            .is_some_and(|v| Some(v) != current.hr_appointment_version)
+        || captured
+            .emergency_until
+            .is_some_and(|v| v != current.emergency_until)
+    {
+        return Err(changed);
+    }
+    Ok(())
+}
+
+/// Step 7 evaluation (pure): TS `hasPermission({...actor,
+/// iam: current}, permission)` against the loaded catalog.
+/// `scope` is the actor workspace scope kind (`scope.kind ??
+/// assignmentScope`); `None`/empty skips the permitted-scope gate
+/// exactly like TS truthiness. Note this intentionally differs
+/// from [`PermissionCatalog::allows_current_permissions`], whose
+/// mandatory workspace argument fails closed on absent scope.
+pub fn has_queued_permission(
+    catalog: &PermissionCatalog,
+    current: &CurrentIamAuthority,
+    permission: &str,
+    scope: Option<&str>,
+    identity_present: bool,
+) -> bool {
+    let Some(definition) = catalog.definition(permission) else {
+        return false;
+    };
+    if definition.availability != PermissionAvailability::Live {
+        return false;
+    }
+    if let Some(scope) = scope.filter(|value| !value.is_empty()) {
+        if let Some(permitted) = &definition.permitted_scopes {
+            if !permitted.iter().any(|allowed| allowed == scope) {
+                return false;
+            }
+        }
+    }
+    if definition.identity_based {
+        return identity_present;
+    }
+    current
+        .permissions
+        .iter()
+        .any(|granted| granted == permission)
+}
+
+/// Step 7 (pure): the registry re-check as a decision. Only called
+/// when the queued branch named a permission (the account branch
+/// skips it, exactly as TS `if (permission && ...)`).
+pub fn require_queued_permission(
+    catalog: &PermissionCatalog,
+    current: &CurrentIamAuthority,
+    permission: &str,
+    scope: Option<&str>,
+    identity_present: bool,
+) -> Result<(), BusinessError> {
+    if has_queued_permission(catalog, current, permission, scope, identity_present) {
+        Ok(())
+    } else {
+        Err(authority_error(
+            "QUEUED_AUTHORITY_CHANGED",
+            "The original queued permission is unavailable.",
+        ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::permission_catalog::{
+        PermissionAvailability, PermissionCatalog, PermissionMetadata, PermissionNamespace,
+    };
+    use super::*;
+
+    fn meta(id: &str) -> PermissionMetadata {
+        PermissionMetadata {
+            id: id.to_owned(),
+            label: id.to_owned(),
+            module: "test".to_owned(),
+            roles: vec!["counter".into()],
+            conditions: Vec::new(),
+            risk: "normal".into(),
+            availability: PermissionAvailability::Live,
+            namespace: PermissionNamespace::Customer,
+            permitted_scopes: None,
+            identity_based: false,
+        }
+    }
+
+    fn catalog() -> PermissionCatalog {
+        let mut scoped = meta("scoped.read");
+        scoped.permitted_scopes = Some(vec!["holding".into(), "branch".into()]);
+        let mut identity = meta("iam.self");
+        identity.identity_based = true;
+        let mut preview = meta("preview.read");
+        preview.availability = PermissionAvailability::Preview;
+        PermissionCatalog::new(vec![meta("inventory.read"), scoped, identity, preview]).unwrap()
+    }
+
+    fn current() -> CurrentIamAuthority {
+        CurrentIamAuthority {
+            identity_version: 5,
+            role_revision: 2,
+            hr_appointment_version: Some(7),
+            emergency_until: None,
+            permissions: vec!["inventory.read".into(), "scoped.read".into()],
+        }
+    }
+
+    #[test]
+    fn undefined_captured_fields_skip_every_comparison() {
+        let captured = CapturedIamAuthority::default();
+        assert!(compare_queued_iam_fields(&captured, &current()).is_ok());
+    }
+
+    #[test]
+    fn matching_captured_fields_pass_and_each_mismatch_denies_exactly() {
+        let matching = CapturedIamAuthority {
+            identity_version: Some(5),
+            role_revision: Some(2),
+            hr_appointment_version: Some(7),
+            emergency_until: Some(None),
+        };
+        assert!(compare_queued_iam_fields(&matching, &current()).is_ok());
+        for captured in [
+            CapturedIamAuthority {
+                identity_version: Some(4),
+                ..matching
+            },
+            CapturedIamAuthority {
+                role_revision: Some(1),
+                ..matching
+            },
+            CapturedIamAuthority {
+                hr_appointment_version: Some(6),
+                ..matching
+            },
+            // Captured number vs current null (not emergency login).
+            CapturedIamAuthority {
+                emergency_until: Some(Some(1_700_000_000_000)),
+                ..matching
+            },
+        ] {
+            let error = compare_queued_iam_fields(&captured, &current()).unwrap_err();
+            assert_eq!(
+                error.kind,
+                erpx_platform_shared_server::public::FailureKind::Forbidden
+            );
+            assert_eq!(error.code, "QUEUED_AUTHORITY_CHANGED");
+            assert_eq!(error.message, "The original queued IAM authority changed.");
+        }
+    }
+
+    #[test]
+    fn emergency_until_is_tri_state() {
+        let mut now = current();
+        now.emergency_until = Some(1_700_000_000_000);
+        // Captured null vs current number denies.
+        let captured = CapturedIamAuthority {
+            emergency_until: Some(None),
+            ..Default::default()
+        };
+        assert!(compare_queued_iam_fields(&captured, &now).is_err());
+        // Captured number vs current number must match exactly.
+        let captured = CapturedIamAuthority {
+            emergency_until: Some(Some(1_700_000_000_000)),
+            ..Default::default()
+        };
+        assert!(compare_queued_iam_fields(&captured, &now).is_ok());
+        // Captured undefined skips even against a current number.
+        let captured = CapturedIamAuthority::default();
+        assert!(compare_queued_iam_fields(&captured, &now).is_ok());
+        // Captured hr number vs current undefined denies.
+        let captured = CapturedIamAuthority {
+            hr_appointment_version: Some(7),
+            ..Default::default()
+        };
+        let mut no_hr = current();
+        no_hr.hr_appointment_version = None;
+        assert!(compare_queued_iam_fields(&captured, &no_hr).is_err());
+    }
+
+    #[test]
+    fn step7_requires_live_definition_and_current_grant() {
+        let catalog = catalog();
+        let now = current();
+        assert!(has_queued_permission(
+            &catalog,
+            &now,
+            "inventory.read",
+            Some("holding"),
+            true
+        ));
+        // Not in the current list: denied even though the definition
+        // names the actor role (no role fallback with iam present).
+        let mut other = current();
+        other.permissions = vec!["records.read".into()];
+        assert!(!has_queued_permission(
+            &catalog,
+            &other,
+            "inventory.read",
+            Some("holding"),
+            true
+        ));
+        // Unknown and non-live definitions deny.
+        assert!(!has_queued_permission(
+            &catalog,
+            &now,
+            "unknown.perm",
+            Some("holding"),
+            true
+        ));
+        assert!(!has_queued_permission(
+            &catalog,
+            &now,
+            "preview.read",
+            Some("holding"),
+            true
+        ));
+    }
+
+    #[test]
+    fn step7_identity_based_authorizes_on_presence_alone() {
+        let catalog = catalog();
+        let now = current();
+        // `iam.self` is not in the permission list, yet identity decides.
+        assert!(has_queued_permission(
+            &catalog,
+            &now,
+            "iam.self",
+            Some("holding"),
+            true
+        ));
+        assert!(!has_queued_permission(
+            &catalog,
+            &now,
+            "iam.self",
+            Some("holding"),
+            false
+        ));
+    }
+
+    #[test]
+    fn step7_scope_gate_skips_when_scope_absent() {
+        let catalog = catalog();
+        let now = current();
+        assert!(!has_queued_permission(
+            &catalog,
+            &now,
+            "scoped.read",
+            Some("department"),
+            true
+        ));
+        assert!(has_queued_permission(
+            &catalog,
+            &now,
+            "scoped.read",
+            Some("branch"),
+            true
+        ));
+        // Absent or empty scope (TS undefined/"") skips the gate.
+        assert!(has_queued_permission(
+            &catalog,
+            &now,
+            "scoped.read",
+            None,
+            true
+        ));
+        assert!(has_queued_permission(
+            &catalog,
+            &now,
+            "scoped.read",
+            Some(""),
+            true
+        ));
+    }
+
+    #[test]
+    fn step7_denial_carries_exact_code_and_message() {
+        let catalog = catalog();
+        let error = require_queued_permission(&catalog, &current(), "records.read", None, true)
+            .unwrap_err();
+        assert_eq!(error.code, "QUEUED_AUTHORITY_CHANGED");
+        assert_eq!(
+            error.message,
+            "The original queued permission is unavailable."
+        );
+        assert!(
+            require_queued_permission(&catalog, &current(), "inventory.read", None, true).is_ok()
+        );
+    }
+}

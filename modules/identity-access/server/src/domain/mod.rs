@@ -17,6 +17,7 @@ pub(crate) mod account_time_preference;
 pub(crate) mod effective_authority;
 
 pub(crate) mod queued_authority;
+pub(crate) mod queued_iam_authority;
 
 pub(crate) mod account_revocation;
 

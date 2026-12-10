@@ -668,7 +668,7 @@ pub const SQL_EMPLOYEE_REQUEST_LIST: &str = r#"SELECT r.* FROM (SELECT "id","com
 
 /// Renumber `?` placeholders to `$1..$n` in bind order (the same rendering
 /// the composition probe applied to the registered plan).
-fn renumber(sql: &str) -> String {
+pub(crate) fn renumber(sql: &str) -> String {
     let mut out = String::with_capacity(sql.len() + 8);
     let mut index = 0usize;
     for ch in sql.chars() {
@@ -903,12 +903,12 @@ async fn queued_assignment_version(
 ///    stamp as the queued assignment version, mirroring the retained
 ///    `{...actor, iam: {...current, queuedAssignmentVersion: version}}`.
 ///
-/// Steps of the retained TS check that are deliberately **not** duplicated
-/// here (composition pairing, do not re-implement in callers): the
-/// `loadIamAuthority` field comparisons and the `hasPermission` registry
-/// re-check — the plan's current-revision `iam_role_allows` bind already
-/// revalidates the permission, and admission-time authority is the
-/// caller's retained selection. The permission here must be `'inventory.read'`
+/// The remaining retained steps — the `loadIamAuthority` field
+/// comparisons (step 6) and the `hasPermission` registry re-check
+/// (step 7) — live in [`super::queued_iam_authority`], executed by
+/// composition between this check's plan/context phase and the
+/// assignment-version stamp (see that module's pairing docs). The
+/// permission here must be `'inventory.read'`
 /// for marked stock counts; the production-module assertions for the
 /// marked kind (`assertProductionModuleEnabled` per module, PMS feature
 /// availability) stay with the composition binding of inventory's
@@ -1021,9 +1021,10 @@ fn validate_queued_account_scope(input: &QueuedAccountAuthority<'_>) -> Result<(
 /// or principal is no longer current."); the shared active-context and
 /// assignment-version steps then run exactly as in
 /// [`require_queued_permission_authority`] (same codes/messages).
-/// The `loadIamAuthority` field-comparison step is not duplicated here
-/// for the same reason documented there; the account plans bind the
-/// captured IAM fields directly. The caller retains the queued source
+/// The `loadIamAuthority` field-comparison step lives in
+/// [`super::queued_iam_authority`] for the same pairing reason
+/// documented above; the account plans bind the captured IAM fields
+/// directly. The caller retains the queued source
 /// leases first; this fn only reads.
 pub async fn require_queued_account_authority(
     connection: &mut PgConnection,

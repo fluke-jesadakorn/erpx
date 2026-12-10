@@ -181,6 +181,20 @@ pub mod control_read_plan {
     };
 }
 
+/// Queued IAM steps 6–7 port: the `loadIamAuthority` re-read,
+/// captured-field comparisons, and the `hasPermission` registry
+/// re-check, in retained order after the queued plan/context
+/// checks and before the assignment-version stamp.
+pub mod queued_iam_authority {
+    pub use crate::adapters::queued_iam_authority::{
+        QueuedIamAuthority, require_queued_iam_authority,
+    };
+    pub use crate::domain::queued_iam_authority::{
+        CapturedIamAuthority, CurrentIamAuthority, compare_queued_iam_fields,
+        has_queued_permission, require_queued_permission,
+    };
+}
+
 pub mod people_access;
 pub mod person_identity_ids;
 
