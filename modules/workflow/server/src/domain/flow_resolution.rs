@@ -253,6 +253,34 @@ pub fn flow_blocker(
     None
 }
 
+/// The marked initial-physical-stock count kinds, in the retained
+/// detection order (service, POS, manufacturing, initial).
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum MarkedCountKind {
+    Service,
+    Pos,
+    Manufacturing,
+    Initial,
+}
+
+impl MarkedCountKind {
+    pub const DETECTION_ORDER: [MarkedCountKind; 4] = [
+        MarkedCountKind::Service,
+        MarkedCountKind::Pos,
+        MarkedCountKind::Manufacturing,
+        MarkedCountKind::Initial,
+    ];
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            MarkedCountKind::Service => "service",
+            MarkedCountKind::Pos => "pos",
+            MarkedCountKind::Manufacturing => "manufacturing",
+            MarkedCountKind::Initial => "initial",
+        }
+    }
+}
+
 /// One retained definition step before candidate/primary materialization.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct StepDef {

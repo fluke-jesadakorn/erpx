@@ -25,8 +25,9 @@
 //! Reads are sequential: one transaction on one client stays
 //! deterministic (the retained pooled fan-out observes the same facts).
 use crate::domain::flow_resolution::{
-    ExpenseRouteFact, FlowResolutionActor, FlowResolutionRef, InvoiceRequestFact, OrderFlowFacts,
-    PurchasedAccess, RequestRouteStepFact, ResolvedFlowFact, RoutingFlowFact, assemble,
+    ExpenseRouteFact, FlowResolutionActor, FlowResolutionRef, InvoiceRequestFact, MarkedCountKind,
+    OrderFlowFacts, PurchasedAccess, RequestRouteStepFact, ResolvedFlowFact, RoutingFlowFact,
+    assemble,
 };
 use crate::domain::routing_attention::FlowKind;
 use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
@@ -59,12 +60,48 @@ pub trait FlowItemResolver: Send + Sync {
 /// and a missing scoped source row is `NotFound` — both skip the item
 /// in the batch driver. Composition binds the Inventory owner port
 /// (`require_count_flow_read` / `require_transfer_flow_read`) here.
+/// Marked initial-physical-stock authority revalidation, bound by
+/// composition to the Inventory owner port
+/// (`MarkedCountAuthorityPort`): current queued authority, source
+/// proof, and per-kind history purchases for marked counts. The
+/// `()` implementation is the unbound default: it refuses every
+/// marked count with the retained loud code.
+pub trait MarkedCountAuthorityPort: Send + Sync {
+    fn require_marked_authority<'a>(
+        &'a self,
+        connection: &'a mut sqlx::PgConnection,
+        actor: &'a FlowResolutionActor,
+        kind: MarkedCountKind,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, (), BusinessError>;
+}
+
+impl MarkedCountAuthorityPort for () {
+    fn require_marked_authority<'a>(
+        &'a self,
+        _connection: &'a mut sqlx::PgConnection,
+        _actor: &'a FlowResolutionActor,
+        _kind: MarkedCountKind,
+        _now: TimestampMillis,
+    ) -> PgWorkFuture<'a, (), BusinessError> {
+        Box::pin(async {
+            Err(BusinessError::new(
+                FailureKind::Unavailable,
+                "FLOW_COUNT_MARKED_PORT_UNAVAILABLE",
+                "Marked initial physical stock counts are not covered by this flow port yet.",
+            )
+            .into())
+        })
+    }
+}
+
 pub trait InventoryFlowPurchaseGuard: Send + Sync {
     fn count_access<'a>(
         &'a self,
         connection: &'a mut sqlx::PgConnection,
         actor: &'a FlowResolutionActor,
         id: &'a str,
+        authority: &'a dyn MarkedCountAuthorityPort,
         now: TimestampMillis,
     ) -> PgWorkFuture<'a, Option<PurchasedAccess>, BusinessError>;
 

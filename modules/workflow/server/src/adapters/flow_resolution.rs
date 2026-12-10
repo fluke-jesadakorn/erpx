@@ -13,7 +13,8 @@ use crate::application::flow_resolution::{
     CommerceFlowPurchaseGuard, CommerceOrderFlowFactsPort, CompanyAuthorityReader,
     ExpenseFlowFactsPort, ExpenseFlowGuard, FlowItemResolver, FlowReads,
     InventoryFlowPurchaseGuard, InvoiceFlowFactsPort, InvoiceFlowGuard, JournalFlowGuard,
-    RequestFlowFactsPort, WorkforceFlowPurchaseGuard, resolve_flow_batch_with,
+    MarkedCountAuthorityPort, RequestFlowFactsPort, WorkforceFlowPurchaseGuard,
+    resolve_flow_batch_with,
 };
 use crate::domain::flow_resolution::{
     FlowResolutionActor, FlowResolutionRef, LeaveRouteStep, PurchasedAccess, RequestRouteStepFact,
@@ -283,7 +284,7 @@ impl FlowItemResolver for PgUnguardedFlowResolver {
                 FlowKind::StaffTask | FlowKind::Record => {
                     resolve_document(
                         connection, actor, kind, id, now, None, None, None, None, None, None, None,
-                        None, None, None,
+                        None, None, None, None,
                     )
                     .await
                 }
@@ -300,21 +301,40 @@ impl FlowItemResolver for PgUnguardedFlowResolver {
 /// binds it beside [`PgUnguardedFlowResolver`] (see
 /// [`PgCombinedFlowResolver`]).
 #[derive(Debug)]
-pub struct PgInventoryFlowResolver<G> {
+pub struct PgInventoryFlowResolver<G, A = ()> {
     guard: G,
+    authority: A,
 }
 
-impl<G: InventoryFlowPurchaseGuard> PgInventoryFlowResolver<G> {
-    pub fn new(guard: G) -> Self {
-        Self { guard }
+impl<G: InventoryFlowPurchaseGuard, A> PgInventoryFlowResolver<G, A> {
+    pub fn with_authority(guard: G, authority: A) -> Self {
+        Self { guard, authority }
     }
 
     pub fn guard(&self) -> &G {
         &self.guard
     }
+
+    pub fn authority(&self) -> &A {
+        &self.authority
+    }
 }
 
-impl<G: InventoryFlowPurchaseGuard> FlowItemResolver for PgInventoryFlowResolver<G> {
+impl<G: InventoryFlowPurchaseGuard> PgInventoryFlowResolver<G, ()> {
+    /// Unbound authority: marked counts refuse loudly with
+    /// `FLOW_COUNT_MARKED_PORT_UNAVAILABLE`, exactly as before the
+    /// authority port landed.
+    pub fn new(guard: G) -> Self {
+        Self {
+            guard,
+            authority: (),
+        }
+    }
+}
+
+impl<G: InventoryFlowPurchaseGuard, A: MarkedCountAuthorityPort> FlowItemResolver
+    for PgInventoryFlowResolver<G, A>
+{
     fn resolve_flow_item<'a>(
         &'a self,
         connection: &'a mut PgConnection,
@@ -342,6 +362,7 @@ impl<G: InventoryFlowPurchaseGuard> FlowItemResolver for PgInventoryFlowResolver
                         None,
                         None,
                         None,
+                        Some(&self.authority),
                     )
                     .await
                 }
@@ -399,6 +420,7 @@ impl<W: WorkforceFlowPurchaseGuard> FlowItemResolver for PgLeaveFlowResolver<W> 
                         None,
                         None,
                         None,
+                        None,
                     )
                     .await
                 }
@@ -448,6 +470,7 @@ impl<J: JournalFlowGuard> FlowItemResolver for PgJournalFlowResolver<J> {
                         None,
                         None,
                         Some(&self.guard),
+                        None,
                         None,
                         None,
                         None,
@@ -519,6 +542,7 @@ impl<G: CommerceFlowPurchaseGuard, F: CommerceOrderFlowFactsPort> FlowItemResolv
                         None,
                         None,
                         None,
+                        None,
                     )
                     .await
                 }
@@ -581,6 +605,7 @@ impl<G: InvoiceFlowGuard, F: InvoiceFlowFactsPort> FlowItemResolver
                         None,
                         Some(&self.guard),
                         Some(&self.facts),
+                        None,
                         None,
                         None,
                         None,
@@ -647,6 +672,7 @@ impl<G: ExpenseFlowGuard, F: ExpenseFlowFactsPort> FlowItemResolver
                         Some(&self.guard),
                         Some(&self.facts),
                         None,
+                        None,
                     )
                     .await
                 }
@@ -701,6 +727,7 @@ impl<W: WorkforceFlowPurchaseGuard> FlowItemResolver for PgPayrollFlowResolver<W
                         now,
                         None,
                         Some(&self.guard),
+                        None,
                         None,
                         None,
                         None,
@@ -765,6 +792,7 @@ impl<F: RequestFlowFactsPort> FlowItemResolver for PgRequestFlowResolver<F> {
                         None,
                         None,
                         Some(&self.facts),
+                        None,
                     )
                     .await
                 }
@@ -784,8 +812,8 @@ impl<F: RequestFlowFactsPort> FlowItemResolver for PgRequestFlowResolver<F> {
 /// + facts port, and guarded `expense` behind the bound People
 /// Payroll purchase guard + route-stack facts port.
 #[derive(Debug)]
-pub struct PgCombinedFlowResolver<I, W, J, G, F, V, S, E, FE, RF> {
-    inventory: PgInventoryFlowResolver<I>,
+pub struct PgCombinedFlowResolver<I, W, J, G, F, V, S, E, FE, RF, A = ()> {
+    inventory: PgInventoryFlowResolver<I, A>,
     leave: PgLeaveFlowResolver<W>,
     journal: PgJournalFlowResolver<J>,
     order: PgOrderFlowResolver<G, F>,
@@ -806,10 +834,11 @@ impl<
     E: ExpenseFlowGuard,
     FE: ExpenseFlowFactsPort,
     RF: RequestFlowFactsPort,
-> PgCombinedFlowResolver<I, W, J, G, F, V, S, E, FE, RF>
+    A: MarkedCountAuthorityPort,
+> PgCombinedFlowResolver<I, W, J, G, F, V, S, E, FE, RF, A>
 {
     pub fn new(
-        inventory: PgInventoryFlowResolver<I>,
+        inventory: PgInventoryFlowResolver<I, A>,
         leave: PgLeaveFlowResolver<W>,
         journal: PgJournalFlowResolver<J>,
         order: PgOrderFlowResolver<G, F>,
@@ -830,7 +859,7 @@ impl<
         }
     }
 
-    pub fn inventory(&self) -> &PgInventoryFlowResolver<I> {
+    pub fn inventory(&self) -> &PgInventoryFlowResolver<I, A> {
         &self.inventory
     }
 
@@ -874,7 +903,8 @@ impl<
     E: ExpenseFlowGuard,
     FE: ExpenseFlowFactsPort,
     RF: RequestFlowFactsPort,
-> FlowItemResolver for PgCombinedFlowResolver<I, W, J, G, F, V, S, E, FE, RF>
+    A: MarkedCountAuthorityPort,
+> FlowItemResolver for PgCombinedFlowResolver<I, W, J, G, F, V, S, E, FE, RF, A>
 {
     fn resolve_flow_item<'a>(
         &'a self,
@@ -952,13 +982,17 @@ async fn resolve_document(
     expense_guard: Option<&dyn ExpenseFlowGuard>,
     expense_facts: Option<&dyn ExpenseFlowFactsPort>,
     request_facts: Option<&dyn RequestFlowFactsPort>,
+    marked_authority: Option<&dyn MarkedCountAuthorityPort>,
 ) -> TxResult<ResolvedFlowFact> {
     // Retained pre-guard order: purchase access (and its scoped
     // source read) runs before the flow record is read.
     let access: Option<PurchasedAccess> = match kind {
         FlowKind::StockCount => {
             let guard = inventory_guard.ok_or_else(|| flow_kind_unavailable())?;
-            guard.count_access(connection, actor, id, now).await?
+            let authority = marked_authority.ok_or_else(|| flow_kind_unavailable())?;
+            guard
+                .count_access(connection, actor, id, authority, now)
+                .await?
         }
         FlowKind::Transfer => {
             let guard = inventory_guard.ok_or_else(|| flow_kind_unavailable())?;
@@ -2248,7 +2282,9 @@ mod fixture;
 mod tests {
     use super::fixture;
     use super::*;
-    use crate::domain::flow_resolution::{ExpenseRouteFact, InvoiceRequestFact, OrderFlowFacts};
+    use crate::domain::flow_resolution::{
+        ExpenseRouteFact, InvoiceRequestFact, MarkedCountKind, OrderFlowFacts,
+    };
     use crate::domain::routing_attention::FlowKind;
     use erpx_platform_runtime_server::public::postgres::{
         DatabasePool, MigrationTrack, load_migrations, migrate_database,
@@ -2550,7 +2586,8 @@ mod tests {
              ('count-draft2','company','branch-1','wh-1','C2','2026-01-01','Audit','draft','creator-user','creator-user',1,1),\
              ('count-submitted','company','branch-1','wh-1','C3','2026-01-01','Audit','submitted','creator-user','creator-user',1,1),\
              ('count-posted','company','branch-1','wh-1','C4','2026-01-01','Audit','posted','creator-user','creator-user',1,1),\
-             ('count-denied','company','branch-1','wh-1','C5','2026-01-01','Audit','draft','creator-user','creator-user',1,1);\
+             ('count-denied','company','branch-1','wh-1','C5','2026-01-01','Audit','draft','creator-user','creator-user',1,1),\
+             ('count-marked','company','branch-1','wh-1','C6','2026-01-01','Audit','draft','creator-user','creator-user',1,1);\
              INSERT INTO inventory_transfers(id,company_id,source_warehouse_id,target_warehouse_id,source_branch_id,target_branch_id,source_warehouse_version,target_warehouse_version,number,transfer_date,reason,status,total_value_minor,created_by,prepared_by,created_at,updated_at) VALUES \
              ('transfer-draft','company','wh-1','wh-2','branch-1','branch-2',1,1,'T1','2026-01-02','Restock','draft',0,'creator-user','creator-user',1,1),\
              ('transfer-submitted','company','wh-1','wh-2','branch-1','branch-2',1,1,'T2','2026-01-02','Restock','submitted',0,'creator-user','creator-user',1,1);\
@@ -2995,12 +3032,18 @@ mod tests {
     #[derive(Default)]
     struct FakeInventoryGuard {
         scripted: std::collections::HashMap<(bool, String), GuardScript>,
+        marked: std::collections::HashMap<String, MarkedCountKind>,
         calls: Mutex<Vec<(bool, String)>>,
     }
 
     impl FakeInventoryGuard {
         fn script(mut self, is_count: bool, id: &str, result: GuardScript) -> Self {
             self.scripted.insert((is_count, id.to_owned()), result);
+            self
+        }
+
+        fn marked(mut self, id: &str, kind: MarkedCountKind) -> Self {
+            self.marked.insert(id.to_owned(), kind);
             self
         }
 
@@ -3017,17 +3060,72 @@ mod tests {
         }
     }
 
-    impl InventoryFlowPurchaseGuard for FakeInventoryGuard {
-        fn count_access<'a>(
+    /// Scripted marked-count authority keyed by kind; unscripted
+    /// kinds are allowed.
+    #[derive(Default)]
+    struct FakeMarkedAuthority {
+        scripted: std::collections::HashMap<
+            MarkedCountKind,
+            Result<(), (FailureKind, &'static str, &'static str)>,
+        >,
+        calls: Mutex<Vec<MarkedCountKind>>,
+    }
+
+    impl FakeMarkedAuthority {
+        fn deny(
+            mut self,
+            kind: MarkedCountKind,
+            code: &'static str,
+            message: &'static str,
+        ) -> Self {
+            self.scripted
+                .insert(kind, Err((FailureKind::Forbidden, code, message)));
+            self
+        }
+    }
+
+    impl MarkedCountAuthorityPort for FakeMarkedAuthority {
+        fn require_marked_authority<'a>(
             &'a self,
             _connection: &'a mut PgConnection,
             _actor: &'a FlowResolutionActor,
-            id: &'a str,
+            kind: MarkedCountKind,
             _now: TimestampMillis,
+        ) -> PgWorkFuture<'a, (), BusinessError> {
+            self.calls.lock().unwrap().push(kind);
+            let result = self.scripted.get(&kind).cloned().unwrap_or(Ok(())).map_err(
+                |(failure, code, message)| {
+                    PgTransactionError::Business(BusinessError::new(failure, code, message))
+                },
+            );
+            Box::pin(async move { result })
+        }
+    }
+
+    impl InventoryFlowPurchaseGuard for FakeInventoryGuard {
+        fn count_access<'a>(
+            &'a self,
+            connection: &'a mut PgConnection,
+            actor: &'a FlowResolutionActor,
+            id: &'a str,
+            authority: &'a dyn MarkedCountAuthorityPort,
+            now: TimestampMillis,
         ) -> PgWorkFuture<'a, Option<PurchasedAccess>, BusinessError> {
             self.calls.lock().unwrap().push((true, id.to_owned()));
-            let result = self.answer(true, id);
-            Box::pin(async move { result })
+            let marked = self.marked.get(id).copied();
+            let scripted = self.scripted.clone();
+            Box::pin(async move {
+                if let Some(kind) = marked {
+                    authority
+                        .require_marked_authority(connection, actor, kind, now)
+                        .await?;
+                }
+                scripted
+                    .get(&(true, id.to_owned()))
+                    .cloned()
+                    .unwrap_or_else(|| GuardScript::Access(granted()))
+                    .resolve()
+            })
         }
 
         fn transfer_access<'a>(
@@ -5575,6 +5673,173 @@ mod tests {
                         blocker: None,
                     }),
                     None,
+                    Some(RoutingFlowFact {
+                        can_manage: true,
+                        has_current: true,
+                        blocker: None,
+                    }),
+                    None,
+                ]
+            );
+            transaction.rollback().await.unwrap();
+        })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn pg_marked_count_derivation() {
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            return;
+        }
+        fixture::with_database(2, |pool| async move {
+            setup_flow(&pool).await;
+            let mut connection = pool.raw().acquire().await.unwrap();
+            let mut transaction = connection.begin().await.unwrap();
+            // Deferred reciprocal-source triggers only fire at commit;
+            // this transaction rolls back, so the marker receipt is
+            // visible without a full initial-count fixture.
+            sqlx::query(
+                "INSERT INTO command_receipts(command_id,operation,actor_id,request_hash,record_id,result_json,created_at) \
+                 VALUES ('cmd-marked','inventory.count.create','creator-user','hash','count-marked','{\"_initialPhysicalStockCount\":{}}',1)",
+            )
+            .execute(&mut *transaction)
+            .await
+            .unwrap();
+
+            let marked_guard = || {
+                FakeInventoryGuard::default().marked("count-marked", MarkedCountKind::Initial)
+            };
+            // Authority allowed: the marked count resolves like any draft.
+            let allowed = PgInventoryFlowResolver::with_authority(
+                marked_guard(),
+                FakeMarkedAuthority::default(),
+            );
+            let fact = allowed
+                .resolve_flow_item(
+                    &mut transaction,
+                    &actor("a-owner"),
+                    FlowKind::StockCount,
+                    "count-marked",
+                    now(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(
+                fact,
+                crate::domain::flow_resolution::ResolvedFlowFact {
+                    has_current: true,
+                    blocker: None,
+                    manage_blocked: false,
+                }
+            );
+            // Authority denied: the refusal propagates as Forbidden.
+            let denied = PgInventoryFlowResolver::with_authority(
+                marked_guard(),
+                FakeMarkedAuthority::default().deny(
+                    MarkedCountKind::Initial,
+                    "INVENTORY_SCOPE_REQUIRED",
+                    "Use a current Company or Branch Stock assignment.",
+                ),
+            );
+            let error = denied
+                .resolve_flow_item(
+                    &mut transaction,
+                    &actor("a-owner"),
+                    FlowKind::StockCount,
+                    "count-marked",
+                    now(),
+                )
+                .await
+                .unwrap_err();
+            match error {
+                PgTransactionError::Business(error) => {
+                    assert_eq!(error.kind, FailureKind::Forbidden);
+                    assert_eq!(error.code, "INVENTORY_SCOPE_REQUIRED");
+                }
+                PgTransactionError::Persistence(_) => panic!("business error must stay business"),
+            }
+            // Unbound authority (the `()` default) refuses loudly.
+            let unbound = PgInventoryFlowResolver::new(marked_guard());
+            let error = unbound
+                .resolve_flow_item(
+                    &mut transaction,
+                    &actor("a-owner"),
+                    FlowKind::StockCount,
+                    "count-marked",
+                    now(),
+                )
+                .await
+                .unwrap_err();
+            match error {
+                PgTransactionError::Business(error) => {
+                    assert_eq!(error.kind, FailureKind::Unavailable);
+                    assert_eq!(error.code, "FLOW_COUNT_MARKED_PORT_UNAVAILABLE");
+                }
+                PgTransactionError::Persistence(_) => panic!("business error must stay business"),
+            }
+            // Unmarked counts never consult the authority port.
+            let fact = denied
+                .resolve_flow_item(
+                    &mut transaction,
+                    &actor("a-owner"),
+                    FlowKind::StockCount,
+                    "count-draft",
+                    now(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(fact.blocker, None);
+
+            // Batch alignment with the authority bound.
+            let combined = PgCombinedFlowResolver::new(
+                PgInventoryFlowResolver::with_authority(
+                    marked_guard(),
+                    FakeMarkedAuthority::default(),
+                ),
+                PgLeaveFlowResolver::new(FakeWorkforceGuard::default()),
+                PgJournalFlowResolver::new(FakeJournalGuard::default()),
+                PgOrderFlowResolver::new(
+                    FakeCommerceGuard::default(),
+                    FakeCommerceFacts::default(),
+                ),
+                PgInvoiceFlowResolver::new(
+                    FakeInvoiceGuard::default(),
+                    FakeInvoiceFacts::default(),
+                ),
+                PgExpenseFlowResolver::new(
+                    FakeExpenseGuard::default(),
+                    FakeExpenseFacts::default(),
+                ),
+                PgPayrollFlowResolver::new(FakeWorkforceGuard::default()),
+                PgRequestFlowResolver::new(FakeRequestFacts::default()),
+            );
+            let probe = PgFlowRouting::new(combined);
+            let items = vec![
+                FlowResolutionRef {
+                    flow_kind: "stock_count".into(),
+                    id: "count-marked".into(),
+                },
+                FlowResolutionRef {
+                    flow_kind: "stock_count".into(),
+                    id: "count-draft".into(),
+                },
+                FlowResolutionRef {
+                    flow_kind: "landed_cost".into(),
+                    id: "landed-1".into(),
+                },
+            ];
+            let facts = probe
+                .resolve_batch(&mut transaction, &actor("a-owner"), &items, now())
+                .await
+                .unwrap();
+            assert_eq!(
+                facts,
+                vec![
+                    Some(RoutingFlowFact {
+                        can_manage: true,
+                        has_current: true,
+                        blocker: None,
+                    }),
                     Some(RoutingFlowFact {
                         can_manage: true,
                         has_current: true,
