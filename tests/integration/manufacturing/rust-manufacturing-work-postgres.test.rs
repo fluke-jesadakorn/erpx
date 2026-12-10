@@ -71,6 +71,16 @@ const ORDERS: &[(&str, &str, &str, &str, &str, &str, i64, i64)] = &[
         100,
     ),
     (
+        "order-qcfail",
+        "company",
+        "branch",
+        "warehouse",
+        "spec",
+        "qc_failed",
+        3_000,
+        50,
+    ),
+    (
         "order-done",
         "company",
         "branch",
@@ -186,7 +196,7 @@ async fn scoped_open_orders_present_in_plan_order() {
         let rows = read(&pool, actor("company", Some("branch"))).await.unwrap();
         assert_eq!(
             ids(&rows),
-            vec!["order-planned", "order-running", "order-qc"]
+            vec!["order-planned", "order-running", "order-qc", "order-qcfail"]
         );
 
         let planned = &rows[0];
@@ -204,6 +214,30 @@ async fn scoped_open_orders_present_in_plan_order() {
         assert_eq!(rows[1].presentation().detail, "10 planned");
         assert_eq!(rows[2].next_action(), "Record QC disposition");
         assert_eq!(rows[2].presentation().detail, "2.5 planned");
+        assert_eq!(rows[3].next_action(), "Report output");
+        assert_eq!(rows[3].presentation().detail, "3 planned");
+
+        // Department never scopes orders: a department-scoped actor
+        // (branch None) sees the same Company rows as the unscoped
+        // actor, and branch+department equals branch-only.
+        let mut dept_only = actor("company", None);
+        dept_only.department_id = Some(RecordId::new("dept-1").unwrap());
+        assert_eq!(
+            ids(&read(&pool, dept_only).await.unwrap()),
+            vec![
+                "order-other-branch",
+                "order-planned",
+                "order-running",
+                "order-qc",
+                "order-qcfail"
+            ]
+        );
+        let mut branch_dept = actor("company", Some("branch"));
+        branch_dept.department_id = Some(RecordId::new("dept-1").unwrap());
+        assert_eq!(
+            ids(&read(&pool, branch_dept).await.unwrap()),
+            vec!["order-planned", "order-running", "order-qc", "order-qcfail"]
+        );
 
         // A read must not create or delete owner source rows.
         let orders: i64 = sqlx::query_scalar("SELECT count(*) FROM manufacturing_orders")
@@ -226,7 +260,8 @@ async fn unscoped_and_foreign_company_scope_is_exact() {
                 "order-other-branch",
                 "order-planned",
                 "order-running",
-                "order-qc"
+                "order-qc",
+                "order-qcfail"
             ]
         );
         assert_eq!(unscoped[0].next_action(), "Issue materials");

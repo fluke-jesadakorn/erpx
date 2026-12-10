@@ -210,6 +210,91 @@ pub fn purchase_visible(purchase: Option<&ManufacturingOrderPurchase>) -> bool {
     purchase.is_none_or(|purchase| purchase.history)
 }
 
+/// The exact presentation row of the retained mapping plus the retained
+/// per-record purchase overlay, consolidated so a Work Projection
+/// binding cannot drop a field: `queue` is always the retained `todo`
+/// (the overlay rewrites only `can_act`), `blocker` is always `None`,
+/// and there is no due date or responsible queue to invent.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ManufacturingWorkItem {
+    pub id: String,
+    pub kind: &'static str,
+    pub title: String,
+    pub detail: String,
+    pub href: String,
+    pub status: String,
+    pub updated_at: i64,
+    pub queue: &'static str,
+    pub can_act: bool,
+    pub blocker: Option<&'static str>,
+    pub next_action: &'static str,
+    pub relationships: Vec<&'static str>,
+}
+
+/// Map one row with its per-record purchase fact (`None` = enforcement
+/// disabled, base fact untouched), mirroring the retained adapter's
+/// per-item rewrite.
+pub fn manufacturing_work_item(
+    row: &ManufacturingWorkRow,
+    purchase: Option<&ManufacturingOrderPurchase>,
+) -> ManufacturingWorkItem {
+    let presentation = row.presentation();
+    ManufacturingWorkItem {
+        id: row.id.clone(),
+        kind: WORK_TYPE,
+        title: presentation.title,
+        detail: presentation.detail,
+        href: presentation.href,
+        status: presentation.status,
+        updated_at: row.updated_at,
+        queue: row.queue(),
+        can_act: row.purchase_can_act(purchase),
+        blocker: row.blocker(),
+        next_action: row.next_action(),
+        relationships: vec![row.relationship()],
+    }
+}
+
+/// The resolved two-stage purchase snapshot the retained
+/// `manufacturingWorkspacePurchases` adapter consulted: the workspace
+/// `manufacturing.execution` controls plus the per-record controls keyed
+/// by manufacturing order id.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ManufacturingWorkPurchases {
+    pub workspace: ManufacturingOrderPurchase,
+    pub records: std::collections::BTreeMap<String, ManufacturingOrderPurchase>,
+}
+
+/// Map scoped rows to work items applying both retained purchase stages
+/// in order: `None` (enforcement disabled) keeps every row untouched;
+/// a workspace purchase without history contributes no items at all;
+/// otherwise a row survives only when its per-record purchase exists
+/// and has history, with `canAct` redacted per record. Row order is
+/// preserved exactly as the owner read returned it.
+pub fn manufacturing_work_items(
+    rows: &[ManufacturingWorkRow],
+    purchases: Option<&ManufacturingWorkPurchases>,
+) -> Vec<ManufacturingWorkItem> {
+    let Some(purchases) = purchases else {
+        return rows
+            .iter()
+            .map(|row| manufacturing_work_item(row, None))
+            .collect();
+    };
+    if !purchase_visible(Some(&purchases.workspace)) {
+        return Vec::new();
+    }
+    rows.iter()
+        .filter_map(|row| {
+            let record = purchases.records.get(&row.id)?;
+            if !purchase_visible(Some(record)) {
+                return None;
+            }
+            Some(manufacturing_work_item(row, Some(record)))
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -296,6 +381,80 @@ mod tests {
         // the retained overlay only rewrites `canAct`.
         assert_eq!(planned.queue(), "todo");
         assert_eq!(planned.relationship(), "team");
+    }
+
+    #[test]
+    fn consolidated_item_and_two_stage_purchase_snapshot_match_the_adapter() {
+        let planned = row("planned", 1_500);
+        let running = row("in_progress", 10_000);
+        let item = manufacturing_work_item(&planned, None);
+        assert_eq!(item.id, "order-1");
+        assert_eq!(item.kind, "manufacturing_order");
+        assert_eq!(item.title, "Production · Bounded assembly");
+        assert_eq!(item.detail, "1.5 planned");
+        assert_eq!(item.href, "/manufacturing/order-1");
+        assert_eq!(item.status, "planned");
+        assert_eq!(item.updated_at, 100);
+        assert_eq!(item.queue, "todo");
+        assert!(item.can_act);
+        assert_eq!(item.blocker, None);
+        assert_eq!(item.next_action, "Reserve materials");
+        assert_eq!(item.relationships, ["team"]);
+
+        // Disabled enforcement: every row untouched.
+        assert_eq!(
+            manufacturing_work_items(&[planned.clone(), running.clone()], None).len(),
+            2
+        );
+
+        let draining = ManufacturingOrderPurchase {
+            new_work: false,
+            settle_existing: true,
+            history: true,
+        };
+        let snapshot = ManufacturingWorkPurchases {
+            workspace: draining,
+            records: [("order-1".to_owned(), draining)].into_iter().collect(),
+        };
+        // Workspace stage: no history collapses the whole source.
+        let no_history = ManufacturingWorkPurchases {
+            workspace: ManufacturingOrderPurchase {
+                history: false,
+                ..draining
+            },
+            ..snapshot.clone()
+        };
+        assert!(manufacturing_work_items(&[planned.clone()], Some(&no_history)).is_empty());
+        // Record stage: a missing per-record purchase drops the row.
+        let missing = ManufacturingWorkPurchases {
+            records: Default::default(),
+            ..snapshot.clone()
+        };
+        assert!(manufacturing_work_items(&[planned.clone()], Some(&missing)).is_empty());
+        // Record stage: a history-less per-record purchase drops it too.
+        let record_historyless = ManufacturingWorkPurchases {
+            records: [(
+                "order-1".to_owned(),
+                ManufacturingOrderPurchase {
+                    history: false,
+                    ..draining
+                },
+            )]
+            .into_iter()
+            .collect(),
+            ..snapshot.clone()
+        };
+        assert!(manufacturing_work_items(&[planned.clone()], Some(&record_historyless)).is_empty());
+        // Draining purchase: planned loses canAct but keeps the todo
+        // queue (the overlay rewrites only canAct); running settles.
+        // (Both helper rows share id "order-1", hence one record fact.)
+        let items = manufacturing_work_items(&[planned, running], Some(&snapshot));
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[0].id, "order-1");
+        assert!(!items[0].can_act);
+        assert_eq!(items[0].queue, "todo");
+        assert!(items[1].can_act);
+        assert_eq!(items[1].next_action, "Report output");
     }
 
     #[test]

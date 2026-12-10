@@ -9,9 +9,9 @@
 //! file. The manifest is outside this slice's claimed scope.
 use erpx_manufacturing_server::public::bom::BomActor;
 use erpx_manufacturing_server::public::manufacturing_work::{
-    ManufacturingOrderPurchase, ManufacturingWorkFuture, ManufacturingWorkRead,
-    ManufacturingWorkRow, WORK_QUEUE, WORK_RELATIONSHIP, WORK_TYPE, filter_purchase_visible,
-    manufacturing_work, purchase_visible,
+    ManufacturingOrderPurchase, ManufacturingWorkFuture, ManufacturingWorkPurchases,
+    ManufacturingWorkRead, ManufacturingWorkRow, WORK_QUEUE, WORK_RELATIONSHIP, WORK_TYPE,
+    filter_purchase_visible, manufacturing_work, manufacturing_work_items, purchase_visible,
 };
 use erpx_manufacturing_server::public::native_command::{PLAN_OPEN_ORDERS, RD_OPEN_ORDERS};
 use erpx_manufacturing_server::public::{ReadScope, bind};
@@ -173,6 +173,74 @@ fn purchase_helpers_match_the_retained_overlay_stages() {
     assert!(qc.purchase_can_act(Some(&draining)));
     assert!(planned.purchase_can_act(None));
     assert!(qc.purchase_can_act(None));
+}
+
+#[test]
+fn consolidated_items_apply_both_purchase_stages() {
+    let mut planned = row("planned");
+    planned.id = "order-planned".into();
+    let mut running = row("in_progress");
+    running.id = "order-running".into();
+    let mut qc_failed = row("qc_failed");
+    qc_failed.id = "order-qcfail".into();
+    let rows = vec![planned, running, qc_failed];
+
+    // Enforcement disabled: every row untouched, queue always todo.
+    let items = manufacturing_work_items(&rows, None);
+    assert_eq!(items.len(), 3);
+    assert!(
+        items
+            .iter()
+            .all(|item| item.can_act && item.queue == "todo")
+    );
+    assert_eq!(items[2].next_action, "Report output");
+    assert_eq!(items[0].kind, WORK_TYPE);
+    assert_eq!(items[0].relationships, ["team"]);
+    assert_eq!(items[0].blocker, None);
+
+    let draining = ManufacturingOrderPurchase {
+        new_work: false,
+        settle_existing: true,
+        history: true,
+    };
+    // Workspace history gone: the whole source collapses.
+    let workspace_gone = ManufacturingWorkPurchases {
+        workspace: ManufacturingOrderPurchase {
+            history: false,
+            ..draining
+        },
+        records: Default::default(),
+    };
+    assert!(manufacturing_work_items(&rows, Some(&workspace_gone)).is_empty());
+
+    // Only order-running carries a per-record purchase: the missing
+    // records drop out, and the surviving row settles existing work.
+    let snapshot = ManufacturingWorkPurchases {
+        workspace: draining,
+        records: [("order-running".to_owned(), draining)]
+            .into_iter()
+            .collect(),
+    };
+    let items = manufacturing_work_items(&rows, Some(&snapshot));
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].id, "order-running");
+    assert!(items[0].can_act);
+    assert_eq!(items[0].queue, "todo");
+
+    // A history-less per-record purchase drops its row as well.
+    let record_gone = ManufacturingWorkPurchases {
+        records: [(
+            "order-running".to_owned(),
+            ManufacturingOrderPurchase {
+                history: false,
+                ..draining
+            },
+        )]
+        .into_iter()
+        .collect(),
+        ..snapshot
+    };
+    assert!(manufacturing_work_items(&rows, Some(&record_gone)).is_empty());
 }
 
 #[test]
