@@ -9614,6 +9614,14 @@
           "cutover.pms.imports-post-write"
         ],
         "evidence": "Commercial plan-route fix 17bd77c73: nativeReviewEvidence now calls the owner-write plan route on the caller transaction (uncommitted change-set FK satisfied; PG test verifies commit/rollback), batchUnit replay no longer throws on the repointed EXISTS probe, 31 SH_* literals renamed to the exact Rust social_home_* values, and workflow assignment-guard binds widened to TextOrNull in both Rust and TS pins. Commercial lib 49/0, identity lib 219/0 under run-lane, package-grants PG 2/2. Suite progress 15/41 -> 32/41; test-infra remains uncommitted until green. Finance entry money c9f1f49d7 (+ catalogue): pure classifier plus PG producer for carry/reversal legs reusing money-snapshot plans; finance lib 262/0, entry-money unit 9/9 and PG 2/2 under the official runner. PMS record-diff quote computation and the composition bind remain."
+      },
+      {
+        "at": "2026-12-10T06:27:25.324Z",
+        "commit": "2ba5acb2d0a11bf34050efd4e1991433747270d7",
+        "bundles": [
+          "cutover.work_projection.feed-navigation-runtime"
+        ],
+        "evidence": "People-payroll expense route-stack ports: expense_route/legacy/resource-request composers, spending template + active level ranks from the registered authority-snapshot plan, step/pool candidates with the RD_EXPENSE_ROUTE_CLAIM plan, pure exception/independence/reporting-chain rules and decoration inputs for people.expenses. People lib 340/0, staff_people/staff_facts PG 3+3, composition check clean after source-compatible StaffPersonFact/RosterPerson field additions. Five composition-binding gaps recorded (org excluded param, departmentStepEligible org port, identity/active-department binds, purchase authority image, route commit guards); the org excluded fix is in progress on the refilled meta slot."
       }
     ],
     "historicalExecutionPlans": [
