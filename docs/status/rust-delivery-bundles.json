@@ -9819,6 +9819,12 @@
           "cutover.work_projection.feed-navigation-runtime"
         ],
         "evidence": "Lead one-line fix 93b533679: people-payroll company_command now falls back to default_company like ledger/guard/lock handlers (the earlier fallback edit missed this fourth lookup); people lib 343/0. Suite follow-up 9 (test-infra held): 34/7 after rebuild+matrix, POS withdrawals pass after INVENTORY matrix configs (36/5); remaining are collaboration persistence (Messages/Home Social layers), composition routine TRUE scope and SSO cards. Inventory transit port 8b2866166: typed transit work rows over INVENTORY_RD_TRANSIT_LIST with deny-to-empty, transit_source_access semantics and byte-exact presentation; inventory lib 135/0. landedCost port in progress on the refilled opencode slot; suite rerun after rebuild in progress on meta."
+      },
+      {
+        "at": "2026-12-10T07:56:24.141Z",
+        "commit": "c14e7e61effe17080185da384447e9389a4c451a",
+        "bundles": [],
+        "evidence": "Agent guard normalization: nativeAgentGuard widened with holdingId + spread-merge and merged forwarding (creation defaults fill db/key/companyId/now), with the organization-style deliberate deviation preserved (no-context path forwards creation defaults exactly as before, documented — literal untouched would regress direct run() to the wave3-execute transaction); lock widened with spread-merge and merged-db execution. New suite 8/8 under the official runner after catalogue registration; agent unit dir 144/144; tsc clean both projects. Group B remaining: collaboration (in progress), pos, manage-erpx, crm, projects, records, inventory, people-payroll, finance, pms, marketing."
       }
     ],
     "historicalExecutionPlans": [
