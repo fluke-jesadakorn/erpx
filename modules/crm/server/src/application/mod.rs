@@ -8,3 +8,4 @@ pub mod crm_marketing_report;
 pub mod leads_native;
 pub mod native_command;
 pub mod pipeline;
+pub mod workspace_detail;

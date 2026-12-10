@@ -33,3 +33,5 @@ pub mod pipeline_http;
 pub mod native_lane_29;
 pub mod sales_report;
 pub mod sales_report_http;
+pub mod workspace_detail;
+pub mod workspace_detail_http;
