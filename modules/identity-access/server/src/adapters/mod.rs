@@ -169,6 +169,7 @@ pub(crate) mod control_read_plan;
 
 pub(crate) mod people_access_http;
 pub(crate) mod people_access_postgres;
+pub(crate) mod person_identity_ids;
 pub(crate) mod people_account_link;
 pub(crate) mod people_grants_http;
 pub(crate) mod people_grants_postgres;

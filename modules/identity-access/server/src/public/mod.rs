@@ -174,6 +174,7 @@ pub mod control_read_plan {
 }
 
 pub mod people_access;
+pub mod person_identity_ids;
 
 /// Native Identity port for People account linking (Control DB `user` plus
 /// Holding assignments), composed into the People workforce command.
