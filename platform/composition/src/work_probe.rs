@@ -32,7 +32,7 @@ use erpx_identity_access_server::public::work_context::WorkScopeKind;
 use erpx_learning_server::public::learning::AssignmentRow;
 use erpx_learning_server::public::learning::LearningReadRepository as _LearningReadRepo;
 use erpx_marketing_server::public::lead_candidate::MarketingLeadCandidateRow;
-use erpx_operations_server::public::field_exceptions::ExceptionWork;
+use erpx_operations_server::public::field_exceptions::{Actor as ExceptionActor, ExceptionWork, exception_work};
 use erpx_inventory_server::public::landed_cost_work::{
     LandedCostSourceAccess, LandedCostWorkActor, landed_cost_work_item,
     read_landed_cost_work_rows,
@@ -3367,6 +3367,61 @@ impl DomainWorkProbe for WorkSnapshotProbe {
         })
     }
 
+    fn operations_exception_rows<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        current: &'a AuthorizedWorkContext,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Vec<ExceptionWork>, BusinessError> {
+        Box::pin(async move {
+            let actor = crate::operations::read_actor(current)?;
+            let workspace = current.selection().workspace();
+            let directory = erpx_people_payroll_server::public::operations_people::read_operations_people(
+                &mut *connection,
+                &workspace.company_id,
+            )
+            .await?;
+            let mut repository =
+                erpx_operations_server::public::queue_read::PgOperationsRead::new(connection);
+            let mut sources = crate::operations::OperationsSources;
+            let mut people = crate::operations::OperationsPeopleSnapshot(
+                directory
+                    .into_iter()
+                    .map(|person| erpx_operations_server::public::queue_read::PersonOption {
+                        id: person.id,
+                        name: person.name,
+                    })
+                    .collect(),
+            );
+            let data = erpx_operations_server::public::queue_read::operations_workspace(
+                &actor,
+                &mut repository,
+                &mut sources,
+                &mut people,
+                now.get(),
+            )
+            .await?;
+            let user_id = current.user_id().as_str().to_owned();
+            Ok(data
+                .exceptions
+                .iter()
+                .map(|view| {
+                    let row = &view.row;
+                    let actor = ExceptionActor {
+                        user: user_id.clone(),
+                        can_review: data.can_review,
+                        same_person_owner: current.same_person_user_raw(&row.owner_id),
+                        same_person_resolver: row
+                            .resolved_by
+                            .as_deref()
+                            .is_some_and(|id| current.same_person_user_raw(id)),
+                    };
+                    exception_work(row, &actor, data.can_write)
+                })
+                .collect())
+        })
+    }
+
     fn benefit_rows<'a>(
         &'a self,
         connection: &'a mut PgConnection,
@@ -3475,15 +3530,6 @@ impl DomainWorkProbe for WorkSnapshotProbe {
             }
             Ok(items)
         })
-    }
-
-    fn operations_exception_rows<'a>(
-        &'a self,
-        _connection: &'a mut PgConnection,
-        _current: &'a AuthorizedWorkContext,
-        _now: TimestampMillis,
-    ) -> PgWorkFuture<'a, Vec<ExceptionWork>, BusinessError> {
-        Box::pin(async move { unavailable() })
     }
 
     fn legal_rows<'a>(

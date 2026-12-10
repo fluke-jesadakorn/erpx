@@ -150,7 +150,7 @@ async fn serializable_checked(connection: &mut PgConnection) -> Result<(), Error
 }
 
 #[derive(Clone, Copy)]
-struct OperationsSources;
+pub(crate) struct OperationsSources;
 
 impl HoldingWorkSourcePreparation for OperationsSources {
     fn prepare<'c>(&'c self, _: &'c mut PgConnection) -> PgWorkFuture<'c, (), BusinessError> {
@@ -185,7 +185,7 @@ impl OperationsSourceVisibility for OperationsSources {
     }
 }
 
-struct OperationsPeopleSnapshot(Vec<PersonOption>);
+pub(crate) struct OperationsPeopleSnapshot(pub(crate) Vec<PersonOption>);
 
 impl OperationsPeopleDirectory for OperationsPeopleSnapshot {
     type Error = BusinessError;
@@ -366,7 +366,7 @@ impl OperationsConfiguration {
     }
 }
 
-fn read_actor(current: &AuthorizedWorkContext) -> Result<OperationsReadActor, BusinessError> {
+pub(crate) fn read_actor(current: &AuthorizedWorkContext) -> Result<OperationsReadActor, BusinessError> {
     let selected = current.selection();
     let workspace = selected.workspace();
     Ok(OperationsReadActor {
