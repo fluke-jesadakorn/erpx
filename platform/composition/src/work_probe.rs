@@ -64,6 +64,10 @@ use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkF
 use erpx_sales_server::public::customer_followup_work::{
     FollowupActor, PgCustomerFollowupWork, customer_followup_work,
 };
+use erpx_support_server::public::sla_alert_work::{SlaAlertWorkScope, load_sla_alert_work};
+use erpx_support_server::public::sla_policy_read::{
+    PgSlaPolicyRead, SlaPolicyReadScope, read_policy_work,
+};
 use erpx_field_service_server::public::field_financial_work::{
     FieldFinancialKind, FieldFinancialPurchaseAccess, FieldFinancialWorkActor,
     lock_field_financial_work_sources, read_field_financial_work_rows,
@@ -94,7 +98,9 @@ use erpx_work_projection_server::public::work_snapshot_read::{
     SupportAlertWorkRows,
     TransferWorkRow,
 };
-use erpx_work_projection_server::public::work_snapshot_sources::BenefitElectionWorkRow;
+use erpx_work_projection_server::public::work_snapshot_sources::{
+    BenefitElectionWorkRow, SupportAlertWorkRow as WpSupportAlertWorkRow,
+};
 use sqlx::{PgConnection, Row};
 use std::sync::Arc;
 
@@ -2023,6 +2029,121 @@ impl DomainWorkProbe for WorkSnapshotProbe {
         })
     }
 
+    fn support_alert_rows<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        current: &'a AuthorizedWorkContext,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, SupportAlertWorkRows, BusinessError> {
+        Box::pin(async move {
+            let selected = current.selection();
+            let workspace = selected.workspace();
+            let mode = package_mode("ERPX_SUPPORT_PACKAGE_ENFORCEMENT")
+                .map_err(PgTransactionError::Business)?;
+            let (settle_existing, history) = match mode {
+                PackageEnforcementMode::Disabled => (None, true),
+                _ => {
+                    let axes = purchase_axes(
+                        connection,
+                        current.holding_id(),
+                        &workspace.company_id,
+                        &["support.sla"],
+                        &[CapabilityPurpose::SettleExisting, CapabilityPurpose::History],
+                        mode,
+                        now,
+                    )
+                    .await?;
+                    (
+                        Some(axis(&axes, "support.sla", CapabilityPurpose::SettleExisting)),
+                        axis(&axes, "support.sla", CapabilityPurpose::History),
+                    )
+                }
+            };
+            if !history {
+                return Ok(SupportAlertWorkRows {
+                    rows: Vec::new(),
+                    settle_existing,
+                });
+            }
+            let scope = SlaAlertWorkScope {
+                company_id: workspace.company_id.as_str().to_owned(),
+                user_id: current.user_id().as_str().to_owned(),
+                branch_id: workspace
+                    .branch_id
+                    .as_ref()
+                    .map(|id| id.as_str().to_owned()),
+                department_id: workspace
+                    .department_id
+                    .as_ref()
+                    .map(|id| id.as_str().to_owned()),
+                support_read: current.has_permission("support.read"),
+                settle_existing,
+            };
+            let loaded = load_sla_alert_work(connection, scope)
+                .await
+                .map_err(PgTransactionError::Business)?;
+            Ok(SupportAlertWorkRows {
+                rows: loaded
+                    .rows
+                    .into_iter()
+                    .map(|row| WpSupportAlertWorkRow {
+                        id: row.id,
+                        title: row.title,
+                        breached_at: row.breached_at,
+                        detected_at: row.detected_at,
+                        acknowledged_by: row.acknowledged_by,
+                        acknowledged_at: row.acknowledged_at,
+                        can_ack: row.can_ack,
+                        recipients: row.recipients,
+                    })
+                    .collect(),
+                settle_existing: loaded.settle_existing,
+            })
+        })
+    }
+
+    fn support_policy_rows<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        current: &'a AuthorizedWorkContext,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Vec<erpx_support_server::public::sla_policy_read::SlaPolicyWorkItem>, BusinessError>
+    {
+        Box::pin(async move {
+            let selected = current.selection();
+            let workspace = selected.workspace();
+            let mode = package_mode("ERPX_SUPPORT_PACKAGE_ENFORCEMENT")
+                .map_err(PgTransactionError::Business)?;
+            let new_work = match mode {
+                PackageEnforcementMode::Disabled => true,
+                _ => {
+                    let axes = purchase_axes(
+                        connection,
+                        current.holding_id(),
+                        &workspace.company_id,
+                        &["support.sla"],
+                        &[CapabilityPurpose::NewWork],
+                        mode,
+                        now,
+                    )
+                    .await?;
+                    axis(&axes, "support.sla", CapabilityPurpose::NewWork)
+                }
+            };
+            let scope = SlaPolicyReadScope {
+                company_id: workspace.company_id.as_str().to_owned(),
+                user_id: current.user_id().as_str().to_owned(),
+                support_manage: current.has_permission("support.manage"),
+                support_read: current.has_permission("support.read"),
+                new_work,
+            };
+            let mut ports = PgSlaPolicyRead::new(connection, scope.clone());
+            read_policy_work(&mut ports, &scope)
+                .await
+                .map_err(PgTransactionError::Business)
+        })
+    }
+
     fn benefit_rows<'a>(
         &'a self,
         connection: &'a mut PgConnection,
@@ -2151,24 +2272,6 @@ impl DomainWorkProbe for WorkSnapshotProbe {
         _current: &'a AuthorizedWorkContext,
         _now: TimestampMillis,
     ) -> PgWorkFuture<'a, LegalWorkRows, BusinessError> {
-        Box::pin(async move { unavailable() })
-    }
-
-    fn support_alert_rows<'a>(
-        &'a self,
-        _connection: &'a mut PgConnection,
-        _current: &'a AuthorizedWorkContext,
-        _now: TimestampMillis,
-    ) -> PgWorkFuture<'a, SupportAlertWorkRows, BusinessError> {
-        Box::pin(async move { unavailable() })
-    }
-
-    fn support_policy_rows<'a>(
-        &'a self,
-        _connection: &'a mut PgConnection,
-        _current: &'a AuthorizedWorkContext,
-        _now: TimestampMillis,
-    ) -> PgWorkFuture<'a, Vec<SlaPolicyWorkItem>, BusinessError> {
         Box::pin(async move { unavailable() })
     }
 }
