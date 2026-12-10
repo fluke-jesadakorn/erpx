@@ -331,9 +331,15 @@ pub(crate) fn evaluate_current_iam_authority(
             "This role is unavailable.",
         ));
     }
+    // TS `createIamAuthority` parity (queued path mirrors the same
+    // decisions in `adapters::queued_iam_authority`): suspension is
+    // status-only (member version 0 is legal, `identityVersion`
+    // defaults to 0), directory freshness is the sole source of
+    // `freshUntil`, and emergency elevation lives only in
+    // `emergency_until` — it never contributes to `fresh_until`.
     let mut fresh_until: Option<i64> = None;
     if let Some(member) = &facts.member {
-        if !member.active || member.version <= 0 {
+        if !member.active {
             return Err(authority_error(
                 "IDENTITY_SUSPENDED",
                 "This identity no longer has access to this company.",
@@ -346,7 +352,7 @@ pub(crate) fn evaluate_current_iam_authority(
                 .ok_or_else(|| {
                     authority_error(
                         "DIRECTORY_ACCESS_UNAVAILABLE",
-                        "Your directory access needs a successful refresh.",
+                        "Your directory access needs a successful refresh. Contact your administrator.",
                     )
                 })?;
             if !member.directory_enabled
@@ -357,22 +363,21 @@ pub(crate) fn evaluate_current_iam_authority(
             {
                 return Err(authority_error(
                     "DIRECTORY_ACCESS_UNAVAILABLE",
-                    "Your directory access needs a successful refresh.",
+                    "Your directory access needs a successful refresh. Contact your administrator.",
                 ));
             }
-            fresh_until = Some(fresh_until.map_or(deadline, |until| until.min(deadline)));
+            fresh_until = Some(deadline);
         }
         if member.login_policy == LoginPolicy::Emergency {
-            let until = facts
+            facts
                 .emergency_until
                 .filter(|until| *until > now)
                 .ok_or_else(|| {
                     authority_error(
                         "EMERGENCY_ACCESS_REQUIRED",
-                        "Verify MFA and activate a temporary emergency session.",
+                        "Verify MFA and activate a temporary emergency session in account security.",
                     )
                 })?;
-            fresh_until = Some(fresh_until.map_or(until, |deadline| deadline.min(until)));
         }
     }
     let appointment = facts.hr.as_ref().filter(|hr| {
@@ -398,4 +403,113 @@ pub(crate) fn evaluate_current_iam_authority(
             .and(facts.emergency_until),
         fresh_until,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn member(login_policy: LoginPolicy, version: i64) -> EffectiveMemberFact {
+        EffectiveMemberFact {
+            active: true,
+            login_policy,
+            version,
+            principal_id: "principal-1".into(),
+            person_id: None,
+            directory_enabled: true,
+            directory_provenance_current: Some(true),
+            directory_connection_active: true,
+            directory_observed_at: 1_699_999_900_000,
+        }
+    }
+
+    fn facts(member: Option<EffectiveMemberFact>) -> CurrentIamAuthorityFacts {
+        CurrentIamAuthorityFacts {
+            role: EffectiveRoleFact {
+                id: "counter".into(),
+                revision: 2,
+                permissions: vec!["inventory.read".into()],
+                grantable_permissions: vec![],
+                scopes: vec!["holding".into()],
+            },
+            member,
+            fallback_person_id: None,
+            aliases: vec![],
+            hr: None,
+            emergency_until: None,
+        }
+    }
+
+    const NOW: i64 = 1_700_000_000_000;
+
+    #[test]
+    fn active_member_with_version_zero_is_not_suspended() {
+        // TS parity: suspension is status-only (`member.status !==
+        // 'active'`); version 0 yields identityVersion 0, no denial.
+        let evaluated =
+            evaluate_current_iam_authority(&facts(Some(member(LoginPolicy::Local, 0))), NOW)
+                .unwrap();
+        assert_eq!(evaluated.permissions, vec!["inventory.read".to_string()]);
+        assert_eq!(evaluated.fresh_until, None);
+    }
+
+    #[test]
+    fn suspended_member_denies_with_exact_message() {
+        let mut suspended = member(LoginPolicy::Local, 5);
+        suspended.active = false;
+        let error = evaluate_current_iam_authority(&facts(Some(suspended)), NOW).unwrap_err();
+        assert_eq!(error.code, "IDENTITY_SUSPENDED");
+        assert_eq!(
+            error.message,
+            "This identity no longer has access to this company."
+        );
+    }
+
+    #[test]
+    fn directory_freshness_is_the_only_fresh_until_source() {
+        // Observed 100s ago: deadline = observed + 300k.
+        let evaluated =
+            evaluate_current_iam_authority(&facts(Some(member(LoginPolicy::Directory, 5))), NOW)
+                .unwrap();
+        assert_eq!(evaluated.fresh_until, Some(1_699_999_900_000 + 300_000));
+    }
+
+    #[test]
+    fn directory_denial_carries_ts_exact_message() {
+        // Observed 400s ago: stale under the 300s window.
+        let mut stale = member(LoginPolicy::Directory, 5);
+        stale.directory_observed_at = NOW - 400_000;
+        let error = evaluate_current_iam_authority(&facts(Some(stale)), NOW).unwrap_err();
+        assert_eq!(error.code, "DIRECTORY_ACCESS_UNAVAILABLE");
+        assert_eq!(
+            error.message,
+            "Your directory access needs a successful refresh. Contact your administrator."
+        );
+    }
+
+    #[test]
+    fn emergency_never_contributes_to_fresh_until() {
+        let mut emergency = facts(Some(member(LoginPolicy::Emergency, 5)));
+        emergency.emergency_until = Some(NOW + 60_000);
+        let evaluated = evaluate_current_iam_authority(&emergency, NOW).unwrap();
+        assert_eq!(evaluated.emergency_until, Some(NOW + 60_000));
+        assert_eq!(evaluated.fresh_until, None);
+    }
+
+    #[test]
+    fn emergency_denial_carries_ts_exact_message() {
+        let error =
+            evaluate_current_iam_authority(&facts(Some(member(LoginPolicy::Emergency, 5))), NOW)
+                .unwrap_err();
+        assert_eq!(error.code, "EMERGENCY_ACCESS_REQUIRED");
+        assert_eq!(
+            error.message,
+            "Verify MFA and activate a temporary emergency session in account security."
+        );
+        // Expired elevation denies identically.
+        let mut expired = facts(Some(member(LoginPolicy::Emergency, 5)));
+        expired.emergency_until = Some(NOW);
+        let error = evaluate_current_iam_authority(&expired, NOW).unwrap_err();
+        assert_eq!(error.code, "EMERGENCY_ACCESS_REQUIRED");
+    }
 }

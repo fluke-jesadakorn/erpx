@@ -740,7 +740,10 @@ async fn directory_freshness_emergency_expiry_scope_and_exact_host_are_mandatory
     sqlx::raw_sql("INSERT INTO iam_members(company_id,user_id,principal_id,status,login_policy) VALUES('company','user','local:user','active','emergency')").execute(holding.raw()).await.unwrap();
     code(authorizer.execute("acme.example.test",proof(),input(),access(),|_,_|Box::pin(async{Ok(())})).await,"EMERGENCY_ACCESS_REQUIRED");
     sqlx::query("INSERT INTO iam_emergency_sessions(session_id,company_id,user_id,expires_at,reason) VALUES('session','company','user',$1,'Synthetic reviewed elevation')").bind(NOW+1000).execute(holding.raw()).await.unwrap();
-    let expired_clock=clock.clone();code(authorizer.execute("acme.example.test",proof(),input(),access(),move|_,context|{assert_eq!(context.emergency_until(),Some(NOW+1000));let clock=expired_clock.clone();Box::pin(async move{clock.0.store(NOW+1000,Ordering::SeqCst);Ok(())})}).await,"WORK_AUTHORITY_EXPIRED");clock.0.store(NOW,Ordering::SeqCst);
+    // TS parity: emergency elevation is not part of freshUntil; at
+    // expiry the re-read authority load itself refuses
+    // (EMERGENCY_ACCESS_REQUIRED), rather than a capped context expiry.
+    let expired_clock=clock.clone();code(authorizer.execute("acme.example.test",proof(),input(),access(),move|_,context|{assert_eq!(context.emergency_until(),Some(NOW+1000));let clock=expired_clock.clone();Box::pin(async move{clock.0.store(NOW+1000,Ordering::SeqCst);Ok(())})}).await,"EMERGENCY_ACCESS_REQUIRED");clock.0.store(NOW,Ordering::SeqCst);
     sqlx::raw_sql("INSERT INTO iam_connections(id,company_id,name,provider,config,status,created_by,created_at) VALUES('connection','company','Synthetic','univention','{\"mode\":\"ldaps\",\"secretProfile\":\"synthetic\",\"authority\":\"synthetic approved source facts\"}','active','fixture',0);UPDATE iam_members SET login_policy='directory',identity_id='identity',connection_id='connection' WHERE user_id='user'").execute(holding.raw()).await.unwrap();
     sqlx::query("INSERT INTO iam_identities(id,company_id,connection_id,external_id,username,name,enabled,observed_at,user_id) VALUES('identity','company','connection','external','synthetic','Synthetic',true,$1,'user')").bind(NOW-300000).execute(holding.raw()).await.unwrap();
     source_facts::approve_synthetic_source(&holding,"connection","company",NOW).await;

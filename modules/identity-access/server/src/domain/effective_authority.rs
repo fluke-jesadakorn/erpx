@@ -94,6 +94,7 @@ pub(crate) struct CurrentIamAuthorityFacts {
     pub hr: Option<HrAppointmentFact>,
     pub emergency_until: Option<i64>,
 }
+#[derive(Debug)]
 pub(crate) struct EvaluatedIamAuthority {
     pub permissions: Vec<String>,
     pub hr_appointment_version: Option<i64>,
