@@ -735,6 +735,180 @@ impl PgExpenseFlowFacts {
     }
 }
 
+/// Workflow close-approvals request for the expense cancel arm
+/// (field-for-field the workflow `close_owner_approvals` inputs
+/// with `kind = "expense"` fixed; the retained action is always
+/// `cancel`).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ExpenseCloseRequest {
+    pub key: String,
+    pub company_id: String,
+    pub record_id: String,
+    pub user_id: String,
+    pub reason: String,
+    pub expected_version: i64,
+    pub now: i64,
+}
+
+/// Workflow-owned close-approvals port. Composition binds this to
+/// the landed workflow `close_owner_approvals`. Errors propagate
+/// unchanged.
+pub trait ExpenseApprovalClosePort: Send + Sync {
+    fn close_approvals<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        request: &'a ExpenseCloseRequest,
+    ) -> PgWorkFuture<'a, (), BusinessError>;
+}
+
+/// Fail-loud unbound close port (expense precedent).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NoExpenseApprovalClosePort;
+
+impl ExpenseApprovalClosePort for NoExpenseApprovalClosePort {
+    fn close_approvals<'a>(
+        &'a self,
+        _connection: &'a mut PgConnection,
+        _request: &'a ExpenseCloseRequest,
+    ) -> PgWorkFuture<'a, (), BusinessError> {
+        Box::pin(async move {
+            Err(crate::domain::expense::expense_approval_port_unavailable().into())
+        })
+    }
+}
+
+/// Pure cancel verdict over already-read facts.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ExpenseCancelDecision {
+    Ready,
+    Denied(BusinessError),
+}
+
+/// Retained V2 cancel gates (`createTransitionExpenseV2`, cancel
+/// arm) in exact order: the shared non-submit reason gate first
+/// (`422 REASON_REQUIRED`, trimmed length ≥ 3), then the owner
+/// gate — requester (`own`, pre-resolved by composition exactly
+/// as submit) in `draft`/`rejected`/`in_review` and not cancelled
+/// (`403 EXPENSE_OWNER_REQUIRED`).
+pub fn expense_cancel_decision(
+    own: bool,
+    row: &crate::domain::expense::ExpenseRow,
+    reason: &str,
+) -> ExpenseCancelDecision {
+    if reason.trim().len() < 3 {
+        return ExpenseCancelDecision::Denied(BusinessError::new(
+            FailureKind::InvalidInput,
+            "REASON_REQUIRED",
+            "Record the reason for this decision.",
+        ));
+    }
+    if !own
+        || !["draft", "rejected", "in_review"].contains(&row.status.as_str())
+        || row.cancelled_at.is_some()
+    {
+        return ExpenseCancelDecision::Denied(BusinessError::new(
+            FailureKind::Forbidden,
+            "EXPENSE_OWNER_REQUIRED",
+            "Only the requester can cancel an unposted claim.",
+        ));
+    }
+    ExpenseCancelDecision::Ready
+}
+
+/// Result of a successful expense cancellation. `status` is the
+/// retained mutation result status (`cancelled`); the DB row lands
+/// at `status='rejected'` / `workflow_stage='cancelled'` via
+/// `pp_expense_workflow_stmt_3`, exactly as retained.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ExpenseCancelOutcome {
+    pub status: &'static str,
+    pub version: i64,
+}
+
+impl PgExpenseFlowFacts {
+    /// Cancel one expense claim in retained effect order:
+    ///
+    /// 1. pure gates (reason → owner/status/cancelled);
+    /// 2. version guard equivalent — the DB row must still be at
+    ///    `expected_version` in a cancellable state (the retained
+    ///    staged `PP_GUARD_EXPENSE_CANCEL_VERSION` assertion,
+    ///    evaluated immediately here, before the close exactly as
+    ///    the staged list orders it; missing row is
+    ///    `EXPENSE_NOT_FOUND`, stale is `EXPENSE_CHANGED`);
+    /// 3. workflow close via the bound port (`cancel` for every
+    ///    open expense instance);
+    /// 4. people-owned transition via the registered
+    ///    `pp_expense_workflow_stmt_3` verbatim (cancelled stage/
+    ///    rejected status, `cancelled_at`, rejection reason,
+    ///    version+1).
+    ///
+    /// Command replay stays with the composition-owned binding.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn cancel_expense_claim<P>(
+        &self,
+        connection: &mut PgConnection,
+        port: &P,
+        actor: &ExpenseFlowFactsActor,
+        key: &str,
+        row: &crate::domain::expense::ExpenseRow,
+        expected_version: i64,
+        own: bool,
+        reason: &str,
+        now: TimestampMillis,
+    ) -> TxResult<ExpenseCancelOutcome>
+    where
+        P: ExpenseApprovalClosePort,
+    {
+        match expense_cancel_decision(own, row, reason) {
+            ExpenseCancelDecision::Ready => {}
+            ExpenseCancelDecision::Denied(error) => return Err(error.into()),
+        }
+
+        let current: Option<(i64, String, Option<i64>)> = sqlx::query_as(
+            "SELECT version::bigint,status,cancelled_at FROM finance_expenses WHERE id=$1 AND company_id=$2",
+        )
+        .bind(&row.id)
+        .bind(&actor.company_id)
+        .fetch_optional(&mut *connection)
+        .await?;
+        let Some((current_version, current_status, cancelled_at)) = current else {
+            return Err(crate::domain::expense::expense_not_found().into());
+        };
+        if current_version != expected_version
+            || !["draft", "rejected", "in_review"].contains(&current_status.as_str())
+            || cancelled_at.is_some()
+        {
+            return Err(crate::domain::expense::changed("EXPENSE_CHANGED").into());
+        }
+
+        let request = ExpenseCloseRequest {
+            key: key.to_owned(),
+            company_id: actor.company_id.clone(),
+            record_id: row.id.clone(),
+            user_id: actor.user_id.clone(),
+            reason: reason.to_owned(),
+            expected_version,
+            now: now.get(),
+        };
+        port.close_approvals(connection, &request).await?;
+
+        let stmt = crate::adapters::native_command_sql::statement("pp_expense_workflow_stmt_3")
+            .expect("expense workflow stmt 3 must be registered");
+        sqlx::query(sqlx::AssertSqlSafe(stmt.sql))
+            .bind(now.get())
+            .bind(reason)
+            .bind(now.get())
+            .bind(&row.id)
+            .execute(&mut *connection)
+            .await?;
+
+        Ok(ExpenseCancelOutcome {
+            status: "cancelled",
+            version: expected_version + 1,
+        })
+    }
+}
+
 #[cfg(test)]
 #[path = "../../../../../tests/support/rust-postgres.rs"]
 mod fixture;
@@ -1443,6 +1617,259 @@ mod tests {
                     assert!(!reason.is_empty(), "blocked reason must ride verbatim");
                 }
                 other => panic!("expected route-blocked, got {other:?}"),
+            }
+            assert_eq!(port.calls.lock().unwrap().len(), calls_before);
+
+            transaction.rollback().await.unwrap();
+        })
+        .await;
+    }
+
+    #[test]
+    fn cancel_decision_gates_in_retained_order() {
+        // Reason gate first, even for a wrong owner.
+        match expense_cancel_decision(false, &submit_row("posted", Some(1)), " x ") {
+            ExpenseCancelDecision::Denied(error) => {
+                assert_eq!(error.kind, FailureKind::InvalidInput);
+                assert_eq!(error.code, "REASON_REQUIRED");
+                assert_eq!(error.message, "Record the reason for this decision.");
+            }
+            other => panic!("expected Denied, got {other:?}"),
+        }
+        // Owner/status/cancelled gate next (403 exact).
+        for (own, row) in [
+            (false, submit_row("draft", None)),
+            (true, submit_row("posted", None)),
+            (true, submit_row("approved", None)),
+            (true, submit_row("draft", Some(1))),
+        ] {
+            match expense_cancel_decision(own, &row, "long enough") {
+                ExpenseCancelDecision::Denied(error) => {
+                    assert_eq!(error.kind, FailureKind::Forbidden);
+                    assert_eq!(error.code, "EXPENSE_OWNER_REQUIRED");
+                    assert_eq!(
+                        error.message,
+                        "Only the requester can cancel an unposted claim."
+                    );
+                }
+                other => panic!("expected Denied, got {other:?}"),
+            }
+        }
+        for status in ["draft", "rejected", "in_review"] {
+            assert!(matches!(
+                expense_cancel_decision(true, &submit_row(status, None), "long enough"),
+                ExpenseCancelDecision::Ready
+            ));
+        }
+    }
+
+    /// Test-local workflow close double: supersedes open expense
+    /// instances and records cancel decisions keyed by command
+    /// (replay returns success), mirroring the landed workflow
+    /// `close_owner_approvals` semantics. Records the DB status
+    /// observed at call time to prove close-before-state order.
+    #[derive(Default)]
+    struct FakeClosePort {
+        calls: std::sync::Mutex<Vec<ExpenseCloseRequest>>,
+        status_at_call: std::sync::Mutex<Vec<String>>,
+    }
+
+    impl ExpenseApprovalClosePort for FakeClosePort {
+        fn close_approvals<'a>(
+            &'a self,
+            connection: &'a mut PgConnection,
+            request: &'a ExpenseCloseRequest,
+        ) -> PgWorkFuture<'a, (), BusinessError> {
+            Box::pin(async move {
+                self.calls.lock().unwrap().push(request.clone());
+                let status: String = sqlx::query_scalar(
+                    "SELECT status FROM finance_expenses WHERE id=$1",
+                )
+                .bind(&request.record_id)
+                .fetch_one(&mut *connection)
+                .await?;
+                self.status_at_call.lock().unwrap().push(status);
+                let prior: Option<String> = sqlx::query_scalar(
+                    "SELECT action FROM approval_decisions WHERE command_id=$1 ORDER BY insertion_order DESC LIMIT 1",
+                )
+                .bind(&request.key)
+                .fetch_optional(&mut *connection)
+                .await?;
+                if prior.as_deref() == Some("cancel") {
+                    return Ok(());
+                }
+                sqlx::query(
+                    "UPDATE approval_instances SET state='superseded',version=version+1,updated_at=$1 WHERE record_type='expense' AND record_id=$2 AND company_id=$3 AND state IN ('pending','blocked','approved')",
+                )
+                .bind(request.now)
+                .bind(&request.record_id)
+                .bind(&request.company_id)
+                .execute(&mut *connection)
+                .await?;
+                sqlx::query(
+                    "INSERT INTO approval_decisions(id,instance_id,action,actor_user_id,reason,reviewed_version,command_id,created_at) SELECT $1||'-'||id,id,'cancel',$2,$3,$4,$1,$5 FROM approval_instances WHERE record_type='expense' AND record_id=$6 AND company_id=$7 ON CONFLICT (id) DO NOTHING",
+                )
+                .bind(&request.key)
+                .bind(&request.user_id)
+                .bind(&request.reason)
+                .bind(request.expected_version)
+                .bind(request.now)
+                .bind(&request.record_id)
+                .bind(&request.company_id)
+                .execute(&mut *connection)
+                .await?;
+                Ok(())
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn cancel_expense_claim_states_denials_and_order() {
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            return;
+        }
+        fixture::with_database(2, |pool| async move {
+            setup(&pool).await;
+            let mut connection = pool.raw().acquire().await.unwrap();
+            let mut transaction = connection.begin().await.unwrap();
+            let facts = PgExpenseFlowFacts;
+            let actor = actor();
+            let port = FakeClosePort::default();
+
+            // Cancel from draft: close runs while the row is still
+            // draft (close-before-state), then stmt_3 lands.
+            let outcome = facts
+                .cancel_expense_claim(
+                    &mut transaction,
+                    &port,
+                    &actor,
+                    "can-1",
+                    &submit_row("draft", None),
+                    1,
+                    true,
+                    "no longer needed",
+                    now(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(outcome.status, "cancelled");
+            assert_eq!(outcome.version, 2);
+            assert_eq!(port.status_at_call.lock().unwrap()[0], "draft");
+            let (status, stage, cancelled_at, reason, version): (
+                String,
+                String,
+                Option<i64>,
+                Option<String>,
+                i64,
+            ) = sqlx::query_as(
+                "SELECT status,workflow_stage,cancelled_at,rejection_reason,version::bigint FROM finance_expenses WHERE id='exp-draft'",
+            )
+            .fetch_one(&mut *transaction)
+            .await
+            .unwrap();
+            assert_eq!(status, "rejected");
+            assert_eq!(stage, "cancelled");
+            assert_eq!(cancelled_at, Some(NOW));
+            assert_eq!(reason.as_deref(), Some("no longer needed"));
+            assert_eq!(version, 2);
+
+            // Cancel from in_review (seeded pending instance): the
+            // close supersedes it before the state write.
+            let mut pending_row = submit_row("in_review", None);
+            pending_row.id = "exp-pending".into();
+            let outcome = facts
+                .cancel_expense_claim(
+                    &mut transaction,
+                    &port,
+                    &actor,
+                    "can-2",
+                    &pending_row,
+                    1,
+                    true,
+                    "duplicate claim",
+                    now(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(outcome.version, 2);
+            assert_eq!(port.status_at_call.lock().unwrap()[1], "in_review");
+            let instance_state: String = sqlx::query_scalar(
+                "SELECT state FROM approval_instances WHERE id='inst-pending'",
+            )
+            .fetch_one(&mut *transaction)
+            .await
+            .unwrap();
+            assert_eq!(instance_state, "superseded");
+
+            // Wrong owner: denied before any close call or write.
+            let calls_before = port.calls.lock().unwrap().len();
+            let error = facts
+                .cancel_expense_claim(
+                    &mut transaction,
+                    &port,
+                    &actor,
+                    "can-3",
+                    &submit_row("draft", None),
+                    2,
+                    false,
+                    "long enough reason",
+                    now(),
+                )
+                .await
+                .unwrap_err();
+            match error {
+                PgTransactionError::Business(error) => {
+                    assert_eq!(error.code, "EXPENSE_OWNER_REQUIRED");
+                }
+                other => panic!("expected owner denial, got {other:?}"),
+            }
+            assert_eq!(port.calls.lock().unwrap().len(), calls_before);
+
+            // Short reason: REASON_REQUIRED before the owner gate
+            // would matter, and before any close call.
+            let error = facts
+                .cancel_expense_claim(
+                    &mut transaction,
+                    &port,
+                    &actor,
+                    "can-4",
+                    &submit_row("draft", None),
+                    2,
+                    false,
+                    " x ",
+                    now(),
+                )
+                .await
+                .unwrap_err();
+            match error {
+                PgTransactionError::Business(error) => {
+                    assert_eq!(error.kind, FailureKind::InvalidInput);
+                    assert_eq!(error.code, "REASON_REQUIRED");
+                }
+                other => panic!("expected reason denial, got {other:?}"),
+            }
+            assert_eq!(port.calls.lock().unwrap().len(), calls_before);
+
+            // Stale version: changed denial, close never called.
+            let error = facts
+                .cancel_expense_claim(
+                    &mut transaction,
+                    &port,
+                    &actor,
+                    "can-5",
+                    &submit_row("draft", None),
+                    99,
+                    true,
+                    "long enough reason",
+                    now(),
+                )
+                .await
+                .unwrap_err();
+            match error {
+                PgTransactionError::Business(error) => {
+                    assert_eq!(error.code, "EXPENSE_CHANGED");
+                }
+                other => panic!("expected changed denial, got {other:?}"),
             }
             assert_eq!(port.calls.lock().unwrap().len(), calls_before);
 

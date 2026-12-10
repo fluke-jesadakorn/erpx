@@ -10,10 +10,12 @@
 //! the landed `expense_route` / `expense_pool_candidates` owner
 //! fns verbatim with the PG department/identity ports.
 pub use crate::adapters::expense_flow_facts::{
-    ExpenseApprovalOpenPort, ExpenseApprovalOpenStep, ExpenseFlowFactsActor, ExpenseFlowRouteFact,
-    ExpenseFlowRouteStepFact, ExpenseSubmitDecision, ExpenseSubmitError, ExpenseSubmitOutcome,
-    ExpenseSubmitStaffFacts, ExpenseSubmissionOpenRequest, NoExpenseApprovalOpenPort,
-    PgExpenseFlowFacts, expense_submit_decision, expense_submission_open_request,
+    ExpenseApprovalClosePort, ExpenseApprovalOpenPort, ExpenseApprovalOpenStep,
+    ExpenseCancelDecision, ExpenseCancelOutcome, ExpenseCloseRequest, ExpenseFlowFactsActor,
+    ExpenseFlowRouteFact, ExpenseFlowRouteStepFact, ExpenseSubmitDecision, ExpenseSubmitError,
+    ExpenseSubmitOutcome, ExpenseSubmitStaffFacts, ExpenseSubmissionOpenRequest,
+    NoExpenseApprovalClosePort, NoExpenseApprovalOpenPort, PgExpenseFlowFacts,
+    expense_cancel_decision, expense_submit_decision, expense_submission_open_request,
 };
 
 /// Contract version of this owner-local port.
