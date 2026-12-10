@@ -18,14 +18,22 @@
 //! optional fields are omitted, never `null`; an update payload carries
 //! its own `id`, an insert does not).
 //!
-//! One deliberate divergence: shape violations the TS engine rejects with
-//! a ZodError (which `row()` rethrows, aborting the whole simulation) are
-//! returned here as one collectable structural error,
-//! `PMS_IMPORT_SIMULATE_INVALID`, so a future wiring can report them per
-//! row instead of failing the batch opaquely. In the retained import flow
-//! the definition schema (`pms-import.ts`) pre-rejects nearly all of
-//! these before simulation; semantic failures keep their exact TS
-//! codes and messages.
+//! Abort semantics mirror the retained flow exactly (S3b):
+//! shape violations the TS engine rejects with a ZodError, a missing
+//! `existingId` record (the plain `Error` from `record()`), and an
+//! over-long `dates()` range are *abort-class* — [`SimulateError::abort`]
+//! is set and [`simulate_import`] propagates them, returning no report.
+//! Semantic engine/business failures (`PmsError`/`ApiError` in TS) are
+//! collect-class: `row()` rolls the snapshot back and records them in
+//! the report. Standalone planners return the same classes; callers
+//! composing rows themselves must honour `abort` the same way.
+//!
+//! [`simulate_import`] runs the room-types, rooms, rates and guests
+//! categories end to end. Reservation rows contribute counts, opening
+//! totals, the opening rules and key resolution only: `reservation.create`,
+//! `stay.assign` and the manual opening mutations are the next slice
+//! (S3c), so its `canApprove` must not yet be trusted for
+//! reservation-bearing definitions as a preview gate.
 use super::pms_import::PreviewReportError;
 use super::room_board::{PmsRecord, cp_len, ecma_trim, parse_date};
 use erpx_platform_shared_server::public::FailureKind;
@@ -48,6 +56,12 @@ pub struct SimulateError {
     pub kind: FailureKind,
     pub code: String,
     pub message: String,
+    /// Abort-class (TS: a non-business error `row()` rethrows, failing
+    /// the whole simulation) versus collect-class (TS: `PmsError` /
+    /// business error recorded in the report). Structural/Zod-shaped
+    /// failures and missing `existingId` records are abort-class;
+    /// semantic engine failures are collect-class.
+    pub abort: bool,
 }
 
 impl SimulateError {
@@ -56,12 +70,25 @@ impl SimulateError {
             kind,
             code: code.to_owned(),
             message,
+            abort: false,
         }
     }
 
-    /// Structural (Zod-shaped) rejection; see the module divergence note.
+    /// An abort-class failure: [`simulate_import`] returns it directly
+    /// instead of recording a report row.
+    pub fn aborting(kind: FailureKind, code: &str, message: String) -> Self {
+        Self {
+            kind,
+            code: code.to_owned(),
+            message,
+            abort: true,
+        }
+    }
+
+    /// Structural (Zod-shaped) rejection: abort-class, mirroring the TS
+    /// engine's ZodError escaping `row()` (`import.ts:181-184`).
     pub fn invalid(message: &str) -> Self {
-        Self::new(
+        Self::aborting(
             FailureKind::InvalidInput,
             "PMS_IMPORT_SIMULATE_INVALID",
             message.to_owned(),
@@ -110,15 +137,24 @@ pub fn unknown_reference_error(category: &str, key: &str) -> SimulateError {
 }
 
 /// Engine `get()` failure (`pms-engine.ts:113-122`): a named record id is
-/// not in this hotel's snapshot. The retained `existingId` path raises the
-/// same code through a plain `Error` (`pms-model.ts:441-445`), which
-/// aborts the TS simulation; here it is a returned error for the caller
-/// (and the future wiring) to treat as it treats other row failures.
+/// not in this hotel's snapshot. This is a `PmsError` in TS, so `row()`
+/// collects it into the report (collect-class).
 pub fn record_not_found_error() -> SimulateError {
     SimulateError::new(
         FailureKind::NotFound,
         "PMS_RECORD_NOT_FOUND",
         "Record not found in this hotel".to_owned(),
+    )
+}
+
+/// Missing `existingId` record (`pms-model.ts:441-445`): the retained
+/// `record()` throws a plain `Error("PMS_RECORD_NOT_FOUND")`, which
+/// `row()` rethrows — abort-class, with the plain error's message.
+pub fn existing_record_missing_error() -> SimulateError {
+    SimulateError::aborting(
+        FailureKind::NotFound,
+        "PMS_RECORD_NOT_FOUND",
+        "PMS_RECORD_NOT_FOUND".to_owned(),
     )
 }
 
@@ -653,6 +689,473 @@ pub fn plan_guest_save(
     }
 }
 
+/// Typed `room_type.save` input (`pms-engine.ts:625-633`) after Zod
+/// defaults (`amenities` defaults to `""` when the caller omits it).
+#[derive(Clone, Debug)]
+pub struct RoomTypeSaveInput {
+    pub id: Option<String>,
+    pub name: String,
+    pub capacity: i64,
+    pub amenities: String,
+}
+
+impl RoomTypeSaveInput {
+    pub fn import_defaults(name: &str, capacity: i64, amenities: &str) -> Self {
+        Self {
+            id: None,
+            name: name.to_owned(),
+            capacity,
+            amenities: amenities.to_owned(),
+        }
+    }
+}
+
+/// Plan one `room_type.save` against the evolving snapshot
+/// (`pms-engine.ts:625-651`): shape validation, then — on update — the
+/// capacity-in-use guard over nonterminal stays of this type, then a
+/// full payload replace (an update payload carries its own `id`) with a
+/// version touch. Inserts consume the caller's deterministic `new_id`.
+/// Returns the record id.
+pub fn plan_room_type_save(
+    records: &mut Vec<PmsRecord>,
+    input: &RoomTypeSaveInput,
+    new_id: &str,
+    now: i64,
+) -> Result<String, SimulateError> {
+    let name = ecma_trim(&input.name);
+    let amenities = ecma_trim(&input.amenities);
+    if input.id.as_deref().is_some_and(|id| !valid_id(id))
+        || !(1..=MAX_TEXT).contains(&cp_len(name))
+        || !(1..=50).contains(&input.capacity)
+        || cp_len(amenities) > MAX_TEXT
+    {
+        return Err(invalid("Review the room type details"));
+    }
+    let mut data = Map::new();
+    if let Some(id) = &input.id {
+        data.insert("id".into(), Value::from(id.clone()));
+    }
+    data.insert("name".into(), Value::from(name.to_owned()));
+    data.insert("capacity".into(), Value::from(input.capacity));
+    data.insert("amenities".into(), Value::from(amenities.to_owned()));
+    match &input.id {
+        Some(id) => {
+            require_record(records, "room_type", id)?;
+            let booked_too_many = records.iter().any(|record| {
+                record.kind == "stay"
+                    && data_str(&record.data, "typeId") == id.as_str()
+                    && matches!(data_str(&record.data, "state"), "reserved" | "in_house")
+                    && data_i64(&record.data, "adults") + child_age_count(&record.data)
+                        > input.capacity
+            });
+            if booked_too_many {
+                return Err(SimulateError::conflict(
+                    "PMS_CAPACITY_IN_USE",
+                    "Capacity is lower than the number of booked guests".to_owned(),
+                ));
+            }
+            let record =
+                find_record_mut(records, "room_type", id).ok_or_else(record_not_found_error)?;
+            record.data = Value::Object(data);
+            record.version += 1;
+            record.updated_at = now;
+            Ok(id.clone())
+        }
+        None => {
+            let id = new_id.to_owned();
+            records.push(PmsRecord {
+                id: id.clone(),
+                kind: "room_type".to_owned(),
+                version: 1,
+                updated_at: now,
+                data: Value::Object(data),
+            });
+            Ok(id)
+        }
+    }
+}
+
+/// Typed `room.save` input (`pms-engine.ts:652-662`) after Zod defaults.
+#[derive(Clone, Debug)]
+pub struct RoomSaveInput {
+    pub id: Option<String>,
+    pub number: String,
+    pub type_id: String,
+    pub building: String,
+    pub floor: String,
+    pub active: bool,
+}
+
+impl RoomSaveInput {
+    /// The import-flow shape: `active` takes its `true` default.
+    pub fn import_defaults(number: &str, type_id: &str, building: &str, floor: &str) -> Self {
+        Self {
+            id: None,
+            number: number.to_owned(),
+            type_id: type_id.to_owned(),
+            building: building.to_owned(),
+            floor: floor.to_owned(),
+            active: true,
+        }
+    }
+}
+
+/// Plan one `room.save` against the evolving snapshot
+/// (`pms-engine.ts:652-695`): shape validation, room-type existence, the
+/// duplicate-number guard, then insert (deterministic `new_id`, plus the
+/// engine's `cleanliness: "dirty"`, `dnd: false`, `observedOccupied:
+/// null`) or merge-update (`Object.assign` over the stored record, so
+/// housekeeping facts survive) with a version touch — followed by
+/// `reconcileCapacity` over the mutated snapshot, whose `PMS_SOLD_OUT`
+/// failure the caller's row rollback undoes. `business_date` is the
+/// property business date the engine reads for group-release checks;
+/// `now` is its `asOf`. Returns the record id.
+pub fn plan_room_save(
+    records: &mut Vec<PmsRecord>,
+    input: &RoomSaveInput,
+    new_id: &str,
+    now: i64,
+    business_date: &str,
+) -> Result<String, SimulateError> {
+    let number = ecma_trim(&input.number);
+    let building = ecma_trim(&input.building);
+    let floor = ecma_trim(&input.floor);
+    if input.id.as_deref().is_some_and(|id| !valid_id(id))
+        || !(1..=MAX_TEXT).contains(&cp_len(number))
+        || !valid_id(&input.type_id)
+        || cp_len(building) > MAX_TEXT
+        || cp_len(floor) > MAX_TEXT
+    {
+        return Err(invalid("Review the room details"));
+    }
+    require_record(records, "room_type", &input.type_id)?;
+    let duplicate_number = records.iter().any(|record| {
+        record.kind == "room"
+            && input.id.as_deref() != Some(record.id.as_str())
+            && data_str(&record.data, "number") == number
+    });
+    if duplicate_number {
+        return Err(SimulateError::conflict(
+            "PMS_ROOM_NUMBER_EXISTS",
+            "Duplicate room number".to_owned(),
+        ));
+    }
+    let result_id = match &input.id {
+        Some(id) => {
+            require_record(records, "room", id)?;
+            let existing_type = data_str(
+                &find_record(records, "room", id)
+                    .ok_or_else(record_not_found_error)?
+                    .data,
+                "typeId",
+            )
+            .to_owned();
+            let assigned = records.iter().any(|record| {
+                record.kind == "stay"
+                    && matches!(data_str(&record.data, "state"), "reserved" | "in_house")
+                    && stay_segment_room_ids(&record.data)
+                        .iter()
+                        .any(|room_id| room_id == id)
+            });
+            if assigned && !(input.active && input.type_id == existing_type) {
+                return Err(SimulateError::conflict(
+                    "PMS_ROOM_IN_USE",
+                    "Room is assigned to a stay".to_owned(),
+                ));
+            }
+            let record = find_record_mut(records, "room", id).ok_or_else(record_not_found_error)?;
+            let mut merged = record.data.as_object().cloned().unwrap_or_default();
+            merged.insert("id".into(), Value::from(id.clone()));
+            merged.insert("number".into(), Value::from(number.to_owned()));
+            merged.insert("typeId".into(), Value::from(input.type_id.clone()));
+            merged.insert("building".into(), Value::from(building.to_owned()));
+            merged.insert("floor".into(), Value::from(floor.to_owned()));
+            merged.insert("active".into(), Value::from(input.active));
+            record.data = Value::Object(merged);
+            record.version += 1;
+            record.updated_at = now;
+            id.clone()
+        }
+        None => {
+            let id = new_id.to_owned();
+            records.push(PmsRecord {
+                id: id.clone(),
+                kind: "room".to_owned(),
+                version: 1,
+                updated_at: now,
+                data: serde_json::json!({
+                    "number": number,
+                    "typeId": input.type_id,
+                    "building": building,
+                    "floor": floor,
+                    "active": input.active,
+                    "cleanliness": "dirty",
+                    "dnd": false,
+                    "observedOccupied": null,
+                }),
+            });
+            id
+        }
+    };
+    reconcile_capacity(records, business_date, now)?;
+    Ok(result_id)
+}
+
+/// JS-truthiness field reads over stored record data. Snapshot rows are
+/// owner-persisted JSON; absent or mistyped fields read as the JS
+/// `undefined`/`false`/`0` the retained engine would compare against.
+fn data_str<'a>(data: &'a Value, field: &str) -> &'a str {
+    data.get(field).and_then(Value::as_str).unwrap_or("")
+}
+
+fn data_bool(data: &Value, field: &str) -> bool {
+    data.get(field).and_then(Value::as_bool) == Some(true)
+}
+
+fn data_i64(data: &Value, field: &str) -> i64 {
+    data.get(field).and_then(Value::as_i64).unwrap_or(0)
+}
+
+/// `expiresAt` as the engine tests it (`!expiresAt || expiresAt > asOf`):
+/// absent, null, false and 0 all read as "no expiry".
+fn data_expiry(data: &Value, field: &str) -> Option<i64> {
+    match data.get(field).and_then(Value::as_i64) {
+        Some(value) if value != 0 => Some(value),
+        _ => None,
+    }
+}
+
+fn child_age_count(data: &Value) -> i64 {
+    data.get("childAges")
+        .and_then(Value::as_array)
+        .map_or(0, |ages| ages.len() as i64)
+}
+
+fn stay_segment_room_ids(data: &Value) -> Vec<String> {
+    data.get("segments")
+        .and_then(Value::as_array)
+        .map(|segments| {
+            segments
+                .iter()
+                .filter_map(|segment| segment.get("roomId").and_then(Value::as_str))
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Retained `stayTypeOnDate` (`pms-inventory-domain.ts:3-5`).
+fn stay_type_on_date<'a>(data: &'a Value, date: &str) -> &'a str {
+    if let Some(periods) = data.get("roomTypePeriods").and_then(Value::as_array) {
+        for period in periods {
+            let from = data_str(period, "from");
+            let to = data_str(period, "to");
+            if from <= date && date < to {
+                return data_str(period, "typeId");
+            }
+        }
+    }
+    data_str(data, "typeId")
+}
+
+/// Retained `dates(from, to)` (`pms-model.ts:452-460`): the half-open
+/// night list, abort-class (`PMS_STAY_TOO_LONG` plain Error) past 730
+/// nights. Unparseable stored dates contribute no nights (the retained
+/// string loop cannot iterate them either); valid owner rows always
+/// parse.
+fn date_range(from: &str, to: &str) -> Result<Vec<String>, SimulateError> {
+    let (Some(start), Some(end)) = (parse_date(from), parse_date(to)) else {
+        return Ok(Vec::new());
+    };
+    if end - start > 730 {
+        return Err(SimulateError::aborting(
+            FailureKind::Unavailable,
+            "PMS_STAY_TOO_LONG",
+            "PMS_STAY_TOO_LONG".to_owned(),
+        ));
+    }
+    Ok((start..end).map(format_day).collect())
+}
+
+fn format_day(days: i64) -> String {
+    let days = days + 719_468;
+    let era = if days >= 0 { days } else { days - 146_096 } / 146_097;
+    let day_of_era = days - era * 146_097;
+    let year_of_era =
+        (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let month_prime = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * month_prime + 2) / 5 + 1;
+    let month = month_prime + if month_prime < 10 { 3 } else { -9 };
+    let year = year_of_era + era * 400 + i64::from(month <= 2);
+    format!("{year:04}-{month:02}-{day:02}")
+}
+
+/// Retained `groupPickupCount(s, blockId, date)` with no excluded stay
+/// (`pms-inventory-domain.ts:6-22`).
+fn group_pickup_count(records: &[PmsRecord], block_id: &str, date: &str, as_of: i64) -> i64 {
+    let Some(block) = find_record(records, "block", block_id) else {
+        return 0;
+    };
+    let picked: Vec<&str> = block
+        .data
+        .get("pickedStayIds")
+        .and_then(Value::as_array)
+        .map(|ids| ids.iter().filter_map(Value::as_str).collect())
+        .unwrap_or_default();
+    let live: Vec<&PmsRecord> = records
+        .iter()
+        .filter(|record| {
+            record.kind == "stay"
+                && picked.contains(&record.id.as_str())
+                && matches!(data_str(&record.data, "state"), "reserved" | "in_house")
+        })
+        .collect();
+    let mut used: Vec<&str> = live
+        .iter()
+        .filter(|stay| {
+            data_str(&stay.data, "arrival") <= date
+                && date < data_str(&stay.data, "departure")
+                && stay_type_on_date(&stay.data, date) == data_str(&block.data, "typeId")
+        })
+        .map(|stay| stay.id.as_str())
+        .collect();
+    for hold in records.iter().filter(|record| record.kind == "block") {
+        let applies = data_str(&hold.data, "state") == "active"
+            && !data_str(&hold.data, "bookingChangeId").is_empty()
+            && data_str(&hold.data, "from") <= date
+            && date < data_str(&hold.data, "to")
+            && data_expiry(&hold.data, "expiresAt").is_none_or(|expiry| expiry > as_of);
+        if !applies {
+            continue;
+        }
+        if let Some(claims) = hold.data.get("groupPickupClaims").and_then(Value::as_array) {
+            for claim in claims {
+                let stay_id = data_str(claim, "stayId");
+                if data_str(claim, "blockId") == block_id
+                    && live.iter().any(|stay| stay.id == stay_id)
+                    && !used.contains(&stay_id)
+                {
+                    used.push(stay_id);
+                }
+            }
+        }
+    }
+    used.len() as i64
+}
+
+/// Retained `availability(s, typeId, date).available` with no exclusions
+/// (`pms-inventory-domain.ts:34-92`).
+fn available_on(
+    records: &[PmsRecord],
+    type_id: &str,
+    date: &str,
+    business_date: &str,
+    as_of: i64,
+) -> i64 {
+    let unavailable: Vec<&str> = records
+        .iter()
+        .filter(|record| {
+            record.kind == "block"
+                && data_str(&record.data, "kind") == "maintenance"
+                && data_str(&record.data, "state") == "active"
+                && data_str(&record.data, "from") <= date
+        })
+        .map(|block| data_str(&block.data, "roomId"))
+        .collect();
+    let capacity = records
+        .iter()
+        .filter(|record| {
+            record.kind == "room"
+                && data_str(&record.data, "typeId") == type_id
+                && data_bool(&record.data, "active")
+                && !unavailable.contains(&record.id.as_str())
+        })
+        .count() as i64;
+    let occupied = records
+        .iter()
+        .filter(|record| {
+            record.kind == "stay"
+                && stay_type_on_date(&record.data, date) == type_id
+                && matches!(data_str(&record.data, "state"), "reserved" | "in_house")
+                && data_str(&record.data, "arrival") <= date
+                && date < data_str(&record.data, "departure")
+        })
+        .count() as i64;
+    let held: i64 = records
+        .iter()
+        .filter(|record| {
+            record.kind == "block"
+                && !data_bool(&record.data, "quotaOnly")
+                && data_str(&record.data, "kind") == "group"
+                && data_str(&record.data, "state") == "active"
+                && data_expiry(&record.data, "expiresAt").is_none_or(|expiry| expiry > as_of)
+                && data_str(&record.data, "typeId") == type_id
+                && data_str(&record.data, "from") <= date
+                && date < data_str(&record.data, "to")
+                && data_str(&record.data, "releaseDate") > business_date
+        })
+        .map(|block| {
+            (data_i64(&block.data, "quantity")
+                - group_pickup_count(records, &block.id, date, as_of))
+            .max(0)
+        })
+        .sum();
+    capacity - occupied - held
+}
+
+/// Retained `reconcileCapacity` (`pms-engine.ts:459-481`): every room
+/// type must keep nonnegative availability on every night a nonterminal
+/// stay or an active block touches; the first offending night is
+/// reported (`PMS_SOLD_OUT`, collect-class).
+fn reconcile_capacity(
+    records: &[PmsRecord],
+    business_date: &str,
+    as_of: i64,
+) -> Result<(), SimulateError> {
+    let stays: Vec<&PmsRecord> = records
+        .iter()
+        .filter(|record| {
+            record.kind == "stay"
+                && matches!(data_str(&record.data, "state"), "reserved" | "in_house")
+        })
+        .collect();
+    for room_type in records.iter().filter(|r| r.kind == "room_type") {
+        let mut days: Vec<String> = Vec::new();
+        for stay in &stays {
+            for date in date_range(
+                data_str(&stay.data, "arrival"),
+                data_str(&stay.data, "departure"),
+            )? {
+                if !days.contains(&date) {
+                    days.push(date);
+                }
+            }
+        }
+        for block in records.iter().filter(|record| {
+            record.kind == "block"
+                && data_str(&record.data, "state") == "active"
+                && (data_str(&record.data, "typeId") == room_type.id.as_str()
+                    || !data_str(&record.data, "roomId").is_empty())
+        }) {
+            for date in date_range(data_str(&block.data, "from"), data_str(&block.data, "to"))? {
+                if !days.contains(&date) {
+                    days.push(date);
+                }
+            }
+        }
+        for date in &days {
+            if available_on(records, &room_type.id, date, business_date, as_of) < 0 {
+                return Err(SimulateError::conflict(
+                    "PMS_SOLD_OUT",
+                    format!("Not enough rooms on {date}"),
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
 /// One definition rate row (the `pmsImportSchema` shape,
 /// `pms-import.ts:11`), with the room type still named by source key.
 #[derive(Clone, Copy, Debug)]
@@ -680,13 +1183,17 @@ pub struct ImportGuestRow<'a> {
 
 /// The retained `existing()` short-circuit (`import.ts:188-191`): an
 /// `existingId` row only proves the record exists in the snapshot and
-/// returns it untouched; the engine is never called.
+/// returns it untouched; the engine is never called. A miss is
+/// abort-class ([`existing_record_missing_error`]), exactly as the
+/// plain `Error` escapes the TS simulation.
 pub fn require_existing_id(
     records: &[PmsRecord],
     kind: &str,
     existing_id: &str,
 ) -> Result<String, SimulateError> {
-    require_record(records, kind, existing_id)?;
+    if find_record(records, kind, existing_id).is_none() {
+        return Err(existing_record_missing_error());
+    }
     Ok(existing_id.to_owned())
 }
 
@@ -725,6 +1232,62 @@ pub fn plan_import_guest_row(
     let input = GuestSaveInput::import_defaults(row.name, row.email, row.phone);
     let new_id = import_command_id(batch_id, "guests", ecma_trim(row.key), 0);
     plan_guest_save(records, &input, &new_id, now)
+}
+
+/// One definition room-type row (`pms-import.ts:9`).
+#[derive(Clone, Copy, Debug)]
+pub struct ImportRoomTypeRow<'a> {
+    pub key: &'a str,
+    pub existing_id: Option<&'a str>,
+    pub name: &'a str,
+    pub capacity: i64,
+    pub amenities: &'a str,
+}
+
+/// One definition room row (`pms-import.ts:10`); `building`/`floor` are
+/// the schema-defaulted `""` when the source omits them.
+#[derive(Clone, Copy, Debug)]
+pub struct ImportRoomRow<'a> {
+    pub key: &'a str,
+    pub existing_id: Option<&'a str>,
+    pub number: &'a str,
+    pub type_key: &'a str,
+    pub building: &'a str,
+    pub floor: &'a str,
+}
+
+/// Simulate one definition room-type row (`import.ts:192-193`).
+pub fn plan_import_room_type_row(
+    records: &mut Vec<PmsRecord>,
+    batch_id: &str,
+    row: &ImportRoomTypeRow<'_>,
+    now: i64,
+) -> Result<String, SimulateError> {
+    if let Some(existing_id) = row.existing_id {
+        return require_existing_id(records, "room_type", existing_id);
+    }
+    let input = RoomTypeSaveInput::import_defaults(row.name, row.capacity, row.amenities);
+    let new_id = import_command_id(batch_id, "roomTypes", ecma_trim(row.key), 0);
+    plan_room_type_save(records, &input, &new_id, now)
+}
+
+/// Simulate one definition room row (`import.ts:194-195`): the type key
+/// resolves through the successful room-types map before `room.save`.
+pub fn plan_import_room_row(
+    records: &mut Vec<PmsRecord>,
+    batch_id: &str,
+    row: &ImportRoomRow<'_>,
+    room_types: &HashMap<String, String>,
+    now: i64,
+    business_date: &str,
+) -> Result<String, SimulateError> {
+    if let Some(existing_id) = row.existing_id {
+        return require_existing_id(records, "room", existing_id);
+    }
+    let type_id = resolve_source_key(room_types, "roomTypes", ecma_trim(row.type_key))?;
+    let input = RoomSaveInput::import_defaults(row.number, type_id, row.building, row.floor);
+    let new_id = import_command_id(batch_id, "rooms", ecma_trim(row.key), 0);
+    plan_room_save(records, &input, &new_id, now, business_date)
 }
 
 /// One reservation row's opening rules input (`import.ts:200-211`).
@@ -884,6 +1447,237 @@ pub struct ImportLink {
     pub guest_account_id: String,
     pub reservation_id: String,
     pub opening_invoice_id: Option<String>,
+}
+
+/// One definition reservation row (`pms-import.ts:13-15`): enough for
+/// counts, opening totals, the opening rules and key resolution in S3b;
+/// `reservation.create`/`stay.assign` land in S3c.
+#[derive(Clone, Copy, Debug)]
+pub struct ImportReservationRow<'a> {
+    pub key: &'a str,
+    pub guest_key: &'a str,
+    pub type_key: &'a str,
+    pub rate_key: &'a str,
+    pub room_key: Option<&'a str>,
+    pub arrival: &'a str,
+    pub departure: &'a str,
+    pub adults: i64,
+    pub state: &'a str,
+    pub opening_invoice_id: Option<&'a str>,
+    pub opening_due: i64,
+    pub opening_advance: i64,
+    pub opening_advance_tax: i64,
+    pub opening_deposit: i64,
+}
+
+/// The definition categories in retained simulate order
+/// (`import.ts:192-200`): roomTypes, rooms, rates, guests, reservations.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ImportDefinition<'a> {
+    pub room_types: &'a [ImportRoomTypeRow<'a>],
+    pub rooms: &'a [ImportRoomRow<'a>],
+    pub rates: &'a [ImportRateRow<'a>],
+    pub guests: &'a [ImportGuestRow<'a>],
+    pub reservations: &'a [ImportReservationRow<'a>],
+}
+
+/// Inputs for one simulation run. `cutover_date` is the definition's
+/// cutover (opening rules; `import.ts:204-211,236`); `business_date` is
+/// the snapshot property's business date the engine reads (group
+/// release checks in `reconcileCapacity`). The retained flow requires
+/// them equal (`checkCutover`, `import.ts:247-254`) before simulating;
+/// enforcing that stays with the preview/approve wiring point.
+#[derive(Clone, Copy, Debug)]
+pub struct SimulateInput<'a> {
+    pub batch_id: &'a str,
+    pub cutover_date: &'a str,
+    pub business_date: &'a str,
+    pub now: i64,
+    pub definition: ImportDefinition<'a>,
+}
+
+/// One simulation result: the mutated snapshot records, the retained
+/// preview report, and the reservation links (empty until S3c builds
+/// `reservation.create`).
+#[derive(Clone, Debug)]
+pub struct SimulateOutput {
+    pub records: Vec<PmsRecord>,
+    pub report: super::pms_import::PreviewReport,
+    pub links: Vec<ImportLink>,
+}
+
+fn checked_total(total: &mut i64, amount: i64) -> Result<(), SimulateError> {
+    *total = total
+        .checked_add(amount)
+        .ok_or_else(|| invalid("Opening totals overflow"))?;
+    Ok(())
+}
+
+/// Run one row through [`simulate_row`] under orchestration semantics:
+/// abort-class errors propagate (whole simulation fails, no report);
+/// collect-class errors roll back (inside `simulate_row`) and are
+/// recorded under the retained `"<category>.<key>"` row label.
+fn collect_row(
+    records: &mut Vec<PmsRecord>,
+    category: &'static str,
+    key: &str,
+    map: &mut HashMap<String, String>,
+    errors: &mut Vec<PreviewReportError>,
+    run: impl FnOnce(&mut Vec<PmsRecord>) -> Result<String, SimulateError>,
+) -> Result<(), SimulateError> {
+    match simulate_row(records, category, key, map, run) {
+        Ok(_) => Ok(()),
+        Err(error) if error.abort => Err(error),
+        Err(error) => {
+            errors.push(error.to_report_error(category, key));
+            Ok(())
+        }
+    }
+}
+
+/// The retained `simulate` (`import.ts:151-246`) over an in-memory
+/// snapshot, for the categories with planners (S3b): room types, rooms,
+/// rates and guests run their engine commands row by row with duplicate
+/// rejection and per-row rollback; reservation rows run the opening
+/// rules and key resolution only (counts and opening totals are derived
+/// over every reservation row before any row runs, as in TS). Abort-
+/// class failures (Zod-shaped, missing `existingId`, over-long date
+/// ranges) return `Err` with no report, exactly as the TS simulation
+/// throws; semantic failures collect into `report.errors` in row order
+/// and `canApprove` is `errors.is_empty()`.
+pub fn simulate_import(
+    initial_records: Vec<PmsRecord>,
+    input: &SimulateInput<'_>,
+) -> Result<SimulateOutput, SimulateError> {
+    use super::pms_import::{PreviewCounts, PreviewReport, PreviewTotals};
+    let definition = &input.definition;
+    let mut totals = PreviewTotals {
+        due: 0,
+        advance: 0,
+        advance_tax: 0,
+        deposit: 0,
+    };
+    for row in definition.reservations {
+        checked_total(&mut totals.due, row.opening_due)?;
+        checked_total(&mut totals.advance, row.opening_advance)?;
+        checked_total(&mut totals.advance_tax, row.opening_advance_tax)?;
+        checked_total(&mut totals.deposit, row.opening_deposit)?;
+    }
+    let counts = PreviewCounts {
+        room_types: definition.room_types.len() as i64,
+        rooms: definition.rooms.len() as i64,
+        rates: definition.rates.len() as i64,
+        guests: definition.guests.len() as i64,
+        reservations: definition.reservations.len() as i64,
+    };
+    let mut records = initial_records;
+    let mut errors: Vec<PreviewReportError> = Vec::new();
+    let mut room_types: HashMap<String, String> = HashMap::new();
+    let mut rooms: HashMap<String, String> = HashMap::new();
+    let mut rates: HashMap<String, String> = HashMap::new();
+    let mut guests: HashMap<String, String> = HashMap::new();
+    let mut reservations: HashMap<String, String> = HashMap::new();
+    for row in definition.room_types {
+        let key = ecma_trim(row.key).to_owned();
+        collect_row(
+            &mut records,
+            "roomTypes",
+            &key,
+            &mut room_types,
+            &mut errors,
+            |records| plan_import_room_type_row(records, input.batch_id, row, input.now),
+        )?;
+    }
+    for row in definition.rooms {
+        let key = ecma_trim(row.key).to_owned();
+        let now = input.now;
+        let business_date = input.business_date;
+        collect_row(
+            &mut records,
+            "rooms",
+            &key,
+            &mut rooms,
+            &mut errors,
+            |records| {
+                plan_import_room_row(
+                    records,
+                    input.batch_id,
+                    row,
+                    &room_types,
+                    now,
+                    business_date,
+                )
+            },
+        )?;
+    }
+    for row in definition.rates {
+        let key = ecma_trim(row.key).to_owned();
+        collect_row(
+            &mut records,
+            "rates",
+            &key,
+            &mut rates,
+            &mut errors,
+            |records| plan_import_rate_row(records, input.batch_id, row, &room_types, input.now),
+        )?;
+    }
+    for row in definition.guests {
+        let key = ecma_trim(row.key).to_owned();
+        collect_row(
+            &mut records,
+            "guests",
+            &key,
+            &mut guests,
+            &mut errors,
+            |records| plan_import_guest_row(records, input.batch_id, row, input.now),
+        )?;
+    }
+    for row in definition.reservations {
+        let key = ecma_trim(row.key).to_owned();
+        collect_row(
+            &mut records,
+            "reservations",
+            &key,
+            &mut reservations,
+            &mut errors,
+            |_records| {
+                validate_reservation_opening(&ReservationOpeningInput {
+                    arrival: row.arrival,
+                    departure: row.departure,
+                    state: row.state,
+                    room_key: row.room_key,
+                    cutover_date: input.cutover_date,
+                    opening_due: row.opening_due,
+                    opening_advance: row.opening_advance,
+                    opening_advance_tax: row.opening_advance_tax,
+                    opening_invoice_id: row.opening_invoice_id,
+                })?;
+                resolve_source_key(&guests, "guests", ecma_trim(row.guest_key))?;
+                resolve_source_key(&room_types, "roomTypes", ecma_trim(row.type_key))?;
+                resolve_source_key(&rates, "rates", ecma_trim(row.rate_key))?;
+                if let Some(room_key) = row.room_key {
+                    resolve_source_key(&rooms, "rooms", ecma_trim(room_key))?;
+                }
+                // S3c: reservation.create consumes ordinal 0 for the
+                // reservation id; until it lands the map claim carries
+                // that would-be id and no record is mutated. (The
+                // closure borrows the category maps immutably, which is
+                // why they are read here rather than inside simulate_row.)
+                Ok(import_command_id(input.batch_id, "reservations", &key, 0))
+            },
+        )?;
+    }
+    let can_approve = errors.is_empty();
+    Ok(SimulateOutput {
+        records,
+        report: PreviewReport {
+            errors,
+            counts,
+            totals,
+            can_approve,
+        },
+        links: Vec::new(),
+    })
 }
 
 #[cfg(test)]
@@ -1582,5 +2376,584 @@ mod tests {
                 })
             )
         );
+    }
+
+    // S3b golden provenance (2026-12-10, bun run against the retained TS
+    // engine with the simulate uuid derivation):
+    // - RT_NEW / RT_UPD / ROOM_NEW / ROOM_UPD records and the
+    //   PMS_CAPACITY_IN_USE, PMS_ROOM_NUMBER_EXISTS, PMS_ROOM_IN_USE,
+    //   PMS_SOLD_OUT ("Not enough rooms on 2026-01-02") and
+    //   PMS_RECORD_NOT_FOUND cases are verbatim engine outputs.
+    // - Orchestrator vectors (A/B/C/D/E) come from a harness transcribing
+    //   the import.ts:151-211 glue (maps/resolve/row/existing/totals and
+    //   the reservation opening rules + resolves) around the real engine;
+    //   reservation.create/stay.assign were not executed (S3c gap), so
+    //   reservation rows contribute report facts only, as in simulate_import.
+
+    fn stay_record(
+        id: &str,
+        type_id: &str,
+        state: &str,
+        arrival: &str,
+        departure: &str,
+        adults: i64,
+        child_ages: Value,
+        segments: Value,
+    ) -> PmsRecord {
+        record(
+            id,
+            "stay",
+            1,
+            1,
+            json!({
+                "reservationId": "res", "guestId": "g", "typeId": type_id,
+                "rateId": "rate", "roomId": "", "arrival": arrival,
+                "departure": departure, "adults": adults,
+                "childAges": child_ages, "state": state,
+                "guestAccountId": "ga", "prices": [], "segments": segments
+            }),
+        )
+    }
+
+    #[test]
+    fn room_type_insert_and_update_match_the_ts_goldens() {
+        let mut records = base_records();
+        let row = ImportRoomTypeRow {
+            key: "dlx",
+            existing_id: None,
+            name: " Deluxe ",
+            capacity: 3,
+            amenities: " tv ",
+        };
+        let id = plan_import_room_type_row(&mut records, "batch-1", &row, 42).unwrap();
+        assert_eq!(id, "pms-import-9005e1241c2c7c64893c8e0ea4a1641bae9b53f9");
+        assert_eq!(
+            records.last().unwrap(),
+            &record(
+                "pms-import-9005e1241c2c7c64893c8e0ea4a1641bae9b53f9",
+                "room_type",
+                1,
+                42,
+                json!({"name": "Deluxe", "capacity": 3, "amenities": "tv"})
+            )
+        );
+
+        let mut records = vec![record(
+            "type-1",
+            "room_type",
+            2,
+            1,
+            json!({"name": "Std", "capacity": 2, "amenities": "old"}),
+        )];
+        let mut input = RoomTypeSaveInput::import_defaults("Standard", 4, "");
+        input.id = Some("type-1".into());
+        plan_room_type_save(&mut records, &input, "unused", 42).unwrap();
+        assert_eq!(
+            records.last().unwrap(),
+            &record(
+                "type-1",
+                "room_type",
+                3,
+                42,
+                json!({"id": "type-1", "name": "Standard", "capacity": 4, "amenities": ""})
+            )
+        );
+    }
+
+    #[test]
+    fn room_type_capacity_in_use_matches_the_ts_guard() {
+        let mut records = vec![
+            room_type(),
+            stay_record(
+                "stay-1",
+                "type-1",
+                "reserved",
+                "2026-01-02",
+                "2026-01-04",
+                2,
+                json!([5]),
+                json!([]),
+            ),
+        ];
+        let mut input = RoomTypeSaveInput::import_defaults("Std", 2, "");
+        input.id = Some("type-1".into());
+        let error = plan_room_type_save(&mut records, &input, "unused", 42).unwrap_err();
+        assert_eq!(error.code, "PMS_CAPACITY_IN_USE");
+        assert_eq!(
+            error.message,
+            "Capacity is lower than the number of booked guests"
+        );
+        assert!(!error.abort);
+        input.capacity = 3;
+        plan_room_type_save(&mut records, &input, "unused", 42).unwrap();
+        assert_eq!(records[0].data["capacity"], json!(3));
+    }
+
+    #[test]
+    fn room_insert_and_update_match_the_ts_goldens() {
+        let mut records = base_records();
+        let row = ImportRoomRow {
+            key: "r1",
+            existing_id: None,
+            number: " 101 ",
+            type_key: "std",
+            building: "Main",
+            floor: "",
+        };
+        let id = plan_import_room_row(&mut records, "batch-1", &row, &type_map(), 42, "2026-01-01")
+            .unwrap();
+        assert_eq!(id, "pms-import-02144a157c2ab9bfd80e76c49fd107c04328ede5");
+        assert_eq!(
+            records.last().unwrap(),
+            &record(
+                "pms-import-02144a157c2ab9bfd80e76c49fd107c04328ede5",
+                "room",
+                1,
+                42,
+                json!({
+                    "number": "101", "typeId": "type-1", "building": "Main",
+                    "floor": "", "active": true, "cleanliness": "dirty",
+                    "dnd": false, "observedOccupied": null
+                })
+            )
+        );
+
+        let mut records = vec![
+            room_type(),
+            record(
+                "room-9",
+                "room",
+                3,
+                7,
+                json!({
+                    "number": "101", "typeId": "type-1", "building": "Old",
+                    "floor": "1", "active": true, "cleanliness": "clean",
+                    "cleaningCycle": 5, "dnd": true, "observedOccupied": true
+                }),
+            ),
+        ];
+        let mut input = RoomSaveInput::import_defaults("102", "type-1", "New", "");
+        input.id = Some("room-9".into());
+        plan_room_save(&mut records, &input, "unused", 42, "2026-01-01").unwrap();
+        assert_eq!(
+            find_record(&records, "room", "room-9").unwrap(),
+            &record(
+                "room-9",
+                "room",
+                4,
+                42,
+                json!({
+                    "number": "102", "typeId": "type-1", "building": "New",
+                    "floor": "", "active": true, "cleanliness": "clean",
+                    "cleaningCycle": 5, "dnd": true, "observedOccupied": true,
+                    "id": "room-9"
+                })
+            )
+        );
+    }
+
+    #[test]
+    fn room_guards_match_the_ts_engine() {
+        let room1 = || {
+            record(
+                "room-1",
+                "room",
+                1,
+                1,
+                json!({
+                    "number": "101", "typeId": "type-1", "building": "",
+                    "floor": "", "active": true, "cleanliness": "dirty",
+                    "dnd": false, "observedOccupied": null
+                }),
+            )
+        };
+        // Duplicate number against another room; unknown type.
+        let mut records = vec![room_type(), room1()];
+        let input = RoomSaveInput::import_defaults("101", "type-1", "", "");
+        let error = plan_room_save(&mut records, &input, "new-1", 42, "2026-01-01").unwrap_err();
+        assert_eq!(error.code, "PMS_ROOM_NUMBER_EXISTS");
+        assert_eq!(error.message, "Duplicate room number");
+        assert!(!error.abort);
+        let input = RoomSaveInput::import_defaults("201", "missing", "", "");
+        let error = plan_room_save(&mut records, &input, "new-1", 42, "2026-01-01").unwrap_err();
+        assert_eq!(error.code, "PMS_RECORD_NOT_FOUND");
+        assert_eq!(error.message, "Record not found in this hotel");
+        // Keeping its own number is allowed (self excluded).
+        let mut input = RoomSaveInput::import_defaults("101", "type-1", "B", "");
+        input.id = Some("room-1".into());
+        plan_room_save(&mut records, &input, "unused", 42, "2026-01-01").unwrap();
+
+        // Assigned room: type change and deactivation are in use.
+        let mut records = vec![
+            room_type(),
+            record(
+                "type-2",
+                "room_type",
+                1,
+                1,
+                json!({"name": "Dlx", "capacity": 3, "amenities": ""}),
+            ),
+            room1(),
+            stay_record(
+                "stay-1",
+                "type-1",
+                "in_house",
+                "2025-12-30",
+                "2026-01-03",
+                1,
+                json!([]),
+                json!([{"roomId": "room-1", "from": "2025-12-30", "to": "2026-01-03"}]),
+            ),
+        ];
+        let mut input = RoomSaveInput::import_defaults("101", "type-2", "", "");
+        input.active = true;
+        input.id = Some("room-1".into());
+        let error = plan_room_save(&mut records, &input, "unused", 42, "2026-01-01").unwrap_err();
+        assert_eq!(error.code, "PMS_ROOM_IN_USE");
+        assert_eq!(error.message, "Room is assigned to a stay");
+        let mut input = RoomSaveInput::import_defaults("101", "type-1", "B", "");
+        input.active = false;
+        input.id = Some("room-1".into());
+        let error = plan_room_save(&mut records, &input, "unused", 42, "2026-01-01").unwrap_err();
+        assert_eq!(error.code, "PMS_ROOM_IN_USE");
+    }
+
+    #[test]
+    fn room_update_reconciles_capacity_against_the_mutated_snapshot() {
+        // Golden ROOM_RECONCILE: deactivating the only active room of a
+        // type with a reserved stay sold-outs the first covered night.
+        let mut records = vec![
+            room_type(),
+            record(
+                "room-1",
+                "room",
+                1,
+                1,
+                json!({
+                    "number": "101", "typeId": "type-1", "building": "",
+                    "floor": "", "active": true, "cleanliness": "dirty",
+                    "dnd": false, "observedOccupied": null
+                }),
+            ),
+            stay_record(
+                "stay-1",
+                "type-1",
+                "reserved",
+                "2026-01-02",
+                "2026-01-04",
+                1,
+                json!([]),
+                json!([]),
+            ),
+        ];
+        let mut input = RoomSaveInput::import_defaults("101", "type-1", "", "");
+        input.active = false;
+        input.id = Some("room-1".into());
+        let error = plan_room_save(&mut records, &input, "unused", 42, "2026-01-01").unwrap_err();
+        assert_eq!(error.code, "PMS_SOLD_OUT");
+        assert_eq!(error.message, "Not enough rooms on 2026-01-02");
+        assert!(!error.abort);
+        // The mutation stands at planner level; simulate_row rollback
+        // (orchestrator) is what undoes it in a simulation.
+        assert_eq!(
+            find_record(&records, "room", "room-1").unwrap().data["active"],
+            json!(false)
+        );
+    }
+
+    fn mixed_definition() -> (
+        Vec<ImportRoomTypeRow<'static>>,
+        Vec<ImportRoomRow<'static>>,
+        Vec<ImportRateRow<'static>>,
+        Vec<ImportGuestRow<'static>>,
+        Vec<ImportReservationRow<'static>>,
+    ) {
+        (
+            vec![
+                ImportRoomTypeRow {
+                    key: "std",
+                    existing_id: None,
+                    name: "Standard",
+                    capacity: 2,
+                    amenities: "",
+                },
+                ImportRoomTypeRow {
+                    key: "dlx",
+                    existing_id: None,
+                    name: "Deluxe",
+                    capacity: 3,
+                    amenities: "tv",
+                },
+            ],
+            vec![
+                ImportRoomRow {
+                    key: "r1",
+                    existing_id: None,
+                    number: "101",
+                    type_key: "std",
+                    building: "",
+                    floor: "",
+                },
+                ImportRoomRow {
+                    key: "r2",
+                    existing_id: None,
+                    number: "101",
+                    type_key: "std",
+                    building: "",
+                    floor: "",
+                },
+            ],
+            vec![
+                ImportRateRow {
+                    key: "base",
+                    existing_id: None,
+                    name: "Base",
+                    type_key: "std",
+                    from: "2026-01-01",
+                    to: "2026-12-31",
+                    price_minor: 100_000,
+                },
+                ImportRateRow {
+                    key: "bad",
+                    existing_id: None,
+                    name: "Bad",
+                    type_key: "std",
+                    from: "2026-12-31",
+                    to: "2026-01-01",
+                    price_minor: 1_000,
+                },
+            ],
+            vec![ImportGuestRow {
+                key: "g1",
+                existing_id: None,
+                party_id: None,
+                name: "Guest One",
+                email: "",
+                phone: "",
+            }],
+            vec![
+                ImportReservationRow {
+                    key: "res1",
+                    guest_key: "g1",
+                    type_key: "std",
+                    rate_key: "base",
+                    room_key: Some("r1"),
+                    arrival: "2026-01-02",
+                    departure: "2026-01-05",
+                    adults: 1,
+                    state: "reserved",
+                    opening_invoice_id: None,
+                    opening_due: 0,
+                    opening_advance: 500,
+                    opening_advance_tax: 0,
+                    opening_deposit: 100,
+                },
+                ImportReservationRow {
+                    key: "res2",
+                    guest_key: "g1",
+                    type_key: "std",
+                    rate_key: "base",
+                    room_key: None,
+                    arrival: "2026-01-02",
+                    departure: "2026-01-05",
+                    adults: 1,
+                    state: "reserved",
+                    opening_invoice_id: None,
+                    opening_due: 0,
+                    opening_advance: 100,
+                    opening_advance_tax: 200,
+                    opening_deposit: 0,
+                },
+            ],
+        )
+    }
+
+    fn simulate_mixed(definition: ImportDefinition<'_>) -> Result<SimulateOutput, SimulateError> {
+        simulate_import(
+            Vec::new(),
+            &SimulateInput {
+                batch_id: "batch-1",
+                cutover_date: "2026-01-01",
+                business_date: "2026-01-01",
+                now: 42,
+                definition,
+            },
+        )
+    }
+
+    #[test]
+    fn simulate_mixed_definition_matches_the_harness_golden_report() {
+        let (room_types, rooms, rates, guests, reservations) = mixed_definition();
+        let output = simulate_mixed(ImportDefinition {
+            room_types: &room_types,
+            rooms: &rooms,
+            rates: &rates,
+            guests: &guests,
+            reservations: &reservations,
+        })
+        .unwrap();
+        // A_REPORT from the harness: collect-class errors in row order,
+        // rolled-back rows leave no records, totals over all reservations.
+        assert_eq!(
+            output.report.errors,
+            vec![
+                PreviewReportError {
+                    row: "rooms.r2".into(),
+                    code: "PMS_ROOM_NUMBER_EXISTS".into(),
+                    message: "Duplicate room number".into(),
+                },
+                PreviewReportError {
+                    row: "rates.bad".into(),
+                    code: "PMS_INVALID_DATES".into(),
+                    message: "Invalid rate period or number of nights".into(),
+                },
+                PreviewReportError {
+                    row: "reservations.res2".into(),
+                    code: "PMS_IMPORT_TAX".into(),
+                    message: "Prepaid tax cannot exceed the advance balance.".into(),
+                },
+            ]
+        );
+        assert_eq!(output.report.counts.room_types, 2);
+        assert_eq!(output.report.counts.rooms, 2);
+        assert_eq!(output.report.counts.rates, 2);
+        assert_eq!(output.report.counts.guests, 1);
+        assert_eq!(output.report.counts.reservations, 2);
+        assert_eq!(output.report.totals.due, 0);
+        assert_eq!(output.report.totals.advance, 600);
+        assert_eq!(output.report.totals.advance_tax, 200);
+        assert_eq!(output.report.totals.deposit, 100);
+        assert!(!output.report.can_approve);
+        assert!(
+            output.links.is_empty(),
+            "links arrive with S3c reservations"
+        );
+        // A_RECORDS: std/dlx types, room r1, rate base, guest g1 only.
+        assert_eq!(output.records.len(), 5);
+        assert_eq!(
+            output.records[0].id,
+            "pms-import-23b633aaea69b5cb071c0b5be493186ad3a0c072"
+        );
+        assert_eq!(
+            output.records[1].id,
+            "pms-import-9005e1241c2c7c64893c8e0ea4a1641bae9b53f9"
+        );
+        assert_eq!(
+            output.records[2].id,
+            "pms-import-02144a157c2ab9bfd80e76c49fd107c04328ede5"
+        );
+        assert_eq!(
+            output.records[2].data["typeId"],
+            json!("pms-import-23b633aaea69b5cb071c0b5be493186ad3a0c072")
+        );
+        assert_eq!(
+            output.records[3].id,
+            "pms-import-a1084991e55a34a0a74f390902f257c5a2b6e44c"
+        );
+        assert_eq!(
+            output.records[4].id,
+            "pms-import-d43d70af463b00d84eb03cee8d6af274c6dfeebd"
+        );
+    }
+
+    #[test]
+    fn simulate_valid_mixed_definition_can_approve_and_is_deterministic() {
+        let (room_types, mut rooms, mut rates, guests, mut reservations) = mixed_definition();
+        rooms[1].number = "102";
+        rates[1].from = "2026-01-01";
+        rates[1].to = "2026-06-30";
+        reservations[1].opening_advance_tax = 50;
+        let run = || {
+            simulate_mixed(ImportDefinition {
+                room_types: &room_types,
+                rooms: &rooms,
+                rates: &rates,
+                guests: &guests,
+                reservations: &reservations,
+            })
+            .unwrap()
+        };
+        let first = run();
+        let second = run();
+        assert_eq!(first.records, second.records);
+        assert_eq!(first.report, second.report);
+        // B_REPORT from the harness.
+        assert!(first.report.errors.is_empty());
+        assert!(first.report.can_approve);
+        assert_eq!(first.report.totals.advance_tax, 50);
+        assert_eq!(first.records.len(), 7);
+        assert_eq!(
+            first.records[3].id,
+            "pms-import-8006edc729a9bcf062024cb7805114dd85a45dbf"
+        );
+        assert_eq!(
+            first.records[5].id,
+            "pms-import-91266e3139fb868bf520f48ba8792b83dd73f1e9"
+        );
+    }
+
+    #[test]
+    fn simulate_aborts_on_zod_and_existing_id_errors_but_collects_semantic_ones() {
+        let (room_types, rooms, rates, guests, reservations) = mixed_definition();
+        // C_ABORT: bad guest email is a ZodError in TS -> whole simulation aborts.
+        let bad_guests = vec![ImportGuestRow {
+            email: "not-an-email",
+            ..guests[0]
+        }];
+        let error = simulate_mixed(ImportDefinition {
+            room_types: &room_types,
+            rooms: &rooms,
+            rates: &rates,
+            guests: &bad_guests,
+            reservations: &reservations,
+        })
+        .unwrap_err();
+        assert!(error.abort);
+        assert_eq!(error.code, "PMS_IMPORT_SIMULATE_INVALID");
+
+        // D_ABORT: missing existingId rate is the plain Error -> aborts.
+        let existing_rates = vec![ImportRateRow {
+            existing_id: Some("missing-rate"),
+            ..rates[0]
+        }];
+        let error = simulate_mixed(ImportDefinition {
+            room_types: &room_types,
+            rooms: &rooms,
+            rates: &existing_rates,
+            guests: &guests,
+            reservations: &reservations,
+        })
+        .unwrap_err();
+        assert!(error.abort);
+        assert_eq!(error.code, "PMS_RECORD_NOT_FOUND");
+        assert_eq!(error.message, "PMS_RECORD_NOT_FOUND");
+
+        // E_REPORT: duplicate guest key collects; simulation completes.
+        let dup_guests = vec![
+            ImportGuestRow {
+                name: "One",
+                ..guests[0]
+            },
+            ImportGuestRow {
+                name: "Two",
+                ..guests[0]
+            },
+        ];
+        let output = simulate_mixed(ImportDefinition {
+            room_types: &room_types,
+            rooms: &rooms,
+            rates: &rates,
+            guests: &dup_guests,
+            reservations: &reservations,
+        })
+        .unwrap();
+        assert!(
+            output
+                .report
+                .errors
+                .iter()
+                .any(|e| e.row == "guests.g1" && e.code == "PMS_IMPORT_DUPLICATE")
+        );
+        assert!(!output.report.can_approve);
     }
 }
