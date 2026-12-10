@@ -9652,6 +9652,14 @@
         "commit": "20106602d",
         "bundles": [],
         "evidence": "Commerce suite follow-up 2 (test-infra only, still uncommitted by design): rebuilt erpx-server with the TextOrNull binds live and added COLLABORATION/POS/WORK_PROJECTION_OWNER_WRITE matrix configs; suite stable at 32 passed / 9 failed with finance/POS/self-service cases moved one layer deeper (collaboration 404 gone, POS reaches the leased Rust backend). Remaining blockers precisely located: POS arity-0 decode rejection (modules/pos owner_writes_http.rs:110-114 vs arity-0 pos_lock_package_obligation_sources — follow-up in progress), work-plan double envelope (work-projection vs native-owner-write.ts), composition people-payroll company registration + routine-history TRUE scope, identity session digest (account_crypto SHA-256 hex vs ssoHash base64url) and directory freshness, collaboration CROSS_DATABASE_TRANSACTION guard. legacy-grant-migration.ts stays undeleted until the suite is green."
+      },
+      {
+        "at": "2026-12-10T06:37:19.444Z",
+        "commit": "20ce28814fadea8ccda7a528e8f4475ea3224041",
+        "bundles": [
+          "cutover.work_projection.feed-navigation-runtime"
+        ],
+        "evidence": "People-payroll payroll access port: require_payroll_flow_access mirrors payrollPurchasedAccess exactly (disabled -> None with no reads; assignment share-read in shadow too -> PAYROLL_ACCESS_CHANGED; enforced catalogue decisions returned as a fact, workflow decoration throws PACKAGE_REQUIRED). People lib 341/0, DB-gated payroll_flow_access_modes passes (disabled/shadow/enforced/foreign/stale). The workflow payroll decoration chain is now bindable end-to-end in composition; non-service request is the sequential follow-up on the same session."
       }
     ],
     "historicalExecutionPlans": [
