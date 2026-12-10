@@ -108,7 +108,7 @@ impl LearningConfiguration {
     }
 }
 
-fn learning_actor(current: &AuthorizedWorkContext) -> Result<LearningActor, BusinessError> {
+pub(crate) fn learning_actor(current: &AuthorizedWorkContext) -> Result<LearningActor, BusinessError> {
     let selected = current.selection();
     let workspace = selected.workspace();
     let assignment = selected.assignment();

@@ -28,6 +28,7 @@ use erpx_identity_access_server::public::control_read_plan::SQL_PROJECT_CURRENT_
 use erpx_identity_access_server::public::effective_authority::AuthorizedWorkContext;
 use erpx_identity_access_server::public::work_context::WorkScopeKind;
 use erpx_learning_server::public::learning::AssignmentRow;
+use erpx_learning_server::public::learning::LearningReadRepository as _LearningReadRepo;
 use erpx_marketing_server::public::lead_candidate::MarketingLeadCandidateRow;
 use erpx_operations_server::public::field_exceptions::ExceptionWork;
 use erpx_inventory_server::public::landed_cost_work::{
@@ -537,24 +538,6 @@ impl DomainWorkProbe for WorkSnapshotProbe {
         _current: &'a AuthorizedWorkContext,
         _now: TimestampMillis,
     ) -> PgWorkFuture<'a, Vec<SessionWorkItem>, BusinessError> {
-        Box::pin(async move { unavailable() })
-    }
-
-    fn field_service_rows<'a>(
-        &'a self,
-        _connection: &'a mut PgConnection,
-        _current: &'a AuthorizedWorkContext,
-        _now: TimestampMillis,
-    ) -> PgWorkFuture<'a, Vec<FieldServiceWorkItem>, BusinessError> {
-        Box::pin(async move { unavailable() })
-    }
-
-    fn learning_assignment_rows<'a>(
-        &'a self,
-        _connection: &'a mut PgConnection,
-        _current: &'a AuthorizedWorkContext,
-        _now: TimestampMillis,
-    ) -> PgWorkFuture<'a, Vec<AssignmentRow>, BusinessError> {
         Box::pin(async move { unavailable() })
     }
 
@@ -2387,6 +2370,93 @@ impl DomainWorkProbe for WorkSnapshotProbe {
                         .collect(),
                 })
                 .collect())
+        })
+    }
+
+    fn learning_assignment_rows<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        current: &'a AuthorizedWorkContext,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Vec<AssignmentRow>, BusinessError> {
+        Box::pin(async move {
+            let actor = crate::learning::learning_actor(current)?;
+            let mut repository =
+                erpx_learning_server::public::learning::PgLearning::new(connection);
+            repository.assignments(&actor, false).await
+        })
+    }
+
+    fn field_service_rows<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        current: &'a AuthorizedWorkContext,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Vec<FieldServiceWorkItem>, BusinessError> {
+        Box::pin(async move {
+            let workspace = current.selection().workspace();
+            let catalogue = Arc::new(
+                current_package_catalogue().map_err(PgTransactionError::Business)?,
+            );
+            let clock = SnapshotClock(now);
+            let prepared = match crate::field_service_workspace::prepare_workspace(
+                connection,
+                current,
+                current.holding_id(),
+                &workspace.company_id,
+                &catalogue,
+                &clock,
+            )
+            .await
+            {
+                // Work omits unpurchased sources (retained HTTP parity):
+                // only this owner purchase denial becomes empty.
+                Err(PgTransactionError::Business(error))
+                    if error.kind == FailureKind::Forbidden
+                        && error.code == "PACKAGE_REQUIRED" =>
+                {
+                    return Ok(Vec::new());
+                }
+                other => other?,
+            };
+            let data = &prepared.reply.data;
+            let aliases: Vec<String> = current
+                .command_iam_metadata()
+                .person_user_ids
+                .iter()
+                .map(|id| id.as_str().to_owned())
+                .collect();
+            let items = erpx_field_service_server::public::work::field_service_work_items(
+                &data.agreements,
+                &data.orders,
+                current.user_id().as_str(),
+                &aliases,
+                erpx_field_service_server::public::work::WorkRights {
+                    can_write: data.can_write,
+                    can_review: current.has_permission("records.review"),
+                    can_parts: data.can_use_parts,
+                    settle: prepared.rights.order_settle(),
+                },
+            )
+            .ok_or_else(|| -> Error {
+                BusinessError::new(
+                    FailureKind::Unavailable,
+                    "WORK_PROJECTION_SOURCE_UNBOUND",
+                    "The Work Projection probe is not bound for this source.",
+                )
+                .into()
+            })?;
+            prepared
+                .require_current(
+                    connection,
+                    current,
+                    current.holding_id(),
+                    &workspace.company_id,
+                    &catalogue,
+                    &clock,
+                )
+                .await?;
+            Ok(items)
         })
     }
 

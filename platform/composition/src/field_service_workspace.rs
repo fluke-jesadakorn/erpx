@@ -131,6 +131,12 @@ pub(crate) struct Rights {
     ticket_new: bool,
     witnesses: Vec<erpx_commercial_server::public::purchases::PurchaseWitness>,
 }
+
+impl Rights {
+    pub(crate) fn order_settle(&self) -> bool {
+        self.order_settle
+    }
+}
 async fn rights(
     c: &mut PgConnection,
     holding: &HoldingId,
