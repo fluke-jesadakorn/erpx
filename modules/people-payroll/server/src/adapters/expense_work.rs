@@ -41,6 +41,7 @@
 //! Beta-skip and the production `people_payroll` module gate are
 //! Work Projection job-construction concerns; they are not
 //! re-decided here.
+use crate::adapters::expense_purchased_read::{ExpensePresentationFlags, decorate_expense_work_row};
 use crate::adapters::expense_route::role_user_ids;
 use crate::adapters::native_read_sql::{
     RD_EXPENSE_ACTIVE_LEVEL, RD_EXPENSE_ATTACHMENT_V1, RD_EXPENSE_ATTACHMENT_V2,
@@ -1057,15 +1058,19 @@ pub async fn read_expense_work_rows<P: ExpenseApprovalPort>(
             cached_approval.clone(),
         )
         .await?;
-        if let Some(access) = purchase {
-            decorated.expense_purchase_new_work = Some(flag(access.new_work));
-            decorated.expense_purchase_settle_existing = Some(flag(access.settle_existing));
-            if !access.settle_existing {
-                decorated.can_decide = 0;
-                decorated.can_post = 0;
-                decorated.can_pay = 0;
-            }
-        }
+        // Retained presentation post-map, shared with the generic
+        // purchased-read decoration: flag derivation stays local
+        // (WP pre-resolves `Option<ExpenseWorkPurchase>` on this
+        // connection; `None` is enforcement-disabled, markers unset),
+        // stamping/zeroing is the shared helper's.
+        decorate_expense_work_row(
+            &mut decorated,
+            purchase.map(|access| ExpensePresentationFlags {
+                purchase_new_work: access.new_work,
+                purchase_settle_existing: access.settle_existing,
+                zero_decide_post_pay: !access.settle_existing,
+            }),
+        );
         out.push(decorated);
     }
     Ok(out)
