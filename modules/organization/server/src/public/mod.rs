@@ -23,6 +23,7 @@ pub mod journal_flow_department;
 pub mod field_service_agreement;
 
 pub mod commercial_companies;
+pub mod department_step_eligible;
 pub mod field_service_workspace;
 
 pub mod pms_source_branch;

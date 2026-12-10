@@ -1,4 +1,5 @@
 pub(crate) mod business_acceptance;
+pub(crate) mod department_step_eligible;
 pub(crate) mod people_staff_placement;
 pub(crate) mod postgres_authority_seats;
 pub(crate) mod postgres_hierarchy;
