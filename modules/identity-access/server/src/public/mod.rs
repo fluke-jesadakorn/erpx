@@ -198,6 +198,8 @@ pub mod records_principal_search {
         search_principals_on,
     };
 }
+pub mod erpx_manage_authority;
+pub mod platform_assignments_active;
 pub mod portal_private_session_lease;
 pub mod rfq_request_membership;
 pub mod rfq_target_authority;

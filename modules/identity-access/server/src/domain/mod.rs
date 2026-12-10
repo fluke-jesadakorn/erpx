@@ -52,3 +52,5 @@ pub(crate) mod people_access;
 pub(crate) mod people_grants;
 
 pub(crate) mod user_management;
+
+pub(crate) mod erpx_manage_authority;

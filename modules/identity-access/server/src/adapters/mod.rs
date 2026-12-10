@@ -188,3 +188,5 @@ pub mod native_lane_12;
 pub mod native_lane_44;
 pub mod native_lane_45;
 pub mod native_lane_46;
+pub(crate) mod erpx_manage_authority;
+pub(crate) mod platform_assignments_active;
