@@ -11,6 +11,16 @@ use erpx_customer_authority_server::public::access::AccessBindingRow;
 use erpx_customer_authority_server::public::duplicates::DuplicateReviewRow;
 use erpx_customer_authority_server::public::identity::IdentityChangeRow;
 use erpx_field_service_server::public::work::FieldServiceWorkItem;
+use erpx_finance_server::public::finance_expansion_work::{
+    FinanceExpansionWorkActor, FinanceExpansionWorkBundle, FinanceExpansionWorkPurchaseAccess,
+    finance_expansion_work_items,
+};
+use erpx_finance_server::public::refund_work::{
+    RefundSourcePurchaseFact, RefundWorkActor, RefundWorkRow, refund_work_item,
+};
+use erpx_finance_server::public::supplier_bill_work::{
+    SupplierBillFlowFact, SupplierBillWorkActor, SupplierBillWorkRow, supplier_bill_work_item,
+};
 use erpx_learning_server::public::learning::AssignmentRow;
 use erpx_maintenance_server::public::read::{MaintenancePlanRow, MaintenanceWorkRow};
 use erpx_marketing_server::public::lead_candidate::MarketingLeadCandidateRow;
@@ -1030,6 +1040,172 @@ pub fn company_business_acceptance_items(
                 blocker: None,
             }),
             href: item.href.into(),
+        })
+        .collect()
+}
+
+/// One bound `refundWork` read: the obligation rows already read by the
+/// Finance owner port, each paired with its resolved per-row source
+/// purchase fact (`None` exactly when package enforcement is disabled,
+/// admitting the row unchanged; a fact whose settle-existing axis is
+/// false redacts actionability in the retained presentation).
+pub struct RefundWorkRows {
+    pub rows: Vec<(RefundWorkRow, Option<RefundSourcePurchaseFact>)>,
+}
+
+/// Mirrors `refundWork` plus the retained adapter source-purchase
+/// post-map: presentation is the Finance owner mapper, unchanged.
+pub fn refund_items(work: &RefundWorkRows, actor: &RefundWorkActor) -> Vec<WorkItemFact> {
+    work.rows
+        .iter()
+        .map(|(row, fact)| refund_work_item(row, actor, fact.as_ref()))
+        .map(|item| WorkItemFact {
+            id: format!("{}:{}", item.kind, item.id),
+            kind: item.kind.into(),
+            queue: queue(item.queue.as_str()),
+            can_act: Some(item.can_act),
+            action_kind: Some(item.action_kind.as_str().into()),
+            relationships: item.relationships.iter().map(|value| value.to_string()).collect(),
+            updated_at: item.updated_at,
+            source_id: Some(item.id.clone()),
+            presentation: Some(WorkItemPresentation {
+                title: item.title,
+                detail: item.detail,
+                status: item.status,
+                due_at: None,
+                responsible_queue: item.responsible_queue.into(),
+                next_action: item.next_action.into(),
+                blocker: None,
+            }),
+            href: item.href,
+        })
+        .collect()
+}
+
+/// One bound `supplierBillWork` read: the workspace rows already read by
+/// the Finance owner port, each paired with the retained invoicing-step
+/// flow fact resolved for its order (`None` is the retained all-`None`
+/// fact for a missing step).
+pub struct SupplierBillWorkRows {
+    pub rows: Vec<(SupplierBillWorkRow, Option<SupplierBillFlowFact>)>,
+}
+
+/// Mirrors `supplierBillWork`: presentation is the Finance owner mapper,
+/// unchanged (including the returned-row latest-bill suppression and
+/// the settle-existing post-map flattened onto the row).
+pub fn supplier_bill_items(
+    work: &SupplierBillWorkRows,
+    actor: &SupplierBillWorkActor,
+) -> Vec<WorkItemFact> {
+    work.rows
+        .iter()
+        .filter_map(|(row, flow)| supplier_bill_work_item(row, actor, flow.as_ref()))
+        .map(|item| WorkItemFact {
+            id: format!("{}:{}", item.kind, item.id),
+            kind: item.kind.into(),
+            queue: queue(item.queue.as_str()),
+            can_act: Some(item.can_act),
+            action_kind: Some(item.action_kind.into()),
+            relationships: item.relationships.iter().map(|value| value.to_string()).collect(),
+            updated_at: item.updated_at,
+            source_id: Some(item.id.clone()),
+            presentation: Some(WorkItemPresentation {
+                title: item.title,
+                detail: item.detail,
+                status: item.status,
+                due_at: (item.due_at != 0).then_some(item.due_at),
+                responsible_queue: item.responsible_queue,
+                next_action: item.next_action.into(),
+                blocker: item.blocker,
+            }),
+            href: item.href,
+        })
+        .collect()
+}
+
+/// One bound `financeExpansionWork` read: the Finance owner bundle plus
+/// the resolved aggregate purchase fact the retained presentation reads
+/// (`None` exactly when package enforcement is disabled).
+pub struct FinanceExpansionWorkRows {
+    pub bundle: FinanceExpansionWorkBundle,
+    pub access: Option<FinanceExpansionWorkPurchaseAccess>,
+}
+
+/// Mirrors `financeExpansionWork`: presentation is the Finance owner
+/// mapper over the whole bundle, unchanged.
+pub fn finance_expansion_items(
+    work: &FinanceExpansionWorkRows,
+    actor: &FinanceExpansionWorkActor,
+) -> Vec<WorkItemFact> {
+    finance_expansion_work_items(&work.bundle, actor, work.access.as_ref())
+        .into_iter()
+        .map(|item| WorkItemFact {
+            id: format!("{}:{}", item.kind, item.id),
+            kind: item.kind.into(),
+            queue: queue(item.queue.as_str()),
+            can_act: Some(item.can_act),
+            action_kind: Some(item.action_kind.as_str().into()),
+            relationships: item.relationships.iter().map(|value| value.to_string()).collect(),
+            updated_at: item.updated_at,
+            source_id: Some(item.id.clone()),
+            presentation: Some(WorkItemPresentation {
+                title: item.title,
+                detail: item.detail,
+                status: item.status,
+                due_at: None,
+                responsible_queue: item.responsible_queue.into(),
+                next_action: item.next_action.into(),
+                blocker: None,
+            }),
+            href: item.href,
+        })
+        .collect()
+}
+
+/// One already-presented overtime row. Work Projection does not depend
+/// on the People Payroll crate, so the composition binding converts the
+/// owner `OvertimeWorkItem` field-for-field into this transport row
+/// (owner presentation — queue, canAct, purchase redaction, permitted
+/// actions — is already applied upstream; `permitted_actions` is not
+/// carried because the availability fact does not consume it).
+pub struct OvertimeWorkPresentationRow {
+    pub id: String,
+    pub kind: String,
+    pub title: String,
+    pub detail: String,
+    pub href: String,
+    pub status: String,
+    pub updated_at: i64,
+    pub queue: String,
+    pub can_act: bool,
+    pub next_action: Option<String>,
+    pub responsible_queue: String,
+    pub blocker: Option<String>,
+    pub relationships: Vec<String>,
+}
+
+/// Mirrors `overtimeWork` presentation rows into availability facts.
+pub fn overtime_items(rows: &[OvertimeWorkPresentationRow]) -> Vec<WorkItemFact> {
+    rows.iter()
+        .map(|row| WorkItemFact {
+            id: format!("{}:{}", row.kind, row.id),
+            kind: row.kind.clone(),
+            queue: queue(&row.queue),
+            can_act: Some(row.can_act),
+            action_kind: None,
+            relationships: row.relationships.clone(),
+            updated_at: row.updated_at,
+            source_id: Some(row.id.clone()),
+            presentation: Some(WorkItemPresentation {
+                title: row.title.clone(),
+                detail: row.detail.clone(),
+                status: row.status.clone(),
+                due_at: None,
+                responsible_queue: row.responsible_queue.clone(),
+                next_action: row.next_action.clone().unwrap_or_default(),
+                blocker: row.blocker.clone(),
+            }),
+            href: row.href.clone(),
         })
         .collect()
 }
@@ -2342,6 +2518,212 @@ mod tests {
             items[0].presentation.as_ref().unwrap().next_action,
             "Correct the Company setup evidence"
         );
+    }
+
+    #[test]
+    fn refund_rows_follow_owner_presentation() {
+        use erpx_finance_server::public::refund_work::{
+            RefundWorkActor, RefundWorkRow,
+        };
+        let actor = RefundWorkActor {
+            user_id: "payer-a".into(),
+            company_id: "company".into(),
+            branch_id: None,
+            department_id: None,
+            person_user_ids: Vec::new(),
+            has_finance_read: true,
+            has_finance_approve: true,
+            has_finance_pay: true,
+        };
+        let row = RefundWorkRow {
+            id: "refund-1".into(),
+            status: "pending".into(),
+            currency: "THB".into(),
+            outstanding_minor: 10_000,
+            updated_at: 42,
+            created_by: "creator-a".into(),
+            approved_by: None,
+            return_requested_by: Some("requester-a".into()),
+            return_number: Some("R-1".into()),
+            party_name: "Party One".into(),
+            branch_id: Some("branch-1".into()),
+            department_id: Some("dept-1".into()),
+            uncertain_count: 0,
+            reviewable_exceptions: 0,
+        };
+        let work = RefundWorkRows {
+            rows: vec![(row, None)],
+        };
+        let items = refund_items(&work, &actor);
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].id, "refund:refund-1");
+        assert_eq!(items[0].kind, "refund");
+        assert_eq!(items[0].queue, WorkQueue::Todo);
+        assert_eq!(items[0].can_act, Some(true));
+        assert_eq!(items[0].action_kind.as_deref(), Some("approval"));
+        assert_eq!(items[0].relationships, ["approval"]);
+        assert_eq!(items[0].href, "/finance/refunds/refund-1");
+        let presentation = items[0].presentation.as_ref().unwrap();
+        assert_eq!(presentation.title, "Refund · R-1");
+        assert_eq!(presentation.detail, "Party One · THB 100.00 remaining");
+        assert_eq!(presentation.status, "pending");
+        assert_eq!(presentation.due_at, None);
+        assert_eq!(presentation.responsible_queue, "Independent Finance approver");
+        assert_eq!(
+            presentation.next_action,
+            "Review source, amount and beneficiary"
+        );
+        assert_eq!(presentation.blocker, None);
+    }
+
+    #[test]
+    fn supplier_bill_rows_follow_owner_presentation() {
+        use erpx_finance_server::public::supplier_bill_work::{
+            SupplierBillWorkActor, SupplierBillWorkRow,
+        };
+        let actor = SupplierBillWorkActor {
+            user_id: "reviewer-a".into(),
+            company_id: "company".into(),
+            branch_id: None,
+            department_id: None,
+            person_user_ids: Vec::new(),
+            has_finance_read: true,
+            has_finance_write: true,
+            has_finance_approve: true,
+            has_commerce_read: true,
+        };
+        let row = SupplierBillWorkRow {
+            id: "bill-1".into(),
+            reference: "BILL-1".into(),
+            order_id: "order-1".into(),
+            order_number: "PO-1".into(),
+            receipt_count: 1,
+            currency: "THB".into(),
+            subtotal_minor: 10_000,
+            tax_minor: 700,
+            status: "review".into(),
+            quantity_matches: true,
+            branch_id: "branch-1".into(),
+            department_id: None,
+            fulfillment_id: "ful-1".into(),
+            created_by: "creator-a".into(),
+            due_date: "2026-11-20".into(),
+            updated_at: 42,
+            eligible_reviewers: Some(1),
+            latest_bill_id: None,
+            latest_bill_status: None,
+            purchase_settle_existing: None,
+        };
+        let work = SupplierBillWorkRows {
+            rows: vec![(row, None)],
+        };
+        let items = supplier_bill_items(&work, &actor);
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].id, "supplier_bill:bill-1");
+        assert_eq!(items[0].kind, "supplier_bill");
+        assert_eq!(items[0].queue, WorkQueue::Todo);
+        assert_eq!(items[0].can_act, Some(true));
+        assert_eq!(items[0].action_kind.as_deref(), Some("approval"));
+        assert_eq!(items[0].relationships, ["assigned"]);
+        assert_eq!(items[0].href, "/supplier-bills/bill-1");
+        let presentation = items[0].presentation.as_ref().unwrap();
+        assert_eq!(presentation.title, "Supplier invoice · BILL-1");
+        assert_eq!(presentation.detail, "PO-1 · 1 receipt(s) · THB 107.00");
+        assert_eq!(presentation.status, "review");
+        assert_eq!(presentation.due_at, Some(1_795_132_800_000));
+        assert_eq!(presentation.responsible_queue, "Independent Finance reviewer");
+        assert_eq!(
+            presentation.next_action,
+            "Review invoice and purchase price variance"
+        );
+        assert_eq!(presentation.blocker, None);
+    }
+
+    #[test]
+    fn finance_expansion_rows_follow_owner_presentation() {
+        use erpx_finance_server::public::finance_expansion_work::{
+            FinanceExpansionWorkActor, FinanceExpansionWorkBundle, FinanceExpansionWorkRow,
+        };
+        let actor = FinanceExpansionWorkActor {
+            user_id: "approver-a".into(),
+            company_id: "company".into(),
+            scope_kind: "holding".into(),
+            person_user_ids: Vec::new(),
+            has_finance_read: true,
+            has_finance_write: true,
+            has_finance_approve: true,
+        };
+        let work = FinanceExpansionWorkRows {
+            bundle: FinanceExpansionWorkBundle {
+                rows: vec![FinanceExpansionWorkRow {
+                    id: "exp-1".into(),
+                    title: "Monthly calculation".into(),
+                    kind: "calculation".into(),
+                    chart_id: Some("chart-1".into()),
+                    status: "prepared".into(),
+                    prepared_by: "preparer-a".into(),
+                    updated_at: 42,
+                }],
+                due: Vec::new(),
+                periods: Vec::new(),
+                pending_by_period: Vec::new(),
+            },
+            access: None,
+        };
+        let items = finance_expansion_items(&work, &actor);
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].id, "finance_review:exp-1");
+        assert_eq!(items[0].kind, "finance_review");
+        assert_eq!(items[0].queue, WorkQueue::Todo);
+        assert_eq!(items[0].can_act, Some(true));
+        assert_eq!(items[0].action_kind.as_deref(), Some("approval"));
+        assert_eq!(items[0].relationships, ["approval", "team"]);
+        assert_eq!(items[0].href, "/finance/engines");
+        let presentation = items[0].presentation.as_ref().unwrap();
+        assert_eq!(presentation.title, "Monthly calculation");
+        assert_eq!(
+            presentation.detail,
+            "Review calculation source evidence before approval"
+        );
+        assert_eq!(presentation.status, "prepared");
+        assert_eq!(presentation.due_at, None);
+        assert_eq!(presentation.responsible_queue, "Company Finance");
+        assert_eq!(presentation.next_action, "Review and approve");
+        assert_eq!(presentation.blocker, None);
+    }
+
+    #[test]
+    fn overtime_rows_follow_presented_row_facts() {
+        let row = OvertimeWorkPresentationRow {
+            id: "ot-1".into(),
+            kind: "overtime".into(),
+            title: "Overtime request".into(),
+            detail: "2026-11-04 · 2.00 hours".into(),
+            href: "/overtime/ot-1".into(),
+            status: "pending_hr".into(),
+            updated_at: 42,
+            queue: "todo".into(),
+            can_act: true,
+            next_action: Some("HR approval".into()),
+            responsible_queue: "HR".into(),
+            blocker: None,
+            relationships: vec!["approval".into()],
+        };
+        let items = overtime_items(&[row]);
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].id, "overtime:ot-1");
+        assert_eq!(items[0].kind, "overtime");
+        assert_eq!(items[0].queue, WorkQueue::Todo);
+        assert_eq!(items[0].can_act, Some(true));
+        assert_eq!(items[0].action_kind, None);
+        assert_eq!(items[0].relationships, ["approval"]);
+        assert_eq!(items[0].href, "/overtime/ot-1");
+        let presentation = items[0].presentation.as_ref().unwrap();
+        assert_eq!(presentation.title, "Overtime request");
+        assert_eq!(presentation.next_action, "HR approval");
+        assert_eq!(presentation.responsible_queue, "HR");
+        assert_eq!(presentation.due_at, None);
+        assert_eq!(presentation.blocker, None);
     }
 
     #[test]

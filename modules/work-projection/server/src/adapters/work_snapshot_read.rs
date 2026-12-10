@@ -6,17 +6,20 @@
 use crate::adapters::work_snapshot_sources::{
     BenefitWorkRows, CustomerAccessAuthority, CustomerAccessWorkRows,
     CustomerDuplicateAuthority, CustomerIdentityAuthority, ExpenseWorkAuthority,
-    ExpenseWorkRow, LeaveWorkRow, LegalWorkAuthority, LegalWorkRows, QualityAlertAuthority,
-    QualityAlertWorkRow, QualityWorkAuthority, StaffTaskWorkRow, StockCountWorkAuthority,
-    StockCountWorkRow, SupportAlertAuthority, SupportAlertWorkRows, TransferWorkAuthority,
+    ExpenseWorkRow, FinanceExpansionWorkRows, LeaveWorkRow, LegalWorkAuthority, LegalWorkRows,
+    OvertimeWorkPresentationRow, QualityAlertAuthority,
+    QualityAlertWorkRow, QualityWorkAuthority, RefundWorkRows, StaffTaskWorkRow,
+    StockCountWorkAuthority, StockCountWorkRow, SupplierBillWorkRows, SupportAlertAuthority,
+    SupportAlertWorkRows, TransferWorkAuthority,
     TransferWorkRow, approval_items, benefit_election_items, collaboration_action_items,
     company_business_acceptance_items, customer_access_items, customer_duplicate_items,
     customer_identity_items, expense_items,
-    field_service_items, leave_items, learning_assignment_items, legal_items,
-    maintenance_items, marketing_candidate_items, operation_exception_items,
-    organization_workspace_change_items, preventive_plan_items, quality_alert_items,
-    quality_hold_items, redact_benefit_items, redact_customer_access_items, staff_task_items,
-    stock_count_items, support_alert_items, support_incident_items, support_policy_items,
+    field_service_items, finance_expansion_items, leave_items, learning_assignment_items,
+    legal_items, maintenance_items, marketing_candidate_items, operation_exception_items,
+    organization_workspace_change_items, overtime_items, preventive_plan_items,
+    quality_alert_items, quality_hold_items, redact_benefit_items, redact_customer_access_items,
+    refund_items, staff_task_items, stock_count_items, supplier_bill_items, support_alert_items,
+    support_incident_items, support_policy_items,
     support_session_items, support_ticket_items, transfer_items,
 };
 use erpx_collaboration_server::public::collaboration_work::ActionWork;
@@ -24,6 +27,9 @@ use erpx_customer_authority_server::public::access::AccessBindingRow;
 use erpx_customer_authority_server::public::duplicates::DuplicateReviewRow;
 use erpx_customer_authority_server::public::identity::IdentityChangeRow;
 use erpx_field_service_server::public::work::FieldServiceWorkItem;
+use erpx_finance_server::public::finance_expansion_work::FinanceExpansionWorkActor;
+use erpx_finance_server::public::refund_work::RefundWorkActor;
+use erpx_finance_server::public::supplier_bill_work::SupplierBillWorkActor;
 use erpx_learning_server::public::learning::AssignmentRow;
 use erpx_marketing_server::public::lead_candidate::MarketingLeadCandidateRow;
 use erpx_operations_server::public::field_exceptions::ExceptionWork;
@@ -69,21 +75,17 @@ fn source_unavailable(error: &Error) -> bool {
 /// They are explicit gaps, not empty results.
 const UNAVAILABLE_SOURCES: &[&str] = &[
     "fieldFinancialWork",
-    "financeExpansionWork",
     "posWork",
     "crmWork",
     "projectHandoffWork",
     "talentWork",
     "manufacturingWork",
     "customerFollowupWork",
-    "supplierBillWork",
     "landedCostWork",
     "rfqWork",
     "supplierPromiseWork",
     "transitWork",
     "supplierBatchWork",
-    "refundWork",
-    "overtimeWork",
     "pmsWork",
     "employeeRequestWork",
     "departmentOverrideWork",
@@ -154,7 +156,9 @@ fn domain_unavailable_labels(beta: bool, modules: &[String], probe_bound: bool) 
 /// construction never beta-skips; Support alert/policy jobs are skipped
 /// for beta actors like the other Support sources.
 const PROBE_WORK_SOURCES: &[(&str, &str, bool)] = &[
+    ("financeExpansionWork", "finance", true),
     ("legalWork", "legal", false),
+    ("overtimeWork", "people_payroll", true),
     ("supportAlertWork", "support", true),
     ("incidentWork", "support", true),
     ("supportPolicyWork", "support", true),
@@ -169,8 +173,10 @@ const PROBE_WORK_SOURCES: &[(&str, &str, bool)] = &[
     ("customerAccessWork", "customer_authority", true),
     ("customerDuplicateWork", "customer_authority", true),
     ("customerIdentityWork", "customer_authority", true),
+    ("supplierBillWork", "procurement", true),
     ("qualityWork", "quality", true),
     ("qualityAlertWork", "quality", true),
+    ("refundWork", "sales", true),
 ];
 
 /// The probe-composed source names an unbound probe leaves unavailable:
@@ -229,6 +235,20 @@ where
 /// an error. Any other error keeps this module's snapshot policy: an
 /// unavailable/persistence failure degrades only that source by its label,
 /// while a tenant/permission failure fails the whole read closed.
+/// Exact owner-unavailability error a default (unbound) probe method
+/// returns, so the snapshot degrades the source by its label instead of
+/// publishing a fake-empty success. Failure kind `Unavailable`, code
+/// `WORK_PROJECTION_SOURCE_UNBOUND`.
+fn unbound_work_source<'a, T>() -> PgWorkFuture<'a, T, BusinessError> {
+    Box::pin(async {
+        Err(PgTransactionError::Business(BusinessError::new(
+            FailureKind::Unavailable,
+            "WORK_PROJECTION_SOURCE_UNBOUND",
+            "The Work Projection probe is not bound for this source.",
+        )))
+    })
+}
+
 pub trait DomainWorkProbe: Send + Sync {
     fn expense_rows<'a>(
         &'a self,
@@ -362,6 +382,55 @@ pub trait DomainWorkProbe: Send + Sync {
         current: &'a AuthorizedWorkContext,
         now: TimestampMillis,
     ) -> PgWorkFuture<'a, Vec<SlaPolicyWorkItem>, BusinessError>;
+    /// `financeExpansionWork` read. Default: unbound (degrades by label);
+    /// a binding resolves the Finance expansion bundle + aggregate
+    /// purchase fact on the caller's connection and returns them in
+    /// [`FinanceExpansionWorkRows`].
+    fn finance_expansion_rows<'a>(
+        &'a self,
+        _connection: &'a mut PgConnection,
+        _current: &'a AuthorizedWorkContext,
+        _now: TimestampMillis,
+    ) -> PgWorkFuture<'a, FinanceExpansionWorkRows, BusinessError> {
+        unbound_work_source()
+    }
+    /// `overtimeWork` read. Default: unbound (degrades by label); a
+    /// binding resolves the `people.workforce` purchase fact and the
+    /// per-row approval facts on the caller's connection and returns
+    /// the already-presented rows in [`OvertimeWorkPresentationRow`]
+    /// transport shape (see `work_snapshot_sources`).
+    fn overtime_rows<'a>(
+        &'a self,
+        _connection: &'a mut PgConnection,
+        _current: &'a AuthorizedWorkContext,
+        _now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Vec<OvertimeWorkPresentationRow>, BusinessError> {
+        unbound_work_source()
+    }
+    /// `supplierBillWork` read. Default: unbound (degrades by label); a
+    /// binding resolves the aggregate purchase access and one retained
+    /// invoicing-step flow fact per distinct order on the caller's
+    /// connection and returns the pairs in [`SupplierBillWorkRows`].
+    fn supplier_bill_rows<'a>(
+        &'a self,
+        _connection: &'a mut PgConnection,
+        _current: &'a AuthorizedWorkContext,
+        _now: TimestampMillis,
+    ) -> PgWorkFuture<'a, SupplierBillWorkRows, BusinessError> {
+        unbound_work_source()
+    }
+    /// `refundWork` read. Default: unbound (degrades by label); a
+    /// binding resolves the aggregate purchase access and one retained
+    /// source purchase fact per obligation on the caller's connection
+    /// and returns the pairs in [`RefundWorkRows`].
+    fn refund_rows<'a>(
+        &'a self,
+        _connection: &'a mut PgConnection,
+        _current: &'a AuthorizedWorkContext,
+        _now: TimestampMillis,
+    ) -> PgWorkFuture<'a, RefundWorkRows, BusinessError> {
+        unbound_work_source()
+    }
 }
 
 fn approval_actor(current: &AuthorizedWorkContext) -> ApprovalOversightActor {
@@ -589,6 +658,12 @@ pub async fn read_native_work_snapshot_with_domain_probe(
         let beta = current.beta();
         let modules = current.modules();
         let same_person = |id: &str| current.same_person_user_raw(id);
+        let person_user_ids: Vec<String> = current
+            .command_iam_metadata()
+            .person_user_ids
+            .iter()
+            .map(|id| id.as_str().to_owned())
+            .collect();
         if domain_source_applicable(beta, modules, "people_payroll", false) {
             match probe.expense_rows(connection, current, now).await {
                 Ok(rows) => {
@@ -675,6 +750,32 @@ pub async fn read_native_work_snapshot_with_domain_probe(
             }
         }
 
+        if domain_source_applicable(beta, modules, "finance", true) {
+            match probe.finance_expansion_rows(connection, current, now).await {
+                Ok(work) => {
+                    let assignment = current.selection().assignment();
+                    let actor = FinanceExpansionWorkActor {
+                        user_id: actor_user_id.to_owned(),
+                        company_id: workspace.company_id.as_str().to_owned(),
+                        scope_kind: match assignment.scope_kind {
+                            WorkScopeKind::Holding => "holding",
+                            WorkScopeKind::Branch => "branch",
+                            WorkScopeKind::Department => "department",
+                        }
+                        .to_owned(),
+                        person_user_ids: person_user_ids.clone(),
+                        has_finance_read: current.has_permission("finance.read"),
+                        has_finance_write: current.has_permission("finance.write"),
+                        has_finance_approve: current.has_permission("finance.approve"),
+                    };
+                    items.extend(finance_expansion_items(&work, &actor));
+                }
+                Err(error) if source_unavailable(&error) => {
+                    degraded_sources.push("financeExpansionWork");
+                }
+                Err(error) => return Err(error),
+            }
+        }
         if domain_source_applicable(beta, modules, "legal", false) {
             match probe.legal_rows(connection, current, now).await {
                 Ok(work) => {
@@ -693,6 +794,15 @@ pub async fn read_native_work_snapshot_with_domain_probe(
                 }
                 Err(error) => return Err(error),
             }
+        }
+        if domain_source_applicable(beta, modules, "people_payroll", true) {
+            let rows = probe_rows(
+                probe.overtime_rows(connection, current, now),
+                "overtimeWork",
+                &mut degraded_sources,
+            )
+            .await?;
+            items.extend(overtime_items(&rows));
         }
         if domain_source_applicable(beta, modules, "support", true) {
             let tickets = probe_rows(
@@ -866,6 +976,28 @@ pub async fn read_native_work_snapshot_with_domain_probe(
                 },
             ));
         }
+        if domain_source_applicable(beta, modules, "procurement", true) {
+            match probe.supplier_bill_rows(connection, current, now).await {
+                Ok(work) => {
+                    let actor = SupplierBillWorkActor {
+                        user_id: actor_user_id.to_owned(),
+                        company_id: workspace.company_id.as_str().to_owned(),
+                        branch_id: branch_id.map(str::to_owned),
+                        department_id: department_id.map(str::to_owned),
+                        person_user_ids: person_user_ids.clone(),
+                        has_finance_read: current.has_permission("finance.read"),
+                        has_finance_write: current.has_permission("finance.write"),
+                        has_finance_approve: current.has_permission("finance.approve"),
+                        has_commerce_read: current.has_permission("commerce.read"),
+                    };
+                    items.extend(supplier_bill_items(&work, &actor));
+                }
+                Err(error) if source_unavailable(&error) => {
+                    degraded_sources.push("supplierBillWork");
+                }
+                Err(error) => return Err(error),
+            }
+        }
         if domain_source_applicable(beta, modules, "quality", true) {
             let rows = probe_rows(
                 probe.quality_hold_rows(connection, current, now),
@@ -899,6 +1031,27 @@ pub async fn read_native_work_snapshot_with_domain_probe(
                 },
             ));
         }
+        if domain_source_applicable(beta, modules, "sales", true) {
+            match probe.refund_rows(connection, current, now).await {
+                Ok(work) => {
+                    let actor = RefundWorkActor {
+                        user_id: actor_user_id.to_owned(),
+                        company_id: workspace.company_id.as_str().to_owned(),
+                        branch_id: branch_id.map(str::to_owned),
+                        department_id: department_id.map(str::to_owned),
+                        person_user_ids: person_user_ids.clone(),
+                        has_finance_read: current.has_permission("finance.read"),
+                        has_finance_approve: current.has_permission("finance.approve"),
+                        has_finance_pay: current.has_permission("finance.pay"),
+                    };
+                    items.extend(refund_items(&work, &actor));
+                }
+                Err(error) if source_unavailable(&error) => {
+                    degraded_sources.push("refundWork");
+                }
+                Err(error) => return Err(error),
+            }
+        }
     }
 
     let mut unavailable_sources = UNAVAILABLE_SOURCES.to_vec();
@@ -909,6 +1062,10 @@ pub async fn read_native_work_snapshot_with_domain_probe(
                 | "preventivePlanWork"
                 | "organizationChangeWork"
                 | "companyBusinessAcceptanceWork"
+                | "financeExpansionWork"
+                | "overtimeWork"
+                | "supplierBillWork"
+                | "refundWork"
         )
     });
     unavailable_sources.extend(domain_unavailable_labels(
@@ -1016,6 +1173,10 @@ mod tests {
                         | "preventivePlanWork"
                         | "organizationChangeWork"
                         | "companyBusinessAcceptanceWork"
+                        | "financeExpansionWork"
+                        | "overtimeWork"
+                        | "supplierBillWork"
+                        | "refundWork"
                         | "legalWork"
                         | "supportAlertWork"
                         | "supportPolicyWork"
@@ -1106,7 +1267,9 @@ mod tests {
     #[test]
     fn unbound_probe_leaves_only_applicable_work_sources_unavailable() {
         let all = modules(&[
+            "finance",
             "legal",
+            "people_payroll",
             "support",
             "field_service",
             "collaboration",
@@ -1115,12 +1278,16 @@ mod tests {
             "benefits",
             "marketing",
             "customer_authority",
+            "procurement",
             "quality",
+            "sales",
         ]);
         assert_eq!(
             probe_work_unavailable_labels(false, &all, false),
             vec![
+                "financeExpansionWork",
                 "legalWork",
+                "overtimeWork",
                 "supportAlertWork",
                 "incidentWork",
                 "supportPolicyWork",
@@ -1135,8 +1302,10 @@ mod tests {
                 "customerAccessWork",
                 "customerDuplicateWork",
                 "customerIdentityWork",
+                "supplierBillWork",
                 "qualityWork",
                 "qualityAlertWork",
+                "refundWork",
             ]
         );
         // Every F4 job except Legal is skipped for beta actors: absent, not
@@ -1185,6 +1354,75 @@ mod tests {
             true
         ));
         assert!(!UNAVAILABLE_SOURCES.contains(&"companyBusinessAcceptanceWork"));
+    }
+
+    #[test]
+    fn four_new_probe_sources_follow_retained_gates_and_labels() {
+        // Retained job construction: refundWork behind `sales`,
+        // supplierBillWork behind `procurement`, financeExpansionWork
+        // behind `finance`, overtimeWork behind `people_payroll`; all
+        // four skipped for beta actors (absent, never unavailable).
+        for (source, module) in [
+            ("financeExpansionWork", "finance"),
+            ("overtimeWork", "people_payroll"),
+            ("supplierBillWork", "procurement"),
+            ("refundWork", "sales"),
+        ] {
+            let enabled = modules(&[module]);
+            assert!(
+                domain_source_applicable(false, &enabled, module, true),
+                "{source} applicable"
+            );
+            assert!(
+                !domain_source_applicable(true, &enabled, module, true),
+                "{source} beta-skipped"
+            );
+            assert!(
+                !domain_source_applicable(false, &modules(&["legal"]), module, true),
+                "{source} module-gated"
+            );
+            assert!(
+                !UNAVAILABLE_SOURCES.contains(&source),
+                "{source} composed (not in static gap list)"
+            );
+        }
+        // Unbound applicable labels in retained registry order.
+        let enabled = modules(&["finance", "people_payroll", "procurement", "sales"]);
+        assert_eq!(
+            probe_work_unavailable_labels(false, &enabled, false),
+            vec![
+                "financeExpansionWork",
+                "overtimeWork",
+                "supplierBillWork",
+                "refundWork"
+            ]
+        );
+        assert!(probe_work_unavailable_labels(true, &enabled, false).is_empty());
+        assert!(probe_work_unavailable_labels(false, &enabled, true).is_empty());
+    }
+
+    #[tokio::test]
+    async fn default_probe_methods_degrade_by_label_never_fake_empty() {
+        // The exact error every default probe method returns.
+        match unbound_work_source::<i32>().await {
+            Err(PgTransactionError::Business(error)) => {
+                assert_eq!(error.kind, FailureKind::Unavailable);
+                assert_eq!(error.code, "WORK_PROJECTION_SOURCE_UNBOUND");
+            }
+            other => panic!("expected business unavailability, got {other:?}"),
+        }
+        // Through the snapshot degradation path it becomes the exact
+        // source label with empty rows, never a tenant failure.
+        let mut degraded = Vec::new();
+        let rows: Vec<i32> = probe_rows(
+            unbound_work_source(),
+            "refundWork",
+            &mut degraded,
+        )
+        .await
+        .unwrap();
+        assert!(rows.is_empty());
+        assert_eq!(degraded, ["refundWork"]);
     }
 
     #[tokio::test]
