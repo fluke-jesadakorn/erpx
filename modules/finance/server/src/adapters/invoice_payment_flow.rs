@@ -340,6 +340,7 @@ mod tests {
             can_manage: true,
             current_key: Some("invoicing".into()),
             state: Some("posted".into()),
+            route_blocked_reason: None,
         });
         assert!(outcome.can_act);
         assert_eq!(outcome.blocker, None);

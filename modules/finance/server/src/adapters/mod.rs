@@ -15,6 +15,7 @@ pub(crate) mod invoice_evidence_guard;
 pub(crate) mod invoice_payment_owner;
 pub(crate) mod document_history;
 pub(crate) mod attachment_purchase_scopes;
+pub(crate) mod attachment_command_boundary;
 pub(crate) mod invoice_payment_flow;
 pub(crate) mod journal_flow_guard;
 pub(crate) mod finance_opening;
