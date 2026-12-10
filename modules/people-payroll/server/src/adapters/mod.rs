@@ -10,6 +10,7 @@ pub(crate) mod identity_facts;
 pub(crate) mod invitation_person_link;
 pub(crate) mod leave;
 pub(crate) mod leave_attachment_read;
+pub(crate) mod leave_flow_facts;
 pub(crate) mod leave_flow_guard;
 pub(crate) mod native_command_http;
 pub(crate) mod native_command_postgres;
