@@ -9,6 +9,7 @@ pub mod request_ai_effects;
 pub mod routing_attention;
 pub mod workflow_wave3;
 
+pub mod approval_decision_guards;
 pub mod approval_open_guards;
 pub mod approval_oversight;
 pub mod approval_oversight_http;

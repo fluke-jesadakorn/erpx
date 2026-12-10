@@ -12,6 +12,7 @@ pub mod request_ai_effects;
 pub(crate) mod workflow_wave3_http;
 pub(crate) mod workflow_wave3_postgres;
 
+pub mod approval_decision_guards;
 pub mod approval_open_guards;
 pub mod approval_oversight_http;
 pub mod approval_oversight_postgres;
