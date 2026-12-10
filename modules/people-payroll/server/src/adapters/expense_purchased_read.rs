@@ -33,6 +33,7 @@
 //! legacy id before the visible read; get initializes only when
 //! the row is legacy. The workflow init write itself is
 //! composition/workflow-owned and never invented here.
+use crate::adapters::expense_work::ExpenseWorkRow;
 use crate::adapters::expense_route::{
     ExpensePurchaseAuthorityActor, ExpensePurchasedAccess, expense_purchase_authority_image,
     expense_purchased_access,
@@ -304,6 +305,77 @@ pub(crate) async fn with_expense_purchased_read_with_mode<R, P: ExpensePurchased
     // 6. History purpose recheck (the read unit's only purpose).
     expense_purchased_access(connection, &actor.company_id, now).await?;
     Ok(result)
+}
+
+
+// ---------------------------------------------------------------------------
+// Presentation decoration execution (retained `expensePresentationRows` +
+// `canEditExpense`/`canReviewExpense` purchase terms)
+// ---------------------------------------------------------------------------
+
+/// Apply purchased-read presentation flags to one decorated work
+/// row (`ExpenseWorkRow`, the WP transport shape): disabled
+/// (`flags == None`) leaves the row byte-unchanged; otherwise the
+/// purchase markers are stamped and a denied settle-existing
+/// zeroes decide/post/pay, exactly as retained. (The expense-work
+/// read path carries an inline copy of this post-map; this fn is
+/// the shared owner-local form for composition-assembled reads.)
+pub fn decorate_expense_work_row(row: &mut ExpenseWorkRow, flags: Option<ExpensePresentationFlags>) {
+    let Some(flags) = flags else {
+        return;
+    };
+    row.expense_purchase_new_work = Some(i64::from(flags.purchase_new_work));
+    row.expense_purchase_settle_existing = Some(i64::from(flags.purchase_settle_existing));
+    if flags.zero_decide_post_pay {
+        row.can_decide = 0;
+        row.can_post = 0;
+        row.can_pay = 0;
+    }
+}
+
+/// Batch form of [`decorate_expense_work_row`].
+pub fn decorate_expense_work_rows(rows: &mut [ExpenseWorkRow], flags: Option<ExpensePresentationFlags>) {
+    for row in rows.iter_mut() {
+        decorate_expense_work_row(row, flags);
+    }
+}
+
+/// Generic JSON-row form (retained TS `ExpenseRow` record): stamps
+/// `expense_purchase_new_work` / `expense_purchase_settle_existing`
+/// (1/0) and, when settle-existing is denied, zeroes `can_decide` /
+/// `can_post` / `can_pay`. Disabled (`flags == None`) adds nothing.
+pub fn decorate_expense_row_map(
+    row: &mut serde_json::Map<String, serde_json::Value>,
+    flags: Option<ExpensePresentationFlags>,
+) {
+    let Some(flags) = flags else {
+        return;
+    };
+    row.insert(
+        "expense_purchase_new_work".into(),
+        serde_json::Value::from(i64::from(flags.purchase_new_work)),
+    );
+    row.insert(
+        "expense_purchase_settle_existing".into(),
+        serde_json::Value::from(i64::from(flags.purchase_settle_existing)),
+    );
+    if flags.zero_decide_post_pay {
+        row.insert("can_decide".into(), serde_json::Value::from(0));
+        row.insert("can_post".into(), serde_json::Value::from(0));
+        row.insert("can_pay".into(), serde_json::Value::from(0));
+    }
+}
+
+/// Retained `canEditExpense` purchase term: `row field !== 0`
+/// (absent/under disabled decoration counts as permitted) AND the
+/// caller's retained `mayEditExpense` outcome.
+pub fn expense_can_edit(purchase_new_work: Option<i64>, may_edit: bool) -> bool {
+    purchase_new_work != Some(0) && may_edit
+}
+
+/// Retained `canReviewExpense` purchase term, settle-existing form.
+pub fn expense_can_review(purchase_settle_existing: Option<i64>, may_review: bool) -> bool {
+    purchase_settle_existing != Some(0) && may_review
 }
 
 #[cfg(test)]
@@ -647,4 +719,158 @@ mod tests {
         })
         .await;
     }
+    fn work_row() -> ExpenseWorkRow {
+        ExpenseWorkRow {
+            id: "exp-1".into(),
+            legal_name: "Expense User".into(),
+            merchant: None,
+            currency: Some("THB".into()),
+            amount_minor: Some(1000),
+            tax_minor: 0,
+            outstanding_minor: Some(1000),
+            status: "in_review".into(),
+            workflow_version: 2,
+            workflow_stage: Some("gl_posting".into()),
+            created_by: "creator".into(),
+            prepared_by: None,
+            claimant_user_id: Some("expense-user".into()),
+            approved_by: None,
+            cancelled_at: None,
+            current_approver_id: None,
+            can_decide: 1,
+            can_post: 1,
+            can_pay: 1,
+            approval_blocked_reason: None,
+            expense_purchase_new_work: None,
+            expense_purchase_settle_existing: None,
+            updated_at: NOW,
+        }
+    }
+
+    #[test]
+    fn decoration_matrix_matches_retained_presentation() {
+        // Disabled: passthrough, byte-unchanged.
+        let mut row = work_row();
+        decorate_expense_work_row(&mut row, None);
+        assert_eq!(row, work_row());
+
+        // Granted: markers stamped, decide/post/pay preserved.
+        let mut row = work_row();
+        decorate_expense_work_row(
+            &mut row,
+            expense_presentation_flags(
+                PackageEnforcementMode::Enforced,
+                Some(&ExpensePurchasedAccess { new_work: true, settle_existing: true, history: true }),
+            ),
+        );
+        assert_eq!(row.expense_purchase_new_work, Some(1));
+        assert_eq!(row.expense_purchase_settle_existing, Some(1));
+        assert_eq!((row.can_decide, row.can_post, row.can_pay), (1, 1, 1));
+
+        // Settle denied: markers stamped, decide/post/pay zeroed.
+        let mut row = work_row();
+        decorate_expense_work_rows(
+            std::slice::from_mut(&mut row),
+            expense_presentation_flags(
+                PackageEnforcementMode::Enforced,
+                Some(&ExpensePurchasedAccess { new_work: true, settle_existing: false, history: true }),
+            ),
+        );
+        assert_eq!(row.expense_purchase_new_work, Some(1));
+        assert_eq!(row.expense_purchase_settle_existing, Some(0));
+        assert_eq!((row.can_decide, row.can_post, row.can_pay), (0, 0, 0));
+
+        // Generic map row: disabled adds nothing; settle denial
+        // stamps markers and zeroes existing can_* fields only.
+        let mut map = serde_json::Map::new();
+        map.insert("can_decide".into(), serde_json::json!(1));
+        decorate_expense_row_map(&mut map, None);
+        assert_eq!(map.len(), 1);
+        decorate_expense_row_map(
+            &mut map,
+            expense_presentation_flags(
+                PackageEnforcementMode::Shadow,
+                Some(&ExpensePurchasedAccess { new_work: false, settle_existing: false, history: true }),
+            ),
+        );
+        assert_eq!(map["expense_purchase_new_work"], serde_json::json!(0));
+        assert_eq!(map["expense_purchase_settle_existing"], serde_json::json!(0));
+        assert_eq!(map["can_decide"], serde_json::json!(0));
+        assert_eq!(map["can_post"], serde_json::json!(0));
+        assert_eq!(map["can_pay"], serde_json::json!(0));
+
+        // Purchase terms: absent (disabled) permits, explicit 0 denies.
+        assert!(expense_can_edit(None, true));
+        assert!(expense_can_edit(Some(1), true));
+        assert!(!expense_can_edit(Some(0), true));
+        assert!(!expense_can_edit(Some(1), false));
+        assert!(expense_can_review(None, true));
+        assert!(!expense_can_review(Some(0), true));
+        assert!(expense_can_review(Some(1), true));
+    }
+
+    #[tokio::test]
+    async fn decoration_after_wrapper_run_over_postgres() {
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            return;
+        }
+        fixture::with_database(2, |pool| async move {
+            setup(&pool).await;
+            let mut connection = pool.raw().acquire().await.unwrap();
+            let mut tx = connection.begin().await.unwrap();
+
+            // Shadow wrapper run returns the row; decoration with the
+            // shadow flags (all granted) stamps purchase markers and
+            // preserves decide/post/pay.
+            struct OneRow;
+            impl ExpensePurchasedReadRun<Vec<ExpenseWorkRow>> for OneRow {
+                fn run_expense_read<'a>(
+                    &'a self,
+                    _c: &'a mut PgConnection,
+                ) -> PgWorkFuture<'a, Vec<ExpenseWorkRow>, BusinessError> {
+                    Box::pin(async move { Ok(vec![work_row()]) })
+                }
+            }
+            let ports = StubPorts::default();
+            let mut rows = with_expense_purchased_read_with_mode(
+                &mut tx,
+                &ports,
+                &OneRow,
+                &actor(),
+                now(),
+                PackageEnforcementMode::Shadow,
+            )
+            .await
+            .unwrap();
+            let flags = expense_presentation_flags(
+                PackageEnforcementMode::Shadow,
+                Some(&ExpensePurchasedAccess { new_work: true, settle_existing: true, history: true }),
+            );
+            decorate_expense_work_rows(&mut rows, flags);
+            assert_eq!(rows[0].expense_purchase_new_work, Some(1));
+            assert_eq!(rows[0].expense_purchase_settle_existing, Some(1));
+            assert_eq!(rows[0].can_decide, 1);
+
+            // Disabled mode: decoration is a passthrough even though
+            // the wrapper ran (flags None).
+            let mut rows = with_expense_purchased_read_with_mode(
+                &mut tx,
+                &ports,
+                &OneRow,
+                &actor(),
+                now(),
+                PackageEnforcementMode::Disabled,
+            )
+            .await
+            .unwrap();
+            decorate_expense_work_rows(
+                &mut rows,
+                expense_presentation_flags(PackageEnforcementMode::Disabled, None),
+            );
+            assert_eq!(rows[0], work_row());
+            tx.rollback().await.unwrap();
+        })
+        .await;
+    }
+
 }
