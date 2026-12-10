@@ -34,8 +34,7 @@ const CLOSED_STATES: &str = "('closed','completed','expired','terminated','archi
 /// Owner SQL for the bounded inspection-source read. This is the byte-identical
 /// native replacement for the TypeScript `findInspectionSource` SELECT; the
 /// document id and selected Company are the only two binds and both stay here.
-const INSPECTION_SOURCE_SQL: &str =
-    "SELECT i.id,i.version::int version FROM legal_items i JOIN legal_documents d \
+const INSPECTION_SOURCE_SQL: &str = "SELECT i.id,i.version::int version FROM legal_items i JOIN legal_documents d \
      ON d.item_id=i.id WHERE d.id=$1 AND i.company_id=$2";
 
 const CLEAN_DOCUMENT: &str = "(d.object_key IS NULL OR EXISTS(\
@@ -1126,7 +1125,9 @@ impl PgLegalAuxiliaryReads<'_> {
 /// Shared unavailable mapper for the owner HTTP adapter.
 pub fn legal_auxiliary_business_error(error: LegalAuxiliaryError) -> BusinessError {
     match error {
-        erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(error) => error,
+        erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(error) => {
+            error
+        }
         erpx_platform_runtime_server::public::postgres::PgTransactionError::Persistence(_) => {
             BusinessError::new(
                 FailureKind::Unavailable,

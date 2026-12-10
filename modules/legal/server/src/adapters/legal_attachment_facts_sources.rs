@@ -70,8 +70,11 @@ mod tests {
             "EXISTS(SELECT 1 FROM legal_items WHERE id=? AND company_id=? AND version=? AND state='active')"
         );
         let preservations = render_legal_file_preservations("attachment_links", "attachment_sets");
-        assert!(preservations
-            .starts_with("SELECT 1 FROM (\n    SELECT p.item_id FROM legal_file_preservations p"));
+        assert!(
+            preservations.starts_with(
+                "SELECT 1 FROM (\n    SELECT p.item_id FROM legal_file_preservations p"
+            )
+        );
         assert!(preservations.contains("FROM (attachment_links) link"));
         assert!(preservations.contains("JOIN (attachment_sets) set_row"));
         assert!(preservations.ends_with("  ) active LIMIT 1"));

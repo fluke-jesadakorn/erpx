@@ -57,8 +57,10 @@ mod tests {
             "054dba4eb26908ac6ec28cd79413f57a1490f2b6faf394ef207047c9b9b8c889"
         );
         let fields = legal_portal_image_fields_sql();
-        assert!(fields
-            .starts_with("'settings',(SELECT to_jsonb(settings) FROM legal_settings settings"));
+        assert!(
+            fields
+                .starts_with("'settings',(SELECT to_jsonb(settings) FROM legal_settings settings")
+        );
         assert!(fields.contains("'destructions',(SELECT jsonb_agg(to_jsonb(destruction)"));
         assert!(fields.contains("'comments',(SELECT jsonb_agg(to_jsonb(comment)"));
         assert!(fields.contains("'envelopes',(SELECT jsonb_agg(jsonb_build_object('envelope'"));

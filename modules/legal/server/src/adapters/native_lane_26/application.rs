@@ -19,11 +19,7 @@ pub type LaneFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, BusinessError
 /// The five owner-local facts behind one executed-copy detail read. Composition
 /// injects the Pg implementation; there is no permissive or default reader.
 pub trait ExecutedCopySource: Send + Sync {
-    fn list<'a>(
-        &'a self,
-        company: &'a str,
-        item: &'a str,
-    ) -> LaneFuture<'a, Vec<CopyHead>>;
+    fn list<'a>(&'a self, company: &'a str, item: &'a str) -> LaneFuture<'a, Vec<CopyHead>>;
     fn authors<'a>(
         &'a self,
         company: &'a str,
@@ -35,17 +31,9 @@ pub trait ExecutedCopySource: Send + Sync {
         company: &'a str,
         copy: &'a str,
     ) -> LaneFuture<'a, Vec<(String, ReviewRow)>>;
-    fn member<'a>(
-        &'a self,
-        company: &'a str,
-        item: &'a str,
-        user: &'a str,
-    ) -> LaneFuture<'a, bool>;
-    fn approval<'a>(
-        &'a self,
-        company: &'a str,
-        item: &'a str,
-    ) -> LaneFuture<'a, Option<i64>>;
+    fn member<'a>(&'a self, company: &'a str, item: &'a str, user: &'a str)
+    -> LaneFuture<'a, bool>;
+    fn approval<'a>(&'a self, company: &'a str, item: &'a str) -> LaneFuture<'a, Option<i64>>;
 }
 
 /// Company-scoped trust-material facts. The PDF verifier needs the approved
@@ -64,11 +52,7 @@ pub trait TrustMaterialSource: Send + Sync {
 /// outside this port: no Files port is available to this lane, so that read is
 /// deliberately retained in TypeScript rather than duplicated as owner SQL.
 pub trait CitationEvidenceSource: Send + Sync {
-    fn chunk<'a>(
-        &'a self,
-        company: &'a str,
-        id: &'a str,
-    ) -> LaneFuture<'a, Option<CitationChunk>>;
+    fn chunk<'a>(&'a self, company: &'a str, id: &'a str) -> LaneFuture<'a, Option<CitationChunk>>;
     fn text_approved<'a>(
         &'a self,
         company: &'a str,
@@ -97,7 +81,9 @@ pub async fn read_executed_copies(
     }
     let member = source.member(company, item, user).await?;
     let approval = source.approval(company, item).await?;
-    Ok(super::domain::project(item, member, approval, heads, authors, reviews))
+    Ok(super::domain::project(
+        item, member, approval, heads, authors, reviews,
+    ))
 }
 
 #[cfg(test)]
@@ -141,18 +127,20 @@ mod tests {
         ) -> LaneFuture<'a, bool> {
             let calls = &self.calls;
             Box::pin(async move {
-                calls.lock().unwrap().push(format!("member:{company}:{item}:{user}"));
+                calls
+                    .lock()
+                    .unwrap()
+                    .push(format!("member:{company}:{item}:{user}"));
                 Ok(true)
             })
         }
-        fn approval<'a>(
-            &'a self,
-            company: &'a str,
-            item: &'a str,
-        ) -> LaneFuture<'a, Option<i64>> {
+        fn approval<'a>(&'a self, company: &'a str, item: &'a str) -> LaneFuture<'a, Option<i64>> {
             let calls = &self.calls;
             Box::pin(async move {
-                calls.lock().unwrap().push(format!("approval:{company}:{item}"));
+                calls
+                    .lock()
+                    .unwrap()
+                    .push(format!("approval:{company}:{item}"));
                 Ok(Some(1))
             })
         }
@@ -166,7 +154,10 @@ mod tests {
             .expect("read");
         assert!(read.copies.is_empty());
         assert!(read.member);
-        assert_eq!(read.approval, Some(super::super::domain::ApprovalCycle { cycle: 1 }));
+        assert_eq!(
+            read.approval,
+            Some(super::super::domain::ApprovalCycle { cycle: 1 })
+        );
         let calls = fake.calls.lock().unwrap();
         assert!(calls.contains(&"list:company-1:item-1".to_owned()));
         assert!(calls.contains(&"member:company-1:item-1:user-1".to_owned()));

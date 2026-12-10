@@ -55,9 +55,7 @@ impl RuntimeHealthSource for PgRuntimeHealthSource {
                     Ok(RuntimeHealthTaskRow {
                         task: r.try_get("task").map_err(|_| corrupt())?,
                         heartbeat_at: r.try_get("heartbeat_at").map_err(|_| corrupt())?,
-                        last_success_at: r
-                            .try_get("last_success_at")
-                            .map_err(|_| corrupt())?,
+                        last_success_at: r.try_get("last_success_at").map_err(|_| corrupt())?,
                         failure_count: i64::from(
                             r.try_get::<i32, _>("failure_count")
                                 .map_err(|_| corrupt())?,
@@ -128,11 +126,8 @@ mod tests {
 
     #[test]
     fn capability_probe_binds_only_the_company() {
-        let dev = render_legal_capability_probe(&render_legal_runtime_predicate(
-            "$1",
-            false,
-            "TRUE",
-        ));
+        let dev =
+            render_legal_capability_probe(&render_legal_runtime_predicate("$1", false, "TRUE"));
         assert_eq!(
             dev,
             "SELECT 1 WHERE EXISTS(SELECT 1 FROM legal_settings runtime_legal_settings WHERE runtime_legal_settings.company_id=$1 AND runtime_legal_settings.enabled AND TRUE)"

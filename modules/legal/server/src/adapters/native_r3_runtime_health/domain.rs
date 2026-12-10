@@ -140,12 +140,27 @@ mod tests {
         };
         let envelope = serde_json::json!({"data": read});
         let object = envelope.as_object().expect("object");
-        let data = object.get("data").expect("data").as_object().expect("data object");
+        let data = object
+            .get("data")
+            .expect("data")
+            .as_object()
+            .expect("data object");
         assert_eq!(data.get("companyReady"), Some(&serde_json::json!(true)));
         assert!(!data.contains_key("company_ready"));
-        assert_eq!(data.get("notice"), Some(&serde_json::json!(RUNTIME_HEALTH_NOTICE)));
-        let task = data.get("tasks").expect("tasks").as_array().expect("task array");
-        let task = task.first().expect("one task").as_object().expect("task object");
+        assert_eq!(
+            data.get("notice"),
+            Some(&serde_json::json!(RUNTIME_HEALTH_NOTICE))
+        );
+        let task = data
+            .get("tasks")
+            .expect("tasks")
+            .as_array()
+            .expect("task array");
+        let task = task
+            .first()
+            .expect("one task")
+            .as_object()
+            .expect("task object");
         for key in [
             "task",
             "heartbeat_at",

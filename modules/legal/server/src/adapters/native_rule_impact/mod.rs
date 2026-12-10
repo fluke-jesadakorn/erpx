@@ -12,9 +12,7 @@ mod domain;
 mod http;
 mod postgres;
 
-pub use application::{
-    RuleImpactAuthority, RuleImpactSource, read_rule_impact,
-};
+pub use application::{RuleImpactAuthority, RuleImpactSource, read_rule_impact};
 pub use domain::{
     IMPACT_LIMIT, NOTICE, RULE_IMPACT_OPERATION, RuleHead, RuleImpactItem, RuleImpactRead,
     RuleImpactTarget, valid_id, valid_slug,

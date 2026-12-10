@@ -85,8 +85,14 @@ mod tests {
         let value = serde_json::to_value(&read).expect("serialize");
         let object = value.as_object().expect("object");
         assert_eq!(object.get("jobId"), Some(&serde_json::json!("job-1")));
-        assert!(!object.contains_key("result_json"), "result_json must be absent");
-        assert!(!object.contains_key("job_id"), "internal name must not leak");
+        assert!(
+            !object.contains_key("result_json"),
+            "result_json must be absent"
+        );
+        assert!(
+            !object.contains_key("job_id"),
+            "internal name must not leak"
+        );
         assert_eq!(object.get("result"), Some(&serde_json::json!({"ok": true})));
     }
 }

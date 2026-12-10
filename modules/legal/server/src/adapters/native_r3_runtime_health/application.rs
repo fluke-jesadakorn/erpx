@@ -11,7 +11,7 @@ use std::{future::Future, pin::Pin};
 use erpx_platform_shared_server::public::{BusinessError, Clock, FailureKind};
 
 use super::domain::{
-    RuntimeHealthRead, RuntimeHealthTask, RuntimeHealthTaskRow, RUNTIME_HEALTH_NOTICE,
+    RUNTIME_HEALTH_NOTICE, RuntimeHealthRead, RuntimeHealthTask, RuntimeHealthTaskRow,
     STALE_AFTER_MILLIS, valid_feature_predicate,
 };
 

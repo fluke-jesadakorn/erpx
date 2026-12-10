@@ -21,9 +21,7 @@ use super::{
     application::{
         CitationEvidenceSource, ExecutedCopySource, TrustMaterialSource, read_executed_copies,
     },
-    domain::{
-        CitationChunk, LaneTarget, TrustMaterial, TrustMaterialDetail, valid_id, valid_slug,
-    },
+    domain::{CitationChunk, LaneTarget, TrustMaterial, TrustMaterialDetail, valid_id, valid_slug},
     postgres::{PgCitationEvidenceSource, PgExecutedCopySource, PgTrustMaterialSource},
 };
 
@@ -60,7 +58,10 @@ impl CitationEvidenceSource for UnavailableCitationSource {
 }
 
 impl TrustMaterialSource for UnavailableTrustSource {
-    fn approved<'a>(&'a self, _company: &'a str) -> super::application::LaneFuture<'a, Vec<TrustMaterial>> {
+    fn approved<'a>(
+        &'a self,
+        _company: &'a str,
+    ) -> super::application::LaneFuture<'a, Vec<TrustMaterial>> {
         Box::pin(async { Err(unavailable()) })
     }
     fn material<'a>(
@@ -219,13 +220,22 @@ fn sources_for_one_pool(
 pub fn router(pool: DatabasePool, targets: Vec<LaneTarget>) -> Result<Router, BusinessError> {
     let (reader, trust, citation) = sources_for_one_pool(pool);
     let copies = configure_targets(
-        targets.iter().map(|target| (target.clone(), reader.clone())).collect(),
+        targets
+            .iter()
+            .map(|target| (target.clone(), reader.clone()))
+            .collect(),
     )?;
     let trust = configure_targets(
-        targets.iter().map(|target| (target.clone(), trust.clone())).collect(),
+        targets
+            .iter()
+            .map(|target| (target.clone(), trust.clone()))
+            .collect(),
     )?;
     let citation = configure_targets(
-        targets.into_iter().map(|target| (target, citation.clone())).collect(),
+        targets
+            .into_iter()
+            .map(|target| (target, citation.clone()))
+            .collect(),
     )?;
     Ok(into_router(copies, trust, citation))
 }
@@ -252,13 +262,22 @@ fn router_with_all_sources(
     targets: Vec<LaneTarget>,
 ) -> Result<Router, BusinessError> {
     let copies = configure_targets(
-        targets.iter().map(|target| (target.clone(), reader.clone())).collect(),
+        targets
+            .iter()
+            .map(|target| (target.clone(), reader.clone()))
+            .collect(),
     )?;
     let trust = configure_targets(
-        targets.iter().map(|target| (target.clone(), trust.clone())).collect(),
+        targets
+            .iter()
+            .map(|target| (target.clone(), trust.clone()))
+            .collect(),
     )?;
     let citation = configure_targets(
-        targets.into_iter().map(|target| (target, citation.clone())).collect(),
+        targets
+            .into_iter()
+            .map(|target| (target, citation.clone()))
+            .collect(),
     )?;
     Ok(into_router(copies, trust, citation))
 }
@@ -436,7 +455,7 @@ mod tests {
     use std::sync::Mutex;
 
     use super::*;
-    use erpx_platform_runtime_server::public::http_support::body::{to_bytes, Body};
+    use erpx_platform_runtime_server::public::http_support::body::{Body, to_bytes};
 
     /// Reader-injection fake: records its own tag when the handler reaches it,
     /// so a request proves which Holding reader the state map selected.
@@ -450,7 +469,8 @@ mod tests {
             &'a self,
             _company: &'a str,
             _item: &'a str,
-        ) -> super::super::application::LaneFuture<'a, Vec<super::super::domain::CopyHead>> {
+        ) -> super::super::application::LaneFuture<'a, Vec<super::super::domain::CopyHead>>
+        {
             Box::pin(async { Ok(Vec::new()) })
         }
         fn authors<'a>(
@@ -458,14 +478,16 @@ mod tests {
             _company: &'a str,
             _item: &'a str,
             _copy: &'a str,
-        ) -> super::super::application::LaneFuture<'a, Option<super::super::domain::CopyAuthors>> {
+        ) -> super::super::application::LaneFuture<'a, Option<super::super::domain::CopyAuthors>>
+        {
             Box::pin(async { Ok(None) })
         }
         fn reviews<'a>(
             &'a self,
             _company: &'a str,
             _copy: &'a str,
-        ) -> super::super::application::LaneFuture<'a, Vec<(String, super::super::domain::ReviewRow)>> {
+        ) -> super::super::application::LaneFuture<'a, Vec<(String, super::super::domain::ReviewRow)>>
+        {
             Box::pin(async { Ok(Vec::new()) })
         }
         fn member<'a>(
@@ -501,10 +523,16 @@ mod tests {
 
     #[test]
     fn error_mapping_matches_failure_kinds() {
-        assert_eq!(status(FailureKind::InvalidInput), StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(
+            status(FailureKind::InvalidInput),
+            StatusCode::UNPROCESSABLE_ENTITY
+        );
         assert_eq!(status(FailureKind::Forbidden), StatusCode::FORBIDDEN);
         assert_eq!(status(FailureKind::NotFound), StatusCode::NOT_FOUND);
-        assert_eq!(status(FailureKind::Unavailable), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(
+            status(FailureKind::Unavailable),
+            StatusCode::SERVICE_UNAVAILABLE
+        );
         assert_eq!(invalid().code, "NATIVE_LEGAL_COPY_READ_REQUEST_INVALID");
         assert_eq!(unavailable().kind, FailureKind::Unavailable);
     }
@@ -542,7 +570,10 @@ mod tests {
         let north_key = ("north.jesadakorn.com".to_owned(), "northstar".to_owned());
         assert!(Arc::ptr_eq(&configured[&acme_key], &acme));
         assert!(Arc::ptr_eq(&configured[&north_key], &north));
-        assert!(!Arc::ptr_eq(&configured[&acme_key], &configured[&north_key]));
+        assert!(!Arc::ptr_eq(
+            &configured[&acme_key],
+            &configured[&north_key]
+        ));
 
         // The reader-injection path is also used by router_for_holdings: each
         // Holding key resolves to its own reader when the handler runs.
@@ -625,8 +656,14 @@ mod tests {
             ),
         ];
         let trust = configure_targets(targets).expect("trust targets");
-        assert!(Arc::ptr_eq(&trust[&("acme.jesadakorn.com".to_owned(), "acme".to_owned())], &acme));
-        assert!(Arc::ptr_eq(&trust[&("north.jesadakorn.com".to_owned(), "northstar".to_owned())], &north));
+        assert!(Arc::ptr_eq(
+            &trust[&("acme.jesadakorn.com".to_owned(), "acme".to_owned())],
+            &acme
+        ));
+        assert!(Arc::ptr_eq(
+            &trust[&("north.jesadakorn.com".to_owned(), "northstar".to_owned())],
+            &north
+        ));
         let state = Arc::new(LaneState {
             targets: BTreeMap::new(),
             trust,
@@ -637,13 +674,11 @@ mod tests {
             ("acme", "acme.jesadakorn.com"),
             ("northstar", "north.jesadakorn.com"),
         ] {
-            let response = trust_approved(
-                State(state.clone()),
-                Path(slug.to_owned()),
-                request(host),
-            )
-            .await;
-            let body = to_bytes(response.into_body(), usize::MAX).await.expect("body");
+            let response =
+                trust_approved(State(state.clone()), Path(slug.to_owned()), request(host)).await;
+            let body = to_bytes(response.into_body(), usize::MAX)
+                .await
+                .expect("body");
             let value: serde_json::Value = serde_json::from_slice(&body).expect("json");
             assert_eq!(value["materials"][0]["id"], slug_to_tag(slug));
         }
@@ -749,7 +784,9 @@ mod tests {
                 request(host),
             )
             .await;
-            let body = to_bytes(response.into_body(), usize::MAX).await.expect("body");
+            let body = to_bytes(response.into_body(), usize::MAX)
+                .await
+                .expect("body");
             let value: serde_json::Value = serde_json::from_slice(&body).expect("json");
             assert_eq!(value["chunk"]["id"], "chunk-1");
             assert_eq!(value["chunk"]["page"], 3);
@@ -770,7 +807,9 @@ mod tests {
                 request(host),
             )
             .await;
-            let body = to_bytes(response.into_body(), usize::MAX).await.expect("body");
+            let body = to_bytes(response.into_body(), usize::MAX)
+                .await
+                .expect("body");
             let value: serde_json::Value = serde_json::from_slice(&body).expect("json");
             assert_eq!(value["approved"], true);
         }

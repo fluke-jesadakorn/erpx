@@ -166,7 +166,9 @@ impl ExecutedCopySource for PgExecutedCopySource {
                     let id: String = r.try_get("id").map_err(|_| unavailable())?;
                     let row = ReviewRow {
                         id: id.clone(),
-                        executed_copy_id: r.try_get("executed_copy_id").map_err(|_| unavailable())?,
+                        executed_copy_id: r
+                            .try_get("executed_copy_id")
+                            .map_err(|_| unavailable())?,
                         item_version: r.try_get("item_version").map_err(|_| unavailable())?,
                         decision: r.try_get("decision").map_err(|_| unavailable())?,
                         checks: r.try_get("checks").map_err(|_| unavailable())?,
@@ -202,11 +204,7 @@ impl ExecutedCopySource for PgExecutedCopySource {
         })
     }
 
-    fn approval<'a>(
-        &'a self,
-        company: &'a str,
-        item: &'a str,
-    ) -> LaneFuture<'a, Option<i64>> {
+    fn approval<'a>(&'a self, company: &'a str, item: &'a str) -> LaneFuture<'a, Option<i64>> {
         let pool = self.pool.clone();
         let company = company.to_owned();
         let item = item.to_owned();
@@ -303,11 +301,7 @@ impl PgCitationEvidenceSource {
 }
 
 impl CitationEvidenceSource for PgCitationEvidenceSource {
-    fn chunk<'a>(
-        &'a self,
-        company: &'a str,
-        id: &'a str,
-    ) -> LaneFuture<'a, Option<CitationChunk>> {
+    fn chunk<'a>(&'a self, company: &'a str, id: &'a str) -> LaneFuture<'a, Option<CitationChunk>> {
         let pool = self.pool.clone();
         let company = company.to_owned();
         let id = id.to_owned();
@@ -326,9 +320,7 @@ impl CitationEvidenceSource for PgCitationEvidenceSource {
                     page_mapping: r.try_get("page_mapping").map_err(|_| unavailable())?,
                     section: r.try_get("section").map_err(|_| unavailable())?,
                     text: r.try_get("text").map_err(|_| unavailable())?,
-                    document_checksum: r
-                        .try_get("document_checksum")
-                        .map_err(|_| unavailable())?,
+                    document_checksum: r.try_get("document_checksum").map_err(|_| unavailable())?,
                 })
             })
             .transpose()

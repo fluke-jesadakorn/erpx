@@ -58,7 +58,10 @@ mod tests {
             "6c3f2c717b8f1a81355e5f51fac148bed137a22d0604773e9284e2b24ba69e41"
         );
         assert_eq!(
-            render_queued_job_source("legal_ai_proposals", "NULL::text document_id,NULL::text checksum"),
+            render_queued_job_source(
+                "legal_ai_proposals",
+                "NULL::text document_id,NULL::text checksum"
+            ),
             "SELECT p.item_id,i.company_id,p.actor_json,to_jsonb(p)::text image,NULL::text document_id,NULL::text checksum FROM legal_ai_proposals p JOIN legal_items i ON i.id=p.item_id WHERE p.id=?"
         );
         assert_eq!(
@@ -69,16 +72,20 @@ mod tests {
             queued_processing_source_guard(),
             "NOT EXISTS(SELECT 1 FROM legal_destructions x WHERE x.item_id=d.item_id AND x.state='executing')"
         );
-        assert!(!render_queued_job_source(
-            "legal_ai_proposals",
-            "NULL::text document_id,NULL::text checksum"
-        )
-        .contains("{table}"));
-        assert!(!render_queued_job_source(
-            "legal_ai_proposals",
-            "NULL::text document_id,NULL::text checksum"
-        )
-        .contains("{documentColumns}"));
+        assert!(
+            !render_queued_job_source(
+                "legal_ai_proposals",
+                "NULL::text document_id,NULL::text checksum"
+            )
+            .contains("{table}")
+        );
+        assert!(
+            !render_queued_job_source(
+                "legal_ai_proposals",
+                "NULL::text document_id,NULL::text checksum"
+            )
+            .contains("{documentColumns}")
+        );
         for write in [
             "INSERT INTO",
             "DELETE FROM",

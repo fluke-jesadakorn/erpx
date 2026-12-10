@@ -1,7 +1,9 @@
 use std::future::Future;
 
 use erpx_platform_runtime_server::public::postgres::{PersistenceError, PgTransactionError};
-use erpx_platform_shared_server::public::{BusinessError, CompanyId, FailureKind, HoldingId, UserId};
+use erpx_platform_shared_server::public::{
+    BusinessError, CompanyId, FailureKind, HoldingId, UserId,
+};
 use sqlx::{Connection, PgConnection};
 
 use crate::{

@@ -144,9 +144,7 @@ fn configure_targets(
     Ok(configured)
 }
 
-fn into_router(
-    targets: BTreeMap<(String, String), Arc<dyn ProcessingStatusSource>>,
-) -> Router {
+fn into_router(targets: BTreeMap<(String, String), Arc<dyn ProcessingStatusSource>>) -> Router {
     Router::new()
         .route(
             "/api/v1/holdings/{holding_slug}/legal/processing/{id}",
@@ -156,9 +154,15 @@ fn into_router(
 }
 
 /// Build the native read router with one pool shared by all registered targets.
-pub fn router(pool: DatabasePool, targets: Vec<ProcessingStatusTarget>) -> Result<Router, BusinessError> {
+pub fn router(
+    pool: DatabasePool,
+    targets: Vec<ProcessingStatusTarget>,
+) -> Result<Router, BusinessError> {
     let reader: Arc<dyn ProcessingStatusSource> = Arc::new(PgProcessingStatusSource::new(pool));
-    let targets = targets.into_iter().map(|target| (target, reader.clone())).collect();
+    let targets = targets
+        .into_iter()
+        .map(|target| (target, reader.clone()))
+        .collect();
     Ok(into_router(configure_targets(targets)?))
 }
 
@@ -171,7 +175,8 @@ pub fn router_for_holdings(
     let readers = targets
         .into_iter()
         .map(|(target, pool)| {
-            let reader: Arc<dyn ProcessingStatusSource> = Arc::new(PgProcessingStatusSource::new(pool));
+            let reader: Arc<dyn ProcessingStatusSource> =
+                Arc::new(PgProcessingStatusSource::new(pool));
             (target, reader)
         })
         .collect();
@@ -183,7 +188,10 @@ pub fn router_with_reader(
     reader: Arc<dyn ProcessingStatusSource>,
     targets: Vec<ProcessingStatusTarget>,
 ) -> Result<Router, BusinessError> {
-    let targets = targets.into_iter().map(|target| (target, reader.clone())).collect();
+    let targets = targets
+        .into_iter()
+        .map(|target| (target, reader.clone()))
+        .collect();
     Ok(into_router(configure_targets(targets)?))
 }
 
@@ -222,10 +230,10 @@ async fn current(
 mod tests {
     use std::sync::Mutex;
 
-    use super::*;
-    use erpx_platform_runtime_server::public::http_support::body::Body;
     use super::super::application::ProcessingStatusFuture;
     use super::super::domain::ProcessingStatusRead;
+    use super::*;
+    use erpx_platform_runtime_server::public::http_support::body::Body;
 
     struct TaggedReader {
         tag: &'static str,
@@ -278,13 +286,18 @@ mod tests {
     fn error_mapping_and_configuration() {
         assert_eq!(status(FailureKind::Forbidden), StatusCode::FORBIDDEN);
         assert_eq!(status(FailureKind::NotFound), StatusCode::NOT_FOUND);
-        assert_eq!(invalid().code, "NATIVE_LEGAL_PROCESSING_STATUS_REQUEST_INVALID");
+        assert_eq!(
+            invalid().code,
+            "NATIVE_LEGAL_PROCESSING_STATUS_REQUEST_INVALID"
+        );
         assert_eq!(unavailable().kind, FailureKind::Unavailable);
         let reader: Arc<dyn ProcessingStatusSource> = Arc::new(TaggedReader {
             tag: "reader",
             seen: Arc::new(Mutex::new(Vec::new())),
         });
-        assert!(router_with_reader(reader.clone(), vec![target("acme.jesadakorn.com", "acme")]).is_ok());
+        assert!(
+            router_with_reader(reader.clone(), vec![target("acme.jesadakorn.com", "acme")]).is_ok()
+        );
         assert_eq!(
             router_with_reader(
                 reader,
@@ -349,11 +362,36 @@ mod tests {
                 .expect("targets"),
         });
         for (host, id, accessible, status_code) in [
-            ("other.jesadakorn.com", "job-1", "true", StatusCode::NOT_FOUND),
-            ("acme.jesadakorn.com", "bad id!", "true", StatusCode::UNPROCESSABLE_ENTITY),
-            ("acme.jesadakorn.com", "job-1", "false", StatusCode::FORBIDDEN),
-            ("acme.jesadakorn.com", "job-1", "maybe", StatusCode::UNPROCESSABLE_ENTITY),
-            ("acme.jesadakorn.com", "job-1", "", StatusCode::UNPROCESSABLE_ENTITY),
+            (
+                "other.jesadakorn.com",
+                "job-1",
+                "true",
+                StatusCode::NOT_FOUND,
+            ),
+            (
+                "acme.jesadakorn.com",
+                "bad id!",
+                "true",
+                StatusCode::UNPROCESSABLE_ENTITY,
+            ),
+            (
+                "acme.jesadakorn.com",
+                "job-1",
+                "false",
+                StatusCode::FORBIDDEN,
+            ),
+            (
+                "acme.jesadakorn.com",
+                "job-1",
+                "maybe",
+                StatusCode::UNPROCESSABLE_ENTITY,
+            ),
+            (
+                "acme.jesadakorn.com",
+                "job-1",
+                "",
+                StatusCode::UNPROCESSABLE_ENTITY,
+            ),
         ] {
             let response = current(
                 State(state.clone()),

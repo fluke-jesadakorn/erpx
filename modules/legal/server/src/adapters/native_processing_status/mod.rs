@@ -13,9 +13,7 @@ mod domain;
 mod http;
 mod postgres;
 
-pub use application::{
-    ProcessingStatusAuthority, ProcessingStatusSource, read_processing_status,
-};
+pub use application::{ProcessingStatusAuthority, ProcessingStatusSource, read_processing_status};
 pub use domain::{
     PROCESSING_STATUS_OPERATION, ProcessingStatusRead, ProcessingStatusTarget, valid_id, valid_slug,
 };

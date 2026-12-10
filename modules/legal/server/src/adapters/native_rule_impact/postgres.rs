@@ -8,8 +8,8 @@ use erpx_platform_runtime_server::public::postgres::DatabasePool;
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use sqlx::Row;
 
-use super::application::RuleImpactSource;
 use super::application::RuleImpactFuture;
+use super::application::RuleImpactSource;
 use super::domain::{IMPACT_LIMIT, RuleHead, RuleImpactItem};
 
 /// Bounded point witness for the selected rule. The Company bind is the owner's

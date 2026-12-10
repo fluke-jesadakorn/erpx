@@ -71,8 +71,12 @@ impl ProcessingStatusSource for PgProcessingStatusSource {
                 let error = r
                     .try_get::<Option<String>, _>("error")
                     .map_err(|_| corrupt())?;
-                if raw.as_ref().is_some_and(|v| v.len() > RESULT_LIMIT as usize)
-                    || error.as_ref().is_some_and(|v| v.len() > RESULT_LIMIT as usize)
+                if raw
+                    .as_ref()
+                    .is_some_and(|v| v.len() > RESULT_LIMIT as usize)
+                    || error
+                        .as_ref()
+                        .is_some_and(|v| v.len() > RESULT_LIMIT as usize)
                 {
                     return Err(corrupt());
                 }
@@ -109,7 +113,10 @@ mod tests {
 
     #[test]
     fn statement_is_fixed_and_company_scoped() {
-        assert!(SQL_STATUS.contains("company_id=$2"), "missing Company scope");
+        assert!(
+            SQL_STATUS.contains("company_id=$2"),
+            "missing Company scope"
+        );
         assert!(!SQL_STATUS.contains('?'), "placeholder must be $n");
         assert!(SQL_STATUS.contains("attempts::bigint attempts"));
         assert!(SQL_STATUS.contains("result_json"));

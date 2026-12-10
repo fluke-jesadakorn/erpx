@@ -52,10 +52,13 @@ pub async fn read_processing_status(
     company: &str,
     id: &str,
 ) -> Result<ProcessingStatusRead, BusinessError> {
-    let read = source
-        .status(company, id)
-        .await?
-        .ok_or_else(|| BusinessError::new(FailureKind::NotFound, "LEGAL_NOT_FOUND", "Processing job unavailable."))?;
+    let read = source.status(company, id).await?.ok_or_else(|| {
+        BusinessError::new(
+            FailureKind::NotFound,
+            "LEGAL_NOT_FOUND",
+            "Processing job unavailable.",
+        )
+    })?;
     if !authority.item_accessible {
         return Err(denied());
     }

@@ -83,10 +83,13 @@ pub async fn read_rule_impact(
     id: &str,
 ) -> Result<RuleImpactRead, BusinessError> {
     authorize(source, authority, company).await?;
-    let rule = source
-        .rule(company, id)
-        .await?
-        .ok_or_else(|| BusinessError::new(FailureKind::NotFound, "LEGAL_NOT_FOUND", "Rule unavailable."))?;
+    let rule = source.rule(company, id).await?.ok_or_else(|| {
+        BusinessError::new(
+            FailureKind::NotFound,
+            "LEGAL_NOT_FOUND",
+            "Rule unavailable.",
+        )
+    })?;
     if rule.kind != "rule" {
         return Err(BusinessError::new(
             FailureKind::InvalidInput,
@@ -94,7 +97,9 @@ pub async fn read_rule_impact(
             "Choose a jurisdiction rule.",
         ));
     }
-    let items = source.impacts(company, branch, department, user, id).await?;
+    let items = source
+        .impacts(company, branch, department, user, id)
+        .await?;
     Ok(RuleImpactRead {
         rule_id: id.to_owned(),
         rule_version: rule.version,
@@ -125,7 +130,11 @@ mod tests {
                 Ok(enabled)
             })
         }
-        fn rule<'a>(&'a self, company: &'a str, id: &'a str) -> RuleImpactFuture<'a, Option<RuleHead>> {
+        fn rule<'a>(
+            &'a self,
+            company: &'a str,
+            id: &'a str,
+        ) -> RuleImpactFuture<'a, Option<RuleHead>> {
             let calls = &self.calls;
             let rule = &self.rule;
             Box::pin(async move {
@@ -197,7 +206,9 @@ mod tests {
         let calls = fake.calls.lock().unwrap();
         assert!(calls.contains(&"enabled:company-1".to_owned()));
         assert!(calls.contains(&"rule:company-1:rule-1".to_owned()));
-        assert!(calls.contains(&"impacts:company-1:Some(\"branch-1\"):None:user-1:rule-1".to_owned()));
+        assert!(
+            calls.contains(&"impacts:company-1:Some(\"branch-1\"):None:user-1:rule-1".to_owned())
+        );
     }
 
     #[tokio::test]
@@ -219,7 +230,14 @@ mod tests {
             .unwrap_err();
         assert_eq!(error.code, "PACKAGE_REQUIRED");
         assert_eq!(error.kind, FailureKind::Forbidden);
-        assert!(!fake.calls.lock().unwrap().iter().any(|c| c.starts_with("rule:")));
+        assert!(
+            !fake
+                .calls
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|c| c.starts_with("rule:"))
+        );
 
         let fake = Fake {
             enabled: false,
@@ -245,6 +263,13 @@ mod tests {
             .await
             .unwrap_err();
         assert_eq!(error.code, "LEGAL_REQUEST_INVALID");
-        assert!(!fake.calls.lock().unwrap().iter().any(|c| c.starts_with("impacts:")));
+        assert!(
+            !fake
+                .calls
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|c| c.starts_with("impacts:"))
+        );
     }
 }

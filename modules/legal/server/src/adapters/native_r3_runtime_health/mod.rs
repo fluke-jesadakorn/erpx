@@ -17,8 +17,8 @@ pub use application::{
     RuntimeHealthAuthority, RuntimeHealthFuture, RuntimeHealthSource, read_runtime_health,
 };
 pub use domain::{
-    FEATURE_PREDICATE_MAX, RUNTIME_HEALTH_NOTICE, RUNTIME_HEALTH_OPERATION, STALE_AFTER_MILLIS,
-    RuntimeHealthRead, RuntimeHealthTask, RuntimeHealthTaskRow, RuntimeHealthTarget,
+    FEATURE_PREDICATE_MAX, RUNTIME_HEALTH_NOTICE, RUNTIME_HEALTH_OPERATION, RuntimeHealthRead,
+    RuntimeHealthTarget, RuntimeHealthTask, RuntimeHealthTaskRow, STALE_AFTER_MILLIS,
     valid_feature_predicate, valid_slug,
 };
 pub use http::{router, router_for_holdings, router_with_source};

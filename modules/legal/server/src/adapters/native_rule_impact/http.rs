@@ -28,7 +28,8 @@ const CONTEXT_USER: HeaderName = HeaderName::from_static("x-erpx-context-user");
 const CONTEXT_BRANCH: HeaderName = HeaderName::from_static("x-erpx-context-branch");
 const CONTEXT_DEPARTMENT: HeaderName = HeaderName::from_static("x-erpx-context-department");
 const AUTHORITY_ENABLED: HeaderName = HeaderName::from_static("x-erpx-legal-rule-impact-enabled");
-const AUTHORITY_PURCHASED: HeaderName = HeaderName::from_static("x-erpx-legal-rule-impact-purchased");
+const AUTHORITY_PURCHASED: HeaderName =
+    HeaderName::from_static("x-erpx-legal-rule-impact-purchased");
 
 struct LaneState {
     targets: BTreeMap<(String, String), Arc<dyn RuleImpactSource>>,
@@ -150,9 +151,7 @@ fn configure_targets(
     Ok(configured)
 }
 
-fn into_router(
-    targets: BTreeMap<(String, String), Arc<dyn RuleImpactSource>>,
-) -> Router {
+fn into_router(targets: BTreeMap<(String, String), Arc<dyn RuleImpactSource>>) -> Router {
     Router::new()
         .route(
             "/api/v1/holdings/{holding_slug}/legal/rule-impact/{id}",
@@ -164,7 +163,10 @@ fn into_router(
 /// Build the native read router with one pool shared by all registered targets.
 pub fn router(pool: DatabasePool, targets: Vec<RuleImpactTarget>) -> Result<Router, BusinessError> {
     let reader: Arc<dyn RuleImpactSource> = Arc::new(PgRuleImpactSource::new(pool));
-    let targets = targets.into_iter().map(|target| (target, reader.clone())).collect();
+    let targets = targets
+        .into_iter()
+        .map(|target| (target, reader.clone()))
+        .collect();
     Ok(into_router(configure_targets(targets)?))
 }
 
@@ -189,7 +191,10 @@ pub fn router_with_reader(
     reader: Arc<dyn RuleImpactSource>,
     targets: Vec<RuleImpactTarget>,
 ) -> Result<Router, BusinessError> {
-    let targets = targets.into_iter().map(|target| (target, reader.clone())).collect();
+    let targets = targets
+        .into_iter()
+        .map(|target| (target, reader.clone()))
+        .collect();
     Ok(into_router(configure_targets(targets)?))
 }
 
@@ -242,10 +247,10 @@ async fn current(
 mod tests {
     use std::sync::Mutex;
 
+    use super::super::application::RuleImpactFuture;
+    use super::super::domain::{RuleHead, RuleImpactItem};
     use super::*;
     use erpx_platform_runtime_server::public::http_support::body::Body;
-    use super::super::domain::{RuleHead, RuleImpactItem};
-    use super::super::application::RuleImpactFuture;
 
     struct TaggedReader {
         tag: &'static str,
@@ -370,10 +375,13 @@ mod tests {
             .await;
             assert_eq!(response.status(), StatusCode::OK);
         }
-        assert_eq!(*seen.lock().unwrap(), vec![
-            "reader-acme:company-1:rule-1".to_owned(),
-            "reader-north:company-1:rule-1".to_owned(),
-        ]);
+        assert_eq!(
+            *seen.lock().unwrap(),
+            vec![
+                "reader-acme:company-1:rule-1".to_owned(),
+                "reader-north:company-1:rule-1".to_owned(),
+            ]
+        );
     }
 
     #[tokio::test]
@@ -393,11 +401,41 @@ mod tests {
             .expect("targets"),
         });
         for (host, id, enabled, purchased, status_code) in [
-            ("other.jesadakorn.com", "rule-1", "true", "true", StatusCode::NOT_FOUND),
-            ("acme.jesadakorn.com", "bad id!", "true", "true", StatusCode::UNPROCESSABLE_ENTITY),
-            ("acme.jesadakorn.com", "rule-1", "true", "false", StatusCode::FORBIDDEN),
-            ("acme.jesadakorn.com", "rule-1", "maybe", "true", StatusCode::UNPROCESSABLE_ENTITY),
-            ("acme.jesadakorn.com", "rule-1", "true", "", StatusCode::UNPROCESSABLE_ENTITY),
+            (
+                "other.jesadakorn.com",
+                "rule-1",
+                "true",
+                "true",
+                StatusCode::NOT_FOUND,
+            ),
+            (
+                "acme.jesadakorn.com",
+                "bad id!",
+                "true",
+                "true",
+                StatusCode::UNPROCESSABLE_ENTITY,
+            ),
+            (
+                "acme.jesadakorn.com",
+                "rule-1",
+                "true",
+                "false",
+                StatusCode::FORBIDDEN,
+            ),
+            (
+                "acme.jesadakorn.com",
+                "rule-1",
+                "maybe",
+                "true",
+                StatusCode::UNPROCESSABLE_ENTITY,
+            ),
+            (
+                "acme.jesadakorn.com",
+                "rule-1",
+                "true",
+                "",
+                StatusCode::UNPROCESSABLE_ENTITY,
+            ),
         ] {
             let response = current(
                 State(state.clone()),

@@ -690,7 +690,9 @@ pub fn legal_retention(connection: &mut PgConnection) -> PgLegalRetention<'_> {
 /// Map an owner error for the transport.
 pub fn legal_retention_business_error(error: RetentionError) -> BusinessError {
     match error {
-        erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(error) => error,
+        erpx_platform_runtime_server::public::postgres::PgTransactionError::Business(error) => {
+            error
+        }
         erpx_platform_runtime_server::public::postgres::PgTransactionError::Persistence(_) => {
             BusinessError::new(
                 FailureKind::Unavailable,

@@ -112,13 +112,18 @@ fn ok(value: Value) -> Response {
     response
 }
 
-fn unique_header<'a>(headers: &'a HeaderMap, name: HeaderName) -> Result<Option<&'a str>, BusinessError> {
+fn unique_header<'a>(
+    headers: &'a HeaderMap,
+    name: HeaderName,
+) -> Result<Option<&'a str>, BusinessError> {
     let mut values = headers.get_all(name).iter();
     let first = values.next();
     if values.next().is_some() {
         return Err(invalid());
     }
-    first.map(|value| value.to_str().map_err(|_| invalid())).transpose()
+    first
+        .map(|value| value.to_str().map_err(|_| invalid()))
+        .transpose()
 }
 
 fn valid_origin(origin: &str) -> bool {
@@ -146,10 +151,7 @@ fn configure_targets(
             || target.holding_slug.is_empty()
             || !valid_origin(&target.origin)
             || configured
-                .insert(
-                    (target.host.clone(), target.holding_slug.clone()),
-                    target,
-                )
+                .insert((target.host.clone(), target.holding_slug.clone()), target)
                 .is_some()
         {
             return Err(BusinessError::invalid(
@@ -195,15 +197,18 @@ async fn parse_command(
             "Use the application origin.",
         ));
     }
-    let key = unique_header(request.headers(), HeaderName::from_static("idempotency-key"))?
-        .filter(|value| !value.is_empty())
-        .ok_or_else(|| {
-            BusinessError::invalid(
-                "COMMAND_KEY_REQUIRED",
-                "Use a valid Idempotency-Key for this action.",
-            )
-        })
-        .and_then(CommandKey::new)?;
+    let key = unique_header(
+        request.headers(),
+        HeaderName::from_static("idempotency-key"),
+    )?
+    .filter(|value| !value.is_empty())
+    .ok_or_else(|| {
+        BusinessError::invalid(
+            "COMMAND_KEY_REQUIRED",
+            "Use a valid Idempotency-Key for this action.",
+        )
+    })
+    .and_then(CommandKey::new)?;
     if let Some(length) = unique_header(request.headers(), header::CONTENT_LENGTH)?
         && length
             .parse::<usize>()
@@ -243,9 +248,15 @@ pub fn admit(command: &NativeLegalCommand) -> Result<(), BusinessError> {
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.'))
         || command.record_id.is_empty()
         || command.record_id.len() > 200
-        || command.record_id.bytes().any(|byte| byte.is_ascii_control())
+        || command
+            .record_id
+            .bytes()
+            .any(|byte| byte.is_ascii_control())
         || command.request_hash.len() != 64
-        || !command.request_hash.bytes().all(|byte| byte.is_ascii_hexdigit())
+        || !command
+            .request_hash
+            .bytes()
+            .all(|byte| byte.is_ascii_hexdigit())
         || !command.authority.is_object()
         || command.result.to_string().len() > 64 * 1024
         || command.authority.to_string().len() > 16 * 1024
@@ -438,7 +449,9 @@ mod tests {
     fn accepts_a_valid_command_and_fails_closed_on_missing_context() {
         let backend = Arc::new(Backend::default());
         let configured = configure_targets(vec![target(backend.clone())]).unwrap();
-        let state = Arc::new(LegalNativeCommandState { targets: configured });
+        let state = Arc::new(LegalNativeCommandState {
+            targets: configured,
+        });
         let response = block_on(native_command(
             State(state.clone()),
             Path("acme".to_owned()),
@@ -473,10 +486,8 @@ mod tests {
         let backend = Arc::new(Backend::default());
         assert!(native_legal_command_router(vec![target(backend)]).is_ok());
         let backend = Arc::new(Backend::default());
-        assert!(native_legal_command_router(vec![
-            target(backend.clone()),
-            target(backend),
-        ])
-        .is_err());
+        assert!(
+            native_legal_command_router(vec![target(backend.clone()), target(backend),]).is_err()
+        );
     }
 }

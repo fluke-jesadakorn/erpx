@@ -97,18 +97,23 @@ pub const LEGAL_RD_FEATURE_COUNT_CASE_EVENTS: &str = "legal_rd_feature_count_cas
 pub const LEGAL_RD_FEATURE_LIST_CASE_EVENTS: &str = "legal_rd_feature_list_case_events";
 pub const LEGAL_RD_FEATURE_ROW_CASE_EVENTS: &str = "legal_rd_feature_row_case_events";
 pub const LEGAL_RD_FEATURE_OWNER_CASE_EVENTS: &str = "legal_rd_feature_owner_case_events";
-pub const LEGAL_RD_FEATURE_COUNT_COMPLIANCE_ACTIONS: &str = "legal_rd_feature_count_compliance_actions";
-pub const LEGAL_RD_FEATURE_LIST_COMPLIANCE_ACTIONS: &str = "legal_rd_feature_list_compliance_actions";
+pub const LEGAL_RD_FEATURE_COUNT_COMPLIANCE_ACTIONS: &str =
+    "legal_rd_feature_count_compliance_actions";
+pub const LEGAL_RD_FEATURE_LIST_COMPLIANCE_ACTIONS: &str =
+    "legal_rd_feature_list_compliance_actions";
 pub const LEGAL_RD_FEATURE_ROW_COMPLIANCE_ACTIONS: &str = "legal_rd_feature_row_compliance_actions";
-pub const LEGAL_RD_FEATURE_OWNER_COMPLIANCE_ACTIONS: &str = "legal_rd_feature_owner_compliance_actions";
+pub const LEGAL_RD_FEATURE_OWNER_COMPLIANCE_ACTIONS: &str =
+    "legal_rd_feature_owner_compliance_actions";
 pub const LEGAL_RD_FEATURE_COUNT_PRIVACY_CASES: &str = "legal_rd_feature_count_privacy_cases";
 pub const LEGAL_RD_FEATURE_LIST_PRIVACY_CASES: &str = "legal_rd_feature_list_privacy_cases";
 pub const LEGAL_RD_FEATURE_ROW_PRIVACY_CASES: &str = "legal_rd_feature_row_privacy_cases";
 pub const LEGAL_RD_FEATURE_OWNER_PRIVACY_CASES: &str = "legal_rd_feature_owner_privacy_cases";
-pub const LEGAL_RD_FEATURE_COUNT_CORPORATE_ACTIONS: &str = "legal_rd_feature_count_corporate_actions";
+pub const LEGAL_RD_FEATURE_COUNT_CORPORATE_ACTIONS: &str =
+    "legal_rd_feature_count_corporate_actions";
 pub const LEGAL_RD_FEATURE_LIST_CORPORATE_ACTIONS: &str = "legal_rd_feature_list_corporate_actions";
 pub const LEGAL_RD_FEATURE_ROW_CORPORATE_ACTIONS: &str = "legal_rd_feature_row_corporate_actions";
-pub const LEGAL_RD_FEATURE_OWNER_CORPORATE_ACTIONS: &str = "legal_rd_feature_owner_corporate_actions";
+pub const LEGAL_RD_FEATURE_OWNER_CORPORATE_ACTIONS: &str =
+    "legal_rd_feature_owner_corporate_actions";
 pub const LEGAL_RD_FEATURE_COUNT_IP_ACTIONS: &str = "legal_rd_feature_count_ip_actions";
 pub const LEGAL_RD_FEATURE_LIST_IP_ACTIONS: &str = "legal_rd_feature_list_ip_actions";
 pub const LEGAL_RD_FEATURE_ROW_IP_ACTIONS: &str = "legal_rd_feature_row_ip_actions";
@@ -117,18 +122,26 @@ pub const LEGAL_RD_FEATURE_COUNT_COUNSEL_ENTRIES: &str = "legal_rd_feature_count
 pub const LEGAL_RD_FEATURE_LIST_COUNSEL_ENTRIES: &str = "legal_rd_feature_list_counsel_entries";
 pub const LEGAL_RD_FEATURE_ROW_COUNSEL_ENTRIES: &str = "legal_rd_feature_row_counsel_entries";
 pub const LEGAL_RD_FEATURE_OWNER_COUNSEL_ENTRIES: &str = "legal_rd_feature_owner_counsel_entries";
-pub const LEGAL_RD_FEATURE_COUNT_OBLIGATION_SCHEDULE: &str = "legal_rd_feature_count_obligation_schedule";
-pub const LEGAL_RD_FEATURE_LIST_OBLIGATION_SCHEDULE: &str = "legal_rd_feature_list_obligation_schedule";
-pub const LEGAL_RD_FEATURE_ROW_OBLIGATION_SCHEDULE: &str = "legal_rd_feature_row_obligation_schedule";
-pub const LEGAL_RD_FEATURE_OWNER_OBLIGATION_SCHEDULE: &str = "legal_rd_feature_owner_obligation_schedule";
+pub const LEGAL_RD_FEATURE_COUNT_OBLIGATION_SCHEDULE: &str =
+    "legal_rd_feature_count_obligation_schedule";
+pub const LEGAL_RD_FEATURE_LIST_OBLIGATION_SCHEDULE: &str =
+    "legal_rd_feature_list_obligation_schedule";
+pub const LEGAL_RD_FEATURE_ROW_OBLIGATION_SCHEDULE: &str =
+    "legal_rd_feature_row_obligation_schedule";
+pub const LEGAL_RD_FEATURE_OWNER_OBLIGATION_SCHEDULE: &str =
+    "legal_rd_feature_owner_obligation_schedule";
 pub const LEGAL_RD_FEATURE_COUNT_CUSTODY_EVENTS: &str = "legal_rd_feature_count_custody_events";
 pub const LEGAL_RD_FEATURE_LIST_CUSTODY_EVENTS: &str = "legal_rd_feature_list_custody_events";
 pub const LEGAL_RD_FEATURE_ROW_CUSTODY_EVENTS: &str = "legal_rd_feature_row_custody_events";
 pub const LEGAL_RD_FEATURE_OWNER_CUSTODY_EVENTS: &str = "legal_rd_feature_owner_custody_events";
-pub const LEGAL_RD_FEATURE_COUNT_POLICY_ACKNOWLEDGEMENTS: &str = "legal_rd_feature_count_policy_acknowledgements";
-pub const LEGAL_RD_FEATURE_LIST_POLICY_ACKNOWLEDGEMENTS: &str = "legal_rd_feature_list_policy_acknowledgements";
-pub const LEGAL_RD_FEATURE_ROW_POLICY_ACKNOWLEDGEMENTS: &str = "legal_rd_feature_row_policy_acknowledgements";
-pub const LEGAL_RD_FEATURE_OWNER_POLICY_ACKNOWLEDGEMENTS: &str = "legal_rd_feature_owner_policy_acknowledgements";
+pub const LEGAL_RD_FEATURE_COUNT_POLICY_ACKNOWLEDGEMENTS: &str =
+    "legal_rd_feature_count_policy_acknowledgements";
+pub const LEGAL_RD_FEATURE_LIST_POLICY_ACKNOWLEDGEMENTS: &str =
+    "legal_rd_feature_list_policy_acknowledgements";
+pub const LEGAL_RD_FEATURE_ROW_POLICY_ACKNOWLEDGEMENTS: &str =
+    "legal_rd_feature_row_policy_acknowledgements";
+pub const LEGAL_RD_FEATURE_OWNER_POLICY_ACKNOWLEDGEMENTS: &str =
+    "legal_rd_feature_owner_policy_acknowledgements";
 pub const LEGAL_RD_FEATURE_COUNT_INTAKE_QUESTIONS: &str = "legal_rd_feature_count_intake_questions";
 pub const LEGAL_RD_FEATURE_LIST_INTAKE_QUESTIONS: &str = "legal_rd_feature_list_intake_questions";
 pub const LEGAL_RD_FEATURE_ROW_INTAKE_QUESTIONS: &str = "legal_rd_feature_row_intake_questions";
@@ -249,8 +262,7 @@ pub const LEGAL_RD_PURCHASE_AUTHORITY_REVIEW: &str = "legal_rd_purchase_authorit
 pub const LEGAL_RD_PURCHASE_AUTHORITY_SHARE: &str = "legal_rd_purchase_authority_share";
 pub const LEGAL_RD_PURCHASE_SOURCE_WITNESS_REQUEST: &str =
     "legal_rd_purchase_source_witness_request";
-pub const LEGAL_RD_PURCHASE_SOURCE_WITNESS_MATTER: &str =
-    "legal_rd_purchase_source_witness_matter";
+pub const LEGAL_RD_PURCHASE_SOURCE_WITNESS_MATTER: &str = "legal_rd_purchase_source_witness_matter";
 pub const LEGAL_RD_PURCHASE_SOURCE_WITNESS_CONTRACT: &str =
     "legal_rd_purchase_source_witness_contract";
 pub const LEGAL_RD_PURCHASE_SOURCE_WITNESS_OBLIGATION: &str =
@@ -350,217 +362,377 @@ pub const LEGAL_RD_EVIDENCE_OBLIGATION_POINT_R_MGR: &str =
 pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_OPEN: &str = "legal_rd_evidence_hold_search_n_open";
 pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_OPEN_Q: &str = "legal_rd_evidence_hold_search_n_open_q";
 pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_OPEN_C: &str = "legal_rd_evidence_hold_search_n_open_c";
-pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_OPEN_QC: &str =
-    "legal_rd_evidence_hold_search_n_open_qc";
+pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_OPEN_QC: &str = "legal_rd_evidence_hold_search_n_open_qc";
 pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENF: &str = "legal_rd_evidence_hold_search_n_enf";
 pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENF_Q: &str = "legal_rd_evidence_hold_search_n_enf_q";
 pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENF_C: &str = "legal_rd_evidence_hold_search_n_enf_c";
-pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENF_QC: &str =
-    "legal_rd_evidence_hold_search_n_enf_qc";
+pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENF_QC: &str = "legal_rd_evidence_hold_search_n_enf_qc";
 pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_MGR: &str = "legal_rd_evidence_hold_search_n_mgr";
 pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_MGR_Q: &str = "legal_rd_evidence_hold_search_n_mgr_q";
 pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_MGR_C: &str = "legal_rd_evidence_hold_search_n_mgr_c";
-pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_MGR_QC: &str =
-    "legal_rd_evidence_hold_search_n_mgr_qc";
+pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_MGR_QC: &str = "legal_rd_evidence_hold_search_n_mgr_qc";
 pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_OPEN: &str = "legal_rd_evidence_hold_search_r_open";
 pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_OPEN_Q: &str = "legal_rd_evidence_hold_search_r_open_q";
 pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_OPEN_C: &str = "legal_rd_evidence_hold_search_r_open_c";
-pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_OPEN_QC: &str =
-    "legal_rd_evidence_hold_search_r_open_qc";
+pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_OPEN_QC: &str = "legal_rd_evidence_hold_search_r_open_qc";
 pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENF: &str = "legal_rd_evidence_hold_search_r_enf";
 pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENF_Q: &str = "legal_rd_evidence_hold_search_r_enf_q";
 pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENF_C: &str = "legal_rd_evidence_hold_search_r_enf_c";
-pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENF_QC: &str =
-    "legal_rd_evidence_hold_search_r_enf_qc";
+pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENF_QC: &str = "legal_rd_evidence_hold_search_r_enf_qc";
 pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_MGR: &str = "legal_rd_evidence_hold_search_r_mgr";
 pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_MGR_Q: &str = "legal_rd_evidence_hold_search_r_mgr_q";
 pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_MGR_C: &str = "legal_rd_evidence_hold_search_r_mgr_c";
-pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_MGR_QC: &str =
-    "legal_rd_evidence_hold_search_r_mgr_qc";
+pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_MGR_QC: &str = "legal_rd_evidence_hold_search_r_mgr_qc";
 pub const LEGAL_RD_EVIDENCE_HOLD_POINT_N_OPEN: &str = "legal_rd_evidence_hold_point_n_open";
 pub const LEGAL_RD_EVIDENCE_HOLD_POINT_N_ENF: &str = "legal_rd_evidence_hold_point_n_enf";
 pub const LEGAL_RD_EVIDENCE_HOLD_POINT_N_MGR: &str = "legal_rd_evidence_hold_point_n_mgr";
 pub const LEGAL_RD_EVIDENCE_HOLD_POINT_R_OPEN: &str = "legal_rd_evidence_hold_point_r_open";
 pub const LEGAL_RD_EVIDENCE_HOLD_POINT_R_ENF: &str = "legal_rd_evidence_hold_point_r_enf";
 pub const LEGAL_RD_EVIDENCE_HOLD_POINT_R_MGR: &str = "legal_rd_evidence_hold_point_r_mgr";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_CASE_EVENT_N_OPEN: &str = "legal_rd_integrations_tasks_case_event_n_open";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_CASE_EVENT_R_OPEN: &str = "legal_rd_integrations_tasks_case_event_r_open";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_COMPLIANCE_ACTION_N_OPEN: &str = "legal_rd_integrations_tasks_compliance_action_n_open";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_COMPLIANCE_ACTION_R_OPEN: &str = "legal_rd_integrations_tasks_compliance_action_r_open";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_PRIVACY_CASE_N_OPEN: &str = "legal_rd_integrations_tasks_privacy_case_n_open";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_PRIVACY_CASE_R_OPEN: &str = "legal_rd_integrations_tasks_privacy_case_r_open";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_CORPORATE_ACTION_N_OPEN: &str = "legal_rd_integrations_tasks_corporate_action_n_open";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_CORPORATE_ACTION_R_OPEN: &str = "legal_rd_integrations_tasks_corporate_action_r_open";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_IP_ACTION_N_OPEN: &str = "legal_rd_integrations_tasks_ip_action_n_open";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_IP_ACTION_R_OPEN: &str = "legal_rd_integrations_tasks_ip_action_r_open";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_COUNSEL_ENTRY_N_OPEN: &str = "legal_rd_integrations_tasks_counsel_entry_n_open";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_COUNSEL_ENTRY_R_OPEN: &str = "legal_rd_integrations_tasks_counsel_entry_r_open";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_SCHEDULE_N_OPEN: &str = "legal_rd_integrations_tasks_schedule_n_open";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_SCHEDULE_R_OPEN: &str = "legal_rd_integrations_tasks_schedule_r_open";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_CUSTODY_N_OPEN: &str = "legal_rd_integrations_tasks_custody_n_open";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_CUSTODY_R_OPEN: &str = "legal_rd_integrations_tasks_custody_r_open";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_POLICY_ACK_N_OPEN: &str = "legal_rd_integrations_tasks_policy_ack_n_open";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_POLICY_ACK_R_OPEN: &str = "legal_rd_integrations_tasks_policy_ack_r_open";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_INTAKE_N_OPEN: &str = "legal_rd_integrations_tasks_intake_n_open";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_INTAKE_R_OPEN: &str = "legal_rd_integrations_tasks_intake_r_open";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_CASE_EVENT_N_ENF: &str = "legal_rd_integrations_tasks_case_event_n_enf";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_CASE_EVENT_R_ENF: &str = "legal_rd_integrations_tasks_case_event_r_enf";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_COMPLIANCE_ACTION_N_ENF: &str = "legal_rd_integrations_tasks_compliance_action_n_enf";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_COMPLIANCE_ACTION_R_ENF: &str = "legal_rd_integrations_tasks_compliance_action_r_enf";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_PRIVACY_CASE_N_ENF: &str = "legal_rd_integrations_tasks_privacy_case_n_enf";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_PRIVACY_CASE_R_ENF: &str = "legal_rd_integrations_tasks_privacy_case_r_enf";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_CORPORATE_ACTION_N_ENF: &str = "legal_rd_integrations_tasks_corporate_action_n_enf";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_CORPORATE_ACTION_R_ENF: &str = "legal_rd_integrations_tasks_corporate_action_r_enf";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_IP_ACTION_N_ENF: &str = "legal_rd_integrations_tasks_ip_action_n_enf";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_IP_ACTION_R_ENF: &str = "legal_rd_integrations_tasks_ip_action_r_enf";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_COUNSEL_ENTRY_N_ENF: &str = "legal_rd_integrations_tasks_counsel_entry_n_enf";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_COUNSEL_ENTRY_R_ENF: &str = "legal_rd_integrations_tasks_counsel_entry_r_enf";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_SCHEDULE_N_ENF: &str = "legal_rd_integrations_tasks_schedule_n_enf";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_SCHEDULE_R_ENF: &str = "legal_rd_integrations_tasks_schedule_r_enf";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_CUSTODY_N_ENF: &str = "legal_rd_integrations_tasks_custody_n_enf";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_CUSTODY_R_ENF: &str = "legal_rd_integrations_tasks_custody_r_enf";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_POLICY_ACK_N_ENF: &str = "legal_rd_integrations_tasks_policy_ack_n_enf";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_POLICY_ACK_R_ENF: &str = "legal_rd_integrations_tasks_policy_ack_r_enf";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_INTAKE_N_ENF: &str = "legal_rd_integrations_tasks_intake_n_enf";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_INTAKE_R_ENF: &str = "legal_rd_integrations_tasks_intake_r_enf";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_CASE_EVENT_N_MGR: &str = "legal_rd_integrations_tasks_case_event_n_mgr";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_CASE_EVENT_R_MGR: &str = "legal_rd_integrations_tasks_case_event_r_mgr";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_COMPLIANCE_ACTION_N_MGR: &str = "legal_rd_integrations_tasks_compliance_action_n_mgr";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_COMPLIANCE_ACTION_R_MGR: &str = "legal_rd_integrations_tasks_compliance_action_r_mgr";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_PRIVACY_CASE_N_MGR: &str = "legal_rd_integrations_tasks_privacy_case_n_mgr";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_PRIVACY_CASE_R_MGR: &str = "legal_rd_integrations_tasks_privacy_case_r_mgr";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_CORPORATE_ACTION_N_MGR: &str = "legal_rd_integrations_tasks_corporate_action_n_mgr";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_CORPORATE_ACTION_R_MGR: &str = "legal_rd_integrations_tasks_corporate_action_r_mgr";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_IP_ACTION_N_MGR: &str = "legal_rd_integrations_tasks_ip_action_n_mgr";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_IP_ACTION_R_MGR: &str = "legal_rd_integrations_tasks_ip_action_r_mgr";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_COUNSEL_ENTRY_N_MGR: &str = "legal_rd_integrations_tasks_counsel_entry_n_mgr";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_COUNSEL_ENTRY_R_MGR: &str = "legal_rd_integrations_tasks_counsel_entry_r_mgr";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_SCHEDULE_N_MGR: &str = "legal_rd_integrations_tasks_schedule_n_mgr";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_SCHEDULE_R_MGR: &str = "legal_rd_integrations_tasks_schedule_r_mgr";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_CUSTODY_N_MGR: &str = "legal_rd_integrations_tasks_custody_n_mgr";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_CUSTODY_R_MGR: &str = "legal_rd_integrations_tasks_custody_r_mgr";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_POLICY_ACK_N_MGR: &str = "legal_rd_integrations_tasks_policy_ack_n_mgr";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_POLICY_ACK_R_MGR: &str = "legal_rd_integrations_tasks_policy_ack_r_mgr";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_INTAKE_N_MGR: &str = "legal_rd_integrations_tasks_intake_n_mgr";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_INTAKE_R_MGR: &str = "legal_rd_integrations_tasks_intake_r_mgr";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_CASE_EVENT_N_ENF_PROD: &str = "legal_rd_integrations_tasks_case_event_n_enf_prod";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_CASE_EVENT_R_ENF_PROD: &str = "legal_rd_integrations_tasks_case_event_r_enf_prod";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_COMPLIANCE_ACTION_N_ENF_PROD: &str = "legal_rd_integrations_tasks_compliance_action_n_enf_prod";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_COMPLIANCE_ACTION_R_ENF_PROD: &str = "legal_rd_integrations_tasks_compliance_action_r_enf_prod";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_PRIVACY_CASE_N_ENF_PROD: &str = "legal_rd_integrations_tasks_privacy_case_n_enf_prod";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_PRIVACY_CASE_R_ENF_PROD: &str = "legal_rd_integrations_tasks_privacy_case_r_enf_prod";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_CORPORATE_ACTION_N_ENF_PROD: &str = "legal_rd_integrations_tasks_corporate_action_n_enf_prod";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_CORPORATE_ACTION_R_ENF_PROD: &str = "legal_rd_integrations_tasks_corporate_action_r_enf_prod";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_IP_ACTION_N_ENF_PROD: &str = "legal_rd_integrations_tasks_ip_action_n_enf_prod";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_IP_ACTION_R_ENF_PROD: &str = "legal_rd_integrations_tasks_ip_action_r_enf_prod";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_COUNSEL_ENTRY_N_ENF_PROD: &str = "legal_rd_integrations_tasks_counsel_entry_n_enf_prod";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_COUNSEL_ENTRY_R_ENF_PROD: &str = "legal_rd_integrations_tasks_counsel_entry_r_enf_prod";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_SCHEDULE_N_ENF_PROD: &str = "legal_rd_integrations_tasks_schedule_n_enf_prod";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_SCHEDULE_R_ENF_PROD: &str = "legal_rd_integrations_tasks_schedule_r_enf_prod";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_CUSTODY_N_ENF_PROD: &str = "legal_rd_integrations_tasks_custody_n_enf_prod";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_CUSTODY_R_ENF_PROD: &str = "legal_rd_integrations_tasks_custody_r_enf_prod";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_POLICY_ACK_N_ENF_PROD: &str = "legal_rd_integrations_tasks_policy_ack_n_enf_prod";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_POLICY_ACK_R_ENF_PROD: &str = "legal_rd_integrations_tasks_policy_ack_r_enf_prod";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_INTAKE_N_ENF_PROD: &str = "legal_rd_integrations_tasks_intake_n_enf_prod";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_INTAKE_R_ENF_PROD: &str = "legal_rd_integrations_tasks_intake_r_enf_prod";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_CASE_EVENT_N_MGR_PROD: &str = "legal_rd_integrations_tasks_case_event_n_mgr_prod";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_CASE_EVENT_R_MGR_PROD: &str = "legal_rd_integrations_tasks_case_event_r_mgr_prod";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_COMPLIANCE_ACTION_N_MGR_PROD: &str = "legal_rd_integrations_tasks_compliance_action_n_mgr_prod";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_COMPLIANCE_ACTION_R_MGR_PROD: &str = "legal_rd_integrations_tasks_compliance_action_r_mgr_prod";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_PRIVACY_CASE_N_MGR_PROD: &str = "legal_rd_integrations_tasks_privacy_case_n_mgr_prod";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_PRIVACY_CASE_R_MGR_PROD: &str = "legal_rd_integrations_tasks_privacy_case_r_mgr_prod";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_CORPORATE_ACTION_N_MGR_PROD: &str = "legal_rd_integrations_tasks_corporate_action_n_mgr_prod";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_CORPORATE_ACTION_R_MGR_PROD: &str = "legal_rd_integrations_tasks_corporate_action_r_mgr_prod";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_IP_ACTION_N_MGR_PROD: &str = "legal_rd_integrations_tasks_ip_action_n_mgr_prod";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_IP_ACTION_R_MGR_PROD: &str = "legal_rd_integrations_tasks_ip_action_r_mgr_prod";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_COUNSEL_ENTRY_N_MGR_PROD: &str = "legal_rd_integrations_tasks_counsel_entry_n_mgr_prod";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_COUNSEL_ENTRY_R_MGR_PROD: &str = "legal_rd_integrations_tasks_counsel_entry_r_mgr_prod";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_SCHEDULE_N_MGR_PROD: &str = "legal_rd_integrations_tasks_schedule_n_mgr_prod";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_SCHEDULE_R_MGR_PROD: &str = "legal_rd_integrations_tasks_schedule_r_mgr_prod";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_CUSTODY_N_MGR_PROD: &str = "legal_rd_integrations_tasks_custody_n_mgr_prod";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_CUSTODY_R_MGR_PROD: &str = "legal_rd_integrations_tasks_custody_r_mgr_prod";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_POLICY_ACK_N_MGR_PROD: &str = "legal_rd_integrations_tasks_policy_ack_n_mgr_prod";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_POLICY_ACK_R_MGR_PROD: &str = "legal_rd_integrations_tasks_policy_ack_r_mgr_prod";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_INTAKE_N_MGR_PROD: &str = "legal_rd_integrations_tasks_intake_n_mgr_prod";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_INTAKE_R_MGR_PROD: &str = "legal_rd_integrations_tasks_intake_r_mgr_prod";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_CASE_EVENT_N_OPEN: &str =
+    "legal_rd_integrations_tasks_case_event_n_open";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_CASE_EVENT_R_OPEN: &str =
+    "legal_rd_integrations_tasks_case_event_r_open";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_COMPLIANCE_ACTION_N_OPEN: &str =
+    "legal_rd_integrations_tasks_compliance_action_n_open";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_COMPLIANCE_ACTION_R_OPEN: &str =
+    "legal_rd_integrations_tasks_compliance_action_r_open";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_PRIVACY_CASE_N_OPEN: &str =
+    "legal_rd_integrations_tasks_privacy_case_n_open";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_PRIVACY_CASE_R_OPEN: &str =
+    "legal_rd_integrations_tasks_privacy_case_r_open";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_CORPORATE_ACTION_N_OPEN: &str =
+    "legal_rd_integrations_tasks_corporate_action_n_open";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_CORPORATE_ACTION_R_OPEN: &str =
+    "legal_rd_integrations_tasks_corporate_action_r_open";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_IP_ACTION_N_OPEN: &str =
+    "legal_rd_integrations_tasks_ip_action_n_open";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_IP_ACTION_R_OPEN: &str =
+    "legal_rd_integrations_tasks_ip_action_r_open";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_COUNSEL_ENTRY_N_OPEN: &str =
+    "legal_rd_integrations_tasks_counsel_entry_n_open";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_COUNSEL_ENTRY_R_OPEN: &str =
+    "legal_rd_integrations_tasks_counsel_entry_r_open";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_SCHEDULE_N_OPEN: &str =
+    "legal_rd_integrations_tasks_schedule_n_open";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_SCHEDULE_R_OPEN: &str =
+    "legal_rd_integrations_tasks_schedule_r_open";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_CUSTODY_N_OPEN: &str =
+    "legal_rd_integrations_tasks_custody_n_open";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_CUSTODY_R_OPEN: &str =
+    "legal_rd_integrations_tasks_custody_r_open";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_POLICY_ACK_N_OPEN: &str =
+    "legal_rd_integrations_tasks_policy_ack_n_open";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_POLICY_ACK_R_OPEN: &str =
+    "legal_rd_integrations_tasks_policy_ack_r_open";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_INTAKE_N_OPEN: &str =
+    "legal_rd_integrations_tasks_intake_n_open";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_INTAKE_R_OPEN: &str =
+    "legal_rd_integrations_tasks_intake_r_open";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_CASE_EVENT_N_ENF: &str =
+    "legal_rd_integrations_tasks_case_event_n_enf";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_CASE_EVENT_R_ENF: &str =
+    "legal_rd_integrations_tasks_case_event_r_enf";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_COMPLIANCE_ACTION_N_ENF: &str =
+    "legal_rd_integrations_tasks_compliance_action_n_enf";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_COMPLIANCE_ACTION_R_ENF: &str =
+    "legal_rd_integrations_tasks_compliance_action_r_enf";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_PRIVACY_CASE_N_ENF: &str =
+    "legal_rd_integrations_tasks_privacy_case_n_enf";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_PRIVACY_CASE_R_ENF: &str =
+    "legal_rd_integrations_tasks_privacy_case_r_enf";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_CORPORATE_ACTION_N_ENF: &str =
+    "legal_rd_integrations_tasks_corporate_action_n_enf";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_CORPORATE_ACTION_R_ENF: &str =
+    "legal_rd_integrations_tasks_corporate_action_r_enf";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_IP_ACTION_N_ENF: &str =
+    "legal_rd_integrations_tasks_ip_action_n_enf";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_IP_ACTION_R_ENF: &str =
+    "legal_rd_integrations_tasks_ip_action_r_enf";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_COUNSEL_ENTRY_N_ENF: &str =
+    "legal_rd_integrations_tasks_counsel_entry_n_enf";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_COUNSEL_ENTRY_R_ENF: &str =
+    "legal_rd_integrations_tasks_counsel_entry_r_enf";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_SCHEDULE_N_ENF: &str =
+    "legal_rd_integrations_tasks_schedule_n_enf";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_SCHEDULE_R_ENF: &str =
+    "legal_rd_integrations_tasks_schedule_r_enf";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_CUSTODY_N_ENF: &str =
+    "legal_rd_integrations_tasks_custody_n_enf";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_CUSTODY_R_ENF: &str =
+    "legal_rd_integrations_tasks_custody_r_enf";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_POLICY_ACK_N_ENF: &str =
+    "legal_rd_integrations_tasks_policy_ack_n_enf";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_POLICY_ACK_R_ENF: &str =
+    "legal_rd_integrations_tasks_policy_ack_r_enf";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_INTAKE_N_ENF: &str =
+    "legal_rd_integrations_tasks_intake_n_enf";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_INTAKE_R_ENF: &str =
+    "legal_rd_integrations_tasks_intake_r_enf";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_CASE_EVENT_N_MGR: &str =
+    "legal_rd_integrations_tasks_case_event_n_mgr";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_CASE_EVENT_R_MGR: &str =
+    "legal_rd_integrations_tasks_case_event_r_mgr";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_COMPLIANCE_ACTION_N_MGR: &str =
+    "legal_rd_integrations_tasks_compliance_action_n_mgr";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_COMPLIANCE_ACTION_R_MGR: &str =
+    "legal_rd_integrations_tasks_compliance_action_r_mgr";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_PRIVACY_CASE_N_MGR: &str =
+    "legal_rd_integrations_tasks_privacy_case_n_mgr";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_PRIVACY_CASE_R_MGR: &str =
+    "legal_rd_integrations_tasks_privacy_case_r_mgr";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_CORPORATE_ACTION_N_MGR: &str =
+    "legal_rd_integrations_tasks_corporate_action_n_mgr";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_CORPORATE_ACTION_R_MGR: &str =
+    "legal_rd_integrations_tasks_corporate_action_r_mgr";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_IP_ACTION_N_MGR: &str =
+    "legal_rd_integrations_tasks_ip_action_n_mgr";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_IP_ACTION_R_MGR: &str =
+    "legal_rd_integrations_tasks_ip_action_r_mgr";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_COUNSEL_ENTRY_N_MGR: &str =
+    "legal_rd_integrations_tasks_counsel_entry_n_mgr";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_COUNSEL_ENTRY_R_MGR: &str =
+    "legal_rd_integrations_tasks_counsel_entry_r_mgr";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_SCHEDULE_N_MGR: &str =
+    "legal_rd_integrations_tasks_schedule_n_mgr";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_SCHEDULE_R_MGR: &str =
+    "legal_rd_integrations_tasks_schedule_r_mgr";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_CUSTODY_N_MGR: &str =
+    "legal_rd_integrations_tasks_custody_n_mgr";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_CUSTODY_R_MGR: &str =
+    "legal_rd_integrations_tasks_custody_r_mgr";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_POLICY_ACK_N_MGR: &str =
+    "legal_rd_integrations_tasks_policy_ack_n_mgr";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_POLICY_ACK_R_MGR: &str =
+    "legal_rd_integrations_tasks_policy_ack_r_mgr";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_INTAKE_N_MGR: &str =
+    "legal_rd_integrations_tasks_intake_n_mgr";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_INTAKE_R_MGR: &str =
+    "legal_rd_integrations_tasks_intake_r_mgr";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_CASE_EVENT_N_ENF_PROD: &str =
+    "legal_rd_integrations_tasks_case_event_n_enf_prod";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_CASE_EVENT_R_ENF_PROD: &str =
+    "legal_rd_integrations_tasks_case_event_r_enf_prod";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_COMPLIANCE_ACTION_N_ENF_PROD: &str =
+    "legal_rd_integrations_tasks_compliance_action_n_enf_prod";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_COMPLIANCE_ACTION_R_ENF_PROD: &str =
+    "legal_rd_integrations_tasks_compliance_action_r_enf_prod";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_PRIVACY_CASE_N_ENF_PROD: &str =
+    "legal_rd_integrations_tasks_privacy_case_n_enf_prod";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_PRIVACY_CASE_R_ENF_PROD: &str =
+    "legal_rd_integrations_tasks_privacy_case_r_enf_prod";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_CORPORATE_ACTION_N_ENF_PROD: &str =
+    "legal_rd_integrations_tasks_corporate_action_n_enf_prod";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_CORPORATE_ACTION_R_ENF_PROD: &str =
+    "legal_rd_integrations_tasks_corporate_action_r_enf_prod";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_IP_ACTION_N_ENF_PROD: &str =
+    "legal_rd_integrations_tasks_ip_action_n_enf_prod";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_IP_ACTION_R_ENF_PROD: &str =
+    "legal_rd_integrations_tasks_ip_action_r_enf_prod";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_COUNSEL_ENTRY_N_ENF_PROD: &str =
+    "legal_rd_integrations_tasks_counsel_entry_n_enf_prod";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_COUNSEL_ENTRY_R_ENF_PROD: &str =
+    "legal_rd_integrations_tasks_counsel_entry_r_enf_prod";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_SCHEDULE_N_ENF_PROD: &str =
+    "legal_rd_integrations_tasks_schedule_n_enf_prod";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_SCHEDULE_R_ENF_PROD: &str =
+    "legal_rd_integrations_tasks_schedule_r_enf_prod";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_CUSTODY_N_ENF_PROD: &str =
+    "legal_rd_integrations_tasks_custody_n_enf_prod";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_CUSTODY_R_ENF_PROD: &str =
+    "legal_rd_integrations_tasks_custody_r_enf_prod";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_POLICY_ACK_N_ENF_PROD: &str =
+    "legal_rd_integrations_tasks_policy_ack_n_enf_prod";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_POLICY_ACK_R_ENF_PROD: &str =
+    "legal_rd_integrations_tasks_policy_ack_r_enf_prod";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_INTAKE_N_ENF_PROD: &str =
+    "legal_rd_integrations_tasks_intake_n_enf_prod";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_INTAKE_R_ENF_PROD: &str =
+    "legal_rd_integrations_tasks_intake_r_enf_prod";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_CASE_EVENT_N_MGR_PROD: &str =
+    "legal_rd_integrations_tasks_case_event_n_mgr_prod";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_CASE_EVENT_R_MGR_PROD: &str =
+    "legal_rd_integrations_tasks_case_event_r_mgr_prod";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_COMPLIANCE_ACTION_N_MGR_PROD: &str =
+    "legal_rd_integrations_tasks_compliance_action_n_mgr_prod";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_COMPLIANCE_ACTION_R_MGR_PROD: &str =
+    "legal_rd_integrations_tasks_compliance_action_r_mgr_prod";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_PRIVACY_CASE_N_MGR_PROD: &str =
+    "legal_rd_integrations_tasks_privacy_case_n_mgr_prod";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_PRIVACY_CASE_R_MGR_PROD: &str =
+    "legal_rd_integrations_tasks_privacy_case_r_mgr_prod";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_CORPORATE_ACTION_N_MGR_PROD: &str =
+    "legal_rd_integrations_tasks_corporate_action_n_mgr_prod";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_CORPORATE_ACTION_R_MGR_PROD: &str =
+    "legal_rd_integrations_tasks_corporate_action_r_mgr_prod";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_IP_ACTION_N_MGR_PROD: &str =
+    "legal_rd_integrations_tasks_ip_action_n_mgr_prod";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_IP_ACTION_R_MGR_PROD: &str =
+    "legal_rd_integrations_tasks_ip_action_r_mgr_prod";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_COUNSEL_ENTRY_N_MGR_PROD: &str =
+    "legal_rd_integrations_tasks_counsel_entry_n_mgr_prod";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_COUNSEL_ENTRY_R_MGR_PROD: &str =
+    "legal_rd_integrations_tasks_counsel_entry_r_mgr_prod";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_SCHEDULE_N_MGR_PROD: &str =
+    "legal_rd_integrations_tasks_schedule_n_mgr_prod";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_SCHEDULE_R_MGR_PROD: &str =
+    "legal_rd_integrations_tasks_schedule_r_mgr_prod";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_CUSTODY_N_MGR_PROD: &str =
+    "legal_rd_integrations_tasks_custody_n_mgr_prod";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_CUSTODY_R_MGR_PROD: &str =
+    "legal_rd_integrations_tasks_custody_r_mgr_prod";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_POLICY_ACK_N_MGR_PROD: &str =
+    "legal_rd_integrations_tasks_policy_ack_n_mgr_prod";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_POLICY_ACK_R_MGR_PROD: &str =
+    "legal_rd_integrations_tasks_policy_ack_r_mgr_prod";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_INTAKE_N_MGR_PROD: &str =
+    "legal_rd_integrations_tasks_intake_n_mgr_prod";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_INTAKE_R_MGR_PROD: &str =
+    "legal_rd_integrations_tasks_intake_r_mgr_prod";
 pub const LEGAL_RD_INTEGRATIONS_RECORDS_N_ENG: &str = "legal_rd_integrations_records_n_eng";
 pub const LEGAL_RD_INTEGRATIONS_RECORDS_R_ENG: &str = "legal_rd_integrations_records_r_eng";
 pub const LEGAL_RD_INTEGRATIONS_APPROVALS_N_ENG: &str = "legal_rd_integrations_approvals_n_eng";
 pub const LEGAL_RD_INTEGRATIONS_APPROVALS_R_ENG: &str = "legal_rd_integrations_approvals_r_eng";
 pub const LEGAL_RD_INTEGRATIONS_CALENDAR_N_ENG: &str = "legal_rd_integrations_calendar_n_eng";
 pub const LEGAL_RD_INTEGRATIONS_CALENDAR_R_ENG: &str = "legal_rd_integrations_calendar_r_eng";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_CASE_EVENT_N_ENG: &str = "legal_rd_integrations_tasks_case_event_n_eng";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_CASE_EVENT_R_ENG: &str = "legal_rd_integrations_tasks_case_event_r_eng";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_COMPLIANCE_ACTION_N_ENG: &str = "legal_rd_integrations_tasks_compliance_action_n_eng";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_COMPLIANCE_ACTION_R_ENG: &str = "legal_rd_integrations_tasks_compliance_action_r_eng";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_PRIVACY_CASE_N_ENG: &str = "legal_rd_integrations_tasks_privacy_case_n_eng";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_PRIVACY_CASE_R_ENG: &str = "legal_rd_integrations_tasks_privacy_case_r_eng";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_CORPORATE_ACTION_N_ENG: &str = "legal_rd_integrations_tasks_corporate_action_n_eng";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_CORPORATE_ACTION_R_ENG: &str = "legal_rd_integrations_tasks_corporate_action_r_eng";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_IP_ACTION_N_ENG: &str = "legal_rd_integrations_tasks_ip_action_n_eng";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_IP_ACTION_R_ENG: &str = "legal_rd_integrations_tasks_ip_action_r_eng";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_COUNSEL_ENTRY_N_ENG: &str = "legal_rd_integrations_tasks_counsel_entry_n_eng";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_COUNSEL_ENTRY_R_ENG: &str = "legal_rd_integrations_tasks_counsel_entry_r_eng";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_SCHEDULE_N_ENG: &str = "legal_rd_integrations_tasks_schedule_n_eng";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_SCHEDULE_R_ENG: &str = "legal_rd_integrations_tasks_schedule_r_eng";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_CUSTODY_N_ENG: &str = "legal_rd_integrations_tasks_custody_n_eng";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_CUSTODY_R_ENG: &str = "legal_rd_integrations_tasks_custody_r_eng";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_POLICY_ACK_N_ENG: &str = "legal_rd_integrations_tasks_policy_ack_n_eng";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_POLICY_ACK_R_ENG: &str = "legal_rd_integrations_tasks_policy_ack_r_eng";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_INTAKE_N_ENG: &str = "legal_rd_integrations_tasks_intake_n_eng";
-pub const LEGAL_RD_INTEGRATIONS_TASKS_INTAKE_R_ENG: &str = "legal_rd_integrations_tasks_intake_r_eng";
-pub const LEGAL_RD_EVIDENCE_OBLIGATION_POINT_N_ENF_PROD: &str = "legal_rd_evidence_obligation_point_n_enf_prod";
-pub const LEGAL_RD_EVIDENCE_OBLIGATION_POINT_N_MGR_PROD: &str = "legal_rd_evidence_obligation_point_n_mgr_prod";
-pub const LEGAL_RD_EVIDENCE_OBLIGATION_POINT_R_ENF_PROD: &str = "legal_rd_evidence_obligation_point_r_enf_prod";
-pub const LEGAL_RD_EVIDENCE_OBLIGATION_POINT_R_MGR_PROD: &str = "legal_rd_evidence_obligation_point_r_mgr_prod";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_CASE_EVENT_N_ENG: &str =
+    "legal_rd_integrations_tasks_case_event_n_eng";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_CASE_EVENT_R_ENG: &str =
+    "legal_rd_integrations_tasks_case_event_r_eng";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_COMPLIANCE_ACTION_N_ENG: &str =
+    "legal_rd_integrations_tasks_compliance_action_n_eng";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_COMPLIANCE_ACTION_R_ENG: &str =
+    "legal_rd_integrations_tasks_compliance_action_r_eng";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_PRIVACY_CASE_N_ENG: &str =
+    "legal_rd_integrations_tasks_privacy_case_n_eng";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_PRIVACY_CASE_R_ENG: &str =
+    "legal_rd_integrations_tasks_privacy_case_r_eng";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_CORPORATE_ACTION_N_ENG: &str =
+    "legal_rd_integrations_tasks_corporate_action_n_eng";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_CORPORATE_ACTION_R_ENG: &str =
+    "legal_rd_integrations_tasks_corporate_action_r_eng";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_IP_ACTION_N_ENG: &str =
+    "legal_rd_integrations_tasks_ip_action_n_eng";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_IP_ACTION_R_ENG: &str =
+    "legal_rd_integrations_tasks_ip_action_r_eng";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_COUNSEL_ENTRY_N_ENG: &str =
+    "legal_rd_integrations_tasks_counsel_entry_n_eng";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_COUNSEL_ENTRY_R_ENG: &str =
+    "legal_rd_integrations_tasks_counsel_entry_r_eng";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_SCHEDULE_N_ENG: &str =
+    "legal_rd_integrations_tasks_schedule_n_eng";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_SCHEDULE_R_ENG: &str =
+    "legal_rd_integrations_tasks_schedule_r_eng";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_CUSTODY_N_ENG: &str =
+    "legal_rd_integrations_tasks_custody_n_eng";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_CUSTODY_R_ENG: &str =
+    "legal_rd_integrations_tasks_custody_r_eng";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_POLICY_ACK_N_ENG: &str =
+    "legal_rd_integrations_tasks_policy_ack_n_eng";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_POLICY_ACK_R_ENG: &str =
+    "legal_rd_integrations_tasks_policy_ack_r_eng";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_INTAKE_N_ENG: &str =
+    "legal_rd_integrations_tasks_intake_n_eng";
+pub const LEGAL_RD_INTEGRATIONS_TASKS_INTAKE_R_ENG: &str =
+    "legal_rd_integrations_tasks_intake_r_eng";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_POINT_N_ENF_PROD: &str =
+    "legal_rd_evidence_obligation_point_n_enf_prod";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_POINT_N_MGR_PROD: &str =
+    "legal_rd_evidence_obligation_point_n_mgr_prod";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_POINT_R_ENF_PROD: &str =
+    "legal_rd_evidence_obligation_point_r_enf_prod";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_POINT_R_MGR_PROD: &str =
+    "legal_rd_evidence_obligation_point_r_mgr_prod";
 pub const LEGAL_RD_EVIDENCE_HOLD_POINT_N_ENF_PROD: &str = "legal_rd_evidence_hold_point_n_enf_prod";
 pub const LEGAL_RD_EVIDENCE_HOLD_POINT_N_MGR_PROD: &str = "legal_rd_evidence_hold_point_n_mgr_prod";
 pub const LEGAL_RD_EVIDENCE_HOLD_POINT_R_ENF_PROD: &str = "legal_rd_evidence_hold_point_r_enf_prod";
 pub const LEGAL_RD_EVIDENCE_HOLD_POINT_R_MGR_PROD: &str = "legal_rd_evidence_hold_point_r_mgr_prod";
-pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENF_PROD: &str = "legal_rd_evidence_obligation_search_n_enf_prod";
-pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENF_PROD_Q: &str = "legal_rd_evidence_obligation_search_n_enf_prod_q";
-pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENF_PROD_C: &str = "legal_rd_evidence_obligation_search_n_enf_prod_c";
-pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENF_PROD_QC: &str = "legal_rd_evidence_obligation_search_n_enf_prod_qc";
-pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENF_PROD: &str = "legal_rd_evidence_obligation_search_r_enf_prod";
-pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENF_PROD_Q: &str = "legal_rd_evidence_obligation_search_r_enf_prod_q";
-pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENF_PROD_C: &str = "legal_rd_evidence_obligation_search_r_enf_prod_c";
-pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENF_PROD_QC: &str = "legal_rd_evidence_obligation_search_r_enf_prod_qc";
-pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_MGR_PROD: &str = "legal_rd_evidence_obligation_search_n_mgr_prod";
-pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_MGR_PROD_Q: &str = "legal_rd_evidence_obligation_search_n_mgr_prod_q";
-pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_MGR_PROD_C: &str = "legal_rd_evidence_obligation_search_n_mgr_prod_c";
-pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_MGR_PROD_QC: &str = "legal_rd_evidence_obligation_search_n_mgr_prod_qc";
-pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_MGR_PROD: &str = "legal_rd_evidence_obligation_search_r_mgr_prod";
-pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_MGR_PROD_Q: &str = "legal_rd_evidence_obligation_search_r_mgr_prod_q";
-pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_MGR_PROD_C: &str = "legal_rd_evidence_obligation_search_r_mgr_prod_c";
-pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_MGR_PROD_QC: &str = "legal_rd_evidence_obligation_search_r_mgr_prod_qc";
-pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENF_PROD: &str = "legal_rd_evidence_hold_search_n_enf_prod";
-pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENF_PROD_Q: &str = "legal_rd_evidence_hold_search_n_enf_prod_q";
-pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENF_PROD_C: &str = "legal_rd_evidence_hold_search_n_enf_prod_c";
-pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENF_PROD_QC: &str = "legal_rd_evidence_hold_search_n_enf_prod_qc";
-pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENF_PROD: &str = "legal_rd_evidence_hold_search_r_enf_prod";
-pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENF_PROD_Q: &str = "legal_rd_evidence_hold_search_r_enf_prod_q";
-pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENF_PROD_C: &str = "legal_rd_evidence_hold_search_r_enf_prod_c";
-pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENF_PROD_QC: &str = "legal_rd_evidence_hold_search_r_enf_prod_qc";
-pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_MGR_PROD: &str = "legal_rd_evidence_hold_search_n_mgr_prod";
-pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_MGR_PROD_Q: &str = "legal_rd_evidence_hold_search_n_mgr_prod_q";
-pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_MGR_PROD_C: &str = "legal_rd_evidence_hold_search_n_mgr_prod_c";
-pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_MGR_PROD_QC: &str = "legal_rd_evidence_hold_search_n_mgr_prod_qc";
-pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_MGR_PROD: &str = "legal_rd_evidence_hold_search_r_mgr_prod";
-pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_MGR_PROD_Q: &str = "legal_rd_evidence_hold_search_r_mgr_prod_q";
-pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_MGR_PROD_C: &str = "legal_rd_evidence_hold_search_r_mgr_prod_c";
-pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_MGR_PROD_QC: &str = "legal_rd_evidence_hold_search_r_mgr_prod_qc";
-pub const LEGAL_RD_EVIDENCE_OBLIGATION_POINT_N_ENG: &str = "legal_rd_evidence_obligation_point_n_eng";
-pub const LEGAL_RD_EVIDENCE_OBLIGATION_POINT_R_ENG: &str = "legal_rd_evidence_obligation_point_r_eng";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENF_PROD: &str =
+    "legal_rd_evidence_obligation_search_n_enf_prod";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENF_PROD_Q: &str =
+    "legal_rd_evidence_obligation_search_n_enf_prod_q";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENF_PROD_C: &str =
+    "legal_rd_evidence_obligation_search_n_enf_prod_c";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENF_PROD_QC: &str =
+    "legal_rd_evidence_obligation_search_n_enf_prod_qc";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENF_PROD: &str =
+    "legal_rd_evidence_obligation_search_r_enf_prod";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENF_PROD_Q: &str =
+    "legal_rd_evidence_obligation_search_r_enf_prod_q";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENF_PROD_C: &str =
+    "legal_rd_evidence_obligation_search_r_enf_prod_c";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENF_PROD_QC: &str =
+    "legal_rd_evidence_obligation_search_r_enf_prod_qc";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_MGR_PROD: &str =
+    "legal_rd_evidence_obligation_search_n_mgr_prod";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_MGR_PROD_Q: &str =
+    "legal_rd_evidence_obligation_search_n_mgr_prod_q";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_MGR_PROD_C: &str =
+    "legal_rd_evidence_obligation_search_n_mgr_prod_c";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_MGR_PROD_QC: &str =
+    "legal_rd_evidence_obligation_search_n_mgr_prod_qc";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_MGR_PROD: &str =
+    "legal_rd_evidence_obligation_search_r_mgr_prod";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_MGR_PROD_Q: &str =
+    "legal_rd_evidence_obligation_search_r_mgr_prod_q";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_MGR_PROD_C: &str =
+    "legal_rd_evidence_obligation_search_r_mgr_prod_c";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_MGR_PROD_QC: &str =
+    "legal_rd_evidence_obligation_search_r_mgr_prod_qc";
+pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENF_PROD: &str =
+    "legal_rd_evidence_hold_search_n_enf_prod";
+pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENF_PROD_Q: &str =
+    "legal_rd_evidence_hold_search_n_enf_prod_q";
+pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENF_PROD_C: &str =
+    "legal_rd_evidence_hold_search_n_enf_prod_c";
+pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENF_PROD_QC: &str =
+    "legal_rd_evidence_hold_search_n_enf_prod_qc";
+pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENF_PROD: &str =
+    "legal_rd_evidence_hold_search_r_enf_prod";
+pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENF_PROD_Q: &str =
+    "legal_rd_evidence_hold_search_r_enf_prod_q";
+pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENF_PROD_C: &str =
+    "legal_rd_evidence_hold_search_r_enf_prod_c";
+pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_ENF_PROD_QC: &str =
+    "legal_rd_evidence_hold_search_r_enf_prod_qc";
+pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_MGR_PROD: &str =
+    "legal_rd_evidence_hold_search_n_mgr_prod";
+pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_MGR_PROD_Q: &str =
+    "legal_rd_evidence_hold_search_n_mgr_prod_q";
+pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_MGR_PROD_C: &str =
+    "legal_rd_evidence_hold_search_n_mgr_prod_c";
+pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_MGR_PROD_QC: &str =
+    "legal_rd_evidence_hold_search_n_mgr_prod_qc";
+pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_MGR_PROD: &str =
+    "legal_rd_evidence_hold_search_r_mgr_prod";
+pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_MGR_PROD_Q: &str =
+    "legal_rd_evidence_hold_search_r_mgr_prod_q";
+pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_MGR_PROD_C: &str =
+    "legal_rd_evidence_hold_search_r_mgr_prod_c";
+pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_R_MGR_PROD_QC: &str =
+    "legal_rd_evidence_hold_search_r_mgr_prod_qc";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_POINT_N_ENG: &str =
+    "legal_rd_evidence_obligation_point_n_eng";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_POINT_R_ENG: &str =
+    "legal_rd_evidence_obligation_point_r_eng";
 pub const LEGAL_RD_EVIDENCE_HOLD_POINT_N_ENG: &str = "legal_rd_evidence_hold_point_n_eng";
 pub const LEGAL_RD_EVIDENCE_HOLD_POINT_R_ENG: &str = "legal_rd_evidence_hold_point_r_eng";
-pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENG: &str = "legal_rd_evidence_obligation_search_n_eng";
-pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENG_Q: &str = "legal_rd_evidence_obligation_search_n_eng_q";
-pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENG_C: &str = "legal_rd_evidence_obligation_search_n_eng_c";
-pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENG_QC: &str = "legal_rd_evidence_obligation_search_n_eng_qc";
-pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENG: &str = "legal_rd_evidence_obligation_search_r_eng";
-pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENG_Q: &str = "legal_rd_evidence_obligation_search_r_eng_q";
-pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENG_C: &str = "legal_rd_evidence_obligation_search_r_eng_c";
-pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENG_QC: &str = "legal_rd_evidence_obligation_search_r_eng_qc";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENG: &str =
+    "legal_rd_evidence_obligation_search_n_eng";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENG_Q: &str =
+    "legal_rd_evidence_obligation_search_n_eng_q";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENG_C: &str =
+    "legal_rd_evidence_obligation_search_n_eng_c";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_N_ENG_QC: &str =
+    "legal_rd_evidence_obligation_search_n_eng_qc";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENG: &str =
+    "legal_rd_evidence_obligation_search_r_eng";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENG_Q: &str =
+    "legal_rd_evidence_obligation_search_r_eng_q";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENG_C: &str =
+    "legal_rd_evidence_obligation_search_r_eng_c";
+pub const LEGAL_RD_EVIDENCE_OBLIGATION_SEARCH_R_ENG_QC: &str =
+    "legal_rd_evidence_obligation_search_r_eng_qc";
 pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENG: &str = "legal_rd_evidence_hold_search_n_eng";
 pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENG_Q: &str = "legal_rd_evidence_hold_search_n_eng_q";
 pub const LEGAL_RD_EVIDENCE_HOLD_SEARCH_N_ENG_C: &str = "legal_rd_evidence_hold_search_n_eng_c";
@@ -578,24 +750,42 @@ pub const LEGAL_RD_ENROLLMENT_CONTINUATION_OPEN: &str = "legal_rd_enrollment_con
 pub const LEGAL_RD_ENROLLMENT_CONTINUATION_ENF: &str = "legal_rd_enrollment_continuation_enf";
 pub const LEGAL_RD_ENROLLMENT_CONTINUATION_PROD: &str = "legal_rd_enrollment_continuation_prod";
 pub const LEGAL_RD_ENROLLMENT_CONTINUATION_ENG: &str = "legal_rd_enrollment_continuation_eng";
-pub const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_OPEN: &str = "legal_rd_knowledge_document_available_n_open";
-pub const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_ENF: &str = "legal_rd_knowledge_document_available_n_enf";
-pub const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_MGR: &str = "legal_rd_knowledge_document_available_n_mgr";
-pub const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_FALSE: &str = "legal_rd_knowledge_document_available_n_false";
-pub const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_OPEN: &str = "legal_rd_knowledge_document_available_r_open";
-pub const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_ENF: &str = "legal_rd_knowledge_document_available_r_enf";
-pub const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_MGR: &str = "legal_rd_knowledge_document_available_r_mgr";
-pub const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_FALSE: &str = "legal_rd_knowledge_document_available_r_false";
-pub const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_ENF_PROD: &str = "legal_rd_knowledge_document_available_n_enf_prod";
-pub const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_ENF_PROD: &str = "legal_rd_knowledge_document_available_r_enf_prod";
-pub const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_MGR_PROD: &str = "legal_rd_knowledge_document_available_n_mgr_prod";
-pub const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_MGR_PROD: &str = "legal_rd_knowledge_document_available_r_mgr_prod";
-pub const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_ENF_BUILT: &str = "legal_rd_knowledge_document_available_n_enf_built";
-pub const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_ENF_BUILT: &str = "legal_rd_knowledge_document_available_r_enf_built";
-pub const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_MGR_BUILT: &str = "legal_rd_knowledge_document_available_n_mgr_built";
-pub const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_MGR_BUILT: &str = "legal_rd_knowledge_document_available_r_mgr_built";
-pub const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_ENG: &str = "legal_rd_knowledge_document_available_n_eng";
-pub const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_ENG: &str = "legal_rd_knowledge_document_available_r_eng";
+pub const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_OPEN: &str =
+    "legal_rd_knowledge_document_available_n_open";
+pub const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_ENF: &str =
+    "legal_rd_knowledge_document_available_n_enf";
+pub const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_MGR: &str =
+    "legal_rd_knowledge_document_available_n_mgr";
+pub const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_FALSE: &str =
+    "legal_rd_knowledge_document_available_n_false";
+pub const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_OPEN: &str =
+    "legal_rd_knowledge_document_available_r_open";
+pub const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_ENF: &str =
+    "legal_rd_knowledge_document_available_r_enf";
+pub const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_MGR: &str =
+    "legal_rd_knowledge_document_available_r_mgr";
+pub const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_FALSE: &str =
+    "legal_rd_knowledge_document_available_r_false";
+pub const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_ENF_PROD: &str =
+    "legal_rd_knowledge_document_available_n_enf_prod";
+pub const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_ENF_PROD: &str =
+    "legal_rd_knowledge_document_available_r_enf_prod";
+pub const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_MGR_PROD: &str =
+    "legal_rd_knowledge_document_available_n_mgr_prod";
+pub const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_MGR_PROD: &str =
+    "legal_rd_knowledge_document_available_r_mgr_prod";
+pub const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_ENF_BUILT: &str =
+    "legal_rd_knowledge_document_available_n_enf_built";
+pub const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_ENF_BUILT: &str =
+    "legal_rd_knowledge_document_available_r_enf_built";
+pub const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_MGR_BUILT: &str =
+    "legal_rd_knowledge_document_available_n_mgr_built";
+pub const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_MGR_BUILT: &str =
+    "legal_rd_knowledge_document_available_r_mgr_built";
+pub const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_ENG: &str =
+    "legal_rd_knowledge_document_available_n_eng";
+pub const LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_ENG: &str =
+    "legal_rd_knowledge_document_available_r_eng";
 pub const LEGAL_RD_WORK_ROWS_N_ENG: &str = "legal_rd_work_rows_n_eng";
 pub const LEGAL_RD_WORK_ROWS_R_ENG: &str = "legal_rd_work_rows_r_eng";
 pub const LEGAL_RD_METRIC_RECORDS: &str = "legal_rd_metric_records";
@@ -617,26 +807,46 @@ pub const LEGAL_RD_PORTAL_ORIGINAL_IMAGE: &str = "legal_rd_portal_original_image
 pub const LEGAL_RD_PORTAL_ORIGINAL_IMAGE_ENF: &str = "legal_rd_portal_original_image_enf";
 pub const LEGAL_RD_PORTAL_ORIGINAL_IMAGE_PROD: &str = "legal_rd_portal_original_image_prod";
 pub const LEGAL_RD_PORTAL_ORIGINAL_IMAGE_ENG: &str = "legal_rd_portal_original_image_eng";
-pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENF: &str = "legal_rd_record_workspace_guard_n_true_enf";
-pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_ENF: &str = "legal_rd_record_workspace_guard_r_true_enf";
-pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_MGR: &str = "legal_rd_record_workspace_guard_n_true_mgr";
-pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_MGR: &str = "legal_rd_record_workspace_guard_r_true_mgr";
-pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_ENF: &str = "legal_rd_record_workspace_guard_n_false_enf";
-pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_ENF: &str = "legal_rd_record_workspace_guard_r_false_enf";
-pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_MGR: &str = "legal_rd_record_workspace_guard_n_false_mgr";
-pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_MGR: &str = "legal_rd_record_workspace_guard_r_false_mgr";
-pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENF_PROD: &str = "legal_rd_record_workspace_guard_n_true_enf_prod";
-pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_ENF_PROD: &str = "legal_rd_record_workspace_guard_r_true_enf_prod";
-pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_MGR_PROD: &str = "legal_rd_record_workspace_guard_n_true_mgr_prod";
-pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_MGR_PROD: &str = "legal_rd_record_workspace_guard_r_true_mgr_prod";
-pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_ENF_PROD: &str = "legal_rd_record_workspace_guard_n_false_enf_prod";
-pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_ENF_PROD: &str = "legal_rd_record_workspace_guard_r_false_enf_prod";
-pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_MGR_PROD: &str = "legal_rd_record_workspace_guard_n_false_mgr_prod";
-pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_MGR_PROD: &str = "legal_rd_record_workspace_guard_r_false_mgr_prod";
-pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENG: &str = "legal_rd_record_workspace_guard_n_true_eng";
-pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_ENG: &str = "legal_rd_record_workspace_guard_r_true_eng";
-pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_ENG: &str = "legal_rd_record_workspace_guard_n_false_eng";
-pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_ENG: &str = "legal_rd_record_workspace_guard_r_false_eng";
+pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENF: &str =
+    "legal_rd_record_workspace_guard_n_true_enf";
+pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_ENF: &str =
+    "legal_rd_record_workspace_guard_r_true_enf";
+pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_MGR: &str =
+    "legal_rd_record_workspace_guard_n_true_mgr";
+pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_MGR: &str =
+    "legal_rd_record_workspace_guard_r_true_mgr";
+pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_ENF: &str =
+    "legal_rd_record_workspace_guard_n_false_enf";
+pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_ENF: &str =
+    "legal_rd_record_workspace_guard_r_false_enf";
+pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_MGR: &str =
+    "legal_rd_record_workspace_guard_n_false_mgr";
+pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_MGR: &str =
+    "legal_rd_record_workspace_guard_r_false_mgr";
+pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENF_PROD: &str =
+    "legal_rd_record_workspace_guard_n_true_enf_prod";
+pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_ENF_PROD: &str =
+    "legal_rd_record_workspace_guard_r_true_enf_prod";
+pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_MGR_PROD: &str =
+    "legal_rd_record_workspace_guard_n_true_mgr_prod";
+pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_MGR_PROD: &str =
+    "legal_rd_record_workspace_guard_r_true_mgr_prod";
+pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_ENF_PROD: &str =
+    "legal_rd_record_workspace_guard_n_false_enf_prod";
+pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_ENF_PROD: &str =
+    "legal_rd_record_workspace_guard_r_false_enf_prod";
+pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_MGR_PROD: &str =
+    "legal_rd_record_workspace_guard_n_false_mgr_prod";
+pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_MGR_PROD: &str =
+    "legal_rd_record_workspace_guard_r_false_mgr_prod";
+pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENG: &str =
+    "legal_rd_record_workspace_guard_n_true_eng";
+pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_ENG: &str =
+    "legal_rd_record_workspace_guard_r_true_eng";
+pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_ENG: &str =
+    "legal_rd_record_workspace_guard_n_false_eng";
+pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_ENG: &str =
+    "legal_rd_record_workspace_guard_r_false_eng";
 pub const LEGAL_RD_WORK_ROWS_N_ENF: &str = "legal_rd_work_rows_n_enf";
 pub const LEGAL_RD_WORK_ROWS_N_MGR: &str = "legal_rd_work_rows_n_mgr";
 pub const LEGAL_RD_WORK_ROWS_R_ENF: &str = "legal_rd_work_rows_r_enf";
@@ -649,26 +859,46 @@ pub const LEGAL_RD_WORK_ROWS_N_ENF_BUILT: &str = "legal_rd_work_rows_n_enf_built
 pub const LEGAL_RD_WORK_ROWS_N_MGR_BUILT: &str = "legal_rd_work_rows_n_mgr_built";
 pub const LEGAL_RD_WORK_ROWS_R_ENF_BUILT: &str = "legal_rd_work_rows_r_enf_built";
 pub const LEGAL_RD_WORK_ROWS_R_MGR_BUILT: &str = "legal_rd_work_rows_r_mgr_built";
-pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENF_BUILT: &str = "legal_rd_record_workspace_guard_n_true_enf_built";
-pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_ENF_BUILT: &str = "legal_rd_record_workspace_guard_r_true_enf_built";
-pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_MGR_BUILT: &str = "legal_rd_record_workspace_guard_n_true_mgr_built";
-pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_MGR_BUILT: &str = "legal_rd_record_workspace_guard_r_true_mgr_built";
-pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_ENF_BUILT: &str = "legal_rd_record_workspace_guard_n_false_enf_built";
-pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_ENF_BUILT: &str = "legal_rd_record_workspace_guard_r_false_enf_built";
-pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_MGR_BUILT: &str = "legal_rd_record_workspace_guard_n_false_mgr_built";
-pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_MGR_BUILT: &str = "legal_rd_record_workspace_guard_r_false_mgr_built";
-pub const LEGAL_RD_INTEGRATIONS_RECORDS_N_ENF_PROD: &str = "legal_rd_integrations_records_n_enf_prod";
-pub const LEGAL_RD_INTEGRATIONS_RECORDS_N_MGR_PROD: &str = "legal_rd_integrations_records_n_mgr_prod";
-pub const LEGAL_RD_INTEGRATIONS_RECORDS_R_ENF_PROD: &str = "legal_rd_integrations_records_r_enf_prod";
-pub const LEGAL_RD_INTEGRATIONS_RECORDS_R_MGR_PROD: &str = "legal_rd_integrations_records_r_mgr_prod";
-pub const LEGAL_RD_INTEGRATIONS_APPROVALS_N_ENF_PROD: &str = "legal_rd_integrations_approvals_n_enf_prod";
-pub const LEGAL_RD_INTEGRATIONS_APPROVALS_N_MGR_PROD: &str = "legal_rd_integrations_approvals_n_mgr_prod";
-pub const LEGAL_RD_INTEGRATIONS_APPROVALS_R_ENF_PROD: &str = "legal_rd_integrations_approvals_r_enf_prod";
-pub const LEGAL_RD_INTEGRATIONS_APPROVALS_R_MGR_PROD: &str = "legal_rd_integrations_approvals_r_mgr_prod";
-pub const LEGAL_RD_INTEGRATIONS_CALENDAR_N_ENF_PROD: &str = "legal_rd_integrations_calendar_n_enf_prod";
-pub const LEGAL_RD_INTEGRATIONS_CALENDAR_N_MGR_PROD: &str = "legal_rd_integrations_calendar_n_mgr_prod";
-pub const LEGAL_RD_INTEGRATIONS_CALENDAR_R_ENF_PROD: &str = "legal_rd_integrations_calendar_r_enf_prod";
-pub const LEGAL_RD_INTEGRATIONS_CALENDAR_R_MGR_PROD: &str = "legal_rd_integrations_calendar_r_mgr_prod";
+pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENF_BUILT: &str =
+    "legal_rd_record_workspace_guard_n_true_enf_built";
+pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_ENF_BUILT: &str =
+    "legal_rd_record_workspace_guard_r_true_enf_built";
+pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_MGR_BUILT: &str =
+    "legal_rd_record_workspace_guard_n_true_mgr_built";
+pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_MGR_BUILT: &str =
+    "legal_rd_record_workspace_guard_r_true_mgr_built";
+pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_ENF_BUILT: &str =
+    "legal_rd_record_workspace_guard_n_false_enf_built";
+pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_ENF_BUILT: &str =
+    "legal_rd_record_workspace_guard_r_false_enf_built";
+pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_MGR_BUILT: &str =
+    "legal_rd_record_workspace_guard_n_false_mgr_built";
+pub const LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_MGR_BUILT: &str =
+    "legal_rd_record_workspace_guard_r_false_mgr_built";
+pub const LEGAL_RD_INTEGRATIONS_RECORDS_N_ENF_PROD: &str =
+    "legal_rd_integrations_records_n_enf_prod";
+pub const LEGAL_RD_INTEGRATIONS_RECORDS_N_MGR_PROD: &str =
+    "legal_rd_integrations_records_n_mgr_prod";
+pub const LEGAL_RD_INTEGRATIONS_RECORDS_R_ENF_PROD: &str =
+    "legal_rd_integrations_records_r_enf_prod";
+pub const LEGAL_RD_INTEGRATIONS_RECORDS_R_MGR_PROD: &str =
+    "legal_rd_integrations_records_r_mgr_prod";
+pub const LEGAL_RD_INTEGRATIONS_APPROVALS_N_ENF_PROD: &str =
+    "legal_rd_integrations_approvals_n_enf_prod";
+pub const LEGAL_RD_INTEGRATIONS_APPROVALS_N_MGR_PROD: &str =
+    "legal_rd_integrations_approvals_n_mgr_prod";
+pub const LEGAL_RD_INTEGRATIONS_APPROVALS_R_ENF_PROD: &str =
+    "legal_rd_integrations_approvals_r_enf_prod";
+pub const LEGAL_RD_INTEGRATIONS_APPROVALS_R_MGR_PROD: &str =
+    "legal_rd_integrations_approvals_r_mgr_prod";
+pub const LEGAL_RD_INTEGRATIONS_CALENDAR_N_ENF_PROD: &str =
+    "legal_rd_integrations_calendar_n_enf_prod";
+pub const LEGAL_RD_INTEGRATIONS_CALENDAR_N_MGR_PROD: &str =
+    "legal_rd_integrations_calendar_n_mgr_prod";
+pub const LEGAL_RD_INTEGRATIONS_CALENDAR_R_ENF_PROD: &str =
+    "legal_rd_integrations_calendar_r_enf_prod";
+pub const LEGAL_RD_INTEGRATIONS_CALENDAR_R_MGR_PROD: &str =
+    "legal_rd_integrations_calendar_r_mgr_prod";
 
 /// Every fixed read kind in contract order.
 pub const LEGAL_RD_KINDS: [&str; 571] = [
@@ -1276,8 +1506,10 @@ pub const LEGAL_GUARD_MANAGER_AVAILABLE: &str = "legal_guard_manager_available";
 pub const LEGAL_GUARD_SETTINGS_ENABLED_TRUE: &str = "legal_guard_settings_enabled_true";
 pub const LEGAL_GUARD_VISIBLE_ITEM_CURRENT: &str = "legal_guard_visible_item_current";
 pub const LEGAL_GUARD_VISIBLE_ITEM_CURRENT_EDIT: &str = "legal_guard_visible_item_current_edit";
-pub const LEGAL_GUARD_VISIBLE_ITEM_REQUEST_CURRENT: &str = "legal_guard_visible_item_request_current";
-pub const LEGAL_GUARD_VISIBLE_ITEM_REQUEST_CURRENT_EDIT: &str = "legal_guard_visible_item_request_current_edit";
+pub const LEGAL_GUARD_VISIBLE_ITEM_REQUEST_CURRENT: &str =
+    "legal_guard_visible_item_request_current";
+pub const LEGAL_GUARD_VISIBLE_ITEM_REQUEST_CURRENT_EDIT: &str =
+    "legal_guard_visible_item_request_current_edit";
 pub const LEGAL_GUARD_CORPUS_SOURCE_CLEAN: &str = "legal_guard_corpus_source_clean";
 pub const LEGAL_GUARD_ATTACHMENT_PURCHASE_SOURCE: &str = "legal_guard_attachment_purchase_source";
 pub const LEGAL_GUARD_ITEMS_PREPARATION: &str = "legal_guard_items_preparation";
@@ -1383,7 +1615,6 @@ fn invalid() -> BusinessError {
         "Use one bounded native Legal read plan.",
     )
 }
-
 
 /// Engineering-context kinds planned from a validated scheduled fragment
 /// supplied as the trailing value (Stage 1: records/approvals/calendar,
@@ -1590,7 +1821,6 @@ const BUILT_ROLLOUT_ACTIVE_TEMPLATE: &str = r#"(CASE WHEN f.module_id='legal' TH
       AND iam_role_allows(reviewer.role,reviewer.company_id,required.permission)
       AND NOT iam_same_person(gate.reviewer_id,release.requested_by,release.company_id)))))) END)"#;
 
-
 fn artifact_version() -> &'static str {
     static VERSION: OnceLock<String> = OnceLock::new();
     VERSION
@@ -1606,7 +1836,9 @@ fn artifact_version() -> &'static str {
 }
 
 fn is_lower_hex(s: &str, len: usize) -> bool {
-    s.len() == len && s.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    s.len() == len
+        && s.bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
 fn extract_literal<'a>(s: &'a str, marker: &str) -> Option<&'a str> {
@@ -1652,8 +1884,7 @@ fn validate_roster_identity(identity: &str) -> bool {
             return false;
         }
         let r2 = &r1[tok_end + "' AND d.oid=".len()..];
-        const OID_END: &str =
-            "::oid AND shobj_description(d.oid,'pg_database')='erpx-rust-test:";
+        const OID_END: &str = "::oid AND shobj_description(d.oid,'pg_database')='erpx-rust-test:";
         let Some(oid_end) = r2.find(OID_END) else {
             return false;
         };
@@ -1732,12 +1963,8 @@ fn validate_eng_scheduled(scheduled: &str, artifact: &str, subject: &str) -> boo
     let db_marker = " OR (current_database() IN (";
     let fence_marker = " OR (/*erpx-native-engineering-fence*/ (";
     let (identity, or_idx) = match (scheduled.find(db_marker), scheduled.find(fence_marker)) {
-        (Some(idx), None) if idx < eng_idx => {
-            (&scheduled[idx + " OR (".len()..eng_idx], idx)
-        }
-        (None, Some(idx)) if idx < eng_idx => {
-            (&scheduled[idx + " OR (".len()..eng_idx], idx)
-        }
+        (Some(idx), None) if idx < eng_idx => (&scheduled[idx + " OR (".len()..eng_idx], idx),
+        (None, Some(idx)) if idx < eng_idx => (&scheduled[idx + " OR (".len()..eng_idx], idx),
         _ => return false,
     };
     if identity.starts_with("current_database() IN (") {
@@ -1756,7 +1983,9 @@ fn validate_eng_scheduled(scheduled: &str, artifact: &str, subject: &str) -> boo
     ) {
         return false;
     }
-    let expected = format!("(SELECT ({accepted} OR ({identity} AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='{run}' AND engineering.source_fingerprint='{fingerprint}' AND engineering.software_version='{version}' AND engineering.release_manifest_sha256='{manifest}' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT {subject}::text company_id) engineering_subject)");
+    let expected = format!(
+        "(SELECT ({accepted} OR ({identity} AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='{run}' AND engineering.source_fingerprint='{fingerprint}' AND engineering.software_version='{version}' AND engineering.release_manifest_sha256='{manifest}' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT {subject}::text company_id) engineering_subject)"
+    );
     expected == scheduled
 }
 
@@ -1811,9 +2040,12 @@ fn plan_eng(
 }
 
 fn is_release_stamp(value: &str) -> bool {
-    value
-        .strip_prefix("release-")
-        .is_some_and(|hex| hex.len() == 64 && hex.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)))
+    value.strip_prefix("release-").is_some_and(|hex| {
+        hex.len() == 64
+            && hex
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    })
 }
 
 /// Validate one built-artifact scheduled segment by byte-equality against
@@ -1826,7 +2058,11 @@ fn validate_built_scheduled(scheduled: &str, artifact: &str, subject: &str) -> b
     if scheduled.is_empty() || scheduled.len() > 32768 {
         return false;
     }
-    if scheduled.contains(';') || scheduled.contains("--") || scheduled.contains("/*") || scheduled.contains("*/") {
+    if scheduled.contains(';')
+        || scheduled.contains("--")
+        || scheduled.contains("/*")
+        || scheduled.contains("*/")
+    {
         return false;
     }
     let expected = format!(
@@ -1982,8 +2218,7 @@ fn plan_fragment(
     artifact: &str,
 ) -> Result<LegalReadStatement, BusinessError> {
     let template = legal_read_plan_sql(kind).ok_or_else(invalid)?;
-    if template.matches("__VISIBILITY__").count() != 1
-        || template.matches("__SCHED__").count() != 1
+    if template.matches("__VISIBILITY__").count() != 1 || template.matches("__SCHED__").count() != 1
     {
         return Err(invalid());
     }
@@ -2151,10 +2386,8 @@ pub const LEGAL_WRITE_LAW_REVIEW_UPDATE: &str = "legal_write_law_review_update";
 pub const LEGAL_WRITE_DOC_REVIEW_UPDATE: &str = "legal_write_doc_review_update";
 
 /// Every fixed write kind in contract order.
-pub const LEGAL_WRITE_KINDS: [&str; 2] = [
-    LEGAL_WRITE_LAW_REVIEW_UPDATE,
-    LEGAL_WRITE_DOC_REVIEW_UPDATE,
-];
+pub const LEGAL_WRITE_KINDS: [&str; 2] =
+    [LEGAL_WRITE_LAW_REVIEW_UPDATE, LEGAL_WRITE_DOC_REVIEW_UPDATE];
 
 static LEGAL_WRITES: OnceLock<BTreeMap<String, String>> = OnceLock::new();
 
@@ -2194,7 +2427,10 @@ pub struct LegalWriteStatement {
 
 /// Plan one registered Legal write through the write branch only. Read and
 /// guard kinds never resolve here, and write kinds never resolve as reads.
-pub fn plan_legal_write(kind: &str, values: &[Value]) -> Result<LegalWriteStatement, BusinessError> {
+pub fn plan_legal_write(
+    kind: &str,
+    values: &[Value],
+) -> Result<LegalWriteStatement, BusinessError> {
     let sql = legal_write_plan_sql(kind).ok_or_else(invalid)?;
     if values.len() != sql.matches('?').count() || !values.iter().all(valid_write_value) {
         return Err(invalid());
@@ -2326,7 +2562,8 @@ mod tests {
         for kind in LEGAL_RD_KINDS {
             let sql = legal_read_plan_sql(kind).unwrap_or_else(|| panic!("{kind}"));
             assert!(
-                sql.starts_with("SELECT ") || sql.starts_with("WITH "), "{kind}"
+                sql.starts_with("SELECT ") || sql.starts_with("WITH "),
+                "{kind}"
             );
             assert!(!sql.ends_with(';'), "{kind}");
             let binds = legal_read_plan_bind_count(kind).unwrap();
@@ -2344,7 +2581,14 @@ mod tests {
                 assert_eq!(binds, 7, "{kind}");
             } else if [LEGAL_RD_VISIBLE_ITEM_REQUEST].contains(&kind) {
                 assert_eq!(binds, 8, "{kind}");
-            } else if [LEGAL_RD_DESTRUCTION_DRAIN, LEGAL_RD_BACKFILL_ATTACHMENT_DOCUMENTS, LEGAL_RD_BACKFILL_ATTACHMENT_EXTERNAL, LEGAL_RD_RUNTIME_HEALTH].contains(&kind) {
+            } else if [
+                LEGAL_RD_DESTRUCTION_DRAIN,
+                LEGAL_RD_BACKFILL_ATTACHMENT_DOCUMENTS,
+                LEGAL_RD_BACKFILL_ATTACHMENT_EXTERNAL,
+                LEGAL_RD_RUNTIME_HEALTH,
+            ]
+            .contains(&kind)
+            {
                 assert_eq!(binds, 0, "{kind}");
             } else if [
                 LEGAL_RD_PORTAL_SNAPSHOT_IMAGE_OPEN,
@@ -2353,32 +2597,16 @@ mod tests {
             .contains(&kind)
             {
                 assert_eq!(binds, 6, "{kind}");
-            } else if [
-                LEGAL_RD_SERVICE_ITEMS_N_OPEN,
-                LEGAL_RD_SERVICE_ITEMS_N_ENF,
-            ]
-            .contains(&kind)
+            } else if [LEGAL_RD_SERVICE_ITEMS_N_OPEN, LEGAL_RD_SERVICE_ITEMS_N_ENF].contains(&kind)
             {
                 assert_eq!(binds, 17, "{kind}");
-            } else if [
-                LEGAL_RD_SERVICE_ITEMS_R_OPEN,
-                LEGAL_RD_SERVICE_ITEMS_R_ENF,
-            ]
-            .contains(&kind)
+            } else if [LEGAL_RD_SERVICE_ITEMS_R_OPEN, LEGAL_RD_SERVICE_ITEMS_R_ENF].contains(&kind)
             {
                 assert_eq!(binds, 18, "{kind}");
-            } else if [
-                LEGAL_RD_SERVICE_TOTAL_N_OPEN,
-                LEGAL_RD_SERVICE_TOTAL_N_ENF,
-            ]
-            .contains(&kind)
+            } else if [LEGAL_RD_SERVICE_TOTAL_N_OPEN, LEGAL_RD_SERVICE_TOTAL_N_ENF].contains(&kind)
             {
                 assert_eq!(binds, 16, "{kind}");
-            } else if [
-                LEGAL_RD_SERVICE_TOTAL_R_OPEN,
-                LEGAL_RD_SERVICE_TOTAL_R_ENF,
-            ]
-            .contains(&kind)
+            } else if [LEGAL_RD_SERVICE_TOTAL_R_OPEN, LEGAL_RD_SERVICE_TOTAL_R_ENF].contains(&kind)
             {
                 assert_eq!(binds, 17, "{kind}");
             } else if [
@@ -2875,12 +3103,7 @@ mod tests {
             .contains(&kind)
             {
                 assert_eq!(binds, 8, "{kind}");
-            } else if [
-                LEGAL_RD_METRIC_OBLIGATIONS,
-                LEGAL_RD_METRIC_HOLDS,
-            ]
-            .contains(&kind)
-            {
+            } else if [LEGAL_RD_METRIC_OBLIGATIONS, LEGAL_RD_METRIC_HOLDS].contains(&kind) {
                 assert_eq!(binds, 0, "{kind}");
             } else {
                 assert!((1..=5).contains(&binds), "{kind}:{binds}");
@@ -2981,7 +3204,9 @@ mod tests {
         );
         assert_eq!(
             legal_guard_plan_sql(LEGAL_GUARD_TRUST_LIMIT),
-            Some("(SELECT count(*) FROM legal_trust_material WHERE company_id=? AND state!='retired')<100")
+            Some(
+                "(SELECT count(*) FROM legal_trust_material WHERE company_id=? AND state!='retired')<100"
+            )
         );
         assert_eq!(
             digest(legal_guard_plan_sql(LEGAL_GUARD_REFERENCE_LIMIT).unwrap()),
@@ -3046,19 +3271,33 @@ mod tests {
             // guards, and no read/guard kind resolves as a write.
             assert!(legal_read_plan_sql(kind).is_none(), "{kind}");
             assert!(legal_guard_plan_sql(kind).is_none(), "{kind}");
-            assert!(plan_legal_read(kind, &values(json!(["approved", "u", 1, "ok", "id"]))).is_err(), "{kind}");
+            assert!(
+                plan_legal_read(kind, &values(json!(["approved", "u", 1, "ok", "id"]))).is_err(),
+                "{kind}"
+            );
         }
         assert!(plan_legal_write(LEGAL_RD_PORTAL_ITEM, &values(json!(["x"]))).is_err());
         assert!(plan_legal_write(LEGAL_GUARD_TRUST_LIMIT, &values(json!(["x"]))).is_err());
         assert!(legal_write_plan_sql("legal_write_unknown").is_none());
         let planned = plan_legal_write(
             LEGAL_WRITE_LAW_REVIEW_UPDATE,
-            &values(json!(["approved", "user", 1700000000000i64, "reason", "rev"])),
+            &values(json!([
+                "approved",
+                "user",
+                1700000000000i64,
+                "reason",
+                "rev"
+            ])),
         )
         .unwrap();
-        assert_eq!(planned.sql, legal_write_plan_sql(LEGAL_WRITE_LAW_REVIEW_UPDATE).unwrap());
+        assert_eq!(
+            planned.sql,
+            legal_write_plan_sql(LEGAL_WRITE_LAW_REVIEW_UPDATE).unwrap()
+        );
         assert_eq!(planned.values.len(), 5);
-        assert!(plan_legal_write(LEGAL_WRITE_LAW_REVIEW_UPDATE, &values(json!(["approved"]))).is_err());
+        assert!(
+            plan_legal_write(LEGAL_WRITE_LAW_REVIEW_UPDATE, &values(json!(["approved"]))).is_err()
+        );
         assert!(
             plan_legal_write(
                 LEGAL_WRITE_LAW_REVIEW_UPDATE,
@@ -3077,13 +3316,19 @@ mod tests {
 
     #[test]
     fn work_any_plan_collapses_the_id_list_to_one_text_bind() {
-        let long_ids = (0..40).map(|i| format!("id-{i}")).collect::<Vec<_>>().join(",");
+        let long_ids = (0..40)
+            .map(|i| format!("id-{i}"))
+            .collect::<Vec<_>>()
+            .join(",");
         let planned = plan_legal_read(
             LEGAL_RD_WORK_ROWS_N_ENF,
             &values(json!(["user", long_ids, "c", "b", "b", "d", "d", "user"])),
         )
         .unwrap();
-        assert_eq!(planned.sql, legal_read_plan_sql(LEGAL_RD_WORK_ROWS_N_ENF).unwrap());
+        assert_eq!(
+            planned.sql,
+            legal_read_plan_sql(LEGAL_RD_WORK_ROWS_N_ENF).unwrap()
+        );
         assert!(
             planned
                 .sql
@@ -3107,7 +3352,9 @@ mod tests {
         assert!(
             plan_legal_read(
                 LEGAL_RD_WORK_ROWS_R_ENF_PROD,
-                &values(json!(["user", "a,b", "c", "b", "b", "d", "d", "user", "user"]))
+                &values(json!([
+                    "user", "a,b", "c", "b", "b", "d", "d", "user", "user"
+                ]))
             )
             .is_ok()
         );
@@ -3118,18 +3365,33 @@ mod tests {
         const ACCEPTED: &str = "EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=engineering_subject.company_id AND f.module_id='legal' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END))";
         let fp = "a".repeat(64);
         let mf = "b".repeat(64);
-        let scheduled_record = format!("(SELECT ({ACCEPTED} OR (current_database() IN ('erpx_browser_0123456789ab_h001_db','erpx_browser_0123456789ab_h002_db','erpx_browser_0123456789ab_h003_db') AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='0123456789ab' AND engineering.source_fingerprint='{fp}' AND engineering.software_version='release-{fp}' AND engineering.release_manifest_sha256='{mf}' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT legal_native.company_id::text company_id) engineering_subject)");
-        let scheduled_i = scheduled_record.replace(
-            "legal_native.company_id::text",
-            "i.company_id::text",
+        let scheduled_record = format!(
+            "(SELECT ({ACCEPTED} OR (current_database() IN ('erpx_browser_0123456789ab_h001_db','erpx_browser_0123456789ab_h002_db','erpx_browser_0123456789ab_h003_db') AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='0123456789ab' AND engineering.source_fingerprint='{fp}' AND engineering.software_version='release-{fp}' AND engineering.release_manifest_sha256='{mf}' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT legal_native.company_id::text company_id) engineering_subject)"
         );
-        let binds = json!(["row", "c", "b", "b", "d", "d", "user", "asg", "user", "legal_counsel"]);
+        let scheduled_i =
+            scheduled_record.replace("legal_native.company_id::text", "i.company_id::text");
+        let binds = json!([
+            "row",
+            "c",
+            "b",
+            "b",
+            "d",
+            "d",
+            "user",
+            "asg",
+            "user",
+            "legal_counsel"
+        ]);
         let artifact = format!("release-{fp}");
         let mut enf = binds.as_array().unwrap().clone();
         enf.push(json!("enf"));
         enf.push(json!(scheduled_record));
-        let planned = plan_eng(LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENG, &enf, &artifact).unwrap();
-        assert!(planned.sql.contains(&scheduled_record), "enf slot substituted");
+        let planned =
+            plan_eng(LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENG, &enf, &artifact).unwrap();
+        assert!(
+            planned.sql.contains(&scheduled_record),
+            "enf slot substituted"
+        );
         assert!(!planned.sql.contains("__ENG_SCHEDULED__"));
         let mut mgr = binds.as_array().unwrap().clone();
         mgr.push(json!("mgr"));
@@ -3137,9 +3399,9 @@ mod tests {
         let planned_mgr =
             plan_eng(LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENG, &mgr, &artifact).unwrap();
         assert!(
-            planned_mgr
-                .sql
-                .contains(&format!("({scheduled_record} OR legal_native.kind IN ('rule','template'))")),
+            planned_mgr.sql.contains(&format!(
+                "({scheduled_record} OR legal_native.kind IN ('rule','template'))"
+            )),
             "mgr slot releases legal_native.kind"
         );
         // The i-scoped scheduled fragment must not validate for record kinds,
@@ -3147,7 +3409,14 @@ mod tests {
         let mut wrong = binds.as_array().unwrap().clone();
         wrong.push(json!("enf"));
         wrong.push(json!(scheduled_i));
-        assert!(plan_eng(LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENG, &wrong, &artifact).is_err());
+        assert!(
+            plan_eng(
+                LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENG,
+                &wrong,
+                &artifact
+            )
+            .is_err()
+        );
         let mut rec_on_i = vec![
             json!("share"),
             json!(1700000000000i64),
@@ -3169,7 +3438,18 @@ mod tests {
             )
         };
         // Record built assembly matches the analytic census concrete SQL.
-        let mut record_values = values(json!(["row", "c", "b", "b", "d", "d", "user", "asg", "user", "legal_counsel"]));
+        let mut record_values = values(json!([
+            "row",
+            "c",
+            "b",
+            "b",
+            "d",
+            "d",
+            "user",
+            "asg",
+            "user",
+            "legal_counsel"
+        ]));
         record_values.push(json!(scheduled("legal_native.company_id")));
         let planned = plan_built(
             LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENF_BUILT,
@@ -3186,7 +3466,8 @@ mod tests {
         // Work built assembly (idsText bind preserved at position 1).
         let mut work_values = values(json!(["user", "a,b,c", "c", "b", "b", "d", "d", "user"]));
         work_values.push(json!(scheduled("i.company_id")));
-        let planned_work = plan_built(LEGAL_RD_WORK_ROWS_N_ENF_BUILT, &work_values, &stamp).unwrap();
+        let planned_work =
+            plan_built(LEGAL_RD_WORK_ROWS_N_ENF_BUILT, &work_values, &stamp).unwrap();
         assert_eq!(
             digest(&planned_work.sql),
             "60e2af1997f6985501d80688e2f3822660d9ee3ef8f9b04ebed18acdebb764cd"
@@ -3195,20 +3476,50 @@ mod tests {
         // Wrong stamp: scheduled built for a different artifact stamp fails.
         let other = format!("release-{}", "e".repeat(64));
         let wrong = scheduled("legal_native.company_id").replace(&stamp, &other);
-        let mut wrong_values = values(json!(["row", "c", "b", "b", "d", "d", "user", "asg", "user", "legal_counsel"]));
+        let mut wrong_values = values(json!([
+            "row",
+            "c",
+            "b",
+            "b",
+            "d",
+            "d",
+            "user",
+            "asg",
+            "user",
+            "legal_counsel"
+        ]));
         wrong_values.push(json!(wrong));
         assert!(
-            plan_built(LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENF_BUILT, &wrong_values, &stamp)
-                .is_err()
+            plan_built(
+                LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENF_BUILT,
+                &wrong_values,
+                &stamp
+            )
+            .is_err()
         );
         // Injection and malformed stamps fail closed.
         let mut injected = scheduled("legal_native.company_id");
         injected.push_str("; DROP TABLE legal_items");
-        let mut injected_values = values(json!(["row", "c", "b", "b", "d", "d", "user", "asg", "user", "legal_counsel"]));
+        let mut injected_values = values(json!([
+            "row",
+            "c",
+            "b",
+            "b",
+            "d",
+            "d",
+            "user",
+            "asg",
+            "user",
+            "legal_counsel"
+        ]));
         injected_values.push(json!(injected));
         assert!(
-            plan_built(LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENF_BUILT, &injected_values, &stamp)
-                .is_err()
+            plan_built(
+                LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENF_BUILT,
+                &injected_values,
+                &stamp
+            )
+            .is_err()
         );
         assert!(
             plan_built(
@@ -3220,7 +3531,13 @@ mod tests {
         );
         // Unbuilt artifact: built kinds fail closed through the public planner
         // and through an explicit unbuilt artifact parameter.
-        assert!(plan_legal_read(LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENF_BUILT, &record_values).is_err());
+        assert!(
+            plan_legal_read(
+                LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENF_BUILT,
+                &record_values
+            )
+            .is_err()
+        );
         assert!(
             plan_built(
                 LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENF_BUILT,
@@ -3230,11 +3547,26 @@ mod tests {
             .is_err()
         );
         // Wrong subject: i-scoped scheduled must not validate for record kinds.
-        let mut wrong_subject = values(json!(["row", "c", "b", "b", "d", "d", "user", "asg", "user", "legal_counsel"]));
+        let mut wrong_subject = values(json!([
+            "row",
+            "c",
+            "b",
+            "b",
+            "d",
+            "d",
+            "user",
+            "asg",
+            "user",
+            "legal_counsel"
+        ]));
         wrong_subject.push(json!(scheduled("i.company_id")));
         assert!(
-            plan_built(LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENF_BUILT, &wrong_subject, &stamp)
-                .is_err()
+            plan_built(
+                LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENF_BUILT,
+                &wrong_subject,
+                &stamp
+            )
+            .is_err()
         );
     }
 
@@ -3264,25 +3596,33 @@ mod tests {
         let fp = "a".repeat(64);
         let mf = "b".repeat(64);
         let artifact = format!("release-{fp}");
-        let scheduled_eng = format!("(SELECT ({ACCEPTED} OR (current_database() IN ('erpx_browser_0123456789ab_h001_db','erpx_browser_0123456789ab_h002_db','erpx_browser_0123456789ab_h003_db') AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='0123456789ab' AND engineering.source_fingerprint='{fp}' AND engineering.software_version='release-{fp}' AND engineering.release_manifest_sha256='{mf}' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT i.company_id::text company_id) engineering_subject)");
+        let scheduled_eng = format!(
+            "(SELECT ({ACCEPTED} OR (current_database() IN ('erpx_browser_0123456789ab_h001_db','erpx_browser_0123456789ab_h002_db','erpx_browser_0123456789ab_h003_db') AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='0123456789ab' AND engineering.source_fingerprint='{fp}' AND engineering.software_version='release-{fp}' AND engineering.release_manifest_sha256='{mf}' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT i.company_id::text company_id) engineering_subject)"
+        );
         let mut ke = values(json!(["doc", "c", "b", "b", "d", "d", "user"]));
         ke.push(json!("mgr"));
         ke.push(json!(scheduled_eng));
-        let planned_ke = plan_eng(LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_ENG, &ke, &artifact).unwrap();
-        assert!(
-            planned_ke
-                .sql
-                .contains(&format!("({scheduled_eng} OR i.kind IN ('rule','template'))"))
-        );
+        let planned_ke =
+            plan_eng(LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_ENG, &ke, &artifact).unwrap();
+        assert!(planned_ke.sql.contains(&format!(
+            "({scheduled_eng} OR i.kind IN ('rule','template'))"
+        )));
         assert_eq!(planned_ke.values.len(), 7);
         // Work ENG: long idsText bind validates token-wise inside the ENG shape.
-        let long_ids = (0..30).map(|i| format!("id-{i}")).collect::<Vec<_>>().join(",");
+        let long_ids = (0..30)
+            .map(|i| format!("id-{i}"))
+            .collect::<Vec<_>>()
+            .join(",");
         let mut we = values(json!(["user", long_ids, "c", "b", "b", "d", "d", "user"]));
         we.push(json!("enf"));
         we.push(json!(scheduled_eng));
         let planned_we = plan_eng(LEGAL_RD_WORK_ROWS_N_ENG, &we, &artifact).unwrap();
         assert_eq!(planned_we.values.len(), 8);
-        assert!(planned_we.sql.contains("source.work_id = ANY(string_to_array(?::text,','))"));
+        assert!(
+            planned_we
+                .sql
+                .contains("source.work_id = ANY(string_to_array(?::text,','))")
+        );
         we[1] = json!("a,,b");
         assert!(plan_eng(LEGAL_RD_WORK_ROWS_N_ENG, &we, &artifact).is_err());
     }
@@ -3297,7 +3637,9 @@ mod tests {
         let mf = "b".repeat(64);
         let artifact = format!("release-{fp}");
         let scheduled = |subject: &str| {
-            format!("(SELECT ({ACCEPTED} OR (current_database() IN ('erpx_browser_0123456789ab_h001_db','erpx_browser_0123456789ab_h002_db','erpx_browser_0123456789ab_h003_db') AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='0123456789ab' AND engineering.source_fingerprint='{fp}' AND engineering.software_version='release-{fp}' AND engineering.release_manifest_sha256='{mf}' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT {subject}::text company_id) engineering_subject)")
+            format!(
+                "(SELECT ({ACCEPTED} OR (current_database() IN ('erpx_browser_0123456789ab_h001_db','erpx_browser_0123456789ab_h002_db','erpx_browser_0123456789ab_h003_db') AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='0123456789ab' AND engineering.source_fingerprint='{fp}' AND engineering.software_version='release-{fp}' AND engineering.release_manifest_sha256='{mf}' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT {subject}::text company_id) engineering_subject)"
+            )
         };
         let binds = |n: usize| (0..n).map(|i| json!(format!("b{i}"))).collect::<Vec<_>>();
         let with_trailing = |n: usize, dim: &str, sched: &str| {
@@ -3321,7 +3663,10 @@ mod tests {
             &artifact,
         )
         .unwrap();
-        assert!(mgr.sql.contains(&format!("({sched_i} OR i.kind IN ('rule','template'))")));
+        assert!(
+            mgr.sql
+                .contains(&format!("({sched_i} OR i.kind IN ('rule','template'))"))
+        );
         // Enrollment + continuation families.
         assert!(
             plan_eng(
@@ -3390,7 +3735,9 @@ mod tests {
         let fp = "a".repeat(64);
         let mf = "b".repeat(64);
         let eng_artifact = format!("release-{fp}");
-        let eng_i = format!("(SELECT ({ACCEPTED} OR (current_database() IN ('erpx_browser_0123456789ab_h001_db','erpx_browser_0123456789ab_h002_db','erpx_browser_0123456789ab_h003_db') AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='0123456789ab' AND engineering.source_fingerprint='{fp}' AND engineering.software_version='release-{fp}' AND engineering.release_manifest_sha256='{mf}' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT i.company_id::text company_id) engineering_subject)");
+        let eng_i = format!(
+            "(SELECT ({ACCEPTED} OR (current_database() IN ('erpx_browser_0123456789ab_h001_db','erpx_browser_0123456789ab_h002_db','erpx_browser_0123456789ab_h003_db') AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='0123456789ab' AND engineering.source_fingerprint='{fp}' AND engineering.software_version='release-{fp}' AND engineering.release_manifest_sha256='{mf}' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT i.company_id::text company_id) engineering_subject)"
+        );
         let vis_n_vals = json!(["c", "b", "b", "d", "d", "user"]);
         let vis_r_vals = json!(["c", "b", "b", "d", "d", "user", "user"]);
         let mut with = |mut binds: Vec<Value>, trailing: Vec<Value>| {
@@ -3439,7 +3786,9 @@ mod tests {
         ov.push(json!(METRIC_VIS_R));
         ov.push(json!("mgr"));
         ov.push(json!(eng_i));
-        ov.push(json!("coalesce(to_char(to_date(s.due_date,'YYYY-MM-DD'),'YYYY-MM'),'No due date')"));
+        ov.push(json!(
+            "coalesce(to_char(to_date(s.due_date,'YYYY-MM-DD'),'YYYY-MM'),'No due date')"
+        ));
         let planned = plan_fragment(LEGAL_RD_METRIC_OBLIGATIONS, &ov, &eng_artifact).unwrap();
         assert_eq!(
             digest(&planned.sql),
@@ -3486,13 +3835,23 @@ mod tests {
         let fp = "a".repeat(64);
         let mf = "b".repeat(64);
         let eng_artifact = format!("release-{fp}");
-        let eng_i = format!("(SELECT ({ACCEPTED} OR (current_database() IN ('erpx_browser_0123456789ab_h001_db','erpx_browser_0123456789ab_h002_db','erpx_browser_0123456789ab_h003_db') AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='0123456789ab' AND engineering.source_fingerprint='{fp}' AND engineering.software_version='release-{fp}' AND engineering.release_manifest_sha256='{mf}' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT i.company_id::text company_id) engineering_subject)");
+        let eng_i = format!(
+            "(SELECT ({ACCEPTED} OR (current_database() IN ('erpx_browser_0123456789ab_h001_db','erpx_browser_0123456789ab_h002_db','erpx_browser_0123456789ab_h003_db') AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='0123456789ab' AND engineering.source_fingerprint='{fp}' AND engineering.software_version='release-{fp}' AND engineering.release_manifest_sha256='{mf}' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT i.company_id::text company_id) engineering_subject)"
+        );
         let direct = |table: &str, vis: &str, purchase: &str| {
-            format!("SELECT i.*,t.data FROM legal_items i JOIN {table} t ON t.item_id=i.id WHERE {vis} AND {purchase} AND i.kind=? ORDER BY i.id LIMIT 10001")
+            format!(
+                "SELECT i.*,t.data FROM legal_items i JOIN {table} t ON t.item_id=i.id WHERE {vis} AND {purchase} AND i.kind=? ORDER BY i.id LIMIT 10001"
+            )
         };
         let vis_cases: [(&str, Vec<Value>); 2] = [
-            (METRIC_VIS_N, values(json!(["c", "b", "b", "d", "d", "user"]))),
-            (METRIC_VIS_R, values(json!(["c", "b", "b", "d", "d", "user", "user"]))),
+            (
+                METRIC_VIS_N,
+                values(json!(["c", "b", "b", "d", "d", "user"])),
+            ),
+            (
+                METRIC_VIS_R,
+                values(json!(["c", "b", "b", "d", "d", "user", "user"])),
+            ),
         ];
         let mut checks = 0;
         for table in OPS_TABLES {
@@ -3536,7 +3895,11 @@ mod tests {
                         let planned =
                             plan_ops_fragment(LEGAL_RD_OPS_REGISTER_ROWS_ENF, &v, artifact)
                                 .unwrap_or_else(|_| panic!("{table} {dim} {sched:.20}"));
-                        assert_eq!(planned.sql, direct(table, vis_sql, &purchase), "{table} {dim}");
+                        assert_eq!(
+                            planned.sql,
+                            direct(table, vis_sql, &purchase),
+                            "{table} {dim}"
+                        );
                         assert_eq!(planned.values.len(), vis_vals.len() + 1);
                         checks += 1;
                     }
@@ -3549,7 +3912,11 @@ mod tests {
             let mut v2 = values(json!(["c", "b", "b", "d", "d", "user", "request"]));
             v2.push(json!("legal_requests"));
             v2.push(json!(METRIC_VIS_N));
-            digest(&plan_ops_fragment(LEGAL_RD_OPS_REGISTER_ROWS_OPEN, &v2, &stamp).unwrap().sql)
+            digest(
+                &plan_ops_fragment(LEGAL_RD_OPS_REGISTER_ROWS_OPEN, &v2, &stamp)
+                    .unwrap()
+                    .sql,
+            )
         };
         assert_eq!(
             open_sha,
@@ -3655,16 +4022,25 @@ mod tests {
         enf_values.push(json!(SCHEDULED));
         let enf = plan_eng(LEGAL_RD_INTEGRATIONS_RECORDS_N_ENG, &enf_values, artifact).unwrap();
         assert_eq!(enf.values, binds);
-        assert_eq!(digest(&enf.sql), "d4f7015410259d4ce7d663970e5575d037a533ed756f3bd87aaedfdc61d02b21");
+        assert_eq!(
+            digest(&enf.sql),
+            "d4f7015410259d4ce7d663970e5575d037a533ed756f3bd87aaedfdc61d02b21"
+        );
         let mut mgr_values = binds.clone();
         mgr_values.push(json!("mgr"));
         mgr_values.push(json!(SCHEDULED));
         let mgr = plan_eng(LEGAL_RD_INTEGRATIONS_RECORDS_N_ENG, &mgr_values, artifact).unwrap();
-        assert_eq!(digest(&mgr.sql), "71828977a18cc499a58d6c4d5aa5de1b71b86b0c51d6412929bb9b5b3a12e5bb");
+        assert_eq!(
+            digest(&mgr.sql),
+            "71828977a18cc499a58d6c4d5aa5de1b71b86b0c51d6412929bb9b5b3a12e5bb"
+        );
         // Fail-closed rejections: bad run hex, version/fingerprint mismatch,
         // artifact mismatch, injected separator, bogus dim, short arity.
         let bad_run = SCHEDULED.replace("run_id='0123456789ab'", "run_id='ZZZZZZZZZZZZ'");
-        let bad_version = SCHEDULED.replace("release-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "release-cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc");
+        let bad_version = SCHEDULED.replace(
+            "release-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "release-cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        );
         let with_semi = format!("{SCHEDULED};");
         for (dim, scheduled) in [
             ("enf", bad_run.as_str()),
@@ -3675,13 +4051,30 @@ mod tests {
             let mut v = binds.clone();
             v.push(json!(dim));
             v.push(json!(scheduled));
-            assert!(plan_eng(LEGAL_RD_INTEGRATIONS_RECORDS_N_ENG, &v, artifact).is_err(), "{dim}");
+            assert!(
+                plan_eng(LEGAL_RD_INTEGRATIONS_RECORDS_N_ENG, &v, artifact).is_err(),
+                "{dim}"
+            );
         }
         let mut v = binds.clone();
         v.push(json!("enf"));
         v.push(json!(SCHEDULED));
-        assert!(plan_eng(LEGAL_RD_INTEGRATIONS_RECORDS_N_ENG, &v, "release-dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd").is_err());
-        assert!(plan_eng(LEGAL_RD_INTEGRATIONS_RECORDS_N_ENG, &v[..v.len() - 1], artifact).is_err());
+        assert!(
+            plan_eng(
+                LEGAL_RD_INTEGRATIONS_RECORDS_N_ENG,
+                &v,
+                "release-dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+            )
+            .is_err()
+        );
+        assert!(
+            plan_eng(
+                LEGAL_RD_INTEGRATIONS_RECORDS_N_ENG,
+                &v[..v.len() - 1],
+                artifact
+            )
+            .is_err()
+        );
     }
 
     #[test]
@@ -3692,14 +4085,30 @@ mod tests {
         let mut enf_values = binds.clone();
         enf_values.push(json!("enf"));
         enf_values.push(json!(SCHEDULED));
-        let enf = plan_eng(LEGAL_RD_INTEGRATIONS_TASKS_CASE_EVENT_N_ENG, &enf_values, artifact).unwrap();
+        let enf = plan_eng(
+            LEGAL_RD_INTEGRATIONS_TASKS_CASE_EVENT_N_ENG,
+            &enf_values,
+            artifact,
+        )
+        .unwrap();
         assert_eq!(enf.values, binds);
-        assert_eq!(digest(&enf.sql), "c620a5aaa20df980417be4e90466c7b7e4e62b4e6c797096334dc306c0cf379e");
+        assert_eq!(
+            digest(&enf.sql),
+            "c620a5aaa20df980417be4e90466c7b7e4e62b4e6c797096334dc306c0cf379e"
+        );
         let mut mgr_values = binds.clone();
         mgr_values.push(json!("mgr"));
         mgr_values.push(json!(SCHEDULED));
-        let mgr = plan_eng(LEGAL_RD_INTEGRATIONS_TASKS_CASE_EVENT_N_ENG, &mgr_values, artifact).unwrap();
-        assert_eq!(digest(&mgr.sql), "37691c26734ef5f0ee829977d36c5acacaf5c67e873de0e49b3ff1dc35e42355");
+        let mgr = plan_eng(
+            LEGAL_RD_INTEGRATIONS_TASKS_CASE_EVENT_N_ENG,
+            &mgr_values,
+            artifact,
+        )
+        .unwrap();
+        assert_eq!(
+            digest(&mgr.sql),
+            "37691c26734ef5f0ee829977d36c5acacaf5c67e873de0e49b3ff1dc35e42355"
+        );
         let bad = SCHEDULED.replace("run_id='0123456789ab'", "run_id='ZZZZZZZZZZZZ'");
         let mut v = binds.clone();
         v.push(json!("enf"));
@@ -3717,25 +4126,45 @@ mod tests {
         enf_values.push(json!(SCHEDULED));
         let enf = plan_eng(LEGAL_RD_INTEGRATIONS_RECORDS_N_ENG, &enf_values, artifact).unwrap();
         assert_eq!(enf.values, binds);
-        assert_eq!(digest(&enf.sql), "0b37defde2e5b17a34def814798017994a707f0770d910066fbd52cc0a425f7e");
+        assert_eq!(
+            digest(&enf.sql),
+            "0b37defde2e5b17a34def814798017994a707f0770d910066fbd52cc0a425f7e"
+        );
         let mut mgr_values = binds.clone();
         mgr_values.push(json!("mgr"));
         mgr_values.push(json!(SCHEDULED));
         let mgr = plan_eng(LEGAL_RD_INTEGRATIONS_RECORDS_N_ENG, &mgr_values, artifact).unwrap();
-        assert_eq!(digest(&mgr.sql), "8b67a59509d1c03bd54f276bd1086e514e82f0f38296c4295e150b34b09aecbf");
+        assert_eq!(
+            digest(&mgr.sql),
+            "8b67a59509d1c03bd54f276bd1086e514e82f0f38296c4295e150b34b09aecbf"
+        );
         let binds14: Vec<Value> = (0..14).map(|i| json!(format!("b{i}"))).collect();
         let mut cal_values = binds14.clone();
         cal_values.push(json!("mgr"));
         cal_values.push(json!(SCHEDULED));
         let cal = plan_eng(LEGAL_RD_INTEGRATIONS_CALENDAR_R_ENG, &cal_values, artifact).unwrap();
-        assert_eq!(digest(&cal.sql), "a42f3659076e7db334fbdfa8d70c1c56d46a9df65209825f2f38209c267cb82c");
+        assert_eq!(
+            digest(&cal.sql),
+            "a42f3659076e7db334fbdfa8d70c1c56d46a9df65209825f2f38209c267cb82c"
+        );
         // Fail-closed rejections: bad token hex, oid leading zero, non-digit ms,
         // two-entry fence, duplicate token.
-        let bad_token = SCHEDULED.replace("11111111111111111111111111111111", "gggggggggggggggggggggggggggggggg");
+        let bad_token = SCHEDULED.replace(
+            "11111111111111111111111111111111",
+            "gggggggggggggggggggggggggggggggg",
+        );
         let bad_oid = SCHEDULED.replace("d.oid=16384::oid", "d.oid=016384::oid");
         let bad_ms = SCHEDULED.replace("::bigint=1750000000000", "::bigint=175000000000x");
-        let dup_token = SCHEDULED.replace("22222222222222222222222222222222", "11111111111111111111111111111111");
-        for bad in [bad_token.as_str(), bad_oid.as_str(), bad_ms.as_str(), dup_token.as_str()] {
+        let dup_token = SCHEDULED.replace(
+            "22222222222222222222222222222222",
+            "11111111111111111111111111111111",
+        );
+        for bad in [
+            bad_token.as_str(),
+            bad_oid.as_str(),
+            bad_ms.as_str(),
+            dup_token.as_str(),
+        ] {
             let mut v = binds.clone();
             v.push(json!("enf"));
             v.push(json!(bad));
@@ -3760,14 +4189,30 @@ mod tests {
         let mut enf_values = binds.clone();
         enf_values.push(json!("enf"));
         enf_values.push(json!(SCHEDULED_DB));
-        let enf = plan_eng(LEGAL_RD_EVIDENCE_OBLIGATION_POINT_N_ENG, &enf_values, artifact).unwrap();
+        let enf = plan_eng(
+            LEGAL_RD_EVIDENCE_OBLIGATION_POINT_N_ENG,
+            &enf_values,
+            artifact,
+        )
+        .unwrap();
         assert_eq!(enf.values, binds);
-        assert_eq!(digest(&enf.sql), "d8ad228818bf9bd7411518111b89006e7448088c22b9b1835c59962d6294ec52");
+        assert_eq!(
+            digest(&enf.sql),
+            "d8ad228818bf9bd7411518111b89006e7448088c22b9b1835c59962d6294ec52"
+        );
         let mut mgr_values = binds.clone();
         mgr_values.push(json!("mgr"));
         mgr_values.push(json!(SCHEDULED_ROSTER));
-        let mgr = plan_eng(LEGAL_RD_EVIDENCE_OBLIGATION_POINT_N_ENG, &mgr_values, artifact).unwrap();
-        assert_eq!(digest(&mgr.sql), "c9b9440891aed07aa1fb4daa15e67744646d0fde37ae3539533abeee3653a8b7");
+        let mgr = plan_eng(
+            LEGAL_RD_EVIDENCE_OBLIGATION_POINT_N_ENG,
+            &mgr_values,
+            artifact,
+        )
+        .unwrap();
+        assert_eq!(
+            digest(&mgr.sql),
+            "c9b9440891aed07aa1fb4daa15e67744646d0fde37ae3539533abeee3653a8b7"
+        );
         let bad = SCHEDULED_DB.replace("run_id='0123456789ab'", "run_id='ZZZZZZZZZZZZ'");
         let mut v = binds.clone();
         v.push(json!("enf"));

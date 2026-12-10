@@ -180,7 +180,10 @@ pub fn router(
     feature_predicate: impl AsRef<str>,
 ) -> Result<Router, BusinessError> {
     let reader: Arc<dyn RuntimeHealthSource> = Arc::new(PgRuntimeHealthSource::new(pool));
-    let targets = targets.into_iter().map(|target| (target, reader.clone())).collect();
+    let targets = targets
+        .into_iter()
+        .map(|target| (target, reader.clone()))
+        .collect();
     Ok(into_router(configure(targets, feature_predicate.as_ref())?))
 }
 
@@ -206,7 +209,10 @@ pub fn router_with_source(
     targets: Vec<RuntimeHealthTarget>,
     feature_predicate: impl AsRef<str>,
 ) -> Result<Router, BusinessError> {
-    let targets = targets.into_iter().map(|target| (target, source.clone())).collect();
+    let targets = targets
+        .into_iter()
+        .map(|target| (target, source.clone()))
+        .collect();
     Ok(into_router(configure(targets, feature_predicate.as_ref())?))
 }
 
@@ -321,12 +327,14 @@ mod tests {
             tag: "source",
             seen: Arc::new(Mutex::new(Vec::new())),
         });
-        assert!(router_with_source(
-            source.clone(),
-            vec![target("acme.jesadakorn.com", "acme")],
-            "TRUE"
-        )
-        .is_ok());
+        assert!(
+            router_with_source(
+                source.clone(),
+                vec![target("acme.jesadakorn.com", "acme")],
+                "TRUE"
+            )
+            .is_ok()
+        );
         assert_eq!(
             router_with_source(
                 source.clone(),
@@ -414,10 +422,30 @@ mod tests {
             .expect("state"),
         );
         for (host, company, manage, expected) in [
-            ("other.jesadakorn.com", "company-1", "true", StatusCode::NOT_FOUND),
-            ("acme.jesadakorn.com", "", "true", StatusCode::UNPROCESSABLE_ENTITY),
-            ("acme.jesadakorn.com", "company-1", "false", StatusCode::FORBIDDEN),
-            ("acme.jesadakorn.com", "company-1", "maybe", StatusCode::UNPROCESSABLE_ENTITY),
+            (
+                "other.jesadakorn.com",
+                "company-1",
+                "true",
+                StatusCode::NOT_FOUND,
+            ),
+            (
+                "acme.jesadakorn.com",
+                "",
+                "true",
+                StatusCode::UNPROCESSABLE_ENTITY,
+            ),
+            (
+                "acme.jesadakorn.com",
+                "company-1",
+                "false",
+                StatusCode::FORBIDDEN,
+            ),
+            (
+                "acme.jesadakorn.com",
+                "company-1",
+                "maybe",
+                StatusCode::UNPROCESSABLE_ENTITY,
+            ),
         ] {
             let response = current(
                 State(state.clone()),

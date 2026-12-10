@@ -4,9 +4,8 @@
 //! serializable unit stores the caller's exact receipt fingerprint, one audit
 //! event and one outbox event. No caller SQL and no business row are admitted.
 use crate::adapters::native_command_http::{
-    CONTEXT_ASSIGNMENT_HEADER, CONTEXT_COMPANY_HEADER, CONTEXT_USER_HEADER, context_header,
-    NativeLegalCommand, NativeLegalCommandBackend, NativeLegalCommandFuture,
-    NativeLegalCommandRequest,
+    CONTEXT_ASSIGNMENT_HEADER, CONTEXT_COMPANY_HEADER, CONTEXT_USER_HEADER, NativeLegalCommand,
+    NativeLegalCommandBackend, NativeLegalCommandFuture, NativeLegalCommandRequest, context_header,
 };
 use erpx_platform_runtime_server::public::postgres::{
     DatabasePool, PgTransactionError, PgUnitOfWork, TransactionOptions,
@@ -56,7 +55,11 @@ async fn write_ledger(
         .and_then(Value::as_i64)
         .filter(|value| *value >= 1)
         .unwrap_or(1);
-    let record_type = command.operation.split('.').next().unwrap_or(&command.operation);
+    let record_type = command
+        .operation
+        .split('.')
+        .next()
+        .unwrap_or(&command.operation);
 
     let stored: String = sqlx::query_scalar(
         "INSERT INTO command_receipts(command_id,operation,actor_id,request_hash,record_id,result_json,created_at,authority_json) \
@@ -226,7 +229,10 @@ mod tests {
                     .to_owned()
             })
             .collect::<Vec<_>>();
-        assert_eq!(tables, ["command_receipts", "audit_events", "outbox_events"]);
+        assert_eq!(
+            tables,
+            ["command_receipts", "audit_events", "outbox_events"]
+        );
         assert!(
             source.contains("ON CONFLICT(command_id) DO UPDATE SET command_id=excluded.command_id")
         );
