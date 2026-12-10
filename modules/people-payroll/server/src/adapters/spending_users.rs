@@ -363,6 +363,34 @@ pub async fn spending_users(
     ))
 }
 
+/// `spendingUsers(scope, role)` user ids for an explicit
+/// company/branch/department scope (the retained
+/// `.map(person => person.user_id!)` projection, roster order
+/// preserved, no deduplication — exactly as retained). This is the
+/// inherent shape the Finance invoice payment-flow external facts
+/// port binds 1:1 (`invoice_spending_users`): composition passes
+/// the workflow actor's company plus the document branch/department
+/// scope and the role verbatim.
+pub async fn spending_user_ids(
+    connection: &mut PgConnection,
+    company_id: &str,
+    branch_id: Option<&str>,
+    department_id: Option<&str>,
+    role: &str,
+    now: TimestampMillis,
+) -> TxResult<Vec<String>> {
+    let scope = SpendingScope {
+        company_id: company_id.to_owned(),
+        branch_id: branch_id.map(str::to_owned),
+        department_id: department_id.map(str::to_owned),
+    };
+    Ok(spending_users(connection, &scope, Some(role), now)
+        .await?
+        .into_iter()
+        .map(|person| person.user_id)
+        .collect())
+}
+
 #[cfg(test)]
 #[path = "../../../../../tests/support/rust-postgres.rs"]
 mod fixture;
@@ -561,7 +589,16 @@ mod tests {
              ('a-sen','senior-user','finance_approver','[]','company',NULL,0,9000000000000,NULL,1,'holding',NULL,NULL,'manual',NULL),\
              ('a-sen-tre','senior-user','treasury','[]','company',NULL,0,9000000000000,NULL,1,'holding',NULL,NULL,'manual',NULL),\
              ('a-tre','treasury-user','treasury','[]','company',NULL,0,9000000000000,NULL,1,'holding',NULL,NULL,'manual',NULL),\
-             ('a-boss','boss-user','holding_owner','[]','company',NULL,0,9000000000000,NULL,1,'holding',NULL,NULL,'manual',NULL);",
+             ('a-boss','boss-user','holding_owner','[]','company',NULL,0,9000000000000,NULL,1,'holding',NULL,NULL,'manual',NULL);\
+             INSERT INTO organization_nodes(id,kind,slug,display_name,parent_id,company_id,branch_id,status) VALUES \
+             ('company','company','main-company','Company',NULL,'company',NULL,'active'),\
+             ('branch-1','branch','main','Main branch',NULL,'company','branch-1','active');\
+             INSERT INTO hr_people(id,user_id,company_id,legal_name,country_code,status,version,created_by,created_at,updated_at) VALUES \
+             ('p-branch-tre','branch-treasury-user','company','Aaa Branch Treasury','TH','active',1,'system',0,0);\
+             INSERT INTO hr_engagements(id,person_id,company_id,branch_id,department_id,worker_type,employment_type,status,start_date,end_date,manager_person_id,job_title,currency,version,created_by,created_at,updated_at,level_id,position_id) VALUES \
+             ('e-branch-tre','p-branch-tre','company','branch-1',NULL,'employee','salaried','active','2020-01-01',NULL,'p-boss','Treasury','THB',1,'system',0,0,'level-6','pos-staff');\
+             INSERT INTO assignments(id,user_id,role,modules_json,company_id,branch_id,valid_from,valid_until,revoked_at,version,scope_kind,scope_node_id,parent_id,source,source_id) VALUES \
+             ('a-branch-tre','branch-treasury-user','treasury','[]','company','branch-1',0,9000000000000,NULL,1,'branch','branch-1',NULL,'manual',NULL);",
         )
         .execute(pool.raw())
         .await
@@ -618,6 +655,87 @@ mod tests {
                 .await
                 .unwrap()
                 .is_empty());
+            transaction.rollback().await.unwrap();
+        })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn spending_user_ids_branch_scoped_treasury_pool() {
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            return;
+        }
+        fixture::with_database(2, |pool| async move {
+            setup(&pool).await;
+            let mut connection = pool.raw().acquire().await.unwrap();
+            let mut transaction = connection.begin().await.unwrap();
+            let now = TimestampMillis::new(NOW);
+
+            // Unscoped: the branch-scoped treasury assignment does
+            // not admit, so the pool is unchanged.
+            assert_eq!(
+                spending_user_ids(&mut transaction, "company", None, None, "treasury", now)
+                    .await
+                    .unwrap(),
+                ["senior-user", "treasury-user"]
+            );
+
+            // Branch-scoped: holding treasury assignments still
+            // admit, the branch treasury assignment joins, and the
+            // ids arrive in roster (legal_name) order.
+            assert_eq!(
+                spending_user_ids(
+                    &mut transaction,
+                    "company",
+                    Some("branch-1"),
+                    None,
+                    "treasury",
+                    now,
+                )
+                .await
+                .unwrap(),
+                ["branch-treasury-user", "senior-user", "treasury-user"]
+            );
+
+            // finance_approver at the branch scope: the Level 3
+            // holding approver only (no branch finance assignment).
+            assert_eq!(
+                spending_user_ids(
+                    &mut transaction,
+                    "company",
+                    Some("branch-1"),
+                    None,
+                    "finance_approver",
+                    now,
+                )
+                .await
+                .unwrap(),
+                ["fin-user"]
+            );
+
+            // Unknown branch and empty scope read empty.
+            assert!(spending_user_ids(
+                &mut transaction,
+                "company",
+                Some("branch-missing"),
+                None,
+                "treasury",
+                now,
+            )
+            .await
+            .unwrap()
+            .is_empty());
+            assert!(spending_user_ids(
+                &mut transaction,
+                "other-co",
+                None,
+                None,
+                "treasury",
+                now,
+            )
+            .await
+            .unwrap()
+            .is_empty());
             transaction.rollback().await.unwrap();
         })
         .await;
