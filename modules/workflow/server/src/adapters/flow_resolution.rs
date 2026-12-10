@@ -11,11 +11,12 @@
 //! this adapter never fabricates a flow fact itself.
 use crate::application::flow_resolution::{
     CommerceFlowPurchaseGuard, CommerceOrderFlowFactsPort, CompanyAuthorityReader,
-    FlowItemResolver, FlowReads, InventoryFlowPurchaseGuard, JournalFlowGuard,
-    WorkforceFlowPurchaseGuard, resolve_flow_batch_with,
+    FlowItemResolver, FlowReads, InventoryFlowPurchaseGuard, InvoiceFlowFactsPort,
+    InvoiceFlowGuard, JournalFlowGuard, WorkforceFlowPurchaseGuard, resolve_flow_batch_with,
 };
 use crate::domain::flow_resolution::{
-    FlowResolutionActor, FlowResolutionRef, LeaveRouteStep, PurchasedAccess, ResolvedFlowFact, RoutingFlowFact, StaffPersonFact, commerce_decoration_manage_blocked,
+    FlowResolutionActor, FlowResolutionRef, LeaveRouteStep, PurchasedAccess, ResolvedFlowFact,
+    RoutingFlowFact, StaffPersonFact, commerce_decoration_manage_blocked,
     decoration_manage_blocked, reporting_chain,
 };
 use crate::domain::routing_attention::FlowKind;
@@ -135,7 +136,8 @@ use crate::adapters::flow_resolution_sql::{
     SQL_WORKFLOW_FLOW_ROUTING_PEOPLE, SQL_WORKFLOW_ROLE_USERS,
 };
 use crate::domain::flow_resolution::{
-    ApprovalStepFact, DefinitionInputs, definitions, flow_blocker, step_blocker,
+    ApprovalStepFact, DefinitionInputs, definitions, flow_blocker, parse_invoice_approval,
+    step_blocker,
 };
 use erpx_platform_shared_server::public::FailureKind;
 use sqlx::{AssertSqlSafe, Column, Row};
@@ -289,7 +291,7 @@ impl FlowItemResolver for PgUnguardedFlowResolver {
             match kind {
                 FlowKind::StaffTask | FlowKind::Request | FlowKind::Payroll | FlowKind::Record => {
                     resolve_document(
-                        connection, actor, kind, id, now, None, None, None, None, None,
+                        connection, actor, kind, id, now, None, None, None, None, None, None, None,
                     )
                     .await
                 }
@@ -339,6 +341,8 @@ impl<G: InventoryFlowPurchaseGuard> FlowItemResolver for PgInventoryFlowResolver
                         id,
                         now,
                         Some(&self.guard),
+                        None,
+                        None,
                         None,
                         None,
                         None,
@@ -395,6 +399,8 @@ impl<W: WorkforceFlowPurchaseGuard> FlowItemResolver for PgLeaveFlowResolver<W> 
                         None,
                         None,
                         None,
+                        None,
+                        None,
                     )
                     .await
                 }
@@ -444,6 +450,8 @@ impl<J: JournalFlowGuard> FlowItemResolver for PgJournalFlowResolver<J> {
                         None,
                         None,
                         Some(&self.guard),
+                        None,
+                        None,
                         None,
                         None,
                     )
@@ -505,6 +513,8 @@ impl<G: CommerceFlowPurchaseGuard, F: CommerceOrderFlowFactsPort> FlowItemResolv
                         None,
                         Some(&self.guard),
                         Some(&self.facts),
+                        None,
+                        None,
                     )
                     .await
                 }
@@ -514,19 +524,83 @@ impl<G: CommerceFlowPurchaseGuard, F: CommerceOrderFlowFactsPort> FlowItemResolv
     }
 }
 
-/// Composition-facing resolver covering the nine implemented kinds:
+/// The guarded Finance sibling resolver for `invoice`: runs the
+/// bound legacy-invoice fence first (an `Unavailable` refusal fails
+/// the whole batch), then the shared document read with the bound
+/// invoice facts port (linked request, journal poster, spending
+/// pools). There is no invoice decoration. Other kinds refuse
+/// loudly.
+#[derive(Debug)]
+pub struct PgInvoiceFlowResolver<G, F> {
+    guard: G,
+    facts: F,
+}
+
+impl<G: InvoiceFlowGuard, F: InvoiceFlowFactsPort> PgInvoiceFlowResolver<G, F> {
+    pub fn new(guard: G, facts: F) -> Self {
+        Self { guard, facts }
+    }
+
+    pub fn guard(&self) -> &G {
+        &self.guard
+    }
+
+    pub fn facts(&self) -> &F {
+        &self.facts
+    }
+}
+
+impl<G: InvoiceFlowGuard, F: InvoiceFlowFactsPort> FlowItemResolver
+    for PgInvoiceFlowResolver<G, F>
+{
+    fn resolve_flow_item<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        actor: &'a FlowResolutionActor,
+        kind: FlowKind,
+        id: &'a str,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, ResolvedFlowFact, BusinessError> {
+        Box::pin(async move {
+            match kind {
+                FlowKind::Invoice => {
+                    resolve_document(
+                        connection,
+                        actor,
+                        kind,
+                        id,
+                        now,
+                        None,
+                        None,
+                        None,
+                        None,
+                        None,
+                        Some(&self.guard),
+                        Some(&self.facts),
+                    )
+                    .await
+                }
+                _ => Err(flow_kind_unavailable().into()),
+            }
+        })
+    }
+}
+
+/// Composition-facing resolver covering the ten implemented kinds:
 /// the four unguarded kinds, guarded `stock_count`/`transfer` behind
 /// the bound Inventory purchase guard, guarded `leave` behind the
 /// bound workforce purchase guard, guarded `journal` behind the
-/// bound Finance legacy-field fence, and guarded `order` behind the
-/// bound Commerce purchase guard + facts port. `expense` still
-/// refuses loudly.
+/// bound Finance legacy-field fence, guarded `order` behind the
+/// bound Commerce purchase guard + facts port, and guarded
+/// `invoice` behind the bound Finance legacy-invoice fence + facts
+/// port. `expense` still refuses loudly.
 #[derive(Debug)]
-pub struct PgCombinedFlowResolver<I, W, J, G, F> {
+pub struct PgCombinedFlowResolver<I, W, J, G, F, V, S> {
     inventory: PgInventoryFlowResolver<I>,
     leave: PgLeaveFlowResolver<W>,
     journal: PgJournalFlowResolver<J>,
     order: PgOrderFlowResolver<G, F>,
+    invoice: PgInvoiceFlowResolver<V, S>,
 }
 
 impl<
@@ -535,19 +609,23 @@ impl<
     J: JournalFlowGuard,
     G: CommerceFlowPurchaseGuard,
     F: CommerceOrderFlowFactsPort,
-> PgCombinedFlowResolver<I, W, J, G, F>
+    V: InvoiceFlowGuard,
+    S: InvoiceFlowFactsPort,
+> PgCombinedFlowResolver<I, W, J, G, F, V, S>
 {
     pub fn new(
         inventory: PgInventoryFlowResolver<I>,
         leave: PgLeaveFlowResolver<W>,
         journal: PgJournalFlowResolver<J>,
         order: PgOrderFlowResolver<G, F>,
+        invoice: PgInvoiceFlowResolver<V, S>,
     ) -> Self {
         Self {
             inventory,
             leave,
             journal,
             order,
+            invoice,
         }
     }
 
@@ -566,6 +644,10 @@ impl<
     pub fn order(&self) -> &PgOrderFlowResolver<G, F> {
         &self.order
     }
+
+    pub fn invoice(&self) -> &PgInvoiceFlowResolver<V, S> {
+        &self.invoice
+    }
 }
 
 impl<
@@ -574,7 +656,9 @@ impl<
     J: JournalFlowGuard,
     G: CommerceFlowPurchaseGuard,
     F: CommerceOrderFlowFactsPort,
-> FlowItemResolver for PgCombinedFlowResolver<I, W, J, G, F>
+    V: InvoiceFlowGuard,
+    S: InvoiceFlowFactsPort,
+> FlowItemResolver for PgCombinedFlowResolver<I, W, J, G, F, V, S>
 {
     fn resolve_flow_item<'a>(
         &'a self,
@@ -606,6 +690,11 @@ impl<
                         .resolve_flow_item(connection, actor, kind, id, now)
                         .await
                 }
+                FlowKind::Invoice => {
+                    self.invoice
+                        .resolve_flow_item(connection, actor, kind, id, now)
+                        .await
+                }
                 FlowKind::StaffTask | FlowKind::Request | FlowKind::Payroll | FlowKind::Record => {
                     PgUnguardedFlowResolver
                         .resolve_flow_item(connection, actor, kind, id, now)
@@ -628,6 +717,8 @@ async fn resolve_document(
     journal_guard: Option<&dyn JournalFlowGuard>,
     order_guard: Option<&dyn CommerceFlowPurchaseGuard>,
     order_facts: Option<&dyn CommerceOrderFlowFactsPort>,
+    invoice_guard: Option<&dyn InvoiceFlowGuard>,
+    invoice_facts: Option<&dyn InvoiceFlowFactsPort>,
 ) -> TxResult<ResolvedFlowFact> {
     // Retained pre-guard order: purchase access (and its scoped
     // source read) runs before the flow record is read.
@@ -653,6 +744,10 @@ async fn resolve_document(
             let guard = order_guard.ok_or_else(|| flow_kind_unavailable())?;
             guard.order_access(connection, actor, id, now).await?
         }
+        FlowKind::Invoice => {
+            let guard = invoice_guard.ok_or_else(|| flow_kind_unavailable())?;
+            guard.invoice_access(connection, actor, id, now).await?
+        }
         _ => None,
     };
     let table = match kind {
@@ -663,6 +758,7 @@ async fn resolve_document(
         FlowKind::Leave => "leave_requests",
         FlowKind::Journal => "finance_journals",
         FlowKind::Order => "commerce_orders",
+        FlowKind::Invoice => "finance_invoices",
         FlowKind::StockCount => "inventory_counts",
         FlowKind::Transfer => "inventory_transfers",
         _ => return Err(flow_kind_unavailable().into()),
@@ -878,6 +974,64 @@ async fn resolve_document(
                 }
             }
         }
+        FlowKind::Invoice => {
+            let port = invoice_facts.ok_or_else(|| flow_kind_unavailable())?;
+            if field(&row, "source_type") == "commerce_fulfillment" {
+                let source_id = field(&row, "source_id");
+                let request = port
+                    .invoice_request(
+                        connection,
+                        actor,
+                        if source_id.is_empty() {
+                            None
+                        } else {
+                            Some(source_id)
+                        },
+                        now,
+                    )
+                    .await?;
+                if let Some(request) = request {
+                    inputs.invoice_requester_user_id = Some(request.requester_user_id.clone());
+                    inputs.invoice_request_created_by = Some(request.created_by.clone());
+                    let (strict, decisions) =
+                        parse_invoice_approval(request.approval_json.as_deref())?;
+                    inputs.invoice_strict = strict;
+                    inputs.invoice_decision_user_ids = decisions;
+                }
+            }
+            let journal_id = field(&row, "journal_id");
+            if !journal_id.is_empty() {
+                inputs.invoice_journal_posted_by = port
+                    .invoice_journal_posted_by(connection, actor, journal_id, now)
+                    .await?;
+            }
+            if inputs.invoice_strict {
+                inputs.invoice_spending_accountants = port
+                    .invoice_spending_users(
+                        connection,
+                        actor,
+                        scope.branch.as_deref(),
+                        scope.department.as_deref(),
+                        "finance_approver",
+                        now,
+                    )
+                    .await?;
+            }
+            if field(&row, "kind") == "payable" {
+                inputs.invoice_spending_treasurers = port
+                    .invoice_spending_users(
+                        connection,
+                        actor,
+                        scope.branch.as_deref(),
+                        scope.department.as_deref(),
+                        "treasury",
+                        now,
+                    )
+                    .await?;
+            }
+            inputs.invoice_outstanding_minor =
+                Some(field(&row, "outstanding_minor").trim().parse().unwrap_or(0));
+        }
         _ => {}
     }
 
@@ -898,6 +1052,10 @@ async fn resolve_document(
         ),
         FlowKind::Record => (&["people_manager", "holding_owner"], scope.clone()),
         FlowKind::Journal => (&["finance_approver", "holding_owner"], scope.clone()),
+        FlowKind::Invoice => (
+            &["finance_approver", "holding_owner", "treasury"],
+            scope.clone(),
+        ),
         FlowKind::Order => (
             &[
                 "purchasing_manager",
@@ -1089,7 +1247,9 @@ async fn resolve_document(
             current_blocker.as_deref(),
             has_current,
         ),
-        manage_blocked: if kind == FlowKind::Order {
+        manage_blocked: if kind == FlowKind::Invoice {
+            false
+        } else if kind == FlowKind::Order {
             commerce_decoration_manage_blocked(access.as_ref(), field(&row, "kind"), view_state)
         } else {
             decoration_manage_blocked(access.as_ref(), view_state)
@@ -1631,7 +1791,7 @@ mod fixture;
 mod tests {
     use super::fixture;
     use super::*;
-    use crate::domain::flow_resolution::OrderFlowFacts;
+    use crate::domain::flow_resolution::{InvoiceRequestFact, OrderFlowFacts};
     use crate::domain::routing_attention::FlowKind;
     use erpx_platform_runtime_server::public::postgres::{
         DatabasePool, MigrationTrack, load_migrations, migrate_database,
@@ -1950,6 +2110,22 @@ mod tests {
              ('journal-delivery','company','chart-1','period-1','J4','2026-01-15','THB','delivery','draft','creator-user',1,1),\
              ('journal-field','company','chart-1','period-1','J5','2026-01-15','THB','field_service_parts','draft','creator-user',1,1);\
              UPDATE finance_journals SET source_id='ful-1' WHERE id='journal-delivery';\
+             INSERT INTO finance_accounts(id,chart_id,company_id,code,name,category,parent_id,currency,created_at,updated_at) VALUES \
+             ('acct-ar','chart-1','company','1100','Receivables','asset',NULL,'THB',0,0),\
+             ('acct-rev','chart-1','company','4000','Revenue','revenue',NULL,'THB',0,0),\
+             ('acct-cash','chart-1','company','1000','Cash','asset',NULL,'THB',0,0);\
+             INSERT INTO finance_invoices(id,company_id,party_id,kind,invoice_number,invoice_date,due_date,currency,subtotal_minor,total_minor,outstanding_minor,debit_account_id,credit_account_id,source_type,source_id,status,journal_id,version,created_by,approved_by,created_at,updated_at) VALUES \
+             ('invoice-draft','company','party-1','receivable','INV-D','2026-01-10','2026-02-10','THB',10000,10000,10000,'acct-ar','acct-rev','manual',NULL,'draft',NULL,1,'creator-user',NULL,1,1),\
+             ('invoice-review','company','party-1','receivable','INV-R','2026-01-10','2026-02-10','THB',10000,10000,10000,'acct-ar','acct-rev','manual',NULL,'in_review',NULL,1,'creator-user',NULL,1,1),\
+             ('invoice-partial','company','party-1','receivable','INV-P','2026-01-10','2026-02-10','THB',10000,10000,5000,'acct-ar','acct-rev','manual',NULL,'partially_paid','journal-manual',1,'creator-user',NULL,1,1),\
+             ('invoice-journal-excluded','company','party-1','receivable','INV-J','2026-01-10','2026-02-10','THB',10000,10000,5000,'acct-ar','acct-rev','manual',NULL,'partially_paid','journal-review',1,'creator-user',NULL,1,1),\
+             ('invoice-strict','company','party-1','receivable','INV-S','2026-01-10','2026-02-10','THB',10000,10000,5000,'acct-ar','acct-rev','commerce_fulfillment','ful-strict','partially_paid',NULL,1,'creator-user',NULL,1,1),\
+             ('invoice-payable','company','party-1','payable','INV-Y','2026-01-10','2026-02-10','THB',3000,3000,3000,'acct-rev','acct-cash','manual',NULL,'posted',NULL,1,'creator-user',NULL,1,1),\
+             ('invoice-posted-open','company','party-1','receivable','INV-O','2026-01-10','2026-02-10','THB',7000,7000,7000,'acct-ar','acct-rev','manual',NULL,'posted','journal-manual',1,'creator-user',NULL,1,1),\
+             ('invoice-posted-zero','company','party-1','receivable','INV-Z','2026-01-10','2026-02-10','THB',7000,7000,0,'acct-ar','acct-rev','manual',NULL,'posted',NULL,1,'creator-user',NULL,1,1),\
+             ('invoice-paid','company','party-1','receivable','INV-PD','2026-01-10','2026-02-10','THB',7000,7000,0,'acct-ar','acct-rev','manual',NULL,'paid',NULL,1,'creator-user',NULL,1,1),\
+             ('invoice-voided','company','party-1','receivable','INV-V','2026-01-10','2026-02-10','THB',7000,7000,0,'acct-ar','acct-rev','manual',NULL,'voided',NULL,1,'creator-user',NULL,1,1),\
+             ('invoice-field','company','party-1','receivable','INV-F','2026-01-10','2026-02-10','THB',10000,10000,10000,'acct-ar','acct-rev','field_service','order-9','draft',NULL,1,'creator-user',NULL,1,1);
              INSERT INTO commerce_orders(id,company_id,branch_id,kind,number,party_id,warehouse_id,currency,order_date,due_date,state,subtotal_minor,tax_minor,created_by,created_at,updated_at) VALUES \
              ('order-1','company','branch-1','purchase','PO1','party-1','wh-1','THB','2026-01-01','2026-01-10','fulfilled',0,0,'creator-user',1,1);\
              INSERT INTO commerce_fulfillments(id,order_id,number,fulfillment_date,created_by,created_at) VALUES \
@@ -2488,6 +2664,10 @@ mod tests {
                     FakeCommerceGuard::default(),
                     FakeCommerceFacts::default(),
                 ),
+                PgInvoiceFlowResolver::new(
+                    FakeInvoiceGuard::default(),
+                    FakeInvoiceFacts::default(),
+                ),
             );
 
             // Draft count: granted guard, owner primary, no block.
@@ -2844,6 +3024,123 @@ mod tests {
         }
     }
 
+    /// Scripted legacy-invoice fence keyed by invoice id; unscripted
+    /// invoices pass granted.
+    #[derive(Default)]
+    struct FakeInvoiceGuard {
+        scripted: std::collections::HashMap<String, GuardScript>,
+        calls: Mutex<Vec<String>>,
+    }
+
+    impl FakeInvoiceGuard {
+        fn script(mut self, id: &str, result: GuardScript) -> Self {
+            self.scripted.insert(id.to_owned(), result);
+            self
+        }
+    }
+
+    impl InvoiceFlowGuard for FakeInvoiceGuard {
+        fn invoice_access<'a>(
+            &'a self,
+            _connection: &'a mut PgConnection,
+            _actor: &'a FlowResolutionActor,
+            id: &'a str,
+            _now: TimestampMillis,
+        ) -> PgWorkFuture<'a, Option<PurchasedAccess>, BusinessError> {
+            self.calls.lock().unwrap().push(id.to_owned());
+            let result = self
+                .scripted
+                .get(id)
+                .cloned()
+                .unwrap_or_else(|| GuardScript::Access(granted()))
+                .resolve();
+            Box::pin(async move { result })
+        }
+    }
+
+    /// Scripted invoice facts port: linked requests by source id,
+    /// journal posters by journal id, spending pools by role.
+    /// Unscripted reads mirror the owner misses (`None` / empty).
+    #[derive(Default)]
+    struct FakeInvoiceFacts {
+        requests: std::collections::HashMap<String, Option<InvoiceRequestFact>>,
+        journal_posted_by: std::collections::HashMap<String, Option<String>>,
+        spending: std::collections::HashMap<String, Vec<String>>,
+        calls: Mutex<Vec<String>>,
+    }
+
+    impl FakeInvoiceFacts {
+        fn request(mut self, source_id: &str, fact: Option<InvoiceRequestFact>) -> Self {
+            self.requests.insert(source_id.to_owned(), fact);
+            self
+        }
+
+        fn journal(mut self, journal_id: &str, posted_by: Option<String>) -> Self {
+            self.journal_posted_by
+                .insert(journal_id.to_owned(), posted_by);
+            self
+        }
+
+        fn spending(mut self, role: &str, users: Vec<String>) -> Self {
+            self.spending.insert(role.to_owned(), users);
+            self
+        }
+    }
+
+    impl InvoiceFlowFactsPort for FakeInvoiceFacts {
+        fn invoice_request<'a>(
+            &'a self,
+            _connection: &'a mut PgConnection,
+            _actor: &'a FlowResolutionActor,
+            source_id: Option<&'a str>,
+            _now: TimestampMillis,
+        ) -> PgWorkFuture<'a, Option<InvoiceRequestFact>, BusinessError> {
+            self.calls
+                .lock()
+                .unwrap()
+                .push(format!("request:{}", source_id.unwrap_or("")));
+            let fact = self
+                .requests
+                .get(source_id.unwrap_or(""))
+                .cloned()
+                .unwrap_or(None);
+            Box::pin(async move { Ok(fact) })
+        }
+
+        fn invoice_journal_posted_by<'a>(
+            &'a self,
+            _connection: &'a mut PgConnection,
+            _actor: &'a FlowResolutionActor,
+            journal_id: &'a str,
+            _now: TimestampMillis,
+        ) -> PgWorkFuture<'a, Option<String>, BusinessError> {
+            self.calls
+                .lock()
+                .unwrap()
+                .push(format!("journal:{journal_id}"));
+            let posted_by = self
+                .journal_posted_by
+                .get(journal_id)
+                .cloned()
+                .unwrap_or(None);
+            Box::pin(async move { Ok(posted_by) })
+        }
+
+        fn invoice_spending_users<'a>(
+            &'a self,
+            _connection: &'a mut PgConnection,
+            _actor: &'a FlowResolutionActor,
+            _branch_id: Option<&'a str>,
+            _department_id: Option<&'a str>,
+            role: &'a str,
+            _now: TimestampMillis,
+        ) -> PgWorkFuture<'a, Vec<String>, BusinessError> {
+            self.calls.lock().unwrap().push(format!("spending:{role}"));
+            let users = self.spending.get(role).cloned().unwrap_or_default();
+            Box::pin(async move { Ok(users) })
+        }
+    }
+
     #[tokio::test]
     async fn pg_leave_flow_resolver_derivation() {
         if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
@@ -2887,6 +3184,10 @@ mod tests {
                 PgOrderFlowResolver::new(
                     FakeCommerceGuard::default(),
                     FakeCommerceFacts::default(),
+                ),
+                PgInvoiceFlowResolver::new(
+                    FakeInvoiceGuard::default(),
+                    FakeInvoiceFacts::default(),
                 ),
             );
 
@@ -3139,6 +3440,10 @@ mod tests {
                     FakeCommerceGuard::default(),
                     FakeCommerceFacts::default(),
                 ),
+                PgInvoiceFlowResolver::new(
+                    FakeInvoiceGuard::default(),
+                    FakeInvoiceFacts::default(),
+                ),
             );
 
             // Manual journal: two finance candidates, no saved
@@ -3313,6 +3618,373 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn pg_invoice_flow_resolver_derivation() {
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            return;
+        }
+        fixture::with_database(2, |pool| async move {
+            setup_flow(&pool).await;
+            let mut connection = pool.raw().acquire().await.unwrap();
+            let mut transaction = connection.begin().await.unwrap();
+            let make_invoice = || {
+                PgInvoiceFlowResolver::new(
+                    FakeInvoiceGuard::default()
+                        .script(
+                            "invoice-field",
+                            GuardScript::Business(
+                                FailureKind::Unavailable,
+                                "NATIVE_SERVICE_INVOICE_FLOW_REQUIRED",
+                                "Use the native Field invoice workflow.",
+                            ),
+                        )
+                        .script(
+                            "invoice-draft",
+                            GuardScript::Access(Some(PurchasedAccess {
+                                new_work: false,
+                                settle_existing: false,
+                                history: false,
+                            })),
+                        ),
+                    FakeInvoiceFacts::default()
+                        .request(
+                            "ful-strict",
+                            Some(InvoiceRequestFact {
+                                requester_user_id: "req-user".into(),
+                                created_by: "req-creator".into(),
+                                approval_json: Some(
+                                    "{\"route\":{\"steps\":[{\"snapshot\":{\"spendingPolicy\":1}}]},\
+                                     \"decisions\":[{\"userId\":\"mgr-user\"}]}"
+                                        .to_owned(),
+                                ),
+                            }),
+                        )
+                        .journal("journal-review", Some("mgr-user".into()))
+                        .spending(
+                            "finance_approver",
+                            vec![
+                                "creator-user".to_owned(),
+                                "req-user".to_owned(),
+                                "req-creator".to_owned(),
+                                "fin2-user".to_owned(),
+                            ],
+                        ),
+                )
+            };
+            let invoice = make_invoice();
+            let combined = PgCombinedFlowResolver::new(
+                PgInventoryFlowResolver::new(FakeInventoryGuard::default()),
+                PgLeaveFlowResolver::new(FakeWorkforceGuard::default()),
+                PgJournalFlowResolver::new(FakeJournalGuard::default()),
+                PgOrderFlowResolver::new(
+                    FakeCommerceGuard::default(),
+                    FakeCommerceFacts::default(),
+                ),
+                make_invoice(),
+            );
+
+            // Non-strict draft: independent finance pool has two
+            // candidates and no selection; a fully denied access fact
+            // never blocks management (no invoice decoration).
+            let fact = invoice
+                .resolve_flow_item(
+                    &mut transaction,
+                    &actor("a-owner"),
+                    FlowKind::Invoice,
+                    "invoice-draft",
+                    now(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(fact.has_current, true);
+            assert_eq!(
+                fact.blocker.as_deref(),
+                Some(crate::domain::flow_resolution::BLOCKER_SELECT_PRIMARY)
+            );
+            assert_eq!(fact.manage_blocked, false);
+            // in_review remaps to the draft step.
+            let fact = invoice
+                .resolve_flow_item(
+                    &mut transaction,
+                    &actor("a-owner"),
+                    FlowKind::Invoice,
+                    "invoice-review",
+                    now(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(fact.has_current, true);
+            assert_eq!(
+                fact.blocker.as_deref(),
+                Some(crate::domain::flow_resolution::BLOCKER_SELECT_PRIMARY)
+            );
+            // partially_paid remaps to the posted step; the sole
+            // treasury candidate resolves it.
+            let fact = invoice
+                .resolve_flow_item(
+                    &mut transaction,
+                    &actor("a-owner"),
+                    FlowKind::Invoice,
+                    "invoice-partial",
+                    now(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(
+                fact,
+                crate::domain::flow_resolution::ResolvedFlowFact {
+                    has_current: true,
+                    blocker: None,
+                    manage_blocked: false,
+                }
+            );
+            // The linked journal's poster is an excluded payer.
+            let fact = invoice
+                .resolve_flow_item(
+                    &mut transaction,
+                    &actor("a-owner"),
+                    FlowKind::Invoice,
+                    "invoice-journal-excluded",
+                    now(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(fact.has_current, true);
+            assert_eq!(
+                fact.blocker.as_deref(),
+                Some(crate::domain::flow_resolution::BLOCKER_NO_ELIGIBLE)
+            );
+            // Strict snapshot: spending pool is consulted and the
+            // saved decision maker is excluded from payers, leaving
+            // the posted step empty.
+            let fact = invoice
+                .resolve_flow_item(
+                    &mut transaction,
+                    &actor("a-owner"),
+                    FlowKind::Invoice,
+                    "invoice-strict",
+                    now(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(fact.has_current, true);
+            assert_eq!(
+                fact.blocker.as_deref(),
+                Some(crate::domain::flow_resolution::BLOCKER_NO_ELIGIBLE)
+            );
+            assert!(
+                invoice
+                    .facts()
+                    .calls
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .any(|call| call == "request:ful-strict")
+            );
+            assert!(
+                invoice
+                    .facts()
+                    .calls
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .any(|call| call == "spending:finance_approver")
+            );
+            // Payable always pools through spendingUsers: the empty
+            // scripted treasury pool leaves no eligible payer where
+            // the role pool would have resolved mgr-user.
+            let fact = invoice
+                .resolve_flow_item(
+                    &mut transaction,
+                    &actor("a-owner"),
+                    FlowKind::Invoice,
+                    "invoice-payable",
+                    now(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(fact.has_current, true);
+            assert_eq!(
+                fact.blocker.as_deref(),
+                Some(crate::domain::flow_resolution::BLOCKER_NO_ELIGIBLE)
+            );
+            assert!(
+                invoice
+                    .facts()
+                    .calls
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .any(|call| call == "spending:treasury")
+            );
+            // Posted with a balance is current; paid, voided and
+            // posted-with-zero-outstanding are terminal.
+            let fact = invoice
+                .resolve_flow_item(
+                    &mut transaction,
+                    &actor("a-owner"),
+                    FlowKind::Invoice,
+                    "invoice-posted-open",
+                    now(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(fact.has_current, true);
+            assert_eq!(fact.blocker, None);
+            for id in ["invoice-paid", "invoice-voided", "invoice-posted-zero"] {
+                let fact = invoice
+                    .resolve_flow_item(
+                        &mut transaction,
+                        &actor("a-owner"),
+                        FlowKind::Invoice,
+                        id,
+                        now(),
+                    )
+                    .await
+                    .unwrap();
+                assert_eq!(fact.has_current, false, "{id}");
+                assert_eq!(fact.blocker, None, "{id}");
+            }
+            // Legacy fence refusal is Unavailable (503-class, fails
+            // the batch); a missing invoice is the document 404.
+            let error = invoice
+                .resolve_flow_item(
+                    &mut transaction,
+                    &actor("a-owner"),
+                    FlowKind::Invoice,
+                    "invoice-field",
+                    now(),
+                )
+                .await
+                .unwrap_err();
+            match error {
+                PgTransactionError::Business(error) => {
+                    assert_eq!(error.kind, FailureKind::Unavailable);
+                    assert_eq!(error.code, "NATIVE_SERVICE_INVOICE_FLOW_REQUIRED");
+                }
+                PgTransactionError::Persistence(_) => panic!("business error must stay business"),
+            }
+            let error = invoice
+                .resolve_flow_item(
+                    &mut transaction,
+                    &actor("a-owner"),
+                    FlowKind::Invoice,
+                    "invoice-missing",
+                    now(),
+                )
+                .await
+                .unwrap_err();
+            match error {
+                PgTransactionError::Business(error) => {
+                    assert_eq!(error.kind, FailureKind::NotFound);
+                    assert_eq!(error.code, "FLOW_NOT_FOUND");
+                }
+                PgTransactionError::Persistence(_) => panic!("business error must stay business"),
+            }
+            // Sibling resolvers refuse invoice loudly.
+            for error in [
+                PgUnguardedFlowResolver
+                    .resolve_flow_item(
+                        &mut transaction,
+                        &actor("a-owner"),
+                        FlowKind::Invoice,
+                        "invoice-draft",
+                        now(),
+                    )
+                    .await
+                    .unwrap_err(),
+                invoice
+                    .resolve_flow_item(
+                        &mut transaction,
+                        &actor("a-owner"),
+                        FlowKind::Order,
+                        "order-1",
+                        now(),
+                    )
+                    .await
+                    .unwrap_err(),
+            ] {
+                match error {
+                    PgTransactionError::Business(error) => {
+                        assert_eq!(error.code, "FLOW_KIND_NOT_IN_THIS_RESOLVER")
+                    }
+                    PgTransactionError::Persistence(_) => {
+                        panic!("business error must stay business")
+                    }
+                }
+            }
+
+            // Batch alignment through the combined resolver: the
+            // missing invoice and unknown kind skip, facts align.
+            let probe = PgFlowRouting::new(combined);
+            let items = vec![
+                FlowResolutionRef {
+                    flow_kind: "invoice".into(),
+                    id: "invoice-review".into(),
+                },
+                FlowResolutionRef {
+                    flow_kind: "invoice".into(),
+                    id: "invoice-missing".into(),
+                },
+                FlowResolutionRef {
+                    flow_kind: "invoice".into(),
+                    id: "invoice-partial".into(),
+                },
+                FlowResolutionRef {
+                    flow_kind: "landed_cost".into(),
+                    id: "landed-1".into(),
+                },
+            ];
+            let facts = probe
+                .resolve_batch(&mut transaction, &actor("a-owner"), &items, now())
+                .await
+                .unwrap();
+            assert_eq!(
+                facts,
+                vec![
+                    Some(RoutingFlowFact {
+                        can_manage: true,
+                        has_current: true,
+                        blocker: Some(
+                            crate::domain::flow_resolution::BLOCKER_SELECT_PRIMARY.into()
+                        ),
+                    }),
+                    None,
+                    Some(RoutingFlowFact {
+                        can_manage: true,
+                        has_current: true,
+                        blocker: None,
+                    }),
+                    None,
+                ]
+            );
+            // The fence refusal fails the whole batch unchanged.
+            let items = vec![
+                FlowResolutionRef {
+                    flow_kind: "invoice".into(),
+                    id: "invoice-draft".into(),
+                },
+                FlowResolutionRef {
+                    flow_kind: "invoice".into(),
+                    id: "invoice-field".into(),
+                },
+            ];
+            let error = probe
+                .resolve_batch(&mut transaction, &actor("a-owner"), &items, now())
+                .await
+                .unwrap_err();
+            match error {
+                PgTransactionError::Business(error) => {
+                    assert_eq!(error.kind, FailureKind::Unavailable);
+                    assert_eq!(error.code, "NATIVE_SERVICE_INVOICE_FLOW_REQUIRED");
+                }
+                PgTransactionError::Persistence(_) => panic!("business error must stay business"),
+            }
+            transaction.rollback().await.unwrap();
+        })
+        .await;
+    }
+
+    #[tokio::test]
     async fn pg_order_flow_resolver_derivation() {
         if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
             return;
@@ -3386,6 +4058,10 @@ mod tests {
                 PgLeaveFlowResolver::new(FakeWorkforceGuard::default()),
                 PgJournalFlowResolver::new(FakeJournalGuard::default()),
                 PgOrderFlowResolver::new(make_guard(), make_facts()),
+                PgInvoiceFlowResolver::new(
+                    FakeInvoiceGuard::default(),
+                    FakeInvoiceFacts::default(),
+                ),
             );
 
             // Fulfilled + stock-GL witness remaps to stock_gl.

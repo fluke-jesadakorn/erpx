@@ -304,6 +304,20 @@ pub struct DefinitionInputs {
     pub order_pending: bool,
     pub order_ready: bool,
     pub order_stock_gl: bool,
+    /// Invoice facts from the bound ports: the linked request's
+    /// requester/creator and parsed spending decisions, the linked
+    /// journal's `posted_by`, the strict `spendingPolicy` verdict,
+    /// the raw `spendingUsers` pools (finance approvers / treasurers),
+    /// and the invoice outstanding amount. Absent request fields read
+    /// as the retained `undefined`, which only ever excludes nothing.
+    pub invoice_requester_user_id: Option<String>,
+    pub invoice_request_created_by: Option<String>,
+    pub invoice_decision_user_ids: Vec<String>,
+    pub invoice_journal_posted_by: Option<String>,
+    pub invoice_strict: bool,
+    pub invoice_spending_accountants: Vec<String>,
+    pub invoice_spending_treasurers: Vec<String>,
+    pub invoice_outstanding_minor: Option<i64>,
 }
 
 /// The commerce facts of one `order` flow item (workflow mirror of
@@ -314,6 +328,70 @@ pub struct OrderFlowFacts {
     pub fulfillment_pending: bool,
     pub fulfillment_ready: bool,
     pub fulfillment_stock_gl: bool,
+}
+
+/// One linked-request fact of an `invoice` flow item (workflow
+/// mirror of the Records port's `DefinitionsRequestFact` subset).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct InvoiceRequestFact {
+    pub requester_user_id: String,
+    pub created_by: String,
+    pub approval_json: Option<String>,
+}
+
+/// JS truthiness for a parsed JSON value (`snapshot?.spendingPolicy`).
+fn json_truthy(value: &serde_json::Value) -> bool {
+    match value {
+        serde_json::Value::Null => false,
+        serde_json::Value::Bool(flag) => *flag,
+        serde_json::Value::Number(number) => number.as_f64().is_none_or(|number| number != 0.0),
+        serde_json::Value::String(text) => !text.is_empty(),
+        serde_json::Value::Array(_) | serde_json::Value::Object(_) => true,
+    }
+}
+
+/// Retained invoice savedApproval parse (`JSON.parse(request.approval_json)`
+/// in the invoice branch of `definitions()`): the strict verdict is
+/// `route.steps.some(s => s.snapshot?.spendingPolicy)` under JS
+/// truthiness, and the payer exclusions carry every decision's
+/// `userId`. A missing or null approval reads as no saved approval;
+/// non-object JSON has no route or decisions, exactly like the
+/// retained optional chaining. Invalid JSON is the native document
+/// failure (`FLOW_DOCUMENT_INVALID`), matching the snapshot reads.
+pub fn parse_invoice_approval(
+    approval_json: Option<&str>,
+) -> Result<(bool, Vec<String>), BusinessError> {
+    let Some(text) = approval_json.filter(|text| !text.trim().is_empty()) else {
+        return Ok((false, Vec::new()));
+    };
+    let parsed: serde_json::Value = serde_json::from_str(text).map_err(|_| document_invalid())?;
+    let Some(saved) = parsed.as_object() else {
+        return Ok((false, Vec::new()));
+    };
+    let strict = saved
+        .get("route")
+        .and_then(|route| route.get("steps"))
+        .and_then(serde_json::Value::as_array)
+        .is_some_and(|steps| {
+            steps.iter().any(|step| {
+                step.get("snapshot")
+                    .and_then(|snapshot| snapshot.get("spendingPolicy"))
+                    .is_some_and(json_truthy)
+            })
+        });
+    let decisions = saved
+        .get("decisions")
+        .and_then(serde_json::Value::as_array)
+        .map(|decisions| {
+            decisions
+                .iter()
+                .filter_map(|decision| decision.get("userId"))
+                .filter_map(serde_json::Value::as_str)
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default();
+    Ok((strict, decisions))
 }
 
 /// Retained decoration new-work predicate (`commerceWorkAccess`):
@@ -462,11 +540,12 @@ fn string_array(value: &str) -> Result<Vec<String>, BusinessError> {
         .collect()
 }
 
-/// Exact port of the `staff_task`, `request` (service rows), `payroll`
-/// and `record` branches of `definitions()` in
+/// Exact port of the `staff_task`, `request` (service rows), `payroll`,
+/// `record`, `leave`, `order`, `invoice`, `journal`, `stock_count` and
+/// `transfer` branches of `definitions()` in
 /// `application/flow-routing.ts`, including the common scope/owner/
-/// terminal derivation and each branch's current remap. Guarded kinds
-/// and non-service requests are not defined here (the adapter refuses
+/// terminal derivation and each branch's current remap. `expense` and
+/// non-service requests are not defined here (the adapter refuses
 /// them before calling).
 pub fn definitions(
     kind: FlowKind,
@@ -841,6 +920,66 @@ pub fn definitions(
             if current == "partially_fulfilled" {
                 current = "confirmed".to_owned();
             }
+        }
+        FlowKind::Invoice => {
+            let created_by = field(row, "created_by");
+            let requester = inputs.invoice_requester_user_id.as_deref().unwrap_or("");
+            let request_created = inputs.invoice_request_created_by.as_deref().unwrap_or("");
+            // `excludedPayers`: creator, approver, linked-request
+            // owners, every saved decision maker, and the linked
+            // journal's poster.
+            let mut excluded_payers: std::collections::HashSet<&str> = [
+                created_by,
+                field(row, "approved_by"),
+                requester,
+                request_created,
+            ]
+            .into_iter()
+            .collect();
+            excluded_payers.extend(inputs.invoice_decision_user_ids.iter().map(String::as_str));
+            if let Some(posted_by) = &inputs.invoice_journal_posted_by {
+                excluded_payers.insert(posted_by);
+            }
+            // Draft accountants: strict snapshots pool through
+            // `spendingUsers`, excluding only the invoice creator and
+            // the linked-request owners; otherwise the independent
+            // finance/holder role pools apply.
+            let accountants: Vec<String> = if inputs.invoice_strict {
+                inputs
+                    .invoice_spending_accountants
+                    .iter()
+                    .filter(|id| {
+                        id.as_str() != created_by
+                            && id.as_str() != requester
+                            && id.as_str() != request_created
+                    })
+                    .cloned()
+                    .collect()
+            } else {
+                role_ids(&["finance_approver", "holding_owner"], true)
+            };
+            steps.push(step("draft", "finance_approver", accountants, None));
+            // Posted payers: payable invoices always pool through
+            // `spendingUsers`; every other kind uses the independent
+            // treasury role pool. Both drop the excluded payers.
+            let payers: Vec<String> = if field(row, "kind") == "payable" {
+                inputs.invoice_spending_treasurers.clone()
+            } else {
+                role_ids(&["treasury"], true)
+            };
+            let payers: Vec<String> = payers
+                .into_iter()
+                .filter(|id| !excluded_payers.contains(id.as_str()))
+                .collect();
+            steps.push(step("posted", "treasury", payers, None));
+            current = match current.as_str() {
+                "in_review" => "draft".to_owned(),
+                "partially_paid" => "posted".to_owned(),
+                _ => current,
+            };
+            terminal = terminal
+                || ["paid", "settled", "voided", "no_charge_confirmed"].contains(&current.as_str())
+                || (current == "posted" && inputs.invoice_outstanding_minor == Some(0));
         }
         FlowKind::Journal => {
             steps.push(step(
@@ -1598,6 +1737,195 @@ mod tests {
             "purchase",
             "fulfilled"
         ));
+    }
+
+    #[test]
+    fn invoice_definitions_pools_exclusions_remaps_and_terminal() {
+        let pools_map = pools(vec![
+            ("finance_approver", vec!["creator", "fin", "fin2"]),
+            ("holding_owner", vec!["boss"]),
+            ("treasury", vec!["creator", "treasurer", "decider"]),
+        ]);
+        // Non-strict receivable: independent finance/holder pool for
+        // draft, independent treasury pool for posted; creator drops
+        // from both, decision maker and journal poster drop posted.
+        let row = row_of(vec![
+            ("status", "in_review"),
+            ("kind", "receivable"),
+            ("created_by", "creator"),
+            ("approved_by", "approver"),
+        ]);
+        let inputs = DefinitionInputs {
+            role_pools: pools_map.clone(),
+            invoice_decision_user_ids: vec!["decider".into()],
+            invoice_journal_posted_by: Some("treasurer".into()),
+            invoice_outstanding_minor: Some(10000),
+            ..DefinitionInputs::default()
+        };
+        let resolved = definitions(FlowKind::Invoice, &row, &inputs).unwrap();
+        assert_eq!(resolved.steps.len(), 2);
+        let draft = &resolved.steps[0];
+        assert_eq!(
+            (draft.key.as_str(), draft.role.as_str()),
+            ("draft", "finance_approver")
+        );
+        assert_eq!(draft.ids, ["fin", "fin2", "boss"]);
+        assert_eq!(draft.preferred, None);
+        let posted = &resolved.steps[1];
+        assert_eq!(
+            (posted.key.as_str(), posted.role.as_str()),
+            ("posted", "treasury")
+        );
+        assert!(posted.ids.is_empty());
+        assert_eq!(resolved.current, "draft", "in_review remaps to draft");
+        assert!(!resolved.terminal);
+
+        // Approver and the linked-request owners are excluded payers
+        // too; without a journal poster the remaining treasurer stays.
+        let mut inputs = inputs.clone();
+        inputs.invoice_journal_posted_by = None;
+        inputs.role_pools = pools(vec![
+            ("finance_approver", vec!["fin"]),
+            ("holding_owner", vec![]),
+            ("treasury", vec!["approver", "treasurer"]),
+        ]);
+        inputs.invoice_requester_user_id = Some("treasurer".into());
+        let resolved = definitions(FlowKind::Invoice, &row, &inputs).unwrap();
+        assert!(resolved.steps[1].ids.is_empty());
+        inputs.invoice_requester_user_id = Some("requester".into());
+        inputs.invoice_request_created_by = Some("approver".into());
+        let resolved = definitions(FlowKind::Invoice, &row, &inputs).unwrap();
+        assert_eq!(resolved.steps[1].ids, ["treasurer"]);
+
+        // Strict: accountants come from the spending pool, dropping
+        // only the invoice creator and linked-request owners (not the
+        // approver or a decision maker).
+        let strict_inputs = DefinitionInputs {
+            role_pools: pools_map.clone(),
+            invoice_strict: true,
+            invoice_spending_accountants: vec![
+                "creator".into(),
+                "requester".into(),
+                "req-creator".into(),
+                "approver".into(),
+                "fin".into(),
+            ],
+            invoice_requester_user_id: Some("requester".into()),
+            invoice_request_created_by: Some("req-creator".into()),
+            invoice_decision_user_ids: vec!["approver".into()],
+            invoice_outstanding_minor: Some(0),
+            ..DefinitionInputs::default()
+        };
+        let resolved = definitions(FlowKind::Invoice, &row, &strict_inputs).unwrap();
+        assert_eq!(resolved.steps[0].ids, ["approver", "fin"]);
+
+        // Payable always pools payers through spendingUsers, even
+        // without a strict snapshot; exclusions still apply.
+        let payable = row_of(vec![
+            ("status", "partially_paid"),
+            ("kind", "payable"),
+            ("created_by", "creator"),
+            ("approved_by", "approver"),
+        ]);
+        let mut payable_inputs = strict_inputs.clone();
+        payable_inputs.invoice_strict = false;
+        payable_inputs.invoice_spending_accountants = vec!["spend-fin".into()];
+        payable_inputs.invoice_spending_treasurers =
+            vec!["creator".into(), "spend-treasurer".into()];
+        payable_inputs.invoice_requester_user_id = None;
+        payable_inputs.invoice_request_created_by = None;
+        payable_inputs.invoice_decision_user_ids = vec![];
+        payable_inputs.invoice_outstanding_minor = Some(5000);
+        let resolved = definitions(FlowKind::Invoice, &payable, &payable_inputs).unwrap();
+        assert_eq!(resolved.steps[0].ids, ["fin", "fin2", "boss"]);
+        assert_eq!(resolved.steps[1].ids, ["spend-treasurer"]);
+        assert_eq!(
+            resolved.current, "posted",
+            "partially_paid remaps to posted"
+        );
+        assert!(!resolved.terminal);
+
+        // Terminal set: the invoice states, plus posted with nothing
+        // outstanding (including via the partially_paid remap).
+        for (status, outstanding) in [
+            ("paid", Some(5000)),
+            ("settled", Some(5000)),
+            ("voided", Some(5000)),
+            ("no_charge_confirmed", Some(5000)),
+            ("posted", Some(0)),
+            ("partially_paid", Some(0)),
+        ] {
+            let terminal_row = row_of(vec![
+                ("status", status),
+                ("kind", "receivable"),
+                ("created_by", "creator"),
+            ]);
+            let mut terminal_inputs = payable_inputs.clone();
+            terminal_inputs.invoice_outstanding_minor = outstanding;
+            let resolved = definitions(FlowKind::Invoice, &terminal_row, &terminal_inputs).unwrap();
+            assert!(resolved.terminal, "{status}");
+        }
+        // Posted with a balance, or unknown outstanding, is not terminal.
+        let open = row_of(vec![
+            ("status", "posted"),
+            ("kind", "receivable"),
+            ("created_by", "creator"),
+        ]);
+        let mut open_inputs = payable_inputs.clone();
+        open_inputs.invoice_outstanding_minor = Some(1);
+        assert!(
+            !definitions(FlowKind::Invoice, &open, &open_inputs)
+                .unwrap()
+                .terminal
+        );
+        open_inputs.invoice_outstanding_minor = None;
+        assert!(
+            !definitions(FlowKind::Invoice, &open, &open_inputs)
+                .unwrap()
+                .terminal
+        );
+    }
+
+    #[test]
+    fn invoice_approval_parse_reads_strict_and_decisions() {
+        // Missing / null / non-object approvals carry no route.
+        for approval in [None, Some("null"), Some("42"), Some("\"x\""), Some("[]")] {
+            assert_eq!(
+                parse_invoice_approval(approval).unwrap(),
+                (false, Vec::<String>::new()),
+                "{approval:?}"
+            );
+        }
+        // Empty stored approval_json reads as no saved approval.
+        assert_eq!(
+            parse_invoice_approval(Some("")).unwrap(),
+            (false, Vec::<String>::new())
+        );
+        // Medical strictness: any truthy spendingPolicy marks strict;
+        // zero / false / absent do not. Decisions keep string user ids.
+        let (strict, decisions) = parse_invoice_approval(Some(
+            "{\"route\":{\"steps\":[{\"snapshot\":{}},{\"snapshot\":{\"spendingPolicy\":1}}]},\
+             \"decisions\":[{\"userId\":\"decider\"},{\"userId\":7},{\"other\":true}]}",
+        ))
+        .unwrap();
+        assert!(strict);
+        assert_eq!(decisions, ["decider"]);
+        for approval in [
+            "{\"route\":{\"steps\":[{\"snapshot\":{\"spendingPolicy\":0}}]}}",
+            "{\"route\":{\"steps\":[{\"snapshot\":{\"spendingPolicy\":false}}]}}",
+            "{\"route\":{\"steps\":[{\"snapshot\":{}}]}}",
+            "{\"route\":{}}",
+            "{}",
+        ] {
+            assert!(
+                !parse_invoice_approval(Some(approval)).unwrap().0,
+                "{approval}"
+            );
+        }
+        // Invalid JSON is the document failure, never a silent miss.
+        let error = parse_invoice_approval(Some("not-json")).unwrap_err();
+        assert_eq!(error.kind, FailureKind::Unavailable);
+        assert_eq!(error.code, "FLOW_DOCUMENT_INVALID");
     }
 
     #[test]

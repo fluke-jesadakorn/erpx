@@ -25,8 +25,8 @@
 //! Reads are sequential: one transaction on one client stays
 //! deterministic (the retained pooled fan-out observes the same facts).
 use crate::domain::flow_resolution::{
-    FlowResolutionActor, FlowResolutionRef, OrderFlowFacts, PurchasedAccess, ResolvedFlowFact,
-    RoutingFlowFact, assemble,
+    FlowResolutionActor, FlowResolutionRef, InvoiceRequestFact, OrderFlowFacts, PurchasedAccess,
+    ResolvedFlowFact, RoutingFlowFact, assemble,
 };
 use crate::domain::routing_attention::FlowKind;
 use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
@@ -144,6 +144,60 @@ pub trait CommerceOrderFlowFactsPort: Send + Sync {
         id: &'a str,
         now: TimestampMillis,
     ) -> PgWorkFuture<'a, Option<OrderFlowFacts>, BusinessError>;
+}
+
+/// The Finance legacy-invoice fence the retained flow-routing
+/// adapter runs before resolving `invoice`
+/// (`requireLegacyFinanceInvoiceFlow`): a native Field-owned invoice
+/// is refused `Unavailable` (`NATIVE_SERVICE_INVOICE_FLOW_REQUIRED`),
+/// which fails the whole batch (it is neither `Forbidden` nor
+/// `NotFound`). The landed Finance port carries no purchase access
+/// fact, so a passed fence admits with `None` and there is no
+/// invoice decoration (`manage_blocked` stays false). Composition
+/// binds the Finance owner port (`require_invoice_flow_read`) here.
+pub trait InvoiceFlowGuard: Send + Sync {
+    fn invoice_access<'a>(
+        &'a self,
+        connection: &'a mut sqlx::PgConnection,
+        actor: &'a FlowResolutionActor,
+        id: &'a str,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Option<PurchasedAccess>, BusinessError>;
+}
+
+/// The per-item invoice facts the bound owner ports read: the
+/// Records linked-request fact (only for `commerce_fulfillment`
+/// sources), the Finance linked-journal `posted_by` (only when the
+/// invoice carries a journal), and the People Payroll
+/// `spendingUsers` pools by role (strict snapshots and payable
+/// invoices). Composition binds `read_definitions_request`,
+/// `read_workflow_journal_posted_by` and `spending_users` here.
+pub trait InvoiceFlowFactsPort: Send + Sync {
+    fn invoice_request<'a>(
+        &'a self,
+        connection: &'a mut sqlx::PgConnection,
+        actor: &'a FlowResolutionActor,
+        source_id: Option<&'a str>,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Option<InvoiceRequestFact>, BusinessError>;
+
+    fn invoice_journal_posted_by<'a>(
+        &'a self,
+        connection: &'a mut sqlx::PgConnection,
+        actor: &'a FlowResolutionActor,
+        journal_id: &'a str,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Option<String>, BusinessError>;
+
+    fn invoice_spending_users<'a>(
+        &'a self,
+        connection: &'a mut sqlx::PgConnection,
+        actor: &'a FlowResolutionActor,
+        branch_id: Option<&'a str>,
+        department_id: Option<&'a str>,
+        role: &'a str,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, Vec<String>, BusinessError>;
 }
 
 /// The retained `companyAuthority(actor)` read for the default
