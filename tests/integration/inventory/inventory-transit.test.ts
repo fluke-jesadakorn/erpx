@@ -8,15 +8,139 @@ import {packageGrantStore,readCompanyPackageGrants} from "@erpx/commercial-serve
 import {getDomainWork} from "@erpx/work-projection-server/public/domain-work";
 import {assignFlowPrimary,resolveFlow} from '@erpx/workflow-server/public/flow-routing';
 import {saveMaster,commercePage} from '@erpx/commerce-server/public/commerce';
-import {saveTransfer,transitionTransfer,transferSchema} from "@erpx/inventory-server/public/inventory-transfers";
+import {transferSchema} from "@erpx/inventory-server/public/inventory-transfers";
+import {productSsoFixture} from "../../support/product-sso-store-oracle";
+import {initializeWorkSelection,readWorkSelection,selectWorkRole} from "@erpx/work-projection-server/public/work-role-store";
+import {ApiError} from "@erpx/platform-runtime-server/public/http";
+import {request as httpRequest} from 'node:http';
 import {getTransit,transitDetail,transitWork} from "@erpx/inventory-server/public/inventory-transit";
 import {dispatchTransit,receiveTransit,requestTransitLoss,decideTransitLoss,cancelTransit} from "../../support/inventory/legacy-transit-writer";
 import {attachmentBindingState,enableAttachmentV2ForTest,seedAttachmentSet} from "../../support/helpers/attachment-v2";
 vi.mock("@erpx/platform-runtime-server/adapters/runtime",()=>({holdingResources:async()=>({write:env.H001_DB,files:env.H001_FILES}),runtimeEnv:async()=>env}));
 let f:Awaited<ReturnType<typeof expenseFixture>>,source:string,target:string,product:string;
+
+// Session-backed native transfer commands. The retained TS writers are
+// fail-closed stubs (inventory-transfers.ts:53-54); the native replacement
+// is the Rust HTTP route (inventory_owner_commands_http.rs) requiring an
+// account-session DeviceProof plus captured work-context CAS headers.
+// Fixtures mirror the commercial suite: central session + device rows,
+// productSsoFixture child token for the Holding audience, and work-role
+// selection (initialize, else explicit select) for revision/assignment CAS.
+const TRANSFER_HOST = 'acme.jesadakorn.com';
+const TRANSFER_AUDIENCE = `holding:development:h001:${TRANSFER_HOST}`;
+const transferSessions = new Map<string, { token: string; sessionId: string; expiresAt: number; revision: number; assignmentId: string; assignmentVersion: number }>();
+function transferBaseUrl(): string {
+  for (const name of ['ERPX_NATIVE_INVENTORY_CONFIG', 'ERPX_NATIVE_INVENTORY_COMMAND_CONFIG']) {
+    const raw = process.env[name];
+    if (raw) return (JSON.parse(raw) as { privateBaseUrl: string }).privateBaseUrl;
+  }
+  throw new Error('TRANSFER_NATIVE_CONFIG_REQUIRED');
+}
+async function transferSession(actor: Awaited<ReturnType<typeof expenseFixture>>['owner']) {
+  const cacheKey = `${actor.companyId}:${actor.userId}`;
+  const cached = transferSessions.get(cacheKey);
+  if (cached) return cached;
+  const control = env.CONTROL_DB, now = Date.now(), createdAt = new Date(now - 1000), expiresAt = new Date(now + 3600000);
+  await control.prepare('INSERT INTO "user"(id,name,email,"emailVerified","createdAt","updatedAt") VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING').bind(actor.userId, actor.name, `${actor.userId}@example.test`, 1, now, now).run();
+  const parentId = crypto.randomUUID();
+  await control.prepare('INSERT INTO session(id,token,"userId","createdAt","updatedAt","expiresAt") VALUES(?,?,?,?,?,?)').bind(parentId, crypto.randomUUID(), actor.userId, createdAt.toISOString(), createdAt.toISOString(), expiresAt.toISOString()).run();
+  const deviceBrowser = crypto.randomUUID();
+  await control.prepare('INSERT INTO account_device_browsers(id,active_session_id,revision,updated_at) VALUES(?,?,1,?)').bind(deviceBrowser, parentId, createdAt.getTime()).run();
+  await control.prepare('INSERT INTO account_device_accounts(session_id,browser_id,handle) VALUES(?,?,?)').bind(parentId, deviceBrowser, crypto.randomUUID()).run();
+  const store = productSsoFixture(control, 'development', { [TRANSFER_AUDIENCE]: `https://${TRANSFER_HOST}` });
+  await store.registerCentral({ id: parentId, createdAt, expiresAt });
+  const browser = await store.start(TRANSFER_AUDIENCE);
+  const grant = await store.authorize({ transactionId: browser.id, state: browser.state, challenge: browser.challenge, parentSessionId: parentId });
+  const child = await store.consume({ audience: TRANSFER_AUDIENCE, code: grant.code, state: browser.state, browserCookie: browser.browserCookie });
+  const headers = new Headers({ host: TRANSFER_HOST, origin: `https://${TRANSFER_HOST}`, cookie: `__Host-erpx-product=${child.token}` });
+  const identity = { sessionId: child.sessionId, userId: actor.userId, companyId: actor.companyId, expiresAt: typeof child.expiresAt === 'number' ? child.expiresAt : (child.expiresAt as unknown as Date).getTime() };
+  let selection = await initializeWorkSelection(db, identity, [], [], headers);
+  if (!selection) {
+    const current = await readWorkSelection(db, child.sessionId, actor.userId, actor.companyId, headers);
+    const version = await db.prepare('SELECT version FROM assignments WHERE id=?').bind(actor.assignmentId).first<number>('version');
+    selection = await selectWorkRole(db, { ...identity, assignmentId: actor.assignmentId, assignmentVersion: Number(version), revision: current?.revision ?? 0 }, headers);
+  }
+  if (!selection) throw new Error('TRANSFER_SESSION_SELECTION_REQUIRED');
+  const resolved = { token: child.token, sessionId: child.sessionId, expiresAt: typeof child.expiresAt === 'number' ? child.expiresAt : (child.expiresAt as unknown as Date).getTime(), revision: selection.revision, assignmentId: selection.assignment_id!, assignmentVersion: selection.assignment_version! };
+  transferSessions.set(cacheKey, resolved);
+  return resolved;
+}
+function transferHttp(path: string, headers: Record<string, string>, body: string): Promise<{ status: number; json: any }> {
+  return new Promise((resolveHttp, rejectHttp) => {
+    const url = new URL(path, transferBaseUrl());
+    const req = httpRequest(url, { method: 'POST', headers }, res => {
+      const chunks: Buffer[] = [];
+      res.on('data', (chunk: Buffer) => chunks.push(chunk));
+      res.on('end', () => {
+        const text = Buffer.concat(chunks).toString('utf8');
+        let json: any = null;
+        try { json = JSON.parse(text); } catch { json = null; }
+        resolveHttp({ status: res.statusCode ?? 502, json });
+      });
+    });
+    req.on('error', rejectHttp);
+    req.end(body);
+  });
+}
+// The Rust transfer command always enforces purchases; the retained TS
+// writers only gated under ERPX_COMMERCE_PACKAGE_ENFORCEMENT=enforced
+// (default disabled). Preserve that gate exactly: outside enforced mode,
+// seed an active Supply grant for the duration of the native call and flip
+// it inactive afterwards (delete is trigger-blocked), so later enforced
+// assertions still observe no entitlement.
+async function withTransferPurchase<T>(run: () => Promise<T>): Promise<T> {
+  const mode = process.env.ERPX_COMMERCE_PACKAGE_ENFORCEMENT ?? 'disabled';
+  if (mode === 'enforced') return run();
+  const existing = (await readCompanyPackageGrants(db, f.company)).find(row => row.packageId === 'supply');
+  if (existing && (existing.state === 'active' || existing.state === 'draining')) return run();
+  await supplyGrant();
+  try {
+    return await run();
+  } finally {
+    const store = packageGrantStore(db, { authorize: async () => ({ userId: 'isolated-transfer-provider' }), obligations: async () => 0 });
+    for (const state of ['draining', 'inactive'] as const) {
+      const current = (await readCompanyPackageGrants(db, f.company)).find(row => row.packageId === 'supply');
+      if (!current || current.state === state) continue;
+      await store.apply({ expectedVersion: current.version, idempotencyKey: key(), grant: { ...current, state, version: current.version + 1, endsAt: current.endsAt ?? null } });
+    }
+  }
+}
+async function transferCommand(actor: Awaited<ReturnType<typeof expenseFixture>>['owner'], path: string, body: unknown, commandKey: string) {
+  return withTransferPurchase(async () => {
+    const session = await transferSession(actor);
+    const reply = await transferHttp(path, {
+      host: TRANSFER_HOST,
+      origin: `https://${TRANSFER_HOST}`,
+      cookie: `__Host-erpx-product=${session.token}`,
+      'content-type': 'application/json',
+      accept: 'application/json',
+      'idempotency-key': commandKey,
+      'x-erpx-context-company': actor.companyId,
+      'x-erpx-context-revision': String(session.revision),
+      'x-erpx-context-assignment': session.assignmentId,
+      'x-erpx-context-assignment-version': String(session.assignmentVersion),
+    }, JSON.stringify(body));
+    if (reply.status < 200 || reply.status >= 300 || !reply.json?.data) {
+      const error = reply.json?.error ?? {};
+      throw new ApiError(reply.status, typeof error.code === 'string' ? error.code : 'INVENTORY_COMMAND_UNAVAILABLE', typeof error.message === 'string' ? error.message : 'The native warehouse transfer command failed.');
+    }
+    return reply.json.data as { id: string; status: string; version: number };
+  });
+}
+async function saveTransfer(actor: Awaited<ReturnType<typeof expenseFixture>>['owner'], id: string | null, input: Record<string, unknown>, commandKey: string) {
+  return transferCommand(actor, id ? `/api/v1/holdings/acme/stock-transfers/${encodeURIComponent(id)}` : '/api/v1/holdings/acme/stock-transfers', input, commandKey);
+}
+async function transitionTransfer(actor: Awaited<ReturnType<typeof expenseFixture>>['owner'], id: string, action: string, input: Record<string, unknown>, commandKey: string) {
+  return transferCommand(actor, `/api/v1/holdings/acme/stock-transfers/${encodeURIComponent(id)}/${action}`, input, commandKey);
+}
+
 beforeAll(async()=>{enableAttachmentV2ForTest();await applyMigrations(db,env.STAFF_TEST_MIGRATIONS);});
 beforeEach(async()=>{f=await expenseFixture();f.head.role='warehouse_manager';f.head.branchId=null;f.head.departmentId=null;f.head.assignmentId=await f.grant(f.head,'warehouse_manager');f.manager.role='finance_approver';f.manager.branchId=null;f.manager.departmentId=null;f.manager.assignmentId=await f.grant(f.manager,'finance_approver');source=String((await saveMaster(f.owner,'warehouses',null,{branchId:f.branch,code:key(),name:'Transit source'},key())).id);target=String((await saveMaster(f.owner,'warehouses',null,{branchId:f.branch,code:key(),name:'Transit destination'},key())).id);product=String((await saveMaster(f.owner,'products',null,{sku:key(),name:'Transit product',price:'10'},key())).id);await db.prepare('INSERT INTO commerce_stock(warehouse_id,product_id,quantity_milli,value_minor,version) VALUES(?,?,3000,1000,1)').bind(source,product).run();});
 afterEach(()=>{vi.unstubAllEnvs();});
+// The native transfer command authorizer requires the effective `inventory`
+// module (inventory_transfer_commands.rs); expense fixtures seed assignments
+// with no modules, which the retired TS writers never consulted.
+beforeEach(async()=>{await db.prepare("UPDATE assignments SET modules_json='[\"inventory\"]'::jsonb WHERE id IN (?,?)").bind(f.owner.assignmentId,f.head.assignmentId).run();});
 async function approved(beforePost?:()=>Promise<void>){const t=await saveTransfer(f.owner,null,transferSchema.parse({sourceWarehouseId:source,targetWarehouseId:target,transferDate:'2026-09-02',deliveryMode:'transit',arrivalDueDate:'2026-09-04',reason:'Replenishment with separate transport custody',lines:[{productId:product,quantity:'3'}]}),key()),id=String(t.id);await transitionTransfer(f.owner,id,'submit',transferActionSchema.parse({expectedVersion:1}),key());const flow=await resolveFlow(db,f.owner,'transfer',id);await assignFlowPrimary(db,f.owner,'transfer',id,{stepKey:'submitted',userId:f.head.userId,expectedVersion:flow.version,recordVersion:2,reason:'Assign independent receiving reviewer for simulation',saveDefault:false},key());if(beforePost)await beforePost();await transitionTransfer(f.head,id,'post',transferActionSchema.parse({expectedVersion:2,reason:'Reviewed source stock and authorized dispatch'}),key());return `transit-${id}`;}
 const dispatch=async(id:string,attachmentSetIds:string[]=[] )=>{const command=key(),receipt=await dispatchTransit(f.owner,id,{expectedVersion:1,date:'2026-09-02',trackingReference:'SIM-TRACK-001',evidence:'Carrier collected all three units with sealed packaging',attachmentSetIds},command);return {receipt,command};};
 const stock=(w:string)=>db.prepare('SELECT quantity_milli,value_minor FROM commerce_stock WHERE warehouse_id=? AND product_id=?').bind(w,product).first();

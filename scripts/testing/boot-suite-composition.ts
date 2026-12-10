@@ -370,6 +370,14 @@ function testConfiguration(port: number, control: Lease, controlRead: Lease, hol
       database: { url: holding.url },
     }],
     financeJournalReads: [{ holdingId: 'h001', companyId: 'acme-co' }],
+    // Mounts the inventory transfer/transit HTTP routers (single-company
+    // target falls back in selected_company_target for fixture companies).
+    inventoryAvailabilityReads: [{ holdingId: 'h001', companyId: 'acme-co' }],
+    // The inventory owner-command block is nested inside the
+    // field_service_reads gate in composition; without this the transfer
+    // routes are not mounted at all (404).
+    fieldServiceReads: [{ holdingId: 'h001', companyId: 'acme-co' }],
+    commerceCompanies: [{ holdingId: 'h001', companyId: 'acme-co' }],
     operationsCompanies: [{ holdingId: 'h001', companyId: 'acme-co' }],
   };
 }
@@ -592,7 +600,7 @@ function printEnvMatrix(port: number, suite: string, fixturePrefix: string): voi
       ERPX_NATIVE_PROJECTS_CONFIG: { privateBaseUrl: baseUrl, timeoutMs: 10000, holdings: [{ origin: acme.origin, holdingSlug: 'acme', holdingId: 'h001' }] },
       ERPX_NATIVE_ACCOUNT_SESSION_CONFIG: { privateBaseUrl: baseUrl, timeoutMs: 10000, accountOrigin: ACCOUNT_HOST.startsWith('http') ? ACCOUNT_HOST : `https://${ACCOUNT_HOST}`, holdingOrigins: [acme.origin, 'https://admin-dev-erpx.jesadakorn.com', 'https://apps-dev-erpx.jesadakorn.com', 'https://assets-dev-erpx.jesadakorn.com', 'https://booking-dev-erpx.jesadakorn.com', 'https://console-dev-erpx.jesadakorn.com', 'https://finance-dev-erpx.jesadakorn.com', 'https://forms-dev-erpx.jesadakorn.com', 'https://learn-dev-erpx.jesadakorn.com', 'https://legal-portal-dev-erpx.jesadakorn.com', 'https://people-dev-erpx.jesadakorn.com', 'https://pms-dev-erpx.jesadakorn.com', 'https://portal-dev-erpx.jesadakorn.com', 'https://pos-dev-erpx.jesadakorn.com', 'https://sales-dev-erpx.jesadakorn.com', 'https://shop-dev-erpx.jesadakorn.com', 'https://supply-dev-erpx.jesadakorn.com', 'https://support-dev-erpx.jesadakorn.com'] },
       ERPX_NATIVE_FINANCE_OWNER_WRITE_CONFIG: { privateBaseUrl: baseUrl, timeoutMs: 10000, holdings: [{ ...acme }] },
-      ERPX_NATIVE_WORKFLOW_WAVE3_CONFIG: { privateBaseUrl: baseUrl, timeoutMs: 10000, systemHoldingId: 'h001' },
+      ERPX_NATIVE_WORKFLOW_WAVE3_CONFIG: { privateBaseUrl: baseUrl, timeoutMs: 10000, systemHoldingId: 'h001', holdings: [{ origin: acme.origin, holdingSlug: 'acme', holdingId: 'h001' }] },
     };
     if (suite === TRANSIT_SUITE) {
       // Legacy generic-matrix commerce shapes transit still resolves.
