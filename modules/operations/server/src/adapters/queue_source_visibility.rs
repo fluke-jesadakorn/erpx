@@ -27,7 +27,7 @@
 //! | `field_service_order` | `records.read` + `field_service` module | field-service `read_source_record` (scoped binds; also excluded from queue candidates upstream) |
 //! | `pos_sale` | `pos.read`; department-selected actor → hidden | pos assignment visibility predicate + `read_record_source` |
 //! | `pms_record` | `pms.read`; department-selected actor → hidden | pms source-visible predicate + `read_record_source` |
-//! | `asset` | `records.read` + `assets` module | assets `read_record_source` + selected-scope post-check + `RD_RECORD_ASSET_SOURCE` assignment re-proof (records.read) |
+//! | `asset` | `records.read` + `assets` module | assets `read_record_source` + selected-scope post-check + `RD_RECORD_ASSET_SOURCE` assignment re-proof (records.read) + snapshot digest recheck (`require_current`, TS double-read: drift/absent recheck = 409 `SOURCE_RECORD_CHANGED` propagates) |
 //! | `maintenance_plan` / `maintenance_work` | `records.read` + `maintenance` module | maintenance `read_record_source` + selected-scope post-check + `RD_RECORD_PLAN_SOURCE` / `RD_RECORD_WORK_SOURCE` assignment re-proof (records.read) |
 //! | unknown kind | — | hidden |
 //!
@@ -688,25 +688,40 @@ impl OperationsSourceVisibility for PgOperationsSourceVisibility {
                     Ok(Some(view))
                 }
                 "asset" => {
-                    let read = async {
-                        Ok(erpx_assets_server::public::record_source::read_record_source(
+                    // TS double-read digest recheck: keep the owner
+                    // snapshot wrapper so its SHA-256 image digest can
+                    // be re-proven after the assignment plan read.
+                    // Absent first read hides (404 collapse via the
+                    // snapshot read); drift or an absent recheck fails
+                    // with SOURCE_RECORD_CHANGED (409, propagates —
+                    // only 403/404 collapse in visibleSourceRecord).
+                    let Some(current) = scoped(
+                        erpx_assets_server::public::record_source::read_record_source(
                             connection,
                             &company,
                             &row.source_id,
-                        )
-                        .await?
-                        .map(|current| current.data().clone()))
-                    };
-                    let Some(view) = self.captured(read).await? else {
+                        ),
+                    )
+                    .await?
+                    else {
                         return Ok(None);
                     };
+                    let source = current.data().clone();
+                    if !in_selected_scope(
+                        &self.actor,
+                        source.branch_id.as_deref(),
+                        source.department_id.as_deref(),
+                    ) {
+                        return Ok(None);
+                    }
                     if !self
                         .capture_assignment_proven(connection, "asset", &row.source_id)
                         .await?
                     {
                         return Ok(None);
                     }
-                    Ok(Some(view))
+                    current.require_current(connection).await?;
+                    Ok(Some(view_from_snapshot(&source)))
                 }
                 "maintenance_plan" | "maintenance_work" => {
                     let kind = SourceKind::parse(&row.source_kind)
