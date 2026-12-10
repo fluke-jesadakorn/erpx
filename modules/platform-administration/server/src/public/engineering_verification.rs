@@ -5,6 +5,9 @@
 //! transaction.
 pub use crate::adapters::engineering_verification::{
     EngineeringVerificationContext, engineering_verification_context,
-    engineering_verification_context_from_env, engineering_verification_predicate,
-    engineering_verification_predicate_with_context,
+    engineering_verification_context_from_env, engineering_verification_context_from_env_and_entry,
+    engineering_verification_predicate, engineering_verification_predicate_with_context,
+};
+pub use crate::adapters::native_service_child::{
+    NativeServiceChildSnapshot, capture_native_service_child_snapshot,
 };

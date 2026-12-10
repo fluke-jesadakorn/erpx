@@ -90,6 +90,12 @@ struct Attestation {
     file_manifest_sha256: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     native_lease_sha256: Option<String>,
+    /// Sealed native-service child descriptor hash (TS
+    /// `attestation.nativeServiceChildSha256`). Parsed and retained
+    /// here; only the native-service child profile gates on it, the
+    /// gateway validation below is unchanged by its presence.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    native_service_child_sha256: Option<String>,
 }
 fn hexadecimal(value: &str, n: usize) -> bool {
     value.len() == n
@@ -124,10 +130,14 @@ fn validate_engineering_buffers(
     configuration: &EngineeringReadConfiguration,
     artifact: &str,
     files: &[Vec<u8>; 3],
-) -> Option<Attestation> {
+) -> Option<(Attestation, Option<String>)> {
     let a: Attestation = serde_json::from_slice(&files[0]).ok()?;
     let info: serde_json::Value = serde_json::from_slice(&files[1]).ok()?;
     let digest = hex::encode(Sha256::digest(&files[2]));
+    // The release scope is retained from the same bounded bytes for
+    // the native-service child profile; gateway validation does not
+    // gate on it (the TS gateway branch does not either).
+    let release_scope = info["scope"].as_str().map(str::to_owned);
     (a.scope == "isolated-engineering"
         && a.run == configuration.run
         && hexadecimal(&a.source_fingerprint, 64)
@@ -140,7 +150,7 @@ fn validate_engineering_buffers(
         && info["softwareVersion"] == a.software_version
         && digest == a.file_manifest_sha256
         && info["fileManifestSha256"] == digest)
-        .then_some(a)
+        .then_some((a, release_scope))
 }
 fn validate_declared_roster(
     configuration: &EngineeringReadConfiguration,
@@ -171,7 +181,7 @@ fn attestation(
         fs::read(&paths[1]).ok()?,
         fs::read(&paths[2]).ok()?,
     ];
-    let attestation = validate_engineering_buffers(configuration, artifact, &files)?;
+    let (attestation, _) = validate_engineering_buffers(configuration, artifact, &files)?;
     validate_declared_roster(configuration, &attestation)?;
     Some(attestation)
 }
@@ -184,6 +194,8 @@ pub struct BoundedEngineeringAttestation {
     software_version: String,
     file_manifest_sha256: String,
     native_lease_sha256: Option<String>,
+    native_service_child_sha256: Option<String>,
+    release_scope: Option<String>,
     files: [Vec<u8>; 3],
 }
 impl BoundedEngineeringAttestation {
@@ -203,6 +215,20 @@ impl BoundedEngineeringAttestation {
     /// Presence requires a current roster snapshot; this is still not authority.
     pub fn native_lease_sha256(&self) -> Option<&str> {
         self.native_lease_sha256.as_deref()
+    }
+    /// Declared native-service child descriptor seal re-read from the
+    /// same bounded attestation bytes. Presence alone is not proof:
+    /// only the child profile rechecks the private descriptor,
+    /// nonce, roots and entry manifest against it.
+    pub fn native_service_child_sha256(&self) -> Option<&str> {
+        self.native_service_child_sha256.as_deref()
+    }
+    /// The release document `scope` from the same bounded bytes
+    /// (`release.json`). The gateway profile does not gate on it;
+    /// the native-service child profile requires
+    /// `isolated-engineering-service-only` exactly as retained.
+    pub fn release_scope(&self) -> Option<&str> {
+        self.release_scope.as_deref()
     }
 }
 #[cfg(any(unix, test))]
@@ -286,7 +312,7 @@ pub fn capture_bounded_engineering_attestation(
         open_bounded_regular(&paths[1], maximum_file_bytes)?,
         open_bounded_regular(&paths[2], maximum_file_bytes)?,
     ];
-    let a = validate_engineering_buffers(configuration, artifact, &files)?;
+    let (a, release_scope) = validate_engineering_buffers(configuration, artifact, &files)?;
     // A declared native lease is only meaningful with the exact private roster
     // bound by that seal. Re-observe it here so no caller can retain the
     // attestation while dropping the trusted worker profile requirement.
@@ -297,6 +323,8 @@ pub fn capture_bounded_engineering_attestation(
         software_version: a.software_version,
         file_manifest_sha256: a.file_manifest_sha256,
         native_lease_sha256: a.native_lease_sha256,
+        native_service_child_sha256: a.native_service_child_sha256,
+        release_scope,
         files,
     })
 }

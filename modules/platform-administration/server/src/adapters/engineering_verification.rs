@@ -10,12 +10,19 @@
 //! rechecked exactly as the TS `readAttestation` gateway branch does.
 //! An absent or invalid context renders the predicate `FALSE`.
 //!
-//! Known gap: the TS native-service *child* profile (PORT 3213,
-//! `native-service-child.json` descriptor + nonce + entry-manifest
-//! recheck) is not ported; the Rust capture is gateway-only, so a
-//! child-profile environment resolves to no context (`FALSE`) here
-//! instead of the TS child-verified context. No Rust child attestation
-//! consumer exists yet.
+//! The TS native-service *child* profile (PORT 3213) is ported in
+//! `super::native_service_child`: on top of the same bounded
+//! attestation capture, a child environment additionally requires
+//! the private `native-service-child.json` descriptor seal, its
+//! nonce against `ERPX_ENGINEERING_SERVICE_NONCE`, both resource
+//! roots resolving to the release directory, and the service-entry
+//! manifest recheck against this process's invoked-entry argument
+//! (TS `process.argv[1]`; see `process_entry_argv1`). Every deviation
+//! is fail-closed (`None` → predicate `FALSE`), exactly as retained.
+//! No Rust binary runs as the 3213 service child today — the child
+//! entry is the TS `apps/service/entry.mjs` — so composition binds
+//! no child entry yet; the capture is ready for the first Rust
+//! child consumer and is exercised by the fixture tests below.
 //!
 //! This module only renders strings and observes the attestation; the
 //! database-identity fence it renders is evaluated by PostgreSQL in
@@ -23,9 +30,10 @@
 
 use crate::adapters::legal_release::EngineeringReadConfiguration;
 use crate::adapters::native_roster_snapshot::capture_attested_native_roster_snapshot;
+use crate::adapters::native_service_child::capture_native_service_child_snapshot;
 use crate::adapters::release_predicate::{current_artifact_version, release_table_exists_sql};
 use erpx_platform_runtime_server::public::native_engineering_roster::NativeEngineeringRoster;
-use std::path::PathBuf;
+use std::path::{Component, Path, PathBuf};
 
 /// Same bounded attestation budget the composition engineering
 /// readers use (16 MiB per file).
@@ -78,28 +86,56 @@ impl EngineeringVerificationContext {
     }
 }
 
+/// This process's invoked-entry argument, the Rust mirror of TS
+/// `process.argv[1]` for the child entry recheck: the first
+/// argument after the binary path (`std::env::args_os().nth(1)`),
+/// lossily decoded. A child-profile process launched by its harness
+/// receives the release entry path there; a gateway process never
+/// consults it.
+fn process_entry_argv1() -> Option<String> {
+    std::env::args_os()
+        .nth(1)
+        .map(|arg| arg.to_string_lossy().into_owned())
+}
+
 /// `engineeringVerificationContext()` with the process environment
 /// read at call time and the compiled artifact version.
 pub fn engineering_verification_context() -> Option<EngineeringVerificationContext> {
     engineering_verification_context_with_artifact(
         &|name| std::env::var(name).ok(),
         current_artifact_version(),
+        process_entry_argv1().as_deref(),
     )
 }
 
-/// Environment-injected core of `engineeringVerificationContext()`
-/// (gateway branch). `env` is consulted for the TS env names at call
-/// time; the native-service child profile resolves to `None` (see
-/// module docs).
+/// Environment-injected core of `engineeringVerificationContext()`.
+/// `env` is consulted for the TS env names at call time; the child
+/// entry argument is this process's invoked-entry argument.
 pub fn engineering_verification_context_from_env(
     env: &dyn Fn(&str) -> Option<String>,
 ) -> Option<EngineeringVerificationContext> {
-    engineering_verification_context_with_artifact(env, current_artifact_version())
+    engineering_verification_context_with_artifact(
+        env,
+        current_artifact_version(),
+        process_entry_argv1().as_deref(),
+    )
+}
+
+/// Environment- and entry-injected core: `entry_argv1` is the
+/// invoked-entry string the child profile rechecks against
+/// `release/apps/service/entry.mjs` (TS `process.argv[1]`, supplied
+/// here by composition/test callers instead of the process argv).
+pub fn engineering_verification_context_from_env_and_entry(
+    env: &dyn Fn(&str) -> Option<String>,
+    entry_argv1: Option<&str>,
+) -> Option<EngineeringVerificationContext> {
+    engineering_verification_context_with_artifact(env, current_artifact_version(), entry_argv1)
 }
 
 pub(crate) fn engineering_verification_context_with_artifact(
     env: &dyn Fn(&str) -> Option<String>,
     artifact: &str,
+    entry_argv1: Option<&str>,
 ) -> Option<EngineeringVerificationContext> {
     let run = env("ERPX_ENGINEERING_VERIFICATION_RUN")?;
     if !hexadecimal(&run, 12)
@@ -118,19 +154,58 @@ pub(crate) fn engineering_verification_context_with_artifact(
     if !gateway && !child {
         return None;
     }
-    if child && !gateway {
-        // Gateway-only Rust capture; see module docs (child gap).
-        return None;
-    }
-    let configuration = EngineeringReadConfiguration {
-        run,
-        environment: env("ERPX_ENVIRONMENT").unwrap_or_default(),
-        port: env("PORT").unwrap_or_default(),
-        browser_simulation_port: env("ERPX_BROWSER_SIMULATION_PORT").unwrap_or_default(),
-        data_directory: PathBuf::from(env("ERPX_DATA_DIR").unwrap_or_default()),
+    let data_directory = PathBuf::from(env("ERPX_DATA_DIR").unwrap_or_default());
+    // The bounded attestation core is gateway-shaped (its `port`
+    // field is the 3104 simulation identity the retained
+    // `readAttestation` never sees as the profile `PORT`); the
+    // child profile's 3213 identity is verified by the env profile
+    // above plus the descriptor/entry recheck below, exactly as
+    // retained. A child data directory must already be canonical
+    // (`resolve(input) === realpath(input)`), never an alias.
+    let configuration = if child {
+        EngineeringReadConfiguration {
+            run: run.clone(),
+            environment: env("ERPX_ENVIRONMENT").unwrap_or_default(),
+            port: "3104".to_owned(),
+            browser_simulation_port: env("ERPX_BROWSER_SIMULATION_PORT").unwrap_or_default(),
+            data_directory: child_directory(&data_directory)?,
+        }
+    } else {
+        EngineeringReadConfiguration {
+            run,
+            environment: env("ERPX_ENVIRONMENT").unwrap_or_default(),
+            port: env("PORT").unwrap_or_default(),
+            browser_simulation_port: env("ERPX_BROWSER_SIMULATION_PORT").unwrap_or_default(),
+            data_directory,
+        }
     };
     let (attestation, roster) =
         capture_attested_native_roster_snapshot(&configuration, artifact, MAX_ATTESTATION_BYTES)?;
+    if child {
+        // Retained child gates beyond the gateway capture: a native
+        // roster must be present, the release scope must be the
+        // isolated service child, and the private descriptor +
+        // nonce + roots + entry manifest must recheck against the
+        // attestation seal (see `native_service_child`).
+        if roster.is_none()
+            || attestation.release_scope() != Some("isolated-engineering-service-only")
+        {
+            return None;
+        }
+        let seal = attestation.native_service_child_sha256()?;
+        let directory = std::fs::canonicalize(&configuration.data_directory).ok()?;
+        capture_native_service_child_snapshot(
+            &directory,
+            seal,
+            attestation.run(),
+            attestation.source_fingerprint(),
+            attestation.file_manifest_sha256(),
+            env("ERPX_ENGINEERING_SERVICE_NONCE").as_deref(),
+            env("ERPX_RESOURCE_ROOT").as_deref(),
+            env("ERPX_REPOSITORY_ROOT").as_deref(),
+            entry_argv1,
+        )?;
+    }
     Some(EngineeringVerificationContext {
         run: attestation.run().to_owned(),
         source_fingerprint: attestation.source_fingerprint().to_owned(),
@@ -208,6 +283,38 @@ fn is_write_binding(binding: &str) -> bool {
         && binding.starts_with("H00")
         && matches!(bytes.get(3), Some(b'1' | b'2' | b'3'))
         && binding.ends_with("_DB")
+}
+
+/// TS `resolve(input)` lexical absolutisation/whether `input` is
+/// relative: join the process working directory, then normalise
+/// `.`/`..` components lexically (no filesystem access).
+fn resolve_lexical(path: &Path) -> Option<PathBuf> {
+    let mut resolved = if path.is_absolute() {
+        PathBuf::from("/")
+    } else {
+        std::env::current_dir().ok()?
+    };
+    for component in path.components() {
+        match component {
+            Component::RootDir | Component::CurDir => {}
+            Component::ParentDir => {
+                resolved.pop();
+            }
+            Component::Normal(name) => resolved.push(name),
+            Component::Prefix(_) => return None,
+        }
+    }
+    Some(resolved)
+}
+
+/// Retained child-branch directory rule (`child && resolve(input)
+/// !== directory` refuses): the data directory must already be its
+/// own canonical path — a symlinked alias, `.`/`..` detour or
+/// relative spelling that canonicalises elsewhere never verifies.
+fn child_directory(input: &Path) -> Option<PathBuf> {
+    let resolved = resolve_lexical(input)?;
+    let directory = std::fs::canonicalize(&resolved).ok()?;
+    (directory == resolved).then_some(directory)
 }
 
 fn hexadecimal(value: &str, length: usize) -> bool {
@@ -331,8 +438,12 @@ mod tests {
     fn absent_or_malformed_env_yields_no_context() {
         let empty: HashMap<String, String> = HashMap::new();
         assert!(
-            engineering_verification_context_with_artifact(&|name| empty.get(name).cloned(), "unbuilt")
-                .is_none()
+            engineering_verification_context_with_artifact(
+                &|name| empty.get(name).cloned(),
+                "unbuilt",
+                None
+            )
+            .is_none()
         );
         // Bad run shape, wrong environment, wrong simulation port and
         // neither gateway nor child profile all refuse before any FS read.
@@ -366,12 +477,14 @@ mod tests {
             assert!(
                 engineering_verification_context_with_artifact(
                     &|name| map.get(name).cloned(),
-                    "unbuilt"
+                    "unbuilt",
+                    None
                 )
                 .is_none()
             );
         }
-        // Child profile (3213 service) is the documented Rust gap.
+        // Child profile (3213 service) with no sealed fixture, nonce
+        // or entry argument resolves to no context (fail-closed).
         let child = env_map(&[
             ("ERPX_ENGINEERING_VERIFICATION_RUN", RUN),
             ("ERPX_ENVIRONMENT", "local"),
@@ -384,8 +497,12 @@ mod tests {
             ("HOSTNAME", "127.0.0.1"),
         ]);
         assert!(
-            engineering_verification_context_with_artifact(&|name| child.get(name).cloned(), "unbuilt")
-                .is_none()
+            engineering_verification_context_with_artifact(
+                &|name| child.get(name).cloned(),
+                "unbuilt",
+                None
+            )
+            .is_none()
         );
         // The process-env wrapper is exactly the injected core over
         // std::env at call time, whatever the runner env holds.
@@ -489,6 +606,7 @@ mod tests {
             let context = engineering_verification_context_with_artifact(
                 &|name| map.get(name).cloned(),
                 &format!("release-{SOURCE}"),
+                None,
             )
             .expect("sealed gateway fixture must capture");
             assert_eq!(context.run(), RUN);
@@ -511,5 +629,323 @@ mod tests {
                 );
             }
         }
+    }
+
+    // -- Native-service child profile (3213) fixtures -------------------
+
+    const CHILD_NONCE: &str = "0123456789abcdef0123456789abcdef";
+    const CHILD_ENTRY: &[u8] = b"// service entry\n";
+
+    #[cfg(unix)]
+    struct ChildFixture {
+        _root: tempfile::TempDir,
+        directory: std::path::PathBuf,
+        release: std::path::PathBuf,
+        entry: std::path::PathBuf,
+        descriptor: std::path::PathBuf,
+        attestation_path: std::path::PathBuf,
+        digest: String,
+        descriptor_bytes: Vec<u8>,
+    }
+
+    #[cfg(unix)]
+    fn write_child_fixture(
+        scope: &str,
+        manifest_entry_override: Option<String>,
+        with_lease: bool,
+    ) -> ChildFixture {
+        use std::os::unix::fs::PermissionsExt;
+        let root = tempfile::tempdir().unwrap();
+        let base = std::fs::canonicalize(root.path()).unwrap();
+        let directory = base.join(".runtime/browser").join(RUN);
+        let release = directory.join("release");
+        let entry = release.join("apps/service/entry.mjs");
+        std::fs::create_dir_all(entry.parent().unwrap()).unwrap();
+        std::fs::write(&entry, CHILD_ENTRY).unwrap();
+        let entry_digest =
+            manifest_entry_override.unwrap_or_else(|| sha(std::str::from_utf8(CHILD_ENTRY).unwrap()));
+        let manifest = serde_json::json!({ "apps/service/entry.mjs": entry_digest }).to_string();
+        let digest = sha(&manifest);
+        std::fs::write(release.join("release-files.json"), &manifest).unwrap();
+        std::fs::write(
+            release.join("release.json"),
+            serde_json::json!({
+                "scope": scope,
+                "sourceFingerprint": SOURCE,
+                "softwareVersion": format!("release-{SOURCE}"),
+                "fileManifestSha256": digest,
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let descriptor_bytes = serde_json::to_vec(&serde_json::json!({
+            "version": 1,
+            "appId": "service",
+            "port": 3213,
+            "gatewayPort": 3104,
+            "run": RUN,
+            "sourceFingerprint": SOURCE,
+            "fileManifestSha256": digest,
+            "nonce": CHILD_NONCE,
+        }))
+        .unwrap();
+        let descriptor = directory.join("native-service-child.json");
+        std::fs::write(&descriptor, &descriptor_bytes).unwrap();
+        std::fs::set_permissions(&descriptor, std::fs::Permissions::from_mode(0o600)).unwrap();
+        let mut attestation = serde_json::json!({
+            "scope": "isolated-engineering",
+            "run": RUN,
+            "sourceFingerprint": SOURCE,
+            "softwareVersion": format!("release-{SOURCE}"),
+            "fileManifestSha256": digest,
+            "nativeServiceChildSha256": sha(std::str::from_utf8(&descriptor_bytes).unwrap()),
+        });
+        if with_lease {
+            let bindings = [
+                "CONTROL_DB",
+                "CONTROL_READ_DB",
+                "H001_DB",
+                "H001_READ_DB",
+                "H002_DB",
+                "H002_READ_DB",
+                "H003_DB",
+                "H003_READ_DB",
+            ];
+            let roster_json = serde_json::json!({
+                "version": 1,
+                "run": RUN,
+                "sourceFingerprint": SOURCE,
+                "fileManifestSha256": digest,
+                "postmasterStartedMs": 1700000000000_i64,
+                "entries": bindings.iter().enumerate().map(|(i, binding)| serde_json::json!({
+                    "binding": binding,
+                    "token": format!("{i:032x}", i = i + 1),
+                    "oid": 1000 + i,
+                })).collect::<Vec<_>>(),
+            });
+            let roster_bytes = serde_json::to_vec(&roster_json).unwrap();
+            std::fs::write(directory.join("native-engineering-leases.json"), &roster_bytes).unwrap();
+            std::fs::set_permissions(
+                directory.join("native-engineering-leases.json"),
+                std::fs::Permissions::from_mode(0o600),
+            )
+            .unwrap();
+            attestation["nativeLeaseSha256"] =
+                serde_json::Value::String(sha(std::str::from_utf8(&roster_bytes).unwrap()));
+            std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o700)).unwrap();
+        }
+        let attestation_path = directory.join("engineering-attestation.json");
+        std::fs::write(&attestation_path, attestation.to_string()).unwrap();
+        std::fs::set_permissions(&attestation_path, std::fs::Permissions::from_mode(0o600)).unwrap();
+        ChildFixture {
+            _root: root,
+            directory,
+            release,
+            entry,
+            descriptor,
+            attestation_path,
+            digest,
+            descriptor_bytes,
+        }
+    }
+
+    #[cfg(unix)]
+    fn child_env(fixture: &ChildFixture) -> HashMap<String, String> {
+        env_map(&[
+            ("ERPX_ENGINEERING_VERIFICATION_RUN", RUN),
+            ("ERPX_ENVIRONMENT", "local"),
+            ("ERPX_BROWSER_SIMULATION_PORT", "3104"),
+            ("NODE_ENV", "production"),
+            ("ERPX_PRODUCT_ENVIRONMENT", "development"),
+            ("PORT", "3213"),
+            ("ERPX_APP_ID", "service"),
+            ("ERPX_APP_PORT", "3213"),
+            ("HOSTNAME", "127.0.0.1"),
+            (
+                "ERPX_DATA_DIR",
+                &fixture.directory.to_string_lossy(),
+            ),
+            ("ERPX_ENGINEERING_SERVICE_NONCE", CHILD_NONCE),
+            (
+                "ERPX_RESOURCE_ROOT",
+                &fixture.release.to_string_lossy(),
+            ),
+            (
+                "ERPX_REPOSITORY_ROOT",
+                &format!("{}/", fixture.release.display()),
+            ),
+        ])
+    }
+
+    #[cfg(unix)]
+    fn child_context(
+        map: &HashMap<String, String>,
+        entry_argv1: Option<&str>,
+    ) -> Option<EngineeringVerificationContext> {
+        engineering_verification_context_with_artifact(
+            &|name| map.get(name).cloned(),
+            &format!("release-{SOURCE}"),
+            entry_argv1,
+        )
+    }
+
+    /// Rewrite the descriptor with `mutate` applied and re-seal the
+    /// attestation, exactly like the TS probe's tamper cases.
+    #[cfg(unix)]
+    fn reseal_descriptor(fixture: &ChildFixture, mutate: impl Fn(&mut serde_json::Map<String, serde_json::Value>)) {
+        let mut value: serde_json::Value =
+            serde_json::from_slice(&fixture.descriptor_bytes).unwrap();
+        mutate(value.as_object_mut().unwrap());
+        let bytes = serde_json::to_vec(&value).unwrap();
+        std::fs::write(&fixture.descriptor, &bytes).unwrap();
+        let mut attestation: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&fixture.attestation_path).unwrap()).unwrap();
+        attestation["nativeServiceChildSha256"] =
+            serde_json::Value::String(sha(std::str::from_utf8(&bytes).unwrap()));
+        std::fs::write(&fixture.attestation_path, attestation.to_string()).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn child_profile_captures_sealed_fixture_and_refuses_every_tamper() {
+        use std::os::unix::fs::PermissionsExt;
+        // Valid sealed child: context captured with roster, digest.
+        let fixture = write_child_fixture("isolated-engineering-service-only", None, true);
+        let entry_text = fixture.entry.to_string_lossy().into_owned();
+        let map = child_env(&fixture);
+        let context = child_context(&map, Some(&entry_text)).expect("sealed child must capture");
+        assert_eq!(context.run(), RUN);
+        assert_eq!(context.source_fingerprint(), SOURCE);
+        assert_eq!(context.file_manifest_sha256(), fixture.digest);
+        assert!(context.native_roster().is_some());
+        let rendered = engineering_verification_predicate_with_context("?", &context);
+        assert!(rendered.starts_with("(/*erpx-native-engineering-fence*/"));
+        assert!(rendered.contains(&format!("run_id='{RUN}'")));
+        assert!(rendered.contains(&fixture.digest));
+        assert_ne!(rendered, "FALSE");
+
+        // Direct snapshot capture + require_current recheck.
+        let seal = sha(std::str::from_utf8(&fixture.descriptor_bytes).unwrap());
+        let snapshot = crate::adapters::native_service_child::capture_native_service_child_snapshot(
+            &fixture.directory,
+            &seal,
+            RUN,
+            SOURCE,
+            &fixture.digest,
+            Some(CHILD_NONCE),
+            Some(&fixture.release.to_string_lossy()),
+            Some(&format!("{}/", fixture.release.display())),
+            Some(&entry_text),
+        )
+        .expect("direct child snapshot must capture");
+        assert_eq!(snapshot.nonce(), CHILD_NONCE);
+        assert!(snapshot.require_current());
+        std::fs::write(&fixture.entry, b"// changed\n").unwrap();
+        assert!(!snapshot.require_current(), "entry tamper must stale the snapshot");
+
+        // Each tamper (fresh fixture) refuses the whole context.
+        let refusals: Vec<Box<dyn Fn(&ChildFixture, &mut HashMap<String, String>, &mut Option<String>)>> = vec![
+            // Wrong env nonce.
+            Box::new(|_, map, _| {
+                map.insert("ERPX_ENGINEERING_SERVICE_NONCE".into(), "f".repeat(32));
+            }),
+            // Absent env nonce.
+            Box::new(|_, map, _| {
+                map.remove("ERPX_ENGINEERING_SERVICE_NONCE");
+            }),
+            // Descriptor field tamper, correctly re-sealed.
+            Box::new(|fixture, _, _| {
+                reseal_descriptor(fixture, |object| {
+                    object.insert("port".into(), serde_json::json!(3214));
+                });
+            }),
+            Box::new(|fixture, _, _| {
+                reseal_descriptor(fixture, |object| {
+                    object.insert("nonce".into(), serde_json::json!("0".repeat(32)));
+                });
+            }),
+            Box::new(|fixture, _, _| {
+                reseal_descriptor(fixture, |object| {
+                    object.insert("version".into(), serde_json::json!(2));
+                });
+            }),
+            // Descriptor tampered without re-sealing (seal mismatch).
+            Box::new(|fixture, _, _| {
+                let mut value: serde_json::Value =
+                    serde_json::from_slice(&fixture.descriptor_bytes).unwrap();
+                value["appId"] = serde_json::json!("account");
+                std::fs::write(&fixture.descriptor, serde_json::to_vec(&value).unwrap()).unwrap();
+            }),
+            // Descriptor world-readable.
+            Box::new(|fixture, _, _| {
+                std::fs::set_permissions(&fixture.descriptor, std::fs::Permissions::from_mode(0o644))
+                    .unwrap();
+            }),
+            // Descriptor missing / malformed (re-sealed).
+            Box::new(|fixture, _, _| {
+                std::fs::remove_file(&fixture.descriptor).unwrap();
+            }),
+            Box::new(|fixture, _, _| {
+                std::fs::write(&fixture.descriptor, b"{").unwrap();
+                let mut attestation: serde_json::Value =
+                    serde_json::from_slice(&std::fs::read(&fixture.attestation_path).unwrap()).unwrap();
+                attestation["nativeServiceChildSha256"] = serde_json::Value::String(sha("{"));
+                std::fs::write(&fixture.attestation_path, attestation.to_string()).unwrap();
+            }),
+            // Entry bytes no longer match the manifest.
+            Box::new(|fixture, _, _| {
+                std::fs::write(&fixture.entry, b"// changed\n").unwrap();
+            }),
+            // Wrong invoked-entry argument / none at all.
+            Box::new(|_, _, entry| *entry = Some("/wrong/entry.mjs".into())),
+            Box::new(|_, _, entry| *entry = None),
+            // Roots must resolve to the release directory.
+            Box::new(|fixture, map, _| {
+                map.insert(
+                    "ERPX_RESOURCE_ROOT".into(),
+                    fixture.directory.to_string_lossy().into_owned(),
+                );
+            }),
+            Box::new(|_, map, _| {
+                map.remove("ERPX_REPOSITORY_ROOT");
+            }),
+            // Data directory through a symlinked alias.
+            Box::new(|fixture, map, _| {
+                let alias = fixture.directory.parent().unwrap().join("alias");
+                let _ = std::fs::remove_file(&alias);
+                std::os::unix::fs::symlink(&fixture.directory, &alias).unwrap();
+                map.insert("ERPX_DATA_DIR".into(), alias.to_string_lossy().into_owned());
+            }),
+        ];
+        for (index, tamper) in refusals.iter().enumerate() {
+            let fixture = write_child_fixture("isolated-engineering-service-only", None, true);
+            let mut entry: Option<String> = Some(fixture.entry.to_string_lossy().into_owned());
+            let mut map = child_env(&fixture);
+            tamper(&fixture, &mut map, &mut entry);
+            assert!(
+                child_context(&map, entry.as_deref()).is_none(),
+                "tamper case {index} must refuse"
+            );
+        }
+
+        // Release scope and manifest-entry digest are part of the
+        // sealed chain: either deviation refuses despite re-sealing.
+        for (scope, entry_override) in [
+            ("different", None),
+            ("isolated-engineering-service-only", Some("c".repeat(64))),
+        ] {
+            let fixture = write_child_fixture(scope, entry_override, true);
+            let entry_text = fixture.entry.to_string_lossy().into_owned();
+            assert!(
+                child_context(&child_env(&fixture), Some(&entry_text)).is_none(),
+                "scope/manifest deviation must refuse"
+            );
+        }
+
+        // No native lease/roster: the child branch refuses even with
+        // a valid descriptor, exactly as retained.
+        let fixture = write_child_fixture("isolated-engineering-service-only", None, false);
+        let entry_text = fixture.entry.to_string_lossy().into_owned();
+        assert!(child_context(&child_env(&fixture), Some(&entry_text)).is_none());
     }
 }
