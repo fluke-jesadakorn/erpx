@@ -86,11 +86,17 @@ fn context(current: &AuthorizedWorkContext) -> serde_json::Value {
 #[derive(Clone)]
 pub struct NativeWorkSnapshotConfiguration {
     holding: HoldingId,
+    /// Holding pool for the composition-owned room-charge append read
+    /// (the pool-backed POS reader cannot run on the snapshot unit).
+    pool: erpx_platform_runtime_server::public::postgres::DatabasePool,
 }
 
 impl NativeWorkSnapshotConfiguration {
-    pub fn new(holding: HoldingId) -> Self {
-        Self { holding }
+    pub fn new(
+        holding: HoldingId,
+        pool: erpx_platform_runtime_server::public::postgres::DatabasePool,
+    ) -> Self {
+        Self { holding, pool }
     }
 }
 
@@ -132,6 +138,7 @@ impl<C: Clock + Send + Sync + 'static> NativeWorkSnapshotService<C> {
         Input: FnOnce() -> Result<HoldingWorkspaceRequest, BusinessError> + Send + 'static,
     {
         let holding = self.configuration.holding.clone();
+        let pool = self.configuration.pool.clone();
         let clock = self.clock.clone();
         self.authorizer
             .execute_with_sources_deferred(
@@ -142,6 +149,7 @@ impl<C: Clock + Send + Sync + 'static> NativeWorkSnapshotService<C> {
                 WorkSnapshotSources,
                 move |connection, current| {
                     let holding = holding.clone();
+                    let pool = pool.clone();
                     let clock = clock.clone();
                     Box::pin(async move {
                         if current.holding_id() != &holding {
@@ -152,7 +160,7 @@ impl<C: Clock + Send + Sync + 'static> NativeWorkSnapshotService<C> {
                             connection,
                             current,
                             clock.now(),
-                            Some(&crate::work_probe::WorkSnapshotProbe),
+                            Some(&crate::work_probe::WorkSnapshotProbe::with_room_charge_pool(pool)),
                         )
                         .await?;
                         Ok(WorkSnapshotHttpResponse {

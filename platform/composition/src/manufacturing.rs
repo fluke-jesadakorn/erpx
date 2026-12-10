@@ -112,7 +112,7 @@ impl ManufacturingConfiguration {
     }
 }
 
-fn bom_actor(current: &AuthorizedWorkContext) -> Result<BomActor, BusinessError> {
+pub(crate) fn bom_actor(current: &AuthorizedWorkContext) -> Result<BomActor, BusinessError> {
     let selected = current.selection();
     let workspace = selected.workspace();
     Ok(BomActor {

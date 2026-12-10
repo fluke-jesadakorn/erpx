@@ -82,7 +82,7 @@ impl TalentConfiguration {
     }
 }
 
-fn talent_actor(current: &AuthorizedWorkContext) -> Result<TalentActor, BusinessError> {
+pub(crate) fn talent_actor(current: &AuthorizedWorkContext) -> Result<TalentActor, BusinessError> {
     let selected = current.selection();
     let workspace = selected.workspace();
     let assignment = selected.assignment();

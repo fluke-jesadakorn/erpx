@@ -10697,6 +10697,7 @@ async fn assemble_checked(
                             work_authorizer,
                             crate::native_work_snapshot::NativeWorkSnapshotConfiguration::new(
                                 holding.registration.holding_id.clone(),
+                                pools[i + 1].clone(),
                             ),
                             Arc::new(SharedClock(clock.clone())),
                         )),
