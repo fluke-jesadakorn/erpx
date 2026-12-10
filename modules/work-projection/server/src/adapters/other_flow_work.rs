@@ -425,6 +425,7 @@ mod tests {
             can_manage: false,
             current_key: Some("submitted".into()),
             state: Some("in_review".into()),
+            route_blocked_reason: None,
         }
     }
 

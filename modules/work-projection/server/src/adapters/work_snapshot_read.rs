@@ -200,18 +200,18 @@ const PROBE_WORK_SOURCES: &[(&str, &str, bool)] = &[
     ("talentWork", "talent", true),
     ("marketingWork", "marketing", true),
     ("manufacturingWork", "manufacturing", true),
-    ("customerFollowupWork", "crm", true),
     ("customerAccessWork", "customer_authority", true),
     ("customerDuplicateWork", "customer_authority", true),
     ("customerIdentityWork", "customer_authority", true),
+    ("customerFollowupWork", "crm", true),
     ("supplierBillWork", "procurement", true),
     ("landedCostWork", "inventory", true),
     ("rfqWork", "procurement", true),
     ("supplierPromiseWork", "procurement", true),
     ("transitWork", "inventory", true),
-    ("supplierBatchWork", "procurement", true),
     ("qualityWork", "quality", true),
     ("qualityAlertWork", "quality", true),
+    ("supplierBatchWork", "procurement", true),
     ("refundWork", "sales", true),
     ("fieldFinancialWork", "finance", false),
 ];
@@ -2023,6 +2023,7 @@ mod tests {
             can_manage: false,
             current_key: Some("in_review".into()),
             state: Some("submitted".into()),
+            route_blocked_reason: None,
         }
     }
 
@@ -2082,6 +2083,87 @@ mod tests {
         assert!(aligned[0].is_some());
         assert!(aligned[1].is_none());
         assert!(aligned[2].is_none());
+    }
+
+    /// Unbound-probe labels follow the retained job order
+    /// (`work-items.ts`): finance expansion, legal, overtime, hotel,
+    /// employee requests, retirement, people lifecycle, then the
+    /// beta-skipped run in customer-access → follow-up → supplier →
+    /// quality → batch order, refunds, and field-financial last.
+    /// Beta leaves only the never-beta-skipped probe sources.
+    #[test]
+    fn probe_unavailable_labels_follow_retained_job_order() {
+        let all = modules(&[
+            "finance",
+            "legal",
+            "people_payroll",
+            "pms",
+            "identity_access",
+            "pos",
+            "crm",
+            "support",
+            "projects",
+            "field_service",
+            "collaboration",
+            "operations",
+            "learning",
+            "benefits",
+            "talent",
+            "marketing",
+            "manufacturing",
+            "customer_authority",
+            "procurement",
+            "inventory",
+            "quality",
+            "sales",
+        ]);
+        assert_eq!(
+            probe_work_unavailable_labels(false, &all, false),
+            vec![
+                "financeExpansionWork",
+                "legalWork",
+                "overtimeWork",
+                "pmsWork",
+                "employeeRequestWork",
+                "retirementWork",
+                "peopleLifecycleWork",
+                "posWork",
+                "crmWork",
+                "supportAlertWork",
+                "incidentWork",
+                "supportPolicyWork",
+                "supportWork",
+                "supportSessionWork",
+                "projectHandoffWork",
+                "fieldServiceWork",
+                "collaborationActionWork",
+                "operationsExceptionWork",
+                "learningWork",
+                "benefitWork",
+                "talentWork",
+                "marketingWork",
+                "manufacturingWork",
+                "customerAccessWork",
+                "customerDuplicateWork",
+                "customerIdentityWork",
+                "customerFollowupWork",
+                "supplierBillWork",
+                "landedCostWork",
+                "rfqWork",
+                "supplierPromiseWork",
+                "transitWork",
+                "qualityWork",
+                "qualityAlertWork",
+                "supplierBatchWork",
+                "refundWork",
+                "fieldFinancialWork",
+            ]
+        );
+        assert_eq!(
+            probe_work_unavailable_labels(true, &all, false),
+            vec!["legalWork", "employeeRequestWork", "fieldFinancialWork"]
+        );
+        assert!(probe_work_unavailable_labels(false, &all, true).is_empty());
     }
 
     fn modules(names: &[&str]) -> Vec<String> {
@@ -2194,18 +2276,18 @@ mod tests {
                 "talentWork",
                 "marketingWork",
                 "manufacturingWork",
-                "customerFollowupWork",
                 "customerAccessWork",
                 "customerDuplicateWork",
                 "customerIdentityWork",
+                "customerFollowupWork",
                 "supplierBillWork",
                 "landedCostWork",
                 "rfqWork",
                 "supplierPromiseWork",
                 "transitWork",
-                "supplierBatchWork",
                 "qualityWork",
                 "qualityAlertWork",
+                "supplierBatchWork",
                 "refundWork",
                 "fieldFinancialWork",
             ]

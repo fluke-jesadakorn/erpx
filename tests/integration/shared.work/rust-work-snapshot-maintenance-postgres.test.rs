@@ -909,7 +909,10 @@ async fn other_flow_beta_context_reads_nothing() {
                     input(),
                     WorkAuthorizationRequest {
                         permission: "records.read".into(),
-                        module: Some("maintenance".into()),
+                        // Beta effective modules are empty, so any
+                        // module-scoped request is unavailable; the
+                        // snapshot gates its own sources internally.
+                        module: None,
                         destination: "work".into(),
                         api: false,
                     },
@@ -1365,10 +1368,11 @@ async fn other_flow_combined_domain_and_decorated_items_coexist() {
             let (authorizer, clock) = setup(&control, &holding).await;
             seed(&holding).await;
             // Custom-role effective modules derive from module grants:
-            // add people_payroll so the expense domain source flows.
+            // publish revision 5 adding people_payroll so the expense
+            // domain source flows (revisions are immutable-evidence).
             sqlx::raw_sql(
-                "UPDATE iam_role_revisions SET permissions_json='[\"records.read\",\"records.write\",\"records.review\",\"module.maintenance.read\",\"module.organization.read\",\"module.support.read\",\"module.people_payroll.read\",\"organization.manage\"]' WHERE company_id='*' AND role_id='custom_native_authority';\
-                 UPDATE assignments SET modules_json='[\"maintenance\",\"organization\",\"people_payroll\"]' WHERE id='grant';",
+                "INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at) VALUES('*','custom_native_authority',5,'[\"records.read\",\"records.write\",\"records.review\",\"module.maintenance.read\",\"module.organization.read\",\"module.support.read\",\"module.people_payroll.read\",\"organization.manage\"]','[]','[\"holding\",\"branch\",\"department\"]','fixture',0);\
+                 UPDATE iam_roles SET published_revision=5 WHERE id='custom_native_authority';",
             )
             .execute(holding.raw())
             .await
