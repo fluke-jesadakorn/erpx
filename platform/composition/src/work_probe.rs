@@ -94,6 +94,10 @@ use erpx_people_payroll_server::public::leave_work::{
     LeaveWorkActor, LeaveWorkPurchase, read_leave_work_rows_pg,
 };
 use erpx_customer_authority_server::public::access::AccessActor;
+use erpx_legal_server::public::legal_work::{
+    LegalWorkActor, LegalWorkScope, LegalWorkVariant, filter_legal_work_rows,
+    read_legal_work_rows,
+};
 use erpx_platform_runtime_server::public::postgres::{PgTransactionError, PgWorkFuture};
 use erpx_procurement_server::public::procurement_work::{
     PgProcurementWork, ProcurementPurchasingAccess, ProcurementWorkActor, rfq_work,
@@ -135,7 +139,8 @@ use erpx_work_projection_server::public::work_snapshot_read::{
     BenefitWorkRows, CrmWorkPresentationRow, CustomerAccessWorkRows,
     EmployeeRequestWorkPresentationRow,
     CustomerFollowupWorkPresentationRow, DomainWorkProbe, ExpenseWorkRow,
-    FinanceExpansionWorkRows, LandedCostWorkPresentationRow, LeaveWorkRow, LegalWorkRows,
+    FinanceExpansionWorkRows, LandedCostWorkPresentationRow, LeaveWorkRow,
+    LegalApprovalWorkRow, LegalAssignedTaskWorkRow, LegalWorkRow, LegalWorkRows,
     ManufacturingWorkPresentationRow, OvertimeWorkPresentationRow,
     FieldFinancialWorkRows, PmsWorkPresentationRow, PmsWorkPurchaseTransport, PmsWorkRows,
     PeopleLifecycleWorkPresentationRow, PosWorkPresentationRow, PosWorkRows,
@@ -488,6 +493,61 @@ fn customer_access_actor(current: &AuthorizedWorkContext) -> AccessActor {
         assignment_version: Some(assignment.version),
         permissions: current.command_iam_metadata().permissions.clone(),
         expires_at: current.expires_at(),
+    }
+}
+
+fn contains_release_version(scheduled: &str) -> bool {
+    // Retained regex: release.software_version='release-[0-9a-f]{64}'
+    let Some(start) = scheduled.find("software_version='release-") else {
+        return false;
+    };
+    let rest = &scheduled[start + "software_version='release-".len()..];
+    rest.len() >= 65
+        && rest[..64].chars().all(|ch| ch.is_ascii_hexdigit())
+        && rest[64..].starts_with('\'')
+}
+
+
+fn convert_legal_bundles(
+    bundle: erpx_legal_server::public::legal_work::LegalWorkRows,
+) -> LegalWorkRows {
+    LegalWorkRows {
+        records: bundle
+            .records
+            .into_iter()
+            .map(|row| LegalWorkRow {
+                id: row.id,
+                title: row.title,
+                kind: row.kind,
+                state: row.state,
+                owner_id: row.owner_id,
+                updated_at: row.updated_at,
+                purchase_can_act: row.purchase_can_act,
+            })
+            .collect(),
+        tasks: bundle
+            .tasks
+            .into_iter()
+            .map(|row| LegalAssignedTaskWorkRow {
+                id: row.id,
+                item_id: row.item_id,
+                title: row.title,
+                record_title: row.record_title,
+                state: row.state,
+                updated_at: row.updated_at,
+                purchase_can_act: row.purchase_can_act,
+            })
+            .collect(),
+        approvals: bundle
+            .approvals
+            .into_iter()
+            .map(|row| LegalApprovalWorkRow {
+                id: row.id,
+                title: row.title,
+                updated_at: row.updated_at,
+                purchase_can_act: row.purchase_can_act,
+            })
+            .collect(),
     }
 }
 
@@ -3849,6 +3909,324 @@ impl DomainWorkProbe for WorkSnapshotProbe {
         })
     }
 
+    fn legal_rows<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        current: &'a AuthorizedWorkContext,
+        now: TimestampMillis,
+    ) -> PgWorkFuture<'a, LegalWorkRows, BusinessError> {
+        Box::pin(async move {
+            let selected = current.selection();
+            let workspace = selected.workspace();
+            let assignment = selected.assignment();
+            let actor = LegalWorkActor {
+                user_id: current.user_id().as_str().to_owned(),
+                company_id: workspace.company_id.as_str().to_owned(),
+                branch_id: workspace
+                    .branch_id
+                    .as_ref()
+                    .map(|id| id.as_str().to_owned()),
+                department_id: workspace
+                    .department_id
+                    .as_ref()
+                    .map(|id| id.as_str().to_owned()),
+                role: assignment.role.clone(),
+                permissions: current
+                    .command_iam_metadata()
+                    .permissions
+                    .clone(),
+            };
+            let mode = package_mode("ERPX_LEGAL_PACKAGE_ENFORCEMENT")
+                .map_err(PgTransactionError::Business)?;
+            let manager = workspace.branch_id.is_none()
+                && workspace.department_id.is_none()
+                && current.has_permission("legal.manage");
+            let scheduled =
+                erpx_pms_server::public::feature_availability::scheduled_feature_predicate(
+                    "i.company_id",
+                    "legal",
+                );
+            let production = std::env::var("NODE_ENV").as_deref() == Ok("production");
+            let engineering_false = erpx_platform_administration_server::public::engineering_verification::engineering_verification_predicate(
+                "engineering_subject.company_id",
+            ) == "FALSE";
+            let prod_gate = production
+                && engineering_false
+                && scheduled.starts_with("EXISTS(")
+                && scheduled.contains(
+                    "FROM company_feature_rollouts f WHERE f.company_id=i.company_id AND f.module_id='legal'",
+                );
+            let eng_context =
+                erpx_platform_administration_server::public::engineering_verification::engineering_verification_context()
+                    .is_some();
+            // Retained integrationsKind dispatch (records/approvals/tasks
+            // share the variant; tasks use the same conditions).
+            let scope = if mode != PackageEnforcementMode::Enforced {
+                LegalWorkScope::open()
+            } else if scheduled == "TRUE" {
+                LegalWorkScope {
+                    variant: if manager {
+                        LegalWorkVariant::Manager
+                    } else {
+                        LegalWorkVariant::Enforced
+                    },
+                    scheduled: None,
+                }
+            } else if prod_gate {
+                LegalWorkScope {
+                    variant: if manager {
+                        LegalWorkVariant::ManagerProd
+                    } else {
+                        LegalWorkVariant::EnforcedProd
+                    },
+                    scheduled: None,
+                }
+            } else if eng_context && scheduled.contains("engineering_verification_contexts") {
+                LegalWorkScope {
+                    variant: if manager {
+                        LegalWorkVariant::EngManager
+                    } else {
+                        LegalWorkVariant::EngEnforced
+                    },
+                    scheduled: Some(scheduled.clone()),
+                }
+            } else {
+                return Err(BusinessError::new(
+                    FailureKind::Unavailable,
+                    "LEGAL_WORK_UNAVAILABLE",
+                    "The Legal work rows are unavailable.",
+                )
+                .into());
+            };
+            let bundle = read_legal_work_rows(connection, &actor, &scope, now.get()).await?;
+            if mode != PackageEnforcementMode::Enforced {
+                return Ok(convert_legal_bundles(bundle));
+            }
+            // Enforced filter stage: resolve per-item can-act facts from
+            // the registered work-rows read, mirroring
+            // filterLegalPurchasedWork dispatch exactly.
+            let capabilities = [
+                "legal.contracts",
+                "legal.documents",
+                "legal.matters",
+                "legal.obligations",
+                "legal.access",
+            ];
+            let axes = purchase_axes(
+                connection,
+                current.holding_id(),
+                &workspace.company_id,
+                &capabilities,
+                &[CapabilityPurpose::NewWork, CapabilityPurpose::SettleExisting],
+                mode,
+                now,
+            )
+            .await?;
+            let axis_of = |cap: &str, purpose: CapabilityPurpose| axis(&axes, cap, purpose);
+            let requester = assignment.role == "legal_requester";
+            let vis = if requester { "r" } else { "n" };
+            let built_gate = production
+                && engineering_false
+                && scheduled.starts_with("EXISTS(")
+                && scheduled.contains(
+                    "FROM company_feature_rollouts f WHERE f.company_id=i.company_id AND f.module_id='legal'",
+                )
+                && scheduled.contains("company_release_acceptances")
+                && contains_release_version(&scheduled);
+            let (kind, extra_binds): (String, Vec<serde_json::Value>) = if scheduled == "TRUE" {
+                (
+                    format!(
+                        "legal_rd_work_rows_{vis}_{}",
+                        if manager { "mgr" } else { "enf" }
+                    ),
+                    Vec::new(),
+                )
+            } else if prod_gate {
+                (
+                    format!(
+                        "legal_rd_work_rows_{vis}_{}_prod",
+                        if manager { "mgr" } else { "enf" }
+                    ),
+                    Vec::new(),
+                )
+            } else if built_gate {
+                (
+                    format!(
+                        "legal_rd_work_rows_{vis}_{}_built",
+                        if manager { "mgr" } else { "enf" }
+                    ),
+                    vec![serde_json::Value::String(scheduled.clone())],
+                )
+            } else if eng_context && scheduled.contains("engineering_verification_contexts") {
+                (
+                    format!("legal_rd_work_rows_{vis}_eng"),
+                    vec![
+                        serde_json::Value::String(
+                            if manager { "mgr" } else { "enf" }.to_owned(),
+                        ),
+                        serde_json::Value::String(scheduled.clone()),
+                    ],
+                )
+            } else {
+                return Err(BusinessError::new(
+                    FailureKind::Unavailable,
+                    "LEGAL_WORK_UNAVAILABLE",
+                    "The Legal work rows are unavailable.",
+                )
+                .into());
+            };
+            let mut ids: Vec<String> = Vec::new();
+            for record in &bundle.records {
+                if !ids.iter().any(|id| id == &record.id) {
+                    ids.push(record.id.clone());
+                }
+            }
+            for task in &bundle.tasks {
+                let key = format!("legal-task:{}", task.id);
+                if !ids.iter().any(|id| id == &key) {
+                    ids.push(key);
+                }
+            }
+            for approval in &bundle.approvals {
+                let key = format!("legal-approval:{}", approval.id);
+                if !ids.iter().any(|id| id == &key) {
+                    ids.push(key);
+                }
+            }
+            if ids.is_empty() {
+                return Ok(convert_legal_bundles(bundle));
+            }
+            let branch = workspace
+                .branch_id
+                .as_ref()
+                .map(|id| serde_json::Value::String(id.as_str().to_owned()))
+                .unwrap_or(serde_json::Value::Null);
+            let department = workspace
+                .department_id
+                .as_ref()
+                .map(|id| serde_json::Value::String(id.as_str().to_owned()))
+                .unwrap_or(serde_json::Value::Null);
+            let mut binds: Vec<serde_json::Value> = vec![
+                serde_json::Value::String(current.user_id().as_str().to_owned()),
+                serde_json::Value::String(ids.join(",")),
+                serde_json::Value::String(workspace.company_id.as_str().to_owned()),
+                branch.clone(),
+                branch,
+                department.clone(),
+                department,
+                serde_json::Value::String(current.user_id().as_str().to_owned()),
+            ];
+            if requester {
+                binds.push(serde_json::Value::String(
+                    current.user_id().as_str().to_owned(),
+                ));
+            }
+            binds.extend(extra_binds);
+            let planned = erpx_legal_server::public::legal_read_plan::plan_legal_read(
+                &kind,
+                &binds,
+            )
+            .map_err(|error| PgTransactionError::Business(error))?;
+            let mut query = sqlx::query(sqlx::AssertSqlSafe(renumber(&planned.sql)));
+            for value in &planned.values {
+                query = match value {
+                    serde_json::Value::Null => query.bind(Option::<String>::None),
+                    serde_json::Value::Bool(flag) => query.bind(flag),
+                    serde_json::Value::Number(number) => match number.as_i64() {
+                        Some(int) => query.bind(int),
+                        None => return Err(BusinessError::new(
+                            FailureKind::Unavailable,
+                            "LEGAL_WORK_UNAVAILABLE",
+                            "The Legal work rows are unavailable.",
+                        )
+                        .into()),
+                    },
+                    serde_json::Value::String(text) => query.bind(text.clone()),
+                    _ => {
+                        return Err(BusinessError::new(
+                            FailureKind::Unavailable,
+                            "LEGAL_WORK_UNAVAILABLE",
+                            "The Legal work rows are unavailable.",
+                        )
+                        .into())
+                    }
+                };
+            }
+            let fact_rows = query.fetch_all(&mut *connection).await?;
+            let mut facts: std::collections::BTreeMap<String, bool> =
+                std::collections::BTreeMap::new();
+            for row in &fact_rows {
+                let work_id: String = row.try_get("work_id")?;
+                let source: String = row.try_get("source")?;
+                let kind: String = row.try_get("kind")?;
+                let can_edit: bool = row.try_get("can_edit")?;
+                let capability = match kind.as_str() {
+                    "contract" | "template" => "legal.contracts",
+                    "request" | "matter" | "counsel" | "ip" => "legal.matters",
+                    _ => "legal.obligations",
+                };
+                let flags_ok = axis_of(capability, CapabilityPurpose::NewWork)
+                    && axis_of(capability, CapabilityPurpose::SettleExisting);
+                let source_ok = if source == "record" {
+                    axis_of(capability, CapabilityPurpose::NewWork)
+                } else {
+                    axis_of(capability, CapabilityPurpose::SettleExisting)
+                };
+                let can_act = flags_ok
+                    && source_ok
+                    && (source != "approval"
+                        || axis_of("legal.documents", CapabilityPurpose::SettleExisting))
+                    && (source != "task"
+                        || axis_of("legal.obligations", CapabilityPurpose::SettleExisting))
+                    && (if source == "approval" {
+                        current.has_permission("legal.approve")
+                    } else {
+                        can_edit && current.has_permission("legal.edit")
+                    });
+                facts.insert(work_id, can_act);
+            }
+            let bundle = filter_legal_work_rows(bundle, Some(&facts));
+            Ok(LegalWorkRows {
+                records: bundle
+                    .records
+                    .into_iter()
+                    .map(|row| LegalWorkRow {
+                        id: row.id,
+                        title: row.title,
+                        kind: row.kind,
+                        state: row.state,
+                        owner_id: row.owner_id,
+                        updated_at: row.updated_at,
+                        purchase_can_act: row.purchase_can_act,
+                    })
+                    .collect(),
+                tasks: bundle
+                    .tasks
+                    .into_iter()
+                    .map(|row| LegalAssignedTaskWorkRow {
+                        id: row.id,
+                        item_id: row.item_id,
+                        title: row.title,
+                        record_title: row.record_title,
+                        state: row.state,
+                        updated_at: row.updated_at,
+                        purchase_can_act: row.purchase_can_act,
+                    })
+                    .collect(),
+                approvals: bundle
+                    .approvals
+                    .into_iter()
+                    .map(|row| LegalApprovalWorkRow {
+                        id: row.id,
+                        title: row.title,
+                        updated_at: row.updated_at,
+                        purchase_can_act: row.purchase_can_act,
+                    })
+                    .collect(),
+            })
+        })
+    }
+
     fn benefit_rows<'a>(
         &'a self,
         connection: &'a mut PgConnection,
@@ -3959,12 +4337,4 @@ impl DomainWorkProbe for WorkSnapshotProbe {
         })
     }
 
-    fn legal_rows<'a>(
-        &'a self,
-        _connection: &'a mut PgConnection,
-        _current: &'a AuthorizedWorkContext,
-        _now: TimestampMillis,
-    ) -> PgWorkFuture<'a, LegalWorkRows, BusinessError> {
-        Box::pin(async move { unavailable() })
-    }
 }

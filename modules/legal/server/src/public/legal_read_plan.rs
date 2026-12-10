@@ -1,6 +1,7 @@
 //! Native Legal fixed read-plan contract. The caller executes the returned
 //! statement on its own open unit; the owner keeps every SQL head and bind.
 pub use crate::adapters::native_read_plan::{
+    LegalReadStatement, plan_legal_read,
     LEGAL_GUARD_AUTHORITY_VERSION, LEGAL_GUARD_DESTRUCTION_ACTIVE, LEGAL_GUARD_EXECUTED_APPROVAL,
     LEGAL_GUARD_EXECUTED_AUTHORITY, LEGAL_GUARD_FORM_DRAFT, LEGAL_GUARD_HOLD_PRESERVABLE,
     LEGAL_GUARD_HOLD_SOURCES_PRESERVABLE, LEGAL_GUARD_ITEMS_PREPARATION, LEGAL_GUARD_KINDS,
