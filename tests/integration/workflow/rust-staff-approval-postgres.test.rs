@@ -13,7 +13,7 @@ use erpx_platform_shared_server::public::BusinessError;
 use erpx_workflow_server::public::staff_approval::{
     DecisionOverride, OpenStaffApproval, StaffApprovalStep, StaffApprovalView, StaffDecision,
     close_staff_approvals, open_staff_approval, prepare_staff_decision,
-    prepare_staff_decision_override, staff_approval_view,
+    prepare_staff_decision_override, prepare_staff_decision_with_evidence, staff_approval_view,
 };
 
 type Error = PgTransactionError<BusinessError>;
@@ -753,6 +753,88 @@ async fn override_decision_swaps_actor_and_records_evidence() {
                 .await
                 .unwrap();
         assert_eq!(state, "approved");
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn plain_decision_evidence_verbatim_and_legacy_null() {
+    fixture::with_database(3, |pool| async move {
+        setup(&pool).await;
+        // Legacy plain decide keeps authority_json NULL (unchanged).
+        let legacy_id = open(
+            &pool,
+            "task-legacy",
+            OpenArgs {
+                key: "open:legacy-ev:0001".into(),
+                phase: "start".into(),
+                requester: "requester".into(),
+                assignee: Some("assignee".into()),
+                steps: vec![step("alice", &[])],
+                now: 100,
+            },
+        )
+        .await
+        .unwrap();
+        decide(&pool, "alice", "approve", "", 1, "decision:legacy-ev:0001", "task-legacy")
+            .await
+            .unwrap();
+        let authority: Option<String> = sqlx::query_scalar(
+            "SELECT authority_json FROM approval_decisions WHERE instance_id=$1",
+        )
+        .bind(&legacy_id)
+        .fetch_one(pool.raw())
+        .await
+        .unwrap();
+        assert_eq!(authority, None);
+
+        // With-evidence variant records the caller JSON verbatim.
+        let id = open(
+            &pool,
+            "task-evidenced",
+            OpenArgs {
+                key: "open:evidenced:0001".into(),
+                phase: "start".into(),
+                requester: "requester".into(),
+                assignee: Some("assignee".into()),
+                steps: vec![step("alice", &[])],
+                now: 100,
+            },
+        )
+        .await
+        .unwrap();
+        let evidence = "{\"activeAuthority\":{\"role\":\"admin\",\"assignmentId\":\"assignment\",\"companyId\":\"company\"}}";
+        let decision = PgUnitOfWork::new(pool.clone())
+            .run(TransactionOptions::default(), move |c| {
+                Box::pin(async move {
+                    Ok(prepare_staff_decision_with_evidence(
+                        c,
+                        "company",
+                        "alice",
+                        "assignment",
+                        "admin",
+                        "decision:evidenced:0001",
+                        "task-evidenced",
+                        true,
+                        "",
+                        1,
+                        200,
+                        evidence,
+                    )
+                    .await?)
+                })
+            })
+            .await
+            .unwrap();
+        assert!(decision.final_decision);
+        let authority: Option<String> = sqlx::query_scalar(
+            "SELECT authority_json FROM approval_decisions WHERE instance_id=$1",
+        )
+        .bind(&id)
+        .fetch_one(pool.raw())
+        .await
+        .unwrap();
+        assert_eq!(authority.as_deref(), Some(evidence));
     })
     .await;
 }

@@ -22,7 +22,7 @@ use erpx_workflow_server::public::approval_open_guards::{
 use erpx_workflow_server::public::approval_planning::{
     DecisionOverride, OpenOwnerApproval, StaffApprovalStep, StaffApprovalView, StaffDecision,
     close_owner_approvals, open_owner_approval, owner_approval_view, prepare_owner_decision,
-    prepare_owner_decision_override,
+    prepare_owner_decision_override, prepare_owner_decision_with_evidence,
 };
 
 type Error = PgTransactionError<BusinessError>;
@@ -1346,6 +1346,180 @@ async fn override_staged_guard_denies_requester_actor() {
             other => panic!("expected persistence denial, got {other:?}"),
         }
         assert_eq!(instance(&pool, &id).await, ("pending".into(), 0, 1));
+    })
+    .await;
+}
+
+const PLAIN_EVIDENCE: &str = "{\"activeAuthority\":{\"role\":\"admin\",\"assignmentId\":\"assignment\",\"companyId\":\"company\"}}";
+const POOL_EVIDENCE: &str = "{\"actorId\":\"bob\",\"stage\":\"department_approval\",\"eligiblePersonIds\":[\"alice\",\"bob\"]}";
+
+async fn decide_with_evidence(
+    pool: &DatabasePool,
+    user: &str,
+    key: &str,
+    record: &str,
+    version: i64,
+    evidence: &str,
+) -> Result<StaffDecision, Error> {
+    let user = user.to_owned();
+    let key = key.to_owned();
+    let record = record.to_owned();
+    let evidence = evidence.to_owned();
+    PgUnitOfWork::new(pool.clone())
+        .run(TransactionOptions::default(), move |c| {
+            let user = user.clone();
+            let key = key.clone();
+            let record = record.clone();
+            let evidence = evidence.clone();
+            Box::pin(async move {
+                Ok(prepare_owner_decision_with_evidence(
+                    c,
+                    "company",
+                    &user,
+                    "assignment",
+                    "admin",
+                    &key,
+                    &record,
+                    true,
+                    "",
+                    version,
+                    200,
+                    "expense",
+                    &evidence,
+                )
+                .await?)
+            })
+        })
+        .await
+}
+
+#[tokio::test]
+async fn plain_decision_evidence_recorded_verbatim_and_replays() {
+    fixture::with_database(3, |pool| async move {
+        setup(&pool).await;
+        // Plain (non-pool) decision records caller evidence verbatim.
+        let id = open(
+            &pool,
+            "expense-evidenced",
+            request(
+                "open:evidenced:0001",
+                "request",
+                "expense",
+                vec![step("alice", &[])],
+            ),
+        )
+        .await
+        .unwrap();
+        let decision = decide_with_evidence(
+            &pool,
+            "alice",
+            "decision:evidenced:0001",
+            "expense-evidenced",
+            1,
+            PLAIN_EVIDENCE,
+        )
+        .await
+        .unwrap();
+        assert!(decision.final_decision);
+        let row: (String, Option<String>, Option<String>) = sqlx::query_as(
+            "SELECT action,previous_approver_user_id,authority_json \
+             FROM approval_decisions WHERE command_id='decision:evidenced:0001'",
+        )
+        .fetch_one(pool.raw())
+        .await
+        .unwrap();
+        assert_eq!(row.0, "approve");
+        assert_eq!(row.1, None);
+        assert_eq!(row.2.as_deref(), Some(PLAIN_EVIDENCE));
+        assert_eq!(instance(&pool, &id).await.0, "approved");
+
+        // Replay recognizes the plain action and writes nothing new.
+        let replay = decide_with_evidence(
+            &pool,
+            "alice",
+            "decision:evidenced:0001",
+            "expense-evidenced",
+            1,
+            PLAIN_EVIDENCE,
+        )
+        .await
+        .unwrap();
+        assert!(replay.final_decision);
+        let decisions: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM approval_decisions WHERE instance_id=$1")
+                .bind(&id)
+                .fetch_one(pool.raw())
+                .await
+                .unwrap();
+        assert_eq!(decisions, 1);
+
+        // Legacy plain entry point keeps NULL evidence (unchanged).
+        let legacy_id = open(
+            &pool,
+            "expense-legacy",
+            request(
+                "open:legacy:0001",
+                "request",
+                "expense",
+                vec![step("alice", &[])],
+            ),
+        )
+        .await
+        .unwrap();
+        decide(
+            &pool,
+            "alice",
+            "approve",
+            "",
+            1,
+            "decision:legacy:0001",
+            "expense-legacy",
+            "expense",
+        )
+        .await
+        .unwrap();
+        let authority: Option<String> = sqlx::query_scalar(
+            "SELECT authority_json FROM approval_decisions WHERE instance_id=$1",
+        )
+        .bind(&legacy_id)
+        .fetch_one(pool.raw())
+        .await
+        .unwrap();
+        assert_eq!(authority, None);
+
+        // Expense pool decision: non-approver pool member records
+        // the caller-built pool evidence verbatim.
+        let pool_id = open(
+            &pool,
+            "expense-pooled",
+            request(
+                "open:pooled:0001",
+                "request",
+                "expense",
+                vec![step("alice", &["alice", "bob"])],
+            ),
+        )
+        .await
+        .unwrap();
+        let pooled = decide_with_evidence(
+            &pool,
+            "bob",
+            "decision:pooled:0001",
+            "expense-pooled",
+            1,
+            POOL_EVIDENCE,
+        )
+        .await
+        .unwrap();
+        assert!(pooled.final_decision);
+        let authority: Option<String> = sqlx::query_scalar(
+            "SELECT authority_json FROM approval_decisions WHERE instance_id=$1",
+        )
+        .bind(&pool_id)
+        .fetch_one(pool.raw())
+        .await
+        .unwrap();
+        assert_eq!(authority.as_deref(), Some(POOL_EVIDENCE));
     })
     .await;
 }

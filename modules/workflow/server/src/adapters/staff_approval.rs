@@ -934,6 +934,24 @@ pub struct DecisionOverride<'a> {
     pub evidence_json: &'a str,
 }
 
+/// How the inner decide path records decision evidence: plain
+/// decisions embed caller-built `authority_json` exactly like TS
+/// (expense-pool evidence or the plain activeAuthority shape);
+/// the legacy entry points pass `None` and keep NULL.
+#[derive(Clone, Copy, Debug)]
+pub enum DecisionMode<'a> {
+    Plain,
+    PlainWithEvidence(&'a str),
+    Override(&'a DecisionOverride<'a>),
+}
+
+impl<'a> DecisionMode<'a> {
+    fn is_override(self) -> bool {
+        matches!(self, DecisionMode::Override(_))
+    }
+
+}
+
 /// Prepare a task approve/reject decision, recording the decision and advancing
 /// the instance on the caller's transaction.
 pub async fn prepare_staff_decision(
@@ -962,7 +980,7 @@ pub async fn prepare_staff_decision(
         expected_version,
         now,
         "task",
-        None,
+        DecisionMode::Plain,
     )
     .await
 }
@@ -1000,7 +1018,44 @@ pub async fn prepare_staff_decision_override(
         expected_version,
         now,
         "task",
-        Some(&decision_override),
+        DecisionMode::Override(&decision_override),
+    )
+    .await
+}
+
+/// Plain variant recording caller-built `authority_json` evidence
+/// verbatim (TS embeds evidence on every plain decision:
+/// expense-pool rich evidence or the plain activeAuthority shape,
+/// both composition-built — see `DecisionMode`).
+#[allow(clippy::too_many_arguments)]
+pub async fn prepare_staff_decision_with_evidence(
+    connection: &mut PgConnection,
+    company_id: &str,
+    user_id: &str,
+    assignment_id: &str,
+    role: &str,
+    key: &str,
+    task_id: &str,
+    approve: bool,
+    note: &str,
+    expected_version: i64,
+    now: i64,
+    evidence_json: &str,
+) -> Result<StaffDecision, BusinessError> {
+    prepare_decision_inner(
+        connection,
+        company_id,
+        user_id,
+        assignment_id,
+        role,
+        key,
+        task_id,
+        approve,
+        note,
+        expected_version,
+        now,
+        "task",
+        DecisionMode::PlainWithEvidence(evidence_json),
     )
     .await
 }
@@ -1037,7 +1092,7 @@ pub async fn prepare_owner_decision(
         expected_version,
         now,
         kind,
-        None,
+        DecisionMode::Plain,
     )
     .await
 }
@@ -1074,7 +1129,44 @@ pub async fn prepare_owner_decision_override(
         expected_version,
         now,
         kind,
-        Some(&decision_override),
+        DecisionMode::Override(&decision_override),
+    )
+    .await
+}
+
+/// Plain variant recording caller-built `authority_json` evidence
+/// verbatim (see [`prepare_staff_decision_with_evidence`]).
+#[allow(clippy::too_many_arguments)]
+pub async fn prepare_owner_decision_with_evidence(
+    connection: &mut PgConnection,
+    company_id: &str,
+    user_id: &str,
+    assignment_id: &str,
+    role: &str,
+    key: &str,
+    record_id: &str,
+    approve: bool,
+    note: &str,
+    expected_version: i64,
+    now: i64,
+    kind: &str,
+    evidence_json: &str,
+) -> Result<StaffDecision, BusinessError> {
+    validate_owner_kind(kind)?;
+    prepare_decision_inner(
+        connection,
+        company_id,
+        user_id,
+        assignment_id,
+        role,
+        key,
+        record_id,
+        approve,
+        note,
+        expected_version,
+        now,
+        kind,
+        DecisionMode::PlainWithEvidence(evidence_json),
     )
     .await
 }
@@ -1092,7 +1184,7 @@ async fn prepare_decision_inner(
     expected_version: i64,
     now: i64,
     kind: &str,
-    decision_override: Option<&DecisionOverride<'_>>,
+    mode: DecisionMode<'_>,
 ) -> Result<StaffDecision, BusinessError> {
     validate_key(key)?;
     let company = CompanyId::new(company_id)?;
@@ -1101,14 +1193,14 @@ async fn prepare_decision_inner(
     }
     // Retained override reason gate (trimmed length ≥ 3), checked
     // before replay reads exactly like TS line 444.
-    if decision_override.is_some() && note.trim().chars().count() < 3 {
+    if mode.is_override() && note.trim().chars().count() < 3 {
         return Err(reason_required());
     }
 
     if let Some((action, phase, state)) =
         read_decision_by_command(connection, company.as_str(), record_id, key, kind).await?
     {
-        return replay_decision(&action, phase, &state, approve, decision_override.is_some());
+        return replay_decision(&action, phase, &state, approve, mode.is_override());
     }
 
     let instance = read_latest_instance(connection, company.as_str(), record_id, kind, true)
@@ -1144,7 +1236,7 @@ async fn prepare_decision_inner(
     // view-computed `canOverride` (caller-supplied) and skips the
     // pool/self/required-role checks the staged override guards
     // own; the plain path keeps the landed checks byte-identical.
-    if let Some(decision_override) = decision_override {
+    if let DecisionMode::Override(decision_override) = mode {
         if !decision_override.can_override {
             return Err(current_approver_required());
         }
@@ -1165,7 +1257,7 @@ async fn prepare_decision_inner(
         }
     }
 
-    let action = if decision_override.is_some() {
+    let action = if mode.is_override() {
         "override"
     } else if approve {
         "approve"
@@ -1175,9 +1267,10 @@ async fn prepare_decision_inner(
     let step_state = if approve { "approved" } else { "rejected" };
     let decision_id = format!("decision-{key}");
     // Override records the original approver + evidence verbatim
-    // (retained stage3 shape); the plain path keeps the landed
-    // insert byte-identical (previous/evidence stay NULL).
-    let inserted = if let Some(decision_override) = decision_override {
+    // (retained stage3 shape); plain-with-evidence records only the
+    // caller-built authority_json (previous stays NULL); the legacy
+    // plain path keeps the landed insert byte-identical.
+    let inserted = if let DecisionMode::Override(decision_override) = mode {
         sqlx::query(
             "INSERT INTO approval_decisions(id,instance_id,step_id,action,actor_user_id,\
              previous_approver_user_id,approver_user_id,reason,reviewed_version,command_id,created_at,authority_json) \
@@ -1194,6 +1287,24 @@ async fn prepare_decision_inner(
         .bind(key)
         .bind(now)
         .bind(decision_override.evidence_json)
+        .execute(&mut *connection)
+        .await
+    } else if let DecisionMode::PlainWithEvidence(evidence_json) = mode {
+        sqlx::query(
+            "INSERT INTO approval_decisions(id,instance_id,step_id,action,actor_user_id,\
+             approver_user_id,reason,reviewed_version,command_id,created_at,authority_json) \
+             VALUES($1,$2,$3,$4,$5,$5,$6,$7,$8,$9,$10) ON CONFLICT (id) DO NOTHING",
+        )
+        .bind(&decision_id)
+        .bind(&instance.id)
+        .bind(&step.id)
+        .bind(action)
+        .bind(user_id)
+        .bind(note)
+        .bind(expected_version)
+        .bind(key)
+        .bind(now)
+        .bind(evidence_json)
         .execute(&mut *connection)
         .await
     } else {
@@ -1233,7 +1344,7 @@ async fn prepare_decision_inner(
                 instance.phase.clone(),
                 &existing.2,
                 approve,
-                decision_override.is_some(),
+                mode.is_override(),
             );
         }
         Ok(_) => {}

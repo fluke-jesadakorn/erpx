@@ -13,5 +13,5 @@
 pub use crate::adapters::staff_approval::{
     DecisionOverride, OpenOwnerApproval, StaffApprovalStep, StaffApprovalView, StaffDecision,
     close_owner_approvals, open_owner_approval, owner_approval_view, prepare_owner_decision,
-    prepare_owner_decision_override, route_blocked,
+    prepare_owner_decision_override, prepare_owner_decision_with_evidence, route_blocked,
 };
