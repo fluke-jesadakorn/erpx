@@ -88,6 +88,11 @@
 //! only — it is not expense-style revalidation and must not be
 //! wired as one.
 use crate::adapters::expense_approval::{SQL_ELIGIBLE_ROLE_USERS, SQL_HR_SEAT};
+use crate::adapters::native_read_sql::{
+    RD_OVERTIME_ELIGIBILITY, RD_OVERTIME_OVERLAP, RD_OVERTIME_PREVIEW_TIME, RD_OVERTIME_REVIEWER,
+    RD_OVERTIME_ROSTER_SHIFT_EFFECT, read_statement,
+};
+use erpx_platform_shared_server::public::FailureKind;
 use crate::adapters::expense_flow_facts::ExpenseFlowFactsActor;
 use crate::adapters::expense_ports::{PgExpenseDepartmentPort, PgExpenseIdentityPort};
 use crate::adapters::expense_route::{ExpenseDepartmentPort, ExpenseIdentityPort, RouteStepFact};
@@ -493,6 +498,306 @@ impl PgOvertimeFlowFacts {
     }
 }
 
+/// Staff facts the retained preview reads (`activeStaff` subset:
+/// engagement identity/type and engagement date bounds). Supplied
+/// by composition from its selected-work staff read, exactly as
+/// `submit_decision` takes the staff engagement id.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct OvertimePreviewStaffFacts {
+    pub engagement_id: String,
+    pub worker_type: String,
+    pub start_date: String,
+    pub end_date: Option<String>,
+}
+
+/// The submitted overtime details the preview validates (the
+/// `OvertimeDetails` subset the retained preview consumes).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct OvertimePreviewInput {
+    pub mode: String,
+    pub start_local: String,
+    pub end_local: String,
+    pub timezone: String,
+    pub break_minutes: i64,
+    pub late_explanation: String,
+    pub roster_shift_id: Option<String>,
+}
+
+/// One preview reviewer label (retained `reviewers` projection).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct OvertimeReviewerFact {
+    pub stage_label: String,
+    pub user_id: String,
+    pub name: String,
+}
+
+/// The retained preview outcome subset the submit binding consumes:
+/// ordered blockers (`can_submit` iff empty), the fetched route,
+/// converted interval/minutes, and reviewer labels. The retained
+/// preview snapshot assembly (`{...input, startsAt, …}`) stays
+/// composition's; this outcome carries every computed field it
+/// needs verbatim.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct OvertimePreviewOutcome {
+    pub blockers: Vec<String>,
+    pub can_submit: bool,
+    pub route: OvertimeFlowRouteFact,
+    pub starts_at: i64,
+    pub ends_at: i64,
+    pub minutes: i64,
+    pub reviewers: Vec<OvertimeReviewerFact>,
+}
+
+const MSG_ELIGIBILITY: &str =
+    "Ask HR to configure explicit overtime eligibility for your engagement in People settings.";
+const MSG_INTERVAL_DATES: &str = "The interval must fall within your engagement dates.";
+const MSG_FUTURE_ACTUAL: &str = "Actual hours cannot be in the future.";
+const MSG_LATE_EXPLANATION: &str =
+    "Explain why these hours are being submitted retrospectively.";
+const MSG_ALREADY_STARTED: &str = "Use a retrospective claim for work that has already started.";
+const MSG_OVERLAP: &str = "Another overtime request overlaps this interval.";
+const MSG_ROSTER_SHIFT: &str =
+    "The roster reference must be one of your published assigned shifts.";
+const MSG_TIME_INVALID: &str = "This local time does not exist in the selected timezone.";
+const MSG_MINUTES_INVALID: &str =
+    "Enter an interval of up to 24 hours and a break shorter than the interval.";
+
+/// Setup blockers in retained order (`overtimeSetup`): the
+/// eligibility denial first (`eligible === false`, or a contractor
+/// without an explicit eligible row), then the route's blocked
+/// reason (JS truthiness: empty reads as none).
+pub fn overtime_setup_blockers(
+    eligible: Option<bool>,
+    worker_type: &str,
+    route_blocked_reason: Option<&str>,
+) -> Vec<String> {
+    let mut blockers = Vec::new();
+    if eligible == Some(false) || (worker_type == "contractor" && eligible != Some(true)) {
+        blockers.push(MSG_ELIGIBILITY.to_owned());
+    }
+    if let Some(reason) = route_blocked_reason {
+        if !reason.is_empty() {
+            blockers.push(reason.to_owned());
+        }
+    }
+    blockers
+}
+
+/// Retained `overtimeMinutes` (pure): whole-minute elapsed in
+/// `(0, 1440]`, break strictly shorter than the interval; throws
+/// `422 OVERTIME_TIME` with the retained message otherwise.
+pub fn overtime_minutes(
+    starts_at: i64,
+    ends_at: i64,
+    break_minutes: i64,
+) -> Result<i64, BusinessError> {
+    let elapsed_ms = ends_at - starts_at;
+    let elapsed = elapsed_ms / 60_000;
+    if elapsed_ms % 60_000 != 0 || elapsed <= 0 || elapsed > 1440 || break_minutes >= elapsed {
+        return Err(BusinessError::new(
+            FailureKind::InvalidInput,
+            "OVERTIME_TIME",
+            MSG_MINUTES_INVALID,
+        ));
+    }
+    Ok(elapsed - break_minutes)
+}
+
+fn preview_plan_sql(kind: &str) -> String {
+    let statement =
+        read_statement(kind).expect("overtime preview read statement must be registered");
+    assert_eq!(
+        statement.sql.matches('?').count(),
+        statement.bind_count,
+        "{kind} plan bind count drift"
+    );
+    let mut out = String::with_capacity(statement.sql.len() + 8);
+    let mut index = 0_usize;
+    for ch in statement.sql.chars() {
+        if ch == '?' {
+            index += 1;
+            out.push('$');
+            out.push_str(&index.to_string());
+        } else {
+            out.push(ch);
+        }
+    }
+    out
+}
+
+impl PgOvertimeFlowFacts {
+    /// Retained `previewOvertime` computation over already-read
+    /// staff facts, executing the registered plans verbatim on the
+    /// caller's connection, in exact TS order:
+    ///
+    /// 1. setup reads: eligibility (`RD_OVERTIME_ELIGIBILITY`) and
+    ///    the people route (`overtime_route_steps`, whose
+    ///    `STAFF_LINK_REQUIRED` propagates); setup blockers are
+    ///    eligibility first, then the route blocked reason;
+    /// 2. time conversion (`RD_OVERTIME_PREVIEW_TIME`, retained
+    ///    10-bind order): a missing row or local round-trip
+    ///    mismatch throws `422 OVERTIME_TIME`; [`overtime_minutes`]
+    ///    likewise;
+    /// 3. engagement-date, future/late (or already-started),
+    ///    overlap (`RD_OVERTIME_OVERLAP`) and roster-shift
+    ///    (`RD_OVERTIME_ROSTER_SHIFT_EFFECT`) blockers in retained
+    ///    order;
+    /// 4. reviewer labels via `RD_OVERTIME_REVIEWER`
+    ///    (`hr_admin` → "Independent HR approval", else
+    ///    "Reporting manager"; missing name → "Assigned reviewer").
+    ///
+    /// `actual` is the retained preview flag (submit passes
+    /// `action === 'actuals' || state in {authorized, returned}`).
+    #[allow(clippy::too_many_arguments)]
+    pub async fn overtime_preview(
+        &self,
+        connection: &mut PgConnection,
+        actor: &OvertimeFlowFactsActor,
+        staff: &OvertimePreviewStaffFacts,
+        input: &OvertimePreviewInput,
+        actual: bool,
+        exclude_id: Option<&str>,
+        now: TimestampMillis,
+    ) -> TxResult<OvertimePreviewOutcome> {
+        let eligible: Option<bool> = sqlx::query_scalar::<_, bool>(sqlx::AssertSqlSafe(
+            preview_plan_sql(RD_OVERTIME_ELIGIBILITY),
+        ))
+        .bind(&actor.company_id)
+        .bind(&staff.engagement_id)
+        .fetch_optional(&mut *connection)
+        .await?;
+        let route = self
+            .overtime_route_steps(
+                connection,
+                actor,
+                &actor.company_id,
+                &actor.user_id,
+                &[],
+                now,
+            )
+            .await?;
+        let mut blockers =
+            overtime_setup_blockers(eligible, &staff.worker_type, route.blocked_reason.as_deref());
+
+        let time_row = sqlx::query(sqlx::AssertSqlSafe(preview_plan_sql(
+            RD_OVERTIME_PREVIEW_TIME,
+        )))
+        .bind(&input.start_local)
+        .bind(&input.timezone)
+        .bind(&input.end_local)
+        .bind(&input.timezone)
+        .bind(&input.start_local)
+        .bind(&input.timezone)
+        .bind(&input.timezone)
+        .bind(&input.end_local)
+        .bind(&input.timezone)
+        .bind(&input.timezone)
+        .fetch_optional(&mut *connection)
+        .await?;
+        let Some(time_row) = time_row else {
+            return Err(BusinessError::new(
+                FailureKind::InvalidInput,
+                "OVERTIME_TIME",
+                MSG_TIME_INVALID,
+            )
+            .into());
+        };
+        let starts_at: i64 = time_row.try_get("starts_at")?;
+        let ends_at: i64 = time_row.try_get("ends_at")?;
+        let local_start: String = time_row.try_get("local_start")?;
+        let local_end: String = time_row.try_get("local_end")?;
+        if local_start != input.start_local || local_end != input.end_local {
+            return Err(BusinessError::new(
+                FailureKind::InvalidInput,
+                "OVERTIME_TIME",
+                MSG_TIME_INVALID,
+            )
+            .into());
+        }
+        let minutes = overtime_minutes(starts_at, ends_at, input.break_minutes)?;
+
+        let start_date = input.start_local.get(..10).unwrap_or(&input.start_local);
+        let end_date = input.end_local.get(..10).unwrap_or(&input.end_local);
+        if start_date < staff.start_date.as_str()
+            || staff
+                .end_date
+                .as_deref()
+                .is_some_and(|end| end_date > end)
+        {
+            blockers.push(MSG_INTERVAL_DATES.to_owned());
+        }
+        if actual || input.mode == "retrospective" {
+            if ends_at > now.get() {
+                blockers.push(MSG_FUTURE_ACTUAL.to_owned());
+            }
+            if input.mode == "retrospective" && input.late_explanation.trim().is_empty() {
+                blockers.push(MSG_LATE_EXPLANATION.to_owned());
+            }
+        } else if starts_at < now.get() {
+            blockers.push(MSG_ALREADY_STARTED.to_owned());
+        }
+
+        let overlap: Option<String> = sqlx::query_scalar::<_, String>(sqlx::AssertSqlSafe(
+            preview_plan_sql(RD_OVERTIME_OVERLAP),
+        ))
+        .bind(&actor.company_id)
+        .bind(&staff.engagement_id)
+        .bind(exclude_id)
+        .bind(ends_at)
+        .bind(starts_at)
+        .fetch_optional(&mut *connection)
+        .await?;
+        if overlap.is_some() {
+            blockers.push(MSG_OVERLAP.to_owned());
+        }
+
+        if let Some(roster_shift_id) = &input.roster_shift_id {
+            let effect: Option<i64> = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(
+                preview_plan_sql(RD_OVERTIME_ROSTER_SHIFT_EFFECT),
+            ))
+            .bind(roster_shift_id)
+            .bind(&actor.company_id)
+            .bind(&staff.engagement_id)
+            .fetch_optional(&mut *connection)
+            .await?;
+            if effect.is_none() {
+                blockers.push(MSG_ROSTER_SHIFT.to_owned());
+            }
+        }
+
+        let mut reviewers = Vec::with_capacity(route.steps.len());
+        for step in &route.steps {
+            let name: Option<String> = sqlx::query_scalar::<_, String>(sqlx::AssertSqlSafe(
+                preview_plan_sql(RD_OVERTIME_REVIEWER),
+            ))
+            .bind(&actor.company_id)
+            .bind(&step.user_id)
+            .fetch_optional(&mut *connection)
+            .await?;
+            reviewers.push(OvertimeReviewerFact {
+                stage_label: if step.authority == "hr_admin" {
+                    "Independent HR approval".to_owned()
+                } else {
+                    "Reporting manager".to_owned()
+                },
+                user_id: step.user_id.clone(),
+                name: name.unwrap_or_else(|| "Assigned reviewer".to_owned()),
+            });
+        }
+
+        let can_submit = blockers.is_empty();
+        Ok(OvertimePreviewOutcome {
+            blockers,
+            can_submit,
+            route,
+            starts_at,
+            ends_at,
+            minutes,
+            reviewers,
+        })
+    }
+}
+
 #[cfg(test)]
 #[path = "../../../../../tests/support/rust-postgres.rs"]
 mod fixture;
@@ -744,6 +1049,49 @@ mod tests {
                 "Another overtime request overlaps this interval.".to_owned(),
             ])
         );
+    }
+
+    #[test]
+    fn setup_blockers_order_eligibility_then_route() {
+        let eligibility = "Ask HR to configure explicit overtime eligibility for your engagement in People settings.";
+        // No eligibility row + employee: clean; contractor: blocked.
+        assert!(overtime_setup_blockers(None, "employee", None).is_empty());
+        assert_eq!(
+            overtime_setup_blockers(None, "contractor", None),
+            [eligibility]
+        );
+        // Explicit ineligible blocks any worker type; eligible clears.
+        assert_eq!(
+            overtime_setup_blockers(Some(false), "employee", None),
+            [eligibility]
+        );
+        assert!(overtime_setup_blockers(Some(true), "contractor", None).is_empty());
+        // Route reason second; empty reason is JS-falsy (skipped).
+        assert_eq!(
+            overtime_setup_blockers(Some(false), "employee", Some("Route blocked.")),
+            [eligibility, "Route blocked."]
+        );
+        assert!(overtime_setup_blockers(Some(true), "employee", Some("")).is_empty());
+    }
+
+    #[test]
+    fn overtime_minutes_matches_retained_bounds() {
+        assert_eq!(overtime_minutes(0, 120 * 60_000, 30).unwrap(), 90);
+        assert_eq!(overtime_minutes(0, 1440 * 60_000, 0).unwrap(), 1440);
+        for (starts, ends, break_minutes) in [
+            (0, 90_000, 0),            // not a whole minute
+            (60_000, 60_000, 0),       // zero elapsed
+            (0, 1441 * 60_000, 0),     // over 24h
+            (0, 60 * 60_000, 60),      // break not shorter than interval
+        ] {
+            let error = overtime_minutes(starts, ends, break_minutes).unwrap_err();
+            assert_eq!(error.kind, FailureKind::InvalidInput);
+            assert_eq!(error.code, "OVERTIME_TIME");
+            assert_eq!(
+                error.message,
+                "Enter an interval of up to 24 hours and a break shorter than the interval."
+            );
+        }
     }
 
     // -- DB-gated -----------------------------------------------------------
@@ -1021,6 +1369,151 @@ mod tests {
                 OvertimeSubmitDecision::Blocked(vec![
                     "Appoint an independent HR reviewer for this request.".to_owned(),
                 ])
+            );
+
+            transaction.rollback().await.unwrap();
+        })
+        .await;
+    }
+
+    fn preview_staff() -> OvertimePreviewStaffFacts {
+        OvertimePreviewStaffFacts {
+            engagement_id: "e-req".into(),
+            worker_type: "employee".into(),
+            start_date: "2000-01-01".into(),
+            end_date: None,
+        }
+    }
+
+    fn preview_input() -> OvertimePreviewInput {
+        OvertimePreviewInput {
+            mode: "advance".into(),
+            start_local: "2026-02-01T09:00".into(),
+            end_local: "2026-02-01T11:00".into(),
+            timezone: "UTC".into(),
+            break_minutes: 0,
+            late_explanation: String::new(),
+            roster_shift_id: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn preview_blockers_order_and_clean_pass() {
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            return;
+        }
+        fixture::with_database(2, |pool| async move {
+            setup(&pool).await;
+            let mut connection = pool.raw().acquire().await.unwrap();
+            let mut transaction = connection.begin().await.unwrap();
+            let facts = PgOvertimeFlowFacts;
+            let actor = actor("company");
+            let staff = preview_staff();
+            let input = preview_input();
+
+            // Clean advance preview: no blockers, reviewers labeled
+            // from the fetched route in order.
+            let outcome = facts
+                .overtime_preview(&mut transaction, &actor, &staff, &input, false, None, now())
+                .await
+                .unwrap();
+            assert!(outcome.blockers.is_empty(), "{:?}", outcome.blockers);
+            assert!(outcome.can_submit);
+            assert_eq!(outcome.minutes, 120);
+            assert_eq!(outcome.route.steps.len(), 2);
+            assert_eq!(outcome.reviewers.len(), 2);
+            assert_eq!(outcome.reviewers[0].stage_label, "Reporting manager");
+            assert_eq!(outcome.reviewers[0].name, "Head User");
+            assert_eq!(outcome.reviewers[1].stage_label, "Independent HR approval");
+            assert_eq!(outcome.reviewers[1].name, "HR User");
+
+            // Overlapping submitted request (2026-02-01T10:00Z).
+            sqlx::raw_sql(
+                "INSERT INTO overtime_requests(id,company_id,engagement_id,person_id,branch_id,department_id,created_by,mode,state,timezone,start_local,end_local,starts_at,ends_at,break_minutes,minutes,reason,version,created_at,updated_at) VALUES \
+                 ('ot-overlap','company','e-req','p-req','branch-1','dept-a','requester-user','advance','pending_verification','UTC','2026-02-01T10:00','2026-02-01T12:00',1769940000000,1769947200000,0,120,'Reason',1,1,1)",
+            )
+            .execute(&mut *transaction)
+            .await
+            .unwrap();
+            let outcome = facts
+                .overtime_preview(&mut transaction, &actor, &staff, &input, false, None, now())
+                .await
+                .unwrap();
+            assert_eq!(
+                outcome.blockers,
+                ["Another overtime request overlaps this interval."]
+            );
+            assert!(!outcome.can_submit);
+
+            // Excluding the overlapping row itself clears it.
+            let outcome = facts
+                .overtime_preview(
+                    &mut transaction,
+                    &actor,
+                    &staff,
+                    &input,
+                    false,
+                    Some("ot-overlap"),
+                    now(),
+                )
+                .await
+                .unwrap();
+            assert!(outcome.blockers.is_empty(), "{:?}", outcome.blockers);
+
+            // Roster shift that is not a published assigned shift
+            // blocks after overlap.
+            let mut with_roster = preview_input();
+            with_roster.roster_shift_id = Some("missing-shift".into());
+            let outcome = facts
+                .overtime_preview(
+                    &mut transaction,
+                    &actor,
+                    &staff,
+                    &with_roster,
+                    false,
+                    None,
+                    now(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(
+                outcome.blockers,
+                [
+                    "Another overtime request overlaps this interval.",
+                    "The roster reference must be one of your published assigned shifts.",
+                ]
+            );
+
+            // Eligibility denial first, route blocked reason second
+            // (setup order), then the preview-stage blockers.
+            sqlx::raw_sql(
+                "INSERT INTO overtime_eligibility(company_id,engagement_id,eligible,reason,updated_by,updated_at,version) VALUES ('company','e-req',false,'x','system',0,1); \
+                 DELETE FROM authority_seats WHERE company_id='company' AND kind='hr'; \
+                 DELETE FROM assignments WHERE user_id='hr-user'",
+            )
+            .execute(&mut *transaction)
+            .await
+            .unwrap();
+            let outcome = facts
+                .overtime_preview(
+                    &mut transaction,
+                    &actor,
+                    &staff,
+                    &with_roster,
+                    false,
+                    None,
+                    now(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(
+                outcome.blockers,
+                [
+                    "Ask HR to configure explicit overtime eligibility for your engagement in People settings.",
+                    "Appoint an independent HR reviewer for this request.",
+                    "Another overtime request overlaps this interval.",
+                    "The roster reference must be one of your published assigned shifts.",
+                ]
             );
 
             transaction.rollback().await.unwrap();
