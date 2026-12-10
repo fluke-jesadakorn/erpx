@@ -5,7 +5,7 @@ use crate::{
     application::account_ports::DeviceProof,
     domain::account_auth::{
         AccountSession, AccountUser, DeviceAccount, DeviceAccounts, MAXIMUM_SAVED_ACCOUNTS,
-        RequestAudience,
+        RequestAudience, renewed_session_expiry, session_renewal_due,
     },
 };
 use erpx_platform_runtime_server::public::postgres::PgTransactionError;
@@ -69,6 +69,42 @@ pub(crate) struct LiveAccount {
     pub selected: bool,
 }
 
+/// Better Auth sliding renewal for one central session row
+/// (`updateAge` 30m, `expiresIn` 12h): when the row's last update is
+/// due, extend `expiresAt` to `now + 12h` capped at the binding
+/// absolute expiry and bump `updatedAt`. Row-only (no token
+/// rotation, binding absolute unchanged); an already-expired row
+/// is never renewed. Returns whether a row was updated. Caller
+/// connection only — the enclosing unit retains the session leases.
+pub(crate) async fn renew_central_session_expiry(
+    connection: &mut PgConnection,
+    session_id: &str,
+    updated_at_ms: i64,
+    absolute_expires_at_ms: i64,
+    now: i64,
+) -> Result<bool, sqlx::Error> {
+    if !session_renewal_due(updated_at_ms, now) {
+        return Ok(false);
+    }
+    let Some(new_expiry) = renewed_session_expiry(now, absolute_expires_at_ms) else {
+        return Ok(false);
+    };
+    if new_expiry <= now {
+        return Ok(false);
+    }
+    let renewed = sqlx::query(
+        "UPDATE session SET \"expiresAt\"=to_char(to_timestamp($2::double precision/1000) AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"'), \
+         \"updatedAt\"=to_char(to_timestamp($3::double precision/1000) AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') \
+         WHERE id=$1 AND \"expiresAt\"::timestamptz>to_timestamp($3::double precision/1000)",
+    )
+    .bind(session_id)
+    .bind(new_expiry)
+    .bind(now)
+    .execute(&mut *connection)
+    .await?;
+    Ok(renewed.rows_affected() == 1)
+}
+
 /// A browser grouping cookie is not proof of any saved account. Each row also needs its own secret.
 pub(crate) async fn proven_accounts(
     connection: &mut PgConnection,
@@ -91,7 +127,7 @@ pub(crate) async fn proven_accounts(
         return Ok(Vec::new());
     }
     let rows = sqlx::query(r#"SELECT s.id session_id,s."userId" user_id,s.token,a.handle,a.browser_id,u.name,u.email,u."emailVerified" email_verified,u.image,
-      COALESCE(device.active_session_id=s.id,false) selected,b.authenticated_at,LEAST(b.absolute_expires_at,(EXTRACT(EPOCH FROM s."expiresAt"::timestamptz)*1000)::bigint) expires_at
+      COALESCE(device.active_session_id=s.id,false) selected,b.authenticated_at,LEAST(b.absolute_expires_at,(EXTRACT(EPOCH FROM s."expiresAt"::timestamptz)*1000)::bigint) expires_at,b.absolute_expires_at,(EXTRACT(EPOCH FROM s."updatedAt"::timestamptz)*1000)::bigint session_updated_at
       FROM session s JOIN "user" u ON u.id=s."userId" JOIN sso_session_bindings b ON b.session_id=s.id
       JOIN account_device_accounts a ON a.session_id=s.id JOIN account_device_browsers device ON device.id=a.browser_id
       JOIN native_account_device_group_keys keys ON keys.browser_id=a.browser_id AND keys.revoked_at IS NULL
@@ -99,7 +135,7 @@ pub(crate) async fn proven_accounts(
       WHERE s.token=ANY($1::text[]) AND b.audience='account' AND b.environment=$2 AND b.parent_session_id IS NULL
       AND b.authenticated_at<=$3 AND b.absolute_expires_at>$3 AND b.absolute_expires_at<=b.authenticated_at+43200000
       AND s."expiresAt"::timestamptz>to_timestamp($3::double precision/1000) AND COALESCE(p.status,'active')='active'
-      ORDER BY u.name,a.handle"#).bind(tokens).bind(environment).bind(now).fetch_all(connection).await?;
+      ORDER BY u.name,a.handle"#).bind(tokens).bind(environment).bind(now).fetch_all(&mut *connection).await?;
     let mut accounts = Vec::new();
     for row in rows {
         let digest: String = row.try_get("token")?;
@@ -114,6 +150,17 @@ pub(crate) async fn proven_accounts(
         {
             continue;
         }
+        // BA sliding renewal on the central read path only (this
+        // query is account-audience/parentless by construction;
+        // child Holding sessions are read without renewal, as in TS).
+        renew_central_session_expiry(
+            connection,
+            row.try_get::<String, _>("session_id")?.as_str(),
+            row.try_get::<i64, _>("session_updated_at")?,
+            row.try_get::<i64, _>("absolute_expires_at")?,
+            now,
+        )
+        .await?;
         accounts.push(LiveAccount {
             session: session_row(&row)?,
             digest,
@@ -283,7 +330,8 @@ pub async fn require_platform_destination(
             FailureKind::Unauthenticated,
             "SESSION_REVOKED",
             "Sign in again to continue.",
-        ).into());
+        )
+        .into());
     }
     let active: bool = sqlx::query_scalar(
         "SELECT EXISTS(
@@ -305,7 +353,88 @@ pub async fn require_platform_destination(
             FailureKind::Forbidden,
             "FORBIDDEN",
             "Choose an available workspace.",
-        ).into());
+        )
+        .into());
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::renew_central_session_expiry;
+    use crate::people_fixture as fixture;
+    use erpx_platform_runtime_server::public::postgres::{
+        DatabasePool, MigrationTrack, load_migrations, migrate_database,
+    };
+    use sqlx::Acquire as _;
+
+    const NOW: i64 = 1_700_000_000_000;
+    const UPDATE_AGE: i64 = 30 * 60 * 1000;
+
+    async fn seed_session(pool: &DatabasePool, id: &str, created: i64, updated: i64, expires: i64) {
+        sqlx::query(
+            "INSERT INTO session(id,token,\"userId\",\"createdAt\",\"updatedAt\",\"expiresAt\") \
+             VALUES($1,$2,'user-1',to_char(to_timestamp($3::double precision/1000) AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"'),to_char(to_timestamp($4::double precision/1000) AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"'),to_char(to_timestamp($5::double precision/1000) AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"'))",
+        )
+        .bind(id)
+        .bind(format!("tok-{id}"))
+        .bind(created)
+        .bind(updated)
+        .bind(expires)
+        .execute(pool.raw())
+        .await
+        .unwrap();
+    }
+
+    async fn expiry(pool: &DatabasePool, id: &str) -> (i64, i64) {
+        sqlx::query_as::<_, (i64, i64)>(
+            "SELECT (EXTRACT(EPOCH FROM \"expiresAt\"::timestamptz)*1000)::bigint,\
+             (EXTRACT(EPOCH FROM \"updatedAt\"::timestamptz)*1000)::bigint FROM session WHERE id=$1",
+        )
+        .bind(id)
+        .fetch_one(pool.raw())
+        .await
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn sliding_renewal_boundary_cap_and_expired_guard_over_postgres() {
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            return;
+        }
+        fixture::with_database(2, |pool| async move {
+            let root =
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
+            let files = load_migrations(root, MigrationTrack::Control).await.unwrap();
+            migrate_database(&pool, MigrationTrack::Control, &files).await.unwrap();
+            sqlx::raw_sql(
+                "INSERT INTO \"user\"(id,name,email,\"createdAt\",\"updatedAt\") VALUES('user-1','Worker','user@example.test',0,0)",
+            )
+            .execute(pool.raw())
+            .await
+            .unwrap();
+
+            // Due exactly at 30m: renews, capped at the absolute expiry.
+            seed_session(&pool, "sess-due", NOW - UPDATE_AGE, NOW - UPDATE_AGE, NOW + 3_600_000).await;
+            // Not yet due (29m59s): untouched.
+            seed_session(&pool, "sess-fresh", NOW - UPDATE_AGE, NOW - UPDATE_AGE + 1_000, NOW + 3_600_000).await;
+            // Already expired row: never renewed.
+            seed_session(&pool, "sess-expired", NOW - UPDATE_AGE, NOW - UPDATE_AGE, NOW - 1_000).await;
+
+            let mut connection = pool.raw().acquire().await.unwrap();
+            let mut tx = connection.begin().await.unwrap();
+            let absolute = NOW + 7_200_000;
+            assert!(renew_central_session_expiry(&mut tx, "sess-due", NOW - UPDATE_AGE, absolute, NOW).await.unwrap());
+            // Second call at the same instant: fresh updatedAt, no churn.
+            assert!(!renew_central_session_expiry(&mut tx, "sess-due", NOW, absolute, NOW).await.unwrap());
+            assert!(!renew_central_session_expiry(&mut tx, "sess-fresh", NOW - UPDATE_AGE + 1_000, absolute, NOW).await.unwrap());
+            assert!(!renew_central_session_expiry(&mut tx, "sess-expired", NOW - UPDATE_AGE, absolute, NOW).await.unwrap());
+            tx.commit().await.unwrap();
+
+            assert_eq!(expiry(&pool, "sess-due").await, (absolute, NOW));
+            assert_eq!(expiry(&pool, "sess-fresh").await.1, NOW - UPDATE_AGE + 1_000);
+            assert_eq!(expiry(&pool, "sess-expired").await, (NOW - 1_000, NOW - UPDATE_AGE));
+        })
+        .await;
+    }
 }

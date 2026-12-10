@@ -5,6 +5,28 @@ use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 
 pub const SESSION_LIFETIME_MS: i64 = 12 * 60 * 60 * 1000;
+/// Better Auth `session.updateAge` (30 minutes): a central session
+/// read renews the row once this much time has passed since its
+/// last update (BA triggers at `expiresAt - expiresIn + updateAge
+/// <= now`, i.e. last-update + updateAge for uncapped rows).
+pub const SESSION_UPDATE_AGE_MS: i64 = 30 * 60 * 1000;
+
+/// Sliding-renewal due check (BA `shouldBeUpdated`, inclusive
+/// boundary): due once `now` reaches `updated_at + updateAge`.
+pub fn session_renewal_due(updated_at_ms: i64, now_ms: i64) -> bool {
+    updated_at_ms
+        .checked_add(SESSION_UPDATE_AGE_MS)
+        .is_some_and(|threshold| now_ms >= threshold)
+}
+
+/// Renewed row expiry: `now + expiresIn`, capped at the binding
+/// absolute expiry (effective auth expiry is unchanged by the cap;
+/// BA's uncapped row write is bounded here so the row never claims
+/// validity beyond the binding). `None` on arithmetic overflow.
+pub fn renewed_session_expiry(now_ms: i64, absolute_expires_at_ms: i64) -> Option<i64> {
+    let extended = now_ms.checked_add(SESSION_LIFETIME_MS)?;
+    Some(extended.min(absolute_expires_at_ms))
+}
 pub const SIGN_IN_RESERVATION_MS: i64 = 2 * 60 * 1000;
 pub const MAXIMUM_SAVED_ACCOUNTS: usize = 5;
 pub const MAX_DEVICE_REVISION: i64 = 9_007_199_254_740_991;
@@ -504,6 +526,40 @@ mod tests {
             native_session_digest_hex("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ"),
             "e0e2853da0adf3656d4415fdcf37cb979b7b35a782214beffb6307950419a801"
         );
+    }
+
+    #[test]
+    fn renewal_due_at_exact_update_age_boundary() {
+        let updated = 1_700_000_000_000;
+        assert!(!session_renewal_due(
+            updated,
+            updated + SESSION_UPDATE_AGE_MS - 1
+        ));
+        // BA `shouldBeUpdated` is inclusive: threshold == now renews.
+        assert!(session_renewal_due(
+            updated,
+            updated + SESSION_UPDATE_AGE_MS
+        ));
+        assert!(session_renewal_due(
+            updated,
+            updated + SESSION_UPDATE_AGE_MS + 1
+        ));
+    }
+
+    #[test]
+    fn renewed_expiry_caps_at_absolute() {
+        let now = 1_700_000_000_000;
+        // Absolute sooner than now+12h wins (binding cap).
+        assert_eq!(
+            renewed_session_expiry(now, now + 3_600_000),
+            Some(now + 3_600_000)
+        );
+        // Absolute later: plain extension.
+        assert_eq!(
+            renewed_session_expiry(now, now + SESSION_LIFETIME_MS + 3_600_000),
+            Some(now + SESSION_LIFETIME_MS)
+        );
+        assert_eq!(renewed_session_expiry(i64::MAX, i64::MAX), None);
     }
 
     #[test]
