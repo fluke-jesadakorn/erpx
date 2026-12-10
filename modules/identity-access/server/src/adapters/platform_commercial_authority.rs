@@ -66,6 +66,157 @@ fn authority() -> BusinessError {
     )
 }
 
+/// Member denials of the TS oracle's `loadIamAuthority` step inside
+/// `assertCurrent`, in retained order with its exact texts:
+/// suspended member, stale/disabled directory identity, then
+/// emergency login without a live elevation. An absent member row
+/// (`member_status` `None`) is not a suspension, and a future
+/// directory observation is not stale — both mirror TS optional
+/// chaining / `observed_at <= now - 300000` exactly.
+fn commercial_member_denial(
+    member_status: Option<&str>,
+    login_policy: Option<&str>,
+    directory_enabled: bool,
+    connection_active: bool,
+    observed_at: i64,
+    emergency_live: bool,
+    now: i64,
+) -> Option<BusinessError> {
+    if member_status.is_some_and(|status| status != "active") {
+        return Some(denied(
+            FailureKind::Forbidden,
+            "IDENTITY_SUSPENDED",
+            "This identity no longer has access to this company.",
+        ));
+    }
+    if login_policy == Some("directory")
+        && (!directory_enabled || !connection_active || observed_at <= now - 300_000)
+    {
+        return Some(denied(
+            FailureKind::Forbidden,
+            "DIRECTORY_ACCESS_UNAVAILABLE",
+            "Your directory access needs a successful refresh. Contact your administrator.",
+        ));
+    }
+    if login_policy == Some("emergency") && !emergency_live {
+        return Some(denied(
+            FailureKind::Forbidden,
+            "EMERGENCY_ACCESS_REQUIRED",
+            "Verify MFA and activate a temporary emergency session in account security.",
+        ));
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::commercial_member_denial;
+
+    const NOW: i64 = 1_700_000_000_000;
+
+    fn denial(
+        status: Option<&str>,
+        login: Option<&str>,
+        observed: i64,
+    ) -> Option<(String, String)> {
+        commercial_member_denial(status, login, true, true, observed, true, NOW)
+            .map(|error| (error.code.to_string(), error.message.to_string()))
+    }
+
+    #[test]
+    fn suspended_member_carries_ts_exact_text() {
+        assert_eq!(
+            denial(Some("suspended"), Some("local"), NOW),
+            Some((
+                "IDENTITY_SUSPENDED".into(),
+                "This identity no longer has access to this company.".into(),
+            ))
+        );
+        // Absent member row is not a suspension.
+        assert_eq!(denial(None, None, NOW), None);
+        assert_eq!(denial(Some("active"), Some("local"), NOW), None);
+    }
+
+    #[test]
+    fn directory_stale_or_disabled_carries_ts_exact_text() {
+        let stale = Some((
+            "DIRECTORY_ACCESS_UNAVAILABLE".to_string(),
+            "Your directory access needs a successful refresh. Contact your administrator."
+                .to_string(),
+        ));
+        assert_eq!(
+            denial(Some("active"), Some("directory"), NOW - 300_000),
+            stale
+        );
+        assert_eq!(
+            denial(Some("active"), Some("directory"), NOW - 60_000),
+            None
+        );
+        // Future observation is not stale in TS (no `observed > now` rule).
+        assert_eq!(
+            denial(Some("active"), Some("directory"), NOW + 60_000),
+            None
+        );
+        // Disabled identity / inactive connection deny identically.
+        assert!(
+            commercial_member_denial(
+                Some("active"),
+                Some("directory"),
+                false,
+                true,
+                NOW,
+                true,
+                NOW
+            )
+            .is_some()
+        );
+        assert!(
+            commercial_member_denial(
+                Some("active"),
+                Some("directory"),
+                true,
+                false,
+                NOW,
+                true,
+                NOW
+            )
+            .is_some()
+        );
+    }
+
+    #[test]
+    fn emergency_without_live_elevation_carries_ts_exact_text() {
+        assert_eq!(
+            commercial_member_denial(
+                Some("active"),
+                Some("emergency"),
+                true,
+                true,
+                NOW,
+                false,
+                NOW
+            )
+            .map(|error| (error.code, error.message)),
+            Some((
+                "EMERGENCY_ACCESS_REQUIRED",
+                "Verify MFA and activate a temporary emergency session in account security.",
+            ))
+        );
+        assert_eq!(
+            commercial_member_denial(
+                Some("active"),
+                Some("emergency"),
+                true,
+                true,
+                NOW,
+                true,
+                NOW
+            ),
+            None
+        );
+    }
+}
+
 /// The provider-entry Holding is exact composition configuration, never a
 /// request body. READ COMMITTED plus retained source locks prevents borrowing a
 /// pre-lock SERIALIZABLE snapshot for current Control authority.
@@ -264,7 +415,12 @@ async fn inspect(
     let scopes: Vec<String> =
         serde_json::from_value(row.try_get("scopes_json")?).map_err(|_| authority())?;
     if !scopes.iter().any(|s| s == "platform") {
-        return Err(authority().into());
+        return Err(denied(
+            FailureKind::Forbidden,
+            "PLATFORM_AUTHORITY_REQUIRED",
+            "Your selected role is not published for Platform scope.",
+        )
+        .into());
     }
     if row.try_get::<i64, _>("role_revision")? != a.role_revision {
         return Err(denied(
@@ -274,39 +430,19 @@ async fn inspect(
         )
         .into());
     }
-    if row
-        .try_get::<Option<String>, _>("member_status")?
-        .is_some_and(|s| s != "active")
-    {
-        return Err(denied(
-            FailureKind::Forbidden,
-            "IDENTITY_SUSPENDED",
-            "This identity no longer has access.",
-        )
-        .into());
-    }
     let login = row.try_get::<Option<String>, _>("login_policy")?;
     let observed = row.try_get::<i64, _>("directory_observed_at")?;
-    if login.as_deref() == Some("directory")
-        && (!row.try_get::<bool, _>("directory_enabled")?
-            || !row.try_get::<bool, _>("connection_active")?
-            || observed <= now - 300000
-            || observed > now)
-    {
-        return Err(denied(
-            FailureKind::Forbidden,
-            "DIRECTORY_ACCESS_UNAVAILABLE",
-            "Your directory access needs a successful refresh.",
-        )
-        .into());
-    }
-    if login.as_deref() == Some("emergency") && !row.try_get::<bool, _>("emergency")? {
-        return Err(denied(
-            FailureKind::Forbidden,
-            "EMERGENCY_ACCESS_REQUIRED",
-            "Verify MFA and activate a temporary emergency session.",
-        )
-        .into());
+    if let Some(denial) = commercial_member_denial(
+        row.try_get::<Option<String>, _>("member_status")?
+            .as_deref(),
+        login.as_deref(),
+        row.try_get::<bool, _>("directory_enabled")?,
+        row.try_get::<bool, _>("connection_active")?,
+        observed,
+        row.try_get::<bool, _>("emergency")?,
+        now,
+    ) {
+        return Err(denial.into());
     }
     let permissions: Vec<String> =
         serde_json::from_value(row.try_get("permissions_json")?).map_err(|_| authority())?;
@@ -332,7 +468,7 @@ async fn inspect(
         return Err(denied(
             FailureKind::Forbidden,
             "FRESH_MFA_REQUIRED",
-            "Verify an authenticator code before applying package changes.",
+            "Verify an authenticator code before applying a package migration.",
         )
         .into());
     }
