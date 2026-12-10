@@ -176135,6 +176135,65 @@
     ],
     "migratedSlots": []
    }
+  },
+  {
+   "id": "runtime.rust-executive-generation-drain-postgres.integration",
+   "lane": "integration",
+   "owner": "shared.executive",
+   "modules": [
+    "identity_access",
+    "organization",
+    "people_payroll",
+    "platform_administration"
+   ],
+   "files": [
+    "tests/integration/shared.executive/rust-executive-generation-drain-postgres.test.rs"
+   ],
+   "fixture": "postgres",
+   "requires": {
+    "jobs": false,
+    "scanner": false
+   },
+   "ci": {
+    "critical": true,
+    "reason": "Native executive generation drain over migrated PostgreSQL must retain claim contention, lease/interruption sweep, prepare-failure pass-through and serializable settlement semantics."
+   },
+   "framework": "cargo",
+   "cargo": {
+    "package": "erpx-platform-runtime-server",
+    "targets": [
+     "executive_generation_drain_postgres"
+    ]
+   },
+   "verificationInputs": [
+    "Cargo.toml",
+    "Cargo.lock",
+    "rust-toolchain.toml",
+    "platform/runtime/server/Cargo.toml"
+   ],
+   "apps": [
+    "people",
+    "account",
+    "admin"
+   ],
+   "packages": [
+    "@erpx/platform-runtime-server",
+    "@erpx/platform-shared-server"
+   ],
+   "postgres": {
+    "mode": "raw",
+    "slots": [
+     "CONTROL_DB",
+     "CONTROL_READ_DB",
+     "H001_DB",
+     "H001_READ_DB",
+     "H002_DB",
+     "H002_READ_DB",
+     "H003_DB",
+     "H003_READ_DB"
+    ],
+    "migratedSlots": []
+   }
   }
  ]
 }
