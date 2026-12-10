@@ -209,14 +209,35 @@ describe('native Commerce lane 14 workflow order reads', () => {
   it('keeps the owner adapter SELECT-space KPI at 210 after the posting-receipt retirement', () => {
     // The wave0 lane brief was an untracked scratch artifact and is no longer
     // part of the repository, so the KPI is pinned over the whole Commerce
-    // adapter lane instead of a brief-listed file subset.
+    // adapter lane instead of a brief-listed file subset. +3 since
+    // retire.commerce.posting-builteng-recent: the mirrored
+    // COMMERCE_SCHEDULED_FRAGMENT_CONTRACT literals in native-commerce-read.ts
+    // (data heads/tails shared with Rust, never executed TS SQL).
+    // -7 since retire.commerce.recent-customer-and-prod-shapes: the dead TS
+    // templates in executive-metric-projections.ts (registered Rust kinds
+    // already owned the SQL; binds only remain).
     const dir = path.join(root, 'modules/commerce/server/src/adapters');
     const files = fs.readdirSync(dir).filter(name => name.endsWith('.ts'));
     let count = 0;
     for (const file of files) {
       count += fs.readFileSync(path.join(dir, file), 'utf8').split('SELECT ').length - 1;
     }
-    expect(count).toBe(147);
+    expect(count).toBe(143);
+  });
+
+  it('composes executive metrics from registered kinds and the C360 timeline planner', () => {
+    const source = fs.readFileSync(
+      path.join(root, 'modules/commerce/server/src/adapters/executive-metric-projections.ts'),
+      'utf8',
+    );
+    expect(source).not.toMatch(/SELECT /);
+    expect(source).not.toContain('customerTimelineEvents(');
+    // Recent-customer union (visibility axes + DB support policy) stays in
+    // the Customer 360 owner; Commerce only composes its planned statement.
+    expect(source).toContain('nativeC360TimelineMetricStatement');
+    expect(source).toContain('nativeCommerceReadPlan');
+    expect(source).toContain('RD_EXEC_METRIC_SALES_FULFILLMENT_RATE_DEFAULT');
+    expect(source).toContain('RD_EXEC_METRIC_OPEN_PO_RECEIPTS_BRANCH');
   });
 });
 

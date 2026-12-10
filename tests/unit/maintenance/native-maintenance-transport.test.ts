@@ -716,4 +716,78 @@ describe('native Maintenance plan transport',()=>{
   delete process.env.ERPX_NATIVE_MAINTENANCE_CONFIG;
   await expect(nativeMaintenanceReadAll(MAINTENANCE_RD_WORK_HISTORY,['work-1'],database as never)).rejects.toMatchObject({status:503,code:'NATIVE_MAINTENANCE_PLAN_UNAVAILABLE'});
  });
+
+ it('executes the three cross-owner lock getters with byte-identical LK SQL (retire.maintenance.lock-getters)',async()=>{
+  const sqls:Record<string,string>={
+   maintenance_lk_purchase_sources:'LOCK TABLE maintenance_work_orders,maintenance_preventive_plans,maintenance_preventive_occurrences IN SHARE ROW EXCLUSIVE MODE',
+   maintenance_lk_finance_sources:'LOCK TABLE operational_inventory_consumptions,maintenance_work_orders,operational_assets IN SHARE MODE',
+   maintenance_lk_settlement_refs:'LOCK TABLE maintenance_work_orders,maintenance_preventive_plans IN SHARE MODE',
+  };
+  planFetch=vi.spyOn(globalThis,'fetch').mockImplementation(async(_url,init)=>{
+   const body=JSON.parse(String(init?.body)) as {kind:string};
+   return planOk(sqls[body.kind]??'',[],'lock');
+  });
+  const {maintenancePurchaseSourceReadLocks}=await import('../../../modules/maintenance/server/src/adapters/purchase-sources');
+  const {maintenanceFinanceSourceReadLocks}=await import('../../../modules/maintenance/server/src/adapters/finance-record-sources');
+  const {maintenanceAssetSettlementRefReadLocks}=await import('../../../modules/maintenance/server/src/adapters/asset-settlement-refs');
+  const runs:[typeof maintenancePurchaseSourceReadLocks,string][]=[
+   [maintenancePurchaseSourceReadLocks,'maintenance_lk_purchase_sources'],
+   [maintenanceFinanceSourceReadLocks,'maintenance_lk_finance_sources'],
+   [maintenanceAssetSettlementRefReadLocks,'maintenance_lk_settlement_refs'],
+  ];
+  for(const [getter,kind] of runs){
+   const {seen,database}=planDb();
+   const descriptor=getter(database as never)[0] as unknown as {
+    __nativeWrite?:boolean;sql?:unknown;
+    run():Promise<unknown>;withContext(next:unknown):unknown;bind(...values:unknown[]):unknown;
+   };
+   // Descriptor shape: executable at its list position via an effects
+   // runner, never a real Statement for database.batch to accept.
+   expect(descriptor.__nativeWrite).toBe(true);
+   expect(typeof descriptor.sql).not.toBe('string');
+   expect(typeof descriptor.run).toBe('function');
+   expect(typeof descriptor.withContext).toBe('function');
+   expect(typeof descriptor.bind).toBe('function');
+   await descriptor.run();
+   expect(seen).toEqual([{sql:sqls[kind],values:[],method:'run'}]);
+  }
+  expect(planFetch.mock.calls.map(([,init])=>JSON.parse(String((init as RequestInit).body)))).toEqual([
+   {kind:'maintenance_lk_purchase_sources',values:[]},
+   {kind:'maintenance_lk_finance_sources',values:[]},
+   {kind:'maintenance_lk_settlement_refs',values:[]},
+  ]);
+ });
+
+ it('pins routed lock consumers with no remaining direct-batch blocker',async()=>{
+  const {readFile}=await import('node:fs/promises');
+  const read=async(path:string)=>readFile(new URL(`../../../${path}`,import.meta.url),'utf8');
+  const obligations=await read('modules/assets/server/src/adapters/package-obligations.ts');
+  expect(obligations).toContain('executeWithNativeEffects');
+  expect(obligations).toContain('maintenanceAssetSettlementRefReadLocks(database)');
+  const attachmentRead=await read('modules/assets/server/src/adapters/attachment-read.ts');
+  expect(attachmentRead).toContain('executeWithNativeEffects');
+  expect(attachmentRead).toContain('maintenancePurchaseSourceReadLocks(database)');
+  const files=await read('modules/files/server/src/adapters/attachments/service.ts');
+  expect(files).toContain('executeWithNativeEffects(tx,await financeAttachmentSourceReadLocks');
+  expect(files).toContain('executeWithNativeEffects(tx,await assetAttachmentSourceReadLocks');
+  for(const path of [
+   'modules/finance/server/src/adapters/refund-purchases.ts',
+   'modules/finance/server/src/adapters/supplier-payment-corrections.ts',
+  ]){
+   const text=await read(path);
+   expect(text).toContain('executeWithNativeEffects');
+   expect(text).toContain('financeSourceDocumentReadLocks');
+  }
+  // Former sole direct-batch site: withFinanceSourceDocuments now routes
+  // financeSourceDocumentReadLocks, which spreads the maintenance finance
+  // descriptor via financeSourceDocumentReadLeases. Platform batch throws
+  // CROSS_DATABASE_TRANSACTION on descriptors; the finance-owned cutover
+  // routes this via executeWithNativeEffects(transaction,
+  // financeSourceDocumentReadLocks(...), {db:transaction, companyId}) at the
+  // same position, so the descriptor runs on the caller unit.
+  const documents=await read('modules/finance/server/src/adapters/document-purchases.ts');
+  expect(documents).toContain('maintenanceFinanceSourceReadLocks(database)');
+  expect(documents).toContain('await executeWithNativeEffects(transaction,financeSourceDocumentReadLocks(transaction,actor.companyId),{db:transaction,companyId:actor.companyId})');
+  expect(documents.split('await transaction.batch(financeSourceDocumentReadLocks(transaction,actor.companyId))').length-1).toBe(0);
+ });
 });

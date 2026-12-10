@@ -48,7 +48,8 @@ describe('marketing read-tail r56 native campaign-existence cutover', () => {
     await expect(src('campaign-existence.ts')).rejects.toThrow();
     const submission = await src('public-submission.ts');
     const campaigns = await src('campaigns.ts');
-    expect(submission).toContain('nativeMarketingReadFirst<Record<string,unknown>>(MARKETING_RD_CAMPAIGN_EXISTS,{campaignId:id,companyId},db)');
+    expect(submission).toContain('submitNativeMarketingPublicSubmission');
+    expect(submission).not.toContain('MARKETING_RD_CAMPAIGN_EXISTS');
     expect(campaigns).toContain('const exists=await nativeMarketingPlan(MARKETING_RD_CAMPAIGN_EXISTS)');
     expect(campaigns).toContain('`EXISTS(${exists.sql})`');
     for (const consumer of [submission, campaigns]) {

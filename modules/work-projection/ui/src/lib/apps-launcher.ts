@@ -61,7 +61,8 @@ export function readAppsMemory(storage: Pick<Storage, "getItem">, accountId: str
         if (Array.isArray(entries)) recent[id] = [...new Set(entries.filter((entry): entry is string => typeof entry === "string" && entry.length < 100))].slice(0, 30);
       }
     }
-    return { version: 1, companyId: typeof value.companyId === "string" ? value.companyId : null, workspaceId: typeof value.workspaceId === "string" ? value.workspaceId : null, recent };
+    const id = (candidate: unknown) => typeof candidate === "string" && candidate.length > 0 && candidate.length <= 512 ? candidate : null;
+    return { version: 1, companyId: id(value.companyId), workspaceId: id(value.workspaceId), recent };
   } catch { return emptyAppsMemory(); }
 }
 

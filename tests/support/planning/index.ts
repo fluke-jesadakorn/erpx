@@ -1,33 +1,31 @@
 /**
- * Fixture-only oracle for the retired TypeScript Planning SQL writers.
+ * Native-seeded Planning fixture for integration suites.
  *
- * The production Planning scenario/resource command adapters, applications and
- * barrels were retired in favour of the native owner (see
- * `tests/integration/planning/rust-planning-command-postgres.test.rs` and the
- * `tests/unit/planning/rust-planning-*.test.rs` suites). The PostgreSQL
- * integration suite still needs the exact pre-cutover effects to seed state and
- * to exercise cross-owner purchase, supply, Finance and evidence behaviour.
- * The retired implementations therefore live here as test fixtures only;
- * production code must never import this barrel.
+ * The retired TypeScript Planning SQL writers were replaced by the native
+ * Rust owner (see `tests/integration/planning/rust-planning-command-postgres.test.rs`
+ * and the `tests/unit/planning/rust-planning-*.test.rs` suites). Disposable
+ * PostgreSQL suites cannot serve the native private HTTP transport, so this
+ * barrel seeds the exact owner rows the Rust commands persist
+ * (`planning_scenarios`, `planning_recommendations`, scenario events,
+ * capacity allocations, released Manufacturing orders, `production_resources`
+ * and calendar rows) through the production Planning application/domain
+ * modules, retaining purchase gating, command replay and the atomic
+ * receipt/audit/outbox commit. Capacity is calculated by the production pure
+ * planner over the same local reads the Rust `PgPlanningCapacity` runs.
+ * Production code must never import this barrel.
  */
 export {
   createPlanningScenario,
   cancelPlanningScenario,
   reviewPlanningRecommendation,
   productionWorkspace,
-} from "./legacy/scenarios";
+} from "./native-seed/scenarios";
 export {
   saveProductionResource,
   saveProductionResourceCalendar,
-} from "./legacy/resources";
-export { productionCommandSources } from "./legacy/production-command-sources";
-export {
-  createPlanningScenarioApplication,
-  type PlanningScenarioRepository,
-  type PlanningScenarioPorts,
-} from "./legacy/application-scenarios";
-export {
-  createPlanningResourceApplication,
-  type PlanningResourceRepository,
-  type PlanningResourcePorts,
-} from "./legacy/application-resources";
+} from "./native-seed/resources";
+// Retained for the Manufacturing legacy-production oracle
+// (tests/support/manufacturing/legacy-production), whose production
+// repository merges these Planning sources; removal condition is
+// retire.manufacturing.
+export { productionCommandSources } from "./native-seed/planning-sources";

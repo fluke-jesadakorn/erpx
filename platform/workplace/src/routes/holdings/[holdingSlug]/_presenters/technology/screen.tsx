@@ -1,7 +1,7 @@
 import { forbidden, redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { iamPresentationQueries } from "@erpx/identity-access-server/public/presentation-context-queries";
-import { nativeOrganizationAccessPage } from "@erpx/organization-ui/lib/native-organization";
+import { readAdminOrganization } from "@erpx/platform-workplace/lib/native-admin-organization";
 import { StandardOrganizationAccessWorkspace } from "@erpx/identity-access-ui/components/technology/standard-organization-access-workspace";
 import { TechnologySectionWorkspace } from "@erpx/identity-access-ui/components/technology/section-workspace";
 import { PageHeader } from "@erpx/platform-ui/components/primitives";
@@ -35,7 +35,7 @@ async function TechnologyContent({params, searchParams}: TechnologyPageProps) {
   if (view === "directory" && !canReadDirectory || view !== "organization" && !hasPermission(actor,"iam.read")) forbidden();
     if (view === "organization") {
       const [organization, lifecycle, automation, technology, gpoRules] = await Promise.all([
-        nativeOrganizationAccessPage(local,holdingSlug,incoming,()=>queries.organizationAccessData(local)), queries.peopleLifecycleData(local),
+        readAdminOrganization(local,holdingSlug,incoming), queries.peopleLifecycleData(local),
         canReadDirectory ? queries.directoryAutomationData(actor) : Promise.resolve({ cases: [], connections: [], jobs: [], canApply: false, canManage: false, canReview: false }),
         canReadDirectory ? queries.technologyData(actor) : Promise.resolve({ applications: [], operations: [] }),
         queries.gpoRulesOverview(local),

@@ -307,11 +307,20 @@ pub async fn read_overview(
     .bind(&actor.user_id)
     .fetch_all(&mut *c)
     .await?;
+    let company = CompanyId::new(&actor.company_id)?;
     let mut rooms = Vec::with_capacity(rows.len());
     for row in rows {
         let id: String = row.try_get(0)?;
+        let node_id: Option<String> = row.try_get(12)?;
+        // Organization rooms carry the current node audience, mirroring
+        // `read_visible_room_members`; explicit room rows are the audience
+        // for every other room kind.
+        let members = match node_id.as_deref() {
+            Some(node) => organization_messaging_member_ids(c, &company, Some(node)).await?,
+            None => room_members(c, &id).await?,
+        };
         rooms.push(RoomView {
-            members: room_members(c, &id).await?,
+            members,
             id,
             kind: row.try_get(1)?,
             name: row.try_get(2)?,
@@ -324,7 +333,7 @@ pub async fn read_overview(
             preview: row.try_get(9)?,
             last_message_at: row.try_get(10)?,
             updated_at: row.try_get(11)?,
-            organization_node_id: row.try_get(12)?,
+            organization_node_id: node_id,
         });
     }
     Ok(rooms)

@@ -780,8 +780,6 @@
 @source "../../../../modules/finance/server/src/application/intercompany.ts";
 @source "../../../../modules/finance/server/src/application/invoice-line-revision.ts";
 @source "../../../../modules/finance/server/src/application/invoices.ts";
-@source "../../../../modules/finance/server/src/application/journal-batch.ts";
-@source "../../../../modules/finance/server/src/application/journal-review.ts";
 @source "../../../../modules/finance/server/src/application/journal.ts";
 @source "../../../../modules/finance/server/src/application/ledger.ts";
 @source "../../../../modules/finance/server/src/application/money-policy.ts";

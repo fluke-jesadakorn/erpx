@@ -33,7 +33,7 @@ async function heartbeat() {
     .bind(Date.now(),JSON.stringify({maintenance:await maintenance(env.ERPX_DATA_DIR),attachments})).run();
 }
 let legalRunning:Promise<void>|null=null;
-const legalPulse=setInterval(()=>{if(stopping||legalRunning)return;legalRunning=(async()=>{if(!await maintenance(env.ERPX_DATA_DIR))await legalWork(env)})().catch(()=>console.error('{"event":"legal_iteration_failed"}')).finally(()=>{legalRunning=null})},5000);
+const legalPulse=setInterval(()=>{if(stopping||legalRunning)return;legalRunning=(async()=>{if(!await maintenance(env.ERPX_DATA_DIR))await legalWork(env)})().catch(error=>console.error(JSON.stringify({event:'legal_iteration_failed',code:error instanceof Error?error.message:String(error)}))).finally(()=>{legalRunning=null})},5000);
 let posRunning: Promise<void> | null = null;
 function posPulseWork() {
  if(stopping||posRunning)return;
@@ -46,7 +46,7 @@ let attachmentRunning: Promise<void> | null = null;
 function attachmentPulseWork() {
  if(stopping || attachmentRunning)return;
  attachmentRunning=(async()=>{if(!await maintenance(env.ERPX_DATA_DIR))await attachmentWork(env);})()
-  .catch(()=>console.error('{"event":"attachment_iteration_failed"}')).finally(()=>{attachmentRunning=null;});
+  .catch(error=>console.error(JSON.stringify({event:'attachment_iteration_failed',code:error instanceof Error?error.message:String(error)}))).finally(()=>{attachmentRunning=null;});
 }
 const attachmentPulse=setInterval(attachmentPulseWork,2000);
 attachmentPulseWork();
@@ -74,17 +74,21 @@ let aiRunning: Promise<void> | null = null;
 const aiPulse = setInterval(() => {
   if (stopping || aiRunning) return;
   aiRunning = (async () => { if (!await maintenance(env.ERPX_DATA_DIR)) await expenseAiWork(env); })()
-    .catch(() => console.error('{"event":"expense_ai_iteration_failed"}'))
+    .catch(error => console.error(JSON.stringify({event:'expense_ai_iteration_failed',code:error instanceof Error?error.message:String(error)})))
     .finally(() => { aiRunning = null; });
 }, 3000);
-const pulse=setInterval(()=>void heartbeat().catch(()=>console.error('{"event":"jobs_heartbeat_failed"}')),10_000);
+const pulse=setInterval(()=>void heartbeat().catch(error=>console.error(JSON.stringify({event:'jobs_heartbeat_failed',code:error instanceof Error?error.message:String(error)}))),10_000);
 try {
   await heartbeat();let scheduledAt=0;
   while(!stopping) {
     try {
       if(!await maintenance(env.ERPX_DATA_DIR)) {
-        if(Date.now()-scheduledAt>=120_000){await scheduledWork(env);scheduledAt=Date.now();}
-        for(const slot of await activeSlots(env)){if(stopping)break;await runOne(env,slot.id,undefined,nativeOutboxQuarantine);}
+        // The sweep is isolated from the slot loop: a failed sweep warns by
+        // name, keeps its 120s cadence, and never starves the claimed jobs.
+        if(Date.now()-scheduledAt>=120_000){scheduledAt=Date.now();try{await scheduledWork(env);}catch(error){console.error(JSON.stringify({event:'scheduled_iteration_failed',code:error instanceof Error?error.message:String(error)}));}}
+        // Each Holding is isolated: a claim/lease failure on one slot warns
+        // by name and never aborts the remaining slots in this iteration.
+        for(const slot of await activeSlots(env)){if(stopping)break;try{await runOne(env,slot.id,undefined,nativeOutboxQuarantine);}catch(error){console.error(JSON.stringify({event:'slot_iteration_failed',holdingId:slot.id,code:error instanceof Error?error.message:String(error)}));}}
       }
     } catch(error) {console.error(JSON.stringify({event:'jobs_iteration_failed',code:error instanceof Error?`${error.name}: ${error.message}`:String(error),stack:error instanceof Error?(error.stack??'').split('\n').slice(0,6):[]}));}
     if(!stopping)await new Promise(resolve=>setTimeout(resolve,1000));

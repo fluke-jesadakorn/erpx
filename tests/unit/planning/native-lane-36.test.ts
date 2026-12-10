@@ -406,6 +406,7 @@ const RUST_KIND: Record<string, string> = {
   [PLANNING_RD_CAPACITY_ALLOCATED_MINUTES]: 'RD_CAPACITY_ALLOCATED_MINUTES',
   [PLANNING_RD_PACKAGE_OBLIGATIONS]: 'RD_PACKAGE_OBLIGATIONS',
   [PLANNING_WRITE_ATTACHMENT_SCENARIO_VERSION_STEP]: 'WR_ATTACHMENT_SCENARIO_VERSION_STEP',
+  [PLANNING_GUARD_ATTACHMENT_SCENARIO_VERSION]: 'RD_GUARD_ATTACHMENT_SCENARIO_VERSION',
 };
 
 const planBinds = (kind: string): string => {
@@ -449,6 +450,8 @@ describe('Planning r3 fixed tail native retirement', () => {
       .toBe('UPDATE planning_scenarios SET version=version+1,updated_at=? WHERE id=? AND version=?');
     expect(planningAttachmentTargetVersionExists('planning_scenarios'))
       .toBe('EXISTS(SELECT 1 FROM planning_scenarios WHERE id=? AND company_id=? AND version=?)');
+    expect(rustConst('SQL_GUARD_ATTACHMENT_SCENARIO_VERSION'))
+      .toBe(planningAttachmentTargetVersionExists('planning_scenarios'));
   });
 
   it('keeps the retired bind order in the closed kind set', () => {
@@ -460,6 +463,7 @@ describe('Planning r3 fixed tail native retirement', () => {
     expect(planBinds(PLANNING_RD_PACKAGE_OBLIGATIONS)).toBe('[BindField::CompanyId, BindField::Full]');
     expect(planBinds(PLANNING_WRITE_ATTACHMENT_SCENARIO_VERSION_STEP)).toBe('[BindField::Now, BindField::RecordId, BindField::Version]');
     expect(PLANNING_GUARD_ATTACHMENT_SCENARIO_VERSION).toBe('attachments.planning-scenario-version-guard');
+    expect(planBinds(PLANNING_GUARD_ATTACHMENT_SCENARIO_VERSION)).toBe('[BindField::RecordId, BindField::CompanyId, BindField::Version]');
   });
 
   it('moves every fixed adapter call site onto owner kinds', () => {

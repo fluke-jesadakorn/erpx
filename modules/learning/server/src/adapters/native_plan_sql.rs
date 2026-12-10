@@ -141,7 +141,8 @@ pub const LEARNING_RD_EXEC_METRIC_OVERDUE_ENFORCED_PROD_TITLE: &str = "learning_
 
 // People-evaluation enforced production renders: the fixed FALSE scheduled
 // segment (production, no engineering context, learning outside the pilot
-// release scope). Dynamic engineering/rollout renders keep the TS fallback.
+// release scope). Dynamic engineering/rollout renders use the
+// scheduled-template kinds below; no TS fallback remains.
 pub const LEARNING_RD_PEOPLE_EVALUATION_IMAGE_ENFORCED_PROD_PERMITTED: &str = "learning_rd_people_evaluation_image_enforced_prod_permitted";
 pub const LEARNING_RD_PEOPLE_EVALUATION_IMAGE_ENFORCED_PROD_DENIED: &str = "learning_rd_people_evaluation_image_enforced_prod_denied";
 pub const LEARNING_RD_PEOPLE_EVALUATION_ROWS_ENFORCED_PROD_PERMITTED: &str = "learning_rd_people_evaluation_rows_enforced_prod_permitted";
@@ -161,8 +162,10 @@ pub const LEARNING_RD_PEOPLE_EVALUATION_ROWS_SCHEDULED_BUILT_PERMITTED: &str = "
 pub const LEARNING_RD_PEOPLE_EVALUATION_ROWS_SCHEDULED_BUILT_DENIED: &str = "learning_rd_people_evaluation_rows_scheduled_built_denied";
 
 // Executive-metric and record-read scheduled-template kinds: enforced
-// templates carrying a single __LEARNING_SCHEDULED__ slot (eng forms only;
-// learning is outside the pilot release scope so no built form exists).
+// templates carrying a single __LEARNING_SCHEDULED__ slot. Record-read is
+// eng-only (learning is outside the pilot release scope); executive-metric
+// also carries built kinds sharing the eng templates, segment constructed
+// from the compiled artifact and failing closed while unbuilt.
 pub const LEARNING_RD_EXEC_METRIC_COMPLETIONS_SCHEDULED_ENG_BRANCH: &str = "learning_rd_exec_metric_completions_scheduled_eng_branch";
 pub const LEARNING_RD_EXEC_METRIC_COMPLETIONS_SCHEDULED_ENG_DEPARTMENT: &str = "learning_rd_exec_metric_completions_scheduled_eng_department";
 pub const LEARNING_RD_EXEC_METRIC_COMPLETIONS_SCHEDULED_ENG_MONTH: &str = "learning_rd_exec_metric_completions_scheduled_eng_month";
@@ -170,6 +173,13 @@ pub const LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_ENG_STATUS: &str = "learning
 pub const LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_ENG_BRANCH: &str = "learning_rd_exec_metric_overdue_scheduled_eng_branch";
 pub const LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_ENG_DEPARTMENT: &str = "learning_rd_exec_metric_overdue_scheduled_eng_department";
 pub const LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_ENG_TITLE: &str = "learning_rd_exec_metric_overdue_scheduled_eng_title";
+pub const LEARNING_RD_EXEC_METRIC_COMPLETIONS_SCHEDULED_BUILT_BRANCH: &str = "learning_rd_exec_metric_completions_scheduled_built_branch";
+pub const LEARNING_RD_EXEC_METRIC_COMPLETIONS_SCHEDULED_BUILT_DEPARTMENT: &str = "learning_rd_exec_metric_completions_scheduled_built_department";
+pub const LEARNING_RD_EXEC_METRIC_COMPLETIONS_SCHEDULED_BUILT_MONTH: &str = "learning_rd_exec_metric_completions_scheduled_built_month";
+pub const LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_BUILT_STATUS: &str = "learning_rd_exec_metric_overdue_scheduled_built_status";
+pub const LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_BUILT_BRANCH: &str = "learning_rd_exec_metric_overdue_scheduled_built_branch";
+pub const LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_BUILT_DEPARTMENT: &str = "learning_rd_exec_metric_overdue_scheduled_built_department";
+pub const LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_BUILT_TITLE: &str = "learning_rd_exec_metric_overdue_scheduled_built_title";
 pub const LEARNING_RD_RECORD_READ_SCHEDULED_ENG_PERMITTED: &str = "learning_rd_record_read_scheduled_eng_permitted";
 pub const LEARNING_RD_RECORD_READ_SCHEDULED_ENG_DENIED: &str = "learning_rd_record_read_scheduled_eng_denied";
 pub const LEARNING_RD_CURRENT_ASSIGNMENT_RECORDS_ANY_PERMISSION: &str = "learning_rd_current_assignment_records_any_permission";
@@ -266,6 +276,13 @@ const KINDS: &[&str] = &[
     LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_ENG_BRANCH,
     LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_ENG_DEPARTMENT,
     LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_ENG_TITLE,
+    LEARNING_RD_EXEC_METRIC_COMPLETIONS_SCHEDULED_BUILT_BRANCH,
+    LEARNING_RD_EXEC_METRIC_COMPLETIONS_SCHEDULED_BUILT_DEPARTMENT,
+    LEARNING_RD_EXEC_METRIC_COMPLETIONS_SCHEDULED_BUILT_MONTH,
+    LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_BUILT_STATUS,
+    LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_BUILT_BRANCH,
+    LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_BUILT_DEPARTMENT,
+    LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_BUILT_TITLE,
     LEARNING_RD_RECORD_READ_SCHEDULED_ENG_PERMITTED,
     LEARNING_RD_RECORD_READ_SCHEDULED_ENG_DENIED,
     LEARNING_RD_CURRENT_ASSIGNMENT_RECORDS_ANY_PERMISSION,
@@ -314,6 +331,49 @@ const PEOPLE_EVALUATION_BUILT_SEGMENT_TEMPLATE: &str = r#"EXISTS(SELECT 1 FROM c
       AND iam_principal_active(reviewer.user_id,reviewer.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
       AND iam_role_allows(reviewer.role,reviewer.company_id,required.permission)
       AND NOT iam_same_person(gate.reviewer_id,release.requested_by,release.company_id))))) END))"#;
+
+/// Built rollout segment template for the executive-metric scheduled
+/// kinds: same rollout EXISTS form as people-evaluation, scoped to the
+/// purchased-history source company expression.
+const EXEC_METRIC_BUILT_SEGMENT_TEMPLATE: &str = r#"EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=learning_metric_owned.company_id AND f.module_id='learning' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND EXISTS(SELECT 1 FROM company_release_acceptances release
+    JOIN company_legal_release_revisions revision ON revision.company_id=release.company_id
+    JOIN (SELECT "company_id","status","version" FROM company_business_acceptance) setup ON setup.company_id=release.company_id
+    WHERE release.company_id=f.company_id AND release.revoked_at IS NULL
+    AND release.scope_version='legal-th-operations-v1' AND release.software_version='__LEARNING_RELEASE__'
+    AND release.configuration_revision=revision.revision AND setup.status='accepted' AND setup.version=release.setup_version
+    AND release.id=(SELECT latest.id FROM company_release_acceptances latest WHERE latest.company_id=release.company_id AND latest.scope_version=release.scope_version ORDER BY latest.created_at DESC,latest.id DESC LIMIT 1)
+    
+    AND NOT EXISTS(SELECT 1 FROM (VALUES ('legal_workflows','legal.manage'),('legal_content','legal.manage'),('legal_access','organization.manage'),('legal_documents','legal.manage'),('legal_ai','legal.manage'),('legal_release','organization.manage'),('legal_operations','organization.manage')) AS required(id,permission) WHERE NOT EXISTS(
+      SELECT 1 FROM company_release_gate_reviews gate JOIN (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) reviewer ON reviewer.id=gate.assignment_id
+      WHERE gate.company_id=release.company_id AND gate.release_id=release.id AND gate.criterion_id=required.id
+      AND gate.state='passed' AND gate.permission=required.permission AND reviewer.user_id=gate.reviewer_id
+      AND reviewer.company_id=release.company_id AND reviewer.scope_kind='holding'
+      AND iam_assignment_active(reviewer.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+      AND iam_principal_active(reviewer.user_id,reviewer.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+      AND iam_role_allows(reviewer.role,reviewer.company_id,required.permission)
+      AND NOT iam_same_person(gate.reviewer_id,release.requested_by,release.company_id))) ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND EXISTS(SELECT 1 FROM company_release_acceptances release
+    JOIN company_release_revisions revision ON revision.company_id=release.company_id
+    JOIN (SELECT "company_id","status","version" FROM company_business_acceptance) setup ON setup.company_id=release.company_id
+    WHERE release.company_id=f.company_id AND release.revoked_at IS NULL
+    AND release.scope_version='thai-hotel-v1-crm-analytics' AND release.software_version='__LEARNING_RELEASE__'
+    AND release.configuration_revision=revision.revision AND setup.status='accepted' AND setup.version=release.setup_version
+    AND release.id=(SELECT latest.id FROM company_release_acceptances latest WHERE latest.company_id=release.company_id AND latest.scope_version=release.scope_version ORDER BY latest.created_at DESC,latest.id DESC LIMIT 1)
+    AND (SELECT count(*) FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) branch WHERE branch.company_id=release.company_id AND branch.kind='branch' AND branch.status='active')=1 AND (SELECT NOT EXISTS(SELECT 1 FROM (SELECT "id","company_id","name","base_currency","accounting_basis","status","version","created_by","created_at","updated_at" FROM finance_charts) c WHERE c.company_id=scope_company.id AND c.base_currency<>'THB')
+    AND NOT EXISTS(SELECT 1 FROM (SELECT "company_id","chart_id","currency","receivable_account_id","payable_account_id","revenue_account_id","inventory_account_id","clearing_account_id","cogs_account_id","input_tax_account_id","output_tax_account_id","cash_account_id" FROM commerce_settings) c WHERE c.company_id=scope_company.id AND c.currency<>'THB')
+    AND NOT EXISTS(SELECT 1 FROM (SELECT "company_id","currency" FROM pos_settings) c WHERE c.company_id=scope_company.id AND c.currency<>'THB')
+    AND NOT EXISTS(SELECT 1 FROM (SELECT "id","company_id","branch_id","name","business_date","state","config_json","version","created_by","updated_at" FROM pms_properties) c WHERE c.company_id=scope_company.id AND c.config_json::jsonb->>'currency' IS DISTINCT FROM 'THB')
+    AND NOT EXISTS(SELECT 1 FROM (SELECT "id","company_id","name","country_code","currency","frequency","timezone","calendar_json","status","created_by","created_at","updated_at","overtime_multiplier_bps","proration_method","schedule_enabled","pay_delay_days","schedule_anchor_date","schedule_version" FROM hr_pay_groups) c WHERE c.company_id=scope_company.id AND c.status='active' AND (c.country_code<>'TH' OR c.currency<>'THB'))
+    FROM (SELECT release.company_id::text AS id) scope_company)
+    AND NOT EXISTS(SELECT 1 FROM (VALUES ('documentation','organization.manage'),('hotel','pms.approve'),('crm_analytics','commerce.approve'),('marketing_analytics','records.write'),('restaurant','pos.approve'),('procurement','organization.manage'),('hr','people.manage'),('thai_payroll','payroll.approve'),('ai','organization.manage'),('money_access','finance.approve'),('release','organization.manage'),('operations','organization.manage'),('hotel_signoff','pms.approve'),('payroll_signoff','payroll.approve'),('finance_signoff','finance.approve')) AS required(id,permission) WHERE NOT EXISTS(
+      SELECT 1 FROM company_release_gate_reviews gate JOIN (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) reviewer ON reviewer.id=gate.assignment_id
+      WHERE gate.company_id=release.company_id AND gate.release_id=release.id AND gate.criterion_id=required.id
+      AND gate.state='passed' AND gate.permission=required.permission AND reviewer.user_id=gate.reviewer_id
+      AND reviewer.company_id=release.company_id AND reviewer.scope_kind='holding'
+      AND iam_assignment_active(reviewer.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+      AND iam_principal_active(reviewer.user_id,reviewer.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
+      AND iam_role_allows(reviewer.role,reviewer.company_id,required.permission)
+      AND NOT iam_same_person(gate.reviewer_id,release.requested_by,release.company_id))))) END))"#;
+
 
 const PEOPLE_EVALUATION_ENG_KINDS: &[&str] = &[
     LEARNING_RD_PEOPLE_EVALUATION_IMAGE_SCHEDULED_ENG_PERMITTED,
@@ -551,6 +611,15 @@ const EXEC_METRIC_ENG_KINDS: &[&str] = &[
     LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_ENG_DEPARTMENT,
     LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_ENG_TITLE,
 ];
+const EXEC_METRIC_BUILT_KINDS: &[&str] = &[
+    LEARNING_RD_EXEC_METRIC_COMPLETIONS_SCHEDULED_BUILT_BRANCH,
+    LEARNING_RD_EXEC_METRIC_COMPLETIONS_SCHEDULED_BUILT_DEPARTMENT,
+    LEARNING_RD_EXEC_METRIC_COMPLETIONS_SCHEDULED_BUILT_MONTH,
+    LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_BUILT_STATUS,
+    LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_BUILT_BRANCH,
+    LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_BUILT_DEPARTMENT,
+    LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_BUILT_TITLE,
+];
 const RECORD_READ_ENG_KINDS: &[&str] = &[
     LEARNING_RD_RECORD_READ_SCHEDULED_ENG_PERMITTED,
     LEARNING_RD_RECORD_READ_SCHEDULED_ENG_DENIED,
@@ -581,12 +650,40 @@ fn pe_plan_eng_template(
     Some((sql, values[..binds].to_vec()))
 }
 
+fn pe_plan_built_template(
+    kind: &str,
+    values: &[serde_json::Value],
+    artifact: &str,
+    segment_template: &str,
+) -> Option<(String, Vec<serde_json::Value>)> {
+    if artifact == "unbuilt" {
+        return None;
+    }
+    let template = statement(kind)?;
+    if template.matches("__LEARNING_SCHEDULED__").count() != 1 {
+        return None;
+    }
+    let binds = template.matches('?').count();
+    if values.len() != binds || !values.iter().all(pe_valid_read_value) {
+        return None;
+    }
+    let segment = segment_template.replace("__LEARNING_RELEASE__", artifact);
+    let sql = template.replace("__LEARNING_SCHEDULED__", &segment);
+    if sql.contains(';') || sql.contains("__LEARNING_") {
+        return None;
+    }
+    Some((sql, values.to_vec()))
+}
+
 /// Generalized scheduled planner shared by the people-evaluation, executive
 /// metric and record-read families. People-evaluation kinds (eng and built)
-/// keep their original entry point above; exec/record kinds are eng-only
-/// because learning is outside the pilot release scope, so their scheduled
-/// segment never renders the built rollout form (feature-availability
-/// returns FALSE for non-release modules in production).
+/// keep their original entry point above. Executive-metric built kinds
+/// construct the rollout EXISTS segment from the compiled artifact
+/// (failing closed while unbuilt) scoped to the purchased-history source
+/// company expression; record-read remains eng-only because learning is
+/// outside the pilot release scope, so its scheduled segment never renders
+/// the built rollout form (feature-availability returns FALSE for
+/// non-release modules in production).
 pub fn plan_learning_scheduled(
     kind: &str,
     values: &[serde_json::Value],
@@ -594,6 +691,9 @@ pub fn plan_learning_scheduled(
 ) -> Option<(String, Vec<serde_json::Value>)> {
     if PEOPLE_EVALUATION_ENG_KINDS.contains(&kind) || PEOPLE_EVALUATION_BUILT_KINDS.contains(&kind) {
         return plan_people_evaluation_scheduled(kind, values, artifact);
+    }
+    if EXEC_METRIC_BUILT_KINDS.contains(&kind) {
+        return pe_plan_built_template(kind, values, artifact, EXEC_METRIC_BUILT_SEGMENT_TEMPLATE);
     }
     let subject = if EXEC_METRIC_ENG_KINDS.contains(&kind) {
         "learning_metric_owned.company_id"
@@ -636,8 +736,8 @@ mod tests {
 
     #[test]
     fn registry_has_exactly_the_retired_owner_kinds() {
-        assert_eq!(kinds().len(), 94);
-        assert_eq!(sources().statements.len(), kinds().len() + 1); // +1 built segment template entry (not a plan kind)
+        assert_eq!(kinds().len(), 101);
+        assert_eq!(sources().statements.len(), kinds().len() + 2); // +2 built segment template entries (not plan kinds)
         for kind in kinds() {
             assert!(statement(kind).is_some(), "{kind}");
             let prefix = kind.split('_').take(2).collect::<Vec<_>>().join("_");
@@ -986,6 +1086,18 @@ mod tests {
             assert_eq!(planned.len(), binds, "{kind}");
             assert_eq!(digest(&sql), expected_sha, "{kind}");
         }
+        assert_eq!(statement("learning_segment_exec_metric_rollout_built"), Some(EXEC_METRIC_BUILT_SEGMENT_TEMPLATE));
+        for (kind, binds, expected_sha) in [
+            (LEARNING_RD_EXEC_METRIC_COMPLETIONS_SCHEDULED_BUILT_BRANCH, 10usize, "8c3cfcd3282c8c32076fa7531e71bc0cb3a0de6b42d9ae01643a66b1a991783a"),
+            (LEARNING_RD_EXEC_METRIC_COMPLETIONS_SCHEDULED_BUILT_MONTH, 10usize, "3418d522416b37ad5b3a62a5ff054f96e71f954571515739bf6ddb143381ea3f"),
+            (LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_BUILT_TITLE, 8usize, "c44631f8d7f9e56a44f4e576e62fbf2dd9c653adb2c5397298d5b20a2995b9eb"),
+        ] {
+            let values: Vec<serde_json::Value> = (0..binds).map(|i| serde_json::json!(format!("b{i}"))).collect();
+            let (sql, planned) = plan_learning_scheduled(kind, &values, &artifact).expect("built plan");
+            assert_eq!(planned.len(), binds, "{kind}");
+            assert_eq!(digest(&sql), expected_sha, "{kind}");
+            assert!(!sql.contains("__LEARNING_"), "{kind}");
+        }
     }
 
     #[test]
@@ -1006,6 +1118,17 @@ mod tests {
         for kind in EXEC_METRIC_ENG_KINDS.iter().chain(RECORD_READ_ENG_KINDS) {
             assert_eq!(statement(kind).unwrap().matches("__LEARNING_SCHEDULED__").count(), 1, "{kind}");
         }
+        // Executive built kinds fail closed while unbuilt and carry no
+        // trailing segment value (the planner constructs it).
+        let built_kind = LEARNING_RD_EXEC_METRIC_COMPLETIONS_SCHEDULED_BUILT_BRANCH;
+        let built_binds: Vec<serde_json::Value> = (0..10).map(|i| serde_json::json!(format!("b{i}"))).collect();
+        assert!(plan_learning_scheduled(built_kind, &built_binds, "unbuilt").is_none());
+        let mut built_extra = built_binds.clone();
+        built_extra.push(serde_json::json!(SEG_EXEC_DB));
+        assert!(plan_learning_scheduled(built_kind, &built_extra, &artifact).is_none());
+        for kind in EXEC_METRIC_BUILT_KINDS {
+            assert_eq!(statement(kind).unwrap().matches("__LEARNING_SCHEDULED__").count(), 1, "{kind}");
+        }
     }
 
     #[test]
@@ -1016,7 +1139,7 @@ mod tests {
         // purchase read witness carried one. Every kind now balances.
         assert_eq!(
             digest(LEARNING_PLAN_SOURCES_JSON),
-            "0fc20ea4d6c0fcf9d458ef0baaa2b670683678980aa5ec3f66691d26ca01a97f"
+            "927ec0cbd592cfd46af7a36a7428108e6a6d85d9d05caa80568101d04614bc56"
         );
     }
 }

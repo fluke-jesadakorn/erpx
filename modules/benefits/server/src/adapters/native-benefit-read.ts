@@ -356,9 +356,10 @@ export const RD_EXEC_METRIC_ACTIVE_ELECTIONS_ENFORCED_KINDS = {
 
 /** Native successors of the active-benefit-elections enforced source
  * drilldown. Binds are `[company_id, ...scope_args, ...private_args]` in
- * the retired composition order. The auth+hr shapes (65/67 binds) are not
- * registered here: both this client and the command-plan service cap
- * binds at 64, so those shapes keep the retained composition. */
+ * the retired composition order. All 16 shapes are registered here,
+ * including auth+hr (65/67 binds): both this client and the
+ * command-plan service (`command_http.rs`) cap binds at 72, and the
+ * ENG drilldown templates add two trailing scheduled values (69 max). */
 export const RD_EXEC_METRIC_ACTIVE_ELECTIONS_SOURCE_ENFORCED_KINDS = {
   perm_noauth_nohr_norev: 'benefits_rd_exec_metric_active_elections_source_enforced_perm_noauth_nohr_norev',
   perm_noauth_nohr_rev: 'benefits_rd_exec_metric_active_elections_source_enforced_perm_noauth_nohr_rev',

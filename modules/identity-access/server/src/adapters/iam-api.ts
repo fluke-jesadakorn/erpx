@@ -44,6 +44,8 @@ import {
 import { requireFreshMfa } from "@erpx/identity-access-server/public/iam-mfa";
 import {nativeAccountHttp} from "@erpx/identity-access-server/public/native-account-http";
 import { nativeIamSessionProbe } from './native-iam-session-probe';
+import { nativeAccountSecurityRead } from '@erpx/identity-access-server/adapters/native-account-security';
+import { productHostForHost } from '@erpx/platform-runtime-ui/lib/product-hosts';
 import { ApiError, errorResponse } from "@erpx/platform-runtime-server/public/http";
 import { iamCommand } from "@erpx/identity-access-server/public/iam-transactions";
 import { runtimeEnv, activeHoldingBindings } from "../../../../../platform/runtime/server/src/public/runtime";
@@ -142,6 +144,98 @@ async function nativeIamAssignmentRevoke(
     throw error;
   }
 }
+/**
+ * Single-sign-in revoke on the Account audience via the native
+ * account_security HTTP owner (`POST /api/v1/account/security`). The fresh
+ * seed read supplies the CAS accountKey/revision; the native transaction
+ * re-checks fresh MFA, deletes the whole sign-in family, and writes the
+ * receipt and audit. A raw session id is not a family handle and cannot be
+ * mapped from the seed, so it fails closed instead of falling back to
+ * TypeScript writes. Holding-host callers keep the retained path below.
+ */
+async function nativeAccountSecurityRevoke(request: Request, id: string) {
+  const seed = await nativeAccountSecurityRead(request.headers);
+  if (!seed.families.some((family) => family.handle === id))
+    throw new ApiError(
+      503,
+      "ACCOUNT_SESSION_FAMILY_REQUIRED",
+      "Reload Account security and revoke this sign-in there.",
+    );
+  const host = request.headers.get("host")!;
+  const headers = new Headers({
+    host,
+    accept: "application/json",
+    "content-type": "application/json",
+    "cache-control": "no-cache",
+  });
+  const cookie = request.headers.get("cookie");
+  if (cookie) headers.set("cookie", cookie);
+  const origin = request.headers.get("origin");
+  if (origin) headers.set("origin", origin);
+  const key = request.headers.get("idempotency-key");
+  if (key) headers.set("idempotency-key", key);
+  const body = JSON.stringify({
+    accountKey: seed.accountKey,
+    expectedRevision: seed.revision,
+    scope: "family",
+    family: id,
+    reason: "Revoke session from account IAM",
+  });
+  const response = await nativeAccountHttp(
+    new Request(`https://${host}/api/v1/account/security`, {
+      method: "POST",
+      headers,
+      body,
+      cache: "no-store",
+      redirect: "error",
+    }),
+  );
+  let value: unknown;
+  try {
+    value = JSON.parse(await response.text());
+  } catch {
+    value = null;
+  }
+  if (!response.ok) {
+    const record =
+      value && typeof value === "object" && !Array.isArray(value)
+        ? (value as Record<string, unknown>)
+        : undefined;
+    const error =
+      record?.error && typeof record.error === "object" && !Array.isArray(record.error)
+        ? (record.error as Record<string, unknown>)
+        : undefined;
+    const code =
+      typeof error?.code === "string" && /^[A-Z0-9_]{3,80}$/.test(error.code)
+        ? error.code
+        : "NATIVE_ACCOUNT_SECURITY_UNAVAILABLE";
+    const message =
+      typeof error?.message === "string" && error.message.length <= 1000
+        ? error.message
+        : "The Account security request could not be completed.";
+    throw new ApiError(response.status, code, message);
+  }
+  const data =
+    value && typeof value === "object" && !Array.isArray(value)
+      ? (value as Record<string, unknown>).data
+      : undefined;
+  const row =
+    data && typeof data === "object" && !Array.isArray(data)
+      ? (data as Record<string, unknown>)
+      : undefined;
+  if (
+    !row ||
+    row.revoked !== true ||
+    !Number.isSafeInteger(row.count) ||
+    typeof row.reauthenticate !== "boolean"
+  )
+    throw new ApiError(
+      503,
+      "NATIVE_ACCOUNT_SECURITY_RESPONSE_INVALID",
+      "The Account security response did not match its contract.",
+    );
+  return { revoked: true };
+}
 export async function iamAccountApi(request: Request, path: string[]) {
   if(path.join('/')==='mfa/enroll'||path.join('/')==='mfa/verify'){
     // Static logical path from this owned entry, independent of the external
@@ -159,11 +253,18 @@ export async function iamAccountApi(request: Request, path: string[]) {
           canonicalDestinationLinks({ data: await nativeEmergencyAccess.active(request) }),
           { headers: { "Cache-Control": "no-store" } },
         );
-      const env = await runtimeEnv();
+      // Account audience reads MFA state from the native account_security
+      // seed (fail-closed when unconfigured); Holding audiences keep the
+      // native-plan probe because the personal security read is
+      // Account-audience only.
+      const accountAudience = productHostForHost(request.headers.get("host")) === "account";
+      const env = accountAudience ? null : await runtimeEnv();
       return Response.json(
         canonicalDestinationLinks({
           data: {
-            mfaEnabled: !!await executeNativeFirst(env.CONTROL_DB, await planIdentityControlRead(PC_MFA_ENABLED_PROBE, [actor.userId])),
+            mfaEnabled: accountAudience
+              ? (await nativeAccountSecurityRead(request.headers)).mfaEnabled
+              : !!await executeNativeFirst(env!.CONTROL_DB, await planIdentityControlRead(PC_MFA_ENABLED_PROBE, [actor.userId])),
             sessions: await nativeIamSessionProbe(
               { userId: actor.userId },
               request.headers,
@@ -192,8 +293,18 @@ export async function iamAccountApi(request: Request, path: string[]) {
         ),
       }));
     if (path.join("/") === "sessions/revoke") {
-      await requireFreshMfa(actor);
       const id = z.object({ id: z.string().min(1) }).parse(input).id;
+      if (productHostForHost(request.headers.get("host")) === "account") {
+        // Native account_security HTTP owns fresh-MFA, revision CAS, the
+        // family deletion, receipt and audit; no TypeScript write fallback
+        // on the Account audience.
+        return Response.json(
+          canonicalDestinationLinks({
+            data: await nativeAccountSecurityRevoke(request, id),
+          }),
+        );
+      }
+      await requireFreshMfa(actor);
       const env = await runtimeEnv();
       if (
         await executeNativeFirst(

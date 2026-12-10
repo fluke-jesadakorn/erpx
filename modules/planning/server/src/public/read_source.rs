@@ -81,6 +81,12 @@ pub const RD_CAPACITY_ALLOCATED_MINUTES: &str = "capacity.allocated-minutes";
 pub const RD_PACKAGE_OBLIGATIONS: &str = "package.obligations";
 pub const WR_ATTACHMENT_SCENARIO_VERSION_STEP: &str =
     "attachments.planning-scenario-version-step";
+/// Atomic version guard for `planning_scenario` attachment binds. The TS
+/// allow-list in `native-planning-read.ts` already admits this kind; without
+/// a registry entry the owner plan route rejects it, so the retired guard
+/// statement is registered here byte-exactly like its version step sibling.
+pub const RD_GUARD_ATTACHMENT_SCENARIO_VERSION: &str =
+    "attachments.planning-scenario-version-guard";
 pub const CATEGORY_EXECUTIVE_METRICS: &str = "planning.executive-metrics";
 
 pub const RD_EXEC_METRIC_SHORTAGE_OPEN_MONTH: &str = "executive-metrics.planning-shortage-scenarios.open.month";
@@ -575,6 +581,9 @@ const SQL_PACKAGE_OBLIGATIONS: &str = concat!(
 const SQL_WRITE_ATTACHMENT_SCENARIO_VERSION_STEP: &str = concat!(
     "UPDATE planning_scenarios SET version=version+1,updated_at=? ",
     "WHERE id=? AND version=?"
+);
+const SQL_GUARD_ATTACHMENT_SCENARIO_VERSION: &str = concat!(
+    "EXISTS(SELECT 1 FROM planning_scenarios WHERE id=? AND company_id=? AND version=?)"
 );
 
 const SQL_EXEC_METRIC_SHORTAGE_OPEN_MONTH: &str = concat!(
@@ -2045,6 +2054,7 @@ pub const PLANS: &[ReadPlan] = &[
 pub const TAIL_PLANS: &[ReadPlan] = &[
     plan!(RD_ATTACHMENT_SCENARIO_DESCRIPTOR, CATEGORY_ATTACHMENTS, "policyPlanningFacts.readDescriptor", SQL_ATTACHMENT_SCENARIO_DESCRIPTOR, [BindField::RecordId, BindField::CompanyId], READ, []),
     plan!(RD_ATTACHMENT_SCENARIO_OPERATIONAL, CATEGORY_ATTACHMENTS, "OperationalAttachmentPlanningFacts.readModuleScoped", SQL_ATTACHMENT_SCENARIO_OPERATIONAL, [BindField::RecordId, BindField::CompanyId], READ, []),
+    plan!(RD_GUARD_ATTACHMENT_SCENARIO_VERSION, CATEGORY_ATTACHMENTS, "attachmentServicePlanningFacts.versionGuard", SQL_GUARD_ATTACHMENT_SCENARIO_VERSION, [BindField::RecordId, BindField::CompanyId, BindField::Version], RESOURCE_WRITE_READ, []),
     plan!(RD_CAPACITY_OPERATIONS, CATEGORY_CAPACITY, "calculateProductionCapacity.operations", SQL_CAPACITY_OPERATIONS, [BindField::SpecificationId, BindField::CompanyId], READ, ["manufacturing_specification_operations o"]),
     plan!(RD_CAPACITY_CALENDAR, CATEGORY_CAPACITY, "calculateProductionCapacity.calendar", SQL_CAPACITY_CALENDAR, [BindField::ResourceId, BindField::WorkDate], READ, []),
     plan!(RD_CAPACITY_ALLOCATED_MINUTES, CATEGORY_CAPACITY, "calculateProductionCapacity.allocatedMinutes", SQL_CAPACITY_ALLOCATED_MINUTES, [BindField::ResourceId, BindField::WorkDate], READ, []),
@@ -2212,7 +2222,7 @@ mod tests {
 
     #[test]
     fn r3_tail_registry_is_closed_and_exact() {
-        assert_eq!(TAIL_PLANS.len(), 24);
+        assert_eq!(TAIL_PLANS.len(), 25);
         assert_eq!(WRITE_PLANS.len(), 1);
         for kind in tail_kinds() {
             assert!(plan(kind).is_some(), "{kind}");
@@ -2229,6 +2239,16 @@ mod tests {
             &[BindField::Now, BindField::RecordId, BindField::Version]
         );
         assert!(!is_owner_read(WR_ATTACHMENT_SCENARIO_VERSION_STEP));
+        let guard = plan(RD_GUARD_ATTACHMENT_SCENARIO_VERSION).expect("version guard");
+        assert_eq!(
+            guard.sql,
+            "EXISTS(SELECT 1 FROM planning_scenarios WHERE id=? AND company_id=? AND version=?)"
+        );
+        assert_eq!(
+            guard.binds,
+            &[BindField::RecordId, BindField::CompanyId, BindField::Version]
+        );
+        assert!(is_owner_read(RD_GUARD_ATTACHMENT_SCENARIO_VERSION));
         assert!(plan("bogus.tail").is_none());
     }
 
@@ -2236,7 +2256,9 @@ mod tests {
     fn r3_tail_reads_are_select_only_and_disclose_cross_owner_fragments() {
         for entry in TAIL_PLANS {
             assert!(
-                entry.sql.starts_with("SELECT ") || entry.sql.starts_with("WITH "),
+                entry.sql.starts_with("SELECT ")
+                    || entry.sql.starts_with("WITH ")
+                    || entry.sql.starts_with("EXISTS("),
                 "{}: {}",
                 entry.kind,
                 entry.sql

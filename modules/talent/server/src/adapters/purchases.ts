@@ -3,14 +3,13 @@ import { nativeClearCommandAssertions } from '@erpx/collaboration-server/public/
 import {randomUUID} from "node:crypto";
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
 import {iamMutationGuards} from "@erpx/identity-access-server/public/iam-store";
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {workContextGuards,financialConstraintError} from '@erpx/workflow-server/public/command-guards';
 import {holdingResources} from "../../../../../platform/runtime/server/src/public/runtime";
 import {isTransactionalSqlDatabase,type SqlDatabase} from "@erpx/platform-runtime-server/public/runtime/types";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import {flushFinanceDeferredEffects} from "@erpx/finance-server/public/finance-transactions";
 import {nativeStatement} from "@erpx/platform-runtime-server/public/native-plan";
-import {nativeTalentPlan,nativeTalentReadFirst,nativeTalentStatement} from "./native-talent-read";
+import {nativeTalentGuard,nativeTalentPlan,nativeTalentReadFirst,nativeTalentStatement} from "./native-talent-read";
 import {talentHirePeopleSourceReadLocks} from "@erpx/people-payroll-server/public/hire-purchase-sources";
 import {talentPackageEnforcementMode,checkPurchasedCapability,readPurchasedAccesses,companyPurchaseReadLocks,purchaseCommandBoundary,runPurchaseBoundary,purchaseCommandFailure} from "@erpx/commercial-server/public/purchase-command-boundary";
 import type {CapabilityPurpose} from "@erpx/commercial-server/public/rules/packages";
@@ -37,15 +36,16 @@ export async function talentOwnerSourceImage(database:SqlDatabase,actor:WorkCont
  const row=await nativeTalentReadFirst<{image:string}>(kind,values,database);
  return row?.image??null;
 }
-/** Deferred owner-source witness guard. Every owner-source image family now
- * reuses the exact statement planned by the native owner port; the guard still
- * executes on the caller's unit at commit time. */
-export async function talentOwnerSourceWitnessAssertion(database:SqlDatabase,key:string,step:string,actor:WorkContext,target:TalentTarget,witness:string,file=false){
+/** Deferred owner-source witness guard. The native owner port plans the
+ * witness condition (the exact image read plus the fixed witness bind) for
+ * the target family; the guard descriptor still executes on the caller's
+ * unit at commit time and no SQL is composed here. */
+const witnessGuardKind=(target:TalentTarget,file:boolean)=>`talent_gd_${target.kind}_source_image${file?"_file":""}`;
+export function talentOwnerSourceWitnessAssertion(database:SqlDatabase,key:string,step:string,actor:WorkContext,target:TalentTarget,witness:string,file=false){
  const kind=ownerImageKind(target,file);
  if(!kind)throw new ApiError(422,'TALENT_OWNER_IMAGE_KIND_REQUIRED','The owner source image kind is not registered.');
- const native=await nativeTalentPlan(kind,target.kind==="candidate"?[target.id,actor.companyId]:talentOwnerSourceArgs(actor,target));
- const args=[...native.values,witness] as (string|number|null)[];
- return assertion(database,key,step,`(${native.sql})=?`,args);
+ const values=target.kind==="candidate"?[target.id,actor.companyId]:talentOwnerSourceArgs(actor,target);
+ return nativeTalentGuard(database,key,step,witnessGuardKind(target,file),[...values,witness]);
 }
 /** Synchronous original accepted-hire lease retained only for the People
  * Payroll pay-group caller. It returns the same native owner-source lock kind

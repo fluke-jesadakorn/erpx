@@ -499,6 +499,119 @@ mod tests {
         }
     }
 
+    fn metric_sql(projection: LearningMetricProjection, scope: LearningMetricScope<'_>) -> String {
+        let mut query =
+            learning_metric_query(projection, scope, "SELECT ", "count(*)::text value").unwrap();
+        query.push(" GROUP BY 1 ORDER BY 1");
+        query.sql().as_str().to_owned()
+    }
+
+    /// Executive parity pins for the aggregate read. Expected bytes are the
+    /// former TypeScript open-mode planned statements
+    /// (`learning_rd_exec_metric_*_open_*` in `learning-plan-sources.json`)
+    /// modulo the TS splice wrappers (`(SELECT * FROM learning_assignments)`,
+    /// the `organization_nodes` column list) and `?` binds rendered as
+    /// positional `$n`. Labels, joins, scope, predicates, `GROUP BY 1
+    /// ORDER BY 1` and `count(*)::text` are byte-identical.
+    #[test]
+    fn executive_metric_sql_matches_typescript_open_oracle() {
+        let scope = LearningMetricScope {
+            company: "co-1",
+            branch: None,
+            department: None,
+            authority: LearningMetricAuthority::Holding,
+        };
+        let completions = concat!(
+            "SELECT {label} label,count(*)::text value FROM learning_assignments a",
+            " JOIN learning_courses c ON c.id=a.course_id AND c.company_id=a.company_id",
+            " JOIN learning_assignment_events e ON e.assignment_id=a.id",
+            " WHERE a.company_id=$1 AND e.action='complete' AND e.status='completed'",
+            " AND e.created_at>=$2 AND e.created_at<$3 GROUP BY 1 ORDER BY 1",
+        );
+        for (breakdown, label) in [
+            (
+                CompletionBreakdown::Month,
+                "to_char(to_timestamp(e.created_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM')",
+            ),
+            (CompletionBreakdown::Branch, BRANCH_LABEL),
+            (CompletionBreakdown::Department, DEPARTMENT_LABEL),
+        ] {
+            assert_eq!(
+                metric_sql(
+                    LearningMetricProjection::Completions {
+                        from: 10,
+                        to_exclusive: 20,
+                        breakdown,
+                    },
+                    scope,
+                ),
+                completions.replace("{label}", label),
+            );
+        }
+        let overdue = concat!(
+            "SELECT {label} label,count(*)::text value FROM learning_assignments a",
+            " JOIN learning_courses c ON c.id=a.course_id AND c.company_id=a.company_id",
+            " WHERE a.company_id=$1 AND c.required_for IS NOT NULL",
+            " AND a.due_date<to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD')",
+            " AND a.status IN ('assigned','in_progress') GROUP BY 1 ORDER BY 1",
+        );
+        for (breakdown, label) in [
+            (OverdueBreakdown::Course, "c.title"),
+            (OverdueBreakdown::Status, "a.status"),
+            (OverdueBreakdown::Branch, BRANCH_LABEL),
+            (OverdueBreakdown::Department, DEPARTMENT_LABEL),
+        ] {
+            assert_eq!(
+                metric_sql(
+                    LearningMetricProjection::OverdueRequired { breakdown },
+                    scope,
+                ),
+                overdue.replace("{label}", label),
+            );
+        }
+    }
+
+    #[test]
+    fn executive_metric_sql_binds_selected_and_authority_scope() {
+        let scope = LearningMetricScope {
+            company: "co-1",
+            branch: Some("b-selected"),
+            department: Some("d-selected"),
+            authority: LearningMetricAuthority::Department("d-authority"),
+        };
+        assert_eq!(
+            metric_sql(
+                LearningMetricProjection::Completions {
+                    from: 10,
+                    to_exclusive: 20,
+                    breakdown: CompletionBreakdown::Month,
+                },
+                scope,
+            ),
+            concat!(
+                "SELECT to_char(to_timestamp(e.created_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM') label,count(*)::text value",
+                " FROM learning_assignments a JOIN learning_courses c ON c.id=a.course_id AND c.company_id=a.company_id",
+                " JOIN learning_assignment_events e ON e.assignment_id=a.id",
+                " WHERE a.company_id=$1 AND a.branch_id=$2 AND a.department_id=$3 AND a.department_id=$4",
+                " AND e.action='complete' AND e.status='completed' AND e.created_at>=$5 AND e.created_at<$6",
+                " GROUP BY 1 ORDER BY 1",
+            ),
+        );
+        let error = learning_metric_query(
+            LearningMetricProjection::Completions {
+                from: 20,
+                to_exclusive: 20,
+                breakdown: CompletionBreakdown::Month,
+            },
+            scope,
+            "SELECT ",
+            "count(*)::text value",
+        )
+        .err()
+        .unwrap();
+        assert_eq!(error.code, "LEARNING_EVIDENCE_READ_REQUEST_INVALID");
+    }
+
     #[test]
     fn search_predicates_are_owner_local_and_company_scoped() {
         // The search family renders every predicate from fixed owner-local

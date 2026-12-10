@@ -244,6 +244,7 @@ impl PortalAction {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PortalCommandInput {
     pub binding_id: String,
+    #[serde(deserialize_with = "coerced_binding_version")]
     pub expected_binding_version: i64,
     pub action: PortalAction,
     #[serde(default)]
@@ -252,7 +253,136 @@ pub struct PortalCommandInput {
     pub attachment_set_ids: Vec<String>,
 }
 
+/// JS `String.prototype.trim` whitespace (also used by `Number(string)`):
+/// U+FEFF is trimmed and U+0085 (NEL) is not; Rust `char::is_whitespace`
+/// does the reverse on those two points and agrees elsewhere.
+fn js_trim(value: &str) -> &str {
+    value.trim_matches(|c: char| c == '\u{feff}' || (c.is_whitespace() && c != '\u{0085}'))
+}
+
+/// Mirror TS `z.coerce.number()`: JSON scalars coerce through JS `Number`
+/// (`true`→1, `" 3 "`→3, `3.0`→3, `""`→0) and must land on an integer;
+/// `validate` then enforces positive. Non-integral, non-numeric, and
+/// composite values fail deserialization (HTTP 422), as the TS schema does.
+fn coerced_binding_version<'de, D>(deserializer: D) -> Result<i64, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    struct Version;
+
+    impl serde::de::Visitor<'_> for Version {
+        type Value = i64;
+
+        fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("an integer binding version")
+        }
+
+        fn visit_i64<E: serde::de::Error>(self, value: i64) -> Result<i64, E> {
+            Ok(value)
+        }
+
+        fn visit_u64<E: serde::de::Error>(self, value: u64) -> Result<i64, E> {
+            i64::try_from(value).map_err(|_| E::custom("binding version out of range"))
+        }
+
+        fn visit_f64<E: serde::de::Error>(self, value: f64) -> Result<i64, E> {
+            integral(value).ok_or_else(|| E::custom("binding version must be an integer"))
+        }
+
+        fn visit_bool<E: serde::de::Error>(self, value: bool) -> Result<i64, E> {
+            Ok(i64::from(value))
+        }
+
+        fn visit_str<E: serde::de::Error>(self, value: &str) -> Result<i64, E> {
+            coerced_str(value).ok_or_else(|| E::custom("binding version must be an integer"))
+        }
+
+        fn visit_string<E: serde::de::Error>(self, value: String) -> Result<i64, E> {
+            self.visit_str(&value)
+        }
+    }
+
+    deserializer.deserialize_any(Version)
+}
+
+fn integral(value: f64) -> Option<i64> {
+    if value.is_finite()
+        && value.fract() == 0.0
+        && (-9.223_372_036_854_776e18..9.223_372_036_854_776e18).contains(&value)
+    {
+        Some(value as i64)
+    } else {
+        None
+    }
+}
+
+fn coerced_str(raw: &str) -> Option<i64> {
+    let value = js_trim(raw);
+    if value.is_empty() {
+        return Some(0); // JS Number("") is 0; validate rejects non-positive.
+    }
+    if let Some(hex) = value
+        .strip_prefix("0x")
+        .or_else(|| value.strip_prefix("0X"))
+    {
+        return i64::from_str_radix(hex, 16).ok();
+    }
+    if let Some(bin) = value
+        .strip_prefix("0b")
+        .or_else(|| value.strip_prefix("0B"))
+    {
+        return i64::from_str_radix(bin, 2).ok();
+    }
+    if let Some(oct) = value
+        .strip_prefix("0o")
+        .or_else(|| value.strip_prefix("0O"))
+    {
+        return i64::from_str_radix(oct, 8).ok();
+    }
+    // JS decimal grammar only: Rust's parser also accepts inf/NaN words.
+    let bytes = value.as_bytes();
+    let mut index = usize::from(matches!(bytes.first(), Some(b'+' | b'-')));
+    let (mut digits, mut dot) = (0, false);
+    while let Some(&byte) = bytes.get(index) {
+        match byte {
+            b'0'..=b'9' => digits += 1,
+            b'.' if !dot => dot = true,
+            b'e' | b'E' => break,
+            _ => return None,
+        }
+        index += 1;
+    }
+    if digits == 0 {
+        return None;
+    }
+    if matches!(bytes.get(index), Some(b'e' | b'E')) {
+        index += 1 + usize::from(matches!(bytes.get(index + 1), Some(b'+' | b'-')));
+        let start = index;
+        while matches!(bytes.get(index), Some(b'0'..=b'9')) {
+            index += 1;
+        }
+        if index == start {
+            return None;
+        }
+    }
+    if index != bytes.len() {
+        return None;
+    }
+    integral(value.parse().ok()?)
+}
+
 impl PortalCommandInput {
+    /// Mirror the retained TS `portalCommandSchema`: `bindingId` and `note`
+    /// are trimmed before bounds are checked and before either value is
+    /// stored, hashed, or used to look up the binding. Attachment ids are
+    /// not trimmed, matching the schema.
+    pub fn normalized(mut self) -> Result<Self, BusinessError> {
+        self.binding_id = js_trim(&self.binding_id).to_owned();
+        self.note = js_trim(&self.note).to_owned();
+        self.validate()?;
+        Ok(self)
+    }
+
     pub fn validate(&self) -> Result<(), BusinessError> {
         if !bounded(&self.binding_id, MAX_BINDING_ID) {
             return Err(request_invalid());

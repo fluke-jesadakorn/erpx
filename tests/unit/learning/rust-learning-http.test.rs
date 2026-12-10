@@ -4,7 +4,9 @@ use erpx_learning_server::public::learning_http::{
     LearningHttpResponse, LearningHttpTarget, learning_http_router,
 };
 use erpx_learning_server::public::native_lane_31::LearningMetricProjection;
-use erpx_platform_runtime_server::public::http_support::{serde_json, serve};
+use erpx_platform_runtime_server::public::http_support::{
+    HeaderMap, HeaderName, serde_json, serve,
+};
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
 use std::sync::{Arc, Mutex};
 
@@ -318,7 +320,11 @@ async fn executive_metric_router_maps_bounded_aggregate_and_source_requests() {
         r#"{"metric":"overdue-required-learning","breakdown":"branch"}"#,
         r#"{"metric":"overdue-required-learning","breakdown":"department","source":{"label":"Ops","page":1}}"#,
     ] {
-        assert_eq!(http(addr, post(PATH, HOST, None, body)).await.0, 200, "{body}");
+        assert_eq!(
+            http(addr, post(PATH, HOST, None, body)).await.0,
+            200,
+            "{body}"
+        );
     }
 
     for invalid in [
@@ -728,4 +734,239 @@ async fn router_rejects_unknown_scope_bad_keys_bodies_and_queries() {
         seen.lock().unwrap().clone(),
         vec!["detail|learning-assignment-1".to_owned()]
     );
+}
+
+fn header_values(headers: &HeaderMap, name: &'static str) -> String {
+    headers
+        .get_all(HeaderName::from_static(name))
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+/// Records the transport facts composition uses to derive the current
+/// signed context (Host/Holding plus the `x-erpx-context-*` headers and
+/// session cookie) and renders them back as the response context, mirroring
+/// the split between `LearningBackend` (signed proof/context headers) and
+/// `LearningService::executive_metric` (current context plus the
+/// purchased-history access gate) in the composed PostgreSQL fixture. The
+/// owner router must forward those headers untouched and keep the
+/// `accessOnly` gate distinct from aggregate and source-drilldown reads.
+struct ContextProbe {
+    seen: Arc<Mutex<Vec<String>>>,
+}
+
+impl LearningHttpBackend for ContextProbe {
+    fn execute<'a>(
+        &'a self,
+        request: LearningHttpRequest<'a>,
+    ) -> LearningHttpFuture<'a, LearningHttpResponse> {
+        Box::pin(async move {
+            let company = header_values(request.headers, "x-erpx-context-company");
+            let assignment = header_values(request.headers, "x-erpx-context-assignment");
+            let version = header_values(request.headers, "x-erpx-context-assignment-version");
+            let revision = header_values(request.headers, "x-erpx-context-revision");
+            let metric = match &request.command {
+                LearningHttpCommand::ExecutiveMetric {
+                    projection,
+                    source,
+                    access_only,
+                } => {
+                    let base = match projection {
+                        LearningMetricProjection::Completions {
+                            from,
+                            to_exclusive,
+                            breakdown,
+                        } => format!("completions|{from}|{to_exclusive}|{breakdown:?}"),
+                        LearningMetricProjection::OverdueRequired { breakdown } => {
+                            format!("overdue|{breakdown:?}")
+                        }
+                    };
+                    match source {
+                        Some(source) => {
+                            let selection = source.selection();
+                            format!(
+                                "source|{base}|{}|{}|{}|{}",
+                                selection.label,
+                                selection.unit.unwrap_or_default(),
+                                selection.page,
+                                selection.record_id.unwrap_or_default(),
+                            )
+                        }
+                        None if *access_only => format!("access|{base}"),
+                        None => format!("aggregate|{base}"),
+                    }
+                }
+                _ => "other".to_owned(),
+            };
+            self.seen.lock().unwrap().push(format!(
+                "{}|{}|{}|{}|{}|{}|{}|{}",
+                request.host,
+                request.holding_slug,
+                header_values(request.headers, "cookie"),
+                company,
+                assignment,
+                version,
+                revision,
+                metric,
+            ));
+            let revision_value = revision.parse::<i64>().map_or_else(
+                |_| serde_json::json!(revision),
+                |value| serde_json::json!(value),
+            );
+            Ok(LearningHttpResponse {
+                data: match request.command {
+                    LearningHttpCommand::ExecutiveMetric {
+                        access_only: true, ..
+                    } => serde_json::json!({"available": true}),
+                    LearningHttpCommand::ExecutiveMetric {
+                        source: Some(source),
+                        ..
+                    } => serde_json::json!({"rows": [], "page": source.page, "hasNext": false}),
+                    _ => serde_json::json!([{"label": "2025-01", "value": "1"}]),
+                },
+                context: serde_json::json!({
+                    "companyId": company,
+                    "assignmentId": assignment,
+                    "assignmentVersion": version,
+                    "revision": revision_value,
+                }),
+            })
+        })
+    }
+}
+
+fn post_headers(path: &str, host: &str, extra: &str, body: &str) -> String {
+    format!(
+        "POST {path} HTTP/1.1\r\nHost: {host}\r\nContent-Type: application/json\r\n{extra}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    )
+}
+
+#[tokio::test]
+async fn executive_metric_forwards_current_context_and_keeps_access_gate_distinct() {
+    fn seen_len(seen: &Arc<Mutex<Vec<String>>>) -> usize {
+        seen.lock().unwrap().len()
+    }
+
+    const HOST: &str = "acme.example.test";
+    const PATH: &str = "/api/v1/holdings/acme/learning/executive-metric";
+    const CONTEXT: &str = "Cookie: __Host-erpx-product=signed-proof-token\r\nX-Erpx-Context-Company: company\r\nX-Erpx-Context-Assignment: learning-assignment\r\nX-Erpx-Context-Assignment-Version: 3\r\nX-Erpx-Context-Revision: 7\r\n";
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let router = learning_http_router(vec![LearningHttpTarget {
+        host: HOST.into(),
+        holding_slug: "acme".into(),
+        origin: format!("https://{HOST}"),
+        backend: Arc::new(ContextProbe { seen: seen.clone() }),
+    }])
+    .unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let _server = tokio::spawn(async move {
+        let _ = serve(listener, router).await;
+    });
+
+    // Aggregate read: signed-context headers reach the backend untouched
+    // and its rendered current context is returned verbatim.
+    let aggregate =
+        r#"{"metric":"learning-completions","breakdown":"default","from":-100,"toExclusive":0}"#;
+    let (status, body, _) = http(addr, post_headers(PATH, HOST, CONTEXT, aggregate)).await;
+    assert_eq!(status, 200);
+    assert_eq!(
+        body["data"],
+        serde_json::json!([{"label": "2025-01", "value": "1"}])
+    );
+    assert_eq!(
+        body["context"],
+        serde_json::json!({
+            "companyId": "company",
+            "assignmentId": "learning-assignment",
+            "assignmentVersion": "3",
+            "revision": 7,
+        })
+    );
+
+    // Purchased-history access gate: accessOnly (for completions too, not
+    // only overdue) is forwarded as its own command shape, never as data.
+    let access = r#"{"metric":"learning-completions","breakdown":"month","from":100,"toExclusive":200,"accessOnly":true}"#;
+    let (status, body, _) = http(addr, post_headers(PATH, HOST, CONTEXT, access)).await;
+    assert_eq!(status, 200);
+    assert_eq!(body["data"], serde_json::json!({"available": true}));
+    assert_eq!(body["context"]["revision"], 7);
+
+    // Source drill-down: explicit accessOnly=false plus unit/recordId are
+    // forwarded, not rejected or dropped.
+    let source = r#"{"metric":"overdue-required-learning","breakdown":"status","accessOnly":false,"source":{"label":"assigned","unit":"assignments","page":2,"recordId":"assignment-1"}}"#;
+    let (status, body, _) = http(addr, post_headers(PATH, HOST, CONTEXT, source)).await;
+    assert_eq!(status, 200);
+    assert_eq!(body["data"]["page"], 2);
+
+    // Duplicate current-context headers are forwarded untouched (both
+    // values) for the composition backend's unique-header check to reject.
+    let duplicate_revision = CONTEXT.replace(
+        "X-Erpx-Context-Revision: 7\r\n",
+        "X-Erpx-Context-Revision: 7\r\nX-Erpx-Context-Revision: 7\r\n",
+    );
+    let (status, body, _) = http(
+        addr,
+        post_headers(PATH, HOST, &duplicate_revision, aggregate),
+    )
+    .await;
+    assert_eq!(status, 200);
+    assert_eq!(body["context"]["revision"], "7,7");
+
+    assert_eq!(
+        *seen.lock().unwrap(),
+        [
+            "acme.example.test|acme|__Host-erpx-product=signed-proof-token|company|learning-assignment|3|7|aggregate|completions|-100|0|Month",
+            "acme.example.test|acme|__Host-erpx-product=signed-proof-token|company|learning-assignment|3|7|access|completions|100|200|Month",
+            "acme.example.test|acme|__Host-erpx-product=signed-proof-token|company|learning-assignment|3|7|source|overdue|Status|assigned|assignments|2|assignment-1",
+            "acme.example.test|acme|__Host-erpx-product=signed-proof-token|company|learning-assignment|3|7,7|aggregate|completions|-100|0|Month",
+        ]
+    );
+
+    // Boundary-valid source selection still reaches the backend.
+    let boundary = serde_json::json!({
+        "metric": "learning-completions",
+        "breakdown": "month",
+        "from": 100,
+        "toExclusive": 200,
+        "source": {"label": "x".repeat(1024), "unit": "u".repeat(128), "page": 1},
+    })
+    .to_string();
+    let before = seen_len(&seen);
+    let (status, _, _) = http(addr, post_headers(PATH, HOST, CONTEXT, &boundary)).await;
+    assert_eq!(status, 200);
+    assert_eq!(seen_len(&seen), before + 1);
+    let last = seen.lock().unwrap().last().unwrap().clone();
+    assert!(last.contains(&"x".repeat(1024)));
+    assert!(last.contains(&"u".repeat(128)));
+
+    // Every invalid variant is rejected at the router: the backend (and
+    // therefore current-context/purchase authorization) is never invoked.
+    let before = seen_len(&seen);
+    for invalid in [
+        serde_json::json!({"metric":"learning-completions-x","breakdown":"month","from":100,"toExclusive":200}).to_string(),
+        serde_json::json!({"metric":"learning-completions","breakdown":"month","from":100,"toExclusive":200,"accessOnly":true,"source":{"label":"2025-01","page":1}}).to_string(),
+        serde_json::json!({"metric":"learning-completions","breakdown":"month","from":100,"toExclusive":200,"source":{"label":"","page":1}}).to_string(),
+        serde_json::json!({"metric":"learning-completions","breakdown":"month","from":100,"toExclusive":200,"source":{"label":"x".repeat(1025),"page":1}}).to_string(),
+        serde_json::json!({"metric":"learning-completions","breakdown":"month","from":100,"toExclusive":200,"source":{"label":"2025-01","unit":"u".repeat(129),"page":1}}).to_string(),
+        serde_json::json!({"metric":"learning-completions","breakdown":"month","from":100,"toExclusive":200,"source":{"label":"2025-01","page":1,"recordId":"bad id"}}).to_string(),
+        serde_json::json!({"metric":"learning-completions","breakdown":"month","from":100,"toExclusive":200,"source":{"label":"2025-01"}}).to_string(),
+        serde_json::json!({"metric":"learning-completions","breakdown":"month","from":100,"toExclusive":200,"source":{"label":"2025-01","page":1,"companyId":"elsewhere"}}).to_string(),
+    ] {
+        let (status, _, _) = http(addr, post_headers(PATH, HOST, CONTEXT, &invalid)).await;
+        assert_eq!(status, 422, "{invalid}");
+    }
+    let no_content_type = format!(
+        "POST {PATH} HTTP/1.1\r\nHost: {HOST}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{aggregate}",
+        aggregate.len()
+    );
+    assert_eq!(http(addr, no_content_type).await.0, 422);
+    let put = format!(
+        "PUT {PATH} HTTP/1.1\r\nHost: {HOST}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+    );
+    assert_eq!(http(addr, put).await.0, 405);
+    assert_eq!(seen_len(&seen), before);
 }

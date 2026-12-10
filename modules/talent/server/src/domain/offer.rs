@@ -490,6 +490,41 @@ impl OfferMoneySnapshot {
         }
         Ok(())
     }
+    /// Map the Finance producer's retained evidence (minor units as decimal
+    /// strings) into the Talent snapshot, failing closed on any value that
+    /// cannot be represented exactly or does not match the offer amount.
+    /// The composed bridge pins the producer clock to the command's `now`,
+    /// so `captured_at` never exceeds it.
+    pub fn from_evidence(
+        currency_scale: i32,
+        amount_units: &str,
+        usd_units: &str,
+        rate_id: Option<String>,
+        used_latest_fallback: bool,
+        captured_at: i64,
+        amount_minor: i64,
+        now: i64,
+    ) -> Result<Self, BusinessError> {
+        // Finance evidence is integer `to_string` output; only the canonical
+        // decimal form is accepted (no `+`, leading zeros, `-0` or padding).
+        let parsed = |value: &str| -> Result<i64, BusinessError> {
+            let parsed: i64 = value.parse().map_err(|_| readback_invalid())?;
+            if parsed.to_string() != value {
+                return Err(readback_invalid());
+            }
+            Ok(parsed)
+        };
+        let snapshot = Self {
+            currency_scale: i64::from(currency_scale),
+            amount_units: parsed(amount_units)?,
+            usd_units: parsed(usd_units)?,
+            rate_id,
+            used_latest_fallback,
+            captured_at,
+        };
+        snapshot.validate(amount_minor, now)?;
+        Ok(snapshot)
+    }
     pub fn to_json(&self) -> Value {
         json!({
             "currencyScale": self.currency_scale,

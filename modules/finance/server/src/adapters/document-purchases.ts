@@ -32,6 +32,7 @@ import type {CapabilityPurpose} from "@erpx/commercial-server/public/rules/packa
 import {financeSourceAccess} from "@erpx/finance-server/adapters/source-purchases";
 import {standaloneSalesCompletionReceiptQuery} from "@erpx/finance-server/adapters/sales-completion-proof";
 import { clearWorkflowCommandAssertions } from "@erpx/workflow-server/public/command-assertion-effects";
+import {executeWithNativeEffects} from "@erpx/workflow-server/public/native-workflow-evidence";
 
 export type FinanceDocumentKind="invoice"|"journal"|"payment"|"refund"|"supplier-batch";
 const tables={invoice:"finance_invoices",journal:"finance_journals",payment:"finance_payments",refund:"finance_refund_obligations","supplier-batch":"finance_supplier_batches"} as const;
@@ -192,7 +193,7 @@ export async function withFinanceSourceDocuments<Result>(actor:WorkContext,targe
  const execute=async(transaction:SqlDatabase)=>{
   // These closed source commands must establish the owner relation leases
   // before their first receipt/source snapshot, including absent relations.
-  await transaction.batch(financeSourceDocumentReadLocks(transaction,actor.companyId));
+  await executeWithNativeEffects(transaction,financeSourceDocumentReadLocks(transaction,actor.companyId),{db:transaction,companyId:actor.companyId});
   const receipt=await nativeFinanceReadFirst(FINANCE_RD_DOCUMENT_COMMAND_RECEIPT_EXISTS,[command.key,command.operation,actor.userId,actor.companyId],transaction),purpose=receipt?"history" as const:"settle-existing" as const;
   const sources:{kind:FinanceDocumentKind;id:string;capability:string;additionalCapabilities?:readonly string[];commerceProof?:CommerceProof}[]=[];for(const target of [...targets].sort((a,b)=>a.kind.localeCompare(b.kind)||a.id.localeCompare(b.id))){
    if(command.baseCapability){

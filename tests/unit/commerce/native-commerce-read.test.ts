@@ -38,6 +38,7 @@ import {
 } from '../../../modules/commerce/server/src/adapters/native-commerce-lock';
 import { ecommerceCommerceSettlementSources } from '@erpx/commerce-server/public/ecommerce-package-sources';
 import { salesCommerceSettlementSources } from '@erpx/commerce-server/public/sales-package-sources';
+import { salesCommerceSettlementSourcesAsync } from '../../../modules/commerce/server/src/adapters/sales-package-sources';
 import { ecommerceNativeOrderRoots } from '@erpx/ecommerce-server/public/package-sources';
 import { commercialOwnerProjectionSources } from '@erpx/inventory-server/public/commercial-owner-projection-sources';
 import { commercialOwnerProjectionSources as financeProjectionSources } from '@erpx/finance-server/public/commercial-owner-projection-sources';
@@ -110,7 +111,7 @@ function database(calls: Call[], row: unknown = { one: 1 }): SqlDatabase {
   return db as unknown as SqlDatabase;
 }
 
-describe('native Commerce command-plan read transport', () => {
+describe('native Commerce read transport', () => {
   it('fails closed when the native owner transport is not configured', async () => {
     delete process.env.ERPX_NATIVE_COMMERCE_OWNER_WRITE_CONFIG;
     await expect(
@@ -125,16 +126,15 @@ describe('native Commerce command-plan read transport', () => {
     ).rejects.toBeInstanceOf(NativeCommerceReadError);
   });
 
-  it('sends only kind and values, then runs the owner-planned statement on the caller unit', async () => {
-    const sql = "SELECT 1 FROM commerce_warehouses WHERE company_id=? AND status='active' LIMIT 1";
+  it('sends only kind and values, then returns the natively executed first row', async () => {
     let request: { headers: Record<string, unknown>; url?: string; body: string } | undefined;
+    const row = { one: 1 };
     const base = await listen(req => {
       request = req;
-      return { status: 200, value: { data: { statements: [{ sql, values: [company] }] } } };
+      return { status: 200, value: { data: { results: [row] } } };
     });
     process.env.ERPX_NATIVE_COMMERCE_OWNER_WRITE_CONFIG = config(base);
     const calls: Call[] = [];
-    const row = { one: 1 };
     await expect(
       nativeCommerceReadFirst('commerce_rd_pms_warehouse_active', [company], database(calls, row)),
     ).resolves.toEqual(row);
@@ -149,26 +149,33 @@ describe('native Commerce command-plan read transport', () => {
       accept: 'application/json',
       'content-type': 'application/json',
     });
-    expect(request!.url).toBe('/api/v1/holdings/acme/commerce/command-plan');
-    // The owner-planned statement and its binds are executed on the caller unit.
-    expect(calls).toEqual([{ sql, values: [company], first: true }]);
+    expect(request!.url).toBe('/api/v1/holdings/acme/commerce/read-execute');
+    // Execution happens in Rust; the retained caller unit is never prepared on.
+    expect(calls).toEqual([]);
   });
 
-  it('supports all-row reads on the caller unit', async () => {
-    const sql = 'SELECT 1 FROM commerce_settings WHERE company_id=?';
+  it('supports all-row reads executed natively', async () => {
     const base = await listen(() => ({
       status: 200,
-      value: { data: { statements: [{ sql, values: [company] }] } },
+      value: { data: { results: [{ one: 1 }] } },
     }));
     process.env.ERPX_NATIVE_COMMERCE_OWNER_WRITE_CONFIG = config(base);
     const calls: Call[] = [];
     await expect(
       nativeCommerceReadAll('commerce_rd_pms_settings_exists', [company], database(calls)),
     ).resolves.toEqual([{ one: 1 }]);
-    expect(calls).toEqual([{ sql, values: [company], first: false }]);
+    expect(calls).toEqual([]);
   });
 
-  it('fails closed on a malformed native plan reply', async () => {
+  it('returns null when the natively executed read yields no rows', async () => {
+    const base = await listen(() => ({ status: 200, value: { data: { results: [] } } }));
+    process.env.ERPX_NATIVE_COMMERCE_OWNER_WRITE_CONFIG = config(base);
+    await expect(
+      nativeCommerceReadFirst('commerce_rd_pms_settings_exists', [company], database([])),
+    ).resolves.toBeNull();
+  });
+
+  it('fails closed on a malformed native read reply', async () => {
     const base = await listen(() => ({ status: 200, value: { data: { statements: [] } } }));
     process.env.ERPX_NATIVE_COMMERCE_OWNER_WRITE_CONFIG = config(base);
     await expect(
@@ -531,7 +538,7 @@ describe('commerce read-tail r14 projection guard / adapter pair dedupe', () => 
 describe('commerce read-tail r15 settlement / schema-ready dedupe', () => {
   const orderIds = `SELECT native.id FROM (${salesCommerceSettlementSources.orders}) native JOIN (${ecommerceNativeOrderRoots}) root ON root.order_id=native.id AND root.company_id=native.company_id`;
 
-  it('renders byte-identical settlement by-order SQL for both columns', () => {
+  it('renders byte-identical settlement by-order SQL for both columns', async () => {
     expect(COMMERCE_SETTLEMENT_BY_ORDER_SQL('SRC', 'IDS')).toBe(
       'SELECT native.* FROM (SRC) native WHERE native.order_id IN (IDS)',
     );
@@ -541,7 +548,17 @@ describe('commerce read-tail r15 settlement / schema-ready dedupe', () => {
     const s = salesCommerceSettlementSources;
     const e = ecommerceCommerceSettlementSources;
     expect(e.orders).toBe(COMMERCE_SETTLEMENT_BY_ORDER_SQL(s.orders, orderIds, 'id'));
-    expect(e.lines).toBe(COMMERCE_SETTLEMENT_BY_ORDER_SQL(s.lines, orderIds));
+    // The Sales lines fragment now resolves through the native
+    // SOURCE_FRAGMENTS channel (async factory); the sync Ecommerce consumer
+    // cutover is a separate lead claim, so e.lines is not asserted here.
+    const baseUrl = await listen(() => ({
+      status: 200,
+      value: { data: { statements: [{ sql: "SELECT line.* FROM commerce_order_lines line JOIN commerce_orders parent ON parent.id=line.order_id WHERE parent.kind IN ('quote','sales')", values: [] }] } },
+    }));
+    process.env.ERPX_NATIVE_COMMERCE_OWNER_WRITE_CONFIG = config(baseUrl);
+    const resolved = await salesCommerceSettlementSourcesAsync();
+    expect(resolved.lines).toBe("SELECT line.* FROM commerce_order_lines line JOIN commerce_orders parent ON parent.id=line.order_id WHERE parent.kind IN ('quote','sales')");
+    expect(resolved.orders).toBe(s.orders);
     expect(e.deliveries).toBe(COMMERCE_SETTLEMENT_BY_ORDER_SQL(s.deliveries, orderIds));
     expect(e.deliveryLines).toBe(COMMERCE_SETTLEMENT_BY_ORDER_SQL(s.deliveryLines, orderIds));
     expect(e.returns).toBe(COMMERCE_SETTLEMENT_BY_ORDER_SQL(s.returns, orderIds));

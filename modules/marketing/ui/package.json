@@ -12,7 +12,8 @@
     "./adapters/server/native-marketing-wave2": "./src/adapters/server/native-marketing-wave2.ts",
     "./adapters/server/native-marketing-command": "./src/adapters/server/native-marketing-command.ts",
     "./public/native/native-marketing-wave2": "./src/public/native/native-marketing-wave2.ts",
-    "./public/native/native-marketing-command": "./src/public/native/native-marketing-command.ts"
+    "./public/native/native-marketing-command": "./src/public/native/native-marketing-command.ts",
+    "./public/native/native-marketing-public": "./src/public/native/native-marketing-public.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit --project tsconfig.json",

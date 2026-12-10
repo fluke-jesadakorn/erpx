@@ -439,12 +439,18 @@ function validateScope(scope: NativeManufacturingReadScope, invalidScope: () => 
     if (value !== undefined && !Number.isSafeInteger(value)) invalidScope();
   }
   if (scope.full !== undefined && typeof scope.full !== 'boolean') invalidScope();
-  if (scope.engScheduled !== undefined && (typeof scope.engScheduled !== 'string' || scope.engScheduled.length === 0 || scope.engScheduled.length > 32768 || scope.engScheduled.includes('?') || !validateEngScheduled(scope.engScheduled))) invalidScope();
+  // Byte bounds mirror the Rust owner exactly (`String::len`), not JS
+  // code-unit length: every string field below is checked in UTF-8 bytes
+  // (≤200 scope fields, engScheduled ≤32768, witness ≤16384, modules ≤512 —
+  // the closed 33-module registry serializes to at most 407 bytes), so the
+  // 64 KiB plan-body cap holds the worst-case JSON-escaped witness (≤2×16384).
+  const bytes = (s: string) => new TextEncoder().encode(s).length;
+  if (scope.engScheduled !== undefined && (typeof scope.engScheduled !== 'string' || scope.engScheduled.length === 0 || bytes(scope.engScheduled) > 32768 || scope.engScheduled.includes('?') || !validateEngScheduled(scope.engScheduled))) invalidScope();
   for (const value of [scope.id, scope.companyId, scope.branchId, scope.specificationId, scope.orderId, scope.productId, scope.status, scope.userId, scope.assignmentId, scope.module, scope.commandId, scope.operation, scope.recordId, scope.actorId, scope.currency, scope.query, scope.cursorId, scope.departmentId, scope.role, scope.kind, scope.sessionId]) {
-    if (value !== undefined && (value.length === 0 || value.length > 200)) invalidScope();
+    if (value !== undefined && (value.length === 0 || bytes(value) > 200)) invalidScope();
   }
-  if (scope.witness !== undefined && (scope.witness.length === 0 || scope.witness.length > 16384)) invalidScope();
-  if (scope.modulesJson !== undefined && (scope.modulesJson.length === 0 || scope.modulesJson.length > 512)) invalidScope();
+  if (scope.witness !== undefined && (scope.witness.length === 0 || bytes(scope.witness) > 16384)) invalidScope();
+  if (scope.modulesJson !== undefined && (scope.modulesJson.length === 0 || bytes(scope.modulesJson) > 512)) invalidScope();
 }
 
 const MAX_READ_SQL = 16 * 1024;

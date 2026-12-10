@@ -36,8 +36,6 @@ fn invalid() -> BusinessError {
 // now authored by this owner, byte-for-byte, so the consumer composes no SQL.
 // The caller still executes these on its own serializable PoolClient, so the
 // snapshot `FOR UPDATE` and the advisory locks stay in the caller's unit.
-const SUCCESSFUL_PLATFORM_METER_SQL: &str = r####"SELECT * FROM (SELECT "holding_id","month","source_key","company_id","company_name","branch_id","branch_name","meter_kind","funding_source","pricing_status","quantity","input_tokens","output_tokens","average_daily_bytes","active_at_period_end","snapshot_id","request_status","gateway_status","provider","model","units_json","cost_status","verified_cost_satang","cost_evidence_key","cost_reconciled_at","active_from","active_until","byte_milliseconds" FROM billing_usage_meters) billing_usage_meters WHERE holding_id=$1 AND month=$2 AND source_key=$3
-           AND meter_kind='ai' AND funding_source='erpx' AND request_status='succeeded'"####;
 const TARGET_SNAPSHOT_LOCK_SQL: &str = r####"SELECT snapshot_id FROM (SELECT "holding_id","month","snapshot_id","refreshed_at","source_count","ai_coverage","storage_coverage","unreconciled_originals","seat_coverage","seat_source_count","active_seat_count","active_seat_observed_at" FROM billing_usage_snapshots) billing_usage_snapshots WHERE holding_id=$1 AND month=$2 FOR UPDATE"####;
 const ADVISORY_XACT_LOCK_SQL: &str = r####"SELECT pg_advisory_xact_lock(hashtextextended($1,0))"####;
 const ADVISORY_UNLOCK_SQL: &str = r####"SELECT pg_advisory_unlock(hashtextextended($1,0))"####;
@@ -55,26 +53,12 @@ fn sql(kind: &str) -> Option<&'static str> {
         BETA_CUSTOMER => r####"SELECT customer_id FROM beta_billing WHERE holding_id=?"####,
         BETA_INBOX_STATE => r####"SELECT state FROM stripe_inbox WHERE id=?"####,
         BETA_LEGACY_CUSTOMER => r####"SELECT holding_id FROM beta_billing WHERE customer_id=?"####,
-        FORECAST_CURRENT_PRICE => r####"SELECT * FROM billing_target_prices
-        WHERE rating_enabled=TRUE AND seat_terms_status='defined' AND base_monthly_satang=0
-          AND included_seats=0 AND seat_monthly_satang IS NOT NULL
-          AND storage_allowance_mode='per_paid_seat_time' AND effective_month<=$1
-        ORDER BY effective_month DESC,id DESC LIMIT 1"####,
-        FORECAST_FUTURE_PRICE => r####"SELECT * FROM billing_target_prices
-        WHERE rating_enabled=TRUE AND seat_terms_status='defined' AND base_monthly_satang=0
-          AND included_seats=0 AND seat_monthly_satang IS NOT NULL
-          AND storage_allowance_mode='per_paid_seat_time' AND effective_month>$1
-        ORDER BY effective_month ASC,id ASC LIMIT 1"####,
         // Same owner-authored result set as `forecast_read::usage_snapshot`:
         // the retired TS path wrapped this projection in a no-op Commercial
         // subquery, so the owner now authors the read directly.
         FORECAST_USAGE_SNAPSHOT => r####"SELECT snapshot_id,refreshed_at,source_count,storage_coverage,
          active_seat_count,active_seat_observed_at FROM billing_usage_snapshots
          WHERE holding_id=$1 AND month=$2"####,
-        // Same owner-authored result set as `forecast_read::retained_storage_totals`.
-        FORECAST_RETAINED_STORAGE_TOTALS => r####"SELECT COUNT(*)::text row_count,
-         COALESCE(SUM(quantity) FILTER (WHERE meter_kind='storage' AND active_at_period_end),0)::text active_original_bytes
-         FROM billing_usage_meters WHERE holding_id=$1 AND month=$2 AND snapshot_id=$3"####,
         TARGET_ROLLOUT_EFFECTIVE_PRICE => r####"SELECT id,included_original_bytes,seat_terms_status,rating_enabled
       FROM billing_target_prices WHERE effective_month<=$1
       ORDER BY effective_month DESC,id DESC LIMIT 1"####,
@@ -97,7 +81,6 @@ fn sql(kind: &str) -> Option<&'static str> {
         EVIDENCE_EVENT_QUARANTINED => r####"INSERT INTO billing_evidence_events(id,evidence_id,holding_id,actor,action,details_json,created_at) VALUES($1,$2,$3,$4,'file.quarantined',$5,$6) ON CONFLICT(id) DO NOTHING"####,
         EVIDENCE_SCOPED_READ => r####"SELECT * FROM billing_evidence WHERE id=$1 AND holding_id=$2"####,
         EVIDENCE_EXISTING_READ => r####"SELECT * FROM billing_evidence WHERE id=$1"####,
-        AVAILABLE_EVIDENCE => r####"SELECT 1 FROM billing_evidence WHERE id=$1 AND holding_id=$2 AND source_state='available'"####,
         BILLING_ACCOUNT_EXISTS => r####"SELECT 1 FROM billing_accounts WHERE holding_id=$1"####,
         SCAN_SOURCE => r####"SELECT * FROM billing_evidence WHERE id=$1"####,
         APP_FINANCE_PROJECTION => r####"SELECT invoice_satang,receivable_satang,received_satang,reversed_satang,credited_satang,stripe_status,synced_at FROM billing_test_finance_projection WHERE billing_invoice_id=$1 AND customer_holding_id=$2"####,
@@ -171,31 +154,6 @@ fn sql(kind: &str) -> Option<&'static str> {
         ASSIGN_TARGET_PRICE => r####"INSERT INTO billing_target_assignments
              (holding_id,effective_month,price_id,mode,service_started_at,assigned_by,reason,created_at)
            VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT DO NOTHING RETURNING holding_id"####,
-        RECORD_PROVIDER_COST => r####"INSERT INTO billing_target_provider_costs
-           (holding_id,month,source_key,provider,statement_id,original_currency,original_minor,
-            fx_numerator,fx_denominator,provider_cost_satang,evidence_id,verified_by,verified_at)
-           VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)"####,
-        RECORD_PROVIDER_STATEMENT => r####"INSERT INTO billing_target_statements
-           (holding_id,month,provider,statement_id,evidence_id,provider_total_minor,
-            original_currency,reconciled_total_minor,verified_by,verified_at)
-           VALUES($1,$2,$3,$4,$5,$6,$7,$7,$8,$9) ON CONFLICT DO NOTHING RETURNING holding_id"####,
-        RECORD_OPERATING_COST => r####"INSERT INTO billing_target_operating_costs
-           (holding_id,month,category,amount_satang,evidence_id,verified_by,verified_at)
-           VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING RETURNING holding_id"####,
-        RECORD_CAPACITY_REVIEW => r####"INSERT INTO billing_target_capacity_reviews
-           (holding_id,effective_month,projected_original_bytes,primary_available_bytes,
-            backup_available_bytes,reserved_bytes,company_limit_bytes,evidence_id,
-            approved_by,reason,approved_at)
-           VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
-           ON CONFLICT DO NOTHING RETURNING holding_id"####,
-        RECORD_ROLLOUT_APPROVAL => r####"INSERT INTO billing_target_rollout_approvals
-           (holding_id,effective_month,shadow_month_1,shadow_month_2,
-            minimum_margin_bps,approved_by,reason,approved_at)
-           VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT DO NOTHING RETURNING holding_id"####,
-        RECORD_TARGET_EXTRA => r####"INSERT INTO billing_target_extras
-           (id,holding_id,month,kind,description,amount_satang,service_start,service_end,
-            evidence_id,approved_by,approval_reason,approved_at)
-           VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)"####,
         ENROLL_TARGET => r####"INSERT INTO billing_enrollments(id,holding_id,plan_id,started_at) VALUES($1,$2,'platform_usage',$3)"####,
         INSERT_TARGET_INVOICE => r####"INSERT INTO billing_invoices
            (id,holding_id,period_id,kind,total_satang,lines_json,payment_mode,created_at,
@@ -205,12 +163,9 @@ fn sql(kind: &str) -> Option<&'static str> {
            approved_at=$4,approval_reason=$5,invoice_id=$6
            WHERE holding_id=$1 AND month=$2 AND state='ready'"####,
         QUEUE_TARGET_ISSUE => r####"INSERT INTO billing_jobs(id,holding_id,invoice_id,kind,next_at,created_at) VALUES($1,$2,$3,'issue',$4,$4)"####,
-        RETRY_LEGACY_EVENT => r####"UPDATE stripe_inbox SET next_at=$2 WHERE id=$1 AND state='pending' AND payload_json::jsonb #>> '{data,object,customer}'=(SELECT customer_id FROM billing_accounts WHERE holding_id=$3) RETURNING id"####,
-        RETRY_JOB => r####"UPDATE billing_jobs SET state='pending',next_at=$2 WHERE id=$1"####,
         INCREMENT_ACCOUNT_VERSION => r####"UPDATE billing_accounts SET version=version+1 WHERE holding_id=$1"####,
         RECORD_COMMAND_AUDIT => r####"INSERT INTO billing_audit VALUES($1,$2,$3,$4,$5,$6,$7)"####,
         RECORD_COMMAND_RECEIPT => r####"INSERT INTO billing_receipts VALUES($1,$2,$3,$4)"####,
-        BILLING_RD_SUCCESSFUL_PLATFORM_METER => SUCCESSFUL_PLATFORM_METER_SQL,
         BILLING_RD_TARGET_SNAPSHOT_LOCK => TARGET_SNAPSHOT_LOCK_SQL,
         BILLING_RD_ADVISORY_XACT_LOCK => ADVISORY_XACT_LOCK_SQL,
         BILLING_RD_ADVISORY_UNLOCK => ADVISORY_UNLOCK_SQL,
@@ -402,6 +357,32 @@ mod tests {
         assert_eq!(placeholder_count("UPDATE t SET a=$2 WHERE id=$1"), 2);
     }
     #[test]
+    fn retired_native_command_kinds_stay_rejected() {
+        // Duplicates retired fail-closed when the native owner commands
+        // (target provider/evidence, retry job, forecast read) took over.
+        let holding = HoldingId::new("h001").unwrap();
+        for kind in [
+            "available_evidence",
+            "billing_rd_successful_platform_meter",
+            "forecast_current_price",
+            "forecast_future_price",
+            "forecast_retained_storage_totals",
+            "record_capacity_review",
+            "record_operating_cost",
+            "record_provider_cost",
+            "record_provider_statement",
+            "record_rollout_approval",
+            "record_target_extra",
+            "retry_job",
+            "retry_legacy_event",
+        ] {
+            assert!(OwnerWriteKind::parse(kind).is_err(), "{kind}");
+            assert!(billing_owner_statement(&holding, &BillingOwnerWriteInput {
+                kind: kind.into(), values: vec![], now: 1,
+            }).is_err(), "{kind}");
+        }
+    }
+    #[test]
     fn statement_rejects_unknown_kind_and_wrong_value_count() {
         let holding = HoldingId::new("h001").unwrap();
         assert!(billing_owner_statement(&holding, &BillingOwnerWriteInput {
@@ -468,43 +449,6 @@ mod tests {
         }
     }
     #[test]
-    fn forecast_price_reads_are_owner_authored_and_fully_bound() {
-        let holding = HoldingId::new("h001").unwrap();
-        for (kind, sql) in [
-            (
-                FORECAST_CURRENT_PRICE,
-                "SELECT * FROM billing_target_prices\n        WHERE rating_enabled=TRUE AND seat_terms_status='defined' AND base_monthly_satang=0\n          AND included_seats=0 AND seat_monthly_satang IS NOT NULL\n          AND storage_allowance_mode='per_paid_seat_time' AND effective_month<=$1\n        ORDER BY effective_month DESC,id DESC LIMIT 1",
-            ),
-            (
-                FORECAST_FUTURE_PRICE,
-                "SELECT * FROM billing_target_prices\n        WHERE rating_enabled=TRUE AND seat_terms_status='defined' AND base_monthly_satang=0\n          AND included_seats=0 AND seat_monthly_satang IS NOT NULL\n          AND storage_allowance_mode='per_paid_seat_time' AND effective_month>$1\n        ORDER BY effective_month ASC,id ASC LIMIT 1",
-            ),
-        ] {
-            let statement = billing_owner_statement(&holding, &BillingOwnerWriteInput {
-                kind: kind.into(),
-                values: vec![serde_json::json!("2027-02")],
-                now: 1,
-            })
-            .unwrap_or_else(|_| panic!("{kind} is an allow-listed owner read kind"));
-            assert_eq!(statement.sql, sql);
-            assert_eq!(statement.values, vec![serde_json::json!("2027-02")]);
-            // A missing or extra forecast month bind cannot widen an owner read.
-            assert!(billing_owner_statement(&holding, &BillingOwnerWriteInput {
-                kind: kind.into(),
-                values: vec![],
-                now: 1,
-            })
-            .is_err());
-            assert!(billing_owner_statement(&holding, &BillingOwnerWriteInput {
-                kind: kind.into(),
-                values: vec![serde_json::json!("2027-02"), serde_json::json!("h001")],
-                now: 1,
-            })
-            .is_err());
-        }
-        assert_ne!(FORECAST_CURRENT_PRICE, FORECAST_FUTURE_PRICE);
-    }
-    #[test]
     fn forecast_usage_reads_are_owner_authored_and_fully_bound() {
         let holding = HoldingId::new("h001").unwrap();
         for (kind, sql, values, wrong) in [
@@ -513,12 +457,6 @@ mod tests {
                 "SELECT snapshot_id,refreshed_at,source_count,storage_coverage,\n         active_seat_count,active_seat_observed_at FROM billing_usage_snapshots\n         WHERE holding_id=$1 AND month=$2",
                 vec![serde_json::json!("h001"), serde_json::json!("2027-01")],
                 vec![serde_json::json!("h001")],
-            ),
-            (
-                FORECAST_RETAINED_STORAGE_TOTALS,
-                "SELECT COUNT(*)::text row_count,\n         COALESCE(SUM(quantity) FILTER (WHERE meter_kind='storage' AND active_at_period_end),0)::text active_original_bytes\n         FROM billing_usage_meters WHERE holding_id=$1 AND month=$2 AND snapshot_id=$3",
-                vec![serde_json::json!("h001"), serde_json::json!("2027-01"), serde_json::json!("snap-1")],
-                vec![serde_json::json!("h001"), serde_json::json!("2027-01")],
             ),
         ] {
             let statement = billing_owner_statement(&holding, &BillingOwnerWriteInput {
@@ -537,7 +475,6 @@ mod tests {
             })
             .is_err());
         }
-        assert_ne!(FORECAST_USAGE_SNAPSHOT, FORECAST_RETAINED_STORAGE_TOTALS);
     }
     #[test]
     fn target_rollout_price_and_shadow_period_reads_are_owner_authored_and_fully_bound() {
@@ -1221,18 +1158,12 @@ mod tests {
     #[test]
     fn r37_read_kinds_are_owner_authored_fully_bound_and_lock_safe() {
         let holding = HoldingId::new("h001").unwrap();
-        let meter_values = vec![
-            serde_json::json!("h001"),
-            serde_json::json!("2026-01"),
-            serde_json::json!("src-1"),
-        ];
         let snapshot_values = vec![
             serde_json::json!("h001"),
             serde_json::json!("2026-01"),
         ];
         let lock_values = vec![serde_json::json!("billing:h001")];
         for (kind, values, expected) in [
-            (BILLING_RD_SUCCESSFUL_PLATFORM_METER, meter_values.clone(), SUCCESSFUL_PLATFORM_METER_SQL),
             (BILLING_RD_TARGET_SNAPSHOT_LOCK, snapshot_values.clone(), TARGET_SNAPSHOT_LOCK_SQL),
             (BILLING_RD_ADVISORY_XACT_LOCK, lock_values.clone(), ADVISORY_XACT_LOCK_SQL),
             (BILLING_RD_ADVISORY_UNLOCK, lock_values.clone(), ADVISORY_UNLOCK_SQL),
@@ -1262,7 +1193,6 @@ mod tests {
         }
         // The commercial subqueries are authored byte-for-byte by this owner;
         // the caller adds no SQL text of its own.
-        assert!(SUCCESSFUL_PLATFORM_METER_SQL.contains(r#"SELECT "holding_id","month","source_key","company_id","company_name","branch_id","branch_name","meter_kind","funding_source","pricing_status","quantity","input_tokens","output_tokens","average_daily_bytes","active_at_period_end","snapshot_id","request_status","gateway_status","provider","model","units_json","cost_status","verified_cost_satang","cost_evidence_key","cost_reconciled_at","active_from","active_until","byte_milliseconds" FROM billing_usage_meters"#));
         assert!(TARGET_SNAPSHOT_LOCK_SQL.contains(r#"SELECT "holding_id","month","snapshot_id","refreshed_at","source_count","ai_coverage","storage_coverage","unreconciled_originals","seat_coverage","seat_source_count","active_seat_count","active_seat_observed_at" FROM billing_usage_snapshots"#));
         // The snapshot read keeps its lock in the owner SQL; advisory lock and
         // unlock are distinct kinds so a caller cannot swap their shapes.

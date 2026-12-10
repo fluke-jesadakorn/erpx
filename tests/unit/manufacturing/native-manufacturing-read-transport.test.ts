@@ -8,6 +8,7 @@ import {
   nativeManufacturingReadAll,
   MANUFACTURING_GUARD_APPROVED_SPECIFICATION,
   MANUFACTURING_GUARD_ATTACHMENT_PURCHASE_SOURCE,
+  MANUFACTURING_RD_ATTACHMENT_PURCHASE_ALLOWED_READ,
   MANUFACTURING_RD_SPECIFICATIONS,
   MANUFACTURING_RD_ORDERS,
   MANUFACTURING_RD_SPECIFICATION,
@@ -243,6 +244,27 @@ describe('native Manufacturing read-plan transport', () => {
     })));
     await expect(nativeManufacturingGuardPlan(MANUFACTURING_GUARD_ATTACHMENT_PURCHASE_SOURCE, { witness: 'w', modulesJson: '[]' }))
       .rejects.toMatchObject({ code: 'MANUFACTURING_NATIVE_READ_UNAVAILABLE' });
+  });
+
+  it('rejects oversized or empty witness/modules binds before any fetch', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('must not fetch'); }));
+    const wideWitness = { witness: 'w'.repeat(16385), modulesJson: '[]' };
+    await expect(nativeManufacturingPlan(MANUFACTURING_RD_ATTACHMENT_PURCHASE_ALLOWED_READ, wideWitness))
+      .rejects.toMatchObject({ code: 'MANUFACTURING_READ_PLAN_INVALID' });
+    await expect(nativeManufacturingGuardPlan(MANUFACTURING_GUARD_ATTACHMENT_PURCHASE_SOURCE, wideWitness))
+      .rejects.toMatchObject({ code: 'MANUFACTURING_GUARD_PLAN_INVALID' });
+    await expect(nativeManufacturingPlan(MANUFACTURING_RD_ATTACHMENT_PURCHASE_ALLOWED_READ, { witness: 'w', modulesJson: 'x'.repeat(513) }))
+      .rejects.toMatchObject({ code: 'MANUFACTURING_READ_PLAN_INVALID' });
+    await expect(nativeManufacturingPlan(MANUFACTURING_RD_ATTACHMENT_PURCHASE_ALLOWED_READ, { witness: '', modulesJson: '[]' }))
+      .rejects.toMatchObject({ code: 'MANUFACTURING_READ_PLAN_INVALID' });
+    await expect(nativeManufacturingPlan(MANUFACTURING_RD_ATTACHMENT_PURCHASE_ALLOWED_READ, { witness: 'w', modulesJson: '' }))
+      .rejects.toMatchObject({ code: 'MANUFACTURING_READ_PLAN_INVALID' });
+    // Byte (Rust `String::len`) bounds, not JS code-unit length: 'é' is
+    // 2 UTF-8 bytes, so these pass a char-count check but exceed the owner cap.
+    await expect(nativeManufacturingPlan(MANUFACTURING_RD_ATTACHMENT_PURCHASE_ALLOWED_READ, { witness: 'é'.repeat(8193), modulesJson: '[]' }))
+      .rejects.toMatchObject({ code: 'MANUFACTURING_READ_PLAN_INVALID' });
+    await expect(nativeManufacturingPlan(MANUFACTURING_RD_SPECIFICATIONS, { companyId: 'é'.repeat(101) }))
+      .rejects.toMatchObject({ code: 'MANUFACTURING_READ_PLAN_INVALID' });
   });
 
   it('rejects malformed configuration before any fetch', async () => {

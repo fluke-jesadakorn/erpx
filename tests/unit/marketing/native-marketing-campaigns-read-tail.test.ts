@@ -173,36 +173,35 @@ describe('Marketing owner-local campaign read tail', () => {
     const predicate = 'SELECT 1 FROM marketing_campaigns WHERE id=? AND company_id=?';
     // r56 deleted the TS wrapper: the owner read port owns the exact statement
     // and both consumers now run it on their own Holding transaction.
-    for (const consumer of [submission, campaigns]) {
+    for (const consumer of [campaigns]) {
       expect(consumer).toContain('MARKETING_RD_CAMPAIGN_EXISTS');
       expect(consumer).not.toContain('campaign-existence');
       expect(consumer).not.toContain(predicate);
     }
-    expect(submission).toContain('nativeMarketingReadFirst<Record<string,unknown>>(MARKETING_RD_CAMPAIGN_EXISTS,{campaignId:id,companyId},db)');
+    // The public-submission consumer retired to the native submission route,
+    // which re-derives campaign existence inside the owner transaction.
+    expect(submission).toContain('submitNativeMarketingPublicSubmission');
+    expect(submission).not.toContain('MARKETING_RD_CAMPAIGN_EXISTS');
+    expect(submission).not.toContain('campaign-existence');
+    expect(submission).not.toContain(predicate);
     expect(campaigns).toContain('nativeMarketingPlan(MARKETING_RD_CAMPAIGN_EXISTS)');
     expect(campaigns).toContain('`EXISTS(${exists.sql})`');
     expect(campaigns).toContain('[i.campaignId,a.companyId]');
   });
 
-  it('keeps one fixed owner projection for executive evidence row reads', async () => {
+  it('routes executive evidence row reads through the native owner port', async () => {
     const { readFile } = await import('node:fs/promises');
     const base = new URL('../../../modules/marketing/server/src/adapters/', import.meta.url);
-    const helper = await readFile(new URL('executive-evidence-rows.ts', base), 'utf8');
     const evidence = await readFile(new URL('executive-evidence-sources.ts', base), 'utf8');
     const workspace = await readFile(new URL('marketing.ts', base), 'utf8');
 
     const candidatePredicate = 'SELECT c.id,c.contact_name,c.status,c.form_version,c.version,c.created_at,c.updated_at,c.branch_id,c.department_id,f.name form_name';
     const eventPredicate = 'SELECT e.id,e.candidate_id,e.event_type,e.channel,e.version event_version,e.created_at,c.contact_name,c.status candidate_status,c.version candidate_version,c.branch_id,c.department_id,f.name form_name';
-    // r42 merges both tails into one closed-variant builder; r47 folds its
-    // SELECT head into the shared renderer. One asset join and the two
-    // owner-local column lists remain.
-    expect(helper.match(/SELECT/g)).toBeNull();
-    expect(helper).toContain('marketingSelectHeadSql(');
-    expect(helper.match(/ JOIN marketing_assets f ON f.id=c.form_id AND f.company_id=c.company_id/g)).toHaveLength(1);
-    expect(helper).toContain('export function marketingEvidenceCandidateRows');
-    expect(helper).toContain('export function marketingEvidenceEventRows');
-    expect(helper).toContain(candidatePredicate.slice('SELECT '.length));
-    expect(helper).toContain(eventPredicate.slice('SELECT '.length));
+    // Both evidence-row consumers retired to the native owner port (r42/r47
+    // folded tails, then the search/workspace cutover), so the shared TS row
+    // builder lost its last consumer and was deleted; the native registry
+    // owns the candidate/event projections.
+    await expect(readFile(new URL('executive-evidence-rows.ts', base), 'utf8')).rejects.toThrow();
 
     for (const consumer of [evidence, workspace]) {
       expect(consumer).not.toContain(candidatePredicate);
@@ -213,9 +212,6 @@ describe('Marketing owner-local campaign read tail', () => {
     expect(evidence).not.toContain('marketingEvidenceEventRows');
     expect(evidence).toContain('MARKETING_RD_EVIDENCE_SEARCH_CANDIDATE_OPEN_DEFAULT');
     expect(evidence).toContain('MARKETING_RD_EVIDENCE_SEARCH_EVENT_ENFORCED_QUERY_CURSOR');
-    // The workspace evidence reads and the executive search reader both
-    // retired to the native owner port; the shared row builders above stay
-    // as the pinned owner-local projection.
     expect(workspace).not.toContain("marketingEvidenceCandidateRows('marketing_lead_candidates')");
     expect(workspace).not.toContain("marketingEvidenceEventRows('marketing_lead_candidates')");
     expect(workspace).toContain('MARKETING_RD_EVIDENCE_CANDIDATE');

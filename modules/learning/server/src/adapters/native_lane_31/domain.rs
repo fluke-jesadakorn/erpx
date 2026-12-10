@@ -411,4 +411,25 @@ mod tests {
         assert!(value.get("version").is_none());
         assert_eq!(value["course_title"], "Safety");
     }
+
+    #[test]
+    fn pins_executive_metric_wire_shape() {
+        let row = LearningMetricRow {
+            label: "2025-01".into(),
+            value: "2".into(),
+        };
+        assert_eq!(
+            serde_json::to_value(&row).unwrap(),
+            serde_json::json!({"label": "2025-01", "value": "2"}),
+        );
+        let page = LearningMetricSourcePage {
+            rows: Vec::new(),
+            page: 2,
+            has_next: true,
+        };
+        assert_eq!(
+            serde_json::to_value(&page).unwrap(),
+            serde_json::json!({"rows": [], "page": 2, "hasNext": true}),
+        );
+    }
 }

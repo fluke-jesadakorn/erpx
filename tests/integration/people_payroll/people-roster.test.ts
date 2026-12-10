@@ -4,7 +4,6 @@ import { env, applyMigrations } from "../../support/runtime-env";
 import { seedExpenseCompany } from "../../../fixtures/expenses/company";
 import { escalateRosterCoverage, rosterCommand, rosterData, rosterNotificationLink } from "@erpx/people-payroll-server/public/people-roster";
 import { rosterMonday, addDays } from "@erpx/people-payroll-ui/lib/people-roster";
-import { rosterPositionExitStatements } from "../../support/people_payroll/roster-exit-fixture";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import { prepareLocalBrowserRosterExample } from "../../../fixtures/people_payroll/builders/local-browser-roster-directory";
 import { packageGrantStore, readCompanyPackageGrants } from "@erpx/commercial-server/public/package-grants";
@@ -355,19 +354,13 @@ it("does not grant roster management to a browser fixture's ordinary worker", as
   expect((await db.prepare("SELECT count(*)::int n FROM people_roster_weeks WHERE company_id=?").bind(f.company).first<{ n: number }>())?.n).toBe(0);
 });
 
-it("releases future assignments and closes pending requests with a Position exit", async () => {
+// Position-exit release/invalidation/notices are staged natively by
+// roster_position_exit_postgres (Rust); this TS suite only proves the
+// roster_required flip closes new Roster staff work.
+it("closes new roster staff work after a Position exit flips roster_required", async () => {
   const s=await setup();
-  const request=await swap(s);
   const engagement=`eng-${f.claimant.userId}`;
-  const exitSteps=[
-    db.prepare("UPDATE organization_positions SET roster_required=0 WHERE id=(SELECT position_id FROM hr_engagements WHERE id=?)").bind(engagement),
-    ...rosterPositionExitStatements(db,f.manager,[engagement],key(),"Moved to backoffice"),
-  ];
-  await db.batch(exitSteps);
-  const assignment=await db.prepare("SELECT state FROM people_roster_assignments WHERE id=?").bind(s.aa.id).first<{state:string}>();
-  const pending=await db.prepare("SELECT state FROM people_roster_requests WHERE id=?").bind(request.id).first<{state:string}>();
-  expect(assignment?.state).toBe("released");
-  expect(pending?.state).toBe("invalidated");
+  await db.prepare("UPDATE organization_positions SET roster_required=0 WHERE id=(SELECT position_id FROM hr_engagements WHERE id=?)").bind(engagement).run();
   await expect(command({action:"request.create",kind:"extra",targetShiftId:s.c.id,reason:"Cover this"},f.claimant)).rejects.toMatchObject({code:"ROSTER_STAFF"});
 });
 

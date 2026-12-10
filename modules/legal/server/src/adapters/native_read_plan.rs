@@ -1694,9 +1694,17 @@ const RECORD_ENG_KINDS: [&str; 4] = [
     LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_ENG,
 ];
 
-/// Work-purchases ANY kinds: the variable IN-list collapses to one
-/// comma-joined text bind at position 1 (`source.work_id = ANY(...)`),
-/// validated token-wise by the work branch in `plan_legal_read`.
+/// Work-purchases id-list slot (retire.legal.work-purchases-inlist): the
+/// retired variable-length IN-list is ONE comma-joined text bind at
+/// position 1 (`source.work_id = ANY(string_to_array(?::text,','))`) in
+/// all 14 work kinds (TRUE/prod here, built and eng below), so the bind
+/// count stays arity-invariant (n-vis 8, r-vis 9) for any n>=1. This ANY
+/// rewrite is the slot design instead of a moduleCount-style IN
+/// expansion: records caps its generated IN-list at 1..128 and
+/// regenerates the statement per arity, while work ids are unbounded, so
+/// the only bounds here are token-wise (non-empty, total <=1MiB, token
+/// 1..200; see `valid_id_list_text`), mirrored by `validIdListText` in
+/// `native-legal-read.ts`.
 const WORK_KINDS: [&str; 8] = [
     LEGAL_RD_WORK_ROWS_N_ENF,
     LEGAL_RD_WORK_ROWS_N_MGR,
@@ -1731,6 +1739,10 @@ const WORK_ENG_KINDS: [&str; 2] = [LEGAL_RD_WORK_ROWS_N_ENG, LEGAL_RD_WORK_ROWS_
 
 /// Executive-metric fragment templates: visibility and purchase segments are
 /// planner-reconstructed from trailing fragment binds (stripped on return).
+/// Census (retire.legal.remaining-misc-sites): 5 kinds x 2 vis x
+/// (open + enf/mgr x prod/built/eng) with label multiplicity = 112 caller
+/// shapes (144 planner shapes incl. TRUE-scheduled enf/mgr); no per-shape
+/// kinds are exploded.
 const METRIC_FRAGMENT_KINDS: [&str; 5] = [
     LEGAL_RD_METRIC_RECORDS,
     LEGAL_RD_METRIC_CONTRACT_VALUE,
@@ -1742,7 +1754,10 @@ const METRIC_FRAGMENT_KINDS: [&str; 5] = [
 /// Metric kinds whose template carries a `__LABEL__` slot.
 const METRIC_LABEL_KINDS: [&str; 2] = [LEGAL_RD_METRIC_OBLIGATIONS, LEGAL_RD_METRIC_HOLDS];
 
-/// Operations registerRows fragment templates (open + enf).
+/// Operations registerRows fragment templates (open + enf). Census
+/// (retire.legal.remaining-misc-sites): 12 tables x 2 vis x
+/// (open + enf/mgr x prod/built/eng) = 168 caller shapes (216 planner
+/// shapes incl. TRUE-scheduled enf/mgr); no per-shape kinds are exploded.
 const OPS_FRAGMENT_KINDS: [&str; 2] = [
     LEGAL_RD_OPS_REGISTER_ROWS_OPEN,
     LEGAL_RD_OPS_REGISTER_ROWS_ENF,
@@ -2115,10 +2130,6 @@ fn plan_built(
     })
 }
 
-/// Validate the work-purchases ANY text bind: a non-empty comma-joined id
-/// list whose every token is a non-empty bounded id (DB-generated ids never
-/// contain commas).
-
 /// Metric fragment planner consts (censused byte-exact from the owner
 /// helpers): the fixed purchase predicate, the two close visibility
 /// fragments, and the unbuilt prod scheduled segment for `i.company_id`.
@@ -2296,6 +2307,9 @@ fn plan_fragment(
     })
 }
 
+/// Id-list slot validator: a non-empty comma-joined id list whose every
+/// token is a non-empty bounded id (DB-generated ids never contain
+/// commas), total <=1MiB. Mirrors `validIdListText` in TypeScript.
 fn valid_id_list_text(value: &Value) -> bool {
     let Some(value) = value.as_str() else {
         return false;
@@ -3361,6 +3375,98 @@ mod tests {
     }
 
     #[test]
+    fn work_any_slot_is_arity_invariant_across_all_purchase_shapes() {
+        // Slot design (retire.legal.work-purchases-inlist): ONE comma-joined
+        // text bind at position 1 for every work kind, so bind count and
+        // statement are invariant for any n>=1 (sampled 1..500, past the
+        // records moduleCount-style 1..128 IN-expansion cap) across all
+        // 14 purchase shapes: {n,r}x{enf,mgr}x{TRUE,prod,built} + ENG.
+        let ids = |n: usize| {
+            (0..n)
+                .map(|i| format!("id-{i}"))
+                .collect::<Vec<_>>()
+                .join(",")
+        };
+        let binds = |kind: &str, ids: &str| {
+            let mut v = values(json!(["user", ids, "c", "b", "b", "d", "d", "user"]));
+            if kind.contains("_r_") {
+                v.push(json!("user"));
+            }
+            v
+        };
+        let width = |kind: &str| if kind.contains("_r_") { 9 } else { 8 };
+        for n in [1usize, 2, 50, 51, 500] {
+            for kind in WORK_KINDS {
+                let planned = plan_legal_read(kind, &binds(kind, &ids(n))).unwrap();
+                assert_eq!(planned.sql, legal_read_plan_sql(kind).unwrap(), "{kind} n={n}");
+                assert_eq!(planned.values.len(), width(kind), "{kind} n={n}");
+                assert_eq!(planned.values[1], json!(ids(n)), "{kind} n={n}");
+            }
+        }
+        // Built shapes: scheduled spliced, trailing bind stripped.
+        let stamp = format!("release-{}", "f".repeat(64));
+        let scheduled_i = format!(
+            "EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=i.company_id AND f.module_id='legal' AND {})",
+            BUILT_ROLLOUT_ACTIVE_TEMPLATE.replace("__LEGAL_RELEASE__", &stamp)
+        );
+        for n in [1usize, 50, 500] {
+            for kind in WORK_BUILT_KINDS {
+                let mut v = binds(kind, &ids(n));
+                v.push(json!(scheduled_i));
+                let planned = plan_built(kind, &v, &stamp).unwrap();
+                assert_eq!(planned.values.len(), width(kind), "{kind} n={n}");
+                assert_eq!(planned.values[1], json!(ids(n)), "{kind} n={n}");
+                assert!(planned.sql.contains("source.work_id = ANY(string_to_array(?::text,','))"), "{kind}");
+                assert!(!planned.sql.contains("__BUILT_SCHEDULED__"), "{kind}");
+            }
+        }
+        // ENG shapes: [dim, scheduled] trailing binds stripped.
+        const ACCEPTED: &str = "EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=engineering_subject.company_id AND f.module_id='legal' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END))";
+        let fp = "a".repeat(64);
+        let mf = "b".repeat(64);
+        let artifact = format!("release-{fp}");
+        let scheduled_eng = format!(
+            "(SELECT ({ACCEPTED} OR (current_database() IN ('erpx_browser_0123456789ab_h001_db','erpx_browser_0123456789ab_h002_db','erpx_browser_0123456789ab_h003_db') AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='0123456789ab' AND engineering.source_fingerprint='{fp}' AND engineering.software_version='release-{fp}' AND engineering.release_manifest_sha256='{mf}' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT i.company_id::text company_id) engineering_subject)"
+        );
+        for n in [1usize, 50, 500] {
+            for kind in WORK_ENG_KINDS {
+                let mut v = binds(kind, &ids(n));
+                v.push(json!("enf"));
+                v.push(json!(scheduled_eng));
+                let planned = plan_eng(kind, &v, &artifact).unwrap();
+                assert_eq!(planned.values.len(), width(kind), "{kind} n={n}");
+                assert_eq!(planned.values[1], json!(ids(n)), "{kind} n={n}");
+                assert!(planned.sql.contains("source.work_id = ANY(string_to_array(?::text,','))"), "{kind}");
+                assert!(!planned.sql.contains("__ENG_SCHEDULED__"), "{kind}");
+            }
+        }
+        // Slot bounds fail closed in every family: empty list, empty
+        // tokens, oversized token, oversized total (>1MiB), non-string.
+        let oversized_total = vec!["x".repeat(200); 6000].join(",");
+        for bad in ["", "a,,b", "a,", ",a"] {
+            let mut v = binds(LEGAL_RD_WORK_ROWS_N_ENF, bad);
+            assert!(plan_legal_read(LEGAL_RD_WORK_ROWS_N_ENF, &v).is_err(), "{bad:?}");
+            v = binds(LEGAL_RD_WORK_ROWS_R_ENF_PROD, bad);
+            assert!(plan_legal_read(LEGAL_RD_WORK_ROWS_R_ENF_PROD, &v).is_err(), "{bad:?}");
+            v = binds(LEGAL_RD_WORK_ROWS_N_ENF_BUILT, bad);
+            v.push(json!(scheduled_i));
+            assert!(plan_built(LEGAL_RD_WORK_ROWS_N_ENF_BUILT, &v, &stamp).is_err(), "{bad:?}");
+            v = binds(LEGAL_RD_WORK_ROWS_R_ENG, bad);
+            v.push(json!("enf"));
+            v.push(json!(scheduled_eng));
+            assert!(plan_eng(LEGAL_RD_WORK_ROWS_R_ENG, &v, &artifact).is_err(), "{bad:?}");
+        }
+        let mut v = binds(LEGAL_RD_WORK_ROWS_N_ENF, &"x".repeat(201));
+        assert!(plan_legal_read(LEGAL_RD_WORK_ROWS_N_ENF, &v).is_err());
+        v = binds(LEGAL_RD_WORK_ROWS_N_ENF, &"x".repeat(200));
+        assert!(plan_legal_read(LEGAL_RD_WORK_ROWS_N_ENF, &v).is_ok());
+        v = binds(LEGAL_RD_WORK_ROWS_N_ENF, &oversized_total);
+        assert!(plan_legal_read(LEGAL_RD_WORK_ROWS_N_ENF, &v).is_err());
+        v[1] = json!(7);
+        assert!(plan_legal_read(LEGAL_RD_WORK_ROWS_N_ENF, &v).is_err());
+    }
+
+    #[test]
     fn record_workspace_eng_plan_scopes_scheduled_to_legal_native() {
         const ACCEPTED: &str = "EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=engineering_subject.company_id AND f.module_id='legal' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END))";
         let fp = "a".repeat(64);
@@ -3426,6 +3532,97 @@ mod tests {
         assert!(plan_eng(LEGAL_RD_ENROLLMENT_SHARE_ENG, &rec_on_i, &artifact).is_err());
         rec_on_i[3] = json!(scheduled_i);
         assert!(plan_eng(LEGAL_RD_ENROLLMENT_SHARE_ENG, &rec_on_i, &artifact).is_ok());
+    }
+
+    #[test]
+    fn record_workspace_prod_static_and_eng_dim_flag_kinds_plan_exactly() {
+        // Census (retire.legal.record-prodeng-guards): the guard is fully
+        // native — 8 base TRUE + 8 prod static + 4 eng dim-flag + 8 built
+        // kinds — with no fill fallback; unmatched shapes fail closed in
+        // the TS dispatch. This pins the prod-static and eng dim-flag
+        // families across every dimension, not one representative kind.
+        let binds = |width: usize| {
+            values(json!(
+                (0..width).map(|i| format!("b{i}")).collect::<Vec<_>>()
+            ))
+        };
+        // Prod static kinds: complete fixed statements (no trailing binds),
+        // FALSE-tail scheduled segment scoped to legal_native.company_id.
+        for (kind, width) in [
+            (LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENF_PROD, 10),
+            (LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_MGR_PROD, 10),
+            (LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_ENF_PROD, 10),
+            (LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_MGR_PROD, 10),
+            (LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_ENF_PROD, 11),
+            (LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_MGR_PROD, 11),
+            (LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_ENF_PROD, 11),
+            (LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_MGR_PROD, 11),
+        ] {
+            let planned_binds = binds(width);
+            let planned = plan_legal_read(kind, &planned_binds).unwrap();
+            assert_eq!(planned.sql, legal_read_plan_sql(kind).unwrap(), "{kind}");
+            assert_eq!(planned.values, planned_binds, "{kind}");
+            assert!(
+                planned.sql.contains(
+                    "FROM company_feature_rollouts f WHERE f.company_id=legal_native.company_id AND f.module_id='legal'"
+                ) && planned.sql.contains("AND FALSE ELSE"),
+                "{kind}"
+            );
+            let mut short = planned_binds.clone();
+            short.pop();
+            assert!(plan_legal_read(kind, &short).is_err(), "{kind}");
+            let mut long = planned_binds;
+            long.push(json!("extra"));
+            assert!(plan_legal_read(kind, &long).is_err(), "{kind}");
+        }
+        // Eng dim-flag kinds: [id, ...scope, dim, scheduled] trailing binds;
+        // the dim bind selects the manager release clause over
+        // legal_native.kind, and both trailing binds are stripped.
+        const ACCEPTED: &str = "EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=engineering_subject.company_id AND f.module_id='legal' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END))";
+        let fp = "a".repeat(64);
+        let mf = "b".repeat(64);
+        let scheduled_record = format!(
+            "(SELECT ({ACCEPTED} OR (current_database() IN ('erpx_browser_0123456789ab_h001_db','erpx_browser_0123456789ab_h002_db','erpx_browser_0123456789ab_h003_db') AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='0123456789ab' AND engineering.source_fingerprint='{fp}' AND engineering.software_version='release-{fp}' AND engineering.release_manifest_sha256='{mf}' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT legal_native.company_id::text company_id) engineering_subject)"
+        );
+        let scheduled_i =
+            scheduled_record.replace("legal_native.company_id::text", "i.company_id::text");
+        let artifact = format!("release-{fp}");
+        for (kind, width) in [
+            (LEGAL_RD_RECORD_WORKSPACE_GUARD_N_TRUE_ENG, 10),
+            (LEGAL_RD_RECORD_WORKSPACE_GUARD_N_FALSE_ENG, 10),
+            (LEGAL_RD_RECORD_WORKSPACE_GUARD_R_TRUE_ENG, 11),
+            (LEGAL_RD_RECORD_WORKSPACE_GUARD_R_FALSE_ENG, 11),
+        ] {
+            let base = binds(width);
+            let mut enf = base.clone();
+            enf.push(json!("enf"));
+            enf.push(json!(scheduled_record));
+            let planned = plan_eng(kind, &enf, &artifact).unwrap();
+            assert_eq!(planned.values, base, "{kind}");
+            assert!(planned.sql.contains(&scheduled_record), "{kind} enf slot");
+            assert!(!planned.sql.contains("legal_native.kind IN ('rule','template')"), "{kind} enf");
+            assert!(!planned.sql.contains("__ENG_SCHEDULED__"), "{kind}");
+            let mut mgr = base.clone();
+            mgr.push(json!("mgr"));
+            mgr.push(json!(scheduled_record));
+            let planned_mgr = plan_eng(kind, &mgr, &artifact).unwrap();
+            assert_eq!(planned_mgr.values.len(), width, "{kind}");
+            assert!(
+                planned_mgr.sql.contains(&format!(
+                    "({scheduled_record} OR legal_native.kind IN ('rule','template'))"
+                )),
+                "{kind} mgr slot"
+            );
+            // Bogus dim flags and i-scoped scheduled fragments fail closed.
+            let mut bogus = base.clone();
+            bogus.push(json!("open"));
+            bogus.push(json!(scheduled_record));
+            assert!(plan_eng(kind, &bogus, &artifact).is_err(), "{kind} dim");
+            let mut wrong = base;
+            wrong.push(json!("enf"));
+            wrong.push(json!(scheduled_i));
+            assert!(plan_eng(kind, &wrong, &artifact).is_err(), "{kind} scope");
+        }
     }
 
     #[test]
@@ -3944,6 +4141,230 @@ mod tests {
         bad[10] = json!("TRUE; DROP TABLE legal_items");
         assert!(plan_ops_fragment(LEGAL_RD_OPS_REGISTER_ROWS_ENF, &bad, &stamp).is_err());
         assert!(plan_ops_fragment(LEGAL_RD_OPS_REGISTER_ROWS_OPEN, &base(), &stamp).is_err());
+    }
+
+    #[test]
+    fn metric_fragment_plan_assembles_all_112_caller_shapes() {
+        // Fragment/composition census (retire.legal.remaining-misc-sites):
+        // 5 kinds x 2 vis x (open + enf/mgr x prod/built/eng scheduled),
+        // with label multiplicity (obligations 3, holds 2) = 112 caller
+        // shapes. The planner additionally accepts TRUE-scheduled enf/mgr
+        // (32 more shapes, 144 total), counted separately. Expected SQL is
+        // the template spliced with the validated fragments.
+        let stamp = format!("release-{}", "f".repeat(64));
+        let built_i = format!(
+            "EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=i.company_id AND f.module_id='legal' AND {})",
+            BUILT_ROLLOUT_ACTIVE_TEMPLATE.replace("__LEGAL_RELEASE__", &stamp)
+        );
+        const ACCEPTED: &str = "EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=engineering_subject.company_id AND f.module_id='legal' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END))";
+        let fp = "a".repeat(64);
+        let mf = "b".repeat(64);
+        let eng_artifact = format!("release-{fp}");
+        let eng_i = format!(
+            "(SELECT ({ACCEPTED} OR (current_database() IN ('erpx_browser_0123456789ab_h001_db','erpx_browser_0123456789ab_h002_db','erpx_browser_0123456789ab_h003_db') AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='0123456789ab' AND engineering.source_fingerprint='{fp}' AND engineering.software_version='release-{fp}' AND engineering.release_manifest_sha256='{mf}' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT i.company_id::text company_id) engineering_subject)"
+        );
+        let vis_cases: [(&str, Vec<Value>); 2] = [
+            (
+                METRIC_VIS_N,
+                values(json!(["c", "b", "b", "d", "d", "user"])),
+            ),
+            (
+                METRIC_VIS_R,
+                values(json!(["c", "b", "b", "d", "d", "user", "user"])),
+            ),
+        ];
+        let dates = vec![json!(1767225600000i64), json!(1767312000000i64)];
+        let mut dated = dates.clone();
+        dated.push(json!("THB"));
+        let kind_cases: Vec<(&str, Vec<Value>, Vec<Option<&str>>)> = vec![
+            (LEGAL_RD_METRIC_RECORDS, dates.clone(), vec![None]),
+            (LEGAL_RD_METRIC_CONTRACT_VALUE, dated.clone(), vec![None]),
+            (LEGAL_RD_METRIC_EXPOSURE, dated, vec![None]),
+            (
+                LEGAL_RD_METRIC_OBLIGATIONS,
+                vec![],
+                vec![
+                    Some("s.state"),
+                    Some(
+                        "coalesce(to_char(to_date(s.due_date,'YYYY-MM-DD'),'YYYY-MM'),'No due date')",
+                    ),
+                    Some("s.category"),
+                ],
+            ),
+            (
+                LEGAL_RD_METRIC_HOLDS,
+                vec![],
+                vec![Some("h.state"), Some("i.kind")],
+            ),
+        ];
+        // (scheduled, artifact, caller-reachable)
+        let sched_cases: [(&str, &str, bool); 4] = [
+            ("TRUE", stamp.as_str(), false),
+            (METRIC_PROD_SCHEDULED_I, stamp.as_str(), true),
+            (built_i.as_str(), stamp.as_str(), true),
+            (eng_i.as_str(), eng_artifact.as_str(), true),
+        ];
+        let mut caller_checks = 0usize;
+        let mut total_checks = 0usize;
+        for (kind, extra, labels) in &kind_cases {
+            let template = legal_read_plan_sql(kind).unwrap();
+            for (vis_sql, vis_vals) in &vis_cases {
+                for label in labels {
+                    let mut original = vis_vals.clone();
+                    original.extend(extra.iter().cloned());
+                    let splice = |purchase: &str| {
+                        let mut sql = template
+                            .replace("__VISIBILITY__", vis_sql)
+                            .replace("__SCHED__", purchase);
+                        if let Some(label) = label {
+                            sql = sql.replace("__LABEL__", label);
+                        }
+                        sql
+                    };
+                    // open: TRUE purchase only.
+                    {
+                        let mut v = original.clone();
+                        v.push(json!(vis_sql));
+                        v.push(json!("open"));
+                        v.push(json!("TRUE"));
+                        if let Some(label) = label {
+                            v.push(json!(label));
+                        }
+                        let planned = plan_fragment(kind, &v, &stamp).unwrap();
+                        assert_eq!(planned.sql, splice("TRUE"), "{kind} open");
+                        assert_eq!(planned.values, original, "{kind} open binds");
+                        caller_checks += 1;
+                        total_checks += 1;
+                    }
+                    for dim in ["enf", "mgr"] {
+                        for (sched, artifact, caller) in &sched_cases {
+                            let purchase = if dim == "mgr" {
+                                format!("{METRIC_PROC} AND ({sched} OR i.kind IN ('rule','template'))")
+                            } else {
+                                format!("{METRIC_PROC} AND {sched}")
+                            };
+                            let mut v = original.clone();
+                            v.push(json!(vis_sql));
+                            v.push(json!(dim));
+                            v.push(json!(sched));
+                            if let Some(label) = label {
+                                v.push(json!(label));
+                            }
+                            let planned =
+                                plan_fragment(kind, &v, artifact).unwrap_or_else(|_| {
+                                    panic!("{kind} {dim} {sched:.20}")
+                                });
+                            assert_eq!(planned.sql, splice(&purchase), "{kind} {dim}");
+                            assert_eq!(planned.values, original, "{kind} {dim} binds");
+                            total_checks += 1;
+                            if *caller {
+                                caller_checks += 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(caller_checks, 112);
+        assert_eq!(total_checks, 144);
+        // Rejections beyond the representative test: open with a prod
+        // scheduled segment, garbage scheduled, bogus label, wrong vis.
+        let mut bad = values(json!(["c", "b", "b", "d", "d", "user", 1, 2]));
+        bad.push(json!(METRIC_VIS_N));
+        bad.push(json!("open"));
+        bad.push(json!(METRIC_PROD_SCHEDULED_I));
+        assert!(plan_fragment(LEGAL_RD_METRIC_RECORDS, &bad, &stamp).is_err());
+        let tail = bad.len();
+        bad[tail - 2] = json!("enf");
+        bad[tail - 1] = json!("TRUE; DROP TABLE legal_items");
+        assert!(plan_fragment(LEGAL_RD_METRIC_RECORDS, &bad, &stamp).is_err());
+        let mut bad_label = values(json!(["c", "b", "b", "d", "d", "user"]));
+        bad_label.push(json!(METRIC_VIS_N));
+        bad_label.push(json!("open"));
+        bad_label.push(json!("TRUE"));
+        bad_label.push(json!("i.id"));
+        assert!(plan_fragment(LEGAL_RD_METRIC_HOLDS, &bad_label, &stamp).is_err());
+    }
+
+    #[test]
+    fn knowledge_prod_and_eng_shapes_plan_exactly() {
+        // Census (retire.legal.remaining-misc-sites): 4 prod static kinds +
+        // 2 eng kinds x {enf,mgr} dims = 8 prod/eng purchase shapes, all
+        // native with no fill fallback; unmatched shapes fail closed.
+        let binds = |width: usize| {
+            (0..width)
+                .map(|i| json!(format!("b{i}")))
+                .collect::<Vec<_>>()
+        };
+        for kind in [
+            LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_ENF_PROD,
+            LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_MGR_PROD,
+            LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_ENF_PROD,
+            LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_MGR_PROD,
+        ] {
+            let width = legal_read_plan_sql(kind).unwrap().matches('?').count();
+            let planned_binds = binds(width);
+            let planned = plan_legal_read(kind, &planned_binds).unwrap();
+            assert_eq!(planned.sql, legal_read_plan_sql(kind).unwrap(), "{kind}");
+            assert_eq!(planned.values, planned_binds, "{kind}");
+            assert!(
+                planned
+                    .sql
+                    .contains("FROM company_feature_rollouts f WHERE f.company_id=i.company_id AND f.module_id='legal'")
+                    && planned.sql.contains("AND FALSE ELSE"),
+                "{kind} prod FALSE tail"
+            );
+            let mut short = planned_binds.clone();
+            short.pop();
+            assert!(plan_legal_read(kind, &short).is_err(), "{kind}");
+            let mut long = planned_binds;
+            long.push(json!("extra"));
+            assert!(plan_legal_read(kind, &long).is_err(), "{kind}");
+        }
+        const ACCEPTED: &str = "EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=engineering_subject.company_id AND f.module_id='legal' AND (CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND FALSE ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND FALSE)) END))";
+        let fp = "a".repeat(64);
+        let mf = "b".repeat(64);
+        let artifact = format!("release-{fp}");
+        let scheduled_i = format!(
+            "(SELECT ({ACCEPTED} OR (current_database() IN ('erpx_browser_0123456789ab_h001_db','erpx_browser_0123456789ab_h002_db','erpx_browser_0123456789ab_h003_db') AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='0123456789ab' AND engineering.source_fingerprint='{fp}' AND engineering.software_version='release-{fp}' AND engineering.release_manifest_sha256='{mf}' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT i.company_id::text company_id) engineering_subject)"
+        );
+        let scheduled_wrong = scheduled_i.replace(
+            "SELECT i.company_id::text company_id",
+            "SELECT legal_native.company_id::text company_id",
+        );
+        for kind in [
+            LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_N_ENG,
+            LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_ENG,
+        ] {
+            let width = legal_read_plan_sql(kind).unwrap().matches('?').count();
+            let base = binds(width);
+            for dim in ["enf", "mgr"] {
+                let mut v = base.clone();
+                v.push(json!(dim));
+                v.push(json!(scheduled_i));
+                let planned = plan_eng(kind, &v, &artifact).unwrap();
+                assert_eq!(planned.values, base, "{kind} {dim} binds");
+                assert!(!planned.sql.contains("__ENG_SCHEDULED__"), "{kind} {dim}");
+                if dim == "mgr" {
+                    assert!(
+                        planned.sql.contains(&format!(
+                            "({scheduled_i} OR i.kind IN ('rule','template'))"
+                        )),
+                        "{kind} mgr slot"
+                    );
+                } else {
+                    assert!(planned.sql.contains(&scheduled_i), "{kind} enf slot");
+                }
+            }
+            let mut bogus = base.clone();
+            bogus.push(json!("open"));
+            bogus.push(json!(scheduled_i));
+            assert!(plan_eng(kind, &bogus, &artifact).is_err(), "{kind} dim");
+            let mut wrong = base;
+            wrong.push(json!("enf"));
+            wrong.push(json!(scheduled_wrong));
+            assert!(plan_eng(kind, &wrong, &artifact).is_err(), "{kind} scope");
+        }
     }
 
     #[test]

@@ -969,6 +969,82 @@ async fn purchase_authority_failure_blocks_the_write() {
 }
 
 #[tokio::test]
+async fn command_trims_binding_and_note_like_ts_schema() {
+    let mut repo = Repo {
+        binding: Some(binding()),
+        identity: true,
+        ..Repo::default()
+    };
+    let mut effects = Effects::default();
+    let mut padded = input(PortalAction::RequestSupport);
+    padded.binding_id = "  binding  ".into();
+    padded.note = "  Please help  ".into();
+    customer_portal_command(
+        &actor(),
+        &padded,
+        "command-key-0001",
+        &"a".repeat(64),
+        "action",
+        NOW,
+        &mut repo,
+        &mut effects,
+    )
+    .await
+    .unwrap();
+    assert_eq!(repo.recorded.len(), 1);
+    assert_eq!(repo.recorded[0].input.binding_id, "binding");
+    assert_eq!(repo.recorded[0].input.note, "Please help");
+
+    // A 500-character note padded with spaces is within the TS bound.
+    let mut repo = Repo {
+        binding: Some(binding()),
+        identity: true,
+        ..Repo::default()
+    };
+    let mut effects = Effects::default();
+    let mut padded_note = input(PortalAction::AcknowledgeDelivery);
+    padded_note.note = format!("  {}  ", "x".repeat(500));
+    customer_portal_command(
+        &actor(),
+        &padded_note,
+        "command-key-0001",
+        &"a".repeat(64),
+        "action",
+        NOW,
+        &mut repo,
+        &mut effects,
+    )
+    .await
+    .unwrap();
+    assert_eq!(repo.recorded[0].input.note.len(), 500);
+
+    // Whitespace-only binding id trims to empty and is rejected pre-write.
+    let mut repo = Repo {
+        binding: Some(binding()),
+        identity: true,
+        ..Repo::default()
+    };
+    let mut effects = Effects::default();
+    let mut blank = input(PortalAction::AcknowledgeDelivery);
+    blank.binding_id = "   ".into();
+    let error = customer_portal_command(
+        &actor(),
+        &blank,
+        "command-key-0001",
+        &"a".repeat(64),
+        "action",
+        NOW,
+        &mut repo,
+        &mut effects,
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(error.code, "CUSTOMER_PORTAL_REQUEST_INVALID");
+    assert!(repo.recorded.is_empty());
+    assert!(effects.authorized.is_empty());
+}
+
+#[tokio::test]
 async fn event_ids_are_not_generated_after_failed_effects() {
  for (fail_notify,fail_audit,expected) in [(true,false,vec!["notify"]),(false,true,vec!["notify","id-1","audit"])] {
   let mut repo=Repo{binding:Some(binding()),identity:true,..Repo::default()};

@@ -63,13 +63,17 @@ pub const MAINTENANCE_WR_ATTACHMENT_WORK_VERSION: &str = "maintenance_wr_attachm
 /// Package settlement source lock.
 pub const MAINTENANCE_LK_PACKAGE_SOURCES: &str = "maintenance_lk_package_sources";
 
-/// Asset settlement reference lock retained for the Assets caller.
+/// Asset settlement reference lock; descriptor-switched for the Assets
+/// caller via `nativeMaintenanceLockEffect` (batch consumers route through
+/// an effects runner — platform batch requires real Statement instances).
 pub const MAINTENANCE_LK_SETTLEMENT_REFS: &str = "maintenance_lk_settlement_refs";
 
-/// Finance lineage source lock retained for the Finance callers.
+/// Finance lineage source lock; descriptor-switched for the Finance callers
+/// via `nativeMaintenanceLockEffect` (same batch routing condition).
 pub const MAINTENANCE_LK_FINANCE_SOURCES: &str = "maintenance_lk_finance_sources";
 
-/// Purchase source lock retained for the Assets caller.
+/// Purchase source lock; descriptor-switched for the Assets caller via
+/// `nativeMaintenanceLockEffect` (same batch routing condition).
 pub const MAINTENANCE_LK_PURCHASE_SOURCES: &str = "maintenance_lk_purchase_sources";
 
 /// Calendar maintenance facts (true source predicates).

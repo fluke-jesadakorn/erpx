@@ -43,3 +43,12 @@ pub use crate::adapters::native_read_plan::{
     LEGAL_RD_SETTINGS_ENABLED_FLAG, LEGAL_RD_SIGNING_ENVELOPE, LEGAL_READ_PLAN_SOURCES_JSON,
     legal_guard_plan_sql, legal_read_plan_bind_count, legal_read_plan_sql,
 };
+/// Fixed write-plan branch (law-review updates): the write planner lives in
+/// `native_read_plan` beside the read planner; re-exporting it here lets the
+/// composition bridge plan writes through the same public contract instead
+/// of reaching into crate adapters (retire.legal.remaining-misc-sites).
+pub use crate::adapters::native_read_plan::{
+    LegalWriteStatement, LEGAL_WRITE_DOC_REVIEW_UPDATE, LEGAL_WRITE_KINDS,
+    LEGAL_WRITE_LAW_REVIEW_UPDATE, LEGAL_WRITE_PLAN_SOURCES_JSON, legal_write_plan_bind_count,
+    legal_write_plan_sql, plan_legal_write,
+};

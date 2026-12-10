@@ -72,7 +72,7 @@ describe('operations read-tail r11b attachment purchase witness native cutover',
 
   it('grows the native allow-list from 25 to 26 kinds with no duplicate entry', async () => {
     const native = await registry();
-    expect(native.match(/const READ_[A-Z_]+: NativeReadStatement/g) ?? []).toHaveLength(231);
+    expect(native.match(/const READ_[A-Z_]+: NativeReadStatement/g) ?? []).toHaveLength(233);
     for (const v of variants) {
       expect(native.match(new RegExp(`\\bRD_${v.kind}\\b`, 'g')) ?? []).toHaveLength(4);
     }
@@ -202,7 +202,61 @@ describe('operations task-attachment file-source guard native cutover', () => {
     expect(adapter).not.toContain('operationsViewerClockHead(viewer)');
     expect(adapter).not.toContain('planSources');
     expect(adapter).not.toContain("projectTaskRecordPolicy('work_task_file_source.id'");
-    // The social-source guard stays on its retained TS assertion this slice.
-    expect(adapter).toContain("assertion(database,key,'work-task-file-social-source',social[index].where,social[index].args)");
+    // The social-source guard dispatches natively (see the describe below).
+    expect(adapter).toContain('socialSourceGuard(database,key,actor,social[index]');
+    expect(adapter).not.toContain("assertion(database,key,'work-task-file-social-source'");
+  });
+});
+
+describe('operations task-attachment social-source guard native cutover', () => {
+  const rawLiteral = (native: string, kind: string) => {
+    const match = native.match(new RegExp(`const SQL_${kind}: &str = r#"(.*?)"#;`, 's'));
+    if (!match) throw new Error(`missing SQL literal for ${kind}`);
+    return match[1]!;
+  };
+  const variants = [
+    ['TASK_ATTACHMENT_SOCIAL_SOURCE_WNOT_P0_M1_AUTH', 'ecea0a589d3ab75da4b3c6dd3b250532a38f321a39034d6bfad425d7b065487c', 31],
+    ['TASK_ATTACHMENT_SOCIAL_SOURCE_WNOT_P1_M0_AUTH', 'a330264f6ce69979b88338714f12ea59253265797224cc47bf8924aaeada4adc', 31],
+    ['TASK_ATTACHMENT_SOCIAL_SOURCE_WNOT_P1_M1_AUTH', 'c40a831ee739e35a4259f4d5bcbc7f9ab315d046b5a1d02dd06b84e5651f591e', 31],
+    ['TASK_ATTACHMENT_SOCIAL_SOURCE_WENF_P0_M0_AUTH', '0e859a1f129160af26e3c73bea783043c7c8ae838923a788f7abde27a11e599c', 31],
+    ['TASK_ATTACHMENT_SOCIAL_SOURCE_WENF_P0_M1_AUTH', 'daf7c7d32607b3ed4356f5f871285ef35df9fbdeeb536ead660aa1ae92c30354', 31],
+    ['TASK_ATTACHMENT_SOCIAL_SOURCE_WENF_P1_M0_AUTH', '75da3b60c48df5b7c658b007fe20b902de073b87bf00ef77451ebd791d14a954', 31],
+    ['TASK_ATTACHMENT_SOCIAL_SOURCE_WENF_P1_M1_AUTH', 'f03341e0dcaaa245ed75c942c36b3b02e62ffef01791b8559a4d54143fca3129', 31],
+    ['TASK_ATTACHMENT_SOCIAL_SOURCE_WNOT_P0_M1_AUTH_HR', '2eb14be8a354a1ed5bf63662938f051f934b3f67bf4017b8b1fb35d93afc445c', 35],
+    ['TASK_ATTACHMENT_SOCIAL_SOURCE_WNOT_P1_M0_AUTH_HR', '0867c67d473a7ea5598a38957aa6c7097bec8e4a20ced955eaa625d6970fac9c', 35],
+    ['TASK_ATTACHMENT_SOCIAL_SOURCE_WNOT_P1_M1_AUTH_HR', '458231676114d4a1402686dd3dab652370d5b574fc1aeec2f7ea63cfaa39f203', 35],
+    ['TASK_ATTACHMENT_SOCIAL_SOURCE_WENF_P0_M0_AUTH_HR', 'e2bbeb6d41d46bb771588aa28dc1a486bcd93c9f1a76e723f86ec6cca335515d', 35],
+    ['TASK_ATTACHMENT_SOCIAL_SOURCE_WENF_P0_M1_AUTH_HR', '9b55cae22b79e56d3da66980ac565e46cf042fede854de80b6b01875695e4366', 35],
+    ['TASK_ATTACHMENT_SOCIAL_SOURCE_WENF_P1_M0_AUTH_HR', 'a04004023bdefddae1e71fcafcc6466f0717247be0e5239c550ee8daffd06079', 35],
+    ['TASK_ATTACHMENT_SOCIAL_SOURCE_WENF_P1_M1_AUTH_HR', '4c4964a3aa7a2cb13ce5165e5d1732fccea5ea6bf2084452a33bd341556e59fb', 35],
+  ] as const;
+  it('pins all 15 auth-present census shapes plus the gated fragment kind', async () => {
+    const [native, adapter] = await Promise.all([registry(), src('task-attachment-purchases.ts')]);
+    for (const [kind, oracle, binds] of variants) {
+      const live = rawLiteral(native, kind);
+      expect(sha(live)).toBe(oracle);
+      expect(live.match(/\?/g)).toHaveLength(binds);
+      expect(native).toContain(`pub const RD_${kind}: &str`);
+      expect(native.split(`const READ_${kind}:`).at(1)?.split('};')[0]).toContain(`bind_count: ${binds}`);
+    }
+    expect(native).toContain('const SQL_TASK_ATTACHMENT_SOCIAL_SOURCE_TRUE: &str = "TRUE";');
+    expect(sha('TRUE')).toBe('dfe88090c5ed7ac2f32571f0fc822fda4d8cd281fc7138c7cd6db656f6e2d081');
+    expect(native).toContain('const SQL_TASK_ATTACHMENT_SOCIAL_SOURCE_FRAG: &str = "__ERPX_PURCHASE_FRAGMENT__";');
+    expect(adapter).toContain('TASK_ATTACHMENT_SOCIAL_SOURCE_KINDS');
+    expect(adapter).toContain('OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_FRAG');
+    expect(adapter).toContain('nativeOperationsFragmentGuard(database,key');
+    expect(adapter).not.toContain("assertion(database,key,'work-task-file-social-source'");
+  });
+  it('gates flat dispatch on production, selection, authority and scheduled/handover markers', async () => {
+    const adapter = await src('task-attachment-purchases.ts');
+    expect(adapter).toContain("process.env.NODE_ENV==='production'");
+    expect(adapter).toContain('selectedWebActor(actor)');
+    expect(adapter).toContain('!actor.authority');
+    expect(adapter).toContain("s.where.includes('company_feature_rollouts')");
+    expect(adapter).toContain("s.where.includes('engineering_subject')");
+    expect(adapter).toContain("s.where.includes('operational_handover')");
+    expect(adapter).toContain("s.args.length===35");
+    expect(adapter).toContain('projectsPackageEnforcementMode()');
+    expect(adapter).toContain('pmsPackageEnforcementMode()');
   });
 });

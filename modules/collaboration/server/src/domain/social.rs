@@ -256,6 +256,8 @@ pub struct PostSnapshot {
     pub topics: Vec<String>,
     pub mentions: Vec<Mention>,
     pub linked_record: Option<LinkedRecord>,
+    pub content_json: Option<String>,
+    pub rich_content_json: Option<String>,
     pub created_at: i64,
 }
 
@@ -733,6 +735,228 @@ pub fn validate_mentions(mentions: &[MentionInput]) -> Result<Vec<MentionInput>,
     Ok(unique)
 }
 
+/// One ordered post-content image fact derived from stored `content_json`.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ContentImage {
+    pub slot_id: String,
+    pub attachment_id: Option<String>,
+    pub name: String,
+    pub alt: Option<String>,
+    pub width: Option<i64>,
+}
+
+/// Ordered content facts: every block is either text or an image index.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ContentBlock {
+    Text,
+    Image(usize),
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ContentFacts {
+    pub body: String,
+    pub blocks: Vec<ContentBlock>,
+    pub images: Vec<ContentImage>,
+}
+
+fn coded(code: &'static str, message: &'static str) -> BusinessError {
+    BusinessError::new(FailureKind::InvalidInput, code, message)
+}
+
+pub fn content_changed() -> BusinessError {
+    coded(
+        "POST_CONTENT_CHANGED",
+        "The post text changed. Review it and try again.",
+    )
+}
+
+pub fn attachment_limit() -> BusinessError {
+    coded("ATTACHMENT_LIMIT", "Posts accept up to ten images.")
+}
+
+/// Parse and validate retained ordered post content (`content_json`), mirroring
+/// the legacy `postContentSchema` bounds without granting any Files authority.
+pub fn parse_post_content(json: &str) -> Result<ContentFacts, BusinessError> {
+    let value: serde_json::Value = serde_json::from_str(json).map_err(|_| invalid())?;
+    let blocks = value.as_array().ok_or_else(invalid)?;
+    if blocks.len() > 100 {
+        return Err(invalid());
+    }
+    let mut texts = Vec::new();
+    let mut ordered = Vec::with_capacity(blocks.len());
+    let mut images = Vec::new();
+    for block in blocks {
+        let object = block.as_object().ok_or_else(invalid)?;
+        match object.get("type").and_then(serde_json::Value::as_str) {
+            Some("text") => {
+                let text = object
+                    .get("text")
+                    .and_then(serde_json::Value::as_str)
+                    .ok_or_else(invalid)?;
+                if utf16_len(text) > 30_000 {
+                    return Err(invalid());
+                }
+                texts.push(text.to_owned());
+                ordered.push(ContentBlock::Text);
+            }
+            Some("image") => {
+                let bounded = |key: &str, max: usize| -> Result<String, BusinessError> {
+                    let raw = object
+                        .get(key)
+                        .and_then(serde_json::Value::as_str)
+                        .ok_or_else(invalid)?;
+                    if raw.is_empty() || utf16_len(raw) > max {
+                        return Err(invalid());
+                    }
+                    Ok(raw.to_owned())
+                };
+                let slot_id = bounded("slotId", 160)?;
+                let attachment_id = match object.get("attachmentId") {
+                    Some(serde_json::Value::Null) => None,
+                    Some(serde_json::Value::String(raw))
+                        if !raw.is_empty() && utf16_len(raw) <= 160 =>
+                    {
+                        Some(raw.clone())
+                    }
+                    _ => return Err(invalid()),
+                };
+                let name = bounded("name", 255)?;
+                let alt = match object.get("alt") {
+                    None | Some(serde_json::Value::Null) => None,
+                    Some(serde_json::Value::String(raw)) if utf16_len(raw) <= 500 => {
+                        Some(raw.clone())
+                    }
+                    _ => return Err(invalid()),
+                };
+                let width = match object.get("width") {
+                    None | Some(serde_json::Value::Null) => None,
+                    Some(raw) => {
+                        let raw = raw.as_f64().ok_or_else(invalid)?;
+                        if raw.fract() != 0.0 || !(25.0..=100.0).contains(&raw) {
+                            return Err(invalid());
+                        }
+                        Some(raw as i64)
+                    }
+                };
+                ordered.push(ContentBlock::Image(images.len()));
+                images.push(ContentImage {
+                    slot_id,
+                    attachment_id,
+                    name,
+                    alt,
+                    width,
+                });
+            }
+            _ => return Err(invalid()),
+        }
+    }
+    let body = if texts.iter().any(|text| !js_trim(text).is_empty()) {
+        texts.join("\n")
+    } else {
+        String::new()
+    };
+    Ok(ContentFacts {
+        body,
+        blocks: ordered,
+        images,
+    })
+}
+
+/// Shared ordered-content agreement for draft save and post edit. A pending
+/// image is an explicit caller error; Files availability stays an owner read.
+pub fn require_content_matches(
+    facts: &ContentFacts,
+    body: &str,
+    duplicate_code: &'static str,
+    pending_code: Option<&'static str>,
+) -> Result<(), BusinessError> {
+    if facts.body != body {
+        return Err(content_changed());
+    }
+    if facts.images.len() > 10 {
+        return Err(attachment_limit());
+    }
+    let mut slots: Vec<&str> = Vec::with_capacity(facts.images.len());
+    let mut attachments: Vec<&str> = Vec::new();
+    for image in &facts.images {
+        if slots.contains(&image.slot_id.as_str()) {
+            return Err(coded(
+                duplicate_code,
+                "Each post image needs a unique slot and file.",
+            ));
+        }
+        slots.push(&image.slot_id);
+        match (&image.attachment_id, pending_code) {
+            (Some(id), _) => {
+                if attachments.contains(&id.as_str()) {
+                    return Err(coded(
+                        duplicate_code,
+                        "Each post image needs a unique slot and file.",
+                    ));
+                }
+                attachments.push(id);
+            }
+            (None, Some(code)) => {
+                return Err(coded(
+                    code,
+                    "Finish uploading every image before continuing.",
+                ));
+            }
+            (None, None) => {}
+        }
+    }
+    Ok(())
+}
+
+/// Validate retained draft sources structurally: bounded kinds/ids, optional
+/// positive selected version, and no duplicate `(kind, id)` pair. Existence
+/// and version currency remain Operations/PMS/Projects owner reads.
+pub fn validate_post_sources(json: &str) -> Result<Vec<PostSource>, BusinessError> {
+    let value: serde_json::Value = serde_json::from_str(json).map_err(|_| invalid())?;
+    let items = value.as_array().ok_or_else(invalid)?;
+    if items.len() > 5 {
+        return Err(invalid());
+    }
+    let mut sources = Vec::with_capacity(items.len());
+    for item in items {
+        let object = item.as_object().ok_or_else(invalid)?;
+        let kind = object
+            .get("kind")
+            .and_then(serde_json::Value::as_str)
+            .ok_or_else(invalid)?;
+        if !matches!(kind, "staff_task" | "staff_project" | "pms_record") {
+            return Err(invalid());
+        }
+        let id = object
+            .get("id")
+            .and_then(serde_json::Value::as_str)
+            .ok_or_else(invalid)?;
+        if id.is_empty() || utf16_len(id) > 160 {
+            return Err(invalid());
+        }
+        for key in ["version", "sourceVersion"] {
+            if let Some(version) = object.get(key) {
+                let version = version.as_f64().ok_or_else(invalid)?;
+                if version.fract() != 0.0 || version < 1.0 || version > MAX_SAFE_VERSION as f64 {
+                    return Err(invalid());
+                }
+            }
+        }
+        let source = PostSource {
+            kind: kind.to_owned(),
+            id: id.to_owned(),
+        };
+        if sources.contains(&source) {
+            return Err(coded(
+                "SOURCE_DUPLICATE",
+                "Choose each linked record once.",
+            ));
+        }
+        sources.push(source);
+    }
+    Ok(sources)
+}
+
 pub fn require_audience(
     actor: &SocialActor,
     audience: Audience,
@@ -1046,6 +1270,8 @@ mod tests {
             topics: vec![],
             mentions: vec![],
             linked_record: None,
+            content_json: None,
+            rich_content_json: None,
             created_at: 1,
         };
         assert!(can_read_post(&actor, &post));

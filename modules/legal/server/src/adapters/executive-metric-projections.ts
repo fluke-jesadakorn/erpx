@@ -25,6 +25,7 @@ export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: Wo
         const tail = mgr?`(${scheduled} OR i.kind IN ('rule','template'))`:`AND ${scheduled}`;
         if (!purchase.where.endsWith(tail)) throw new ApiError(500,'NATIVE_LEGAL_READ_PLAN_INVALID','The native Legal read plan was invalid.');
     }
+    // Metric fragment census (retire.legal.remaining-misc-sites): 5 kinds x 2 visibility x (open + enf/mgr x prod/built/eng scheduled), labels obligations x3 / holds x2 = 112 caller shapes planned by the fragment templates; unmatched shapes fail closed (500) below.
     let kind: string, values: (string|number|null)[], label: string|undefined;
     if (["legal-records", "legal-contract-value", "legal-exposure"].includes(id)) {
         kind = id === "legal-records" ? LEGAL_RD_METRIC_RECORDS : id === "legal-contract-value" ? LEGAL_RD_METRIC_CONTRACT_VALUE : LEGAL_RD_METRIC_EXPOSURE;

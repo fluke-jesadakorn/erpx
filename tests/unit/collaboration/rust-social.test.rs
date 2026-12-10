@@ -52,6 +52,8 @@ impl Unit {
             topics: vec![],
             mentions: vec![],
             linked_record: None,
+            content_json: None,
+            rich_content_json: None,
             created_at: 1,
         };
         let comment = CommentSnapshot {
@@ -706,6 +708,226 @@ async fn publishes_a_draft_by_binding_the_retained_author_version() {
     .await
     .unwrap_err();
     assert_eq!(gone.code, "DRAFT_NOT_FOUND");
+}
+
+fn save_draft(body: &str) -> Change {
+    Change::SavePostDraft {
+        id: None,
+        body: body.into(),
+        audience_kind: Some("branch".into()),
+        audience_id: Some("branch".into()),
+        participants: vec![],
+        sources_json: "[]".into(),
+        purpose: "update".into(),
+        mentions: vec![],
+        content_json: None,
+        rich_content_json: None,
+        expected_version: 1,
+    }
+}
+
+fn rich_doc(text: &str) -> String {
+    serde_json::json!({"version":1,"blocks":[{"type":"text","doc":{"type":"doc","content":[{"type":"text","text":text}]}}]})
+        .to_string()
+}
+
+#[tokio::test]
+async fn draft_save_rejects_changed_content_duplicate_sources_and_rich_drift_before_apply() {
+    let mut unit = Unit::new();
+    // Content/body mismatch.
+    let mut change = save_draft("Changed");
+    if let Change::SavePostDraft { content_json, .. } = &mut change {
+        *content_json = Some(r#"[{"type":"text","text":"Original"}]"#.into());
+    }
+    let err = execute(&mut unit, &key(), change).await.unwrap_err();
+    assert_eq!(err.code, "POST_CONTENT_CHANGED");
+    assert!(unit.applied.is_none());
+    // Duplicate linked sources.
+    let mut change = save_draft("Text");
+    if let Change::SavePostDraft { sources_json, .. } = &mut change {
+        *sources_json =
+            r#"[{"kind":"staff_task","id":"task-1"},{"kind":"staff_task","id":"task-1"}]"#.into();
+    }
+    let err = execute(
+        &mut unit,
+        &CommandKey::new("social-command-0010").unwrap(),
+        change,
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(err.code, "SOURCE_DUPLICATE");
+    assert!(unit.applied.is_none());
+    // Unknown source kind.
+    let mut change = save_draft("Text");
+    if let Change::SavePostDraft { sources_json, .. } = &mut change {
+        *sources_json = r#"[{"kind":"project","id":"x"}]"#.into();
+    }
+    let err = execute(
+        &mut unit,
+        &CommandKey::new("social-command-0011").unwrap(),
+        change,
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(err.code, "SOCIAL_INPUT_INVALID");
+    assert!(unit.applied.is_none());
+    // Rich document body drift.
+    let mut change = save_draft("Hello");
+    if let Change::SavePostDraft {
+        rich_content_json,
+        ..
+    } = &mut change
+    {
+        *rich_content_json = Some(rich_doc("Other"));
+    }
+    let err = execute(
+        &mut unit,
+        &CommandKey::new("social-command-0012").unwrap(),
+        change,
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(err.code, "RICH_CONTENT_INVALID");
+    assert!(unit.applied.is_none());
+    // Matching rich content saves.
+    let mut change = save_draft("Hello");
+    if let Change::SavePostDraft {
+        rich_content_json,
+        ..
+    } = &mut change
+    {
+        *rich_content_json = Some(rich_doc("Hello"));
+    }
+    execute(
+        &mut unit,
+        &CommandKey::new("social-command-0013").unwrap(),
+        change,
+    )
+    .await
+    .unwrap();
+    assert!(matches!(unit.applied, Some(OwnerPlan::SaveDraft { .. })));
+}
+
+#[tokio::test]
+async fn draft_update_requires_rich_reload_and_publish_revalidates_mentions_and_images() {
+    let mut unit = Unit::new();
+    let id = "post-draft-rich-1";
+    let mut draft = draft_snapshot(id);
+    draft.rich_content_json = Some(rich_doc("Draft body"));
+    unit.drafts.insert(id.into(), draft);
+    // Update without rich content against a rich draft.
+    let mut change = save_draft("Draft body");
+    if let Change::SavePostDraft {
+        id: draft_id,
+        expected_version,
+        ..
+    } = &mut change
+    {
+        *draft_id = Some(id.into());
+        *expected_version = 1;
+    }
+    let err = execute(&mut unit, &key(), change).await.unwrap_err();
+    assert_eq!(err.code, "RICH_CONTENT_REQUIRED");
+    assert!(unit.applied.is_none());
+    // Publish re-resolves a stale mention label.
+    let mut draft = draft_snapshot(id);
+    draft.mentions_json =
+        r#"[{"kind":"person","targetId":"person-1","label":"Stale"}]"#.into();
+    unit.drafts.insert(id.into(), draft);
+    execute(
+        &mut unit,
+        &CommandKey::new("social-command-0020").unwrap(),
+        Change::PublishDraft {
+            id: id.into(),
+            version: 1,
+        },
+    )
+    .await
+    .unwrap();
+    match unit.applied.as_ref().unwrap() {
+        OwnerPlan::PublishDraftPost { mentions, .. } => {
+            assert_eq!(mentions.len(), 1);
+            assert_eq!(mentions[0].label, "Person One");
+        }
+        other => panic!("unexpected plan {other:?}"),
+    }
+    // Vanished mention target blocks publication before apply.
+    unit.applied = None;
+    unit.people.remove("person-1");
+    let err = execute(
+        &mut unit,
+        &CommandKey::new("social-command-0021").unwrap(),
+        Change::PublishDraft {
+            id: id.into(),
+            version: 1,
+        },
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(err.code, "MENTION_TARGET_NOT_FOUND");
+    assert!(unit.applied.is_none());
+    // Pending content image blocks publication.
+    unit.people.insert("person-1".into(), "Person One".into());
+    let mut draft = draft_snapshot(id);
+    draft.content_json = Some(
+        r#"[{"type":"text","text":"Draft body"},{"type":"image","slotId":"slot-1","attachmentId":null,"name":"pending.png"}]"#
+            .into(),
+    );
+    unit.drafts.insert(id.into(), draft);
+    let err = execute(
+        &mut unit,
+        &CommandKey::new("social-command-0022").unwrap(),
+        Change::PublishDraft {
+            id: id.into(),
+            version: 1,
+        },
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(err.code, "POST_IMAGE_PENDING");
+    assert!(unit.applied.is_none());
+}
+
+#[tokio::test]
+async fn post_edit_requires_rich_reload_when_the_post_retains_a_rich_document() {
+    let mut unit = Unit::new();
+    unit.posts.get_mut("post-1").unwrap().rich_content_json = Some(rich_doc("Body"));
+    let err = execute(
+        &mut unit,
+        &key(),
+        Change::EditPost {
+            id: "post-1".into(),
+            expected_version: 2,
+            body: "New body".into(),
+            mentions: vec![],
+            content_json: None,
+            rich_content_json: None,
+            edit_upload_id: None,
+        },
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(err.code, "RICH_CONTENT_REQUIRED");
+    assert!(unit.applied.is_none());
+    // Content mismatch on edit keeps the edit-specific image code path.
+    unit.posts.get_mut("post-1").unwrap().rich_content_json = None;
+    let err = execute(
+        &mut unit,
+        &CommandKey::new("social-command-0030").unwrap(),
+        Change::EditPost {
+            id: "post-1".into(),
+            expected_version: 2,
+            body: "New body".into(),
+            mentions: vec![],
+            content_json: Some(r#"[{"type":"text","text":"Different"}]"#.into()),
+            rich_content_json: None,
+            edit_upload_id: None,
+        },
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(err.code, "POST_CONTENT_CHANGED");
+    assert!(unit.applied.is_none());
 }
 
 #[tokio::test]

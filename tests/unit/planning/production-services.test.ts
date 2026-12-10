@@ -1,10 +1,9 @@
 import {afterEach,describe,expect,test,vi} from 'vitest';
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
-// Fixture-only copies of the retired Planning application writers; the pure
-// application modules are imported directly so the unit lane does not load the
-// server-only adapters. See tests/support/planning/index.ts.
-import {createPlanningResourceApplication,type PlanningResourceRepository,type PlanningResourcePorts} from "../../support/planning/legacy/application-resources";
-import {createPlanningScenarioApplication,type PlanningScenarioRepository,type PlanningScenarioPorts} from "../../support/planning/legacy/application-scenarios";
+// Pure Planning application modules imported directly from the production
+// owner so the unit lane does not load the server-only adapters.
+import {createPlanningResourceApplication,type PlanningResourceRepository,type PlanningResourcePorts} from "@erpx/planning-server/application/resources";
+import {createPlanningScenarioApplication,type PlanningScenarioRepository,type PlanningScenarioPorts} from "@erpx/planning-server/application/scenarios";
 import {createManufacturingProductionApplication,type ManufacturingProductionRepository,type ManufacturingProductionPorts} from "@erpx/manufacturing-server/application/production";
 import {createManufacturingAccountingApplication,type ManufacturingAccountingRepository,type ManufacturingAccountingPorts} from "@erpx/manufacturing-server/application/accounting";
 import {createManufacturingLotApplication,type ManufacturingLotRepository} from "@erpx/manufacturing-server/application/lots";

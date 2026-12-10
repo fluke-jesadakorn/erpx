@@ -8,8 +8,8 @@ import {mkdir,writeFile} from "node:fs/promises";
 import {join} from "node:path";
 import {applyMigrations,env} from "../../support/runtime-env";
 import {expenseDb as db,expenseFixture,key} from "../../support/helpers/expense-fixture";
-import {createAccount,createPeriod,createParty,createInvoice,invoiceSchema,partySchema,postInvoice,calculateCloseReconciliations,postJournalBatch,statements,trialBalance} from '@erpx/finance-server/public/finance';
-import {seedFinanceJournal} from '../../support/helpers/finance-journal-seed';
+import {createAccount,createPeriod,createParty,createInvoice,invoiceSchema,partySchema,postInvoice,calculateCloseReconciliations,statements,trialBalance} from '@erpx/finance-server/public/finance';
+import {markFinanceJournalPosted,seedFinanceJournal} from '../../support/helpers/finance-journal-seed';
 import {prepareAccountingProfile,decideAccountingProfile} from "@erpx/finance-server/public/accounting-profiles";
 import {assignFlowPrimary,resolveFlow} from '@erpx/workflow-server/public/flow-routing';
 import {decideStatementPackage,decideYearClosing,prepareStatementPackage,prepareYearClosing,reportingWorkspace,statementPackageDetail,statementPackageExport,statementSourceAccounts} from "@erpx/finance-server/public/finance-reporting";
@@ -29,9 +29,9 @@ beforeEach(async()=>{
  const profile=await prepareAccountingProfile(f.reviewer,{statutoryChartId:f.chart,standard:"TFRS for NPAEs",fiscalStartMonth:1,effectiveDate:"2025-01-01",eligibilityEvidence:"Independent review confirms this synthetic Company satisfies the NPAEs eligibility criteria.",policyEvidence:"Approved accrual, historical cost, moving-average inventory, straight-line depreciation and current tax policies.",taxBasis:"current_tax",inventoryPolicy:"moving_average",depreciationPolicy:"straight_line"},key());
  await decideAccountingProfile(f.manager,profile.id,"approve",{expectedVersion:1,reason:"Reviewed statutory ledger selection, eligibility and Company accounting policy evidence."},key());
 });
-async function post(periodId:string,date:string,debitAccount:string,creditAccount:string,value:string){const prepared=await seedFinanceJournal(db,{companyId:f.company,chartId:f.chart,periodId,entryDate:date,currency:"THB",memo:"Reviewed synthetic financial reporting source transaction",key:key(),createdBy:f.reviewer.userId,lines:[{accountId:debitAccount,debit:value,credit:"0"},{accountId:creditAccount,debit:"0",credit:value}]}),flow=await resolveFlow(db,f.owner,"journal",prepared.id);
+async function post(periodId:string,date:string,debitAccount:string,creditAccount:string,value:string){const period=await db.prepare("SELECT state FROM finance_periods WHERE id=?").bind(periodId).first<{state:string}>();if(period?.state!=="open")throw Object.assign(new Error("Period is not open."),{code:"PERIOD_CLOSED"});const prepared=await seedFinanceJournal(db,{companyId:f.company,chartId:f.chart,periodId,entryDate:date,currency:"THB",memo:"Reviewed synthetic financial reporting source transaction",key:key(),createdBy:f.reviewer.userId,lines:[{accountId:debitAccount,debit:value,credit:"0"},{accountId:creditAccount,debit:"0",credit:value}]}),flow=await resolveFlow(db,f.owner,"journal",prepared.id);
  await assignFlowPrimary(db,f.owner,"journal",prepared.id,{stepKey:"draft",userId:f.manager.userId,reason:"Independent Finance reviewer for source transaction",saveDefault:false,expectedVersion:flow.version,recordVersion:flow.recordVersion},key());
- await postJournalBatch(f.manager,{journals:[{id:prepared.id,expectedVersion:1}],reason:"Checked actual source transaction and the balanced functional-currency journal."},key());return prepared.id;}
+ await markFinanceJournalPosted(db,prepared.id,f.manager.userId);return prepared.id;}
 async function close(periodId:string){
   // The native period-close command owns this transition; seed its persisted
   // state so the retained statement lifecycle keeps a genuinely closed period.

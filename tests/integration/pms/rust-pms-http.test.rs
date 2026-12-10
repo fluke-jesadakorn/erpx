@@ -181,11 +181,32 @@ async fn call(address: std::net::SocketAddr, path: &str) -> (u16, Value, String)
         head.to_owned(),
     )
 }
-async fn call_post(address: std::net::SocketAddr, path: &str, body: &str) -> (u16, Value, String) {
-    let request = format!(
-        "POST {path} HTTP/1.1\r\nHost: acme.example.test\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+async fn call_post(
+    address: std::net::SocketAddr,
+    path: &str,
+    body: &str,
+) -> (u16, Value, String) {
+    call_post_headers(address, path, body, true, true).await
+}
+async fn call_post_headers(
+    address: std::net::SocketAddr,
+    path: &str,
+    body: &str,
+    origin: bool,
+    content_type: bool,
+) -> (u16, Value, String) {
+    let mut head = format!("POST {path} HTTP/1.1\r\nHost: acme.example.test\r\n");
+    if origin {
+        head.push_str("Origin: https://acme.example.test\r\n");
+    }
+    if content_type {
+        head.push_str("Content-Type: application/json\r\n");
+    }
+    head.push_str(&format!(
+        "Content-Length: {}\r\nConnection: close\r\n\r\n",
         body.len()
-    );
+    ));
+    let request = format!("{head}{body}");
     let mut stream = TcpStream::connect(address).await.unwrap();
     stream.write_all(request.as_bytes()).await.unwrap();
     let mut bytes = Vec::new();
@@ -546,9 +567,15 @@ async fn refund_command_rejects_unknown_targets_and_unbounded_bodies_before_the_
         ("other", r#"{"action":"approve","id":"req-1"}"#, 404),
         ("acme", "", 422),
         ("acme", "not json", 422),
-        ("acme", r#"{"id":"req-1"}"#, 422),
+        ("acme", r#"{"reason":"no id"}"#, 422),
         ("acme", r#"{"action":123}"#, 422),
         ("acme", r#"{"action":"destroy"}"#, 422),
+        ("acme", r#"{"action":"approve"}"#, 422),
+        (
+            "acme",
+            r#"{"action":"retry","id":"req-1","reason":"ab"}"#,
+            422,
+        ),
         ("acme", oversized.as_str(), 422),
     ] {
         let path = path.replace("/holdings/acme/", &format!("/holdings/{target}/"));
@@ -591,21 +618,78 @@ async fn refund_command_route_fails_closed_when_a_backend_does_not_implement_it(
     task.abort();
 }
 
+/// The retained TS route rejects a foreign Origin before any command runs;
+/// the native ingress mirrors that plus the sibling JSON content-type guard.
+/// The retained `{id}` approve shape (no action) defaults to approve.
+#[tokio::test]
+async fn refund_command_rejects_foreign_origin_and_non_json_before_the_backend() {
+    let backend = Arc::new(Backend::new());
+    let (address, task) = start(backend.clone()).await;
+    let path = "/api/v1/holdings/acme/pms/booking-refunds";
+    let body = r#"{"id":"req-1"}"#;
+    let (status, value, _) = call_post_headers(address, path, body, false, true).await;
+    assert_eq!(status, 403, "{value}");
+    assert_eq!(value["error"]["code"], "ORIGIN_FORBIDDEN");
+    let (status, value, _) = call_post_headers(address, path, body, true, false).await;
+    assert_eq!(status, 422, "{value}");
+    assert_eq!(value["error"]["code"], "PMS_REFUND_COMMAND_INVALID");
+    assert_eq!(backend.reads.load(Ordering::SeqCst), 0);
+    let (status, value, _) = call_post(address, path, body).await;
+    assert_eq!(status, 200, "{value}");
+    assert_eq!(value["data"]["action"], "approve");
+    assert_eq!(backend.reads.load(Ordering::SeqCst), 1);
+    task.abort();
+}
+
 #[test]
 fn bounded_refund_command_parser_enforces_allow_list_and_body_limit() {
     let (action, value) = parse_refund_command(br#"{"action":"finance"}"#).unwrap();
     assert_eq!(action, "finance");
     assert_eq!(value["action"], "finance");
+    // Retained approve shape: the TS route and both approve callers send
+    // `{id}` with no action, which defaults to approve.
+    let (action, value) = parse_refund_command(br#"{"id":"req-1"}"#).unwrap();
+    assert_eq!(action, "approve");
+    assert_eq!(value["id"], "req-1");
+    for good in [
+        &br#"{"action":"approve","id":"req-1"}"#[..],
+        &br#"{"action":"settle","id":"req-1","now":1}"#[..],
+        &br#"{"action":"retry","id":"req-1","reason":"provider timeout"}"#[..],
+        &br#"{"action":"recover-receipt","id":"req-1","reason":"missing receipt"}"#[..],
+        &br#"{"action":"request","paymentId":"pay-1","propertyId":"prop-1","requestedBy":"user-1","reason":"Guest asked","wanted":[{"stayId":"stay-1","amount":1000}]}"#[..],
+    ] {
+        assert!(parse_refund_command(good).is_ok(), "{good:?}");
+    }
     for bad in [
         &b""[..],
         &br#"not json"#[..],
-        &br#"{"id":"req-1"}"#[..],
+        &br#"{"reason":"no id"}"#[..],
+        &br#"{"id":""}"#[..],
         &br#"{"action":123}"#[..],
         &br#"{"action":"destroy"}"#[..],
+        // A present `now` must be a non-negative integer on every action.
+        &br#"{"action":"approve","id":"req-1","now":-1}"#[..],
+        &br#"{"action":"retry","id":"req-1","reason":"provider timeout","now":-1}"#[..],
+        &br#"{"action":"finance","now":-1}"#[..],
+        &br#"{"action":"finance","now":"soon"}"#[..],
+        // Per-action required fields (retained TS entry points).
+        &br#"{"action":"approve"}"#[..],
+        &br#"{"action":"approve","id":""}"#[..],
+        &br#"{"action":"settle"}"#[..],
+        &br#"{"action":"settle","id":"req-1","now":-1}"#[..],
+        &br#"{"action":"retry","id":"req-1"}"#[..],
+        &br#"{"action":"retry","id":"req-1","reason":" x "}"#[..],
+        &br#"{"action":"recover-receipt","id":"req-1","reason":"ab"}"#[..],
+        &br#"{"action":"request","paymentId":"pay-1"}"#[..],
+        &br#"{"action":"request","paymentId":"pay-1","propertyId":"prop-1","requestedBy":"user-1","reason":"Guest asked","wanted":[]}"#[..],
+        &br#"{"action":"request","paymentId":"pay-1","propertyId":"prop-1","requestedBy":"user-1","reason":"Guest asked","wanted":[{"stayId":"stay-1","amount":0}]}"#[..],
+        &br#"{"action":"request","paymentId":"pay-1","propertyId":"prop-1","requestedBy":"user-1","reason":"Guest asked","wanted":[{"stayId":"stay-1","amount":1.5}]}"#[..],
+        &br#"{"action":"request","paymentId":"pay-1","propertyId":"prop-1","requestedBy":"user-1","reason":"Guest asked","wanted":[{"amount":1000}]}"#[..],
     ] {
         assert_eq!(
             parse_refund_command(bad).unwrap_err().code,
-            "PMS_REFUND_COMMAND_INVALID"
+            "PMS_REFUND_COMMAND_INVALID",
+            "{bad:?}"
         );
     }
     let oversized = format!(

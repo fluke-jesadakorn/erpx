@@ -782,7 +782,6 @@ pub fn quality_hold_items(
     }
     rows.iter()
         .map(|row| {
-            let status = row.status.as_str();
             let completed = row.status.is_terminal();
             let quality_review = matches!(
                 row.status,
@@ -2462,7 +2461,9 @@ pub fn expense_items(
             let review_independent = !same(&row.created_by)
                 && !row.prepared_by.as_deref().is_some_and(|id| same(id))
                 && !row.claimant_user_id.as_deref().is_some_and(|id| same(id));
-            let may_review = row.can_decide == 1
+            // `canReviewExpense` = settle-existing marker && `mayReviewExpense`.
+            let may_review = may_settle
+                && row.can_decide == 1
                 && (row.workflow_version == 2
                     || row
                         .current_approver_id
@@ -5288,7 +5289,13 @@ fn expense_authority<'a>(
         let items = expense_items(&[aliased_review.clone()], &authority);
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].action_kind.as_deref(), Some("approval"));
-        assert!(expense_items(&[aliased_review], &exact).is_empty());
+        // v1 selects the reviewer by `samePerson(current_approver_id)`;
+        // v2 trusts the upstream actor-specific `can_decide` fact
+        // (approver-or-pool via `iam_same_person`), so rechecking the
+        // named approver there would hide pool members.
+        let mut aliased_review_v1 = aliased_review;
+        aliased_review_v1.workflow_version = 1;
+        assert!(expense_items(&[aliased_review_v1], &exact).is_empty());
     }
 
     #[test]

@@ -64,6 +64,26 @@ run):
 - `bunx tsc --noEmit -p tsconfig.json` — passed, 0 errors.
 - `bunx tsc -p tests/config/tsconfig.json --noEmit` — passed, 0 errors.
 
+Re-verified 2026-12-11 at base `9c0ddbdf2cf9e7a8e1794a937512457af982b8e9`
+(dirty tree; unrelated concurrent WIP preserved; worker run-r15 reproduced
+the same results and confirmed `public::lots` consumption in
+`platform/composition/src/manufacturing_order_commands.rs`):
+`cargo check -p erpx-manufacturing-server --offline` passed (3 pre-existing
+unused-import warnings in wave-3 modules);
+`cargo test -p erpx-manufacturing-server --offline --test manufacturing_lots`
+passed 13/13 (re-run by worker run-r16 at the same base with the same result).
+The registered runner
+(`bun scripts/testing/test.ts unit --suite manufacturing.rust-manufacturing-lots.unit`)
+is blocked before selection by the pre-existing `TEST_INVENTORY_MISMATCH` from
+other workers' unregistered test files, outside this task's allowedPaths;
+pinpointed 2026-12-11 as the dirty-tree catalogue entry
+`tests/unit/commerce/native-commerce-posting-fragments.test.ts` (present in the
+modified suite manifest, untracked on disk so excluded by `committedTests`),
+with no manufacturing path involved.
+Root/test typecheck not re-run on the dirty tree; the deleted
+`manufacturing-lot-sources.ts`/`adapters/lots.ts` modules remain absent with
+no remaining production import.
+
 Scope-limited `bunx tsc -p modules/manufacturing/ui/tsconfig.json --noEmit`
 reports two errors in `modules/records/ui/src/components/record-supplement.tsx:51`
 (`TS2345`/`TS2322`, `RecordTarget` union). That file is committed at HEAD outside

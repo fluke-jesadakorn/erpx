@@ -28,7 +28,6 @@ pub const RD_METRIC_PROFILES_BRANCH: &str = "brand_rd_metric_profiles_branch";
 pub const RD_METRIC_UPDATES_MONTH: &str = "brand_rd_metric_updates_month";
 pub const RD_METRIC_UPDATES_BRANCH: &str = "brand_rd_metric_updates_branch";
 pub const RD_EVIDENCE_SEARCH: &str = "brand_rd_evidence_search";
-pub const RD_WORKSPACE_CHOICE: &str = "brand_rd_workspace_choice";
 
 fn invalid() -> BusinessError {
     BusinessError::invalid(
@@ -44,10 +43,6 @@ pub struct EvidenceFlags {
     pub range: bool,
     pub query: bool,
     pub cursor: bool,
-}
-
-fn as_str(value: &Value) -> Result<&str, BusinessError> {
-    value.as_str().ok_or_else(invalid)
 }
 
 fn number(value: &Value) -> Result<i64, BusinessError> {
@@ -135,22 +130,9 @@ WHERE {} ORDER BY b.display_name,p.scope_id LIMIT ?",
                 values: values.to_vec(),
             })
         }
-        RD_WORKSPACE_CHOICE => {
-            if values.is_empty() || values.len() > 1000 {
-                return Err(invalid());
-            }
-            for value in values {
-                as_str(value)?;
-            }
-            let placeholders = vec!["?"; values.len()].join(",");
-            Ok(BrandReadStatement {
-                sql: format!(
-                    "SELECT scope_kind,scope_id,primary_publication_id FROM organization_brand_profiles \
-WHERE scope_kind='holding' OR company_id IN ({placeholders})"
-                ),
-                values: values.to_vec(),
-            })
-        }
+        // The workspace-choice read is owner-executed by native lane 39
+        // (`workspace_choice_sql`); its former planner kind was dormant with
+        // no live caller and is refused here rather than kept as dead SQL.
         _ => Err(invalid()),
     }
 }
@@ -203,11 +185,10 @@ mod tests {
     }
 
     #[test]
-    fn workspace_kind_is_allow_listed() {
-        let choice = plan_brand_read(RD_WORKSPACE_CHOICE, &v(json!(["a", "b", "c"])), Default::default()).unwrap();
-        assert!(choice.sql.contains("company_id IN (?,?,?)"));
-        assert_eq!(choice.values.len(), 3);
-        assert!(plan_brand_read(RD_WORKSPACE_CHOICE, &[], Default::default()).is_err());
+    fn dormant_workspace_kind_is_refused() {
+        // Workspace choice runs owner-executed on lane 39; the retired
+        // planner kind and any unknown discriminator fail closed.
+        assert!(plan_brand_read("brand_rd_workspace_choice", &v(json!(["a", "b", "c"])), Default::default()).is_err());
         assert!(plan_brand_read("brand_rd_unknown", &[], Default::default()).is_err());
     }
 }

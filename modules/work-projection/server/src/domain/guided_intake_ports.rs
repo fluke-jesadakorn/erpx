@@ -7,8 +7,6 @@
 //! input reaches this module; the caller supplies the native actor selection
 //! and the already-authorized capability facts.
 
-use crate::domain::work_card_availability::WorkCapabilitiesFact;
-
 /// The five targets in the order used by the retained Operations `labels`.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum GuidedIntakeTarget {
@@ -211,6 +209,7 @@ pub fn guided_intake_hrefs(scope: GuidedIntakeWorkspaceScope<'_>) -> GuidedIntak
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::work_card_availability::WorkCapabilitiesFact;
 
     #[test]
     fn workspace_base_matches_the_retained_scope_variants() {

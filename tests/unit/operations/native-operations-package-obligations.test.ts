@@ -49,7 +49,7 @@ describe('operations work-package-obligations native cutover', () => {
 
   it('grows the native allow-list from 25 to 26 kinds with no duplicate entry', async () => {
     const native = await registry();
-    expect(native.match(/const READ_[A-Z_]+: NativeReadStatement/g) ?? []).toHaveLength(231);
+    expect(native.match(/const READ_[A-Z_]+: NativeReadStatement/g) ?? []).toHaveLength(233);
     expect(native.match(/RD_WORK_OPERATIONS_PACKAGE_OBLIGATIONS/g) ?? []).toHaveLength(6);
   });
 

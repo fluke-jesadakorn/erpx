@@ -1,5 +1,5 @@
 import 'server-only';
-import { nativeCommerceGuard, nativeCommerceReadFirst, RD_GUARD_POSTING_ABSENT, RD_POSTING_HISTORY_STATE, RD_POSTING_MAPPING_STATE, RD_POSTING_RECEIPT, RD_POSTING_SETUP_PRODUCT_ENTRY, RD_POSTING_SETUP_PRODUCT_ENTRY_BUILT, RD_POSTING_SETUP_PRODUCT_ENTRY_ENG, RD_POSTING_SETUP_PRODUCT_ENTRY_SCHEDULED } from './native-commerce-read';
+import { commerceBuiltStamp, commerceRolloutHead, isCommerceEngScheduledFragment, isCommerceProdScheduledFragment, nativeCommerceGuard, nativeCommerceReadFirst, RD_GUARD_POSTING_ABSENT, RD_POSTING_HISTORY_STATE, RD_POSTING_MAPPING_STATE, RD_POSTING_RECEIPT, RD_POSTING_SETUP_PRODUCT_ENTRY, RD_POSTING_SETUP_PRODUCT_ENTRY_BUILT, RD_POSTING_SETUP_PRODUCT_ENTRY_ENG, RD_POSTING_SETUP_PRODUCT_ENTRY_SCHEDULED } from './native-commerce-read';
 import { COMMERCE_LOCK_SETTINGS_WRITER, nativeCommerceLockContract } from './native-commerce-lock';
 
 import { nativePostingCommit } from '@erpx/commerce-server/adapters/native-owner-write';
@@ -100,22 +100,25 @@ export async function commercePostingSetupProductEntry(database:SqlDatabase,scop
  if(!capabilities.every(capability=>access[capability].history))return null;
  const scheduled=[scheduledFeaturePredicate('posting_entry_scope.company_id','procurement'),scheduledFeaturePredicate('posting_entry_scope.company_id','finance')],purchases=capabilities.map(capability=>purchasedCapabilityPredicate('posting_entry_scope.company_id',capability,'history','posting_entry_clock.now_ms'));
  const scheduledTrue=scheduled.every(fragment=>fragment==='TRUE');
- // Production scheduled form (manufacturing precedent, exact-form gate): no
- // engineering attestation and the unbuilt-artifact FALSE acceptance
- // segments. Built and engineering forms dispatch to their planner kinds
- // below; anything else fails closed.
- const rolloutForms=["FROM company_feature_rollouts f WHERE f.company_id=posting_entry_scope.company_id AND f.module_id='procurement'","FROM company_feature_rollouts f WHERE f.company_id=posting_entry_scope.company_id AND f.module_id='finance'"];
- const scheduledProd=process.env.NODE_ENV==='production'&&engineeringVerificationPredicate('engineering_subject.company_id')==='FALSE'&&scheduled.every((fragment,index)=>fragment.startsWith('EXISTS(')&&fragment.includes(rolloutForms[index])&&fragment.includes('AND FALSE)) END))')&&!fragment.includes('company_release_acceptances')&&!fragment.includes('engineering_verification_contexts'))&&purchases.every(fragment=>fragment.startsWith('(')&&fragment.includes('company_package_history_rights'));
- // Built form: stamped acceptance EXISTS in both segments, no engineering
- // attestation. The planner substitutes its compiled artifact stamp and
- // fails closed when unbuilt.
- const builtStamp=(fragment:string)=>fragment.match(/release\.software_version='([^']+)'/)?.[1];
- const scheduledBuilt=process.env.NODE_ENV==='production'&&engineeringVerificationPredicate('engineering_subject.company_id')==='FALSE'&&scheduled.every((fragment,index)=>fragment.startsWith('EXISTS(')&&fragment.includes(rolloutForms[index])&&fragment.includes('company_release_acceptances')&&builtStamp(fragment)?.startsWith('release-')&&!fragment.includes('engineering_verification_contexts'))&&builtStamp(scheduled[0])!==undefined&&builtStamp(scheduled[0])===builtStamp(scheduled[1])&&purchases.every(fragment=>fragment.startsWith('(')&&fragment.includes('company_package_history_rights'));
-  // Engineering form: compact literals from the attestation context; the
- // planner reconstructs each wrapped segment (request stays far under the
- // plan-route cap). Unbuilt artifacts fail closed in the planner.
- const engContext=process.env.NODE_ENV==='production'?engineeringVerificationContext():null;
- const scheduledEng=engContext!==null&&scheduled.every(fragment=>fragment.startsWith('(SELECT ('))&&purchases.every(fragment=>fragment.startsWith('(')&&fragment.includes('company_package_history_rights'));
+  // Validated scheduled-fragment channel (PMS/legal precedent): each
+  // PMS-rendered fragment must match its exact contract shape - rollout
+  // head, segment tail, single rollout, no foreign segments - before it
+  // dispatches to a planner kind. Anything else fails closed below.
+  const rolloutHeads=['procurement','finance'].map(moduleId=>commerceRolloutHead('posting_entry_scope.company_id',moduleId));
+  const purchasesValid=purchases.every(fragment=>fragment.startsWith('(')&&fragment.includes('company_package_history_rights'));
+  // Production scheduled form: no engineering attestation and the
+  // unbuilt-artifact FALSE acceptance segments.
+  const scheduledProd=process.env.NODE_ENV==='production'&&engineeringVerificationPredicate('engineering_subject.company_id')==='FALSE'&&scheduled.every((fragment,index)=>isCommerceProdScheduledFragment(fragment,rolloutHeads[index]!))&&purchasesValid;
+  // Built form: stamped acceptance EXISTS in both segments carrying the
+  // same stamp, no engineering attestation. The Rust planner substitutes
+  // its compiled artifact stamp and fails closed when unbuilt.
+  const builtStamps=scheduled.map((fragment,index)=>commerceBuiltStamp(fragment,rolloutHeads[index]!));
+  const scheduledBuilt=process.env.NODE_ENV==='production'&&engineeringVerificationPredicate('engineering_subject.company_id')==='FALSE'&&builtStamps.every(stamp=>stamp!==undefined)&&builtStamps[0]===builtStamps[1]&&purchasesValid;
+   // Engineering form: compact literals from the attestation context; the
+  // planner reconstructs each wrapped segment (request stays far under the
+  // plan-route cap). Unbuilt artifacts fail closed in the planner.
+  const engContext=process.env.NODE_ENV==='production'?engineeringVerificationContext():null;
+  const scheduledEng=engContext!==null&&scheduled.every(fragment=>isCommerceEngScheduledFragment(fragment,'posting_entry_scope.company_id'))&&purchasesValid;
 const entryBinds=[scope.companyId,scope.assignmentId,scope.userId,scope.role,scope.assignmentVersion,scope.assignmentId,scope.userId,scope.role,scope.assignmentId,scope.userId,scope.role,scope.assignmentId,scope.userId,scope.role];
  const engValues=engContext?[...entryBinds,engContext.run,engContext.sourceFingerprint,engContext.fileManifestSha256,engContext.nativeRoster?'roster':'db',...(engContext.nativeRoster?[engContext.nativeRoster.postmasterStartedMs,engContext.nativeRoster.entries.filter(e=>/^H00[1-3]_DB$/.test(e.binding)).map(e=>`${e.token}:${e.oid}`).join(',')]:[])]:entryBinds;
  const current=scheduledTrue?await nativeCommerceReadFirst<Record<string,unknown>>(RD_POSTING_SETUP_PRODUCT_ENTRY,entryBinds,database):scheduledProd?await nativeCommerceReadFirst<Record<string,unknown>>(RD_POSTING_SETUP_PRODUCT_ENTRY_SCHEDULED,entryBinds,database):scheduledBuilt?await nativeCommerceReadFirst<Record<string,unknown>>(RD_POSTING_SETUP_PRODUCT_ENTRY_BUILT,entryBinds,database):scheduledEng?await nativeCommerceReadFirst<Record<string,unknown>>(RD_POSTING_SETUP_PRODUCT_ENTRY_ENG,engValues,database):await Promise.reject(new ApiError(503,'COMMERCE_POSTING_ENTRY_UNAVAILABLE','The posting setup entry could not be planned.'));

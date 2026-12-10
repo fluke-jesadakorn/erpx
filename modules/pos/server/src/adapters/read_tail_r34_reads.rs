@@ -34,16 +34,16 @@ pub const METRIC_HISTORY_SCOPE: &str = "pos_read_metric_history_scope";
 /// POS startup-entry scope probe retired from `startup-entry.ts`: the fixed
 /// non-production (`TRUE AND TRUE AND TRUE` scheduled segment) renderings of
 /// the branch (`FALSE` finance) and non-branch (finance permission) shapes.
-/// The production scheduled segment embeds deployment attestation literals,
-/// so that shape keeps its retained TypeScript builder. Binds stay retired.
+/// The production shapes are planned by `auto_statement` below from typed
+/// deployment facts; no TypeScript builder remains. Binds stay retired.
 pub const STARTUP_ENTRY_BRANCH: &str = "pos_read_startup_entry_branch";
 pub const STARTUP_ENTRY_NONBRANCH: &str = "pos_read_startup_entry_nonbranch";
 /// POS startup-entry scope probe, production unbuilt-artifact shape retired
 /// from `startup-entry.ts`: the fixed scheduled segment (release modules
 /// pos/inventory/finance, engineering FALSE, unbuilt artifact) renderings of
 /// the branch (`FALSE` finance) and non-branch (finance permission) shapes.
-/// The built-artifact and engineering-attestation shapes keep their retained
-/// TypeScript builder. Binds stay retired.
+/// The built-artifact and engineering-attestation shapes are planned by
+/// `auto_statement` from typed deployment facts. Binds stay retired.
 pub const STARTUP_ENTRY_PROD_UNBUILT_BRANCH: &str = "pos_read_startup_entry_prod_unbuilt_branch";
 pub const STARTUP_ENTRY_PROD_UNBUILT_NONBRANCH: &str = "pos_read_startup_entry_prod_unbuilt_nonbranch";
 /// POS startup-entry production dynamic kinds retired from
@@ -56,6 +56,17 @@ pub const STARTUP_ENTRY_PROD_BUILT_BRANCH: &str = "pos_read_startup_entry_prod_b
 pub const STARTUP_ENTRY_PROD_BUILT_NONBRANCH: &str = "pos_read_startup_entry_prod_built_nonbranch";
 pub const STARTUP_ENTRY_PROD_ENG_BRANCH: &str = "pos_read_startup_entry_prod_eng_branch";
 pub const STARTUP_ENTRY_PROD_ENG_NONBRANCH: &str = "pos_read_startup_entry_prod_eng_nonbranch";
+/// POS startup-entry deployment-parameterized kinds: the sole producers the
+/// TypeScript caller uses. Trailing planner-only values are the typed
+/// deployment facts (`production` bool, engineering attestation facts or
+/// null); `auto_statement` below selects the dev / prod-unbuilt /
+/// prod-built / prod-eng shape and reconstructs the attestation predicate
+/// in Rust, so no scheduled/engineering SQL fragment is built in TypeScript.
+/// The closed scheduled modules (pos/inventory/finance) are release and
+/// registry members in the frozen production scope, matching the static
+/// segments above. Binds stay retired (12 branch / 21 non-branch).
+pub const STARTUP_ENTRY_AUTO_BRANCH: &str = "pos_read_startup_entry_auto_branch";
+pub const STARTUP_ENTRY_AUTO_NONBRANCH: &str = "pos_read_startup_entry_auto_nonbranch";
 /// POS product-image source lock retired from `pos-image-source.ts`: the
 /// `FOR SHARE OF image,source,link,set_row` lease with its file-owner
 /// projection joins rendered byte-identical. Binds stay retired.
@@ -107,6 +118,8 @@ pub const KINDS: &[&str] = &[
     STARTUP_ENTRY_PROD_BUILT_NONBRANCH,
     STARTUP_ENTRY_PROD_ENG_BRANCH,
     STARTUP_ENTRY_PROD_ENG_NONBRANCH,
+    STARTUP_ENTRY_AUTO_BRANCH,
+    STARTUP_ENTRY_AUTO_NONBRANCH,
     PRODUCT_IMAGE_SOURCE_LOCK,
     PMS_ROLLOUT_FACTS,
     EXEC_POS_SALES_STATUS,
@@ -684,7 +697,164 @@ pub fn dynamic_binds(kind: &str) -> Option<(usize, bool)> {
     })
 }
 
+/// Total positional count for an auto kind: retired binds plus the two
+/// planner-only deployment facts (production, engineering facts-or-null).
+pub fn auto_arity(kind: &str) -> Option<usize> {
+    Some(match kind {
+        STARTUP_ENTRY_AUTO_BRANCH => 12usize + 2,
+        STARTUP_ENTRY_AUTO_NONBRANCH => 21usize + 2,
+        _ => return None,
+    })
+}
+
+const ROSTER_BINDINGS: [&str; 8] = [
+    "CONTROL_DB", "CONTROL_READ_DB", "H001_DB", "H001_READ_DB", "H002_DB", "H002_READ_DB",
+    "H003_DB", "H003_READ_DB",
+];
+
+/// Rebuild the engineering attestation predicate from typed deployment
+/// facts (run/fingerprint/version/manifest plus the optional native
+/// roster), mirroring the retired TypeScript renderer byte-exactly, then
+/// re-validate it identity-exact against the compiled artifact. Any
+/// malformed, mismatched or duplicate fact fails closed (None).
+fn eng_fragment_from_facts(facts: &Value, artifact: &str) -> Option<String> {
+    let facts = facts.as_object()?;
+    if let Some(scope) = facts.get("scope") {
+        if scope.as_str() != Some("isolated-engineering") {
+            return None;
+        }
+    }
+    let run = facts.get("run")?.as_str()?;
+    let fingerprint = facts.get("sourceFingerprint")?.as_str()?;
+    let version = facts.get("softwareVersion")?.as_str()?;
+    let manifest = facts.get("fileManifestSha256")?.as_str()?;
+    if !is_lower_hex(run, 12)
+        || !is_lower_hex(fingerprint, 64)
+        || !is_lower_hex(manifest, 64)
+        || version != format!("release-{fingerprint}")
+        || version != artifact
+    {
+        return None;
+    }
+    let identity = match facts.get("nativeRoster") {
+        None | Some(Value::Null) => format!(
+            "current_database() IN ('erpx_browser_{run}_h001_db','erpx_browser_{run}_h002_db','erpx_browser_{run}_h003_db')"
+        ),
+        Some(roster) => {
+            let roster = roster.as_object()?;
+            if roster.get("version")?.as_u64() != Some(1)
+                || roster.get("run")?.as_str()? != run
+                || roster.get("sourceFingerprint")?.as_str()? != fingerprint
+                || roster.get("fileManifestSha256")?.as_str()? != manifest
+            {
+                return None;
+            }
+            let ms = roster.get("postmasterStartedMs")?.as_u64()?;
+            if ms == 0 || ms > 9007199254740991 {
+                return None;
+            }
+            let entries = roster.get("entries")?.as_array()?;
+            if entries.len() != ROSTER_BINDINGS.len() {
+                return None;
+            }
+            let mut tokens: Vec<&str> = Vec::new();
+            let mut oids: Vec<u64> = Vec::new();
+            let mut writes: Vec<String> = Vec::new();
+            for (entry, binding) in entries.iter().zip(ROSTER_BINDINGS) {
+                let entry = entry.as_object()?;
+                if entry.get("binding")?.as_str()? != binding {
+                    return None;
+                }
+                let token = entry.get("token")?.as_str()?;
+                let oid = entry.get("oid")?.as_u64()?;
+                if !is_lower_hex(token, 32)
+                    || tokens.contains(&token)
+                    || oid == 0
+                    || oid > 4294967295
+                    || oids.contains(&oid)
+                {
+                    return None;
+                }
+                tokens.push(token);
+                oids.push(oid);
+                if matches!(binding, "H001_DB" | "H002_DB" | "H003_DB") {
+                    writes.push(format!(
+                        "(d.datname='erpx_dev_rust_{token}' AND d.oid={oid}::oid AND shobj_description(d.oid,'pg_database')='erpx-rust-test:{token}')"
+                    ));
+                }
+            }
+            if writes.len() != 3 {
+                return None;
+            }
+            format!("/*erpx-native-engineering-fence*/ (current_user='erpx_test_admin' AND session_user='erpx_test_admin' AND floor(extract(epoch FROM pg_postmaster_start_time())*1000)::bigint={ms} AND EXISTS(SELECT 1 FROM pg_database d JOIN pg_roles role ON role.rolname=current_user WHERE d.datname=current_database() AND pg_get_userbyid(d.datdba)='erpx_test_admin' AND NOT role.rolsuper AND NOT role.rolcreaterole AND NOT role.rolreplication AND NOT role.rolbypassrls AND role.rolcanlogin AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','UPDATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','UPDATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','DELETE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','DELETE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','INSERT') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','INSERT') AND NOT has_table_privilege(current_user,'pg_catalog.pg_database','TRUNCATE') AND NOT has_table_privilege(current_user,'pg_catalog.pg_shdescription','TRUNCATE') AND NOT EXISTS(SELECT 1 FROM aclexplode(COALESCE(d.datacl,acldefault('d',d.datdba))) acl WHERE acl.grantee=0 AND acl.privilege_type='CONNECT') AND ({})))", writes.join(" OR "))
+        }
+    };
+    let fragment = format!("({identity} AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='{run}' AND engineering.source_fingerprint='{fingerprint}' AND engineering.software_version='{version}' AND engineering.release_manifest_sha256='{manifest}' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))");
+    validate_eng_predicate(&fragment, artifact).then_some(fragment)
+}
+
+/// Plan one deployment-parameterized startup-entry statement. Shape
+/// precedence mirrors the retired TypeScript gate exactly: non-production
+/// admits the fixed dev segment first; production admits the fixed
+/// prod-unbuilt segment while the compiled artifact is unbuilt (fail
+/// closed when engineering facts are present, as the dynamic eng kinds
+/// already did), otherwise the built segment, or the engineering segment
+/// built from the reconstructed attestation predicate. Planner facts are
+/// consumed here and never executed as binds.
+fn auto_statement(kind: &str, values: &[Value]) -> Option<(String, Vec<Value>)> {
+    let (binds, branch) = match kind {
+        STARTUP_ENTRY_AUTO_BRANCH => (12usize, true),
+        STARTUP_ENTRY_AUTO_NONBRANCH => (21usize, false),
+        _ => return None,
+    };
+    if values.len() != binds + 2 {
+        return None;
+    }
+    let production = values[binds].as_bool()?;
+    let engineering = &values[binds + 1];
+    let binds_only = values[..binds].to_vec();
+    if !production {
+        let dev = if branch {
+            STARTUP_ENTRY_BRANCH
+        } else {
+            STARTUP_ENTRY_NONBRANCH
+        };
+        return sql(dev).map(|s| (s.to_owned(), binds_only));
+    }
+    if release_version() == "unbuilt" {
+        if !engineering.is_null() {
+            return None;
+        }
+        let unbuilt = if branch {
+            STARTUP_ENTRY_PROD_UNBUILT_BRANCH
+        } else {
+            STARTUP_ENTRY_PROD_UNBUILT_NONBRANCH
+        };
+        return sql(unbuilt).map(|s| (s.to_owned(), binds_only));
+    }
+    let segment = if engineering.is_null() {
+        built_segment()
+    } else {
+        eng_segment(&eng_fragment_from_facts(engineering, release_version())?)
+    };
+    let template = if branch {
+        SQL_STARTUP_ENTRY_PROD_BRANCH_TEMPLATE
+    } else {
+        SQL_STARTUP_ENTRY_PROD_NONBRANCH_TEMPLATE
+    };
+    let planned = template
+        .replace("__POS_SCHEDULED__", &segment)
+        .replace("__POS_RELEASE__", release_version());
+    if planned.matches('?').count() != binds || planned.contains("__POS_") {
+        return None;
+    }
+    Some((planned, binds_only))
+}
+
 pub fn dynamic_statement(kind: &str, values: &[Value]) -> Option<(String, Vec<Value>)> {
+    if matches!(kind, STARTUP_ENTRY_AUTO_BRANCH | STARTUP_ENTRY_AUTO_NONBRANCH) {
+        return auto_statement(kind, values);
+    }
     if release_version() == "unbuilt" {
         return None;
     }
@@ -1130,5 +1300,159 @@ mod tests {
             assert!(template.starts_with("WITH pos_startup_clock AS MATERIALIZED"));
         }
         assert_eq!(SQL_ROLLOUT_ACTIVE_BUILT.matches("__POS_RELEASE__").count(), 2);
+    }
+
+    fn eng_facts(
+        run: &str,
+        fp: &str,
+        version: &str,
+        manifest: &str,
+        roster: Option<Value>,
+    ) -> Value {
+        serde_json::json!({
+            "run": run,
+            "sourceFingerprint": fp,
+            "softwareVersion": version,
+            "fileManifestSha256": manifest,
+            "nativeRoster": roster,
+        })
+    }
+
+    fn roster_fact(run: &str, fp: &str, manifest: &str) -> Value {
+        let entry = |binding: &str, token: String, oid: u64| {
+            serde_json::json!({ "binding": binding, "token": token, "oid": oid })
+        };
+        serde_json::json!({
+            "version": 1,
+            "run": run,
+            "sourceFingerprint": fp,
+            "fileManifestSha256": manifest,
+            "postmasterStartedMs": 1700000000000u64,
+            "entries": [
+                entry("CONTROL_DB", "1".repeat(32), 16380),
+                entry("CONTROL_READ_DB", "2".repeat(32), 16381),
+                entry("H001_DB", "a".repeat(32), 16384),
+                entry("H001_READ_DB", "3".repeat(32), 16382),
+                entry("H002_DB", "b".repeat(32), 16385),
+                entry("H002_READ_DB", "4".repeat(32), 16383),
+                entry("H003_DB", "c".repeat(32), 16386),
+                entry("H003_READ_DB", "5".repeat(32), 16387),
+            ],
+        })
+    }
+
+    #[test]
+    fn eng_facts_reconstruct_every_predicate_form() {
+        let run = "0123456789ab";
+        let fp = "f".repeat(64);
+        let manifest = "e".repeat(64);
+        let artifact = format!("release-{fp}");
+        let noroster_id = format!(
+            "current_database() IN ('erpx_browser_{run}_h001_db','erpx_browser_{run}_h002_db','erpx_browser_{run}_h003_db')"
+        );
+        assert_eq!(
+            eng_fragment_from_facts(
+                &eng_facts(run, &fp, &artifact, &manifest, None),
+                &artifact
+            ),
+            Some(eng_fragment(&noroster_id, run, &fp, &artifact, &manifest))
+        );
+        assert_eq!(
+            eng_fragment_from_facts(
+                &eng_facts(run, &fp, &artifact, &manifest, Some(roster_fact(run, &fp, &manifest))),
+                &artifact
+            ),
+            Some(eng_fragment(&roster_identity(), run, &fp, &artifact, &manifest))
+        );
+        // Artifact mismatch, malformed run and roster identity drift fail closed.
+        assert_eq!(
+            eng_fragment_from_facts(&eng_facts(run, &fp, &artifact, &manifest, None), "unbuilt"),
+            None
+        );
+        assert_eq!(
+            eng_fragment_from_facts(&eng_facts("0123456789", &fp, &artifact, &manifest, None), &artifact),
+            None
+        );
+        assert_eq!(
+            eng_fragment_from_facts(
+                &eng_facts(run, &fp, &artifact, &manifest, Some(roster_fact("0123456789ac", &fp, &manifest))),
+                &artifact
+            ),
+            None
+        );
+        let mut dup = roster_fact(run, &fp, &manifest);
+        dup["entries"][4]["token"] = Value::String("a".repeat(32));
+        assert_eq!(
+            eng_fragment_from_facts(&eng_facts(run, &fp, &artifact, &manifest, Some(dup)), &artifact),
+            None
+        );
+        let mut short = roster_fact(run, &fp, &manifest);
+        short["entries"].as_array_mut().unwrap().pop();
+        assert_eq!(
+            eng_fragment_from_facts(&eng_facts(run, &fp, &artifact, &manifest, Some(short)), &artifact),
+            None
+        );
+        let mut zero_ms = roster_fact(run, &fp, &manifest);
+        zero_ms["postmasterStartedMs"] = serde_json::json!(0);
+        assert_eq!(
+            eng_fragment_from_facts(&eng_facts(run, &fp, &artifact, &manifest, Some(zero_ms)), &artifact),
+            None
+        );
+    }
+
+    #[test]
+    fn startup_auto_kinds_select_shape_from_typed_deployment_facts() {
+        for kind in [STARTUP_ENTRY_AUTO_BRANCH, STARTUP_ENTRY_AUTO_NONBRANCH] {
+            assert!(supported(kind), "{kind}");
+            assert!(sql(kind).is_none(), "{kind} must plan dynamically, not statically");
+        }
+        assert_eq!(auto_arity(STARTUP_ENTRY_AUTO_BRANCH), Some(14));
+        assert_eq!(auto_arity(STARTUP_ENTRY_AUTO_NONBRANCH), Some(23));
+        let binds12: Vec<Value> = (0..12).map(|_| Value::String("value".to_string())).collect();
+        let binds21: Vec<Value> = (0..21).map(|_| Value::String("value".to_string())).collect();
+        let with_facts = |binds: &[Value], production: Value, facts: Value| {
+            let mut values = binds.to_vec();
+            values.push(production);
+            values.push(facts);
+            values
+        };
+        // Non-production admits the dev segment first, whatever facts ride along.
+        let (planned, used) = dynamic_statement(
+            STARTUP_ENTRY_AUTO_BRANCH,
+            &with_facts(&binds12, Value::Bool(false), Value::Null),
+        )
+        .unwrap();
+        assert_eq!(planned, sql(STARTUP_ENTRY_BRANCH).unwrap());
+        assert_eq!(used, binds12);
+        let (planned, used) = dynamic_statement(
+            STARTUP_ENTRY_AUTO_NONBRANCH,
+            &with_facts(&binds21, Value::Bool(false), serde_json::json!({ "run": "junk" })),
+        )
+        .unwrap();
+        assert_eq!(planned, sql(STARTUP_ENTRY_NONBRANCH).unwrap());
+        assert_eq!(used, binds21);
+        // Production while unbuilt admits the fixed prod-unbuilt segment only
+        // with no engineering facts; present facts fail closed.
+        let (planned, used) = dynamic_statement(
+            STARTUP_ENTRY_AUTO_BRANCH,
+            &with_facts(&binds12, Value::Bool(true), Value::Null),
+        )
+        .unwrap();
+        assert_eq!(planned, sql(STARTUP_ENTRY_PROD_UNBUILT_BRANCH).unwrap());
+        assert_eq!(used, binds12);
+        let fp = "f".repeat(64);
+        let facts = eng_facts("0123456789ab", &fp, &format!("release-{fp}"), &"e".repeat(64), None);
+        assert!(dynamic_statement(
+            STARTUP_ENTRY_AUTO_BRANCH,
+            &with_facts(&binds12, Value::Bool(true), facts)
+        )
+        .is_none());
+        // Arity and the production fact's type are exact.
+        assert!(dynamic_statement(STARTUP_ENTRY_AUTO_BRANCH, &binds12).is_none());
+        assert!(dynamic_statement(
+            STARTUP_ENTRY_AUTO_BRANCH,
+            &with_facts(&binds12, Value::String("true".to_string()), Value::Null)
+        )
+        .is_none());
     }
 }

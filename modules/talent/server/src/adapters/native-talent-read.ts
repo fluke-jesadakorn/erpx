@@ -244,6 +244,7 @@ export const TALENT_RD_ATTACHMENT_READ_OFFER = 'talent_rd_attachment_read_offer'
  * `native_talent_write_sql.rs`. */
 export const TALENT_WRITE_ATTACHMENT_VERSION_CANDIDATE = 'talent_write_attachment_version_candidate';
 export const TALENT_WRITE_ATTACHMENT_VERSION_OFFER = 'talent_write_attachment_version_offer';
+export const TALENT_WRITE_HIRE_CONSUMPTION_RECEIPT = 'talent_write_hire_consumption_receipt';
 
 /** One owner-planned caller-unit write descriptor. Planning happens at
  * execution time (through the route's write branch) so a retained synchronous

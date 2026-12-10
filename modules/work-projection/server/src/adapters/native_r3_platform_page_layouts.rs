@@ -14,13 +14,11 @@
 //! stays TypeScript-owned until its own migration, so the lead routes POST to
 //! the retained handler.
 
-use crate::adapters::page_layouts_read::{
-    read_page_layout_rows, select_layouts, PageLayoutRow, PAGE_LAYOUTS_READ_SQL,
-};
+use crate::adapters::page_layouts_read::{read_page_layout_rows, select_layouts, PageLayoutRow};
 use crate::domain::navigation_wire::canonical_envelope;
 use crate::domain::page_layouts::{decode_layout, is_configurable_page, layout_snapshot_json};
 use erpx_platform_runtime_server::public::http_support::{
-    header, HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Query, Response, Router,
+    header, HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Response, Router,
     State, StatusCode, get,
 };
 use erpx_platform_runtime_server::public::postgres::{
@@ -362,6 +360,7 @@ pub fn router_with_reader(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::adapters::page_layouts_read::PAGE_LAYOUTS_READ_SQL;
     use erpx_platform_runtime_server::public::http_support::serve;
     use serde_json::json;
     use std::sync::Mutex;

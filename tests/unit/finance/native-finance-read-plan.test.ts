@@ -752,7 +752,7 @@ describe('finance read-tail r19 byte-identical SQL dedupe', () => {
     expect(shared.split('SELECT ').length - 1).toBe(2);
   });
 
-  it('backs all 18 owner-join sites with the helper and no inline join', async () => {
+  it('backs all 20 owner-join sites with the helper and no inline join', async () => {
     let calls = 0;
     for (const file of R19_OWNER_FILES) {
       const text = await readFile(new URL(`../../../modules/finance/server/src/adapters/${file}`, import.meta.url), 'utf8');
@@ -760,7 +760,7 @@ describe('finance read-tail r19 byte-identical SQL dedupe', () => {
       expect(text).toContain('rootOwnerExistsSql');
       calls += (text.match(/rootOwnerExistsSql\(/g) ?? []).length;
     }
-    expect(calls).toBe(18);
+    expect(calls).toBe(20); // +2 in document-purchases per-kind split (713d861ec: marker roots + validInitial)
   });
 
   it('backs all 15 WITH-prefixed clock sites with the helper and no inline clock prefix', async () => {
@@ -1166,7 +1166,7 @@ describe('finance read-tail r24 byte-identical SQL families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(2038);
-    expect(total).toBe(375);
+    expect(total).toBe(381); // +6 document-purchases per-kind helpers (713d861ec +4, 2d65ebb9f +2)
   });
 });
 
@@ -1372,7 +1372,7 @@ describe('finance read-tail r30 byte-identical guard-prefix families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(2027);
-    expect(total).toBe(375);
+    expect(total).toBe(381); // +6 document-purchases per-kind helpers (713d861ec +4, 2d65ebb9f +2)
   });
 });
 
@@ -1416,7 +1416,7 @@ describe('finance read-tail r31 byte-identical read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1989);
-    expect(total).toBe(375);
+    expect(total).toBe(381); // +6 document-purchases per-kind helpers (713d861ec +4, 2d65ebb9f +2)
   });
 });
 
@@ -1459,7 +1459,7 @@ describe('finance read-tail r32 byte-identical read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1985);
-    expect(total).toBe(375);
+    expect(total).toBe(381); // +6 document-purchases per-kind helpers (713d861ec +4, 2d65ebb9f +2)
   });
 });
 
@@ -1504,7 +1504,7 @@ describe('finance read-tail r33 byte-identical read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1983);
-    expect(total).toBe(375);
+    expect(total).toBe(381); // +6 document-purchases per-kind helpers (713d861ec +4, 2d65ebb9f +2)
   });
 });
 
@@ -1581,7 +1581,7 @@ describe('finance read-tail r34 byte-identical read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1981);
-    expect(total).toBe(375);
+    expect(total).toBe(381); // +6 document-purchases per-kind helpers (713d861ec +4, 2d65ebb9f +2)
   });
 });
 
@@ -1636,7 +1636,7 @@ describe('finance read-tail r35 parameterized workforce actor scope family', () 
     };
     walk(root);
     expect(total).toBeLessThan(1974);
-    expect(total).toBe(375);
+    expect(total).toBe(381); // +6 document-purchases per-kind helpers (713d861ec +4, 2d65ebb9f +2)
   });
 });
 
@@ -1716,7 +1716,7 @@ describe('finance read-tail r36 exact duplicate two-site SQL families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1970);
-    expect(total).toBe(375);
+    expect(total).toBe(381); // +6 document-purchases per-kind helpers (713d861ec +4, 2d65ebb9f +2)
   });
 });
 
@@ -1771,7 +1771,7 @@ describe('finance read-tail r37 exact duplicate period-exists read family', () =
     };
     walk(root);
     expect(total).toBeLessThan(1966);
-    expect(total).toBe(375);
+    expect(total).toBe(381); // +6 document-purchases per-kind helpers (713d861ec +4, 2d65ebb9f +2)
   });
 });
 
@@ -1873,7 +1873,7 @@ describe('finance read-tail r38 byte-identical read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1965);
-    expect(total).toBe(375);
+    expect(total).toBe(381); // +6 document-purchases per-kind helpers (713d861ec +4, 2d65ebb9f +2)
   });
 });
 
@@ -1988,7 +1988,7 @@ describe('finance read-tail r39 read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1951);
-    expect(total).toBe(375);
+    expect(total).toBe(381); // +6 document-purchases per-kind helpers (713d861ec +4, 2d65ebb9f +2)
   });
 });
 
@@ -2108,7 +2108,7 @@ describe('finance read-tail r40 read families', () => {
     };
     walk(root);
     expect(total).toBeLessThan(1942);
-    expect(total).toBe(375);
+    expect(total).toBe(381); // +6 document-purchases per-kind helpers (713d861ec +4, 2d65ebb9f +2)
   });
 });
 

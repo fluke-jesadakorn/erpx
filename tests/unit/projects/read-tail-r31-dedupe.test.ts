@@ -97,7 +97,7 @@ describe('Projects read-tail r31 receipt-event and owner-or-member dedupe', () =
     expect(obl).toContain('export const projectAssignmentScopeSql=');
     expect(obl).toContain('const tableRowsSql=`SELECT * FROM `;');
     expect(obl).toContain('PROJECTS_LOCK_PACKAGE_OBLIGATIONS');
-    expect(src('executive-metric-projections.ts')).toContain('const groupedMetricSelect =');
+    expect(src('executive-metric-projections.ts')).not.toContain('const groupedMetricSelect =');
     expect(src('executive-main-evidence-sources.ts')).toContain('PROJECTS_RD_EXEC_DEPENDENCY_SEARCH_OPEN');
     expect(src('executive-main-evidence-sources.ts')).not.toContain('const projectDependencyBlockerLateral =');
     expect(src('native_read_sql.rs')).toContain("SELECT jsonb_agg(jsonb_build_object('id',pr.id,'title',pr.title,'state',pr.state,'version',pr.version) ORDER BY pr.due_at,pr.title) items");
@@ -128,7 +128,7 @@ describe('Projects read-tail r31 receipt-event and owner-or-member dedupe', () =
     };
     walk(srcRoot);
     expect(total).toBeLessThan(88);
-    expect(total).toBe(35); // Native allocation decisions resolve the project in Rust.
+    expect(total).toBe(30); // Native allocation decisions resolve the project in Rust.
   });
 });
 

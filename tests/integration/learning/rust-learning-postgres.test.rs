@@ -431,6 +431,211 @@ fn actor_branch(actor: LearningActor, branch: &str, department: Option<&str>) ->
     }
 }
 
+/// Independent formulation of the former TypeScript open-mode executive
+/// statements: selected and authority scope are separate nullable binds, so a
+/// contradictory selected/authority pair must also read empty in both.
+async fn oracle_metric(
+    connection: &mut sqlx::PgConnection,
+    label: &'static str,
+    projection: LearningMetricProjection,
+    scope: LearningMetricScope<'_>,
+) -> Vec<(String, String)> {
+    let (auth_branch, auth_department) = match scope.authority {
+        LearningMetricAuthority::Holding => (None, None),
+        LearningMetricAuthority::Branch(branch) => (Some(branch), None),
+        LearningMetricAuthority::Department(department) => (None, Some(department)),
+    };
+    let join = if matches!(projection, LearningMetricProjection::Completions { .. }) {
+        " JOIN learning_assignment_events e ON e.assignment_id=a.id"
+    } else {
+        ""
+    };
+    let predicate = match projection {
+        LearningMetricProjection::Completions { .. } => {
+            "e.action='complete' AND e.status='completed' AND e.created_at>=$6 AND e.created_at<$7"
+        }
+        LearningMetricProjection::OverdueRequired { .. } => {
+            "c.required_for IS NOT NULL AND a.due_date<to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') AND a.status IN ('assigned','in_progress')"
+        }
+    };
+    let sql = AssertSqlSafe(format!(
+        "SELECT {label} label,count(*)::text value FROM learning_assignments a \
+         JOIN learning_courses c ON c.id=a.course_id AND c.company_id=a.company_id{join} \
+         WHERE a.company_id=$1 AND ($2::text IS NULL OR a.branch_id=$2) \
+         AND ($3::text IS NULL OR a.department_id=$3) \
+         AND ($4::text IS NULL OR a.branch_id=$4) \
+         AND ($5::text IS NULL OR a.department_id=$5) AND {predicate} GROUP BY 1 ORDER BY 1"
+    ));
+    let (from, to) = match projection {
+        LearningMetricProjection::Completions { from, to_exclusive, .. } => (from, to_exclusive),
+        LearningMetricProjection::OverdueRequired { .. } => (0, 0),
+    };
+    let mut query = sqlx::query_as::<_, (String, String)>(sql)
+        .bind(scope.company)
+        .bind(scope.branch)
+        .bind(scope.department)
+        .bind(auth_branch)
+        .bind(auth_department);
+    if matches!(projection, LearningMetricProjection::Completions { .. }) {
+        query = query.bind(from).bind(to);
+    }
+    query.fetch_all(connection).await.unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn executive_metric_parity_matches_typescript_oracle_on_same_snapshot() {
+    fixture::with_database(2, |pool| async move {
+        setup(&pool).await;
+        let mut connection = pool.raw().begin().await.unwrap();
+        let from = 1_735_689_600_000_i64; // 2025-01-01T00:00:00Z
+        let to = from + 86_400_000;
+        sqlx::raw_sql(
+            "INSERT INTO organization_nodes(id,kind,slug,display_name,company_id) VALUES \
+             ('company','company','company','Learning Company','company'),\
+             ('branch','branch','north','North Branch','company'),\
+             ('other-branch','branch','south','South Branch','company'),\
+             ('department','department','engineering','Engineering','company'),\
+             ('other-department','department','people','People Ops','company');\
+             INSERT INTO learning_courses(id,company_id,title,description,provider,duration_minutes,required_for,status,created_by,created_at,updated_at) VALUES \
+             ('parity-course','company','Parity required course','Parity description','Provider',30,'operator','published','fixture',0,0);\
+             INSERT INTO learning_assignments(id,company_id,branch_id,department_id,course_id,course_version,learner_id,due_date,status,created_by,created_at,updated_at) VALUES \
+             ('parity-a1','company','branch','department','course-required',2,'learner','2020-01-01','assigned','fixture',0,0),\
+             ('parity-a2','company','branch','department','parity-course',1,'learner','2020-01-01','assigned','fixture',0,0),\
+             ('parity-a3','company','branch','other-department','course-required',2,'peer','2020-01-01','in_progress','fixture',0,0),\
+             ('parity-a4','company','other-branch','department','course-required',2,'outside','2020-01-01','assigned','fixture',0,0),\
+             ('parity-a5','company','branch','department','course-plain',2,'learner','2020-01-01','assigned','fixture',0,0),\
+             ('parity-a6','company','branch','department','course-required',2,'learner','9999-01-01','assigned','fixture',0,0),\
+             ('parity-foreign','foreign','branch','department','course-foreign',2,'foreign','2020-01-01','assigned','fixture',0,0);\
+             UPDATE learning_assignments SET result_evidence='private parity evidence',score_bps=9100 WHERE id='parity-a1';",
+        )
+        .execute(&mut *connection)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO learning_assignment_events(id,assignment_id,version,action,actor_id,reason,status,created_at) VALUES \
+             ('parity-e1','parity-a1',2,'complete','fixture','at start','completed',$1),\
+             ('parity-e2','parity-a1',3,'complete','fixture','in range','completed',$1+1000),\
+             ('parity-e3','parity-a3',2,'complete','fixture','peer dept','completed',$1+2000),\
+             ('parity-e4','parity-a4',2,'complete','fixture','other branch','completed',$1+3000),\
+             ('parity-e5','parity-a1',4,'complete','fixture','before start','completed',$1-1),\
+             ('parity-e6','parity-a1',5,'complete','fixture','at end','completed',$2),\
+             ('parity-e7','parity-foreign',2,'complete','fixture','foreign','completed',$1),\
+             ('parity-e8','parity-a2',2,'start','fixture','not complete','in_progress',$1);",
+        )
+        .bind(from)
+        .bind(to)
+        .execute(&mut *connection)
+        .await
+        .unwrap();
+
+        const MONTH: &str =
+            "to_char(to_timestamp(e.created_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM')";
+        const BRANCH: &str = "COALESCE((SELECT n.display_name FROM organization_nodes n WHERE n.id=a.branch_id AND n.company_id=a.company_id),'Branch')";
+        const DEPT: &str = "COALESCE((SELECT n.display_name FROM organization_nodes n WHERE n.id=a.department_id AND n.company_id=a.company_id),'Unassigned')";
+        let holding = LearningMetricScope {
+            company: "company",
+            branch: None,
+            department: None,
+            authority: LearningMetricAuthority::Holding,
+        };
+        let selected = LearningMetricScope {
+            branch: Some("branch"),
+            department: Some("department"),
+            authority: LearningMetricAuthority::Branch("branch"),
+            ..holding
+        };
+        let dept_authority = LearningMetricScope {
+            authority: LearningMetricAuthority::Department("department"),
+            ..holding
+        };
+        let contradictory = LearningMetricScope {
+            department: Some("department"),
+            authority: LearningMetricAuthority::Department("other-department"),
+            ..holding
+        };
+        let completions = |breakdown| LearningMetricProjection::Completions {
+            from,
+            to_exclusive: to,
+            breakdown,
+        };
+        let overdue = |breakdown| LearningMetricProjection::OverdueRequired { breakdown };
+
+        let cases: Vec<(LearningMetricScope<'_>, LearningMetricProjection, &'static str)> = vec![
+            (holding, completions(CompletionBreakdown::Month), MONTH),
+            (holding, completions(CompletionBreakdown::Branch), BRANCH),
+            (holding, completions(CompletionBreakdown::Department), DEPT),
+            (holding, overdue(OverdueBreakdown::Course), "c.title"),
+            (holding, overdue(OverdueBreakdown::Status), "a.status"),
+            (holding, overdue(OverdueBreakdown::Branch), BRANCH),
+            (holding, overdue(OverdueBreakdown::Department), DEPT),
+            (selected, completions(CompletionBreakdown::Month), MONTH),
+            (selected, completions(CompletionBreakdown::Branch), BRANCH),
+            (selected, completions(CompletionBreakdown::Department), DEPT),
+            (selected, overdue(OverdueBreakdown::Course), "c.title"),
+            (selected, overdue(OverdueBreakdown::Status), "a.status"),
+            (selected, overdue(OverdueBreakdown::Branch), BRANCH),
+            (selected, overdue(OverdueBreakdown::Department), DEPT),
+            (dept_authority, completions(CompletionBreakdown::Month), MONTH),
+            (contradictory, completions(CompletionBreakdown::Month), MONTH),
+            (contradictory, overdue(OverdueBreakdown::Course), "c.title"),
+        ];
+        for (scope, projection, label) in cases {
+            let rows = read_learning_metric_projection(&mut connection, projection, scope)
+                .await
+                .unwrap();
+            let actual: Vec<(String, String)> =
+                rows.iter().map(|row| (row.label.clone(), row.value.clone())).collect();
+            assert_eq!(actual, oracle_metric(&mut connection, label, projection, scope).await, "{projection:?} {scope:?}");
+        }
+
+        // Canvas-mirrored totals on the selected scope, plus source privacy.
+        let rows = read_learning_metric_projection(
+            &mut connection,
+            completions(CompletionBreakdown::Month),
+            selected,
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            serde_json::to_value(&rows).unwrap(),
+            serde_json::json!([{"label": "2025-01", "value": "2"}])
+        );
+        let total: i64 = rows.iter().map(|row| row.value.parse::<i64>().unwrap()).sum();
+        assert_eq!(total, 2);
+        let page = read_learning_metric_sources(
+            &mut connection,
+            completions(CompletionBreakdown::Month),
+            selected,
+            LearningMetricSourceSelection { label: "2025-01", unit: None, page: 1, record_id: None },
+        )
+        .await
+        .unwrap();
+        assert_eq!(page.rows.len(), 1);
+        assert_eq!(page.rows[0].id, "parity-a1");
+        let wire = serde_json::to_string(&page).unwrap();
+        for leaked in ["learner_id", "score_bps", "9100", "private parity evidence"] {
+            assert!(!wire.contains(leaked), "{leaked}");
+        }
+        let rows = read_learning_metric_projection(
+            &mut connection,
+            overdue(OverdueBreakdown::Course),
+            selected,
+        )
+        .await
+        .unwrap();
+        let labels: Vec<_> = rows
+            .iter()
+            .map(|row| (row.label.as_str(), row.value.as_str()))
+            .collect();
+        assert_eq!(
+            labels,
+            [("Parity required course", "1"), ("Safe equipment operation", "1")]
+        );
+        connection.rollback().await.unwrap();
+    })
+    .await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn executive_metric_projection_preserves_row_scope_and_date_boundaries() {
     fixture::with_database(2, |pool| async move {

@@ -51,7 +51,7 @@ describe('marketing read-tail r58 form lock cutover', () => {
     expect(form).not.toContain('nativeMarketingPlan(MARKETING_RD_FORM_LOCK)');
     expect(submission).not.toContain('nativeMarketingPlan(MARKETING_RD_FORM_LOCK_VERSIONED)');
     expect(form).toContain('nativeMarketingLock(MARKETING_LK_FORM_CONTENT');
-    expect(submission).toContain('nativeMarketingLock(MARKETING_LK_FORM_VERSIONED');
+    expect(submission).toContain('submitNativeMarketingPublicSubmission');
     expect(form.match(/SELECT /g)).toBeNull();
     expect(submission.match(/FROM marketing_assets WHERE id=\?/g)).toBeNull();
   });

@@ -4,7 +4,10 @@
 //! transport, the settle-existing purchase guard, the refund mail queue and the
 //! Finance posting/document port. This module returns declarative Finance
 //! effects; it never writes a Finance journal, provider credential or provider
-//! result itself.
+//! result itself. For `approve_refund`/`retry_refund` composition also passes
+//! the actor's IAM linked-person ids (`personUserIds` snapshot) so the
+//! independent-approval gate matches the retained TS `samePerson` rule
+//! (own user id or a linked-person alias of the requester).
 pub use crate::adapters::refund_postgres::PgPmsRefundRepository;
 pub use crate::application::refund::{
     PmsRefundEffectsOut, PmsRefundMail, PmsRefundOutcome, PmsRefundProperty, PmsRefundProvider,

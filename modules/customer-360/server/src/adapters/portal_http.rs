@@ -246,7 +246,7 @@ async fn command(
             return Err(malformed().into());
         }
         let input: PortalCommandInput = serde_json::from_slice(&body).map_err(|_| malformed())?;
-        input.validate()?;
+        let input = input.normalized()?;
         target
             .backend
             .command(CustomerPortalHttpCommandRequest {

@@ -43,8 +43,9 @@ describe('Projects read-tail r24 scheduled/task clock CTE family dedupe', () => 
     expect(defs).toContain('export const projectMemberScopeGuard =');
     expect(defs).toContain('export const projectMemberScopeSql =');
     expect(src('final-root-owner-projection-sources.ts')).toContain('const quotedProjection =');
-    expect(src('collaboration-home-sources.ts')).toContain('const projectsIdTitleOptions =');
-    expect(src('executive-metric-projections.ts')).toContain('const groupedMetricSelect =');
+    expect(src('collaboration-home-sources.ts')).not.toContain('const projectsIdTitleOptions =');
+    expect(src('collaboration-home-sources.ts')).toContain('PROJECTS_RD_SOCIAL_AUDIENCE_SOURCE_ENF_PROD');
+    expect(src('executive-metric-projections.ts')).not.toContain('const groupedMetricSelect =');
     expect(src('read-tail-r23.ts')).toContain('projectAssignmentAuthorityReadSql');
   });
 

@@ -351,6 +351,34 @@ export const PMS_GUARD_FEATURE_ROLLOUT_BUILT = 'pms_guard_feature_rollout_built'
 export const PMS_GUARD_FEATURE_ROLLOUT_ENG = 'pms_guard_feature_rollout_eng';
 export const PMS_GUARD_FEATURE_ISOLATED_ENG = 'pms_guard_feature_isolated_eng';
 
+/** Sync bundled scheduled-feature fragment contract shared with the Rust
+ * registry (`PMS_SCHEDULED_FEATURE_*` in `native_read_sql.rs`). The
+ * synchronous `scheduledFeaturePredicate` consumers embed the rendered
+ * fragment directly into their own SQL text, so no async plan call is
+ * possible there; instead the PMS-owned fragment heads live here as data
+ * with `{placeholder}` slots and callers validate their company expression,
+ * module id and alias against the allow-list in `feature-availability.ts`
+ * before filling. The Platform Administration-owned fragments (accepted
+ * release predicate, engineering attestation predicate) are supplied as
+ * typed fill values, never rebuilt here. */
+export const PMS_SCHEDULED_FEATURE_CONTRACT = Object.freeze({
+  exists: 'EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id={company} AND f.module_id=\'{module}\' AND {active})',
+  engineeringWrap: '(SELECT ({accepted} OR {engineering}) FROM (SELECT {company}::text company_id) engineering_subject)',
+  activeRollout: '(CASE WHEN {alias}.module_id=\'legal\' THEN {alias}.rollout_state IN (\'pilot\',\'available\') AND {legal} ELSE ({alias}.rollout_state=\'pilot\' OR ({alias}.rollout_state=\'available\' AND {prod})) END)',
+});
+
+/** Fill a bundled scheduled-feature fragment in a single pass so a fill
+ * value containing placeholder-like text is never re-substituted. Every
+ * slot in the template must be supplied; a leftover slot is a contract
+ * breach and fails closed with the native-read unavailable error. */
+export function fillScheduledFeatureFragment(template: string, fills: Readonly<Record<string, string>>): string {
+  return template.replace(/\{([a-z]+)\}/g, (_slot, name: string) => {
+    const value = fills[name];
+    if (value === undefined) throw new ApiError(503, 'PMS_NATIVE_READ_UNAVAILABLE', 'The native PMS read service is unavailable.');
+    return value;
+  });
+}
+
 /** Fixed caller-unit lock kinds shared by the PMS lock-plan route and the
  * synchronous contract bridge used by cross-owner `batch([...])` consumers.
  * They carry no ledger and execute on the caller's already-open unit. */

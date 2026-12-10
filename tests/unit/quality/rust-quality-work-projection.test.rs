@@ -289,6 +289,38 @@ async fn repository_detail_core_and_injected_predicates_drive_both_ports() {
     assert!(default.items[0].can_act);
 }
 
+#[tokio::test]
+async fn repository_work_denies_to_empty_without_read_or_for_department_scope() {
+    let core_data = QualityDetailCoreData {
+        hold: hold(HoldStatus::Held, "maker"),
+        product: QualityHoldProduct {
+            product_name: "Quality product".into(),
+            ..QualityHoldProduct::empty()
+        },
+        inspections: Vec::new(),
+        measurements: Vec::new(),
+        dispositions: Vec::new(),
+        spec_metrics: Vec::new(),
+        alerts: Vec::new(),
+    };
+    let mut repo = Repo {
+        data: data(HoldStatus::Held, "maker", 1),
+        core: core_data,
+    };
+
+    // No `quality.read`: deny-to-empty, never the fail-closed read error.
+    let unreadable = actor(&["quality.inspect"]);
+    let denied = quality_work(&unreadable, &mut repo, &open()).await.unwrap();
+    assert!(denied.items.is_empty());
+
+    // Department-scoped actor with `quality.read`: still deny-to-empty,
+    // matching `quality_work_from_workspace` and the retained gate.
+    let mut scoped = actor(&["quality.read", "quality.inspect"]);
+    scoped.department_id = Some(RecordId::new("department").unwrap());
+    let scoped_denied = quality_work(&scoped, &mut repo, &open()).await.unwrap();
+    assert!(scoped_denied.items.is_empty());
+}
+
 #[test]
 fn failed_injected_source_access_propagates_as_a_business_error() {
     struct Failing;

@@ -7,26 +7,22 @@ const adapters = resolve(srcRoot, 'adapters');
 const read = (name: string) => readFileSync(resolve(adapters, name), 'utf8');
 
 // The pre-r47 (BEFORE=239) inline literal head. Both guard sites now
-// dispatch every scheduled form to nativeOrgGuard kinds; the exact
-// open/prod SQL bytes are pinned in the Rust registry tests.
+// dispatch by parameterized deployment context to nativeOrgGuard kinds;
+// the exact open/prod SQL bytes are pinned in the Rust registry tests.
 const INLINE = 'EXISTS(SELECT 1 FROM organization_nodes worker_company WHERE worker_company.id=? AND ';
 
 describe('Organization read-tail r47 parameterized head', () => {
-  test('both guard sites dispatch every scheduled form to native guard kinds', () => {
-    const sites: [string, string][] = [
-      ['collaboration-reply-rollout.ts', 'collaboration'],
-      ['executive-generation-workspace-guard.ts', 'operations'],
-    ];
-    for (const [file, moduleId] of sites) {
+  test('both guard sites dispatch deployment context to native guard kinds', () => {
+    for (const file of ['collaboration-reply-rollout.ts', 'executive-generation-workspace-guard.ts']) {
       const src = read(file);
-      expect(src).toContain(`scheduledFeaturePredicate('worker_company.id','${moduleId}')`);
-      expect(src).toContain(`scheduledFeaturePredicate('worker_company.id','agent')`);
+      // Parameterized dispatch gates: non-production, engineering-attestation
+      // fragment, and compiled-artifact version (see dispatched table below).
+      expect(src).toContain("process.env.NODE_ENV!=='production'");
+      expect(src).toContain("engineeringVerificationPredicate('engineering_subject.company_id')");
+      expect(src).toContain("artifact.softwareVersion==='unbuilt'");
       expect(src).toContain('nativeOrgGuard(');
-      // Exact dispatch gates per scheduled form (see dispatched table below).
-      expect(src).toContain(`${moduleId === 'operations' ? 'ops' : 'collab'}==='TRUE'&&agent==='TRUE'`);
-      expect(src).toContain("startsWith('(SELECT (EXISTS(SELECT 1 FROM company_feature_rollouts')");
-      expect(src).toContain("startsWith('(SELECT (FALSE OR (')");
-      expect(src).toContain("includes('company_release_acceptances')");
+      expect(src).not.toContain('scheduledFeaturePredicate');
+      expect(src).not.toContain('SELECT ');
     }
   });
 
@@ -63,22 +59,22 @@ describe('Organization read-tail r47 parameterized head', () => {
     ];
     for (const [file, openKind, prodKind, engKind, builtKind] of dispatched) {
       const src = read(file);
-      // Inline worker_company head is gone from the native dispatch. Every
-      // scheduled form dispatches to a native guard kind: dev TRUE (open),
-      // prod-unbuilt EXISTS (prod), engineering pair (eng, planner-validated
-      // and reconstructed), built EXISTS (built, release-substituted in the
-      // planner); the retained helper fallback is deleted.
+      // Inline worker_company head is gone from the native dispatch. The
+      // deployment-context dispatch selects a native guard kind: non-prod
+      // (open), engineering fragment (eng, re-validated and pair-rebuilt by
+      // the planner), prod-unbuilt (prod) or built artifact (built,
+      // release-substituted in the planner); no TS scheduled render remains.
       expect(src).not.toContain(INLINE);
       expect(src).not.toContain('workerCompanyRolloutGuard(');
       expect(src.split(openKind).length - 1).toBe(1);
       expect(src.split(prodKind).length - 1).toBe(1);
       expect(src.split(builtKind).length - 1).toBe(1);
-      // eng kind serves the eng branch and the fail-closed else branch.
-      expect(src.split(engKind).length - 1).toBe(2);
-      // One [company] bind per fixed branch: open, prod and built. The eng
-      // branches carry [company, scheduledPair] consumed by the planner.
-      expect((src.match(/\[company\]/g) ?? []).length).toBe(3);
-      expect((src.match(/\[company,`\(/g) ?? []).length).toBe(2);
+      expect(src.split(engKind).length - 1).toBe(1);
+      // One [company] bind per fixed branch: open and the prod/built
+      // ternary. The eng branch carries [company, eng] consumed by the planner.
+      expect((src.match(/\[company\]/g) ?? []).length).toBe(2);
+      expect((src.match(/\[company,eng\]/g) ?? []).length).toBe(1);
+      expect(src).not.toContain('scheduledFeaturePredicate');
     }
     // LOCK TABLE, FOR SHARE/FOR UPDATE and spaced JOIN constants stay byte-identical.
     expect(read('project-worker-startup-sources.ts')).toContain("'org_lock_project_worker_sources'");
@@ -102,8 +98,10 @@ describe('Organization read-tail r47 parameterized head', () => {
     };
     walk(srcRoot);
     // r47 collapses two worker-company rollout guards into one shared source (-1);
-    // the shared helper was later deleted when both sites went fully native (-1).
-    expect(space).toBe(107);
+    // the shared helper was later deleted when both sites went fully native (-1);
+    // the rollout-guard parameterized dispatch removes the 10 remaining
+    // rendered-predicate SELECT literals from both guard sites (-10).
+    expect(space).toBe(97);
     expect(space).toBeLessThan(239);
   });
 });

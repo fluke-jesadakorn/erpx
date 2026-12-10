@@ -29,9 +29,11 @@ const TAIL_METRIC = "?::text department_id) metric_scope";
 // (kind pos_read_metric_history_scope); its fully rendered SQL (assignment
 // probe expanded over the same head+tail) is pinned by hash below. The
 // startup-entry site has since retired every shape (dev, prod-unbuilt,
-// prod-built, prod-eng) to the native r34 registry kinds; its rendered SQL
+// prod-built, prod-eng) to the native r34 registry; its rendered SQL
 // lives in read_tail_r34_reads.rs (static dev/prod-unbuilt arms plus the
-// dynamic prod templates) and is pinned there byte-for-byte.
+// dynamic prod templates) and is pinned there byte-for-byte. The caller
+// now sends only typed deployment facts to the auto kinds and builds no
+// scheduled/engineering SQL fragment.
 const METRIC_SQL_SHA = '9091b808ebc55f5874363637c1676d12678c79bcaad5811f98f2b90d6e882142';
 const RENDERER_FILE = 'read-tail-r43-scope-sql.ts';
 const RENDERER = "const posScopeHeadSql = (): string => '(SELECT ?::text company_id,?::text branch_id,';";
@@ -65,10 +67,18 @@ describe('POS read-tail r43 scope head dedupe', () => {
     expect(startup).not.toContain('posScopeHeadSql');
     expect(startup).not.toMatch(/\bSELECT\b/);
     expect(startup).not.toContain('database.prepare(');
-    expect(startup).toContain('nativePosStartupEntryStatement(database,startupFacts)');
-    expect(startup).toContain('nativePosStartupEntryProdUnbuiltStatement(database,startupFacts)');
-    expect(startup).toContain('nativePosStartupEntryProdEngStatement(database,{...startupFacts,engineering:engPredicates[0]})');
-    expect(startup).toContain('nativePosStartupEntryProdBuiltStatement(database,startupFacts)');
+    expect(startup).toContain('nativePosStartupEntryAutoStatement(database,{...startupFacts,deployment:{production:process.env.NODE_ENV===\'production\',engineering:eng?{run:eng.run,sourceFingerprint:eng.sourceFingerprint,softwareVersion:eng.softwareVersion,fileManifestSha256:eng.fileManifestSha256,nativeRoster:eng.nativeRoster??null}:null}})');
+    expect(startup).not.toContain('nativePosStartupEntryStatement');
+    expect(startup).not.toContain('nativePosStartupEntryProdUnbuiltStatement');
+    expect(startup).not.toContain('nativePosStartupEntryProdEngStatement');
+    expect(startup).not.toContain('nativePosStartupEntryProdBuiltStatement');
+    expect(startup).not.toContain('scheduledFeaturePredicate');
+    expect(startup).not.toContain('engineeringVerificationPredicate');
+    expect(startup).not.toContain('moduleRegistry');
+    expect(startup).not.toContain('isReleaseModule');
+    expect(startup).not.toContain('release-artifact');
+    expect(startup).not.toContain('TRUE AND TRUE AND TRUE');
+    expect(startup).toContain("import { engineeringVerificationContext } from '@erpx/platform-administration-server/public/engineering-verification';");
     const registry = read('read_tail_r34_reads.rs');
     const metricSql = registry.match(/METRIC_HISTORY_SCOPE => \{\n            "(.*)"\n        \}/)![1]!.replaceAll('\\n', '\n');
     expect(metricSql.endsWith(HEAD + TAIL_METRIC)).toBe(true);
@@ -78,6 +88,10 @@ describe('POS read-tail r43 scope head dedupe', () => {
     expect(binds(metricSql)).toBe(6);
     expect(registry).toContain('SQL_STARTUP_ENTRY_PROD_BRANCH_TEMPLATE');
     expect(registry).toContain('pub fn dynamic_statement(kind: &str, values: &[Value])');
+    expect(registry).toContain('pub const STARTUP_ENTRY_AUTO_BRANCH: &str = "pos_read_startup_entry_auto_branch";');
+    expect(registry).toContain('pub const STARTUP_ENTRY_AUTO_NONBRANCH: &str = "pos_read_startup_entry_auto_nonbranch";');
+    expect(registry).toContain('fn auto_statement(kind: &str, values: &[Value]) -> Option<(String, Vec<Value>)>');
+    expect(registry).toContain('fn eng_fragment_from_facts(facts: &Value, artifact: &str) -> Option<String>');
     expect(read('native-pos-core-statement.ts')).toContain('facts.assignmentId, facts.userId, facts.role, facts.companyId, facts.branchId, facts.departmentId');
     expect(startup).toContain("const startupFacts={companyId:scope.companyId,branchId:scope.branchId,assignmentId:scope.assignmentId,userId:scope.userId,role:scope.role,assignmentVersion:scope.assignmentVersion,permissionArgs};");
     expect(read('startup-sources.ts')).toContain('nativePosLockContract(POS_LOCK_STARTUP_SOURCES,database)');
@@ -105,7 +119,7 @@ describe('POS read-tail r43 scope head dedupe', () => {
     expect(read('native-pos-day-report.ts')).toContain("'pos_day_report_");
     expect(read('native-pos-stripe-reads.ts')).toContain("'pos_stripe_");
     expect(read('pos-stripe.ts')).not.toContain('SELECT * FROM pos_sales WHERE id=? AND company_id=? FOR UPDATE');
-    expect(read('owner_writes.rs')).toContain('assert_eq!(KINDS.len(), 245)');
+    expect(read('owner_writes.rs')).toContain('assert_eq!(KINDS.len(), 247)');
     expect(read('owner_writes.rs')).toContain('assert_eq!(crate::adapters::sale_child_reads::KINDS.len(), 13)');
     expect(read('addon-package-obligations.ts')).toContain('UNION SELECT s.package_id,s.company_id,');
   });

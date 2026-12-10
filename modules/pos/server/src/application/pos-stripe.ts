@@ -587,12 +587,21 @@ export function createPosStripe(ports: {
             return false;
         const obj = json<Record<string, unknown>>(event.payload_json), type = str(event, 'event_type');
         if (type === 'account.updated') {
+            // Native holdings are produced and refreshed by the Rust owner
+            // (accept_webhook derives stripe_native_refresh); this retained
+            // TS bind serves TH holdings only until the reviewed H001
+            // StripeRealm lands in composition.
+            if (holdingId === 'h004') fail('POS_NATIVE_PROVIDER_REQUIRED', 'Use the native provider webhook endpoint', 503);
             const current = await db.readPosConnections1({ company_id: job.company_id });
             if (current?.account_id === event.account_id && current.livemode === event.livemode)
                 await bindAccount(db, holdingId, str(job, 'company_id'), str(event, 'account_id'), Boolean(event.livemode));
         }
-        else if (type === 'account.application.deauthorized')
+        else if (type === 'account.application.deauthorized') {
+            // Native accept_webhook applies the disconnect at accept time;
+            // this retained TS branch serves TH holdings only.
+            if (holdingId === 'h004') fail('POS_NATIVE_PROVIDER_REQUIRED', 'Use the native provider webhook endpoint', 503);
             await db.writePosConnections2({ company_id: job.company_id, account_id: event.account_id, livemode: event.livemode });
+        }
         else if (type.startsWith('account.external_account.'))
             await bindAccount(db, holdingId, str(job, 'company_id'), str(event, 'account_id'), Boolean(event.livemode));
         else if (type.startsWith('checkout.session.') || type.startsWith('payment_intent.')) {

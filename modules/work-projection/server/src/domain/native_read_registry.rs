@@ -173,10 +173,10 @@ pub fn validate(kind: &str, value_count: usize) -> Option<bool> {
             // Fragment travels as values[0]; binds follow it (see plan()).
             return Some((2..=64).contains(&value_count));
         }
-        _ => return None,
         WP_RD_CALENDAR_ACTOR_SCOPE => 19,
         WP_RD_CALENDAR_ACTOR_SCOPE_CONTEXT => 25,
         WP_RD_CALENDAR_MANUAL_RELEASE => 1,
+        _ => return None,
     };
     Some(value_count == expected)
 }
@@ -310,6 +310,12 @@ mod tests {
         assert_eq!(validate(WP_RD_CALENDAR_OCCURRENCE_EXCEPTION, 3), Some(true));
         assert_eq!(validate(WP_RD_PAGE_LAYOUT, 6), Some(true));
         assert_eq!(validate(WP_LOCK_PAGE_LAYOUT, 1), Some(true));
+        assert_eq!(validate(WP_RD_CALENDAR_ACTOR_SCOPE, 19), Some(true));
+        assert_eq!(validate(WP_RD_CALENDAR_ACTOR_SCOPE, 18), Some(false));
+        assert_eq!(validate(WP_RD_CALENDAR_ACTOR_SCOPE_CONTEXT, 25), Some(true));
+        assert_eq!(validate(WP_RD_CALENDAR_ACTOR_SCOPE_CONTEXT, 24), Some(false));
+        assert_eq!(validate(WP_RD_CALENDAR_MANUAL_RELEASE, 1), Some(true));
+        assert_eq!(validate(WP_RD_CALENDAR_MANUAL_RELEASE, 0), Some(false));
         assert_eq!(validate("wp_cal_appointment_upsert", 21), None);
     }
 

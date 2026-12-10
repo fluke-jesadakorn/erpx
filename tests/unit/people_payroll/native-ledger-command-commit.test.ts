@@ -303,4 +303,22 @@ describe('runPpEffects descriptor flush (workforce lock sites)', () => {
     expect(workforce).toContain('runPpEffects(database,{companyId:""},[locks[0]');
     expect(workforce).not.toContain('database.batch([locks[0]');
   });
+
+  it('hire-handoff pay-group leases resolve native descriptors through runPpEffects, not database.batch', () => {
+    const handoff = adapter('hire-handoff-pay-group');
+    expect(handoff).toContain("import {runPpEffects} from './native-people-payroll-commit';");
+    expect(handoff).toContain('runPpEffects(database,{companyId},[nativePpLock(PP_LOCK_HIRE_COMMAND_RECEIPTS_SRE,[]),...hireHandoffPayGroupSourceLocks(database)])');
+    expect(handoff).toContain('runPpEffects(database,{companyId},purchase.slice(1))');
+    expect(handoff).not.toContain('database.batch([nativePpLock');
+    expect(handoff).not.toContain('database.batch(purchase.slice(1))');
+    const order = [
+      'await lockPackageSettlementSources(database);',
+      'runPpEffects(database,{companyId},[nativePpLock(PP_LOCK_HIRE_COMMAND_RECEIPTS_SRE,[]),...hireHandoffPayGroupSourceLocks(database)])',
+      'await lockQueuedCommandAuthority(database);',
+      'await lockScheduledFeatureSources(database);',
+      'runPpEffects(database,{companyId},purchase.slice(1))',
+    ].map((needle) => handoff.indexOf(needle));
+    expect(order.every((at) => at >= 0)).toBe(true);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+  });
 });

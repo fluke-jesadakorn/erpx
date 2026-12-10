@@ -211,9 +211,14 @@ for (const kind of ["unit", "integration", "provider"] as const) {
     // (ERPX_NATIVE_WORKFLOW_WAVE3_CONFIG and the owner-write configs) that any
     // suite depending on a native owner read needs. Customer Authority exercises
     // commerce saveMaster -> workflow replayCommand, so it must join the proxy
-    // cohort or it fails closed with NATIVE_WORKFLOW_READ_UNAVAILABLE.
+    // cohort or it fails closed with NATIVE_WORKFLOW_READ_UNAVAILABLE. The
+    // identity throttle exercises the native identity owner-write on CONTROL_DB,
+    // so it must join too or its counter lands in the shared dev database while
+    // its oracle reads the disposable suite database; its manifest declares the
+    // H001 slots the proxy requires.
     const nativeAccountProxy = kind === "integration" && selected.some(suite => suite.id.startsWith("legal.")
       || suite.id === "identity_access.product-sso.integration"
+      || suite.id === "identity_access.throttle.integration"
       || suite.id === "customer_authority.customer-access.integration");
     const integrationEnvironment = kind === "integration" ? { ...env, ...attachmentToolEnvironment(root), ...(nativeAccountProxy ? { ERPX_NATIVE_ACCOUNT_TEST_PROXY: "1" } : {}), ...(composition ? composition.env : {}) } : env;
     const childEnv = vitestChildEnvironment({ ...integrationEnvironment, ERPX_SELECTED_TEST_FILES: JSON.stringify(selectedFiles), ERPX_SELECTED_PROVIDER: kind === "provider" ? "1" : "0", ERPX_TEST_NAME_PATTERN: namePattern }, postgres);

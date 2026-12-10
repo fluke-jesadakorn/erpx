@@ -2,7 +2,7 @@ import 'server-only';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import { hasPermission } from '@erpx/identity-access-ui/lib/permissions';
 import {
-  nativeOrganizationAccessPage,
+  nativeOrganizationAccessRead,
   nativeOrganizationFailure,
   nativeOrganizationWorkspace,
 } from '@erpx/organization-ui/lib/native-organization';
@@ -190,20 +190,34 @@ export async function nativeAdminOrganization(
 }
 
 /** One Admin read boundary for the SSR page and its visitor-facing JSON API.
- * The retained projection is still read first so People/current-private
- * redaction remain authoritative; replacing it is all-or-nothing. */
+ * The mounted native Organization access route (`people/access`) is the sole
+ * authority: there is no TypeScript fallback. An actor outside the retained
+ * permission fence is forbidden; a caller the native port cannot serve
+ * (unconfigured transport, or a narrower reader than its `people.manage`
+ * ingress) fails closed with an explicit 503. Configured owner failures are
+ * mapped through the existing bounded API error contract. */
 export async function readAdminOrganization(
-  retained:
-    | OrganizationAccessData
-    | Promise<OrganizationAccessData>
-    | (() => Promise<OrganizationAccessData>),
   actor: WorkContext,
   holdingSlug: string,
-  query: Record<string, string | undefined>,
   incoming: Pick<Headers, 'get'>,
 ): Promise<OrganizationAccessData> {
-  void query;
-  const projection = () =>
-    typeof retained === 'function' ? retained() : Promise.resolve(retained);
-  return nativeOrganizationAccessPage(actor, holdingSlug, incoming, projection);
+  if (actor.holdingSlug !== holdingSlug)
+    throw new ApiError(409, 'WORK_CONTEXT_CHANGED', 'Your work role changed. Reload before reading the Company.');
+  if (
+    !hasPermission(actor, 'people.manage') &&
+    !hasPermission(actor, 'iam.read') &&
+    !hasPermission(actor, 'organization.manage')
+  )
+    throw new ApiError(403, 'PERMISSION_REQUIRED', 'Your selected role cannot view organization and access.');
+  let data: OrganizationAccessData | undefined;
+  try {
+    data = await nativeOrganizationAccessRead(actor, holdingSlug, incoming);
+  } catch (error) {
+    const failure = nativeOrganizationFailure(error);
+    if (failure) throw new ApiError(failure.status, failure.code, failure.message);
+    throw error;
+  }
+  if (!data)
+    throw new ApiError(503, 'NATIVE_ORGANIZATION_UNAVAILABLE', 'The organization workspace is unavailable.');
+  return data;
 }

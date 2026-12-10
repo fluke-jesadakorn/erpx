@@ -7,19 +7,16 @@ const commercial = () => readFile(new URL('../../../modules/commercial/server/sr
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 
 const KIND = {
-  meter: 'billing_rd_successful_platform_meter',
   snapshotLock: 'billing_rd_target_snapshot_lock',
   xactLock: 'billing_rd_advisory_xact_lock',
   unlock: 'billing_rd_advisory_unlock',
 } as const;
 const CONST = {
-  [KIND.meter]: 'BILLING_RD_SUCCESSFUL_PLATFORM_METER',
   [KIND.snapshotLock]: 'BILLING_RD_TARGET_SNAPSHOT_LOCK',
   [KIND.xactLock]: 'BILLING_RD_ADVISORY_XACT_LOCK',
   [KIND.unlock]: 'BILLING_RD_ADVISORY_UNLOCK',
 } as const;
 const BINDS = {
-  [KIND.meter]: 3,
   [KIND.snapshotLock]: 2,
   [KIND.xactLock]: 1,
   [KIND.unlock]: 1,
@@ -34,17 +31,13 @@ const ownerRead = async (name: string) => {
   expect(match, name).not.toBeNull();
   return match![1]!;
 };
-const meterProjection = await ownerRead('SQL_USAGE_METER');
 const snapshotProjection = await ownerRead('SQL_USAGE_SNAPSHOT');
 const EXPECTED = {
-  [KIND.meter]: `SELECT * FROM (${meterProjection}) billing_usage_meters WHERE holding_id=$1 AND month=$2 AND source_key=$3
-           AND meter_kind='ai' AND funding_source='erpx' AND request_status='succeeded'`,
   [KIND.snapshotLock]: `SELECT snapshot_id FROM (${snapshotProjection}) billing_usage_snapshots WHERE holding_id=$1 AND month=$2 FOR UPDATE`,
   [KIND.xactLock]: 'SELECT pg_advisory_xact_lock(hashtextextended($1,0))',
   [KIND.unlock]: 'SELECT pg_advisory_unlock(hashtextextended($1,0))',
 } as const;
 const HASHES = {
-  [KIND.meter]: '0ec4cb7494251777e61779c99f02b729f5ccf09189f81d92320d575d0a9683c1',
   [KIND.snapshotLock]: 'f42f09be6f6d0cbc595c924bbb7cfc1b772ec3167ac471b26bc546f2ecedb7f2',
   [KIND.xactLock]: sha256(EXPECTED[KIND.xactLock]),
   [KIND.unlock]: sha256(EXPECTED[KIND.unlock]),
@@ -70,13 +63,12 @@ describe('billing r37 native owner-write reads', () => {
       expect(sha256(sql), kind).toBe(HASHES[KIND[kind]]);
       expect((sql.match(/\$\d/g) ?? []).length, kind).toBe(BINDS[KIND[kind]]);
     }
-    expect(EXPECTED[KIND.meter]).toContain(`(${meterProjection}) billing_usage_meters`);
     expect(EXPECTED[KIND.snapshotLock]).toContain(`(${snapshotProjection}) billing_usage_snapshots`);
-    expect(EXPECTED[KIND.meter]).not.toBe(EXPECTED[KIND.snapshotLock]);
+    expect(EXPECTED[KIND.snapshotLock]).not.toBe(EXPECTED[KIND.xactLock]);
     expect(EXPECTED[KIND.xactLock]).not.toBe(EXPECTED[KIND.unlock]);
   });
 
-  it('allow-lists the four r37 kinds and owns each SQL arm in the billing crate', async () => {
+  it('allow-lists the three r37 kinds and owns each SQL arm in the billing crate', async () => {
     const domain = await src('domain/billing_owner_write.rs');
     const adapter = await src('adapters/billing_owner_write.rs');
     for (const kind of Object.keys(KIND) as (keyof typeof KIND)[]) {
@@ -88,16 +80,16 @@ describe('billing r37 native owner-write reads', () => {
     }
     // The newer fixed read-family kinds share the prefix; counts include them,
     // plus the evidence read-tail and try-lock kinds retired after r37.
-    expect(domain.match(/BILLING_RD_/g)?.length).toBe(128); // HEAD 114 (stale pin) + misc12 seven exec/jobs kinds x2 occurrences
-    expect(adapter.match(/BILLING_RD_/g)?.length).toBe(108); // HEAD 101 (stale pin) + misc12 seven SQL arms
+    expect(domain.match(/BILLING_RD_/g)?.length).toBe(126); // 128 - retired successful-platform-meter const/list; misc12 seven exec/jobs kinds x2 occurrences
+    expect(adapter.match(/BILLING_RD_/g)?.length).toBe(106); // 108 - retired successful-platform-meter arm/test refs; misc12 seven SQL arms
   });
 
   it('routes the three remaining owner reads through nativeBillingOwnerQuery on the caller PoolClient', async () => {
     const billing = await src('adapters/billing.ts');
     const jobs = await src('adapters/billing-jobs.ts');
-    // The meter read's TS member was retired with the native verify-provider-cost
-    // cut; its owner SQL byte oracle above is unchanged.
-    for (const kind of (Object.keys(KIND) as (keyof typeof KIND)[]).filter(k => k !== 'meter')) {
+    // The meter read's TS member and owner kind were retired with the native
+    // verify-provider-cost cut (target_provider_command.rs owns the read).
+    for (const kind of Object.keys(KIND) as (keyof typeof KIND)[]) {
       const values = Array.from({ length: BINDS[KIND[kind]] }, (_, i) =>
         kind === 'unlock' ? `v${i}` : `value${i}`,
       ).join(',');

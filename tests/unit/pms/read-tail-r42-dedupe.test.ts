@@ -112,9 +112,9 @@ describe('pms read-tail r42 stay-witness, correction-fact and order-tail dedupe'
     expect(registry).toContain('SELECT * FROM pms_booking_refund_requests WHERE id=? FOR UPDATE');
 
     const fa = await src('adapters/feature-availability.ts');
-    expect(fa.split('EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=').length - 1).toBe(2);
-    expect(fa).toContain('f.company_id=${companyExpression}');
-    expect(fa).toContain("f.module_id='${moduleId}'");
+    expect(fa).not.toContain('EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE');
+    expect(fa).not.toContain('${companyExpression}');
+    expect(fa).toContain('PMS_SCHEDULED_FEATURE_CONTRACT.exists');
     expect(fa).toContain('activeRolloutPredicate(\'f\')');
     const shared = await src(SHARED);
     expect(shared).not.toContain('company_feature_rollouts');
@@ -136,8 +136,8 @@ describe('pms read-tail r42 stay-witness, correction-fact and order-tail dedupe'
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(122);
-    expect(bare).toBe(123);
+    expect(spaced).toBe(121);
+    expect(bare).toBe(122);
     expect(spaced).toBeLessThan(302);
   });
 });

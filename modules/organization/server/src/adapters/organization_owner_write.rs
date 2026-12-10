@@ -627,8 +627,11 @@ pub const EXEC_METRIC_PENDING_STRUCTURE_CHANGES_BRANCH: &str = "exec_metric_pend
 /// prod = production, no-engineering, unbuilt-artifact rollout EXISTS with
 /// the agent predicate FALSE; built = the same EXISTS with the release
 /// accepted-release segment substituted from the compiled artifact by the
-/// planner; eng = the engineering-attestation scheduled pair, re-validated
-/// and identity-reconstructed by the planner before substitution.
+/// planner; eng = the parameterized engineering-attestation fragment for
+/// the `engineering_subject` company expression, re-validated
+/// identity-exact by the planner, which rebuilds the scheduled pair
+/// (accepted segment from the compiled-artifact template, agent arm
+/// literal FALSE) before substitution.
 pub const ORG_GUARD_EXECUTIVE_WORKSPACE_ROLLOUT_OPEN: &str = "org_guard_executive_workspace_rollout_open";
 pub const ORG_GUARD_EXECUTIVE_WORKSPACE_ROLLOUT_PROD: &str = "org_guard_executive_workspace_rollout_prod";
 pub const ORG_GUARD_CONVERSATION_ROLLOUT_OPEN: &str = "org_guard_conversation_rollout_open";
@@ -2071,81 +2074,75 @@ fn validate_roster_identity(identity: &str) -> bool {
     }
     count == 3
 }
-/// Validate one engineering-attestation scheduled pair
-/// `(${releaseSeg} AND ${agentSeg})` for `module`, mirroring the Legal
-/// eng-kind validation: bans, 12/64-hex literals, version ==
-/// release-fingerprint == compiled artifact, db-list XOR roster identity,
-/// accepted-segment prefix, and full byte reconstruction of both segments
-/// (the agent segment's accepted part is the literal FALSE).
-fn validate_eng_pair(pair: &str, module: &str, artifact: &str) -> bool {
-    if pair.is_empty() || pair.len() > 32768 {
-        return false;
+/// Plan one eng rollout guard from the parameterized engineering fragment
+/// `engineeringVerificationPredicate('engineering_subject.company_id')`
+/// for `module`, mirroring the PMS eng-kind validation: bans, 12/64-hex
+/// literals, version == release-fingerprint == compiled artifact, db-list
+/// XOR roster identity, and full byte reconstruction of the fragment. The
+/// scheduled pair is then rebuilt identity-exact here: the accepted
+/// segment from the compiled-artifact rollout template, and the agent
+/// segment's accepted arm as the literal FALSE. Fails closed (None) on any
+/// mismatch, including an unbuilt artifact.
+fn eng_guard_sql(module: &str, fragment: &str, artifact: &str) -> Option<String> {
+    if fragment.is_empty() || fragment.len() > 32768 || artifact == "unbuilt" {
+        return None;
     }
     const FENCE: &str = "/*erpx-native-engineering-fence*/";
-    let fence_count = pair.matches(FENCE).count();
-    if fence_count != 0 && fence_count != 2 {
-        return false;
+    if fragment.matches(FENCE).count() > 1 {
+        return None;
     }
-    let ban_checked = pair.replace(FENCE, "");
+    let ban_checked = fragment.replace(FENCE, "");
     if ban_checked.contains(';')
         || ban_checked.contains("--")
         || ban_checked.contains("/*")
         || ban_checked.contains("*/")
     {
-        return false;
+        return None;
     }
-    const SEP: &str = ") AND (SELECT (FALSE OR (";
-    if pair.matches(SEP).count() != 1 || !pair.starts_with('(') || !pair.ends_with(')') {
-        return false;
-    }
-    let sep = pair.find(SEP).expect("count checked");
-    let seg1 = &pair[..=sep];
-    let seg2 = &pair[sep + ") AND ".len()..pair.len() - 1];
     let (Some(run), Some(fingerprint), Some(version), Some(manifest)) = (
-        extract_literal(seg1, "engineering.run_id='"),
-        extract_literal(seg1, "engineering.source_fingerprint='"),
-        extract_literal(seg1, "engineering.software_version='"),
-        extract_literal(seg1, "engineering.release_manifest_sha256='"),
+        extract_literal(fragment, "engineering.run_id='"),
+        extract_literal(fragment, "engineering.source_fingerprint='"),
+        extract_literal(fragment, "engineering.software_version='"),
+        extract_literal(fragment, "engineering.release_manifest_sha256='"),
     ) else {
-        return false;
+        return None;
     };
     if !is_lower_hex(run, 12) || !is_lower_hex(fingerprint, 64) || !is_lower_hex(manifest, 64) {
-        return false;
+        return None;
     }
     if version != format!("release-{fingerprint}") || version != artifact {
-        return false;
+        return None;
     }
-    let seg1_prefix = format!("((SELECT (EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=engineering_subject.company_id AND f.module_id='{module}' AND ");
-    let Some(rest1) = seg1.strip_prefix(&seg1_prefix) else {
-        return false;
+    let Some(rest) = fragment.strip_prefix('(') else {
+        return None;
     };
     const ENG_MARKER: &str =
         " AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE ";
-    let Some(eng_idx) = rest1.find(ENG_MARKER) else {
-        return false;
-    };
-    let db_marker = " OR (current_database() IN (";
-    let fence_marker = " OR (/*erpx-native-engineering-fence*/ (";
-    let (identity, or_idx) = match (rest1.find(db_marker), rest1.find(fence_marker)) {
-        (Some(idx), None) if idx < eng_idx => (&rest1[idx + " OR (".len()..eng_idx], idx),
-        (None, Some(idx)) if idx < eng_idx => (&rest1[idx + " OR (".len()..eng_idx], idx),
-        _ => return false,
-    };
+    let eng_idx = fragment.find(ENG_MARKER)?;
+    if eng_idx == 0 {
+        return None;
+    }
+    let identity = &rest[..rest.len().min(eng_idx - 1)];
     if identity.starts_with("current_database() IN (") {
         let expected_identity = format!(
             "current_database() IN ('erpx_browser_{run}_h001_db','erpx_browser_{run}_h002_db','erpx_browser_{run}_h003_db')"
         );
         if identity != expected_identity {
-            return false;
+            return None;
         }
     } else if !validate_roster_identity(identity) {
-        return false;
+        return None;
     }
-    let accepted = &rest1[..or_idx];
-    let eng_tail = format!("EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='{run}' AND engineering.source_fingerprint='{fingerprint}' AND engineering.software_version='{version}' AND engineering.release_manifest_sha256='{manifest}' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint)");
-    let expected_seg1 = format!("{seg1_prefix}{accepted} OR ({identity} AND {eng_tail})) FROM (SELECT worker_company.id::text company_id) engineering_subject)");
-    let expected_seg2 = format!("(SELECT (FALSE OR ({identity} AND {eng_tail})) FROM (SELECT worker_company.id::text company_id) engineering_subject)");
-    expected_seg1 == seg1 && expected_seg2 == seg2
+    let expected = format!("({identity} AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='{run}' AND engineering.source_fingerprint='{fingerprint}' AND engineering.software_version='{version}' AND engineering.release_manifest_sha256='{manifest}' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))");
+    if expected != fragment {
+        return None;
+    }
+    let active = SQL_ORG_ROLLOUT_ACTIVE_BUILT_TEMPLATE.replace("__ORG_RELEASE__", artifact);
+    let accepted = format!("EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=engineering_subject.company_id AND f.module_id='{module}' AND {active})");
+    let pair = format!("((SELECT ({accepted} OR {fragment}) FROM (SELECT worker_company.id::text company_id) engineering_subject) AND (SELECT (FALSE OR {fragment}) FROM (SELECT worker_company.id::text company_id) engineering_subject))");
+    Some(format!(
+        "EXISTS(SELECT 1 FROM organization_nodes worker_company WHERE worker_company.id=? AND {pair})"
+    ))
 }
 
 fn eng_guard_module(kind: &str) -> Option<&'static str> {
@@ -2201,10 +2198,10 @@ pub fn sql_for(kind: &str, values: &[Value]) -> Option<String> {
         ));
     }
     if let Some(module) = eng_guard_module(kind) {
-        // Values are [company, scheduledPair]; the pair is validated and
-        // reconstructed identity-exact, then spliced into the fixed
-        // template. It is consumed here and never bound (see
-        // owner_statement, which strips the trailing value).
+        // Values are [company, engineeringFragment]; the fragment is
+        // validated identity-exact and the scheduled pair rebuilt from the
+        // compiled-artifact template. It is consumed here and never bound
+        // (see owner_statement, which strips the trailing value).
         if values.len() != 2 {
             return None;
         }
@@ -2212,14 +2209,8 @@ pub fn sql_for(kind: &str, values: &[Value]) -> Option<String> {
         if company.is_empty() || company.len() > 200 {
             return None;
         }
-        let pair = values[1].as_str()?;
-        if !validate_eng_pair(pair, module, artifact_version()) {
-            return None;
-        }
-        return Some(
-            "EXISTS(SELECT 1 FROM organization_nodes worker_company WHERE worker_company.id=? AND __ENG_SCHEDULED__)"
-                .replace("__ENG_SCHEDULED__", pair),
-        );
+        let fragment = values[1].as_str()?;
+        return eng_guard_sql(module, fragment, artifact_version());
     }
     if kind == ORG_GUARD_EXECUTIVE_WORKSPACE_ROLLOUT_BUILT
         || kind == ORG_GUARD_CONVERSATION_ROLLOUT_BUILT
@@ -4733,6 +4724,10 @@ mod tests {
         format!("((SELECT (EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=engineering_subject.company_id AND f.module_id='{module}' AND {active}) OR ({identity} AND {tail})) FROM (SELECT worker_company.id::text company_id) engineering_subject) AND (SELECT (FALSE OR ({identity} AND {tail})) FROM (SELECT worker_company.id::text company_id) engineering_subject))")
     }
 
+    fn eng_test_fragment(identity: &str, run: &str, fp: &str, version: &str, manifest: &str) -> String {
+        format!("({identity} AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='{run}' AND engineering.source_fingerprint='{fp}' AND engineering.software_version='{version}' AND engineering.release_manifest_sha256='{manifest}' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))")
+    }
+
     fn eng_test_roster_identity() -> String {
         let allowed = [
             ("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", 16384u64),
@@ -4749,8 +4744,7 @@ mod tests {
     }
 
     #[test]
-    fn eng_guard_pair_validates_identity_exact_and_fails_closed() {
-        use sha2::{Digest, Sha256};
+    fn eng_guard_fragment_reconstructs_pair_and_fails_closed() {
         let run = "0123456789ab";
         let fp = "f".repeat(64);
         let manifest = "e".repeat(64);
@@ -4760,24 +4754,26 @@ mod tests {
         );
         for module in ["operations", "collaboration"] {
             for identity in [&db_identity, &eng_test_roster_identity()] {
+                let fragment = eng_test_fragment(identity, run, &fp, &artifact, &manifest);
                 let pair = eng_test_pair(module, identity, run, &fp, &artifact, &manifest);
-                assert!(validate_eng_pair(&pair, module, &artifact), "{module}");
-                // Artifact mismatch, wrong module and appended statements fail closed.
-                assert!(!validate_eng_pair(&pair, module, "unbuilt"), "{module}");
-                let other = if module == "operations" { "collaboration" } else { "operations" };
-                assert!(!validate_eng_pair(&pair, other, &artifact), "{module}");
-                assert!(!validate_eng_pair(&format!("{pair}; DROP TABLE x"), module, &artifact), "{module}");
+                let expected = format!(
+                    "EXISTS(SELECT 1 FROM organization_nodes worker_company WHERE worker_company.id=? AND {pair})"
+                );
+                assert_eq!(expected.matches('?').count(), 1);
+                // The fragment plans byte-identically to the census pair substitution.
+                assert_eq!(eng_guard_sql(module, &fragment, &artifact), Some(expected), "{module}");
+                // Unbuilt artifact, the legacy pair form and appended statements fail closed.
+                assert_eq!(eng_guard_sql(module, &fragment, "unbuilt"), None, "{module}");
+                assert_eq!(eng_guard_sql(module, &pair, &artifact), None, "{module}");
+                assert_eq!(
+                    eng_guard_sql(module, &format!("{fragment}; DROP TABLE x"), &artifact),
+                    None,
+                    "{module}"
+                );
             }
         }
-        // Roster identity is the census TLS form; db-list census pair pins.
-        let pair = eng_test_pair("operations", &db_identity, run, &fp, &artifact, &manifest);
-        let substitution = format!(
-            "EXISTS(SELECT 1 FROM organization_nodes worker_company WHERE worker_company.id=? AND {pair})"
-        );
-        assert_eq!(substitution.matches('?').count(), 1);
-        let _ = Sha256::digest(substitution.as_bytes());
-        let malformed = eng_test_pair("operations", &db_identity.replace("h003_db", "h004_db"), run, &fp, &artifact, &manifest);
-        assert!(!validate_eng_pair(&malformed, "operations", &artifact));
+        let malformed = eng_test_fragment(&db_identity.replace("h003_db", "h004_db"), run, &fp, &artifact, &manifest);
+        assert_eq!(eng_guard_sql("operations", &malformed, &artifact), None);
     }
 
     #[test]
@@ -4796,8 +4792,7 @@ mod tests {
         // dynamic kinds fails closed instead of substituting "unbuilt".
         assert_eq!(artifact_version(), "unbuilt");
         assert!(owner_statement(ORG_GUARD_EXECUTIVE_WORKSPACE_ROLLOUT_BUILT, &[Value::from("co1")]).is_err());
-        let pair = eng_test_pair(
-            "operations",
+        let fragment = eng_test_fragment(
             "current_database() IN ('erpx_browser_0123456789ab_h001_db','erpx_browser_0123456789ab_h002_db','erpx_browser_0123456789ab_h003_db')",
             "0123456789ab",
             &fp,
@@ -4806,7 +4801,7 @@ mod tests {
         );
         assert!(owner_statement(
             ORG_GUARD_EXECUTIVE_WORKSPACE_ROLLOUT_ENG,
-            &[Value::from("co1"), Value::from(pair)],
+            &[Value::from("co1"), Value::from(fragment)],
         )
         .is_err());
         assert!(supported(ORG_GUARD_EXECUTIVE_WORKSPACE_ROLLOUT_ENG));

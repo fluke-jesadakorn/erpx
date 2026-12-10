@@ -523,6 +523,96 @@ async fn command_plan_returns_owner_authored_hire_handoff_reads() {
 }
 
 #[tokio::test]
+async fn command_plan_returns_owner_authored_receipt_write_and_witness_guard() {
+    let router = talent_requisition_http_router(vec![TalentRequisitionHttpTarget {
+        host: "acme.example.test".into(),
+        holding_slug: "acme".into(),
+        origin: "https://acme.example.test".into(),
+        backend: Arc::new(Noop),
+    }])
+    .unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move {
+        let _ = serve(listener, router).await;
+    });
+
+    // The hire-consumption receipt insert resolves only through the write
+    // branch, byte-identical to the retired caller-unit literal.
+    let receipt_values = r#"["receipt-1","handoff-1","company","person-1","engagement-1","compensation-1",4,2,"digest-1","evidence-1","user-1","key-1",123]"#;
+    let (status, body, _) = http(
+        addr,
+        post(
+            "/api/v1/holdings/acme/talent/command-plan",
+            "acme.example.test",
+            None,
+            &format!(r#"{{"kind":"talent_write_hire_consumption_receipt","values":{receipt_values},"write":true}}"#),
+        ),
+    )
+    .await;
+    assert_eq!(status, 200);
+    assert_eq!(
+        body["data"]["statements"][0]["sql"],
+        serde_json::json!(
+            "INSERT INTO talent_hire_consumption_receipts(id,handoff_id,company_id,person_id,engagement_id,compensation_id,source_offer_version,source_candidate_version,source_digest,purpose,actor_id,command_id,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)"
+        )
+    );
+    assert_eq!(
+        body["data"]["statements"][0]["values"],
+        serde_json::json!(["receipt-1", "handoff-1", "company", "person-1", "engagement-1", "compensation-1", 4, 2, "digest-1", "evidence-1", "user-1", "key-1", 123])
+    );
+    assert_eq!(body["data"]["statements"][0]["guard"], serde_json::json!(false));
+
+    // The owner-source witness guard resolves only through the guard branch:
+    // the exact image read wrapped in the fixed witness comparison.
+    let (status, body, _) = http(
+        addr,
+        post(
+            "/api/v1/holdings/acme/talent/command-plan",
+            "acme.example.test",
+            None,
+            r#"{"kind":"talent_gd_candidate_source_image","values":["cand-1","company","witness-json"],"guard":true}"#,
+        ),
+    )
+    .await;
+    assert_eq!(status, 200);
+    assert_eq!(
+        body["data"]["statements"][0]["sql"],
+        serde_json::json!(
+            "(SELECT to_jsonb(c)::text image FROM talent_candidates c WHERE c.id=? AND c.company_id=?)=?"
+        )
+    );
+    assert_eq!(body["data"]["statements"][0]["guard"], serde_json::json!(true));
+
+    for payload in [
+        // Receipt kind through the read branch, and with a short bind list.
+        format!(r#"{{"kind":"talent_write_hire_consumption_receipt","values":{receipt_values}}}"#),
+        r#"{"kind":"talent_write_hire_consumption_receipt","values":["receipt-1"],"write":true}"#.to_owned(),
+        // Witness guard with the bare image bind count, and the bare image
+        // read kind through the guard branch (registries stay disjoint).
+        r#"{"kind":"talent_gd_candidate_source_image","values":["cand-1","company"],"guard":true}"#.to_owned(),
+        r#"{"kind":"talent_rd_candidate_source_image","values":["cand-1","company","witness-json"],"guard":true}"#.to_owned(),
+        // Forged witness kind and write+guard together fail closed.
+        r#"{"kind":"talent_gd_candidate_source_image_missing","values":["cand-1","company","w"],"guard":true}"#.to_owned(),
+        format!(r#"{{"kind":"talent_write_hire_consumption_receipt","values":{receipt_values},"write":true,"guard":true}}"#),
+    ] {
+        let (status, _, _) = http(
+            addr,
+            post(
+                "/api/v1/holdings/acme/talent/command-plan",
+                "acme.example.test",
+                None,
+                &payload,
+            ),
+        )
+        .await;
+        assert_eq!(status, 422, "{payload}");
+    }
+
+    server.abort();
+}
+
+#[tokio::test]
 async fn command_plan_returns_owner_authored_workspace_list_reads() {
     let router = talent_requisition_http_router(vec![TalentRequisitionHttpTarget {
         host: "acme.example.test".into(),

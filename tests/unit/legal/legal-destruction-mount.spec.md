@@ -1,11 +1,46 @@
 # G3 / retire.legal.destruction — mount verification (still blocked)
 
-Status of this worker pass (`run-20261123-e` / `worker-legalD4`): re-verified
-that the native authority exists and compiles, but the lead-owned composition
-mount is still ABSENT. No production code was changed, no oracle was moved, no
-ledger or remote was mutated. Acceptance stays deferred. This re-verification
-supersedes the earlier `worker-legalD3` pass recorded below; the three lead
-prerequisites and the ready worker slice are unchanged.
+Status of this worker pass (`run-20261211-g5-lead-r16` / `g5-qwen-worker`):
+re-verified at HEAD `9c0ddbdf2cf9e7a8e1794a937512457af982b8e9` that the native
+authority exists and compiles, but the lead-owned composition mount is still
+ABSENT (`PgLegalDestructionBridge` occurrences in `platform/composition/src/`
+= 0; `legal.rs` still has only the seven `execute_with_sources_deferred`
+mounts). The TS worker and its two remaining oracle callers
+(`scripts/testing/fixtures/legal-isolated-destruction-uat.ts`,
+`tests/integration/legal/legal-retention-sources.test.ts`,
+`tests/integration/legal/legal.test.ts`) therefore stay in place; deleting
+them before the mount would remove the only execution path. One missing piece
+of the native oracle migration was landed owner-locally: the hold-block cases
+(journal `Blocked` with `HOLD_OR_RETENTION_POLICY_CHANGED` and execution
+`LEGAL_HOLD`, both with zero byte deletions) now have a native PostgreSQL
+test in `tests/integration/legal/rust-auxiliary-postgres.test.rs`
+(`destruction::hold_blocks_journal_and_execution_before_any_byte_deletion`),
+joining the existing journal/retry, independent-reviewer and queued-authority
+drift cases. No production code, ledger or remote was mutated. Acceptance
+stays deferred. The three lead prerequisites and the ready worker slice below
+are unchanged; this pass supersedes the `worker-legalD4` note that follows.
+Replacement-worker re-verification at the same HEAD: `cargo check -p
+erpx-legal-server --lib` passed; `cargo test -p erpx-legal-server --lib
+destruction` passed 6/6; `cargo test -p erpx-legal-server --test
+auxiliary_postgres destruction:: -- --test-threads=1` passed 5/5 on a leased
+`erpx_dev_rust_*` database (including the hold-block case above);
+`node_modules/.bin/tsc --noEmit --project modules/legal/server/tsconfig.json`
+passed. `PgLegalDestructionBridge` occurrences in `platform/composition/src/`
+remain 0, so the TS `drainLegalDestruction` path and its fixture/oracle
+callers are retained unchanged.
+
+r16 worker re-verification at the same HEAD (no production changes): fresh
+`PgLegalDestructionBridge` count in `platform/composition/src/` is still 0 and
+`legal.rs` still has only the seven `execute_with_sources_deferred` mounts;
+`cargo check -p erpx-legal-server --lib` passed, `cargo test -p
+erpx-legal-server --lib destruction` passed 6/6, and `tsc --noEmit
+--project modules/legal/server/tsconfig.json` passed. The auxiliary-postgres
+destruction suite (5 tests, incl. the hold-block case) compiled and was
+discovered but could not run in this worker shell (`ERPX_TEST_ADMIN_URL`
+absent); the r15 leased-database 5/5 result above stands unrebutted. TS
+`drainLegalDestruction` remains the sole execution path and its fixture/oracle
+callers are retained unchanged; blocker and next action for the lead are
+unchanged.
 
 ## Verified state (re-checked this pass, worker-legalD4)
 
@@ -144,8 +179,10 @@ All paths below are already in this packet's `allowedPaths`; no split is needed.
 
 Lead: land the three prerequisites in composition (`platform/composition/src/**`,
 outside this claim) and report the exact native invocation plus the new source
-SHA. Then re-dispatch this packet to `worker-legalD4` (or successor); the worker
-slice above is ready to execute without further scope refinement. As of this
-D4 re-verification the mount is still absent, so no production code, oracle or
-ledger was changed and no migration gate was passed. Workers must NOT mutate the
-ledger or push — only the lead records the handoff/release and integrates.
+SHA. Then re-dispatch this packet to a successor worker; the worker
+slice above is ready to execute without further scope refinement. As of the
+`run-20261211-g5-lead-r16` re-verification the mount is still absent, so no
+production code or ledger was changed and no migration gate was passed (the
+native hold-block oracle cases above are the only oracle movement). Workers
+must NOT mutate the ledger or push — only the lead records the
+handoff/release and integrates.

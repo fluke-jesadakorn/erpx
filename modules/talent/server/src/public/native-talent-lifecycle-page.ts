@@ -129,6 +129,7 @@ function nativeRoute(input: Record<string, unknown>): { path: string; id: string
   if (entity === 'candidate-privacy') return { path: '', id };
   if (entity === 'application') return { path: '/talent/applications', id };
   if (entity === 'proposal') return { path: '/talent/proposals', id };
+  if (entity === 'offer') return { path: '/talent/offers', id };
   return null;
 }
 
@@ -146,6 +147,7 @@ const capabilityByEntity: Record<string, string | undefined> = {
   candidate: 'recruit.candidates',
   application: 'recruit.applications',
   proposal: 'recruit.applications',
+  offer: 'recruit.offers',
 };
 
 async function purchasePreflight(

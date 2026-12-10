@@ -104,7 +104,7 @@ describe('Commerce r27 settings-image family native cutover', () => {
 
   test('protected renderers, row locks, native registries and accounting locks stay untouched', () => {
     expect(read('read-tail-r21-dedupe-sql.ts')).toContain('`SELECT ${columns} FROM commerce_orders WHERE ${tail}`');
-    expect(read('read-tail-r25-dedupe-sql.ts')).toContain('`SELECT line.* FROM commerce_order_lines line JOIN commerce_orders parent ON parent.id=line.order_id WHERE ${tail}`');
+    expect(read('read-tail-r25-dedupe-sql.ts')).toContain('nativeCommerceReadPlan('); expect(read('read-tail-r25-dedupe-sql.ts')).not.toContain('SELECT ');
     expect(existsSync(resolve(adapters, 'read-tail-r26-dedupe-sql.ts'))).toBe(false);
     expect(read('settings-dedupe-sql.ts')).toContain('SELECT\t* FROM commerce_settings WHERE company_id=?');
     expect(read('guarded-source-dedupe-sql.ts')).toContain("NOT EXISTS(SELECT 1 FROM commerce_settings WHERE company_id=?)");

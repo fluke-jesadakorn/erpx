@@ -133,7 +133,8 @@ describe('pms read-tail r43 night-witness, booking-email and lineage-step dedupe
     expect((await src('adapters/pms-booking-refunds.ts')).split('nativePmsLockFirst<Request>(PMS_LOCK_BOOKING_REFUND_REQUEST').length - 1).toBe(2);
     expect(await src('adapters/native_read_sql.rs')).toContain('SELECT * FROM pms_booking_refund_requests WHERE id=? FOR UPDATE');
     const fa = await src('adapters/feature-availability.ts');
-    expect(fa.split('EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=').length - 1).toBe(2);
+    expect(fa).not.toContain('EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE');
+    expect(fa).toContain('PMS_SCHEDULED_FEATURE_CONTRACT.exists');
     expect(await src('adapters/native-pms-read.ts')).toContain('PMS_RD_CHARGE_CORRECTION_PENDING_COUNT');
     for (const n of [18, 19, 20, 21, 22, 24, 25, 26, 27, 29, 31, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42]) {
       expect((await src(`adapters/pms-read-tail-r${n}-sql.ts`)).length).toBeGreaterThan(0);
@@ -147,8 +148,8 @@ describe('pms read-tail r43 night-witness, booking-email and lineage-step dedupe
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(122);
-    expect(bare).toBe(123);
+    expect(spaced).toBe(121);
+    expect(bare).toBe(122);
     expect(spaced).toBeLessThan(302);
   });
 });

@@ -64,11 +64,12 @@ describe('Projects read-tail r25 byte-identical FROM/JOIN family dedupe', () => 
     expect(sources).toContain('PROJECTS_RD_EXEC_DEPENDENCY_SEARCH_OPEN');
     expect(sources).not.toContain('const projectDependencyBlockerLateral =');
     expect(src('native_read_sql.rs')).toContain("SELECT jsonb_agg(jsonb_build_object('id',pr.id,'title',pr.title,'state',pr.state,'version',pr.version) ORDER BY pr.due_at,pr.title) items");
-    expect(src('executive-metric-projections.ts')).toContain('const groupedMetricSelect =');
+    expect(src('executive-metric-projections.ts')).not.toContain('const groupedMetricSelect =');
     expect(src('social-purchase-sources.ts')).toContain('PROJECTS_LOCK_PROJECT_MEMBERS_SHARE');
     expect(src('social-purchase-sources.ts')).toContain('PROJECTS_LOCK_PROJECT_MEMBERS_SHARE_EXCLUSIVE');
     expect(src('social-purchase-sources.ts')).toContain('projectSocialAttachmentSourceReadLocks');
-    expect(src('collaboration-home-sources.ts')).toContain('projectsIdTitleOptions');
+    expect(src('collaboration-home-sources.ts')).not.toContain('projectsIdTitleOptions');
+    expect(src('collaboration-home-sources.ts')).toContain('PROJECTS_RD_SOCIAL_AUDIENCE_SOURCE_ENF_PROD');
   });
 
   test('retirement:ts-statements is 74 after r40 (BEFORE=81)', () => {
@@ -82,6 +83,6 @@ describe('Projects read-tail r25 byte-identical FROM/JOIN family dedupe', () => 
     };
     walk(srcRoot);
     expect(total).toBeLessThan(88);
-    expect(total).toBe(35); // Native allocation decisions resolve the project in Rust.
+    expect(total).toBe(30); // Native allocation decisions resolve the project in Rust.
   });
 });

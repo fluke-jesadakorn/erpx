@@ -84,7 +84,9 @@ pub trait LegalAuxiliaryReadPorts {
         &'a mut self,
         actor: &'a LegalAuxiliaryActor,
         item_id: &'a str,
-        authority: &'a AiHistoryAuthority,
+        // `Some` is the validated composition witness; `None` asks the owner
+        // adapter to derive purchase/enabled facts in its own transaction.
+        authority: Option<&'a AiHistoryAuthority>,
     ) -> LegalAuxiliaryFuture<'a, Value>;
 }
 
@@ -119,10 +121,7 @@ pub async fn read_auxiliary<P: LegalAuxiliaryReadPorts>(
             let query = crate::domain::auxiliary::parse_search(&query)?;
             let as_of =
                 parse_as_of(as_of.as_deref())?.unwrap_or_else(|| bangkok_date(clock.now().get()));
-            let item_id = item_id
-                .as_deref()
-                .map(parse_identifier)
-                .transpose()?;
+            let item_id = item_id.as_deref().map(parse_identifier).transpose()?;
             ports
                 .knowledge(actor, &query, &as_of, item_id.as_deref())
                 .await
@@ -161,8 +160,10 @@ pub async fn read_auxiliary<P: LegalAuxiliaryReadPorts>(
         LegalAuxiliaryRead::SavedViews => ports.saved_views(actor).await,
         LegalAuxiliaryRead::AiHistory { item_id, authority } => {
             let item_id = parse_identifier(&item_id)?;
-            let authority = authorize_ai_history(authority)?;
-            ports.ai_history(actor, &item_id, &authority).await
+            let authority = authority
+                .map(|authority| authorize_ai_history(Some(authority)))
+                .transpose()?;
+            ports.ai_history(actor, &item_id, authority.as_ref()).await
         }
     }
 }
@@ -276,7 +277,7 @@ pub fn parse_auxiliary_path(
         [one, id] if one == "ai" => LegalAuxiliaryRead::AiHistory {
             item_id: id.clone(),
             // A request path never carries purchase or readiness authority.
-            // Composition binds the authoritative witness; until then deny.
+            // The owner adapter derives the witness in its own transaction.
             authority: None,
         },
         _ => return None,
@@ -348,7 +349,8 @@ mod tests {
             item_id: Option<&'a str>,
         ) -> LegalAuxiliaryFuture<'a, Value> {
             self.calls.push("knowledge");
-            self.seen.push(format!("{query}|{as_of}|{}", item_id.unwrap_or("")));
+            self.seen
+                .push(format!("{query}|{as_of}|{}", item_id.unwrap_or("")));
             Box::pin(async move { Ok(serde_json::json!({"query": query})) })
         }
         fn law_citation<'a>(
@@ -405,9 +407,11 @@ mod tests {
             &'a mut self,
             _: &'a LegalAuxiliaryActor,
             item_id: &'a str,
-            authority: &'a AiHistoryAuthority,
+            authority: Option<&'a AiHistoryAuthority>,
         ) -> LegalAuxiliaryFuture<'a, Value> {
-            assert!(authority.company_enabled && authority.item_purchased_history);
+            if let Some(authority) = authority {
+                assert!(authority.company_enabled && authority.item_purchased_history);
+            }
             self.calls.push("ai_history");
             self.seen.push(item_id.to_owned());
             Box::pin(async { Ok(serde_json::json!([])) })
@@ -493,7 +497,10 @@ mod tests {
         read_auxiliary(&mut ports, &actor, path, &Fixed(1_794_330_000_000))
             .await
             .unwrap();
-        assert_eq!(ports.seen, vec!["contract|2026-11-11|matter-one".to_owned()]);
+        assert_eq!(
+            ports.seen,
+            vec!["contract|2026-11-11|matter-one".to_owned()]
+        );
         assert!(matches!(
             parse_auxiliary_path(
                 &["knowledge".into()],
@@ -509,9 +516,11 @@ mod tests {
             as_of: None,
             item_id: Some(" ".to_owned()),
         };
-        assert!(read_auxiliary(&mut ports, &actor, invalid, &Fixed(1_794_330_000_000))
-            .await
-            .is_err());
+        assert!(
+            read_auxiliary(&mut ports, &actor, invalid, &Fixed(1_794_330_000_000))
+                .await
+                .is_err()
+        );
     }
 
     #[tokio::test]
@@ -682,9 +691,8 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn ai_history_denies_without_authority_or_with_a_false_witness() {
+    async fn ai_history_denies_with_a_false_witness() {
         for authority in [
-            None,
             Some(AiHistoryAuthority {
                 company_enabled: false,
                 item_purchased_history: true,
@@ -734,5 +742,19 @@ mod tests {
                 authority: None,
             }
         );
+    }
+
+    #[tokio::test]
+    async fn ai_request_path_reaches_the_port_for_owner_derivation() {
+        // The path form carries no witness; the owner adapter derives it in
+        // its own transaction, so the read still requires legal.ai here.
+        let mut ports = ports();
+        let actor = actor(&["legal.read", "legal.ai"]);
+        let path = parse_auxiliary_path(&["ai".into(), "matter-one".into()], &[]).unwrap();
+        read_auxiliary(&mut ports, &actor, path, &Fixed(0))
+            .await
+            .unwrap();
+        assert_eq!(ports.calls, vec!["ai_history"]);
+        assert_eq!(ports.seen, vec!["matter-one".to_owned()]);
     }
 }

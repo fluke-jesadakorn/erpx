@@ -14,24 +14,30 @@ import {staffProjectByRefHead} from './read-tail-r34';
 import {nativeProjectReadAll,nativeProjectReadFirst,PROJECTS_RD_COLLABORATION_HOME_PROJECTS,PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_ENF,PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_AUTH,PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_AUTH_HR,PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_HR,PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM,PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_AUTH,PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_AUTH_HR,PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_HR,PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_OPEN,PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_OPEN_AUTH,PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_OPEN_AUTH_HR,PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_OPEN_HR,PROJECTS_RD_SOCIAL_AUDIENCE_SOURCE_ENF,PROJECTS_RD_SOCIAL_AUDIENCE_SOURCE_ENF_AUTH,PROJECTS_RD_SOCIAL_AUDIENCE_SOURCE_ENF_AUTH_HR,PROJECTS_RD_SOCIAL_AUDIENCE_SOURCE_ENF_HR,PROJECTS_RD_SOCIAL_AUDIENCE_SOURCE_ENF_NOPERM,PROJECTS_RD_SOCIAL_AUDIENCE_SOURCE_ENF_NOPERM_AUTH,PROJECTS_RD_SOCIAL_AUDIENCE_SOURCE_ENF_NOPERM_AUTH_HR,PROJECTS_RD_SOCIAL_AUDIENCE_SOURCE_ENF_NOPERM_HR,PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_PROD,PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_HR_PROD,PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_AUTH_PROD,PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_AUTH_HR_PROD,PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_PROD,PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_HR_PROD,PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_AUTH_PROD,PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_AUTH_HR_PROD,PROJECTS_RD_SOCIAL_AUDIENCE_SOURCE_ENF_PROD,PROJECTS_RD_SOCIAL_AUDIENCE_SOURCE_ENF_HR_PROD,PROJECTS_RD_SOCIAL_AUDIENCE_SOURCE_ENF_AUTH_PROD,PROJECTS_RD_SOCIAL_AUDIENCE_SOURCE_ENF_AUTH_HR_PROD,PROJECTS_RD_SOCIAL_AUDIENCE_SOURCE_ENF_NOPERM_PROD,PROJECTS_RD_SOCIAL_AUDIENCE_SOURCE_ENF_NOPERM_HR_PROD,PROJECTS_RD_SOCIAL_AUDIENCE_SOURCE_ENF_NOPERM_AUTH_PROD,PROJECTS_RD_SOCIAL_AUDIENCE_SOURCE_ENF_NOPERM_AUTH_HR_PROD,PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_ENG,PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_HR_ENG,PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_AUTH_ENG,PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_AUTH_HR_ENG,PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_ENG,PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_HR_ENG,PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_AUTH_ENG,PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_NOPERM_AUTH_HR_ENG,PROJECTS_RD_SOCIAL_AUDIENCE_SOURCE_ENF_ENG,PROJECTS_RD_SOCIAL_AUDIENCE_SOURCE_ENF_HR_ENG,PROJECTS_RD_SOCIAL_AUDIENCE_SOURCE_ENF_AUTH_ENG,PROJECTS_RD_SOCIAL_AUDIENCE_SOURCE_ENF_AUTH_HR_ENG,PROJECTS_RD_SOCIAL_AUDIENCE_SOURCE_ENF_NOPERM_ENG,PROJECTS_RD_SOCIAL_AUDIENCE_SOURCE_ENF_NOPERM_HR_ENG,PROJECTS_RD_SOCIAL_AUDIENCE_SOURCE_ENF_NOPERM_AUTH_ENG,PROJECTS_RD_SOCIAL_AUDIENCE_SOURCE_ENF_NOPERM_AUTH_HR_ENG} from './native-projects-read';
 
 
+/** Positional binds for the native audience kinds registered in Rust
+ * (`native_read_sql.rs`): workforce scope, member scope and, when enforced,
+ * the trailing role bind. The SQL conditions themselves live only in the
+ * Rust registry; no TypeScript `where` fragment remains for either prepare
+ * (the id/title options read and the image source read). */
 function audienceScope(actor:StaffActor,enforced:boolean){
     const current=currentAssignmentReadScope(actor,'workforce_actor_scope');
-    return {where:`p.company_id=workforce_actor_scope.company_id AND ${current.where}
-      AND ${projectMemberScopeSql}
-      AND ${enforced?`${hasPermission(actor,'records.read')?'TRUE':'FALSE'} AND ${purchasedCapabilityPredicate('p.company_id','projects.wbs','history','project_audience_clock.now_ms')}
-      AND ${scheduledFeaturePredicate('p.company_id','projects')} AND iam_role_allows(?::text,p.company_id,'records.read')`:'TRUE'}`,
-      args:[actor.companyId,actor.branchId,actor.departmentId,...current.args,actor.userId,actor.userId,...(enforced?[actor.role]:[])]};
+    return {args:[actor.companyId,actor.branchId,actor.departmentId,...current.args,actor.userId,actor.userId,...(enforced?[actor.role]:[])]};
 }
 
 /** Census dispatch for the native audience reads (see the Rust registry
  * blocks): the kind splits on enforced mode, the records.read arm, current
  * work-context authority and the HR appointment version, mirroring the
- * fragment conditions in audienceScope/currentAssignmentReadScope exactly.
+ * conditions encoded in the Rust registry blocks for the scope binds
+ * computed by audienceScope/currentAssignmentReadScope.
  * At this site the fixed production `FALSE` render selects the `_PROD`
  * kinds and any other (engineering) render selects the `_ENG` template
  * with the exact predicate string returned as the trailing wire value;
- * the native planner strictly validates it. Site 2 below keeps its
- * TRUE/FALSE-only gate with the retained fallback for eng renders. */
+ * the native planner strictly validates it. Site 2
+ * (audienceSourceKind) uses the same three-way gate: `TRUE` selects the
+ * enforced kinds, production `FALSE` the `_PROD` kinds, and any other
+ * (engineering) render the `_ENG` templates with the scheduled value
+ * trailing; the native planner strictly validates it and no TypeScript
+ * fallback remains. */
 function audienceOptionsKind(actor:StaffActor,enforced:boolean){
     const scheduled=enforced?scheduledFeaturePredicate('p.company_id','projects'):null;
     const auth=!!actor.authority,hr=actor.iam?.hrAppointmentVersion!==undefined;

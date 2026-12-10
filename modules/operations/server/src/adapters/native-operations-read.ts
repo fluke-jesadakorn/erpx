@@ -136,6 +136,22 @@ export const OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_OWNED_DELEGATE_BASE = 'op
 export const OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_OWNED_DELEGATE_HR = 'operations_rd_task_attachment_file_source_owned_delegate_hr';
 export const OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_OWNED_DELEGATE_AUTHORITY = 'operations_rd_task_attachment_file_source_owned_delegate_authority';
 export const OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_OWNED_DELEGATE_AUTHORITY_HR = 'operations_rd_task_attachment_file_source_owned_delegate_authority_hr';
+export const OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_TRUE = 'operations_rd_task_attachment_social_source_true';
+export const OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_FRAG = 'operations_rd_task_attachment_social_source_frag';
+export const OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WNOT_P0_M1_AUTH = 'operations_rd_task_attachment_social_source_wnot_p0_m1_auth';
+export const OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WNOT_P1_M0_AUTH = 'operations_rd_task_attachment_social_source_wnot_p1_m0_auth';
+export const OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WNOT_P1_M1_AUTH = 'operations_rd_task_attachment_social_source_wnot_p1_m1_auth';
+export const OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WENF_P0_M0_AUTH = 'operations_rd_task_attachment_social_source_wenf_p0_m0_auth';
+export const OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WENF_P0_M1_AUTH = 'operations_rd_task_attachment_social_source_wenf_p0_m1_auth';
+export const OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WENF_P1_M0_AUTH = 'operations_rd_task_attachment_social_source_wenf_p1_m0_auth';
+export const OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WENF_P1_M1_AUTH = 'operations_rd_task_attachment_social_source_wenf_p1_m1_auth';
+export const OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WNOT_P0_M1_AUTH_HR = 'operations_rd_task_attachment_social_source_wnot_p0_m1_auth_hr';
+export const OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WNOT_P1_M0_AUTH_HR = 'operations_rd_task_attachment_social_source_wnot_p1_m0_auth_hr';
+export const OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WNOT_P1_M1_AUTH_HR = 'operations_rd_task_attachment_social_source_wnot_p1_m1_auth_hr';
+export const OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WENF_P0_M0_AUTH_HR = 'operations_rd_task_attachment_social_source_wenf_p0_m0_auth_hr';
+export const OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WENF_P0_M1_AUTH_HR = 'operations_rd_task_attachment_social_source_wenf_p0_m1_auth_hr';
+export const OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WENF_P1_M0_AUTH_HR = 'operations_rd_task_attachment_social_source_wenf_p1_m0_auth_hr';
+export const OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WENF_P1_M1_AUTH_HR = 'operations_rd_task_attachment_social_source_wenf_p1_m1_auth_hr';
 export const OPERATIONS_RD_PEOPLE_EVALUATION_TASK_IMAGE_TRUE_TRUE = 'operations_rd_people_evaluation_task_image_true_true';
 export const OPERATIONS_RD_PEOPLE_EVALUATION_TASK_IMAGE_WNOT_PENF_NONE = 'operations_rd_people_evaluation_task_image_wnot_penf_none';
 export const OPERATIONS_RD_PEOPLE_EVALUATION_TASK_IMAGE_WNOT_PENF_RECORDS = 'operations_rd_people_evaluation_task_image_wnot_penf_records';
@@ -669,6 +685,62 @@ export function nativeOperationsGuard(
   let context: GuardContext | undefined;
   const execute = async (): Promise<SqlResult<Record<string, unknown>>> => {
     const statement = await plan(kind, values);
+    const guard = assertionPlan(context?.db ?? db, context?.key ?? key, step, { sql: statement.sql, values: statement.values });
+    if (!context) return guard.run();
+    return guard.withContext({
+      ...context,
+      db: context.db ?? db,
+      key: context.key ?? key,
+      now: context.now ?? Date.now(),
+    }).run();
+  };
+  const descriptor = {
+    __nativeWrite: true,
+    kind,
+    values,
+    withContext(next: GuardContext) {
+      context = { ...context, ...next };
+      return descriptor;
+    },
+    bind() {
+      return descriptor;
+    },
+    run() {
+      return execute();
+    },
+    async first<T>() {
+      await execute();
+      return null as T | null;
+    },
+    async all<T>() {
+      await execute();
+      return { results: [] as T[], success: true, meta: { changes: 0, duration: 0 } } as SqlResult<T>;
+    },
+    async raw<T>() {
+      return [] as T[];
+    },
+  };
+  return descriptor as unknown as SqlStatement;
+}
+
+/** Plan one allow-listed Operations fragment guard and hand it to the
+ *  Workflow assertion writer on the caller's open unit. The Rust owner
+ *  splices the validated runtime predicate (an already-computed owner
+ *  where clause) into its fixed template at the registered marker;
+ *  planning is deferred until the descriptor runs, exactly as
+ *  `nativeOperationsGuard`. Unsafe fragments fail closed. */
+export function nativeOperationsFragmentGuard(
+  db: SqlDatabase,
+  key: string,
+  step: string,
+  kind: string,
+  values: readonly unknown[],
+  runtimePredicate: string,
+): SqlStatement {
+  let context: GuardContext | undefined;
+  const execute = async (): Promise<SqlResult<Record<string, unknown>>> => {
+    if (!runtimePredicate || runtimePredicate.includes(';')) return unavailable();
+    const statement = await plan(kind, values, runtimePredicate);
     const guard = assertionPlan(context?.db ?? db, context?.key ?? key, step, { sql: statement.sql, values: statement.values });
     if (!context) return guard.run();
     return guard.withContext({

@@ -4,5 +4,5 @@
 pub use crate::adapters::native_read_sql::{
     plan_brand_read, BrandReadStatement, EvidenceFlags, RD_EVIDENCE_SEARCH,
     RD_METRIC_PROFILES_BRANCH, RD_METRIC_PROFILES_LABEL, RD_METRIC_UPDATES_BRANCH,
-    RD_METRIC_UPDATES_MONTH, RD_WORKSPACE_CHOICE,
+    RD_METRIC_UPDATES_MONTH,
 };

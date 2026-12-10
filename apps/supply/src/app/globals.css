@@ -1104,8 +1104,6 @@
 @source "../../../../modules/finance/server/src/application/intercompany.ts";
 @source "../../../../modules/finance/server/src/application/invoice-line-revision.ts";
 @source "../../../../modules/finance/server/src/application/invoices.ts";
-@source "../../../../modules/finance/server/src/application/journal-batch.ts";
-@source "../../../../modules/finance/server/src/application/journal-review.ts";
 @source "../../../../modules/finance/server/src/application/journal.ts";
 @source "../../../../modules/finance/server/src/application/ledger.ts";
 @source "../../../../modules/finance/server/src/application/money-policy.ts";
@@ -2419,7 +2417,6 @@
 @source "../../../../modules/people-payroll/server/src/adapters/hire-purchase-sources.ts";
 @source "../../../../modules/people-payroll/server/src/adapters/iam-subject-facts.ts";
 @source "../../../../modules/people-payroll/server/src/adapters/identity-snapshot-sources.ts";
-@source "../../../../modules/people-payroll/server/src/adapters/inventory-executive-owner-projections.ts";
 @source "../../../../modules/people-payroll/server/src/adapters/learning-worker-references.ts";
 @source "../../../../modules/people-payroll/server/src/adapters/learning-worker-startup-entry.ts";
 @source "../../../../modules/people-payroll/server/src/adapters/learning-worker-startup.ts";
@@ -2657,7 +2654,6 @@
 @source "../../../../modules/people-payroll/server/src/public/iam-purchases.ts";
 @source "../../../../modules/people-payroll/server/src/public/iam-subject-facts.ts";
 @source "../../../../modules/people-payroll/server/src/public/identity-snapshot-sources.ts";
-@source "../../../../modules/people-payroll/server/src/public/inventory-executive-owner-projections.ts";
 @source "../../../../modules/people-payroll/server/src/public/learning-worker-references.ts";
 @source "../../../../modules/people-payroll/server/src/public/learning-worker-startup.ts";
 @source "../../../../modules/people-payroll/server/src/public/leave-evidence.ts";
@@ -3083,7 +3079,6 @@
 @source "../../../../modules/projects/server/src/adapters/clock-cte.ts";
 @source "../../../../modules/projects/server/src/adapters/collaboration-home-sources.ts";
 @source "../../../../modules/projects/server/src/adapters/evaluation-source-policy.ts";
-@source "../../../../modules/projects/server/src/adapters/executive-evidence-chains.ts";
 @source "../../../../modules/projects/server/src/adapters/executive-metric-projections.ts";
 @source "../../../../modules/projects/server/src/adapters/executive-milestone-cohort.ts";
 @source "../../../../modules/projects/server/src/adapters/final-root-owner-projection-sources.ts";

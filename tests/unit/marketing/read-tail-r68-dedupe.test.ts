@@ -13,7 +13,6 @@ describe('marketing read-tail r68 fixed SELECT/guard/lock retirement', () => {
       'public-form-read.ts': 'MARKETING_LK_PUBLIC_FORM_READ',
       'purchases.ts': 'MARKETING_LK_PURCHASE',
       'public-form.ts': 'MARKETING_LK_FORM_CONTENT',
-      'public-submission.ts': 'MARKETING_LK_FORM_VERSIONED',
       'crm-purchase-sources.ts': 'MARKETING_LK_CRM_PURCHASE_SOURCE_READ',
     };
     for (const [name, kind] of Object.entries(locks)) {
@@ -21,6 +20,10 @@ describe('marketing read-tail r68 fixed SELECT/guard/lock retirement', () => {
       expect(source, name).toContain(`nativeMarketingLock(${kind}`);
       expect(source, name).not.toMatch(/LOCK TABLE|FOR SHARE/);
     }
+    // The versioned form lock moved inside the native submission transaction.
+    const submission = await src('public-submission.ts');
+    expect(submission).toContain('submitNativeMarketingPublicSubmission');
+    expect(submission).not.toContain('nativeMarketingLock(');
   });
 
   it('registers the retired read, guard and lock bytes on the Rust registry', async () => {

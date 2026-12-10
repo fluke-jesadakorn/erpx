@@ -25,7 +25,6 @@ import {
   nativeRetryGpoRuleConfig,
   nativeMarkPositionGpoNotRequired,
 } from "@erpx/identity-access-server/public/native-position-gpo";
-import { organizationAccessData } from "@erpx/organization-server/public/organization-access";
 import { readAdminOrganization } from "@erpx/platform-workplace/lib/native-admin-organization";
 import {bindProvisioningEvidence} from "@erpx/platform-administration-server/public/system-evidence";
 type Context = { params: Promise<{ holdingSlug: string; path?: string[] }> };
@@ -36,7 +35,7 @@ export async function GET(request: Request, context: Context) {
       actor = await requireWorkContext(holdingSlug),
       { write } = await holdingResources(actor.holdingId);
     const organization = () =>
-      readAdminOrganization(() => organizationAccessData(write, actor), actor, holdingSlug, {}, request.headers);
+      readAdminOrganization(actor, holdingSlug, request.headers);
     return Response.json(
       canonicalDestinationLinks({
         data: path[0] === "organization" ? await organization()

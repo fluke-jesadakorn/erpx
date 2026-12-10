@@ -19,15 +19,12 @@ import type { MetricSnapshot, RawMetricRow } from '@erpx/platform-runtime-server
  * the open scope, or an enforced scope whose permission segment,
  * current-assignment bind count (22/26/28/32 scope args) and trailing
  * scheduled predicate all match a census shape. Every other shape
- * (including the engineering-verification scheduled predicate, whose
- * attestation literals are deployment state owned outside Benefits, not
- * fixed text or caller binds) keeps the retained TypeScript builder
- * below and, for the source drilldown, the retained private-scope
- * composition from the planned main text. FALSE/engineering scheduled
- * forms of the main read dispatch to the parameterized ENG template
- * kinds (scheduled string revalidated and spliced by the Rust planner,
- * company expression `workforce_actor_scope.company_id`); the source
- * drilldown composition above is unchanged. */
+ * dispatches to the parameterized ENG template kinds (scheduled string
+ * revalidated here and spliced by the Rust planner; main-read company
+ * expression `workforce_actor_scope.company_id`, source-drilldown slots
+ * additionally `benefit_source.company_id`), or fails closed with 503
+ * when no ENG kind matches or validation fails. No TypeScript SQL
+ * builder or fallback composition remains in this file. */
 const publishedPlansKind = (where: string, argsLength: number): string => {
     if (where === 'TRUE' && argsLength === 0) return RD_EXEC_METRIC_PUBLISHED_PLANS_OPEN;
     if (!where.endsWith('AND TRUE)')) return '';

@@ -1540,6 +1540,48 @@ const GUARDS: &[NativeGuardStatement] = &[
     GUARD_FEATURE_ROLLOUT,
 ];
 
+/// Sync bundled scheduled-feature fragment contract shared with the
+/// TypeScript bridge (`PMS_SCHEDULED_FEATURE_CONTRACT` in
+/// `native-pms-read.ts`). Synchronous `scheduledFeaturePredicate`
+/// consumers embed the rendered fragment into their own SQL text, so the
+/// PMS-owned fragment heads are bundled as data with `{placeholder}` slots;
+/// the TS caller-expression/module/alias allow-list is enforced in
+/// `feature-availability.ts` before filling, and the Platform
+/// Administration-owned release/engineering fragments arrive as typed
+/// fill values. The render helpers below pin these bytes to the Rust
+/// port in `feature_availability.rs`.
+pub const PMS_SCHEDULED_FEATURE_EXISTS: &str = "EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id={company} AND f.module_id='{module}' AND {active})";
+pub const PMS_SCHEDULED_FEATURE_ENG_WRAP: &str = "(SELECT ({accepted} OR {engineering}) FROM (SELECT {company}::text company_id) engineering_subject)";
+pub const PMS_SCHEDULED_ACTIVE_ROLLOUT: &str = "(CASE WHEN {alias}.module_id='legal' THEN {alias}.rollout_state IN ('pilot','available') AND {legal} ELSE ({alias}.rollout_state='pilot' OR ({alias}.rollout_state='available' AND {prod})) END)";
+
+/// Fill one bundled scheduled-feature fragment slot. Single-pass per slot:
+/// callers fill in fragment order (active/accepted/engineering last) so a
+/// fill value is never re-scanned for slots.
+fn fill_scheduled_slot(template: &str, slot: &str, value: &str) -> String {
+    template.replace(&format!("{{{slot}}}"), value)
+}
+
+/// Render the plain rollout EXISTS fragment from the bundled contract.
+pub fn render_scheduled_feature_exists(company: &str, module: &str, active: &str) -> String {
+    let filled = fill_scheduled_slot(PMS_SCHEDULED_FEATURE_EXISTS, "company", company);
+    let filled = fill_scheduled_slot(&filled, "module", module);
+    fill_scheduled_slot(&filled, "active", active)
+}
+
+/// Render the engineering-subject wrapper fragment from the bundled contract.
+pub fn render_scheduled_feature_eng_wrap(company: &str, accepted: &str, engineering: &str) -> String {
+    let filled = fill_scheduled_slot(PMS_SCHEDULED_FEATURE_ENG_WRAP, "accepted", accepted);
+    let filled = fill_scheduled_slot(&filled, "engineering", engineering);
+    fill_scheduled_slot(&filled, "company", company)
+}
+
+/// Render the active-rollout CASE fragment from the bundled contract.
+pub fn render_scheduled_active_rollout(alias: &str, legal: &str, prod: &str) -> String {
+    let filled = fill_scheduled_slot(PMS_SCHEDULED_ACTIVE_ROLLOUT, "legal", legal);
+    let filled = fill_scheduled_slot(&filled, "prod", prod);
+    fill_scheduled_slot(&filled, "alias", alias)
+}
+
 /// Native successors of the remaining fixed booking, property, source,
 /// purchase, addon and executive reads. Closed branch/package variants keep
 /// the retired TypeScript SQL bytes and positional payloads; no ledger,
@@ -4037,5 +4079,75 @@ ORDER BY id"
         assert!(!upper.contains("FOR UPDATE"));
         assert!(!upper.contains("FOR SHARE"));
         assert!(!upper.contains("LOCK TABLE"));
+    }
+
+    #[test]
+    fn scheduled_feature_contract_reconstructs_the_rust_port() {
+        use crate::adapters::feature_availability::{
+            active_rollout_predicate_with_artifact, scheduled_feature_with,
+        };
+        const ARTIFACT: &str =
+            "release-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        const ENG: &str = "(engineering-fixture)";
+        for (artifact, production, engineering) in [
+            (ARTIFACT, true, "FALSE"),
+            (ARTIFACT, true, ENG),
+            ("unbuilt", true, "FALSE"),
+            ("unbuilt", true, ENG),
+            (ARTIFACT, false, ENG),
+        ] {
+            let active = || active_rollout_predicate_with_artifact("f", artifact);
+            for (company, module) in [
+                ("c.id", "legal"),
+                ("worker_company.id", "collaboration"),
+                ("?", "operations"),
+                ("company_id", "pms"),
+                ("i.company_id", "agent"),
+            ] {
+                let port = scheduled_feature_with(company, module, production, engineering, &active);
+                let rendered = if !production {
+                    "TRUE".to_owned()
+                } else if engineering == "FALSE" {
+                    if crate::adapters::feature_availability::is_release_module(module) {
+                        render_scheduled_feature_exists(company, module, &active())
+                    } else {
+                        "FALSE".to_owned()
+                    }
+                } else {
+                    let accepted = if crate::adapters::feature_availability::is_release_module(module)
+                    {
+                        render_scheduled_feature_exists(
+                            "engineering_subject.company_id",
+                            module,
+                            &active(),
+                        )
+                    } else {
+                        "FALSE".to_owned()
+                    };
+                    render_scheduled_feature_eng_wrap(company, &accepted, engineering)
+                };
+                assert_eq!(rendered, port, "{company} {module} {artifact} {production}");
+            }
+        }
+        // The active CASE head is the same bytes the port renders for `f`.
+        let legal = "LEGAL-FIXTURE";
+        let prod = "PROD-FIXTURE";
+        assert_eq!(
+            render_scheduled_active_rollout("f", legal, prod),
+            format!(
+                "(CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND {legal} ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND {prod})) END)"
+            )
+        );
+        // Each bundled template carries its slots exactly as the TS
+        // contract (`PMS_SCHEDULED_FEATURE_CONTRACT`) declares.
+        assert_eq!(PMS_SCHEDULED_FEATURE_EXISTS.matches("{company}").count(), 1);
+        assert_eq!(PMS_SCHEDULED_FEATURE_EXISTS.matches("{module}").count(), 1);
+        assert_eq!(PMS_SCHEDULED_FEATURE_EXISTS.matches("{active}").count(), 1);
+        assert_eq!(PMS_SCHEDULED_FEATURE_ENG_WRAP.matches("{accepted}").count(), 1);
+        assert_eq!(PMS_SCHEDULED_FEATURE_ENG_WRAP.matches("{engineering}").count(), 1);
+        assert_eq!(PMS_SCHEDULED_FEATURE_ENG_WRAP.matches("{company}").count(), 1);
+        assert_eq!(PMS_SCHEDULED_ACTIVE_ROLLOUT.matches("{alias}").count(), 4);
+        assert_eq!(PMS_SCHEDULED_ACTIVE_ROLLOUT.matches("{legal}").count(), 1);
+        assert_eq!(PMS_SCHEDULED_ACTIVE_ROLLOUT.matches("{prod}").count(), 1);
     }
 }

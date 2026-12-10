@@ -35,7 +35,6 @@ use crate::adapters::work_snapshot_sources::{
     support_session_items, support_ticket_items, transfer_items,
 };
 use erpx_collaboration_server::public::collaboration_work::ActionWork;
-use erpx_customer_authority_server::public::access::AccessBindingRow;
 use erpx_customer_authority_server::public::duplicates::DuplicateReviewRow;
 use erpx_customer_authority_server::public::identity::IdentityChangeRow;
 use erpx_field_service_server::public::field_financial_work::FieldFinancialWorkActor;

@@ -11,7 +11,7 @@ use crate::domain::refund::{
     MAX_REFUND_ROWS, PmsRefundFinanceRow, PmsRefundPayment, PmsRefundPrior, PmsRefundRequest,
     PmsRefundSource, record_invalid_for_adapter, unavailable,
 };
-use crate::domain::room_board::PmsRecord;
+use crate::domain::room_board::{PmsRecord, record_not_found};
 use erpx_platform_runtime_server::public::postgres::PgTransactionError;
 use erpx_platform_shared_server::public::BusinessError;
 use serde_json::Value;
@@ -639,7 +639,8 @@ impl PmsRefundRepository for PgPmsRefundRepository<'_> {
             let row = sqlx::query(
                 "SELECT data_json::jsonb->>'guestAccountId' account_id FROM pms_records \
                  WHERE property_id=$1 AND kind='stay' \
-                   AND data_json::jsonb->>'reservationId'=$2 LIMIT 1",
+                   AND data_json::jsonb->>'reservationId'=$2 \
+                 ORDER BY id LIMIT 1",
             )
             .bind(property_id)
             .bind(reservation_id)
@@ -662,7 +663,8 @@ impl PmsRefundRepository for PgPmsRefundRepository<'_> {
             let row = sqlx::query(
                 "SELECT id,kind,data_json,version,updated_at FROM pms_records \
                  WHERE property_id=$1 AND kind='entry' \
-                   AND data_json::jsonb->>'sourceKey'='online-payment:'||$2 LIMIT 1",
+                   AND data_json::jsonb->>'sourceKey'='online-payment:'||$2 \
+                 ORDER BY id LIMIT 1",
             )
             .bind(property_id)
             .bind(payment_id)
@@ -711,8 +713,11 @@ impl PmsRefundRepository for PgPmsRefundRepository<'_> {
             .bind(reservation_id)
             .fetch_optional(&mut *self.connection)
             .await?;
+            // Retained TS `record(s, 'reservation', id)` throws when the
+            // reservation is absent, rolling the recovery back; never skip
+            // the history write silently.
             let Some(row) = row else {
-                return Ok(());
+                return Err(Error::from(record_not_found()));
             };
             let raw: String = row.try_get("data_json")?;
             let mut data: Value =
@@ -805,6 +810,35 @@ mod tests {
         .execute(pool.raw())
         .await
         .unwrap();
+        // Two stays for one reservation: the LIMIT-1 read must take the
+        // snapshot-order first row (`PMS_RD_BOOKING_RECORDS` orders by id,
+        // like the retained `records(s,'stay').find(...)`), so updated_at
+        // deliberately disagrees with id order here.
+        for (id, account, updated_at) in [("stay-b", "ga-b", 3), ("stay-a", "ga-a", 9)] {
+            sqlx::query(
+                "INSERT INTO pms_records(id,property_id,kind,data_json,version,updated_at) \
+                 VALUES($1,'prop-1','stay',$2::jsonb,1,$3)",
+            )
+            .bind(id)
+            .bind(format!(
+                "{{\"reservationId\":\"res-1\",\"guestAccountId\":\"{account}\"}}"
+            ))
+            .bind(updated_at)
+            .execute(pool.raw())
+            .await
+            .unwrap();
+        }
+        for (id, updated_at) in [("entry-a", 9), ("entry-receipt", 4)] {
+            sqlx::query(
+                "INSERT INTO pms_records(id,property_id,kind,data_json,version,updated_at) \
+                 VALUES($1,'prop-1','entry','{\"sourceKey\":\"online-payment:pay-1\",\"description\":\"payment.unallocated\"}',1,$2)",
+            )
+            .bind(id)
+            .bind(updated_at)
+            .execute(pool.raw())
+            .await
+            .unwrap();
+        }
     }
 
     #[tokio::test]
@@ -851,6 +885,59 @@ mod tests {
                     .unwrap(),
                 None
             );
+
+            assert_eq!(
+                repository.stay_account("prop-1", "res-1").await.unwrap(),
+                Some("ga-a".to_owned())
+            );
+            assert_eq!(
+                repository.stay_account("prop-1", "missing").await.unwrap(),
+                None
+            );
+            let receipt = repository
+                .receipt_entry("prop-1", "pay-1")
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(receipt.id, "entry-a");
+
+            // Retained TS `record(...)` throws for a missing reservation, so
+            // the history append must fail instead of silently succeeding.
+            let missing = repository
+                .append_reservation_history(
+                    "prop-1",
+                    "missing-res",
+                    "user-1",
+                    "Recovered original unallocated receipt: Recover missing receipt",
+                    2,
+                )
+                .await
+                .unwrap_err();
+            match missing {
+                PgTransactionError::Business(error) => {
+                    assert_eq!(error.code, "PMS_RECORD_NOT_FOUND");
+                }
+                PgTransactionError::Persistence(error) => {
+                    panic!("expected business error, got persistence error: {error:?}")
+                }
+            }
+            repository
+                .append_reservation_history(
+                    "prop-1",
+                    "res-1",
+                    "finance-1",
+                    "Recovered original unallocated receipt: Recover missing receipt",
+                    2,
+                )
+                .await
+                .unwrap();
+            drop(repository);
+            let raw: String =
+                sqlx::query_scalar("SELECT data_json FROM pms_records WHERE id='res-1'")
+                    .fetch_one(pool.raw())
+                    .await
+                    .unwrap();
+            assert!(raw.contains("Recovered original unallocated receipt: Recover missing receipt"));
         })
         .await;
     }

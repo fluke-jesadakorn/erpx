@@ -451,7 +451,6 @@
     "./application/instruments": "./src/application/instruments.ts",
     "./application/functional-fx": "./src/application/functional-fx.ts",
     "./application/invoice-line-revision": "./src/application/invoice-line-revision.ts",
-    "./application/journal-batch": "./src/application/journal-batch.ts",
     "./application/company-tools": "./src/application/company-tools.ts",
     "./application/account-import": "./src/application/account-import.ts",
     "./application/withholding-month": "./src/application/withholding-month.ts",

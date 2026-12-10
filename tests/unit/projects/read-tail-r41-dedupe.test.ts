@@ -55,8 +55,10 @@ describe('Projects read-tail r41 closed clock head family', () => {
 
   test('the collaboration audience CTE keeps its own frame and rendered SQL', () => {
     const collab = src('collaboration-home-sources.ts');
-    expect(collab).toContain("import {clockNowMsHead} from './read-tail-r41';");
-    expect(collab).toContain('const projectAudienceClock = `WITH project_audience_clock AS MATERIALIZED(${clockNowMsHead()})`;');
+    expect(collab).not.toContain("import {clockNowMsHead} from './read-tail-r41';");
+    expect(collab).not.toContain('const projectAudienceClock =');
+    expect(src('native_read_sql.rs')).toContain(audienceCte);
+    expect(collab).toContain('PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_ENG');
     expect(collab).not.toContain('packageClockSql');
     expect(collab).not.toContain('MATERIALIZED(SELECT ');
     // Reconstruct the former inline literal from the shared head + unchanged frame.
@@ -96,7 +98,7 @@ describe('Projects read-tail r41 closed clock head family', () => {
     // helper, one inline in the collaboration audience CTE) delegate to one
     // closed universal head: 74-2+1 = 73. Cross-owner final-root projections,
     // locks and native SQL keep their own literals and are not folded.
-    expect(total).toBe(35); // Native allocation decisions resolve the project in Rust.
+    expect(total).toBe(30); // Native allocation decisions resolve the project in Rust.
     expect(total).toBeLessThan(74);
   });
 });

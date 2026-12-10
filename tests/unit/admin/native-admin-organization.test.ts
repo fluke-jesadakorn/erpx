@@ -8,6 +8,7 @@ vi.mock('server-only', () => ({}));
 
 const native = vi.hoisted(() => ({
   workspace: vi.fn(),
+  access: vi.fn(),
   failure: vi.fn(),
 }));
 
@@ -30,25 +31,11 @@ vi.mock('@erpx/organization-ui/lib/native-organization', () => {
     nativeOrganizationWorkspace: native.workspace,
     nativeOrganizationFailure: native.failure,
     NativeOrganizationError,
-    nativeOrganizationAccessPage: async (
+    nativeOrganizationAccessRead: async (
       _actor: unknown,
       _slug: string,
       _incoming: unknown,
-      retained: () => Promise<Record<string, unknown>>,
-    ) => {
-      let workspace: Record<string, unknown> | undefined;
-      try {
-        workspace = (await native.workspace()) as Record<string, unknown> | undefined;
-      } catch (error) {
-        const failure = (
-          native.failure as (value: unknown) => { status: number; code: string; message: string } | undefined
-        )(error);
-        if (failure) throw Object.assign(new Error(failure.message), failure);
-        throw error;
-      }
-      const projection = await retained();
-      return workspace ? { ...projection, positions: workspace.positions } : projection;
-    },
+    ) => native.access(),
   };
 });
 
@@ -170,6 +157,7 @@ const adminActor = { userId: 'user-1', companyId: company, branchId: branch, dep
 
 beforeEach(() => {
   native.workspace.mockReset();
+  native.access.mockReset();
   native.failure.mockReset();
 });
 
@@ -333,37 +321,62 @@ describe('nativeAdminOrganization', () => {
 });
 
 describe('readAdminOrganization', () => {
-  it('keeps the exact retained projection when no owner transport is configured', async () => {
-    native.workspace.mockResolvedValue(undefined);
-    const retainedProjection = retained();
+  it('fails closed with 503 when no owner transport is configured, with no retained fallback', async () => {
+    native.access.mockResolvedValue(undefined);
     await expect(
-      readAdminOrganization(retainedProjection, actor(), 'acme', {}, new Headers()),
-    ).resolves.toBe(retainedProjection);
+      readAdminOrganization(actor(), 'acme', new Headers()),
+    ).rejects.toMatchObject({ status: 503, code: 'NATIVE_ORGANIZATION_UNAVAILABLE' });
   });
 
-  it('composes the same owner projection for the SSR page and the Admin JSON API', async () => {
-    native.workspace.mockResolvedValue(workspace({ positions: [position('api-position')] }));
-    const result = await readAdminOrganization(
-      Promise.resolve(retained()),
-      actor(),
-      'acme',
-      {},
-      new Headers(),
-    );
-    expect(result.positions.map((item) => item.id)).toEqual(['api-position']);
-    expect(result.people).toEqual(retained().people);
-    expect(result.actorId).toBe('user-1');
+  it('returns the native access projection for the SSR page and the Admin JSON API', async () => {
+    const data = { ...retained(), positions: [position('api-position')] };
+    native.access.mockResolvedValue(data);
+    const incoming = new Headers({ cookie: 'erpx_session=current' });
+    await expect(
+      readAdminOrganization(actor(), 'acme', incoming),
+    ).resolves.toBe(data);
+    expect(native.access).toHaveBeenCalledTimes(1);
   });
 
-  it('surfaces a configured owner failure before returning any retained projection', async () => {
-    native.workspace.mockRejectedValue(new NativeOrganizationError('NATIVE_ORGANIZATION_UNAVAILABLE'));
+  it('fails closed with 503 for a narrower reader the native people.manage ingress cannot serve', async () => {
+    native.access.mockResolvedValue(undefined);
+    await expect(
+      readAdminOrganization(actor(['iam.read']), 'acme', new Headers()),
+    ).rejects.toMatchObject({ status: 503, code: 'NATIVE_ORGANIZATION_UNAVAILABLE' });
+  });
+
+  it('forbids an actor outside the organization-access permission fence without calling the owner', async () => {
+    await expect(
+      readAdminOrganization(actor([]), 'acme', new Headers()),
+    ).rejects.toMatchObject({ status: 403, code: 'PERMISSION_REQUIRED' });
+    expect(native.access).not.toHaveBeenCalled();
+  });
+
+  it('rejects a changed Holding context before calling the owner', async () => {
+    await expect(
+      readAdminOrganization(actor(), 'other', new Headers()),
+    ).rejects.toMatchObject({ status: 409, code: 'WORK_CONTEXT_CHANGED' });
+    expect(native.access).not.toHaveBeenCalled();
+  });
+
+  it('maps a configured owner failure instead of returning any retained projection', async () => {
+    native.access.mockRejectedValue(new NativeOrganizationError('NATIVE_ORGANIZATION_UNAVAILABLE'));
     native.failure.mockReturnValue({
       status: 503,
       code: 'NATIVE_ORGANIZATION_UNAVAILABLE',
       message: 'The organization workspace is unavailable.',
     });
     await expect(
-      readAdminOrganization(retained(), actor(), 'acme', {}, new Headers()),
+      readAdminOrganization(actor(), 'acme', new Headers()),
     ).rejects.toMatchObject({ status: 503, code: 'NATIVE_ORGANIZATION_UNAVAILABLE' });
+  });
+
+  it('propagates an unexpected owner error unchanged', async () => {
+    const failure = new Error('unexpected owner failure');
+    native.access.mockRejectedValue(failure);
+    native.failure.mockReturnValue(undefined);
+    await expect(
+      readAdminOrganization(actor(), 'acme', new Headers()),
+    ).rejects.toBe(failure);
   });
 });

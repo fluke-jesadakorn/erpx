@@ -70,13 +70,17 @@ export async function withWorkTaskAlert<Result>(owner:SqlDatabase,selected:TaskA
    * verbatim, census assembly byte-identical across dev/prod/eng forms):
    * an engineering_subject marker in any fragment is admitted only under
    * production with an engineering verification context present, the same
-   * conditional rule as the sibling fragment sites. Empty/semicolon
-   * fragments and placeholder/bind mismatches keep the retained prepare
-   * below byte-untouched. Binds/order unchanged:
+   * conditional rule as the sibling fragment sites. Every production
+   * scheduled shape (rollout EXISTS, FALSE, or the engineering wrap) is a
+   * fixed zero-bind segment, so the frag2 template is now the single
+   * production registration; empty/semicolon fragments, placeholder/bind
+   * mismatches, and engineering_subject without that context fail closed
+   * locally with the bridge-identical 503 below — no TypeScript SQL and
+   * no empty-kind planner fetch. Binds/order unchanged:
    * [...socialPolicy.args, userId, companyId, id]. */
   const recipientKind=socialPolicy.args.length===2&&process.env.NODE_ENV!=='production'?(await projectsPackageEnforcementMode()==='enforced'?OPERATIONS_RD_WORK_TASK_ALERT_RECIPIENT_PROJECT:OPERATIONS_RD_WORK_TASK_ALERT_RECIPIENT):'';
   const scheduled=scheduledFeaturePredicate('t.company_id','operations'),fragmentPlaceholders=(text:string)=>(text.match(/\?/g)??[]).length,fragments=[socialPolicy.prefix,scheduled,socialPolicy.where],recipientFrag2Kind=!recipientKind&&fragments.every(text=>text&&!text.includes(';'))&&fragments.reduce((total,text)=>total+fragmentPlaceholders(text),0)===socialPolicy.args.length&&(!fragments.some(text=>text.includes('engineering_subject'))||(process.env.NODE_ENV==='production'&&engineeringVerificationContext()))?OPERATIONS_RD_WORK_TASK_ALERT_RECIPIENT_FRAG2:'';
-  const recipientRows=async()=>(recipientKind?(await nativeOperationsReadAll<{id:string;version:number}>(recipientKind,[...socialPolicy.args,target.userId,target.companyId,target.id],database)).results:recipientFrag2Kind?(await nativeOperationsFragment2ReadAll<{id:string;version:number}>(recipientFrag2Kind,[...socialPolicy.args,target.userId,target.companyId,target.id],socialPolicy.where,socialPolicy.prefix,scheduled,database)).results:(await nativeOperationsFragment2ReadAll<{id:string;version:number}>('',[...socialPolicy.args,target.userId,target.companyId,target.id],socialPolicy.where,socialPolicy.prefix,scheduled,database)).results);
+  const recipientRows=async()=>(recipientKind?(await nativeOperationsReadAll<{id:string;version:number}>(recipientKind,[...socialPolicy.args,target.userId,target.companyId,target.id],database)).results:recipientFrag2Kind?(await nativeOperationsFragment2ReadAll<{id:string;version:number}>(recipientFrag2Kind,[...socialPolicy.args,target.userId,target.companyId,target.id],socialPolicy.where,socialPolicy.prefix,scheduled,database)).results:(()=>{throw new ApiError(503,'OPERATIONS_NATIVE_READ_UNAVAILABLE','The native Operations read service is unavailable.');})());
   let assignment:{id:string;version:number}|undefined;
   const fences:{key:string;boundary:NonNullable<ReturnType<typeof purchaseCommandBoundary>>}[]=[];
   if(codes.length){

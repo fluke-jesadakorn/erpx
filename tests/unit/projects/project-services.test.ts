@@ -670,7 +670,12 @@ it('keeps one shared definition per byte-identical Projects collaboration-home S
  expect(count('WITH project_audience_clock AS MATERIALIZED(${clockNowMsHead()})')).toBe(0);
  expect(count('WITH project_audience_clock AS MATERIALIZED(SELECT ${packageClockSql} now_ms)')).toBe(0);
  expect(source).not.toContain("import {clockNowMsHead} from './read-tail-r41';");
- expect(count('${projectMemberScopeSql}')).toBe(1);
+ expect(count('${projectMemberScopeSql}')).toBe(0);
+ expect(source).not.toContain('p.company_id=workforce_actor_scope.company_id');
+ expect(source).not.toContain('scope.where');
+ expect(source).not.toContain('.prepare(');
+ expect(source).toContain('PROJECTS_RD_COLLABORATION_HOME_PROJECTS');
+ expect(source).toContain('nativeProjectReadFirst<{image:string}>(dispatch.kind');
  expect(count('${workforceActorScope}')).toBe(0);
  expect(count('${projectAudienceClock}')).toBe(0);
  expect(count('${membersJsonSql}')).toBe(0);
@@ -730,12 +735,12 @@ it('keeps one byte-identical native-source identity probe for the Projects recor
  expect(source).not.toContain('EXISTS(SELECT 1 FROM (${nativeSources}) project_source_identity WHERE project_source_identity.id=${id})');
  expect(source).not.toContain('database.prepare(`SELECT 1 FROM (${nativeSources}) native WHERE id=?`)');
 });
-it('keeps one byte-identical grouped metric projection family for the Projects executive reads',async()=>{
+it('retires the grouped metric projection family for the Projects executive reads (all-native census dispatch)',async()=>{
  const {readFile}=await import('node:fs/promises');
  const source=await readFile(new URL('../../../modules/projects/server/src/adapters/executive-metric-projections.ts',import.meta.url),'utf8');
  const count=(token:string)=>source.split(token).length-1;
- expect(count('const groupedMetricSelect =')).toBe(1);
- expect(count('groupedMetricSelect(label,')).toBe(3);
+ expect(count('const groupedMetricSelect =')).toBe(0);
+ expect(count('groupedMetricSelect(label,')).toBe(0);
  expect(count('SELECT min(${label}) label,count(*)::text value,count(*)::text count_value')).toBe(0);
  expect(count('SELECT min(${label}) label,(sum(l.minutes::numeric)*60000)::text value,count(*)::text count_value')).toBe(0);
  expect(count('SELECT min(${label}) label,sum(a.amount_minor::numeric)::text value,count(*)::text count_value')).toBe(0);

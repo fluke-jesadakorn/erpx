@@ -26,7 +26,13 @@ export default async function HotelPage({
   });
 
   if ("bookingPaymentStatus" in queries) {
-    if(typeof attempt!=="string"||!attempt||attempt.length>1000)notFound();
+    // Payment-attempt tokens are `uuid.signature` (~80 chars); bound them at
+    // the same native 200-char cap as the public GET poll before any owner
+    // call. Under PMS_PUBLIC_BOOKING_NATIVE_ONLY the payment-status read
+    // settles via the missing native Stripe producer, so fail closed here
+    // exactly as the public route does instead of rendering a TS settlement.
+    if(typeof attempt!=="string"||!attempt||attempt.length>200||/[\s\u0000-\u001f\u007f]/.test(attempt))notFound();
+    if(process.env.PMS_PUBLIC_BOOKING_NATIVE_ONLY==="true")notFound();
     let status:Awaited<ReturnType<typeof queries.bookingPaymentStatus>>;
     try{status=await queries.bookingPaymentStatus(attempt);}
     catch(error){

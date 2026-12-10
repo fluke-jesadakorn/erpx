@@ -98,6 +98,6 @@ describe('Projects read-tail r33 point-read head and owner-or-member dedupe', ()
     };
     walk(srcRoot);
     expect(total).toBeLessThan(88);
-    expect(total).toBe(35); // Native allocation decisions resolve the project in Rust.
+    expect(total).toBe(30); // Native allocation decisions resolve the project in Rust.
   });
 });

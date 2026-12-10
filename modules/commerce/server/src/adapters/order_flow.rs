@@ -922,6 +922,7 @@ mod tests {
             identity_version: None,
             emergency_until: None,
             hr_appointment_version: None,
+            display_name: None,
         }
     }
 

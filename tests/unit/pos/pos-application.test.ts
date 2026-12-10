@@ -45,6 +45,32 @@ it('POS refuses a signed event for a different Holding before opening its busine
  const body=JSON.stringify({id:'event',type:'payment_intent.succeeded',account:'connected-account',livemode:false,data:{object:{}}}),signature=`t=${Math.floor(clock.now()/1000)},v1=${'a'.repeat(64)}`;
  await expect(app.posStripeWebhook(body,signature,'h001')).rejects.toMatchObject({code:'POS_WEBHOOK_HOLDING_MISMATCH',status:404});expect(forHolding).not.toHaveBeenCalled();
 });
+it("POS retained TH account.updated event still rebinds through the TS worker until the H001 native realm lands",async()=>{
+ const requests:string[]=[],provider={request:async(_live:boolean,path:string)=>{requests.push(path);return path.includes('external_accounts')?{data:[{currency:'thb',status:'verified'}]}:{id:'acct_test',country:'TH',charges_enabled:true,payouts_enabled:true,capabilities:{card_payments:'active',promptpay_payments:'active'},requirements:{currently_due:[]},settings:{payouts:{schedule:{interval:'daily'}}}};},secret:()=>"configured",origin:()=>"https://example.test",fetch:async()=>{throw new Error("unexpected provider fetch");}};
+ const bound:Record<string,unknown>[]=[];
+ const repo=repository<PosStripeRepository>({readPosJobs1:vi.fn().mockResolvedValueOnce({id:'job1',kind:'event',record_id:'evt1',company_id:'company',payload_json:'{}',attempts:0,created_at:clock.now()}).mockResolvedValue(null),writePosJobs2:async()=>({results:[]}),writePosJobs3:async()=>({results:[]}),writePosJobs4:async()=>({results:[]}),readPosStripeEvents1:async()=>({id:'evt1',event_type:'account.updated',account_id:'acct_test',livemode:false,payload_json:'{}',applied_at:null}),readPosConnections1:async()=>({account_id:'acct_test',livemode:false}),writePosConnectionHistory1:async()=>({results:[]}),writePosConnections1:async facts=>{bound.push(facts);return {results:[]};},writePosStripeEvents3:async()=>({results:[]}),drainNativeCompleteSales:async()=>{}});
+ repo.transaction=async work=>work(repo);
+ const control=repository<PosStripeRepository>({controlOne2:async()=>({holding_id:'h001',company_id:'company'}),controlRun1:async()=>({results:[]})});
+ const app=stripe({},{provider,resources:async()=>({control}),forHolding:async()=>repo});
+ await app.drainPos(repo,'h001',1);
+ expect(requests).toContain('accounts/acct_test');
+ expect(bound).toHaveLength(1);
+ expect(bound[0]).toMatchObject({companyId:'company',accountId:'acct_test',thbBankReady:true});
+});
+it("POS retained TH account.application.deauthorized event still disconnects through the TS worker until native accept parity owns h004",async()=>{
+ const disconnected:Record<string,unknown>[]=[];
+ const repo=repository<PosStripeRepository>({readPosJobs1:vi.fn().mockResolvedValueOnce({id:'job1',kind:'event',record_id:'evt1',company_id:'company',payload_json:'{}',attempts:0,created_at:clock.now()}).mockResolvedValue(null),writePosJobs2:async()=>({results:[]}),writePosJobs3:async()=>({results:[]}),writePosJobs4:async()=>({results:[]}),readPosStripeEvents1:async()=>({id:'evt1',event_type:'account.application.deauthorized',account_id:'acct_test',livemode:false,payload_json:'{}',applied_at:null}),writePosConnections2:async facts=>{disconnected.push(facts);return {results:[]};},writePosStripeEvents3:async()=>({results:[]}),drainNativeCompleteSales:async()=>{}});
+ repo.transaction=async work=>work(repo);
+ await stripe().drainPos(repo,'h001',1);
+ expect(disconnected).toEqual([{company_id:'company',account_id:'acct_test',livemode:false}]);
+});
+it("POS native h004 holding never enters the retained TS stripe drain",async()=>{
+ const claim=vi.fn(async()=>null),native=vi.fn(async()=>{});
+ const repo=repository<PosStripeRepository>({readPosJobs1:claim,drainNativeCompleteSales:native});
+ await stripe().drainPos(repo,'h004');
+ expect(claim).not.toHaveBeenCalled();
+ expect(native).not.toHaveBeenCalled();
+});
 it("POS Connect production OAuth requires the same explicit live activation gate",()=>{expect(()=>stripe({NODE_ENV:"production"}).oauthUrl("state","holding",true)).toThrow();});
 it("POS provider object validation cannot accept a successful response without identity",async()=>{const provider={...stripeProvider(),request:async()=>({status:"succeeded"})};await expect(stripe({}, {provider}).stripeCall(false,"payment_intents/pi_test")).rejects.toThrow();});
 function stripeProvider(){return {request:async():Promise<unknown>=>({}),secret:()=>"configured",origin:()=>"https://example.test",fetch:async()=>({ok:true,json:async():Promise<unknown>=>({})})};}

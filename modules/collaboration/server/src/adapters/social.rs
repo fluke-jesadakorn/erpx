@@ -102,7 +102,7 @@ pub async fn read_post(
     id: &str,
 ) -> Result<Option<PostSnapshot>, Error> {
     let row = sqlx::query(
-        "SELECT id,author_id,author_name,company_id,branch_id,department_id,audience_kind,body,version,state,mentions_json,linked_module,linked_record_id,linked_record_label,created_at FROM social_posts WHERE id=$1 AND company_id=$2",
+        "SELECT id,author_id,author_name,company_id,branch_id,department_id,audience_kind,body,version,state,mentions_json,linked_module,linked_record_id,linked_record_label,created_at,content_json,rich_content_json FROM social_posts WHERE id=$1 AND company_id=$2",
     )
     .bind(id)
     .bind(company.as_str())
@@ -138,6 +138,8 @@ pub async fn read_post(
         topics,
         mentions: mention_rows(&row.try_get::<String, _>(10)?)?,
         linked_record,
+        content_json: row.try_get(15)?,
+        rich_content_json: row.try_get(16)?,
         created_at: row.try_get(14)?,
     }))
 }

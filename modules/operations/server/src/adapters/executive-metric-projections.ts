@@ -13,15 +13,19 @@ import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/t
 import { operationsMetrics, operationsTaskCohort, operationsTaskVisibility, type OperationsMetricId } from '@erpx/platform-runtime-server/public/executive/operations-access';
 import { specs } from '@erpx/platform-runtime-server/public/executive/metric-projection-contract';
 import type { MetricSnapshot, RawMetricRow } from '@erpx/platform-runtime-server/public/executive/metric-projection-contract';
-/** Native executive-metric read kinds (22 census statements in
- * `native_operations_read_sql.rs`). Dispatch is exact: a kind is selected
- * only when the rendered TypeScript SQL would be byte-identical to the
- * registered statement — the purchase/routine scope fragment is the literal
- * `TRUE` with no binds, an assignment is selected (task-visibility shape).
+/** Native executive-metric read kinds (124 registered statements in
+ * `native_operations_read_sql.rs`: 102 bridge constants plus the flat
+ * string-literal kinds below; every Rust exec-metric kind is referenced
+ * here and every referenced kind is registered). Dispatch is exact: a
+ * kind is selected only when the registered statement is byte-identical
+ * to the retired TypeScript-composed SQL — the purchase/routine scope
+ * fragment is the literal `TRUE` with no binds, an assignment is
+ * selected (task-visibility shape).
  * The age-band label is the one time-varying shape: its kinds carry the
  * single captured `now` as the first three binds (bucket offsets stay SQL
- * literals), so dispatch is exact there too. Every other shape keeps the
- * retained TypeScript builder below. */
+ * literals), so dispatch is exact there too. Every other shape selects
+ * an enforced flat kind or a fragment template below, or fails closed
+ * on the empty kind — no TypeScript-composed SQL remains. */
 const OPERATIONS_RD_EXEC_METRIC_MY_TASKS = 'operations_rd_exec_metric_my_tasks';
 const OPERATIONS_RD_EXEC_METRIC_ROUTINES = 'operations_rd_exec_metric_routines';
 const EXEC_METRIC_EXCEPTION_RESOLUTION_TIME_KINDS: Record<string, string> = {
@@ -104,10 +108,10 @@ const EXEC_METRIC_ESCALATIONS_NA_KINDS: Record<string, string> = {
  *  disjoint arg counts — and only outside production, where the enforced
  *  fragments' scheduled-feature text is not the censused fixed text (the
  *  rollout/engineering markers fail closed as well). Handover-unit purchase
- *  variants shift the arg count out of the registered set. Every other
- *  shape (exception/open/escalations, base/HR, unselected,
- *  handover, production) keeps the retained TypeScript builders below and
- *  those branches are byte-untouched. Binds/order unchanged. */
+ *  variants shift the arg count out of the registered set; such shapes
+ *  (base/HR, unselected, handover, production) fall through to the
+ *  fragment templates, and unsafe fragments fail closed on the empty
+ *  kind. Binds/order unchanged. */
 const EXEC_METRIC_MY_TASKS_ENFORCED_KINDS: Record<string, string> = {
     wnot_p0_m0_auth: OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WNOT_P0_M0_AUTH,
     wnot_p0_m0_auth_hr: OPERATIONS_RD_EXEC_METRIC_MY_TASKS_WNOT_P0_M0_AUTH_HR,
@@ -260,7 +264,7 @@ export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: Wo
     const access=await workMetricHistoryAccess(sourceDb,a);if(access[id as keyof typeof access]===false)throw new ApiError(403,'METRIC_SOURCE_UNAVAILABLE','This Work metric requires its retained purchase and current original authority.');
     const purchase=await workTaskProjectionReadScope(sourceDb,a);
     const spec = specs[id], scopeArgs = [a.companyId, a.branchId, a.branchId, a.departmentId, a.departmentId];
-    let sql = '', values: unknown[] = [], referenceAtOverride: number | null = null, kind = '', fragment = '';
+    let values: unknown[] = [], referenceAtOverride: number | null = null, kind = '', fragment = '';
     const purchaseTrue = purchase.where === 'TRUE' && purchase.args.length === 0;
     if (id === "my-tasks") {
         values = [...scopeArgs, a.userId, Date.parse(f.from), Date.parse(f.to) + 86400000,...purchase.args];
@@ -309,7 +313,7 @@ export async function readExecutiveMetricProjection(sourceDb: SqlDatabase, a: Wo
         else if ((kind = await routinesEnforcedKind(a, routine))) { /* enforced-shape kind above; values unchanged */ }
         else if (purchaseFragmentKind(a, routine, EXEC_METRIC_ROUTINES_FRAGMENT_KINDS, EXEC_METRIC_ROUTINES_FRAGMENT_KINDS, 'frag')) { kind = OPERATIONS_RD_EXEC_METRIC_ROUTINES_FRAG; fragment = routine.where; }
     }
-    let plannedSql = sql, plannedValues = values, raw: RawMetricRow[];
+    let plannedSql = '', plannedValues = values, raw: RawMetricRow[];
     if (kind) {
         const planned = fragment ? await nativeOperationsFragmentReadSql(kind, values, fragment) : await nativeOperationsReadSql(kind, values);
         raw = (await executeNativeAll<RawMetricRow>(sourceDb, planned)).results;

@@ -154,8 +154,8 @@ describe('pms read-tail r51 executive metric label head dedupe', () => {
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(122);
-    expect(bare).toBe(123);
+    expect(spaced).toBe(121);
+    expect(bare).toBe(122);
     expect(spaced).toBeLessThan(252);
     expect(bare).toBeLessThan(254);
   });

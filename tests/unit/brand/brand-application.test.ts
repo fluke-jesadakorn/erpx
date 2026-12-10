@@ -149,8 +149,12 @@ describe("native Brand pure-read cutover", () => {
   it("exposes only SQL-free read discriminators", async () => {
     const ports = await import("../../../modules/brand/server/src/adapters/native-brand-read-ports");
     for (const kind of [ports.BRAND_RD_EVIDENCE_SEARCH, ports.BRAND_RD_METRIC_PROFILES_LABEL,
-      ports.BRAND_RD_METRIC_PROFILES_BRANCH, ports.BRAND_RD_METRIC_UPDATES_MONTH, ports.BRAND_RD_WORKSPACE_CHOICE])
+      ports.BRAND_RD_METRIC_PROFILES_BRANCH, ports.BRAND_RD_METRIC_UPDATES_MONTH, ports.BRAND_RD_METRIC_UPDATES_BRANCH])
       expect(kind).not.toMatch(/SELECT|INSERT|UPDATE|DELETE/);
+    // The env switch is the queued composition cutover gate: configured only
+    // when ERPX_NATIVE_BRAND_READ_CONFIG is present, never a TS SQL fallback.
+    expect(ports.nativeBrandReadConfigured()).toBe(true);
+    expect(ports.nativeBrandReadConfigured({})).toBe(false);
   });
 
   it("executes the owner workspace-choice read through the native lane 39 client", async () => {

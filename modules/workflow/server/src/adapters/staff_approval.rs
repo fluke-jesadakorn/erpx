@@ -269,6 +269,7 @@ struct StepRow {
     approver_pool_json: Option<String>,
     required_role: Option<String>,
     stage: Option<String>,
+    route_snapshot_json: Option<String>,
     approver_name: Option<String>,
     decision: Option<DecisionRow>,
 }
@@ -294,6 +295,7 @@ impl StepRow {
             "state": self.state,
             "requiredRole": self.required_role,
             "stage": self.stage,
+            "routeSnapshotJson": self.route_snapshot_json,
             "decidedAt": self.decision.as_ref().map(|decision| decision.created_at),
             "decision": decision,
         })
@@ -310,6 +312,74 @@ struct InstanceRow {
     current_step: i64,
     blocked_reason: Option<String>,
     version: i64,
+}
+
+/// Full current approval instance (retained TS `ApprovalInstance`,
+/// `domain/approvals.ts`) as read by `currentApproval`. Read-only:
+/// any kind the retained reader served may be read here, including
+/// `legal` (the Legal adapter reads its instance through this port
+/// and keeps its own document/signer checks) and `task`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ApprovalInstance {
+    pub id: String,
+    pub company_id: String,
+    pub branch_id: Option<String>,
+    pub department_id: Option<String>,
+    pub record_type: String,
+    pub record_id: String,
+    pub phase: String,
+    pub cycle: i64,
+    pub requester_user_id: String,
+    pub assignee_user_id: Option<String>,
+    pub state: String,
+    pub current_step: i64,
+    pub blocked_reason: Option<String>,
+    pub version: i64,
+    pub created_at: i64,
+}
+
+/// Retained `currentApproval(kind, id, companyId)`: the latest
+/// instance for the record, or `None` when no cycle exists.
+pub async fn current_approval(
+    connection: &mut PgConnection,
+    company_id: &str,
+    kind: &str,
+    record_id: &str,
+) -> Result<Option<ApprovalInstance>, BusinessError> {
+    let company = CompanyId::new(company_id)?;
+    let row = persistence(
+        sqlx::query(
+            "SELECT id,company_id,branch_id,department_id,record_type,record_id,phase,cycle,\
+             requester_user_id,assignee_user_id,state,current_step,blocked_reason,version,created_at \
+             FROM approval_instances WHERE record_type=$3 AND record_id=$1 AND company_id=$2 \
+             ORDER BY insertion_order DESC LIMIT 1",
+        )
+        .bind(record_id)
+        .bind(company.as_str())
+        .bind(kind)
+        .fetch_optional(&mut *connection)
+        .await,
+    )?;
+    row.map(|row| {
+        Ok(ApprovalInstance {
+            id: persistence(row.try_get("id"))?,
+            company_id: persistence(row.try_get("company_id"))?,
+            branch_id: persistence(row.try_get("branch_id"))?,
+            department_id: persistence(row.try_get("department_id"))?,
+            record_type: persistence(row.try_get("record_type"))?,
+            record_id: persistence(row.try_get("record_id"))?,
+            phase: persistence(row.try_get("phase"))?,
+            cycle: persistence(row.try_get("cycle"))?,
+            requester_user_id: persistence(row.try_get("requester_user_id"))?,
+            assignee_user_id: persistence(row.try_get("assignee_user_id"))?,
+            state: persistence(row.try_get("state"))?,
+            current_step: persistence(row.try_get("current_step"))?,
+            blocked_reason: persistence(row.try_get("blocked_reason"))?,
+            version: persistence(row.try_get("version"))?,
+            created_at: persistence(row.try_get("created_at"))?,
+        })
+    })
+    .transpose()
 }
 
 async fn read_latest_instance(
@@ -369,7 +439,8 @@ async fn read_steps(
     let rows = persistence(
         sqlx::query(
             "SELECT s.id,s.ordinal,s.approver_user_id,s.authority,s.state,\
-             s.approver_pool_json,s.required_role,s.stage,p.legal_name approver_name,\
+             s.approver_pool_json,s.required_role,s.stage,s.route_snapshot_json,\
+             p.legal_name approver_name,\
              d.action,d.actor_user_id,d.reason,d.created_at,pa.legal_name actor_name \
              FROM approval_steps s \
              LEFT JOIN hr_people p ON p.user_id=s.approver_user_id \
@@ -407,6 +478,7 @@ async fn read_steps(
                 approver_pool_json: persistence(row.try_get("approver_pool_json"))?,
                 required_role: persistence(row.try_get("required_role"))?,
                 stage: persistence(row.try_get("stage"))?,
+                route_snapshot_json: persistence(row.try_get("route_snapshot_json"))?,
                 approver_name: persistence(row.try_get("approver_name"))?,
                 decision,
             })
@@ -461,6 +533,132 @@ fn can_decide(
     }
     (true, None)
 }
+/// Step facts the retained `stepBlock` reads (subset of the TS
+/// `ApprovalStep` row).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ApprovalStepInfo {
+    pub ordinal: i64,
+    pub approver_user_id: String,
+    pub authority: String,
+    pub approver_pool_json: Option<String>,
+    pub stage: Option<String>,
+    pub route_snapshot_json: Option<String>,
+}
+
+/// Live eligibility facts `stepBlock` resolves through owner ports
+/// (`departmentStepEligible`, `appointedHrEligible`,
+/// `expensePoolCandidates`, `activeStaff`, `currentPersonPrincipals`,
+/// `eligibleRoleUsers`); composition supplies them precomputed, so
+/// [`approval_step_block`] stays pure and order-exact.
+#[derive(Clone, Debug, Default)]
+pub struct StepBlockFacts {
+    pub department_step_eligible: bool,
+    pub appointed_hr_eligible: bool,
+    pub expense_pool_has_eligible: bool,
+    pub approver_active: bool,
+    pub assignee_active: bool,
+    pub eligible_role_user: bool,
+    /// `(user_id, person_id)` principal resolutions; a user with no
+    /// entry resolves to itself, as in the retained `?? id` fallback.
+    pub principal_ids: Vec<(String, String)>,
+}
+
+fn truthy(value: Option<&Value>) -> bool {
+    match value {
+        Some(Value::Null) | Some(Value::Bool(false)) | None => false,
+        Some(Value::String(text)) => !text.is_empty(),
+        Some(Value::Number(number)) => number.as_f64().is_some_and(|n| n != 0.0),
+        Some(_) => true,
+    }
+}
+
+/// Retained `stepBlock(instance, step, steps)`: the reason the
+/// current step cannot be decided, or `None` when it may proceed.
+/// Branch order and messages are byte-identical to the TS port;
+/// live authority/pool/principal resolution is caller-supplied
+/// facts (see [`StepBlockFacts`]).
+pub fn approval_step_block(
+    instance: &ApprovalInstance,
+    step: &ApprovalStepInfo,
+    steps: &[ApprovalStepInfo],
+    facts: &StepBlockFacts,
+) -> Option<String> {
+    let snapshot: Value = serde_json::from_str(step.route_snapshot_json.as_deref().unwrap_or("{}"))
+        .unwrap_or(Value::Null);
+    let appointed = truthy(snapshot.get("appointedPersonId"));
+    if step.stage.as_deref() == Some("department_approval")
+        && snapshot.get("departmentPolicyVersion").is_some()
+        && !facts.department_step_eligible
+    {
+        return Some(
+            "The selected department approver no longer occupies the saved position. \
+             Reroute with a reason."
+                .into(),
+        );
+    }
+    if step.stage.as_deref() == Some("hr_approval") && appointed && !facts.appointed_hr_eligible {
+        return Some("The appointed HR reviewer is unavailable. Reroute with a reason.".into());
+    }
+    if instance.record_type == "expense"
+        && step
+            .approver_pool_json
+            .as_deref()
+            .is_some_and(|pool| !pool.is_empty())
+    {
+        return if facts.expense_pool_has_eligible {
+            None
+        } else {
+            Some(
+                "No eligible independent reviewer remains. \
+                 Resolve this approval in Administration."
+                    .into(),
+            )
+        };
+    }
+    // Retained try/catch arm: either active-staff read failing
+    // surfaces as the unavailable message.
+    if !facts.approver_active || (instance.assignee_user_id.is_some() && !facts.assignee_active) {
+        return Some(
+            "The assigned approver is unavailable. \
+             An administrator must reroute with a reason."
+                .into(),
+        );
+    }
+    let principal = |user_id: &str| -> String {
+        facts
+            .principal_ids
+            .iter()
+            .find(|(user, _)| user == user_id)
+            .map(|(_, person)| person.clone())
+            .unwrap_or_else(|| user_id.to_owned())
+    };
+    if (instance
+        .assignee_user_id
+        .as_deref()
+        .is_some_and(|assignee| principal(assignee) == principal(&step.approver_user_id)))
+        || (instance.phase != "completion"
+            && principal(&instance.requester_user_id) == principal(&step.approver_user_id))
+    {
+        return Some("This approval would be a self-approval.".into());
+    }
+    if (step.authority == "hr_admin" && !appointed) || step.authority == "holding_owner" {
+        if !facts.eligible_role_user {
+            return Some(
+                "The assigned approver no longer has the required company or HR authority.".into(),
+            );
+        }
+        if step.authority == "hr_admin"
+            && steps.iter().any(|earlier| {
+                earlier.ordinal < step.ordinal
+                    && principal(&earlier.approver_user_id) == principal(&step.approver_user_id)
+            })
+        {
+            return Some("The HR decision must be independent of the department decision.".into());
+        }
+    }
+    None
+}
+
 /// Open one task approval cycle on the caller's transaction.
 ///
 /// The instance id is `approval-{key}`; replaying the same key returns the
@@ -803,6 +1001,54 @@ pub async fn owner_approval_view(
         kind,
     )
     .await
+}
+
+/// Retained `expenseApprovalReadBatch`: views for up to 250
+/// distinct expense records. Ids are deduped in first-seen order
+/// (the TS `Set` shape) and returned as `(record_id, view)` pairs
+/// in that order; a missing approval reads `not_required` exactly
+/// like [`owner_approval_view`]. The TS port batch-reads rows and
+/// re-runs the legacy-init view for `blocked` instances; legacy
+/// initialization stays with [`crate::adapters::legacy_approval_init`]
+/// and composition, so a blocked instance here reads as its stored
+/// blocked view without initialization.
+pub async fn expense_approval_batch_views(
+    connection: &mut PgConnection,
+    company_id: &str,
+    user_id: &str,
+    assignment_id: &str,
+    role: &str,
+    record_ids: &[String],
+    now: i64,
+) -> Result<Vec<(String, StaffApprovalView)>, BusinessError> {
+    let mut ids: Vec<String> = Vec::new();
+    for id in record_ids {
+        if !ids.contains(id) {
+            ids.push(id.clone());
+        }
+    }
+    if ids.len() > 250 {
+        return Err(BusinessError::invalid(
+            "EXPENSE_BATCH_TOO_LARGE",
+            "Read at most 250 expense approvals at once.",
+        ));
+    }
+    let mut views = Vec::with_capacity(ids.len());
+    for id in ids {
+        let view = owner_approval_view(
+            connection,
+            company_id,
+            user_id,
+            assignment_id,
+            role,
+            &id,
+            now,
+            "expense",
+        )
+        .await?;
+        views.push((id, view));
+    }
+    Ok(views)
 }
 
 async fn approval_view_inner(
@@ -1586,6 +1832,168 @@ mod tests {
                 .unwrap()
                 .as_deref(),
             Some("[\"alice\"]")
+        );
+    }
+
+    fn step_info(
+        ordinal: i64,
+        approver: &str,
+        authority: &str,
+        stage: Option<&str>,
+        snapshot: Option<&str>,
+    ) -> ApprovalStepInfo {
+        ApprovalStepInfo {
+            ordinal,
+            approver_user_id: approver.into(),
+            authority: authority.into(),
+            approver_pool_json: None,
+            stage: stage.map(str::to_owned),
+            route_snapshot_json: snapshot.map(str::to_owned),
+        }
+    }
+
+    fn instance() -> ApprovalInstance {
+        ApprovalInstance {
+            id: "approval-1".into(),
+            company_id: "company".into(),
+            branch_id: None,
+            department_id: None,
+            record_type: "leave".into(),
+            record_id: "leave-1".into(),
+            phase: "request".into(),
+            cycle: 1,
+            requester_user_id: "requester".into(),
+            assignee_user_id: Some("assignee".into()),
+            state: "pending".into(),
+            current_step: 0,
+            blocked_reason: None,
+            version: 1,
+            created_at: 1,
+        }
+    }
+
+    fn clear_facts() -> StepBlockFacts {
+        StepBlockFacts {
+            department_step_eligible: true,
+            appointed_hr_eligible: true,
+            expense_pool_has_eligible: true,
+            approver_active: true,
+            assignee_active: true,
+            eligible_role_user: true,
+            principal_ids: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn step_block_department_and_appointed_hr_branches_precede_active_checks() {
+        let step = step_info(
+            0,
+            "alice",
+            "department",
+            Some("department_approval"),
+            Some("{\"departmentPolicyVersion\":2}"),
+        );
+        let facts = StepBlockFacts {
+            department_step_eligible: false,
+            approver_active: false,
+            ..clear_facts()
+        };
+        assert_eq!(
+            approval_step_block(&instance(), &step, &[step.clone()], &facts).as_deref(),
+            Some(
+                "The selected department approver no longer occupies the saved position. \
+                 Reroute with a reason."
+            )
+        );
+        let hr_step = step_info(
+            0,
+            "bob",
+            "hr_admin",
+            Some("hr_approval"),
+            Some("{\"appointedPersonId\":\"person-bob\"}"),
+        );
+        let facts = StepBlockFacts {
+            appointed_hr_eligible: false,
+            ..clear_facts()
+        };
+        assert_eq!(
+            approval_step_block(&instance(), &hr_step, &[hr_step.clone()], &facts).as_deref(),
+            Some("The appointed HR reviewer is unavailable. Reroute with a reason.")
+        );
+    }
+
+    #[test]
+    fn step_block_expense_pool_self_and_availability_branches() {
+        let mut expense = instance();
+        expense.record_type = "expense".into();
+        let mut pooled = step_info(0, "alice", "named", None, None);
+        pooled.approver_pool_json = Some("[\"alice\"]".into());
+        let facts = StepBlockFacts {
+            expense_pool_has_eligible: false,
+            ..clear_facts()
+        };
+        assert_eq!(
+            approval_step_block(&expense, &pooled, &[pooled.clone()], &facts).as_deref(),
+            Some(
+                "No eligible independent reviewer remains. \
+                 Resolve this approval in Administration."
+            )
+        );
+        // Inactive assignee surfaces the retained unavailable message.
+        let clean = step_info(0, "alice", "named", None, None);
+        let facts = StepBlockFacts {
+            assignee_active: false,
+            ..clear_facts()
+        };
+        assert!(
+            approval_step_block(&instance(), &clean, &[clean.clone()], &facts)
+                .unwrap()
+                .starts_with("The assigned approver is unavailable.")
+        );
+        // Requester as approver (same principal under another user
+        // id) is a self-approval outside the completion phase.
+        let facts = StepBlockFacts {
+            principal_ids: vec![
+                ("alice".into(), "person-requester".into()),
+                ("requester".into(), "person-requester".into()),
+            ],
+            ..clear_facts()
+        };
+        assert_eq!(
+            approval_step_block(&instance(), &clean, &[clean.clone()], &facts).as_deref(),
+            Some("This approval would be a self-approval.")
+        );
+    }
+
+    #[test]
+    fn step_block_hr_role_and_independence_and_clear_path() {
+        let department = step_info(0, "alice", "department", None, None);
+        let hr = step_info(1, "bob", "hr_admin", None, None);
+        let steps = vec![department, hr.clone()];
+        let facts = StepBlockFacts {
+            eligible_role_user: false,
+            ..clear_facts()
+        };
+        assert_eq!(
+            approval_step_block(&instance(), &hr, &steps, &facts).as_deref(),
+            Some("The assigned approver no longer has the required company or HR authority.")
+        );
+        // Same principal as an earlier step breaks HR independence.
+        let facts = StepBlockFacts {
+            principal_ids: vec![
+                ("alice".into(), "person-same".into()),
+                ("bob".into(), "person-same".into()),
+            ],
+            ..clear_facts()
+        };
+        assert_eq!(
+            approval_step_block(&instance(), &hr, &steps, &facts).as_deref(),
+            Some("The HR decision must be independent of the department decision.")
+        );
+        let named = step_info(0, "carol", "named", None, None);
+        assert_eq!(
+            approval_step_block(&instance(), &named, &[named.clone()], &clear_facts()),
+            None
         );
     }
 }

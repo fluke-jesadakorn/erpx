@@ -769,7 +769,14 @@ pub fn quality_work_with_same_person<
     same_person: P,
 ) -> QualityFuture<'a, QualityWork> {
     Box::pin(async move {
-        require_read(actor)?;
+        // Work projection deny-to-empty contract, mirroring
+        // `quality_work_from_workspace` and the retained `qualityWork` gate:
+        // no `quality.read`, or a department-scoped actor, contributes no
+        // rows and never errors (and does not touch the repository). This is
+        // deliberately not `require_read`'s fail-closed error.
+        if !actor.can("quality.read") || actor.department_id.is_some() {
+            return Ok(QualityWork { items: Vec::new() });
+        }
         let data = repository
             .workspace(&actor.company_id, actor.branch_id.as_ref())
             .await?;

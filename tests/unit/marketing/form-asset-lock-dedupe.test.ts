@@ -10,7 +10,7 @@ describe('marketing FOR SHARE form-asset lock native read family', () => {
     const form = await readFile(adapter('public-form.ts'), 'utf8');
     const submission = await readFile(adapter('public-submission.ts'), 'utf8');
     expect(form).toContain('nativeMarketingLock(MARKETING_LK_FORM_CONTENT');
-    expect(submission).toContain('nativeMarketingLock(MARKETING_LK_FORM_VERSIONED');
+    expect(submission).toContain('submitNativeMarketingPublicSubmission');
     expect(form).not.toContain('FOR SHARE');
     expect(submission).not.toContain('FOR SHARE');
     expect(form).not.toMatch(/FROM marketing_assets WHERE id=\? AND company_id=\?/);
@@ -24,10 +24,10 @@ describe('marketing FOR SHARE form-asset lock native read family', () => {
     expect(transport).toContain('  MARKETING_LK_FORM_CONTENT,\n  MARKETING_LK_FORM_VERSIONED,');
   });
 
-  it('preserves the bind order of both lock plans', async () => {
+  it('preserves the form lock bind order and delegates submission to the native route', async () => {
     const form = await readFile(adapter('public-form.ts'), 'utf8');
     const submission = await readFile(adapter('public-submission.ts'), 'utf8');
     expect(form).toContain('nativeMarketingLock(MARKETING_LK_FORM_CONTENT,{assetId:refs.contentAssetId,companyId},db)');
-    expect(submission).toContain('nativeMarketingLock(MARKETING_LK_FORM_VERSIONED,{assetId:row.id,companyId:row.company_id,version:row.version},db)');
+    expect(submission).toContain('submitNativeMarketingPublicSubmission({');
   });
 });

@@ -30,23 +30,36 @@ impl Clock for FixedClock {
 fn actor(user: &str, role: &str, permissions: &[&str]) -> LegalAuxiliaryActor {
     LegalAuxiliaryActor {
         user_id: UserId::new(user).unwrap(),
-        assignment_id: erpx_platform_shared_server::public::AssignmentId::new(format!("assignment-{user}"))
-            .unwrap(),
+        assignment_id: erpx_platform_shared_server::public::AssignmentId::new(format!(
+            "assignment-{user}"
+        ))
+        .unwrap(),
         holding_id: HoldingId::new("holding-a").unwrap(),
         company_id: CompanyId::new("company-a").unwrap(),
         branch_id: None,
         department_id: None,
         role: role.into(),
-        permissions: permissions.iter().map(|value| (*value).to_owned()).collect(),
+        permissions: permissions
+            .iter()
+            .map(|value| (*value).to_owned())
+            .collect(),
     }
 }
 
 fn manager() -> LegalAuxiliaryActor {
-    actor("user-one", "legal_manager", &["legal.read", "legal.manage", "legal.destroy"])
+    actor(
+        "user-one",
+        "legal_manager",
+        &["legal.read", "legal.manage", "legal.destroy"],
+    )
 }
 
 fn reviewer() -> LegalAuxiliaryActor {
-    actor("user-two", "legal_manager", &["legal.manage", "legal.destroy"])
+    actor(
+        "user-two",
+        "legal_manager",
+        &["legal.manage", "legal.destroy"],
+    )
 }
 
 fn ai_manager() -> LegalAuxiliaryActor {
@@ -65,7 +78,8 @@ fn key(value: &str) -> CommandKey {
 }
 
 async fn setup(pool: &DatabasePool) {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
+    let root =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
     let migrations = load_migrations(root, MigrationTrack::HoldingWrite)
         .await
         .unwrap();
@@ -73,7 +87,6 @@ async fn setup(pool: &DatabasePool) {
         .await
         .unwrap();
 }
-
 
 async fn seed(pool: &DatabasePool) {
     sqlx::raw_sql(
@@ -144,6 +157,47 @@ async fn read(
         .await
 }
 
+async fn read_ai_mode(
+    pool: &DatabasePool,
+    actor: LegalAuxiliaryActor,
+    read: LegalAuxiliaryRead,
+    mode: AiHistoryPurchaseMode,
+) -> Result<serde_json::Value, PgTransactionError<BusinessError>> {
+    PgUnitOfWork::new(pool.clone())
+        .run(TransactionOptions::default(), move |connection| {
+            let actor = actor.clone();
+            let read = read.clone();
+            Box::pin(async move {
+                let mut ports =
+                    PgLegalAuxiliaryReads::new(connection).with_ai_history_purchase_mode(mode);
+                read_auxiliary(&mut ports, &actor, read, &FixedClock(1_794_330_000_000)).await
+            })
+        })
+        .await
+}
+
+async fn grant_image(tx: &mut sqlx::PgConnection) -> Value {
+    sqlx::query_scalar(
+        "SELECT jsonb_build_object('companyId',company_id,'packageId',package_id,'packageVersion',package_version,'state',state,'startsAt',starts_at,'endsAt',ends_at,'version',version,'reason',reason,'evidence',evidence) FROM company_package_grants WHERE company_id='company-a' AND package_id='legal'",
+    )
+    .fetch_one(tx)
+    .await
+    .unwrap()
+}
+
+async fn grant_event(tx: &mut sqlx::PgConnection, before: Option<Value>) {
+    let after = grant_image(tx).await;
+    sqlx::query(
+        "INSERT INTO company_package_grant_events(id,company_id,package_id,actor_id,request_hash,before_json,after_json,created_at) VALUES($1,'company-a','legal','synthetic-seed','public-synthetic-request',$2,$3,0)",
+    )
+    .bind(uuid::Uuid::new_v4().to_string())
+    .bind(before)
+    .bind(after)
+    .execute(tx)
+    .await
+    .unwrap();
+}
+
 fn code(error: PgTransactionError<BusinessError>) -> String {
     match error {
         PgTransactionError::Business(error) => error.code.to_owned(),
@@ -193,15 +247,42 @@ async fn workspace_read_returns_full_authoritative_projection_and_isolates_compa
     fixture::with_database(2, |pool| async move {
         setup(&pool).await;
         seed(&pool).await;
-        let actual = read(&pool, manager(), LegalAuxiliaryRead::Workspace).await.unwrap();
+        let actual = read(&pool, manager(), LegalAuxiliaryRead::Workspace)
+            .await
+            .unwrap();
 
         // manager() = user-one, company-a. Deadlines: visible, non-terminal, due-dated.
         let deadlines = actual["deadlines"].as_array().unwrap();
-        assert_eq!(deadlines.len(), 3, "only the authorized Company's non-terminal due items are read");
+        assert_eq!(
+            deadlines.len(),
+            3,
+            "only the authorized Company's non-terminal due items are read"
+        );
         let expected = [
-            ("matter-open", "matter", "Open matter", "open", "2026-01-10", "user-one"),
-            ("request-mine", "request", "My request", "submitted", "2026-02-01", "user-one"),
-            ("contract-secret", "contract", "Secret contract", "active", "2026-03-01", "user-two"),
+            (
+                "matter-open",
+                "matter",
+                "Open matter",
+                "open",
+                "2026-01-10",
+                "user-one",
+            ),
+            (
+                "request-mine",
+                "request",
+                "My request",
+                "submitted",
+                "2026-02-01",
+                "user-one",
+            ),
+            (
+                "contract-secret",
+                "contract",
+                "Secret contract",
+                "active",
+                "2026-03-01",
+                "user-two",
+            ),
         ];
         for (row, (id, kind, title, state, due, owner)) in deadlines.iter().zip(expected) {
             assert_eq!(row["id"], id);
@@ -211,15 +292,25 @@ async fn workspace_read_returns_full_authoritative_projection_and_isolates_compa
             assert_eq!(row["due_date"], due);
             assert_eq!(row["owner_id"], owner);
             assert_eq!(row["version"], 1);
-            assert_eq!(row.as_object().unwrap().len(), 7, "transport accepts every authoritative workspace field");
+            assert_eq!(
+                row.as_object().unwrap().len(),
+                7,
+                "transport accepts every authoritative workspace field"
+            );
         }
-        assert!(!deadlines.iter().any(|r| r["id"] == "matter-other"), "other Company is isolated");
+        assert!(
+            !deadlines.iter().any(|r| r["id"] == "matter-other"),
+            "other Company is isolated"
+        );
 
         // Assigned: requester-owned, non-terminal, ordered by due date with NULLS LAST.
         let assigned = actual["assigned"].as_array().unwrap();
         let ids: Vec<&str> = assigned.iter().map(|r| r["id"].as_str().unwrap()).collect();
         assert_eq!(ids, vec!["matter-open", "request-mine", "rule-law"]);
-        assert!(!assigned.iter().any(|r| r["id"] == "contract-secret"), "another owner's item is not assigned");
+        assert!(
+            !assigned.iter().any(|r| r["id"] == "contract-secret"),
+            "another owner's item is not assigned"
+        );
         assert_eq!(assigned[2]["due_date"], Value::Null);
         assert_eq!(assigned[0]["owner_id"], "user-one");
 
@@ -238,7 +329,8 @@ async fn workspace_read_returns_full_authoritative_projection_and_isolates_compa
             .map(|r| r["id"].as_str().unwrap())
             .collect();
         assert_eq!(requester_ids, vec!["request-mine"]);
-    }).await;
+    })
+    .await;
 }
 
 #[tokio::test]
@@ -1157,14 +1249,14 @@ mod destruction {
     //! oracle for control/Files effects; it is not a production authority adapter.
     use super::fixture;
 
-    use erpx_legal_server::public::{
-        CurrentDestructionSource, DestructionLedgerEntry, LegalDestructionJournal,
-        LegalDestructionManifest, LockedDestructionSource, PgLegalDestructionBridge,
-        PgLegalDestructionManifestBridge, LegalQueuedIdentity, LegalDestructionExecution,
-        LegalRetentionUnit, read_legal_queued_authority, execute_legal_destruction,
-        execute_with_sources, journal_legal_destruction, prepare_legal_destruction_manifest,
-    };
     use erpx_legal_server::public::auxiliary::{LegalRetentionPorts, PgLegalRetention};
+    use erpx_legal_server::public::{
+        CurrentDestructionSource, DestructionLedgerEntry, LegalDestructionExecution,
+        LegalDestructionJournal, LegalDestructionManifest, LegalQueuedIdentity, LegalRetentionUnit,
+        LockedDestructionSource, PgLegalDestructionBridge, PgLegalDestructionManifestBridge,
+        execute_legal_destruction, execute_with_sources, journal_legal_destruction,
+        prepare_legal_destruction_manifest, read_legal_queued_authority,
+    };
     use erpx_platform_runtime_server::public::postgres::{
         DatabasePool, MigrationTrack, PersistenceError, PgTransactionError, PgUnitOfWork,
         TransactionOptions, load_migrations, migrate_database,
@@ -1263,13 +1355,35 @@ mod destruction {
     }
 
     impl PgLegalDestructionManifestBridge for Bridge {
-        async fn prepare_manifest(&mut self, _: &mut PgConnection, _: &str, _: &str) -> Result<(), Error> { Ok(()) }
-        async fn canonical_source(&mut self, _: &mut PgConnection, _: &str, _: &str, _: &str) -> Result<Option<CurrentDestructionSource>, Error> { unreachable!("legacy-only test") }
-        async fn stored_ledger(&mut self, _: &mut PgConnection, _: &str) -> Result<Vec<DestructionLedgerEntry>, Error> { unreachable!("legacy-only test") }
+        async fn prepare_manifest(
+            &mut self,
+            _: &mut PgConnection,
+            _: &str,
+            _: &str,
+        ) -> Result<(), Error> {
+            Ok(())
+        }
+        async fn canonical_source(
+            &mut self,
+            _: &mut PgConnection,
+            _: &str,
+            _: &str,
+            _: &str,
+        ) -> Result<Option<CurrentDestructionSource>, Error> {
+            unreachable!("legacy-only test")
+        }
+        async fn stored_ledger(
+            &mut self,
+            _: &mut PgConnection,
+            _: &str,
+        ) -> Result<Vec<DestructionLedgerEntry>, Error> {
+            unreachable!("legacy-only test")
+        }
     }
 
     async fn setup(pool: &DatabasePool) {
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
+        let root =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
         let migrations = load_migrations(root, MigrationTrack::HoldingWrite)
             .await
             .unwrap();
@@ -1388,7 +1502,6 @@ mod destruction {
         }).await;
     }
 
-
     struct Ids(u64);
     impl IdentifierSource for Ids {
         fn next(&mut self) -> RecordId {
@@ -1433,6 +1546,55 @@ mod destruction {
             assert_eq!(deletes.load(Ordering::SeqCst), 1);
             let state: String = sqlx::query_scalar("SELECT state FROM legal_destructions WHERE id='destruction-a'").fetch_one(pool.raw()).await.unwrap();
             assert_eq!(state, "completed");
+        }).await;
+    }
+
+    #[tokio::test]
+    async fn hold_blocks_journal_and_execution_before_any_byte_deletion() {
+        fixture::with_database(2, |pool| async move {
+            setup(&pool).await;
+            let deletes = Arc::new(AtomicUsize::new(0));
+            let bridge = Bridge { deletes: deletes.clone(), fail_seal: Arc::new(AtomicBool::new(false)) };
+            let unit = PgUnitOfWork::new(pool.clone());
+            // A current hold makes the approved request ineligible: the journal
+            // phase blocks it without a started event or any byte deletion.
+            sqlx::raw_sql("INSERT INTO legal_holds(id,item_id,reason,state,created_by,created_at) VALUES('hold-a','item-a','oracle','active','requester',1);
+                INSERT INTO legal_hold_targets(hold_id,item_id) VALUES('hold-a','item-a')")
+                .execute(pool.raw()).await.unwrap();
+            let held_bridge = bridge.clone();
+            let journal = unit.run_once(TransactionOptions::default(), move |c| Box::pin(async move {
+                let mut held_bridge = held_bridge;
+                journal_legal_destruction(c, &mut held_bridge, "company-a", "destruction-a", "start-held", 10).await
+            })).await.unwrap();
+            assert_eq!(journal, LegalDestructionJournal::Blocked);
+            assert_eq!(deletes.load(Ordering::SeqCst), 0);
+            let row: (String, Option<String>) = sqlx::query_as("SELECT state,error FROM legal_destructions WHERE id='destruction-a'").fetch_one(pool.raw()).await.unwrap();
+            assert_eq!(row, ("blocked".to_owned(), Some("HOLD_OR_RETENTION_POLICY_CHANGED".to_owned())));
+            let events: i64 = sqlx::query_scalar("SELECT count(*) FROM legal_events WHERE item_id='item-a' AND action='retention.started'").fetch_one(pool.raw()).await.unwrap();
+            assert_eq!(events, 0);
+            // Release the hold, journal for real, then place a new hold before
+            // execution: the execution phase refuses with LEGAL_HOLD and the
+            // committed executing journal is left intact for review/retry.
+            sqlx::query("UPDATE legal_holds SET state='released' WHERE id='hold-a'").execute(pool.raw()).await.unwrap();
+            sqlx::query("UPDATE legal_destructions SET state='approved',error=NULL WHERE id='destruction-a'").execute(pool.raw()).await.unwrap();
+            let journal_bridge = bridge.clone();
+            let journal = unit.run_once(TransactionOptions::default(), move |c| Box::pin(async move {
+                let mut journal_bridge = journal_bridge;
+                journal_legal_destruction(c, &mut journal_bridge, "company-a", "destruction-a", "start-ok", 11).await
+            })).await.unwrap();
+            assert_eq!(journal, LegalDestructionJournal::Started);
+            sqlx::raw_sql("INSERT INTO legal_holds(id,item_id,reason,state,created_by,created_at) VALUES('hold-b','item-a','oracle','active','requester',2);
+                INSERT INTO legal_hold_targets(hold_id,item_id) VALUES('hold-b','item-a')")
+                .execute(pool.raw()).await.unwrap();
+            let exec_bridge = bridge.clone();
+            let refused = unit.run_once(TransactionOptions::default(), move |c| Box::pin(async move {
+                let mut exec_bridge = exec_bridge;
+                execute_legal_destruction(c, &mut exec_bridge, "company-a", "destruction-a", "end-held", 12).await
+            })).await.unwrap_err();
+            assert!(matches!(refused, PgTransactionError::Business(ref error) if error.code == "LEGAL_HOLD"));
+            assert_eq!(deletes.load(Ordering::SeqCst), 0);
+            let state: String = sqlx::query_scalar("SELECT state FROM legal_destructions WHERE id='destruction-a'").fetch_one(pool.raw()).await.unwrap();
+            assert_eq!(state, "executing");
         }).await;
     }
 }
@@ -1496,10 +1658,60 @@ async fn ai_history_matches_retired_select_and_enforces_authority() {
         .unwrap_err();
         assert_eq!(code(no_permission), "PERMISSION_REQUIRED");
 
-        // A request path never carries purchase/readiness authority.
+        // A request path never carries purchase/readiness authority; the
+        // owner derives the witness in its own transaction (enabled here, and
+        // purchase admission unobserved outside enforced mode).
         let path = parse_auxiliary_path(&["ai".into(), "matter-open".into()], &[]).unwrap();
-        let no_authority = read(&pool, ai_manager(), path).await.unwrap_err();
-        assert_eq!(code(no_authority), "LEGAL_AI_AUTHORITY_REQUIRED");
+        let derived = read(&pool, ai_manager(), path.clone()).await.unwrap();
+        assert_eq!(derived.as_array().unwrap().len(), 1);
+        assert_eq!(derived[0]["id"], "ai-one");
+
+        // Enforced mode derives purchase from the same unit: without a legal
+        // grant or retained history right the path read is denied, an active
+        // grant admits it, and inactivating the grant keeps the retained
+        // history right audited by the grant event.
+        let unpurchased_path = read_ai_mode(
+            &pool,
+            ai_manager(),
+            path.clone(),
+            AiHistoryPurchaseMode::Enforced,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(code(unpurchased_path), "PACKAGE_REQUIRED");
+        let mut tx = pool.raw().begin().await.unwrap();
+        sqlx::query("INSERT INTO company_package_grants(company_id,package_id,package_version,state,starts_at,ends_at,version,reason,evidence,updated_at) VALUES('company-a','legal',1,'active',0,NULL,1,'Synthetic reviewed purchase','public-synthetic-evidence',0)")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        grant_event(&mut tx, None).await;
+        tx.commit().await.unwrap();
+        let granted = read_ai_mode(
+            &pool,
+            ai_manager(),
+            path.clone(),
+            AiHistoryPurchaseMode::Enforced,
+        )
+        .await
+        .unwrap();
+        assert_eq!(granted.as_array().unwrap().len(), 1);
+        let mut tx = pool.raw().begin().await.unwrap();
+        let before = grant_image(&mut tx).await;
+        sqlx::query("UPDATE company_package_grants SET state='inactive',version=version+1 WHERE company_id='company-a' AND package_id='legal'")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        grant_event(&mut tx, Some(before)).await;
+        tx.commit().await.unwrap();
+        let retained = read_ai_mode(
+            &pool,
+            ai_manager(),
+            path,
+            AiHistoryPurchaseMode::Enforced,
+        )
+        .await
+        .unwrap();
+        assert_eq!(retained.as_array().unwrap().len(), 1);
 
         let disabled_witness = read(
             &pool,

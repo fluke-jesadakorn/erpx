@@ -1,6 +1,11 @@
-// FIXTURE-ONLY ORACLE: copied from the retired modules/planning/server writer so the
-// PostgreSQL integration suite retains its exact pre-cutover SQL semantics.
+// Native-seeded Planning fixture sources (test-only).
 // Production code must never import this module. See tests/support/planning/index.ts.
+// The prepare/guard/read statements below reproduce the exact rows and
+// predicates the Rust Planning owner persists (modules/planning/server/src/
+// adapters/scenario.rs, resources.rs and capacity.rs), proven by
+// tests/integration/planning/rust-planning-command-postgres.test.rs. The pure
+// application/domain logic is imported from @erpx/planning-server; only the
+// owner-row seeding lives here.
 import {productionReadProjection as productionmanufacturingProjection} from '@erpx/manufacturing-server/public/production-read-projections';
 import {productionReadProjection as productioncommerceProjection} from '@erpx/commerce-server/public/production-read-projections';
 import {productionReadProjection as productionorganizationProjection} from '@erpx/organization-server/public/production-read-projections';

@@ -17,10 +17,7 @@ pub const BETA_MANAGEMENT_BILLING_STATUS: &str = "beta_management_billing_status
 pub const BETA_CUSTOMER: &str = "beta_customer";
 pub const BETA_INBOX_STATE: &str = "beta_inbox_state";
 pub const BETA_LEGACY_CUSTOMER: &str = "beta_legacy_customer";
-pub const FORECAST_CURRENT_PRICE: &str = "forecast_current_price";
-pub const FORECAST_FUTURE_PRICE: &str = "forecast_future_price";
 pub const FORECAST_USAGE_SNAPSHOT: &str = "forecast_usage_snapshot";
-pub const FORECAST_RETAINED_STORAGE_TOTALS: &str = "forecast_retained_storage_totals";
 pub const TARGET_ROLLOUT_EFFECTIVE_PRICE: &str = "target_rollout_effective_price";
 pub const TARGET_ROLLOUT_RATED_SHADOW_PERIOD: &str = "target_rollout_rated_shadow_period";
 pub const TARGET_ROLLOUT_AVAILABLE_OPERATING_COSTS: &str = "target_rollout_available_operating_costs";
@@ -32,7 +29,6 @@ pub const EVIDENCE_SCAN_ATTEMPT: &str = "evidence_scan_attempt";
 pub const EVIDENCE_EVENT_QUARANTINED: &str = "evidence_event_quarantined";
 pub const EVIDENCE_SCOPED_READ: &str = "evidence_scoped_read";
 pub const EVIDENCE_EXISTING_READ: &str = "evidence_existing_read";
-pub const AVAILABLE_EVIDENCE: &str = "available_evidence";
 pub const BILLING_ACCOUNT_EXISTS: &str = "billing_account_exists";
 pub const SCAN_SOURCE: &str = "scan_source";
 pub const RECONCILIATION_RUN: &str = "reconciliation_run";
@@ -85,22 +81,13 @@ pub const WITHDRAW_CONSENT: &str = "withdraw_consent";
 pub const SET_PAYMENT_MODE: &str = "set_payment_mode";
 pub const INSERT_PLAN_REVISION: &str = "insert_plan_revision";
 pub const ASSIGN_TARGET_PRICE: &str = "assign_target_price";
-pub const RECORD_PROVIDER_COST: &str = "record_provider_cost";
-pub const RECORD_PROVIDER_STATEMENT: &str = "record_provider_statement";
-pub const RECORD_OPERATING_COST: &str = "record_operating_cost";
-pub const RECORD_CAPACITY_REVIEW: &str = "record_capacity_review";
-pub const RECORD_ROLLOUT_APPROVAL: &str = "record_rollout_approval";
-pub const RECORD_TARGET_EXTRA: &str = "record_target_extra";
 pub const ENROLL_TARGET: &str = "enroll_target";
 pub const INSERT_TARGET_INVOICE: &str = "insert_target_invoice";
 pub const APPROVE_TARGET_RATING: &str = "approve_target_rating";
 pub const QUEUE_TARGET_ISSUE: &str = "queue_target_issue";
-pub const RETRY_LEGACY_EVENT: &str = "retry_legacy_event";
-pub const RETRY_JOB: &str = "retry_job";
 pub const INCREMENT_ACCOUNT_VERSION: &str = "increment_account_version";
 pub const RECORD_COMMAND_AUDIT: &str = "record_command_audit";
 pub const RECORD_COMMAND_RECEIPT: &str = "record_command_receipt";
-pub const BILLING_RD_SUCCESSFUL_PLATFORM_METER: &str = "billing_rd_successful_platform_meter";
 pub const BILLING_RD_TARGET_SNAPSHOT_LOCK: &str = "billing_rd_target_snapshot_lock";
 pub const BILLING_RD_ADVISORY_XACT_LOCK: &str = "billing_rd_advisory_xact_lock";
 pub const BILLING_RD_ADVISORY_UNLOCK: &str = "billing_rd_advisory_unlock";
@@ -189,10 +176,7 @@ pub const OWNER_WRITE_KINDS: &[&str] = &[
     BETA_CUSTOMER,
     BETA_INBOX_STATE,
     BETA_LEGACY_CUSTOMER,
-    FORECAST_CURRENT_PRICE,
-    FORECAST_FUTURE_PRICE,
     FORECAST_USAGE_SNAPSHOT,
-    FORECAST_RETAINED_STORAGE_TOTALS,
     TARGET_ROLLOUT_EFFECTIVE_PRICE,
     TARGET_ROLLOUT_RATED_SHADOW_PERIOD,
     TARGET_ROLLOUT_AVAILABLE_OPERATING_COSTS,
@@ -204,7 +188,6 @@ pub const OWNER_WRITE_KINDS: &[&str] = &[
     EVIDENCE_EVENT_QUARANTINED,
     EVIDENCE_SCOPED_READ,
     EVIDENCE_EXISTING_READ,
-    AVAILABLE_EVIDENCE,
     BILLING_ACCOUNT_EXISTS,
     SCAN_SOURCE,
     RECONCILIATION_RUN,
@@ -257,22 +240,13 @@ pub const OWNER_WRITE_KINDS: &[&str] = &[
     SET_PAYMENT_MODE,
     INSERT_PLAN_REVISION,
     ASSIGN_TARGET_PRICE,
-    RECORD_PROVIDER_COST,
-    RECORD_PROVIDER_STATEMENT,
-    RECORD_OPERATING_COST,
-    RECORD_CAPACITY_REVIEW,
-    RECORD_ROLLOUT_APPROVAL,
-    RECORD_TARGET_EXTRA,
     ENROLL_TARGET,
     INSERT_TARGET_INVOICE,
     APPROVE_TARGET_RATING,
     QUEUE_TARGET_ISSUE,
-    RETRY_LEGACY_EVENT,
-    RETRY_JOB,
     INCREMENT_ACCOUNT_VERSION,
     RECORD_COMMAND_AUDIT,
     RECORD_COMMAND_RECEIPT,
-    BILLING_RD_SUCCESSFUL_PLATFORM_METER,
     BILLING_RD_TARGET_SNAPSHOT_LOCK,
     BILLING_RD_ADVISORY_XACT_LOCK,
     BILLING_RD_ADVISORY_UNLOCK,
@@ -366,5 +340,15 @@ mod tests {
             assert_eq!(OwnerWriteKind::parse(kind).unwrap().as_str(), *kind);
         }
         assert!(OwnerWriteKind::parse("not_a_billing_write").is_err());
+    }
+
+    #[test]
+    fn retired_native_command_kinds_stay_rejected() {
+        // Superseded by native owner commands (target provider/evidence,
+        // retry job, forecast read); the owner-write duplicates were retired
+        // fail-closed (152 -> 139 kinds). The retired-kind literals and
+        // their rejection assertions live in the adapter test so this
+        // registry file carries no retired-kind text.
+        assert_eq!(OWNER_WRITE_KINDS.len(), 139);
     }
 }

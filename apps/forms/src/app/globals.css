@@ -767,7 +767,6 @@
 @source "../../../../modules/marketing/server/src/adapters/purchases.ts";
 @source "../../../../modules/marketing/server/src/adapters/select-head-sql.ts";
 @source "../../../../modules/marketing/server/src/application/public-form.ts";
-@source "../../../../modules/marketing/server/src/application/public-submission.ts";
 @source "../../../../modules/marketing/server/src/domain/marketing.ts";
 @source "../../../../modules/marketing/server/src/domain/presentation.ts";
 @source "../../../../modules/marketing/server/src/domain/public-submission.ts";
@@ -782,11 +781,11 @@
 @source "../../../../modules/marketing/server/src/public/presentation-queries.ts";
 @source "../../../../modules/marketing/server/src/public/public-form-body.ts";
 @source "../../../../modules/marketing/server/src/public/public-submission.ts";
-@source "../../../../modules/marketing/ui/src/adapters/server/native-marketing-command.ts";
+@source "../../../../modules/marketing/ui/src/adapters/server/native-marketing-public.ts";
 @source "../../../../modules/marketing/ui/src/components/public-form-draft-boundary.tsx";
 @source "../../../../modules/marketing/ui/src/components/public-marketing-form.tsx";
 @source "../../../../modules/marketing/ui/src/lib/public-form-command.ts";
-@source "../../../../modules/marketing/ui/src/public/native/native-marketing-command.ts";
+@source "../../../../modules/marketing/ui/src/public/native/native-marketing-public.ts";
 @source "../../../../modules/operations/server/src/adapters/attachments-service-facts.ts";
 @source "../../../../modules/operations/server/src/adapters/evaluation-source-policy.ts";
 @source "../../../../modules/operations/server/src/adapters/handover-policy.ts";
@@ -875,7 +874,6 @@
 @source "../../../../modules/organization/server/src/adapters/platform-owner-projection-sources.ts";
 @source "../../../../modules/organization/server/src/adapters/pms-source-authorization.ts";
 @source "../../../../modules/organization/server/src/adapters/profile-facts.ts";
-@source "../../../../modules/organization/server/src/adapters/public-marketing-receiving-branch.ts";
 @source "../../../../modules/organization/server/src/adapters/queued-command-authority.ts";
 @source "../../../../modules/organization/server/src/adapters/spending-template-owner.ts";
 @source "../../../../modules/organization/server/src/adapters/workflow-approvals-facts.ts";
@@ -909,7 +907,6 @@
 @source "../../../../modules/organization/server/src/public/platform-owner-projection-sources.ts";
 @source "../../../../modules/organization/server/src/public/pms-source-authorization.ts";
 @source "../../../../modules/organization/server/src/public/profile-facts.ts";
-@source "../../../../modules/organization/server/src/public/public-marketing-receiving-branch.ts";
 @source "../../../../modules/organization/server/src/public/queued-command-authority.ts";
 @source "../../../../modules/organization/server/src/public/rules/organization-domain.ts";
 @source "../../../../modules/organization/server/src/public/spending-template-owner.ts";

@@ -4,13 +4,16 @@
 //! exact readable person/record targets. This module never opens, commits or
 //! retries a transaction and never invents an access result or mention label.
 use crate::domain::social::{
-    Change, CommentSnapshot, CommentState, DraftSnapshot, FollowTarget, HandoverAuthority,
-    HandoverSource, MAX_COMMENT_BODY, MAX_DRAFT_BODY, MAX_DRAFT_PARTICIPANTS, MAX_POST_BODY,
-    MAX_REPORT_REASON, Mention, MentionInput, MentionKind, OwnerPlan, PostSnapshot, PostSource, Receipt, SocialActor, comment_not_found,
-    draft_not_found, normalize_tags, plan_receipt, post_not_found, post_tags, require_audience, require_comment_edit,
-    require_comment_removal, require_published_post, text, validate_expected_version,
-    validate_mentions,
+    Change, CommentSnapshot, CommentState, ContentBlock, ContentFacts, DraftSnapshot,
+    FollowTarget, HandoverAuthority, HandoverSource, MAX_COMMENT_BODY, MAX_DRAFT_BODY,
+    MAX_DRAFT_PARTICIPANTS, MAX_POST_BODY, MAX_REPORT_REASON, Mention, MentionInput,
+    MentionKind, OwnerPlan, PostSnapshot, PostSource, Receipt, SocialActor, comment_not_found,
+    draft_not_found, normalize_tags, parse_post_content, plan_receipt, post_not_found,
+    post_tags, require_audience, require_comment_edit, require_comment_removal,
+    require_content_matches, require_published_post, text, validate_expected_version,
+    content_changed, validate_mentions, validate_post_sources,
 };
+use crate::domain::social_rich_content::validate_rich_content;
 use erpx_platform_shared_server::public::{BusinessError, CommandKey, FailureKind};
 use std::future::Future;
 
@@ -83,6 +86,133 @@ fn conflict() -> BusinessError {
         "VERSION_CONFLICT",
         "Refresh the conversation before saving or removing this comment.",
     )
+}
+
+fn rich_invalid() -> BusinessError {
+    BusinessError::new(
+        FailureKind::InvalidInput,
+        "RICH_CONTENT_INVALID",
+        "Rich text and mentions differ from the message.",
+    )
+}
+
+fn rich_required(message: &'static str) -> BusinessError {
+    BusinessError::new(FailureKind::InvalidInput, "RICH_CONTENT_REQUIRED", message)
+}
+
+fn body_required() -> BusinessError {
+    BusinessError::new(
+        FailureKind::InvalidInput,
+        "POST_BODY_REQUIRED",
+        "Add a message before publishing.",
+    )
+}
+
+/// Re-derive retained rich facts and require exact agreement with the plain
+/// body, resolved mentions and (when present) ordered content images.
+fn checked_rich(
+    json: &str,
+    body: &str,
+    resolved: &[Mention],
+    content: Option<&ContentFacts>,
+    strict_images: bool,
+) -> Result<(), BusinessError> {
+    let value: serde_json::Value = serde_json::from_str(json).map_err(|_| rich_invalid())?;
+    let facts = validate_rich_content(&value, 30_000)?;
+    if facts.body != body {
+        return Err(rich_invalid());
+    }
+    let derived: Vec<(&str, &str, &str)> = facts
+        .mentions
+        .iter()
+        .map(|mention| {
+            (
+                mention.kind.as_str(),
+                mention.target_id.as_str(),
+                mention.label.as_str(),
+            )
+        })
+        .collect();
+    let current: Vec<(&str, &str, &str)> = resolved
+        .iter()
+        .map(|mention| {
+            (
+                mention.kind.as_str(),
+                mention.target_id.as_str(),
+                mention.label.as_str(),
+            )
+        })
+        .collect();
+    if derived != current {
+        return Err(rich_invalid());
+    }
+    if let Some(content) = content {
+        let blocks = value
+            .get("blocks")
+            .and_then(serde_json::Value::as_array)
+            .ok_or_else(rich_invalid)?;
+        if blocks.len() != content.blocks.len() {
+            return Err(rich_invalid());
+        }
+        for (block, expected) in blocks.iter().zip(&content.blocks) {
+            let kind = block.get("type").and_then(serde_json::Value::as_str);
+            match expected {
+                ContentBlock::Text if kind == Some("text") => {}
+                ContentBlock::Image(index) if kind == Some("image") => {
+                    let image = &content.images[*index];
+                    let text = |key: &str| block.get(key).and_then(serde_json::Value::as_str);
+                    let attachment = match block.get("attachmentId") {
+                        Some(serde_json::Value::Null) | None => None,
+                        Some(value) => Some(value.as_str().ok_or_else(rich_invalid)?),
+                    };
+                    let width = block
+                        .get("width")
+                        .and_then(serde_json::Value::as_f64)
+                        .map(|value| value as i64);
+                    if text("slotId") != Some(image.slot_id.as_str())
+                        || attachment != image.attachment_id.as_deref()
+                        || width != image.width
+                        || (strict_images
+                            && (text("name") != Some(image.name.as_str())
+                                || text("alt") != image.alt.as_deref()))
+                    {
+                        return Err(rich_invalid());
+                    }
+                }
+                _ => return Err(rich_invalid()),
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Re-resolve retained draft mentions against current Company people/records;
+/// a vanished target fails publication exactly as a fresh mention would.
+async fn revalidate_mentions<P: SocialUnit>(
+    p: &mut P,
+    stored: &[Mention],
+) -> Result<Vec<Mention>, P::Error> {
+    let mut resolved = Vec::with_capacity(stored.len());
+    for mention in stored {
+        let label = match mention.kind {
+            MentionKind::Person => p.resolve_person(&mention.target_id).await?,
+            MentionKind::Record => {
+                let (module, id) = mention.target_id.split_once('/').ok_or_else(invalid)?;
+                if module.is_empty() || id.is_empty() {
+                    return Err(invalid().into());
+                }
+                p.resolve_record(module, id).await?
+            }
+        }
+        .filter(|label| !label.is_empty())
+        .ok_or_else(mention_missing)?;
+        resolved.push(Mention {
+            kind: mention.kind,
+            target_id: mention.target_id.clone(),
+            label,
+        });
+    }
+    Ok(resolved)
 }
 
 fn mention_missing() -> BusinessError {
@@ -420,11 +550,36 @@ pub async fn execute<P: SocialUnit>(
                         return Err(draft_not_found().into());
                     }
                 }
+                if post.rich_content_json.is_some() && rich_content_json.is_none() {
+                    return Err(rich_required(
+                        "Reload this post in the advanced editor before changing its text.",
+                    )
+                    .into());
+                }
+                let raw_body = body.clone();
                 let body = text(&body, 0, MAX_DRAFT_BODY)?;
-                if body.trim().is_empty() && content_json.is_none() {
-                    return Err(invalid().into());
+                let content_facts = match &content_json {
+                    Some(json) => Some(parse_post_content(json)?),
+                    None => None,
+                };
+                if content_facts.is_none() && body.trim().is_empty() {
+                    return Err(body_required().into());
+                }
+                if let Some(facts) = &content_facts {
+                    if body.trim().is_empty() && facts.images.is_empty() {
+                        return Err(body_required().into());
+                    }
+                    require_content_matches(
+                        facts,
+                        &raw_body,
+                        "POST_IMAGE_INVALID",
+                        Some("POST_IMAGE_INVALID"),
+                    )?;
                 }
                 let resolved = mentions(p, &mention_inputs).await?;
+                if let Some(json) = &rich_content_json {
+                    checked_rich(json, &raw_body, &resolved, content_facts.as_ref(), true)?;
+                }
                 plan = Some(OwnerPlan::EditPost {
                     id,
                     expected_version,
@@ -670,17 +825,40 @@ pub async fn execute<P: SocialUnit>(
                         "The selected role cannot share with this audience.",
                     ).into());
                 }
-                let sources: Vec<PostSource> =
-                    serde_json::from_str(&draft.sources_json).map_err(|_| invalid())?;
-                if sources.len() > 5 {
-                    return Err(invalid().into());
-                }
-                let resolved: Vec<Mention> =
+                let sources = validate_post_sources(&draft.sources_json)?;
+                let stored: Vec<Mention> =
                     serde_json::from_str(&draft.mentions_json).map_err(|_| invalid())?;
                 let body = text(&draft.body, 0, MAX_DRAFT_BODY)?;
-                if body.trim().is_empty() && draft.content_json.is_none() {
-                    return Err(invalid().into());
+                let content_facts = match &draft.content_json {
+                    Some(json) => Some(parse_post_content(json)?),
+                    None => None,
+                };
+                let image_count = content_facts
+                    .as_ref()
+                    .map(|facts| facts.images.len())
+                    .unwrap_or(0);
+                if body.trim().is_empty() && image_count == 0 {
+                    return Err(body_required().into());
                 }
+                if let Some(facts) = &content_facts {
+                    // Save trims the stored body; accept the retained raw
+                    // content body or its trimmed form, never a changed text.
+                    if facts.body != draft.body && facts.body.trim() != body {
+                        return Err(content_changed().into());
+                    }
+                    let expected = if facts.body == draft.body {
+                        &draft.body
+                    } else {
+                        &body
+                    };
+                    require_content_matches(
+                        facts,
+                        expected,
+                        "POST_IMAGE_DUPLICATE",
+                        Some("POST_IMAGE_PENDING"),
+                    )?;
+                }
+                let resolved = revalidate_mentions(p, &stored).await?;
                 plan = Some(OwnerPlan::PublishDraftPost {
                     draft_id: id.clone(),
                     draft_version: version,
@@ -715,30 +893,7 @@ pub async fn execute<P: SocialUnit>(
                 expected_version,
             } => {
                 validate_expected_version(expected_version)?;
-                let body = text(&body, 0, MAX_DRAFT_BODY)?;
-                if participants.len() > MAX_DRAFT_PARTICIPANTS
-                    || participants.iter().any(|user| !(1..=160).contains(&user.len()))
-                    || sources_json.len() > 20_000
-                    || !sources_json.trim_start().starts_with('[')
-                {
-                    return Err(invalid().into());
-                }
-                if let Some(kind) = audience_kind.as_deref() {
-                    if !matches!(
-                        kind,
-                        "company" | "branch" | "department" | "participants" | "team" | "project"
-                    ) {
-                        return Err(invalid().into());
-                    }
-                }
-                let scope = draft_audience_scope(
-                    &actor, audience_kind.as_deref(), audience_id.as_deref(), &mut participants,
-                )?;
-                let mentions = mentions(p, &mention_inputs).await?;
-                let record_id = id
-                    .clone()
-                    .unwrap_or_else(|| format!("post-draft-{}", key.as_str()));
-                let version = match &id {
+                let existing = match &id {
                     Some(current_id) => {
                         let draft = p.draft(current_id).await?.ok_or_else(draft_not_found)?;
                         if draft.author_id != actor.user_id
@@ -750,9 +905,57 @@ pub async fn execute<P: SocialUnit>(
                         if draft.version != expected_version {
                             return Err(conflict().into());
                         }
-                        expected_version + 1
+                        Some(draft)
                     }
-                    None => 1,
+                    None => None,
+                };
+                if existing
+                    .as_ref()
+                    .is_some_and(|draft| draft.rich_content_json.is_some())
+                    && rich_content_json.is_none()
+                {
+                    return Err(rich_required(
+                        "Reload this draft in the advanced editor before saving changes.",
+                    )
+                    .into());
+                }
+                let raw_body = body.clone();
+                let body = text(&body, 0, MAX_DRAFT_BODY)?;
+                if participants.len() > MAX_DRAFT_PARTICIPANTS
+                    || participants.iter().any(|user| !(1..=160).contains(&user.len()))
+                {
+                    return Err(invalid().into());
+                }
+                validate_post_sources(&sources_json)?;
+                if let Some(kind) = audience_kind.as_deref() {
+                    if !matches!(
+                        kind,
+                        "company" | "branch" | "department" | "participants" | "team" | "project"
+                    ) {
+                        return Err(invalid().into());
+                    }
+                }
+                let content_facts = match &content_json {
+                    Some(json) => Some(parse_post_content(json)?),
+                    None => None,
+                };
+                if let Some(facts) = &content_facts {
+                    require_content_matches(facts, &raw_body, "POST_IMAGE_DUPLICATE", None)?;
+                }
+                let scope = draft_audience_scope(
+                    &actor, audience_kind.as_deref(), audience_id.as_deref(), &mut participants,
+                )?;
+                let mentions = mentions(p, &mention_inputs).await?;
+                if let Some(json) = &rich_content_json {
+                    checked_rich(json, &raw_body, &mentions, content_facts.as_ref(), false)?;
+                }
+                let record_id = id
+                    .clone()
+                    .unwrap_or_else(|| format!("post-draft-{}", key.as_str()));
+                let version = if existing.is_some() {
+                    expected_version + 1
+                } else {
+                    1
                 };
                 plan = Some(OwnerPlan::SaveDraft {
                     id: record_id,

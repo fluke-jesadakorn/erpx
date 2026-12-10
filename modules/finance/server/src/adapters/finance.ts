@@ -1,5 +1,5 @@
 import { finCustomerPartyIdSql } from './finance-read-tail-r58-sql';
-import { nativeFinanceGuard, nativeFinanceReadAll, nativeFinanceReadFirst, nativeFinanceReadScalarFirst, FINANCE_RD_FIN_COMMAND_EXISTS, FINANCE_RD_FIN_CHART_ROW, FINANCE_RD_FIN_ACCOUNT_ROW, FINANCE_RD_FIN_ACCOUNT_BY_CODE, FINANCE_RD_FIN_JOURNAL_DEBIT, FINANCE_RD_FIN_JOURNAL_ROW, FINANCE_RD_FIN_JOURNAL_LINES, FINANCE_RD_FIN_OPEN_PERIOD ,FINANCE_RD_SETTLEMENT_INVOICE_SHARE,FINANCE_RD_MONEY_INVOICE_SNAPSHOT_EXISTS,FINANCE_RD_MONEY_PAYMENT_SNAPSHOT_EXISTS,FINANCE_RD_ADJUSTMENT_ACCOUNTS,FINANCE_RD_INVOICE_ACCOUNTS_IDS,FINANCE_RD_INVOICES_IDS,FINANCE_RD_CONFIRMATION_ACCOUNTS_IDS,FINANCE_RD_EXPORTED_PAYMENTS_IDS} from './native-finance-read';
+import { nativeFinanceGuard, nativeFinanceReadAll, nativeFinanceReadFirst, nativeFinanceReadScalarFirst, FINANCE_RD_FIN_COMMAND_EXISTS, FINANCE_RD_FIN_CHART_ROW, FINANCE_RD_FIN_ACCOUNT_ROW, FINANCE_RD_FIN_ACCOUNT_BY_CODE, FINANCE_RD_FIN_OPEN_PERIOD ,FINANCE_RD_SETTLEMENT_INVOICE_SHARE,FINANCE_RD_MONEY_INVOICE_SNAPSHOT_EXISTS,FINANCE_RD_MONEY_PAYMENT_SNAPSHOT_EXISTS,FINANCE_RD_ADJUSTMENT_ACCOUNTS,FINANCE_RD_INVOICE_ACCOUNTS_IDS,FINANCE_RD_INVOICES_IDS,FINANCE_RD_CONFIRMATION_ACCOUNTS_IDS,FINANCE_RD_EXPORTED_PAYMENTS_IDS} from './native-finance-read';
 import { FINANCE_RD_FIN4_CUSTOMER_PARTY, FINANCE_RD_FIN4_REVENUE_CONTRACT_ROW, FINANCE_RD_FIN4_PAYMENT_ROW, FINANCE_RD_FIN4_ACTIVE_CHART_ROW, FINANCE_RD_FIN4_PERIOD_ROW, FINANCE_RD_FIN4_BANK_TXN_ROW, FINANCE_RD_FIN4_CONTROL_ACCOUNTS, FINANCE_RD_FIN4_BANK_CLOSING, FINANCE_RD_FIN4_LEDGER_SIGNED } from './native-finance-read';
 import { FINANCE_RD_FIN2_ACCOUNT_INVOICE, FINANCE_RD_FIN2_BUSINESS_BILLED, FINANCE_RD_FIN2_EDITABLE_INVOICE, FINANCE_RD_FIN2_POSTABLE_INVOICE, FINANCE_RD_FIN2_INVOICE_CHART, FINANCE_RD_FIN2_SETTLED_MONEY, FINANCE_RD_FIN2_APPROVED_PAYMENT, FINANCE_RD_FIN2_FX_RUNS } from './native-finance-read';
 import { FINANCE_RD_FIN3_BANK_ACCOUNT, FINANCE_RD_FIN3_PAID_PAYMENT, FINANCE_RD_FIN3_PAYMENT_ALLOCATIONS, FINANCE_RD_FIN3_CORRECTION_EXISTS, FINANCE_RD_FIN3_FX_RUN_PERIOD, FINANCE_RD_FIN3_PERIOD_BY_ID, FINANCE_RD_FIN3_BOOK_MAPPING, FINANCE_RD_FIN3_OTHER_ACCOUNTS } from './native-finance-read';
@@ -11,7 +11,6 @@ import { moneySnapshotExistsSql } from './finance-read-tail-r39-sql';
 import { OPEN_PERIOD_IDS_SQL } from './finance-read-tail-r16-sql';
 import { PERIOD_OPEN_END_DATE_GUARD_SQL } from './finance-read-tail-r45-sql';
 import { BANK_TRANSACTION_BY_ID_SQL } from './finance-read-tail-r17-sql';
-import {requireLegacyFinanceJournal} from './document-purchases';
 import { PERIOD_BY_ID_SQL } from './finance-read-tail-r33-sql';
 import { nativeFinanceOwnerWrite } from './native-finance-owner-write';
 import{confirmedFunctionalFx,prepareJournal,journalPreparation,journalStatements}from '@erpx/finance-server/adapters/journal-planning';
@@ -38,7 +37,6 @@ import type {BankImportInput} from "@erpx/finance-server/application/bank";
 import { financePackageEnforcementMode } from "@erpx/commercial-server/public/purchase-command-boundary";
 import { financeTransaction } from "@erpx/finance-server/public/finance-transactions";
 import {ensureCustomerReceipt} from '@erpx/finance-server/public/customer-receipt-issue';
-import { clearWorkflowCommandAssertions } from "@erpx/workflow-server/public/command-assertion-effects";
 import { financeOwnerDecisionEffects } from "@erpx/workflow-server/public/finance-owner-decision-effects";
 export type { FinanceRow } from "@erpx/finance-server/domain/finance";
 import {financeCommandReceipts} from "@erpx/workflow-server/public/finance-command-receipts";
@@ -49,9 +47,6 @@ import { createFxRevaluation } from '@erpx/finance-server/application/fx-revalua
 import { createFinanceBank } from '@erpx/finance-server/application/bank';
 import { createFinancePayments } from '@erpx/finance-server/application/payments';
 import { createInvoiceService } from '@erpx/finance-server/application/invoices';
-import { createJournalBatch } from '@erpx/finance-server/application/journal-batch';
-
-import { createJournalReview, type JournalPostPlan } from '@erpx/finance-server/application/journal-review';
 import { createAccountImport } from '@erpx/finance-server/application/account-import';
 
 import { createFinanceConfiguration } from '@erpx/finance-server/application/configuration';
@@ -64,7 +59,6 @@ import { createJournalSchema, createChartSchema, createAccountSchema, changeAcco
 export { moneySchema, createJournalSchema, createChartSchema, createAccountSchema, changeAccountStatusSchema, createPeriodSchema, closeProofSchema, reversePaymentSchema, journalBatchSchema, reportDateSchema, prepareFxRevaluationSchema, decideFxRevaluationSchema, partySchema, invoiceSchema, invoicePostingSchema, confirmPaymentSchema, taxCodeSchema, budgetSchema, leaseSchema, loanSchema, revenueContractSchema, revenueObligationSchema } from '@erpx/finance-server/domain/finance';
 export type { JournalLineInput, ReportDates, CloseReconciliation } from '@erpx/finance-server/domain/finance';
 
-import { prepareFlowCommand } from "@erpx/workflow-server/public/flow-command-planning";
 import { calculateVatCloseEvidence } from "@erpx/finance-server/public/finance-tax-register";
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
 
@@ -173,7 +167,6 @@ export async function reversePayment(actor: WorkContext, paymentId: string, inpu
  const original=()=>withSupplierPaymentCorrection(actor,{kind:"payment",id:paymentId},{key:id,operation:"finance.payment.reverse"},tx=>paymentService(tx).reversePayment(actor,paymentId,input,id),()=>withLegacyPaymentCommand(actor,{kind:"payment",id:paymentId},{key:id,operation:"finance.payment.reverse",purpose:"settle-existing"},tx=>paymentService(tx).reversePayment(actor,paymentId,input,id)));
  return withSalesReceiptReversal(actor,paymentId,id,tx=>paymentService(tx).reversePayment(actor,paymentId,input,id),()=>withSupplierReversalMoney(actor,paymentId,input,id,database=>withSupplierPaymentCorrection(actor,{kind:"payment",id:paymentId},{key:id,operation:"finance.payment.reverse"},()=>paymentService(database).reversePayment(actor,paymentId,input,id),original,database),original));
 }
-export async function postJournalBatch(actor: WorkContext, input: z.input<typeof journalBatchSchema>, id: string) { return withFinancePurchasedCommand(actor,{key:id,operation:"finance.batch.post",purpose:"settle-existing"},tx=>journalBatchService(tx)(actor,input,id)); }
 export async function trialBalance(actor: WorkContext, periodId?: string, chartId?: string, dates: ReportDates = {}, options: {
     excludeYearClose?: boolean;
 } = {}) { return purchasedFinanceRead(actor,db=>financeReadService(db).trialBalance(actor,periodId,chartId,dates,options)); }
@@ -363,48 +356,6 @@ function accountImportService(provided?: SqlDatabase) {
                 pendingStatements.push(await nativeFinanceOwnerWrite(write, actor, 'finance_stmt_12', [id, chartId, actor.companyId, row.code, row.name, row.category, currency, row.controlKind === undefined ? Number(existing?.is_control ?? (controlKind !== "none" ? 1 : 0)) : controlKind !== "none" ? 1 : 0, controlKind, now, now]));
             }
             return saveCommand(write, actor, key, 'finance.account.import', input, { imported: input.rows.length, chartId }, pendingStatements);
-        } });
-}
-async function journalPostStatements(write: SqlDatabase, actor: WorkContext, journal: FinanceRow, id: string, input: {
-    expectedVersion: number;
-}, plan: JournalPostPlan) {
-    const journalId = plan.journalId;
-    const snapshot = await legacyMoneySnapshot(write, actor, { sourceType: "finance_journal", sourceId: journalId, amountKind: "debit_total", transactionDate: String(journal.entry_date), currency: String(journal.currency), amountUnits: plan.debit });
-    const { now, opening } = plan;
-    return [
-        nativeFinanceGuard('finance_guard_journal_editable', id, 'journal', [journalId, actor.companyId, input.expectedVersion]),
-        nativeFinanceGuard('finance_guard_period_open_dates', id, "period", [journal.period_id, actor.companyId, journal.entry_date, journal.entry_date]),
-        nativeFinanceGuard('finance_guard_journal_active_accounts', id, 'active-accounts', [actor.companyId, journal.chart_id, journalId, journal.currency]),
-        nativeFinanceGuard('finance_guard_journal_balanced', id, 'balanced', [journalId]),
-        ...(opening ? [nativeFinanceGuard('finance_guard_journal_opening_subledgers', id, 'opening-subledgers', [actor.companyId, journalId, journalId])] : []),
-        await nativeFinanceOwnerWrite(write, actor, 'finance_stmt_13', [actor.userId, now, now, journalId]),
-        ...(snapshot ? [snapshot] : []),
-        ...(opening ? [await nativeFinanceOwnerWrite(write, actor, 'finance_stmt_14', [actor.userId, now, now, actor.companyId, journalId])] : []),
-    ];
-}
-function journalReviewService(db: SqlDatabase) {
-    return createJournalReview({ error: (...args) => new ApiError(...args), now: Date.now, debit: async (journalId) => nativeFinanceReadFirst<{
-            amount: number;
-        }>(FINANCE_RD_FIN_JOURNAL_DEBIT, [journalId], db) });
-}
-
-function journalBatchService(provided?: SqlDatabase) {
-    let pending: Promise<SqlDatabase> | undefined;
-    const db = (actor: WorkContext) => pending ??= financeOwnedDatabase(actor, provided);
-    return createJournalBatch({ error: (...args) => new ApiError(...args), authorize: requirePermission, now: Date.now, digest: hash, ready: async (actor) => { await db(actor); }, replay: async (actor, key, operation, id, input) => {const database=await db(actor);for(const journal of (input as z.infer<typeof journalBatchSchema>).journals)await requireLegacyFinanceJournal(database,actor,journal.id);return replayCommand(database,actor,key,operation,id,input);}, journal: async (actor, id) => {const database=await db(actor);await requireLegacyFinanceJournal(database,actor,id);return nativeFinanceReadFirst<FinanceRow>(FINANCE_RD_FIN_JOURNAL_ROW, [id, actor.companyId], await db(actor));}, lines: async (id) => (await nativeFinanceReadAll<FinanceRow>(FINANCE_RD_FIN_JOURNAL_LINES, [id], await pending!)).results, preparePosting: async (actor, journal) => journalReviewService(await db(actor)).prepareJournalPost(actor, journal), commit: async ({ actor, input, id, batchId, plans, lineCount }) => {
-            const write = await db(actor);
-            const steps: SqlStatement[] = [], posted = [] as Array<{
-                id: string;
-                version: number;
-            }>;
-            for (const { item, childKey, journal, fingerprint, posting, evidenceDigest, now } of plans) {
-                const flow = await prepareFlowCommand(write, actor, childKey, "journal", item.id, "post", { ...item, reason: input.reason }, item.expectedVersion + 1);
-                steps.push(...flow.before, nativeFinanceGuard('finance_guard_journal_batch_fingerprint', childKey, "batch-lines", [item.id, fingerprint]), ...await journalPostStatements(write, actor, journal, childKey, item, posting), ...flow.after, await nativeFinanceOwnerWrite(write, actor, 'finance_stmt_15', [id, item.id, actor.companyId, item.expectedVersion, actor.userId, actor.assignmentId, evidenceDigest, input.reason, now]), clearWorkflowCommandAssertions(write, childKey));
-                posted.push({ id: item.id, version: item.expectedVersion + 1 });
-            }
-            // The native journal-batch owner write carries command effects in this unit.
-            await write.batch(steps);
-            return { id: batchId, status: "posted", journals: posted, lineCount };
         } });
 }
 function invoiceService(provided?: SqlDatabase) {

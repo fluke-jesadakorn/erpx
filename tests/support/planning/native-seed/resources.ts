@@ -1,7 +1,12 @@
-// FIXTURE-ONLY ORACLE: copied from the retired modules/planning/server writer so the
-import {flushOwnerWrites,isOwnerWrite} from '@erpx/manufacturing-server/adapters/native-owner-write';
-// PostgreSQL integration suite retains its exact pre-cutover SQL semantics.
+// Native-seeded Planning fixture sources (test-only).
 // Production code must never import this module. See tests/support/planning/index.ts.
+// The prepare/guard/read statements below reproduce the exact rows and
+// predicates the Rust Planning owner persists (modules/planning/server/src/
+// adapters/scenario.rs, resources.rs and capacity.rs), proven by
+// tests/integration/planning/rust-planning-command-postgres.test.rs. The pure
+// application/domain logic is imported from @erpx/planning-server; only the
+// owner-row seeding lives here.
+import {flushOwnerWrites,isOwnerWrite} from '@erpx/manufacturing-server/adapters/native-owner-write';
 import "server-only";
 
 import type {WorkContext} from "@erpx/identity-access-server/public/authorization";
@@ -13,7 +18,7 @@ import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {executeCommand,replayCommand} from "@erpx/workflow-server/public/commands";
 import {ApiError} from "@erpx/platform-runtime-server/public/http";
 import type {PlanningContext} from "@erpx/planning-server/public/capacity";
-import {BusinessRuleError} from '@erpx/platform-shared-server/index';import {createPlanningResourceApplication,type PlanningResourceRepository} from './application-resources';import {planningResourceSources as owner0} from '@erpx/organization-server/public/planning-resource-sources';
+import {BusinessRuleError} from '@erpx/platform-shared-server/index';import {createPlanningResourceApplication,type PlanningResourceRepository} from '@erpx/planning-server/application/resources';import {planningResourceSources as owner0} from '@erpx/organization-server/public/planning-resource-sources';
 import {planningResourceSources as owner1} from '@erpx/commerce-server/public/planning-resource-sources';async function inward<T>(action:()=>Promise<T>){try{return await action();}catch(error){if(error instanceof ApiError)throw new BusinessRuleError(error.status,error.code,error.message);throw error;}}
 async function exposed<T>(action:()=>Promise<T>){try{return await action();}catch(error){if(error instanceof BusinessRuleError)throw new ApiError(error.status,error.code,error.message);throw error;}}
 function application(db:SqlDatabase){const repository:PlanningResourceRepository<SqlStatement>={guardResourceVersion(key:string,value:"resource",id:string,companyId:string,branchId:string,expectedVersion:number){return assertion(db, key, value, "EXISTS(SELECT 1 FROM production_resources WHERE id=? AND company_id=? AND branch_id=? AND version=?)", [id, companyId, branchId, expectedVersion]);},
@@ -36,5 +41,5 @@ export async function saveProductionResourceCalendar(a: WorkContext,id: string,r
 export function planningContextGuards(db: SqlDatabase,a: WorkContext,key: string,context: PlanningContext){return application(db).planningContextGuards(a,key,context);}
 
 
-import {resourceSchema,calendarSchema} from "./domain-resources";
+import {resourceSchema,calendarSchema} from "@erpx/planning-server/domain/resources";
 import {withManufacturingPurchasedCommand} from "@erpx/manufacturing-server/public/purchases";

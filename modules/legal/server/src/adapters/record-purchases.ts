@@ -45,6 +45,9 @@ export async function requireLegalWorkspaceRecordRead(database:SqlDatabase,actor
   // Prod FALSE-segment kinds: exact gate mirrors the retention/integrations
   // precedent plus the unbuilt-artifact FALSE tail. Built (stamp) and eng
   // forms dispatch to their templates below; every form is covered.
+   // Census (retire.legal.record-prodeng-guards): 28 native guard kinds —
+   // 8 base TRUE + 8 prod static + 4 eng dim-flag + 8 built. No fill
+   // fallback remains for the guard; unmatched shapes fail closed (500).
   const prodGuard=process.env.NODE_ENV==='production'&&engineeringVerificationPredicate('engineering_subject.company_id')==='FALSE'&&scheduledGuard.startsWith('EXISTS(')&&scheduledGuard.includes("FROM company_feature_rollouts f WHERE f.company_id=legal_native.company_id AND f.module_id='legal'")&&scheduledGuard.includes('AND FALSE ELSE');
   const guardKind=scheduledGuard==='TRUE'?RECORD_GUARD_KINDS[guardVis][guardPerm][guardMgr]:prodGuard?RECORD_GUARD_PROD_KINDS[guardVis][guardPerm][guardMgr]:null;
   const engGuard=engineeringVerificationContext()&&scheduledGuard.includes('engineering_verification_contexts');

@@ -28,6 +28,15 @@ it("opens the Apps Feed for a collaboration role without requiring Operations re
   const moduleFree = { ...scope, modules: [] as string[], readyModules: ["operations"] };
   expect(productOfficeLanding("apps", moduleFree)).toBe("home");
 });
+it("opens the Feed for deferred-admission collaboration staff and hides it when collaboration is not ready", () => {
+  const deferred = { scopeKind: "holding" as const, beta: false, capabilities: ["work.today"], commercialAdmissionDeferred: true };
+  const collaboration = { ...deferred, modules: ["collaboration"], readyModules: ["collaboration"] };
+  expect(productOfficeLanding("apps", collaboration)).toBe("home");
+  expect(productDestinationAvailable("apps", "home", collaboration)).toBe(true);
+  const notReady = { scopeKind: "holding" as const, beta: false, capabilities: ["work.today", "work.social"], modules: ["collaboration"], readyModules: ["sales", "operations"] };
+  expect(productOfficeLanding("apps", notReady)).toBeNull();
+  expect(productDestinationAvailable("apps", "home", notReady)).toBe(false);
+});
 
 const choices = (): WorkspaceChoice[] => [buildWorkspaceHoldingChoice("acme", "Acme Holding", [
   { companyId: "c1", companyName: "Company One", scopeKind: "holding", scopeNodeId: null },

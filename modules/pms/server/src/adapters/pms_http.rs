@@ -6,8 +6,8 @@
 //! and the Commercial package entitlement remain composition responsibilities
 //! behind [`PmsHttpBackend`].
 use crate::domain::front_desk::PmsFrontDeskSelection;
-use crate::domain::refund::PmsRefundContextSelection;
-use crate::domain::room_board::{PmsBoardSection, PmsBoardSelection, cp_len};
+use crate::domain::refund::{MAX_MONEY, MAX_REFUND_PARTS, PmsRefundContextSelection, valid_reason};
+use crate::domain::room_board::{PmsBoardSection, PmsBoardSelection, cp_len, ecma_trim};
 use erpx_platform_runtime_server::public::http_support::{
     HeaderMap, HeaderName, HeaderValue, IntoResponse, Json, Path, Request, Response, Router, State,
     StatusCode,
@@ -107,7 +107,11 @@ pub trait PmsHttpBackend: Send + Sync {
     /// Booking-refund commands (request/approve/settle/retry/recover/finance)
     /// run the native refund orchestration. Composition posts the returned
     /// declarative Finance postings and refund documents after the owner unit
-    /// commits. The default fails closed until a backend opts in explicitly.
+    /// commits. For `approve` and `retry`, composition passes the actor's IAM
+    /// linked-person snapshot (`command_iam_metadata().person_user_ids`) to
+    /// the owner so the independent-approval gate matches the retained TS
+    /// `samePerson` rule. The default fails closed until a backend opts in
+    /// explicitly.
     fn refund<'a>(
         &'a self,
         _request: PmsHttpRefundRequest<'a>,
@@ -357,7 +361,7 @@ fn refund_context_selection(request: &Request) -> Result<PmsRefundContextSelecti
 const BODY_LIMIT: usize = 256 * 1024;
 /// Actions accepted by the native refund command ingress. This is a transport
 /// allow-list; the actor's permission and Company scope are composition-owned.
-const REFUND_ACTIONS: &[&str] = &[
+pub const REFUND_ACTIONS: &[&str] = &[
     "request",
     "approve",
     "settle",
@@ -373,23 +377,124 @@ fn refund_command_malformed() -> BusinessError {
     )
 }
 
+fn origin_forbidden() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Forbidden,
+        "ORIGIN_FORBIDDEN",
+        "Use the application origin.",
+    )
+}
+
+fn cmd_id(value: &serde_json::Value, key: &str) -> Result<(), BusinessError> {
+    let raw = value
+        .get(key)
+        .and_then(serde_json::Value::as_str)
+        .ok_or_else(refund_command_malformed)?;
+    id(raw, "PMS_REFUND_COMMAND_INVALID")?;
+    Ok(())
+}
+
+fn cmd_reason(value: &serde_json::Value, recovery: bool) -> Result<(), BusinessError> {
+    let raw = value
+        .get("reason")
+        .and_then(serde_json::Value::as_str)
+        .ok_or_else(refund_command_malformed)?;
+    if !valid_reason(raw) || (recovery && cp_len(ecma_trim(raw)) < 3) {
+        return Err(refund_command_malformed());
+    }
+    Ok(())
+}
+
+fn cmd_now(value: &serde_json::Value) -> Result<(), BusinessError> {
+    if let Some(now) = value.get("now") {
+        match now.as_i64() {
+            Some(now) if now >= 0 => {}
+            _ => return Err(refund_command_malformed()),
+        }
+    }
+    Ok(())
+}
+
+/// Per-action transport bounds, mirroring the retained TS booking-refund
+/// entry points (and the domain rules behind them) so a malformed command is
+/// rejected at ingress instead of reaching the composition backend. Unknown
+/// fields are forwarded untouched for the backend; authority, Company scope
+/// and provider facts remain composition/domain-owned.
+fn validate_refund_command(action: &str, value: &serde_json::Value) -> Result<(), BusinessError> {
+    if value.as_object().is_none() {
+        return Err(refund_command_malformed());
+    }
+    match action {
+        "request" => {
+            cmd_id(value, "paymentId")?;
+            cmd_id(value, "propertyId")?;
+            cmd_id(value, "requestedBy")?;
+            if value.get("requestId").is_some() {
+                cmd_id(value, "requestId")?;
+            }
+            cmd_reason(value, false)?;
+            cmd_now(value)?;
+            let wanted = value
+                .get("wanted")
+                .and_then(serde_json::Value::as_array)
+                .ok_or_else(refund_command_malformed)?;
+            if wanted.is_empty() || wanted.len() > MAX_REFUND_PARTS {
+                return Err(refund_command_malformed());
+            }
+            for part in wanted {
+                if part.as_object().is_none() {
+                    return Err(refund_command_malformed());
+                }
+                cmd_id(part, "stayId")?;
+                match part.get("amount").and_then(serde_json::Value::as_i64) {
+                    Some(amount) if (1..=MAX_MONEY).contains(&amount) => {}
+                    _ => return Err(refund_command_malformed()),
+                }
+            }
+        }
+        "approve" => {
+            cmd_id(value, "id")?;
+            cmd_now(value)?;
+        }
+        "settle" => {
+            cmd_id(value, "id")?;
+            cmd_now(value)?;
+        }
+        "retry" | "recover-receipt" => {
+            cmd_id(value, "id")?;
+            cmd_reason(value, true)?;
+            cmd_now(value)?;
+        }
+        "finance" => cmd_now(value)?,
+        _ => return Err(refund_command_malformed()),
+    }
+    Ok(())
+}
+
 /// Bounded transport parser for the native booking-refund command ingress.
-/// Enforces the body limit, JSON shape and the six-action allow-list before a
-/// [`PmsHttpRefundRequest`] is handed to the composition-owned backend. The
-/// action allow-list is a transport guard, not an authority decision.
+/// Enforces the body limit, JSON shape, the six-action allow-list and the
+/// per-action field bounds before a [`PmsHttpRefundRequest`] is handed to the
+/// composition-owned backend. The action allow-list is a transport guard, not
+/// an authority decision. A command without `action` but with a bounded `id`
+/// is the retained approve request shape (the TS route and both approve
+/// callers send `{id}`), so it defaults to `approve` exactly as before.
 pub fn parse_refund_command(bytes: &[u8]) -> Result<(String, serde_json::Value), BusinessError> {
     if bytes.is_empty() || bytes.len() > BODY_LIMIT {
         return Err(refund_command_malformed());
     }
     let value: serde_json::Value =
         serde_json::from_slice(bytes).map_err(|_| refund_command_malformed())?;
-    let action = value
-        .get("action")
-        .and_then(serde_json::Value::as_str)
-        .ok_or_else(refund_command_malformed)?;
-    if !REFUND_ACTIONS.contains(&action) {
-        return Err(refund_command_malformed());
-    }
+    let action = match value.get("action") {
+        Some(raw) => raw
+            .as_str()
+            .filter(|action| REFUND_ACTIONS.contains(action))
+            .ok_or_else(refund_command_malformed)?,
+        None => {
+            cmd_id(&value, "id")?;
+            "approve"
+        }
+    };
+    validate_refund_command(action, &value)?;
     Ok((action.to_owned(), value))
 }
 
@@ -692,6 +797,20 @@ async fn refund_command(
 ) -> Response {
     let result = async move {
         let target = target(&state, request.headers(), &slug)?;
+        if unique_header(request.headers(), header::ORIGIN)? != Some(target.origin.as_str()) {
+            return Err(origin_forbidden());
+        }
+        if !unique_header(request.headers(), header::CONTENT_TYPE)?.is_some_and(|value| {
+            value
+                .split(';')
+                .next()
+                .is_some_and(|value| value.trim().eq_ignore_ascii_case("application/json"))
+        }) {
+            return Err(refund_command_malformed());
+        }
+        if request.uri().query().is_some() {
+            return Err(refund_command_malformed());
+        }
         let headers = request.headers().clone();
         let bytes = to_bytes(request.into_body(), BODY_LIMIT)
             .await

@@ -13921,6 +13921,27 @@ fn validate_request(state: &Boundary, request: &Request) -> Result<(), BoundaryD
         ) if !id.is_empty() => state
             .organization_targets
             .contains(&(host.to_owned(), (*slug).to_owned())),
+        (
+            &axum::http::Method::POST,
+            ["", "api", "v1", "holdings", slug, "learning", "executive-metric"],
+        ) => state
+            .organization_targets
+            .contains(&(host.to_owned(), (*slug).to_owned())),
+        (
+            &axum::http::Method::POST,
+            [
+                "",
+                "api",
+                "v1",
+                "holdings",
+                slug,
+                "learning",
+                "benefits",
+                "consumption",
+            ],
+        ) => state
+            .organization_targets
+            .contains(&(host.to_owned(), (*slug).to_owned())),
         _ => false,
     };
     let handbook = match (

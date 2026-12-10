@@ -149,8 +149,8 @@ describe('Finance read-tail r60 protected families and retirement', () => {
     walk(srcRoot);
     // 3 head literals collapse into one renderer (-3 literals, +1 declaration: 1707 -> 1705); r61 then 1705 -> 1704; r62 then 1704 -> 1703.
     expect(CASES).toHaveLength(3);
-    expect(total).toBe(375);
-    expect(total).toBe(375);
+    expect(total).toBe(381); // +6 document-purchases per-kind helpers (713d861ec +4, 2d65ebb9f +2)
+    expect(total).toBe(381); // +6 document-purchases per-kind helpers (713d861ec +4, 2d65ebb9f +2)
     expect(total).toBeLessThan(1707);
   });
 });

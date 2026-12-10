@@ -545,6 +545,363 @@ fn retained_typescript_lease_selector_cannot_claim_or_modify_native_provider_job
     });
 }
 
+fn signed_account_event(id: &str, object_account: &str) -> VerifiedStripeEvent {
+    signed_account_event_of(id, "account.updated", object_account)
+}
+fn signed_account_event_of(id: &str, event_type: &str, object_account: &str) -> VerifiedStripeEvent {
+    let secret = "whsec_fixture_native_pos_test";
+    let value = serde_json::json!({"id":id,"object":"event","account":"acct_EzzeSandbox","livemode":false,"created":1800000000,"type":event_type,"data":{"object":{"id":object_account,"object":"account","country":"US","default_currency":"usd","charges_enabled":true,"payouts_enabled":true,"capabilities":{"card_payments":"active"},"requirements":{"currently_due":[]}}}});
+    let bytes = value.to_string().into_bytes();
+    let mut signed = b"1800000000.".to_vec();
+    signed.extend_from_slice(&bytes);
+    let key = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, secret.as_bytes());
+    let sig = ring::hmac::sign(&key, &signed)
+        .as_ref()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect::<String>();
+    verify_stripe_webhook(
+        &StripeWebhookSecret::new(secret.into()).unwrap(),
+        &format!("t=1800000000,v1={sig}"),
+        &bytes,
+        erpx_platform_shared_server::public::TimestampMillis::new(1_800_000_000_500),
+    )
+    .unwrap()
+}
+#[test]
+fn account_updated_webhook_stores_once_and_derives_one_native_refresh_replay_stably() {
+    with_database(|pool| async move {
+        migrate(&pool).await;
+        let mut p = payload("ezze-co");
+        p.actor.branch_id = None;
+        p.actor.binding_json = serde_json::json!({"userId":"actual-fixture-cashier","assignmentId":"fixture-assignment","holdingId":"h004","companyId":"ezze-co","branchId":null}).to_string();
+        p.work = StripeWork::Connect {
+            country: "US".into(),
+            settlement_currency: "USD".into(),
+            holding_slug: "ezze".into(),
+            return_url: "https://ezze.example.test/pos/settings?company=ezze".into(),
+        };
+        unit(&pool)
+            .run::<(), BusinessError, _>(TransactionOptions::default(), move |c| {
+                let p = p.clone();
+                Box::pin(async move {
+                    let mut r = PgStripeWorkRepository::new(c);
+                    r.enqueue("connect-1", "ezze-co", &p, NOW).await?;
+                    sqlx::query("INSERT INTO pos_connections(company_id,account_id,livemode,state,charges_enabled,payouts_enabled,native_profile_json,native_profile_verified_at) VALUES('ezze-co','acct_EzzeSandbox',false,'ready',true,true,'{}',$1)")
+                        .bind(NOW)
+                        .execute(&mut *c)
+                        .await?;
+                    Ok(())
+                })
+            })
+            .await
+            .unwrap();
+        async fn accepted(
+            pool: &DatabasePool,
+            company: &str,
+            event: VerifiedStripeEvent,
+        ) -> Result<(), PgTransactionError<BusinessError>> {
+            let company = company.to_owned();
+            unit(pool)
+                .run::<(), BusinessError, _>(TransactionOptions::default(), move |c| {
+                    let company = company.clone();
+                    let event = event.clone();
+                    Box::pin(async move {
+                        PgStripeWorkRepository::new(c)
+                            .accept_webhook(&company, &event, NOW + 1)
+                            .await
+                    })
+                })
+                .await
+        }
+        let event = signed_account_event("evt_NativeAccountUpdated", "acct_EzzeSandbox");
+        accepted(&pool, "ezze-co", event.clone()).await.unwrap();
+        let facts: (bool, bool, i64) = sqlx::query_as(
+            "SELECT native_verified, applied_at IS NOT NULL, COUNT(*) OVER () FROM pos_stripe_events WHERE id='evt_NativeAccountUpdated'",
+        )
+        .fetch_one(pool.raw())
+        .await
+        .unwrap();
+        assert_eq!(facts, (true, true, 1));
+        let job: (String, String, String) = sqlx::query_as(
+            "SELECT kind,record_id,payload_json FROM pos_jobs WHERE kind='stripe_native_refresh'",
+        )
+        .fetch_one(pool.raw())
+        .await
+        .unwrap();
+        assert_eq!(job.0, "stripe_native_refresh");
+        assert_eq!(job.1, "event:evt_NativeAccountUpdated");
+        let payload: StripeWorkPayload = serde_json::from_str(&job.2).unwrap();
+        assert_eq!(payload.actor.company_id, "ezze-co");
+        assert!(matches!(
+            &payload.work,
+            StripeWork::Refresh { account_id, holding_slug, .. }
+                if account_id == "acct_EzzeSandbox" && holding_slug == "ezze"
+        ));
+        // Exact provider replay derives the identical intention: one job.
+        accepted(&pool, "ezze-co", event).await.unwrap();
+        let refreshes: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM pos_jobs WHERE kind='stripe_native_refresh'")
+                .fetch_one(pool.raw())
+                .await
+                .unwrap();
+        assert_eq!(refreshes, 1);
+        // The signed object must be the connected account itself.
+        let mismatched = signed_account_event("evt_NativeAccountMismatch", "acct_Other");
+        assert!(accepted(&pool, "ezze-co", mismatched).await.is_err());
+        let stored: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM pos_stripe_events WHERE id='evt_NativeAccountMismatch'")
+                .fetch_one(pool.raw())
+                .await
+                .unwrap();
+        assert_eq!(stored, 0);
+        // An account with no native bound profile is never recorded.
+        let foreign = signed_account_event("evt_NativeAccountForeign", "acct_EzzeSandbox");
+        assert!(accepted(&pool, "other-co", foreign).await.is_err());
+        let stored: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM pos_stripe_events WHERE id='evt_NativeAccountForeign'")
+                .fetch_one(pool.raw())
+                .await
+                .unwrap();
+        assert_eq!(stored, 0);
+    });
+}
+#[test]
+fn account_updated_derives_refresh_from_refresh_only_intention() {
+    with_database(|pool| async move {
+        migrate(&pool).await;
+        // Refresh-only Company: no stripe_native_connect job exists, so the
+        // account.updated source must come from the earliest refresh whose
+        // serialized work.account_id matches the signed event account. The
+        // StripeWork fields serialize under their Rust snake_case names
+        // (account_id, like refund_payment_id), not camelCase.
+        let mut p = payload("ezze-refresh-co");
+        p.actor.branch_id = None;
+        p.actor.binding_json = serde_json::json!({"userId":"actual-fixture-cashier","assignmentId":"fixture-assignment","holdingId":"h004","companyId":"ezze-refresh-co","branchId":null}).to_string();
+        p.work = StripeWork::Refresh {
+            account_id: "acct_EzzeSandbox".into(),
+            holding_slug: "ezze".into(),
+            return_url: "https://ezze.example.test/pos/settings?company=ezze".into(),
+        };
+        unit(&pool)
+            .run::<(), BusinessError, _>(TransactionOptions::default(), move |c| {
+                let p = p.clone();
+                Box::pin(async move {
+                    let mut r = PgStripeWorkRepository::new(c);
+                    r.enqueue("refresh-1", "refresh-1", &p, NOW).await?;
+                    sqlx::query("INSERT INTO pos_connections(company_id,account_id,livemode,state,charges_enabled,payouts_enabled,native_profile_json,native_profile_verified_at) VALUES('ezze-refresh-co','acct_EzzeSandbox',false,'ready',true,true,'{}',$1)")
+                        .bind(NOW)
+                        .execute(&mut *c)
+                        .await?;
+                    Ok(())
+                })
+            })
+            .await
+            .unwrap();
+        async fn accepted(
+            pool: &DatabasePool,
+            company: &str,
+            event: VerifiedStripeEvent,
+        ) -> Result<(), PgTransactionError<BusinessError>> {
+            let company = company.to_owned();
+            unit(pool)
+                .run::<(), BusinessError, _>(TransactionOptions::default(), move |c| {
+                    let company = company.clone();
+                    let event = event.clone();
+                    Box::pin(async move {
+                        PgStripeWorkRepository::new(c)
+                            .accept_webhook(&company, &event, NOW + 1)
+                            .await
+                    })
+                })
+                .await
+        }
+        let event = signed_account_event("evt_NativeAccountFromRefresh", "acct_EzzeSandbox");
+        accepted(&pool, "ezze-refresh-co", event.clone()).await.unwrap();
+        let job: (String, String, String) = sqlx::query_as(
+            "SELECT kind,record_id,payload_json FROM pos_jobs WHERE kind='stripe_native_refresh' AND record_id='event:evt_NativeAccountFromRefresh'",
+        )
+        .fetch_one(pool.raw())
+        .await
+        .unwrap();
+        assert_eq!(job.0, "stripe_native_refresh");
+        assert_eq!(job.1, "event:evt_NativeAccountFromRefresh");
+        let derived: StripeWorkPayload = serde_json::from_str(&job.2).unwrap();
+        assert_eq!(derived.actor.company_id, "ezze-refresh-co");
+        assert!(matches!(
+            &derived.work,
+            StripeWork::Refresh { account_id, holding_slug, .. }
+                if account_id == "acct_EzzeSandbox" && holding_slug == "ezze"
+        ));
+        // Exact replay derives the identical intention: still one job.
+        accepted(&pool, "ezze-refresh-co", event).await.unwrap();
+        let derived_jobs: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM pos_jobs WHERE kind='stripe_native_refresh' AND record_id='event:evt_NativeAccountFromRefresh'",
+        )
+        .fetch_one(pool.raw())
+        .await
+        .unwrap();
+        assert_eq!(derived_jobs, 1);
+    });
+}
+#[test]
+fn account_updated_never_derives_from_a_refresh_for_a_different_account() {
+    with_database(|pool| async move {
+        migrate(&pool).await;
+        // The Company is natively bound to acct_EzzeSandbox, but its only
+        // refresh intention names a different account. The account.updated
+        // source filter must exclude that intention: the signed event is
+        // stored/applied, yet no refresh is derived from the foreign payload
+        // (its actor/holding must never be reused for this account's event).
+        let mut p = payload("ezze-foreign-refresh-co");
+        p.actor.branch_id = None;
+        p.actor.binding_json = serde_json::json!({"userId":"actual-fixture-cashier","assignmentId":"fixture-assignment","holdingId":"h004","companyId":"ezze-foreign-refresh-co","branchId":null}).to_string();
+        p.work = StripeWork::Refresh {
+            account_id: "acct_OtherSandbox".into(),
+            holding_slug: "ezze".into(),
+            return_url: "https://ezze.example.test/pos/settings?company=ezze".into(),
+        };
+        unit(&pool)
+            .run::<(), BusinessError, _>(TransactionOptions::default(), move |c| {
+                let p = p.clone();
+                Box::pin(async move {
+                    let mut r = PgStripeWorkRepository::new(c);
+                    r.enqueue("foreign-refresh-1", "foreign-refresh-1", &p, NOW).await?;
+                    sqlx::query("INSERT INTO pos_connections(company_id,account_id,livemode,state,charges_enabled,payouts_enabled,native_profile_json,native_profile_verified_at) VALUES('ezze-foreign-refresh-co','acct_EzzeSandbox',false,'ready',true,true,'{}',$1)")
+                        .bind(NOW)
+                        .execute(&mut *c)
+                        .await?;
+                    Ok(())
+                })
+            })
+            .await
+            .unwrap();
+        let event = signed_account_event("evt_NativeAccountWrongSource", "acct_EzzeSandbox");
+        unit(&pool)
+            .run::<(), BusinessError, _>(TransactionOptions::default(), move |c| {
+                let event = event.clone();
+                Box::pin(async move {
+                    PgStripeWorkRepository::new(c)
+                        .accept_webhook(&"ezze-foreign-refresh-co".to_owned(), &event, NOW + 1)
+                        .await
+                })
+            })
+            .await
+            .unwrap();
+        let facts: (bool, i64) = sqlx::query_as(
+            "SELECT applied_at IS NOT NULL, COUNT(*) OVER () FROM pos_stripe_events WHERE id='evt_NativeAccountWrongSource'",
+        )
+        .fetch_one(pool.raw())
+        .await
+        .unwrap();
+        assert_eq!(facts, (true, 1));
+        let derived: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM pos_jobs WHERE record_id='event:evt_NativeAccountWrongSource'")
+            .fetch_one(pool.raw())
+            .await
+            .unwrap();
+        assert_eq!(derived, 0);
+        let refreshes: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM pos_jobs WHERE kind='stripe_native_refresh'")
+                .fetch_one(pool.raw())
+                .await
+                .unwrap();
+        assert_eq!(refreshes, 1);
+    });
+}
+#[test]
+fn deauthorized_webhook_disconnects_once_and_replay_never_reapplies() {
+    with_database(|pool| async move {
+        migrate(&pool).await;
+        unit(&pool)
+            .run::<(), BusinessError, _>(TransactionOptions::default(), |c| {
+                Box::pin(async move {
+                    sqlx::query("INSERT INTO pos_connections(company_id,account_id,livemode,state,charges_enabled,payouts_enabled,native_profile_json,native_profile_verified_at,version) VALUES('ezze-co','acct_EzzeSandbox',false,'ready',true,true,'{}',$1,7)")
+                        .bind(NOW)
+                        .execute(&mut *c)
+                        .await?;
+                    Ok(())
+                })
+            })
+            .await
+            .unwrap();
+        async fn accepted(
+            pool: &DatabasePool,
+            company: &str,
+            event: VerifiedStripeEvent,
+        ) -> Result<(), PgTransactionError<BusinessError>> {
+            let company = company.to_owned();
+            unit(pool)
+                .run::<(), BusinessError, _>(TransactionOptions::default(), move |c| {
+                    let company = company.clone();
+                    let event = event.clone();
+                    Box::pin(async move {
+                        PgStripeWorkRepository::new(c)
+                            .accept_webhook(&company, &event, NOW + 1)
+                            .await
+                    })
+                })
+                .await
+        }
+        // The signed object must be the connected account itself.
+        let mismatched = signed_account_event_of(
+            "evt_NativeDeauthMismatch",
+            "account.application.deauthorized",
+            "acct_Other",
+        );
+        assert!(accepted(&pool, "ezze-co", mismatched).await.is_err());
+        let stored: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM pos_stripe_events WHERE id='evt_NativeDeauthMismatch'")
+                .fetch_one(pool.raw())
+                .await
+                .unwrap();
+        assert_eq!(stored, 0);
+        let event = signed_account_event_of(
+            "evt_NativeDeauthorized",
+            "account.application.deauthorized",
+            "acct_EzzeSandbox",
+        );
+        accepted(&pool, "ezze-co", event.clone()).await.unwrap();
+        let connection: (String, bool, bool, i64, bool, bool) = sqlx::query_as(
+            "SELECT state,charges_enabled,payouts_enabled,version,native_verified,e.applied_at IS NOT NULL FROM pos_connections c JOIN pos_stripe_events e ON e.id='evt_NativeDeauthorized' WHERE c.company_id='ezze-co'",
+        )
+        .fetch_one(pool.raw())
+        .await
+        .unwrap();
+        assert_eq!(
+            connection,
+            ("disconnected".into(), false, false, 8, true, true)
+        );
+        // Deauthorized derives no provider job.
+        let derived: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM pos_jobs WHERE company_id='ezze-co' AND record_id='event:evt_NativeDeauthorized'",
+        )
+        .fetch_one(pool.raw())
+        .await
+        .unwrap();
+        assert_eq!(derived, 0);
+        // Exact replay stores nothing new and never re-applies the disconnect.
+        accepted(&pool, "ezze-co", event).await.unwrap();
+        let version: i64 =
+            sqlx::query_scalar("SELECT version FROM pos_connections WHERE company_id='ezze-co'")
+                .fetch_one(pool.raw())
+                .await
+                .unwrap();
+        assert_eq!(version, 8);
+        // An account with no native bound profile is never recorded.
+        let foreign = signed_account_event_of(
+            "evt_NativeDeauthForeign",
+            "account.application.deauthorized",
+            "acct_EzzeSandbox",
+        );
+        assert!(accepted(&pool, "other-co", foreign).await.is_err());
+        let stored: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM pos_stripe_events WHERE id='evt_NativeDeauthForeign'")
+                .fetch_one(pool.raw())
+                .await
+                .unwrap();
+        assert_eq!(stored, 0);
+    });
+}
 #[test]
 fn unknown_outcome_reuses_original_post_body_and_key_across_a_newer_worker() {
     with_database(|pool| async move {

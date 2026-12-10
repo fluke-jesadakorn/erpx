@@ -19,6 +19,11 @@ import {runtimeBetaSlotActive} from "@erpx/manage-erpx-server/public/runtime-act
 import { holdingBindingsSql } from '../read-tail-sql';
 import { withHolding } from '@erpx/platform-runtime-server/public/runtime/holding-scope';
 
+// Native supervisor parity for the remaining sweeps: one named drain failure
+// warns and never aborts the other drains or Holdings in the same sweep.
+async function isolate(event:string,holdingId:string|undefined,task:()=>Promise<unknown>) {
+  try { await task(); } catch (error) { console.warn(JSON.stringify({event,...(holdingId?{holdingId}:{}),code:error instanceof Error?error.message:String(error)})); }
+}
 export type PendingEvent = RuntimePendingEvent;
 export async function claimJob(db: SqlDatabase, now = Date.now(), excludedSourceSql?: string, holdingId?: string): Promise<PendingEvent | null> {
   return runtimeJobEffects(db,excludedSourceSql,holdingId).claim(randomUUID(),now+90_000,now,now);
@@ -38,42 +43,79 @@ async function runOneInHolding(env: JobEnv, holdingId: string, handler = project
     await runtimeJobEffects(write, undefined, holdingId).complete(Date.now(),Date.now(),row.id,row.lease_token);
   } catch (error) {
     const code = (error as { code?: string; name?: string }).code ?? (error instanceof Error ? error.name : 'JobError');
-    await runtimeJobEffects(write, undefined, holdingId).failed(Date.now()+Math.min(60_000,1000*2**Math.min(row.attempts,6)),String(code).slice(0,64),row.attempts>=6?Date.now():null,row.id,row.lease_token);
+    // A failed failure-record must never escape runOne or lose the original
+    // job_failed log: warn by name, then report the handler failure as usual.
+    // The claimed row stays lease-guarded and reclaimable after expiry.
+    try {
+      await runtimeJobEffects(write, undefined, holdingId).failed(Date.now()+Math.min(60_000,1000*2**Math.min(row.attempts,6)),String(code).slice(0,64),row.attempts>=6?Date.now():null,row.id,row.lease_token);
+    } catch (ackError) {
+      const ackCode = String((ackError as { code?: string }).code ?? (ackError instanceof Error ? ackError.name : 'JobFailureRecordError')).slice(0,64);
+      console.error(JSON.stringify({event:'job_failure_record_failed',holdingId,eventId:row.id,code:ackCode}));
+    }
     console.error(JSON.stringify({event:'job_failed',holdingId,eventId:row.id,attempt:row.attempts,code}));
   } finally { clearInterval(renewal); }
   return true;
 }
 export async function activeSlots(env: JobEnv) {
   const active=[];
-  for (const slot of resourceSlots(env)) if (!slot.beta || (env.CONTROL_DB && await runtimeBetaSlotActive(env.CONTROL_DB,slot.id))) active.push(slot);
+  for (const slot of resourceSlots(env)) {
+    if (!slot.beta) { active.push(slot); continue; }
+    // One beta slot's control-DB check must never abort every sweep that
+    // resolves slots: warn by name and fail closed (skip only that slot).
+    try { if (env.CONTROL_DB && await runtimeBetaSlotActive(env.CONTROL_DB,slot.id)) active.push(slot); }
+    catch (error) { console.warn(JSON.stringify({event:'beta_slot_check_failed',holdingId:slot.id,code:error instanceof Error?error.message:String(error)})); }
+  }
   return active;
 }
 export async function directoryWork(env: JobEnv) {
   const control=env.CONTROL_DB;
-  if(control){const delivery=await import("@erpx/identity-access-server/public/account-invitation-delivery");for(const slot of await activeSlots(env))await delivery.promoteAccountInvitationDeliveries(control,registeredResources(env,slot.id).write,slot.id);await delivery.deliverAccountInvitation(control,env);await (await import("@erpx/identity-access-server/public/account-recovery")).deliverAccountRecovery(control,env as JobEnv&{BETTER_AUTH_SECRET:string});}
-  for(const slot of await activeSlots(env)) {
-    const db=registeredResources(env,slot.id).write as PostgresDatabase;
-    await withHolding(slot.id, async () => {
-      // Position GPO and user management reconciliation are owned by the
-      // native jobs supervisor (`erpx-server jobs`); no TS process spawns them.
-      if (!slot.beta) { await drainDirectoryOperations(db); await drainProvisioning(db); }
+  const slots=await activeSlots(env);
+  // The delivery module import sits outside every per-Holding drain; isolate
+  // it so a failed load warns by name and the Holding drains below still run.
+  if(control){
+    await isolate('account_invitation_import_failed',undefined,async()=>{
+      const delivery=await import("@erpx/identity-access-server/public/account-invitation-delivery");
+      for(const slot of slots)await isolate('account_invitation_promotion_failed',slot.id,async()=>{await delivery.promoteAccountInvitationDeliveries(control,registeredResources(env,slot.id).write,slot.id);});
+      await isolate('account_invitation_delivery_failed',undefined,async()=>{await delivery.deliverAccountInvitation(control,env);});
+    });
+    // Recovery delivery is its own named drain outside the invitation import
+    // isolation, so a failed invitation-module load cannot skip it.
+    await isolate('account_recovery_delivery_failed',undefined,async()=>{await (await import("@erpx/identity-access-server/public/account-recovery")).deliverAccountRecovery(control,env as JobEnv&{BETTER_AUTH_SECRET:string});});
+  }
+  for(const slot of slots) {
+    // Resource/scope resolution sits outside each drain, so it is isolated
+    // per Holding here: one Holding warns by name, the sweep continues.
+    await isolate('directory_holding_failed',slot.id,async()=>{
+      const db=registeredResources(env,slot.id).write as PostgresDatabase;
+      await withHolding(slot.id, async () => {
+        // Position GPO and user management reconciliation are owned by the
+        // native jobs supervisor (`erpx-server jobs`); no TS process spawns them.
+        if (!slot.beta) { await isolate('directory_operations_failed',slot.id,async()=>{await drainDirectoryOperations(db);}); await isolate('provisioning_failed',slot.id,async()=>{await drainProvisioning(db);}); }
+      });
     });
   }
 }
 export async function posQueueWork(env: JobEnv) {
- for(const slot of await activeSlots(env))await withHolding(slot.id, async () => (await import("@erpx/pos-server/public/pos-stripe")).drainPos(registeredResources(env,slot.id).write as PostgresDatabase,slot.id));
+ for(const slot of await activeSlots(env))await isolate('pos_queue_failed',slot.id,async()=>{await withHolding(slot.id, async () => (await import("@erpx/pos-server/public/pos-stripe")).drainPos(registeredResources(env,slot.id).write as PostgresDatabase,slot.id));});
 }
 export async function scheduledWork(env: JobEnv) {
-  for (const slot of await activeSlots(env)) if (!slot.beta) await drainPeopleLifecycle(registeredResources(env,slot.id).write as PostgresDatabase);
-  for (const slot of await activeSlots(env)) {
-    const { write,files } = registeredResources(env,slot.id);
-    await (await import("@erpx/finance-server/public/finance-due-drafts")).drainFinanceDueDrafts(write,slot.id);
+  // Native supervisor parity: every named drain is failure-isolated per
+  // Holding. A drain failure warns by name and never aborts the rest of the
+  // sweep, so one Holding cannot starve the drains behind it.
+  const drain=async(event:string,holdingId:string,task:()=>Promise<unknown>)=>{try{await task();}catch(error){console.warn(JSON.stringify({event,holdingId,code:error instanceof Error?error.message:String(error)}));}};
+  const slots=await activeSlots(env);
+  for (const slot of slots) if (!slot.beta) await drain('people_lifecycle_failed',slot.id,async()=>{await drainPeopleLifecycle(registeredResources(env,slot.id).write as PostgresDatabase);});
+  for (const slot of slots) {
+    let write: ReturnType<typeof registeredResources>['write'];
+    let files: ReturnType<typeof registeredResources>['files'];
+    try { ({ write,files } = registeredResources(env,slot.id)); }
+    catch (error) { console.warn(JSON.stringify({event:'scheduled_holding_failed',holdingId:slot.id,code:error instanceof Error?error.message:String(error)})); continue; }
+    await drain('finance_due_drafts_failed',slot.id,async()=>{await (await import("@erpx/finance-server/public/finance-due-drafts")).drainFinanceDueDrafts(write,slot.id);});
     if (!slot.beta) {
-      const payroll = await import("@erpx/people-payroll-server/public/payroll-readiness");
-      await payroll.drainPayrollSchedules(write);
-      await payroll.drainPayrollScheduledPreviews(write);
+      await drain('payroll_schedules_failed',slot.id,async()=>{await (await import("@erpx/people-payroll-server/public/payroll-readiness")).drainPayrollSchedules(write);});
+      await drain('payroll_scheduled_previews_failed',slot.id,async()=>{await (await import("@erpx/people-payroll-server/public/payroll-readiness")).drainPayrollScheduledPreviews(write);});
     }
-    if (!slot.beta) await (await import("@erpx/people-payroll-server/public/people-roster")).escalateRosterCoverage(write);
+    if (!slot.beta) await drain('roster_coverage_failed',slot.id,async()=>{await (await import("@erpx/people-payroll-server/public/people-roster")).escalateRosterCoverage(write);});
     try { await withHolding(slot.id, async () => (await import("@erpx/people-payroll-server/public/leave-self-service")).runLeaveAccruals(write,new Date().toISOString().slice(0,10))); } catch (error) { console.warn(JSON.stringify({event:'leave_accruals_failed',holdingId:slot.id,code:error instanceof Error?error.message:String(error)})); }
     // Inventory Sales/Manufacturing reservation alert notices are owned by the
     // native inventory_reservation_alerts worker; no TS writer remains.
@@ -83,21 +125,23 @@ export async function scheduledWork(env: JobEnv) {
     // identity_access_review_alerts worker; no TS writer remains.
     // Staff Work due-soon/overdue alerts are owned by the native
     // staff_task_alert_worker; no TS writer remains.
-    await (await import("@erpx/collaboration-server/public/inbox")).drainInboxNotices(write);
-    await (await import("@erpx/work-projection-server/public/calendar/reminders")).drainCalendarReminders(write as PostgresDatabase);
+    await drain('inbox_notices_failed',slot.id,async()=>{await (await import("@erpx/collaboration-server/public/inbox")).drainInboxNotices(write);});
+    await drain('calendar_reminders_failed',slot.id,async()=>{await (await import("@erpx/work-projection-server/public/calendar/reminders")).drainCalendarReminders(write as PostgresDatabase);});
     if(env.CONTROL_DB)try{
       await (await import("@erpx/collaboration-server/public/web-push")).drainWebPush(write,env.CONTROL_DB);
     }catch(error){
       console.warn(JSON.stringify({event:"web_push_work_failed",holdingId:slot.id,
         code:error instanceof Error?error.name:"PushError"}));
     }
-    const inbox=await import("@erpx/collaboration-server/public/inbox");
-    const {inboxFailedScope}=await import("@erpx/workflow-server/public/collaboration-inbox-sources");
-    const inboxMetrics=await inbox.inboxOperationalMetrics(write,inboxFailedScope(slot.id));
-    if(inboxMetrics.oldestDeliveryLagMs>300000||inboxMetrics.unresolvedEventTypes>0||inboxMetrics.failedJobs>0)
-      console.warn(JSON.stringify({event:"inbox_delivery_health",holdingId:slot.id,...inboxMetrics}));
-    // Optional AI/agent drains must not abort the rest of a Holding sweep when
-    // their native transport is not yet configured; each failure is named.
+    await drain('inbox_metrics_failed',slot.id,async()=>{
+      const inbox=await import("@erpx/collaboration-server/public/inbox");
+      const {inboxFailedScope}=await import("@erpx/workflow-server/public/collaboration-inbox-sources");
+      const inboxMetrics=await inbox.inboxOperationalMetrics(write,inboxFailedScope(slot.id));
+      if(inboxMetrics.oldestDeliveryLagMs>300000||inboxMetrics.unresolvedEventTypes>0||inboxMetrics.failedJobs>0)
+        console.warn(JSON.stringify({event:"inbox_delivery_health",holdingId:slot.id,...inboxMetrics}));
+    });
+    // The AI/agent drains below use the same named isolation as every drain
+    // above: a missing native transport warns by name, never aborts the sweep.
     for (const [event, task] of [
       ...(!slot.beta ? [[
         "evaluation_ai_failed",
@@ -114,15 +158,14 @@ export async function scheduledWork(env: JobEnv) {
         console.warn(JSON.stringify({event, holdingId:slot.id, code:error instanceof Error?error.message:String(error)}));
       }
     }
-    if(slot.beta) await cleanupBetaResources(write,files,slot.id);
+    if(slot.beta) await drain('beta_cleanup_failed',slot.id,async()=>{await cleanupBetaResources(write,files,slot.id);});
   }
 }
 export { maintenance } from "./maintenance";
 
 export async function expenseAiWork(env: JobEnv) {
   for (const slot of await activeSlots(env)) {
-    const { write, files } = registeredResources(env, slot.id);
-    await drainExpenseAi(write, files, env);
+    await isolate('expense_ai_failed',slot.id,async()=>{const { write, files } = registeredResources(env, slot.id);await drainExpenseAi(write, files, env);});
   }
 }
 
@@ -130,8 +173,8 @@ let usageProjectionNextAt = 0;
 let usageHistoryBootstrapped = false;
 export async function billingWork(env: JobEnv) {
   if(!env.CONTROL_DB)return;
-  await (await import("@erpx/billing-server/public/billing-jobs")).drainBilling(env as import("@erpx/billing-server/public/billing-jobs").BillingJobEnv);
-  await (await import("@erpx/billing-server/public/billing-attachments")).drainBillingEvidenceScans(env as import("@erpx/platform-runtime-server/adapters/runtime/env").RuntimeEnv);
+  await isolate('billing_failed',undefined,async()=>{await (await import("@erpx/billing-server/public/billing-jobs")).drainBilling(env as import("@erpx/billing-server/public/billing-jobs").BillingJobEnv);});
+  await isolate('billing_evidence_scans_failed',undefined,async()=>{await (await import("@erpx/billing-server/public/billing-attachments")).drainBillingEvidenceScans(env as import("@erpx/platform-runtime-server/adapters/runtime/env").RuntimeEnv);});
   if(Date.now()>=usageProjectionNextAt) {
     try {
       const bindings=(await env.CONTROL_DB.prepare(holdingBindingsSql('holding_id id,slug,display_name "displayName"', " WHERE status='active' ORDER BY holding_id"))
@@ -151,29 +194,35 @@ export async function billingWork(env: JobEnv) {
       console.warn(JSON.stringify({event:"usage_projection_failed",code:error instanceof Error?error.name:"ProjectionError"}));
     }
   }
-  const heartbeatHolding = (await activeSlots(env))[0]?.id;
-  if (heartbeatHolding)
-    await withHolding(heartbeatHolding, () =>
-      nativeRuntimeStatement('runtime_stmt_19', { companyId: '', now: Date.now(), actor: undefined })
-        .bind(Date.now())
-        .run(),
-    );
+  await isolate('billing_heartbeat_failed',undefined,async()=>{
+    const heartbeatHolding = (await activeSlots(env))[0]?.id;
+    if (heartbeatHolding)
+      await withHolding(heartbeatHolding, () =>
+        nativeRuntimeStatement('runtime_stmt_19', { companyId: '', now: Date.now(), actor: undefined })
+          .bind(Date.now())
+          .run(),
+      );
+  });
 }
 
 let attachmentCleanupAt = 0;
 export async function attachmentWork(env: JobEnv) {
-  const attachments = await import("@erpx/files-server/public/attachments/service");
+  let attachments: Awaited<typeof import("@erpx/files-server/public/attachments/service")>;
+  try { attachments = await import("@erpx/files-server/public/attachments/service"); }
+  catch (error) { console.error(JSON.stringify({event:'attachment_import_failed',code:error instanceof Error?error.message:String(error)})); return; }
   const cleanupDue = Date.now() - attachmentCleanupAt >= 60 * 60_000;
   let cleaned = false;
+  let cleanupFailed = false;
   for (const slot of await activeSlots(env)) {
-    const { write, files } = registeredResources(env, slot.id);
     try {
+      const { write, files } = registeredResources(env, slot.id);
       for (let processed = 0; processed < 25 && await attachments.drainAttachmentScans(write, files); processed++);
       if (cleanupDue) {
         await attachments.cleanupAttachmentDrafts(write, files);
         cleaned = true;
       }
     } catch (error) {
+      cleanupFailed = true;
       console.error(JSON.stringify({
         event: "attachment_work_failed",
         holdingId: slot.id,
@@ -181,23 +230,27 @@ export async function attachmentWork(env: JobEnv) {
       }));
     }
   }
-  if (cleanupDue && cleaned) attachmentCleanupAt = Date.now();
+  // A Holding whose cleanup failed retries on the next pulse; the hourly
+  // timestamp only advances when every due cleanup succeeded.
+  if (cleanupDue && cleaned && !cleanupFailed) attachmentCleanupAt = Date.now();
 }
 
 export async function pmsWork(env: JobEnv) {
- const holdingOrigins=holdingRoutingEnabled(process.env)?{holdingOrigins:Object.fromEntries(activeHoldingHosts().map(host=>[host.holdingSlug,`https://${host.hostname}`]))}:{};
  for (const slot of await activeSlots(env)) if (!slot.beta) {
-  await withHolding(slot.id, async () => {
+  // Scope/resource setup and routing-origin resolution sit outside each
+  // drain; isolate them per Holding so one unavailable Holding warns by
+  // name and never aborts the PMS sweep.
+  await isolate('pms_holding_failed',slot.id,async()=>{const holdingOrigins=holdingRoutingEnabled(process.env)?{holdingOrigins:Object.fromEntries(activeHoldingHosts().map(host=>[host.holdingSlug,`https://${host.hostname}`]))}:{};await withHolding(slot.id, async () => {
    const db=registeredResources(env,slot.id).write as PostgresDatabase;
-   await (await import("../../../../../../modules/pms/server/src/public/pms")).drainPms(db);
-   await (await import("@erpx/pms-server/public/pms-booking")).drainBookingPayments(db,{...holdingOrigins,secret:String(env.BETTER_AUTH_SECRET),origin:applicationOrigin("booking",String(env.ERPX_PUBLIC_ORIGIN))!,apiKey:typeof env.RESEND_API_KEY==='string'?env.RESEND_API_KEY:undefined,from:typeof env.RESEND_FROM==='string'?env.RESEND_FROM:undefined});
-   await (await import("@erpx/pms-server/public/pms-stripe")).drainPmsStripePayments(db);
-   {
+   await isolate('pms_failed',slot.id,async()=>{await (await import("../../../../../../modules/pms/server/src/public/pms")).drainPms(db);});
+   await isolate('pms_booking_payments_failed',slot.id,async()=>{await (await import("@erpx/pms-server/public/pms-booking")).drainBookingPayments(db,{...holdingOrigins,secret:String(env.BETTER_AUTH_SECRET),origin:applicationOrigin("booking",String(env.ERPX_PUBLIC_ORIGIN))!,apiKey:typeof env.RESEND_API_KEY==='string'?env.RESEND_API_KEY:undefined,from:typeof env.RESEND_FROM==='string'?env.RESEND_FROM:undefined});});
+   await isolate('pms_stripe_payments_failed',slot.id,async()=>{await (await import("@erpx/pms-server/public/pms-stripe")).drainPmsStripePayments(db);});
+   await isolate('pms_booking_emails_failed',slot.id,async()=>{
      const booking=await import("@erpx/pms-server/public/pms-booking");
      const {simulationBookingEmailProvider}=await import("@erpx/pms-server/public/simulation-email");
      await booking.deliverBookingEmails(db,{...holdingOrigins,secret: String(env.BETTER_AUTH_SECRET),origin: applicationOrigin("booking",String(env.ERPX_PUBLIC_ORIGIN))!,apiKey:typeof env.RESEND_API_KEY === "string" ? env.RESEND_API_KEY : undefined,from:typeof env.RESEND_FROM === "string" ? env.RESEND_FROM : undefined},simulationBookingEmailProvider(env));
-   }
-  });
+   });
+   });});
  }
 
 }

@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { readFile, readdir } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { agentMonthlyUnionCountHeadSql } from '../../../modules/agent/server/src/adapters/read-tail-r19-source-sql';
+import { agentMonthlyUnionCountSql } from '../../../modules/agent/server/src/adapters/read-tail-r25-source-sql';
+import { recordsQuotaCountSql } from '@erpx/agent-server/adapters/records-ai-quota';
 
 const src = (name: string) =>
   readFile(new URL(`../../../modules/agent/server/src/${name}`, import.meta.url), 'utf8');
@@ -396,4 +400,57 @@ it('workspace-native: the private-session projection is owned by Rust, not TS', 
   expect(port).toContain('WHERE s.company_id=$1 AND (s.user_id=$2 OR $3)');
   expect(port).toContain('WHERE s.company_id=$1 AND s.id=$2 AND (s.user_id=$3 OR $4)');
   expect(privateSessionSelect).toContain('ai_private_sessions s JOIN ai_private_session_controls c');
+});
+
+/** r19: the monthly-union count head is authored once in read-tail-r19-source-sql
+ * and shared by recordsQuotaCountSql (count/COUNT casings) and the r25
+ * agentMonthlyUnionCountSql wrapper; byte oracles captured pre-dedupe (BEFORE=8). */
+const r19RecordsUnion =
+  "SELECT company_id,month FROM request_ai_usage UNION ALL SELECT company_id,month FROM finance_ai_usage UNION ALL SELECT company_id,to_char(to_timestamp(created_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM') AS month FROM ai_workspace_turns UNION ALL SELECT company_id,to_char(to_timestamp(created_at/1000.0) AT TIME ZONE 'UTC','YYYY-MM') AS month FROM (SELECT \"company_id\",\"created_at\" FROM executive_generation_jobs) executive_generation_jobs";
+const r19Sha = (value: string) => createHash('sha256').update(Buffer.from(value, 'utf8')).digest('hex');
+
+describe('Agent read-tail r19 monthly-union count head dedupe (BEFORE=8)', () => {
+  it('owns the one head with exactly one SELECT token and renders both casings/aliases', async () => {
+    const head = await src('adapters/read-tail-r19-source-sql.ts');
+    expect(head.match(/SELECT /g)).toHaveLength(1);
+    expect(agentMonthlyUnionCountHeadSql('count', 'U')).toBe(
+      '(SELECT count(*) FROM (U) WHERE company_id=? AND month=?)',
+    );
+    expect(agentMonthlyUnionCountHeadSql('COUNT', 'U', 'calls')).toBe(
+      '(SELECT COUNT(*) FROM (U) calls WHERE company_id=? AND month=?)',
+    );
+  });
+
+  it('recordsQuotaCountSql and the r25 wrapper delegate byte-for-byte', async () => {
+    const lower = `(SELECT count(*) FROM (${r19RecordsUnion}) calls WHERE company_id=? AND month=?)`;
+    const upper = `(SELECT COUNT(*) FROM (${r19RecordsUnion}) WHERE company_id=? AND month=?)`;
+    expect(recordsQuotaCountSql('count', 'calls')).toBe(lower);
+    expect(recordsQuotaCountSql('COUNT')).toBe(upper);
+    expect(r19Sha(recordsQuotaCountSql('count', 'calls'))).toBe(r19Sha(lower));
+    expect(agentMonthlyUnionCountSql('U')).toBe('(SELECT count(*) FROM (U) WHERE company_id=? AND month=?)');
+    expect(agentMonthlyUnionCountSql('U', 'calls')).toBe(
+      '(SELECT count(*) FROM (U) calls WHERE company_id=? AND month=?)',
+    );
+    const records = await src('adapters/records-ai-quota.ts');
+    expect(records).toContain('agentMonthlyUnionCountHeadSql(count,');
+    expect(records).not.toMatch(/SELECT /);
+    expect(records).toContain('AGENT_GUARD_RECORDS_AI_QUOTA');
+    expect(records).toContain('AGENT_RD_RECORDS_AI_QUOTA');
+    const helper = await src('adapters/read-tail-r25-source-sql.ts');
+    expect(helper).toContain("agentMonthlyUnionCountHeadSql('count', union, alias)");
+    expect(helper).not.toMatch(/SELECT /);
+  });
+
+  it('r19: TS SELECT tokens in modules/agent/server/src drop from 8 to 7', async () => {
+    let total = 0;
+    const walk = async (dir: URL): Promise<void> => {
+      for (const entry of await readdir(dir, { withFileTypes: true })) {
+        const child = new URL(entry.name + (entry.isDirectory() ? '/' : ''), dir);
+        if (entry.isDirectory()) await walk(child);
+        else if (entry.name.endsWith('.ts')) total += ((await readFile(child, 'utf8')).match(/SELECT /g) ?? []).length;
+      }
+    };
+    await walk(new URL('../../../modules/agent/server/src/', import.meta.url));
+    expect(total).toBe(7);
+  });
 });

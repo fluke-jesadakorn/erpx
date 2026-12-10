@@ -506,3 +506,109 @@ async fn actual_router_forwards_exact_targets_and_maps_business_errors() {
         assert_eq!(status, 422, "body: {invalid}");
     }
 }
+
+/// The owner-local read-port ingress behind `ERPX_NATIVE_BRAND_READ_CONFIG`:
+/// registered kinds plan on the owner, the retired dormant workspace-choice
+/// planner kind and any SQL-bearing/unknown input fail closed, and the
+/// backend is never consulted. Composition/env cutover remains queued.
+#[tokio::test]
+async fn read_port_plans_registered_kinds_and_refuses_dormant_or_sql_input() {
+    let router = branding_http_router(vec![target(Arc::new(Noop))]).unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let _server = tokio::spawn(async move {
+        let _ = serve(listener, router).await;
+    });
+    let path = "/api/v1/holdings/erpx/branding/read-port";
+    let host = "erpx-internal.example.test";
+    let origin = "https://erpx-internal.example.test";
+
+    let (status, body, _) = http(
+        addr,
+        post(
+            path,
+            host,
+            origin,
+            None,
+            r#"{"kind":"brand_rd_metric_profiles_label","values":["co","br","br"]}"#,
+        ),
+    )
+    .await;
+    assert_eq!(status, 200);
+    assert!(body["data"]["sql"]
+        .as_str()
+        .unwrap()
+        .contains("'Configured profiles' label"));
+    assert_eq!(body["data"]["values"], serde_json::json!(["co", "br", "br"]));
+
+    let (status, body, _) = http(
+        addr,
+        post(
+            path,
+            host,
+            origin,
+            None,
+            r#"{"kind":"brand_rd_evidence_search","values":["co","br","br",26]}"#,
+        ),
+    )
+    .await;
+    assert_eq!(status, 200);
+    assert!(body["data"]["sql"]
+        .as_str()
+        .unwrap()
+        .contains("ORDER BY b.display_name,p.scope_id LIMIT ?"));
+
+    for (payload, code) in [
+        // Dormant planner kind: workspace choice is owner-executed on lane 39.
+        (
+            r#"{"kind":"brand_rd_workspace_choice","values":["a","b"]}"#,
+            "BRAND_READ_PLAN_INVALID",
+        ),
+        (
+            r#"{"kind":"brand_rd_unknown","values":[]}"#,
+            "BRAND_READ_PLAN_INVALID",
+        ),
+        // Wrong arity for the registered metric kind.
+        (
+            r#"{"kind":"brand_rd_metric_profiles_label","values":["co"]}"#,
+            "BRAND_READ_PLAN_INVALID",
+        ),
+        // No SQL is ever accepted from the wire.
+        (
+            r#"{"kind":"brand_rd_metric_profiles_label","values":["co","br","br"],"sql":"SELECT 1"}"#,
+            "BRANDING_REQUEST_INVALID",
+        ),
+    ] {
+        let (status, body, _) = http(addr, post(path, host, origin, None, payload)).await;
+        assert_eq!(status, 422, "{payload}");
+        assert_eq!(body["error"]["code"], code, "{payload}");
+    }
+
+    let (status, body, _) = http(
+        addr,
+        post(
+            path,
+            "other.example.test",
+            origin,
+            None,
+            r#"{"kind":"brand_rd_metric_profiles_label","values":["co","br","br"]}"#,
+        ),
+    )
+    .await;
+    assert_eq!(status, 404);
+    assert_eq!(body["error"]["code"], "NOT_FOUND");
+
+    let (status, body, _) = http(
+        addr,
+        post(
+            path,
+            host,
+            "https://other.example.test",
+            None,
+            r#"{"kind":"brand_rd_metric_profiles_label","values":["co","br","br"]}"#,
+        ),
+    )
+    .await;
+    assert_eq!(status, 403);
+    assert_eq!(body["error"]["code"], "ORIGIN_FORBIDDEN");
+}

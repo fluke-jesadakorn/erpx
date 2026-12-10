@@ -442,7 +442,12 @@ const READ_PROJECTION_RETURN_LOT_ALLOCATIONS: NativeCommerceReadStatement =
 
 /// r25 composite-query source fragments are owner-authorised SQL text, not
 /// standalone scoped reads: cross-owner package witnesses embed them in larger
-/// statements. They live outside `STATEMENTS` until those consumers cut over.
+/// statements. They live outside `STATEMENTS` (registry census unchanged) but
+/// are route-resolvable through `read_statement` since
+/// retire.commerce.posting-builteng-recent: the validated fragment channel
+/// (PMS/legal precedent) exposes each kind with its exact zero bind count, so
+/// TypeScript consumers plan the Rust-owned text instead of embedding literals.
+/// The route enforces the bind count; no caller SQL is accepted.
 pub const SOURCE_FRAGMENTS: &[NativeCommerceReadStatement] = &[
     READ_SALES_SETTLEMENT_LINES,
     READ_SUPPLY_SETTLEMENT_LINES,
@@ -456,6 +461,20 @@ pub const SOURCE_FRAGMENTS: &[NativeCommerceReadStatement] = &[
 pub fn source_fragment(kind: &str) -> Option<&'static NativeCommerceReadStatement> {
     SOURCE_FRAGMENTS.iter().find(|statement| statement.kind == kind)
 }
+
+/// Scheduled-fragment contract shared byte-for-byte with
+/// `COMMERCE_SCHEDULED_FRAGMENT_CONTRACT` in `native-commerce-read.ts`
+/// (PMS `PMS_SCHEDULED_FEATURE_*` precedent). The TypeScript posting-entry
+/// gates validate the PMS-rendered scheduled fragments against these heads
+/// and tails exactly (prefix/suffix, single rollout occurrence, no foreign
+/// acceptance/engineering segments) before dispatching to the scheduled,
+/// built or engineering planner kinds; anything else fails closed.
+pub const COMMERCE_SCHEDULED_FEATURE_EXISTS_HEAD: &str =
+    "EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id={company} AND f.module_id='{module}' AND ";
+pub const COMMERCE_SCHEDULED_FEATURE_ENG_PREFIX: &str = "(SELECT (";
+pub const COMMERCE_SCHEDULED_FEATURE_ENG_TAIL: &str =
+    "FROM (SELECT {company}::text company_id) engineering_subject)";
+pub const COMMERCE_SCHEDULED_FEATURE_PROD_TAIL: &str = "AND FALSE)) END))";
 
 /// Native successor of the r15 Billing test-finance schema-ready probe. The
 /// owner table literal is fixed; the caller sends no binds.
@@ -2392,12 +2411,14 @@ const READ_PURCHASE_STOCK_LINES: NativeCommerceReadStatement = NativeCommerceRea
 /// (4 permission lists) are fixed in every environment. Executive
 /// metrics register the sales-fulfillment-rate (4 breakdown shapes)
 /// and sales/purchase-orders (3 shapes; kind stays a bind serving
-/// both metric ids) groups; cancellations, cancellation-value,
-/// open-po-receipts and recent-customer-activity (dynamic
-/// customerTimelineEvents source) stay on the retained fallback.
-/// The two WRITE sites (billing-test stripe-status update; attachment
-/// owner-version steps) are census-only in this slice: no existing
-/// owner-write kind carries their exact UPDATE texts.
+/// both metric ids) groups; cancellations, cancellation-value and
+/// open-po-receipts are likewise registered, and recent-customer-activity
+/// is planned by the Customer 360 dynamic timeline-metric planner.
+/// The two WRITE sites are native: the billing-test stripe-status update
+/// via the `billing_test_document_status` owner-write kind_sql
+/// (`owner_write_postgres.rs`, ledger unit), and the four attachment
+/// owner-version steps via the separate WRITES registry below
+/// (caller-unit plans, no ledger), byte-identical to the retired literals.
 
 /// Native successor for `commerce_rd_service_parts_posting_entry`. The caller binds `[company_id, branch_id, assignment_id, user_id, role, assignment_version, then (assignment_id, user_id, role) x5]`.
 pub const RD_SERVICE_PARTS_POSTING_ENTRY: &str = "commerce_rd_service_parts_posting_entry";
@@ -3057,7 +3078,15 @@ const STATEMENTS: &[NativeCommerceReadStatement] = &[
 
 /// Resolve an allow-listed owner read kind. Any unregistered kind fails closed.
 pub fn read_statement(kind: &str) -> Option<&'static NativeCommerceReadStatement> {
-    STATEMENTS.iter().find(|statement| statement.kind == kind)
+    // Route-exposed validated fragment channel: after the standalone-read
+    // registry misses, an owner source-fragment kind resolves here with its
+    // exact (zero) bind count, so the mounted command-plan route returns the
+    // Rust-owned fragment text for TypeScript composite consumers. Unknown
+    // kinds fail closed; `STATEMENTS` census is unchanged.
+    STATEMENTS
+        .iter()
+        .find(|statement| statement.kind == kind)
+        .or_else(|| source_fragment(kind))
 }
 
 /// Owner-owned caller-unit write plans for Commerce (run-20261209-g5-lead-r2
@@ -4906,7 +4935,11 @@ mod tests {
             assert!(statement.sql.starts_with("SELECT "));
             assert!(!statement.sql.contains(';'));
             assert!(!statement.sql.contains("FOR UPDATE"));
-            assert!(read_statement(statement.kind).is_none());
+            // Route-exposed validated fragment channel: resolvable with the
+            // exact zero bind count, SQL byte-identical to the fragment.
+            let routed = read_statement(statement.kind).expect("fragment route");
+            assert_eq!(routed.sql, statement.sql);
+            assert_eq!(routed.bind_count, 0);
         }
         assert_eq!(SOURCE_FRAGMENTS.len(), 6);
         assert!(source_fragment("commerce_rd_unknown").is_none());
@@ -4914,7 +4947,7 @@ mod tests {
 
     /// The four inline Inventory/executive projection fragments are owned
     /// byte-for-byte in Rust while cross-owner consumers still embed the TS
-    /// text; none is a standalone executable read.
+    /// text; routed as fragments with exact zero binds (validated channel).
     #[test]
     fn executive_projection_fragments_keep_their_exact_literals() {
         for (kind, sql) in [
@@ -4931,8 +4964,34 @@ mod tests {
             assert_eq!(fragment.bind_count, 0, "{kind}");
             assert!(sql.starts_with("SELECT \""), "{kind}");
             assert!(!sql.contains('?'), "{kind}");
-            assert!(read_statement(kind).is_none(), "{kind}");
+            let routed = read_statement(kind).expect("fragment route");
+            assert_eq!(routed.sql, sql, "{kind}");
+            assert_eq!(routed.bind_count, 0, "{kind}");
         }
+    }
+
+    /// Validated fragment channel + scheduled-fragment contract heads:
+    /// every SOURCE_FRAGMENTS kind resolves through read_statement with zero
+    /// binds and byte-identical SQL; unknown kinds fail closed. The contract
+    /// consts are pinned byte-for-byte against the TS mirror by
+    /// tests/unit/commerce/native-commerce-posting-fragments.test.ts.
+    #[test]
+    fn source_fragments_route_with_exact_zero_binds_and_contract_heads_hold() {
+        for fragment in SOURCE_FRAGMENTS {
+            let routed = read_statement(fragment.kind).expect("fragment route");
+            assert_eq!(routed.kind, fragment.kind);
+            assert_eq!(routed.sql, fragment.sql);
+            assert_eq!(routed.bind_count, 0);
+            assert!(!routed.sql.contains(';'), "{}", fragment.kind);
+        }
+        assert!(read_statement("commerce_rd_projection_unknown").is_none());
+        assert!(COMMERCE_SCHEDULED_FEATURE_EXISTS_HEAD.contains("{company}"));
+        assert!(COMMERCE_SCHEDULED_FEATURE_EXISTS_HEAD.contains("{module}"));
+        assert!(COMMERCE_SCHEDULED_FEATURE_EXISTS_HEAD.starts_with("EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id="));
+        assert_eq!(COMMERCE_SCHEDULED_FEATURE_ENG_PREFIX, "(SELECT (");
+        assert!(COMMERCE_SCHEDULED_FEATURE_ENG_TAIL.contains("{company}"));
+        assert!(COMMERCE_SCHEDULED_FEATURE_ENG_TAIL.ends_with("engineering_subject)"));
+        assert_eq!(COMMERCE_SCHEDULED_FEATURE_PROD_TAIL, "AND FALSE)) END))");
     }
 
     /// The two r26 attachment source-image reads share a byte-exact head and

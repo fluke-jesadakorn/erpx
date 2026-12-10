@@ -1,6 +1,6 @@
 import 'server-only';
 import { Agent, request as httpRequest } from 'node:http';
-import { executeNativeAll, executeNativeFirst, executeNativeRun } from '@erpx/platform-runtime-server/public/native-plan';
+import { executeNativeRun } from '@erpx/platform-runtime-server/public/native-plan';
 import type { SqlDatabase, SqlResult, SqlStatement } from '@erpx/platform-runtime-server/public/runtime/types';
 import { assertionPlan } from '@erpx/workflow-server/public/command-assertions';
 
@@ -306,6 +306,62 @@ export const RD_EXEC_METRIC_OPEN_PO_RECEIPTS_MONTH = 'commerce_rd_exec_metric_op
 export const RD_EXEC_METRIC_OPEN_PO_RECEIPTS_STATUS = 'commerce_rd_exec_metric_open_po_receipts_status';
 export const RD_EXEC_METRIC_OPEN_PO_RECEIPTS_BRANCH = 'commerce_rd_exec_metric_open_po_receipts_branch';
 
+/** Scheduled-fragment contract shared byte-for-byte with
+ * `COMMERCE_SCHEDULED_FEATURE_*` in `native_commerce_read_sql.rs`
+ * (PMS `PMS_SCHEDULED_FEATURE_*` precedent; retire.commerce.posting-builteng-recent).
+ * The posting-entry gates receive PMS-rendered scheduled fragments and must
+ * dispatch them to exactly one Rust planner form: the fixed production
+ * scheduled kind, the built kind (release stamp substituted in Rust) or the
+ * engineering kind (compact literals reconstructed in Rust). Validation is
+ * exact-shape — head prefix, tail suffix, single rollout occurrence, no
+ * foreign acceptance/engineering segments — never substring presence, and
+ * any other shape fails closed (the caller rejects with 503). */
+export const COMMERCE_SCHEDULED_FRAGMENT_CONTRACT = Object.freeze({
+  existsHead: 'EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id={company} AND f.module_id=\'{module}\' AND ',
+  engPrefix: '(SELECT (',
+  engTail: 'FROM (SELECT {company}::text company_id) engineering_subject)',
+  prodTail: 'AND FALSE)) END))',
+});
+
+/** Rollout EXISTS head for one posting-entry module scope, filled
+ * single-pass from the contract so a placeholder-like company/module value
+ * is never re-substituted. Callers pass only fixed scope literals. */
+export function commerceRolloutHead(companyExpression: string, moduleId: string): string {
+  return COMMERCE_SCHEDULED_FRAGMENT_CONTRACT.existsHead.replace(/\{([a-z]+)\}/g, (_slot, name: string) =>
+    name === 'company' ? companyExpression : name === 'module' ? moduleId : _slot);
+}
+function rolloutOccurrences(fragment: string): number {
+  return fragment.split('company_feature_rollouts').length - 1;
+}
+/** Production unbuilt scheduled form: exact rollout head, exact FALSE
+ * acceptance tail, no stamped acceptance and no engineering attestation. */
+export function isCommerceProdScheduledFragment(fragment: string, head: string): boolean {
+  return fragment.startsWith(head)
+    && fragment.endsWith(COMMERCE_SCHEDULED_FRAGMENT_CONTRACT.prodTail)
+    && rolloutOccurrences(fragment) === 1
+    && !fragment.includes('company_release_acceptances')
+    && !fragment.includes('engineering_verification_contexts');
+}
+/** Built scheduled form: exact rollout head carrying one compiled-artifact
+ * stamp (`release-...`), no engineering attestation. Returns the stamp so
+ * callers can require both module segments to carry the same stamp; the
+ * Rust planner substitutes its own compiled stamp and fails closed unbuilt. */
+export function commerceBuiltStamp(fragment: string, head: string): string | undefined {
+  if (!fragment.startsWith(head) || rolloutOccurrences(fragment) !== 1 || fragment.includes('engineering_verification_contexts')) return undefined;
+  const stamp = fragment.match(/release\.software_version='([^']+)'/)?.[1];
+  return stamp?.startsWith('release-') ? stamp : undefined;
+}
+/** Engineering scheduled form: the `(SELECT (<accepted> OR <engineering>)
+ * FROM (SELECT <company>::text company_id) engineering_subject)` wrap,
+ * exact prefix and company-scoped tail, attestation segment present. */
+export function isCommerceEngScheduledFragment(fragment: string, companyExpression: string): boolean {
+  const tail = COMMERCE_SCHEDULED_FRAGMENT_CONTRACT.engTail.replace('{company}', companyExpression);
+  return fragment.startsWith(COMMERCE_SCHEDULED_FRAGMENT_CONTRACT.engPrefix)
+    && fragment.endsWith(tail)
+    && rolloutOccurrences(fragment) <= 1
+    && fragment.includes('engineering_verification_contexts');
+}
+
 /** Attachment version-step write kinds shared with the Rust separate writes
  * registry in `native_commerce_read_sql.rs` (Projects precedent). */
 export const WRITE_ATTACHMENT_ORDER_VERSION_STEP = 'commerce_write_attachment_order_version_step';
@@ -338,13 +394,17 @@ export const RD_WAREHOUSES_ACTIVE = 'commerce_rd_warehouses_active';
 export const RD_WAREHOUSE_BRANCH_ACTIVE = 'commerce_rd_warehouse_branch_active';
 
 /**
- * Strict owner transport for the mounted native Commerce `command-plan` read
- * route. The axum owner plans the exact statement for a registered read kind;
- * this bridge emits no SQL, accepts no SQL from a caller and executes the
- * returned statement on the caller's already-open unit so the read observes
- * uncommitted effects in the caller's serializable transaction. Read kinds
- * carry no receipt/audit/outbox ledger. Missing configuration or any failed
- * configured request fails closed with no TypeScript fallback.
+ * Strict owner transport for the mounted native Commerce read routes. This
+ * bridge emits no SQL and accepts no SQL from a caller. Reads
+ * (`nativeCommerceReadFirst`/`nativeCommerceReadAll`) execute natively: the
+ * Rust `read-execute` route resolves the allow-listed kind, binds and runs
+ * the statement with sqlx and returns typed JSON rows; the caller's `db`
+ * argument is retained for signature compatibility and is not executed on.
+ * Guards, caller-unit writes and `nativeCommerceReadPlan` fragment
+ * consumers still use the `command-plan` route because they must execute on
+ * the caller's already-open unit inside its serializable transaction. Read
+ * kinds carry no receipt/audit/outbox ledger. Missing configuration or any
+ * failed configured request fails closed with no TypeScript fallback.
  */
 type NativeConfig = Readonly<{
   base: string;
@@ -508,24 +568,62 @@ async function plan(kind: string, values: readonly unknown[]): Promise<Planned> 
   return { sql: entry.sql, values: entry.values as unknown[] };
 }
 
-/** Planned owner read returning all rows, executed on the caller's unit. */
+/** Execute one allow-listed owner read natively. Only the typed kind and
+ * positional values cross the wire; the reply is validated to carry exactly
+ * an array of row objects under `data.results`. No SQL returns to (or is
+ * prepared by) TypeScript. */
+async function executeRead(kind: string, values: readonly unknown[]): Promise<Record<string, unknown>[]> {
+  const cfg = config();
+  let response: { status: number; value: unknown };
+  try {
+    response = await post(
+      new URL(`/api/v1/holdings/${encodeURIComponent(cfg.holdingSlug)}/commerce/read-execute`, cfg.base),
+      {
+        host: cfg.host,
+        origin: cfg.origin,
+        accept: 'application/json',
+        'content-type': 'application/json',
+      },
+      JSON.stringify({ kind, values }),
+      cfg.timeoutMs,
+    );
+  } catch {
+    throw new NativeCommerceReadError('COMMERCE_READ_UNAVAILABLE', 503, 'The native Commerce read service is unavailable.');
+  }
+  const value: unknown = response.value;
+  if (response.status !== 200) {
+    const error = isRecord(value) && isRecord(value.error) ? value.error : {};
+    throw new NativeCommerceReadError(
+      typeof error.code === 'string' ? error.code : 'COMMERCE_READ_FAILED',
+      response.status,
+      typeof error.message === 'string' ? error.message : 'The owned read could not be executed.',
+    );
+  }
+  const results = isRecord(value) && isRecord(value.data) ? value.data.results : undefined;
+  if (!Array.isArray(results) || !results.every(isRecord))
+    throw new NativeCommerceReadError('COMMERCE_READ_RESPONSE_INVALID', 503, 'The native Commerce read reply was invalid.');
+  return results as Record<string, unknown>[];
+}
+
+/** Natively executed owner read returning all rows. The `db` argument is
+ * retained for signature compatibility; execution happens in Rust. */
 export async function nativeCommerceReadAll<T>(
   kind: string,
   values: readonly unknown[],
-  db: SqlDatabase,
+  _db: SqlDatabase,
 ): Promise<T[]> {
-  const statement = await plan(kind, values);
-  return (await executeNativeAll<T>(db, statement)).results;
+  return (await executeRead(kind, values)) as T[];
 }
 
-/** Planned owner read returning a single row (retired `.first()` parity). */
+/** Natively executed owner read returning a single row (retired `.first()`
+ * parity: the full first row object, or null when no row matches). */
 export async function nativeCommerceReadFirst<T>(
   kind: string,
   values: readonly unknown[],
-  db: SqlDatabase,
+  _db: SqlDatabase,
 ): Promise<T | null> {
-  const statement = await plan(kind, values);
-  return executeNativeFirst<T>(db, statement);
+  const rows = await executeRead(kind, values);
+  return (rows[0] as T | undefined) ?? null;
 }
 
 /** Owner-planned statement for a caller that already owns its unit (for

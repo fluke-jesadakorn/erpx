@@ -230,6 +230,16 @@ mod tests {
                 Some("3".to_owned())
             ]
         );
+        assert_eq!(
+            bind(kinds::RD_GUARD_ATTACHMENT_SCENARIO_VERSION, &scope)
+                .unwrap()
+                .binds,
+            vec![
+                Some("record-1".to_owned()),
+                Some("company-1".to_owned()),
+                Some("3".to_owned())
+            ]
+        );
     }
 
     #[test]

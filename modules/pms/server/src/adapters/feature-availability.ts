@@ -9,7 +9,7 @@ import {ApiError} from '@erpx/platform-runtime-server/public/http';
 import {acceptedReleasePredicate} from '@erpx/platform-administration-server/public/release-predicate';
 import {engineeringVerificationPredicate,isolatedEngineeringVerification} from '@erpx/platform-administration-server/public/engineering-verification';
 import {createFeatureAvailability,type FeatureAvailabilityRepository} from '@erpx/pms-server/application/feature-availability';
-import { nativePmsFeatureGuard, nativePmsGuard, nativePmsLockStatement, nativePmsReadAll, nativePmsReadFirst, PMS_GUARD_FEATURE_ISOLATED_ENG, PMS_GUARD_FEATURE_ROLLOUT, PMS_GUARD_FEATURE_ROLLOUT_BUILT, PMS_GUARD_FEATURE_ROLLOUT_ENG, PMS_LOCK_FEATURE_ROLLOUT, PMS_RD_ROLLOUT_ACTIVE, PMS_RD_ROLLOUT_ENABLED, PMS_RD_ROLLOUT_ENABLED_MODULES } from './native-pms-read';
+import { fillScheduledFeatureFragment, nativePmsFeatureGuard, nativePmsGuard, nativePmsLockStatement, nativePmsReadAll, nativePmsReadFirst, PMS_GUARD_FEATURE_ISOLATED_ENG, PMS_GUARD_FEATURE_ROLLOUT, PMS_GUARD_FEATURE_ROLLOUT_BUILT, PMS_GUARD_FEATURE_ROLLOUT_ENG, PMS_LOCK_FEATURE_ROLLOUT, PMS_RD_ROLLOUT_ACTIVE, PMS_RD_ROLLOUT_ENABLED, PMS_RD_ROLLOUT_ENABLED_MODULES, PMS_SCHEDULED_FEATURE_CONTRACT } from './native-pms-read';
 /** Every production shape is planned in Rust: the fixed unbuilt guard, the
  * built-artifact guard (release literal substituted from the same compiled
  * artifact) and the engineering-attestation guards, whose renderer-computed
@@ -30,17 +30,39 @@ export function productionFeatureGuard(db: SqlDatabase, key: string, companyId: 
         return artifact.softwareVersion === 'unbuilt' ? [lock, nativePmsGuard(PMS_GUARD_FEATURE_ROLLOUT, key, 'feature-rollout', [companyId, moduleId])] : [lock, nativePmsFeatureGuard(PMS_GUARD_FEATURE_ROLLOUT_BUILT, key, 'feature-rollout', [companyId, moduleId])];
     return [lock, nativePmsFeatureGuard(PMS_GUARD_FEATURE_ROLLOUT_ENG, key, 'feature-rollout', [companyId, moduleId, companyId, engineering])];
 }
+/** Caller-expression allow-list for the sync bundled scheduled-feature
+ * contract: a bind placeholder or a bare/qualified identifier only, so no
+ * caller SQL, quote or operator can enter the rendered fragment. Module
+ * ids are lower-case registry tokens; aliases are bare identifiers. Any
+ * other input fails closed with the native-read unavailable error. */
+const SCHEDULED_COMPANY_EXPRESSION = /^(\?|[a-z_][a-z0-9_]*(\.[a-z_][a-z0-9_]*)?)$/;
+const SCHEDULED_MODULE_ID = /^[a-z][a-z0-9_]{0,63}$/;
+const SCHEDULED_ALIAS = /^[a-z_][a-z0-9_]*$/;
+function scheduledContractUnavailable(): never {
+    throw new ApiError(503, 'PMS_NATIVE_READ_UNAVAILABLE', 'The native PMS read service is unavailable.');
+}
+/** Synchronous scheduled-feature predicate. The PMS-owned fragment heads
+ * come from the bundled contract in `native-pms-read.ts` (mirrored in
+ * `native_read_sql.rs`); the release-acceptance and engineering
+ * attestation fragments are Platform Administration-owned typed context
+ * supplied by `acceptedReleasePredicate`/`engineeringVerificationPredicate`
+ * and never rebuilt here. Outside production the predicate is `TRUE` and
+ * the caller inputs are not interpolated, exactly as before. */
 export function scheduledFeaturePredicate(companyExpression: string, moduleId: string) {
     if (process.env.NODE_ENV !== 'production')
         return 'TRUE';
+    if (!SCHEDULED_COMPANY_EXPRESSION.test(companyExpression) || !SCHEDULED_MODULE_ID.test(moduleId))
+        scheduledContractUnavailable();
     const engineering = moduleRegistry.some(module => module.id === moduleId) ? engineeringVerificationPredicate('engineering_subject.company_id') : 'FALSE';
     if (engineering === 'FALSE')
-        return !isReleaseModule(moduleId) ? 'FALSE' : `EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=${companyExpression} AND f.module_id='${moduleId}' AND ${activeRolloutPredicate('f')})`;
-    const accepted = isReleaseModule(moduleId) ? `EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=engineering_subject.company_id AND f.module_id='${moduleId}' AND ${activeRolloutPredicate('f')})` : 'FALSE';
-    return `(SELECT (${accepted} OR ${engineering}) FROM (SELECT ${companyExpression}::text company_id) engineering_subject)`;
+        return !isReleaseModule(moduleId) ? 'FALSE' : fillScheduledFeatureFragment(PMS_SCHEDULED_FEATURE_CONTRACT.exists, { company: companyExpression, module: moduleId, active: activeRolloutPredicate('f') });
+    const accepted = isReleaseModule(moduleId) ? fillScheduledFeatureFragment(PMS_SCHEDULED_FEATURE_CONTRACT.exists, { company: 'engineering_subject.company_id', module: moduleId, active: activeRolloutPredicate('f') }) : 'FALSE';
+    return fillScheduledFeatureFragment(PMS_SCHEDULED_FEATURE_CONTRACT.engineeringWrap, { accepted, engineering, company: companyExpression });
 }
 export function activeRolloutPredicate(alias: string) {
-    return `(CASE WHEN ${alias}.module_id='legal' THEN ${alias}.rollout_state IN ('pilot','available') AND ${acceptedReleasePredicate(`${alias}.company_id`, legalProductionScope.version)} ELSE (${alias}.rollout_state='pilot' OR (${alias}.rollout_state='available' AND ${acceptedReleasePredicate(`${alias}.company_id`)})) END)`;
+    if (!SCHEDULED_ALIAS.test(alias))
+        scheduledContractUnavailable();
+    return fillScheduledFeatureFragment(PMS_SCHEDULED_FEATURE_CONTRACT.activeRollout, { alias, legal: acceptedReleasePredicate(`${alias}.company_id`, legalProductionScope.version), prod: acceptedReleasePredicate(`${alias}.company_id`) });
 }
 function repository(write:SqlDatabase):FeatureAvailabilityRepository{return {engineering:companyId=>isolatedEngineeringVerification(write,companyId),enabled: (companyId, modules) => nativePmsReadAll<{
             module_id: string;

@@ -155,15 +155,23 @@ describe('pms read-tail r40 receipt/change, branch-label and refund dedupe', () 
     }
   });
 
-  it('skips rank 5 (feature availability): a closed union would have to accept caller SQL', async () => {
+  it('closes rank 5 (feature availability) through the sync bundled scheduled-feature contract', async () => {
     const fa = await src('adapters/feature-availability.ts');
-    // The two EXISTS witnesses still interpolate a caller SQL expression, a
-    // caller module literal and a caller predicate alias; no enum closes them.
-    expect(fa.split('EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=').length - 1).toBe(2);
-    expect(fa).toContain('f.company_id=${companyExpression}');
-    expect(fa).toContain("f.module_id='${moduleId}'");
-    expect(fa).toContain("f.company_id=engineering_subject.company_id");
+    // The PMS-owned scheduled heads are now the bundled contract in
+    // native-pms-read.ts (mirrored in native_read_sql.rs); the caller
+    // company expression, module literal and predicate alias are
+    // allow-list validated before filling, and the Platform
+    // Administration release/engineering fragments are typed fills.
+    expect(fa).not.toContain('EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE');
+    expect(fa).not.toContain('${companyExpression}');
+    expect(fa).toContain('PMS_SCHEDULED_FEATURE_CONTRACT.exists');
+    expect(fa).toContain('PMS_SCHEDULED_FEATURE_CONTRACT.engineeringWrap');
+    expect(fa).toContain('PMS_SCHEDULED_FEATURE_CONTRACT.activeRollout');
     expect(fa).toContain("activeRolloutPredicate('f')");
+    expect(fa).toContain('SCHEDULED_COMPANY_EXPRESSION');
+    const bridge = await src('adapters/native-pms-read.ts');
+    expect(bridge.split('EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id={company}').length - 1).toBe(1);
+    expect(bridge).toContain('fillScheduledFeatureFragment');
     // r40 introduces no feature-availability head or caller-SQL helper.
     const shared = await src(SHARED);
     expect(shared).not.toContain('company_feature_rollouts');
@@ -177,8 +185,8 @@ describe('pms read-tail r40 receipt/change, branch-label and refund dedupe', () 
       spaced += text.split('SELECT ').length - 1;
       bare += text.split('SELECT').length - 1;
     }
-    expect(spaced).toBe(122);
-    expect(bare).toBe(123);
+    expect(spaced).toBe(121);
+    expect(bare).toBe(122);
     expect(spaced).toBeLessThan(313);
   });
 });

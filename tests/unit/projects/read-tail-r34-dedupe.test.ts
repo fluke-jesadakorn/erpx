@@ -80,7 +80,8 @@ describe('Projects read-tail r34 staff_tasks point / staff_projects by-ref dedup
     expect(chs).toContain("staffProjectByRefHead('1','audience_project','p.audience_id','p.company_id','\\n      ')");
     expect(chs).toContain('projectOwnerOrMemberColumnSql(\'audience_project\',\'social_purchase_actor.user_id\',\'m\')');
     expect(chs).not.toContain('EXISTS(SELECT 1 FROM staff_projects audience_project\n');
-    expect(chs).toContain('.bind(...scope.args,id)');
+    expect(chs).toContain('dispatch.scheduled?[...scope.args,id,dispatch.scheduled]:[...scope.args,id]');
+    expect(chs).not.toContain('.bind(...scope.args,id)');
 
     const prp = src('project-read-projections.ts');
     expect(prp).toContain("staffProjectByRefHead('1','hp',`${task}.project_id`,`${task}.company_id`,' ','\\n      ')");
@@ -122,6 +123,6 @@ describe('Projects read-tail r34 staff_tasks point / staff_projects by-ref dedup
     };
     walk(srcRoot);
     // r33 left 105. Family A 4->1 removes 3; Family B 7->1 removes 6: 105-9 = 96.
-    expect(total).toBe(35); // Native allocation decisions resolve the project in Rust.
+    expect(total).toBe(30); // Native allocation decisions resolve the project in Rust.
   });
 });

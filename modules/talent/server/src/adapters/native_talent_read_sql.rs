@@ -1191,9 +1191,90 @@ pub fn guard_condition(kind: &str) -> Option<&'static NativeTalentGuard> {
     GUARDS.iter().find(|guard| guard.kind == kind)
 }
 
+/// Owner-source witness guards: the caller-unit deferred assertion that the
+/// owner-source image still equals the witness captured before the command
+/// writes. Each kind wraps its allow-listed image read in the fixed `=?`
+/// comparison, planned owner-side so no caller composes SQL; the binds are
+/// the image binds plus the trailing witness. The file variants witness the
+/// version-stripped image, byte-for-byte as the retired TS composition did.
+pub const GD_CANDIDATE_SOURCE_IMAGE: &str = "talent_gd_candidate_source_image";
+pub const GD_CANDIDATE_SOURCE_IMAGE_FILE: &str = "talent_gd_candidate_source_image_file";
+pub const GD_REQUISITION_SOURCE_IMAGE: &str = "talent_gd_requisition_source_image";
+pub const GD_REQUISITION_SOURCE_IMAGE_FILE: &str = "talent_gd_requisition_source_image_file";
+pub const GD_OFFER_SOURCE_IMAGE: &str = "talent_gd_offer_source_image";
+pub const GD_OFFER_SOURCE_IMAGE_FILE: &str = "talent_gd_offer_source_image_file";
+pub const GD_HANDOFF_SOURCE_IMAGE: &str = "talent_gd_handoff_source_image";
+pub const GD_HANDOFF_SOURCE_IMAGE_FILE: &str = "talent_gd_handoff_source_image_file";
+pub const GD_APPLICATION_SOURCE_IMAGE: &str = "talent_gd_application_source_image";
+pub const GD_APPLICATION_SOURCE_IMAGE_FILE: &str = "talent_gd_application_source_image_file";
+pub const GD_PROPOSAL_SOURCE_IMAGE: &str = "talent_gd_proposal_source_image";
+pub const GD_PROPOSAL_SOURCE_IMAGE_FILE: &str = "talent_gd_proposal_source_image_file";
+
+const WITNESS_GUARDS: &[(&str, &str)] = &[
+    (GD_CANDIDATE_SOURCE_IMAGE, RD_CANDIDATE_SOURCE_IMAGE),
+    (GD_CANDIDATE_SOURCE_IMAGE_FILE, RD_CANDIDATE_SOURCE_IMAGE_FILE),
+    (GD_REQUISITION_SOURCE_IMAGE, RD_REQUISITION_SOURCE_IMAGE),
+    (GD_REQUISITION_SOURCE_IMAGE_FILE, RD_REQUISITION_SOURCE_IMAGE_FILE),
+    (GD_OFFER_SOURCE_IMAGE, RD_OFFER_SOURCE_IMAGE),
+    (GD_OFFER_SOURCE_IMAGE_FILE, RD_OFFER_SOURCE_IMAGE_FILE),
+    (GD_HANDOFF_SOURCE_IMAGE, RD_HANDOFF_SOURCE_IMAGE),
+    (GD_HANDOFF_SOURCE_IMAGE_FILE, RD_HANDOFF_SOURCE_IMAGE_FILE),
+    (GD_APPLICATION_SOURCE_IMAGE, RD_APPLICATION_SOURCE_IMAGE),
+    (GD_APPLICATION_SOURCE_IMAGE_FILE, RD_APPLICATION_SOURCE_IMAGE_FILE),
+    (GD_PROPOSAL_SOURCE_IMAGE, RD_PROPOSAL_SOURCE_IMAGE),
+    (GD_PROPOSAL_SOURCE_IMAGE_FILE, RD_PROPOSAL_SOURCE_IMAGE_FILE),
+];
+
+/// Resolve an allow-listed owner-source witness guard to its condition and
+/// bind count (image binds plus the witness). Any other kind — including
+/// the bare image reads and the boolean guards above — fails closed here.
+pub fn witness_guard_condition(kind: &str) -> Option<(String, usize)> {
+    let (_, read_kind) = WITNESS_GUARDS.iter().find(|(guard, _)| *guard == kind)?;
+    let statement = read_statement(read_kind)?;
+    Some((format!("({})=?", statement.sql), statement.bind_count + 1))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn source_image_witness_guards_wrap_the_image_reads() {
+        for (guard_kind, read_kind) in WITNESS_GUARDS {
+            let statement = read_statement(read_kind).expect("registered image read");
+            let (condition, binds) = witness_guard_condition(guard_kind)
+                .expect("registered witness guard");
+            assert_eq!(condition, format!("({})=?", statement.sql), "{guard_kind}");
+            assert_eq!(binds, statement.bind_count + 1, "{guard_kind}");
+            assert_eq!(condition.matches('?').count(), binds, "{guard_kind}");
+            assert!(condition.starts_with("(SELECT "), "{guard_kind}: {condition}");
+            assert!(condition.ends_with(")=?"), "{guard_kind}: {condition}");
+            for forbidden in ["INSERT", "UPDATE ", "DELETE", "RETURNING", ";"] {
+                assert!(
+                    !condition.contains(forbidden),
+                    "{guard_kind} must not mutate: {forbidden}"
+                );
+            }
+            // The registries stay disjoint: witness kinds are not boolean
+            // guards and bare image reads are not witness guards.
+            assert!(guard_condition(guard_kind).is_none(), "{guard_kind}");
+            assert!(witness_guard_condition(read_kind).is_none(), "{read_kind}");
+            assert!(read_statement(guard_kind).is_none(), "{guard_kind}");
+        }
+        assert_eq!(WITNESS_GUARDS.len(), 12);
+        for forged in [
+            "talent_gd_candidate_source_image_missing",
+            "talent_gd_offer_source_image_file_missing",
+            "talent_rd_candidate_source_image",
+            "talent_gd_file_authority",
+            "",
+        ] {
+            assert!(
+                witness_guard_condition(forged).is_none(),
+                "forged witness kind must fail closed: {forged}"
+            );
+        }
+    }
 
     #[test]
     fn detail_reads_are_owner_authored_select_only_and_single_bound() {

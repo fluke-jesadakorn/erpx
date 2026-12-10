@@ -198,7 +198,7 @@ where
     if !valid_request_hash(request_hash) || !valid_identifier(id) {
         return Err(request_invalid().into());
     }
-    input.validate()?;
+    let input = input.clone().normalized()?;
 
     let prior = unit.replay(key).await?;
     let binding = unit

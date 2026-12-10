@@ -1146,27 +1146,63 @@ impl PgStripeWorkRepository<'_> {
             event.event_type(),
             "refund.created" | "refund.updated" | "refund.failed"
         );
-        if !payment_event && !refund_event {
+        // Native account.updated parity: the retained TS worker re-reads the
+        // provider account and rebinds the connection profile. Here the
+        // signed event only derives an owned stripe_native_refresh job from
+        // the earliest connect/refresh intention for this Company+account,
+        // so a provider replay derives the identical payload (enqueue is
+        // conflict-checked on kind+record_id) and the worker revalidates
+        // current authority and account metadata before saving.
+        let account_event = event.event_type() == "account.updated";
+        // Native deauthorized parity: the retained TS worker disconnects the
+        // bound profile locally (no provider call, no derived job). Applying
+        // the disconnect only when this event row is first inserted keeps an
+        // exact provider replay from disconnecting a later reconnection or
+        // bumping the version again, matching the TS event-job dedup.
+        let deauthorized_event = event.event_type() == "account.application.deauthorized";
+        if !payment_event && !refund_event && !account_event && !deauthorized_event {
             return Ok(());
         }
-        if !stripe_id(object_id, if payment_event { "cs_" } else { "re_" }) {
+        if (account_event || deauthorized_event) && object_id != event.account_id() {
             return Err(invalid().into());
         }
-        sqlx::query("INSERT INTO pos_stripe_events(id,account_id,livemode,company_id,event_type,payload_json,received_at,provider_created_at,native_verified) VALUES($1,$2,$3,$4,$5,$6,$7,$8,true) ON CONFLICT(id) DO NOTHING")
-   .bind(event.id()).bind(event.account_id()).bind(event.mode().live()).bind(company).bind(event.event_type()).bind(object.to_string()).bind(now).bind(event.created_at()).execute(&mut *self.connection).await?;
+        if !stripe_id(
+            object_id,
+            if payment_event {
+                "cs_"
+            } else if refund_event {
+                "re_"
+            } else {
+                "acct_"
+            },
+        ) {
+            return Err(invalid().into());
+        }
+        let inserted = sqlx::query("INSERT INTO pos_stripe_events(id,account_id,livemode,company_id,event_type,payload_json,received_at,provider_created_at,native_verified) VALUES($1,$2,$3,$4,$5,$6,$7,$8,true) ON CONFLICT(id) DO NOTHING")
+   .bind(event.id()).bind(event.account_id()).bind(event.mode().live()).bind(company).bind(event.event_type()).bind(object.to_string()).bind(now).bind(event.created_at()).execute(&mut *self.connection).await?.rows_affected();
         let exact:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM pos_stripe_events WHERE id=$1 AND account_id=$2 AND livemode=$3 AND company_id=$4 AND event_type=$5 AND payload_json::jsonb=$6 AND provider_created_at=$7 AND native_verified=true)")
    .bind(event.id()).bind(event.account_id()).bind(event.mode().live()).bind(company).bind(event.event_type()).bind(object).bind(event.created_at()).fetch_one(&mut *self.connection).await?;
         if !exact {
             return Err(invalid().into());
         }
         let source = if payment_event {
-            sqlx::query("SELECT j.payload_json FROM pos_jobs j JOIN pos_payments p ON p.id=j.payload_json::jsonb->'work'->'payment'->>'paymentId' WHERE j.company_id=$1 AND p.company_id=$1 AND j.kind='stripe_native_checkout' AND p.provider_id=$2 AND p.stripe_account=$3 AND p.livemode=$4 ORDER BY j.created_at,j.id LIMIT 1")
-   .bind(company).bind(object_id).bind(event.account_id()).bind(event.mode().live()).fetch_optional(&mut *self.connection).await?
+            Some(sqlx::query("SELECT j.payload_json FROM pos_jobs j JOIN pos_payments p ON p.id=j.payload_json::jsonb->'work'->'payment'->>'paymentId' WHERE j.company_id=$1 AND p.company_id=$1 AND j.kind='stripe_native_checkout' AND p.provider_id=$2 AND p.stripe_account=$3 AND p.livemode=$4 ORDER BY j.created_at,j.id LIMIT 1")
+   .bind(company).bind(object_id).bind(event.account_id()).bind(event.mode().live()).fetch_optional(&mut *self.connection).await?)
+        } else if refund_event {
+            Some(sqlx::query("SELECT j.payload_json FROM pos_jobs j JOIN pos_refund_payments rp ON rp.id=j.payload_json::jsonb->'work'->>'refund_payment_id' JOIN pos_payments p ON p.id=rp.payment_id WHERE j.company_id=$1 AND p.company_id=$1 AND j.kind='stripe_native_refund' AND rp.provider_id=$2 AND p.stripe_account=$3 AND p.livemode=$4 ORDER BY j.created_at,j.id LIMIT 1")
+   .bind(company).bind(object_id).bind(event.account_id()).bind(event.mode().live()).fetch_optional(&mut *self.connection).await?)
+        } else if account_event {
+            Some(sqlx::query("SELECT payload_json FROM pos_jobs WHERE company_id=$1 AND kind IN ('stripe_native_connect','stripe_native_refresh') AND (kind='stripe_native_connect' OR payload_json::jsonb->'work'->>'account_id'=$2) ORDER BY created_at,id LIMIT 1")
+   .bind(company).bind(event.account_id()).fetch_optional(&mut *self.connection).await?)
         } else {
-            sqlx::query("SELECT j.payload_json FROM pos_jobs j JOIN pos_refund_payments rp ON rp.id=j.payload_json::jsonb->'work'->>'refund_payment_id' JOIN pos_payments p ON p.id=rp.payment_id WHERE j.company_id=$1 AND p.company_id=$1 AND j.kind='stripe_native_refund' AND rp.provider_id=$2 AND p.stripe_account=$3 AND p.livemode=$4 ORDER BY j.created_at,j.id LIMIT 1")
-   .bind(company).bind(object_id).bind(event.account_id()).bind(event.mode().live()).fetch_optional(&mut *self.connection).await?
+            // Deauthorized applies locally below; it derives no job.
+            None
         };
-        if let Some(source) = source {
+        if deauthorized_event && inserted == 1 {
+            sqlx::query("UPDATE pos_connections SET state='disconnected',charges_enabled=false,payouts_enabled=false,version=version+1 WHERE company_id=$1 AND account_id=$2 AND livemode=$3")
+   .bind(company).bind(event.account_id()).bind(event.mode().live()).execute(&mut *self.connection).await?;
+        }
+        if let Some(source) = source.flatten() {
             let mut payload: StripeWorkPayload =
                 serde_json::from_str(&source.try_get::<String, _>("payload_json")?)
                     .map_err(|_| invalid())?;
@@ -1188,6 +1224,20 @@ impl PgStripeWorkRepository<'_> {
                     payment_intent_id,
                     amount_minor,
                     provider_id: object_id.into(),
+                },
+                StripeWork::Connect {
+                    holding_slug,
+                    return_url,
+                    ..
+                }
+                | StripeWork::Refresh {
+                    holding_slug,
+                    return_url,
+                    ..
+                } if account_event => StripeWork::Refresh {
+                    account_id: event.account_id().into(),
+                    holding_slug,
+                    return_url,
                 },
                 _ => return Err(invalid().into()),
             };

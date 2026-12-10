@@ -727,7 +727,7 @@ const RECORD_BUILT_KINDS = new Set([
 ]);
 
 /** Built-artifact work kinds: prod ANY templates with the scheduled
- * segment slotted; idsText bind stays at position 1. */
+ * segment slotted; the id-list slot bind stays at position 1. */
 const WORK_BUILT_KINDS = new Set([
   LEGAL_RD_WORK_ROWS_N_ENF_BUILT,
   LEGAL_RD_WORK_ROWS_N_MGR_BUILT,
@@ -744,8 +744,8 @@ const KNOWLEDGE_BUILT_KINDS = new Set([
   LEGAL_RD_KNOWLEDGE_DOCUMENT_AVAILABLE_R_MGR_BUILT,
 ]);
 
-/** Work ENG kinds keep the idsText bind at position 1 inside the ENG
- * trailing-bind shape; the ENG branch validates it token-wise. */
+/** Work ENG kinds keep the id-list slot bind at position 1 inside the
+ * ENG trailing-bind shape; the ENG branch validates it token-wise. */
 const WORK_ENG_KINDS = new Set([
   LEGAL_RD_WORK_ROWS_N_ENG,
   LEGAL_RD_WORK_ROWS_R_ENG,
@@ -773,8 +773,17 @@ const OPS_TABLES: readonly string[] = [
   'legal_privacy', 'legal_counsel', 'legal_templates', 'legal_rules',
 ];
 
-/** Work-purchases ANY kinds: variable IN-list collapsed to one
- * comma-joined text bind at position 1, validated token-wise below. */
+/** Work-purchases id-list slot (retire.legal.work-purchases-inlist): the
+ * retired variable-length IN-list is ONE comma-joined text bind at
+ * position 1 (`= ANY(string_to_array(?::text,','))`) in all 14 work kinds
+ * (TRUE/prod here, built and eng below), so the bind count stays
+ * arity-invariant (n-vis 8, r-vis 9) for any n>=1. This ANY rewrite is
+ * the slot design instead of a moduleCount-style IN expansion: records
+ * caps its generated IN-list at 1..128 and regenerates the statement per
+ * arity, while work ids are unbounded, so the only bounds here are
+ * token-wise (non-empty, total <=1MiB, token 1..200; see
+ * `validIdListText`), mirrored byte-for-byte by `valid_id_list_text` in
+ * `native_read_plan.rs`. */
 const WORK_KINDS = new Set([
   LEGAL_RD_WORK_ROWS_N_ENF,
   LEGAL_RD_WORK_ROWS_N_MGR,
@@ -932,6 +941,9 @@ const METRIC_PROD_SCHEDULED_I = "EXISTS(SELECT 1 FROM company_feature_rollouts f
 const METRIC_LABELS_OBLIGATIONS: readonly string[] = ['s.state', "coalesce(to_char(to_date(s.due_date,'YYYY-MM-DD'),'YYYY-MM'),'No due date')", 's.category'];
 const METRIC_LABELS_HOLDS: readonly string[] = ['h.state', 'i.kind'];
 
+/** Id-list slot validator: a non-empty comma-joined id list whose every
+ * token is a non-empty bounded id (DB-generated ids never contain
+ * commas), total <=1MiB. Mirrors `valid_id_list_text` in Rust. */
 function validIdListText(value: string | number | null): boolean {
   if (typeof value !== 'string' || !value.length || value.length > 1_048_576) return false;
   return value.split(',').every(token => token.length >= 1 && token.length <= MAX_VALUE);

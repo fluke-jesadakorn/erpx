@@ -22,8 +22,9 @@ use erpx_workflow_server::public::approval_open_guards::{
 };
 use erpx_workflow_server::public::approval_planning::{
     DecisionOverride, OpenOwnerApproval, StaffApprovalStep, StaffApprovalView, StaffDecision,
-    close_owner_approvals, open_owner_approval, owner_approval_view, prepare_owner_decision,
-    prepare_owner_decision_override, prepare_owner_decision_with_evidence,
+    close_owner_approvals, current_approval, expense_approval_batch_views, open_owner_approval,
+    owner_approval_view, prepare_owner_decision, prepare_owner_decision_override,
+    prepare_owner_decision_with_evidence,
 };
 
 type Error = PgTransactionError<BusinessError>;
@@ -1709,14 +1710,13 @@ async fn decision_notification_executor_lands_exact_rows_refuses_misalignment_an
         .await
         .unwrap();
         assert_eq!(planned, 3);
-        let rows: Vec<(String, String, String, String, String, i64, String, i64)> =
-            sqlx::query_as(
-                "SELECT id,company_id,user_id,record_type,record_id,record_version,message,created_at \
+        let rows: Vec<(String, String, String, String, String, i64, String, i64)> = sqlx::query_as(
+            "SELECT id,company_id,user_id,record_type,record_id,record_version,message,created_at \
                  FROM staff_notifications WHERE id LIKE 'dn-adv-%' ORDER BY id",
-            )
-            .fetch_all(pool.raw())
-            .await
-            .unwrap();
+        )
+        .fetch_all(pool.raw())
+        .await
+        .unwrap();
         assert_eq!(
             rows,
             [
@@ -1817,12 +1817,11 @@ async fn decision_notification_executor_lands_exact_rows_refuses_misalignment_an
             business(refused).code,
             "APPROVAL_DECISION_GUARD_INPUT_INVALID"
         );
-        let bad_rows: i64 = sqlx::query_scalar(
-            "SELECT count(*) FROM staff_notifications WHERE id LIKE 'dn-bad-%'",
-        )
-        .fetch_one(pool.raw())
-        .await
-        .unwrap();
+        let bad_rows: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM staff_notifications WHERE id LIKE 'dn-bad-%'")
+                .fetch_one(pool.raw())
+                .await
+                .unwrap();
         assert_eq!(bad_rows, 0);
 
         // Executing no planned statements is a no-op.
@@ -1835,13 +1834,121 @@ async fn decision_notification_executor_lands_exact_rows_refuses_misalignment_an
             })
             .await
             .unwrap();
-        let total: i64 = sqlx::query_scalar(
-            "SELECT count(*) FROM staff_notifications WHERE id LIKE 'dn-%'",
+        let total: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM staff_notifications WHERE id LIKE 'dn-%'")
+                .fetch_one(pool.raw())
+                .await
+                .unwrap();
+        assert_eq!(total, 5);
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn current_approval_reads_latest_instance_and_expense_batch_views_dedupe_and_cap() {
+    fixture::with_database(3, |pool| async move {
+        setup(&pool).await;
+        let id = open(
+            &pool,
+            "expense-current",
+            request(
+                "open:current:0001",
+                "request",
+                "expense",
+                vec![step("alice", &[])],
+            ),
         )
-        .fetch_one(pool.raw())
         .await
         .unwrap();
-        assert_eq!(total, 5);
+
+        // Retained currentApproval: full latest instance, scoped by
+        // company + kind; other kinds/companies read None.
+        let current = PgUnitOfWork::new(pool.clone())
+            .run(TransactionOptions::default(), move |c| {
+                Box::pin(async move {
+                    Ok(current_approval(c, "company", "expense", "expense-current").await?)
+                })
+            })
+            .await
+            .unwrap()
+            .expect("committed instance must read back");
+        assert_eq!(current.id, id);
+        assert_eq!(current.company_id, "company");
+        assert_eq!(current.record_type, "expense");
+        assert_eq!(current.record_id, "expense-current");
+        assert_eq!(current.phase, "request");
+        assert_eq!(current.cycle, 1);
+        assert_eq!(current.requester_user_id, "requester");
+        assert_eq!(current.state, "pending");
+        assert_eq!(current.current_step, 0);
+        assert_eq!(current.version, 1);
+        assert_eq!(current.created_at, 100);
+
+        let missing = PgUnitOfWork::new(pool.clone())
+            .run(TransactionOptions::default(), move |c| {
+                Box::pin(async move {
+                    Ok((
+                        current_approval(c, "company", "leave", "expense-current").await?,
+                        current_approval(c, "other-company", "expense", "expense-current").await?,
+                    ))
+                })
+            })
+            .await
+            .unwrap();
+        assert_eq!(missing, (None, None));
+
+        // Expense batch: dedupe in first-seen order, missing reads
+        // not_required, over 250 distinct ids refuses before reads.
+        let views = PgUnitOfWork::new(pool.clone())
+            .run(TransactionOptions::default(), move |c| {
+                Box::pin(async move {
+                    let ids = vec![
+                        "expense-current".to_string(),
+                        "expense-missing".to_string(),
+                        "expense-current".to_string(),
+                    ];
+                    Ok(expense_approval_batch_views(
+                        c,
+                        "company",
+                        "alice",
+                        "assignment",
+                        "admin",
+                        &ids,
+                        100,
+                    )
+                    .await?)
+                })
+            })
+            .await
+            .unwrap();
+        assert_eq!(views.len(), 2);
+        assert_eq!(views[0].0, "expense-current");
+        assert_eq!(views[0].1.state, "pending");
+        assert!(views[0].1.can_decide);
+        assert_eq!(views[1].0, "expense-missing");
+        assert_eq!(views[1].1.state, "not_required");
+
+        let too_many: Vec<String> = (0..251).map(|n| format!("expense-{n}")).collect();
+        let refused = PgUnitOfWork::new(pool.clone())
+            .run(TransactionOptions::default(), move |c| {
+                let too_many = too_many.clone();
+                Box::pin(async move {
+                    Ok(expense_approval_batch_views(
+                        c,
+                        "company",
+                        "alice",
+                        "assignment",
+                        "admin",
+                        &too_many,
+                        100,
+                    )
+                    .await?)
+                })
+            })
+            .await
+            .err()
+            .expect("over-cap batch must refuse");
+        assert_eq!(business(refused).code, "EXPENSE_BATCH_TOO_LARGE");
     })
     .await;
 }

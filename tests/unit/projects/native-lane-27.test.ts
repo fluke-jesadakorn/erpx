@@ -320,7 +320,7 @@ describe("native lane 27 projects actuals transport", () => {
     walk(root);
     // Before lane 27: 71. Actuals (2), handoff list/work (2) and the r30
     // visible-row head (1) are native; other owners keep the shared heads (66).
-    expect(total).toBe(33); // Native allocation decisions resolve the project in Rust; eng planner retires both collab-home SELECT heads.
+    expect(total).toBe(30); // Native allocation decisions resolve the project in Rust; eng planner retires both collab-home SELECT heads.
   });
 
   it("pins the native SQL and result oracle", () => {
@@ -862,6 +862,108 @@ describe("native Projects r9 read and lock cutover", () => {
     };
     for (const [name, hash] of Object.entries(oracle)) {
       expect(sha256(nativeLiteral(locks, name)), name).toBe(hash);
+    }
+  });
+});
+
+/** Census for the Projects ENG dynamic planner (`native_read_plan.rs`):
+ * each of the 30 ENG templates (exec enforced 14 + collaboration options
+ * 8 + collaboration source 8) is its `_PROD` statement with the single
+ * `FALSE` scheduled segment replaced by `__ENG_SCHEDULED__`, binds
+ * unchanged, and every ENG kind is dispatched (scheduled trailing) by
+ * exactly one TS caller with no `.prepare(` fallback. */
+describe("native Projects ENG dynamic planner census", () => {
+  const adapters = resolve(__dirname, "../../../modules/projects/server/src/adapters");
+  const planRs = readFileSync(resolve(adapters, "native_read_plan.rs"), "utf8");
+  const readsRs = readFileSync(resolve(adapters, "native_read_sql.rs"), "utf8");
+  const readTs = readFileSync(resolve(adapters, "native-projects-read.ts"), "utf8");
+  const execTs = readFileSync(resolve(adapters, "executive-metric-projections.ts"), "utf8");
+  const collabTs = readFileSync(resolve(adapters, "collaboration-home-sources.ts"), "utf8");
+  const templates = [...planRs.matchAll(/EngTemplate \{ kind: (\w+), sql: (\w+), bind_count: (\d+), company_expr: "([^"]+)" \}/g)].map((m) => ({
+    kindConst: m[1]!,
+    sqlConst: m[2]!,
+    bindCount: Number(m[3]!),
+    expr: m[4]!,
+  }));
+  const kindStrings = new Map([...planRs.matchAll(/pub const (\w+): &str = "(projects_rd_[a-z0-9_]+)";/g)].map((m) => [m[1]!, m[2]!]));
+  const prodBinds = new Map([...readsRs.matchAll(/kind: (\w+),\s*sql: (\w+),\s*bind_count: (\d+)/g)].map((m) => [m[2]!, Number(m[3]!)]));
+  const tsExports = new Map([...readTs.matchAll(/export const (PROJECTS_RD_[A-Z0-9_]+_ENG) = '(projects_rd_[a-z0-9_]+)';/g)].map((m) => [m[1]!, m[2]!]));
+  const diffSeg = (prod: string, eng: string) => {
+    let i = 0;
+    while (i < Math.min(prod.length, eng.length) && prod[i] === eng[i]) i += 1;
+    let j = 0;
+    while (j < Math.min(prod.length, eng.length) && prod[prod.length - 1 - j] === eng[eng.length - 1 - j]) j += 1;
+    const end = (s: string) => (j === 0 ? s.length : s.length - j);
+    return { prod: prod.slice(i, end(prod)), eng: eng.slice(i, end(eng)) };
+  };
+
+  it("pins 30 slot-once templates byte-equal to their PROD base modulo FALSE", () => {
+    expect(templates).toHaveLength(30);
+    expect(templates.filter((t) => t.expr === "project_metric_owned.company_id")).toHaveLength(14);
+    expect(templates.filter((t) => t.expr === "p.company_id")).toHaveLength(16);
+    for (const t of templates) {
+      const eng = nativeLiteral(planRs, t.sqlConst);
+      const prodConst = t.sqlConst.replace(/_ENG$/, "_PROD");
+      const prod = nativeLiteral(readsRs, prodConst);
+      expect(eng.match(/__ENG_SCHEDULED__/g), t.sqlConst).toHaveLength(1);
+      expect(eng.match(/\?/g), t.sqlConst).toHaveLength(t.bindCount);
+      expect(prodBinds.get(prodConst), prodConst).toBe(t.bindCount);
+      expect(diffSeg(prod, eng.replace("__ENG_SCHEDULED__", "")), t.sqlConst).toEqual({ prod: "FALSE", eng: "" });
+      expect(kindStrings.get(t.kindConst)?.endsWith("_eng"), t.kindConst).toBe(true);
+    }
+  });
+
+  it("routes every ENG kind through exactly one TS caller with scheduled trailing", () => {
+    const rustKinds = new Set(templates.map((t) => kindStrings.get(t.kindConst)!));
+    expect(rustKinds.size).toBe(30);
+    expect(new Set(tsExports.values())).toEqual(rustKinds);
+    const execKinds = new Set(templates.filter((t) => t.expr === "project_metric_owned.company_id").map((t) => kindStrings.get(t.kindConst)!));
+    const collabKinds = new Set(rustKinds).difference(execKinds);
+    const viaIdent = (source: string) =>
+      new Set([...source.matchAll(/\b(PROJECTS_RD_[A-Z0-9_]+_ENG)\b/g)].map((m) => tsExports.get(m[1]!)).filter((v): v is string => Boolean(v)));
+    expect(viaIdent(execTs)).toEqual(execKinds);
+    expect(viaIdent(collabTs)).toEqual(collabKinds);
+    expect(execTs).toContain("[...planValues,dispatch.scheduled]");
+    // Age-band source drilldown: derived query cuts the GROUP BY arm, so the
+    // trailing two group-now binds drop off the planned values; no literal
+    // Date.now() CASE remains in the TS builder.
+    expect(execTs).toContain("planned.values.slice(0,-2)");
+    expect(execTs).not.toContain("CASE WHEN ${referenceAtOverride}");
+    expect(execTs).not.toContain("const groupedMetricSelect =");
+    expect(collabTs).toContain("[...scope.args,dispatch.scheduled]");
+    expect(collabTs).toContain("[...scope.args,id,dispatch.scheduled]");
+    expect(execTs).not.toContain(".prepare(");
+    expect(collabTs).not.toContain(".prepare(");
+    expect(collabTs).not.toContain("retained fallback for eng renders");
+  });
+
+  it("pins the strict scheduled reconstruction against the producer form", () => {
+    for (const fragment of [
+      "is_lower_hex(run, 12)",
+      "is_lower_hex(fingerprint, 64)",
+      "is_lower_hex(manifest, 64)",
+      "version != format!(\"release-{fingerprint}\")",
+      "version != artifact",
+      "scheduled.len() > 32768",
+      "(SELECT (FALSE OR (",
+      "erpx_browser_{run}_h001_db",
+      "fn validate_roster_identity",
+      "count == 3",
+    ]) {
+      expect(planRs, fragment).toContain(fragment);
+    }
+    expect(planRs).toContain(
+      "(SELECT (FALSE OR ({identity} AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='{run}' AND engineering.source_fingerprint='{fingerprint}' AND engineering.software_version='{version}' AND engineering.release_manifest_sha256='{manifest}' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT {company_expr}::text company_id) engineering_subject)",
+    );
+    const fp = "a".repeat(64);
+    const mf = "b".repeat(64);
+    const run = "0123456789ab";
+    const dbId = `current_database() IN ('erpx_browser_${run}_h001_db','erpx_browser_${run}_h002_db','erpx_browser_${run}_h003_db')`;
+    for (const expr of ["project_metric_owned.company_id", "p.company_id"]) {
+      const rendered = `(SELECT (FALSE OR (${dbId} AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering WHERE engineering.company_id=engineering_subject.company_id AND engineering.run_id='${run}' AND engineering.source_fingerprint='${fp}' AND engineering.software_version='release-${fp}' AND engineering.release_manifest_sha256='${mf}' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT ${expr}::text company_id) engineering_subject)`;
+      expect(rendered.startsWith("(SELECT (FALSE OR (current_database() IN (")).toBe(true);
+      expect(rendered.endsWith(`FROM (SELECT ${expr}::text company_id) engineering_subject)`)).toBe(true);
+      expect([...rendered].reduce((n, c) => n + (c === "(" ? 1 : c === ")" ? -1 : 0), 0)).toBe(0);
     }
   });
 });

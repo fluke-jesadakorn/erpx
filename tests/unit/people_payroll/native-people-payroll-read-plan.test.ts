@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { readFileSync } from 'node:fs';
 vi.mock('server-only', () => ({}));
 import { ppReadConfig, startNativeTransport, wireRequests, type NativeTransport } from '../../support/native-transport/server';
 vi.mock('../../../modules/people-payroll/server/src/adapters/native-pay-group-options', () => ({
@@ -26,6 +27,14 @@ import {
   PEOPLE_PAYROLL_RD_PAYROLL_ITEM_SOURCE_ROWS,
   PEOPLE_PAYROLL_RD_EVALUATION_ENGAGEMENT_TIMEZONE,
   PEOPLE_PAYROLL_RD_EVALUATION_PAY_BASIS_ROW,
+  PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_EXPENSE_NOHR,
+  PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_EXPENSE_HR,
+  PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_PAYROLL_NOHR,
+  PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_PAYROLL_HR,
+  PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_EXPENSE_NOHR,
+  PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_EXPENSE_HR,
+  PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_PAYROLL_NOHR,
+  PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_PAYROLL_HR,
 } from '../../../modules/people-payroll/server/src/adapters/native-people-payroll-read';
 import { leaveLegacyEmployeeFacts } from '../../../modules/people-payroll/server/src/adapters/operations-leave-legacy-facts';
 import { expensePaymentDraftExpenseId, documentPageExpensePaymentSource } from '../../../modules/people-payroll/server/src/adapters/document-page-payment-source';
@@ -538,5 +547,67 @@ describe('native People Payroll caller-unit read plan', () => {
     server.enqueueJson({ data: {} });
     await expect(nativePeoplePayrollReadAll(PEOPLE_PAYROLL_RD_RECORD_SUPPLEMENT_ROWS, ['company', '2026-11', 'THB', 0], db as never))
       .rejects.toMatchObject({ code: 'PEOPLE_PAYROLL_NATIVE_READ_UNAVAILABLE' });
+  });
+
+  it('exposes the financial product entry prod built/eng read kinds with no SQL on the wire', () => {
+    expect(PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_EXPENSE_NOHR).toBe('people_payroll_rd_financial_product_entry_prod_built_expense_nohr');
+    expect(PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_EXPENSE_HR).toBe('people_payroll_rd_financial_product_entry_prod_built_expense_hr');
+    expect(PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_PAYROLL_NOHR).toBe('people_payroll_rd_financial_product_entry_prod_built_payroll_nohr');
+    expect(PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_PAYROLL_HR).toBe('people_payroll_rd_financial_product_entry_prod_built_payroll_hr');
+    expect(PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_EXPENSE_NOHR).toBe('people_payroll_rd_financial_product_entry_prod_eng_expense_nohr');
+    expect(PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_EXPENSE_HR).toBe('people_payroll_rd_financial_product_entry_prod_eng_expense_hr');
+    expect(PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_PAYROLL_NOHR).toBe('people_payroll_rd_financial_product_entry_prod_eng_payroll_nohr');
+    expect(PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_PAYROLL_HR).toBe('people_payroll_rd_financial_product_entry_prod_eng_payroll_hr');
+    for (const kind of [
+      PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_EXPENSE_NOHR,
+      PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_EXPENSE_HR,
+      PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_PAYROLL_NOHR,
+      PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_PAYROLL_HR,
+      PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_EXPENSE_NOHR,
+      PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_EXPENSE_HR,
+      PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_PAYROLL_NOHR,
+      PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_PAYROLL_HR,
+    ]) expect(kind).not.toMatch(/SELECT|INSERT|UPDATE|DELETE/);
+  });
+
+  it('transports financial built binds and the eng trailing attestation value unchanged', async () => {
+    plan('SELECT 1 AS row');
+    const { db, bound, prepared } = fakeDb();
+    const binds24 = Array.from({ length: 24 }, (_, i) => `v${i}`);
+    const binds28 = Array.from({ length: 28 }, (_, i) => `h${i}`);
+    const fragment = '(identity AND EXISTS(SELECT 1 FROM engineering_verification_contexts engineering))';
+
+    await nativePeoplePayrollReadAll(PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_EXPENSE_NOHR, binds24, db as never);
+    await nativePeoplePayrollReadAll(PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_PAYROLL_HR, [...binds28, fragment], db as never);
+
+    expect(bodies).toEqual([
+      { kind: PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_EXPENSE_NOHR, values: binds24 },
+      { kind: PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_PAYROLL_HR, values: [...binds28, fragment] },
+    ]);
+    expect(bound).toEqual([binds24, [...binds28, fragment]]);
+    expect(prepared).toEqual(['SELECT 1 AS row', 'SELECT 1 AS row']);
+  });
+
+  it('financial product entry dispatch keeps no TS SQL builder for the prod shapes', () => {
+    const entry = readFileSync(
+      new URL('../../../modules/people-payroll/server/src/adapters/financial-product-entry.ts', import.meta.url), 'utf8');
+    expect(entry).not.toContain('SELECT ');
+    expect(entry).not.toContain('.prepare(');
+    expect(entry).not.toContain('company_feature_rollouts');
+    expect(entry).not.toContain('company_release_acceptances');
+    expect(entry).not.toContain('engineering_verification_contexts');
+    for (const name of [
+      'PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_EXPENSE_NOHR',
+      'PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_EXPENSE_HR',
+      'PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_PAYROLL_NOHR',
+      'PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_PAYROLL_HR',
+      'PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_EXPENSE_NOHR',
+      'PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_EXPENSE_HR',
+      'PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_PAYROLL_NOHR',
+      'PEOPLE_PAYROLL_RD_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_PAYROLL_HR',
+    ]) expect(entry).toContain(name);
+    expect(entry).toContain('[...binds,engPredicates[0]]');
+    expect(entry).toContain('PEOPLE_PAYROLL_NATIVE_READ_UNAVAILABLE');
+    expect(entry.match(/nativePeoplePayrollReadAll</g) ?? []).toHaveLength(2);
   });
 });

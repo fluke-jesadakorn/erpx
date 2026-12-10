@@ -44,3 +44,7 @@ workspace = true
 [[test]]
 name = "public_form_source"
 path = "../../../tests/unit/marketing/rust-public-form-source.test.rs"
+
+[[test]]
+name = "marketing_public_submission_http"
+path = "../../../tests/integration/marketing/rust-marketing-public-submission-http.test.rs"

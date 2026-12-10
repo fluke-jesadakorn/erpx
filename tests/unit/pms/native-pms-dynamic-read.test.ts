@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 const grants = vi.hoisted(() => new Set<string>());
@@ -8,7 +8,8 @@ vi.mock('@erpx/identity-access-ui/lib/permissions', async (importOriginal) => ({
   hasPermission: (_actor: unknown, permission: string) => grants.has(permission),
 }));
 
-import { activeRolloutPredicate } from '../../../modules/pms/server/src/adapters/feature-availability';
+import { activeRolloutPredicate, scheduledFeaturePredicate } from '../../../modules/pms/server/src/adapters/feature-availability';
+import { fillScheduledFeatureFragment, PMS_SCHEDULED_FEATURE_CONTRACT } from '../../../modules/pms/server/src/adapters/native-pms-read';
 import { taskQuery } from '../../../modules/pms/server/src/adapters/pms/home';
 import { executiveMetricSql } from '../../../modules/pms/server/src/adapters/executive-metric-projections';
 import { pmsSocialSourcePurchasePredicate } from '../../../modules/pms/server/src/adapters/social-source-purchases';
@@ -18,6 +19,12 @@ import { PMS_ROLLOUT_ACTIVE_SQL, PMS_ROLLOUT_ENABLED_SQL } from '../../../module
 import { packageClockSql } from '@erpx/commercial-server/public/purchased-capability-sql';
 
 const rust = await readFile(new URL('../../../modules/pms/server/src/adapters/native_read_dynamic_sql.rs', import.meta.url), 'utf8');
+const registry = await readFile(new URL('../../../modules/pms/server/src/adapters/native_read_sql.rs', import.meta.url), 'utf8');
+const rustContract = (name: string) => {
+  const match = registry.match(new RegExp(`pub const ${name}: &str = "([^"]*)";`));
+  if (!match) throw new Error(`MISSING_RUST_SCHEDULED_CONTRACT:${name}`);
+  return match[1]!;
+};
 const constants = new Map<string, string>();
 for (const match of rust.matchAll(/pub const ([A-Z0-9_]+): &str = r#"([\s\S]*?)"#;/g)) constants.set(match[1]!, match[2]!);
 const constant = (name: string) => {
@@ -103,5 +110,86 @@ describe('native PMS dynamic read retirement', () => {
         expect(actual, `${id}:${breakdown}`).toBe(constant(name));
       }
     }
+  });
+});
+
+describe('native PMS scheduled feature fragment contract', () => {
+  const originalNodeEnv = process.env.NODE_ENV;
+  afterEach(() => {
+    if (originalNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = originalNodeEnv;
+  });
+
+  it('shares byte-identical heads with the Rust registry', () => {
+    expect(PMS_SCHEDULED_FEATURE_CONTRACT.exists).toBe(rustContract('PMS_SCHEDULED_FEATURE_EXISTS'));
+    expect(PMS_SCHEDULED_FEATURE_CONTRACT.engineeringWrap).toBe(rustContract('PMS_SCHEDULED_FEATURE_ENG_WRAP'));
+    expect(PMS_SCHEDULED_FEATURE_CONTRACT.activeRollout).toBe(rustContract('PMS_SCHEDULED_ACTIVE_ROLLOUT'));
+  });
+
+  it('fills slots single-pass and fails closed on a missing slot', () => {
+    expect(fillScheduledFeatureFragment('{company}|{module}', { company: '{module}', module: 'legal' })).toBe('{module}|legal');
+    expect(() => fillScheduledFeatureFragment('{company}', {})).toThrowError(
+      expect.objectContaining({ status: 503, code: 'PMS_NATIVE_READ_UNAVAILABLE' }),
+    );
+  });
+
+  it('keeps the non-production TRUE shape and the unbuilt production shapes byte-identical', () => {
+    process.env.NODE_ENV = 'test';
+    expect(scheduledFeaturePredicate('c.id', 'legal')).toBe('TRUE');
+    expect(scheduledFeaturePredicate('x; DROP TABLE y', 'legal')).toBe('TRUE');
+
+    process.env.NODE_ENV = 'production';
+    const active = activeRolloutPredicate('f');
+    expect(active).toBe(
+      fillScheduledFeatureFragment(PMS_SCHEDULED_FEATURE_CONTRACT.activeRollout, { alias: 'f', legal: 'FALSE', prod: 'FALSE' }),
+    );
+    expect(scheduledFeaturePredicate('c.id', 'legal')).toBe(
+      `EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=c.id AND f.module_id='legal' AND ${active})`,
+    );
+    expect(scheduledFeaturePredicate('?', 'operations')).toBe(
+      `EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=? AND f.module_id='operations' AND ${active})`,
+    );
+    expect(scheduledFeaturePredicate('worker_company.id', 'collaboration')).toBe(
+      `EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=worker_company.id AND f.module_id='collaboration' AND ${active})`,
+    );
+    // Registered non-release and unregistered modules are FALSE without an
+    // engineering context in this environment.
+    expect(scheduledFeaturePredicate('c.id', 'agent')).toBe('FALSE');
+    expect(scheduledFeaturePredicate('c.id', 'nope')).toBe('FALSE');
+  });
+
+  it('rejects caller SQL, quoted module ids and dotted aliases in production', () => {
+    process.env.NODE_ENV = 'production';
+    for (const expression of ['c.id OR TRUE', 'c.id; DROP TABLE x', '(SELECT 1)', "c.'id'", 'c.id--', '']) {
+      expect(() => scheduledFeaturePredicate(expression, 'legal'), expression).toThrowError(
+        expect.objectContaining({ status: 503, code: 'PMS_NATIVE_READ_UNAVAILABLE' }),
+      );
+    }
+    for (const moduleId of ["legal' OR '1'='1", 'Legal', 'legal-x', '']) {
+      expect(() => scheduledFeaturePredicate('c.id', moduleId), moduleId).toThrowError(
+        expect.objectContaining({ status: 503, code: 'PMS_NATIVE_READ_UNAVAILABLE' }),
+      );
+    }
+    expect(() => activeRolloutPredicate('f; DROP TABLE x')).toThrowError(
+      expect.objectContaining({ status: 503, code: 'PMS_NATIVE_READ_UNAVAILABLE' }),
+    );
+    expect(() => activeRolloutPredicate('a.b')).toThrowError(
+      expect.objectContaining({ status: 503, code: 'PMS_NATIVE_READ_UNAVAILABLE' }),
+    );
+  });
+
+  it('retires the retained TypeScript scheduled templates from feature-availability', async () => {
+    const read = (name: string) => readFile(new URL(`../../../modules/pms/server/src/adapters/${name}`, import.meta.url), 'utf8');
+    const feature = await read('feature-availability.ts');
+    expect(feature).not.toContain('EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE');
+    expect(feature).not.toContain('FROM (SELECT ${companyExpression}');
+    expect(feature).not.toContain('${companyExpression}');
+    expect(feature).not.toContain("${moduleId}'");
+    expect(feature).toContain('PMS_SCHEDULED_FEATURE_CONTRACT.exists');
+    expect(feature).toContain('PMS_SCHEDULED_FEATURE_CONTRACT.engineeringWrap');
+    expect(feature).toContain('PMS_SCHEDULED_FEATURE_CONTRACT.activeRollout');
+    const bridge = await read('native-pms-read.ts');
+    expect(bridge.split('f.company_id={company}').length - 1).toBe(1);
+    expect(bridge).toContain('fillScheduledFeatureFragment');
   });
 });

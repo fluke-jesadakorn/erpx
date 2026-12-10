@@ -49,8 +49,9 @@ describe('Projects read-tail r23 assignment-authority read pair dedupe', () => {
     expect(defs).toContain('export const projectMemberScopeGuard =');
     expect(defs).toContain('export const projectMemberScopeSql =');
     expect(src('final-root-owner-projection-sources.ts')).toContain('const quotedProjection =');
-    expect(src('collaboration-home-sources.ts')).toContain('const projectsIdTitleOptions =');
-    expect(src('executive-metric-projections.ts')).toContain('const groupedMetricSelect =');
+    expect(src('collaboration-home-sources.ts')).not.toContain('const projectsIdTitleOptions =');
+    expect(src('collaboration-home-sources.ts')).toContain('PROJECTS_RD_SOCIAL_AUDIENCE_OPTIONS_ENF_PROD');
+    expect(src('executive-metric-projections.ts')).not.toContain('const groupedMetricSelect =');
     // Lock guards and purchase boundaries are not edited by this read-only dedupe.
     expect(purchasesLocks()).toBe(true);
   });

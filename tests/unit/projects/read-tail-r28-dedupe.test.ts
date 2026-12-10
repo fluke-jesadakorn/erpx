@@ -31,7 +31,19 @@ describe('Projects read-tail r28 assignment-viewer select-head dedupe', () => {
     const alert = src('scheduled-tasks.ts');
     expect(alert).toContain("import {assignmentViewerSelect} from './read-tail-r28';");
     expect(alert).toContain('LATERAL (${assignmentViewerSelect}project_alert_clock.now_ms) project_alert_viewer');
-    expect(alert).toContain('MATERIALIZED (${assignmentViewerSelect}${packageClockSql} now_ms FROM assignments g');
+    // Former MATERIALIZED viewer CTE retired to the native authority read:
+    // viewer head + task tail in Rust, 6 binds [assignment,user,company,
+    // version,task,company] at both scheduled-tasks call sites.
+    expect(alert).toContain('PROJECTS_RD_ALERT_RECIPIENT_ASSIGNMENTS');
+    expect(alert).toContain('PROJECTS_RD_TASK_ALERT_AUTHORITY');
+    expect(alert).toContain('[candidate.id,target.userId,target.companyId,candidate.version,target.id,target.companyId]');
+    expect(alert).toContain('[assignment.id,target.userId,target.companyId,assignment.version,target.id,target.companyId]');
+    expect(alert).not.toContain('MATERIALIZED (${assignmentViewerSelect}${packageClockSql} now_ms FROM assignments g');
+    expect(alert).not.toContain('packageClockSql');
+    const native = src('native_read_sql.rs');
+    expect(native).toContain('RD_TASK_ALERT_AUTHORITY: &str = "projects_rd_task_alert_authority"');
+    expect(native).toContain('g.version=?) project_alert_viewer WHERE t.id=? AND t.company_id=?');
+    expect(native).toContain('READ_TASK_ALERT_AUTHORITY: NativeReadStatement = NativeReadStatement { kind: RD_TASK_ALERT_AUTHORITY, sql: SQL_TASK_ALERT_AUTHORITY, bind_count: 6 }');
     expect(alert).not.toContain('LATERAL (SELECT g.id assignment_id,g.user_id,g.role,project_alert_clock.now_ms');
     expect(alert).not.toContain('MATERIALIZED (SELECT g.id assignment_id,g.user_id,g.role,${packageClockSql} now_ms');
   });
@@ -53,7 +65,7 @@ describe('Projects read-tail r28 assignment-viewer select-head dedupe', () => {
     expect(src('package-obligations.ts')).toContain('export const projectPackageActualProof=');
     expect(src('package-obligations.ts')).toContain('export const projectAssignmentScopeSql=');
     expect(src('package-obligations.ts')).toContain('const tableRowsSql=`SELECT * FROM `;');
-    expect(src('executive-metric-projections.ts')).toContain('const groupedMetricSelect =');
+    expect(src('executive-metric-projections.ts')).not.toContain('const groupedMetricSelect =');
     expect(src('executive-main-evidence-sources.ts')).toContain('PROJECTS_RD_EXEC_DEPENDENCY_SEARCH_OPEN');
     expect(src('executive-main-evidence-sources.ts')).not.toContain('const projectDependencyBlockerLateral =');
     expect(src('native_read_sql.rs')).toContain("SELECT jsonb_agg(jsonb_build_object('id',pr.id,'title',pr.title,'state',pr.state,'version',pr.version) ORDER BY pr.due_at,pr.title) items");
@@ -81,7 +93,7 @@ describe('Projects read-tail r28 assignment-viewer select-head dedupe', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(88);
-    expect(total).toBe(35); // Native allocation decisions resolve the project in Rust.
+    expect(total).toBe(30); // Native allocation decisions resolve the project in Rust.
   });
 });
 

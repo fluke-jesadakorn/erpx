@@ -34,7 +34,8 @@ describe('Agent read-tail r25 dedupe (BEFORE=49)', () => {
     expect(agentMonthlyUnionCountSql('U', 'calls')).toBe(calls);
     const helper = await src('adapters/read-tail-r25-source-sql.ts');
     expect(helper).toContain("alias: '' | 'calls' = ''");
-    expect(helper.match(/SELECT /g)).toHaveLength(1);
+    expect(helper).toContain("agentMonthlyUnionCountHeadSql('count', union, alias)");
+    expect(helper.match(/SELECT /g)).toBeNull();
   });
 
   it('collaboration AI sources delegates the fixed guard to the native registry', async () => {
@@ -70,7 +71,7 @@ describe('Agent read-tail r25 dedupe (BEFORE=49)', () => {
     expect(gov).toContain('AGENT_GUARD_APPROVED_POLICY');
   });
 
-  it('KPI: TS SELECT tokens in modules/agent/server/src drop from 49 to 8', async () => {
-    expect(await agentSelectCount(new URL('../../../modules/agent/server/src/', import.meta.url))).toBe(8);
+  it('KPI: TS SELECT tokens in modules/agent/server/src drop from 49 to 7', async () => {
+    expect(await agentSelectCount(new URL('../../../modules/agent/server/src/', import.meta.url))).toBe(7);
   });
 });

@@ -9,6 +9,12 @@ vi.mock('@erpx/operations-server/adapters/record-purchases',()=>({
 vi.mock('@erpx/operations-server/adapters/routine-source-read',()=>({
   routineSourceReadScope:vi.fn(async()=>({where:'TRUE',args:[]})),
 }));
+vi.mock('@erpx/operations-server/public/evaluation-source-policy',()=>({
+  evaluationOrdinaryTaskReadScope:vi.fn(async()=>({where:'TRUE',args:[]})),
+}));
+vi.mock('@erpx/projects-server/public/people-evaluation-facts',()=>({
+  peopleEvaluationProjectTaskReadScope:vi.fn(async()=>({where:'TRUE',args:[]})),
+}));
 import {
   nativeOperationsLock,
   OPERATIONS_LOCK_LEGACY_ROUTINE_SOURCES,
@@ -29,6 +35,9 @@ import {routineSourceReadScope} from '@erpx/operations-server/adapters/routine-s
 import {readExecutiveMetricProjection} from '../../../modules/operations/server/src/adapters/executive-metric-projections';
 import {executiveMainEvidenceSources} from '../../../modules/operations/server/src/adapters/executive-main-evidence-sources';
 import {nativeOperationsFragment2ReadSql} from '../../../modules/operations/server/src/adapters/native-operations-read';
+import {evaluationOrdinaryTaskReadScope} from '@erpx/operations-server/public/evaluation-source-policy';
+import {peopleEvaluationProjectTaskReadScope} from '@erpx/projects-server/public/people-evaluation-facts';
+import {peopleEvaluationTaskSourceImage,peopleEvaluationStaffWorkFacts} from '../../../modules/operations/server/src/adapters/people-evaluation-work-facts';
 
 const config=(overrides:Record<string,unknown>={})=>JSON.stringify({
   privateBaseUrl:'http://127.0.0.1:44993',
@@ -435,8 +444,11 @@ describe('native Operations caller-unit plans',()=>{
     expect(facts).toContain('OPERATIONS_RD_EXEC_MAIN_EVIDENCE_READ_BRANCH_ESC_FRAG_NA');
     expect(facts).toContain('SEARCH_FRAG_NA_KINDS');
     expect(facts).toContain('READ_FRAG_NA_KINDS');
+    expect(facts).toContain('evidenceFragmentUnavailable');
+    expect(facts).not.toContain("nativeOperationsFragmentReadAll<OperationsEvidenceRow>('',");
+    expect(facts).not.toContain("nativeOperationsFragmentReadFirst<OperationsEvidenceRow>('',");
   });
-  it('dispatches executive-main-evidence non-TRUE purchases through fragment kinds and falls back otherwise',async()=>{
+  it('dispatches executive-main-evidence non-TRUE purchases through fragment kinds and fails closed otherwise',async()=>{
     const purchaseMock=vi.mocked(workTaskProjectionReadScope) as any;
     const previous=process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG;
     const previousNodeEnv=process.env.NODE_ENV;
@@ -491,16 +503,133 @@ describe('native Operations caller-unit plans',()=>{
       await expect(run('open-operations-exceptions','',null,actor,{where:'t.x=?; DROP TABLE t',args:[null]})).rejects.toMatchObject({status:503});
       out=await run('open-operations-exceptions','',null,actor,{where:'EXISTS(company_feature_rollouts)',args:[]});
       expect(out.kinds).toEqual(['operations_rd_exec_main_evidence_search_dept_open_q0c0_frag','operations_rd_exec_main_evidence_read_dept_open_frag']);
-      out=await run('open-operations-exceptions','',null,actor,{where:'EXISTS(engineering_subject)',args:[]});
-      expect(out.kinds).toEqual(['','']);
-      out=await run('open-operations-exceptions','',null,actor,{where:'EXISTS(engineering_subject)',args:[]},true);
-      expect(out.kinds).toEqual(['','']);
-      out=await run('open-operations-exceptions','',null,actor,{where:'t.x=?',args:[null,null]});
-      expect(out.kinds).toEqual(['','']);
+      // Gate-rejected classes (engineering marker without prod+eng
+      // context, placeholder/bind mismatch) fail closed locally with the
+      // bridge-identical 503 and never reach the planner (no '' kind fetch).
+      await expect(run('open-operations-exceptions','',null,actor,{where:'EXISTS(engineering_subject)',args:[]})).rejects.toMatchObject({status:503,code:'OPERATIONS_NATIVE_READ_UNAVAILABLE'});
+      expect(fetchBodies).toHaveLength(0);
+      await expect(run('open-operations-exceptions','',null,actor,{where:'EXISTS(engineering_subject)',args:[]},true)).rejects.toMatchObject({status:503,code:'OPERATIONS_NATIVE_READ_UNAVAILABLE'});
+      expect(fetchBodies).toHaveLength(0);
+      await expect(run('open-operations-exceptions','',null,actor,{where:'t.x=?',args:[null,null]})).rejects.toMatchObject({status:503,code:'OPERATIONS_NATIVE_READ_UNAVAILABLE'});
+      expect(fetchBodies).toHaveLength(0);
+      await expect(run('open-operations-exceptions','',null,actor,{where:'',args:[]})).rejects.toMatchObject({status:503,code:'OPERATIONS_NATIVE_READ_UNAVAILABLE'});
+      expect(fetchBodies).toHaveLength(0);
     }finally{
       fetchMock.mockRestore();
       vi.unstubAllEnvs();
       purchaseMock.mockResolvedValue({where:'TRUE',args:[]});
+      if(previous===undefined)delete process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG;else process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG=previous;
+    }
+  });
+  it('dispatches every executive-main-evidence vis/metric/query/cursor shape through fragment kinds for non-TRUE purchases',async()=>{
+    const purchaseMock=vi.mocked(workTaskProjectionReadScope) as any;
+    const previous=process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG;
+    process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG=JSON.stringify({privateBaseUrl:'http://127.0.0.1:3999',timeoutMs:1000,holdings:[{origin:'https://acme.jesadakorn.com',holdingSlug:'acme',holdingId:'h1',companyId:'company-1'}]});
+    const fetchBodies:any[]=[];
+    const fetchMock=vi.spyOn(globalThis,'fetch').mockImplementation(async(_url:any,init:any)=>{
+      const body=JSON.parse(String(init.body));
+      fetchBodies.push(body);
+      return new Response(JSON.stringify({data:{statements:[{sql:'SELECT 1',values:body.values}]}}),{status:200,headers:{'content-type':'application/json'}});
+    });
+    const baseActor={userId:'user-1',assignmentId:'assignment-1',role:'holding_owner',companyId:'company-1',branchId:'branch-1',departmentId:'dept-1',holdingId:'h1',holdingSlug:'acme',holdingName:'Acme',name:'T',email:'t@x',scope:{kind:'holding'},assignmentScope:'holding',inherited:false,modules:[],assignments:[],workspaces:[]} as never;
+    const filters={from:'2026-01-01',to:'2026-01-31',currency:'USD'};
+    const stub:any={prepare(sql:string){const st:any={sql,values:[] as unknown[],bind(...v:unknown[]){st.values=v;return st;},async all(){return{results:[]};},async first(){return null;}};return st;},batch:vi.fn(async()=>[{results:[],success:true,meta:{changes:0,duration:0}}])};
+    // Representative non-TRUE purchase fragments for the shadow/enforced
+    // web classes: kind selection is fragment-invariant (the fragment
+    // splices verbatim at the Rust marker), so each shape must land on
+    // the same _frag/_frag_na kind with the predicate passed through.
+    const purchases=[
+      {where:'(w.x=? AND w.y=?)',args:['a','b']},
+      {where:'(e.x=? AND e.y=? AND e.z=? AND e.w=?)',args:[1,2,3,4]},
+      {where:'EXISTS(company_feature_rollouts)',args:[] as unknown[]},
+    ];
+    const metrics=[['open-operations-exceptions','OPEN',24],['exception-resolution-time','RTIME',25],['operations-escalations','ESC',26]] as const;
+    const ev=executiveMainEvidenceSources(stub);
+    try{
+      for(const purchase of purchases){
+        purchaseMock.mockResolvedValue(purchase);
+        for(const assigned of [true,false]){
+          for(const dept of [true,false]){
+            const act:any={...(baseActor as any),assignmentId:assigned?'assignment-1':'',departmentId:dept?'dept-1':null};
+            const vis=dept?'dept':'branch';
+            for(const [metric,short,readBase] of metrics){
+              const na=assigned?0:-1;
+              fetchBodies.length=0;
+              await ev.factsReadOperationsEvidence(act,1700000000000,metric as never,filters,'task-1');
+              expect(fetchBodies.map(b=>b.kind)).toEqual([`operations_rd_exec_main_evidence_read_${vis}_${short.toLowerCase()}${assigned?'_frag':'_frag_na'}`]);
+              expect(fetchBodies[0].runtimePredicate).toBe(purchase.where);
+              expect(fetchBodies[0].values).toHaveLength(readBase+na+purchase.args.length);
+              for(const query of ['', 'abc']){
+                for(const cursor of [null,{sortAt:5,id:'t1'}]){
+                  fetchBodies.length=0;
+                  await ev.factsSearchOperationsEvidence(act,1700000000000,metric as never,{filters,query,limit:10,metric:metric as never},cursor);
+                  const q=query?1:0,c=cursor?1:0;
+                  expect(fetchBodies.map(b=>b.kind)).toEqual([`operations_rd_exec_main_evidence_search_${vis}_${short.toLowerCase()}_q${q}c${c}${assigned?'_frag':'_frag_na'}`]);
+                  expect(fetchBodies[0].runtimePredicate).toBe(purchase.where);
+                  expect(fetchBodies[0].values).toHaveLength(readBase+na+q+(c?2:0)+purchase.args.length);
+                }
+              }
+            }
+          }
+        }
+      }
+      // TRUE purchase: flat kind with assignment, frag_na without.
+      purchaseMock.mockResolvedValue({where:'TRUE',args:[]});
+      fetchBodies.length=0;
+      await ev.factsSearchOperationsEvidence(baseActor,1700000000000,'open-operations-exceptions',{filters,query:'',limit:10,metric:'open-operations-exceptions'},null);
+      expect(fetchBodies.map(b=>b.kind)).toEqual(['operations_rd_exec_main_evidence_search_dept_open_q0c0']);
+      expect(fetchBodies[0].runtimePredicate).toBeUndefined();
+      fetchBodies.length=0;
+      await ev.factsSearchOperationsEvidence({...(baseActor as any),assignmentId:''} as never,1700000000000,'open-operations-exceptions',{filters,query:'',limit:10,metric:'open-operations-exceptions'},null);
+      expect(fetchBodies.map(b=>b.kind)).toEqual(['operations_rd_exec_main_evidence_search_dept_open_q0c0_frag_na']);
+      expect(fetchBodies[0].runtimePredicate).toBe('TRUE');
+    }finally{
+      fetchMock.mockRestore();
+      purchaseMock.mockResolvedValue({where:'TRUE',args:[]});
+      if(previous===undefined)delete process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG;else process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG=previous;
+    }
+  });
+  it('passes people-evaluation fragments verbatim and fails gate-rejected fragments closed locally',async()=>{
+    const ordinaryMock=vi.mocked(evaluationOrdinaryTaskReadScope) as any;
+    const projectMock=vi.mocked(peopleEvaluationProjectTaskReadScope) as any;
+    const previous=process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG;
+    process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG=JSON.stringify({privateBaseUrl:'http://127.0.0.1:3999',timeoutMs:1000,holdings:[{origin:'https://acme.jesadakorn.com',holdingSlug:'acme',holdingId:'h1',companyId:'company-1'}]});
+    const fetchBodies:any[]=[];
+    const fetchMock=vi.spyOn(globalThis,'fetch').mockImplementation(async(_url:any,init:any)=>{
+      const body=JSON.parse(String(init.body));
+      fetchBodies.push(body);
+      return new Response(JSON.stringify({data:{statements:[{sql:'SELECT 1',values:body.values}]}}),{status:200,headers:{'content-type':'application/json'}});
+    });
+    const stub:any={prepare(sql:string){const st:any={sql,values:[] as unknown[],bind(...v:unknown[]){st.values=v;return st;},async all(){return{results:[]};},async first(){return null;}};return st;},batch:vi.fn(async()=>[{results:[],success:true,meta:{changes:0,duration:0}}])};
+    const act:any={userId:'user-1',assignmentId:'assignment-1',role:'holding_owner',companyId:'company-1',branchId:'branch-1',departmentId:'dept-1',holdingId:'h1',holdingSlug:'acme'};
+    const scopeWith=(where:string,args:unknown[])=>{ordinaryMock.mockResolvedValue({where,args});projectMock.mockResolvedValue({where:'TRUE',args:[]});};
+    const expectedWhere=(where:string)=>`CASE WHEN evaluation_task.project_id IS NULL THEN (${where}) ELSE (TRUE) END`;
+    try{
+      vi.stubEnv('NODE_ENV','test');
+      scopeWith('(x=?)',['a']);
+      fetchBodies.length=0;
+      await peopleEvaluationTaskSourceImage(stub,act);
+      expect(fetchBodies.map(b=>b.kind)).toEqual(['operations_rd_people_evaluation_task_image_frag']);
+      expect(fetchBodies[0].runtimePredicate).toBe(expectedWhere('(x=?)'));
+      expect(fetchBodies[0].values).toEqual(['a','company-1']);
+      fetchBodies.length=0;
+      await peopleEvaluationStaffWorkFacts(stub).readEvaluationEvidenceSourcesTasksprojectslearning('company-1','user-1',null,null,null,null,null,null,act);
+      expect(fetchBodies.map(b=>b.kind)).toEqual(['operations_rd_people_evaluation_task_rows_frag']);
+      expect(fetchBodies[0].runtimePredicate).toBe(expectedWhere('(x=?)'));
+      expect(fetchBodies[0].values).toHaveLength(9);
+      for(const [where,args] of [['(engineering_subject.x=?)',['a']],['(x=? AND y=?)',['a']],['x;y',[]]] as const){
+        scopeWith(where,[...args]);
+        fetchBodies.length=0;
+        await expect(peopleEvaluationTaskSourceImage(stub,act)).rejects.toMatchObject({status:503,code:'OPERATIONS_NATIVE_READ_UNAVAILABLE'});
+        expect(fetchBodies).toHaveLength(0);
+        await expect(peopleEvaluationStaffWorkFacts(stub).readEvaluationEvidenceSourcesTasksprojectslearning('company-1','user-1',null,null,null,null,null,null,act)).rejects.toMatchObject({status:503,code:'OPERATIONS_NATIVE_READ_UNAVAILABLE'});
+        expect(fetchBodies).toHaveLength(0);
+      }
+    }finally{
+      fetchMock.mockRestore();
+      vi.unstubAllEnvs();
+      ordinaryMock.mockResolvedValue({where:'TRUE',args:[]});
+      projectMock.mockResolvedValue({where:'TRUE',args:[]});
       if(previous===undefined)delete process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG;else process.env.ERPX_NATIVE_OPERATIONS_READ_CONFIG=previous;
     }
   });
@@ -528,6 +657,19 @@ describe('native Operations caller-unit plans',()=>{
     expect(source.split('_frag_na').length-1).toBe(54);
     expect(facts).toContain('OPERATIONS_RD_EXEC_METRIC_EXCEPTION_RESOLUTION_TIME_MONTH_BSCOPE_FRAG_NA');
     expect(facts).toContain('EXEC_METRIC_ESCALATIONS_FRAGMENT_NA_KINDS');
+    // Census: every bridge exec-metric kind is registered in Rust, and
+    // every Rust exec-metric kind is referenced from TS (bridge consts or
+    // string-literal flat kinds); no TS-composed fallback SQL remains.
+    const bridge=adapter('native-operations-read.ts');
+    const bridgeKinds=[...bridge.matchAll(/OPERATIONS_RD_EXEC_METRIC[A-Z0-9_]* = '(operations_rd_exec_metric[A-Za-z0-9_]+)'/g)].map(m=>m[1]);
+    const rustKinds=[...source.matchAll(/pub const RD_EXEC_METRIC[A-Z0-9_]*: &str = "(operations_rd_exec_metric[A-Za-z0-9_]+)"/g)].map(m=>m[1]);
+    expect(bridgeKinds).toHaveLength(102);
+    expect(rustKinds).toHaveLength(124);
+    for(const k of bridgeKinds)expect(rustKinds).toContain(k);
+    const literalKinds=new Set([...facts.matchAll(/'(operations_rd_exec_metric[A-Za-z0-9_]+)'/g)].map(m=>m[1]));
+    for(const k of rustKinds)expect(bridgeKinds.includes(k)||literalKinds.has(k)).toBe(true);
+    expect(facts).not.toContain('let sql');
+    expect(facts).toContain("nativeOperationsReadSql('', values)");
     const recordPurchases=adapter('record-purchases.ts');
     expect(source.split('operations_rd_record_work_probe_notask_').length-1).toBe(4);
     expect(source.split('operations_rd_record_work_probe_task_').length-1).toBe(64);
@@ -547,7 +689,13 @@ describe('native Operations caller-unit plans',()=>{
     expect(source.split('operations_rd_people_evaluation_task_image_frag').length-1).toBe(1);
     expect(source.split('operations_rd_people_evaluation_task_rows_frag').length-1).toBe(1);
     expect(recordPurchases).toContain('probeFragmentKind');
+    expect(recordPurchases).toContain('probeFragmentUnavailable');
+    expect(recordPurchases).not.toContain("nativeOperationsFragmentReadFirst('',");
+    expect(recordPurchases).not.toContain("nativeOperationsFragmentReadFirst<{allowed:unknown}>('',");
     expect(adapter('people-evaluation-work-facts.ts')).toContain('evalFragmentKind');
+    expect(adapter('people-evaluation-work-facts.ts')).toContain('evalFragmentUnavailable');
+    expect(adapter('people-evaluation-work-facts.ts')).not.toContain("nativeOperationsFragmentReadFirst<{image:string}>('',");
+    expect(adapter('people-evaluation-work-facts.ts')).not.toContain("nativeOperationsFragmentReadAll<Row>('',");
     expect(source.split('operations_rd_metric_task_project_probe_wnot_p0_m0_base_unselected').length-1).toBe(1);
     expect(recordPurchases).toContain('OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WSHADOW_P0_M1_AUTH_HR_UNSELECTED');
     expect(source.split('operations_rd_metric_task_project_probe_wenf_p0_m0_base_unselected').length-1).toBe(2);

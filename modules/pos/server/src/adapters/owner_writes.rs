@@ -524,6 +524,11 @@ pub const KINDS: &[&str] = &[
     crate::adapters::read_tail_r34_reads::STARTUP_ENTRY_PROD_BUILT_NONBRANCH,
     crate::adapters::read_tail_r34_reads::STARTUP_ENTRY_PROD_ENG_BRANCH,
     crate::adapters::read_tail_r34_reads::STARTUP_ENTRY_PROD_ENG_NONBRANCH,
+    // Deployment-parameterized startup-entry kinds: typed deployment facts
+    // ride as planner-only trailing values; the r34 planner selects the
+    // dev/prod-unbuilt/prod-built/prod-eng shape (see auto_statement).
+    crate::adapters::read_tail_r34_reads::STARTUP_ENTRY_AUTO_BRANCH,
+    crate::adapters::read_tail_r34_reads::STARTUP_ENTRY_AUTO_NONBRANCH,
     crate::adapters::read_tail_r34_reads::PRODUCT_IMAGE_SOURCE_LOCK,
     crate::adapters::read_tail_r34_reads::PMS_ROLLOUT_FACTS,
     crate::adapters::read_tail_r34_reads::EXEC_POS_SALES_STATUS,
@@ -549,6 +554,9 @@ pub fn supported(kind: &str) -> bool { KINDS.contains(&kind) }
 /// same count `owner_write_statement` enforces. Arity-0 lock kinds (e.g.
 /// `pos_lock_package_obligation_sources`) legitimately carry no values.
 pub fn expected_arity(kind: &str) -> Option<usize> {
+    if let Some(arity) = crate::adapters::read_tail_r34_reads::auto_arity(kind) {
+        return Some(arity);
+    }
     if let Some((binds, eng)) =
         crate::adapters::read_tail_r34_reads::dynamic_binds(kind)
     {
@@ -788,7 +796,7 @@ mod tests {
     use super::*;
     #[test]
     fn every_kind_is_allow_listed_with_parameterized_owner_sql() {
-        assert_eq!(KINDS.len(), 245);
+        assert_eq!(KINDS.len(), 247);
         for kind in KINDS {
             assert!(supported(kind), "kind must be allow listed: {kind}");
             // Dynamic startup-entry kinds are planned (release-stamped /
@@ -800,6 +808,8 @@ mod tests {
                     | crate::adapters::read_tail_r34_reads::STARTUP_ENTRY_PROD_BUILT_NONBRANCH
                     | crate::adapters::read_tail_r34_reads::STARTUP_ENTRY_PROD_ENG_BRANCH
                     | crate::adapters::read_tail_r34_reads::STARTUP_ENTRY_PROD_ENG_NONBRANCH
+                    | crate::adapters::read_tail_r34_reads::STARTUP_ENTRY_AUTO_BRANCH
+                    | crate::adapters::read_tail_r34_reads::STARTUP_ENTRY_AUTO_NONBRANCH
             ) {
                 continue;
             }
@@ -823,6 +833,7 @@ mod tests {
     fn expected_arity_matches_owner_sql_placeholder_counts() {
         use crate::adapters::read_tail_r34_reads::{
             PACKAGE_OBLIGATION_LOCK, PRODUCT_IMAGE_LOCK, PRODUCT_IMAGE_READ,
+            STARTUP_ENTRY_AUTO_BRANCH, STARTUP_ENTRY_AUTO_NONBRANCH,
             STARTUP_ENTRY_PROD_BUILT_BRANCH, STARTUP_ENTRY_PROD_ENG_BRANCH,
         };
         // Arity-0 lock kinds carry no values (LOCK TABLE ... IN SHARE MODE).
@@ -834,6 +845,9 @@ mod tests {
         // Dynamic startup-entry kinds carry planner binds (+1 eng predicate).
         assert_eq!(expected_arity(STARTUP_ENTRY_PROD_BUILT_BRANCH), Some(12));
         assert_eq!(expected_arity(STARTUP_ENTRY_PROD_ENG_BRANCH), Some(13));
+        // Auto kinds carry planner binds plus the two deployment facts.
+        assert_eq!(expected_arity(STARTUP_ENTRY_AUTO_BRANCH), Some(14));
+        assert_eq!(expected_arity(STARTUP_ENTRY_AUTO_NONBRANCH), Some(23));
         assert_eq!(expected_arity("not_a_pos_owner_write"), None);
     }
     /// The retired approval-queue read port is read-only: fixed `SELECT`
@@ -1336,12 +1350,14 @@ mod tests {
                     | crate::adapters::read_tail_r34_reads::STARTUP_ENTRY_PROD_BUILT_NONBRANCH
                     | crate::adapters::read_tail_r34_reads::STARTUP_ENTRY_PROD_ENG_BRANCH
                     | crate::adapters::read_tail_r34_reads::STARTUP_ENTRY_PROD_ENG_NONBRANCH
+                    | crate::adapters::read_tail_r34_reads::STARTUP_ENTRY_AUTO_BRANCH
+                    | crate::adapters::read_tail_r34_reads::STARTUP_ENTRY_AUTO_NONBRANCH
             ) {
                 continue;
             }
             assert!(sql(kind).is_some(), "r34 kind must carry SQL: {kind}");
         }
-        assert_eq!(crate::adapters::read_tail_r34_reads::KINDS.len(), 37);
+        assert_eq!(crate::adapters::read_tail_r34_reads::KINDS.len(), 39);
     }
 
     /// The five synchronous POS lock plans are mounted through the same owner

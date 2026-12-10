@@ -550,7 +550,7 @@ describe('Organization read-tail r30 native cutover — finance starter node lis
       }
     };
     walk(srcRoot);
-    expect(total).toBe(107);
+    expect(total).toBe(97);
     expect(total).toBeLessThan(189);
     // The shared read literal was fully deleted from people-lifecycle-facts.ts
     // after both former consumers moved to the native owner, so the file KPI

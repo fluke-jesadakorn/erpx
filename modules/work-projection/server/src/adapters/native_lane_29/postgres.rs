@@ -11,7 +11,6 @@ use erpx_platform_runtime_server::public::postgres::{
     DatabasePool, PgTransactionError, PgUnitOfWork, TransactionOptions,
 };
 use erpx_platform_shared_server::public::{BusinessError, FailureKind};
-use sha2::{Digest, Sha256};
 use sqlx::Row;
 
 use super::application::{Lane29Future, Lane29Read};
@@ -566,6 +565,7 @@ fn announcement_row(row: &sqlx::postgres::PgRow) -> Result<AnnouncementCandidate
 
 #[cfg(test)]
 fn hash(sql: &str) -> String {
+    use sha2::{Digest, Sha256};
     hex(Sha256::digest(sql.as_bytes()))
 }
 

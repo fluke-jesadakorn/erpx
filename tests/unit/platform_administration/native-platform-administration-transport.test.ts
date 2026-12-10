@@ -808,6 +808,15 @@ describe('native Admin API route retirement', () => {
     'apps/compat/src/app/api/v1/holdings/[holdingSlug]/billing/forecast/route.ts',
   ];
 
+  it('keeps the duplicate feature-admin native platform executive client deleted', () => {
+    for (const file of [
+      'packages/feature-admin/src/public/native-platform-executive.ts',
+      'modules/feature-admin/src/public/native-platform-executive.ts',
+      'products/admin/ui/src/public/native-platform-executive.ts',
+    ])
+      expect(existsSync(new URL(`../../../${file}`, import.meta.url)), file).toBe(false);
+  });
+
   it('keeps the eleven retired handlers and every app re-export unresolvable', () => {
     expect(retiredFiles).toHaveLength(11);
     for (const file of [...retiredFiles, ...appReexports])

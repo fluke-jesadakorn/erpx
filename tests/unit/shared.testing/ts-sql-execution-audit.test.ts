@@ -54,6 +54,25 @@ describe('TypeScript SQL execution audit', () => {
     expect(audit(root)).toEqual([]);
   });
 
+  test('resolves @erpx owner aliases for imports, named re-exports and star re-exports', () => {
+    const root = fixture();
+    const src = join(root, 'modules/demo/server/src');
+    writeFileSync(join(src, 'alias-caller.ts'), "import { head } from '@erpx/demo-server/renderer';\nexport const read = (db: { prepare(sql: string): unknown }) => db.prepare(head());\n");
+    writeFileSync(join(src, 'public.ts'), "export { head } from '@erpx/demo-server/renderer';\n");
+    writeFileSync(join(src, 'public-caller.ts'), "import { head } from '@erpx/demo-server/public';\nexport const read = (db: { prepare(sql: string): unknown }) => db.prepare(head());\n");
+    writeFileSync(join(src, 'star.ts'), "export * from '@erpx/demo-server/renderer';\n");
+    writeFileSync(join(src, 'star-caller.ts'), "import { head } from '@erpx/demo-server/star';\nexport const read = (db: { prepare(sql: string): unknown }) => db.prepare(head());\n");
+    writeFileSync(join(src, 'clean.ts'), "export const label = 'demo';\n");
+    writeFileSync(join(src, 'clean-caller.ts'), "import { label } from '@erpx/demo-server/clean';\nexport const read = (db: { prepare(sql: string): unknown }) => db.prepare(label);\n");
+    expect(audit(root).map(row => [row.path.split('/').pop(), row.kind])).toEqual([
+      ['alias-caller.ts', 'json-renderer'],
+      ['caller.ts', 'json-renderer'],
+      ['literal.ts', 'literal'],
+      ['public-caller.ts', 'json-renderer'],
+      ['star-caller.ts', 'json-renderer'],
+    ]);
+  });
+
   test('flags native plan/value SQL and destructured renderer bindings, but not name collisions inside strings', () => {
     const root = fixture();
     const src = join(root, 'modules/demo/server/src');

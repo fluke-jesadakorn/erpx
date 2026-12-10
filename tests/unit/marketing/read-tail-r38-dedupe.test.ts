@@ -63,7 +63,7 @@ describe('marketing form/content asset read-head dedupe (r38)', () => {
 
   it('leaves locks, settlement receipts and native read ports untouched', async () => {
     expect(await src('public-form.ts')).toContain('nativeMarketingLock(MARKETING_LK_FORM_CONTENT');
-    expect(await src('public-submission.ts')).toContain('nativeMarketingLock(MARKETING_LK_FORM_VERSIONED');
+    expect(await src('public-submission.ts')).toContain('submitNativeMarketingPublicSubmission');
     const obligations = await src('package-obligations.ts');
     expect(obligations).toContain("command.operation='marketing.asset.activate'");
     expect(obligations).toContain('nativeMarketingLock(MARKETING_LK_PACKAGE_OBLIGATION');

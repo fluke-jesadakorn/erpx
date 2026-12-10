@@ -129,3 +129,237 @@ fn native_projection_predicate_matches_the_ts_runone_exclusion() {
         );
     }
 }
+
+#[test]
+fn runone_failure_record_warns_by_name_and_still_logs_job_failed() {
+    let jobs = source("platform/runtime/server/src/adapters/runtime/jobs.ts");
+
+    let failed_call = "runtimeJobEffects(write, undefined, holdingId).failed(Date.now()+Math.min(60_000,1000*2**Math.min(row.attempts,6)),String(code).slice(0,64),row.attempts>=6?Date.now():null,row.id,row.lease_token)";
+    let failed_at = jobs.find(failed_call).expect("failure-record call must be retained");
+    let ack_warn = jobs
+        .find("event:'job_failure_record_failed',holdingId,eventId:row.id")
+        .expect("failure-record failure must warn by name");
+    let job_failed = jobs
+        .find("event:'job_failed',holdingId,eventId:row.id,attempt:row.attempts,code")
+        .expect("original job_failed log must be retained");
+    assert!(
+        failed_at < ack_warn && ack_warn < job_failed,
+        "a failed failure-record warns by name and never loses the job_failed log"
+    );
+    assert!(
+        jobs.contains("await handler(env,message);"),
+        "handler execution must be retained"
+    );
+    assert!(
+        jobs.contains("runtimeJobEffects(write, undefined, holdingId).complete(Date.now(),Date.now(),row.id,row.lease_token)"),
+        "completion ack must be retained"
+    );
+}
+
+#[test]
+fn scheduled_sweep_isolates_each_named_drain() {
+    let jobs = source("platform/runtime/server/src/adapters/runtime/jobs.ts");
+
+    assert!(
+        jobs.contains("const drain=async(event:string,holdingId:string,task:()=>Promise<unknown>)"),
+        "scheduledWork must isolate drains through one named helper"
+    );
+    for event in [
+        "people_lifecycle_failed",
+        "finance_due_drafts_failed",
+        "payroll_schedules_failed",
+        "payroll_scheduled_previews_failed",
+        "roster_coverage_failed",
+        "inbox_notices_failed",
+        "calendar_reminders_failed",
+        "inbox_metrics_failed",
+        "beta_cleanup_failed",
+    ] {
+        assert!(
+            jobs.contains(&format!("drain('{event}',slot.id")),
+            "{event} drain must warn by name instead of aborting the sweep"
+        );
+    }
+    for retained in [
+        "leave_accruals_failed",
+        "web_push_work_failed",
+        "evaluation_ai_failed",
+        "finance_ai_failed",
+        "executive_generation_failed",
+        "social_agent_failed",
+    ] {
+        assert!(
+            jobs.contains(retained),
+            "{retained} isolation must be retained"
+        );
+    }
+    for call in [
+        "drainPeopleLifecycle(registeredResources(env,slot.id).write as PostgresDatabase)",
+        "drainFinanceDueDrafts(write,slot.id)",
+        "drainPayrollSchedules(write)",
+        "drainPayrollScheduledPreviews(write)",
+        "escalateRosterCoverage(write)",
+        "drainInboxNotices(write)",
+        "drainCalendarReminders(write as PostgresDatabase)",
+        "inboxOperationalMetrics(write,inboxFailedScope(slot.id))",
+        "cleanupBetaResources(write,files,slot.id)",
+    ] {
+        assert!(jobs.contains(call), "drain call changed: {call}");
+    }
+}
+
+#[test]
+fn remaining_sweeps_isolate_each_named_drain() {
+    let jobs = source("platform/runtime/server/src/adapters/runtime/jobs.ts");
+
+    assert!(
+        jobs.contains("async function isolate(event:string,holdingId:string|undefined,task:()=>Promise<unknown>)"),
+        "remaining sweeps must isolate drains through one named helper"
+    );
+    for event in [
+        "account_invitation_promotion_failed",
+        "account_invitation_delivery_failed",
+        "account_recovery_delivery_failed",
+        "directory_operations_failed",
+        "provisioning_failed",
+        "pos_queue_failed",
+        "expense_ai_failed",
+        "billing_failed",
+        "billing_evidence_scans_failed",
+        "pms_failed",
+        "pms_booking_payments_failed",
+        "pms_stripe_payments_failed",
+        "pms_booking_emails_failed",
+    ] {
+        assert!(
+            jobs.contains(&format!("isolate('{event}',")),
+            "{event} drain must warn by name instead of aborting the sweep"
+        );
+    }
+    for call in [
+        "promoteAccountInvitationDeliveries(control,registeredResources(env,slot.id).write,slot.id)",
+        "deliverAccountInvitation(control,env)",
+        "deliverAccountRecovery(control,env as JobEnv&{BETTER_AUTH_SECRET:string})",
+        "drainDirectoryOperations(db)",
+        "drainProvisioning(db)",
+        "drainPos(registeredResources(env,slot.id).write as PostgresDatabase,slot.id)",
+        "drainExpenseAi(write, files, env)",
+        "drainBilling(env as import(\"@erpx/billing-server/public/billing-jobs\").BillingJobEnv)",
+        "drainPms(db)",
+        "drainPmsStripePayments(db)",
+        "deliverBookingEmails(db,",
+    ] {
+        assert!(jobs.contains(call), "drain call changed: {call}");
+    }
+}
+
+#[test]
+fn sweep_perimeters_warn_by_name_and_continue() {
+    let jobs = source("platform/runtime/server/src/adapters/runtime/jobs.ts");
+    let launcher = source("scripts/local/jobs.ts");
+
+    // Slot resolution: one beta slot's control-DB check warns and skips only
+    // that slot instead of aborting every sweep that resolves slots.
+    assert!(
+        jobs.contains("event:'beta_slot_check_failed',holdingId:slot.id"),
+        "beta slot check must warn by name"
+    );
+    // Per-Holding setup outside each drain is isolated by name.
+    for event in [
+        "directory_holding_failed",
+        "scheduled_holding_failed",
+        "pms_holding_failed",
+    ] {
+        assert!(
+            jobs.contains(&format!("isolate('{event}',slot.id")) || jobs.contains(&format!("event:'{event}',holdingId:slot.id")),
+            "{event} perimeter must warn by name instead of aborting the sweep"
+        );
+    }
+    // The billing heartbeat tail is a named drain like the billing drains.
+    assert!(
+        jobs.contains("isolate('billing_heartbeat_failed',undefined,"),
+        "billing heartbeat must warn by name instead of aborting the sweep"
+    );
+    // Attachment cleanup only advances its hourly cadence when every due
+    // cleanup succeeded, so a failed Holding retries on the next pulse.
+    assert!(
+        jobs.contains("if (cleanupDue && cleaned && !cleanupFailed) attachmentCleanupAt = Date.now();"),
+        "attachment cleanup cadence must not skip a failed Holding"
+    );
+    // Expense-AI resource resolution happens inside the named isolation.
+    assert!(
+        jobs.contains("await isolate('expense_ai_failed',slot.id,async()=>{const { write, files } = registeredResources(env, slot.id);await drainExpenseAi(write, files, env);});"),
+        "expense AI resources must resolve inside the named drain"
+    );
+    // Launcher main loop: a failed scheduled sweep keeps its cadence and
+    // never skips the slot loop; one slot's claim failure never starves
+    // the slots behind it.
+    assert!(
+        launcher.contains("event:'scheduled_iteration_failed'"),
+        "scheduled sweep failure must warn by name in the launcher"
+    );
+    assert!(
+        launcher.contains("try{await scheduledWork(env);}catch"),
+        "scheduled sweep must be isolated from the slot loop"
+    );
+    assert!(
+        launcher.contains("event:'slot_iteration_failed',holdingId:slot.id"),
+        "slot failure must warn by name in the launcher"
+    );
+    assert!(
+        launcher.contains("await runOne(env,slot.id,undefined,nativeOutboxQuarantine)"),
+        "the retained loop must keep the reviewed exclusion argument"
+    );
+}
+
+#[test]
+fn sweep_imports_and_launcher_pulses_warn_with_code() {
+    let jobs = source("platform/runtime/server/src/adapters/runtime/jobs.ts");
+    let launcher = source("scripts/local/jobs.ts");
+
+    // The directory control-block import must not abort the per-Holding
+    // directory drains below it.
+    assert!(
+        jobs.contains("isolate('account_invitation_import_failed',undefined,"),
+        "directory delivery import must warn by name instead of aborting the sweep"
+    );
+    // Recovery delivery must sit outside the invitation-import isolation, so
+    // a failed invitation-module load warns once and recovery still runs.
+    let import_block_end = jobs
+        .find("deliverAccountInvitation(control,env);});\n    });")
+        .expect("invitation delivery drain must stay inside the import isolation");
+    let recovery = jobs
+        .find("isolate('account_recovery_delivery_failed',undefined,")
+        .expect("recovery delivery must warn by name");
+    assert!(
+        recovery > import_block_end,
+        "recovery delivery must run outside the invitation-import isolation"
+    );
+    // PMS routing-origin resolution happens inside the per-Holding isolation.
+    assert!(
+        jobs.contains("async()=>{const holdingOrigins="),
+        "PMS origins must resolve inside the named Holding isolation"
+    );
+    // A failed attachment-service load warns by name and ends that pulse
+    // instead of escaping as an unnamed iteration failure.
+    assert!(
+        jobs.contains("event:'attachment_import_failed'"),
+        "attachment import must warn by name"
+    );
+    // Every launcher pulse reports the failure code, never a bare event.
+    for event in [
+        "legal_iteration_failed",
+        "attachment_iteration_failed",
+        "expense_ai_iteration_failed",
+        "jobs_heartbeat_failed",
+    ] {
+        assert!(
+            launcher.contains(&format!("event:'{event}',code:")),
+            "{event} pulse must report the failure code"
+        );
+        assert!(
+            !launcher.contains(&format!("{{\"event\":\"{event}\"}}")),
+            "{event} pulse must not swallow the failure code"
+        );
+    }
+}

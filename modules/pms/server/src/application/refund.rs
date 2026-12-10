@@ -12,22 +12,35 @@ use crate::domain::refund::{
     PmsRefundPrior, PmsRefundRequest, PmsRefundRequestContext, PmsRefundResult, PmsRefundSelection,
     PmsRefundSource, account_facts, apply_refund_liability, apply_refund_settle,
     apply_unallocated_receipt, conflict, forbidden, invalid, not_found, parse_parts, parts_json,
-    plan_refund_request, require_finance_scope, require_independent_approval,
-    require_online_accounting, require_unallocated_receipt, require_verified_receipt,
+    plan_refund_request, require_finance_scope, require_online_accounting,
+    require_unallocated_receipt, require_verified_receipt,
     reserve_refund, unavailable, valid_reason,
 };
-use crate::domain::room_board::{PmsBoardActor, PmsRecord, record_not_found};
+use crate::domain::room_board::{PmsBoardActor, PmsRecord, cp_len, ecma_trim, record_not_found};
 use erpx_platform_shared_server::public::BusinessError;
 
 /// One verified provider refund result.
 pub trait PmsRefundProvider: Send + Sync {
-    /// Query one provider refund for the original payment.
+    /// Query one provider refund for the original payment. Return the raw
+    /// provider facts (amount, currency when present, status, and the
+    /// `pms_booking_payment_id` / `pms_booking_refund_id` metadata); the
+    /// domain layer validates them against the approved request exactly as
+    /// the retained TS settle path does, so the port must not pre-filter a
+    /// mismatch into a success.
     fn provider_refund<'a>(
         &'a self,
         payment: &'a PmsRefundPayment,
         refund_id: &'a str,
     ) -> PmsBoardFuture<'a, PmsProviderRefund, BusinessError>;
-    /// Create one provider refund for an approved request.
+    /// Create one provider refund for an approved request. Composition
+    /// contract (retained TS settle order): before POSTing, verify the
+    /// original PaymentIntent succeeded with `amount_received` equal to the
+    /// payment amount and metadata `pms_booking_payment_id` equal to the
+    /// payment id, else Conflict `PMS_REFUND_PAYMENT_MISMATCH`; determine
+    /// PromptPay from the latest charge / retained payment methods; send the
+    /// guest `instructions_email` only for PromptPay; send metadata
+    /// `pms_booking_payment_id` and `pms_booking_refund_id` plus the caller
+    /// idempotency key.
     fn create_refund<'a>(
         &'a self,
         payment: &'a PmsRefundPayment,
@@ -37,17 +50,28 @@ pub trait PmsRefundProvider: Send + Sync {
         email: &'a str,
         idempotency_key: &'a str,
     ) -> PmsBoardFuture<'a, PmsProviderRefund, BusinessError>;
-    /// Whether the original payment method is a PromptPay instruction refund.
+    /// Whether the original payment method is a PromptPay instruction
+    /// refund (retained TS rule: the latest charge's
+    /// `payment_method_details.type` is `promptpay`, or the retained payment
+    /// methods join to exactly `promptpay`).
     fn promptpay<'a>(
         &'a self,
         payment: &'a PmsRefundPayment,
     ) -> PmsBoardFuture<'a, bool, BusinessError>;
-    /// Paid Checkout session and PaymentIntent facts of the original payment.
+    /// Paid Checkout session and PaymentIntent facts of the original
+    /// payment. `succeeded_at` is the verified provider completion time in
+    /// milliseconds: the retained `provider_succeeded_at` when it is a safe
+    /// positive integer, otherwise the verified `payment_intent.succeeded`
+    /// event time, else Conflict `PMS_SUCCESS_TIME_PENDING` — never a local
+    /// receipt/redirect time. The domain layer re-checks session-paid,
+    /// PaymentIntent success, amount, currency, metadata and intent id.
     fn receipt<'a>(
         &'a self,
         payment: &'a PmsRefundPayment,
     ) -> PmsBoardFuture<'a, PmsProviderReceipt, BusinessError>;
-    /// Contact e-mail of the reservation guest, when one is retained.
+    /// Contact e-mail of the reservation guest (`reservation.guestId` →
+    /// guest record), called only for a PromptPay create so the provider
+    /// refund can carry it as `instructions_email`.
     fn guest_email<'a>(
         &'a self,
         payment: &'a PmsRefundPayment,
@@ -263,7 +287,25 @@ pub struct PmsRefundOutcome {
 }
 
 fn truncated_reason(reason: &str) -> String {
-    reason.trim().chars().take(500).collect()
+    // Retained TS records `reason.trim()`; use the ECMA trim set (the retry
+    // note in `retry_refund` already does) instead of Rust's Unicode trim.
+    ecma_trim(reason).chars().take(500).collect()
+}
+
+/// Retry/recovery reasons must name the recovery (retained TS rule: a trimmed
+/// reason shorter than three characters is not accepted).
+fn recovery_reason(reason: &str) -> bool {
+    valid_reason(reason) && cp_len(ecma_trim(reason)) >= 3
+}
+
+/// Retained TS `samePerson(actor, other)`: the actor's own user id or one of
+/// the linked-person ids in their IAM snapshot (`iam.personUserIds`, which
+/// composition passes here from the command IAM metadata; the snapshot
+/// already contains the actor's own id). `PmsBoardActor` carries no alias
+/// list, so the caller-owned snapshot enters as this parameter instead of
+/// widening every PMS actor.
+fn same_person(actor: &PmsBoardActor, person_ids: &[String], other: &str) -> bool {
+    actor.user_id == other || person_ids.iter().any(|id| id == other)
 }
 
 /// Reserve original receipt funding and record one refund request.
@@ -309,6 +351,9 @@ where
         });
     }
     let amount: i64 = parts.iter().map(|part| part.amount).sum();
+    // Write-scoped unit before the guest-account records are persisted
+    // (same guard the settle/recover steps take before their record writes).
+    repository.write_context().await?;
     let mut account_ids: Vec<&str> = Vec::new();
     for part in &parts {
         if !account_ids
@@ -357,10 +402,13 @@ where
 }
 
 /// Record the guest-account refund liability after an independent approval.
+/// `person_ids` is the actor's retained IAM linked-person snapshot for the
+/// `samePerson` independence gate (see [`same_person`]).
 pub async fn approve_refund<R, G>(
     repository: &mut R,
     guard: &G,
     actor: &PmsBoardActor,
+    person_ids: &[String],
     id: &str,
     now: i64,
 ) -> Result<PmsRefundOutcome, R::Error>
@@ -369,7 +417,10 @@ where
     G: PmsRefundPurchaseGuard,
 {
     actor.require_action("pms.approve", now)?;
-    if actor.branch_id.is_none() || actor.department_id.is_some() {
+    // Retained TS gate: a Company (no branch) or Branch actor may approve;
+    // only a department workspace is refused. `require_action` already
+    // refuses departments, so this restates the TS error at this entry point.
+    if actor.department_id.is_some() {
         return Err(R::Error::from(forbidden(
             "PMS_BRANCH_REQUIRED",
             "Choose a Company or Branch.",
@@ -399,6 +450,10 @@ where
     {
         return Err(R::Error::from(not_found(false)));
     }
+    // Retained TS sets the write context inside the transaction (after
+    // authorize/scope, before the locked request read) so the liability
+    // record writes run in the PMS write-scoped unit.
+    repository.write_context().await?;
     let request = repository
         .locked_request(&request_id)
         .await?
@@ -408,13 +463,14 @@ where
                 "No refund request awaits approval",
             )
         })?;
-    if request.state != "requested" {
+    // Retained TS gate (409): a missing/non-requested row or the requester
+    // approving their own refund is the same conflict, not a 403.
+    if request.state != "requested" || same_person(actor, person_ids, &request.requested_by) {
         return Err(R::Error::from(conflict(
             "PMS_INDEPENDENT_REFUND_APPROVAL",
             "A different PMS manager must approve the refund",
         )));
     }
-    require_independent_approval(&actor.user_id, &request.requested_by)?;
     require_online_accounting(&property.config_json)?;
     let payment = repository
         .payment_by_id(&request.payment_id)
@@ -718,7 +774,7 @@ where
     G: PmsRefundPurchaseGuard,
 {
     actor.require_action("finance.approve", now)?;
-    if actor.branch_id.is_some() || actor.department_id.is_some() || !valid_reason(reason) {
+    if actor.branch_id.is_some() || actor.department_id.is_some() || !recovery_reason(reason) {
         return Err(R::Error::from(invalid(
             "PMS_RECEIPT_RECOVERY_INPUT",
             "Use company Finance and enter a recovery reason",
@@ -752,14 +808,21 @@ where
     let verified = provider.receipt(&payment).await?;
     require_verified_receipt(&payment, &verified)?;
     repository.write_context().await?;
+    // Retained TS recheck inside the transaction: lock the payment row and
+    // refuse recovery if its status moved out of `refund_review` after the
+    // provider facts were verified (the initial load is not a lock).
+    if repository
+        .payment_status_for_update(&payment.id)
+        .await?
+        .as_deref()
+        != Some("refund_review")
+    {
+        return Err(R::Error::from(conflict(
+            "PMS_PAYMENT_CHANGED",
+            "Reload the original payment before recovery",
+        )));
+    }
     let mut effects = PmsRefundEffects::default();
-    let parts = parse_parts(
-        &repository
-            .request(request_id)
-            .await?
-            .map(|request| request.allocations_json)
-            .unwrap_or_else(|| "[]".to_owned()),
-    )?;
     if let Some(existing) = repository
         .receipt_entry(&payment.property_id, &payment.id)
         .await?
@@ -785,14 +848,13 @@ where
             effects: PmsRefundEffectsOut::default(),
         });
     }
-    let guest_account_id = if parts.is_empty() {
-        repository
-            .stay_account(&payment.property_id, &payment.reservation_id)
-            .await?
-    } else {
-        Some(parts[0].guest_account_id.clone())
-    };
-    let Some(guest_account_id) = guest_account_id else {
+    // Retained TS always targets the stay of the payment's reservation
+    // (`records(s, 'stay').find(...)` in snapshot id order); the request's
+    // allocations never redirect the recovered receipt to another account.
+    let Some(guest_account_id) = repository
+        .stay_account(&payment.property_id, &payment.reservation_id)
+        .await?
+    else {
         return Err(R::Error::from(conflict(
             "PMS_RECEIPT_TARGET_MISSING",
             "The original booking needs owner review",
@@ -843,12 +905,15 @@ where
 }
 
 /// Approve one retry only after the provider confirms the previous refund
-/// failed or was cancelled.
+/// failed or was cancelled. `person_ids` is the actor's retained IAM
+/// linked-person snapshot for the `samePerson` independence gate (see
+/// [`same_person`]).
 pub async fn retry_refund<R, P, G>(
     repository: &mut R,
     provider: &P,
     purchase: &G,
     actor: &PmsBoardActor,
+    person_ids: &[String],
     id: &str,
     reason: &str,
     now: i64,
@@ -859,16 +924,20 @@ where
     G: PmsRefundPurchaseGuard,
 {
     actor.require_action("pms.approve", now)?;
-    if actor.department_id.is_some() || !valid_reason(reason) {
+    if actor.department_id.is_some() || !recovery_reason(reason) {
         return Err(R::Error::from(invalid(
             "PMS_REFUND_RETRY_INPUT",
             "Use PMS and enter a recovery reason",
         )));
     }
-    let request = repository
-        .locked_request(id)
-        .await?
-        .ok_or_else(record_not_found)?;
+    // Retained TS gate (409): a missing request-context row folds into the
+    // same unavailable conflict as a non-failed or self-selected retry.
+    let request = repository.locked_request(id).await?.ok_or_else(|| {
+        conflict(
+            "PMS_REFUND_RETRY_UNAVAILABLE",
+            "An independent PMS reviewer must select a failed provider refund",
+        )
+    })?;
     let payment = repository
         .payment_by_id(&request.payment_id)
         .await?
@@ -883,13 +952,14 @@ where
             "An independent PMS reviewer must select a failed provider refund",
         )));
     };
-    if request.state != "failed" {
+    // Retained TS gate (409): a non-failed row or the requester seeking a
+    // retry of their own refund is the same conflict, not a 403.
+    if request.state != "failed" || same_person(actor, person_ids, &request.requested_by) {
         return Err(R::Error::from(conflict(
             "PMS_REFUND_RETRY_UNAVAILABLE",
             "An independent PMS reviewer must select a failed provider refund",
         )));
     }
-    require_independent_approval(&actor.user_id, &request.requested_by)?;
     purchase
         .require_settle_existing(&property_id, Some("pms.approve"), now)
         .await?;
@@ -912,22 +982,36 @@ where
             "Recover the current provider refund without creating another",
         )));
     }
+    // Retained TS recheck: the locked row must still be the failed refund the
+    // provider just confirmed; a concurrent change aborts the retry instead
+    // of recording an attempt against the new state.
+    let current = repository
+        .locked_request(&request.id)
+        .await?
+        .ok_or_else(|| {
+            conflict(
+                "PMS_REFUND_CHANGED",
+                "Refund changed; refresh before retrying",
+            )
+        })?;
+    if current.state != "failed" || current.provider_id.as_deref() != Some(provider_id.as_str()) {
+        return Err(R::Error::from(conflict(
+            "PMS_REFUND_CHANGED",
+            "Refund changed; refresh before retrying",
+        )));
+    }
     repository
-        .insert_attempt(&request.id, request.generation, &provider_id, now)
+        .insert_attempt(&request.id, current.generation, &provider_id, now)
         .await?;
+    // Retained TS caps the whole recovery note at 500 characters.
+    let note = format!(
+        "Recovery approved by {}: {}",
+        actor.user_id,
+        ecma_trim(reason)
+    );
+    let note: String = note.chars().take(500).collect();
     repository
-        .update_request(
-            &request.id,
-            "approved",
-            None,
-            None,
-            Some(&format!(
-                "Recovery approved by {}: {}",
-                actor.user_id,
-                truncated_reason(reason)
-            )),
-            now,
-        )
+        .update_request(&request.id, "approved", None, None, Some(&note), now)
         .await?;
     repository
         .mark_payment_refund(&request.payment_id, "approved", None, None, None, now)

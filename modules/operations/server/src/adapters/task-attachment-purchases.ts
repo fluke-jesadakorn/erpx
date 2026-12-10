@@ -4,7 +4,6 @@ import type {WorkContext} from '@erpx/identity-access-server/public/authorizatio
 import {currentAssignmentReadScope} from '@erpx/identity-access-server/public/record-source-authority';
 import {lockQueuedCommandAuthority} from '@erpx/identity-access-server/public/queued-command-authority';
 import {iamMutationGuards} from '@erpx/identity-access-server/public/iam-store';
-import {assertion} from "@erpx/workflow-server/public/command-assertions";
 import {workContextGuards} from '@erpx/workflow-server/public/command-guards';
 import {workTaskApprovalSourceLocks} from '@erpx/workflow-server/public/work-package-obligation-sources';
 import {workTaskSocialSourceLocks,workTaskSocialAudienceSourceLocks} from '@erpx/collaboration-server/public/work-task-purchase-source';
@@ -12,7 +11,7 @@ import {workTaskSocialReadPolicy} from '@erpx/collaboration-server/public/work-t
 import {projectSocialSourceReadLocks} from '@erpx/projects-server/public/social-purchase-sources';
 import {socialPmsSourceReadLocks} from '@erpx/pms-server/public/social-source-facts';
 import {lockScheduledFeatureSources} from '@erpx/pms-server/public/scheduled-feature-source-locks';
-import {appsPackageEnforcementMode,companyPurchaseReadLocks,checkPurchasedCapability,purchaseCommandBoundary,observePurchaseResults} from '@erpx/commercial-server/public/purchase-command-boundary';
+import {appsPackageEnforcementMode,companyPurchaseReadLocks,checkPurchasedCapability,purchaseCommandBoundary,observePurchaseResults,pmsPackageEnforcementMode,projectsPackageEnforcementMode} from '@erpx/commercial-server/public/purchase-command-boundary';
 import type {CapabilityPurpose} from '@erpx/commercial-server/public/rules/packages';
 import {financeDeferredEffectStatements} from '@erpx/finance-server/public/finance-transactions';
 import {isTransactionalSqlDatabase,type SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
@@ -51,6 +50,23 @@ import {
   OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_OWNED_DELEGATE_HR,
   OPERATIONS_RD_TASK_ATTACHMENT_PURCHASE_WITNESS,
   OPERATIONS_RD_TASK_ATTACHMENT_PURCHASE_WITNESS_OWNED,
+  OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_TRUE,
+  OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_FRAG,
+  OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WNOT_P0_M1_AUTH,
+  OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WNOT_P1_M0_AUTH,
+  OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WNOT_P1_M1_AUTH,
+  OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WENF_P0_M0_AUTH,
+  OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WENF_P0_M1_AUTH,
+  OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WENF_P1_M0_AUTH,
+  OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WENF_P1_M1_AUTH,
+  OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WNOT_P0_M1_AUTH_HR,
+  OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WNOT_P1_M0_AUTH_HR,
+  OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WNOT_P1_M1_AUTH_HR,
+  OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WENF_P0_M0_AUTH_HR,
+  OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WENF_P0_M1_AUTH_HR,
+  OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WENF_P1_M0_AUTH_HR,
+  OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WENF_P1_M1_AUTH_HR,
+  nativeOperationsFragmentGuard,
 } from './native-operations-read';
 import {nativeOperationsLock,OPERATIONS_LOCK_TASK_ATTACHMENT_SOURCES} from './native-operations-plan';
 
@@ -95,6 +111,48 @@ const TASK_ATTACHMENT_FILE_SOURCE_KINDS=new Map<string,string>([
  ['true:delegate:22',OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_OWNED_DELEGATE_AUTHORITY],
  ['true:delegate:26',OPERATIONS_RD_TASK_ATTACHMENT_FILE_SOURCE_OWNED_DELEGATE_AUTHORITY_HR],
 ]);
+/** Exact native dispatch for the work-task-file-social-source guard
+ *  (15 auth-present census shapes: shared TRUE + 7 enforced-flag classes
+ *  x auth/auth-HR at binds 31/35). Only selected web actors carrying
+ *  authority, outside production and free of scheduled-feature,
+ *  engineering and handover-unit markers, are eligible — the
+ *  `operational_handover` marker separates the handover HR shape (binds
+ *  31) from the flat auth shape. Every other shape (base/HR,
+ *  unselected, handover, production/engineering) splices its
+ *  already-rendered social predicate at the fragment marker under the
+ *  empty/semicolon/placeholder guards, byte-identical by construction.
+ *  Binds/order unchanged. */
+const TASK_ATTACHMENT_SOCIAL_SOURCE_KINDS=new Map<string,string>([
+ ['wnot_p0_m1:auth',OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WNOT_P0_M1_AUTH],
+ ['wnot_p1_m0:auth',OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WNOT_P1_M0_AUTH],
+ ['wnot_p1_m1:auth',OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WNOT_P1_M1_AUTH],
+ ['wenf_p0_m0:auth',OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WENF_P0_M0_AUTH],
+ ['wenf_p0_m1:auth',OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WENF_P0_M1_AUTH],
+ ['wenf_p1_m0:auth',OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WENF_P1_M0_AUTH],
+ ['wenf_p1_m1:auth',OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WENF_P1_M1_AUTH],
+ ['wnot_p0_m1:auth_hr',OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WNOT_P0_M1_AUTH_HR],
+ ['wnot_p1_m0:auth_hr',OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WNOT_P1_M0_AUTH_HR],
+ ['wnot_p1_m1:auth_hr',OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WNOT_P1_M1_AUTH_HR],
+ ['wenf_p0_m0:auth_hr',OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WENF_P0_M0_AUTH_HR],
+ ['wenf_p0_m1:auth_hr',OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WENF_P0_M1_AUTH_HR],
+ ['wenf_p1_m0:auth_hr',OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WENF_P1_M0_AUTH_HR],
+ ['wenf_p1_m1:auth_hr',OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_WENF_P1_M1_AUTH_HR],
+]);
+const selectedWebActor=(a:WorkContext)=>typeof a.assignmentId==='string'&&a.assignmentId.length>0&&typeof a.role==='string'&&'branchId' in a&&'departmentId' in a;
+function socialSourceFlatKind(actor:WorkContext,s:{where:string;args:readonly unknown[]},wEnf:boolean,pEnf:boolean,mEnf:boolean){
+ if(process.env.NODE_ENV==='production'||!selectedWebActor(actor)||!actor.authority)return '';
+ if(s.where.includes('company_feature_rollouts')||s.where.includes('engineering_subject')||s.where.includes('operational_handover'))return '';
+ const hr=s.args.length===35;if(s.args.length!==31&&!hr)return '';
+ const key=wEnf?(pEnf?(mEnf?'wenf_p1_m1':'wenf_p1_m0'):(mEnf?'wenf_p0_m1':'wenf_p0_m0')):(pEnf?(mEnf?'wnot_p1_m1':'wnot_p1_m0'):(mEnf?'wnot_p0_m1':''));
+ return key?TASK_ATTACHMENT_SOCIAL_SOURCE_KINDS.get(`${key}:${hr?'auth_hr':'auth'}`)??'':'';
+}
+function socialSourceGuard(database:SqlDatabase,key:string,actor:WorkContext,s:{where:string;args:readonly unknown[]},wEnf:boolean,pEnf:boolean,mEnf:boolean){
+ if(s.where==='TRUE'&&s.args.length===0)return nativeOperationsGuard(database,key,'work-task-file-social-source',OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_TRUE,[]);
+ const flat=socialSourceFlatKind(actor,s,wEnf,pEnf,mEnf);
+ if(flat)return nativeOperationsGuard(database,key,'work-task-file-social-source',flat,s.args);
+ if(!s.where||s.where.includes(';')||(s.where.match(/\?/g)??[]).length!==s.args.length)throw new ApiError(503,'OPERATIONS_NATIVE_PLAN_UNAVAILABLE','The native Operations plan is unavailable.');
+ return nativeOperationsFragmentGuard(database,key,'work-task-file-social-source',OPERATIONS_RD_TASK_ATTACHMENT_SOCIAL_SOURCE_FRAG,s.args,s.where);
+}
 export async function workTaskAttachmentPurchaseScope(database:SqlDatabase,actor:WorkContext,type:string,id:string,operation?:AttachmentOperation):Promise<WorkTaskAttachmentPurchase|null>{
  const mode=await appsPackageEnforcementMode();if(type!=='staff_task'||mode==='disabled')return null;
  const ownedAction=workTaskOwnsAttachmentAction(database,actor,id),row=await witness(database,ownedAction,id,actor.companyId);
@@ -122,16 +180,16 @@ export async function workTaskAttachmentCommandBoundary(database:SqlDatabase,sco
  const mode=await appsPackageEnforcementMode();if(!scopes.length||mode==='disabled')return;
  const unique=[...new Map(scopes.map(scope=>[`${scope.companyId}:${scope.targetId}:${scope.purpose}:${scope.actor.userId}`,scope])).values()],boundaries=unique.flatMap(scope=>scope.capabilities.map(capability=>{const key=`work-task-file-purchase:${randomUUID()}`;return {key,boundary:purchaseCommandBoundary(database,mode,key,{companyId:scope.companyId,capability,purpose:scope.purpose})!};}));
  const social=await Promise.all(unique.map(scope=>workTaskSocialReadPolicy(database,scope.actor,scope.targetId)));
- /** The social-source guard keeps its retained TS assertion: its census is
-  * 36 fixed shapes in non-production (29 selected-actor + 7 unselected),
-  * plus production/engineering and handover-unit shapes that are not fixed
-  * text, exceeding this slice's 24-kind budget. Dispatch stays the exact
-  * social[index].where/args pair; binds/order unchanged. */
+ const [projectMode,pmsMode]=await Promise.all([projectsPackageEnforcementMode(),pmsPackageEnforcementMode()]);
+ /** The social-source guard dispatches its 15 auth-present census shapes
+  * to fixed native texts; production/engineering/handover and
+  * authority-absent/unselected shapes are gated to the fragment kind
+  * (see socialSourceGuard). Binds/order unchanged. */
  const guards=(phase:string)=>unique.flatMap((scope,index)=>{
   const actor=scope.actor,key=`work-task-file-${phase}:${randomUUID()}`,current=currentAssignmentReadScope(actor,'workforce_actor_scope');
   const fileSourceKind=TASK_ATTACHMENT_FILE_SOURCE_KINDS.get(`${scope.ownedAction}:${scope.writer}:${current.args.length}`);
   if(!fileSourceKind)throw new ApiError(503,'OPERATIONS_NATIVE_PLAN_UNAVAILABLE','The native Operations plan is unavailable.');
-  return [...workContextGuards(database,actor,key),...iamMutationGuards(database,actor,key),staffGuard(database,key,actor.companyId,actor.userId,'work-task-file-staff'),nativeOperationsGuard(database,key,'work-task-file-source',fileSourceKind,[actor.userId,actor.assignmentId,scope.targetId,scope.companyId,scope.witness,actor.companyId,actor.branchId,actor.departmentId,...current.args]),assertion(database,key,'work-task-file-social-source',social[index].where,social[index].args),clearWorkflowCommandAssertions(database, key)];
+  return [...workContextGuards(database,actor,key),...iamMutationGuards(database,actor,key),staffGuard(database,key,actor.companyId,actor.userId,'work-task-file-staff'),nativeOperationsGuard(database,key,'work-task-file-source',fileSourceKind,[actor.userId,actor.assignmentId,scope.targetId,scope.companyId,scope.witness,actor.companyId,actor.branchId,actor.departmentId,...current.args]),socialSourceGuard(database,key,actor,social[index],mode==='enforced',projectMode==='enforced',pmsMode==='enforced'),clearWorkflowCommandAssertions(database, key)];
  });
  return {before:[...boundaries.flatMap(item=>item.boundary.before),...guards('before')],after:[...financeDeferredEffectStatements(database),...guards('after'),...boundaries.flatMap(item=>item.boundary.after),...boundaries.map(item=>clearWorkflowCommandAssertions(database, item.key))],observe:mode==='shadow'?observePurchaseResults:undefined};
 }

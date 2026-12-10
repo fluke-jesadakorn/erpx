@@ -35,10 +35,13 @@ describe('Inventory read-tail r37 attachment-owner version guards', () => {
   test('call sites return the owner-planned native guard with unchanged binds', () => {
     const op = src('attachments-operational-facts.ts');
     expect(op).not.toContain('`EXISTS(SELECT 1 FROM ${table} WHERE id=? AND company_id=? AND version=?)`');
-    expect(op).toContain('nativeInventoryGuard(kind, commandId, `attachment-owner-${index}`, [targetId, companyId, version])');
-    expect(op).toContain('attachmentOwnerKinds');
-    // The operational version-step owner set is empty: the step returns null
-    // for every target and composes no statement (census-verified unreachable).
+    // Dead operational path deleted: the owner set is empty, so guard/step
+    // are the null fallthrough and carry no guard helper or owner-kind map.
+    expect(op).not.toContain('nativeInventoryGuard');
+    expect(op).not.toContain('attachmentOwnerKinds');
+    expect(op).not.toContain('remainingOperationalAttachment');
+    expect(op).toContain('versionGuard:(_commandId:string,_targetType:string,_targetId:string,_companyId:string,_version:number,_index:number)=>null');
+    expect(op).toContain('versionStep:(_targetType:string,_targetId:string,_expectedVersion:number,_now:number)=>null');
     expect(op).not.toContain('`UPDATE ${table} SET version=version+1,updated_at=? WHERE id=? AND version=?`');
 
     const svc = src('attachments-service-facts.ts');

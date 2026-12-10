@@ -56,6 +56,6 @@ describe("planning metric native registry cutover", () => {
     const registry = readFileSync(source("modules/planning/server/src/public/read_source.rs"), "utf8");
     expect(registry.match(/executive-metrics\./g) ?? []).toHaveLength(18);
     expect(registry.match(/SELECT n\.display_name FROM/g) ?? []).toHaveLength(6);
-    expect(registry).toContain("assert_eq!(TAIL_PLANS.len(), 24);");
+    expect(registry).toContain("assert_eq!(TAIL_PLANS.len(), 25);");
   });
 });

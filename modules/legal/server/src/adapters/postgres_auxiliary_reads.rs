@@ -37,6 +37,19 @@ const CLOSED_STATES: &str = "('closed','completed','expired','terminated','archi
 const INSPECTION_SOURCE_SQL: &str = "SELECT i.id,i.version::int version FROM legal_items i JOIN legal_documents d \
      ON d.item_id=i.id WHERE d.id=$1 AND i.company_id=$2";
 
+/// Enforced-mode AI-history purchase admission, derived in the owner's own
+/// transaction. Every Legal kind maps to a `legal.*` capability of the base
+/// `legal` package v1 (no dependencies), so the history purpose is the
+/// started non-inactive grant or a retained history right for that package;
+/// the clock is sampled in the statement, never from the request.
+const AI_HISTORY_PURCHASE_SQL: &str = "SELECT EXISTS( \
+     SELECT 1 FROM company_package_grants g WHERE g.company_id=$1 \
+       AND g.package_id='legal' AND g.package_version=1 AND g.starts_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint AND g.state<>'inactive' \
+     UNION ALL \
+     SELECT 1 FROM company_package_history_rights h WHERE h.company_id=$1 \
+       AND h.package_id='legal' AND h.package_version=1 AND h.retained_at<=floor(extract(epoch FROM clock_timestamp())*1000)::bigint \
+       AND h.retained_at>=0 AND h.retained_at<=9007199254740991 AND h.source_grant_version>0 AND h.source_event_id<>'')";
+
 const CLEAN_DOCUMENT: &str = "(d.object_key IS NULL OR EXISTS(\
  SELECT 1 FROM attachment_links l JOIN attachments f ON f.id=l.attachment_id \
  WHERE l.id=d.attachment_link_id AND l.state='bound' AND f.company_id=i.company_id \
@@ -83,6 +96,7 @@ fn now_millis() -> i64 {
 pub struct PgLegalAuxiliaryReads<'c> {
     connection: &'c mut PgConnection,
     citation_rows: Vec<(String, String)>,
+    ai_history_purchase_mode: Option<AiHistoryPurchaseMode>,
 }
 
 impl<'c> PgLegalAuxiliaryReads<'c> {
@@ -90,7 +104,15 @@ impl<'c> PgLegalAuxiliaryReads<'c> {
         Self {
             connection,
             citation_rows: Vec::new(),
+            ai_history_purchase_mode: None,
         }
+    }
+
+    /// Composition (or a test) may pin the AI-history purchase mode instead
+    /// of resolving it from the trusted process environment at read time.
+    pub fn with_ai_history_purchase_mode(mut self, mode: AiHistoryPurchaseMode) -> Self {
+        self.ai_history_purchase_mode = Some(mode);
+        self
     }
 
     /// Composition may use this to keep one read and its access audit in the
@@ -1030,12 +1052,13 @@ impl LegalAuxiliaryReadPorts for PgLegalAuxiliaryReads<'_> {
         &'a mut self,
         actor: &'a LegalAuxiliaryActor,
         item_id: &'a str,
-        authority: &'a AiHistoryAuthority,
+        authority: Option<&'a AiHistoryAuthority>,
     ) -> LegalAuxiliaryFuture<'a, Value> {
         Box::pin(async move {
             self.ready().await?;
-            // The composition witness is re-checked against the owner's own
-            // settings in this same Holding unit. It grants nothing by itself.
+            // A composition witness is re-checked against the owner's own
+            // settings in this same Holding unit; with no witness the owner
+            // derives both facts here. Neither grants anything by itself.
             let company_enabled = sqlx::query_scalar::<_, bool>(
                 "SELECT enabled FROM legal_settings WHERE company_id=$1",
             )
@@ -1043,7 +1066,8 @@ impl LegalAuxiliaryReadPorts for PgLegalAuxiliaryReads<'_> {
             .fetch_optional(&mut *self.connection)
             .await?
             .unwrap_or(false);
-            if !company_enabled || !authority.company_enabled {
+            let witness_enabled = authority.is_none_or(|authority| authority.company_enabled);
+            if !company_enabled || !witness_enabled {
                 return Err(BusinessError::new(
                     FailureKind::Forbidden,
                     "LEGAL_DISABLED",
@@ -1051,7 +1075,34 @@ impl LegalAuxiliaryReadPorts for PgLegalAuxiliaryReads<'_> {
                 )
                 .into());
             }
-            if !authority.item_purchased_history {
+            let purchased = match authority {
+                Some(authority) => authority.item_purchased_history,
+                None => {
+                    // Owner-derived admission mirrors the TypeScript access
+                    // gate: only enforced mode denies on the history
+                    // purpose; disabled/shadow never deny here (the TS
+                    // caller already enforced or observed in its own unit).
+                    let mode = match self.ai_history_purchase_mode {
+                        Some(mode) => Ok(mode),
+                        None => resolve_ai_history_purchase_mode(
+                            std::env::var("ERPX_LEGAL_PACKAGE_ENFORCEMENT")
+                                .ok()
+                                .as_deref(),
+                            std::env::var("ERPX_ENVIRONMENT").ok().as_deref(),
+                        ),
+                    };
+                    match mode.map_err(LegalAuxiliaryError::from)? {
+                        AiHistoryPurchaseMode::Enforced => {
+                            sqlx::query_scalar::<_, bool>(AI_HISTORY_PURCHASE_SQL)
+                                .bind(actor.company_id.as_str())
+                                .fetch_one(&mut *self.connection)
+                                .await?
+                        }
+                        AiHistoryPurchaseMode::Disabled | AiHistoryPurchaseMode::Shadow => true,
+                    }
+                }
+            };
+            if !purchased {
                 return Err(BusinessError::new(
                     FailureKind::Forbidden,
                     "PACKAGE_REQUIRED",
@@ -1148,7 +1199,7 @@ pub async fn require_auxiliary_transaction(
 
 #[cfg(test)]
 mod inspection_source_tests {
-    use super::INSPECTION_SOURCE_SQL;
+    use super::{AI_HISTORY_PURCHASE_SQL, INSPECTION_SOURCE_SQL};
 
     /// The native SQL is the exact parameterized replacement of the removed
     /// TypeScript read: same projection, same join, same two binds (as $1/$2).
@@ -1165,5 +1216,26 @@ mod inspection_source_tests {
         assert!(!INSPECTION_SOURCE_SQL.to_uppercase().contains("UPDATE"));
         assert!(!INSPECTION_SOURCE_SQL.to_uppercase().contains("DELETE"));
         assert!(!INSPECTION_SOURCE_SQL.to_uppercase().contains("FOR UPDATE"));
+    }
+
+    /// The enforced AI-history purchase predicate binds only the Company and
+    /// admits solely the started non-inactive `legal` v1 grant or a valid
+    /// retained history right for it.
+    #[test]
+    fn ai_history_purchase_sql_is_the_legal_history_predicate() {
+        assert_eq!(AI_HISTORY_PURCHASE_SQL.matches('$').count(), 2);
+        assert!(AI_HISTORY_PURCHASE_SQL.contains("company_package_grants g WHERE g.company_id=$1"));
+        assert!(AI_HISTORY_PURCHASE_SQL.contains("g.package_id='legal' AND g.package_version=1"));
+        assert!(AI_HISTORY_PURCHASE_SQL.contains("g.state<>'inactive'"));
+        assert!(
+            AI_HISTORY_PURCHASE_SQL
+                .contains("company_package_history_rights h WHERE h.company_id=$1")
+        );
+        assert!(
+            AI_HISTORY_PURCHASE_SQL.contains("h.source_grant_version>0 AND h.source_event_id<>''")
+        );
+        assert!(!AI_HISTORY_PURCHASE_SQL.contains('?'));
+        assert!(!AI_HISTORY_PURCHASE_SQL.to_uppercase().contains("UPDATE"));
+        assert!(!AI_HISTORY_PURCHASE_SQL.to_uppercase().contains("DELETE"));
     }
 }

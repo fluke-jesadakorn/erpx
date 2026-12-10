@@ -167,7 +167,7 @@ export async function nativeNotificationStatement(
     response = await nativeRequest(
       new URL(
         system
-          ? `/api/v1/companies/${encodeURIComponent(actor.companyId)}/collaboration/notification-statement`
+          ? `/api/v1/companies/${encodeURIComponent(input.companyId || actor.companyId)}/collaboration/notification-statement`
           : `/api/v1/holdings/${encodeURIComponent(actor.holdingSlug)}/collaboration/notification-statement`,
         config.privateBaseUrl,
       ),

@@ -22,9 +22,11 @@ pub use crate::adapters::social_upload_files::{
 };
 pub use crate::application::social::{Access, SocialUnit, authorize_read, execute};
 pub use crate::domain::social::{
-    Audience, Change, CommentSnapshot, CommentState, DraftSnapshot, FeedCursor, FollowTarget,
-    HandoverAuthority, HandoverRecipientAuthority, HandoverSource, HandoverSourceAuthority,
-    LinkedRecord, LinkedRecordInput, Mention, MentionInput, MentionKind, OwnerPlan, PostSnapshot,
-    PostSource, PostState, Receipt, SocialActor, handover_bangkok_date, hashtags, normalize_tag,
-    normalize_tags, plan_receipt, post_not_found, post_tags, text,
+    Audience, Change, CommentSnapshot, CommentState, ContentBlock, ContentFacts, ContentImage,
+    DraftSnapshot, FeedCursor, FollowTarget, HandoverAuthority, HandoverRecipientAuthority,
+    HandoverSource, HandoverSourceAuthority, LinkedRecord, LinkedRecordInput, Mention,
+    MentionInput, MentionKind, OwnerPlan, PostSnapshot, PostSource, PostState, Receipt,
+    SocialActor, attachment_limit, content_changed, handover_bangkok_date, hashtags,
+    normalize_tag, normalize_tags, parse_post_content, plan_receipt, post_not_found, post_tags,
+    require_content_matches, text, validate_post_sources,
 };

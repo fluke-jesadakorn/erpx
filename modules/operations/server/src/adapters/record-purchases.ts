@@ -77,13 +77,24 @@ export async function workSourceReadScope(database:SqlDatabase,actor:WorkContext
 /** Fragment gate for the three probes below: the Rust template owns the
  *  fixed probe head/tail and the already-rendered scope fragment is spliced
  *  verbatim (census-verified byte-identical for every modeled shape).
- *  Production/engineering scheduled forms, empty or unsafe fragments, and
- *  placeholder/bind mismatches keep the retained prepares below. */
+ *  Scope fragments that reach this gate are unreachable when rejected:
+ *  every producer (the task/no-task record scopes, the projection scope and
+ *  the routine scope) renders a non-empty, semicolon-free fragment with
+ *  placeholders in lockstep with its args, and an engineering_subject
+ *  marker appears only through the production scheduled-form wrap, which
+ *  is rendered only under the same engineering context checked here.
+ *  Exact-kind-unmodeled shapes (authority-absent base, handover and
+ *  unselected witnesses, remaining mode/flag classes) are served by the
+ *  registered FRAG templates; a rejected fragment fails closed with no
+ *  fallback planner call. */
 function probeFragmentKind(where: string, args: readonly unknown[], kind: string) {
  if (!where || where.includes(';')) return '';
  if (where.includes('engineering_subject') && !(process.env.NODE_ENV === 'production' && engineeringVerificationContext())) return '';
  if ((where.match(/\?/g) ?? []).length !== args.length) return '';
  return kind;
+}
+function probeFragmentUnavailable(): never {
+ throw new ApiError(503, 'OPERATIONS_NATIVE_READ_UNAVAILABLE', 'The native Operations read service is unavailable.');
 }
 export async function requireWorkWorkspaceRecordRead(database:SqlDatabase,actor:WorkContext,moduleId:string,id:string){
  const mode=await appsPackageEnforcementMode();if(mode==='disabled')return;
@@ -107,7 +118,9 @@ export async function requireWorkWorkspaceRecordRead(database:SqlDatabase,actor:
   * (handover unit present and the actorScope `selected()` predicate
   * false). The handover witness branch is narrowed by its exact length
   * set so unselected+handover shapes fall through to their own branch;
-  * every other shape keeps its existing kind or the retained prepare.
+  * every other shape keeps its existing kind or the registered FRAG
+   * template; a gate-rejected fragment is unreachable (see
+   * probeFragmentKind) and fails closed with no fallback planner call.
   * Binds/order unchanged; the retired `.first('allowed')` truthiness is
   * `!row?.allowed`. */
  let workKind='';
@@ -151,7 +164,7 @@ export async function requireWorkWorkspaceRecordRead(database:SqlDatabase,actor:
  }
  if(workKind){const row=await nativeOperationsReadFirst<{allowed:unknown}>(workKind,[...args,id,actor.companyId],database);if(!row?.allowed)throw new ApiError(404,'WORK_SOURCE_NOT_FOUND','The original Work source is unavailable to this current assignment.');}
  else if(probeFragmentKind(where,args,OPERATIONS_RD_RECORD_WORK_PROBE_FRAG)){const row=await nativeOperationsFragmentReadFirst<{allowed:unknown}>(OPERATIONS_RD_RECORD_WORK_PROBE_FRAG,[...args,id,actor.companyId],where,database);if(!row?.allowed)throw new ApiError(404,'WORK_SOURCE_NOT_FOUND','The original Work source is unavailable to this current assignment.');}
- else if(!(await nativeOperationsFragmentReadFirst<{allowed:unknown}>('',[...args,id,actor.companyId],where,database))?.allowed)throw new ApiError(404,'WORK_SOURCE_NOT_FOUND','The original Work source is unavailable to this current assignment.');
+ else probeFragmentUnavailable();
 }
 export async function filterWorkTaskWork(database:SqlDatabase,actor:WorkContext,items:WorkItem[]){
  if(await appsPackageEnforcementMode()==='disabled'||!items.some(item=>item.type==='staff_task'))return items;
@@ -200,7 +213,8 @@ export async function workMetricHistoryAccess(database:SqlDatabase,actor:WorkCon
   * handover branch narrowed to its exact length set so they fall through
   * to their own branch. The TRUE-purchase class is unreachable here (the
   * both-disabled early return above), and existing kinds keep priority
-  * for every other shape. Binds unchanged. */
+  * for every other shape; the rest take the registered FRAG template and
+   * a gate-rejected fragment fails closed. Binds unchanged. */
  let taskKind='';
  if(units.get(database)?.handover&&mode==='enforced'&&[87,103,111,127].includes(source.args.length)){
   if(mode==='enforced'&&[87,103,111,127].includes(source.args.length)){
@@ -278,15 +292,16 @@ export async function workMetricHistoryAccess(database:SqlDatabase,actor:WorkCon
    :mode==='enforced'&&pEnf&&!mEnf&&(n===83||n===99)?(hr?OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WENF_P1_M0_HR:OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WENF_P1_M0_BASE)
    :mode==='enforced'&&pEnf&&mEnf&&(n===83||n===99)?(hr?OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WENF_P1_M1_HR:OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_WENF_P1_M1_BASE):'';
  }
- const projectTask=project.history&&!!(taskKind?await nativeOperationsReadFirst(taskKind,[actor.companyId,...source.args],database):probeFragmentKind(source.where,source.args,OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_FRAG)?await nativeOperationsFragmentReadFirst(OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_FRAG,[actor.companyId,...source.args],source.where,database):await nativeOperationsFragmentReadFirst('',[actor.companyId,...source.args],source.where,database));
+ const projectTask=project.history&&!!(taskKind?await nativeOperationsReadFirst(taskKind,[actor.companyId,...source.args],database):probeFragmentKind(source.where,source.args,OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_FRAG)?await nativeOperationsFragmentReadFirst(OPERATIONS_RD_METRIC_TASK_PROJECT_PROBE_FRAG,[actor.companyId,...source.args],source.where,database):probeFragmentUnavailable());
  const routineScope=await routineSourceReadScope(database,actor);
  /** Exact native dispatch for the routine project probe (13 census statements:
   * literal TRUE scope reaches every actor shape; the other twelve are keyed by
   * routine args length — 27/28 authority, 31/32 authority+HR, 21/22 base,
   * 25/26 HR-only — under the same enforced flags the scope was rendered with).
   * A kind is selected only when the rendered scope is byte-identical to the
-  * registered statement; every other shape keeps the retained TypeScript probe
-  * below. Binds and `.first()` truthiness unchanged. */
+  * registered statement; every other shape takes the registered FRAG template
+  * below, and a gate-rejected fragment fails closed. Binds and
+   * `.first()` truthiness unchanged. */
  const routineKind=routineScope.where==='TRUE'?OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_TRUE
   :routineScope.args.length===27&&mode==='enforced'&&projectMode!=='enforced'?OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_WORK_AUTH
   :routineScope.args.length===31&&mode==='enforced'&&projectMode!=='enforced'?OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_WORK_AUTH_HR
@@ -300,7 +315,7 @@ export async function workMetricHistoryAccess(database:SqlDatabase,actor:WorkCon
   :routineScope.args.length===26&&mode!=='enforced'&&projectMode==='enforced'?OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_PROJECT_HR
   :routineScope.args.length===22&&mode==='enforced'&&projectMode==='enforced'?OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_WORK_PROJECT_BASE
   :routineScope.args.length===26&&mode==='enforced'&&projectMode==='enforced'?OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_WORK_PROJECT_HR:'';
- const projectRoutine=project.history&&!!(routineKind?await nativeOperationsReadFirst(routineKind,[actor.companyId,...routineScope.args],database):probeFragmentKind(routineScope.where,routineScope.args,OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_FRAG)?await nativeOperationsFragmentReadFirst(OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_FRAG,[actor.companyId,...routineScope.args],routineScope.where,database):await nativeOperationsFragmentReadFirst('',[actor.companyId,...routineScope.args],routineScope.where,database));
+ const projectRoutine=project.history&&!!(routineKind?await nativeOperationsReadFirst(routineKind,[actor.companyId,...routineScope.args],database):probeFragmentKind(routineScope.where,routineScope.args,OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_FRAG)?await nativeOperationsFragmentReadFirst(OPERATIONS_RD_METRIC_ROUTINE_PROJECT_PROBE_FRAG,[actor.companyId,...routineScope.args],routineScope.where,database):probeFragmentUnavailable());
  const tasks=live&&(work['work.actions'].history||projectTask),routines=live&&(work['work.actions'].history&&work['work.advanced-routines'].history||projectRoutine);
  return result(tasks,routines);
 }

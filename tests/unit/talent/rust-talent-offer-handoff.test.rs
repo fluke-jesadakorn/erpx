@@ -309,6 +309,73 @@ fn money_parsing_matches_the_decimal_offer_schema() {
     }
 }
 
+#[test]
+fn money_snapshot_from_evidence_matches_the_offer_amount() {
+    let snapshot = OfferMoneySnapshot::from_evidence(
+        2,
+        "4500050",
+        "125000",
+        Some("fx-1".into()),
+        false,
+        NOW - 1,
+        4_500_050,
+        NOW,
+    )
+    .unwrap();
+    assert_eq!(snapshot.currency_scale, 2);
+    assert_eq!(snapshot.amount_units, 4_500_050);
+    assert_eq!(snapshot.usd_units, 125_000);
+    assert_eq!(snapshot.rate_id.as_deref(), Some("fx-1"));
+    assert!(!snapshot.used_latest_fallback);
+    assert_eq!(snapshot.captured_at, NOW - 1);
+    // USD-native evidence carries no rate row.
+    let usd =
+        OfferMoneySnapshot::from_evidence(2, "4500050", "4500050", None, true, NOW, 4_500_050, NOW)
+            .unwrap();
+    assert_eq!(usd.rate_id, None);
+    for (name, evidence) in [
+        ("mismatch", ("4500051", "125000", 2, NOW - 1)),
+        ("scale", ("4500050", "125000", 3, NOW - 1)),
+        ("future", ("4500050", "125000", 2, NOW + 1)),
+        (
+            "overflow",
+            ("4500050", "9999999999999999999999", 2, NOW - 1),
+        ),
+        ("decimal", ("45000.50", "125000", 2, NOW - 1)),
+        ("negative-usd", ("4500050", "-1", 2, NOW - 1)),
+        ("plus-amount", ("+4500050", "125000", 2, NOW - 1)),
+        ("leading-zero-amount", ("04500050", "125000", 2, NOW - 1)),
+        ("padded-amount", (" 4500050", "125000", 2, NOW - 1)),
+        ("negative-zero-usd", ("4500050", "-0", 2, NOW - 1)),
+    ] {
+        let (amount, usd, scale, captured) = evidence;
+        let error = OfferMoneySnapshot::from_evidence(
+            scale,
+            amount,
+            usd,
+            Some("fx-1".into()),
+            false,
+            captured,
+            4_500_050,
+            NOW,
+        )
+        .unwrap_err();
+        assert_eq!(error.code, "TALENT_OFFER_READBACK_INVALID", "{name}");
+    }
+    let error = OfferMoneySnapshot::from_evidence(
+        2,
+        "4500050",
+        "125000",
+        Some(String::new()),
+        false,
+        NOW - 1,
+        4_500_050,
+        NOW,
+    )
+    .unwrap_err();
+    assert_eq!(error.code, "TALENT_OFFER_READBACK_INVALID", "empty-rate");
+}
+
 #[tokio::test]
 async fn offer_create_fails_closed_without_the_finance_money_producer() {
     let mut fake = Fake::ready();

@@ -4,6 +4,7 @@ import { recordsFinanceUsageSql } from '@erpx/finance-server/public/records-ai-u
 import { recordsRequestUsageSql } from '@erpx/records-server/public/ai-usage-projection';
 import { recordsExecutiveUsageSql } from '@erpx/platform-administration-server/public/records-ai-usage-projection';
 import { agentMonthlyUsageColsSql } from './agent-monthly-usage-source';
+import { agentMonthlyUnionCountHeadSql } from './read-tail-r19-source-sql';
 /** The one owner-authored fixed SQL for the Agent workspace-turns monthly
  * usage projection. Every quota caller reuses the byte-identical shared core;
  * no adapter authors its own literal. */
@@ -12,7 +13,7 @@ export const agentWorkspaceMonthlyUsageSql = `${agentMonthlyUsageColsSql} AS mon
  * the optional alias are the only differences between the quota read and the
  * collaboration guard; both call sites keep their own binds. */
 export const recordsQuotaCountSql = (count: 'count' | 'COUNT', alias: 'calls' | '' = ''): string =>
-  `(SELECT ${count}(*) FROM (${recordsRequestUsageSql} UNION ALL ${recordsFinanceUsageSql} UNION ALL ${agentWorkspaceMonthlyUsageSql} UNION ALL ${recordsExecutiveUsageSql})${alias ? ` ${alias}` : ''} WHERE company_id=? AND month=?)`;
+  agentMonthlyUnionCountHeadSql(count, `${recordsRequestUsageSql} UNION ALL ${recordsFinanceUsageSql} UNION ALL ${agentWorkspaceMonthlyUsageSql} UNION ALL ${recordsExecutiveUsageSql}`, alias);
 export function recordsAiQuota(database: SqlDatabase) {
     return {
         read(args: string[], companyId: string) {

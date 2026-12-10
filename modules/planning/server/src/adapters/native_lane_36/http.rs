@@ -475,6 +475,20 @@ mod tests {
             state.read_plan(&headers("company-1"), "other", wrong_target).status(),
             StatusCode::NOT_FOUND
         );
+        let guard = br#"{"kind":"attachments.planning-scenario-version-guard","values":["scenario-1","company-1",2]}"#;
+        let response = state.read_plan(&headers("company-1"), "acme", guard);
+        assert_eq!(response.status(), StatusCode::OK);
+        let bytes = erpx_platform_runtime_server::public::http_support::body::to_bytes(
+            response.into_body(),
+            4096,
+        )
+        .await
+        .unwrap();
+        let value: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(
+            value["data"]["statements"][0]["sql"],
+            "EXISTS(SELECT 1 FROM planning_scenarios WHERE id=? AND company_id=? AND version=?)"
+        );
         let package = br#"{"kind":"package.obligations","values":["company-1",true]}"#;
         let response = state.read_plan(&headers("company-1"), "acme", package);
         assert_eq!(response.status(), StatusCode::OK);

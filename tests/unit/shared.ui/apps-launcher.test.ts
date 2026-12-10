@@ -133,6 +133,15 @@ describe("Optional account-separated browser memory", () => {
     const store = storage(); store.values.set(appsMemoryKey("a"), raw);
     expect(readAppsMemory(store, "a")).toEqual(emptyAppsMemory());
   });
+  it("discards empty or oversized stored identifiers instead of treating them as a saved choice", () => {
+    const store = storage(); store.values.set(appsMemoryKey("a"), JSON.stringify({ version: 1, companyId: "", workspaceId: "x".repeat(513), recent: {} }));
+    expect(readAppsMemory(store, "a")).toEqual(emptyAppsMemory());
+  });
+  it("never auto-opens the Feed from a partial saved choice", () => {
+    const all = companies(), [one] = all;
+    expect(feedEntryHref([one], { companyId: null, workspaceId: one.workspaces[0].id })).toBeUndefined();
+    expect(feedEntryHref([one], { companyId: one.id, workspaceId: null })).toBeUndefined();
+  });
   it("reads identifiers only and bounds untrusted history", () => {
     const store = storage(); store.values.set(appsMemoryKey("a"), JSON.stringify({ version: 1, companyId: "company", workspaceId: "workspace", href: "private-sso", recent: { company: ["apps", "apps", 7, null, "x".repeat(101)] } }));
     expect(readAppsMemory(store, "a")).toEqual({ version: 1, companyId: "company", workspaceId: "workspace", recent: { company: ["apps"] } });

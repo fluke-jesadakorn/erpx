@@ -6,6 +6,7 @@ import { operationsTaskCohort, operationsTaskVisibility } from "@erpx/platform-r
 import { OperationsEvidenceRow } from '@erpx/platform-runtime-server/public/executive/evidence-contract';
 import { nativeOperationsReadAll, nativeOperationsReadFirst, nativeOperationsFragmentReadAll, nativeOperationsFragmentReadFirst, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q0C0, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q0C1, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q1C0, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q1C1, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_RTIME_Q0C0, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_RTIME_Q0C1, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_RTIME_Q1C0, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_RTIME_Q1C1, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_ESC_Q0C0, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_ESC_Q0C1, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_ESC_Q1C0, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_ESC_Q1C1, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_OPEN_Q0C0, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_OPEN_Q0C1, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_OPEN_Q1C0, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_OPEN_Q1C1, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_RTIME_Q0C0, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_RTIME_Q0C1, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_RTIME_Q1C0, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_RTIME_Q1C1, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_ESC_Q0C0, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_ESC_Q0C1, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_ESC_Q1C0, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_ESC_Q1C1, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_READ_DEPT_OPEN, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_READ_DEPT_RTIME, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_READ_DEPT_ESC, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_READ_BRANCH_OPEN, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_READ_BRANCH_RTIME, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_READ_BRANCH_ESC, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q0C0_FRAG, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q0C1_FRAG, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q1C0_FRAG, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q1C1_FRAG, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_RTIME_Q0C0_FRAG, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_RTIME_Q0C1_FRAG, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_RTIME_Q1C0_FRAG, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_RTIME_Q1C1_FRAG, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_ESC_Q0C0_FRAG, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_ESC_Q0C1_FRAG, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_ESC_Q1C0_FRAG, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_ESC_Q1C1_FRAG, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_OPEN_Q0C0_FRAG, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_OPEN_Q0C1_FRAG, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_OPEN_Q1C0_FRAG, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_OPEN_Q1C1_FRAG, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_RTIME_Q0C0_FRAG, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_RTIME_Q0C1_FRAG, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_RTIME_Q1C0_FRAG, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_RTIME_Q1C1_FRAG, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_ESC_Q0C0_FRAG, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_ESC_Q0C1_FRAG, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_ESC_Q1C0_FRAG, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_ESC_Q1C1_FRAG, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_READ_DEPT_OPEN_FRAG, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_READ_DEPT_RTIME_FRAG, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_READ_DEPT_ESC_FRAG, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_READ_BRANCH_OPEN_FRAG, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_READ_BRANCH_RTIME_FRAG, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_READ_BRANCH_ESC_FRAG, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q0C0_FRAG_NA, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q0C1_FRAG_NA, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q1C0_FRAG_NA, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q1C1_FRAG_NA, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_RTIME_Q0C0_FRAG_NA, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_RTIME_Q0C1_FRAG_NA, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_RTIME_Q1C0_FRAG_NA, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_RTIME_Q1C1_FRAG_NA, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_ESC_Q0C0_FRAG_NA, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_ESC_Q0C1_FRAG_NA, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_ESC_Q1C0_FRAG_NA, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_ESC_Q1C1_FRAG_NA, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_OPEN_Q0C0_FRAG_NA, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_OPEN_Q0C1_FRAG_NA, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_OPEN_Q1C0_FRAG_NA, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_OPEN_Q1C1_FRAG_NA, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_RTIME_Q0C0_FRAG_NA, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_RTIME_Q0C1_FRAG_NA, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_RTIME_Q1C0_FRAG_NA, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_RTIME_Q1C1_FRAG_NA, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_ESC_Q0C0_FRAG_NA, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_ESC_Q0C1_FRAG_NA, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_ESC_Q1C0_FRAG_NA, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_BRANCH_ESC_Q1C1_FRAG_NA, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_READ_DEPT_OPEN_FRAG_NA, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_READ_DEPT_RTIME_FRAG_NA, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_READ_DEPT_ESC_FRAG_NA, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_READ_BRANCH_OPEN_FRAG_NA, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_READ_BRANCH_RTIME_FRAG_NA, OPERATIONS_RD_EXEC_MAIN_EVIDENCE_READ_BRANCH_ESC_FRAG_NA } from './native-operations-read';
 import {engineeringVerificationContext} from '@erpx/platform-administration-server/public/engineering-verification';
+import {ApiError} from '@erpx/platform-runtime-server/public/http';
 const SEARCH_KINDS = new Map<string, string>([
     ['DEPT_OPEN_Q0C0', OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q0C0],
     ['DEPT_OPEN_Q0C1', OPERATIONS_RD_EXEC_MAIN_EVIDENCE_SEARCH_DEPT_OPEN_Q0C1],
@@ -137,9 +138,15 @@ const READ_FRAG_NA_KINDS = new Map<string, string>([
  *  TRUE-purchase shapes (fragment `TRUE`, zero binds) likewise assemble
  *  through the same NA templates when the flat dispatch's assignment
  *  gate declines (census-verified assembly, 30 combos).
- *  Production, scheduled-form (rollout/engineering) and unsafe
- *  (empty/;/placeholder-mismatch) fragments likewise keep the retained
- *  prepares. */
+ *  Scheduled-form text in visibility/cohort (the fixed templates carry
+ *  none), an engineering_subject purchase fragment outside production
+ *  with an eng context, and unsafe fragments (empty/;/
+ *  placeholder-mismatch) fail closed locally with the bridge-identical
+ *  503 — no empty-kind planner fetch (these classes are unreachable for
+ *  helper-rendered fragments: the purchase producer renders a
+ *  non-empty, semicolon-free fragment with placeholders in lockstep,
+ *  and the engineering marker appears only under that same context); a
+ *  rollout purchase fragment otherwise passes verbatim at the marker. */
 function openEvidenceKind(kinds: Map<string, string>, actor: WorkContext, metric: string, suffix: string, scopeSql: string) {
     if (!actor.assignmentId || scopeSql.includes('company_feature_rollouts') || scopeSql.includes('engineering_subject')) return '';
     const vis = actor.departmentId ? 'DEPT' : 'BRANCH';
@@ -148,11 +155,19 @@ function openEvidenceKind(kinds: Map<string, string>, actor: WorkContext, metric
 }
 function evidenceFragmentKind(kinds: Map<string, string>, naKinds: Map<string, string>, actor: WorkContext, metric: string, suffix: string, scopeSql: string, purchase: { where: string; args: unknown[] }) {
     if (!purchase.where || purchase.where.includes(';')) return '';
-    if (scopeSql.includes('engineering_subject') && !(process.env.NODE_ENV === 'production' && engineeringVerificationContext())) return '';
+    // scopeSql is visibility+cohort only: scheduled-form text there has no
+    // bytes in the fixed templates, so it fails closed. The purchase
+    // fragment itself passes verbatim at the marker (rollout admitted;
+    // engineering only under production with an eng context).
+    if (scopeSql.includes('company_feature_rollouts') || scopeSql.includes('engineering_subject')) return '';
+    if (purchase.where.includes('engineering_subject') && !(process.env.NODE_ENV === 'production' && engineeringVerificationContext())) return '';
     if ((purchase.where.match(/\?/g) ?? []).length !== purchase.args.length) return '';
     const vis = actor.departmentId ? 'DEPT' : 'BRANCH';
     const short = metric === 'open-operations-exceptions' ? 'OPEN' : metric === 'exception-resolution-time' ? 'RTIME' : 'ESC';
     return (actor.assignmentId ? kinds : naKinds).get(`${vis}_${short}${suffix}`) ?? '';
+}
+function evidenceFragmentUnavailable(): never {
+    throw new ApiError(503, 'OPERATIONS_NATIVE_READ_UNAVAILABLE', 'The native Operations read service is unavailable.');
 }
 export function executiveMainEvidenceSources(db: SqlDatabase) {
     return { async factsSearchOperationsEvidence(actor: WorkContext, referenceAt: number, metric: "open-operations-exceptions" | "exception-resolution-time" | "operations-escalations", input: {
@@ -187,10 +202,9 @@ export function executiveMainEvidenceSources(db: SqlDatabase) {
             const queryValues = metric === "operations-escalations" ? [actor.userId, ...values] : values;
             const kind = purchase.where === 'TRUE' && purchase.args.length === 0 ? openEvidenceKind(SEARCH_KINDS, actor, metric, `_Q${input.query ? 1 : 0}C${cursor ? 1 : 0}`, visibility.sql + cohort.sql + purchase.where) : '';
             if (kind) return { rows: (await nativeOperationsReadAll<OperationsEvidenceRow>(kind, [...queryValues, input.limit + 1], db)).results };
-            const fragKind = evidenceFragmentKind(SEARCH_FRAG_KINDS, SEARCH_FRAG_NA_KINDS, actor, metric, `_Q${input.query ? 1 : 0}C${cursor ? 1 : 0}`, visibility.sql + cohort.sql + purchase.where, purchase);
+            const fragKind = evidenceFragmentKind(SEARCH_FRAG_KINDS, SEARCH_FRAG_NA_KINDS, actor, metric, `_Q${input.query ? 1 : 0}C${cursor ? 1 : 0}`, visibility.sql + cohort.sql, purchase);
             if (fragKind) return { rows: (await nativeOperationsFragmentReadAll<OperationsEvidenceRow>(fragKind, [...queryValues, input.limit + 1], purchase.where, db)).results };
-            const rows = (await nativeOperationsFragmentReadAll<OperationsEvidenceRow>('', [...queryValues, input.limit + 1], purchase.where, db)).results;
-            return { rows };
+            return { rows: evidenceFragmentUnavailable() };
         }, async factsReadOperationsEvidence(actor: WorkContext, referenceAt: number, metric: "open-operations-exceptions" | "exception-resolution-time" | "operations-escalations", filters: {
             from: string;
             to: string;
@@ -203,9 +217,8 @@ export function executiveMainEvidenceSources(db: SqlDatabase) {
             const queryValues = metric === "operations-escalations" ? [actor.userId, ...visibility.values, ...cohort.values,...purchase.args, taskId] : [...visibility.values, ...cohort.values,...purchase.args, taskId];
             const kind = purchase.where === 'TRUE' && purchase.args.length === 0 ? openEvidenceKind(READ_KINDS, actor, metric, '', visibility.sql + cohort.sql + purchase.where) : '';
             if (kind) return { row: await nativeOperationsReadFirst<OperationsEvidenceRow>(kind, queryValues, db) };
-            const fragKind = evidenceFragmentKind(READ_FRAG_KINDS, READ_FRAG_NA_KINDS, actor, metric, '', visibility.sql + cohort.sql + purchase.where, purchase);
+            const fragKind = evidenceFragmentKind(READ_FRAG_KINDS, READ_FRAG_NA_KINDS, actor, metric, '', visibility.sql + cohort.sql, purchase);
             if (fragKind) return { row: await nativeOperationsFragmentReadFirst<OperationsEvidenceRow>(fragKind, queryValues, purchase.where, db) };
-            const row = await nativeOperationsFragmentReadFirst<OperationsEvidenceRow>('', queryValues, purchase.where, db);
-            return { row };
+            return { row: evidenceFragmentUnavailable() };
         } };
 }

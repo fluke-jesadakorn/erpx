@@ -91,12 +91,53 @@ pub enum LegalAuxiliaryRead {
     SavedViews,
     AiHistory {
         item_id: String,
-        /// Current purchase/Company-enabled witness. `None` fails closed: the
-        /// owner never infers purchase or readiness from the actor JSON or the
-        /// request path. Composition supplies it from authoritative sources in
-        /// the same Holding unit.
+        /// Current purchase/Company-enabled witness. `Some` is a
+        /// composition-supplied witness the owner re-checks against its own
+        /// settings in the same unit. `None` (the request-path form) asks the
+        /// owner adapter to derive the same facts from authoritative
+        /// same-transaction sources instead; it is never inferred from the
+        /// actor JSON or a query parameter.
         authority: Option<AiHistoryAuthority>,
     },
+}
+
+/// Package-enforcement mode for the owner-derived AI-history purchase check.
+/// Mirrors the TypeScript `legalPackageEnforcementMode` rollout: disabled
+/// unless explicitly configured, and never enabled outside local.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum AiHistoryPurchaseMode {
+    Disabled,
+    Shadow,
+    Enforced,
+}
+
+/// Resolve the purchase mode from the trusted runtime environment values,
+/// never a request claim. As in TypeScript, disabled and invalid modes do
+/// not consult the environment.
+pub fn resolve_ai_history_purchase_mode(
+    raw: Option<&str>,
+    environment: Option<&str>,
+) -> Result<AiHistoryPurchaseMode, BusinessError> {
+    let mode = match raw.unwrap_or("disabled") {
+        "disabled" => return Ok(AiHistoryPurchaseMode::Disabled),
+        "shadow" => AiHistoryPurchaseMode::Shadow,
+        "enforced" => AiHistoryPurchaseMode::Enforced,
+        _ => {
+            return Err(BusinessError::new(
+                FailureKind::Unavailable,
+                "PACKAGE_ENFORCEMENT_CONFIGURATION",
+                "Package enforcement is unavailable.",
+            ));
+        }
+    };
+    if environment != Some("local") {
+        return Err(BusinessError::new(
+            FailureKind::Unavailable,
+            "PACKAGE_ENFORCEMENT_ENVIRONMENT",
+            "Package enforcement is unavailable in this environment.",
+        ));
+    }
+    Ok(mode)
 }
 
 /// Composition-supplied facts for one AI history read. The booleans assert
@@ -314,10 +355,10 @@ pub fn authorize_read(
     Ok(())
 }
 
-/// Enforce the AI-history purchase/enabled witness. Missing authority denies:
-/// there is no default, ambient mode or successful fallback for the native
-/// read. The adapter re-checks `company_enabled` against its own legal_settings
-/// in the same transaction before releasing any proposal row.
+/// Enforce a composition-supplied AI-history purchase/enabled witness. The
+/// adapter re-checks `company_enabled` against its own legal_settings in the
+/// same transaction before releasing any proposal row; a `None` witness is
+/// derived by the adapter from the same authoritative sources instead.
 pub fn authorize_ai_history(
     authority: Option<AiHistoryAuthority>,
 ) -> Result<AiHistoryAuthority, BusinessError> {
@@ -688,6 +729,35 @@ mod tests {
         assert!(provider_gated("signing.action"));
         assert!(!provider_gated("retention.assign"));
         assert_eq!(provider_unavailable().kind, FailureKind::Unavailable);
+    }
+
+    #[test]
+    fn ai_history_purchase_mode_mirrors_ts_rollout() {
+        // Disabled (the default) never consults the environment.
+        assert_eq!(
+            resolve_ai_history_purchase_mode(None, None).unwrap(),
+            AiHistoryPurchaseMode::Disabled
+        );
+        assert_eq!(
+            resolve_ai_history_purchase_mode(Some("disabled"), Some("production")).unwrap(),
+            AiHistoryPurchaseMode::Disabled
+        );
+        assert_eq!(
+            resolve_ai_history_purchase_mode(Some("shadow"), Some("local")).unwrap(),
+            AiHistoryPurchaseMode::Shadow
+        );
+        assert_eq!(
+            resolve_ai_history_purchase_mode(Some("enforced"), Some("local")).unwrap(),
+            AiHistoryPurchaseMode::Enforced
+        );
+        let invalid = resolve_ai_history_purchase_mode(Some("on"), Some("production")).unwrap_err();
+        assert_eq!(invalid.code, "PACKAGE_ENFORCEMENT_CONFIGURATION");
+        assert_eq!(invalid.kind, FailureKind::Unavailable);
+        let nonlocal =
+            resolve_ai_history_purchase_mode(Some("enforced"), Some("production")).unwrap_err();
+        assert_eq!(nonlocal.code, "PACKAGE_ENFORCEMENT_ENVIRONMENT");
+        assert_eq!(nonlocal.kind, FailureKind::Unavailable);
+        assert!(resolve_ai_history_purchase_mode(Some("shadow"), None).is_err());
     }
 
     #[test]

@@ -3,9 +3,9 @@ import {technologyContext} from '@erpx/platform-workplace/routes/holdings/[holdi
 import {StandardOrganizationAccessWorkspace} from '@erpx/identity-access-ui/components/technology/standard-organization-access-workspace';
 import {PageHeader} from '@erpx/platform-ui/components/primitives';
 import {hasPermission} from '@erpx/identity-access-ui/lib/permissions';
-import {nativeOrganizationAccessPage} from '@erpx/organization-ui/lib/native-organization';
+import {readAdminOrganization} from '@erpx/platform-workplace/lib/native-admin-organization';
 export default async function Screen({params,searchParams}:{params:Promise<{holdingSlug:string}>;searchParams:Promise<Record<string,string|string[]|undefined>>}){const holdingSlug=(await params).holdingSlug,{local,actor,queries,base,canReadDirectory}=await technologyContext(holdingSlug,'organization'),query=await searchParams,incoming=await headers();      const [organization, lifecycle, automation, technology, gpoRules] = await Promise.all([
-        nativeOrganizationAccessPage(local,holdingSlug,incoming,()=>queries.organizationAccessData(local)), queries.peopleLifecycleData(local),
+        readAdminOrganization(local,holdingSlug,incoming), queries.peopleLifecycleData(local),
         canReadDirectory ? queries.directoryAutomationData(actor) : Promise.resolve({ cases: [], connections: [], jobs: [], canApply: false, canManage: false, canReview: false }),
         canReadDirectory ? queries.technologyData(actor) : Promise.resolve({ applications: [], operations: [] }),
         queries.gpoRulesOverview(local),

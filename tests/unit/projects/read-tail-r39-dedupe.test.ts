@@ -125,7 +125,7 @@ describe('Projects read-tail r39 closed scope-bind and point-read dedupe', () =>
   });
 
   test('S3 SKIP: assignment-viewer authority tail is not a byte-identical closed family', () => {
-    const ep = src('evaluation-source-policy.ts'), pe = src('product-entry.ts'), st = src('scheduled-tasks.ts');
+    const ep = src('evaluation-source-policy.ts'), pe = src('product-entry.ts'), st = src('scheduled-tasks.ts'), native = src('native_read_sql.rs');
     // Exact anchors and their incommensurate structures:
     // evaluation-source-policy.ts:22 EXISTS(SELECT 1 ... viewer column refs + native.company_id
     expect(ep).toContain('EXISTS(SELECT 1 FROM assignments g WHERE g.id=${viewer}.assignment_id');
@@ -134,10 +134,19 @@ describe('Projects read-tail r39 closed scope-bind and point-read dedupe', () =>
     expect(pe).toContain('PROJECTS_RD_TASK_PRODUCT_ENTRY');
     expect(pe).toContain('[scope.assignmentId,scope.userId,scope.role,scope.companyId,scope.assignmentVersion,scope.branchId,scope.departmentId,target.id,scope.companyId]');
     expect(pe).not.toContain('project_entry_viewer AS MATERIALIZED');
-    // scheduled-tasks.ts:24 MATERIALIZED viewer + clock, then authority outside the CTE
-    expect(st).toContain('WITH project_alert_viewer AS MATERIALIZED (${assignmentViewerSelect}${packageClockSql} now_ms FROM assignments g WHERE g.id=? AND g.user_id=? AND g.company_id=? AND g.version=?)');
-    expect(st).toContain('FROM staff_tasks t CROSS JOIN project_alert_viewer WHERE t.id=? AND t.company_id=?');
-    expect(st).not.toContain("g.scope_kind='holding'"); // no scope predicate in this CTE
+    // scheduled-tasks.ts: former MATERIALIZED viewer CTE retired to native
+    // PROJECTS_RD_TASK_ALERT_AUTHORITY (viewer head + task tail in Rust,
+    // 6 binds [assignment,user,company,version,task,company] at both sites).
+    expect(st).toContain('PROJECTS_RD_ALERT_RECIPIENT_ASSIGNMENTS');
+    expect(st).toContain('PROJECTS_RD_TASK_ALERT_AUTHORITY');
+    expect(st).toContain('[candidate.id,target.userId,target.companyId,candidate.version,target.id,target.companyId]');
+    expect(st).toContain('[assignment.id,target.userId,target.companyId,assignment.version,target.id,target.companyId]');
+    expect(st).not.toContain('WITH project_alert_viewer AS MATERIALIZED');
+    expect(st).not.toContain('packageClockSql');
+    expect(st).not.toContain('FROM staff_tasks t CROSS JOIN project_alert_viewer WHERE t.id=? AND t.company_id=?');
+    expect(native).toContain('g.version=?) project_alert_viewer WHERE t.id=? AND t.company_id=?');
+    expect(native).toContain('READ_TASK_ALERT_AUTHORITY: NativeReadStatement = NativeReadStatement { kind: RD_TASK_ALERT_AUTHORITY, sql: SQL_TASK_ALERT_AUTHORITY, bind_count: 6 }');
+    expect(st).not.toContain("g.scope_kind='holding'"); // no scope predicate in the native authority tail
     // The longest shared fragments are not a single select head: they diverge
     // into column refs vs binds, a spaced clock JOIN, and viewer/t aliases.
     expect(ep).not.toContain('CROSS JOIN project_entry_clock clock');
@@ -194,7 +203,7 @@ describe('Projects read-tail r39 closed scope-bind and point-read dedupe', () =>
     // r38 left 81. r39 folds four scope bind heads into one closed helper (-3)
     // and three aliased point-read tails into one closed helper (-2): 81-5 = 76.
     // The assignment-viewer authority tail (S3) is not a byte-identical family.
-    expect(total).toBe(35); // Native allocation decisions resolve the project in Rust.
+    expect(total).toBe(30); // Native allocation decisions resolve the project in Rust.
     expect(total).toBeLessThan(81);
   });
 });

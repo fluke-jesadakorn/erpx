@@ -138,7 +138,7 @@ describe('marketing r41 retirement invariants', () => {
     const repo = await src('marketing.ts');
     expect(repo).toContain('async assets(){return (await nativeMarketingReadAll<Row>(MARKETING_RD_ASSET_LIST');
     expect(await src('public-form.ts')).toContain('nativeMarketingLock(MARKETING_LK_FORM_CONTENT');
-    expect(await src('public-submission.ts')).toContain('nativeMarketingLock(MARKETING_LK_FORM_VERSIONED');
+    expect(await src('public-submission.ts')).toContain('submitNativeMarketingPublicSubmission');
     expect(await src('purchases.ts')).toContain('nativeMarketingReadFirst<Record<string,unknown>>(MARKETING_RD_COMMAND_RECEIPT_PRIOR');
     expect(await src('native-marketing-read.ts')).toContain('export');
   });

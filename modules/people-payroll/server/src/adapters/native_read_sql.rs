@@ -5477,7 +5477,15 @@ pub fn dynamic_statement(
     kind: &str,
     values: &[serde_json::Value],
 ) -> Option<(String, Vec<serde_json::Value>)> {
-    if release_version() == "unbuilt" {
+    dynamic_statement_with_version(kind, values, release_version())
+}
+
+fn dynamic_statement_with_version(
+    kind: &str,
+    values: &[serde_json::Value],
+    version: &str,
+) -> Option<(String, Vec<serde_json::Value>)> {
+    if version == "unbuilt" {
         return None;
     }
     let (template, binds, eng, scope_expr, modules) = match kind {
@@ -5536,7 +5544,7 @@ pub fn dynamic_statement(
     }
     let segment = if eng {
         let fragment = values[binds].as_str()?;
-        if !validate_eng_predicate(fragment, release_version()) {
+        if !validate_eng_predicate(fragment, version) {
             return None;
         }
         eng_segment(scope_expr, modules, fragment)
@@ -5545,7 +5553,7 @@ pub fn dynamic_statement(
     };
     let sql = template
         .replace("__PP_SCHEDULED__", &segment)
-        .replace("__PP_RELEASE__", release_version());
+        .replace("__PP_RELEASE__", version);
     if sql.matches('?').count() != binds || sql.contains("__PP_") {
         return None;
     }
@@ -7406,6 +7414,67 @@ mod tests {
         assert!(dynamic_statement(RD_PROJECT_WORKER_STARTUP_ENTRY_PROD_ENG_PROJECTS, &eng14).is_none());
         assert!(dynamic_statement(RD_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_EXPENSE_NOHR, &eng24).is_none());
         assert_eq!(SQL_ROLLOUT_ACTIVE_BUILT.matches("__PP_RELEASE__").count(), 2);
+    }
+
+    #[test]
+    fn financial_dynamic_kinds_plan_built_and_eng_segments() {
+        let fp = "f".repeat(64);
+        let version = format!("release-{fp}");
+        let identity = "current_database() IN ('erpx_browser_0123456789ab_h001_db','erpx_browser_0123456789ab_h002_db','erpx_browser_0123456789ab_h003_db')";
+        let fragment = dyn_eng_fragment(identity, "0123456789ab", &fp, &version, &"e".repeat(64));
+        let binds = |n: usize| -> Vec<serde_json::Value> {
+            (0..n).map(|i| serde_json::json!(format!("v{i}"))).collect()
+        };
+        for (kind, n, hr) in [
+            (RD_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_EXPENSE_NOHR, 24usize, false),
+            (RD_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_EXPENSE_HR, 28usize, true),
+            (RD_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_PAYROLL_NOHR, 24usize, false),
+            (RD_FINANCIAL_PRODUCT_ENTRY_PROD_BUILT_PAYROLL_HR, 28usize, true),
+        ] {
+            let values = binds(n);
+            let (sql, planned) =
+                dynamic_statement_with_version(kind, &values, &version).expect("built kind plans");
+            assert_eq!(planned, values, "{kind}");
+            assert_eq!(sql.matches('?').count(), n, "{kind}");
+            assert!(!sql.contains("__PP_"), "{kind}");
+            assert!(sql.contains("f.company_id=workforce_actor_scope.company_id AND f.module_id='people_payroll'"), "{kind}");
+            assert!(sql.contains("f.company_id=workforce_actor_scope.company_id AND f.module_id='finance'"), "{kind}");
+            assert_eq!(sql.matches(&format!("release.software_version='{version}'")).count(), 4, "{kind}");
+            assert!(!sql.contains("engineering_verification_contexts"), "{kind}");
+            assert_eq!(sql.contains("iam_same_person(p.user_id,?,s.company_id)"), hr, "{kind}");
+            assert!(dynamic_statement_with_version(kind, &binds(n - 1), &version).is_none(), "{kind}");
+            assert!(dynamic_statement_with_version(kind, &values, "unbuilt").is_none(), "{kind}");
+        }
+        for (kind, n) in [
+            (RD_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_EXPENSE_NOHR, 24usize),
+            (RD_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_EXPENSE_HR, 28usize),
+            (RD_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_PAYROLL_NOHR, 24usize),
+            (RD_FINANCIAL_PRODUCT_ENTRY_PROD_ENG_PAYROLL_HR, 28usize),
+        ] {
+            let mut values = binds(n);
+            values.push(serde_json::json!(fragment.clone()));
+            let (sql, planned) =
+                dynamic_statement_with_version(kind, &values, &version).expect("eng kind plans");
+            assert_eq!(planned.len(), n, "{kind} trailing attestation value is planner-only");
+            assert_eq!(sql.matches('?').count(), n, "{kind}");
+            assert!(!sql.contains("__PP_"), "{kind}");
+            assert_eq!(sql.matches(&fragment).count(), 2, "{kind} one attestation per module");
+            assert!(sql.contains("(SELECT (EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=engineering_subject.company_id AND f.module_id='people_payroll'"), "{kind}");
+            assert!(sql.contains("(SELECT (EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id=engineering_subject.company_id AND f.module_id='finance'"), "{kind}");
+            assert_eq!(sql.matches(&format!("release.software_version='{version}'")).count(), 4, "{kind}");
+            assert!(dynamic_statement_with_version(kind, &binds(n), &version).is_none(), "{kind} missing attestation");
+            let mut non_string = binds(n);
+            non_string.push(serde_json::json!(1));
+            assert!(dynamic_statement_with_version(kind, &non_string, &version).is_none(), "{kind}");
+            let fp2 = "a".repeat(64);
+            let wrong = dyn_eng_fragment(identity, "0123456789ab", &fp2, &format!("release-{fp2}"), &"e".repeat(64));
+            let mut wrong_values = binds(n);
+            wrong_values.push(serde_json::json!(wrong));
+            assert!(dynamic_statement_with_version(kind, &wrong_values, &version).is_none(), "{kind} version mismatch");
+            let mut tampered_values = binds(n);
+            tampered_values.push(serde_json::json!(fragment.replace("engineering_subject.company_id", "?")));
+            assert!(dynamic_statement_with_version(kind, &tampered_values, &version).is_none(), "{kind} tampered");
+        }
     }
 
 }

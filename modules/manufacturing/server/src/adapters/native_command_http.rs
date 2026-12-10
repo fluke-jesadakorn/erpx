@@ -19,7 +19,10 @@ use std::{future::Future, pin::Pin, sync::Arc};
 
 const BODY_LIMIT: usize = 8 * 1024;
 /// Read-plan envelopes may carry one explicit source-witness bind (≤16384
-/// chars, JSON-escaped in the body); the lock route keeps the 8 KiB limit.
+/// bytes; ≤2×32768 once JSON-escaped in the body) plus a modules bind
+/// (≤512 bytes: the closed 33-module registry serializes to ≤407) and the
+/// remaining ≤200-byte scope fields, all inside this 64 KiB cap; the lock
+/// route keeps the 8 KiB limit.
 const PLAN_BODY_LIMIT: usize = 64 * 1024;
 const ORIGIN_HEADER: HeaderName = HeaderName::from_static("origin");
 
@@ -582,6 +585,46 @@ mod tests {
             plan(kinds::RD_SPECIFICATION, &long).unwrap_err().code,
             "MANUFACTURING_READ_PLAN_INVALID"
         );
+        // Attachment-purchase witness/modules byte bounds fail closed.
+        for bad in [
+            NativeReadPlanScope {
+                witness: Some("x".repeat(16385)),
+                ..scope()
+            },
+            NativeReadPlanScope {
+                witness: Some(String::new()),
+                ..scope()
+            },
+            NativeReadPlanScope {
+                modules_json: Some("x".repeat(513)),
+                ..scope()
+            },
+            NativeReadPlanScope {
+                modules_json: Some(String::new()),
+                ..scope()
+            },
+        ] {
+            assert_eq!(
+                plan(kinds::RD_ATTACHMENT_PURCHASE_ALLOWED_READ, &bad)
+                    .unwrap_err()
+                    .code,
+                "MANUFACTURING_READ_PLAN_INVALID"
+            );
+            assert_eq!(
+                plan(kinds::GUARD_ATTACHMENT_PURCHASE_SOURCE, &bad)
+                    .unwrap_err()
+                    .code,
+                "MANUFACTURING_READ_PLAN_INVALID"
+            );
+        }
+        // Exactly at both bounds plans successfully.
+        let at_bounds = NativeReadPlanScope {
+            witness: Some("x".repeat(16384)),
+            modules_json: Some("x".repeat(512)),
+            ..scope()
+        };
+        assert!(plan(kinds::RD_ATTACHMENT_PURCHASE_ALLOWED_READ, &at_bounds).is_ok());
+        assert!(plan(kinds::GUARD_ATTACHMENT_PURCHASE_SOURCE, &at_bounds).is_ok());
     }
 
     #[test]

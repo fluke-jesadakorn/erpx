@@ -57,7 +57,8 @@ export const LEARNING_RD_PEOPLE_EVALUATION_ROWS_OPEN = 'learning_rd_people_evalu
 export const LEARNING_RD_PEOPLE_EVALUATION_ROWS_ENFORCED_PERMITTED = 'learning_rd_people_evaluation_rows_enforced_permitted';
 export const LEARNING_RD_PEOPLE_EVALUATION_ROWS_ENFORCED_DENIED = 'learning_rd_people_evaluation_rows_enforced_denied';
 /** People-evaluation enforced production renders (fixed FALSE scheduled
- * segment). Dynamic engineering/rollout renders keep the retained fallback. */
+ * segment). Dynamic engineering/rollout renders use the scheduled-template
+ * kinds below; no TS fallback remains. */
 export const LEARNING_RD_PEOPLE_EVALUATION_IMAGE_ENFORCED_PROD_PERMITTED = 'learning_rd_people_evaluation_image_enforced_prod_permitted';
 export const LEARNING_RD_PEOPLE_EVALUATION_IMAGE_ENFORCED_PROD_DENIED = 'learning_rd_people_evaluation_image_enforced_prod_denied';
 export const LEARNING_RD_PEOPLE_EVALUATION_ROWS_ENFORCED_PROD_PERMITTED = 'learning_rd_people_evaluation_rows_enforced_prod_permitted';
@@ -116,9 +117,10 @@ export const LEARNING_RD_PEOPLE_EVALUATION_ROWS_SCHEDULED_ENG_PERMITTED = 'learn
 export const LEARNING_RD_PEOPLE_EVALUATION_ROWS_SCHEDULED_ENG_DENIED = 'learning_rd_people_evaluation_rows_scheduled_eng_denied';
 export const LEARNING_RD_PEOPLE_EVALUATION_ROWS_SCHEDULED_BUILT_PERMITTED = 'learning_rd_people_evaluation_rows_scheduled_built_permitted';
 export const LEARNING_RD_PEOPLE_EVALUATION_ROWS_SCHEDULED_BUILT_DENIED = 'learning_rd_people_evaluation_rows_scheduled_built_denied';
-/** Executive-metric and record-read scheduled-template kinds (eng forms
- * only; learning is outside the pilot release scope so no built form
- * exists for these families). */
+/** Executive-metric and record-read scheduled-template kinds. Record-read
+ * is eng-only (learning is outside the pilot release scope); executive-metric
+ * also carries built kinds sharing the eng templates, segment constructed
+ * from the compiled artifact and failing closed while unbuilt. */
 export const LEARNING_RD_EXEC_METRIC_COMPLETIONS_SCHEDULED_ENG_BRANCH = 'learning_rd_exec_metric_completions_scheduled_eng_branch';
 export const LEARNING_RD_EXEC_METRIC_COMPLETIONS_SCHEDULED_ENG_DEPARTMENT = 'learning_rd_exec_metric_completions_scheduled_eng_department';
 export const LEARNING_RD_EXEC_METRIC_COMPLETIONS_SCHEDULED_ENG_MONTH = 'learning_rd_exec_metric_completions_scheduled_eng_month';
@@ -126,6 +128,13 @@ export const LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_ENG_STATUS = 'learning_rd
 export const LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_ENG_BRANCH = 'learning_rd_exec_metric_overdue_scheduled_eng_branch';
 export const LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_ENG_DEPARTMENT = 'learning_rd_exec_metric_overdue_scheduled_eng_department';
 export const LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_ENG_TITLE = 'learning_rd_exec_metric_overdue_scheduled_eng_title';
+export const LEARNING_RD_EXEC_METRIC_COMPLETIONS_SCHEDULED_BUILT_BRANCH = 'learning_rd_exec_metric_completions_scheduled_built_branch';
+export const LEARNING_RD_EXEC_METRIC_COMPLETIONS_SCHEDULED_BUILT_DEPARTMENT = 'learning_rd_exec_metric_completions_scheduled_built_department';
+export const LEARNING_RD_EXEC_METRIC_COMPLETIONS_SCHEDULED_BUILT_MONTH = 'learning_rd_exec_metric_completions_scheduled_built_month';
+export const LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_BUILT_STATUS = 'learning_rd_exec_metric_overdue_scheduled_built_status';
+export const LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_BUILT_BRANCH = 'learning_rd_exec_metric_overdue_scheduled_built_branch';
+export const LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_BUILT_DEPARTMENT = 'learning_rd_exec_metric_overdue_scheduled_built_department';
+export const LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_BUILT_TITLE = 'learning_rd_exec_metric_overdue_scheduled_built_title';
 export const LEARNING_RD_RECORD_READ_SCHEDULED_ENG_PERMITTED = 'learning_rd_record_read_scheduled_eng_permitted';
 export const LEARNING_RD_RECORD_READ_SCHEDULED_ENG_DENIED = 'learning_rd_record_read_scheduled_eng_denied';
 
@@ -248,6 +257,18 @@ export function learningBuiltScheduledSegment(): string | null {
   return BUILT_SEGMENT_TEMPLATE.split('__LEARNING_RELEASE__').join(artifact.softwareVersion);
 }
 
+/** Built rollout segment template for the executive-metric kinds: the same
+ * rollout EXISTS form scoped to the purchased-history source company
+ * expression the eng kinds validate against. */
+const EXEC_BUILT_SEGMENT_TEMPLATE: string = contract['learning_segment_exec_metric_rollout_built'];
+
+/** The executive-metric built scheduled segment for the compiled artifact,
+ * or null while unbuilt (built kinds fail closed). */
+export function learningExecMetricBuiltScheduledSegment(): string | null {
+  if (artifact.softwareVersion === 'unbuilt') return null;
+  return EXEC_BUILT_SEGMENT_TEMPLATE.split('__LEARNING_RELEASE__').join(artifact.softwareVersion);
+}
+
 const ENG_SCHEDULED_KINDS = new Set([
   LEARNING_RD_PEOPLE_EVALUATION_IMAGE_SCHEDULED_ENG_PERMITTED,
   LEARNING_RD_PEOPLE_EVALUATION_IMAGE_SCHEDULED_ENG_DENIED,
@@ -272,6 +293,13 @@ const BUILT_SCHEDULED_KINDS = new Set([
   LEARNING_RD_PEOPLE_EVALUATION_IMAGE_SCHEDULED_BUILT_DENIED,
   LEARNING_RD_PEOPLE_EVALUATION_ROWS_SCHEDULED_BUILT_PERMITTED,
   LEARNING_RD_PEOPLE_EVALUATION_ROWS_SCHEDULED_BUILT_DENIED,
+  LEARNING_RD_EXEC_METRIC_COMPLETIONS_SCHEDULED_BUILT_BRANCH,
+  LEARNING_RD_EXEC_METRIC_COMPLETIONS_SCHEDULED_BUILT_DEPARTMENT,
+  LEARNING_RD_EXEC_METRIC_COMPLETIONS_SCHEDULED_BUILT_MONTH,
+  LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_BUILT_STATUS,
+  LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_BUILT_BRANCH,
+  LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_BUILT_DEPARTMENT,
+  LEARNING_RD_EXEC_METRIC_OVERDUE_SCHEDULED_BUILT_TITLE,
 ]);
 
 function scheduledTemplate(kind: string): string {
@@ -312,7 +340,9 @@ function plannedRead(
     if (typeof scheduled !== 'string' || !validateEngScheduledLearning(scheduled, ENG_SCHEDULED_SUBJECTS.get(kind) ?? 'a.company_id')) invalid(kind);
     segment = scheduled;
   } else {
-    const built = learningBuiltScheduledSegment();
+    const built = kind.startsWith('learning_rd_exec_metric_')
+      ? learningExecMetricBuiltScheduledSegment()
+      : learningBuiltScheduledSegment();
     if (!built) invalid(kind);
     segment = built;
   }

@@ -87,7 +87,7 @@ describe('Agent read-tail r24 dedupe (BEFORE=53)', () => {
     expect(intake).not.toContain(oracle.f3Rate);
   });
 
-  it('KPI: TS SELECT tokens in modules/agent/server/src drop from 53 to 8', async () => {
-    expect(await agentSelectCount(new URL('../../../modules/agent/server/src/', import.meta.url))).toBe(8);
+  it('KPI: TS SELECT tokens in modules/agent/server/src drop from 53 to 7', async () => {
+    expect(await agentSelectCount(new URL('../../../modules/agent/server/src/', import.meta.url))).toBe(7);
   });
 });

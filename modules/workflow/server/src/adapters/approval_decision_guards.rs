@@ -848,7 +848,8 @@ mod tests {
         let step = step("named", "alice", None);
         let mut f = facts(&step, false, "expense");
         f.has_next = true;
-        f.next_recipients = &["bob".into(), "carol".into()];
+        let recipients = vec!["bob".to_string(), "carol".to_string()];
+        f.next_recipients = &recipients;
         let statements = plan_decision_notifications(
             &f,
             &["n-1".into(), "n-2".into(), "n-3".into()],
@@ -896,7 +897,8 @@ mod tests {
     fn final_and_reject_notifications_ignore_next_recipients() {
         let step = step("named", "alice", None);
         let mut f = facts(&step, false, "expense");
-        f.next_recipients = &["bob".into()];
+        let recipients = vec!["bob".to_string()];
+        f.next_recipients = &recipients;
         // Final approval: requester only, next ignored.
         let statements = plan_decision_notifications(&f, &["n-1".into()]).unwrap();
         assert_eq!(statements.len(), 1);

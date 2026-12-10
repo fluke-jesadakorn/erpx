@@ -834,85 +834,48 @@ export type PosStartupEntryFacts = {
 
 /**
  * Owner-issued POS startup-entry scope probe. The SQL lives in the native
- * POS owner registry (`read_tail_r34_reads`, branch/non-branch kinds) and is
- * byte-identical to the fixed non-production renderings retired from
- * `startup-entry.ts`; the caller dispatches only when the rendered scheduled
- * segment is exactly the fixed shape and keeps its retained builder for the
- * production segment. Caller-transaction read; binds stay in retired order.
+ * POS owner registry (`read_tail_r34_reads`, deployment-parameterized
+ * branch/non-branch auto kinds) and is byte-identical to the renderings
+ * retired from `startup-entry.ts` for every shape. The caller sends only
+ * the retired binds plus typed deployment facts (production flag and the
+ * engineering attestation facts or null); the Rust planner selects the
+ * dev/prod-unbuilt/prod-built/prod-eng segment and reconstructs the
+ * attestation predicate there, so no scheduled/engineering SQL fragment
+ * is built in TypeScript. Planner facts are consumed by the planner,
+ * never executed as binds. Caller-transaction read; binds stay in
+ * retired order.
  */
-export async function nativePosStartupEntryStatement<T = SqlValueRow>(
+export type PosStartupEntryEngFacts = {
+  run: string;
+  sourceFingerprint: string;
+  softwareVersion: string;
+  fileManifestSha256: string;
+  nativeRoster?: {
+    version: number;
+    run: string;
+    sourceFingerprint: string;
+    fileManifestSha256: string;
+    postmasterStartedMs: number;
+    entries: { binding: string; token: string; oid: number }[];
+  } | null;
+};
+
+export type PosStartupEntryDeployment = {
+  production: boolean;
+  engineering: PosStartupEntryEngFacts | null;
+};
+
+export type PosStartupEntryAutoFacts = PosStartupEntryFacts & { deployment: PosStartupEntryDeployment };
+
+export async function nativePosStartupEntryAutoStatement<T = SqlValueRow>(
   db: SqlDatabase,
-  facts: PosStartupEntryFacts,
+  facts: PosStartupEntryAutoFacts,
 ): Promise<T | null> {
-  const kind = facts.branchId ? 'pos_read_startup_entry_branch' : 'pos_read_startup_entry_nonbranch';
+  const kind = facts.branchId ? 'pos_read_startup_entry_auto_branch' : 'pos_read_startup_entry_auto_nonbranch';
   return nativePosOne<T>(db, facts.companyId, kind, [
     facts.companyId, facts.branchId, facts.assignmentId, facts.userId, facts.role,
     facts.assignmentVersion, ...facts.permissionArgs,
-  ]);
-}
-
-/**
- * Owner-issued POS startup-entry scope probe, production unbuilt-artifact
- * shape. The SQL lives in the native POS owner registry (`read_tail_r34_reads`,
- * prod-unbuilt branch/non-branch kinds) and is byte-identical to the fixed
- * production renderings retired from `startup-entry.ts` (release modules
- * pos/inventory/finance, engineering FALSE, unbuilt artifact); the caller
- * dispatches only under that exact gate and keeps its retained builder for
- * the built-artifact and engineering-attestation shapes. Caller-transaction
- * read; binds stay in retired order.
- */
-export async function nativePosStartupEntryProdUnbuiltStatement<T = SqlValueRow>(
-  db: SqlDatabase,
-  facts: PosStartupEntryFacts,
-): Promise<T | null> {
-  const kind = facts.branchId ? 'pos_read_startup_entry_prod_unbuilt_branch' : 'pos_read_startup_entry_prod_unbuilt_nonbranch';
-  return nativePosOne<T>(db, facts.companyId, kind, [
-    facts.companyId, facts.branchId, facts.assignmentId, facts.userId, facts.role,
-    facts.assignmentVersion, ...facts.permissionArgs,
-  ]);
-}
-
-/**
- * Owner-issued POS startup-entry scope probe, production built-artifact
- * shape. The SQL lives in the native POS owner registry (`read_tail_r34_reads`,
- * prod-built branch/non-branch dynamic kinds): the release literal is
- * stamped from the same compiled artifact and the planner fails closed
- * while unbuilt. The caller dispatches only under the exact built gate
- * (production, engineering FALSE for every scheduled module, built
- * artifact). Caller-transaction read; binds stay in retired order.
- */
-export async function nativePosStartupEntryProdBuiltStatement<T = SqlValueRow>(
-  db: SqlDatabase,
-  facts: PosStartupEntryFacts,
-): Promise<T | null> {
-  const kind = facts.branchId ? 'pos_read_startup_entry_prod_built_branch' : 'pos_read_startup_entry_prod_built_nonbranch';
-  return nativePosOne<T>(db, facts.companyId, kind, [
-    facts.companyId, facts.branchId, facts.assignmentId, facts.userId, facts.role,
-    facts.assignmentVersion, ...facts.permissionArgs,
-  ]);
-}
-
-export type PosStartupEntryEngFacts = PosStartupEntryFacts & { engineering: string };
-
-/**
- * Owner-issued POS startup-entry scope probe, production
- * engineering-attestation shape. The SQL lives in the native POS owner
- * registry (`read_tail_r34_reads`, prod-eng branch/non-branch dynamic
- * kinds): the scheduled segment is built in Rust from the trailing
- * renderer-computed attestation predicate, which the planner re-validates
- * and reconstructs identity-exact before use (the fragment is consumed by
- * the planner, never executed as a bind). The caller dispatches only under
- * the exact eng gate (production, identical non-FALSE predicate for every
- * scheduled module). Caller-transaction read; binds stay in retired order.
- */
-export async function nativePosStartupEntryProdEngStatement<T = SqlValueRow>(
-  db: SqlDatabase,
-  facts: PosStartupEntryEngFacts,
-): Promise<T | null> {
-  const kind = facts.branchId ? 'pos_read_startup_entry_prod_eng_branch' : 'pos_read_startup_entry_prod_eng_nonbranch';
-  return nativePosOne<T>(db, facts.companyId, kind, [
-    facts.companyId, facts.branchId, facts.assignmentId, facts.userId, facts.role,
-    facts.assignmentVersion, ...facts.permissionArgs, facts.engineering,
+    facts.deployment.production, facts.deployment.engineering,
   ]);
 }
 

@@ -39,8 +39,13 @@ export const MAINTENANCE_WR_ATTACHMENT_WORK_VERSION = 'maintenance_wr_attachment
 
 /** Caller-unit lock kind. */
 export const MAINTENANCE_LK_PACKAGE_SOURCES = 'maintenance_lk_package_sources';
-/** Retained locks for the synchronous cross-owner callers that still batch
- * statements themselves; a later caller change can plan these kinds instead. */
+/** Cross-owner lock descriptors: the three getters are switched to these
+ * registered LK_* kinds byte-identically (see native_read_sql.rs). A direct
+ * `database.batch` consumer must route through an effects runner instead —
+ * the platform batch path requires real Statement instances. The one
+ * remaining direct-batch site is Finance `withFinanceSourceDocuments`
+ * (retire.maintenance.lock-getters); route it via executeWithNativeEffects
+ * at the same position, then drop that blocker pin. */
 export const MAINTENANCE_LK_SETTLEMENT_REFS = 'maintenance_lk_settlement_refs';
 export const MAINTENANCE_LK_FINANCE_SOURCES = 'maintenance_lk_finance_sources';
 export const MAINTENANCE_LK_PURCHASE_SOURCES = 'maintenance_lk_purchase_sources';

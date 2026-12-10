@@ -831,7 +831,7 @@ async fn application_replays_receipt_before_any_owner_load() {
 /// Native booking-refund producer: money rules, guards and effects.
 mod booking_refunds {
 
-    use erpx_platform_shared_server::public::BusinessError;
+    use erpx_platform_shared_server::public::{BusinessError, FailureKind};
     use erpx_pms_server::public::refund::{
         PmsBoardFuture, PmsProviderReceipt, PmsProviderRefund, PmsRefundFinanceRow, PmsRefundPart,
     };
@@ -918,10 +918,12 @@ mod booking_refunds {
 
         write_context: usize,
         history: usize,
+        history_action: Option<String>,
         receipt: Option<PmsRecord>,
         stay_account: Option<String>,
         refundable: Vec<PmsRefundRequest>,
         approval: Option<(String, String)>,
+        last_error: Option<String>,
     }
 
     #[derive(Clone)]
@@ -1170,6 +1172,9 @@ mod booking_refunds {
                     if state_value == "approved" && last_error.is_some() {
                         request.generation += 1;
                     }
+                    if let Some(value) = last_error {
+                        store.last_error = Some(value.to_owned());
+                    }
                 }
                 Ok(())
             })
@@ -1272,11 +1277,13 @@ mod booking_refunds {
             _property_id: &'a str,
             _reservation_id: &'a str,
             _actor_id: &'a str,
-            _action: &'a str,
+            action: &'a str,
             _now: i64,
         ) -> PmsBoardFuture<'a, (), Self::Error> {
             Box::pin(async move {
-                state(&self.store).history += 1;
+                let mut store = state(&self.store);
+                store.history += 1;
+                store.history_action = Some(action.to_owned());
                 Ok(())
             })
         }
@@ -1292,6 +1299,9 @@ mod booking_refunds {
     struct FakeProvider {
         refund: PmsProviderRefund,
         receipt: PmsProviderReceipt,
+        /// When set, `provider_refund` flips the stored request to
+        /// `approved`, simulating a concurrent change during verification.
+        mutate: Option<Arc<Mutex<Store>>>,
     }
 
     impl FakeProvider {
@@ -1314,6 +1324,7 @@ mod booking_refunds {
                     payment_id: Some("pay-1".into()),
                     succeeded_at: 5,
                 },
+                mutate: None,
             }
         }
     }
@@ -1324,7 +1335,15 @@ mod booking_refunds {
             _payment: &'a PmsRefundPayment,
             _refund_id: &'a str,
         ) -> PmsBoardFuture<'a, PmsProviderRefund, BusinessError> {
-            Box::pin(async move { Ok(self.refund.clone()) })
+            Box::pin(async move {
+                if let Some(store) = &self.mutate {
+                    let mut store = state(store);
+                    if let Some(request) = store.requests.get_mut("req-1") {
+                        request.state = "approved".into();
+                    }
+                }
+                Ok(self.refund.clone())
+            })
         }
 
         fn create_refund<'a>(
@@ -1437,6 +1456,7 @@ mod booking_refunds {
         let request = store.requests.get("req-1").expect("request row");
         assert_eq!(request.amount_minor, 2000);
         assert!(request.allocations_json.contains("entry-1"));
+        assert_eq!(store.write_context, 1);
     }
 
     #[tokio::test]
@@ -1466,6 +1486,8 @@ mod booking_refunds {
         assert_eq!(result.amount_minor, Some(2000));
         let store = state(&fake.store);
         assert_eq!(store.accounts.get("ga-1").unwrap().version, 3);
+        // A replayed key returns before any record write, so no write scope.
+        assert_eq!(store.write_context, 0);
     }
 
     #[tokio::test]
@@ -1508,12 +1530,40 @@ mod booking_refunds {
             &mut fake,
             &Guard,
             &actor("user-1", Some("branch-1")),
+            &[],
             "req-1",
             11,
         )
         .await
         .unwrap_err();
         assert_eq!(error.code, "PMS_INDEPENDENT_REFUND_APPROVAL");
+        // Retained TS surfaces this gate as 409 Conflict, not 403 Forbidden.
+        assert_eq!(error.kind, FailureKind::Conflict);
+    }
+
+    #[tokio::test]
+    async fn approval_refuses_a_linked_person_alias_of_the_requester() {
+        let mut fake = Fake::new();
+        seed_request(
+            &fake,
+            "requested",
+            "user-1",
+            "[{\"stayId\":\"stay-1\",\"guestAccountId\":\"ga-1\",\"entryId\":\"entry-1\",\"amount\":2000}]",
+        );
+        // Retained TS `samePerson`: the approver's IAM snapshot also contains
+        // the requester's user id as a linked-person alias.
+        let error = approve_refund(
+            &mut fake,
+            &Guard,
+            &actor("user-2", Some("branch-1")),
+            &["user-2".to_owned(), "user-1".to_owned()],
+            "req-1",
+            11,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.code, "PMS_INDEPENDENT_REFUND_APPROVAL");
+        assert_eq!(error.kind, FailureKind::Conflict);
     }
 
     #[tokio::test]
@@ -1533,6 +1583,7 @@ mod booking_refunds {
             &mut fake,
             &Guard,
             &actor("user-2", Some("branch-1")),
+            &[],
             "req-1",
             11,
         )
@@ -1547,6 +1598,35 @@ mod booking_refunds {
         assert_eq!(account.data["refundReserved"], json!(0));
         assert_eq!(store.requests.get("req-1").unwrap().state, "approved");
         assert_eq!(store.entries.len(), 1);
+        // Approval writes its liability records in the write-scoped unit
+        // (retained TS `readWriteContext` inside the transaction).
+        assert_eq!(store.write_context, 1);
+    }
+
+    #[tokio::test]
+    async fn approval_allows_a_company_level_actor_without_a_branch() {
+        let mut fake = Fake::new();
+        seed_request(
+            &fake,
+            "requested",
+            "user-1",
+            "[{\"stayId\":\"stay-1\",\"guestAccountId\":\"ga-1\",\"entryId\":\"entry-1\",\"amount\":2000}]",
+        );
+        {
+            let mut store = state(&fake.store);
+            store.accounts.get_mut("ga-1").unwrap().data["refundReserved"] = json!(2000);
+        }
+        let outcome = approve_refund(
+            &mut fake,
+            &Guard,
+            &actor("user-2", None),
+            &[],
+            "req-1",
+            11,
+        )
+        .await
+        .expect("approve at company scope");
+        assert_eq!(outcome.result.state, "approved");
     }
 
     #[tokio::test]
@@ -1782,6 +1862,7 @@ mod booking_refunds {
             &mut Unapproved,
             &Guard,
             &actor("user-2", Some("branch-1")),
+            &[],
             "req-1",
             11,
         )
@@ -1915,6 +1996,7 @@ mod booking_refunds {
             &provider,
             &Guard,
             &actor("user-2", Some("branch-1")),
+            &[],
             "req-1",
             "Provider failed once",
             13,
@@ -1922,6 +2004,203 @@ mod booking_refunds {
         .await
         .unwrap_err();
         assert_eq!(error.code, "PMS_REFUND_PROVIDER_PENDING");
+    }
+
+    #[tokio::test]
+    async fn retry_requires_an_independent_reviewer() {
+        let mut fake = Fake::new();
+        seed_request(&fake, "failed", "user-1", "[]");
+        {
+            let mut store = state(&fake.store);
+            store.requests.get_mut("req-1").unwrap().provider_id = Some("re-1".into());
+        }
+        // The requester cannot approve a retry of their own refund; retained
+        // TS maps this to the same 409 as a non-failed provider refund.
+        let error = retry_refund(
+            &mut fake,
+            &FakeProvider::ok(),
+            &Guard,
+            &actor("user-1", Some("branch-1")),
+            &[],
+            "req-1",
+            "Provider failed once",
+            13,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.code, "PMS_REFUND_RETRY_UNAVAILABLE");
+        assert_eq!(error.kind, FailureKind::Conflict);
+    }
+
+    #[tokio::test]
+    async fn retry_refuses_a_linked_person_alias_of_the_requester() {
+        let mut fake = Fake::new();
+        seed_request(&fake, "failed", "user-1", "[]");
+        {
+            let mut store = state(&fake.store);
+            store.requests.get_mut("req-1").unwrap().provider_id = Some("re-1".into());
+        }
+        // Retained TS `samePerson` also matches a linked-person alias of the
+        // requester in the reviewer's IAM snapshot, not only their user id.
+        let error = retry_refund(
+            &mut fake,
+            &FakeProvider::ok(),
+            &Guard,
+            &actor("user-2", Some("branch-1")),
+            &["user-2".to_owned(), "user-1".to_owned()],
+            "req-1",
+            "Provider failed once",
+            13,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.code, "PMS_REFUND_RETRY_UNAVAILABLE");
+        assert_eq!(error.kind, FailureKind::Conflict);
+    }
+
+    #[tokio::test]
+    async fn retry_missing_request_is_the_retained_unavailable_conflict() {
+        let mut fake = Fake::new();
+        // Retained TS folds a missing request-context row into the same 409
+        // as a non-failed or self-selected retry, not a 404.
+        let error = retry_refund(
+            &mut fake,
+            &FakeProvider::ok(),
+            &Guard,
+            &actor("user-2", Some("branch-1")),
+            &[],
+            "missing",
+            "Provider failed once",
+            13,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.code, "PMS_REFUND_RETRY_UNAVAILABLE");
+        assert_eq!(error.kind, FailureKind::Conflict);
+    }
+
+    #[tokio::test]
+    async fn retry_approves_after_the_provider_confirms_failure() {
+        let mut fake = Fake::new();
+        seed_request(&fake, "failed", "user-1", "[]");
+        {
+            let mut store = state(&fake.store);
+            store.requests.get_mut("req-1").unwrap().provider_id = Some("re-1".into());
+        }
+        let mut provider = FakeProvider::ok();
+        provider.refund.status = "failed".into();
+        let result = retry_refund(
+            &mut fake,
+            &provider,
+            &Guard,
+            &actor("user-2", Some("branch-1")),
+            &[],
+            "req-1",
+            "Provider failed once",
+            13,
+        )
+        .await
+        .expect("retry approved");
+        assert_eq!(result.state, "approved");
+        let store = state(&fake.store);
+        let request = store.requests.get("req-1").unwrap();
+        assert_eq!(request.state, "approved");
+        assert_eq!(request.provider_id, None);
+        assert_eq!(request.generation, 1);
+        assert_eq!(
+            store.last_error.as_deref(),
+            Some("Recovery approved by user-2: Provider failed once")
+        );
+    }
+
+    #[tokio::test]
+    async fn retry_rejects_a_request_changed_during_provider_verification() {
+        let mut fake = Fake::new();
+        seed_request(&fake, "failed", "user-1", "[]");
+        {
+            let mut store = state(&fake.store);
+            store.requests.get_mut("req-1").unwrap().provider_id = Some("re-1".into());
+        }
+        let mut provider = FakeProvider::ok();
+        provider.refund.status = "failed".into();
+        provider.mutate = Some(fake.store.clone());
+        let error = retry_refund(
+            &mut fake,
+            &provider,
+            &Guard,
+            &actor("user-2", Some("branch-1")),
+            &[],
+            "req-1",
+            "Provider failed once",
+            13,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.code, "PMS_REFUND_CHANGED");
+        assert_eq!(error.kind, FailureKind::Conflict);
+        let store = state(&fake.store);
+        let request = store.requests.get("req-1").unwrap();
+        assert_eq!(request.provider_id.as_deref(), Some("re-1"));
+        assert_eq!(request.generation, 0);
+    }
+
+    #[tokio::test]
+    async fn retry_caps_the_recovery_note_at_500_characters() {
+        let mut fake = Fake::new();
+        seed_request(&fake, "failed", "user-1", "[]");
+        {
+            let mut store = state(&fake.store);
+            store.requests.get_mut("req-1").unwrap().provider_id = Some("re-1".into());
+        }
+        let mut provider = FakeProvider::ok();
+        provider.refund.status = "failed".into();
+        let reason = "x".repeat(500);
+        retry_refund(
+            &mut fake,
+            &provider,
+            &Guard,
+            &actor("user-2", Some("branch-1")),
+            &[],
+            "req-1",
+            &reason,
+            13,
+        )
+        .await
+        .expect("retry approved");
+        let store = state(&fake.store);
+        let note = store.last_error.as_deref().expect("recovery note");
+        assert_eq!(note.chars().count(), 500);
+        assert!(note.starts_with("Recovery approved by user-2: "));
+    }
+
+    #[tokio::test]
+    async fn retry_and_recovery_reject_short_reasons() {
+        let mut fake = Fake::new();
+        let error = retry_refund(
+            &mut fake,
+            &FakeProvider::ok(),
+            &Guard,
+            &actor("user-2", Some("branch-1")),
+            &[],
+            "req-1",
+            " ab ",
+            13,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.code, "PMS_REFUND_RETRY_INPUT");
+        let error = recover_receipt(
+            &mut fake,
+            &FakeProvider::ok(),
+            &Guard,
+            &actor("finance-1", None),
+            "req-1",
+            "ab",
+            14,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.code, "PMS_RECEIPT_RECOVERY_INPUT");
     }
 
     #[tokio::test]
@@ -1945,6 +2224,28 @@ mod booking_refunds {
         .await
         .unwrap_err();
         assert_eq!(error.code, "PMS_PAYMENT_MISMATCH");
+    }
+
+    #[tokio::test]
+    async fn receipt_recovery_rejects_a_payment_that_left_refund_review() {
+        let mut fake = Fake::new();
+        seed_request(&fake, "requested", "user-1", "[]");
+        // The initial (unlocked) load still finds the payment, but the locked
+        // status recheck inside recovery sees it has moved on.
+        state(&fake.store).payments.get_mut("pay-1").unwrap().status = "confirmed".into();
+        let error = recover_receipt(
+            &mut fake,
+            &FakeProvider::ok(),
+            &Guard,
+            &actor("finance-1", None),
+            "req-1",
+            "Recover missing receipt",
+            14,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.code, "PMS_PAYMENT_CHANGED");
+        assert!(state(&fake.store).entries.is_empty());
     }
 
     #[tokio::test]
@@ -1972,5 +2273,61 @@ mod booking_refunds {
             json!("online-payment:pay-1")
         );
         assert_eq!(store.history, 1);
+    }
+
+    #[tokio::test]
+    async fn receipt_recovery_history_reason_uses_ecma_trim() {
+        let mut fake = Fake::new();
+        seed_request(&fake, "requested", "user-1", "[]");
+        state(&fake.store).payments.get_mut("pay-1").unwrap().status = "refund_review".into();
+        // Retained TS records `reason.trim()` (ECMA set): U+FEFF is trimmed,
+        // U+0085 NEL is not, the reverse of Rust's `str::trim`.
+        let outcome = recover_receipt(
+            &mut fake,
+            &FakeProvider::ok(),
+            &Guard,
+            &actor("finance-1", None),
+            "req-1",
+            "\u{FEFF}Recover missing receipt\u{0085}",
+            14,
+        )
+        .await
+        .expect("recover");
+        assert_eq!(outcome.result.state, "receipt_recovered");
+        let store = state(&fake.store);
+        assert_eq!(
+            store.history_action.as_deref(),
+            Some("Recovered original unallocated receipt: Recover missing receipt\u{0085}")
+        );
+    }
+
+    #[tokio::test]
+    async fn receipt_recovery_targets_the_stay_account_not_the_request_parts() {
+        let mut fake = Fake::new();
+        // The retained TS recovery always posts to the stay account of the
+        // payment's reservation, even when the request row carries reserved
+        // parts pointing at another guest account.
+        seed_request(
+            &fake,
+            "requested",
+            "user-1",
+            "[{\"stayId\":\"stay-9\",\"guestAccountId\":\"ga-other\",\"entryId\":\"entry-9\",\"amount\":2000}]",
+        );
+        state(&fake.store).payments.get_mut("pay-1").unwrap().status = "refund_review".into();
+        let outcome = recover_receipt(
+            &mut fake,
+            &FakeProvider::ok(),
+            &Guard,
+            &actor("finance-1", None),
+            "req-1",
+            "Recover missing receipt",
+            14,
+        )
+        .await
+        .expect("recover");
+        assert_eq!(outcome.result.state, "receipt_recovered");
+        let store = state(&fake.store);
+        assert_eq!(store.entries.len(), 1);
+        assert_eq!(store.entries[0].data["guestAccountId"], json!("ga-1"));
     }
 }

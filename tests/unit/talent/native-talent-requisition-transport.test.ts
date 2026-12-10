@@ -207,6 +207,116 @@ describe('native Talent requisition transport',()=>{
   if(previous===undefined)delete process.env.ERPX_NATIVE_TALENT_CONFIG;else process.env.ERPX_NATIVE_TALENT_CONFIG=previous;
  });
 
+ it('enforces the recruit.offers purchase preflight before a configured offer create',async()=>{
+   const previous=process.env.ERPX_NATIVE_TALENT_CONFIG;
+   process.env.ERPX_NATIVE_TALENT_CONFIG=config();
+   vi.mocked(talentPurchaseControls).mockResolvedValueOnce({
+     'recruit.offers':{newWork:false,settleExisting:true,history:true,revision:'revision'},
+   } as never);
+   const fetchMock=vi.fn(async()=>ok({data:{id:'talent-offer-1',status:'draft',version:1}}));
+   vi.stubGlobal('fetch',fetchMock);
+   try{
+    await expect(nativeTalentLifecycleCommand(
+     new Request('https://acme.example.com/api/v1/talent',{method:'POST',headers:incoming()}),
+     actor as never,
+     'acme',
+     {entity:'offer',applicationId:'application-1',applicationVersion:3,currency:'THB',baseAmount:'45000.50',startDate:'2026-11-01',expiresOn:'2026-11-15',terms:'Monthly compensation and onboarding conditions.'},
+     'talent-lifecycle-command-2',
+    )).rejects.toMatchObject({status:403,code:'TALENT_PURCHASE_REQUIRED'});
+    expect(fetchMock).not.toHaveBeenCalled();
+   }finally{
+    vi.unstubAllGlobals();
+    if(previous===undefined)delete process.env.ERPX_NATIVE_TALENT_CONFIG;else process.env.ERPX_NATIVE_TALENT_CONFIG=previous;
+   }
+  });
+
+  it('enforces settleExisting for an offer acceptance before dispatch',async()=>{
+   const previous=process.env.ERPX_NATIVE_TALENT_CONFIG;
+   process.env.ERPX_NATIVE_TALENT_CONFIG=config();
+   vi.mocked(talentPurchaseControls).mockResolvedValueOnce({
+     'recruit.offers':{newWork:true,settleExisting:false,history:true,revision:'revision'},
+   } as never);
+   const fetchMock=vi.fn(async()=>ok({data:{id:'talent-offer-1',status:'accepted',version:2}}));
+   vi.stubGlobal('fetch',fetchMock);
+   try{
+    await expect(nativeTalentLifecycleCommand(
+     new Request('https://acme.example.com/api/v1/talent',{method:'POST',headers:incoming()}),
+     actor as never,
+     'acme',
+     {entity:'offer',id:'talent-offer-1',action:'accept-offer',expectedVersion:1,reason:'Candidate accepted the offer',acceptanceEvidence:'Signed offer reference'},
+     'talent-lifecycle-command-3',
+    )).rejects.toMatchObject({status:403,code:'TALENT_PURCHASE_REQUIRED'});
+    expect(fetchMock).not.toHaveBeenCalled();
+   }finally{
+    vi.unstubAllGlobals();
+    if(previous===undefined)delete process.env.ERPX_NATIVE_TALENT_CONFIG;else process.env.ERPX_NATIVE_TALENT_CONFIG=previous;
+   }
+  });
+
+  it('dispatches offer create and change to the native lifecycle offers routes',async()=>{
+   const previous=process.env.ERPX_NATIVE_TALENT_CONFIG;
+   process.env.ERPX_NATIVE_TALENT_CONFIG=config();
+   vi.mocked(talentPurchaseControls).mockResolvedValueOnce(undefined as never).mockResolvedValueOnce(undefined as never);
+   const fetchMock=vi.fn()
+     .mockResolvedValueOnce(ok({data:{id:'talent-offer-command-4',status:'draft',version:1}}))
+     .mockResolvedValueOnce(ok({data:{id:'talent-offer-1',status:'accepted',version:2}}));
+   vi.stubGlobal('fetch',fetchMock);
+   try{
+    const create={entity:'offer',applicationId:'application-1',applicationVersion:3,currency:'THB',baseAmount:'45000.50',startDate:'2026-11-01',expiresOn:'2026-11-15',terms:'Monthly compensation and onboarding conditions.'};
+    expect(await nativeTalentLifecycleCommand(
+     new Request('https://acme.example.com/api/v1/talent',{method:'POST',headers:incoming()}),
+     actor as never,
+     'acme',
+     create,
+     'talent-offer-command-4',
+    )).toEqual({id:'talent-offer-command-4',status:'draft',version:1});
+    const [createUrl,createInit]=fetchMock.mock.calls[0]!;
+    expect(createUrl).toBe('http://127.0.0.1:44993/api/v1/holdings/acme/talent/offers');
+    expect(createInit.headers.get('idempotency-key')).toBe('talent-offer-command-4');
+    const {entity:_entity,...createBody}=create;void _entity;
+    expect(JSON.parse(createInit.body as string)).toEqual(createBody);
+    const change={entity:'offer',id:'talent-offer-1',action:'accept-offer',expectedVersion:1,reason:'Candidate accepted the offer',acceptanceEvidence:'Signed offer reference'};
+    expect(await nativeTalentLifecycleCommand(
+     new Request('https://acme.example.com/api/v1/talent',{method:'POST',headers:incoming()}),
+     actor as never,
+     'acme',
+     change,
+     'talent-offer-command-5',
+    )).toEqual({id:'talent-offer-1',status:'accepted',version:2});
+    const [changeUrl,changeInit]=fetchMock.mock.calls[1]!;
+    expect(changeUrl).toBe('http://127.0.0.1:44993/api/v1/holdings/acme/talent/offers/talent-offer-1');
+    expect(changeInit.headers.get('idempotency-key')).toBe('talent-offer-command-5');
+    const {entity:_e,id:_i,...changeBody}=change;void _e;void _i;
+    expect(JSON.parse(changeInit.body as string)).toEqual(changeBody);
+   }finally{
+    vi.unstubAllGlobals();
+    if(previous===undefined)delete process.env.ERPX_NATIVE_TALENT_CONFIG;else process.env.ERPX_NATIVE_TALENT_CONFIG=previous;
+   }
+  });
+
+ it('requires newWork, not settleExisting, for an offer approval before dispatch',async()=>{
+   const previous=process.env.ERPX_NATIVE_TALENT_CONFIG;
+   process.env.ERPX_NATIVE_TALENT_CONFIG=config();
+   vi.mocked(talentPurchaseControls).mockResolvedValueOnce({
+     'recruit.offers':{newWork:false,settleExisting:true,history:true,revision:'revision'},
+   } as never);
+   const fetchMock=vi.fn(async()=>ok({data:{id:'talent-offer-1',status:'approved',version:2}}));
+   vi.stubGlobal('fetch',fetchMock);
+   try{
+    await expect(nativeTalentLifecycleCommand(
+     new Request('https://acme.example.com/api/v1/talent',{method:'POST',headers:incoming()}),
+     actor as never,
+     'acme',
+     {entity:'offer',id:'talent-offer-1',action:'approve-offer',expectedVersion:1,reason:'Independent compensation review completed'},
+     'talent-offer-command-6',
+    )).rejects.toMatchObject({status:403,code:'TALENT_PURCHASE_REQUIRED'});
+    expect(fetchMock).not.toHaveBeenCalled();
+   }finally{
+    vi.unstubAllGlobals();
+    if(previous===undefined)delete process.env.ERPX_NATIVE_TALENT_CONFIG;else process.env.ERPX_NATIVE_TALENT_CONFIG=previous;
+   }
+  });
+
  it('binds privacy changes to the selected Company and verifies the signed reply scope', async () => {
   vi.stubEnv('ERPX_NATIVE_TALENT_CONFIG', config());
   try {
@@ -533,6 +643,31 @@ describe('native Talent detail read tail', () => {
     }
   });
 
+  it('plans the hire-consumption receipt as a lazy native write with no local SQL', async () => {
+    const previous = process.env.ERPX_NATIVE_TALENT_READ_CONFIG;
+    process.env.ERPX_NATIVE_TALENT_READ_CONFIG = readConfig;
+    const fetchMock = vi.fn(async () => ok({ data: { statements: [] } }));
+    vi.stubGlobal('fetch', fetchMock);
+    const db = { prepare: () => { throw new Error('receipt must not author local SQL'); } } as never;
+    try {
+      const descriptor = peopleHireHandoffFacts(db).stageConsumeHireHandoffEffect6(
+        'receipt-1', 'handoff-1', 'company', 'person-1', 'engagement-1', 'compensation-1',
+        4, 2, 'digest-1', 'evidence-1', 'user-1', 'key-1', 123,
+      );
+      // Lazy native write: planned owner-side at execution, no SQL here and
+      // no transport call until the caller's batch runs the descriptor.
+      expect((descriptor as unknown as { __nativeWrite: boolean }).__nativeWrite).toBe(true);
+      expect((descriptor as { kind: string }).kind).toBe('talent_write_hire_consumption_receipt');
+      expect(typeof (descriptor as { run: unknown }).run).toBe('function');
+      expect(typeof (descriptor as { withContext: unknown }).withContext).toBe('function');
+      expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+      if (previous === undefined) delete process.env.ERPX_NATIVE_TALENT_READ_CONFIG;
+      else process.env.ERPX_NATIVE_TALENT_READ_CONFIG = previous;
+    }
+  });
+
   it('fails closed without a native read config and never builds local SQL', async () => {
     const previous = process.env.ERPX_NATIVE_TALENT_READ_CONFIG;
     delete process.env.ERPX_NATIVE_TALENT_READ_CONFIG;
@@ -757,7 +892,7 @@ describe('talent offer/candidate native read port cutover', () => {
     }
   });
 
-  it('builds the deferred candidate witness from the owner-planned statement', async () => {
+  it('builds the deferred candidate witness as a lazy native guard', async () => {
     const previous = process.env.ERPX_NATIVE_TALENT_READ_CONFIG;
     process.env.ERPX_NATIVE_TALENT_READ_CONFIG = config();
     const planned = offerFamily[0].sql;
@@ -769,15 +904,14 @@ describe('talent offer/candidate native read port cutover', () => {
     vi.stubGlobal('fetch', fetchMock);
     const db = { prepare: () => { throw new Error('witness must not author local SQL'); } } as never;
     try {
-      const descriptor = await talentOwnerSourceWitnessAssertion(
+      const descriptor = talentOwnerSourceWitnessAssertion(
         db, 'key-1', 'talent-owner-source', { companyId: 'h001' } as never,
         { kind: 'candidate', id: 'cand-1' }, 'witness-json',
       );
-      expect((descriptor as { kind: string }).kind).toBe('wf_native_command_assertions_3');
-      expect((descriptor as unknown as { values: unknown[] }).values).toEqual([
-        'key-1', 'talent-owner-source', 'cand-1', 'h001', 'witness-json', `(${planned})=?`,
-      ]);
-      expect(fetchMock).toHaveBeenCalledTimes(1);
+      // Lazy native guard: planned owner-side at execution, no SQL here.
+      expect((descriptor as unknown as { __nativeGuard: boolean }).__nativeGuard).toBe(true);
+      expect((descriptor as { kind: string }).kind).toBe('talent_gd_candidate_source_image');
+      expect(fetchMock).not.toHaveBeenCalled();
       // Plan-only helper exposes the same owner statement with no local SQL.
       expect(await nativeTalentPlan('talent_rd_candidate_source_image', ['cand-1', 'h001'])).toEqual({
         sql: planned, values: ['cand-1', 'h001'],
@@ -823,29 +957,26 @@ describe('talent offer/candidate native read port cutover', () => {
     }
   });
 
-  it('builds the deferred requisition witness from the owner-planned statement', async () => {
+  it('builds the deferred requisition witness as a lazy native guard', async () => {
     const previous = process.env.ERPX_NATIVE_TALENT_READ_CONFIG;
     process.env.ERPX_NATIVE_TALENT_READ_CONFIG = config();
-    const planned = offerFamily[4].sql;
-    const values = ['req-1', 'h001', 'b-1', 'b-1', null, null];
-    const fetchMock = vi.fn(async (_url: unknown, init: { body?: string }) => {
-      const body = JSON.parse(String(init.body)) as { kind: string; values: unknown[] };
-      expect(body).toEqual({ kind: 'talent_rd_requisition_source_image', values });
-      return ok({ data: { statements: [{ sql: planned, values: body.values }] } });
-    });
+    const fetchMock = vi.fn(async () => ok({ data: { statements: [] } }));
     vi.stubGlobal('fetch', fetchMock);
     const db = { prepare: () => { throw new Error('witness must not author local SQL'); } } as never;
     try {
-      const descriptor = await talentOwnerSourceWitnessAssertion(
+      const descriptor = talentOwnerSourceWitnessAssertion(
         db, 'key-2', 'talent-owner-source',
         { companyId: 'h001', branchId: 'b-1', departmentId: null } as never,
         { kind: 'requisition', id: 'req-1' }, 'req-witness-json',
       );
-      expect((descriptor as { kind: string }).kind).toBe('wf_native_command_assertions_3');
-      expect((descriptor as unknown as { values: unknown[] }).values).toEqual([
-        'key-2', 'talent-owner-source', ...values, 'req-witness-json', `(${planned})=?`,
-      ]);
-      expect(fetchMock).toHaveBeenCalledTimes(1);
+      // The guard is planned owner-side at execution time (guard branch);
+      // building it composes no SQL and performs no transport call.
+      expect((descriptor as unknown as { __nativeGuard: boolean }).__nativeGuard).toBe(true);
+      expect((descriptor as unknown as { __nativeWrite: boolean }).__nativeWrite).toBe(true);
+      expect((descriptor as { kind: string }).kind).toBe('talent_gd_requisition_source_image');
+      expect(typeof (descriptor as { run: unknown }).run).toBe('function');
+      expect(typeof (descriptor as { withContext: unknown }).withContext).toBe('function');
+      expect(fetchMock).not.toHaveBeenCalled();
     } finally {
       vi.unstubAllGlobals();
       if (previous === undefined) delete process.env.ERPX_NATIVE_TALENT_READ_CONFIG;
@@ -881,15 +1012,18 @@ describe('talent offer/candidate native read port cutover', () => {
           expect(await talentOwnerSourceImage(db, actor, { kind, id: 'source-1' }, file)).toBe('composite');
           expect(seen).toEqual([expected.sql]);
           const spyDb = { prepare: () => { throw new Error('witness must not author local SQL'); } } as never;
-          const descriptor = await talentOwnerSourceWitnessAssertion(
+          const descriptor = talentOwnerSourceWitnessAssertion(
             spyDb, `key-${kind}-${file}`, 'talent-owner-source', actor, { kind, id: 'source-1' }, 'witness', file,
           );
-          expect((descriptor as unknown as { values: unknown[] }).values).toEqual([
-            `key-${kind}-${file}`, 'talent-owner-source', ...values, 'witness', `(${expected.sql})=?`,
-          ]);
+          // Lazy native guard: planned owner-side at execution, no SQL here.
+          expect((descriptor as unknown as { __nativeGuard: boolean }).__nativeGuard).toBe(true);
+          expect((descriptor as { kind: string }).kind).toBe(
+            `talent_gd_${kind}_source_image${file ? '_file' : ''}`,
+          );
         }
       }
-      expect(calls.filter((kind) => kind.includes('_source_image'))).toHaveLength(8);
+      // Only the four image reads plan eagerly; witness guards plan lazily.
+      expect(calls.filter((kind) => kind.includes('_source_image'))).toHaveLength(4);
     } finally {
       vi.unstubAllGlobals();
       if (previous === undefined) delete process.env.ERPX_NATIVE_TALENT_READ_CONFIG;
@@ -922,16 +1056,19 @@ describe('talent offer/candidate native read port cutover', () => {
           } as never;
           expect(await talentOwnerSourceImage(db, actor, { kind, id: 'source-1' }, file)).toBe('composite');
           expect(seen).toEqual([expected.sql]);
-          const descriptor = await talentOwnerSourceWitnessAssertion(
+          const descriptor = talentOwnerSourceWitnessAssertion(
             { prepare: () => { throw new Error('witness must not author local SQL'); } } as never,
             `key-${kind}-${file}`, 'talent-owner-source', actor, { kind, id: 'source-1' }, 'witness', file,
           );
-          expect((descriptor as unknown as { values: unknown[] }).values).toEqual([
-            `key-${kind}-${file}`, 'talent-owner-source', ...values, 'witness', `(${expected.sql})=?`,
-          ]);
+          // Lazy native guard: planned owner-side at execution, no SQL here.
+          expect((descriptor as unknown as { __nativeGuard: boolean }).__nativeGuard).toBe(true);
+          expect((descriptor as { kind: string }).kind).toBe(
+            `talent_gd_${kind}_source_image${file ? '_file' : ''}`,
+          );
         }
       }
-      expect(fetchMock).toHaveBeenCalledTimes(8);
+      // Only the four image reads plan eagerly; witness guards plan lazily.
+      expect(fetchMock).toHaveBeenCalledTimes(4);
     } finally {
       vi.unstubAllGlobals();
       if (previous === undefined) delete process.env.ERPX_NATIVE_TALENT_READ_CONFIG;

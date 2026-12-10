@@ -415,10 +415,85 @@ fn command_input_denies_unknown_and_unbounded_fields() {
     input.validate().unwrap();
 }
 
+#[test]
+fn command_input_coerces_expected_binding_version_like_ts() {
+    // z.coerce.number(): numeric strings, integral floats, and booleans land
+    // on an integer; validate() then enforces positive (empty string -> 0).
+    for (raw, version) in [
+        ("3", 3),
+        ("\"3\"", 3),
+        ("\" 3 \"", 3),
+        ("3.0", 3),
+        ("3e0", 3),
+        ("\"0x3\"", 3),
+        ("\"\\uFEFF3\"", 3),
+        ("true", 1),
+    ] {
+        let body = format!(
+            r#"{{"bindingId":"binding","expectedBindingVersion":{raw},"action":"acknowledge_delivery"}}"#
+        );
+        let input: PortalCommandInput = serde_json::from_str(&body).unwrap();
+        assert_eq!(input.expected_binding_version, version, "{body}");
+        input.validate().unwrap();
+    }
+    // JS Number() does not treat U+0085 (NEL) as whitespace, unlike Rust trim.
+    for raw in ["\"abc\"", "3.5", "\"3.5\"", "null", "[]", "{}", "\"\\u00853\""] {
+        let body = format!(
+            r#"{{"bindingId":"binding","expectedBindingVersion":{raw},"action":"acknowledge_delivery"}}"#
+        );
+        assert!(
+            serde_json::from_str::<PortalCommandInput>(&body).is_err(),
+            "{body}"
+        );
+    }
+    for raw in ["\"0\"", "\"\""] {
+        let body = format!(
+            r#"{{"bindingId":"binding","expectedBindingVersion":{raw},"action":"acknowledge_delivery"}}"#
+        );
+        let input: PortalCommandInput = serde_json::from_str(&body).unwrap();
+        assert_eq!(input.expected_binding_version, 0, "{body}");
+        assert!(input.validate().is_err(), "{body}");
+    }
+}
+
+#[test]
+fn command_input_normalized_trims_js_whitespace() {
+    // JS String.prototype.trim strips U+FEFF, which Rust trim() leaves behind.
+    let body = "{\"bindingId\":\"\\uFEFFbinding\\uFEFF\",\"expectedBindingVersion\":3,\"action\":\"acknowledge_delivery\",\"note\":\"\\uFEFFhelp\\uFEFF\"}";
+    let input: PortalCommandInput = serde_json::from_str(body).unwrap();
+    let input = input.normalized().unwrap();
+    assert_eq!(input.binding_id, "binding");
+    assert_eq!(input.note, "help");
+}
+
 struct RequiredBackend(u8);
 impl CustomerPortalHttpBackend for RequiredBackend {
  fn projection<'a>(&'a self, _: CustomerPortalHttpReadRequest<'a>) -> CustomerPortalHttpFuture<'a, CustomerPortalProjection> { Box::pin(async { Err(BusinessError::new(FailureKind::NotFound,"NOT_FOUND","Not found.")) }) }
  fn command<'a>(&'a self, _: CustomerPortalHttpCommandRequest<'a>) -> CustomerPortalHttpCommandFuture<'a, PortalCommandOutcome> { Box::pin(async move { Err(PortalCommandError::AttachmentRequired { required:self.0 }) }) }
+}
+#[tokio::test]
+async fn command_trims_padded_binding_and_note_before_backend() {
+ let seen=Arc::new(Mutex::new(Vec::new()));
+ let router=customer_portal_http_router(vec![target(Arc::new(Probe{seen:seen.clone(),fail:None}))]).unwrap();
+ let listener=tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();let addr=listener.local_addr().unwrap();
+ let server=tokio::spawn(async move {let _=serve(listener,router).await;});
+ let (status,body,_)=http(addr,post("/api/v1/holdings/acme/customer-portal","portal.example.test",Some("https://portal.example.test"),Some("command-key-0001"),r#"{"bindingId":"  binding  ","expectedBindingVersion":3,"action":"request_support","note":"  help  ","attachmentSetIds":["set-1"]}"#)).await;
+ assert_eq!(status,200);assert_eq!(body["data"]["bindingId"],"binding");
+ let seen=seen.lock().unwrap();let last=seen.last().unwrap();
+ assert_eq!(last.note.as_deref(),Some("help"));assert_eq!(last.attachments,vec!["set-1".to_owned()]);
+ server.abort();
+}
+#[tokio::test]
+async fn command_coerces_string_expected_binding_version_before_backend() {
+ let seen=Arc::new(Mutex::new(Vec::new()));
+ let router=customer_portal_http_router(vec![target(Arc::new(Probe{seen:seen.clone(),fail:None}))]).unwrap();
+ let listener=tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();let addr=listener.local_addr().unwrap();
+ let server=tokio::spawn(async move {let _=serve(listener,router).await;});
+ let (status,body,_)=http(addr,post("/api/v1/holdings/acme/customer-portal","portal.example.test",Some("https://portal.example.test"),Some("command-key-0001"),r#"{"bindingId":"binding","expectedBindingVersion":"3","action":"acknowledge_delivery"}"#)).await;
+ assert_eq!(status,200);assert_eq!(body["data"]["bindingId"],"binding");
+ let (status,body,_)=http(addr,post("/api/v1/holdings/acme/customer-portal","portal.example.test",Some("https://portal.example.test"),Some("command-key-0001"),r#"{"bindingId":"binding","expectedBindingVersion":3.5,"action":"acknowledge_delivery"}"#)).await;
+ assert_eq!(status,422);assert_eq!(body["error"]["code"],"CUSTOMER_PORTAL_REQUEST_INVALID");
+ server.abort();
 }
 #[tokio::test]
 async fn required_count_is_preserved_in_http_error() {

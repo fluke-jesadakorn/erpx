@@ -152,7 +152,8 @@ describe('marketing projection-source and point-read head dedupe (r40)', () => {
 
     const submission = await src('public-submission.ts');
     const campaigns = await src('campaigns.ts');
-    expect(submission).toContain('nativeMarketingReadFirst<Record<string,unknown>>(MARKETING_RD_CAMPAIGN_EXISTS,{campaignId:id,companyId},db)');
+    expect(submission).toContain('submitNativeMarketingPublicSubmission');
+    expect(submission).not.toContain('MARKETING_RD_CAMPAIGN_EXISTS');
     expect(campaigns).toContain('nativeMarketingPlan(MARKETING_RD_CAMPAIGN_EXISTS)');
     expect(campaigns).toContain('`EXISTS(${exists.sql})`');
 
@@ -162,7 +163,7 @@ describe('marketing projection-source and point-read head dedupe (r40)', () => {
 
   it('leaves FOR SHARE, command_receipts settlement and native read ports untouched', async () => {
     expect(await src('public-form.ts')).toContain('nativeMarketingLock(MARKETING_LK_FORM_CONTENT');
-    expect(await src('public-submission.ts')).toContain('nativeMarketingLock(MARKETING_LK_FORM_VERSIONED');
+    expect(await src('public-submission.ts')).toContain('submitNativeMarketingPublicSubmission');
     expect(await src('package-obligations.ts')).toContain('nativeMarketingLock(MARKETING_LK_PACKAGE_OBLIGATION');
     expect(await src('purchases.ts')).toContain('nativeMarketingReadFirst<Record<string,unknown>>(MARKETING_RD_COMMAND_RECEIPT_PRIOR');
     expect(await src('purchases.ts')).toContain('nativeMarketingLock(MARKETING_LK_PURCHASE');

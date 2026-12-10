@@ -1,4 +1,5 @@
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 vi.mock('server-only', () => ({}));
 vi.mock('../../../modules/workflow/server/src/adapters/native-workflow-read', () => ({
@@ -162,5 +163,124 @@ describe('approval instance and step-list native cutover (r56)', () => {
     const effects = await nativeFlowPlanningPorts(db).flowAfterEffects(actor, 'cmd-1', 'expense', 'rec-1');
     expect(effects).toHaveLength(2);
     expect(calls).toEqual([{ sql: contract.expense, binds: ['expense', 'cmd-1', 'co-1', 'rec-1'] }]);
+  });
+});
+
+describe('task_route native kind census (task_route slice dedupe pins)', () => {
+  const srcRoot = resolve(__dirname, '../../../modules/workflow/server/src');
+  const count = (s: string, p: string) => s.split(p).length - 1;
+  // Census counts production code only: drop doc/line comments and the
+  // inline #[cfg(test)] module so oracle literals in tests stay free.
+  const codeOnly = (s: string) =>
+    s.split('#[cfg(test)]')[0].split('\n').filter(line => !line.trimStart().startsWith('//')).join('\n');
+  const read = (rel: string) => readFile(resolve(srcRoot, rel), 'utf8');
+
+  it('pins the public task_route contract census and both module registrations', async () => {
+    const [pub, adapters, mods] = await Promise.all([
+      read('public/task_route.rs'),
+      read('adapters/mod.rs'),
+      read('public/mod.rs'),
+    ]);
+    expect(count(pub, 'pub const CONTRACT_VERSION: &str = "workflow.task-route.v1";')).toBe(1);
+    expect(pub).toContain('pub use crate::adapters::task_route::{');
+    for (const name of ['TaskDepartmentRouteFact', 'TaskDepartmentRoutePort', 'TaskRoute', 'TaskRouteScope', 'task_route']) {
+      expect(pub, name).toContain(name);
+    }
+    expect(count(adapters, 'pub mod task_route;')).toBe(1);
+    expect(count(mods, 'pub mod task_route;')).toBe(1);
+  });
+
+  it('censuses the new task_route error kinds once, byte-identical to the retained TS messages', async () => {
+    const [route, flow, ts] = await Promise.all([
+      read('adapters/task_route.rs'),
+      read('adapters/flow_resolution.rs'),
+      read('application/approvals.ts'),
+    ]);
+    const code = codeOnly(route);
+    const flowCode = codeOnly(flow);
+    for (const kind of ['STAFF_LINK_REQUIRED', 'APPROVAL_STEPS_INVALID', 'SELF_APPROVAL', 'TASK_ROUTE_DEPARTMENT_PORT_UNAVAILABLE']) {
+      expect(count(code, kind), kind).toBe(1);
+    }
+    // DEPARTMENT_FLOW_REQUIRED stays a TS-only code; Rust surfaces its text verbatim.
+    expect(count(code, 'DEPARTMENT_FLOW_REQUIRED')).toBe(0);
+    expect(ts).toContain('"DEPARTMENT_FLOW_REQUIRED", department.blockedReason');
+    for (const msg of [
+      'Choose up to twenty different ordered approvers per phase.',
+      'Assignees cannot approve their work; creators cannot approve their own start request.',
+    ]) {
+      expect(count(code, msg), msg).toBe(1);
+      expect(ts, msg).toContain(msg);
+    }
+    expect(code).toContain('FailureKind::Conflict, "STAFF_LINK_REQUIRED", message');
+    expect(code).toContain('"TASK_ROUTE_DEPARTMENT_PORT_UNAVAILABLE"');
+    expect(count(code, 'The department route port is not bound.')).toBe(1);
+    // The two STAFF_LINK_REQUIRED messages are shared with flow_resolution:
+    // helper (route) + both arms (flow) = three code sites, two per message.
+    const both = code + flowCode;
+    expect(count(both, 'STAFF_LINK_REQUIRED')).toBe(3);
+    for (const msg of [
+      'Multiple active engagements need correction before this action.',
+      'An active employee or contractor engagement and account are required in this company.',
+    ]) {
+      expect(count(both, msg), msg).toBe(2);
+    }
+  });
+
+  it('keeps one shared active-staff SQL definition with task_route as a consumer, binds unchanged', async () => {
+    const files = (await readdir(srcRoot, { recursive: true })).filter(name => typeof name === 'string' && name.endsWith('.rs'));
+    let definitions = 0;
+    const consumers: string[] = [];
+    for (const file of files) {
+      const text = await readFile(resolve(srcRoot, file), 'utf8');
+      definitions += count(text, 'pub(crate) const SQL_STAFF_ACTIVE_PERSON');
+      if (text.includes('sqlx::query(SQL_STAFF_ACTIVE_PERSON)')) consumers.push(file.split('\\').join('/'));
+    }
+    expect(definitions).toBe(1);
+    expect(consumers.sort()).toEqual([
+      'adapters/flow_resolution.rs',
+      'adapters/staff_override.rs',
+      'adapters/task_route.rs',
+    ]);
+    const code = codeOnly(await read('adapters/task_route.rs'));
+    expect(code.match(/\.bind\([a-z_]+\)/g)).toEqual(['.bind(company_id)', '.bind(now)', '.bind(now)', '.bind(user_id)']);
+  });
+
+  it('pins the task_route route-shape kinds: named authority, start-phase gate, department arm, blocked shape', async () => {
+    const code = codeOnly(await read('adapters/task_route.rs'));
+    expect(count(code, 'pub async fn task_route<')).toBe(1);
+    expect(count(code, 'pub trait TaskDepartmentRoutePort')).toBe(1);
+    expect(count(code, 'impl TaskDepartmentRoutePort for ()')).toBe(1);
+    expect(count(code, '"named"')).toBe(1);
+    expect(count(code, 'phase == "start"')).toBe(1);
+    expect(count(code, 'users.len() > 20')).toBe(1);
+    for (const frag of ['creator == assignee', 'scope.department_id.is_some()', '!service_task']) {
+      expect(count(code, frag), frag).toBe(1);
+    }
+    expect(count(code, 'steps: Vec::new()')).toBe(1);
+    expect(count(code, 'checks: Vec::new()')).toBe(1);
+    expect(count(code, 'blocked_reason: Some(reason)')).toBe(1);
+  });
+
+  it('pins the decision-guard executor kinds added in the same slice', async () => {
+    const [guards, pub] = await Promise.all([
+      read('adapters/approval_decision_guards.rs'),
+      read('public/approval_decision_guards.rs'),
+    ]);
+    const code = codeOnly(guards);
+    expect(count(code, 'pub async fn execute_decision_notifications')).toBe(1);
+    expect(count(code, 'pub async fn plan_and_execute_decision_notifications')).toBe(1);
+    expect(count(code, 'execute_approval_open_statements')).toBe(1);
+    expect(count(code, 'plan_decision_notifications(facts')).toBe(1);
+    for (const msg of [
+      'Approval complete',
+      'Approval needs your decision',
+      'Step approved; awaiting the next decision',
+      'Rejected: correction required',
+    ]) {
+      expect(count(code, msg), msg).toBe(1);
+    }
+    expect(count(pub, 'pub const CONTRACT_VERSION: &str = "workflow.approval-decision-guards.v1";')).toBe(1);
+    expect(pub).toContain('execute_decision_notifications');
+    expect(pub).toContain('plan_and_execute_decision_notifications');
   });
 });

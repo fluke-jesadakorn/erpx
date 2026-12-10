@@ -881,6 +881,7 @@ async fn overview_includes_organization_channel_for_node_members_only() {
         assert_eq!(overview.len(), 1);
         assert_eq!(overview[0].id, "room-org");
         assert_eq!(overview[0].organization_node_id.as_deref(), Some("node-1"));
+        assert_eq!(overview[0].members, ["org-user"]);
         assert_eq!(overview[0].private, false);
         assert_eq!(overview[0].preview, None);
         assert_eq!(overview[0].updated_at, Some(1700000000000));

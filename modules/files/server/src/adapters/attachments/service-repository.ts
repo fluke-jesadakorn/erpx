@@ -831,19 +831,19 @@ export function repository(db: SqlDatabase) {
         readAttachments142: (facts: {
             now: number;
             id: string;
-        }) => { return nativeWrite('SR_051', [facts.now, facts.id]).first<{
+        }) => { return nativeWrite('SR_051', [facts.now, facts.id]).withContext({db}).first<{
             company_id: string;
         }>(); },
         writeAttachmentStorageLedger143: (facts: {
             now: number;
             id: string;
-        }) => { return nativeWrite('SR_052', [facts.now, facts.id]).run(); },
+        }) => { return nativeWrite('SR_052', [facts.now, facts.id]).withContext({db}).run(); },
         writeAttachmentEvents144: (facts: {
             arg1: string;
             company_id: string;
             id: string;
             now: number;
-        }) => { return nativeWrite('SR_053', [facts.arg1, facts.company_id, facts.id, facts.now]).run(); },
+        }) => { return nativeWrite('SR_053', [facts.arg1, facts.company_id, facts.id, facts.now]).withContext({db}).run(); },
         readAttachments145: () => {
             return native('RD_FILES_ATTACHMENT_OBJECT_KEYS', [], undefined).all<{
                 id: string;
@@ -874,13 +874,13 @@ export function repository(db: SqlDatabase) {
             company_id: string;
             id: string;
             arg4: number;
-        }) => { return nativeWrite('SR_054', [facts.eventId, facts.company_id, facts.id, facts.arg4]).run(); },
+        }) => { return nativeWrite('SR_054', [facts.eventId, facts.company_id, facts.id, facts.arg4]).withContext({db}).run(); },
         writeAttachmentEvents152: (facts: {
             arg1: string;
             id: string;
             arg3: string;
             arg4: number;
-        }) => { return nativeWrite('SR_055', [facts.arg1, facts.id, facts.arg3, facts.arg4, facts.id]).run(); },
+        }) => { return nativeWrite('SR_055', [facts.arg1, facts.id, facts.arg3, facts.arg4, facts.id]).withContext({db}).run(); },
         bindingGuard1: (facts: {
             commandId: string;
             step: string;

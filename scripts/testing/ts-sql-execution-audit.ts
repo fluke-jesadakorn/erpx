@@ -51,10 +51,14 @@ function sources(root: string): Source[] {
               const file = resolve(dirname(full), specifier);
               if (existsSync(file) && sql.test(readFileSync(file, "utf8"))) for (const [local] of names) jsonImports.add(local);
             }
-            if (specifier.startsWith(".")) for (const [local, imported] of names) imports.set(local, { specifier, imported });
+            if (specifier.startsWith(".") || specifier.startsWith("@erpx/")) for (const [local, imported] of names) imports.set(local, { specifier, imported });
           }
           if (ts.isExportDeclaration(statement)) {
-            if (!statement.exportClause) continue;
+            // `export * from "..."` carries no exportClause; record it as a star re-export.
+            if (!statement.exportClause) {
+              if (statement.moduleSpecifier && ts.isStringLiteral(statement.moduleSpecifier)) starReexports.push(statement.moduleSpecifier.text);
+              continue;
+            }
             if (ts.isNamespaceExport(statement.exportClause)) {
               if (statement.moduleSpecifier && ts.isStringLiteral(statement.moduleSpecifier)) starReexports.push(statement.moduleSpecifier.text);
               continue;
@@ -93,7 +97,13 @@ function sources(root: string): Source[] {
 }
 
 function resolveModule(root: string, from: string, specifier: string): string | undefined {
-  const base = resolve(dirname(join(root, from)), specifier);
+  // Owner packages import each other by workspace alias
+  // (`@erpx/<owner>-server/<subpath>` -> `modules/<owner>/server/src/<subpath>`);
+  // ignoring aliases blinded cross-file taint and collapsed the count to zero.
+  const alias = /^@erpx\/([^/]+?)(?:-server)?(?:\/(.+))?$/.exec(specifier);
+  const base = alias
+    ? join(root, "modules", alias[1], "server", "src", ...(alias[2] ? alias[2].split("/") : []))
+    : resolve(dirname(join(root, from)), specifier);
   for (const candidate of [base, `${base}.ts`, join(base, "index.ts")]) {
     const path = relative(root, candidate).replaceAll("\\", "/");
     if (existsSync(candidate) && candidate.endsWith(".ts")) return path;
