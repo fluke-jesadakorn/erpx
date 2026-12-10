@@ -9,10 +9,12 @@
 //! (`requestAccess`: designated approver or superior override, service
 //! workspace and membership, service owner, team handlers, approval
 //! pool) needs Support, Organization, People/Payroll and Workflow facts
-//! plus the caller's same-person identity semantics, so it stays with
-//! the composition/WP binding. The binding resolves
-//! [`EmployeeRequestWorkAccess`] on the same connection from these
-//! [`EmployeeRequestWorkFacts`] and feeds it to
+//! plus the caller's same-person identity semantics, so the decision
+//! flow lives in `application::request_access` over binding-injected
+//! sub-ports (`EmployeeRequestAccessPorts`); composition binds those
+//! ports on the same connection, runs the use case per candidate to
+//! fill [`EmployeeRequestWorkAccess`], and feeds it with these
+//! [`EmployeeRequestWorkFacts`] to
 //! [`employee_request_work_item`]; `None` is the retained skip
 //! (owners see routing exceptions, not every colleague's routine work).
 //!

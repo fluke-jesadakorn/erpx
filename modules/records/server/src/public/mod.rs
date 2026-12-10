@@ -11,6 +11,7 @@ pub mod flow_routing_request;
 pub mod employee_request_save;
 pub mod employee_request_attachment;
 pub mod employee_request_work;
+pub mod request_access;
 
 pub mod legal_request_attachment_source {
     pub use crate::adapters::native_records_read_sql::{
