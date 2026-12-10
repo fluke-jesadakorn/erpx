@@ -1,6 +1,8 @@
 import 'server-only';
 import { ApiError } from '@erpx/platform-runtime-server/public/http';
 import type { WorkContext } from '@erpx/identity-access-server/public/authorization';
+import { executeNativePlan } from '@erpx/platform-runtime-server/public/native-plan';
+import type { SqlDatabase } from '@erpx/platform-runtime-server/public/runtime/types';
 
 type Settings = Readonly<{
   privateBaseUrl: string;
@@ -77,6 +79,13 @@ export async function nativeCollaborationCommand(
   now = Date.now(),
   receipt?: NativeCollaborationReceipt,
   followups: readonly NativeCollaborationFollowup[] = [],
+  /**
+   * Caller transaction. When present (with a receipt), the admitted
+   * family + ledger are planned by Rust and executed here on the
+   * caller's unit — the Rust-owned transaction would deadlock against
+   * the caller's share locks taken by enforced purchase/guard steps.
+   */
+  database?: SqlDatabase,
 ): Promise<Reply['data']> {
   const config = configuration();
   const holding = config.holdings.find(
@@ -115,8 +124,9 @@ export async function nativeCollaborationCommand(
     config.privateBaseUrl !== base.origin
   )
     throw unavailable();
+  const planned = Boolean(database && receipt);
   const url = new URL(
-    `/api/v1/holdings/${encodeURIComponent(actor.holdingSlug)}/collaboration/native-command`,
+    `/api/v1/holdings/${encodeURIComponent(actor.holdingSlug)}/collaboration/native-command${planned ? '-plan' : ''}`,
     config.privateBaseUrl,
   );
   const body = JSON.stringify({
@@ -147,7 +157,26 @@ export async function nativeCollaborationCommand(
     throw unavailable();
   }
   const payload = await response.json().catch((): unknown => null) as Reply | null;
-  if (!payload?.data) throw new ApiError(503, 'NATIVE_COLLABORATION_RESPONSE_INVALID', 'The native Collaboration acknowledgement was invalid.');
+  if (!payload?.data || typeof payload.data !== 'object') throw new ApiError(503, 'NATIVE_COLLABORATION_RESPONSE_INVALID', 'The native Collaboration acknowledgement was invalid.');
+  if (planned) {
+    const data = payload.data as { statements?: unknown; receiptIndex?: unknown; result?: unknown };
+    const statements = Array.isArray(data.statements) ? data.statements : null;
+    const receiptIndex = typeof data.receiptIndex === 'number' ? data.receiptIndex : -1;
+    if (!statements || receiptIndex < 0 || receiptIndex >= statements.length || !('result' in data))
+      throw new ApiError(503, 'NATIVE_COLLABORATION_RESPONSE_INVALID', 'The native Collaboration acknowledgement was invalid.');
+    const admitted = statements.map(statement => {
+      const item = statement as { sql?: unknown; values?: unknown };
+      return typeof item?.sql === 'string' && Array.isArray(item.values)
+        ? { sql: item.sql, values: item.values } : null;
+    });
+    if (admitted.some(item => item === null))
+      throw new ApiError(503, 'NATIVE_COLLABORATION_RESPONSE_INVALID', 'The native Collaboration acknowledgement was invalid.');
+    const results = await executeNativePlan(database as SqlDatabase, admitted as Readonly<{ sql: string; values: readonly unknown[] }>[] );
+    const stored = (results[receiptIndex]?.results?.[0] as { request_hash?: unknown } | undefined)?.request_hash;
+    if (stored !== receipt?.requestHash)
+      throw new ApiError(409, 'IDEMPOTENCY_CONFLICT', 'This command key belongs to a different request.');
+    return data.result;
+  }
   return payload.data;
 }
 

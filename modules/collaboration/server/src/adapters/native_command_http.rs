@@ -45,6 +45,20 @@ impl NativeCommandHttpResponse {
 /// Composition-owned actor/authority/transaction adapter.
 pub trait NativeCommandHttpBackend: Send + Sync {
     fn execute<'a>(&'a self, request: NativeCommandHttpRequest<'a>) -> NativeCommandHttpFuture<'a>;
+
+    /// Plan-only admission: validate and return the admitted statements
+    /// (business family + receipt/audit/outbox ledger) without executing,
+    /// for callers that already hold the transaction. The default refuses;
+    /// backends opt in explicitly.
+    fn plan<'a>(&'a self, _request: NativeCommandHttpRequest<'a>) -> NativeCommandHttpFuture<'a> {
+        Box::pin(async {
+            Err(BusinessError::new(
+                FailureKind::Unavailable,
+                "COLLABORATION_NATIVE_PLAN_UNAVAILABLE",
+                "This backend does not admit caller-transaction plans.",
+            ))
+        })
+    }
 }
 
 #[derive(Clone)]
@@ -224,6 +238,67 @@ async fn command(
     }
 }
 
+async fn command_plan(
+    State(state): State<Arc<AppState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    let headers = request.headers().clone();
+    let result = async {
+        let target = target(&state, &headers, &slug)?;
+        let key = mutation_key(&headers)?;
+        let command = bounded_body(request).await?;
+        target
+            .backend
+            .plan(NativeCommandHttpRequest {
+                host: &target.host,
+                holding_slug: &target.holding_slug,
+                headers: &headers,
+                command: &command,
+                key: &key,
+            })
+            .await
+            .map(|reply| reply.value())
+    }
+    .await;
+    match result {
+        Ok(value) => bounded(value),
+        Err(error) => error_response(error),
+    }
+}
+
+async fn company_command_plan(
+    State(state): State<Arc<AppState>>,
+    Path(company_id): Path<String>,
+    request: Request,
+) -> Response {
+    let result = async {
+        let backend = state
+            .companies
+            .get(&company_id)
+            .ok_or_else(missing)?
+            .clone();
+        let headers = request.headers().clone();
+        let key = mutation_key(&headers)?;
+        let command = bounded_body(request).await?;
+        backend
+            .plan(NativeCommandHttpRequest {
+                host: "",
+                holding_slug: "",
+                headers: &headers,
+                command: &command,
+                key: &key,
+            })
+            .await
+            .map(|reply| reply.value())
+    }
+    .await;
+    match result {
+        Ok(value) => bounded(value),
+        Err(error) => error_response(error),
+    }
+}
+
 async fn company_command(
     State(state): State<Arc<AppState>>,
     Path(company_id): Path<String>,
@@ -281,6 +356,10 @@ pub fn native_command_router(
             "/api/v1/holdings/{holding_slug}/collaboration/native-command",
             post(command),
         )
+        .route(
+            "/api/v1/holdings/{holding_slug}/collaboration/native-command-plan",
+            post(command_plan),
+        )
         .with_state(Arc::new(AppState {
             targets: configured,
             companies: BTreeMap::new(),
@@ -301,6 +380,10 @@ pub fn native_command_company_router(
         .route(
             "/api/v1/companies/{company_id}/collaboration/native-command",
             post(company_command),
+        )
+        .route(
+            "/api/v1/companies/{company_id}/collaboration/native-command-plan",
+            post(company_command_plan),
         )
         .with_state(Arc::new(AppState {
             targets: BTreeMap::new(),

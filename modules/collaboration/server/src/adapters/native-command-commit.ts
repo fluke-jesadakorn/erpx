@@ -142,6 +142,7 @@ export async function nativeCollaborationCommit<Result>(
       Date.now(),
       { operation, recordId, requestHash, result, authority },
       followups,
+      database,
     );
   } catch (error) {
     const code = errorCode(error);
