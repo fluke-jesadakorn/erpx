@@ -5228,3 +5228,206 @@ mod queued_permission_authority_tests {
         .await;
     }
 }
+
+#[cfg(test)]
+mod queued_account_authority_tests {
+    use super::{
+        require_queued_account_authority, validate_queued_account_scope, QueuedAccountAuthority,
+        QueuedWorkAuthority,
+    };
+    use crate::people_fixture as fixture;
+    use erpx_platform_runtime_server::public::postgres::{
+        DatabasePool, MigrationTrack, PgTransactionError, load_migrations, migrate_database,
+    };
+    use erpx_platform_shared_server::public::FailureKind;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn now_ms() -> i64 {
+        SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis() as i64
+    }
+
+    fn input<'a>() -> QueuedAccountAuthority<'a> {
+        QueuedAccountAuthority {
+            assignment_id: "a-1",
+            user_id: "user-1",
+            role: "queued-counter",
+            company_id: "company",
+            branch_id: None,
+            department_id: None,
+            authority: None,
+            identity_version: None,
+            role_revision: None,
+            emergency_until: None,
+            hr_appointment_version: None,
+            queued_assignment_version: None,
+        }
+    }
+
+    #[test]
+    fn queued_account_scope_bounds_fail_closed_before_any_read() {
+        assert!(validate_queued_account_scope(&input()).is_ok());
+        let mut bad = input();
+        bad.assignment_id = "";
+        assert_eq!(validate_queued_account_scope(&bad).unwrap_err().code, "INVALID_IDENTIFIER");
+        bad = input();
+        bad.authority = Some(QueuedWorkAuthority { session_id: "", revision: 7, assignment_version: 3 });
+        let error = validate_queued_account_scope(&bad).unwrap_err();
+        assert_eq!(error.kind, FailureKind::InvalidInput);
+        assert_eq!(error.code, "INVALID_IDENTIFIER");
+    }
+
+    async fn setup(pool: &DatabasePool) {
+        let root =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../migrations/postgres");
+        let files = load_migrations(root, MigrationTrack::HoldingWrite)
+            .await
+            .unwrap();
+        migrate_database(pool, MigrationTrack::HoldingWrite, &files)
+            .await
+            .unwrap();
+        let now = now_ms();
+        sqlx::raw_sql(
+            "INSERT INTO iam_roles(company_id,id,name,built_in,published_revision,status) VALUES \
+             ('*','queued-counter','Queued counter',false,1,'active');\
+             INSERT INTO iam_role_revisions(company_id,role_id,revision,permissions_json,grantable_json,scopes_json,created_by,created_at) VALUES \
+             ('*','queued-counter',1,'[\"inventory.read\"]','[]','[\"holding\",\"branch\",\"department\"]','fixture',0);\
+             INSERT INTO assignments(id,user_id,role,modules_json,company_id,branch_id,valid_from,valid_until,revoked_at,version,scope_kind,scope_node_id,parent_id,source,source_id) VALUES \
+             ('a-1','user-1','queued-counter','[]','company',NULL,0,9999999999999,NULL,3,'holding',NULL,NULL,'manual',NULL),\
+             ('a-foreign','user-1','queued-counter','[]','other-co',NULL,0,9999999999999,NULL,1,'holding',NULL,NULL,'manual',NULL);\
+             INSERT INTO hr_people(id,user_id,company_id,legal_name,preferred_name,email,phone,country_code,status,version,created_by,created_at,updated_at,merged_into_id,work_email,work_phone) VALUES \
+             ('person-1','user-1','company','Worker One',NULL,NULL,NULL,'TH','active',1,'fixture',0,0,NULL,NULL,NULL);\
+             INSERT INTO hr_engagements(id,person_id,company_id,branch_id,department_id,worker_type,employment_type,status,start_date,end_date,manager_person_id,job_title,currency,version,created_by,created_at,updated_at,pay_group_id,level_id,position_id,self_service_top_level) VALUES \
+             ('eng-1','person-1','company',NULL,NULL,'employee','salaried','active','2000-01-01',NULL,NULL,'Worker','THB',1,'fixture',0,0,NULL,NULL,NULL,false);\
+             INSERT INTO authority_seats(company_id,kind,scope_id,version,position_id,person_id,effective_at) VALUES \
+             ('company','hr','company',7,NULL,'person-1',0)",
+        )
+        .execute(pool.raw())
+        .await
+        .unwrap();
+        for (session_id, revision) in [("sess-ok", 7i64), ("sess-stale", 9i64)] {
+            sqlx::query("INSERT INTO active_work_contexts(session_id,user_id,company_id,assignment_id,assignment_version,revision,expires_at,updated_at) VALUES ($1,'user-1','company','a-1',3,$2,$3,$4)")
+                .bind(session_id)
+                .bind(revision)
+                .bind(now + 3_600_000)
+                .bind(now)
+                .execute(pool.raw())
+                .await
+                .unwrap();
+        }
+    }
+
+    fn changed(error: PgTransactionError<erpx_platform_shared_server::public::BusinessError>) -> (FailureKind, &'static str, &'static str) {
+        match error {
+            PgTransactionError::Business(error) => (error.kind, error.code, error.message),
+            PgTransactionError::Persistence(_) => panic!("business error must stay business"),
+        }
+    }
+
+    const PRINCIPAL_DENIED: (FailureKind, &str, &str) = (
+        FailureKind::Forbidden,
+        "QUEUED_AUTHORITY_CHANGED",
+        "The original queued assignment or principal is no longer current.",
+    );
+
+    #[tokio::test]
+    async fn queued_account_authority_kinds_authorized_and_denials_over_postgres() {
+        if std::env::var("ERPX_TEST_ADMIN_URL").is_err() {
+            return;
+        }
+        fixture::with_database(2, |pool| async move {
+            setup(&pool).await;
+            let mut connection = pool.raw().acquire().await.unwrap();
+            let now = now_ms();
+
+            // ACCOUNT_AUTHORITY (no authority, no HR seat): authorized.
+            assert_eq!(
+                require_queued_account_authority(&mut connection, &input(), now).await.unwrap(),
+                3
+            );
+
+            // Stale captured role revision refuses at the plan step.
+            let mut stale_role = input();
+            stale_role.role_revision = Some(99);
+            assert_eq!(
+                changed(require_queued_account_authority(&mut connection, &stale_role, now).await.unwrap_err()),
+                PRINCIPAL_DENIED
+            );
+
+            // Foreign-company assignment refuses identically.
+            let mut foreign = input();
+            foreign.assignment_id = "a-foreign";
+            assert_eq!(
+                changed(require_queued_account_authority(&mut connection, &foreign, now).await.unwrap_err()),
+                PRINCIPAL_DENIED
+            );
+
+            // Missing/changed principal: captured identity version with no
+            // iam_members row refuses; once the member carries that version
+            // the same capture passes.
+            let mut principal = input();
+            principal.identity_version = Some(5);
+            assert_eq!(
+                changed(require_queued_account_authority(&mut connection, &principal, now).await.unwrap_err()),
+                PRINCIPAL_DENIED
+            );
+            sqlx::query("INSERT INTO iam_members(company_id,user_id,principal_id,person_id,status,login_policy,version) VALUES ('company','user-1','local:user-1','person-1','active','local',5)")
+                .execute(&mut *connection)
+                .await
+                .unwrap();
+            assert_eq!(
+                require_queued_account_authority(&mut connection, &principal, now).await.unwrap(),
+                3
+            );
+
+            // Expired emergency elevation refuses.
+            let mut emergency = input();
+            emergency.emergency_until = Some(now - 1_000);
+            assert_eq!(
+                changed(require_queued_account_authority(&mut connection, &emergency, now).await.unwrap_err()),
+                PRINCIPAL_DENIED
+            );
+
+            // ACCOUNT_HR: seeded HR seat authorizes its version only.
+            let mut hr = input();
+            hr.hr_appointment_version = Some(7);
+            assert_eq!(
+                require_queued_account_authority(&mut connection, &hr, now).await.unwrap(),
+                3
+            );
+            let mut hr_stale = input();
+            hr_stale.hr_appointment_version = Some(8);
+            assert_eq!(
+                changed(require_queued_account_authority(&mut connection, &hr_stale, now).await.unwrap_err()),
+                PRINCIPAL_DENIED
+            );
+
+            // ACCOUNT_AUTHORITY_CONTEXT: matching captured context passes
+            // (plan + shared context/grant steps); a stale revision refuses
+            // inside the plan's own active-context EXISTS, i.e. at step 1
+            // with the principal message (unlike the permission branch,
+            // whose plan carries no context clause).
+            let mut context = input();
+            context.authority = Some(QueuedWorkAuthority { session_id: "sess-ok", revision: 7, assignment_version: 3 });
+            assert_eq!(
+                require_queued_account_authority(&mut connection, &context, now).await.unwrap(),
+                3
+            );
+            let mut stale_context = input();
+            stale_context.authority = Some(QueuedWorkAuthority { session_id: "sess-stale", revision: 7, assignment_version: 3 });
+            assert_eq!(
+                changed(require_queued_account_authority(&mut connection, &stale_context, now).await.unwrap_err()),
+                PRINCIPAL_DENIED
+            );
+
+            // ACCOUNT_CONTEXT_HR: both entry facts together pass.
+            let mut context_hr = input();
+            context_hr.authority = Some(QueuedWorkAuthority { session_id: "sess-ok", revision: 7, assignment_version: 3 });
+            context_hr.hr_appointment_version = Some(7);
+            assert_eq!(
+                require_queued_account_authority(&mut connection, &context_hr, now).await.unwrap(),
+                3
+            );
+        })
+        .await;
+    }
+}
