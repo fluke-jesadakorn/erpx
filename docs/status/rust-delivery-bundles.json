@@ -9313,6 +9313,15 @@
           "cutover.files.link-content"
         ],
         "evidence": "Two more owner-local Files-authority facades merged. Legal 5c77d62d8: authorize_legal_item_attachment_read + require_current prove legal.read and selected-work visibility through the existing legal visible-item plan (no duplicated SQL), with the registered legal_document/legal_portal_submission purposes and exact target facts; legal lib 192/0, targeted 4/4 with leased PG, record_policy 7/7; purchase/release and Files route/audit duties stay composition-side. Payroll 9a4e955ca: authorize_expense_claim_attachment_read / authorize_expense_payment_attachment_read reuse PgExpenseReader and may_edit for claim/payment facts, purposes and current-recheck; payroll lib 318/0, expense_attachment 11/11, expense 13/13; fresh-assignment, purchased-new-work and treasury roster gates stay composition-side. Both APIs are ready for the generic AttachmentContentAuthority wiring."
+      },
+      {
+        "at": "2026-12-10T02:12:44.348Z",
+        "commit": "4ec319586353765b73b293f0381a87f8d6466474",
+        "bundles": [
+          "cutover.pms.imports-post-write",
+          "cutover.files.ordinary-attachment-content"
+        ],
+        "evidence": "Two owner-local slices merged. PMS a7b6e2783: CutoverFacts projected from the existing room-board property read plus the exact check_cutover gate (PMS_IMPORT_STALE -> PMS_IMPORT_CUTOVER -> PMS_IMPORT_ACCOUNTING), a PgPmsPropertyCutover adapter, public facade and a registered PG test (PMS lib 183/0 with env, property_cutover 7/0, new integration 1/1). Files 4ec319586: portal-collaboration attachment policy ported to Rust (pure domain registry/routing/scope decisions plus PgConnection ports for portal binding, readable social post, support incident and version guard/step), with 13 new tests; files lib 152/0. Composition implements the ports and dispatches it ahead of the remaining TS-only internal policies."
       }
     ],
     "historicalExecutionPlans": [
@@ -317897,7 +317906,7 @@
         "checks": [],
         "retainedLegacy": [],
         "blocker": "Recovery: Lease r26 expired at 08:08Z while investigating cutover.pms.imports-post-write; same g5 lead session resumes, reviewed WIP (no code edits were made in r26), previous run stopped.",
-        "nextAction": "Verified at 2be4b99c: the route flow is TS in modules/pms/server/src/application/import.ts (preview :261, approve :321, apply :344) while native import commands were write executors with a caller-supplied reportJson. 4f6a47595 closed the preview-report trust gap (native validation of counts/totals/canApprove/static row rules; preview returns and persists the validated report; PMS lib 176/0). Remaining before route retirement: (1) PMS-engine simulate port (existing-record lookup + per-command validation) or an approved engine contract; (2) property cutover/snapshot facts port (version/businessDate/state/currency/chart/approvedBy/branch); (3) native permission interpretation for pms.configure/pms.reservations/pms.accounting.approve/finance.read; (4) batch-id derivation from company+key instead of caller-supplied; (5) approve expectedVersion/created_by/independence plus a Finance verifyOpening port; (6) apply orchestration for snapshot/party/payment/balance/document writes and the {propertyId,propertyVersion} result; (7) lead cutover of the POST handler, native-api-paths registration, client repoint and route deletion.",
+        "nextAction": "Verified at 2be4b99c; preview trust gap closed at 4f6a47595 and the property cutover/snapshot facts port+gate landed at a7b6e2783 (CutoverFacts from the existing room-board property read, exact TS order/codes PMS_IMPORT_STALE/CUTOVER/ACCOUNTING, PG adapter, registered pms_property_cutover_postgres test passing; PMS lib 183/0 with env). The BatchFacts + preview/approve/apply wiring is the next active slice. Still open before route retirement: (1) PMS-engine simulate port (existing-record lookup + per-command validation) or an approved engine contract; (2) native permission interpretation for pms.configure/pms.reservations/pms.accounting.approve/finance.read; (3) batch-id derivation from company+key instead of caller-supplied; (4) approve expectedVersion/created_by/independence plus a Finance verifyOpening facts port; (5) apply orchestration for snapshot/party/payment/balance/document writes and the {propertyId,propertyVersion} result; (6) lead cutover of the POST handler, native-api-paths registration, client repoint and route deletion.",
         "handoff": {
           "runId": "run-20261207-g5-lead-r26",
           "agentId": "g5-lead",
