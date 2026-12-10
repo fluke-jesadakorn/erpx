@@ -9387,6 +9387,19 @@
           "retire.finance.root-downstream-reads"
         ],
         "evidence": "PMS applied mirror e225117e7: AppliedInput expectedVersion plus TS-order PMS_IMPORT_APPROVAL (version/state/approved_by), replay bypass and legacy planner transition preserved; PMS lib 204/0, native cutover unit 7/7, PG property-cutover 2/2. Learning caller adapter 481ff235d: owner-local metric query/snapshot/access adapter with package export, 23/23 transport tests, learning lib 28/0, learning_http 4/4, tsc clean; the workplace wrapper and metrics.ts binding remain lead-side. Finance root census: the SQL retirement is already met (0 exclusive statements) but the signed payments/statements routes and consumer cutover are real remaining work, so the task stays open with slices and a stale register blocker noted."
+      },
+      {
+        "at": "2026-12-10T02:48:16.383Z",
+        "commit": "f1dbeeb81",
+        "bundles": [
+          "cutover.learning.executive-metric-projection",
+          "cutover.learning.executive-metric-postgres-parity",
+          "cutover.learning.executive-metric-sources",
+          "cutover.learning.executive-metric-authenticated-http",
+          "cutover.learning.executive-metric-transport-proof",
+          "cutover.learning.executive-signed-postgres-proof"
+        ],
+        "evidence": "Learning stale-closure audit: all six executive cutover tasks are functionally complete at HEAD (projection/sources/auth-http/signed-PG evidence reruns green: learning lib 28/0, learning_http 4/4, transport 19/19, signed PG 1/1, learning postgres 15/15), but their implementation commits touch zero TS/route files and the route count is unchanged (1225->1225). Closing them with the successor-before number or the unrelated 1225->866 fleet drop would double-count other tasks, so all six stay open until the caller TS-deletion HEAD with recounted retirement evidence. The owner-local learning caller adapter (481ff235d) is the prerequisite that landed; lead wiring and same-snapshot parity remain."
       }
     ],
     "historicalExecutionPlans": [
@@ -293159,7 +293172,7 @@
         "checks": [],
         "retainedLegacy": [],
         "blocker": "handoff",
-        "nextAction": "Bind both native owner ports when ready and prove Executive parity.",
+        "nextAction": "Bind both native owner ports when ready and prove Executive parity. 2026-12-10 closure audit: functional evidence is green, but no attributable retirement delta exists for these commits (route count 1225->1225; no TS files deleted), so do NOT close with a successor-before number. Close only at the caller TS-deletion HEAD with retirement numbers recounted at that transition; see .scratch/dev/verify/learning-stale-closure-checks-20261210.md. The owner-local caller adapter landed at 481ff235d; the lead workplace wrapper/metrics binding and same-snapshot parity remain.",
         "handoff": {
           "runId": "run-20261202-codex-continuation",
           "agentId": "learning",
@@ -293289,7 +293302,7 @@
         "checks": [],
         "retainedLegacy": [],
         "blocker": "handoff",
-        "nextAction": "At checkpoint 740639e59, add authenticated LearningService binding and verify live Executive metric path with shared.executive.executive-canvas.integration before retiring TypeScript projection, history access and source callbacks.",
+        "nextAction": "At checkpoint 740639e59, add authenticated LearningService binding and verify live Executive metric path with shared.executive.executive-canvas.integration before retiring TypeScript projection, history access and source callbacks. 2026-12-10 closure audit: functional evidence is green, but no attributable retirement delta exists for these commits (route count 1225->1225; no TS files deleted), so do NOT close with a successor-before number. Close only at the caller TS-deletion HEAD with retirement numbers recounted at that transition; see .scratch/dev/verify/learning-stale-closure-checks-20261210.md. The owner-local caller adapter landed at 481ff235d; the lead workplace wrapper/metrics binding and same-snapshot parity remain.",
         "handoff": {
           "runId": "run-20261202-codex-wip",
           "agentId": "learning",
@@ -293711,7 +293724,7 @@
         "checks": [],
         "retainedLegacy": [],
         "blocker": "handoff",
-        "nextAction": "Use platform/composition/src/learning.rs and native LearningHttpBackend with typed trusted engineering profile. Run platform_administration.rust-platform-administration-postgres.integration and shared.executive.executive-canvas.integration; retained TypeScript until authenticated runtime and Commerce history parity.",
+        "nextAction": "Use platform/composition/src/learning.rs and native LearningHttpBackend with typed trusted engineering profile. Run platform_administration.rust-platform-administration-postgres.integration and shared.executive.executive-canvas.integration; retained TypeScript until authenticated runtime and Commerce history parity. 2026-12-10 closure audit: functional evidence is green, but no attributable retirement delta exists for these commits (route count 1225->1225; no TS files deleted), so do NOT close with a successor-before number. Close only at the caller TS-deletion HEAD with retirement numbers recounted at that transition; see .scratch/dev/verify/learning-stale-closure-checks-20261210.md. The owner-local caller adapter landed at 481ff235d; the lead workplace wrapper/metrics binding and same-snapshot parity remain.",
         "handoff": {
           "runId": "run-20261202-codex-continuation",
           "agentId": "learning",
@@ -294159,7 +294172,7 @@
         "checks": [],
         "retainedLegacy": [],
         "blocker": "handoff",
-        "nextAction": "Add signed real LearningService+Axum PostgreSQL fixture for current context and purchased history; runtime proof precedes caller switch. Use existing Platform Admin attestation read/identity for sealed engineering profile.",
+        "nextAction": "Add signed real LearningService+Axum PostgreSQL fixture for current context and purchased history; runtime proof precedes caller switch. Use existing Platform Admin attestation read/identity for sealed engineering profile. 2026-12-10 closure audit: functional evidence is green, but no attributable retirement delta exists for these commits (route count 1225->1225; no TS files deleted), so do NOT close with a successor-before number. Close only at the caller TS-deletion HEAD with retirement numbers recounted at that transition; see .scratch/dev/verify/learning-stale-closure-checks-20261210.md. The owner-local caller adapter landed at 481ff235d; the lead workplace wrapper/metrics binding and same-snapshot parity remain.",
         "handoff": {
           "runId": "run-20261202-codex-continuation",
           "agentId": "learning",
@@ -294193,7 +294206,7 @@
         "checks": [],
         "retainedLegacy": [],
         "blocker": "handoff",
-        "nextAction": "Add signed real LearningService+Axum PostgreSQL fixture for current context and purchased history; runtime proof precedes caller switch. Use existing Platform Admin attestation read/identity for sealed engineering profile.",
+        "nextAction": "Add signed real LearningService+Axum PostgreSQL fixture for current context and purchased history; runtime proof precedes caller switch. Use existing Platform Admin attestation read/identity for sealed engineering profile. 2026-12-10 closure audit: functional evidence is green, but no attributable retirement delta exists for these commits (route count 1225->1225; no TS files deleted), so do NOT close with a successor-before number. Close only at the caller TS-deletion HEAD with retirement numbers recounted at that transition; see .scratch/dev/verify/learning-stale-closure-checks-20261210.md. The owner-local caller adapter landed at 481ff235d; the lead workplace wrapper/metrics binding and same-snapshot parity remain.",
         "handoff": {
           "runId": "run-20261202-codex-continuation",
           "agentId": "learning",
@@ -294232,7 +294245,7 @@
         "checks": [],
         "retainedLegacy": [],
         "blocker": "handoff",
-        "nextAction": "Reviewed befb36494 route proof and live callers. Axum POST learning/executive-metric covers owner metric reads; platform/runtime/server/src/adapters/executive/metrics.ts still binds owner25 and learningMetricHistoryAccess, while learning-evidence.ts separately executes search/open via executiveEvidenceSources and learningExecutiveEvidenceRow. Add a bounded consumer task for current and purchased projections, bind trusted Engineering transport and prove signed same-snapshot parity before deleting replaced projection logic. Keep evidence search/open on its own native cutover task. Shared Apps Executive catch-all has unrelated Ezze WIP; preserve it. No runtime cutover or TS removal observed in this review.",
+        "nextAction": "Reviewed befb36494 route proof and live callers. Axum POST learning/executive-metric covers owner metric reads; platform/runtime/server/src/adapters/executive/metrics.ts still binds owner25 and learningMetricHistoryAccess, while learning-evidence.ts separately executes search/open via executiveEvidenceSources and learningExecutiveEvidenceRow. Add a bounded consumer task for current and purchased projections, bind trusted Engineering transport and prove signed same-snapshot parity before deleting replaced projection logic. Keep evidence search/open on its own native cutover task. Shared Apps Executive catch-all has unrelated Ezze WIP; preserve it. No runtime cutover or TS removal observed in this review. 2026-12-10 closure audit: functional evidence is green, but no attributable retirement delta exists for these commits (route count 1225->1225; no TS files deleted), so do NOT close with a successor-before number. Close only at the caller TS-deletion HEAD with retirement numbers recounted at that transition; see .scratch/dev/verify/learning-stale-closure-checks-20261210.md. The owner-local caller adapter landed at 481ff235d; the lead workplace wrapper/metrics binding and same-snapshot parity remain.",
         "handoff": {
           "runId": "run-20261202-g5-axum",
           "agentId": "codex-lead",
