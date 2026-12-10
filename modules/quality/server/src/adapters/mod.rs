@@ -16,6 +16,7 @@ pub mod quality_read;
 pub mod quality_alert_queue;
 pub mod quality_evidence;
 pub mod quality_evidence_http;
+pub mod quality_purchase_source;
 pub mod quality_work;
 pub mod quality_alerts;
 pub mod quality_commands;
