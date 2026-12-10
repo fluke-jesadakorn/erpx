@@ -9,7 +9,7 @@
 use crate::application::workspace::{
     BenefitsDetailRepository, BenefitsFuture, BenefitsWorkspaceRepository,
 };
-use crate::domain::benefit_work::BenefitWorkElectionRow;
+use crate::domain::benefit_work::{BenefitWorkDependentRow, BenefitWorkElectionRow};
 use crate::domain::workspace::{
     BenefitDependentRow, BenefitElectionDetailSource, BenefitElectionEventRow, BenefitElectionRow,
     BenefitPayrollInputRow, BenefitPlanRow, BenefitWindowRow, source_invalid,
@@ -124,7 +124,11 @@ impl<'a> PgBenefitsWorkspaceRead<'a> {
             .collect()
     }
 
-    pub async fn dependents(
+    /// The one Company+Person-scoped dependents list read shared by the
+    /// workspace list and the dependent work port: workspace order, no
+    /// status filter. There is no joined or placeholder column, so the
+    /// shared helper is the statement itself.
+    async fn dependent_rows(
         &mut self,
         company: &CompanyId,
         person_id: &str,
@@ -160,6 +164,32 @@ impl<'a> PgBenefitsWorkspaceRead<'a> {
                 })
             })
             .collect()
+    }
+
+    pub async fn dependents(
+        &mut self,
+        company: &CompanyId,
+        person_id: &str,
+        limit: usize,
+    ) -> Result<Vec<BenefitDependentRow>, Error> {
+        self.dependent_rows(company, person_id, limit).await
+    }
+
+    /// The same list read for the dependent work port. Status handling
+    /// stays in the application/domain layer: no retained status filter
+    /// exists for dependents, so every row returned is retained.
+    pub async fn work_dependents(
+        &mut self,
+        company: &CompanyId,
+        person_id: &str,
+        limit: usize,
+    ) -> Result<Vec<BenefitWorkDependentRow>, Error> {
+        Ok(self
+            .dependent_rows(company, person_id, limit)
+            .await?
+            .into_iter()
+            .map(|dependent| BenefitWorkDependentRow { dependent })
+            .collect())
     }
 
     /// Distinct employee person IDs for the reviewer workspace name projection.

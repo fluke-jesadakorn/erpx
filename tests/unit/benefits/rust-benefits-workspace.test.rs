@@ -1639,7 +1639,9 @@ async fn payroll_source_rejects_foreign_scope_invalid_selection_and_unbounded_or
 // released/cancelled pre-filter, per-election acknowledged_by, exact
 // presentation/purchase facts and the deny-to-empty convention.
 use erpx_benefits_server::public::benefit_work::{
-    benefit_work, purchase_visible, BenefitWorkElectionRow, BenefitsWorkRepository,
+    BenefitWorkDependentRow, BenefitWorkElectionRow, BenefitsDependentWorkRepository,
+    BenefitsWorkRepository, benefit_dependents_work, benefit_work, dependent_actor_person_id,
+    purchase_visible,
 };
 
 struct WorkRepo {
@@ -1831,4 +1833,186 @@ async fn benefit_work_empty_scope_is_empty_not_an_error() {
     assert!(work.rows.is_empty());
     assert_eq!(repo.calls, 1);
     assert_eq!(people.name_calls, 0);
+}
+
+// ---------------------------------------------------------------------------
+// Benefits dependent work port (`public::benefit_work`): the retained
+// workspace dependents leg as a bounded work read. Pins always-self
+// scope (reviewers are not widened), no status filter, exact
+// presentation/owner facts and deny-to-empty.
+struct DependentWorkRepo {
+    rows: Vec<BenefitWorkDependentRow>,
+    calls: usize,
+    last_person: Option<String>,
+    last_limit: usize,
+}
+
+impl DependentWorkRepo {
+    fn new(rows: Vec<BenefitWorkDependentRow>) -> Self {
+        Self {
+            rows,
+            calls: 0,
+            last_person: None,
+            last_limit: 0,
+        }
+    }
+}
+
+impl BenefitsDependentWorkRepository for DependentWorkRepo {
+    fn work_dependents<'a>(
+        &'a mut self,
+        _: &'a CompanyId,
+        person_id: &'a str,
+        limit: usize,
+    ) -> BenefitsFuture<'a, Vec<BenefitWorkDependentRow>, BusinessError> {
+        self.calls += 1;
+        self.last_person = Some(person_id.to_owned());
+        self.last_limit = limit;
+        Box::pin(async move { Ok(self.rows.clone()) })
+    }
+}
+
+fn dependent_work_row(
+    id: &str,
+    person_id: &str,
+    status: &str,
+    created_by: &str,
+    updated_at: i64,
+) -> BenefitWorkDependentRow {
+    let mut row = dependent(id, person_id, updated_at);
+    row.status = status.into();
+    row.created_by = created_by.into();
+    BenefitWorkDependentRow { dependent: row }
+}
+
+#[tokio::test]
+async fn benefit_dependent_work_reads_self_rows_with_exact_presentation() {
+    for current in [actor(), {
+        let mut value = actor();
+        value.permissions = vec!["records.read".into(), "records.write".into()];
+        value
+    }] {
+        let mut repo = DependentWorkRepo::new(vec![
+            dependent_work_row("dependent-pending", "person-owner", "pending", "other", 60),
+            dependent_work_row(
+                "dependent-verified",
+                "person-owner",
+                "verified",
+                "other",
+                50,
+            ),
+            dependent_work_row("dependent-removed", "person-owner", "removed", "other", 40),
+        ]);
+        let mut people = work_people();
+        let mut packages = allowed(true);
+        let work = benefit_dependents_work(&current, &mut repo, &mut people, &mut packages, NOW)
+            .await
+            .unwrap();
+        assert_eq!(repo.last_person.as_deref(), Some("person-owner"));
+        assert_eq!(repo.last_limit, DEPENDENT_LIMIT + 1);
+        assert_eq!(work.settle_existing, Some(false));
+        assert_eq!(work.rows.len(), 3);
+        assert_eq!(dependent_actor_person_id(&work.rows), Some("person-owner"));
+
+        let pending = &work.rows[0];
+        assert_eq!(pending.dependent.id, "dependent-pending");
+        assert_eq!(
+            pending.presentation().title,
+            "Benefits · Synthetic dependent"
+        );
+        assert_eq!(pending.presentation().detail, "child · pending");
+        assert_eq!(pending.presentation().next_action, "Verify dependent");
+        assert_eq!(pending.presentation().href, "/benefits");
+        assert!(pending.is_owner("person-owner"));
+        assert!(pending.owner_can_write_proof("person-owner"));
+        assert_eq!(
+            pending.can_act("person-owner", "owner", current.can_review()),
+            current.can_review()
+        );
+        assert_eq!(
+            pending.relationships("person-owner"),
+            vec!["requested", "approval"]
+        );
+        assert_eq!(work.rows[1].presentation().next_action, "Remove dependent");
+        assert!(!work.rows[1].owner_can_write_proof("person-owner"));
+        assert_eq!(work.rows[2].presentation().next_action, "No further action");
+        assert_eq!(people.name_calls, 0);
+    }
+}
+
+#[tokio::test]
+async fn benefit_dependent_work_denials_and_empty_are_empty_not_errors() {
+    // Permission denial: empty before entitlement, worker or owner reads.
+    let mut repo = DependentWorkRepo::new(vec![dependent_work_row(
+        "d1",
+        "person-owner",
+        "pending",
+        "other",
+        1,
+    )]);
+    let mut people = work_people();
+    let mut packages = allowed(true);
+    let mut denied = actor();
+    denied.permissions.clear();
+    let work = benefit_dependents_work(&denied, &mut repo, &mut people, &mut packages, NOW)
+        .await
+        .unwrap();
+    assert!(work.rows.is_empty());
+    assert_eq!(work.settle_existing, None);
+    assert_eq!(repo.calls, 0);
+    assert_eq!(packages.calls, 0);
+    assert_eq!(people.worker_calls, 0);
+
+    // History denial: empty with the settle fact, before the owner read.
+    let mut repo = DependentWorkRepo::new(vec![dependent_work_row(
+        "d1",
+        "person-owner",
+        "pending",
+        "other",
+        1,
+    )]);
+    let mut people = work_people();
+    let mut packages = Packages {
+        entitlement: BenefitsEntitlement {
+            enforced: true,
+            history_allowed: false,
+            new_work: false,
+            settle_existing: false,
+            revision: "9".into(),
+        },
+        calls: 0,
+    };
+    let work = benefit_dependents_work(&actor(), &mut repo, &mut people, &mut packages, NOW)
+        .await
+        .unwrap();
+    assert!(work.rows.is_empty());
+    assert_eq!(work.settle_existing, Some(false));
+    assert_eq!(repo.calls, 0);
+
+    // Missing worker: empty without reading dependents.
+    let mut repo = DependentWorkRepo::new(vec![dependent_work_row(
+        "d1",
+        "person-owner",
+        "pending",
+        "other",
+        1,
+    )]);
+    let mut people = People::new(None, vec![]);
+    let mut packages = allowed(true);
+    let work = benefit_dependents_work(&actor(), &mut repo, &mut people, &mut packages, NOW)
+        .await
+        .unwrap();
+    assert!(work.rows.is_empty());
+    assert_eq!(repo.calls, 0);
+
+    // Empty scope is an empty read, not an error.
+    let mut repo = DependentWorkRepo::new(Vec::new());
+    let mut people = work_people();
+    let mut packages = allowed(true);
+    let work = benefit_dependents_work(&actor(), &mut repo, &mut people, &mut packages, NOW)
+        .await
+        .unwrap();
+    assert!(work.rows.is_empty());
+    assert_eq!(repo.calls, 1);
+    assert_eq!(dependent_actor_person_id(&work.rows), None);
 }

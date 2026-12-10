@@ -941,3 +941,101 @@ async fn benefit_work_reads_active_company_elections_with_acknowledgement() {
     })
     .await;
 }
+
+// ---------------------------------------------------------------------------
+// Benefits dependent work port over real PostgreSQL: the shared
+// workspace dependents read, always self-scoped (reviewers included),
+// every status retained, deny-to-empty.
+use erpx_benefits_server::public::benefit_work::{
+    benefit_dependents_work, dependent_actor_person_id, BenefitDependentWorkRows,
+};
+
+async fn run_benefit_dependent_work(
+    pool: &DatabasePool,
+    current: BenefitsActor,
+    people: People,
+) -> BenefitDependentWorkRows {
+    let mut people = Some(people);
+    PgUnitOfWork::new(pool.clone())
+        .run::<BenefitDependentWorkRows, BusinessError, _>(
+            TransactionOptions::default(),
+            move |connection| {
+                let current = current.clone();
+                let mut people = people.take().expect("people port consumed once");
+                Box::pin(async move {
+                    let mut reader = PgBenefitsWorkspaceRead::new(connection);
+                    let mut packages = Packages;
+                    benefit_dependents_work(&current, &mut reader, &mut people, &mut packages, NOW)
+                        .await
+                        .map_err(PgTransactionError::from)
+                })
+            },
+        )
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn benefit_dependent_work_reads_only_self_rows_in_workspace_order() {
+    fixture::with_database(2, |pool| async move {
+        setup(&pool).await;
+
+        // Employee and reviewer alike: only the worker's own dependents,
+        // in workspace order, with the settle-existing fact.
+        for current in [
+            actor("company", &["records.read"]),
+            actor("company", &["records.read", "benefits.review"]),
+        ] {
+            let work = run_benefit_dependent_work(&pool, current, owner_people()).await;
+            assert_eq!(work.settle_existing, Some(true));
+            assert_eq!(
+                work.rows
+                    .iter()
+                    .map(|row| row.dependent.id.as_str())
+                    .collect::<Vec<_>>(),
+                vec!["dependent-owner", "dependent-owner-old"]
+            );
+            assert_eq!(dependent_actor_person_id(&work.rows), Some("person-owner"));
+            let verified = &work.rows[0];
+            assert_eq!(verified.dependent.status, "verified");
+            assert_eq!(verified.presentation().title, "Benefits · Owner Child");
+            assert_eq!(verified.presentation().detail, "child · verified");
+            assert_eq!(verified.presentation().next_action, "Remove dependent");
+            assert!(!verified.owner_can_write_proof("person-owner"));
+            let pending = &work.rows[1];
+            assert_eq!(pending.dependent.status, "pending");
+            assert_eq!(pending.presentation().next_action, "Verify dependent");
+            assert!(pending.owner_can_write_proof("person-owner"));
+            assert_eq!(
+                pending.relationships("person-owner"),
+                vec!["requested", "approval"]
+            );
+        }
+
+        // Foreign company reads only its own dependent.
+        let foreign_people = People {
+            worker: Some(BenefitsWorker {
+                person_id: "person-foreign".into(),
+                engagement_id: "engagement-foreign".into(),
+            }),
+            names: vec![],
+        };
+        let foreign = actor("foreign", &["records.read"]);
+        let work = run_benefit_dependent_work(&pool, foreign, foreign_people).await;
+        assert_eq!(
+            work.rows
+                .iter()
+                .map(|row| row.dependent.id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["dependent-foreign"]
+        );
+
+        // Deny is an empty read, not an error.
+        let denied = actor("company", &[]);
+        let work = run_benefit_dependent_work(&pool, denied, owner_people()).await;
+        assert!(work.rows.is_empty());
+        assert_eq!(work.settle_existing, None);
+        assert_eq!(dependent_actor_person_id(&work.rows), None);
+    })
+    .await;
+}

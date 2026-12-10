@@ -26,10 +26,11 @@
 //! is invoked.
 use crate::application::workspace::{BenefitsEntitlementPort, BenefitsFuture, BenefitsPeoplePort};
 use crate::domain::benefit_work::{
-    apply_work_employee_names, settle_existing_of, validate_work_rows, BenefitWorkElectionRow,
+    apply_work_employee_names, settle_existing_of, validate_dependent_work_rows,
+    validate_work_rows, BenefitDependentWorkRows, BenefitWorkDependentRow, BenefitWorkElectionRow,
     BenefitWorkRows,
 };
-use crate::domain::workspace::{BenefitsActor, ELECTION_LIMIT};
+use crate::domain::workspace::{BenefitsActor, DEPENDENT_LIMIT, ELECTION_LIMIT};
 use erpx_platform_shared_server::public::{BusinessError, CompanyId, FailureKind, TimestampMillis};
 use std::collections::BTreeSet;
 
@@ -47,6 +48,21 @@ pub trait BenefitsWorkRepository: Send {
         reviewer: bool,
         limit: usize,
     ) -> BenefitsFuture<'a, Vec<BenefitWorkElectionRow>, BusinessError>;
+}
+
+/// Owner port for the dependent work rows. Implementations read only
+/// Benefits dependent rows on the caller's retained serializable
+/// Holding transaction, in workspace order (`updated_at DESC, id`),
+/// Company-scoped and bound to one Person. Unlike elections there is
+/// no reviewer widening: the retained workspace dependent read was
+/// always the current worker's own dependents, for reviewers too.
+pub trait BenefitsDependentWorkRepository: Send {
+    fn work_dependents<'a>(
+        &'a mut self,
+        company: &'a CompanyId,
+        person_id: &'a str,
+        limit: usize,
+    ) -> BenefitsFuture<'a, Vec<BenefitWorkDependentRow>, BusinessError>;
 }
 
 fn is_owner_refusal(error: &BusinessError) -> bool {
@@ -145,6 +161,88 @@ where
     }
     let rows = validate_work_rows(actor, worker.as_ref(), reviewer, rows)?;
     Ok(BenefitWorkRows {
+        rows,
+        settle_existing,
+    })
+}
+
+/// The retained workspace dependents read as a bounded work port: the
+/// same actor policy, history entitlement and current-worker resolution
+/// as [`benefit_work`], but the rows are always the worker's own
+/// dependents (no reviewer widening, no status filter, no People name
+/// projection — dependent rows carry their own names). Owner
+/// 403/404 refusals arrive as empty rows exactly as in [`benefit_work`];
+/// a missing worker is empty without reading, mirroring the workspace
+/// dependents leg.
+pub async fn benefit_dependents_work<R, P, E>(
+    actor: &BenefitsActor,
+    repository: &mut R,
+    people: &mut P,
+    entitlement: &mut E,
+    now: TimestampMillis,
+) -> Result<BenefitDependentWorkRows, BusinessError>
+where
+    R: BenefitsDependentWorkRepository,
+    P: BenefitsPeoplePort,
+    E: BenefitsEntitlementPort,
+    P::Error: Into<BusinessError>,
+    E::Error: Into<BusinessError>,
+{
+    if let Err(error) = actor.require_workspace(now) {
+        if is_owner_refusal(&error) {
+            return Ok(BenefitDependentWorkRows::empty(None));
+        }
+        return Err(error);
+    }
+    let entitlement = match entitlement.entitlement(actor.company_id.as_str()).await {
+        Ok(entitlement) => entitlement,
+        Err(error) => {
+            let error: BusinessError = error.into();
+            if is_owner_refusal(&error) {
+                return Ok(BenefitDependentWorkRows::empty(None));
+            }
+            return Err(error);
+        }
+    };
+    let settle_existing = settle_existing_of(entitlement.purchase().as_ref());
+    if let Err(error) = entitlement.require_history() {
+        if is_owner_refusal(&error) {
+            return Ok(BenefitDependentWorkRows::empty(settle_existing));
+        }
+        return Err(error);
+    }
+    let worker = match people.worker(&actor.company_id, &actor.user_id).await {
+        Ok(worker) => worker,
+        Err(error) => {
+            let error: BusinessError = error.into();
+            if is_owner_refusal(&error) {
+                return Ok(BenefitDependentWorkRows::empty(settle_existing));
+            }
+            return Err(error);
+        }
+    };
+    if let Some(worker) = &worker {
+        worker.validate()?;
+    }
+    let Some(worker) = &worker else {
+        return Ok(BenefitDependentWorkRows::empty(settle_existing));
+    };
+    let rows = match repository
+        .work_dependents(
+            &actor.company_id,
+            worker.person_id.as_str(),
+            DEPENDENT_LIMIT + 1,
+        )
+        .await
+    {
+        Ok(rows) => rows,
+        Err(error) if is_owner_refusal(&error) => {
+            return Ok(BenefitDependentWorkRows::empty(settle_existing));
+        }
+        Err(error) => return Err(error),
+    };
+    let rows = validate_dependent_work_rows(actor, Some(worker), rows)?;
+    Ok(BenefitDependentWorkRows {
         rows,
         settle_existing,
     })
@@ -525,6 +623,216 @@ mod tests {
             repo.seen.lock().unwrap().clone(),
             Some((None, false, ELECTION_LIMIT + 1))
         );
+    }
+
+    fn dependent_row(
+        id: &str,
+        person_id: &str,
+        status: &str,
+        updated_at: i64,
+    ) -> BenefitWorkDependentRow {
+        BenefitWorkDependentRow {
+            dependent: crate::domain::workspace::BenefitDependentRow {
+                id: id.into(),
+                company_id: "company".into(),
+                person_id: person_id.into(),
+                name: "Synthetic Child".into(),
+                relationship: "child".into(),
+                birth_date: "2018-01-01".into(),
+                status: status.into(),
+                version: 1,
+                created_by: "someone-else".into(),
+                reviewed_by: None,
+                created_at: 10,
+                updated_at,
+            },
+        }
+    }
+
+    struct FakeDependentRepo {
+        result: Result<Vec<BenefitWorkDependentRow>, BusinessError>,
+        calls: Mutex<usize>,
+        seen: Mutex<Option<(String, usize)>>,
+    }
+
+    impl FakeDependentRepo {
+        fn new(result: Result<Vec<BenefitWorkDependentRow>, BusinessError>) -> Self {
+            Self {
+                result,
+                calls: Mutex::new(0),
+                seen: Mutex::new(None),
+            }
+        }
+    }
+
+    impl BenefitsDependentWorkRepository for FakeDependentRepo {
+        fn work_dependents<'a>(
+            &'a mut self,
+            _company: &'a CompanyId,
+            person_id: &'a str,
+            limit: usize,
+        ) -> BenefitsFuture<'a, Vec<BenefitWorkDependentRow>, BusinessError> {
+            *self.calls.lock().unwrap() += 1;
+            *self.seen.lock().unwrap() = Some((person_id.to_owned(), limit));
+            let result = std::mem::replace(&mut self.result, Ok(Vec::new()));
+            Box::pin(async move { result })
+        }
+    }
+
+    #[tokio::test]
+    async fn dependent_work_is_always_bound_to_the_current_worker_person() {
+        for who in [reviewer(), actor(&["records.read"], &["benefits"])] {
+            let mut repo = FakeDependentRepo::new(Ok(vec![
+                dependent_row("dependent-pending", "person-owner", "pending", 50),
+                dependent_row("dependent-verified", "person-owner", "verified", 40),
+                dependent_row("dependent-removed", "person-owner", "removed", 30),
+            ]));
+            let mut people = FakePeople::standard();
+            let mut entitlement = FakeEntitlement::allowed();
+            let work = benefit_dependents_work(&who, &mut repo, &mut people, &mut entitlement, NOW)
+                .await
+                .unwrap();
+            assert_eq!(
+                repo.seen.lock().unwrap().clone(),
+                Some(("person-owner".to_owned(), DEPENDENT_LIMIT + 1))
+            );
+            assert_eq!(work.settle_existing, Some(false));
+            assert_eq!(
+                work.rows
+                    .iter()
+                    .map(|row| row.dependent.status.as_str())
+                    .collect::<Vec<_>>(),
+                vec!["pending", "verified", "removed"]
+            );
+            assert_eq!(
+                crate::domain::benefit_work::dependent_actor_person_id(&work.rows),
+                Some("person-owner")
+            );
+            // Dependent rows carry their own names: no People name read.
+            assert_eq!(*people.calls.lock().unwrap(), 0);
+        }
+    }
+
+    #[tokio::test]
+    async fn dependent_work_denials_are_empty_without_reading() {
+        for who in [
+            actor(&[], &["benefits"]),
+            actor(&["records.read"], &["people"]),
+        ] {
+            let mut repo =
+                FakeDependentRepo::new(Ok(vec![dependent_row("d1", "person-owner", "pending", 1)]));
+            let mut people = FakePeople::standard();
+            let mut entitlement = FakeEntitlement::allowed();
+            let work = benefit_dependents_work(&who, &mut repo, &mut people, &mut entitlement, NOW)
+                .await
+                .unwrap();
+            assert!(work.rows.is_empty());
+            assert_eq!(work.settle_existing, None);
+            assert_eq!(*repo.calls.lock().unwrap(), 0);
+            assert_eq!(*entitlement.calls.lock().unwrap(), 0);
+        }
+
+        // History denied: empty, settle fact retained, no owner read.
+        let mut repo =
+            FakeDependentRepo::new(Ok(vec![dependent_row("d1", "person-owner", "pending", 1)]));
+        let mut people = FakePeople::standard();
+        let mut entitlement = FakeEntitlement {
+            result: Ok(BenefitsEntitlement {
+                enforced: true,
+                history_allowed: false,
+                new_work: false,
+                settle_existing: false,
+                revision: "9".into(),
+            }),
+            calls: Mutex::new(0),
+        };
+        let work =
+            benefit_dependents_work(&reviewer(), &mut repo, &mut people, &mut entitlement, NOW)
+                .await
+                .unwrap();
+        assert!(work.rows.is_empty());
+        assert_eq!(work.settle_existing, Some(false));
+        assert_eq!(*repo.calls.lock().unwrap(), 0);
+    }
+
+    #[tokio::test]
+    async fn dependent_work_missing_worker_and_owner_refusals_are_empty() {
+        // Missing worker: empty without reading (workspace behaviour).
+        let mut repo =
+            FakeDependentRepo::new(Ok(vec![dependent_row("d1", "person-owner", "pending", 1)]));
+        let mut people = FakePeople {
+            worker: None,
+            names: Vec::new(),
+            calls: Mutex::new(0),
+        };
+        let mut entitlement = FakeEntitlement::allowed();
+        let employee = actor(&["records.read"], &["benefits"]);
+        let work =
+            benefit_dependents_work(&employee, &mut repo, &mut people, &mut entitlement, NOW)
+                .await
+                .unwrap();
+        assert!(work.rows.is_empty());
+        assert_eq!(work.settle_existing, Some(false));
+        assert_eq!(*repo.calls.lock().unwrap(), 0);
+
+        // Owner refusal from the read: empty, settle fact retained.
+        for refusal in [
+            BusinessError::new(FailureKind::Forbidden, "X_FORBIDDEN", "denied"),
+            BusinessError::new(FailureKind::NotFound, "X_NOT_FOUND", "missing"),
+        ] {
+            let mut repo = FakeDependentRepo::new(Err(refusal));
+            let mut people = FakePeople::standard();
+            let mut entitlement = FakeEntitlement::allowed();
+            let work =
+                benefit_dependents_work(&reviewer(), &mut repo, &mut people, &mut entitlement, NOW)
+                    .await
+                    .unwrap();
+            assert!(work.rows.is_empty());
+            assert_eq!(work.settle_existing, Some(false));
+        }
+
+        // Non-refusal failures and stale context propagate.
+        let down = BusinessError::new(
+            FailureKind::Unavailable,
+            "BENEFITS_SOURCE_INVALID",
+            "The current Benefits source is invalid.",
+        );
+        let mut repo = FakeDependentRepo::new(Err(down.clone()));
+        let mut people = FakePeople::standard();
+        let mut entitlement = FakeEntitlement::allowed();
+        assert_eq!(
+            benefit_dependents_work(&reviewer(), &mut repo, &mut people, &mut entitlement, NOW)
+                .await,
+            Err(down)
+        );
+
+        let mut stale = reviewer();
+        stale.expires_at = NOW.get();
+        let mut repo = FakeDependentRepo::new(Ok(Vec::new()));
+        let mut people = FakePeople::standard();
+        let mut entitlement = FakeEntitlement::allowed();
+        let error = benefit_dependents_work(&stale, &mut repo, &mut people, &mut entitlement, NOW)
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, "WORK_CONTEXT_CHANGED");
+        assert_eq!(*repo.calls.lock().unwrap(), 0);
+    }
+
+    #[tokio::test]
+    async fn dependent_work_other_person_row_fails_closed() {
+        let mut repo = FakeDependentRepo::new(Ok(vec![dependent_row(
+            "d-other",
+            "person-other",
+            "pending",
+            10,
+        )]));
+        let mut people = FakePeople::standard();
+        let mut entitlement = FakeEntitlement::allowed();
+        let error =
+            benefit_dependents_work(&reviewer(), &mut repo, &mut people, &mut entitlement, NOW)
+                .await
+                .unwrap_err();
+        assert_eq!(error.code, "BENEFITS_SOURCE_INVALID");
     }
 
     #[tokio::test]
