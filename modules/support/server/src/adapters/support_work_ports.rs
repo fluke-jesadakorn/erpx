@@ -5,13 +5,12 @@
 //! caller's Holding connection, executing the registered owner
 //! plans verbatim (`support_rd_ticket_work`,
 //! `support_rd_ticket_by_id`, `support_rd_incident_work`,
-//! `support_rd_incident_by_id` in `native_support_read_sql`, with
-//! their documented bind orders) — no plan SQL is retyped here.
-//! Reads reuse the existing owner adapters where they already
-//! return the needed shape (`read_incident_links`,
-//! `read_session_capabilities`); the single-session read has no
-//! registered plan yet and uses one explicit column select scoped
-//! exactly like the workspace reads (documented at the fn).
+//! `support_rd_incident_by_id`, `support_rd_session_by_id`,
+//! `support_rd_session_target_eligible` in
+//! `native_support_read_sql`, with their documented bind orders)
+//! — no plan SQL is retyped here. Reads reuse the existing owner
+//! adapters where they already return the needed shape
+//! (`read_incident_links`, `read_session_capabilities`).
 //!
 //! Per-method status:
 //! - `authorize`: decided from the actor's already-projected
@@ -31,7 +30,8 @@
 //!   read ports never fake a commit, and the Work Projection
 //!   `work()` paths never call them.
 use crate::adapters::native_support_read_sql::{
-    RD_INCIDENT_BY_ID, RD_INCIDENT_WORK, RD_TICKET_BY_ID, RD_TICKET_WORK, read_statement,
+    RD_INCIDENT_BY_ID, RD_INCIDENT_WORK, RD_SESSION_BY_ID, RD_SESSION_TARGET_ELIGIBLE,
+    RD_TICKET_BY_ID, RD_TICKET_WORK, read_statement,
 };
 use crate::adapters::support_command_receipt::{replay_support_receipt, support_request_hash};
 use crate::adapters::support_ticket_read::{read_incident_links, read_session_capabilities};
@@ -822,18 +822,16 @@ impl SessionPorts for PgSessionPorts<'_> {
         actor: &SessionActor,
         id: &str,
     ) -> Result<SessionSnapshot, BusinessError> {
-        // No registered by-id session plan exists yet; this explicit
-        // column select mirrors the workspace read's scope predicate
-        // (company + null-or-equal branch/department) on the caller
-        // connection.
-        let row = sqlx::query(
-            "SELECT id,company_id,branch_id,department_id,ticket_id,ticket_version,requested_for,status,created_by,reviewed_by,expires_at,version \
-             FROM support_sessions \
-             WHERE id=$1 AND company_id=$2 AND ($3::text IS NULL OR branch_id=$3) AND ($4::text IS NULL OR department_id=$4)",
-        )
+        // Registered single-session plan (verbatim since registry
+        // landed): company + null-or-equal branch/department scope
+        // on the caller connection.
+        let sql = plan_sql(RD_SESSION_BY_ID, 6);
+        let row = sqlx::query(sqlx::AssertSqlSafe(sql))
         .bind(id)
         .bind(&actor.company_id)
         .bind(actor.branch_id.as_deref())
+        .bind(actor.branch_id.as_deref())
+        .bind(actor.department_id.as_deref())
         .bind(actor.department_id.as_deref())
         .fetch_optional(&mut *self.connection)
         .await
@@ -886,25 +884,13 @@ impl SessionPorts for PgSessionPorts<'_> {
         requested_for: &str,
         ticket: &SessionTicketSnapshot,
     ) -> Result<bool, BusinessError> {
-        // Standalone form of support_ticket_read's
+        // Registered standalone form of support_ticket_read's
         // `session_target_eligible()` fragment (recipient eligibility
         // with owner=requested_for): an active assignment + active
         // people/engagement for the requested colleague holding both
         // support.work and support.read in the ticket's scope.
-        let eligible: bool = sqlx::query_scalar(
-            "SELECT EXISTS(SELECT 1 FROM assignments a \
-             JOIN hr_people p ON p.user_id=a.user_id AND p.company_id=a.company_id \
-             JOIN hr_engagements e ON e.person_id=p.id AND e.company_id=p.company_id \
-             WHERE a.company_id=$1 AND a.user_id=$2 \
-             AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) \
-             AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) \
-             AND iam_role_allows(a.role,a.company_id,'support.work') \
-             AND iam_role_allows(a.role,a.company_id,'support.read') \
-             AND (a.scope_kind='holding' OR (a.scope_kind='branch' AND a.scope_node_id=$3) OR (a.scope_kind='department' AND a.scope_node_id=$4)) \
-             AND p.status='active' AND p.merged_into_id IS NULL AND e.status='active' \
-             AND e.start_date<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') \
-             AND (e.end_date IS NULL OR e.end_date>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD')))",
-        )
+        let sql = plan_sql(RD_SESSION_TARGET_ELIGIBLE, 4);
+        let eligible: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
         .bind(&ticket.company_id)
         .bind(requested_for)
         .bind(ticket.branch_id.as_deref())

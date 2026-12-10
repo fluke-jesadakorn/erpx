@@ -912,6 +912,37 @@ const READ_TICKET_BY_ID: NativeSupportReadStatement = NativeSupportReadStatement
     bind_count: 9,
 };
 
+/// Single-session read for the Work Projection session port
+/// (`PgSessionPorts::session`). Formerly an explicit column select
+/// in that adapter (no TS literal remains — the former TS session
+/// queries were removed, oracle `rust-support-ticket-read-postgres`);
+/// registered here verbatim so the port executes only allow-listed
+/// plans. The caller binds `[id, company_id, branch_id, branch_id,
+/// department_id, department_id]` (branch/department nullable,
+/// duplicated per marker as every registered plan does) and
+/// receives the single session row in the selected scope.
+pub const RD_SESSION_BY_ID: &str = "support_rd_session_by_id";
+const SQL_SESSION_BY_ID: &str = "SELECT id,company_id,branch_id,department_id,ticket_id,ticket_version,requested_for,status,created_by,reviewed_by,expires_at,version FROM support_sessions WHERE id=? AND company_id=? AND (?::text IS NULL OR branch_id=?) AND (?::text IS NULL OR department_id=?)";
+const READ_SESSION_BY_ID: NativeSupportReadStatement = NativeSupportReadStatement {
+    kind: RD_SESSION_BY_ID,
+    sql: SQL_SESSION_BY_ID,
+    bind_count: 6,
+};
+
+/// Session target-eligibility witness for the Work Projection
+/// session port (`PgSessionPorts::target_eligible`): the standalone
+/// form of the `session_target_eligible()` fragment (recipient
+/// eligibility with owner = requested colleague). The caller binds
+/// `[company_id, requested_for, ticket_branch_id,
+/// ticket_department_id]` and receives one boolean row.
+pub const RD_SESSION_TARGET_ELIGIBLE: &str = "support_rd_session_target_eligible";
+const SQL_SESSION_TARGET_ELIGIBLE: &str = "SELECT EXISTS(SELECT 1 FROM assignments a JOIN hr_people p ON p.user_id=a.user_id AND p.company_id=a.company_id JOIN hr_engagements e ON e.person_id=p.id AND e.company_id=p.company_id WHERE a.company_id=? AND a.user_id=? AND iam_assignment_active(a.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(a.user_id,a.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_role_allows(a.role,a.company_id,'support.work') AND iam_role_allows(a.role,a.company_id,'support.read') AND (a.scope_kind='holding' OR (a.scope_kind='branch' AND a.scope_node_id=?) OR (a.scope_kind='department' AND a.scope_node_id=?)) AND p.status='active' AND p.merged_into_id IS NULL AND e.status='active' AND e.start_date<=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD') AND (e.end_date IS NULL OR e.end_date>=to_char(current_timestamp AT TIME ZONE 'UTC','YYYY-MM-DD')))";
+const READ_SESSION_TARGET_ELIGIBLE: NativeSupportReadStatement = NativeSupportReadStatement {
+    kind: RD_SESSION_TARGET_ELIGIBLE,
+    sql: SQL_SESSION_TARGET_ELIGIBLE,
+    bind_count: 4,
+};
+
 /// Native successor of the TypeScript incident by-id read at
 /// `support-incident-read.ts:31-32`. The caller binds
 /// `[actorUserId, id, company, branch, branch, department, department, assignmentId, userId, role]`
@@ -1240,6 +1271,8 @@ const STATEMENTS: &[NativeSupportReadStatement] = &[
     READ_TICKET_SOURCE_POS_IDS_ENFORCED,
     READ_TICKET_SOURCE_PMS_IDS,
     READ_TICKET_SOURCE_PMS_IDS_ENFORCED,
+    READ_SESSION_BY_ID,
+    READ_SESSION_TARGET_ELIGIBLE,
 ];
 
 /// A planned owner read fragment. Unlike [`NativeSupportReadStatement`], a
@@ -1615,6 +1648,12 @@ mod tests {
             (RD_SERVICE_TEAM_OPTION_NODES, SQL_SERVICE_TEAM_OPTION_NODES, 6usize),
             (RD_TICKET_WORK, SQL_TICKET_WORK, 8usize),
             (RD_TICKET_BY_ID, SQL_TICKET_BY_ID, 9usize),
+            (RD_SESSION_BY_ID, SQL_SESSION_BY_ID, 6usize),
+            (
+                RD_SESSION_TARGET_ELIGIBLE,
+                SQL_SESSION_TARGET_ELIGIBLE,
+                4usize,
+            ),
             (RD_INCIDENT_BY_ID, SQL_INCIDENT_BY_ID, 10usize),
             (RD_INCIDENT_WORK, SQL_INCIDENT_WORK, 9usize),
             (RD_INCIDENT_WORKSPACE, SQL_INCIDENT_WORKSPACE, 8usize),
@@ -1674,6 +1713,7 @@ mod tests {
                 sql.contains("service_team") || sql.contains("support_ticket_portal") ||
                     sql.contains("support_ticket_events") || sql.contains("support_incident_events") ||
                     sql.contains("support_incident_tickets") || sql.contains("support_tickets") ||
+                    sql.contains("support_sessions") ||
                     sql.contains("support_incidents") || sql.contains("support_sla_policies") ||
                     sql.contains("attachment_links") || sql.contains("customer_contact_notes") ||
                     sql.contains("organization_nodes") || sql.contains("FROM assignments") ||
@@ -1682,7 +1722,7 @@ mod tests {
             );
             assert_eq!(sql.matches('?').count(), binds);
         }
-        assert_eq!(STATEMENTS.len(), 68);
+        assert_eq!(STATEMENTS.len(), 70);
     }
 
     #[test]
