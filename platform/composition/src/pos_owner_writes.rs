@@ -7,7 +7,7 @@
 //! crate (`erpx_pos_server::public::owner_writes_http`); this module only
 //! resolves the current Company and builds the statement on the caller's unit.
 use erpx_pos_server::public::owner_writes_http::{
-    pos_owner_write_company_router, pos_owner_write_router, owner_write_statement,
+    pos_owner_write_company_router_with_default, pos_owner_write_router, owner_write_statement,
     PosOwnerWriteBackend, PosOwnerWriteFuture, PosOwnerWriteRequest, PosOwnerWriteTarget,
     PosOwnerStatement,
 };
@@ -209,12 +209,24 @@ pub fn pos_owner_write_company_backend_router(
     executor: Arc<dyn PosOwnerWriteExecutor>,
     companies: Vec<String>,
 ) -> Result<Router, BusinessError> {
+    pos_owner_write_company_backend_router_with_default(executor, companies, false)
+}
+
+/// Test-profile variant: unregistered fixture companies fall back to the
+/// same backend (executor pool selection already falls back to the holding
+/// pool per company).
+pub fn pos_owner_write_company_backend_router_with_default(
+    executor: Arc<dyn PosOwnerWriteExecutor>,
+    companies: Vec<String>,
+    allow_default: bool,
+) -> Result<Router, BusinessError> {
     let backend: Arc<dyn PosOwnerWriteBackend> = Arc::new(PosOwnerWriteBackendImpl::new(executor));
     let pairs = companies
         .into_iter()
         .map(|company| (company, backend.clone()))
         .collect();
-    pos_owner_write_company_router(pairs)
+    let default_company = allow_default.then(|| backend.clone());
+    pos_owner_write_company_router_with_default(pairs, default_company)
 }
 
 /// Kept for parity with other owner composition modules; the owner statement

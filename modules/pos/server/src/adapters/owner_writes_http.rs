@@ -74,6 +74,10 @@ pub struct PosOwnerWriteTarget {
 struct AppState {
     targets: BTreeMap<(String, String), PosOwnerWriteTarget>,
     company_backends: BTreeMap<String, Arc<dyn PosOwnerWriteBackend>>,
+    /// Test-profile fallback for unregistered fixture companies; the
+    /// executor already routes pool selection per company with a holding
+    /// pool fallback, so the same backend serves every company.
+    default_company: Option<Arc<dyn PosOwnerWriteBackend>>,
 }
 
 fn unique_header<'a>(headers: &'a HeaderMap, name: &str) -> Result<Option<&'a str>, BusinessError> {
@@ -241,6 +245,7 @@ async fn company_write(State(state): State<Arc<AppState>>, Path(company): Path<S
         let backend = state
             .company_backends
             .get(&company)
+            .or(state.default_company.as_ref())
             .ok_or_else(missing)?
             .clone();
         backend
@@ -292,12 +297,23 @@ pub fn pos_owner_write_router(targets: Vec<PosOwnerWriteTarget>) -> Result<Route
         .with_state(Arc::new(AppState {
             targets: configured,
             company_backends: BTreeMap::new(),
+            default_company: None,
         })))
 }
 
 /// System router keyed by exact Company id (private native API only).
 pub fn pos_owner_write_company_router(
     pairs: Vec<(String, Arc<dyn PosOwnerWriteBackend>)>,
+) -> Result<Router, BusinessError> {
+    pos_owner_write_company_router_with_default(pairs, None)
+}
+
+/// Company-keyed router with an optional default backend for unregistered
+/// companies (Test-profile fixture companies; executor pool selection still
+/// applies per company).
+pub fn pos_owner_write_company_router_with_default(
+    pairs: Vec<(String, Arc<dyn PosOwnerWriteBackend>)>,
+    default_company: Option<Arc<dyn PosOwnerWriteBackend>>,
 ) -> Result<Router, BusinessError> {
     let mut company_backends = BTreeMap::new();
     for (company, backend) in pairs {
@@ -316,6 +332,7 @@ pub fn pos_owner_write_company_router(
         .with_state(Arc::new(AppState {
             targets: BTreeMap::new(),
             company_backends,
+            default_company,
         })))
 }
 

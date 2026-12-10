@@ -9057,7 +9057,7 @@ async fn assemble_checked(
             );
         if !pos_owner_write_company_pools.is_empty() {
             router = router.merge(
-                crate::pos_owner_writes::pos_owner_write_company_backend_router(
+                crate::pos_owner_writes::pos_owner_write_company_backend_router_with_default(
                     Arc::new(
                         crate::pos_owner_writes::PosOwnerWriteCompanyExecutor::new(
                             pools.get(1).cloned().unwrap_or_else(|| pools[0].clone()),
@@ -9069,6 +9069,7 @@ async fn assemble_checked(
                         .cloned()
                         .chain(std::iter::once("system".to_owned()))
                         .collect(),
+                    matches!(config.profile, Profile::Test),
                 )
                 .map_err(|_| "PRIVATE_API_POS_OWNER_WRITE_CONFIGURATION_INVALID")?,
             );
@@ -9914,17 +9915,27 @@ async fn assemble_checked(
             );
         }
         if !people_payroll_native_companies.is_empty() {
-            let backend: Arc<dyn erpx_people_payroll_server::public::native_command_http::NativeCommandHttpBackend> =
-                Arc::new(crate::people_commands::PeopleCommandBackend::new(
+            let test_fallback = matches!(config.profile, Profile::Test);
+            let mut people_backend =
+                crate::people_commands::PeopleCommandBackend::new(
                     people_payroll_native_companies.clone(),
-                ));
+                );
+            if test_fallback {
+                people_backend = people_backend.with_default_pool(
+                    pools.get(1).cloned().unwrap_or_else(|| pools[0].clone()),
+                );
+            }
+            let backend: Arc<dyn erpx_people_payroll_server::public::native_command_http::NativeCommandHttpBackend> =
+                Arc::new(people_backend);
+            let default_backend = test_fallback.then(|| backend.clone());
             router = router.merge(
-                erpx_people_payroll_server::public::native_command_http::native_command_company_router(
+                erpx_people_payroll_server::public::native_command_http::native_command_company_router_with_default(
                     people_payroll_native_companies
                         .keys()
                         .cloned()
                         .map(|company| (company, backend.clone()))
                         .collect(),
+                    default_backend,
                 )
                 .map_err(|_| "PRIVATE_API_PEOPLE_PAYROLL_NATIVE_CONFIGURATION_INVALID")?,
             );

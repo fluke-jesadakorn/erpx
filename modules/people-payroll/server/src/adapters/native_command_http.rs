@@ -99,6 +99,9 @@ pub struct NativeCommandHttpTarget {
 struct AppState {
     targets: BTreeMap<(String, String), NativeCommandHttpTarget>,
     companies: BTreeMap<String, Arc<dyn NativeCommandHttpBackend>>,
+    /// Test-profile fallback for unregistered fixture companies; the
+    /// backend's default pool serves them on the caller's unit.
+    default_company: Option<Arc<dyn NativeCommandHttpBackend>>,
 }
 
 fn invalid() -> BusinessError {
@@ -543,7 +546,7 @@ async fn company_ledger_plan(
     request: Request,
 ) -> Response {
     let result = async {
-        let backend = state.companies.get(&company_id).ok_or_else(missing)?.clone();
+        let backend = state.companies.get(&company_id).or(state.default_company.as_ref()).ok_or_else(missing)?.clone();
         let headers = request.headers().clone();
         let key = mutation_key(&headers)?;
         let command = bounded_body(request).await?;
@@ -666,7 +669,7 @@ async fn company_guard_plan(
     request: Request,
 ) -> Response {
     let result = async {
-        let backend = state.companies.get(&company_id).ok_or_else(missing)?.clone();
+        let backend = state.companies.get(&company_id).or(state.default_company.as_ref()).ok_or_else(missing)?.clone();
         let headers = request.headers().clone();
         let key = mutation_key(&headers)?;
         let command = bounded_body(request).await?;
@@ -730,7 +733,7 @@ async fn company_lock_plan(
     request: Request,
 ) -> Response {
     let result = async {
-        let backend = state.companies.get(&company_id).ok_or_else(missing)?.clone();
+        let backend = state.companies.get(&company_id).or(state.default_company.as_ref()).ok_or_else(missing)?.clone();
         let headers = request.headers().clone();
         let key = mutation_key(&headers)?;
         let command = bounded_lock_body(request).await?;
@@ -803,12 +806,22 @@ pub fn native_command_router(
         .with_state(Arc::new(AppState {
             targets: configured,
             companies: BTreeMap::new(),
+            default_company: None,
         })))
 }
 
 /// Private system router keyed by exact Company id.
 pub fn native_command_company_router(
     pairs: Vec<(String, Arc<dyn NativeCommandHttpBackend>)>,
+) -> Result<Router, BusinessError> {
+    native_command_company_router_with_default(pairs, None)
+}
+
+/// Company-keyed router with an optional default backend for unregistered
+/// companies (Test-profile fixture companies).
+pub fn native_command_company_router_with_default(
+    pairs: Vec<(String, Arc<dyn NativeCommandHttpBackend>)>,
+    default_company: Option<Arc<dyn NativeCommandHttpBackend>>,
 ) -> Result<Router, BusinessError> {
     let mut companies = BTreeMap::new();
     for (company, backend) in pairs {
@@ -836,6 +849,7 @@ pub fn native_command_company_router(
         .with_state(Arc::new(AppState {
             targets: BTreeMap::new(),
             companies,
+            default_company,
         })))
 }
 
@@ -904,6 +918,7 @@ mod tests {
         Arc::new(AppState {
             targets: BTreeMap::from([((target.host.clone(), target.holding_slug.clone()), target)]),
             companies: BTreeMap::new(),
+            default_company: None,
         })
     }
 

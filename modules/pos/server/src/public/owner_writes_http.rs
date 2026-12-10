@@ -7,6 +7,7 @@ pub use crate::adapters::owner_writes::{
     STRIPE_READPOSJOBSENTRYPOINT_529, STRIPE_READPOSPAYMENTSBYID_527,
 };
 pub use crate::adapters::owner_writes_http::{
-    pos_owner_write_company_router, pos_owner_write_router, PosOwnerWriteBackend,
-    PosOwnerWriteCommand, PosOwnerWriteFuture, PosOwnerWriteRequest, PosOwnerWriteTarget,
+    pos_owner_write_company_router, pos_owner_write_company_router_with_default,
+    pos_owner_write_router, PosOwnerWriteBackend, PosOwnerWriteCommand, PosOwnerWriteFuture,
+    PosOwnerWriteRequest, PosOwnerWriteTarget,
 };

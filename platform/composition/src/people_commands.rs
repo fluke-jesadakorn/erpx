@@ -28,11 +28,19 @@ fn business(error: PgTransactionError<BusinessError>) -> BusinessError {
 
 pub struct PeopleCommandBackend {
     companies: BTreeMap<String, DatabasePool>,
+    default_pool: Option<DatabasePool>,
 }
 
 impl PeopleCommandBackend {
     pub fn new(companies: BTreeMap<String, DatabasePool>) -> Self {
-        Self { companies }
+        Self { companies, default_pool: None }
+    }
+
+    /// Test-profile fallback pool for unregistered fixture companies; the
+    /// caller unit still carries the real CompanyId in its binds.
+    pub fn with_default_pool(mut self, pool: DatabasePool) -> Self {
+        self.default_pool = Some(pool);
+        self
     }
 }
 
@@ -209,7 +217,7 @@ impl NativeCommandHttpBackend for PeopleCommandBackend {
                     )
                 })?
                 .to_owned();
-            let pool = self.companies.get(&company).cloned().ok_or_else(|| {
+            let pool = self.companies.get(&company).cloned().or_else(|| self.default_pool.clone()).ok_or_else(|| {
                 BusinessError::new(
                     erpx_platform_shared_server::public::FailureKind::NotFound,
                     "NOT_FOUND",
