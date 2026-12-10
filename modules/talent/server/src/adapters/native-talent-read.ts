@@ -118,7 +118,7 @@ export async function nativeTalentReadFirst<T>(
   return executeNativeFirst<T>(db, statement);
 }
 
-type GuardContext = Readonly<{ db?: SqlDatabase; key?: string; companyId?: string; now?: number }>;
+type GuardContext = Readonly<{ holdingId?: string; db?: SqlDatabase; key?: string; companyId?: string; now?: number }>;
 
 /** One owner-planned caller-unit statement descriptor. Planning happens at
  * execution time so a retained synchronous repository contract can still hand
@@ -158,7 +158,11 @@ export type NativeTalentGuard = SqlStatement & {
 
 /** One owner-planned caller-unit guard descriptor. Planning and the unchanged
  * Workflow assertion run at batch time on the caller's own unit, so no guard SQL
- * is composed in TypeScript and caller locks stay in place. */
+ * is composed in TypeScript and caller locks stay in place. Caller-unit flushes
+ * supply `{holdingId, companyId, db, key, now}` through withContext; forward it
+ * merged with the creation defaults to the Workflow assertion so it executes on
+ * that unit. Without a caller context the inner descriptor is left untouched,
+ * preserving the prior fallback exactly. */
 export function nativeTalentGuard(
   db: SqlDatabase,
   key: string,
@@ -170,7 +174,14 @@ export function nativeTalentGuard(
   const bound = [...values];
   const execute = async (): Promise<SqlResult<Record<string, unknown>>> => {
     const planned = await plan(kind, bound, true);
-    return assertionPlan(context?.db ?? db, context?.key ?? key, step, planned).run();
+    const guard = assertionPlan(context?.db ?? db, context?.key ?? key, step, planned);
+    if (!context) return guard.run();
+    return guard.withContext({
+      ...context,
+      db: context.db ?? db,
+      key: context.key ?? key,
+      now: context.now ?? Date.now(),
+    }).run();
   };
   const descriptor = {
     __nativeGuard: true as const,
