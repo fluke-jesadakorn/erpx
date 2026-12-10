@@ -1900,6 +1900,110 @@ pub fn transit_items(rows: &[TransitWorkPresentationRow]) -> Vec<WorkItemFact> {
         .collect()
 }
 
+/// One already-presented RFQ work row. Work Projection does not
+/// depend on the Procurement crate: the composition binding resolves
+/// the `supply.purchasing` purchase and current `commerce.read`
+/// authority, reads the owner rows, applies `rfq_work_items` (history
+/// gate + new-work drain), and converts field-for-field into this
+/// transport row. Retained drain quirk: when the purchase drains,
+/// `action_kind` and `relationships` are **not** rewritten — the
+/// transport carries whatever the owner item already reflects.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RfqWorkPresentationRow {
+    pub id: String,
+    pub kind: String,
+    pub title: String,
+    pub detail: String,
+    pub href: String,
+    pub status: String,
+    pub updated_at: i64,
+    pub queue: String,
+    pub can_act: bool,
+    pub action_kind: String,
+    pub due_at: i64,
+    pub responsible_queue: String,
+    pub next_action: String,
+    pub blocker: Option<String>,
+    pub relationships: Vec<String>,
+}
+
+/// Mirrors `rfqWork` presentation rows into availability facts.
+pub fn rfq_items(rows: &[RfqWorkPresentationRow]) -> Vec<WorkItemFact> {
+    rows.iter()
+        .map(|row| WorkItemFact {
+            id: format!("{}:{}", row.kind, row.id),
+            kind: row.kind.clone(),
+            queue: queue(&row.queue),
+            can_act: Some(row.can_act),
+            action_kind: Some(row.action_kind.clone()),
+            relationships: row.relationships.clone(),
+            updated_at: row.updated_at,
+            source_id: Some(row.id.clone()),
+            presentation: Some(WorkItemPresentation {
+                title: row.title.clone(),
+                detail: row.detail.clone(),
+                status: row.status.clone(),
+                due_at: (row.due_at != 0).then_some(row.due_at),
+                responsible_queue: row.responsible_queue.clone(),
+                next_action: row.next_action.clone(),
+                blocker: row.blocker.clone(),
+            }),
+            href: row.href.clone(),
+        })
+        .collect()
+}
+
+/// One already-presented supplier-promise row. Work Projection does
+/// not depend on the Procurement crate: the composition binding
+/// resolves the `supply.purchasing` purchase and current
+/// `commerce.read` authority, reads the owner rows, applies
+/// `supplier_promise_work_items` (history gate + settle-existing
+/// drain), and converts field-for-field into this transport row.
+/// The retained item carries **no action kind**, so none is invented.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SupplierPromiseWorkPresentationRow {
+    pub id: String,
+    pub kind: String,
+    pub title: String,
+    pub detail: String,
+    pub href: String,
+    pub status: String,
+    pub updated_at: i64,
+    pub queue: String,
+    pub can_act: bool,
+    pub due_at: i64,
+    pub responsible_queue: String,
+    pub next_action: String,
+    pub blocker: Option<String>,
+    pub relationships: Vec<String>,
+}
+
+/// Mirrors `supplierPromiseWork` presentation rows into availability facts.
+pub fn supplier_promise_items(rows: &[SupplierPromiseWorkPresentationRow]) -> Vec<WorkItemFact> {
+    rows.iter()
+        .map(|row| WorkItemFact {
+            id: format!("{}:{}", row.kind, row.id),
+            kind: row.kind.clone(),
+            queue: queue(&row.queue),
+            can_act: Some(row.can_act),
+            action_kind: None,
+            relationships: row.relationships.clone(),
+            updated_at: row.updated_at,
+            source_id: Some(row.id.clone()),
+            presentation: Some(WorkItemPresentation {
+                title: row.title.clone(),
+                detail: row.detail.clone(),
+                status: row.status.clone(),
+                due_at: (row.due_at != 0).then_some(row.due_at),
+                responsible_queue: row.responsible_queue.clone(),
+                next_action: row.next_action.clone(),
+                blocker: row.blocker.clone(),
+            }),
+            href: row.href.clone(),
+        })
+        .collect()
+}
+
 pub struct BenefitElectionWorkRow {
     pub election: BenefitElectionRow,
     /// Owner read fact; the workspace election row does not carry it.
@@ -3934,6 +4038,74 @@ mod tests {
         assert_eq!(presentation.title, "In transit · TR-1");
         assert_eq!(presentation.due_at, Some(1_795_132_800_000));
         assert_eq!(presentation.next_action, "Receive transfer");
+        assert_eq!(presentation.blocker, None);
+    }
+
+    #[test]
+    fn rfq_rows_follow_presented_facts() {
+        let row = RfqWorkPresentationRow {
+            id: "rfq-1".into(),
+            kind: "procurement_rfq".into(),
+            title: "RFQ-1".into(),
+            detail: "Steel plates".into(),
+            href: "/procurement/rfqs/rfq-1".into(),
+            status: "open".into(),
+            updated_at: 42,
+            queue: "todo".into(),
+            can_act: true,
+            action_kind: "approval".into(),
+            due_at: 1_795_132_800_000,
+            responsible_queue: "Buyer".into(),
+            next_action: "Review quotations".into(),
+            blocker: None,
+            relationships: vec!["approval".into()],
+        };
+        let items = rfq_items(&[row]);
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].id, "procurement_rfq:rfq-1");
+        assert_eq!(items[0].kind, "procurement_rfq");
+        assert_eq!(items[0].queue, WorkQueue::Todo);
+        assert_eq!(items[0].can_act, Some(true));
+        assert_eq!(items[0].action_kind.as_deref(), Some("approval"));
+        assert_eq!(items[0].relationships, ["approval"]);
+        let presentation = items[0].presentation.as_ref().unwrap();
+        assert_eq!(presentation.title, "RFQ-1");
+        assert_eq!(presentation.due_at, Some(1_795_132_800_000));
+        assert_eq!(presentation.responsible_queue, "Buyer");
+        assert_eq!(presentation.next_action, "Review quotations");
+        assert_eq!(presentation.blocker, None);
+    }
+
+    #[test]
+    fn supplier_promise_rows_follow_presented_facts_without_action_kind() {
+        let row = SupplierPromiseWorkPresentationRow {
+            id: "po-1".into(),
+            kind: "supplier_promise".into(),
+            title: "PO-1".into(),
+            detail: "Partially fulfilled".into(),
+            href: "/procurement/orders/po-1".into(),
+            status: "confirmed".into(),
+            updated_at: 7,
+            queue: "todo".into(),
+            can_act: true,
+            due_at: 1_795_132_800_000,
+            responsible_queue: "Supplier".into(),
+            next_action: "Follow up delivery".into(),
+            blocker: None,
+            relationships: vec!["assigned".into()],
+        };
+        let items = supplier_promise_items(&[row]);
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].id, "supplier_promise:po-1");
+        assert_eq!(items[0].kind, "supplier_promise");
+        assert_eq!(items[0].queue, WorkQueue::Todo);
+        assert_eq!(items[0].can_act, Some(true));
+        assert_eq!(items[0].action_kind, None);
+        assert_eq!(items[0].relationships, ["assigned"]);
+        let presentation = items[0].presentation.as_ref().unwrap();
+        assert_eq!(presentation.title, "PO-1");
+        assert_eq!(presentation.due_at, Some(1_795_132_800_000));
+        assert_eq!(presentation.next_action, "Follow up delivery");
         assert_eq!(presentation.blocker, None);
     }
 
