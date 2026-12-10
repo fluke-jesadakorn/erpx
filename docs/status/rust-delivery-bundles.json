@@ -9684,6 +9684,12 @@
           "cutover.work_projection.feed-navigation-runtime"
         ],
         "evidence": "Workflow marked-count threading: InventoryFlowPurchaseGuard::count_access now always receives the workflow MarkedCountAuthorityPort (refusing () impl by default); PgInventoryFlowResolver::with_authority threads it into inventory require_count_flow_read so marked counts resolve with the exact TS codes instead of FLOW_COUNT_MARKED_PORT_UNAVAILABLE, while unmarked counts never consult the port. Workflow lib 116/0, DB-gated marked derivation passes. Flow resolution is now complete in workflow (11 kinds + payroll decoration + non-service request + marked threading); remaining work is lead composition bindings for every guard/facts port plus the inventory identity/PMS authority impl. Support SLA typed port and PMS record-diff quotes refilled on the freed opencode/opencode-go slots."
+      },
+      {
+        "at": "2026-12-10T06:51:24.711Z",
+        "commit": "94736c544602b74f4f5689e073cf6e6d0f9d5059",
+        "bundles": [],
+        "evidence": "POS arity-0 decode fix: owner_writes_http decode now gates on exact expected arity (dynamic binds or fixed-SQL ? count) instead of blanket empty rejection; arity-0 locks accept [], wrong counts and unknown kinds still fail closed with POS_OWNER_WRITE_INVALID. POS lib 141/0 (4 new arity tests), pos commands unit 58/58, pos commands PG 26/26, obligation reads PG 4/4, statement unit 6/6. Suite cases progressed 422 -> 404 (composition company registration is the next blocker, lead-side). Work-plan double-envelope fix in progress on the same meta session."
       }
     ],
     "historicalExecutionPlans": [
