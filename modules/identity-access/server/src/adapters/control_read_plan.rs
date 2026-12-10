@@ -1790,11 +1790,11 @@ pub fn plan(kind: &str, values: &[Value]) -> Result<ControlReadPlan, BusinessErr
         ),
         PC_WORKFLOW_ASSIGNMENT_VERSION_GUARD => (
             SQL_WORKFLOW_ASSIGNMENT_VERSION_GUARD,
-            &[Bind::Text, Bind::Int, Bind::Text, Bind::Text, Bind::Text, Bind::Text, Bind::Text],
+            &[Bind::Text, Bind::Int, Bind::Text, Bind::Text, Bind::Text, Bind::TextOrNull, Bind::TextOrNull],
         ),
         PC_WORKFLOW_ASSIGNMENT_GUARD => (
             SQL_WORKFLOW_ASSIGNMENT_GUARD,
-            &[Bind::Text, Bind::Text, Bind::Text, Bind::Text, Bind::Text, Bind::Text],
+            &[Bind::Text, Bind::Text, Bind::Text, Bind::Text, Bind::TextOrNull, Bind::TextOrNull],
         ),
         PC_CALENDAR_ACTIVE_RECIPIENTS => (
             SQL_CALENDAR_ACTIVE_RECIPIENTS,

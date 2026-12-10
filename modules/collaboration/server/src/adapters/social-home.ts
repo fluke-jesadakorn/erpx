@@ -68,21 +68,21 @@ function application(db: SqlDatabase,purchase:Awaited<ReturnType<typeof workSoci
         }, draft(...args){return nativeSocialUploadReadRepository(db).draft(...args);}, publishedComment(...args){return nativeSocialUploadReadRepository(db).publishedComment(...args);}, editDraft(...args){return nativeSocialUploadReadRepository(db).draft(...args);}, async commentDraftExists(id: string) { return nativeOwnerReadFirst<Record<string, unknown>>(db, 'system', 'social_home_draft_comment_exists', [id]); }, async richDraftExists(id: string) { return nativeOwnerReadFirst<Record<string, unknown>>(db, 'system', 'social_home_draft_rich_exists', [id]); }, guardDraftVersion(key: string, value: "draft-version", id: string, userId: string, expectedVersion: number) {
             return nativeCollaborationGuard(db, 'system', 'social_home_draft_version_guard', key, value, [id, userId, expectedVersion]);
         }, updateDraft(body: string, branch: string | null, department: string | null, value: "company" | "branch" | "department" | "participants" | "team" | "project" | null, audienceId: string | null, value2: string, value3: string, purpose: "update" | "plan" | "blocker" | "handover" | "announcement", value4: string, value5: string | null, value6: string | null, now: number, id: string) {
-            return nativeOwnerWriteDescriptor(db, 'SH_DRAFT_UPDATE', [body, branch, department, value, audienceId, value2, value3, purpose, value4, value5, value6, now, id]);
+            return nativeOwnerWriteDescriptor(db, 'social_home_draft_update', [body, branch, department, value, audienceId, value2, value3, purpose, value4, value5, value6, now, id]);
         }, prepareDraft(recordId: string, userId: string, companyId: string, branch: string | null, body: string, now: number, now2: number, department: string | null, value: "company" | "branch" | "department" | "participants" | "team" | "project" | null, audienceId: string | null, value2: string, value3: string, purpose: "update" | "plan" | "blocker" | "handover" | "announcement", value4: string, value5: string | null, value6: string | null) {
-            return nativeOwnerWriteDescriptor(db, 'SH_DRAFT_PREPARE', [recordId, userId, companyId, branch, body, now, now2, department, value, audienceId, value2, value3, purpose, value4, value5, value6]);
+            return nativeOwnerWriteDescriptor(db, 'social_home_draft_prepare', [recordId, userId, companyId, branch, body, now, now2, department, value, audienceId, value2, value3, purpose, value4, value5, value6]);
         }, async publishDraft(id: string, companyId: string, userId: string) {
             return nativeOwnerReadFirst<PostDraft>(db, companyId, 'social_home_draft_publish_read', [id, companyId, userId]);
         }, guardPublishDraft(key: string, value: "draft", id: string, userId: string, version: number) {
             return nativeCollaborationGuard(db, 'system', 'social_home_draft_version_guard', key, value, [id, userId, version]);
         }, preparePost(postId: string, userId: string, name: string, companyId: string, branch_id: string | null, body: string, key: string, now: number, now2: number, department_id: string | null, audience_kind: "company" | "branch" | "department" | "participants" | "team" | "project", audience_id: string | null, purpose: "update" | "plan" | "blocker" | "handover" | "announcement", value: string, content_json: string | null, rich_content_json: string | null) {
-            return nativeOwnerWriteDescriptor(db, 'SH_POST_PREPARE', [postId, userId, name, companyId, branch_id, body, key, now, now2, department_id, audience_kind, audience_id, purpose, value, content_json, rich_content_json]);
-        }, prepareParticipant(postId: string, userId: string) { return nativeOwnerWriteDescriptor(db, 'SH_PARTICIPANT_PREPARE', [postId, userId]); }, prepareSource(postId: string, ordinal: number, kind: "staff_task" | "staff_project" | "pms_record", id: string) {
-            return nativeOwnerWriteDescriptor(db, 'SH_SOURCE_PREPARE', [postId, ordinal, kind, id]);
+            return nativeOwnerWriteDescriptor(db, 'social_home_post_prepare', [postId, userId, name, companyId, branch_id, body, key, now, now2, department_id, audience_kind, audience_id, purpose, value, content_json, rich_content_json]);
+        }, prepareParticipant(postId: string, userId: string) { return nativeOwnerWriteDescriptor(db, 'social_home_participant_prepare', [postId, userId]); }, prepareSource(postId: string, ordinal: number, kind: "staff_task" | "staff_project" | "pms_record", id: string) {
+            return nativeOwnerWriteDescriptor(db, 'social_home_source_prepare', [postId, ordinal, kind, id]);
         }, bindPublishedDraft(postId: string, now: number, id: string) {
-            return nativeOwnerWriteDescriptor(db, 'SH_DRAFT_BIND_PUBLISHED', [postId, now, id]);
+            return nativeOwnerWriteDescriptor(db, 'social_home_draft_bind_published', [postId, now, id]);
         }, prepareAuthorFollow(userId: string, postId: string, now: number) {
-            return nativeOwnerWriteDescriptor(db, 'SH_FOLLOW_PREPARE', [userId, postId, now]);
+            return nativeOwnerWriteDescriptor(db, 'social_home_follow_prepare', [userId, postId, now]);
         }, async ancestors(postId: string, ids: string[]) {
             return nativeOwnerReadAll<CommentRow>(db, 'system', 'social_home_comment_ancestors', [postId, JSON.stringify(ids)]);
         }, async posts(ids: string[], companyId: string, userId: string, now: number, now2: number, assignmentId: string) {
@@ -154,32 +154,32 @@ function application(db: SqlDatabase,purchase:Awaited<ReturnType<typeof workSoci
             return nativeOwnerReadFirst<Record<string, unknown>>(db, 'system', 'social_home_own_agent_reply', [id, userId, commentId]);
         }, guardCommentAuthor(key: string, value: "comment-author", commentId: string, id: string, userId: string, version: number) {
             return nativeCollaborationGuard(db, 'system', 'social_home_comment_author_guard', key, value, [commentId, id, userId, version]);
-        }, clearCommentMentions(commentId: string) { return nativeOwnerWriteDescriptor(db, 'SH_COMMENT_MENTIONS_CLEAR', [commentId]); }, clearCommentTopics(commentId: string) { return nativeOwnerWriteDescriptor(db, 'SH_COMMENT_TOPICS_CLEAR', [commentId]); }, updateComment(body: string, value: string, value2: string, now: number, key: string, commentId: string, id: string, userId: string, version: number) {
-            return nativeOwnerWriteDescriptor(db, 'SH_COMMENT_UPDATE', [body, value, value2, now, key, commentId, id, userId, version]);
+        }, clearCommentMentions(commentId: string) { return nativeOwnerWriteDescriptor(db, 'social_home_comment_mentions_clear', [commentId]); }, clearCommentTopics(commentId: string) { return nativeOwnerWriteDescriptor(db, 'social_home_comment_topics_clear', [commentId]); }, updateComment(body: string, value: string, value2: string, now: number, key: string, commentId: string, id: string, userId: string, version: number) {
+            return nativeOwnerWriteDescriptor(db, 'social_home_comment_update', [body, value, value2, now, key, commentId, id, userId, version]);
         }, prepareAgentMention(commentId: string, kind: "record" | "person" | "agent", targetId: string, label: string, userId: string, now: number) {
-            return nativeOwnerWriteDescriptor(db, 'SH_COMMENT_MENTION_PREPARE', [commentId, kind, targetId, label, userId, now]);
+            return nativeOwnerWriteDescriptor(db, 'social_home_comment_mention_prepare', [commentId, kind, targetId, label, userId, now]);
         }, guardCommentRemoval(key: string, value: "comment-author", commentId: string, id: string, version: number, userId: string, userId2: string) {
             return nativeCollaborationGuard(db, 'system', 'social_home_comment_removal_guard', key, value, [commentId, id, version, userId, userId2]);
         }, removeComment(now: number, key: string, commentId: string, id: string, version: number) {
-            return nativeOwnerWriteDescriptor(db, 'SH_COMMENT_REMOVE', [now, key, commentId, id, version]);
+            return nativeOwnerWriteDescriptor(db, 'social_home_comment_remove', [now, key, commentId, id, version]);
         }, prepareRevision(value: string, id: string, version: number, action: "edit" | "retract", body: string, content_json: string | null, rich_content_json: string | null, mentions_json: string, userId: string, now: number) {
-            return nativeOwnerWriteDescriptor(db, 'SH_REVISION_PREPARE', [value, id, version, action, body, content_json, rich_content_json, mentions_json, userId, now]);
+            return nativeOwnerWriteDescriptor(db, 'social_home_revision_prepare', [value, id, version, action, body, content_json, rich_content_json, mentions_json, userId, now]);
         }, retract(now: number, now2: number, id: string, userId: string, version: number) {
-            return nativeOwnerWriteDescriptor(db, 'SH_POST_RETRACT', [now, now2, id, userId, version]);
+            return nativeOwnerWriteDescriptor(db, 'social_home_post_retract', [now, now2, id, userId, version]);
         }, guardEditUpload(key: string, value: "edit-upload-draft", editDraftId: string, userId: string, companyId: string, id: string, version: number) {
             return nativeCollaborationGuard(db, 'system', 'social_home_edit_upload_guard', key, value, [editDraftId, userId, companyId, id, version]);
-        }, clearPostMentions(id: string) { return nativeOwnerWriteDescriptor(db, 'SH_POST_MENTIONS_CLEAR', [id]); }, clearPostTopics(id: string) { return nativeOwnerWriteDescriptor(db, 'SH_POST_TOPICS_CLEAR', [id]); }, updatePost(body: string, value: string, value2: string | null, value3: string, now: number, now2: number, id: string, userId: string, version: number) {
-            return nativeOwnerWriteDescriptor(db, 'SH_POST_UPDATE', [body, value, value2, value3, now, now2, id, userId, version]);
+        }, clearPostMentions(id: string) { return nativeOwnerWriteDescriptor(db, 'social_home_post_mentions_clear', [id]); }, clearPostTopics(id: string) { return nativeOwnerWriteDescriptor(db, 'social_home_post_topics_clear', [id]); }, updatePost(body: string, value: string, value2: string | null, value3: string, now: number, now2: number, id: string, userId: string, version: number) {
+            return nativeOwnerWriteDescriptor(db, 'social_home_post_update', [body, value, value2, value3, now, now2, id, userId, version]);
         }, bindEditUpload(value: number, now: number, editDraftId: string) {
-            return nativeOwnerWriteDescriptor(db, 'SH_EDIT_DRAFT_BIND', [value, now, editDraftId]);
+            return nativeOwnerWriteDescriptor(db, 'social_home_edit_draft_bind', [value, now, editDraftId]);
         }, prepareMention(id: string, kind: "record" | "person" | "agent", targetId: string, label: string, userId: string, now: number) {
-            return nativeOwnerWriteDescriptor(db, 'SH_POST_MENTION_PREPARE', [id, kind, targetId, label, userId, now]);
+            return nativeOwnerWriteDescriptor(db, 'social_home_post_mention_prepare', [id, kind, targetId, label, userId, now]);
         }, prepareTopic(tag: string, userId: string, now: number) {
-            return nativeOwnerWriteDescriptor(db, 'SH_TOPIC_PREPARE', [tag, userId, now]);
+            return nativeOwnerWriteDescriptor(db, 'social_home_topic_prepare', [tag, userId, now]);
         }, preparePostTopic(id: string, tag: string) {
-            return nativeOwnerWriteDescriptor(db, 'SH_POST_TOPIC_PREPARE', [id, tag]);
+            return nativeOwnerWriteDescriptor(db, 'social_home_post_topic_prepare', [id, tag]);
         }, prepareEditNotification(value: string, user: string, now: number, id: string, user2: string, now2: number, now3: number) {
-            return nativeOwnerWriteDescriptor(db, 'SH_EDIT_NOTIFICATION', [value, user, now, id, user2, now2, now3], { predicate: sourceAccessSql() });
+            return nativeOwnerWriteDescriptor(db, 'social_home_edit_notification', [value, user, now, id, user2, now2, now3], { predicate: sourceAccessSql() });
         }, guardCommentUpload(key: string, value: "comment-upload", commentDraftId: string, userId: string, id: string) { return nativeCollaborationGuard(db, 'system', 'social_home_comment_upload_guard', key, value, [commentDraftId, userId, id]); }, async parentComment(parentCommentId: string, id: string) {
             return nativeOwnerReadFirst<{
                 id: string;
@@ -189,23 +189,23 @@ function application(db: SqlDatabase,purchase:Awaited<ReturnType<typeof workSoci
         }, guardParentComment(key: string, value: "reply-parent", id: string, id2: string) {
             return nativeCollaborationGuard(db, 'system', 'social_home_parent_comment_guard', key, value, [id, id2]);
         }, prepareComment(value: string, id: string, userId: string, name: string, body: string, key: string, now: number, now2: number, value2: string, value3: string | null, value4: string | null, value5: string | null) {
-            return nativeOwnerWriteDescriptor(db, 'SH_COMMENT_PREPARE', [value, id, userId, name, body, key, now, now2, value2, value3, value4, value5]);
+            return nativeOwnerWriteDescriptor(db, 'social_home_comment_prepare', [value, id, userId, name, body, key, now, now2, value2, value3, value4, value5]);
         }, bindCommentDraft(value: string, now: number, commentDraftId: string) {
-            return nativeOwnerWriteDescriptor(db, 'SH_COMMENT_DRAFT_BIND', [value, now, commentDraftId]);
+            return nativeOwnerWriteDescriptor(db, 'social_home_comment_draft_bind', [value, now, commentDraftId]);
         }, prepareReplyNotification(value: string, author_id: string, now: number, id: string, author_id2: string, now2: number, now3: number) {
-            return nativeOwnerWriteDescriptor(db, 'SH_REPLY_NOTIFICATION', [value, author_id, now, id, author_id2, now2, now3], { predicate: sourceAccessSql() });
+            return nativeOwnerWriteDescriptor(db, 'social_home_reply_notification', [value, author_id, now, id, author_id2, now2, now3], { predicate: sourceAccessSql() });
         }, prepareAppreciation(id: string, userId: string, now: number) {
-            return nativeOwnerWriteDescriptor(db, 'SH_REACTION_PREPARE', [id, userId, now]);
+            return nativeOwnerWriteDescriptor(db, 'social_home_reaction_prepare', [id, userId, now]);
         }, removeAppreciation(id: string, userId: string) {
-            return nativeOwnerWriteDescriptor(db, 'SH_REACTION_REMOVE', [id, userId]);
+            return nativeOwnerWriteDescriptor(db, 'social_home_reaction_remove', [id, userId]);
         }, prepareFollow(userId: string, id: string, now: number) {
-            return nativeOwnerWriteDescriptor(db, 'SH_FOLLOW_PREPARE', [userId, id, now]);
+            return nativeOwnerWriteDescriptor(db, 'social_home_follow_prepare', [userId, id, now]);
         }, removeFollow(userId: string, id: string) {
-            return nativeOwnerWriteDescriptor(db, 'SH_FOLLOW_REMOVE', [userId, id]);
+            return nativeOwnerWriteDescriptor(db, 'social_home_follow_remove', [userId, id]);
         }, prepareReport(value: string, id: string, userId: string, value2: string, now: number) {
-            return nativeOwnerWriteDescriptor(db, 'SH_REPORT_PREPARE', [value, id, userId, value2, now]);
+            return nativeOwnerWriteDescriptor(db, 'social_home_report_prepare', [value, id, userId, value2, now]);
         }, moderate(now: number, id: string) {
-            return nativeOwnerWriteDescriptor(db, 'SH_POST_MODERATE', [now, id]);
+            return nativeOwnerWriteDescriptor(db, 'social_home_post_moderate', [now, id]);
         }, ...pms(db), ...organization(db), ...projects(db), ...identity_access(db), ...files(db), ...agent(db), ...operations(db),...(audienceProjects?{projects:async()=>({results:audienceProjects})}:{}) };
     return createSocialHomeApplication<SqlStatement>({ repository, commands: { replay: (...args) => inward(() => replayCommand(db, ...args)), commit: (...args) => inward(() => nativeCollaborationCommit(db, ...args)) }, clock: { now: () => Date.now() }, identifiers: { next: () => crypto.randomUUID() }, commentsPage: (actor, id, cursor) => readListPage<CommentRow & {
             page_key: string;

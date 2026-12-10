@@ -123,7 +123,10 @@ export function packageGrantStore(db: PostgresDatabase, ports: {
       revision: packageGrantRevision,
       previewDependencies: async (grant, prospective) => validatePackageDependencies(grant, prospective, now()),
       receipt: async key => {
-        if (await database.prepare(await nativeCommercialOwnerRead(COMMERCIAL_RD_CHANGE_SET_EXISTS)).bind(key).first()) throw new Error("IDEMPOTENCY_CONFLICT");
+        // Replay reads the stored batch receipt; the batch commands compare
+        // its hash and raise IDEMPOTENCY_CONFLICT on a key-reuse mismatch.
+        // (An exists-probe on this same table must not throw here: that made
+        // every exact replay fail instead of returning the stored result.)
         const row = await database.prepare(await nativeCommercialOwnerRead(COMMERCIAL_RD_CHANGE_SET_RECEIPT)).bind(key)
           .first<{ request_hash: string; result_json: PackageGrantBatchPreview | string }>();
         return row ? { hash: row.request_hash, result: typeof row.result_json === "string" ? JSON.parse(row.result_json) as PackageGrantBatchPreview : row.result_json } : null;

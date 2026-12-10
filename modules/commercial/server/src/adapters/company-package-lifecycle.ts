@@ -2,8 +2,12 @@ import { flushFinanceDeferredEffects } from "@erpx/finance-server/public/finance
 import { nativeCommercialOwnerRead, COMMERCIAL_RD_CHANGE_SET_EXISTS } from "@erpx/commercial-server/adapters/native-owner-read";
 
 import { nativeCommercialOwnerWrite, NativeCommercialOwnerWriteError } from "@erpx/commercial-server/adapters/native-owner-write";
-async function nativeReviewEvidence(values: readonly unknown[], recordId: string, key: string, actorId: string) {
-  try { return await nativeCommercialOwnerWrite('review.evidence', values, recordId, actorId, key); }
+/** Review evidence must execute on the caller's transaction via the plan
+ *  route: its change_set_id FK targets the batch change-set row this same
+ *  transaction inserts later (saveReceipt), which a separate direct-route
+ *  transaction cannot see (deferred FK fails at the Rust commit → 503). */
+async function nativeReviewEvidence(transaction: SqlDatabase, values: readonly unknown[], recordId: string, key: string, actorId: string) {
+  try { return await nativeCommercialOwnerWrite('review.evidence', values, recordId, actorId, key, undefined, transaction); }
   catch (error) { if (error instanceof NativeCommercialOwnerWriteError) throw new ApiError(error.status, error.code, error.message); throw error; }
 }
 import "server-only";
@@ -80,7 +84,7 @@ export function companyPackageLifecycle(owner: PostgresDatabase, holdingId: stri
           signer.assertFresh(claims);
           if (packageGrantRevision(input.companyId, comparison.before) !== claims.authorityRevision)
             throw new ApiError(409, "PACKAGE_REVIEW_CHANGED", "Company packages changed. Preview them again.");
-          await nativeReviewEvidence(
+          await nativeReviewEvidence(transaction,
             [input.idempotencyKey, input.companyId, lease.actor.userId, lease.actor.assignmentId, lease.actor.role, lease.actor.roleRevision,
               claims.authorityRevision, claims.catalogueHash, packageReviewHash(token), claims.issuedAt, now(),
               JSON.stringify({ source: { kind: "package-lifecycle", revision: claims.authorityRevision }, before: comparison.before, after: comparison.after })],

@@ -371,3 +371,56 @@ impl OwnerWriteRepository for PgOwnerWritePlan {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::application::owner_write::execute_owner_write;
+    use erpx_platform_shared_server::public::{CommandKey, TimestampMillis};
+    use serde_json::json;
+
+    /// The caller-transaction plan for review.evidence: lock, command
+    /// receipt, audit, outbox, then the evidence insert — the same statement
+    /// set (and receipt identity) the direct route executes, so the caller
+    /// unit can satisfy the deferred change-set FK on its own connection.
+    #[tokio::test]
+    async fn review_evidence_plan_carries_receipt_and_evidence_statements() {
+        let body = json!({
+            "kind": "review.evidence",
+            "recordId": "company-1",
+            "companyId": "company-1",
+            "values": [
+                "change-set-1", "company-1", "user-1", "assignment-1",
+                "platform_admin", 2, "authority-rev-1", "catalogue-hash",
+                "review-hash", 1000, 2000, "{\"source\":\"unit\"}"
+            ],
+        });
+        let key = CommandKey::new("review-evidence-key-1").unwrap();
+        let mut repository = PgOwnerWritePlan::new("company-1");
+        let result = execute_owner_write(
+            "user-1",
+            &body,
+            Some(&key),
+            &mut repository,
+            TimestampMillis::new(2000),
+        )
+        .await
+        .unwrap();
+        assert_eq!(result, json!({"id": "company-1", "kind": "review_evidence"}));
+        assert_eq!(repository.statements.len(), 5);
+        let receipt = &repository.statements[1];
+        assert!(receipt.sql.contains("command_receipts"), "{}", receipt.sql);
+        assert_eq!(
+            receipt.values[0],
+            json!("owner-write:review-evidence-key-1")
+        );
+        let evidence = &repository.statements[4];
+        assert!(
+            evidence.sql.contains("company_package_review_evidence"),
+            "{}",
+            evidence.sql
+        );
+        assert_eq!(evidence.values[0], json!("change-set-1"));
+        assert_eq!(evidence.values.len(), 12);
+    }
+}

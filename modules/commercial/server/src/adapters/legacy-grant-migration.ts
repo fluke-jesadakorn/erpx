@@ -1,8 +1,13 @@
 import "server-only";
 
 import { nativeCommercialOwnerWrite, NativeCommercialOwnerWriteError } from "@erpx/commercial-server/adapters/native-owner-write";
-async function nativeReviewEvidence(values: readonly unknown[], recordId: string, key: string, actorId: string) {
-  try { return await nativeCommercialOwnerWrite('review.evidence', values, recordId, actorId, key); }
+import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
+/** Review evidence must execute on the caller's transaction via the plan
+ *  route: its change_set_id FK targets the batch change-set row this same
+ *  transaction inserts later (saveReceipt), which a separate direct-route
+ *  transaction cannot see (deferred FK fails at the Rust commit → 503). */
+async function nativeReviewEvidence(transaction: SqlDatabase, values: readonly unknown[], recordId: string, key: string, actorId: string) {
+  try { return await nativeCommercialOwnerWrite('review.evidence', values, recordId, actorId, key, undefined, transaction); }
   catch (error) { if (error instanceof NativeCommercialOwnerWriteError) throw new ApiError(error.status, error.code, error.message); throw error; }
 }
 import { randomUUID } from "node:crypto";
@@ -62,7 +67,7 @@ export function legacyGrantMigration(db: PostgresDatabase, holdingId: string, le
             now: now(), reason: reviewed.reason, evidence: reviewed.evidence });
           if (current.blockers.length || packageReviewHash(JSON.stringify(packageReviewRequest({ ...request, changes: current.changes }))) !== claims.requestHash)
             throw new ApiError(409, "STALE_LEGACY_PREVIEW", "Legacy coverage changed. Preview this Company again.");
-          await nativeReviewEvidence(
+          await nativeReviewEvidence(transaction,
             [request.idempotencyKey, request.companyId, lease.actor.userId, lease.actor.assignmentId, lease.actor.role, lease.actor.roleRevision,
               claims.authorityRevision, claims.catalogueHash, packageReviewHash(token), claims.issuedAt, now(), JSON.stringify({ source: source.facts, before: preview.before, after: preview.after })],
             request.companyId, request.idempotencyKey, lease.actor.userId);
