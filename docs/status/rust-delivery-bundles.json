@@ -9503,6 +9503,16 @@
           "cutover.work_projection.feed-navigation-runtime"
         ],
         "evidence": "Work Projection F4 batch 2: collaborationActionWork and operationsExceptionWork wired through the DomainWorkProbe with owner presentation/href corrections; unavailable WorkSource names 31 -> 29, work-projection lib 176/0. Workflow guarded resolvers: owner-local inventory flow purchase guard (marked-count detection, mode/assignment/purchased-access/scope, registry SQL reuse) plus PgInventoryFlowResolver/PgCombinedFlowResolver with decoration-blocked can_manage and target-branch transfer pools; workflow lib 98/0, inventory check clean, both DB-gated derivations pass. Leave resolver in progress."
+      },
+      {
+        "at": "2026-12-10T04:47:13.379Z",
+        "commit": "b13edf93a02383614dce37bbaf7400d335e18534",
+        "bundles": [
+          "cutover.records.legal-attachment-caller-binding",
+          "retire.finance.root-downstream-reads",
+          "cutover.crm.oasis-link-quote"
+        ],
+        "evidence": "Step-2 muse slices merged. Records 076912d4c: both employee_request TS callers now use the general Records plan bridge directly (image + caller-unit locks, failure mapping unchanged) and the legal-attachment-read-sources wrapper plus its exports were deleted (zero remaining callers); files/legal/records tsc clean, records unit 94/94 (17 files), files transport 31/31, files lib 206/0, legal lib 192/0, records lib 121/0. The composition content_owner mount for employee-evidence/legal-preservation kinds remains lead-only. Finance a60d2d16f: signed downstream_reads facade for the payments list and financial statements reusing FINANCE_RD_* plans verbatim (permission + purchase facts, chart/period resolution, trial aggregation); finance lib 244/0, read-plan 206/206, navigation 67/67; composition mount + trial-balance decision pending. CRM b13edf93a: native workspace/detail reads (domain/application/adapter/HTTP) reusing the read plans with the TS guard order and forecast successor; crm lib 114/0, crm unit 63/63; composition mount, parity lane and TS GET deletion pending. Ramp refilled to step-2 levels (meta 2, opencode 2, opencode-go 4) with no rate-limit errors observed; locals finish-only."
       }
     ],
     "historicalExecutionPlans": [
@@ -9682,7 +9692,8 @@
             "opencode-go": 4,
             "local": 2
           },
-          "note": "Step 2 added one per muse provider on disjoint scopes: meta finance signed payments/statements owner reads; opencode legal-attachment TS caller switch; opencode-go CRM workspace/detail native reads. Per-provider ceiling is 150M request/min governed separately per provider (meta | opencode | opencode-go); ramp one at a time and only while no rate-limit errors are observed for that provider. On rate limits, reduce that provider by one until clean. Locals finish-only."
+          "note": "Step 2 added one per muse provider on disjoint scopes: meta finance signed payments/statements owner reads; opencode legal-attachment TS caller switch; opencode-go CRM workspace/detail native reads. Per-provider ceiling is 150M request/min governed separately per provider (meta | opencode | opencode-go); ramp one at a time and only while no rate-limit errors are observed for that provider. On rate limits, reduce that provider by one until clean. Locals finish-only.",
+          "step2Note": "Step-2 refilled after all three completed without rate-limit errors: meta inventory marked-counts port, opencode finance trial-balance read, opencode-go runtime executive drain. Counts back to meta 2 / opencode 2 / opencode-go 4; locals 2 finishing. Next ramp (step 3) only after observing this level clean."
         },
         "localPolicy": "finish-only, no refill",
         "perProviderCeiling": "150M request/min",
