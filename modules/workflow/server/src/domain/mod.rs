@@ -24,4 +24,5 @@ pub(crate) mod source_ordered_json;
 pub(crate) mod workflow_wave3;
 pub mod flow_advance;
 pub mod flow_resolution;
+pub mod staff_override;
 pub(crate) mod read_fragments;
