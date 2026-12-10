@@ -90,7 +90,7 @@ export async function nativeCollaborationCommit<Result>(
   for (const effect of prepared) {
     if (isNativeOwnerWrite(effect)) {
       const write = effect as NativeOwnerWrite;
-      writes.push({ kind: write.kind, values: [...write.values] });
+      writes.push({ kind: write.kind, values: [...write.values], ...(write.target ? { target: write.target } : {}) });
     } else {
       guards.push(effect);
     }

@@ -20,6 +20,8 @@ export type NativeCollaborationReceipt = Readonly<{
 export type NativeCollaborationFollowup = Readonly<{
   kind: string;
   values: readonly unknown[];
+  /** Typed table selector forwarded verbatim (room/team/social_draft). */
+  target?: string;
 }>;
 
 type Reply = Readonly<{
@@ -122,7 +124,7 @@ export async function nativeCollaborationCommand(
     values,
     now,
     ...(receipt ? fields(receipt) : {}),
-    ...(followups.length ? { statements: followups.map(item => ({ kind: item.kind, values: item.values })) } : {}),
+    ...(followups.length ? { statements: followups.map(item => ({ kind: item.kind, values: item.values, ...(item.target ? { target: item.target } : {}) })) } : {}),
   });
   let response: Response;
   try {

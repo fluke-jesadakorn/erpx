@@ -139,6 +139,10 @@ export type NativeOwnerWrite = SqlStatement & {
   readonly __nativeWrite: true;
   readonly kind: string;
   readonly values: readonly unknown[];
+  /** Typed table selector from the descriptor fragments, preserved so the
+   *  native-command commit can forward it on follow-up statements (the Rust
+   *  target-clause kinds fail closed without it). */
+  readonly target?: 'room' | 'team' | 'social_draft';
   context?: { key?: string; now?: number };
   withContext(context: { key?: string; now?: number }): NativeOwnerWrite;
 };
@@ -155,6 +159,7 @@ export function nativeOwnerWriteDescriptor(
   const descriptor: NativeOwnerWrite = {
     __nativeWrite: true,
     kind,
+    target: fragments?.target,
     get values() { return args; },
     context: undefined,
     withContext(context) {
