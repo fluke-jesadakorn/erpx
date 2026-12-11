@@ -344,6 +344,7 @@ mod tests {
         BranchesFact, CurrencyFact, FinanceOwnerRow, ReleaseEvidenceRow, ReleaseInputFacts,
         ReleaseReviewRow, ReleaseRow, RevisionFact, SetupFact,
     };
+    use crate::adapters::release_predicate::ReleaseScopeVersion;
     use erpx_platform_runtime_server::public::http_support::body;
 
     struct Fixed;
