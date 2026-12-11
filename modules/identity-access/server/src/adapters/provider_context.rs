@@ -80,6 +80,37 @@ pub struct ProviderContextSelection {
     pub choice_version: String,
 }
 
+/// Captured selection for one seed choice, mirroring TS
+/// `providerContextSelection` in
+/// `modules/identity-access/ui/src/lib/provider-context.ts`: the account
+/// and context keys and the expected revision come from the seed, and the
+/// choice version from the matching choice. A missing choice is a stale
+/// capture, reported as `PROVIDER_CONTEXT_CHANGED`. Composition adapters
+/// for the Account switcher backend build their select input here instead
+/// of re-deriving it from the seed fields.
+pub fn provider_context_selection(
+    seed: &ProviderContextSeed,
+    assignment_id: &str,
+) -> Result<ProviderContextSelection, BusinessError> {
+    seed.choices
+        .iter()
+        .find(|choice| choice.id == assignment_id)
+        .map(|choice| ProviderContextSelection {
+            account_key: seed.account_key.clone(),
+            expected_context: seed.context_key.clone(),
+            expected_revision: seed.revision,
+            assignment_id: assignment_id.to_owned(),
+            choice_version: choice.version.clone(),
+        })
+        .ok_or_else(|| {
+            BusinessError::new(
+                FailureKind::Conflict,
+                "PROVIDER_CONTEXT_CHANGED",
+                "This Platform role is unavailable.",
+            )
+        })
+}
+
 pub type ProviderContextFuture<'a> =
     Pin<Box<dyn Future<Output = Result<ProviderContextSeed, BusinessError>> + Send + 'a>>;
 
@@ -986,5 +1017,50 @@ async fn select(
     match result {
         Ok(seed) => bounded(&seed),
         Err(error) => error_response(error),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn seed() -> ProviderContextSeed {
+        ProviderContextSeed {
+            account_key: "a".repeat(64),
+            context_key: "b".repeat(64),
+            selected_id: "pa1".into(),
+            revision: 3,
+            choices: vec![
+                ProviderContextChoice {
+                    id: "pa1".into(),
+                    label: "Platform admin".into(),
+                    version: "c".repeat(64),
+                },
+                ProviderContextChoice {
+                    id: "pa2".into(),
+                    label: "Platform auditor".into(),
+                    version: "d".repeat(64),
+                },
+            ],
+        }
+    }
+
+    #[test]
+    fn provider_context_selection_captures_seed_and_choice_version() {
+        let selection = provider_context_selection(&seed(), "pa2").unwrap();
+        assert_eq!(selection.account_key, "a".repeat(64));
+        assert_eq!(selection.expected_context, "b".repeat(64));
+        assert_eq!(selection.expected_revision, 3);
+        assert_eq!(selection.assignment_id, "pa2");
+        assert_eq!(selection.choice_version, "d".repeat(64));
+    }
+
+    #[test]
+    fn provider_context_selection_rejects_unknown_assignment_as_changed() {
+        let error = provider_context_selection(&seed(), "missing").unwrap_err();
+        assert_eq!(error.kind, FailureKind::Conflict);
+        assert_eq!(error.code, "PROVIDER_CONTEXT_CHANGED");
+        assert_eq!(error.message, "This Platform role is unavailable.");
+        assert!(provider_context_selection(&seed(), "").is_err());
     }
 }
