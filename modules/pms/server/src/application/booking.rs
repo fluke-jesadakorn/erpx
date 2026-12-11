@@ -14,7 +14,8 @@ use crate::domain::booking::{
     PmsBookingQueuedMail, PmsBookingSummary, PmsBookingTokenRef, PmsBookingTokenRow, TOKEN_TTL_MS,
     booking_link_token, booking_mail_payload, booking_public_url, booking_summary,
     booking_token_hash, delivery_failure_outcome, encode_uri_component, link_expired,
-    mail_lease_deadline, rate_limit_bucket, rate_limit_exceeded, rate_limited, record_invalid,
+    mail_lease_deadline, normalize_recovery_email, rate_limit_bucket, rate_limit_exceeded,
+    rate_limited, record_invalid,
     sign_booking_change_value, sign_booking_value,
     split_booking_link, stale_rate_limit_bucket, validate_presented_token,
 };
@@ -946,6 +947,129 @@ pub trait PmsPublicBookingRepository: PmsBookingMailRepository {
         reservation_id: &'a str,
         attempt_id: &'a str,
     ) -> PmsBoardFuture<'a, Option<String>, Self::Error>;
+
+    /// Booking refund briefs for the manage view (`PMS_RD_REFUND_BRIEF`).
+    /// Default fails closed until the adapter binds it.
+    fn read_manage_refunds<'a>(
+        &'a mut self,
+        _reservation_id: &'a str,
+    ) -> PmsBoardFuture<'a, Vec<PmsManageRefundRow>, Self::Error> {
+        Box::pin(async { Err(booking_manage_unavailable().into()) })
+    }
+
+    /// Issued documents for the manage view (`PMS_RD_BOOKING_DOCUMENTS`).
+    /// Default fails closed until the adapter binds it.
+    fn read_manage_documents<'a>(
+        &'a mut self,
+        _property_id: &'a str,
+        _reservation_id: &'a str,
+    ) -> PmsBoardFuture<'a, Vec<PmsManageDocumentRow>, Self::Error> {
+        Box::pin(async { Err(booking_manage_unavailable().into()) })
+    }
+
+    /// Still-pending change attempt for the manage view
+    /// (`PMS_RD_CHANGE_PAYMENT_PENDING`). Default fails closed until bound.
+    fn read_pending_change_payment<'a>(
+        &'a mut self,
+        _reservation_id: &'a str,
+    ) -> PmsBoardFuture<'a, Option<PmsPendingChangePayment>, Self::Error> {
+        Box::pin(async { Err(booking_manage_unavailable().into()) })
+    }
+
+    /// Rate records for the manage view's editable-rate projection.
+    /// Default fails closed until the adapter binds it.
+    fn read_manage_rates<'a>(
+        &'a mut self,
+        _property_id: &'a str,
+    ) -> PmsBoardFuture<'a, Vec<PmsRecord>, Self::Error> {
+        Box::pin(async { Err(booking_manage_unavailable().into()) })
+    }
+
+    /// Commercial purchase flags for the property (`pmsPropertyPurchaseFlags`:
+    /// `new-work`/`settle-existing`/`history`). Default fails closed until
+    /// the commercial read is bound.
+    fn purchase_flags<'a>(
+        &'a mut self,
+        _property_id: &'a str,
+    ) -> PmsBoardFuture<'a, PmsBookingPurchaseFlags, Self::Error> {
+        Box::pin(async { Err(booking_manage_unavailable().into()) })
+    }
+
+    /// One issued document snapshot for the guest download
+    /// (`PMS_RD_GUEST_BOOKING_DOCUMENT`). Default fails closed until bound.
+    fn read_guest_document<'a>(
+        &'a mut self,
+        _document_id: &'a str,
+        _property_id: &'a str,
+        _reservation_id: &'a str,
+    ) -> PmsBoardFuture<'a, Option<PmsGuestDocumentRow>, Self::Error> {
+        Box::pin(async { Err(booking_manage_unavailable().into()) })
+    }
+
+    /// Recovery match by booking number and guest email
+    /// (`PMS_RD_BOOKING_RECORD_MATCH`). Default fails closed until bound.
+    fn find_reservation_by_number_and_email<'a>(
+        &'a mut self,
+        _number: &'a str,
+        _email: &'a str,
+    ) -> PmsBoardFuture<'a, Option<PmsRecoveryMatch>, Self::Error> {
+        Box::pin(async { Err(booking_manage_unavailable().into()) })
+    }
+}
+
+fn booking_manage_unavailable() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Unavailable,
+        "PMS_BOOKING_MANAGE_UNAVAILABLE",
+        "Booking management reads are unavailable.",
+    )
+}
+
+/// One `pms_booking_refund_requests` brief row (`PMS_RD_REFUND_BRIEF`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PmsManageRefundRow {
+    pub id: String,
+    pub amount_minor: i64,
+    pub state: String,
+    pub reason: String,
+}
+
+/// One issued-document brief row (`PMS_RD_BOOKING_DOCUMENTS`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PmsManageDocumentRow {
+    pub id: String,
+    pub kind: String,
+    pub created_at: i64,
+}
+
+/// The still-pending change attempt (`PMS_RD_CHANGE_PAYMENT_PENDING`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PmsPendingChangePayment {
+    pub id: String,
+    pub expires_at: i64,
+}
+
+/// One issued document row (`PMS_RD_GUEST_BOOKING_DOCUMENT`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PmsGuestDocumentRow {
+    pub kind: String,
+    pub snapshot_json: String,
+    pub created_at: i64,
+}
+
+/// Recovery match: the reservation and its property.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PmsRecoveryMatch {
+    pub property_id: String,
+    pub reservation_id: String,
+}
+
+/// Commercial purchase flags (`pmsPropertyPurchaseFlags`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PmsBookingPurchaseFlags {
+    pub new_work: bool,
+    pub settle_existing: bool,
+    pub history: bool,
 }
 
 /// One Stripe Checkout session creation request (`bookingCheckout`, pinned
@@ -6400,6 +6524,381 @@ where
     })
 }
 
+/// Retained `bookingCatalog` (`pms-booking.ts:408-424`): every published
+/// hotel rendered with only approved attachment publications.
+pub async fn public_catalog<R>(repository: &mut R) -> Result<Vec<Value>, R::Error>
+where
+    R: PmsPublicBookingRepository,
+{
+    let catalog = repository.load_public_catalog().await?;
+    let approved: std::collections::HashSet<&str> = catalog
+        .approved_publications
+        .iter()
+        .map(String::as_str)
+        .collect();
+    let mut out = Vec::with_capacity(catalog.hotels.len());
+    for row in &catalog.hotels {
+        out.push(booking_catalog_hotel(row, &approved).map_err(R::Error::from)?);
+    }
+    Ok(out)
+}
+
+/// Retained `manageBooking` result: the summary plus purchase flags,
+/// editable rates, refund briefs, documents, amount due at hotel and any
+/// pending change attempt.
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PmsManageBookingResponse {
+    #[serde(flatten)]
+    pub summary: PmsBookingSummary,
+    pub purchases: PmsBookingPurchaseFlags,
+    pub editable_rates: Vec<PmsManageRate>,
+    pub refund_state: Option<String>,
+    pub refunds: Vec<PmsManageRefundRow>,
+    pub documents: Vec<PmsManageDocumentRow>,
+    pub due_at_hotel: i64,
+    pub pending_change: Option<PmsPendingChange>,
+}
+
+impl serde::Serialize for PmsBookingPurchaseFlags {
+    fn serialize<S: serde::Serializer>(&self, ser: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut map = ser.serialize_map(Some(3))?;
+        map.serialize_entry("newWork", &self.new_work)?;
+        map.serialize_entry("settleExisting", &self.settle_existing)?;
+        map.serialize_entry("history", &self.history)?;
+        map.end()
+    }
+}
+
+impl serde::Serialize for PmsManageRefundRow {
+    fn serialize<S: serde::Serializer>(&self, ser: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut map = ser.serialize_map(Some(4))?;
+        map.serialize_entry("id", &self.id)?;
+        map.serialize_entry("amount_minor", &self.amount_minor)?;
+        map.serialize_entry("state", &self.state)?;
+        map.serialize_entry("reason", &self.reason)?;
+        map.end()
+    }
+}
+
+impl serde::Serialize for PmsManageDocumentRow {
+    fn serialize<S: serde::Serializer>(&self, ser: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut map = ser.serialize_map(Some(3))?;
+        map.serialize_entry("id", &self.id)?;
+        map.serialize_entry("kind", &self.kind)?;
+        map.serialize_entry("created_at", &self.created_at)?;
+        map.end()
+    }
+}
+
+/// One editable public rate in the manage view.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PmsManageRate {
+    pub id: String,
+    pub type_id: String,
+    pub name: String,
+    pub room_name: String,
+}
+
+/// Pending change attempt exposed to the manage view.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PmsPendingChange {
+    pub attempt_token: String,
+    pub expires_at: i64,
+}
+
+/// Retained `manageBooking` (`pms-booking.ts:724-736`): authorize the
+/// management link, then project summary, flags, editable rates, refund
+/// briefs, documents, due amount and pending change over one unit.
+pub async fn manage_booking<R, G>(
+    repository: &mut R,
+    guard: &G,
+    config: &PmsBookingMailConfig,
+    token: &str,
+    now: i64,
+) -> Result<PmsManageBookingResponse, R::Error>
+where
+    R: PmsPublicBookingRepository,
+    G: PmsBookingPurchaseGuard + ?Sized,
+{
+    let reference = authorize_booking_link(repository, guard, token, now).await?;
+    let facts = repository
+        .load_mail_facts(&reference.property_id, &reference.reservation_id)
+        .await?;
+    let summary = booking_summary(&facts, now).map_err(R::Error::from)?;
+    let refunds = repository
+        .read_manage_refunds(&reference.reservation_id)
+        .await?;
+    let documents = repository
+        .read_manage_documents(&reference.property_id, &reference.reservation_id)
+        .await?;
+    let pending = repository
+        .read_pending_change_payment(&reference.reservation_id)
+        .await?;
+    let flags = repository.purchase_flags(&reference.property_id).await?;
+    let editable_rates = if flags.new_work || flags.settle_existing {
+        let config_value: Value =
+            serde_json::from_str(&facts.property.config_json).map_err(|_| record_invalid())?;
+        let published: Vec<String> = config_value
+            .get("booking")
+            .and_then(|b| b.get("rateIds"))
+            .and_then(Value::as_array)
+            .map(|ids| {
+                ids.iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_owned)
+                    .collect()
+            })
+            .unwrap_or_default();
+        let old_rates: std::collections::HashSet<&str> =
+            summary.rooms.iter().map(|r| r.rate_id.as_str()).collect();
+        let mut out = Vec::new();
+        for rate in repository.read_manage_rates(&reference.property_id).await? {
+            if rate.data.get("active").and_then(Value::as_bool) != Some(true)
+                || rate.data.get("market").and_then(Value::as_str) != Some("public")
+                || !published.contains(&rate.id)
+                || !(flags.new_work || old_rates.contains(rate.id.as_str()))
+            {
+                continue;
+            }
+            let type_id = rate
+                .data
+                .get("typeId")
+                .and_then(Value::as_str)
+                .ok_or_else(record_invalid)
+                .map_err(R::Error::from)?;
+            let room = facts
+                .room_types
+                .iter()
+                .find(|r| r.id == type_id)
+                .ok_or_else(not_found)
+                .map_err(R::Error::from)?;
+            out.push(PmsManageRate {
+                id: rate.id.clone(),
+                type_id: type_id.to_owned(),
+                name: rate
+                    .data
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .ok_or_else(record_invalid)
+                    .map_err(R::Error::from)?
+                    .to_owned(),
+                room_name: room
+                    .data
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .ok_or_else(record_invalid)
+                    .map_err(R::Error::from)?
+                    .to_owned(),
+            });
+        }
+        out
+    } else {
+        Vec::new()
+    };
+    let due_at_hotel = (summary.total - summary.posted_room_total + summary.guest_account_due
+        - summary.advance)
+        .max(0);
+    Ok(PmsManageBookingResponse {
+        refund_state: refunds.first().map(|r| r.state.clone()),
+        summary,
+        purchases: flags,
+        editable_rates,
+        refunds,
+        documents,
+        due_at_hotel,
+        pending_change: pending.map(|p| PmsPendingChange {
+            attempt_token: booking_link_token(
+                &config.secret,
+                PmsBookingLinkKind::Payment,
+                &p.id,
+            ),
+            expires_at: p.expires_at,
+        }),
+    })
+}
+
+/// Retained `recoverBooking` result message (anti-enumeration: identical
+/// whether or not the details matched).
+pub const BOOKING_RECOVERY_MESSAGE: &str =
+    "If these details match a booking, an access link will be emailed to you";
+
+/// Retained `recoverBooking` (`pms-booking.ts:738-755`): on a number/email
+/// match whose property still passes the history guard, queue one access
+/// mail; every other outcome is silent. `token_id`/`email_id` are supplied
+/// by composition (retained `randomUUID`).
+#[allow(clippy::too_many_arguments)]
+pub async fn recover_booking_access<R, G, C>(
+    repository: &mut R,
+    guard: &G,
+    cipher: &C,
+    config: &PmsBookingMailConfig,
+    holding_slug: &str,
+    number: &str,
+    email: &str,
+    token_id: &str,
+    email_id: &str,
+    now: i64,
+) -> Result<String, R::Error>
+where
+    R: PmsPublicBookingRepository,
+    G: PmsBookingPurchaseGuard + ?Sized,
+    C: PmsBookingMailCipher + ?Sized,
+{
+    let number = ecma_trim(number);
+    if number.is_empty() || number.len() > 100 {
+        return Err(record_invalid().into());
+    }
+    let email = normalize_recovery_email(email).map_err(R::Error::from)?;
+    if let Some(found) = repository
+        .find_reservation_by_number_and_email(number, &email)
+        .await?
+    {
+        if guard.require_history(&found.property_id).await.is_ok() {
+            queue_booking_mail(
+                repository,
+                cipher,
+                config,
+                &found.property_id,
+                &found.reservation_id,
+                holding_slug,
+                PmsBookingMailKind::Access,
+                token_id,
+                email_id,
+                now,
+            )
+            .await?;
+        }
+    }
+    Ok(BOOKING_RECOVERY_MESSAGE.to_owned())
+}
+
+/// One guest-document entry line.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PmsGuestDocumentEntry {
+    pub date: String,
+    pub description: String,
+    pub net: i64,
+    pub service: i64,
+    pub tax: i64,
+    pub total: i64,
+}
+
+/// Retained guest document download (`guest-document.ts`): the issued
+/// snapshot projected to the download shape.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PmsGuestDocumentResponse {
+    pub number: String,
+    pub kind: String,
+    pub issued_at: i64,
+    pub date: String,
+    pub hotel: String,
+    pub currency: String,
+    pub guest: String,
+    pub guest_account: String,
+    pub amount: i64,
+    pub due_at_issue: i64,
+    pub entries: Vec<PmsGuestDocumentEntry>,
+}
+
+fn guest_document_not_found() -> BusinessError {
+    BusinessError::new(
+        FailureKind::NotFound,
+        "PMS_DOCUMENT_NOT_FOUND",
+        "Document not found for this booking",
+    )
+}
+
+/// Retained `guestBookingDocument`: authorize the management link, read
+/// the issued document for this booking and project its snapshot.
+pub async fn guest_booking_document<R, G>(
+    repository: &mut R,
+    guard: &G,
+    token: &str,
+    document_id: &str,
+    now: i64,
+) -> Result<PmsGuestDocumentResponse, R::Error>
+where
+    R: PmsPublicBookingRepository,
+    G: PmsBookingPurchaseGuard + ?Sized,
+{
+    if document_id.is_empty() || document_id.len() > 128 {
+        return Err(record_invalid().into());
+    }
+    let reference = authorize_booking_link(repository, guard, token, now).await?;
+    let row = repository
+        .read_guest_document(
+            document_id,
+            &reference.property_id,
+            &reference.reservation_id,
+        )
+        .await?
+        .ok_or_else(|| R::Error::from(guest_document_not_found()))?;
+    let snapshot: Value =
+        serde_json::from_str(&row.snapshot_json).map_err(|_| record_invalid())?;
+    let text = |path: &[&str]| -> Result<String, BusinessError> {
+        let mut cur = &snapshot;
+        for key in path {
+            cur = cur.get(*key).ok_or_else(record_invalid)?;
+        }
+        cur.as_str().map(str::to_owned).ok_or_else(record_invalid)
+    };
+    let money = |path: &[&str]| -> Result<i64, BusinessError> {
+        let mut cur = &snapshot;
+        for key in path {
+            cur = cur.get(*key).ok_or_else(record_invalid)?;
+        }
+        cur.as_i64().ok_or_else(record_invalid)
+    };
+    let mut entries = Vec::new();
+    for entry in snapshot
+        .get("entries")
+        .and_then(Value::as_array)
+        .ok_or_else(record_invalid)
+        .map_err(R::Error::from)?
+    {
+        let data = entry.get("data").ok_or_else(record_invalid).map_err(R::Error::from)?;
+        let field = |key: &str| -> Result<String, BusinessError> {
+            data.get(key)
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+                .ok_or_else(record_invalid)
+        };
+        let amount = |key: &str| -> Result<i64, BusinessError> {
+            data.get(key).and_then(Value::as_i64).ok_or_else(record_invalid)
+        };
+        entries.push(PmsGuestDocumentEntry {
+            date: field("date").map_err(R::Error::from)?,
+            description: field("description").map_err(R::Error::from)?,
+            net: amount("net").map_err(R::Error::from)?,
+            service: amount("service").map_err(R::Error::from)?,
+            tax: amount("tax").map_err(R::Error::from)?,
+            total: amount("total").map_err(R::Error::from)?,
+        });
+    }
+    let tail_start = document_id.len().saturating_sub(12);
+    Ok(PmsGuestDocumentResponse {
+        number: format!("PMS-{}", &document_id[tail_start..]),
+        kind: row.kind.clone(),
+        issued_at: row.created_at,
+        date: text(&["businessDate"]).map_err(R::Error::from)?,
+        hotel: text(&["property", "name"]).map_err(R::Error::from)?,
+        currency: text(&["property", "currency"]).map_err(R::Error::from)?,
+        guest: text(&["guest", "name"]).map_err(R::Error::from)?,
+        guest_account: text(&["guestAccount", "name"]).map_err(R::Error::from)?,
+        amount: money(&["amount"]).map_err(R::Error::from)?,
+        due_at_issue: money(&["guestAccount", "due"]).map_err(R::Error::from)?,
+        entries,
+    })
+}
+
 /// Retained provider idempotency key for one queued mail.
 pub fn booking_mail_idempotency_key(mail_id: &str) -> String {
     format!("pms-booking-{mail_id}")
@@ -6469,6 +6968,13 @@ mod tests {
         drained_ok: Vec<(String, i64)>,
         payment_drain_failed: Vec<(String, String, i64)>,
         refund_drain_failed: Vec<(String, String, i64)>,
+        manage_refunds: Vec<PmsManageRefundRow>,
+        manage_documents: Vec<PmsManageDocumentRow>,
+        pending_payment: Option<PmsPendingChangePayment>,
+        manage_rates: Vec<PmsRecord>,
+        flags: Option<PmsBookingPurchaseFlags>,
+        guest_document: Option<PmsGuestDocumentRow>,
+        recovery: Option<PmsRecoveryMatch>,
     }
 
     impl PmsBookingMailRepository for FakeRepository {
@@ -6997,6 +7503,72 @@ mod tests {
                 })
                 .and_then(|receipt| receipt.response_json.clone());
             Box::pin(async move { Ok(response) })
+        }
+
+        fn read_manage_refunds<'a>(
+            &'a mut self,
+            _reservation_id: &'a str,
+        ) -> PmsBoardFuture<'a, Vec<PmsManageRefundRow>, Self::Error> {
+            let rows = self.manage_refunds.clone();
+            Box::pin(async move { Ok(rows) })
+        }
+
+        fn read_manage_documents<'a>(
+            &'a mut self,
+            _property_id: &'a str,
+            _reservation_id: &'a str,
+        ) -> PmsBoardFuture<'a, Vec<PmsManageDocumentRow>, Self::Error> {
+            let rows = self.manage_documents.clone();
+            Box::pin(async move { Ok(rows) })
+        }
+
+        fn read_pending_change_payment<'a>(
+            &'a mut self,
+            _reservation_id: &'a str,
+        ) -> PmsBoardFuture<'a, Option<PmsPendingChangePayment>, Self::Error> {
+            let row = self.pending_payment.clone();
+            Box::pin(async move { Ok(row) })
+        }
+
+        fn read_manage_rates<'a>(
+            &'a mut self,
+            _property_id: &'a str,
+        ) -> PmsBoardFuture<'a, Vec<PmsRecord>, Self::Error> {
+            let rows = self.manage_rates.clone();
+            Box::pin(async move { Ok(rows) })
+        }
+
+        fn purchase_flags<'a>(
+            &'a mut self,
+            _property_id: &'a str,
+        ) -> PmsBoardFuture<'a, PmsBookingPurchaseFlags, Self::Error> {
+            let flags = self.flags;
+            Box::pin(async move {
+                flags.ok_or_else(|| BusinessError::new(
+                    FailureKind::Unavailable,
+                    "PMS_BOOKING_MANAGE_UNAVAILABLE",
+                    "Booking management reads are unavailable.",
+                ))
+            })
+        }
+
+        fn read_guest_document<'a>(
+            &'a mut self,
+            _document_id: &'a str,
+            _property_id: &'a str,
+            _reservation_id: &'a str,
+        ) -> PmsBoardFuture<'a, Option<PmsGuestDocumentRow>, Self::Error> {
+            let row = self.guest_document.clone();
+            Box::pin(async move { Ok(row) })
+        }
+
+        fn find_reservation_by_number_and_email<'a>(
+            &'a mut self,
+            _number: &'a str,
+            _email: &'a str,
+        ) -> PmsBoardFuture<'a, Option<PmsRecoveryMatch>, Self::Error> {
+            let row = self.recovery.clone();
+            Box::pin(async move { Ok(row) })
         }
 
         fn write_context<'a>(&'a mut self) -> PmsBoardFuture<'a, (), Self::Error> {
@@ -9259,5 +9831,250 @@ mod tests {
             "PMS_CHANGE_PENDING"
         );
         assert!(repository.inserted_changes.is_empty());
+    }
+
+    fn access_token() -> String {
+        booking_link_token("secret", PmsBookingLinkKind::Access, "token-1")
+    }
+
+    fn authorized_repository(mut facts: PmsBookingMailFacts) -> FakeRepository {
+        let token = access_token();
+        facts.property.config_json = json!({
+            "currency": "THB",
+            "booking": {"address": "1 River", "contactEmail": "stay@example.com", "contactPhone": "+66", "rateIds": ["rate-1", "rate-2"]}
+        })
+        .to_string();
+        FakeRepository {
+            facts: Some(facts),
+            access: Some(PmsBookingTokenRef {
+                property_id: "property".into(),
+                reservation_id: "reservation-1".into(),
+            }),
+            access_hash: Some(crate::domain::booking::booking_token_hash(&token)),
+            ..Default::default()
+        }
+    }
+
+    #[tokio::test]
+    async fn public_catalog_keeps_only_approved_images() {
+        let mut repository = FakeRepository {
+            catalog: PmsBookingCatalog {
+                hotels: vec![PmsBookingCatalogRow {
+                    id: "property".into(),
+                    name: "Riverside".into(),
+                    config_json: json!({
+                        "currency": "THB", "checkIn": "14:00", "checkOut": "11:00", "timezone": "Asia/Bangkok",
+                        "booking": {"description": "d", "images": [{"publicationId": "ok"}, {"publicationId": "no"}], "roomContent": [{"id": "type-1", "images": [{"publicationId": "ok"}]}]}
+                    })
+                    .to_string(),
+                }],
+                approved_publications: vec!["ok".into()],
+            },
+            ..Default::default()
+        };
+        let catalog = public_catalog(&mut repository).await.unwrap();
+        assert_eq!(catalog.len(), 1);
+        assert_eq!(catalog[0]["images"].as_array().unwrap().len(), 1);
+        assert_eq!(catalog[0]["roomContent"][0]["images"].as_array().unwrap().len(), 1);
+        assert_eq!(catalog[0]["currency"], "THB");
+    }
+
+    #[tokio::test]
+    async fn manage_booking_projects_summary_flags_rates_and_pending_change() {
+        let mut repository = authorized_repository(facts());
+        repository.flags = Some(PmsBookingPurchaseFlags {
+            new_work: true,
+            settle_existing: false,
+            history: true,
+        });
+        repository.manage_refunds = vec![PmsManageRefundRow {
+            id: "refund-1".into(),
+            amount_minor: 500,
+            state: "requested".into(),
+            reason: "cancel".into(),
+        }];
+        repository.manage_documents = vec![PmsManageDocumentRow {
+            id: "doc-1".into(),
+            kind: "receipt".into(),
+            created_at: 42,
+        }];
+        repository.pending_payment = Some(PmsPendingChangePayment {
+            id: "attempt-9".into(),
+            expires_at: 9_999,
+        });
+        repository.manage_rates = vec![
+            record("rate-1", "rate", json!({"active": true, "market": "public", "typeId": "type-1", "name": "Public"})),
+            record("rate-2", "rate", json!({"active": true, "market": "member", "typeId": "type-1", "name": "Member"})),
+            record("rate-9", "rate", json!({"active": true, "market": "public", "typeId": "type-1", "name": "Other"})),
+        ];
+        let managed = manage_booking(
+            &mut repository,
+            &FakeGuard(None),
+            &config(),
+            &access_token(),
+            1_000,
+        )
+        .await
+        .unwrap();
+        assert_eq!(managed.summary.id, "reservation-1");
+        assert_eq!(managed.refund_state.as_deref(), Some("requested"));
+        assert_eq!(managed.documents.len(), 1);
+        assert_eq!(managed.editable_rates.len(), 1);
+        assert_eq!(managed.editable_rates[0].room_name, "Deluxe");
+        // total 1000, posted 0, due 1000, advance 0.
+        assert_eq!(managed.due_at_hotel, 2_000);
+        let pending = managed.pending_change.clone().unwrap();
+        assert_eq!(pending.expires_at, 9_999);
+        assert_eq!(
+            split_booking_link(PmsBookingLinkKind::Payment, &pending.attempt_token)
+                .unwrap()
+                .0,
+            "attempt-9"
+        );
+        let wire = serde_json::to_value(&managed).unwrap();
+        assert_eq!(wire["purchases"]["newWork"], true);
+        assert_eq!(wire["refunds"][0]["amount_minor"], 500);
+        assert_eq!(wire["dueAtHotel"], 2_000);
+    }
+
+    #[tokio::test]
+    async fn manage_booking_without_new_work_gates_editable_rates_to_own() {
+        let mut repository = authorized_repository(facts());
+        repository.flags = Some(PmsBookingPurchaseFlags {
+            new_work: false,
+            settle_existing: true,
+            history: true,
+        });
+        repository.manage_rates = vec![
+            record("rate-1", "rate", json!({"active": true, "market": "public", "typeId": "type-1", "name": "Public"})),
+            record("rate-2", "rate", json!({"active": true, "market": "public", "typeId": "type-1", "name": "Second"})),
+        ];
+        let managed = manage_booking(
+            &mut repository,
+            &FakeGuard(None),
+            &config(),
+            &access_token(),
+            1_000,
+        )
+        .await
+        .unwrap();
+        // rate-1 is the stay's own rate; rate-2 is published but not own.
+        assert_eq!(managed.editable_rates.len(), 1);
+        assert_eq!(managed.editable_rates[0].id, "rate-1");
+    }
+
+    #[tokio::test]
+    async fn recover_queues_access_mail_only_on_match_and_guard_pass() {
+        let mut repository = authorized_repository(facts());
+        repository.recovery = Some(PmsRecoveryMatch {
+            property_id: "property".into(),
+            reservation_id: "reservation-1".into(),
+        });
+        let message = recover_booking_access(
+            &mut repository,
+            &FakeGuard(None),
+            &ReverseCipher,
+            &config(),
+            "acme",
+            " BK-1 ",
+            "ADA@example.com",
+            "token-2",
+            "mail-2",
+            1_000,
+        )
+        .await
+        .unwrap();
+        assert_eq!(message, BOOKING_RECOVERY_MESSAGE);
+        assert_eq!(repository.emails.len(), 1);
+        assert_eq!(repository.emails[0].kind, PmsBookingMailKind::Access);
+        assert_eq!(repository.tokens.len(), 1);
+
+        // Guard refusal stays silent.
+        let mut refused = authorized_repository(facts());
+        refused.recovery = Some(PmsRecoveryMatch {
+            property_id: "property".into(),
+            reservation_id: "reservation-1".into(),
+        });
+        let message = recover_booking_access(
+            &mut refused,
+            &FakeGuard(Some("PACKAGE_REQUIRED")),
+            &ReverseCipher,
+            &config(),
+            "acme",
+            "BK-1",
+            "ada@example.com",
+            "token-3",
+            "mail-3",
+            1_000,
+        )
+        .await
+        .unwrap();
+        assert_eq!(message, BOOKING_RECOVERY_MESSAGE);
+        assert!(refused.emails.is_empty());
+
+        // No match stays silent.
+        let mut unmatched = authorized_repository(facts());
+        let message = recover_booking_access(
+            &mut unmatched,
+            &FakeGuard(None),
+            &ReverseCipher,
+            &config(),
+            "acme",
+            "BK-9",
+            "ada@example.com",
+            "token-4",
+            "mail-4",
+            1_000,
+        )
+        .await
+        .unwrap();
+        assert_eq!(message, BOOKING_RECOVERY_MESSAGE);
+        assert!(unmatched.emails.is_empty());
+    }
+
+    #[tokio::test]
+    async fn guest_document_projects_snapshot_and_refuses_missing() {
+        let snapshot = json!({
+            "businessDate": "2026-11-10",
+            "property": {"name": "Riverside", "currency": "THB"},
+            "guest": {"name": "Ada"},
+            "guestAccount": {"name": "Ada stay", "due": 250},
+            "amount": 1_250,
+            "entries": [{"data": {"date": "2026-11-10", "description": "Room", "net": 1000, "service": 0, "tax": 70, "total": 1070}}]
+        });
+        let mut repository = authorized_repository(facts());
+        repository.guest_document = Some(PmsGuestDocumentRow {
+            kind: "receipt".into(),
+            snapshot_json: snapshot.to_string(),
+            created_at: 777,
+        });
+        let document = guest_booking_document(
+            &mut repository,
+            &FakeGuard(None),
+            &access_token(),
+            "doc-1234567890ab",
+            1_000,
+        )
+        .await
+        .unwrap();
+        assert_eq!(document.number, "PMS-1234567890ab");
+        assert_eq!(document.due_at_issue, 250);
+        assert_eq!(document.entries.len(), 1);
+        assert_eq!(document.entries[0].total, 1_070);
+
+        let mut missing = authorized_repository(facts());
+        assert_eq!(
+            guest_booking_document(
+                &mut missing,
+                &FakeGuard(None),
+                &access_token(),
+                "doc-1",
+                1_000,
+            )
+            .await
+            .unwrap_err()
+            .code,
+            "PMS_DOCUMENT_NOT_FOUND"
+        );
     }
 }

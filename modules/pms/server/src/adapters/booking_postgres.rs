@@ -1269,6 +1269,169 @@ impl PmsPublicBookingRepository for PgPmsBookingMailRepository<'_> {
         })
     }
 
+    fn read_manage_refunds<'a>(
+        &'a mut self,
+        reservation_id: &'a str,
+    ) -> PmsBoardFuture<'a, Vec<crate::application::booking::PmsManageRefundRow>, Self::Error> {
+        Box::pin(async move {
+            // `PMS_RD_REFUND_BRIEF` (`native_read_sql.rs`).
+            let rows = sqlx::query(
+                "SELECT r.id,r.amount_minor,r.state,r.reason FROM pms_booking_refund_requests r \
+                 JOIN pms_booking_payments p ON p.id=r.payment_id \
+                 WHERE p.reservation_id=$1 ORDER BY r.created_at DESC",
+            )
+            .bind(reservation_id)
+            .fetch_all(&mut *self.connection)
+            .await?;
+            rows.iter()
+                .map(|row| {
+                    Ok(crate::application::booking::PmsManageRefundRow {
+                        id: row.try_get("id")?,
+                        amount_minor: row.try_get("amount_minor")?,
+                        state: row.try_get("state")?,
+                        reason: row.try_get("reason")?,
+                    })
+                })
+                .collect()
+        })
+    }
+
+    fn read_manage_documents<'a>(
+        &'a mut self,
+        property_id: &'a str,
+        reservation_id: &'a str,
+    ) -> PmsBoardFuture<'a, Vec<crate::application::booking::PmsManageDocumentRow>, Self::Error> {
+        Box::pin(async move {
+            // `PMS_RD_BOOKING_DOCUMENTS` (`native_read_sql.rs`).
+            let rows = sqlx::query(
+                "SELECT id,kind,created_at FROM pms_documents WHERE property_id=$1 \
+                 AND guest_account_id IN (SELECT id FROM pms_records WHERE property_id=$2 \
+                 AND kind='guest_account' AND data_json::jsonb->>'reservationId'=$3) \
+                 ORDER BY created_at DESC LIMIT 100",
+            )
+            .bind(property_id)
+            .bind(property_id)
+            .bind(reservation_id)
+            .fetch_all(&mut *self.connection)
+            .await?;
+            rows.iter()
+                .map(|row| {
+                    Ok(crate::application::booking::PmsManageDocumentRow {
+                        id: row.try_get("id")?,
+                        kind: row.try_get("kind")?,
+                        created_at: row.try_get("created_at")?,
+                    })
+                })
+                .collect()
+        })
+    }
+
+    fn read_pending_change_payment<'a>(
+        &'a mut self,
+        reservation_id: &'a str,
+    ) -> PmsBoardFuture<'a, Option<crate::application::booking::PmsPendingChangePayment>, Self::Error> {
+        Box::pin(async move {
+            // `PMS_RD_CHANGE_PAYMENT_PENDING` (`native_read_sql.rs`).
+            let row = sqlx::query(
+                "SELECT id,expires_at FROM pms_booking_payments WHERE reservation_id=$1 \
+                 AND purpose='change' AND status='payment_pending' \
+                 ORDER BY created_at DESC LIMIT 1",
+            )
+            .bind(reservation_id)
+            .fetch_optional(&mut *self.connection)
+            .await?;
+            row.map(|row| {
+                Ok(crate::application::booking::PmsPendingChangePayment {
+                    id: row.try_get("id")?,
+                    expires_at: row.try_get("expires_at")?,
+                })
+            })
+            .transpose()
+        })
+    }
+
+    fn read_manage_rates<'a>(
+        &'a mut self,
+        property_id: &'a str,
+    ) -> PmsBoardFuture<'a, Vec<PmsRecord>, Self::Error> {
+        Box::pin(async move {
+            let rows = sqlx::query(
+                "SELECT id,kind,data_json,version,updated_at FROM pms_records \
+                 WHERE property_id=$1 AND kind='rate' ORDER BY id LIMIT $2",
+            )
+            .bind(property_id)
+            .bind(MAX_ROOM_TYPES as i64 + 1)
+            .fetch_all(&mut *self.connection)
+            .await?;
+            if rows.len() > MAX_ROOM_TYPES {
+                return Err(Error::from(read_limit(
+                    "The hotel has more rates than this view can read.",
+                )));
+            }
+            rows.iter().map(record_row).collect()
+        })
+    }
+
+    fn read_guest_document<'a>(
+        &'a mut self,
+        document_id: &'a str,
+        property_id: &'a str,
+        reservation_id: &'a str,
+    ) -> PmsBoardFuture<'a, Option<crate::application::booking::PmsGuestDocumentRow>, Self::Error> {
+        Box::pin(async move {
+            // `PMS_RD_GUEST_BOOKING_DOCUMENT` (`native_read_sql.rs`).
+            let row = sqlx::query(
+                "SELECT d.kind,d.snapshot_json,d.created_at FROM pms_documents d \
+                 JOIN pms_records f ON f.id=d.guest_account_id \
+                 AND f.property_id=d.property_id AND f.kind='guest_account' \
+                 WHERE d.id=$1 AND d.property_id=$2 \
+                 AND f.data_json::jsonb->>'reservationId'=$3 \
+                 AND d.kind IN ('invoice','receipt','refund','credit_note')",
+            )
+            .bind(document_id)
+            .bind(property_id)
+            .bind(reservation_id)
+            .fetch_optional(&mut *self.connection)
+            .await?;
+            row.map(|row| {
+                Ok(crate::application::booking::PmsGuestDocumentRow {
+                    kind: row.try_get("kind")?,
+                    snapshot_json: row.try_get("snapshot_json")?,
+                    created_at: row.try_get("created_at")?,
+                })
+            })
+            .transpose()
+        })
+    }
+
+    fn find_reservation_by_number_and_email<'a>(
+        &'a mut self,
+        number: &'a str,
+        email: &'a str,
+    ) -> PmsBoardFuture<'a, Option<crate::application::booking::PmsRecoveryMatch>, Self::Error> {
+        Box::pin(async move {
+            // `PMS_RD_BOOKING_RECORD_MATCH` (`native_read_sql.rs`).
+            let row = sqlx::query(
+                "SELECT r.id,r.property_id FROM pms_records r \
+                 JOIN pms_records g ON g.id=r.data_json::jsonb->>'guestId' \
+                 AND g.property_id=r.property_id AND g.kind='guest' \
+                 WHERE r.kind='reservation' AND r.data_json::jsonb->>'number'=$1 \
+                 AND lower(g.data_json::jsonb->>'email')=lower($2) LIMIT 1",
+            )
+            .bind(number)
+            .bind(email)
+            .fetch_optional(&mut *self.connection)
+            .await?;
+            row.map(|row| {
+                Ok(crate::application::booking::PmsRecoveryMatch {
+                    property_id: row.try_get("property_id")?,
+                    reservation_id: row.try_get("id")?,
+                })
+            })
+            .transpose()
+        })
+    }
+
     fn write_context<'a>(&'a mut self) -> PmsBoardFuture<'a, (), Self::Error> {
         Box::pin(async move {
             // `PMS_RD_WRITE_CONTEXT` (`native_read_sql.rs`), the retained
