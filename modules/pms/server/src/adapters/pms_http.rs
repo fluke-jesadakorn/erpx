@@ -190,6 +190,74 @@ pub struct PmsHttpPublicCancelRequest<'a> {
     pub token: String,
 }
 
+/// One staff booking search (`availability` or `quote`). Transport facts
+/// only: the registered Holding target, the validated action name, the
+/// bounded `propertyId` and the `input` value forwarded untouched for the
+/// backend pricing owner (its search/room schemas still gate every field).
+/// The router mirrors the retained `[action]` route: a present mismatched
+/// Origin is refused, a missing Origin is not, and any other action is a
+/// 404 before the body is parsed.
+pub struct PmsHttpStaffBookingSearchRequest<'a> {
+    pub host: &'a str,
+    pub holding_slug: &'a str,
+    pub headers: &'a HeaderMap,
+    pub action: &'a str,
+    pub property_id: String,
+    pub input: serde_json::Value,
+}
+
+/// One staff booking-change composite (`change-quote`, `cancel-quote`,
+/// `change-confirm`, `cancel-confirm`). Transport facts only: the
+/// validated action, reservation id, trimmed reason, override flag, the
+/// untouched `items` value (quote actions) and proposal token (confirm
+/// actions), plus the `Idempotency-Key` header collapsed to empty when
+/// absent exactly as the retained route presents it. Authority and the
+/// quote/confirm effects stay composition-owned.
+pub struct PmsHttpStaffBookingChangeRequest<'a> {
+    pub host: &'a str,
+    pub holding_slug: &'a str,
+    pub headers: &'a HeaderMap,
+    pub action: &'a str,
+    pub reservation_id: String,
+    pub reason: String,
+    pub override_flag: bool,
+    pub items: Option<serde_json::Value>,
+    pub proposal_token: Option<String>,
+    pub idempotency_key: String,
+}
+
+/// One staff counter-Stripe payment creation. Transport facts only: the
+/// bounded payment input (property, canonical guest account, kind,
+/// amount, optional payer email) and the required `Idempotency-Key`. The
+/// cashier permission, purchase guard, snapshot scope and provider QR
+/// call stay composition-owned.
+pub struct PmsHttpCreateStripePaymentRequest<'a> {
+    pub host: &'a str,
+    pub holding_slug: &'a str,
+    pub headers: &'a HeaderMap,
+    pub property_id: String,
+    pub guest_account_id: String,
+    pub kind: String,
+    pub amount_minor: i64,
+    pub payer_email: String,
+    pub idempotency_key: String,
+}
+
+/// One staff counter-Stripe refund command (`request`, `approve` or
+/// `recover`). Transport facts only: the validated action and payment id
+/// plus the per-action fields the retained route forwards. Permissions,
+/// purchase guard, provider calls and accounting stay composition-owned.
+pub struct PmsHttpStripeRefundRequest<'a> {
+    pub host: &'a str,
+    pub holding_slug: &'a str,
+    pub headers: &'a HeaderMap,
+    pub action: &'a str,
+    pub payment_id: String,
+    pub amount_minor: Option<i64>,
+    pub reason: String,
+    pub payer_email: Option<String>,
+}
+
 #[derive(Clone, Debug)]
 pub struct PmsHttpResponse {
     /// Owner read data. The backend adds the validated current context.
@@ -430,6 +498,66 @@ pub trait PmsHttpBackend: Send + Sync {
                 FailureKind::Unavailable,
                 "PMS_PUBLIC_CANCEL_UNAVAILABLE",
                 "The native public booking cancel is unavailable.",
+            ))
+        })
+    }
+    /// Staff booking availability/quote search. Composition opts in
+    /// explicitly behind its authorizer-bound unit (the retained
+    /// `pms.reservations` permission, workspace scope and purchase guard
+    /// stay there); the default fails closed until a backend does so.
+    fn staff_booking_search<'a>(
+        &'a self,
+        _request: PmsHttpStaffBookingSearchRequest<'a>,
+    ) -> PmsHttpFuture<'a, PmsHttpResponse> {
+        Box::pin(async {
+            Err(BusinessError::new(
+                FailureKind::Unavailable,
+                "PMS_STAFF_BOOKING_SEARCH_UNAVAILABLE",
+                "The native staff booking search is unavailable.",
+            ))
+        })
+    }
+    /// Staff booking-change composite (quote, then signed confirm).
+    /// Composition opts in explicitly; the default fails closed until a
+    /// backend does so.
+    fn staff_booking_change<'a>(
+        &'a self,
+        _request: PmsHttpStaffBookingChangeRequest<'a>,
+    ) -> PmsHttpFuture<'a, PmsHttpResponse> {
+        Box::pin(async {
+            Err(BusinessError::new(
+                FailureKind::Unavailable,
+                "PMS_STAFF_BOOKING_CHANGE_UNAVAILABLE",
+                "The native staff booking change is unavailable.",
+            ))
+        })
+    }
+    /// Staff counter-Stripe payment creation. Composition opts in
+    /// explicitly; the default fails closed until a backend does so.
+    fn create_stripe_payment<'a>(
+        &'a self,
+        _request: PmsHttpCreateStripePaymentRequest<'a>,
+    ) -> PmsHttpFuture<'a, PmsHttpResponse> {
+        Box::pin(async {
+            Err(BusinessError::new(
+                FailureKind::Unavailable,
+                "PMS_STRIPE_PAYMENT_UNAVAILABLE",
+                "The native Stripe payment creation is unavailable.",
+            ))
+        })
+    }
+    /// Staff counter-Stripe refund command (request/approve/recover).
+    /// Composition opts in explicitly; the default fails closed until a
+    /// backend does so.
+    fn stripe_refund<'a>(
+        &'a self,
+        _request: PmsHttpStripeRefundRequest<'a>,
+    ) -> PmsHttpFuture<'a, PmsHttpResponse> {
+        Box::pin(async {
+            Err(BusinessError::new(
+                FailureKind::Unavailable,
+                "PMS_STRIPE_REFUND_UNAVAILABLE",
+                "The native Stripe refund is unavailable.",
             ))
         })
     }
@@ -1076,6 +1204,371 @@ pub fn parse_public_cancel_command(bytes: &[u8]) -> Result<(), BusinessError> {
     Ok(())
 }
 
+fn staff_search_malformed() -> BusinessError {
+    BusinessError::invalid(
+        "PMS_STAFF_SEARCH_REQUEST_INVALID",
+        "Use one bounded staff booking search request.",
+    )
+}
+
+/// Bounded transport parser for the staff `[action]` search ingress,
+/// mirroring the retained `{propertyId, input}` shape: `propertyId` is a
+/// bounded identifier and `input` is forwarded untouched for the backend
+/// search/room schemas. The action allow-list is enforced by the handler
+/// before this parser runs, exactly as the retained route refuses any
+/// other action with a 404 first.
+pub fn parse_staff_booking_search_command(
+    bytes: &[u8],
+) -> Result<(String, serde_json::Value), BusinessError> {
+    if bytes.is_empty() || bytes.len() > BODY_LIMIT {
+        return Err(staff_search_malformed());
+    }
+    let value: serde_json::Value =
+        serde_json::from_slice(bytes).map_err(|_| staff_search_malformed())?;
+    let property_id = value
+        .get("propertyId")
+        .and_then(serde_json::Value::as_str)
+        .ok_or_else(staff_search_malformed)?;
+    let property_id = id(property_id, "PMS_STAFF_SEARCH_REQUEST_INVALID")
+        .map_err(|_| staff_search_malformed())?;
+    let input = value
+        .get("input")
+        .cloned()
+        .ok_or_else(staff_search_malformed)?;
+    Ok((property_id, input))
+}
+
+/// Actions accepted by the native staff booking-change ingress. This is a
+/// transport allow-list; the actor's authority and Company scope remain
+/// composition-owned.
+pub const STAFF_BOOKING_CHANGE_ACTIONS: &[&str] = &[
+    "change-quote",
+    "cancel-quote",
+    "change-confirm",
+    "cancel-confirm",
+];
+
+fn staff_booking_change_malformed() -> BusinessError {
+    BusinessError::invalid(
+        "PMS_STAFF_BOOKING_CHANGE_INVALID",
+        "Use one bounded staff booking change request.",
+    )
+}
+
+/// Validated staff booking-change command (see
+/// [`PmsHttpStaffBookingChangeRequest`]).
+#[derive(Clone, Debug)]
+pub struct PmsStaffBookingChangeCommand {
+    pub action: String,
+    pub reservation_id: String,
+    pub reason: String,
+    pub override_flag: bool,
+    pub items: Option<serde_json::Value>,
+    pub proposal_token: Option<String>,
+    pub idempotency_key: String,
+}
+
+/// Bounded transport parser for the staff booking-change composite,
+/// mirroring the retained strict schema: only `action`, `reservationId`,
+/// `reason`, `override`, `items` and `proposalToken` may appear;
+/// `reservationId` is 1..=128 scalars, `reason` is trimmed to 3..=2000
+/// scalars (the trimmed value is forwarded, as the retained schema
+/// transforms it), `override` defaults to false, and confirm actions
+/// require a non-empty proposal token capped at 100000 bytes. A missing
+/// idempotency key collapses to empty exactly as the retained route
+/// presents it; the backend key rule still gates its shape.
+pub fn parse_staff_booking_change_command(
+    bytes: &[u8],
+    idempotency_key: Option<&str>,
+) -> Result<PmsStaffBookingChangeCommand, BusinessError> {
+    if bytes.is_empty() || bytes.len() > BODY_LIMIT {
+        return Err(staff_booking_change_malformed());
+    }
+    let value: serde_json::Value =
+        serde_json::from_slice(bytes).map_err(|_| staff_booking_change_malformed())?;
+    let object = value
+        .as_object()
+        .ok_or_else(staff_booking_change_malformed)?;
+    if object
+        .keys()
+        .any(|key| {
+            !matches!(
+                key.as_str(),
+                "action"
+                    | "reservationId"
+                    | "reason"
+                    | "override"
+                    | "items"
+                    | "proposalToken"
+            )
+        })
+    {
+        return Err(staff_booking_change_malformed());
+    }
+    let action = value
+        .get("action")
+        .and_then(serde_json::Value::as_str)
+        .filter(|action| STAFF_BOOKING_CHANGE_ACTIONS.contains(action))
+        .ok_or_else(staff_booking_change_malformed)?;
+    let reservation_id = value
+        .get("reservationId")
+        .and_then(serde_json::Value::as_str)
+        .filter(|id| !id.is_empty() && cp_len(id) <= 128)
+        .ok_or_else(staff_booking_change_malformed)?;
+    let reason = value
+        .get("reason")
+        .and_then(serde_json::Value::as_str)
+        .ok_or_else(staff_booking_change_malformed)?;
+    let reason = ecma_trim(reason);
+    if !(3..=2000).contains(&cp_len(reason)) {
+        return Err(staff_booking_change_malformed());
+    }
+    let override_flag = match value.get("override") {
+        None => false,
+        Some(raw) => raw
+            .as_bool()
+            .ok_or_else(staff_booking_change_malformed)?,
+    };
+    let proposal_token = match value.get("proposalToken") {
+        None => None,
+        Some(raw) => Some(
+            raw.as_str()
+                .filter(|token| token.len() <= 100_000)
+                .ok_or_else(staff_booking_change_malformed)?
+                .to_owned(),
+        ),
+    };
+    if action.ends_with("-confirm")
+        && proposal_token.as_deref().is_none_or(|token| token.is_empty())
+    {
+        return Err(staff_booking_change_malformed());
+    }
+    let key = match idempotency_key {
+        None => String::new(),
+        Some(key) if key.len() <= 200 => key.to_owned(),
+        Some(_) => return Err(staff_booking_change_malformed()),
+    };
+    Ok(PmsStaffBookingChangeCommand {
+        action: action.to_owned(),
+        reservation_id: reservation_id.to_owned(),
+        reason: reason.to_owned(),
+        override_flag,
+        items: value.get("items").cloned(),
+        proposal_token,
+        idempotency_key: key,
+    })
+}
+
+fn stripe_payment_malformed() -> BusinessError {
+    BusinessError::invalid(
+        "PMS_STRIPE_PAYMENT_REQUEST_INVALID",
+        "Use one bounded Stripe payment request.",
+    )
+}
+
+/// Validated counter-Stripe payment creation (see
+/// [`PmsHttpCreateStripePaymentRequest`]).
+#[derive(Clone, Debug)]
+pub struct PmsCreateStripePaymentCommand {
+    pub property_id: String,
+    pub guest_account_id: String,
+    pub kind: String,
+    pub amount_minor: i64,
+    pub payer_email: String,
+    pub idempotency_key: String,
+}
+
+/// Bounded transport parser for counter-Stripe payment creation,
+/// mirroring the retained input schema: bounded `propertyId`, the
+/// canonical `guestAccountId` (the legacy `folioId` spelling is accepted
+/// as the retained canonicalization presents it, and conflicting
+/// spellings are refused), `kind` in (`receipt`, `deposit`), a positive
+/// `amountMinor` at the domain money ceiling, and an optional
+/// `payerEmail` defaulting to empty. A missing or empty
+/// `Idempotency-Key` is the retained 422 `IDEMPOTENCY_KEY_REQUIRED`; the
+/// backend UUID rule still gates its shape. Unknown fields are stripped
+/// by the retained schema and ignored here.
+pub fn parse_create_stripe_payment_command(
+    bytes: &[u8],
+    idempotency_key: Option<&str>,
+) -> Result<PmsCreateStripePaymentCommand, BusinessError> {
+    if bytes.is_empty() || bytes.len() > BODY_LIMIT {
+        return Err(stripe_payment_malformed());
+    }
+    let key = idempotency_key
+        .filter(|key| !key.is_empty())
+        .ok_or_else(|| {
+            BusinessError::invalid(
+                "IDEMPOTENCY_KEY_REQUIRED",
+                "Provide a payment request key",
+            )
+        })?;
+    if key.len() > 200 {
+        return Err(stripe_payment_malformed());
+    }
+    let value: serde_json::Value =
+        serde_json::from_slice(bytes).map_err(|_| stripe_payment_malformed())?;
+    if value.as_object().is_none() {
+        return Err(stripe_payment_malformed());
+    }
+    let property_id = value
+        .get("propertyId")
+        .and_then(serde_json::Value::as_str)
+        .ok_or_else(stripe_payment_malformed)?;
+    let property_id = id(property_id, "PMS_STRIPE_PAYMENT_REQUEST_INVALID")
+        .map_err(|_| stripe_payment_malformed())?;
+    let canonical = value.get("guestAccountId");
+    let legacy = value.get("folioId");
+    if canonical.is_some() && legacy.is_some() && canonical != legacy {
+        return Err(stripe_payment_malformed());
+    }
+    let guest_account_id = canonical
+        .or(legacy)
+        .and_then(serde_json::Value::as_str)
+        .ok_or_else(stripe_payment_malformed)?;
+    let guest_account_id = id(guest_account_id, "PMS_STRIPE_PAYMENT_REQUEST_INVALID")
+        .map_err(|_| stripe_payment_malformed())?;
+    let kind = value
+        .get("kind")
+        .and_then(serde_json::Value::as_str)
+        .filter(|kind| matches!(*kind, "receipt" | "deposit"))
+        .ok_or_else(stripe_payment_malformed)?;
+    let amount_minor = match value
+        .get("amountMinor")
+        .and_then(serde_json::Value::as_i64)
+    {
+        Some(amount) if (1..=MAX_MONEY).contains(&amount) => amount,
+        _ => return Err(stripe_payment_malformed()),
+    };
+    let payer_email = match value.get("payerEmail") {
+        None => String::new(),
+        Some(raw) => raw
+            .as_str()
+            .filter(|email| {
+                cp_len(email) <= 254
+                    && !email
+                        .chars()
+                        .any(|ch| ch.is_whitespace() || ch.is_control())
+            })
+            .ok_or_else(stripe_payment_malformed)?
+            .to_owned(),
+    };
+    Ok(PmsCreateStripePaymentCommand {
+        property_id,
+        guest_account_id,
+        kind: kind.to_owned(),
+        amount_minor,
+        payer_email,
+        idempotency_key: key.to_owned(),
+    })
+}
+
+/// Actions accepted by the native counter-Stripe refund ingress. This is
+/// a transport allow-list mirroring the retained route dispatch; any
+/// other action is the retained 422 `PMS_REFUND_ACTION`.
+pub const STRIPE_REFUND_ACTIONS: &[&str] = &["request", "approve", "recover"];
+
+fn stripe_refund_malformed() -> BusinessError {
+    BusinessError::invalid(
+        "PMS_STRIPE_REFUND_INVALID",
+        "Use one bounded Stripe refund request.",
+    )
+}
+
+/// Validated counter-Stripe refund command (see
+/// [`PmsHttpStripeRefundRequest`]).
+#[derive(Clone, Debug)]
+pub struct PmsStripeRefundCommand {
+    pub action: String,
+    pub payment_id: String,
+    pub amount_minor: Option<i64>,
+    pub reason: String,
+    pub payer_email: Option<String>,
+}
+
+/// Bounded transport parser for counter-Stripe refunds, mirroring the
+/// retained route exactly: a missing or non-string `id` is the retained
+/// 422 `PMS_REFUND_ID_REQUIRED` (checked before the action), an unknown
+/// or missing `action` is the retained 422 `PMS_REFUND_ACTION`, `request`
+/// requires a positive bounded `amountMinor` and a reason trimming to at
+/// least 3 scalars, `recover` collapses a non-string `reason` to empty
+/// as the route presents it and forwards an optional bounded
+/// `payerEmail`, and `approve` forwards only the payment id.
+pub fn parse_stripe_refund_command(
+    bytes: &[u8],
+) -> Result<PmsStripeRefundCommand, BusinessError> {
+    if bytes.is_empty() || bytes.len() > BODY_LIMIT {
+        return Err(stripe_refund_malformed());
+    }
+    let value: serde_json::Value =
+        serde_json::from_slice(bytes).map_err(|_| stripe_refund_malformed())?;
+    let payment_id = value
+        .get("id")
+        .and_then(serde_json::Value::as_str)
+        .ok_or_else(|| {
+            BusinessError::invalid("PMS_REFUND_ID_REQUIRED", "Select a payment")
+        })?;
+    if cp_len(payment_id) > 200 {
+        return Err(stripe_refund_malformed());
+    }
+    let action = value
+        .get("action")
+        .and_then(serde_json::Value::as_str)
+        .filter(|action| STRIPE_REFUND_ACTIONS.contains(action))
+        .ok_or_else(|| BusinessError::invalid("PMS_REFUND_ACTION", "Select a refund action"))?;
+    let (amount_minor, reason, payer_email) = match action {
+        "request" => {
+            let amount = match value
+                .get("amountMinor")
+                .and_then(serde_json::Value::as_i64)
+            {
+                Some(amount) if (1..=MAX_MONEY).contains(&amount) => amount,
+                _ => return Err(stripe_refund_malformed()),
+            };
+            let reason = value
+                .get("reason")
+                .and_then(serde_json::Value::as_str)
+                .ok_or_else(stripe_refund_malformed)?;
+            let reason = ecma_trim(reason);
+            if cp_len(reason) < 3 {
+                return Err(stripe_refund_malformed());
+            }
+            (Some(amount), reason.to_owned(), None)
+        }
+        "recover" => {
+            let reason = value
+                .get("reason")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or_default()
+                .to_owned();
+            let payer_email = match value.get("payerEmail") {
+                None => None,
+                Some(raw) => Some(
+                    raw.as_str()
+                        .filter(|email| {
+                            !email.is_empty()
+                                && cp_len(email) <= 254
+                                && !email
+                                    .chars()
+                                    .any(|ch| ch.is_whitespace() || ch.is_control())
+                        })
+                        .ok_or_else(stripe_refund_malformed)?
+                        .to_owned(),
+                ),
+            };
+            (None, reason, payer_email)
+        }
+        _ => (None, String::new(), None),
+    };
+    Ok(PmsStripeRefundCommand {
+        action: action.to_owned(),
+        payment_id: payment_id.to_owned(),
+        amount_minor,
+        reason,
+        payer_email,
+    })
+}
+
 /// Presented management token from the `Authorization` header, mirroring
 /// the public route exactly: the RFC 6750 scheme is case-insensitive,
 /// anything else stays an empty token, and a value over the native
@@ -1527,6 +2020,22 @@ pub fn pms_http_router(targets: Vec<PmsHttpTarget>) -> Result<Router, BusinessEr
         .route(
             "/api/v1/holdings/{holding_slug}/pms/lock-plan",
             post(plan_lock),
+        )
+        .route(
+            "/api/v1/holdings/{holding_slug}/pms/booking-changes",
+            post(staff_booking_change_command),
+        )
+        .route(
+            "/api/v1/holdings/{holding_slug}/pms/stripe-payments",
+            post(create_stripe_payment_command),
+        )
+        .route(
+            "/api/v1/holdings/{holding_slug}/pms/stripe-refunds",
+            post(stripe_refund_command),
+        )
+        .route(
+            "/api/v1/holdings/{holding_slug}/pms/{action}",
+            post(staff_booking_search_command),
         )
         .with_state(Arc::new(PmsHttpState {
             targets: configured,
@@ -2126,13 +2635,194 @@ async fn booking_drain_command(
     }
 }
 
+async fn staff_booking_search_command(
+    State(state): State<Arc<PmsHttpState>>,
+    Path((slug, action)): Path<(String, String)>,
+    request: Request,
+) -> Response {
+    let result = async move {
+        let target = target(&state, request.headers(), &slug)?;
+        // The retained `[action]` route refuses only a present mismatched
+        // Origin; a missing Origin reaches the backend (the session check
+        // there still gates the call), unlike the sibling staff routes.
+        if let Some(origin) = unique_header(request.headers(), header::ORIGIN)?
+            && origin != target.origin.as_str()
+        {
+            return Err(origin_forbidden());
+        }
+        if action != "availability" && action != "quote" {
+            return Err(BusinessError::new(
+                FailureKind::NotFound,
+                "NOT_FOUND",
+                "Not found",
+            ));
+        }
+        if !unique_header(request.headers(), header::CONTENT_TYPE)?.is_some_and(|value| {
+            value
+                .split(';')
+                .next()
+                .is_some_and(|value| value.trim().eq_ignore_ascii_case("application/json"))
+        }) {
+            return Err(staff_search_malformed());
+        }
+        if request.uri().query().is_some() {
+            return Err(staff_search_malformed());
+        }
+        let headers = request.headers().clone();
+        let bytes = to_bytes(request.into_body(), BODY_LIMIT)
+            .await
+            .map_err(|_| staff_search_malformed())?;
+        let (property_id, input) = parse_staff_booking_search_command(&bytes)?;
+        target
+            .backend
+            .staff_booking_search(PmsHttpStaffBookingSearchRequest {
+                host: &target.host,
+                holding_slug: &target.holding_slug,
+                headers: &headers,
+                action: &action,
+                property_id,
+                input,
+            })
+            .await
+    }
+    .await;
+    match result {
+        Ok(reply) => bounded(reply.value()),
+        Err(error) => error_response(error),
+    }
+}
+
+async fn staff_booking_change_command(
+    State(state): State<Arc<PmsHttpState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    let result = async move {
+        let target = target(&state, request.headers(), &slug)?;
+        public_booking_json_origin(
+            request.headers(),
+            target,
+            staff_booking_change_malformed,
+        )?;
+        if request.uri().query().is_some() {
+            return Err(staff_booking_change_malformed());
+        }
+        let headers = request.headers().clone();
+        let idempotency_key =
+            unique_header(&headers, HeaderName::from_static("idempotency-key"))?.map(str::to_owned);
+        let bytes = to_bytes(request.into_body(), BODY_LIMIT)
+            .await
+            .map_err(|_| staff_booking_change_malformed())?;
+        let command = parse_staff_booking_change_command(&bytes, idempotency_key.as_deref())?;
+        target
+            .backend
+            .staff_booking_change(PmsHttpStaffBookingChangeRequest {
+                host: &target.host,
+                holding_slug: &target.holding_slug,
+                headers: &headers,
+                action: &command.action,
+                reservation_id: command.reservation_id,
+                reason: command.reason,
+                override_flag: command.override_flag,
+                items: command.items,
+                proposal_token: command.proposal_token,
+                idempotency_key: command.idempotency_key,
+            })
+            .await
+    }
+    .await;
+    match result {
+        Ok(reply) => bounded(reply.value()),
+        Err(error) => error_response(error),
+    }
+}
+
+async fn create_stripe_payment_command(
+    State(state): State<Arc<PmsHttpState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    let result = async move {
+        let target = target(&state, request.headers(), &slug)?;
+        public_booking_json_origin(request.headers(), target, stripe_payment_malformed)?;
+        if request.uri().query().is_some() {
+            return Err(stripe_payment_malformed());
+        }
+        let headers = request.headers().clone();
+        let idempotency_key =
+            unique_header(&headers, HeaderName::from_static("idempotency-key"))?.map(str::to_owned);
+        let bytes = to_bytes(request.into_body(), BODY_LIMIT)
+            .await
+            .map_err(|_| stripe_payment_malformed())?;
+        let command = parse_create_stripe_payment_command(&bytes, idempotency_key.as_deref())?;
+        target
+            .backend
+            .create_stripe_payment(PmsHttpCreateStripePaymentRequest {
+                host: &target.host,
+                holding_slug: &target.holding_slug,
+                headers: &headers,
+                property_id: command.property_id,
+                guest_account_id: command.guest_account_id,
+                kind: command.kind,
+                amount_minor: command.amount_minor,
+                payer_email: command.payer_email,
+                idempotency_key: command.idempotency_key,
+            })
+            .await
+    }
+    .await;
+    match result {
+        Ok(reply) => bounded(reply.value()),
+        Err(error) => error_response(error),
+    }
+}
+
+async fn stripe_refund_command(
+    State(state): State<Arc<PmsHttpState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    let result = async move {
+        let target = target(&state, request.headers(), &slug)?;
+        public_booking_json_origin(request.headers(), target, stripe_refund_malformed)?;
+        if request.uri().query().is_some() {
+            return Err(stripe_refund_malformed());
+        }
+        let headers = request.headers().clone();
+        let bytes = to_bytes(request.into_body(), BODY_LIMIT)
+            .await
+            .map_err(|_| stripe_refund_malformed())?;
+        let command = parse_stripe_refund_command(&bytes)?;
+        target
+            .backend
+            .stripe_refund(PmsHttpStripeRefundRequest {
+                host: &target.host,
+                holding_slug: &target.holding_slug,
+                headers: &headers,
+                action: &command.action,
+                payment_id: command.payment_id,
+                amount_minor: command.amount_minor,
+                reason: command.reason,
+                payer_email: command.payer_email,
+            })
+            .await
+    }
+    .await;
+    match result {
+        Ok(reply) => bounded(reply.value()),
+        Err(error) => error_response(error),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
         parse_booking_drain_command, parse_booking_payment_status_attempt,
         parse_booking_reconcile_command, parse_create_reservation_command,
-        parse_public_cancel_command, parse_public_change_confirm_command,
-        parse_public_change_quote_command, parse_public_offers_command, parse_refund_command,
+        parse_create_stripe_payment_command, parse_public_cancel_command,
+        parse_public_change_confirm_command, parse_public_change_quote_command,
+        parse_public_offers_command, parse_refund_command, parse_staff_booking_change_command,
+        parse_staff_booking_search_command, parse_stripe_refund_command,
         parse_workspace_command, parse_workspace_query, plan_read_command,
     };
     use crate::domain::pms_workspace::{
@@ -2653,6 +3343,510 @@ mod tests {
             .await
             .expect_err("unimplemented workspace command must fail closed");
         assert_eq!(error.code, "PMS_WORKSPACE_COMMAND_UNAVAILABLE");
+        assert_eq!(error.kind, super::FailureKind::Unavailable);
+    }
+
+    #[test]
+    fn staff_booking_search_parser_bounds_property_and_requires_input() {
+        let (property_id, input) =
+            parse_staff_booking_search_command(br#"{"propertyId":"prop-1","input":{"arrival":"2026-01-01"}}"#)
+                .expect("bounded search");
+        assert_eq!(property_id, "prop-1");
+        assert_eq!(input["arrival"], "2026-01-01");
+        // Input may be any JSON value; the backend schema gates its shape.
+        let (_, input) = parse_staff_booking_search_command(br#"{"propertyId":"p","input":null}"#)
+            .expect("null input forwarded");
+        assert!(input.is_null());
+        for body in [
+            br#"{"input":{}}"#.as_slice(),
+            br#"{"propertyId":"","input":{}}"#.as_slice(),
+            br#"{"propertyId":7,"input":{}}"#.as_slice(),
+            br#"{"propertyId":"prop-1"}"#.as_slice(),
+            br#"[]"#.as_slice(),
+        ] {
+            assert_eq!(
+                parse_staff_booking_search_command(body)
+                    .expect_err("malformed staff search")
+                    .code,
+                "PMS_STAFF_SEARCH_REQUEST_INVALID",
+                "{body:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn staff_booking_change_parser_mirrors_strict_schema() {
+        let command = parse_staff_booking_change_command(
+            br#"{"action":"change-quote","reservationId":"res-1","reason":"  Guest asked  ","items":[{"typeId":"t1"}]}"#,
+            None,
+        )
+        .expect("quote shape");
+        assert_eq!(command.action, "change-quote");
+        assert_eq!(command.reason, "Guest asked");
+        assert!(!command.override_flag);
+        assert_eq!(command.items.expect("items forwarded")[0]["typeId"], "t1");
+        assert_eq!(command.idempotency_key, "");
+        assert!(command.proposal_token.is_none());
+        let command = parse_staff_booking_change_command(
+            br#"{"action":"cancel-confirm","reservationId":"res-1","reason":"Guest asked","override":true,"proposalToken":"tok"}"#,
+            Some("k1"),
+        )
+        .expect("confirm shape");
+        assert!(command.override_flag);
+        assert_eq!(command.proposal_token.as_deref(), Some("tok"));
+        assert_eq!(command.idempotency_key, "k1");
+        for body in [
+            br#"{"action":"change-quote","reservationId":"res-1","reason":"Guest asked","extra":1}"#.as_slice(),
+            br#"{"action":"delete","reservationId":"res-1","reason":"Guest asked"}"#.as_slice(),
+            br#"{"action":"change-quote","reservationId":"","reason":"Guest asked"}"#.as_slice(),
+            br#"{"action":"change-quote","reservationId":"res-1","reason":"  ab  "}"#.as_slice(),
+            br#"{"action":"change-quote","reservationId":"res-1","reason":"Guest asked","override":"yes"}"#.as_slice(),
+            br#"{"action":"change-confirm","reservationId":"res-1","reason":"Guest asked"}"#.as_slice(),
+            br#"{"action":"cancel-confirm","reservationId":"res-1","reason":"Guest asked","proposalToken":""}"#.as_slice(),
+        ] {
+            assert_eq!(
+                parse_staff_booking_change_command(body, None)
+                    .expect_err("malformed staff booking change")
+                    .code,
+                "PMS_STAFF_BOOKING_CHANGE_INVALID",
+                "{body:?}"
+            );
+        }
+        let long = format!(
+            r#"{{"action":"change-quote","reservationId":"{}","reason":"Guest asked"}}"#,
+            "x".repeat(129)
+        );
+        assert_eq!(
+            parse_staff_booking_change_command(long.as_bytes(), None)
+                .expect_err("oversized reservation")
+                .code,
+            "PMS_STAFF_BOOKING_CHANGE_INVALID"
+        );
+    }
+
+    #[test]
+    fn create_stripe_payment_parser_mirrors_input_schema() {
+        let command = parse_create_stripe_payment_command(
+            br#"{"propertyId":"prop-1","folioId":"guest-1","kind":"deposit","amountMinor":500}"#,
+            Some("key-1"),
+        )
+        .expect("legacy folio spelling canonicalized");
+        assert_eq!(command.guest_account_id, "guest-1");
+        assert_eq!(command.payer_email, "");
+        assert_eq!(command.amount_minor, 500);
+        let command = parse_create_stripe_payment_command(
+            br#"{"propertyId":"prop-1","guestAccountId":"guest-1","kind":"receipt","amountMinor":99999999999,"payerEmail":"a@b.co"}"#,
+            Some("key-1"),
+        )
+        .expect("money ceiling accepted");
+        assert_eq!(command.payer_email, "a@b.co");
+        for (body, key) in [
+            (br#"{"propertyId":"prop-1","guestAccountId":"guest-1","kind":"receipt","amountMinor":500}"#.as_slice(), None),
+            (br#"{"propertyId":"prop-1","guestAccountId":"guest-1","kind":"receipt","amountMinor":500}"#.as_slice(), Some("")),
+            (br#"{"propertyId":"prop-1","guestAccountId":"guest-1","folioId":"guest-2","kind":"receipt","amountMinor":500}"#.as_slice(), Some("k")),
+            (br#"{"propertyId":"prop-1","kind":"receipt","amountMinor":500}"#.as_slice(), Some("k")),
+            (br#"{"propertyId":"prop-1","guestAccountId":"guest-1","kind":"charge","amountMinor":500}"#.as_slice(), Some("k")),
+            (br#"{"propertyId":"prop-1","guestAccountId":"guest-1","kind":"receipt","amountMinor":0}"#.as_slice(), Some("k")),
+            (br#"{"propertyId":"prop-1","guestAccountId":"guest-1","kind":"receipt","amountMinor":100000000000}"#.as_slice(), Some("k")),
+            (br#"{"propertyId":"prop-1","guestAccountId":"guest-1","kind":"receipt","amountMinor":500,"payerEmail":"a b@c.co"}"#.as_slice(), Some("k")),
+        ] {
+            let error = parse_create_stripe_payment_command(body, key)
+                .expect_err("malformed stripe payment creation");
+            if key.is_none_or(|value| value.is_empty()) {
+                assert_eq!(error.code, "IDEMPOTENCY_KEY_REQUIRED", "{body:?}");
+            } else {
+                assert_eq!(error.code, "PMS_STRIPE_PAYMENT_REQUEST_INVALID", "{body:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn stripe_refund_parser_mirrors_route_dispatch() {
+        let command = parse_stripe_refund_command(
+            br#"{"action":"request","id":"pay-1","amountMinor":100,"reason":"  Guest asked  "}"#,
+        )
+        .expect("request shape");
+        assert_eq!(command.action, "request");
+        assert_eq!(command.amount_minor, Some(100));
+        assert_eq!(command.reason, "Guest asked");
+        let command =
+            parse_stripe_refund_command(br#"{"action":"approve","id":"pay-1"}"#).expect("approve shape");
+        assert_eq!(command.amount_minor, None);
+        let command = parse_stripe_refund_command(
+            br#"{"action":"recover","id":"pay-1","reason":7,"payerEmail":"a@b.co"}"#,
+        )
+        .expect("recover collapses non-string reason");
+        assert_eq!(command.reason, "");
+        assert_eq!(command.payer_email.as_deref(), Some("a@b.co"));
+        for (body, code) in [
+            (br#"{"action":"request","amountMinor":100,"reason":"Guest asked"}"#.as_slice(), "PMS_REFUND_ID_REQUIRED"),
+            (br#"{"action":"request","id":7,"amountMinor":100,"reason":"Guest asked"}"#.as_slice(), "PMS_REFUND_ID_REQUIRED"),
+            (br#"[]"#.as_slice(), "PMS_REFUND_ID_REQUIRED"),
+            (br#"{"id":"pay-1"}"#.as_slice(), "PMS_REFUND_ACTION"),
+            (br#"{"action":"settle","id":"pay-1"}"#.as_slice(), "PMS_REFUND_ACTION"),
+            (br#"{"action":"request","id":"pay-1","amountMinor":0,"reason":"Guest asked"}"#.as_slice(), "PMS_STRIPE_REFUND_INVALID"),
+            (br#"{"action":"request","id":"pay-1","amountMinor":100,"reason":" ab "}"#.as_slice(), "PMS_STRIPE_REFUND_INVALID"),
+            (br#"{"action":"recover","id":"pay-1","payerEmail":7}"#.as_slice(), "PMS_STRIPE_REFUND_INVALID"),
+        ] {
+            assert_eq!(
+                parse_stripe_refund_command(body)
+                    .expect_err("malformed stripe refund")
+                    .code,
+                code,
+                "{body:?}"
+            );
+        }
+    }
+
+    /// Backend that echoes the validated staff fields, so handler tests
+    /// pin exactly what ingress forwards.
+    struct StaffEchoBackend;
+
+    impl super::PmsHttpBackend for StaffEchoBackend {
+        fn read<'a>(
+            &'a self,
+            _request: super::PmsHttpReadRequest<'a>,
+        ) -> super::PmsHttpFuture<'a, super::PmsHttpResponse> {
+            Box::pin(async {
+                Err(super::BusinessError::new(
+                    super::FailureKind::Unavailable,
+                    "TEST_READ_ONLY",
+                    "read not used",
+                ))
+            })
+        }
+
+        fn staff_booking_search<'a>(
+            &'a self,
+            request: super::PmsHttpStaffBookingSearchRequest<'a>,
+        ) -> super::PmsHttpFuture<'a, super::PmsHttpResponse> {
+            let data = serde_json::json!({
+                "action": request.action,
+                "propertyId": request.property_id,
+                "input": request.input,
+            });
+            Box::pin(async move {
+                Ok(super::PmsHttpResponse {
+                    data,
+                    context: serde_json::json!({}),
+                })
+            })
+        }
+
+        fn staff_booking_change<'a>(
+            &'a self,
+            request: super::PmsHttpStaffBookingChangeRequest<'a>,
+        ) -> super::PmsHttpFuture<'a, super::PmsHttpResponse> {
+            let data = serde_json::json!({
+                "action": request.action,
+                "reservationId": request.reservation_id,
+                "reason": request.reason,
+                "idempotencyKey": request.idempotency_key,
+            });
+            Box::pin(async move {
+                Ok(super::PmsHttpResponse {
+                    data,
+                    context: serde_json::json!({}),
+                })
+            })
+        }
+
+        fn create_stripe_payment<'a>(
+            &'a self,
+            request: super::PmsHttpCreateStripePaymentRequest<'a>,
+        ) -> super::PmsHttpFuture<'a, super::PmsHttpResponse> {
+            let data = serde_json::json!({
+                "propertyId": request.property_id,
+                "guestAccountId": request.guest_account_id,
+                "kind": request.kind,
+                "amountMinor": request.amount_minor,
+                "idempotencyKey": request.idempotency_key,
+            });
+            Box::pin(async move {
+                Ok(super::PmsHttpResponse {
+                    data,
+                    context: serde_json::json!({}),
+                })
+            })
+        }
+
+        fn stripe_refund<'a>(
+            &'a self,
+            request: super::PmsHttpStripeRefundRequest<'a>,
+        ) -> super::PmsHttpFuture<'a, super::PmsHttpResponse> {
+            let data = serde_json::json!({
+                "action": request.action,
+                "id": request.payment_id,
+            });
+            Box::pin(async move {
+                Ok(super::PmsHttpResponse {
+                    data,
+                    context: serde_json::json!({}),
+                })
+            })
+        }
+    }
+
+    fn staff_state() -> std::sync::Arc<super::PmsHttpState> {
+        std::sync::Arc::new(super::PmsHttpState {
+            targets: std::collections::BTreeMap::from([(
+                ("acme.example".to_owned(), "acme".to_owned()),
+                super::PmsHttpTarget {
+                    host: "acme.example".to_owned(),
+                    holding_slug: "acme".to_owned(),
+                    origin: "https://acme.example".to_owned(),
+                    backend: std::sync::Arc::new(StaffEchoBackend),
+                },
+            )]),
+        })
+    }
+
+    fn staff_request(
+        uri: &str,
+        origin: Option<&str>,
+        key: Option<&str>,
+        body: &str,
+    ) -> super::Request {
+        use erpx_platform_runtime_server::public::http_support::body::Body;
+        let mut builder = super::Request::builder()
+            .header(super::header::HOST, "acme.example")
+            .header(super::header::CONTENT_TYPE, "application/json")
+            .uri(uri);
+        if let Some(origin) = origin {
+            builder = builder.header(super::header::ORIGIN, origin);
+        }
+        if let Some(key) = key {
+            builder = builder.header("idempotency-key", key);
+        }
+        builder.body(Body::from(body.to_owned())).unwrap()
+    }
+
+    async fn response_json(response: super::Response) -> (super::StatusCode, serde_json::Value) {
+        let status = response.status();
+        let bytes = erpx_platform_runtime_server::public::http_support::body::to_bytes(
+            response.into_body(),
+            16 * 1024,
+        )
+            .await
+            .unwrap();
+        (status, serde_json::from_slice(&bytes).unwrap())
+    }
+
+    #[test]
+    fn staff_router_builds_with_action_and_static_routes() {
+        let router = super::pms_http_router(vec![super::PmsHttpTarget {
+            host: "acme.example".to_owned(),
+            holding_slug: "acme".to_owned(),
+            origin: "https://acme.example".to_owned(),
+            backend: std::sync::Arc::new(StaffEchoBackend),
+        }]);
+        assert!(router.is_ok());
+    }
+
+    #[tokio::test]
+    async fn staff_search_handler_action_origin_and_envelope() {
+        // Missing Origin is allowed by the retained `[action]` route.
+        let response = super::staff_booking_search_command(
+            super::State(staff_state()),
+            super::Path(("acme".to_owned(), "availability".to_owned())),
+            staff_request(
+                "/api/v1/holdings/acme/pms/availability",
+                None,
+                None,
+                r#"{"propertyId":"prop-1","input":{"arrival":"2026-01-01"}}"#,
+            ),
+        )
+        .await;
+        let (status, value) = response_json(response).await;
+        assert_eq!(status, super::StatusCode::OK);
+        assert_eq!(value["data"]["action"], "availability");
+        assert_eq!(value["data"]["propertyId"], "prop-1");
+        // Unknown action is the retained 404, before body parsing.
+        let response = super::staff_booking_search_command(
+            super::State(staff_state()),
+            super::Path(("acme".to_owned(), "bogus".to_owned())),
+            staff_request(
+                "/api/v1/holdings/acme/pms/bogus",
+                Some("https://acme.example"),
+                None,
+                "{}",
+            ),
+        )
+        .await;
+        let (status, value) = response_json(response).await;
+        assert_eq!(status, super::StatusCode::NOT_FOUND);
+        assert_eq!(value["error"]["code"], "NOT_FOUND");
+        // A present mismatched Origin is refused.
+        let response = super::staff_booking_search_command(
+            super::State(staff_state()),
+            super::Path(("acme".to_owned(), "quote".to_owned())),
+            staff_request(
+                "/api/v1/holdings/acme/pms/quote",
+                Some("https://attacker.example"),
+                None,
+                r#"{"propertyId":"prop-1","input":{}}"#,
+            ),
+        )
+        .await;
+        let (status, value) = response_json(response).await;
+        assert_eq!(status, super::StatusCode::FORBIDDEN);
+        assert_eq!(value["error"]["code"], "ORIGIN_FORBIDDEN");
+    }
+
+    #[tokio::test]
+    async fn staff_handlers_require_exact_origin_and_forward_fields() {
+        // Booking-changes: missing Origin refused (exact-origin route).
+        let response = super::staff_booking_change_command(
+            super::State(staff_state()),
+            super::Path("acme".to_owned()),
+            staff_request(
+                "/api/v1/holdings/acme/pms/booking-changes",
+                None,
+                None,
+                r#"{"action":"change-quote","reservationId":"res-1","reason":"Guest asked"}"#,
+            ),
+        )
+        .await;
+        let (status, value) = response_json(response).await;
+        assert_eq!(status, super::StatusCode::FORBIDDEN);
+        assert_eq!(value["error"]["code"], "ORIGIN_FORBIDDEN");
+        let response = super::staff_booking_change_command(
+            super::State(staff_state()),
+            super::Path("acme".to_owned()),
+            staff_request(
+                "/api/v1/holdings/acme/pms/booking-changes",
+                Some("https://acme.example"),
+                Some("key-1"),
+                r#"{"action":"change-quote","reservationId":"res-1","reason":"Guest asked"}"#,
+            ),
+        )
+        .await;
+        let (status, value) = response_json(response).await;
+        assert_eq!(status, super::StatusCode::OK);
+        assert_eq!(value["data"]["action"], "change-quote");
+        assert_eq!(value["data"]["idempotencyKey"], "key-1");
+        // Stripe-payments create: the idempotency key is route-required.
+        let response = super::create_stripe_payment_command(
+            super::State(staff_state()),
+            super::Path("acme".to_owned()),
+            staff_request(
+                "/api/v1/holdings/acme/pms/stripe-payments",
+                Some("https://acme.example"),
+                None,
+                r#"{"propertyId":"prop-1","guestAccountId":"guest-1","kind":"receipt","amountMinor":500}"#,
+            ),
+        )
+        .await;
+        let (status, value) = response_json(response).await;
+        assert_eq!(status, super::StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(value["error"]["code"], "IDEMPOTENCY_KEY_REQUIRED");
+        let response = super::create_stripe_payment_command(
+            super::State(staff_state()),
+            super::Path("acme".to_owned()),
+            staff_request(
+                "/api/v1/holdings/acme/pms/stripe-payments",
+                Some("https://acme.example"),
+                Some("key-1"),
+                r#"{"propertyId":"prop-1","guestAccountId":"guest-1","kind":"receipt","amountMinor":500}"#,
+            ),
+        )
+        .await;
+        let (status, value) = response_json(response).await;
+        assert_eq!(status, super::StatusCode::OK);
+        assert_eq!(value["data"]["amountMinor"], 500);
+        // Stripe-refunds: missing id is checked before the action.
+        let response = super::stripe_refund_command(
+            super::State(staff_state()),
+            super::Path("acme".to_owned()),
+            staff_request(
+                "/api/v1/holdings/acme/pms/stripe-refunds",
+                Some("https://acme.example"),
+                None,
+                r#"{"action":"approve"}"#,
+            ),
+        )
+        .await;
+        let (status, value) = response_json(response).await;
+        assert_eq!(status, super::StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(value["error"]["code"], "PMS_REFUND_ID_REQUIRED");
+        let response = super::stripe_refund_command(
+            super::State(staff_state()),
+            super::Path("acme".to_owned()),
+            staff_request(
+                "/api/v1/holdings/acme/pms/stripe-refunds",
+                Some("https://acme.example"),
+                None,
+                r#"{"action":"approve","id":"pay-1"}"#,
+            ),
+        )
+        .await;
+        let (status, value) = response_json(response).await;
+        assert_eq!(status, super::StatusCode::OK);
+        assert_eq!(value["data"]["id"], "pay-1");
+    }
+
+    #[tokio::test]
+    async fn staff_and_stripe_defaults_fail_closed() {
+        use super::PmsHttpBackend as _;
+        let backend = ReadOnlyBackend;
+        let headers = super::HeaderMap::new();
+        let error = backend
+            .staff_booking_search(super::PmsHttpStaffBookingSearchRequest {
+                host: "acme.example",
+                holding_slug: "acme",
+                headers: &headers,
+                action: "quote",
+                property_id: "prop-1".to_owned(),
+                input: serde_json::json!({}),
+            })
+            .await
+            .expect_err("unimplemented staff search must fail closed");
+        assert_eq!(error.code, "PMS_STAFF_BOOKING_SEARCH_UNAVAILABLE");
+        let error = backend
+            .staff_booking_change(super::PmsHttpStaffBookingChangeRequest {
+                host: "acme.example",
+                holding_slug: "acme",
+                headers: &headers,
+                action: "change-quote",
+                reservation_id: "res-1".to_owned(),
+                reason: "Guest asked".to_owned(),
+                override_flag: false,
+                items: None,
+                proposal_token: None,
+                idempotency_key: String::new(),
+            })
+            .await
+            .expect_err("unimplemented staff change must fail closed");
+        assert_eq!(error.code, "PMS_STAFF_BOOKING_CHANGE_UNAVAILABLE");
+        let error = backend
+            .create_stripe_payment(super::PmsHttpCreateStripePaymentRequest {
+                host: "acme.example",
+                holding_slug: "acme",
+                headers: &headers,
+                property_id: "prop-1".to_owned(),
+                guest_account_id: "guest-1".to_owned(),
+                kind: "receipt".to_owned(),
+                amount_minor: 500,
+                payer_email: String::new(),
+                idempotency_key: "key-1".to_owned(),
+            })
+            .await
+            .expect_err("unimplemented stripe creation must fail closed");
+        assert_eq!(error.code, "PMS_STRIPE_PAYMENT_UNAVAILABLE");
+        let error = backend
+            .stripe_refund(super::PmsHttpStripeRefundRequest {
+                host: "acme.example",
+                holding_slug: "acme",
+                headers: &headers,
+                action: "approve",
+                payment_id: "pay-1".to_owned(),
+                amount_minor: None,
+                reason: String::new(),
+                payer_email: None,
+            })
+            .await
+            .expect_err("unimplemented stripe refund must fail closed");
+        assert_eq!(error.code, "PMS_STRIPE_REFUND_UNAVAILABLE");
         assert_eq!(error.kind, super::FailureKind::Unavailable);
     }
 }
