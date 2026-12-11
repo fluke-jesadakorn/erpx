@@ -10,13 +10,24 @@ use erpx_identity_access_server::public::{
     account_inbound_http::parse_inbound_account_request,
 };
 use erpx_legal_server::public::native_r3_legal_portal::{
-    PortalActor, PortalAuthority, PortalFuture, PortalVerified, PortalVerifyRequest,
+    PortalActor, PortalAuthority, PortalFuture, PortalIdentifiers, PortalVerified,
+    PortalVerifyRequest,
 };
 use erpx_platform_runtime_server::public::postgres::{
     DatabasePool, PgTransactionError, PgUnitOfWork, TransactionOptions,
 };
 use erpx_platform_shared_server::public::{BusinessError, Clock, FailureKind};
 use std::sync::Arc;
+
+/// Fresh `legal_access_events` identifiers for the portal detail audit
+/// writer (`PgPortalDetailAudit`); the owner crate mints nothing itself.
+pub struct LegalPortalIdentifiers;
+
+impl PortalIdentifiers for LegalPortalIdentifiers {
+    fn next(&self) -> String {
+        uuid::Uuid::new_v4().to_string()
+    }
+}
 
 fn business(error: PgTransactionError<BusinessError>) -> BusinessError {
     match error {

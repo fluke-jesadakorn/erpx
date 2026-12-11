@@ -10818,11 +10818,40 @@ async fn assemble_checked(
             );
         }
         #[cfg(feature = "existing-business")]
+        if !config.holdings.is_empty() {
+            router = router.merge(
+                erpx_sales_server::public::native_r3_followup_workspace::router_for_holdings(
+                    config
+                        .holdings
+                        .iter()
+                        .enumerate()
+                        .map(|(i, holding)| {
+                            (
+                                erpx_sales_server::public::native_r3_followup_workspace::FollowupWorkspacePoolTarget {
+                                    host: holding.host.clone(),
+                                    holding_slug: holding.registration.slug.clone(),
+                                    origin: format!("https://{}", holding.host),
+                                },
+                                pools[i + 1].clone(),
+                            )
+                        })
+                        .collect(),
+                )
+                .map_err(|_| "PRIVATE_API_SALES_CONFIGURATION_INVALID")?,
+            );
+        }
+        #[cfg(feature = "existing-business")]
         if !legal_portal_targets.is_empty() {
             let predicate = crate::legal_portal_authority::purchase_predicate()
                 .map_err(|_| "PRIVATE_API_LEGAL_CONFIGURATION_INVALID")?;
+            let portal_pools = config
+                .holdings
+                .iter()
+                .enumerate()
+                .map(|(i, h)| (h.registration.holding_id.clone(), pools[i + 1].clone()))
+                .collect::<Vec<_>>();
             router = router.merge(
-                erpx_legal_server::public::native_r3_legal_portal::router(
+                erpx_legal_server::public::native_r3_legal_portal::router_with_detail(
                     legal_portal_targets,
                     predicate,
                     Arc::new(crate::legal_portal_authority::LegalPortalAuthority::new(
@@ -10833,14 +10862,7 @@ async fn assemble_checked(
                     )),
                     Arc::new(
                         erpx_legal_server::public::native_r3_legal_portal::PgPortalSource::for_holdings(
-                            config
-                                .holdings
-                                .iter()
-                                .enumerate()
-                                .map(|(i, h)| {
-                                    (h.registration.holding_id.clone(), pools[i + 1].clone())
-                                })
-                                .collect(),
+                            portal_pools.clone(),
                         )
                         .map_err(|_| "PRIVATE_API_LEGAL_CONFIGURATION_INVALID")?,
                     ),
@@ -10853,8 +10875,121 @@ async fn assemble_checked(
                             ),
                         ),
                     ),
+                    Arc::new(
+                        erpx_legal_server::public::native_r3_legal_portal::PgPortalDetailSource::for_holdings(
+                            portal_pools.clone(),
+                        )
+                        .map_err(|_| "PRIVATE_API_LEGAL_CONFIGURATION_INVALID")?,
+                    ),
+                    Arc::new(
+                        erpx_legal_server::public::native_r3_legal_portal::PgPortalDetailAudit::for_holdings(
+                            portal_pools,
+                            clock.clone(),
+                            Arc::new(crate::legal_portal_authority::LegalPortalIdentifiers),
+                        )
+                        .map_err(|_| "PRIVATE_API_LEGAL_CONFIGURATION_INVALID")?,
+                    ),
                 )
                 .map_err(|_| "PRIVATE_API_LEGAL_CONFIGURATION_INVALID")?,
+            );
+        }
+        #[cfg(feature = "existing-business")]
+        if !config.holdings.is_empty() {
+            let push_seal: Option<
+                Arc<dyn erpx_collaboration_server::public::push_session_backend::PushSealPort>,
+            > = match std::env::var("ERPX_PUSH_DATA_KEY") {
+                Ok(key) if !key.is_empty() => Some(
+                    Arc::new(
+                        erpx_collaboration_server::public::push_session_backend::ProviderPushSealPort::new(
+                            &key,
+                        )
+                        .map_err(|_| "PRIVATE_API_PUSH_CONFIGURATION_INVALID")?,
+                    ) as Arc<
+                        dyn erpx_collaboration_server::public::push_session_backend::PushSealPort,
+                    >,
+                ),
+                _ => None,
+            };
+            let push_hosts: Vec<String> = config
+                .holdings
+                .iter()
+                .map(|holding| holding.host.clone())
+                .collect();
+            let push_slugs: Vec<String> = config
+                .holdings
+                .iter()
+                .map(|holding| holding.registration.slug.clone())
+                .collect();
+            let push_landing: Arc<
+                dyn erpx_collaboration_server::public::push_session_backend::PushLandingPort,
+            > = Arc::new(
+                erpx_collaboration_server::public::push_session_backend::RoutePushLandingPort::new(
+                    &push_hosts,
+                    &push_slugs,
+                    &[],
+                    false,
+                    Arc::new(
+                        erpx_collaboration_server::public::push_session_backend::UnavailablePushFrontCompanyPort,
+                    ),
+                )
+                .map_err(|_| "PRIVATE_API_PUSH_CONFIGURATION_INVALID")?,
+            );
+            let mut push_targets = Vec::new();
+            for (i, holding) in config.holdings.iter().enumerate() {
+                let authorizer = Arc::new(
+                    HoldingWorkAuthorizer::new(
+                        pools[0].clone(),
+                        pools[i + 1].clone(),
+                        holding.registration.holding_id.clone(),
+                        (*config.policy).clone(),
+                        clock.clone(),
+                        config.holdings_registry.clone(),
+                    )
+                    .map_err(|_| "PRIVATE_API_PUSH_CONFIGURATION_INVALID")?,
+                );
+                let actors = Arc::new(
+                    erpx_collaboration_server::public::push_session_backend::SessionPushActorPort::new(
+                        Arc::new(
+                            erpx_collaboration_server::public::push_session_backend::HoldingPushIdentityPort::new(
+                                authorizer,
+                                (*config.policy).clone(),
+                            ),
+                        ),
+                        &holding.host,
+                        &holding.registration.slug,
+                        None,
+                        "collaboration.push.preferences",
+                    )
+                    .map_err(|_| "PRIVATE_API_PUSH_CONFIGURATION_INVALID")?,
+                );
+                push_targets.push(
+                    erpx_collaboration_server::public::push_session_http::PushSessionHttpTarget {
+                        host: holding.host.clone(),
+                        holding_slug: holding.registration.slug.clone(),
+                        origin: format!("https://{}", holding.host),
+                        backend: Arc::new(
+                            erpx_collaboration_server::public::push_session_backend::LocalPushSessionBackend::new(
+                                pools[i + 1].clone(),
+                                actors,
+                                push_landing.clone(),
+                                push_seal.clone(),
+                                Arc::new(
+                                    erpx_collaboration_server::public::push_session_backend::UnavailablePushPreferenceAuthority,
+                                ),
+                                Arc::new(SharedClock(clock.clone())),
+                                Arc::new(
+                                    erpx_collaboration_server::public::push_session_backend::AtomicPushIdPort::default(),
+                                ),
+                            ),
+                        ),
+                    },
+                );
+            }
+            router = router.merge(
+                erpx_collaboration_server::public::push_session_http::push_session_router(
+                    push_targets,
+                )
+                .map_err(|_| "PRIVATE_API_PUSH_CONFIGURATION_INVALID")?,
             );
         }
         if !legal_targets.is_empty() {

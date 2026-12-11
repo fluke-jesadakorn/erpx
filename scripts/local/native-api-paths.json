@@ -32,6 +32,22 @@
       "path": "stock-transit/{id}/{action}"
     },
     {
+      "method": "GET",
+      "path": "customer-followups"
+    },
+    {
+      "method": "POST",
+      "path": "push"
+    },
+    {
+      "method": "DELETE",
+      "path": "push"
+    },
+    {
+      "method": "DELETE",
+      "path": "push/session"
+    },
+    {
       "method": "POST",
       "path": "attachments/{id}/derivatives"
     },

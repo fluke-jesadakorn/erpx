@@ -13,7 +13,7 @@ pub use crate::adapters::native_r3_legal_portal::{
     PURCHASE_PREDICATE_OPEN, PgPortalDetailAudit, PgPortalDetailSource, PgPortalPreferences,
     PgPortalPurchasePorts, PgPortalSource, PortalActor, PortalAuthority, PortalCapabilityCandidate,
     PortalCapabilityCatalogPort, PortalDetailAudit, PortalDetailRequest, PortalDetailSource,
-    PortalDetailWire, PortalFuture, PortalPackageDependency, PortalPreferenceStore,
+    PortalDetailWire, PortalFuture, PortalIdentifiers, PortalPackageDependency, PortalPreferenceStore,
     PortalPreferences, PortalReadRequest, PortalSaveInput, PortalSaveRequest,
     PortalScheduledShapePort, PortalShareFactsWire, PortalShareWire, PortalSource, PortalTarget,
     PortalVerified, PortalVerifyRequest, PortalViewFacts, QUICK_ACCESS_OPERATION,
