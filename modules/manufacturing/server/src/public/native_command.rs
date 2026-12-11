@@ -2001,13 +2001,13 @@ pub const PLAN_POSTING_SETUP_ENTRY_ENG: ReadPlan = ReadPlan {
     cross_owner: &["FROM assignments g WHERE g.id=?", "company_package_grants", "company_package_history_rights"],
 };
 
-/// Exact live SQL for the retained TS `manufacturingFinanceRecordSources.journal`
-/// owner source (zero binds; byte-identical to
-/// `crate::adapters::finance_record_sources::JOURNAL_SQL` and to the TS
-/// `manufacturingJournalSelect("posting.company_id,posting.journal_id id")`
-/// render). The Finance consumer splices this text under
-/// `rootOwnerExistsSql(roots, journal, 'owner_source')`; planned through the
-/// owner read-plan route it needs no TypeScript SQL text.
+/// Exact live SQL for the native finance journal owner source (zero
+/// binds; byte-identical to
+/// `crate::adapters::finance_record_sources::JOURNAL_SQL`, the successor
+/// to the deleted TS `manufacturingJournalSelect(...)` render). The
+/// Finance consumer splices this text under
+/// `rootOwnerExistsSql(roots, journal, 'owner_source')`; planned through
+/// the owner read-plan route it needs no TypeScript SQL text.
 pub const PLAN_FINANCE_JOURNAL_SOURCES: ReadPlan = ReadPlan {
     kind: RD_FINANCE_JOURNAL_SOURCES,
     caller: "finance.document-purchases",

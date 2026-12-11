@@ -1,7 +1,9 @@
-//! Rust successor for the retained TS `finance-record-sources` journal owner
-//! source. Text-only emitter plus the owner-existence handler the Finance
-//! consumer splices today via `rootOwnerExistsSql(roots, journal,
-//! 'owner_source')`; nothing here opens a transaction, locks, or writes.
+//! Rust successor for the former TS `finance-record-sources` journal owner
+//! source, whose TS emitters were deleted after the W206 consumer repoint
+//! to the native `finance-journal-sources` plan. Text-only emitter plus
+//! the owner-existence handler the Finance consumer splices today via
+//! `rootOwnerExistsSql(roots, journal, 'owner_source')`; nothing here
+//! opens a transaction, locks, or writes.
 //! Composition mounts `journal_owner_exists` on its Holding connection.
 use erpx_platform_runtime_server::public::postgres::PgTransactionError;
 use erpx_platform_shared_server::public::BusinessError;
@@ -9,12 +11,12 @@ use sqlx::{AssertSqlSafe, PgConnection};
 
 type Error = PgTransactionError<BusinessError>;
 
-/// Byte-identical to the TS `manufacturingSumSelect` emitter.
+/// Sum subquery renderer, successor to the deleted TS `manufacturingSumSelect`.
 pub fn manufacturing_sum_select(column: &str, tail: &str) -> String {
     format!("(SELECT sum({column}){tail})")
 }
 
-/// Byte-identical to the TS `manufacturingJournalSelect` emitter.
+/// Journal renderer, successor to the deleted TS `manufacturingJournalSelect`.
 pub fn manufacturing_journal_select(columns: &str) -> String {
     format!(
         "SELECT {columns} FROM manufacturing_order_postings posting\n \

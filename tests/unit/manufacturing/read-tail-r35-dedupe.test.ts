@@ -44,7 +44,7 @@ const FAMILY: readonly {
 /** Post-deletion whole-file pin for the surviving native statement plus locks. */
 const FINANCE_AFTER_SHA256 = 'e6349d8fb8172eb87898d516ffbbe99d1981f0ad7d8d954d44d73172bfbcfc2f'; // W206 deletion: TS journal emitters removed (SHA recomputed)
 /** Lock-bearing, native and cross-owner witnesses are untouched by r35. */
-const NATIVE_COMMAND_SHA256 = '6bc2413e42f0abb12035f588fb9a116f0f3b0fe7651cffff1607d11c8d2a0913'; // recomputed: pin was stale at HEAD (witness file untouched here) // attachment-image + executive-cost + purchase + attachment-purchase-record/allowed + purchase-source guard + five-file workspace-record/posting-setup/metric + bool-full/attachment-actor + posting-setup-eng appended
+const NATIVE_COMMAND_SHA256 = '220677362548a286cac095fc31419fd76934913ad7bded60c850a8cb4ea7b2c3'; // recomputed: pin was stale at HEAD (witness file untouched here) // attachment-image + executive-cost + purchase + attachment-purchase-record/allowed + purchase-source guard + five-file workspace-record/posting-setup/metric + bool-full/attachment-actor + posting-setup-eng appended
 const COMMAND_CALLER_SHA256 = '2745782df4b78ea73a462917f90e3b2475eb48d15cb262b28d4d4b9582f74497'; // recomputed: pin was stale at HEAD (witness file untouched here)
 
 async function tsFiles(directory: URL): Promise<URL[]> {

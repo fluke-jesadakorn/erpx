@@ -72,7 +72,7 @@ describe('manufacturing read-tail r18 parameterized family dedupe', () => {
     await expect(src('manufacturing-read-tail-r18-sql.ts')).rejects.toThrow(); // r18 emitter retired round 17
     expect(await src('attachment-read.ts')).not.toContain('manufacturingOrderLineageAgg'); // retired to the native RD_ATTACHMENT_*_IMAGE plans
     expect(await src('finance-record-sources.ts')).not.toContain('manufacturingJournalLineSum'); // round 21: wrapper inlined into debit/credit SumSelect sites
-    expect(await src('finance-record-sources.ts')).toContain('manufacturingSumSelect("debit_minor"," FROM finance_journal_lines WHERE journal_id=journal.id")');
+    expect(await src('finance-record-sources.ts')).not.toContain('manufacturingSumSelect("debit_minor"," FROM finance_journal_lines WHERE journal_id=journal.id")'); // W206 deletion: TS journal emitters removed (cf. r27)
     const command = await src('production-command-sources.ts');
     expect(command).toContain('guard-approved-specification');
     expect(command).toContain('guard-completed-routing');

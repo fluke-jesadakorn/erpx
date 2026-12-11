@@ -26,7 +26,7 @@ describe('manufacturing read-tail r30 scope CTE family', () => {
     expect(src('purchases.ts')).not.toContain('manufacturingExistsSelect'); // retired: sole caller manufacturingSelectedAssignmentExists inlines the probe
     expect(src('purchases.ts')).not.toContain('export const manufacturingScopedCte');
     expect(src('package-obligations.ts')).not.toContain('manufacturingCostAllocationProbe'); // r28 retired to the native RD_PACKAGE_OBLIGATIONS_FACTS plan
-    expect(src('finance-record-sources.ts')).toContain('const manufacturingJournalSelect=');
+    expect(src('finance-record-sources.ts')).not.toContain('manufacturingJournalSelect'); // W206 deletion: TS journal emitters removed (cf. r27)
     expect(src('production-command-sources.ts')).toContain('manufacturing_lock_order');
     expect(src('purchases.ts')).toContain('manufacturing_lock_planning_sources_row_share');
     expect(src('package-obligations.ts')).toContain('manufacturing_lock_package_obligations');
@@ -42,7 +42,7 @@ describe('manufacturing read-tail r30 scope CTE family', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(12); // lane158: metric-shim dead sql carrier removed, owner SELECT 13->12 // dead-fragment trio (manufacturingScopedCte/manufacturingActorScopeRows/manufacturingRowsSelect) retired 28->25; native RD plans in native_command.rs carry the scope/actor/rows text. // r16/r17/r20/r21/r29/r30 orphan helpers retired 33->29. // inventory-reservation-alert retirement (round 14) 25->22; manufacturingExistsSelect inlined (round 15, SELECT-neutral).
+    expect(total).toBe(10); // W206 deletion: TS journal emitters removed, 12->10; // lane158: metric-shim dead sql carrier removed, owner SELECT 13->12 // dead-fragment trio (manufacturingScopedCte/manufacturingActorScopeRows/manufacturingRowsSelect) retired 28->25; native RD plans in native_command.rs carry the scope/actor/rows text. // r16/r17/r20/r21/r29/r30 orphan helpers retired 33->29. // inventory-reservation-alert retirement (round 14) 25->22; manufacturingExistsSelect inlined (round 15, SELECT-neutral).
     expect(total).toBeLessThan(56);
   });
 });

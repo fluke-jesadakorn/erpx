@@ -12,8 +12,8 @@ const sha256 = (text: string) => createHash('sha256').update(text).digest('hex')
  * in round 17) is deleted with every other TS purchased-source emitter; the
  * frozen Rust plans in public/native_command.rs carry those heads and
  * metric-purchases is a native-gate shim (cf. r24 suite). */
-const NATIVE_COMMAND_SHA256 = '0a3bcfed70df2dc8db900eb4927a7aaf45c06083166280ffb3131cf4f9a9c2cb';
-const FINANCE_RECORD_SHA256 = 'f7347b3dcd53f4b3f11f881c8f27cf4d0af9b8120876bba81c61263cdc7ef601'; // lane170: prod-dead posting member deleted (SHA recomputed); lane540: planning lock literalized (SHA recomputed)
+const NATIVE_COMMAND_SHA256 = '220677362548a286cac095fc31419fd76934913ad7bded60c850a8cb4ea7b2c3'; // recomputed: stale pin at HEAD + W209 finance-journal comment refresh (comments only)
+const FINANCE_RECORD_SHA256 = 'e6349d8fb8172eb87898d516ffbbe99d1981f0ad7d8d954d44d73172bfbcfc2f'; // W206 deletion: TS journal emitters removed (SHA recomputed); lane170: prod-dead posting member deleted (SHA recomputed); lane540: planning lock literalized (SHA recomputed)
 const COMMAND_CALLER_SHA256 = '2745782df4b78ea73a462917f90e3b2475eb48d15cb262b28d4d4b9582f74497'; // lane509: command caller literalized (SHA recomputed)
 const OBLIGATIONS_CALLER_SHA256 = '3a64b3f82a2944defa9cbb306248906caae6c9b3869c37ddd4c9cc0dc61cb94e'; // lane530: obligations caller literalized (SHA recomputed)
 
@@ -87,6 +87,6 @@ describe('manufacturing read-tail r37 purchased-source emitter cutover', () => {
       }
     };
     walk(srcRoot);
-    expect(total).toBe(12); // lane170: posting member deleted, SELECT-neutral // lane158: metric-shim dead sql carrier removed, owner SELECT 13->12 // cutover: purchases.ts emitter SELECTs (6) deleted, metric shim re-adds 1 (cf. r24)
+    expect(total).toBe(10); // W206 deletion: TS journal emitters removed, 12->10; // lane170: posting member deleted, SELECT-neutral // lane158: metric-shim dead sql carrier removed, owner SELECT 13->12 // cutover: purchases.ts emitter SELECTs (6) deleted, metric shim re-adds 1 (cf. r24)
   });
 });
