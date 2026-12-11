@@ -1,8 +1,6 @@
 import { z } from "zod";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
-import { num, str, scopeRow as domainScopeRow, type PosRow } from "@erpx/pos-server/domain/pos-model";
-import { samePerson } from "@erpx/identity-access-ui/lib/iam";
-import { businessDate as evaluateBusinessDate } from "@erpx/pos-server/domain/pos";
+import { num, str, type PosRow } from "@erpx/pos-server/domain/pos-model";
 import type { Clock } from "@erpx/platform-shared-server/application/ports";
 export type PosReceiptSnapshot = {
     schema: 1;
@@ -155,25 +153,6 @@ export type PosDayUnit<Effect extends PosReadEffect> = {
     readFinanceJournalLines3(facts: {
         company: string;
     }): Promise<PosRow | null>;
-    writePosDayCloses1(facts: {
-        close: `${string}-${string}-${string}-${string}-${string}`;
-        companyId: string;
-        branchId: string;
-        businessDate: string;
-        currency: string;
-        fact5: string;
-        digest: string;
-        userId: string;
-        fact8: number;
-    }): Promise<PosRows<Record<string, unknown>>>;
-    readPosDayCloses2(facts: {
-        id: string;
-    }): Promise<PosRow | null>;
-    writePosDayCloses2(facts: {
-        userId: string;
-        fact1: number;
-        id: string | number | boolean | null;
-    }): Promise<PosRows<Record<string, unknown>>>;
     batch(effects: Effect[]): Promise<unknown>;
 };
 export function createPosDay<Effect extends PosReadEffect>(ports: {
@@ -186,9 +165,7 @@ export function createPosDay<Effect extends PosReadEffect>(ports: {
     forActor(actor: WorkContext): Promise<PosDayUnit<Effect>>;
     nativePosCustomerSearch(actor: WorkContext, query: string): Promise<Array<Record<string, string | number | null>>>;
 }) {
-    const businessDate = (timezone = "Asia/Bangkok", date = new Date(ports.clock.now())) => evaluateBusinessDate(timezone, date);
     function fail(code: string, message: string, status = 409): never { throw ports.error(status, code, message); }
-    const scopeRow = (actor: WorkContext, row: PosRow | null) => domainScopeRow(actor, row, ports.error);
     async function capturePosReceipt(db: PosDayUnit<Effect>, saleId: string) {
         const sale = (await db.readPosSales1({ saleId: saleId }))!;
         if (sale.state !== 'completed')
@@ -288,39 +265,5 @@ export function createPosDay<Effect extends PosReadEffect>(ports: {
         const digest = ports.hash(JSON.stringify({ sources, totals: digestTotals }));
         return { companyId: company, branchId: branch, businessDate: date, currency: str(settings, 'currency'), totals, blockers, sources, pendingPayouts, stripeClearingMinor: num(stripeFunds!, 'n'), digest };
     }
-    async function posDayCommand(db: PosDayUnit<Effect>, actor: WorkContext, op: string, input: unknown) {
-        if (op === 'day.prepare') {
-            ports.require(actor, 'pos.approve');
-            ports.require(actor, 'pos.reports');
-            const p = z.object({ branchId: z.string().min(1), businessDate: z.iso.date() }).parse(input);
-            if (p.businessDate > businessDate())
-                fail('POS_FUTURE_DATE', 'Close only the current or an earlier business date', 422);
-            await assertPosDayWritable(db, actor.companyId, p.branchId, p.businessDate);
-            const report = await posDayReport(db, actor, p.branchId, p.businessDate);
-            if (report.blockers.length)
-                fail('POS_DAY_BLOCKED', report.blockers.map(b => b.message).join(' · '));
-            if (!report.sources.shifts.length)
-                fail('POS_DAY_EMPTY', 'No cash sessions exist for this business date', 422);
-            const close = ports.uuid();
-            await db.writePosDayCloses1({ close: close, companyId: actor.companyId, branchId: p.branchId, businessDate: p.businessDate, currency: report.currency, fact5: JSON.stringify(report), digest: report.digest, userId: actor.userId, fact8: ports.clock.now() });
-            return { id: close, state: 'prepared' };
-        }
-        if (op === 'day.confirm') {
-            ports.require(actor, 'finance.approve');
-            ports.require(actor, 'pos.reports');
-            const p = z.object({ id: z.string().min(1), expectedVersion: z.number().int().positive() }).parse(input);
-            const close = scopeRow(actor, await db.readPosDayCloses2({ id: p.id }));
-            if (close.version !== p.expectedVersion)
-                fail('POS_VERSION_CONFLICT', 'Reload the current close');
-            if (close.state !== 'prepared' || samePerson(actor, close.prepared_by))
-                fail('POS_INDEPENDENT_REVIEW', 'Finance อีกคนต้องยืนยันรายงานปิดวัน');
-            const report = await posDayReport(db, actor, str(close, 'branch_id'), str(close, 'business_date'));
-            if (report.blockers.length || report.digest !== close.source_digest)
-                fail('POS_DAY_CHANGED', 'รายการต้นทางเปลี่ยนหลังเตรียมปิดวัน ให้ตรวจรายการปรับปรุงกับ Finance');
-            await db.writePosDayCloses2({ userId: actor.userId, fact1: ports.clock.now(), id: close.id });
-            return { id: close.id, state: 'confirmed' };
-        }
-        fail('POS_ACTION_UNKNOWN', 'Unknown day close command', 404);
-    }
-    return { capturePosReceipt, posCustomers, createPosCustomer, assertPosDayWritable, posDayReport, posDayCommand };
+    return { capturePosReceipt, posCustomers, createPosCustomer, assertPosDayWritable, posDayReport };
 }

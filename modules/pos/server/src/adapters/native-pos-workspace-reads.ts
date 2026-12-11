@@ -21,7 +21,6 @@ const PMS_SOURCE_REVERSAL = 'pos_workspace_pms_source_reversal';
 const PMS_SOURCE = 'pos_workspace_pms_source';
 const PMS_SOURCE_PROPERTY = 'pos_workspace_pms_source_property';
 const PMS_PROPERTY = 'pos_workspace_pms_property';
-const DAY_CLOSE_LOCK = 'pos_workspace_day_close_lock';
 const OAUTH_STATE_LOCK = 'pos_workspace_oauth_state_lock';
 const ALLOCATED_GROUPS = 'pos_workspace_allocated_groups';
 const ALLOCATED_SOURCES = 'pos_workspace_allocated_sources';
@@ -106,14 +105,6 @@ export async function nativePosPmsPropertyStatement<T = SqlValueRow>(
   return nativePosOne<T>(db, facts.company, PMS_PROPERTY, [
     facts.propertyId, facts.company,
   ]);
-}
-
-/** Day-close row by id with the caller's row lock. */
-export async function nativePosDayCloseLockStatement<T = SqlValueRow>(
-  db: SqlDatabase,
-  id: string,
-): Promise<T | null> {
-  return nativePosOne<T>(db, '', DAY_CLOSE_LOCK, [id]);
 }
 
 /** OAuth state row with the caller's row lock, scoped by Company and user. */

@@ -743,10 +743,6 @@ export type PosUnit<Effect extends PosEffect> = {
     assertProductionModuleEnabled(arg0: string, arg1: "pos"): Promise<void>;
     workContextGuards(arg0: WorkContext, arg1: string): Effect[];
     iamMutationGuards(arg0: WorkContext, arg1: string): Effect[];
-    posDayCommand(arg0: WorkContext, arg1: string, arg2: unknown): Promise<{
-        id: string | number | boolean | null;
-        state: string;
-    }>;
     createPosCustomer(arg0: WorkContext, arg1: unknown): Promise<{
         id: `${string}-${string}-${string}-${string}-${string}`;
         name: string;
@@ -1220,8 +1216,6 @@ export function createPosApplication<Effect extends PosEffect>(ports: {
             input = { id: sale.id, expectedVersion: request.sale_version, propertyId: request.property_id, expectedPropertyVersion: request.property_version, reason: request.reason, restockLineIds: json<string[]>(request.restock_line_ids_json) };
             op = 'sale.reverse_room_charge';
         }
-        if (op.startsWith('day.'))
-            return db.posDayCommand(actor, op, input);
         if (op === 'customer.create')
             return db.createPosCustomer(actor, input);
         if (op === 'connection.create' || op === 'connection.refresh') {

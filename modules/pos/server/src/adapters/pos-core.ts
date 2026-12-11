@@ -21,7 +21,7 @@ import { ApiError } from "@erpx/platform-runtime-server/public/http";
 import { applyPosRoomCharge, reversePosRoomCharge } from "../../../../pms/server/src/public/pms";
 import { assertProductionModuleEnabled } from "@erpx/pms-server/public/feature-availability";
 import {snapshotMoney,snapshotMoneyCarry,snapshotMoneyReversal} from '@erpx/finance-server/public/company-money';
-import { capturePosReceipt, createPosCustomer, posDayCommand, assertPosDayWritable } from "@erpx/pos-server/adapters/pos-daily";
+import { capturePosReceipt, createPosCustomer, assertPosDayWritable } from "@erpx/pos-server/adapters/pos-daily";
 import type { SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";
 import { createPosApplication, type PosUnit, type PosRepository, type PosRow } from "@erpx/pos-server/application/pos-core";
 import { withPosPurchasedCommand, posPackageEnforcementMode } from "@erpx/pos-server/adapters/purchase-boundary";
@@ -544,7 +544,6 @@ function unit(db: SqlDatabase): PosUnit<SqlStatement> {
         assertProductionModuleEnabled: (arg0: string, arg1: "pos") => assertProductionModuleEnabled(db, arg0, arg1),
         workContextGuards: (arg0: WorkContext, arg1: string) => workContextGuards(db, arg0, arg1),
         iamMutationGuards: (arg0: WorkContext, arg1: string) => iamMutationGuards(db, arg0, arg1),
-        posDayCommand: (arg0: WorkContext, arg1: string, arg2: unknown) => posDayCommand(db, arg0, arg1, arg2),
         createPosCustomer: (arg0: WorkContext, arg1: unknown) => createPosCustomer(db, arg0, arg1),
         requirePosImageSource: (arg0: WorkContext, arg1: string, arg2: string, arg3: string) => requirePosImageSource(db, arg0, arg1, arg2, arg3),
         assertPosDayWritable: (arg0: string, arg1: string, arg2: string) => assertPosDayWritable(db, arg0, arg1, arg2),

@@ -2,16 +2,11 @@ import { nativePosRun } from './native-owner-write';
 import { nativePosSaleByIdStatement, nativePosSettingsCurrencyStatement } from './native-pos-core-statement';
 import { nativePosDayClosesStatement, nativePosDaySalesStatement, nativePosDayShiftsStatement, nativePosDayPaymentsStatement, nativePosDayRefundsStatement, nativePosDayRefundPaymentsStatement, nativePosDayStockMovesStatement, nativePosDayFulfillmentsStatement, nativePosDayCashMovementsStatement, nativePosDaySettlementsStatement } from './native-pos-day-report';
 import { nativePosDayPlannerLinesStatement, nativePosDayPlannerPaymentsStatement } from './native-pos-sale-child';
-import { nativePosDayCloseLockStatement, nativePosPmsSourceStatement } from './native-pos-workspace-reads';
+import { nativePosPmsSourceStatement } from './native-pos-workspace-reads';
 import 'server-only';
 import { createHash } from 'node:crypto';
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import type { SqlDatabase } from "@erpx/platform-runtime-server/public/runtime/types";
-/** Day-close writes are owned by the native axum service; the retained TS
- * planner must never write them. Fail closed rather than fake a durable write. */
-function requireNativeDayClose(): never {
-    throw Object.assign(new Error('POS day-close writes require the native owner service.'), { code: 'POS_NATIVE_DAY_CLOSE_REQUIRED', status: 503 });
-}
 import { requirePermission } from "@erpx/identity-access-server/public/iam-permissions";
 import type { SqlStatement } from "@erpx/platform-runtime-server/public/runtime/types";
 import { nativePosCustomerSearch } from "@erpx/pos-server/adapters/native_customer_search/client";
@@ -107,11 +102,7 @@ function unit(db: SqlDatabase): PosDayUnit<SqlStatement> {
             company: string;
         }) => nativePosDaySettlementsStatement(db, facts.company),
         readFinanceJournalLines3: facts => PosDayFinanceFacts(db).readFinanceJournalLines3(facts),
-        writePosDayCloses1: () => requireNativeDayClose(),
-        readPosDayCloses2: (facts: {
-            id: string;
-        }) => nativePosDayCloseLockStatement(db, facts.id),
-        writePosDayCloses2: () => requireNativeDayClose(), batch: effects => db.batch(effects)
+        batch: effects => db.batch(effects)
     };
 }
 const application = createPosDay<SqlStatement>({ clock: { now: () => Date.now() }, uuid: randomUUID, hash: value => createHash("sha256").update(value).digest("hex"), environment: key => process.env[key], require: requirePermission, error: (status, code, message) => new ApiError(status, code, message), forActor: async (actor) => unit((await holdingResources(actor.holdingId)).write), nativePosCustomerSearch: nativePosCustomerSearch as never });
@@ -120,5 +111,4 @@ export async function posCustomers(db: SqlDatabase, actor: WorkContext, query = 
 export function createPosCustomer(db: SqlDatabase, actor: WorkContext, input: unknown) { return application.createPosCustomer(unit(db), actor, input); }
 export function assertPosDayWritable(db: SqlDatabase, company: string, branch: string, date: string) { return application.assertPosDayWritable(unit(db), company, branch, date); }
 export async function posDayReport(db: SqlDatabase, actor: WorkContext, branch: string, date: string) { requirePermission(actor, "pos.reports"); await requirePosReportingPurchase(db, actor); return application.posDayReport(unit(db), actor, branch, date); }
-export function posDayCommand(db: SqlDatabase, actor: WorkContext, op: string, input: unknown) { return application.posDayCommand(unit(db), actor, op, input); }
 export type { PosReceiptSnapshot };

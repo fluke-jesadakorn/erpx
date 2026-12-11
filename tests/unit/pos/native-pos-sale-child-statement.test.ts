@@ -209,7 +209,7 @@ describe('native POS sale-child detail read bridge', () => {
     expect(daily).not.toContain('${pmsProjectionSources.pms_sources}');
     expect(daily).toContain('nativePosPmsSourceStatement(db, facts.fact0)');
     expect(daily).not.toContain('SELECT * FROM pos_day_closes WHERE id=? FOR UPDATE');
-    expect(daily).toContain('nativePosDayCloseLockStatement(db, facts.id)');
+    expect(daily).not.toContain('nativePosDayCloseLockStatement');
     expect(pos).not.toContain('${pmsProjectionSources.pms_sources}');
     expect(pos).toContain('nativePosPmsSourceReversalStatement(db, facts)');
     expect(core).not.toContain('SELECT * FROM pos_sales WHERE id=? FOR UPDATE');

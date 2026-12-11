@@ -9,8 +9,10 @@ import { nativePosAll, nativePosOne } from './native-owner-write';
  * (`erpx-server-pos::adapters::day_report_reads`); this bridge sends only a
  * typed kind and positional values. The caller executes the statement on its
  * own unit, so no TypeScript SQL, mirror or fallback reader remains for this
- * family. The lock-bearing `readPosDayCloses2` (`FOR UPDATE`) and the PMS
- * point-lookup `readPmsSources1` stay inline and are not part of this family.
+ * family. The PMS point-lookup `readPmsSources1` stays inline and is not
+ * part of this family; the lock-bearing day-close read retired with the
+ * TS day-close command (the route serves day ops only from the native
+ * day router).
  */
 
 const DAY_CLOSES = 'pos_day_report_day_closes';
