@@ -9,9 +9,15 @@
 //! quote issuance ([`public_quote`]), public offers
 //! ([`public_offers`]), Stripe payment settlement
 //! ([`reconcile_booking_payment`]) and its status read
-//! ([`booking_payment_status`]) are landed with their PostgreSQL adapter;
-//! composition still binds the purchase wrapper, the Stripe transports,
-//! the settle-existing guard and the Finance money capture/effects.
+//! ([`booking_payment_status`]) are landed with their PostgreSQL adapter.
+//! Composition binds the Stripe checkout creator and reader (including
+//! the verified `payment_intent.succeeded` time lookup) and the Finance
+//! money capture on the pooled public mounts; the retained new-work /
+//! settle-existing purchase wrapper and the snapshot
+//! receipt-allocation hydrate step remain caller-side gaps. Change
+//! settlement rides the same reconcile when a payment's purpose is
+//! `change`; the change quote/confirm creators have no native producer
+//! yet (see the booking-change state lane note in its adapter).
 pub use crate::adapters::booking_postgres::{
     PgPmsBookingMailRepository, drain_booking_mail_turn, queue_booking_mail_on_postgres,
 };

@@ -1,7 +1,7 @@
 "use client";
 import type {FormEvent,ReactNode} from "react";
 import {Button,Field,FormLayout,InlineNotice,Select,TextArea,TextInput} from "@erpx/platform-ui/components/foundation";
-import type {talentWorkspace} from "@erpx/talent-server/public/talent";
+import type {NativeTalentPageWorkspace} from "@erpx/talent-ui/public/native-talent-page";
 import type {nativeTalentDetailPage} from "@erpx/talent-server/public/native-talent-detail-page";
 import {talentCommandAllowed,type TalentPurchases} from "@erpx/talent-ui/lib/command";
 import {TalentEditor} from "@erpx/talent-ui/components/talent-editor";
@@ -16,7 +16,7 @@ function Reason(){return <Field appearance="standard">Reason<TextArea appearance
 function Action({title,action,entity="application",id,version,send,busy,error,visible,owners}:{title:string;action:string;entity?:string;id:string;version:number;send:Send;busy:boolean;error:string;visible:boolean;owners?:Row[]}){
  return <TalentEditor title={title} busy={busy} error={error} visible={visible}><FormLayout className="ui-form-grid" onSubmit={event=>{event.preventDefault();void send({entity,id,action,expectedVersion:version,...values(event)},event.currentTarget);}}><Reason/>{action==="accept-offer"&&<Field appearance="standard">Acceptance evidence<TextArea appearance="standard" name="acceptanceEvidence" required minLength={3}/></Field>}{action==="reassign"&&<Field appearance="standard">Eligible application owner<Select appearance="standard" name="ownerId" required>{owners?.map(owner=><option key={String(owner.id)} value={String(owner.id)}>{String(owner.name)}</option>)}</Select></Field>}<Submit>{title}</Submit></FormLayout></TalentEditor>;
 }
-export function TalentConsole({recordOnly=false,base,data,detail}:{recordOnly?:boolean;base:string;data?:Awaited<ReturnType<typeof talentWorkspace>>;detail?:Awaited<ReturnType<typeof nativeTalentDetailPage>>}){
+export function TalentConsole({recordOnly=false,base,data,detail}:{recordOnly?:boolean;base:string;data?:NativeTalentPageWorkspace;detail?:Awaited<ReturnType<typeof nativeTalentDetailPage>>}){
  const language=useAccountPreferences()?.preference?.language;
  const purchases:TalentPurchases=data?.purchases??detail?.purchases,{send,retry,busy,error,notice,uncertain}=useTalentCommand(base,purchases,detail?String(detail.application.id):undefined),a=detail?.application,p=detail?.proposal,o=detail?.offer,canWrite=(data?.canWrite??detail?.canWrite)===true,actorId=data?.actorId??detail?.actorId,canReview=data?.canReview??detail?.canReview;
  const allowed=(entity:string,action?:string)=>canWrite&&talentCommandAllowed({entity,action},purchases),independent=(row:Row)=>!!canReview&&row.created_by!==actorId&&row.submitted_by!==actorId;

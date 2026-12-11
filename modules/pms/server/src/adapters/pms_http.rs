@@ -70,6 +70,40 @@ pub struct PmsHttpPublicQuoteRequest<'a> {
     pub raw: serde_json::Value,
 }
 
+/// One unauthenticated public-booking offers request. Transport facts
+/// only: the registered Holding target, the bounded `search` value
+/// forwarded untouched for the backend pricing owner and the optional
+/// bounded `propertyId` selector.
+pub struct PmsHttpPublicOffersRequest<'a> {
+    pub host: &'a str,
+    pub holding_slug: &'a str,
+    pub headers: &'a HeaderMap,
+    pub search: serde_json::Value,
+    pub property_id: Option<String>,
+}
+
+/// One unauthenticated public-booking payment-status poll. Transport
+/// facts only: the registered Holding target and the bounded attempt
+/// token (already capped at the native 200-char limit at ingress).
+pub struct PmsHttpBookingPaymentStatusRequest<'a> {
+    pub host: &'a str,
+    pub holding_slug: &'a str,
+    pub headers: &'a HeaderMap,
+    pub attempt: String,
+}
+
+/// One unauthenticated public reservation creation. Transport facts
+/// only: the registered Holding target, the bounded `Idempotency-Key`
+/// header and the JSON body forwarded untouched for the backend owner
+/// (its request schema still gates every field).
+pub struct PmsHttpCreateReservationRequest<'a> {
+    pub host: &'a str,
+    pub holding_slug: &'a str,
+    pub headers: &'a HeaderMap,
+    pub raw: serde_json::Value,
+    pub idempotency_key: String,
+}
+
 #[derive(Clone, Debug)]
 pub struct PmsHttpResponse {
     /// Owner read data. The backend adds the validated current context.
@@ -148,6 +182,49 @@ pub trait PmsHttpBackend: Send + Sync {
                 FailureKind::Unavailable,
                 "PMS_PUBLIC_QUOTE_UNAVAILABLE",
                 "The native public booking quote is unavailable.",
+            ))
+        })
+    }
+    /// Public-booking offers (availability). Composition opts in
+    /// explicitly; the default fails closed until a backend does so.
+    fn public_offers<'a>(
+        &'a self,
+        _request: PmsHttpPublicOffersRequest<'a>,
+    ) -> PmsHttpFuture<'a, PmsHttpResponse> {
+        Box::pin(async {
+            Err(BusinessError::new(
+                FailureKind::Unavailable,
+                "PMS_PUBLIC_OFFERS_UNAVAILABLE",
+                "The native public booking offers are unavailable.",
+            ))
+        })
+    }
+    /// Public-booking payment-status poll (settlement reconcile plus
+    /// status read). Composition opts in explicitly; the default fails
+    /// closed until a backend does so.
+    fn booking_payment_status<'a>(
+        &'a self,
+        _request: PmsHttpBookingPaymentStatusRequest<'a>,
+    ) -> PmsHttpFuture<'a, PmsHttpResponse> {
+        Box::pin(async {
+            Err(BusinessError::new(
+                FailureKind::Unavailable,
+                "PMS_BOOKING_PAYMENT_STATUS_UNAVAILABLE",
+                "The native booking payment status is unavailable.",
+            ))
+        })
+    }
+    /// Public reservation creation. Composition opts in explicitly;
+    /// the default fails closed until a backend does so.
+    fn create_reservation<'a>(
+        &'a self,
+        _request: PmsHttpCreateReservationRequest<'a>,
+    ) -> PmsHttpFuture<'a, PmsHttpResponse> {
+        Box::pin(async {
+            Err(BusinessError::new(
+                FailureKind::Unavailable,
+                "PMS_PUBLIC_RESERVATION_UNAVAILABLE",
+                "The native public reservation creation is unavailable.",
             ))
         })
     }
@@ -560,6 +637,111 @@ pub fn parse_public_quote_command(
     Ok((property_id.to_owned(), rooms))
 }
 
+fn public_offers_malformed() -> BusinessError {
+    BusinessError::invalid(
+        "PMS_PUBLIC_OFFERS_REQUEST_INVALID",
+        "Use one bounded public offers request.",
+    )
+}
+
+/// Bounded transport parser for the public-booking offers ingress,
+/// mirroring the retained `{search, propertyId?}` shape: `search` is
+/// forwarded untouched for the backend search schema and `propertyId`
+/// is capped at 128 scalars when present.
+pub fn parse_public_offers_command(
+    bytes: &[u8],
+) -> Result<(serde_json::Value, Option<String>), BusinessError> {
+    if bytes.is_empty() || bytes.len() > BODY_LIMIT {
+        return Err(public_offers_malformed());
+    }
+    let value: serde_json::Value =
+        serde_json::from_slice(bytes).map_err(|_| public_offers_malformed())?;
+    let search = value
+        .get("search")
+        .cloned()
+        .ok_or_else(public_offers_malformed)?;
+    let property_id = match value.get("propertyId") {
+        None => None,
+        Some(raw) => Some(
+            raw.as_str()
+                .filter(|property_id| !property_id.is_empty() && cp_len(property_id) <= 128)
+                .ok_or_else(public_offers_malformed)?
+                .to_owned(),
+        ),
+    };
+    Ok((search, property_id))
+}
+
+fn booking_payment_status_malformed() -> BusinessError {
+    BusinessError::invalid(
+        "PMS_BOOKING_PAYMENT_STATUS_REQUEST_INVALID",
+        "Use one bounded booking payment-status poll.",
+    )
+}
+
+/// Bounded transport parser for the payment-status poll query: exactly
+/// one non-empty `attempt` value, capped at the native 200-char token
+/// limit with no whitespace or control characters (mirroring the
+/// retained public route poll guard).
+pub fn parse_booking_payment_status_attempt(
+    query: Option<&str>,
+) -> Result<String, BusinessError> {
+    let query = query.ok_or_else(booking_payment_status_malformed)?;
+    if query.len() > QUERY_LIMIT {
+        return Err(booking_payment_status_malformed());
+    }
+    let mut attempt: Option<String> = None;
+    for pair in query.split('&') {
+        if pair.is_empty() {
+            continue;
+        }
+        let (name, value) = pair.split_once('=').unwrap_or((pair, ""));
+        let name = percent_decode(name).map_err(|_| booking_payment_status_malformed())?;
+        if name != "attempt" || attempt.is_some() {
+            return Err(booking_payment_status_malformed());
+        }
+        let value = percent_decode(value).map_err(|_| booking_payment_status_malformed())?;
+        attempt = Some(value);
+    }
+    let attempt = attempt.ok_or_else(booking_payment_status_malformed)?;
+    if attempt.is_empty()
+        || attempt.len() > 200
+        || attempt.chars().any(|ch| ch.is_whitespace() || ch.is_control())
+    {
+        return Err(booking_payment_status_malformed());
+    }
+    Ok(attempt)
+}
+
+fn create_reservation_malformed() -> BusinessError {
+    BusinessError::invalid(
+        "PMS_PUBLIC_RESERVATION_REQUEST_INVALID",
+        "Use one bounded public reservation request.",
+    )
+}
+
+/// Bounded transport parser for reservation creation: the JSON body
+/// must be one object (the backend request schema gates its fields)
+/// and the idempotency key must be present and bounded (the backend
+/// UUID rule still gates its shape).
+pub fn parse_create_reservation_command(
+    bytes: &[u8],
+    idempotency_key: Option<&str>,
+) -> Result<(serde_json::Value, String), BusinessError> {
+    if bytes.is_empty() || bytes.len() > BODY_LIMIT {
+        return Err(create_reservation_malformed());
+    }
+    let value: serde_json::Value =
+        serde_json::from_slice(bytes).map_err(|_| create_reservation_malformed())?;
+    if value.as_object().is_none() {
+        return Err(create_reservation_malformed());
+    }
+    let key = idempotency_key
+        .filter(|key| !key.is_empty() && key.len() <= 200)
+        .ok_or_else(create_reservation_malformed)?;
+    Ok((value, key.to_owned()))
+}
+
 fn front_desk_selection(request: &Request) -> Result<PmsFrontDeskSelection, BusinessError> {
     let Some(query) = request.uri().query() else {
         return Ok(PmsFrontDeskSelection::default());
@@ -757,6 +939,18 @@ pub fn pms_http_router(targets: Vec<PmsHttpTarget>) -> Result<Router, BusinessEr
             post(public_quote_command),
         )
         .route(
+            "/api/v1/holdings/{holding_slug}/pms/public-booking/offers",
+            post(public_offers_command),
+        )
+        .route(
+            "/api/v1/holdings/{holding_slug}/pms/public-booking/reservations",
+            post(create_reservation_command),
+        )
+        .route(
+            "/api/v1/holdings/{holding_slug}/pms/public-booking/payment-status",
+            get(booking_payment_status_read),
+        )
+        .route(
             "/api/v1/holdings/{holding_slug}/pms/command-plan",
             post(plan_read),
         )
@@ -944,9 +1138,135 @@ async fn public_quote_command(
     }
 }
 
+fn public_booking_json_origin(
+    headers: &HeaderMap,
+    target: &PmsHttpTarget,
+    malformed: fn() -> BusinessError,
+) -> Result<(), BusinessError> {
+    if unique_header(headers, header::ORIGIN)? != Some(target.origin.as_str()) {
+        return Err(origin_forbidden());
+    }
+    if !unique_header(headers, header::CONTENT_TYPE)?.is_some_and(|value| {
+        value
+            .split(';')
+            .next()
+            .is_some_and(|value| value.trim().eq_ignore_ascii_case("application/json"))
+    }) {
+        return Err(malformed());
+    }
+    Ok(())
+}
+
+async fn public_offers_command(
+    State(state): State<Arc<PmsHttpState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    let result = async move {
+        let target = target(&state, request.headers(), &slug)?;
+        public_booking_json_origin(request.headers(), target, public_offers_malformed)?;
+        if request.uri().query().is_some() {
+            return Err(public_offers_malformed());
+        }
+        let headers = request.headers().clone();
+        let bytes = to_bytes(request.into_body(), BODY_LIMIT)
+            .await
+            .map_err(|_| public_offers_malformed())?;
+        let (search, property_id) = parse_public_offers_command(&bytes)?;
+        target
+            .backend
+            .public_offers(PmsHttpPublicOffersRequest {
+                host: &target.host,
+                holding_slug: &target.holding_slug,
+                headers: &headers,
+                search,
+                property_id,
+            })
+            .await
+    }
+    .await;
+    match result {
+        Ok(reply) => bounded(reply.value()),
+        Err(error) => error_response(error),
+    }
+}
+
+async fn create_reservation_command(
+    State(state): State<Arc<PmsHttpState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    let result = async move {
+        let target = target(&state, request.headers(), &slug)?;
+        public_booking_json_origin(
+            request.headers(),
+            target,
+            create_reservation_malformed,
+        )?;
+        if request.uri().query().is_some() {
+            return Err(create_reservation_malformed());
+        }
+        let headers = request.headers().clone();
+        let idempotency_key =
+            unique_header(&headers, HeaderName::from_static("idempotency-key"))?.map(str::to_owned);
+        let bytes = to_bytes(request.into_body(), BODY_LIMIT)
+            .await
+            .map_err(|_| create_reservation_malformed())?;
+        let (raw, idempotency_key) =
+            parse_create_reservation_command(&bytes, idempotency_key.as_deref())?;
+        target
+            .backend
+            .create_reservation(PmsHttpCreateReservationRequest {
+                host: &target.host,
+                holding_slug: &target.holding_slug,
+                headers: &headers,
+                raw,
+                idempotency_key,
+            })
+            .await
+    }
+    .await;
+    match result {
+        Ok(reply) => bounded(reply.value()),
+        Err(error) => error_response(error),
+    }
+}
+
+async fn booking_payment_status_read(
+    State(state): State<Arc<PmsHttpState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    let result = async move {
+        let target = target(&state, request.headers(), &slug)?;
+        let attempt = parse_booking_payment_status_attempt(request.uri().query())?;
+        let headers = request.headers().clone();
+        let _ = to_bytes(request.into_body(), 0)
+            .await
+            .map_err(|_| booking_payment_status_malformed())?;
+        target
+            .backend
+            .booking_payment_status(PmsHttpBookingPaymentStatusRequest {
+                host: &target.host,
+                holding_slug: &target.holding_slug,
+                headers: &headers,
+                attempt,
+            })
+            .await
+    }
+    .await;
+    match result {
+        Ok(reply) => bounded(reply.value()),
+        Err(error) => error_response(error),
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{parse_refund_command, plan_read_command};
+    use super::{
+        parse_booking_payment_status_attempt, parse_create_reservation_command,
+        parse_public_offers_command, parse_refund_command, plan_read_command,
+    };
 
     #[test]
     fn read_plan_accepts_zero_bind_kinds() {
@@ -1030,5 +1350,90 @@ mod tests {
         assert_eq!(action, "approve");
         let (action, _) = parse_refund_command(br#"{"action":"finance"}"#).expect("finance shape");
         assert_eq!(action, "finance");
+    }
+
+    #[test]
+    fn public_offers_parser_bounds_property_and_requires_search() {
+        let (search, property_id) =
+            parse_public_offers_command(br#"{"search":{"arrival":"2026-01-01"}}"#)
+                .expect("search only");
+        assert_eq!(search["arrival"], "2026-01-01");
+        assert_eq!(property_id, None);
+        let (_, property_id) = parse_public_offers_command(
+            br#"{"search":{},"propertyId":"hotel-1"}"#,
+        )
+        .expect("with property");
+        assert_eq!(property_id.as_deref(), Some("hotel-1"));
+        for body in [
+            br#"{"propertyId":"hotel-1"}"#.as_slice(),
+            br#"{"search":{},"propertyId":""}"#.as_slice(),
+            br#"{"search":{},"propertyId":7}"#.as_slice(),
+            br#"[]"#.as_slice(),
+        ] {
+            assert_eq!(
+                parse_public_offers_command(body)
+                    .expect_err("malformed offers")
+                    .code,
+                "PMS_PUBLIC_OFFERS_REQUEST_INVALID"
+            );
+        }
+        let long = format!(r#"{{"search":{{}},"propertyId":"{}"}}"#, "x".repeat(129));
+        assert_eq!(
+            parse_public_offers_command(long.as_bytes())
+                .expect_err("oversized property")
+                .code,
+            "PMS_PUBLIC_OFFERS_REQUEST_INVALID"
+        );
+    }
+
+    #[test]
+    fn payment_status_attempt_parser_requires_one_bounded_token() {
+        assert_eq!(
+            parse_booking_payment_status_attempt(Some("attempt=abc.def")).expect("one attempt"),
+            "abc.def"
+        );
+        for query in [
+            None,
+            Some(""),
+            Some("attempt="),
+            Some("attempt=a&attempt=b"),
+            Some("other=a"),
+            Some("attempt=a%20b"),
+        ] {
+            assert_eq!(
+                parse_booking_payment_status_attempt(query)
+                    .expect_err("malformed poll")
+                    .code,
+                "PMS_BOOKING_PAYMENT_STATUS_REQUEST_INVALID",
+                "{query:?}"
+            );
+        }
+        let long = format!("attempt={}", "x".repeat(201));
+        assert_eq!(
+            parse_booking_payment_status_attempt(Some(&long))
+                .expect_err("oversized attempt")
+                .code,
+            "PMS_BOOKING_PAYMENT_STATUS_REQUEST_INVALID"
+        );
+    }
+
+    #[test]
+    fn create_reservation_parser_requires_object_and_key() {
+        let (raw, key) = parse_create_reservation_command(br#"{"propertyId":"h1"}"#, Some("k1"))
+            .expect("object and key");
+        assert_eq!(raw["propertyId"], "h1");
+        assert_eq!(key, "k1");
+        for (body, key) in [
+            (br#"[]"#.as_slice(), Some("k1")),
+            (br#"{"propertyId":"h1"}"#.as_slice(), None),
+            (br#"{"propertyId":"h1"}"#.as_slice(), Some("")),
+        ] {
+            assert_eq!(
+                parse_create_reservation_command(body, key)
+                    .expect_err("malformed create")
+                    .code,
+                "PMS_PUBLIC_RESERVATION_REQUEST_INVALID"
+            );
+        }
     }
 }

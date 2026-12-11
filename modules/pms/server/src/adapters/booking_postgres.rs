@@ -124,6 +124,13 @@ impl<'a> PgPmsBookingMailRepository<'a> {
         Self { connection }
     }
 
+    /// Caller-unit connection for a composition-bound effect port (the
+    /// Finance money capture) that must run on this same unit; the
+    /// adapter itself still issues no statement through it.
+    pub fn connection_mut(&mut self) -> &mut PgConnection {
+        self.connection
+    }
+
     async fn property(&mut self, property_id: &str) -> Result<PmsPropertyRow, Error> {
         let row = sqlx::query(
             "SELECT id,company_id,branch_id,name,business_date,state,config_json,version \

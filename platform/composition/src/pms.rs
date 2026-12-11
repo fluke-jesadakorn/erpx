@@ -11,12 +11,24 @@ use erpx_identity_access_server::public::{
     },
     work_context::{ExpectedWorkSelection, HoldingWorkspaceRequest, WorkScopeKind},
 };
-use erpx_pms_server::public::booking::{
-    PgPmsBookingMailRepository, PmsBookingMailCipher, PmsBookingMailConfig, PmsBookingMailKind,
-    PmsBookingMailRepository, PmsBookingPurchaseGuard, PmsPublicBookingCheckoutFacts,
-    PmsPublicBookingPaymentIntentFacts, PmsPublicBookingStripeReader, PublicBookingPaymentStatus,
-    PublicQuoteResponse, booking_payment_status, public_quote, queue_booking_mail_on_postgres,
+use erpx_finance_server::public::money_snapshot::{MoneySnapshotInput, lock_money_snapshot_sources};
+use erpx_finance_server::public::pms_money_capture::{
+    FinancePmsMoneyCaptureRepository, PgFinancePmsMoneyCapture,
 };
+use erpx_pms_server::public::booking::{
+    PgPmsBookingMailRepository, PmsBookingCatalog, PmsBookingEmailClaim, PmsBookingEmailRow,
+    PmsBookingMailCipher, PmsBookingMailConfig, PmsBookingMailFacts, PmsBookingMailKind,
+    PmsBookingMailRepository, PmsBookingPurchaseGuard, PmsBookingTokenRef, PmsBookingTokenRow,
+    PmsPosConnection, PmsPublicBookingAllocationInsert, PmsPublicBookingChangeRow,
+    PmsPublicBookingCheckoutFacts, PmsPublicBookingCheckoutRequest,
+    PmsPublicBookingCheckoutSession, PmsPublicBookingPaymentInsert, PmsPublicBookingPaymentIntentFacts,
+    PmsPublicBookingPaymentRow, PmsPublicBookingReceipt, PmsPublicBookingRefundSourceRow,
+    PmsPublicBookingRepository, PmsPublicBookingSnapshot, PmsPublicBookingStripe,
+    PmsPublicBookingStripeReader, PmsPublicOffersHotel, PublicBookingPaymentStatus,
+    PublicBookingResponse, PublicQuoteResponse, booking_payment_status, create_public_reservation,
+    public_offers, public_quote, queue_booking_mail_on_postgres,
+};
+use erpx_pms_server::public::money_capture::PmsMoneyQuote;
 use erpx_pms_server::public::front_desk::{
     PgPmsFrontDeskRead, PmsFrontDeskSelection, lock_front_desk_sources, pms_front_desk,
 };
@@ -27,7 +39,8 @@ use erpx_pms_server::public::guest_account::{
     pms_guest_account,
 };
 use erpx_pms_server::public::pms_http::{
-    PmsHttpBackend, PmsHttpFrontDeskRequest, PmsHttpFuture, PmsHttpPublicQuoteRequest,
+    PmsHttpBackend, PmsHttpBookingPaymentStatusRequest, PmsHttpCreateReservationRequest,
+    PmsHttpFrontDeskRequest, PmsHttpFuture, PmsHttpPublicOffersRequest, PmsHttpPublicQuoteRequest,
     PmsHttpReadRequest, PmsHttpRefundContextRequest, PmsHttpRefundRequest, PmsHttpResponse,
     PmsRefundContextSelection,
 };
@@ -64,7 +77,7 @@ use erpx_pms_server::public::reservation::{
 };
 use erpx_pms_server::public::room_board::{
     PgPmsBoardRead, PmsBoardActor, PmsBoardEntitlement, PmsBoardEntitlementPort, PmsBoardSelection,
-    PmsRecord, PmsStaff, PmsStaffDirectory, pms_room_board,
+    PmsPropertyRow, PmsRecord, PmsStaff, PmsStaffDirectory, pms_room_board,
 };
 use erpx_pms_server::public::room_command::{
     PgPmsRoomCommandRepository, PmsRoomAssigneeScopePort, PmsRoomCommandActor,
@@ -88,6 +101,7 @@ use erpx_platform_runtime_server::public::postgres::{
 };
 use erpx_platform_shared_server::public::{
     AssignmentId, BusinessError, Clock, CommandKey, CompanyId, FailureKind, HoldingId,
+    TimestampMillis,
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
 use ring::aead::{AES_256_GCM, Aad, LessSafeKey, Nonce, UnboundKey};
@@ -863,6 +877,375 @@ impl PmsBookingMailCipher for PmsBookingMailCipherImpl {
     }
 }
 
+/// Clock adapter for the Finance capture producer, which takes its
+/// clock by value while the PMS service holds it in an `Arc`.
+struct BookingCaptureClock<C>(Arc<C>);
+
+impl<C: Clock> Clock for BookingCaptureClock<C> {
+    fn now(&self) -> TimestampMillis {
+        self.0.now()
+    }
+}
+
+/// Booking repository wrapper binding the one effect the PMS adapter
+/// cannot own: the Finance money-snapshot capture
+/// (`PgFinancePmsMoneyCapture` behind `lock_money_snapshot_sources`, the
+/// shape `public/money_capture.rs` prescribes for composition). Every
+/// other method delegates unchanged to the PMS PostgreSQL adapter on
+/// the same caller unit, so a capture failure rolls the whole booking
+/// unit back instead of dropping snapshots silently. An empty batch
+/// stays a no-op, exactly as the adapter's fail-closed leg did.
+struct CapturingBookingRepository<'a, C> {
+    inner: PgPmsBookingMailRepository<'a>,
+    clock: Arc<C>,
+}
+
+impl<'a, C: Clock + Send + Sync + 'static> CapturingBookingRepository<'a, C> {
+    fn new(inner: PgPmsBookingMailRepository<'a>, clock: Arc<C>) -> Self {
+        Self { inner, clock }
+    }
+}
+
+impl<C: Clock + Send + Sync + 'static> PmsBookingMailRepository for CapturingBookingRepository<'_, C> {
+    type Error = Error;
+
+    fn load_mail_facts<'a>(
+        &'a mut self,
+        property_id: &'a str,
+        reservation_id: &'a str,
+    ) -> erpx_pms_server::public::room_board::PmsBoardFuture<'a, PmsBookingMailFacts, Self::Error> {
+        self.inner.load_mail_facts(property_id, reservation_id)
+    }
+
+    fn insert_token<'a>(
+        &'a mut self,
+        row: &'a PmsBookingTokenRow,
+    ) -> erpx_pms_server::public::room_board::PmsBoardFuture<'a, (), Self::Error> {
+        self.inner.insert_token(row)
+    }
+
+    fn insert_email<'a>(
+        &'a mut self,
+        row: &'a PmsBookingEmailRow,
+    ) -> erpx_pms_server::public::room_board::PmsBoardFuture<'a, (), Self::Error> {
+        self.inner.insert_email(row)
+    }
+
+    fn claim_next_email<'a>(
+        &'a mut self,
+        lease_until: i64,
+        now: i64,
+    ) -> erpx_pms_server::public::room_board::PmsBoardFuture<'a, Option<PmsBookingEmailClaim>, Self::Error> {
+        self.inner.claim_next_email(lease_until, now)
+    }
+
+    fn renew_token<'a>(
+        &'a mut self,
+        token_id: &'a str,
+        expires_at: i64,
+    ) -> erpx_pms_server::public::room_board::PmsBoardFuture<'a, (), Self::Error> {
+        self.inner.renew_token(token_id, expires_at)
+    }
+
+    fn mark_sent<'a>(
+        &'a mut self,
+        id: &'a str,
+        now: i64,
+    ) -> erpx_pms_server::public::room_board::PmsBoardFuture<'a, (), Self::Error> {
+        self.inner.mark_sent(id, now)
+    }
+
+    fn mark_retry<'a>(
+        &'a mut self,
+        id: &'a str,
+        state: &'a str,
+        next_attempt_at: i64,
+    ) -> erpx_pms_server::public::room_board::PmsBoardFuture<'a, (), Self::Error> {
+        self.inner.mark_retry(id, state, next_attempt_at)
+    }
+
+    fn mark_blocked<'a>(
+        &'a mut self,
+        id: &'a str,
+        code: &'a str,
+        next_attempt_at: i64,
+    ) -> erpx_pms_server::public::room_board::PmsBoardFuture<'a, (), Self::Error> {
+        self.inner.mark_blocked(id, code, next_attempt_at)
+    }
+
+    fn prune_rate_limits<'a>(
+        &'a mut self,
+        oldest_bucket: i64,
+    ) -> erpx_pms_server::public::room_board::PmsBoardFuture<'a, (), Self::Error> {
+        self.inner.prune_rate_limits(oldest_bucket)
+    }
+
+    fn bump_rate_limit<'a>(
+        &'a mut self,
+        key_hash: &'a str,
+        bucket: i64,
+    ) -> erpx_pms_server::public::room_board::PmsBoardFuture<'a, i64, Self::Error> {
+        self.inner.bump_rate_limit(key_hash, bucket)
+    }
+
+    fn read_access_token<'a>(
+        &'a mut self,
+        token_hash: &'a str,
+        now: i64,
+    ) -> erpx_pms_server::public::room_board::PmsBoardFuture<'a, Option<PmsBookingTokenRef>, Self::Error> {
+        self.inner.read_access_token(token_hash, now)
+    }
+}
+
+impl<C: Clock + Send + Sync + 'static> PmsPublicBookingRepository for CapturingBookingRepository<'_, C> {
+    fn load_locked_snapshot<'a>(
+        &'a mut self,
+        property_id: &'a str,
+    ) -> erpx_pms_server::public::room_board::PmsBoardFuture<'a, PmsPublicBookingSnapshot, Self::Error> {
+        self.inner.load_locked_snapshot(property_id)
+    }
+
+    fn load_public_catalog<'a>(
+        &'a mut self,
+    ) -> erpx_pms_server::public::room_board::PmsBoardFuture<'a, PmsBookingCatalog, Self::Error> {
+        self.inner.load_public_catalog()
+    }
+
+    fn read_receipt<'a>(
+        &'a mut self,
+        key: &'a str,
+    ) -> erpx_pms_server::public::room_board::PmsBoardFuture<'a, Option<PmsPublicBookingReceipt>, Self::Error> {
+        self.inner.read_receipt(key)
+    }
+
+    fn read_pos_connection<'a>(
+        &'a mut self,
+        company_id: &'a str,
+    ) -> erpx_pms_server::public::room_board::PmsBoardFuture<'a, Option<PmsPosConnection>, Self::Error> {
+        self.inner.read_pos_connection(company_id)
+    }
+
+    fn read_pos_settings<'a>(
+        &'a mut self,
+        company_id: &'a str,
+    ) -> erpx_pms_server::public::room_board::PmsBoardFuture<'a, Option<Value>, Self::Error> {
+        self.inner.read_pos_settings(company_id)
+    }
+
+    fn persist_snapshot<'a>(
+        &'a mut self,
+        property: &'a PmsPropertyRow,
+        initial: &'a [PmsRecord],
+        records: &'a [PmsRecord],
+        now: i64,
+    ) -> erpx_pms_server::public::room_board::PmsBoardFuture<'a, (), Self::Error> {
+        self.inner.persist_snapshot(property, initial, records, now)
+    }
+
+    fn capture_money_quotes<'a>(
+        &'a mut self,
+        company_id: &'a str,
+        quotes: &'a [PmsMoneyQuote],
+    ) -> erpx_pms_server::public::room_board::PmsBoardFuture<'a, (), Self::Error> {
+        Box::pin(async move {
+            if quotes.is_empty() {
+                return Ok(());
+            }
+            lock_money_snapshot_sources(self.inner.connection_mut()).await?;
+            let company = CompanyId::new(company_id.to_owned())?;
+            let inputs: Vec<MoneySnapshotInput> = quotes
+                .iter()
+                .map(|quote| MoneySnapshotInput {
+                    source_type: quote.source_type.clone(),
+                    source_id: quote.source_id.clone(),
+                    amount_kind: quote.amount_kind.clone(),
+                    transaction_date: quote.transaction_date.clone(),
+                    currency: quote.currency.clone(),
+                    currency_scale: quote.currency_scale,
+                    amount_units: quote.amount_units,
+                })
+                .collect();
+            PgFinancePmsMoneyCapture::new(
+                self.inner.connection_mut(),
+                BookingCaptureClock(Arc::clone(&self.clock)),
+            )
+            .capture_money_snapshots(&company, &inputs)
+            .await?;
+            Ok(())
+        })
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn insert_receipt<'a>(
+        &'a mut self,
+        key: &'a str,
+        property_id: &'a str,
+        body_hash: &'a str,
+        reservation_id: &'a str,
+        response_json: &'a str,
+        now: i64,
+    ) -> erpx_pms_server::public::room_board::PmsBoardFuture<'a, (), Self::Error> {
+        self.inner
+            .insert_receipt(key, property_id, body_hash, reservation_id, response_json, now)
+    }
+
+    fn insert_payment<'a>(
+        &'a mut self,
+        row: &'a PmsPublicBookingPaymentInsert,
+    ) -> erpx_pms_server::public::room_board::PmsBoardFuture<'a, (), Self::Error> {
+        self.inner.insert_payment(row)
+    }
+
+    fn read_payment<'a>(
+        &'a mut self,
+        attempt_id: &'a str,
+    ) -> erpx_pms_server::public::room_board::PmsBoardFuture<'a, Option<PmsPublicBookingPaymentRow>, Self::Error> {
+        self.inner.read_payment(attempt_id)
+    }
+
+    fn write_checkout_session<'a>(
+        &'a mut self,
+        attempt_id: &'a str,
+        session_id: &'a str,
+        checkout_url: &'a str,
+        now: i64,
+    ) -> erpx_pms_server::public::room_board::PmsBoardFuture<'a, (), Self::Error> {
+        self.inner
+            .write_checkout_session(attempt_id, session_id, checkout_url, now)
+    }
+
+    fn lock_payment<'a>(
+        &'a mut self,
+        attempt_id: &'a str,
+    ) -> erpx_pms_server::public::room_board::PmsBoardFuture<'a, Option<PmsPublicBookingPaymentRow>, Self::Error> {
+        self.inner.lock_payment(attempt_id)
+    }
+
+    fn record_payment_intent<'a>(
+        &'a mut self,
+        attempt_id: &'a str,
+        payment_intent_id: &'a str,
+        now: i64,
+    ) -> erpx_pms_server::public::room_board::PmsBoardFuture<'a, (), Self::Error> {
+        self.inner.record_payment_intent(attempt_id, payment_intent_id, now)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn mark_payment_paid_observed<'a>(
+        &'a mut self,
+        attempt_id: &'a str,
+        payment_intent_id: Option<&'a str>,
+        provider_succeeded_at: Option<i64>,
+        paid_at: i64,
+    ) -> erpx_pms_server::public::room_board::PmsBoardFuture<'a, (), Self::Error> {
+        self.inner
+            .mark_payment_paid_observed(attempt_id, payment_intent_id, provider_succeeded_at, paid_at)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn mark_payment_paid_locked<'a>(
+        &'a mut self,
+        attempt_id: &'a str,
+        payment_intent_id: Option<&'a str>,
+        provider_succeeded_at: Option<i64>,
+        paid_at: i64,
+    ) -> erpx_pms_server::public::room_board::PmsBoardFuture<'a, (), Self::Error> {
+        self.inner
+            .mark_payment_paid_locked(attempt_id, payment_intent_id, provider_succeeded_at, paid_at)
+    }
+
+    fn insert_allocation<'a>(
+        &'a mut self,
+        row: &'a PmsPublicBookingAllocationInsert,
+    ) -> erpx_pms_server::public::room_board::PmsBoardFuture<'a, (), Self::Error> {
+        self.inner.insert_allocation(row)
+    }
+
+    fn mark_payment_confirmed<'a>(
+        &'a mut self,
+        attempt_id: &'a str,
+        now: i64,
+    ) -> erpx_pms_server::public::room_board::PmsBoardFuture<'a, (), Self::Error> {
+        self.inner.mark_payment_confirmed(attempt_id, now)
+    }
+
+    fn insert_payment_refund_request<'a>(
+        &'a mut self,
+        id: &'a str,
+        attempt_id: &'a str,
+        amount_minor: i64,
+        now: i64,
+    ) -> erpx_pms_server::public::room_board::PmsBoardFuture<'a, (), Self::Error> {
+        self.inner
+            .insert_payment_refund_request(id, attempt_id, amount_minor, now)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn mark_payment_settled_out<'a>(
+        &'a mut self,
+        attempt_id: &'a str,
+        status: &'a str,
+        refund_state: Option<&'a str>,
+        refund_requested_at: Option<i64>,
+        now: i64,
+    ) -> erpx_pms_server::public::room_board::PmsBoardFuture<'a, (), Self::Error> {
+        self.inner
+            .mark_payment_settled_out(attempt_id, status, refund_state, refund_requested_at, now)
+    }
+
+    fn read_booking_change<'a>(
+        &'a mut self,
+        payment_id: &'a str,
+    ) -> erpx_pms_server::public::room_board::PmsBoardFuture<'a, Option<PmsPublicBookingChangeRow>, Self::Error> {
+        self.inner.read_booking_change(payment_id)
+    }
+
+    fn mark_booking_change<'a>(
+        &'a mut self,
+        change_id: &'a str,
+        state: &'a str,
+    ) -> erpx_pms_server::public::room_board::PmsBoardFuture<'a, (), Self::Error> {
+        self.inner.mark_booking_change(change_id, state)
+    }
+
+    fn read_online_refund_sources<'a>(
+        &'a mut self,
+        stay_id: &'a str,
+    ) -> erpx_pms_server::public::room_board::PmsBoardFuture<'a, Vec<PmsPublicBookingRefundSourceRow>, Self::Error> {
+        self.inner.read_online_refund_sources(stay_id)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn request_booking_refund<'a>(
+        &'a mut self,
+        payment_id: &'a str,
+        stay_id: &'a str,
+        amount_minor: i64,
+        reason: &'a str,
+        requested_by: &'a str,
+        now: i64,
+        records: &'a mut [PmsRecord],
+    ) -> erpx_pms_server::public::room_board::PmsBoardFuture<'a, (), Self::Error> {
+        self.inner.request_booking_refund(
+            payment_id,
+            stay_id,
+            amount_minor,
+            reason,
+            requested_by,
+            now,
+            records,
+        )
+    }
+
+    fn read_attempt_receipt_response<'a>(
+        &'a mut self,
+        reservation_id: &'a str,
+        attempt_id: &'a str,
+    ) -> erpx_pms_server::public::room_board::PmsBoardFuture<'a, Option<String>, Self::Error> {
+        self.inner.read_attempt_receipt_response(reservation_id, attempt_id)
+    }
+}
+
 /// Real Stripe reader for booking payment settlement (retained session /
 /// PaymentIntent reads and open-session expiry, `pms-booking.ts:680-692`).
 /// Delegates to the POS `StripeApiClient` transport (the same client TS
@@ -870,10 +1253,13 @@ impl PmsBookingMailCipher for PmsBookingMailCipherImpl {
 /// (`POS_STRIPE_TEST_SECRET_KEY` / `POS_STRIPE_LIVE_SECRET_KEY`, cf.
 /// `stripe-provider.ts:6-11`); a mode without a configured client fails
 /// closed and mints no provider fact. The verified-time leg returns the
-/// retained row value when known, otherwise fails closed: the POS client
-/// path allowlist has no `events` read yet, so the retained
-/// `payment_intent.succeeded` event lookup (`stripe-payment-time.ts:26-40`)
-/// cannot run through it — extending that allowlist is the remaining slice.
+/// retained row value when known, otherwise runs the retained
+/// `payment_intent.succeeded` event lookup (`stripe-payment-time.ts`)
+/// through the transport's allowlisted `events` list read (query carried
+/// as GET form pairs): up to five pages of 100 events created since one
+/// hour before the attempt, matching this PaymentIntent's object id;
+/// no match stays the retained `PMS_SUCCESS_TIME_PENDING` conflict —
+/// never a local receipt or redirect time.
 /// Per-mode POS Stripe clients from the retained env pair
 /// (`POS_STRIPE_TEST_SECRET_KEY` / `POS_STRIPE_LIVE_SECRET_KEY`, cf.
 /// `stripe-provider.ts:6-11`); either mode may be absent and then fails
@@ -921,6 +1307,7 @@ impl PmsBookingStripeReaderImpl {
         path: String,
         account_id: &str,
         idempotency_key: Option<String>,
+        form: Vec<(String, String)>,
     ) -> StripeProviderRequest {
         StripeProviderRequest {
             mode: if livemode {
@@ -932,7 +1319,7 @@ impl PmsBookingStripeReaderImpl {
             path,
             account_id: Some(account_id.to_owned()),
             idempotency_key,
-            form: vec![],
+            form,
         }
     }
 }
@@ -957,6 +1344,7 @@ impl PmsPublicBookingStripeReader for PmsBookingStripeReaderImpl {
             format!("checkout/sessions/{checkout_id}"),
             account_id,
             None,
+            vec![],
         );
         Box::pin(async move {
             let value = client.execute(&request).await?;
@@ -995,6 +1383,7 @@ impl PmsPublicBookingStripeReader for PmsBookingStripeReaderImpl {
             format!("checkout/sessions/{checkout_id}/expire"),
             account_id,
             Some(format!("pms-expire-{payment_id}")),
+            vec![],
         );
         Box::pin(async move {
             client.execute(&request).await?;
@@ -1021,6 +1410,7 @@ impl PmsPublicBookingStripeReader for PmsBookingStripeReaderImpl {
             format!("payment_intents/{intent_id}"),
             account_id,
             None,
+            vec![],
         );
         Box::pin(async move {
             let value = client.execute(&request).await?;
@@ -1055,22 +1445,198 @@ impl PmsPublicBookingStripeReader for PmsBookingStripeReaderImpl {
 
     fn verified_payment_time<'a>(
         &'a self,
-        _livemode: bool,
-        _account_id: &'a str,
-        _intent_id: &'a str,
+        livemode: bool,
+        account_id: &'a str,
+        intent_id: &'a str,
         known: Option<i64>,
-        _created_at: i64,
+        created_at: i64,
         _now: i64,
     ) -> erpx_pms_server::public::room_board::PmsBoardFuture<'a, i64, BusinessError> {
+        if let Some(value) = known.filter(|value| *value > 0) {
+            return Box::pin(async move { Ok(value) });
+        }
+        let Some(client) = self.client(livemode).cloned() else {
+            return Box::pin(async move { Err(booking_stripe_unavailable()) });
+        };
+        let account_id = account_id.to_owned();
+        let intent_id = intent_id.to_owned();
         Box::pin(async move {
-            match known {
-                Some(value) if value > 0 => Ok(value),
-                _ => Err(BusinessError::new(
+            let pending = || {
+                BusinessError::new(
                     FailureKind::Conflict,
                     "PMS_SUCCESS_TIME_PENDING",
                     "Waiting for verified provider completion time",
-                )),
+                )
+            };
+            let mut after: Option<String> = None;
+            for _page in 0..5 {
+                let mut form = vec![
+                    ("type".to_owned(), "payment_intent.succeeded".to_owned()),
+                    ("limit".to_owned(), "100".to_owned()),
+                    (
+                        "created[gte]".to_owned(),
+                        (created_at - 3_600_000).div_euclid(1000).to_string(),
+                    ),
+                ];
+                if let Some(after) = &after {
+                    form.push(("starting_after".to_owned(), after.clone()));
+                }
+                let request = Self::request(
+                    livemode,
+                    StripeHttpMethod::Get,
+                    "events".to_owned(),
+                    &account_id,
+                    None,
+                    form,
+                );
+                let value = client.execute(&request).await?;
+                let data = value
+                    .get("data")
+                    .and_then(Value::as_array)
+                    .ok_or_else(booking_stripe_unavailable)?;
+                for event in data {
+                    let object_id = event
+                        .get("data")
+                        .and_then(|data| data.get("object"))
+                        .and_then(|object| object.get("id"))
+                        .and_then(Value::as_str);
+                    if object_id == Some(intent_id.as_str()) {
+                        let created = event.get("created").and_then(Value::as_i64);
+                        return match created {
+                            Some(created) if created > 0 => {
+                                Ok(created.saturating_mul(1000))
+                            }
+                            _ => Err(pending()),
+                        };
+                    }
+                }
+                let has_more = value
+                    .get("has_more")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                if !has_more || data.is_empty() {
+                    break;
+                }
+                after = data
+                    .last()
+                    .and_then(|event| event.get("id"))
+                    .and_then(Value::as_str)
+                    .map(str::to_owned);
+                if after.is_none() {
+                    break;
+                }
             }
+            Err(pending())
+        })
+    }
+}
+
+/// Real Stripe Checkout creator for public reservation creation
+/// (retained `bookingCheckout` session creation, `pms-booking.ts:645`):
+/// one pinned `POST checkout/sessions` through the same POS transport
+/// and per-mode credentials as the reader above, idempotency key
+/// `pms-booking-{attempt}`. A mode without a configured client fails
+/// closed and mints no provider fact; the returned URL is rechecked
+/// against the retained `checkout.stripe.com` host rule by the owner.
+struct PmsBookingStripeImpl {
+    test: Option<Arc<StripeApiClient>>,
+    live: Option<Arc<StripeApiClient>>,
+}
+
+impl PmsBookingStripeImpl {
+    fn from_env() -> Self {
+        let (test, live) = stripe_clients_from_env();
+        Self { test, live }
+    }
+
+    fn client(&self, livemode: bool) -> Option<&Arc<StripeApiClient>> {
+        if livemode {
+            self.live.as_ref()
+        } else {
+            self.test.as_ref()
+        }
+    }
+}
+
+impl PmsPublicBookingStripe for PmsBookingStripeImpl {
+    fn live_enabled(&self) -> bool {
+        std::env::var("PMS_STRIPE_LIVE_ENABLED").is_ok_and(|value| value == "true")
+    }
+
+    fn create_checkout_session<'a>(
+        &'a self,
+        request: &'a PmsPublicBookingCheckoutRequest,
+    ) -> erpx_pms_server::public::room_board::PmsBoardFuture<
+        'a,
+        PmsPublicBookingCheckoutSession,
+        BusinessError,
+    > {
+        let Some(client) = self.client(request.livemode).cloned() else {
+            return Box::pin(async move { Err(booking_stripe_unavailable()) });
+        };
+        let mut form = vec![
+            ("mode".to_owned(), "payment".to_owned()),
+            ("customer_email".to_owned(), request.guest_email.clone()),
+        ];
+        for (index, method) in request.methods.iter().enumerate() {
+            form.push((format!("payment_method_types[{index}]"), method.clone()));
+        }
+        form.extend([
+            (
+                "line_items[0][price_data][currency]".to_owned(),
+                "thb".to_owned(),
+            ),
+            (
+                "line_items[0][price_data][unit_amount]".to_owned(),
+                request.amount_minor.to_string(),
+            ),
+            (
+                "line_items[0][price_data][product_data][name]".to_owned(),
+                "Hotel reservation".to_owned(),
+            ),
+            ("line_items[0][quantity]".to_owned(), "1".to_owned()),
+            (
+                "metadata[pms_booking_payment_id]".to_owned(),
+                request.payment_id.clone(),
+            ),
+            (
+                "payment_intent_data[metadata][pms_booking_payment_id]".to_owned(),
+                request.payment_id.clone(),
+            ),
+            ("success_url".to_owned(), request.success_url.clone()),
+            ("cancel_url".to_owned(), request.success_url.clone()),
+            (
+                "expires_at".to_owned(),
+                (request.expires_at + 60_000).div_euclid(1000).to_string(),
+            ),
+        ]);
+        let provider_request = StripeProviderRequest {
+            mode: if request.livemode {
+                StripeMode::Live
+            } else {
+                StripeMode::Test
+            },
+            method: StripeHttpMethod::Post,
+            path: "checkout/sessions".to_owned(),
+            account_id: Some(request.account_id.clone()),
+            idempotency_key: Some(format!("pms-booking-{}", request.payment_id)),
+            form,
+        };
+        Box::pin(async move {
+            let value = client.execute(&provider_request).await?;
+            Ok(PmsPublicBookingCheckoutSession {
+                id: value
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .filter(|id| !id.is_empty())
+                    .ok_or_else(booking_stripe_unavailable)?
+                    .to_owned(),
+                url: value
+                    .get("url")
+                    .and_then(Value::as_str)
+                    .ok_or_else(booking_stripe_unavailable)?
+                    .to_owned(),
+            })
         })
     }
 }
@@ -2091,6 +2657,144 @@ impl<C: Clock + Send + Sync + 'static> PmsService<C> {
                 },
             )
             .await
+    }
+
+    /// Pool-bound public-quote issuance (anonymous, like
+    /// `public_offers` below): the authorizer-bound `public_quote`
+    /// above requires a Holding Account proof, which public guests do
+    /// not hold, so anonymous issuance runs on the bound Holding pool
+    /// unit instead. Quote issuance is trial-only (no capture), so the
+    /// plain PostgreSQL adapter suffices; fails closed without pool
+    /// or booking-mail config (the signing secret lives there).
+    pub async fn public_quote_pooled(
+        &self,
+        property_id: String,
+        raw: Value,
+    ) -> Result<PublicQuoteResponse, BusinessError> {
+        let Some(pool) = self.pool.clone() else {
+            return Err(unavailable());
+        };
+        let Some(config) = self.booking_mail.clone() else {
+            return Err(unavailable());
+        };
+        let mut unit = pool.raw().begin().await.map_err(|_| unavailable())?;
+        let mut repository = PgPmsBookingMailRepository::new(&mut unit);
+        let now = self.clock.now().get();
+        let quote = public_quote(&mut repository, &config, &property_id, &raw, now)
+            .await
+            .map_err(business)?;
+        unit.commit().await.map_err(|_| unavailable())?;
+        Ok(quote)
+    }
+
+    /// Pool-bound public-booking offers (availability) for anonymous
+    /// callers: the Holding/unit authority of the authorizer-bound
+    /// reads cannot apply (no Account session exists on the public
+    /// surface), so the read runs on the bound Holding pool inside one
+    /// transaction the locked-snapshot reads require. The Holding is
+    /// already resolved by the HTTP target (host + slug); published
+    /// state and pricing stay owner rules. Fails closed without a pool.
+    pub async fn public_offers(
+        &self,
+        search: Value,
+        property_id: Option<String>,
+    ) -> Result<Vec<PmsPublicOffersHotel>, BusinessError> {
+        let Some(pool) = self.pool.clone() else {
+            return Err(unavailable());
+        };
+        let mut unit = pool.raw().begin().await.map_err(|_| unavailable())?;
+        let mut repository = PgPmsBookingMailRepository::new(&mut unit);
+        let now = self.clock.now().get();
+        let offers = public_offers(&mut repository, &search, property_id.as_deref(), now)
+            .await
+            .map_err(business)?;
+        unit.commit().await.map_err(|_| unavailable())?;
+        Ok(offers)
+    }
+
+    /// Pool-bound public-booking payment-status poll (anonymous, like
+    /// `public_offers` above): settle-reconcile plus status read on the
+    /// Holding pool unit, with the capture-bound repository, the real
+    /// Stripe reader, the booking-mail cipher and the history guard
+    /// bound exactly as at the authorizer-bound call site above. The
+    /// attempt token signature is the authority; fails closed without
+    /// pool, mail config or cipher env.
+    pub async fn booking_payment_status_pooled(
+        &self,
+        token: String,
+    ) -> Result<PublicBookingPaymentStatus, BusinessError> {
+        let Some(pool) = self.pool.clone() else {
+            return Err(unavailable());
+        };
+        let Some(config) = self.booking_mail.clone() else {
+            return Err(unavailable());
+        };
+        let Some(cipher) = PmsBookingMailCipherImpl::from_env() else {
+            return Err(unavailable());
+        };
+        let mut unit = pool.raw().begin().await.map_err(|_| unavailable())?;
+        let mut repository = CapturingBookingRepository::new(
+            PgPmsBookingMailRepository::new(&mut unit),
+            Arc::clone(&self.clock),
+        );
+        let guard = PmsBookingPurchaseGuardImpl;
+        let stripe = PmsBookingStripeReaderImpl::from_env();
+        let now = self.clock.now().get();
+        let status = booking_payment_status(&mut repository, &stripe, &cipher, &guard, &config, &token, now)
+            .await
+            .map_err(business)?;
+        unit.commit().await.map_err(|_| unavailable())?;
+        Ok(status)
+    }
+
+    /// Pool-bound public reservation creation (anonymous, like the
+    /// poll above): creation, payment-attempt insert, money capture
+    /// and checkout-session creation run on the Holding pool unit with
+    /// the capture-bound repository and both real Stripe ports. The
+    /// retained new-work purchase wrapper and snapshot
+    /// receipt-allocation hydrate stay caller-side gaps (see the owner
+    /// producer note); everything else fails closed without pool, mail
+    /// config or cipher env.
+    pub async fn create_public_reservation(
+        &self,
+        slug: String,
+        raw: Value,
+        key: String,
+    ) -> Result<PublicBookingResponse, BusinessError> {
+        let Some(pool) = self.pool.clone() else {
+            return Err(unavailable());
+        };
+        let Some(config) = self.booking_mail.clone() else {
+            return Err(unavailable());
+        };
+        let Some(cipher) = PmsBookingMailCipherImpl::from_env() else {
+            return Err(unavailable());
+        };
+        let mut unit = pool.raw().begin().await.map_err(|_| unavailable())?;
+        let mut repository = CapturingBookingRepository::new(
+            PgPmsBookingMailRepository::new(&mut unit),
+            Arc::clone(&self.clock),
+        );
+        let guard = PmsBookingPurchaseGuardImpl;
+        let stripe = PmsBookingStripeImpl::from_env();
+        let reader = PmsBookingStripeReaderImpl::from_env();
+        let now = self.clock.now().get();
+        let created = create_public_reservation(
+            &mut repository,
+            &stripe,
+            &reader,
+            &cipher,
+            &guard,
+            &config,
+            &slug,
+            &raw,
+            &key,
+            now,
+        )
+        .await
+        .map_err(business)?;
+        unit.commit().await.map_err(|_| unavailable())?;
+        Ok(created)
     }
 
     pub async fn read<Input>(
@@ -3525,23 +4229,128 @@ impl<C: Clock + Send + Sync + 'static> PmsHttpBackend for PmsBackend<C> {
         request: PmsHttpPublicQuoteRequest<'a>,
     ) -> PmsHttpFuture<'a, PmsHttpResponse> {
         Box::pin(async move {
-            let (proof, selection) = self.context(request.headers)?;
+            // Anonymous public surface: pool-bound issuance (see
+            // `PmsService::public_quote_pooled`); the authorizer-bound
+            // variant remains for authenticated Holding callers.
             let result = self
                 .service
-                .public_quote(
-                    request.host,
-                    proof,
-                    selection,
-                    request.property_id.to_owned(),
-                    request.raw,
-                )
-                .await
-                .map_err(business)?;
+                .public_quote_pooled(request.property_id.to_owned(), request.raw)
+                .await?;
             Ok(PmsHttpResponse {
                 data: serde_json::json!({
                     "quote": result.quote,
                     "token": result.token,
                 }),
+                context: serde_json::json!({}),
+            })
+        })
+    }
+
+    fn public_offers<'a>(
+        &'a self,
+        request: PmsHttpPublicOffersRequest<'a>,
+    ) -> PmsHttpFuture<'a, PmsHttpResponse> {
+        Box::pin(async move {
+            // Anonymous public surface: no Account proof is minted or
+            // required (see `PmsService::public_offers`); the HTTP
+            // target already resolved host + slug and checked origin.
+            let offers = self
+                .service
+                .public_offers(request.search, request.property_id)
+                .await?;
+            Ok(PmsHttpResponse {
+                data: Value::Array(
+                    offers
+                        .into_iter()
+                        .map(|offer| {
+                            serde_json::json!({
+                                "hotel": offer.hotel,
+                                "offers": offer.offers,
+                            })
+                        })
+                        .collect(),
+                ),
+                context: serde_json::json!({}),
+            })
+        })
+    }
+
+    fn booking_payment_status<'a>(
+        &'a self,
+        request: PmsHttpBookingPaymentStatusRequest<'a>,
+    ) -> PmsHttpFuture<'a, PmsHttpResponse> {
+        Box::pin(async move {
+            let status = self
+                .service
+                .booking_payment_status_pooled(request.attempt)
+                .await?;
+            let mut data = serde_json::to_value(&status.summary)
+                .ok()
+                .and_then(|value| value.as_object().cloned())
+                .unwrap_or_default();
+            data.insert("state".to_owned(), Value::String(status.status));
+            data.insert(
+                "refundState".to_owned(),
+                status
+                    .refund_state
+                    .map(Value::String)
+                    .unwrap_or(Value::Null),
+            );
+            data.insert(
+                "checkoutUrl".to_owned(),
+                status
+                    .checkout_url
+                    .map(Value::String)
+                    .unwrap_or(Value::Null),
+            );
+            data.insert("attemptToken".to_owned(), Value::String(status.attempt_token));
+            data.insert("expiresAt".to_owned(), serde_json::json!(status.expires_at));
+            if let Some(token) = status.management_token {
+                data.insert("managementToken".to_owned(), Value::String(token));
+            }
+            Ok(PmsHttpResponse {
+                data: Value::Object(data),
+                context: serde_json::json!({}),
+            })
+        })
+    }
+
+    fn create_reservation<'a>(
+        &'a self,
+        request: PmsHttpCreateReservationRequest<'a>,
+    ) -> PmsHttpFuture<'a, PmsHttpResponse> {
+        Box::pin(async move {
+            let created = self
+                .service
+                .create_public_reservation(
+                    request.holding_slug.to_owned(),
+                    request.raw,
+                    request.idempotency_key,
+                )
+                .await?;
+            let mut data = serde_json::to_value(&created.summary)
+                .ok()
+                .and_then(|value| value.as_object().cloned())
+                .unwrap_or_default();
+            if let Some(token) = created.management_token {
+                data.insert("managementToken".to_owned(), Value::String(token));
+            }
+            if let Some(attempt_token) = created.attempt_token {
+                data.insert("attemptToken".to_owned(), Value::String(attempt_token));
+                data.insert(
+                    "checkoutUrl".to_owned(),
+                    created
+                        .checkout_url
+                        .map(Value::String)
+                        .unwrap_or(Value::Null),
+                );
+                data.insert(
+                    "expiresAt".to_owned(),
+                    created.expires_at.map(Value::from).unwrap_or(Value::Null),
+                );
+            }
+            Ok(PmsHttpResponse {
+                data: Value::Object(data),
                 context: serde_json::json!({}),
             })
         })

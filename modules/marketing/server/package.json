@@ -27,7 +27,6 @@
     "./adapters/marketing": "./src/adapters/marketing.ts",
     "./adapters/native-marketing-read": "./src/adapters/native-marketing-read.ts",
     "./adapters/attachments-operational-facts": "./src/adapters/attachments-operational-facts.ts",
-    "./adapters/public-submission": "./src/adapters/public-submission.ts",
     "./adapters/public-form": "./src/adapters/public-form.ts",
     "./adapters/package-obligations": "./src/adapters/package-obligations.ts",
 
@@ -55,7 +54,6 @@
     "./application/campaigns": "./src/application/campaigns.ts",
     "./application/asset": "./src/application/asset.ts",
     "./application/marketing": "./src/application/marketing.ts",
-    "./application/public-submission": "./src/application/public-submission.ts",
     "./application/public-form": "./src/application/public-form.ts",
     "./domain/presentation": "./src/domain/presentation.ts",
     "./domain/campaigns": "./src/domain/campaigns.ts",

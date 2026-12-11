@@ -10,6 +10,12 @@ import {
   type NativeTalentPageContext,
   type NativeTalentReadInput,
   type NativeTalentEntityReceipt,
+  type NativeTalentPageApplicationRow,
+  type NativeTalentPageCandidateRow,
+  type NativeTalentPagePersonRow,
+  type NativeTalentPagePurchaseControl,
+  type NativeTalentPageRequisitionRow,
+  type NativeTalentPageWorkspace,
   type NativeTalentReceipt,
   type NativeTalentWorkspace,
 } from './native-talent-requisition';
@@ -19,7 +25,13 @@ export { nativeTalentAvailable, nativeTalentAvailable as nativeTalentLifecycleAv
 export type {
   NativeTalentDetail,
   NativeTalentEntityReceipt,
+  NativeTalentPageApplicationRow,
+  NativeTalentPageCandidateRow,
   NativeTalentPageContext,
+  NativeTalentPagePersonRow,
+  NativeTalentPagePurchaseControl,
+  NativeTalentPageRequisitionRow,
+  NativeTalentPageWorkspace,
   NativeTalentReceipt,
   NativeTalentWorkspace,
 } from './native-talent-requisition';
@@ -179,6 +191,31 @@ export async function nativeTalentWorkspace(
   try {
     return await createNextNativeTalentReader()((incoming, signal) =>
       native.workspace(incoming, context, input, signal),
+    );
+  } catch (error) {
+    const failure = nativeTalentFailure(error);
+    if (failure) throw new ApiError(failure.status, failure.code, failure.message);
+    throw error;
+  }
+}
+
+/**
+ * Native Talent workspace page read (all four lists plus the retained
+ * wrapper's `canWrite`/`purchases` presentation from the native
+ * composition). An unset configuration fails closed; there is no
+ * TypeScript fallback for the workspace rows.
+ */
+export async function nativeTalentWorkspacePage(
+  actor: WorkContext,
+): Promise<NativeTalentPageWorkspace> {
+  const native = client();
+  if (!native)
+    throw new ApiError(503, 'NATIVE_TALENT_UNAVAILABLE', 'The native Talent service is unavailable.');
+  const context = nativeTalentPageContext(actor);
+  const input = readInput(context);
+  try {
+    return await createNextNativeTalentReader()((incoming, signal) =>
+      native.fullWorkspace(incoming, context, input, signal),
     );
   } catch (error) {
     const failure = nativeTalentFailure(error);

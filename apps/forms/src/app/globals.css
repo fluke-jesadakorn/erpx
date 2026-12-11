@@ -744,7 +744,6 @@
 @source "../../../../modules/marketing/server/src/adapters/public-form-body.ts";
 @source "../../../../modules/marketing/server/src/adapters/public-form-read.ts";
 @source "../../../../modules/marketing/server/src/adapters/public-form.ts";
-@source "../../../../modules/marketing/server/src/adapters/public-submission.ts";
 @source "../../../../modules/marketing/server/src/adapters/purchases.ts";
 @source "../../../../modules/marketing/server/src/adapters/select-head-sql.ts";
 @source "../../../../modules/marketing/server/src/application/public-form.ts";

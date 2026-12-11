@@ -133,6 +133,7 @@
     "@erpx/platform-shared-server": "workspace:*",
     "@erpx/support-server": "workspace:*",
     "@erpx/talent-server": "workspace:*",
+    "@erpx/talent-ui": "workspace:*",
     "@erpx/work-projection-server": "workspace:*",
     "@erpx/workflow-server": "workspace:*",
     "@erpx/platform-workplace": "workspace:*",

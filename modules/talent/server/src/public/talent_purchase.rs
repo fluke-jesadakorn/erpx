@@ -13,8 +13,9 @@
 //! denial surfaces as the port's package error, never as rows.
 //! [`talent_purchase_controls`] supplies the presentation half
 //! (`None` in disabled mode, as TS returned `undefined`); the
-//! wrapper's `canWrite` addition stays a retained-TS derivation
-//! until its writer gates are ported.
+//! wrapper's `canWrite` addition is the binding's selected-context
+//! `records.write` check, emitted beside the controls by the
+//! composition workspace value.
 
 pub use crate::application::talent_purchase::{
     TalentPurchaseFuture, TalentPurchaseRead, require_talent_history, talent_purchase_controls,

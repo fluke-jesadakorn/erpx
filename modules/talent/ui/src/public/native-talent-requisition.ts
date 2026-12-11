@@ -78,6 +78,74 @@ export type NativeTalentWorkspace = Readonly<{
   requisitions: NativeTalentRequisitionRow[];
 }>;
 
+export type NativeTalentPageRequisitionRow = {
+  id: string;
+  company_id: string;
+  branch_id: string;
+  department_id: string | null;
+  job_title: string;
+  openings: number;
+  target_start_date: string;
+  description: string;
+  status: string;
+  created_by: string;
+  reviewed_by: string | null;
+  version: number;
+  created_at: number;
+  updated_at: number;
+};
+
+export type NativeTalentPageCandidateRow = {
+  id: string;
+  legal_name: string;
+  email: string;
+  phone: string | null;
+  retention_until: string;
+  status: string;
+  version: number;
+  updated_at: number;
+};
+
+export type NativeTalentPageApplicationRow = {
+  id: string;
+  company_id: string;
+  requisition_id: string;
+  requisition_version: number;
+  candidate_id: string;
+  status: string;
+  owner_id: string;
+  created_by: string;
+  version: number;
+  created_at: number;
+  updated_at: number;
+  job_title: string;
+  candidate_name: string;
+  owner_eligible: boolean;
+};
+
+export type NativeTalentPagePersonRow = {
+  id: string;
+  name: string;
+};
+
+export type NativeTalentPagePurchaseControl = {
+  newWork: boolean;
+  settleExisting: boolean;
+  history: boolean;
+  revision: string;
+};
+
+export type NativeTalentPageWorkspace = {
+  requisitions: NativeTalentPageRequisitionRow[];
+  candidates: NativeTalentPageCandidateRow[];
+  applications: NativeTalentPageApplicationRow[];
+  people: NativeTalentPagePersonRow[];
+  actorId: string;
+  canReview: boolean;
+  canWrite: boolean;
+  purchases?: Partial<Record<string, NativeTalentPagePurchaseControl>>;
+};
+
 export type NativeTalentDetail = Readonly<{
   requisition: NativeTalentRequisitionRow;
   events: NativeTalentEvent[];
@@ -225,7 +293,10 @@ const event = (value: unknown): value is NativeTalentEvent =>
   integer(value.created_at);
 
 function scoped(
-  value: NativeTalentRequisitionRow,
+  value: Pick<
+    NativeTalentRequisitionRow,
+    'company_id' | 'branch_id' | 'department_id'
+  >,
   actor: NativeTalentPageContext,
 ): boolean {
   return (
@@ -250,6 +321,194 @@ function workspace(value: unknown, actor: NativeTalentPageContext): NativeTalent
     ids.add(item.id);
   }
   return value as unknown as NativeTalentWorkspace;
+}
+
+const pageRequisition = (value: unknown): value is NativeTalentPageRequisitionRow =>
+  exact(value, [
+    'id',
+    'company_id',
+    'branch_id',
+    'department_id',
+    'job_title',
+    'openings',
+    'target_start_date',
+    'description',
+    'status',
+    'created_by',
+    'reviewed_by',
+    'version',
+    'created_at',
+    'updated_at',
+  ]) &&
+  identifier(value.id) &&
+  identifier(value.company_id) &&
+  identifier(value.branch_id) &&
+  optionalIdentifier(value.department_id) &&
+  trimmed(value.job_title, 2, 160) &&
+  integer(value.openings, 1) &&
+  value.openings <= 1_000 &&
+  date(value.target_start_date) &&
+  trimmed(value.description, 3, 3_000) &&
+  typeof value.status === 'string' &&
+  statuses.has(value.status) &&
+  identifier(value.created_by) &&
+  optionalIdentifier(value.reviewed_by) &&
+  integer(value.version, 1) &&
+  integer(value.created_at) &&
+  integer(value.updated_at);
+
+const pageCandidate = (value: unknown): value is NativeTalentPageCandidateRow =>
+  exact(value, [
+    'id',
+    'legal_name',
+    'email',
+    'phone',
+    'retention_until',
+    'status',
+    'version',
+    'updated_at',
+  ]) &&
+  identifier(value.id) &&
+  text(value.legal_name, 4096) &&
+  value.legal_name.length > 0 &&
+  !/[\u0000-\u001f\u007f]/.test(value.legal_name) &&
+  identifier(value.email) &&
+  optionalIdentifier(value.phone) &&
+  date(value.retention_until) &&
+  typeof value.status === 'string' &&
+  ['active', 'withdrawn', 'erased'].includes(value.status) &&
+  integer(value.version, 1) &&
+  integer(value.updated_at);
+
+const pageApplicationStatuses = new Set([
+  'applied',
+  'interview',
+  'selected',
+  'offered',
+  'accepted',
+  'rejected',
+  'withdrawn',
+]);
+
+const pageApplication = (value: unknown): value is NativeTalentPageApplicationRow =>
+  exact(value, [
+    'id',
+    'company_id',
+    'requisition_id',
+    'requisition_version',
+    'candidate_id',
+    'status',
+    'owner_id',
+    'created_by',
+    'version',
+    'created_at',
+    'updated_at',
+    'job_title',
+    'candidate_name',
+    'owner_eligible',
+  ]) &&
+  identifier(value.id) &&
+  identifier(value.company_id) &&
+  identifier(value.requisition_id) &&
+  integer(value.requisition_version, 1) &&
+  identifier(value.candidate_id) &&
+  typeof value.status === 'string' &&
+  pageApplicationStatuses.has(value.status) &&
+  identifier(value.owner_id) &&
+  identifier(value.created_by) &&
+  integer(value.version, 1) &&
+  integer(value.created_at) &&
+  integer(value.updated_at) &&
+  identifier(value.job_title) &&
+  identifier(value.candidate_name) &&
+  boolean(value.owner_eligible);
+
+const pagePerson = (value: unknown): value is NativeTalentPagePersonRow =>
+  exact(value, ['id', 'name']) &&
+  identifier(value.id) &&
+  text(value.name, 4096) &&
+  value.name.length > 0 &&
+  !/[\u0000-\u001f\u007f]/.test(value.name);
+
+const purchaseControl = (value: unknown): value is NativeTalentPagePurchaseControl =>
+  exact(value, ['newWork', 'settleExisting', 'history', 'revision']) &&
+  boolean(value.newWork) &&
+  boolean(value.settleExisting) &&
+  boolean(value.history) &&
+  text(value.revision) &&
+  value.revision.length > 0;
+
+const talentCapabilities = new Set([
+  'recruit.positions',
+  'recruit.candidates',
+  'recruit.applications',
+  'recruit.offers',
+]);
+
+function workspacePage(
+  value: unknown,
+  actor: NativeTalentPageContext,
+): NativeTalentPageWorkspace {
+  const baseKeys = [
+    'requisitions',
+    'candidates',
+    'applications',
+    'people',
+    'actorId',
+    'canReview',
+    'canWrite',
+  ];
+  if (
+    !exact(value, baseKeys) &&
+    !exact(value, [...baseKeys, 'purchases'])
+  )
+    return failure('NATIVE_TALENT_RESPONSE_INVALID');
+  if (
+    !Array.isArray(value.requisitions) ||
+    value.requisitions.length > 5000 ||
+    !value.requisitions.every(pageRequisition) ||
+    !Array.isArray(value.candidates) ||
+    value.candidates.length > 5000 ||
+    !value.candidates.every(pageCandidate) ||
+    !Array.isArray(value.applications) ||
+    value.applications.length > 5000 ||
+    !value.applications.every(pageApplication) ||
+    !Array.isArray(value.people) ||
+    value.people.length > 5000 ||
+    !value.people.every(pagePerson) ||
+    !identifier(value.actorId) ||
+    value.actorId !== actor.userId ||
+    value.canReview !== true ||
+    !boolean(value.canWrite)
+  )
+    return failure('NATIVE_TALENT_RESPONSE_INVALID');
+  if (
+    Object.hasOwn(value, 'purchases') &&
+    (!record(value.purchases) ||
+      !Object.keys(value.purchases).every((key) => talentCapabilities.has(key)) ||
+      !Object.values(value.purchases).every(purchaseControl))
+  )
+    return failure('NATIVE_TALENT_RESPONSE_INVALID');
+  const lists: { ids: Set<string>; rows: { id: string }[] }[] = [
+    { ids: new Set(), rows: value.requisitions },
+    { ids: new Set(), rows: value.candidates },
+    { ids: new Set(), rows: value.applications },
+    { ids: new Set(), rows: value.people },
+  ];
+  for (const item of value.requisitions) {
+    if (!scoped(item, actor)) return failure('NATIVE_TALENT_RESPONSE_INVALID');
+  }
+  for (const item of value.applications) {
+    if (item.company_id !== actor.companyId)
+      return failure('NATIVE_TALENT_RESPONSE_INVALID');
+  }
+  for (const { ids, rows } of lists) {
+    for (const row of rows) {
+      if (ids.has(row.id)) return failure('NATIVE_TALENT_RESPONSE_INVALID');
+      ids.add(row.id);
+    }
+  }
+  return value as unknown as NativeTalentPageWorkspace;
 }
 
 function detail(
@@ -641,6 +900,15 @@ export function createNativeTalentClient(
       run(incoming, actor, input, 'GET', 'requisitions', '', undefined, undefined, signal, (value) =>
         workspace(value, actor),
       ) as Promise<NativeTalentWorkspace>,
+    fullWorkspace: (
+      incoming: Pick<Headers, 'get'>,
+      actor: NativeTalentPageContext,
+      input: NativeTalentReadInput,
+      signal?: AbortSignal,
+    ) =>
+      run(incoming, actor, input, 'GET', 'workspace', '', undefined, undefined, signal, (value) =>
+        workspacePage(value, actor),
+      ) as Promise<NativeTalentPageWorkspace>,
     detail: (
       incoming: Pick<Headers, 'get'>,
       actor: NativeTalentPageContext,

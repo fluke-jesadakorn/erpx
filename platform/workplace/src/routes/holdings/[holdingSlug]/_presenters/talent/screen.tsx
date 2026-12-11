@@ -4,8 +4,7 @@ import { RecordLink as Link } from "@erpx/records-ui/components/record-link";
 import { requireWorkContext, publicScope } from "@erpx/identity-access-server/public/authorization";
 import { workspaceBase } from "@erpx/work-projection-ui/lib/workspace";
 import { pageError } from "@erpx/work-projection-server/public/page-error";
-import { talentWorkspace } from "@erpx/talent-server/public/talent";
-import { nativeTalentWorkspace } from "@erpx/talent-ui/public/native-talent-page";
+import { nativeTalentWorkspacePage } from "@erpx/talent-ui/public/native-talent-page";
 import { TalentConsole } from "@erpx/talent-ui/components/talent-console";
 import {hasPermission} from "@erpx/identity-access-ui/lib/permissions";
 import { PageContent, Card } from "@erpx/platform-ui/components/foundation";
@@ -18,16 +17,9 @@ export default async function Page({
   const { holdingSlug } = await params,
     a = await requireWorkContext(holdingSlug),
     base = workspaceBase(publicScope(a)),
-    data = await (async () => {
-      const workspace = await talentWorkspace(a),
-        native = await nativeTalentWorkspace(a);
-      return native
-        ? {
-            ...workspace,
-            requisitions: native.requisitions as unknown as typeof workspace.requisitions,
-          }
-        : workspace;
-    })().catch((e) => pageError(e, holdingSlug));
+    data = await nativeTalentWorkspacePage(a).catch((e) =>
+      pageError(e, holdingSlug),
+    );
   return (
     <PageContent as="div" className="ui-page-content">
       <Link href={canonicalUiHref(`${base}/work`)}>Work</Link>

@@ -5,7 +5,7 @@ import type { productionWorkspace } from "@erpx/manufacturing-server/public/prod
 import type { ecommerceWorkspace } from "@erpx/ecommerce-server/public/ecommerce";
 import type { nativeLearningWorkspacePage as learningWorkspace } from "@erpx/platform-workplace/lib/native-learning";
 import type { benefitsWorkspace } from "@erpx/benefits-server/public/benefits-native-read";
-import type { talentWorkspace } from "@erpx/talent-server/public/talent";
+import type { nativeTalentWorkspacePage } from "@erpx/talent-ui/public/native-talent-page";
 import { type DomainRecordKind, isDomainRecordKind } from '@erpx/records-server/domain/record-domain-details';
 import { BusinessRuleError, type Clock, type IdentifierSource } from '@erpx/platform-shared-server/index';
 
@@ -34,7 +34,7 @@ export interface RecordDomainDetailsPorts<Effect> {
     ecommerceWorkspace(...args: Parameters<typeof ecommerceWorkspace>): PortResult<ReturnType<typeof ecommerceWorkspace>, Effect>;
     learningWorkspace(...args: Parameters<typeof learningWorkspace>): PortResult<ReturnType<typeof learningWorkspace>, Effect>;
     benefitsWorkspace(...args: Parameters<typeof benefitsWorkspace>): PortResult<ReturnType<typeof benefitsWorkspace>, Effect>;
-    talentWorkspace(...args: Parameters<typeof talentWorkspace>): PortResult<ReturnType<typeof talentWorkspace>, Effect>;
+    talentWorkspace(...args: Parameters<typeof nativeTalentWorkspacePage>): PortResult<ReturnType<typeof nativeTalentWorkspacePage>, Effect>;
 }
 export function createRecordDomainDetailsApplication<Effect>(ports: RecordDomainDetailsPorts<Effect>) {
     function found<T>(row: T | undefined): T {

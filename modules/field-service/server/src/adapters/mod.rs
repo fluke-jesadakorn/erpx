@@ -43,3 +43,5 @@ pub(crate) mod reservation_part_http;
 pub(crate) mod reservation_part_source;
 
 pub(crate) mod field_financial_work;
+
+pub(crate) mod record_purchases;

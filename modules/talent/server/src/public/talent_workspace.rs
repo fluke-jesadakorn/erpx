@@ -12,16 +12,12 @@
 //! Binding-side gates the owner port deliberately does not
 //! re-decide, mirroring the retained `talentWorkspace` wrapper:
 //! the `talent` module gate, and the four-capability
-//! purchased-history gate. The latter has no native successor yet:
-//! no registered plan expresses the `withTalentPurchasedRead` list
-//! check over `recruit.positions`, `recruit.candidates`,
-//! `recruit.applications` and `recruit.offers` (purpose `history`),
-//! and the commerce-owned enforcement mode / purchased-access
-//! resolution behind `checkPurchasedCapability` and
-//! `talentPurchaseControls` (including the wrapper's `canWrite` and
-//! `purchases` additions) is not ported. The binding must apply
-//! that gate before invoking this read and surface denial as an
-//! error, never as rows.
+//! purchased-history gate over `recruit.positions`,
+//! `recruit.candidates`, `recruit.applications` and
+//! `recruit.offers` (purpose `history`). The composition binding
+//! applies that gate (plus the wrapper's `canWrite` selected-context
+//! check and `purchases` controls) before invoking this read and
+//! surface denial as an error, never as rows.
 
 pub use crate::adapters::native_talent_read_sql::{
     RD_RECRUITER_REFERENCES, RD_WORKSPACE_APPLICATIONS, RD_WORKSPACE_CANDIDATES,

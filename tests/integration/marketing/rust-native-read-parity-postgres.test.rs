@@ -34,8 +34,6 @@ const TS_MARKETING: &str =
     include_str!("../../../modules/marketing/server/src/adapters/marketing.ts");
 const TS_CAMPAIGN: &str =
     include_str!("../../../modules/marketing/server/src/adapters/campaigns.ts");
-const TS_SUBMISSION: &str =
-    include_str!("../../../modules/marketing/server/src/adapters/public-submission.ts");
 const TS_FORM: &str =
     include_str!("../../../modules/marketing/server/src/adapters/public-form.ts");
 const TS_PURCHASE: &str =
@@ -139,8 +137,6 @@ fn live_statements_match_typescript_authority() {
     // port, and the submission adapter now delegates wholesale to the
     // native public-submission route (no TS campaign read remains).
     assert!(TS_CAMPAIGN.contains("nativeMarketingPlan(MARKETING_RD_CAMPAIGN_EXISTS)"));
-    assert!(TS_SUBMISSION.contains("submitNativeMarketingPublicSubmission"));
-    assert!(!TS_SUBMISSION.contains("MARKETING_RD_CAMPAIGN_EXISTS"));
     assert!(TS_OWNER.contains("marketingSelectHeadSql(projection, ` FROM ${source} WHERE ${q}id=? AND ${q}company_id=?`)"));
     assert!(TS_PURCHASE.contains("const head = `${id}.id,${id}.company_id,${spec.scope},${spec.witness} witness`"));
     assert!(TS_PURCHASE.contains("marketingSelectHeadSql(head, ` FROM ${spec.source}`)"));
@@ -155,9 +151,7 @@ fn live_statements_match_typescript_authority() {
     // on the owner port and runs it on its own unit; the submission adapter
     // delegates to the native route, which owns its form-version lock.
     assert!(TS_FORM.contains("nativeMarketingLock(MARKETING_LK_FORM_CONTENT"));
-    assert!(!TS_SUBMISSION.contains("nativeMarketingLock(MARKETING_LK_FORM_VERSIONED"));
     assert!(TS_FORM.contains("{assetId:refs.contentAssetId,companyId}"));
-    assert!(!TS_SUBMISSION.contains("{assetId:row.id,companyId:row.company_id,version:row.version}"));
     assert!(TS_PUBLIC_FORM.contains("readMarketingLane40ForCompany(LANE40_FORM_CONTENT_ROW,companyId,{assetId:refs.contentAssetId!,version:refs.contentVersion!})"));
     assert!(TS_PUBLIC_FORM.contains("LANE40_FORM_CONTENT_ROW"));
     assert!(!TS_PUBLIC_FORM.contains("marketingFormContentSql('id,version,preview_json')"));

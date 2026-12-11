@@ -45,3 +45,5 @@ pub mod reservation_read_http;
 pub mod reservation_part;
 
 pub mod field_financial_work;
+
+pub mod record_purchases;

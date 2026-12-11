@@ -48,7 +48,7 @@ use erpx_talent_server::public::talent_http::{
 };
 use erpx_talent_server::public::talent_purchase::{
     TalentCapability, TalentEnforcementMode, TalentPurchaseControl, TalentPurchaseFuture,
-    TalentPurchaseRead, require_talent_history,
+    TalentPurchaseRead, require_talent_history, talent_purchase_controls,
 };
 use erpx_talent_server::public::talent_workspace::{
     PgTalentWorkspace, TalentWorkspace, talent_workspace,
@@ -138,15 +138,29 @@ impl TalentPurchaseRead for TalentPurchaseAdapter<'_> {
     ) -> TalentPurchaseFuture<'a, ()> {
         Box::pin(async move {
             let company = CompanyId::new(company_id.to_owned())?;
-            PgCapabilityDecisionReader::new(company, &mut *self.connection, self.catalogue)
-                .require(
-                    capability.as_str(),
-                    CapabilityPurpose::History,
-                    talent_to_package_mode(mode),
-                    TimestampMillis::new(now_ms),
-                )
-                .await
-                .map_err(business)?;
+            let check = PgCapabilityDecisionReader::new(
+                company,
+                &mut *self.connection,
+                self.catalogue,
+            )
+            .require(
+                capability.as_str(),
+                CapabilityPurpose::History,
+                talent_to_package_mode(mode),
+                TimestampMillis::new(now_ms),
+            )
+            .await
+            .map_err(business)?;
+            if mode == TalentEnforcementMode::Shadow
+                && let (Some(decision), Some(revision)) = (&check.decision, &check.revision)
+            {
+                log_purchase_observation(&serde_json::json!({
+                    "event": "commercial.purchase.shadow", "phase": "read",
+                    "companyId": company_id, "capability": capability.as_str(),
+                    "purpose": "history", "code": decision.code.as_code(),
+                    "purchaseRevision": revision,
+                }));
+            }
             Ok(())
         })
     }
@@ -178,6 +192,20 @@ impl TalentPurchaseRead for TalentPurchaseAdapter<'_> {
                 let access = accesses
                     .get(capability.as_str())
                     .ok_or_else(unavailable)?;
+                if mode == TalentEnforcementMode::Shadow {
+                    for (purpose, code) in [
+                        ("new-work", access.codes.new_work),
+                        ("settle-existing", access.codes.settle_existing),
+                        ("history", access.codes.history),
+                    ] {
+                        log_purchase_observation(&serde_json::json!({
+                            "event": "commercial.purchase.shadow", "phase": "read",
+                            "companyId": company_id, "capability": capability.as_str(),
+                            "purpose": purpose, "code": code.as_code(),
+                            "purchaseRevision": access.revision,
+                        }));
+                    }
+                }
                 out.push(TalentPurchaseControl {
                     new_work: access.new_work,
                     settle_existing: access.settle_existing,
@@ -190,8 +218,12 @@ impl TalentPurchaseRead for TalentPurchaseAdapter<'_> {
     }
 }
 
-fn talent_workspace_value(workspace: &TalentWorkspace) -> Value {
-    serde_json::json!({
+fn talent_workspace_value(
+    workspace: &TalentWorkspace,
+    can_write: bool,
+    purchases: Option<&[TalentPurchaseControl]>,
+) -> Value {
+    let mut value = serde_json::json!({
         "requisitions": workspace.requisitions.iter().map(|row| serde_json::json!({
             "id": row.id,
             "company_id": row.company_id,
@@ -240,7 +272,27 @@ fn talent_workspace_value(workspace: &TalentWorkspace) -> Value {
         })).collect::<Vec<_>>(),
         "actorId": workspace.actor_id,
         "canReview": workspace.can_review,
-    })
+        "canWrite": can_write,
+    });
+    if let Some(controls) = purchases {
+        let object = controls
+            .iter()
+            .zip(TalentCapability::ALL.iter())
+            .map(|(control, capability)| {
+                (
+                    capability.as_str().to_owned(),
+                    serde_json::json!({
+                        "newWork": control.new_work,
+                        "settleExisting": control.settle_existing,
+                        "history": control.history,
+                        "revision": control.revision,
+                    }),
+                )
+            })
+            .collect::<serde_json::Map<String, Value>>();
+        value["purchases"] = Value::Object(object);
+    }
+    value
 }
 
 #[derive(Clone, Copy)]
@@ -574,6 +626,7 @@ impl<C: Clock + Send + Sync + 'static> TalentService<C> {
                         let data = match command {
                             TalentLifecycleHttpCommand::Workspace => {
                                 let mode = privacy_package_mode()?;
+                                let mut controls = None;
                                 if mode != PackageEnforcementMode::Disabled {
                                     require_selected_actor_current(connection, current, now)
                                         .await?;
@@ -588,11 +641,22 @@ impl<C: Clock + Send + Sync + 'static> TalentService<C> {
                                         now,
                                     )
                                     .await?;
+                                    controls = talent_purchase_controls(
+                                        &mut purchases,
+                                        actor.company_id.as_str(),
+                                        package_to_talent_mode(mode),
+                                        now,
+                                    )
+                                    .await?;
                                 }
                                 let mut repository = PgTalentWorkspace::new(connection);
                                 let workspace =
                                     talent_workspace(&mut repository, &actor, now).await?;
-                                talent_workspace_value(&workspace)
+                                talent_workspace_value(
+                                    &workspace,
+                                    current.has_permission("records.write"),
+                                    controls.as_deref(),
+                                )
                             }
                             TalentLifecycleHttpCommand::CandidateCreate {
                                 body,
@@ -747,21 +811,27 @@ impl<C: Clock + Send + Sync + 'static> TalentService<C> {
 fn context(current: &AuthorizedWorkContext) -> Value {
     let selected = current.selection();
     let workspace = selected.workspace();
+    let assignment = selected.assignment();
     serde_json::json!({
         "userId": current.user_id().as_str(),
         "holdingId": current.holding_id().as_str(),
         "companyId": workspace.company_id.as_str(),
-        "branchId": workspace.branch_id.as_ref().map(|v| v.as_str()),
-        "departmentId": workspace.department_id.as_ref().map(|v| v.as_str()),
-        "assignmentId": selected.assignment().id.as_str(),
-        "role": selected.assignment().role,
+        "branchId": workspace.branch_id.as_ref().map(|value| value.as_str()),
+        "departmentId": workspace.department_id.as_ref().map(|value| value.as_str()),
+        "branchSlug": workspace.branch_slug,
+        "departmentSlug": workspace.department_slug,
+        "assignmentId": assignment.id.as_str(),
+        "assignmentVersion": assignment.version,
         "revision": selected.revision(),
-        "assignmentVersion": selected.assignment().version,
-        "scopeKind": match selected.assignment().scope_kind {
+        "role": assignment.role,
+        "assignmentScopeKind": match assignment.scope_kind {
             WorkScopeKind::Holding => "holding",
             WorkScopeKind::Branch => "branch",
             WorkScopeKind::Department => "department",
         },
+        "modules": current.modules(),
+        "permissions": current.command_iam_metadata().permissions,
+        "expiresAt": current.expires_at(),
     })
 }
 

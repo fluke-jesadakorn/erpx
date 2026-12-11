@@ -3920,6 +3920,7 @@
 @source "../../../../modules/pms/server/src/adapters/native-lane-20/room-summary-client.ts";
 @source "../../../../modules/pms/server/src/adapters/native-pms-command-ledger.ts";
 @source "../../../../modules/pms/server/src/adapters/native-pms-read.ts";
+@source "../../../../modules/pms/server/src/adapters/native-public-booking-command.ts";
 @source "../../../../modules/pms/server/src/adapters/native-refund-command.ts";
 @source "../../../../modules/pms/server/src/adapters/platform-owner-projection-sources.ts";
 @source "../../../../modules/pms/server/src/adapters/pms-booking-changes.ts";
@@ -5113,7 +5114,6 @@
 @source "../../../../modules/talent/server/src/adapters/product-presentation-request.ts";
 @source "../../../../modules/talent/server/src/adapters/purchases.ts";
 @source "../../../../modules/talent/server/src/adapters/talent.ts";
-@source "../../../../modules/talent/server/src/application/talent.ts";
 @source "../../../../modules/talent/server/src/domain/product-entry.ts";
 @source "../../../../modules/talent/server/src/public/attachment-purchases.ts";
 @source "../../../../modules/talent/server/src/public/attachment-read.ts";

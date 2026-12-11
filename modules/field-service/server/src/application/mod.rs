@@ -9,3 +9,5 @@ pub(crate) mod source_record;
 pub(crate) mod reservation_read_http;
 
 pub(crate) mod reservation_part;
+
+pub(crate) mod record_purchases;

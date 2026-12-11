@@ -918,11 +918,11 @@ describe('talent offer/candidate native read port cutover', () => {
     }
   });
 
-  it('pins the owner SELECT KPI at the post-detail-cutover baseline of 9', async () => {
+  it('pins the owner SELECT KPI at zero after native retirement', async () => {
     let count = 0;
     const srcDir = new URL('../../../modules/talent/server/src/', import.meta.url);
     for (const file of await tsFiles(srcDir)) count += (await readFile(file, 'utf8')).split('SELECT ').length - 1;
-    expect(count).toBe(1);
+    expect(count).toBe(0);
     expect(count).toBeLessThan(12);
   });
 
