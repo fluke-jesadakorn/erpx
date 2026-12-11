@@ -6,7 +6,8 @@ import { requestPublicOrigin } from "@erpx/manage-erpx-server/public/public-orig
 import { z } from "zod";
 import { requireWorkContext } from "@erpx/identity-access-server/public/authorization";
 import { ApiError,errorResponse } from "@erpx/platform-runtime-server/public/http";
-import { listCounts,countOptions,countDetail,countSchema,countActionSchema } from "@erpx/inventory-server/public/inventory-counts";
+import { countSchema,countActionSchema } from "@erpx/inventory-server/public/inventory-counts";
+import { nativeCountDetail,nativeCountList } from "@erpx/inventory-server/public/native-count-read";
 import { nativeStockCountSave,nativeStockCountTransition } from "@erpx/inventory-ui/lib/native-stock-count-command";
 import {initialPhysicalStockCountWorkspace,initialPhysicalStockSeed,transitionInitialPhysicalStockCount,initialPhysicalStockCountSchema,initialPhysicalStockCountActionSchema,initialPhysicalStockCountFlow,assignInitialPhysicalStockCountFlow,initialPhysicalStockCountFlowSchema} from "@erpx/inventory-server/public/initial-physical-stock-count";
 type Context={params:Promise<{holdingSlug:string;path?:string[]}>};
@@ -20,7 +21,7 @@ export async function GET(_request:Request,context:Context){try{const {holdingSl
  if([...url.searchParams.keys()].some(key=>!allowed.includes(key)||url.searchParams.getAll(key).length!==1)||p.length===2&&url.search)throw new ApiError(422,"VALIDATION_FAILED","Use the selected initial physical count context.");
  const query=p.length===2?{countId:p[1]}:z.object({warehouseId:z.string().min(1).optional(),productId:z.string().min(1).optional(),countDate:z.iso.date().optional()}).strict().parse(Object.fromEntries(url.searchParams));
  return Response.json(canonicalDestinationLinks({data:await initialPhysicalStockCountWorkspace(actor,query)}),{headers:{"Cache-Control":"private, no-store"}});
- }if(p.length>1)throw new ApiError(404,"NOT_FOUND","Stock count route not found.");const data=p.length?(await serviceCountWriterOwner(actor,p[0])==='service'?await serviceCountRead(_request.headers,actor,holdingSlug,{kind:'generic-detail',id:p[0]}):await countDetail(actor,p[0])):{counts:await listCounts(actor),options:await countOptions(actor)};return Response.json(canonicalDestinationLinks({data}),{headers:{"Cache-Control":"private, no-store"}});}catch(e){if(e instanceof z.ZodError)return errorResponse(new ApiError(422,"VALIDATION_FAILED",e.issues[0]?.message??"Invalid input."));return errorResponse(e);}}
+ }if(p.length>1)throw new ApiError(404,"NOT_FOUND","Stock count route not found.");const data=p.length?(await serviceCountWriterOwner(actor,p[0])==='service'?await serviceCountRead(_request.headers,actor,holdingSlug,{kind:'generic-detail',id:p[0]}):await nativeCountDetail(_request,holdingSlug,p[0])):await nativeCountList(_request,holdingSlug);return Response.json(canonicalDestinationLinks({data}),{headers:{"Cache-Control":"private, no-store"}});}catch(e){if(e instanceof z.ZodError)return errorResponse(new ApiError(422,"VALIDATION_FAILED",e.issues[0]?.message??"Invalid input."));return errorResponse(e);}}
 export async function POST(request:Request,context:Context){try{
  const origin=request.headers.get("origin");if(origin&&origin!==requestPublicOrigin(request))throw new ApiError(403,"ORIGIN_FORBIDDEN","Use the application origin.");
  const {holdingSlug,path:p=[]}=await context.params,actor=await requireWorkContext(holdingSlug),key=request.headers.get("Idempotency-Key");if(!key)throw new ApiError(422,"COMMAND_KEY_REQUIRED","Idempotency-Key is required.");if(p[0]!=="initial-physical" && p.length>=1 && (p.length===1 || p.length===2 && ["submit","reject","cancel","approve","post"].includes(p[1])) && await serviceCountWriterOwner(actor,p[0])==='service'){

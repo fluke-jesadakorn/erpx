@@ -37,7 +37,3 @@ async function load(db:SqlDatabase,holdingSlug:string,id:string,submissionKey?:s
  await checkPurchasedCapability(database,mode,{companyId:form.company_id,capability:'sales.marketing',purpose:retained?'history':'new-work'});await assertProductionModuleEnabled(database,form.company_id,'marketing');return form;
 }
 export async function loadPublicMarketingForm(db:SqlDatabase,holdingSlug:string,id:string,submissionKey?:string){try{return await withPublicMarketingFormRead(db,id,submissionKey,database=>load(database,holdingSlug,id,submissionKey));}catch(error){return translate(error);}}
-/** Submission preparation is not a public presentation response. The existing
- * command takes its own complete source leases and validates this captured
- * revision before consent/effects; retain its original stale-submit outcome. */
-export async function loadPublicMarketingSubmissionForm(db:SqlDatabase,holdingSlug:string,id:string,submissionKey:string){try{return await load(db,holdingSlug,id,submissionKey);}catch(error){return translate(error);}}

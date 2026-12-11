@@ -19,14 +19,14 @@ const parents=new WeakMap<SqlDatabase,string>();
 const deniedReadParents=new WeakMap<SqlDatabase,boolean>();
 /** Only the standalone reader records this after observing the one actual
  * original Files denial. Complete mutation/read parents cannot inherit it. */
-function legalCanonicalDenialReadAuthority(database:SqlDatabase,actor:WorkContext){return parents.get(database)===identity(actor)&&deniedReadParents.has(database)?deniedReadParents.get(database)?'current':'unchanged-invalid':null;}
-async function prepareLegalCanonicalAttachmentParentRead(database:SqlDatabase,actor:WorkContext){
+export function legalCanonicalDenialReadAuthority(database:SqlDatabase,actor:WorkContext){return parents.get(database)===identity(actor)&&deniedReadParents.has(database)?deniedReadParents.get(database)?'current':'unchanged-invalid':null;}
+export async function prepareLegalCanonicalAttachmentParentRead(database:SqlDatabase,actor:WorkContext){
  requireLegalAttachmentReadPreparation(database,actor.companyId);
  await nativeLegalLock(database, LEGAL_LOCK_CANONICAL_ATTACHMENT).run();
  parents.set(database,identity(actor));
 }
 /** Finish every business owner lease before acquiring shared File/IAM leases. */
-async function prepareLegalCanonicalAttachmentSharedSources(database:SqlDatabase){await attachmentPrivateReadSourceLocks(database).run();await database.batch(privateFileDenialAuthoritySourceLocks(database));await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);}
+export async function prepareLegalCanonicalAttachmentSharedSources(database:SqlDatabase){await attachmentPrivateReadSourceLocks(database).run();await database.batch(privateFileDenialAuthoritySourceLocks(database));await lockQueuedCommandAuthority(database);await lockScheduledFeatureSources(database);}
 async function image(database:SqlDatabase,actor:WorkContext,id:string){const original=await legalSourceWitness(database,actor,id);if(!original)return null;return (await nativeLegalReadAll<{image:string}>('legal_rd_canonical_attachment_image',[original,id,actor.companyId],database)).results[0]?.image??null;}
 /** Stored text and legacy evidence can bypass FileStore. Their actual Legal
  * source still belongs to the same final whole-parent source check. */

@@ -1,5 +1,5 @@
 import {canonicalDestinationLinks} from "@erpx/work-projection-ui/lib/destination-links";
-import {loadPublicMarketingSubmissionForm,publicMarketingSubmissionSchema} from "@erpx/marketing-server/public/public-submission";
+import {publicMarketingSubmissionSchema} from "@erpx/marketing-server/public/public-submission";
 import {productHostForHost} from '@erpx/platform-runtime-ui/lib/product-hosts';
 import {holdingBindingBySlug,holdingResources} from "../../../../../../../../../../platform/runtime/server/src/public/runtime";
 import {requestPublicOrigin} from "@erpx/manage-erpx-server/public/public-origin";
@@ -8,7 +8,7 @@ import {loadPublicMarketingForm} from "@erpx/marketing-server/public/marketing-p
 import {nativeMarketingPublicConfigured,submitNativeMarketingPublicSubmission} from "@erpx/marketing-ui/public/native/native-marketing-public";
 import {readBoundedPublicMarketingBody} from "@erpx/marketing-server/public/public-form-body";
 type Context={params:Promise<{holdingSlug:string;formId:string}>};
-async function form(context:Context,submissionKey?:string){const {holdingSlug,formId}=await context.params,binding=await holdingBindingBySlug(holdingSlug),{write}=await holdingResources(binding.id),row=submissionKey?await loadPublicMarketingSubmissionForm(write,holdingSlug,formId,submissionKey):await loadPublicMarketingForm(write,holdingSlug,formId);return {write,row};}
+async function form(context:Context){const {holdingSlug,formId}=await context.params,binding=await holdingBindingBySlug(holdingSlug),{write}=await holdingResources(binding.id),row=await loadPublicMarketingForm(write,holdingSlug,formId);return {write,row};}
 export async function GET(_request:Request,context:Context){try{
  // Mirror the native public-form source guards before any Holding binding
  // or retained TypeScript read transaction is consulted; the owner read
@@ -65,25 +65,22 @@ export async function POST(request:Request,context:Context){try{
  try{body=publicMarketingSubmissionSchema.parse(parsed);}catch{throw new ApiError(422,'MARKETING_PUBLIC_SUBMISSION_INVALID','Use one bounded public form submission.');}
  // The native text rules reject control characters (Unicode Cc, incl.
  // U+007F-U+009F) and over-long campaign ids that the zod bounds alone
- // admit; reject before the retained pin-read touches storage. The native
- // maxima count UTF-8 bytes (Rust `len()`) while zod counts UTF-16 units,
- // so also bound the encoded length: multibyte text within the zod limit
- // would otherwise reach the pin-read only to be rejected by the owner.
+ // admit; reject before the native call. The native maxima count UTF-8
+ // bytes (Rust `len()`) while zod counts UTF-16 units, so also bound the
+ // encoded length: multibyte text within the zod limit would otherwise
+ // reach the owner only to be rejected there.
  const utf8=(value:string)=>Buffer.byteLength(value);
  if(utf8(body.contactName)>160||utf8(body.contactDetail)>2000||utf8(body.brief)>3000||utf8(body.source)>120||[body.contactName,body.contactDetail,body.brief,body.source].some(value=>/[\u0000-\u001f\u007f-\u009f]/.test(value))||(body.campaignId!==undefined&&(utf8(body.campaignId)>200||/[\u0000-\u001f\u007f-\u009f]/.test(body.campaignId)))||(body.formVersion!==undefined&&(!Number.isSafeInteger(body.formVersion)||body.formVersion<1)))throw new ApiError(422,'MARKETING_PUBLIC_SUBMISSION_INVALID','Use one bounded public form submission.');
  // Native owner port selected: fail closed at the surface when it is not
- // configured instead of running the retained TypeScript load/submit path.
- // Checked after the ingress validations above (mirroring the native
- // backend-last order, where an unmounted backend 503s only a well-formed
- // submission) and before the pin-read touches storage.
+ // configured; there is no retained TypeScript load/submit path. Checked
+ // after the ingress validations above (mirroring the native backend-last
+ // order, where an unmounted backend 503s only a well-formed submission).
  if(!nativeMarketingPublicConfigured())throw new ApiError(503,'MARKETING_PUBLIC_NATIVE_UNAVAILABLE','The native Marketing public submission service is unavailable.');
- const {row}=await form(context,key);
- // The pin must carry bounded owner ids before either is forwarded; a
- // malformed pin row is a native-unavailable failure, never a submission.
- if(!row||typeof row.id!=='string'||!/^[A-Za-z0-9_.:-]{1,200}$/.test(row.id)||typeof row.company_id!=='string'||!/^[A-Za-z0-9_.:-]{1,200}$/.test(row.company_id))throw new ApiError(503,'MARKETING_PUBLIC_NATIVE_UNAVAILABLE','The native Marketing public submission service is unavailable.');
- // Native owner route owns rate limit, candidate/engagement creation and
- // receipt in one transaction; the row only pins Company/form/version,
- // which the owner re-derives. No session/context headers are forwarded.
- const result=await submitNativeMarketingPublicSubmission({companyId:row.company_id,formId:row.id,versioned:productHostForHost(request.headers.get('host'))==='forms',key,ip,body:{contactName:body.contactName,contactDetail:body.contactDetail,brief:body.brief,consentAccepted:body.consentAccepted,source:body.source,...(body.campaignId!==undefined?{campaignId:body.campaignId}:{}),...(body.formVersion!==undefined?{formVersion:body.formVersion}:{})}});
+ // Native owner route owns tenant/form/version pin, purchase witness, rate
+ // limit, candidate/engagement creation and receipt in one transaction.
+ // The client selects the registered Holding by the URL slug and forwards
+ // only its registered host/origin, the idempotency key and the edge IP;
+ // no TypeScript pin-read or session/context headers precede it.
+ const result=await submitNativeMarketingPublicSubmission({holdingSlug,formId,versioned:productHostForHost(request.headers.get('host'))==='forms',key,ip,body:{contactName:body.contactName,contactDetail:body.contactDetail,brief:body.brief,consentAccepted:body.consentAccepted,source:body.source,...(body.campaignId!==undefined?{campaignId:body.campaignId}:{}),...(body.formVersion!==undefined?{formVersion:body.formVersion}:{})}});
  return Response.json(canonicalDestinationLinks({data:result}),{status:201,headers:{'Cache-Control':'no-store'}});
  }catch(e){return errorResponse(e);}}

@@ -5,10 +5,11 @@ import { ApiError } from '@erpx/platform-runtime-server/public/http';
  * Strict server-side client for the native anonymous Marketing public-form
  * submission route. Anonymous by contract: no WorkContext, session cookie or
  * context headers are ever forwarded; the registered Holding target is
- * resolved by the form's Company from private configuration and the owner
- * route re-derives tenant, version, consent, presentation, rate-limit and
- * receipt rules inside its own transaction. No TypeScript SQL and no
- * fallback: a missing transport or invalid reply fails closed.
+ * resolved by Holding slug (or Company, for direct callers) from private
+ * configuration and the owner route re-derives tenant, version, consent,
+ * presentation, rate-limit and receipt rules inside its own transaction.
+ * No TypeScript SQL and no fallback: a missing transport or invalid reply
+ * fails closed.
  *
  * Route contract (mounted by composition in the native owner):
  *   POST /api/v1/holdings/{holdingSlug}/marketing/public-forms/{formId}/submissions
@@ -26,7 +27,9 @@ type Settings = Readonly<{ base: string; timeoutMs: number; holdings: readonly H
 
 export type NativeMarketingPublicReceipt = Readonly<{ id: string; status: 'pending' }>;
 export type NativeMarketingPublicSubmissionInput = Readonly<{
-  companyId: string;
+  /** Exactly one selector: the URL Holding slug (route) or the Company. */
+  companyId?: string;
+  holdingSlug?: string;
   formId: string;
   versioned: boolean;
   key: string;
@@ -89,6 +92,7 @@ function configuration(raw: string | undefined): Settings {
   });
   if (holdings.length < 1 || holdings.length > 64) return invalidConfig();
   if (new Set(holdings.map((h) => h.companyId)).size !== holdings.length) return invalidConfig();
+  if (new Set(holdings.map((h) => h.holdingSlug)).size !== holdings.length) return invalidConfig();
   return { base: base.origin, timeoutMs: value.timeoutMs, holdings };
 }
 
@@ -102,9 +106,12 @@ export function createNativeMarketingPublicClient(raw: string | undefined, fetch
   const config = configuration(raw);
   return {
     async submit(input: NativeMarketingPublicSubmissionInput): Promise<NativeMarketingPublicReceipt> {
-      const { companyId, formId, versioned, key, ip, body } = input;
+      const { companyId, holdingSlug, formId, versioned, key, ip, body } = input;
+      const selectorValid =
+        (companyId !== undefined && holdingSlug === undefined && validId(companyId)) ||
+        (holdingSlug !== undefined && companyId === undefined && validSlug(holdingSlug));
       if (
-        !validId(companyId) || !validId(formId) || typeof versioned !== 'boolean' ||
+        !selectorValid || !validId(formId) || typeof versioned !== 'boolean' ||
         !/^[A-Za-z0-9:_.-]{8,180}$/.test(key) ||
         !text(ip, 1, 200) || /[\s,]/.test(ip) ||
         !record(body) || body.consentAccepted !== true ||
@@ -113,7 +120,9 @@ export function createNativeMarketingPublicClient(raw: string | undefined, fetch
         (body.campaignId !== undefined && !text(body.campaignId, 1, 200)) ||
         (body.formVersion !== undefined && (!Number.isSafeInteger(body.formVersion) || body.formVersion < 1))
       ) return invalidInput();
-      const matches = config.holdings.filter((holding) => holding.companyId === companyId);
+      const matches = config.holdings.filter((holding) =>
+        holdingSlug !== undefined ? holding.holdingSlug === holdingSlug : holding.companyId === companyId,
+      );
       if (matches.length !== 1) return unavailable();
       const target = matches[0]!;
       const url = new URL(
