@@ -1,6 +1,5 @@
 import {z} from "zod";
 import type {Clock,IdentifierSource} from "@erpx/platform-shared-server/application/ports";
-import type {DocumentVersion} from "@erpx/legal-server/domain/model";
 import type {PortalActor} from "@erpx/legal-server/domain/portal";
 import {refuseLegalSigning} from "@erpx/legal-server/domain/signing";
 import type {PortalAttachment,PortalScope} from "@erpx/legal-server/domain/portal-attachments";
@@ -21,7 +20,6 @@ comments(facts:{item_id:string;document_id:string;}):Promise<LegalPortalRows<Rec
 envelopes(facts:{item_id:string;document_id:string;actorId:string;}):Promise<LegalPortalRows<Record<string, unknown>>>;
 viewRead(facts:{companyId:string;identifier:string;item_id:string;document_id:string;actorId:string;fact4:"portal.view";now:number;}):Promise<LegalPortalRows<Record<string, unknown>>>;
 billing(facts:{item_id:string;actorId:string;}):Promise<LegalPortalRows<{id:string;title:string;state:string;data:unknown;version:number}>>;
-document(facts:{document_id:string;}):Promise<DocumentVersion | null>;
 receipt(facts:{key:string;}):Promise<{ user_id: string; request_hash: string; result_json: string; } | null>;
 enabled(facts:{company_id:string;}):Promise<Record<string, unknown> | null>;
 acceptShare(facts:{companyId:string;actorId:string;id:string;}):Promise<LegalPortalRows<Record<string, unknown>>>;
@@ -50,7 +48,7 @@ lock(companyId:string):Promise<unknown>;
 batch(writes:LegalPortalWrite[]):Promise<unknown>;
 };
 export type LegalPortalRepository=LegalPortalUnit&{transaction<Result>(work:(unit:LegalPortalUnit)=>Promise<Result>):Promise<Result>};
-export function createLegalPortalApplication(ports:{requestUploadReplay?:boolean;actor:PortalActor;repository:LegalPortalRepository;clock:Clock;identifiers:IdentifierSource;hash(bytes:string|Uint8Array):string;decode(bytes:Uint8Array):string;error(status:number,code:string,message:string):Error;attachments:{read(input:{companyId:string;itemId:string;linkId:string;actorId:string;purposeKey:"legal_document"}):Promise<{bytes:Uint8Array;mediaType:string;filename:string}>;stage(actorId:string,scope:PortalScope,name:string,mediaType:string,bytes:Uint8Array,key:string):Promise<PortalAttachment>}}){const a=ports.actor;function fail(message:string,code="LEGAL_INVALID",status=422):never{throw ports.error(status,code,message);}
+export function createLegalPortalApplication(ports:{requestUploadReplay?:boolean;actor:PortalActor;repository:LegalPortalRepository;clock:Clock;identifiers:IdentifierSource;hash(bytes:string|Uint8Array):string;decode(bytes:Uint8Array):string;error(status:number,code:string,message:string):Error;attachments:{stage(actorId:string,scope:PortalScope,name:string,mediaType:string,bytes:Uint8Array,key:string):Promise<PortalAttachment>}}){const a=ports.actor;function fail(message:string,code="LEGAL_INVALID",status=422):never{throw ports.error(status,code,message);}
 async function portalList() {
   return (
     await ports.repository.shares({email:a.email,actorId:a.userId,now:ports.clock.now()})

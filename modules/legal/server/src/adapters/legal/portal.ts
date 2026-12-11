@@ -13,9 +13,8 @@ import {flushFinanceDeferredEffects} from '@erpx/finance-server/public/finance-t
 import {legalPortalJournal} from "@erpx/workflow-server/public/legal-portal-journal";
 import {lock} from "@erpx/legal-server/adapters/legal/access";
 import {hash} from "@erpx/legal-server/adapters/legal/service";
-import {portalAttachmentBytes,stagePortalAttachment} from "@erpx/legal-server/adapters/legal/portal-attachments";
+import {stagePortalAttachment} from "@erpx/legal-server/adapters/legal/portal-attachments";
 import {nativeLegalReadAll,nativeLegalReadFirst} from '../native-legal-read';
-import type {DocumentVersion} from "@erpx/legal-server/domain/model";
 import {legalPortalActor,type PortalActor} from "@erpx/legal-server/domain/portal";
 import {createLegalPortalApplication,type LegalPortalWrite,type LegalPortalUnit,type LegalPortalRepository,type LegalPortalShare,type LegalPortalShareFacts} from "@erpx/legal-server/application/portal";
 import { legalPortalWrites } from '@erpx/collaboration-server/public/native/native-legal-portal-writes';
@@ -33,7 +32,6 @@ comments:(facts:{item_id:string;document_id:string;})=>nativeLegalReadAll('legal
 envelopes:(facts:{item_id:string;document_id:string;actorId:string;})=>nativeLegalReadAll('legal_rd_portal_envelopes',[facts.item_id,facts.document_id,facts.actorId],db),
 viewRead:facts=>(async()=>{await (await nw.accessEvent({...facts,action:facts.fact4})).run();return {results:[]};})(),
 billing:(facts:{item_id:string;actorId:string;})=>nativeLegalReadAll<{id:string;title:string;state:string;data:unknown;version:number}>('legal_rd_portal_billing',[facts.item_id,facts.actorId],db),
-document:(facts:{document_id:string;})=>nativeLegalReadFirst<DocumentVersion>('legal_rd_portal_document',[facts.document_id],db),
 receipt:(facts:{key:string;})=>nativeLegalReadFirst<{ user_id: string; request_hash: string; result_json: string }>('legal_rd_portal_receipt',[facts.key],db),
 enabled:(facts:{company_id:string;})=>nativeLegalReadFirst('legal_rd_portal_enabled',[facts.company_id],db),
 acceptShare:facts=>(async()=>{await (await nw.acceptShare(facts)).run();return {results:[]};})(),
@@ -69,7 +67,7 @@ item:(facts:{itemId:string;})=>nativeLegalReadFirst<{
     }>('legal_rd_portal_item',[facts.itemId],db),
 audit:facts=>journal.audit(facts),
 outbox:facts=>journal.outbox(facts),lock:companyId=>lock(db,companyId).run(),batch:steps=>db.batch(steps.map(write=>{const statement=writes.get(write);if(!statement)throw new Error("LEGAL_PORTAL_REPOSITORY_MISMATCH");return statement;})),};}
-function application(db:SqlDatabase,a:PortalActor,files?:FileStore,command?:{shareId:string;key:string;assertCurrent?:()=>Promise<void>}){const repository:LegalPortalRepository={...unit(db),transaction:async work=>{if(command&&(command.assertCurrent||await legalPackageEnforcementMode()!=="disabled"))return withLegalPortalPurchasedCommand(db,a,command,tx=>work(unit(tx)),command.assertCurrent);if(!(db instanceof PostgresDatabase))throw new Error("LEGAL_PORTAL_TRANSACTION_REQUIRED");return db.transaction(tx=>work(unit(tx)));}};return createLegalPortalApplication({requestUploadReplay:!!command?.assertCurrent,actor:a,repository,clock:{now:()=>Date.now()},identifiers:{next:()=>crypto.randomUUID()},hash,decode:bytes=>Buffer.from(bytes).toString(),error:(status,code,message)=>new ApiError(status,code,message),attachments:{read:input=>{if(!files)throw new Error("LEGAL_PORTAL_FILES_REQUIRED");return portalAttachmentBytes(db,files,input);},stage:(actorId,scope,name,mediaType,bytes,key)=>{if(!files||!(db instanceof PostgresDatabase))throw new Error("LEGAL_PORTAL_UPLOAD_CONTEXT_REQUIRED");return stagePortalAttachment(db,files,actorId,scope,name,mediaType,bytes,key);}}});}
+function application(db:SqlDatabase,a:PortalActor,files?:FileStore,command?:{shareId:string;key:string;assertCurrent?:()=>Promise<void>}){const repository:LegalPortalRepository={...unit(db),transaction:async work=>{if(command&&(command.assertCurrent||await legalPackageEnforcementMode()!=="disabled"))return withLegalPortalPurchasedCommand(db,a,command,tx=>work(unit(tx)),command.assertCurrent);if(!(db instanceof PostgresDatabase))throw new Error("LEGAL_PORTAL_TRANSACTION_REQUIRED");return db.transaction(tx=>work(unit(tx)));}};return createLegalPortalApplication({requestUploadReplay:!!command?.assertCurrent,actor:a,repository,clock:{now:()=>Date.now()},identifiers:{next:()=>crypto.randomUUID()},hash,decode:bytes=>Buffer.from(bytes).toString(),error:(status,code,message)=>new ApiError(status,code,message),attachments:{stage:(actorId,scope,name,mediaType,bytes,key)=>{if(!files||!(db instanceof PostgresDatabase))throw new Error("LEGAL_PORTAL_UPLOAD_CONTEXT_REQUIRED");return stagePortalAttachment(db,files,actorId,scope,name,mediaType,bytes,key);}}});}
 /** Retained for the page presentation snapshot consumer
  * (portal-snapshot-request -> legal-portal page); the API detail route is native. */
 export async function portalSnapshot(db:SqlDatabase,a:PortalActor,selectedId?:string,assertCurrent?:()=>Promise<void>){return withLegalPortalSnapshotRead(db,a,async database=>{
