@@ -6,12 +6,23 @@
 //! SQL read remain composition responsibilities supplied through the backend
 //! trait. The router never mints a session, actor, Company or purchase and never
 //! executes SQL itself.
+use crate::adapters::native_r3_supplier_bill_workspace_read::PgSupplierBillWorkspaceRead;
+use crate::domain::native_r3_supplier_bill_workspace::WorkspaceActor;
 use erpx_platform_runtime_server::public::http_support::{
     header, routing::get, HeaderMap, HeaderValue, IntoResponse, Json, Path, Request, Response,
     Router, State, StatusCode,
 };
-use erpx_platform_shared_server::public::{BusinessError, FailureKind};
-use std::{collections::BTreeMap, future::Future, pin::Pin, sync::Arc};
+use erpx_platform_runtime_server::public::postgres::{
+    PgTransactionError, PgUnitOfWork, TransactionOptions,
+};
+use erpx_platform_shared_server::public::{BusinessError, FailureKind, TimestampMillis};
+use std::{
+    collections::BTreeMap,
+    future::Future,
+    pin::Pin,
+    sync::Arc,
+    time::{SystemTime, UNIX_EPOCH},
+};
 
 pub type SupplierBillWorkspaceHttpFuture<'a, T> =
     Pin<Box<dyn Future<Output = Result<T, BusinessError>> + Send + 'a>>;
@@ -198,6 +209,110 @@ async fn read_workspace(
     }
 }
 
+/// Composition-owned actor resolution: builds the proof-derived
+/// [`WorkspaceActor`] from the Account session and selected work context for
+/// the registered target. The backend never mints a session, actor or
+/// Company; purchased-package admission and Company scope are composition
+/// facts enforced while resolving this actor.
+pub type SupplierBillWorkspaceActorOf = Arc<
+    dyn Fn(&SupplierBillWorkspaceHttpRequest<'_>) -> Result<WorkspaceActor, BusinessError>
+        + Send
+        + Sync,
+>;
+
+fn now_millis() -> TimestampMillis {
+    let millis = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_millis() as i64)
+        .unwrap_or(0);
+    TimestampMillis::new(millis)
+}
+
+fn unavailable() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Unavailable,
+        "SUPPLIER_BILL_WORKSPACE_UNAVAILABLE",
+        "The Procurement supplier-bill workspace is unavailable.",
+    )
+}
+
+fn business(error: PgTransactionError<BusinessError>) -> BusinessError {
+    match error {
+        PgTransactionError::Business(error) => error,
+        PgTransactionError::Persistence(_) => unavailable(),
+    }
+}
+
+/// Concrete in-crate Pg backend for [`SupplierBillWorkspaceHttpBackend`],
+/// following the sibling `PgRfqHttpBackend` pattern. Composition binds the
+/// session by supplying `actor_of`; the retained read then runs through the
+/// platform serializable unit over the existing
+/// [`PgSupplierBillWorkspaceRead`] port, which retries the whole read on
+/// serialization failures exactly like the retained TS boundary. The
+/// backend never opens a second transaction of its own and never grants
+/// authority: the `finance.read` and work-context gates stay in the
+/// application layer.
+pub struct PgSupplierBillWorkspaceHttpBackend<A>
+where
+    A: Fn(&SupplierBillWorkspaceHttpRequest<'_>) -> Result<WorkspaceActor, BusinessError>
+        + Send
+        + Sync,
+{
+    unit: PgUnitOfWork,
+    actor_of: A,
+}
+
+impl<A> PgSupplierBillWorkspaceHttpBackend<A>
+where
+    A: Fn(&SupplierBillWorkspaceHttpRequest<'_>) -> Result<WorkspaceActor, BusinessError>
+        + Send
+        + Sync,
+{
+    pub fn new(unit: PgUnitOfWork, actor_of: A) -> Self {
+        Self { unit, actor_of }
+    }
+}
+
+impl<A> SupplierBillWorkspaceHttpBackend for PgSupplierBillWorkspaceHttpBackend<A>
+where
+    A: Fn(&SupplierBillWorkspaceHttpRequest<'_>) -> Result<WorkspaceActor, BusinessError>
+        + Send
+        + Sync,
+{
+    fn read<'a>(
+        &'a self,
+        request: SupplierBillWorkspaceHttpRequest<'a>,
+    ) -> SupplierBillWorkspaceHttpFuture<'a, SupplierBillWorkspaceHttpResponse> {
+        Box::pin(async move {
+            let mut actor = (self.actor_of)(&request)?;
+            let now = now_millis();
+            let rows = self
+                .unit
+                .run_with_context(
+                    TransactionOptions::default(),
+                    &mut actor,
+                    move |connection, actor| {
+                        Box::pin(async move {
+                            let mut repository =
+                                PgSupplierBillWorkspaceRead::new(connection);
+                            crate::application::native_r3_supplier_bill_workspace::supplier_bill_workspace(
+                                actor,
+                                &mut repository,
+                                now,
+                            )
+                            .await
+                        })
+                    },
+                )
+                .await
+                .map_err(business)?;
+            Ok(SupplierBillWorkspaceHttpResponse {
+                data: serde_json::json!(rows),
+            })
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -211,6 +326,35 @@ mod tests {
             reply.value(),
             serde_json::json!({"data": [{"id": "bill-1"}]})
         );
+    }
+
+    #[test]
+    fn pg_backend_type_implements_the_trait() {
+        fn assert_backend<T: SupplierBillWorkspaceHttpBackend>() {}
+        assert_backend::<
+            PgSupplierBillWorkspaceHttpBackend<
+                fn(&SupplierBillWorkspaceHttpRequest<'_>) -> Result<WorkspaceActor, BusinessError>,
+            >,
+        >();
+        assert_backend::<PgSupplierBillWorkspaceHttpBackend<SupplierBillWorkspaceActorOf>>();
+    }
+
+    #[test]
+    fn business_errors_pass_through_unchanged() {
+        let error = BusinessError::new(FailureKind::Forbidden, "PERMISSION_REQUIRED", "denied");
+        let mapped = business(PgTransactionError::Business(error));
+        assert_eq!(mapped.kind, FailureKind::Forbidden);
+        assert_eq!(mapped.code, "PERMISSION_REQUIRED");
+    }
+
+    #[test]
+    fn persistence_errors_map_to_workspace_unavailable() {
+        use erpx_platform_runtime_server::public::postgres::PersistenceError;
+        let mapped = business(PgTransactionError::<BusinessError>::Persistence(
+            PersistenceError::new("WORKSPACE_SQL_FAILED"),
+        ));
+        assert_eq!(mapped.kind, FailureKind::Unavailable);
+        assert_eq!(mapped.code, "SUPPLIER_BILL_WORKSPACE_UNAVAILABLE");
     }
 
     #[test]
