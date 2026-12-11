@@ -28,12 +28,16 @@
 //!   the port supplies it, an actor from another company is rejected.
 //! - `landing.inbox_path`: the TS route landing computation
 //!   (`workspaceBase/inbox?tab=updates`, front-company and Holding-host
-//!   variants). [`StaticPushLandingPort`] covers the plain workspace form.
+//!   variants). [`StaticPushLandingPort`] covers the plain workspace form;
+//!   [`RoutePushLandingPort`] computes all three forms from registered
+//!   hosts plus a [`PushFrontCompanyPort`] brand resolution.
 //! - `seal`: env VAPID/data-key configuration. `None` (or unconfigured)
 //!   is the TS `pushConfig() == null` state. [`ProviderPushSealPort`]
 //!   (feature `push-provider`) seals through `web_push_provider`.
-//! - `witness`: current Account/Holding witness for the preferences lock
-//!   (`CurrentPushPreferenceAuthority` remains composition-supplied).
+//! - `witness`: current Account/Holding witness for the preferences lock.
+//!   [`QueuedPushPreferenceAuthority`] is the real identity-access queued
+//!   permission check over [`PushActor`] facts plus configured queued
+//!   facts; [`UnavailablePushPreferenceAuthority`] stays fail-closed.
 use crate::adapters::http_ingress::unique_header;
 use crate::adapters::push_session_http::{
     PushSessionCurrentRequest, PushSessionHttpBackend, PushSessionHttpFuture,
@@ -49,12 +53,16 @@ use crate::application::push_session::{
 };
 use crate::domain::push_session::{PushSubscriptionInput, origin_forbidden, push_disabled, unauthenticated};
 use crate::domain::web_push::parse_push_preferences;
+use erpx_identity_access_server::public::control_read_plan::{
+    QueuedPermissionAuthority, QueuedWorkAuthority, require_queued_permission_authority,
+};
 use erpx_platform_runtime_server::public::http_support::{HeaderMap, header};
 use erpx_platform_runtime_server::public::postgres::{
     DatabasePool, PgTransactionError, PgUnitOfWork, PgWorkFuture, TransactionOptions,
 };
 use erpx_platform_shared_server::public::{BusinessError, Clock, FailureKind, TimestampMillis};
 use sqlx::PgConnection;
+use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -80,6 +88,35 @@ fn landing_invalid() -> BusinessError {
     BusinessError::invalid(
         "PUSH_LANDING_INVALID",
         "Choose a valid push landing path.",
+    )
+}
+
+fn landing_configuration_invalid() -> BusinessError {
+    BusinessError::invalid(
+        "PUSH_LANDING_CONFIGURATION_INVALID",
+        "Use exact registered Holding and Front hosts.",
+    )
+}
+
+fn front_company_invalid() -> BusinessError {
+    BusinessError::invalid(
+        "INVALID_FRONT_COMPANY",
+        "Choose a valid Front company.",
+    )
+}
+
+fn front_company_forbidden() -> BusinessError {
+    BusinessError::new(
+        FailureKind::Forbidden,
+        "FRONT_COMPANY_FORBIDDEN",
+        "This Front company is not your selected work company.",
+    )
+}
+
+fn preference_authority_configuration_invalid() -> BusinessError {
+    BusinessError::invalid(
+        "PUSH_PREFERENCE_AUTHORITY_CONFIGURATION_INVALID",
+        "Use exact queued push-preference authority facts.",
     )
 }
 
@@ -181,6 +218,21 @@ pub trait PushLandingPort: Send + Sync {
         holding_slug: &'a str,
         actor: &'a PushActor,
     ) -> PushSessionHttpFuture<'a, String>;
+
+    /// Register-aware form carrying the raw `frontCompanySlug` string from
+    /// the subscribe body. Only Front-host ports consume it (the TS route
+    /// reads it only on a Front host); the default ignores it and keeps
+    /// the plain [`Self::inbox_path`] contract for fixed-path ports.
+    fn inbox_path_for_register<'a>(
+        &'a self,
+        headers: &'a HeaderMap,
+        host: &'a str,
+        holding_slug: &'a str,
+        actor: &'a PushActor,
+        _front_company_slug: Option<&'a str>,
+    ) -> PushSessionHttpFuture<'a, String> {
+        self.inbox_path(headers, host, holding_slug, actor)
+    }
 }
 
 /// Fail-closed landing port.
@@ -225,6 +277,383 @@ impl PushLandingPort for StaticPushLandingPort {
         _actor: &'a PushActor,
     ) -> PushSessionHttpFuture<'a, String> {
         Box::pin(async move { Ok(self.path.clone()) })
+    }
+}
+
+fn valid_routing_host(host: &str) -> bool {
+    !host.is_empty()
+        && host.len() <= 253
+        && !host
+            .chars()
+            .any(|c| c.is_control() || c.is_whitespace() || matches!(c, '/' | '@' | '?'))
+}
+
+fn valid_landing_slug(slug: &str) -> bool {
+    !slug.is_empty()
+        && slug.len() <= 128
+        && slug
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'-' | b'_'))
+}
+
+fn valid_path_segment(segment: &str) -> bool {
+    !segment.is_empty()
+        && segment.len() <= 128
+        && !segment
+            .chars()
+            .any(|c| c.is_control() || c.is_whitespace() || matches!(c, '/' | '\\' | '#' | '?'))
+}
+
+/// The TS route gate is exactly `/^[A-Za-z0-9_-]+$/` on `frontCompanySlug`.
+fn valid_front_company_slug(slug: &str) -> bool {
+    !slug.is_empty()
+        && slug
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+}
+
+/// `encodeURIComponent` for one path segment (validated slugs pass through
+/// unchanged; anything else is percent-encoded so the stored path stays a
+/// single local path).
+fn encode_uri_component(value: &str) -> String {
+    let mut encoded = String::with_capacity(value.len());
+    for byte in value.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'!' | b'~' | b'*' | b'\'' | b'(' | b')') {
+            encoded.push(byte as char);
+        } else {
+            encoded.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    encoded
+}
+
+/// `URLSearchParams` value encoding for the mapped `company` parameter.
+fn encode_query_value(value: &str) -> String {
+    let mut encoded = String::with_capacity(value.len());
+    for byte in value.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'*') {
+            encoded.push(byte as char);
+        } else if byte == b' ' {
+            encoded.push('+');
+        } else {
+            encoded.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    encoded
+}
+
+/// Front apps a Front host can serve (TS `frontAppForHost`): the PMS and
+/// POS product/front origins. Registration is exact-host composition data.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PushFrontApp {
+    Pms,
+    Pos,
+}
+
+impl PushFrontApp {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Pms => "pms",
+            Self::Pos => "pos",
+        }
+    }
+}
+
+/// Selected-work scope for Front landing paths (TS `actor.scope`). The
+/// registered target host/slug still binds the request; composition binds
+/// the scope its selected-work resolution forwards. Default: Holding.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum PushLandingScope {
+    Holding,
+    Branch { branch_slug: String },
+    Department {
+        branch_slug: Option<String>,
+        department_slug: String,
+    },
+}
+
+impl PushLandingScope {
+    fn validate(&self) -> bool {
+        match self {
+            Self::Holding => true,
+            Self::Branch { branch_slug } => valid_path_segment(branch_slug),
+            Self::Department {
+                branch_slug,
+                department_slug,
+            } => {
+                valid_path_segment(department_slug)
+                    && branch_slug.as_deref().is_none_or(valid_path_segment)
+            }
+        }
+    }
+
+    /// `(branch, department)` scope segments for the Front mappings.
+    fn branch_department(&self) -> (Option<&str>, Option<&str>) {
+        match self {
+            Self::Holding => (None, None),
+            Self::Branch { branch_slug } => (Some(branch_slug), None),
+            Self::Department {
+                branch_slug,
+                department_slug,
+            } => (branch_slug.as_deref(), Some(department_slug)),
+        }
+    }
+}
+
+/// One Front company brand row (TS `frontCompanyBrand`): the company the
+/// Front slug resolves to inside one Holding.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PushFrontCompany {
+    pub company_id: String,
+    pub company_slug: String,
+}
+
+/// Front-company resolution port. Composition reads the actual brand row
+/// on its Holding connection; the default resolves nothing, so every
+/// Front-host subscribe fails closed as `FRONT_COMPANY_FORBIDDEN`.
+pub trait PushFrontCompanyPort: Send + Sync {
+    fn front_company<'a>(
+        &'a self,
+        _holding_slug: &'a str,
+        _front_company_slug: &'a str,
+    ) -> PushSessionHttpFuture<'a, Option<PushFrontCompany>> {
+        Box::pin(async { Ok(None) })
+    }
+}
+
+/// Fail-closed Front-company port: no brand ever resolves.
+pub struct UnavailablePushFrontCompanyPort;
+
+impl PushFrontCompanyPort for UnavailablePushFrontCompanyPort {}
+
+/// TS route `landingPath` port: plain workspace, Holding-host and
+/// Front-host forms.
+/// - Plain: `/holdings/<slug>/inbox?tab=updates`
+///   (`canonicalUiHref(workspaceBase(publicScope)/inbox?tab=updates)` at
+///   Holding scope; composition binds branch/department scopes through
+///   [`Self::with_scope`] for the Front forms).
+/// - Holding host: `holdingUiUrl(plain, companyId)` pathname+search. The
+///   `inbox` destination belongs to the `apps` product (root `""`, landing
+///   `home`), so the mapped form is `/apps/inbox?tab=updates&company=<id>`,
+///   or `/<id>/apps/inbox?tab=updates` under company-address routing.
+///   Mapping needs both the request host registered as a Holding host and
+///   the path slug registered with an origin, exactly like the TS lookups.
+/// - Front host: `frontCompanySlug` gate, brand resolution and company
+///   match, then `frontPushLandingPath`; when the host is also a Holding
+///   host the path additionally maps through `holdingFrontUiUrl`.
+/// Composition supplies the exact host registrations from its origin
+/// profile; unregistered hosts always take the plain form.
+pub struct RoutePushLandingPort {
+    holding_hosts: BTreeSet<String>,
+    holding_slugs: BTreeSet<String>,
+    front_hosts: BTreeMap<String, PushFrontApp>,
+    company_address_routing: bool,
+    scope: PushLandingScope,
+    front_company: Arc<dyn PushFrontCompanyPort>,
+}
+
+impl RoutePushLandingPort {
+    pub fn new(
+        holding_hosts: &[String],
+        holding_slugs: &[String],
+        front_hosts: &[(String, PushFrontApp)],
+        company_address_routing: bool,
+        front_company: Arc<dyn PushFrontCompanyPort>,
+    ) -> Result<Self, BusinessError> {
+        let mut hosts = BTreeSet::new();
+        for host in holding_hosts {
+            if !valid_routing_host(host) || !hosts.insert(host.clone()) {
+                return Err(landing_configuration_invalid());
+            }
+        }
+        let mut slugs = BTreeSet::new();
+        for slug in holding_slugs {
+            if !valid_landing_slug(slug) || !slugs.insert(slug.clone()) {
+                return Err(landing_configuration_invalid());
+            }
+        }
+        let mut fronts = BTreeMap::new();
+        for (host, app) in front_hosts {
+            if !valid_routing_host(host) || fronts.insert(host.clone(), *app).is_some() {
+                return Err(landing_configuration_invalid());
+            }
+        }
+        Ok(Self {
+            holding_hosts: hosts,
+            holding_slugs: slugs,
+            front_hosts: fronts,
+            company_address_routing,
+            scope: PushLandingScope::Holding,
+            front_company,
+        })
+    }
+
+    /// Bind the selected-work scope used by the Front forms.
+    pub fn with_scope(mut self, scope: PushLandingScope) -> Result<Self, BusinessError> {
+        if !scope.validate() {
+            return Err(landing_configuration_invalid());
+        }
+        self.scope = scope;
+        Ok(self)
+    }
+
+    fn front_landing_path(&self, holding_slug: &str, company_slug: &str) -> String {
+        let mut segments = vec![
+            encode_uri_component(holding_slug),
+            encode_uri_component(company_slug),
+        ];
+        match &self.scope {
+            PushLandingScope::Holding => segments.push("holding".into()),
+            PushLandingScope::Branch { branch_slug } => {
+                segments.push("branches".into());
+                segments.push(encode_uri_component(branch_slug));
+            }
+            PushLandingScope::Department {
+                branch_slug: Some(branch_slug),
+                department_slug,
+            } => {
+                segments.push("branches".into());
+                segments.push(encode_uri_component(branch_slug));
+                segments.push("departments".into());
+                segments.push(encode_uri_component(department_slug));
+            }
+            PushLandingScope::Department {
+                branch_slug: None,
+                department_slug,
+            } => {
+                segments.push("departments".into());
+                segments.push(encode_uri_component(department_slug));
+            }
+        }
+        segments.push("notifications".into());
+        format!("/{}", segments.join("/"))
+    }
+
+    /// `holdingFrontUiUrl(frontPath, app)` pathname+search for the paths
+    /// [`Self::front_landing_path`] builds; `None` when the path Holding
+    /// has no registered origin, exactly like the TS lookup.
+    fn holding_front_mapped(&self, holding_slug: &str, company_slug: &str, app: PushFrontApp) -> Option<String> {
+        if !self.holding_slugs.contains(holding_slug) {
+            return None;
+        }
+        let (branch, department) = self.scope.branch_department();
+        if self.company_address_routing {
+            let segments = [Some(company_slug), branch, department, Some(app.as_str()), Some("notifications")];
+            return Some(format!(
+                "/{}",
+                segments.into_iter().flatten().collect::<Vec<_>>().join("/")
+            ));
+        }
+        let mapped = match (&self.scope, branch, department) {
+            (PushLandingScope::Holding, _, _) => format!(
+                "/{}/notifications?company={}",
+                app.as_str(),
+                encode_query_value(company_slug)
+            ),
+            (PushLandingScope::Branch { .. }, Some(branch), None) => {
+                format!("/{branch}/{}/notifications", app.as_str())
+            }
+            (PushLandingScope::Department { branch_slug: Some(_), .. }, Some(branch), Some(department)) => {
+                format!("/{branch}/{department}/{}/notifications", app.as_str())
+            }
+            (PushLandingScope::Department { branch_slug: None, .. }, None, Some(department)) => {
+                format!("/departments/{department}/{}/notifications", app.as_str())
+            }
+            _ => return None,
+        };
+        Some(mapped)
+    }
+
+    /// `holdingUiUrl(plain, companyId)` pathname+search for the plain
+    /// inbox path; `None` when the path Holding has no registered origin.
+    fn holding_mapped(&self, holding_slug: &str, company_id: &str) -> Option<String> {
+        if !self.holding_slugs.contains(holding_slug)
+            || company_id.is_empty()
+            || company_id.chars().any(|c| c.is_control() || matches!(c, '\\' | '#'))
+        {
+            return None;
+        }
+        if self.company_address_routing {
+            if !valid_path_segment(company_id) {
+                return None;
+            }
+            Some(format!("/{company_id}/apps/inbox?tab=updates"))
+        } else {
+            Some(format!(
+                "/apps/inbox?tab=updates&company={}",
+                encode_query_value(company_id)
+            ))
+        }
+    }
+
+    async fn resolve(
+        &self,
+        host: &str,
+        holding_slug: &str,
+        actor: &PushActor,
+        front_company_slug: Option<&str>,
+    ) -> Result<String, BusinessError> {
+        if !valid_landing_slug(holding_slug) {
+            return Err(landing_invalid());
+        }
+        if let Some(app) = self.front_hosts.get(host).copied() {
+            let slug = front_company_slug
+                .filter(|value| valid_front_company_slug(value))
+                .ok_or_else(front_company_invalid)?;
+            let brand = self
+                .front_company
+                .front_company(holding_slug, slug)
+                .await?
+                .filter(|brand| brand.company_id == actor.company_id)
+                .ok_or_else(front_company_forbidden)?;
+            if !valid_path_segment(&brand.company_slug) {
+                return Err(landing_invalid());
+            }
+            let path = self.front_landing_path(holding_slug, &brand.company_slug);
+            if self.holding_hosts.contains(host)
+                && let Some(mapped) =
+                    self.holding_front_mapped(holding_slug, &brand.company_slug, app)
+            {
+                return Ok(mapped);
+            }
+            return Ok(path);
+        }
+        let plain = format!(
+            "/holdings/{}/inbox?tab=updates",
+            encode_uri_component(holding_slug)
+        );
+        if self.holding_hosts.contains(host)
+            && let Some(mapped) = self.holding_mapped(holding_slug, &actor.company_id)
+        {
+            return Ok(mapped);
+        }
+        Ok(plain)
+    }
+}
+
+impl PushLandingPort for RoutePushLandingPort {
+    fn inbox_path<'a>(
+        &'a self,
+        _headers: &'a HeaderMap,
+        host: &'a str,
+        holding_slug: &'a str,
+        actor: &'a PushActor,
+    ) -> PushSessionHttpFuture<'a, String> {
+        Box::pin(async move { self.resolve(host, holding_slug, actor, None).await })
+    }
+
+    fn inbox_path_for_register<'a>(
+        &'a self,
+        _headers: &'a HeaderMap,
+        host: &'a str,
+        holding_slug: &'a str,
+        actor: &'a PushActor,
+        front_company_slug: Option<&'a str>,
+    ) -> PushSessionHttpFuture<'a, String> {
+        Box::pin(async move {
+            self.resolve(host, holding_slug, actor, front_company_slug)
+                .await
+        })
     }
 }
 
@@ -320,6 +749,111 @@ impl PushPreferenceAuthorityPort for UnavailablePushPreferenceAuthority {
         _actor: &'a PushActor,
     ) -> PgWorkFuture<'a, (), BusinessError> {
         Box::pin(async { Err(unavailable().into()) })
+    }
+}
+
+/// Queued-assignment facts the identity-access permission check binds
+/// beyond the [`PushActor`] company/user/session. Composition supplies
+/// the captured values for the selected work context; empty or control-
+/// bearing facts are rejected at construction, never defaulted.
+#[derive(Clone, Debug)]
+pub struct PushQueuedAuthorityFacts {
+    pub assignment_id: String,
+    pub role: String,
+    pub permission: String,
+    pub queued_assignment_version: Option<i64>,
+    pub branch_id: Option<String>,
+    pub department_id: Option<String>,
+    pub revision: i64,
+    pub assignment_version: i64,
+}
+
+fn valid_queued_fact(value: &str) -> bool {
+    !value.is_empty() && value.len() <= 256 && value.chars().all(|c| !c.is_control())
+}
+
+/// Real preferences witness: re-runs the retained queued permission
+/// authority (`require_queued_permission_authority`) on the caller's
+/// connection with the actor's company/user/session plus the configured
+/// queued facts. Business denials pass through verbatim
+/// (`QUEUED_AUTHORITY_CHANGED`); persistence failures and missing actor
+/// facts fail closed as unavailable before any plan runs. The caller
+/// retains the source leases and serializable unit first, exactly like
+/// the retained TS sequencing.
+pub struct QueuedPushPreferenceAuthority {
+    facts: PushQueuedAuthorityFacts,
+    clock: Arc<dyn Clock + Send + Sync>,
+}
+
+impl QueuedPushPreferenceAuthority {
+    pub fn new(
+        facts: PushQueuedAuthorityFacts,
+        clock: Arc<dyn Clock + Send + Sync>,
+    ) -> Result<Self, BusinessError> {
+        if !valid_queued_fact(&facts.assignment_id)
+            || !valid_queued_fact(&facts.role)
+            || !valid_queued_fact(&facts.permission)
+            || facts.branch_id.as_deref().is_some_and(|value| !valid_queued_fact(value))
+            || facts
+                .department_id
+                .as_deref()
+                .is_some_and(|value| !valid_queued_fact(value))
+        {
+            return Err(preference_authority_configuration_invalid());
+        }
+        Ok(Self { facts, clock })
+    }
+
+    /// System-clock form for composition without its own clock port.
+    pub fn with_system_clock(facts: PushQueuedAuthorityFacts) -> Result<Self, BusinessError> {
+        Self::new(facts, Arc::new(SystemPushClock))
+    }
+
+    fn facts_valid(&self) -> bool {
+        valid_queued_fact(&self.facts.assignment_id)
+            && valid_queued_fact(&self.facts.role)
+            && valid_queued_fact(&self.facts.permission)
+    }
+}
+
+impl PushPreferenceAuthorityPort for QueuedPushPreferenceAuthority {
+    fn require_current<'a>(
+        &'a self,
+        connection: &'a mut PgConnection,
+        actor: &'a PushActor,
+    ) -> PgWorkFuture<'a, (), BusinessError> {
+        Box::pin(async move {
+            if actor.company_id.is_empty() || actor.user_id.is_empty() || !self.facts_valid() {
+                return Err(unavailable().into());
+            }
+            let authority =
+                actor
+                    .session_id
+                    .as_deref()
+                    .map(|session_id| QueuedWorkAuthority {
+                        session_id,
+                        revision: self.facts.revision,
+                        assignment_version: self.facts.assignment_version,
+                    });
+            let input = QueuedPermissionAuthority {
+                assignment_id: &self.facts.assignment_id,
+                user_id: &actor.user_id,
+                role: &self.facts.role,
+                permission: &self.facts.permission,
+                queued_assignment_version: self.facts.queued_assignment_version,
+                company_id: &actor.company_id,
+                branch_id: self.facts.branch_id.as_deref(),
+                department_id: self.facts.department_id.as_deref(),
+                authority,
+            };
+            match require_queued_permission_authority(connection, &input, self.clock.now().get())
+                .await
+            {
+                Ok(_) => Ok(()),
+                Err(PgTransactionError::Business(error)) => Err(error.into()),
+                Err(PgTransactionError::Persistence(_)) => Err(unavailable().into()),
+            }
+        })
     }
 }
 
@@ -442,11 +976,12 @@ impl PushSessionHttpBackend for LocalPushSessionBackend {
                 .await?;
             let landing = self
                 .landing
-                .inbox_path(
+                .inbox_path_for_register(
                     request.headers,
                     request.host,
                     request.holding_slug,
                     &actor,
+                    request.front_company_slug,
                 )
                 .await?;
             if !valid_landing(&landing) {
@@ -731,6 +1266,7 @@ mod tests {
                 holding_slug: "acme",
                 headers: &headers,
                 subscription: &subscription,
+                front_company_slug: None,
             })
             .await
             .unwrap_err();
@@ -763,6 +1299,7 @@ mod tests {
                 holding_slug: "acme",
                 headers: &headers,
                 subscription: &subscription,
+                front_company_slug: None,
             })
             .await
             .unwrap_err();
@@ -785,6 +1322,7 @@ mod tests {
                 holding_slug: "acme",
                 headers: &headers,
                 subscription: &subscription,
+                front_company_slug: None,
             })
             .await
             .unwrap_err();
@@ -1003,6 +1541,282 @@ mod tests {
         assert!(StaticPushLandingPort::new("https://evil.test/inbox").is_err());
         assert!(StaticPushLandingPort::new("inbox").is_err());
         assert!(StaticPushLandingPort::new("").is_err());
+    }
+
+    struct FakeFrontCompany {
+        brand: Option<PushFrontCompany>,
+    }
+
+    impl PushFrontCompanyPort for FakeFrontCompany {
+        fn front_company<'a>(
+            &'a self,
+            _holding_slug: &'a str,
+            _front_company_slug: &'a str,
+        ) -> PushSessionHttpFuture<'a, Option<PushFrontCompany>> {
+            Box::pin(async move { Ok(self.brand.clone()) })
+        }
+    }
+
+    fn route_landing(
+        company_address_routing: bool,
+        front_company: Arc<dyn PushFrontCompanyPort>,
+    ) -> RoutePushLandingPort {
+        RoutePushLandingPort::new(
+            &[
+                "acme.example.test".to_owned(),
+                "pms.example.test".to_owned(),
+            ],
+            &["acme".to_owned()],
+            &[
+                ("front.example.test".to_owned(), PushFrontApp::Pms),
+                ("pms.example.test".to_owned(), PushFrontApp::Pms),
+            ],
+            company_address_routing,
+            front_company,
+        )
+        .unwrap()
+    }
+
+    fn front_brand() -> Arc<FakeFrontCompany> {
+        Arc::new(FakeFrontCompany {
+            brand: Some(PushFrontCompany {
+                company_id: "company-1".into(),
+                company_slug: "riverside".into(),
+            }),
+        })
+    }
+
+    #[tokio::test]
+    async fn route_landing_plain_and_holding_host_forms() {
+        let headers = HeaderMap::default();
+        let port = route_landing(false, Arc::new(UnavailablePushFrontCompanyPort));
+        let plain = port
+            .inbox_path(&headers, "work.example.test", "acme", &actor("company-1"))
+            .await
+            .unwrap();
+        assert_eq!(plain, "/holdings/acme/inbox?tab=updates");
+        // The Front slug is read only on a Front host.
+        let plain = port
+            .inbox_path_for_register(
+                &headers,
+                "work.example.test",
+                "acme",
+                &actor("company-1"),
+                Some("bad slug!"),
+            )
+            .await
+            .unwrap();
+        assert_eq!(plain, "/holdings/acme/inbox?tab=updates");
+
+        let mapped = port
+            .inbox_path(&headers, "acme.example.test", "acme", &actor("company-1"))
+            .await
+            .unwrap();
+        assert_eq!(mapped, "/apps/inbox?tab=updates&company=company-1");
+        // Unregistered path slug has no origin: the plain path stays.
+        let plain = port
+            .inbox_path(&headers, "acme.example.test", "northstar", &actor("company-1"))
+            .await
+            .unwrap();
+        assert_eq!(plain, "/holdings/northstar/inbox?tab=updates");
+
+        let addressed = route_landing(true, Arc::new(UnavailablePushFrontCompanyPort));
+        let mapped = addressed
+            .inbox_path(&headers, "acme.example.test", "acme", &actor("company-1"))
+            .await
+            .unwrap();
+        assert_eq!(mapped, "/company-1/apps/inbox?tab=updates");
+    }
+
+    #[tokio::test]
+    async fn route_landing_front_host_forms() {
+        let headers = HeaderMap::default();
+        let port = route_landing(false, front_brand());
+        let front = port
+            .inbox_path_for_register(
+                &headers,
+                "front.example.test",
+                "acme",
+                &actor("company-1"),
+                Some("riverside"),
+            )
+            .await
+            .unwrap();
+        assert_eq!(front, "/acme/riverside/holding/notifications");
+
+        // Front host that is also a Holding host maps through the
+        // Holding-front URL form.
+        let mapped = port
+            .inbox_path_for_register(
+                &headers,
+                "pms.example.test",
+                "acme",
+                &actor("company-1"),
+                Some("riverside"),
+            )
+            .await
+            .unwrap();
+        assert_eq!(mapped, "/pms/notifications?company=riverside");
+
+        let addressed = route_landing(true, front_brand());
+        let mapped = addressed
+            .inbox_path_for_register(
+                &headers,
+                "pms.example.test",
+                "acme",
+                &actor("company-1"),
+                Some("riverside"),
+            )
+            .await
+            .unwrap();
+        assert_eq!(mapped, "/riverside/pms/notifications");
+
+        let branched = route_landing(false, front_brand())
+            .with_scope(PushLandingScope::Branch {
+                branch_slug: "main".into(),
+            })
+            .unwrap();
+        let front = branched
+            .inbox_path_for_register(
+                &headers,
+                "front.example.test",
+                "acme",
+                &actor("company-1"),
+                Some("riverside"),
+            )
+            .await
+            .unwrap();
+        assert_eq!(front, "/acme/riverside/branches/main/notifications");
+        let mapped = branched
+            .inbox_path_for_register(
+                &headers,
+                "pms.example.test",
+                "acme",
+                &actor("company-1"),
+                Some("riverside"),
+            )
+            .await
+            .unwrap();
+        assert_eq!(mapped, "/main/pms/notifications");
+    }
+
+    #[tokio::test]
+    async fn route_landing_front_host_failures_fail_closed() {
+        let headers = HeaderMap::default();
+        let port = route_landing(false, front_brand());
+        // Missing or malformed frontCompanySlug is the TS 422 gate.
+        for slug in [None, Some(""), Some("bad slug"), Some("bad/slug")] {
+            let error = port
+                .inbox_path_for_register(
+                    &headers,
+                    "front.example.test",
+                    "acme",
+                    &actor("company-1"),
+                    slug,
+                )
+                .await
+                .unwrap_err();
+            assert_eq!(error.code, "INVALID_FRONT_COMPANY", "{slug:?}");
+        }
+        // The plain inbox_path form carries no Front slug at all.
+        let error = port
+            .inbox_path(&headers, "front.example.test", "acme", &actor("company-1"))
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, "INVALID_FRONT_COMPANY");
+
+        // Unknown brand, foreign brand and the unavailable resolver all
+        // read as the TS 403.
+        let missing = route_landing(
+            false,
+            Arc::new(FakeFrontCompany { brand: None }),
+        );
+        let foreign = route_landing(
+            false,
+            Arc::new(FakeFrontCompany {
+                brand: Some(PushFrontCompany {
+                    company_id: "company-2".into(),
+                    company_slug: "riverside".into(),
+                }),
+            }),
+        );
+        let unwired = route_landing(false, Arc::new(UnavailablePushFrontCompanyPort));
+        for candidate in [&missing, &foreign, &unwired] {
+            let error = candidate
+                .inbox_path_for_register(
+                    &headers,
+                    "front.example.test",
+                    "acme",
+                    &actor("company-1"),
+                    Some("riverside"),
+                )
+                .await
+                .unwrap_err();
+            assert_eq!(error.code, "FRONT_COMPANY_FORBIDDEN");
+            assert_eq!(error.kind, FailureKind::Forbidden);
+        }
+    }
+
+    #[test]
+    fn route_landing_rejects_invalid_configuration() {
+        let duplicate = RoutePushLandingPort::new(
+            &["acme.example.test".to_owned(), "acme.example.test".to_owned()],
+            &["acme".to_owned()],
+            &[],
+            false,
+            Arc::new(UnavailablePushFrontCompanyPort),
+        )
+        .err()
+        .unwrap();
+        assert_eq!(duplicate.code, "PUSH_LANDING_CONFIGURATION_INVALID");
+        let bad_scope = route_landing(false, Arc::new(UnavailablePushFrontCompanyPort))
+            .with_scope(PushLandingScope::Branch {
+                branch_slug: "bad/slug".into(),
+            })
+            .err()
+            .unwrap();
+        assert_eq!(bad_scope.code, "PUSH_LANDING_CONFIGURATION_INVALID");
+    }
+
+    fn queued_facts() -> PushQueuedAuthorityFacts {
+        PushQueuedAuthorityFacts {
+            assignment_id: "assignment-1".into(),
+            role: "manager".into(),
+            permission: "collaboration.push.preferences".into(),
+            queued_assignment_version: Some(2),
+            branch_id: None,
+            department_id: None,
+            revision: 3,
+            assignment_version: 2,
+        }
+    }
+
+    #[test]
+    fn queued_preference_authority_rejects_incomplete_facts() {
+        for facts in [
+            PushQueuedAuthorityFacts {
+                assignment_id: String::new(),
+                ..queued_facts()
+            },
+            PushQueuedAuthorityFacts {
+                role: String::new(),
+                ..queued_facts()
+            },
+            PushQueuedAuthorityFacts {
+                permission: String::new(),
+                ..queued_facts()
+            },
+            PushQueuedAuthorityFacts {
+                branch_id: Some(String::new()),
+                ..queued_facts()
+            },
+        ] {
+            let error = QueuedPushPreferenceAuthority::with_system_clock(facts)
+                .err()
+                .unwrap();
+            assert_eq!(error.code, "PUSH_PREFERENCE_AUTHORITY_CONFIGURATION_INVALID");
+        }
+        assert!(QueuedPushPreferenceAuthority::with_system_clock(queued_facts()).is_ok());
     }
 
     #[cfg(feature = "push-provider")]

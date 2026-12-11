@@ -34,6 +34,10 @@ pub struct PushSessionRegisterRequest<'a> {
     pub headers: &'a HeaderMap,
     /// Raw `subscription` value; domain validation owns its error codes.
     pub subscription: &'a Value,
+    /// Raw `frontCompanySlug` value from the subscribe body, when it is a
+    /// string. Only the Front-host landing port consumes it (TS route
+    /// `frontCompanySlug`); validation and errors are its contract.
+    pub front_company_slug: Option<&'a str>,
 }
 
 pub struct PushSessionRemoveDeviceRequest<'a> {
@@ -192,6 +196,7 @@ pub async fn register(
         match raw.get("action").and_then(Value::as_str) {
             Some("subscribe") => {
                 let subscription = raw.get("subscription").cloned().unwrap_or(Value::Null);
+                let front_company_slug = raw.get("frontCompanySlug").and_then(Value::as_str);
                 let receipt = target
                     .backend
                     .register(PushSessionRegisterRequest {
@@ -199,6 +204,7 @@ pub async fn register(
                         holding_slug: &target.holding_slug,
                         headers: &headers,
                         subscription: &subscription,
+                        front_company_slug,
                     })
                     .await?;
                 Ok(bounded(receipt))

@@ -4,10 +4,13 @@
 //! the Holding pool; `fail_closed()` is the pre-mount default.
 pub const CONTRACT_VERSION: &str = "collaboration.push-session.backend.v1";
 
+pub use crate::adapters::push_session_actor::HeaderPushActorPort;
 pub use crate::adapters::push_session_backend::{
     AtomicPushIdPort, LocalPushSessionBackend, LocalPushSessionPorts, PushActorPort,
-    PushIdPort, PushLandingPort, PushPreferenceAuthorityPort, PushSealPort,
-    StaticPushLandingPort, SystemPushClock, UnavailablePushActorPort,
+    PushFrontApp, PushFrontCompany, PushFrontCompanyPort, PushIdPort, PushLandingPort,
+    PushLandingScope, PushPreferenceAuthorityPort, PushQueuedAuthorityFacts, PushSealPort,
+    QueuedPushPreferenceAuthority, RoutePushLandingPort, StaticPushLandingPort,
+    SystemPushClock, UnavailablePushActorPort, UnavailablePushFrontCompanyPort,
     UnavailablePushLandingPort, UnavailablePushPreferenceAuthority,
 };
 #[cfg(feature = "push-provider")]
