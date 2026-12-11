@@ -411,7 +411,7 @@ pub fn parse_profile_command(body: &serde_json::Value) -> Result<ProfileCommand,
 
 const PREFERENCE_KEYS: [&str; 4] = ["accountKey", "expectedVersion", "language", "appearance"];
 
-fn parse_preference_command(body: &serde_json::Value) -> Result<PreferenceCommand, BusinessError> {
+pub fn parse_preference_command(body: &serde_json::Value) -> Result<PreferenceCommand, BusinessError> {
     let object = body
         .as_object()
         .ok_or_else(|| invalid_input(PREFERENCE_INVALID))?;
