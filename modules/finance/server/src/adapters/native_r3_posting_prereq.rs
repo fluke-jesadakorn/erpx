@@ -32,6 +32,8 @@ pub enum PostingKind {
     Account,
     Period,
     Rate,
+    Defaults,
+    Decision,
 }
 
 impl PostingKind {
@@ -42,6 +44,8 @@ impl PostingKind {
             PostingKind::Account => "finance.account.create",
             PostingKind::Period => "finance.period.create",
             PostingKind::Rate => "money.rate.confirm",
+            PostingKind::Defaults => "finance.sales-defaults.prepare",
+            PostingKind::Decision => "finance.sales-defaults.decide",
         }
     }
 
@@ -52,6 +56,7 @@ impl PostingKind {
             PostingKind::Account => "finance_lock_writer_account_rowx",
             PostingKind::Period => "finance_lock_writer_period_rowx",
             PostingKind::Rate => "finance_lock_writer_rate_rowx",
+            PostingKind::Defaults | PostingKind::Decision => "finance_lock_sales_defaults_rowx",
         }
     }
 }
@@ -855,6 +860,217 @@ impl PostingPeriodInput {
     }
 }
 
+fn valid_rate_quote(value: &str) -> bool {
+    // TS `manualRateSchema`: /^\d{1,20}(?:\.\d{1,18})?$/
+    let (whole, fraction) = match value.split_once('.') {
+        Some((whole, fraction)) => (whole, Some(fraction)),
+        None => (value, None),
+    };
+    (1..=20).contains(&whole.len())
+        && whole.bytes().all(|byte| byte.is_ascii_digit())
+        && match fraction {
+            None => true,
+            Some(fraction) => {
+                (1..=18).contains(&fraction.len())
+                    && fraction.bytes().all(|byte| byte.is_ascii_digit())
+            }
+        }
+}
+
+/// TS `manualRateSchema` input (supply/sales rate confirm). The currency
+/// must already be an uppercase ISO code (no transform) and not USD.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PostingRateInput {
+    pub currency: String,
+    pub effective_date: String,
+    pub currency_per_usd: String,
+    #[serde(default)]
+    pub note: String,
+}
+
+/// Normalized manual-rate writer input handed to the owner writer.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConfirmRateInput {
+    pub currency: String,
+    pub effective_date: String,
+    pub currency_per_usd: String,
+    pub note: String,
+}
+
+impl PostingRateInput {
+    pub fn into_setup(self) -> Result<ConfirmRateInput, BusinessError> {
+        if self.currency.len() != 3
+            || !self
+                .currency
+                .bytes()
+                .all(|byte| byte.is_ascii_uppercase())
+        {
+            return Err(validation_failed("Use a current ISO 4217 code."));
+        }
+        if self.currency == "USD" {
+            return Err(validation_failed("USD has a fixed rate of 1."));
+        }
+        let known = crate::adapters::postgres_journal_facts::embedded_currency_rules()
+            .map_err(|_| data_unavailable())?
+            .contains(&self.currency);
+        if !known {
+            return Err(validation_failed("Use a current ISO 4217 code."));
+        }
+        if !is_valid_date(&self.effective_date) || !valid_rate_quote(&self.currency_per_usd) {
+            return Err(validation_failed(
+                "Enter a positive decimal rate with a valid effective date.",
+            ));
+        }
+        let note = trimmed(&self.note, 0, 500)
+            .ok_or_else(|| validation_failed("Use a rate note of at most 500 characters."))?;
+        Ok(ConfirmRateInput {
+            currency: self.currency,
+            effective_date: self.effective_date,
+            currency_per_usd: self.currency_per_usd,
+            note,
+        })
+    }
+}
+
+/// Retained rate-confirm result (TS `confirmPostingRateInTransaction`).
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RateResult {
+    pub id: String,
+    pub currency: String,
+    pub effective_date: String,
+    pub currency_per_usd: String,
+    pub confirmed_at: i64,
+}
+
+/// TS `salesDefaultsSchema` input (sales defaults prepare).
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PostingSalesDefaultsInput {
+    pub chart_id: String,
+    pub currency: String,
+    pub receivable_account_id: String,
+    pub revenue_account_id: String,
+    #[serde(default)]
+    pub tax_account_id: Option<String>,
+    pub reason: String,
+}
+
+/// Normalized sales-defaults prepare writer input.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SalesDefaultsPrepareInput {
+    pub chart_id: String,
+    pub currency: String,
+    pub receivable_account_id: String,
+    pub revenue_account_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tax_account_id: Option<String>,
+    pub reason: String,
+}
+
+impl PostingSalesDefaultsInput {
+    pub fn into_setup(self) -> Result<SalesDefaultsPrepareInput, BusinessError> {
+        if self.chart_id.is_empty()
+            || self.receivable_account_id.is_empty()
+            || self.revenue_account_id.is_empty()
+        {
+            return Err(validation_failed(
+                "Choose a chart and receivable and revenue accounts.",
+            ));
+        }
+        let currency = currency3(&self.currency)
+            .ok_or_else(|| validation_failed("Use a three-letter currency."))?;
+        if self
+            .tax_account_id
+            .as_deref()
+            .is_some_and(|value| value.is_empty())
+        {
+            return Err(validation_failed("Use a VAT account or omit it."));
+        }
+        let reason = trimmed(&self.reason, 10, 2000)
+            .ok_or_else(|| validation_failed("Use a reason of 10 to 2000 characters."))?;
+        Ok(SalesDefaultsPrepareInput {
+            chart_id: self.chart_id,
+            currency,
+            receivable_account_id: self.receivable_account_id,
+            revenue_account_id: self.revenue_account_id,
+            tax_account_id: self.tax_account_id,
+            reason,
+        })
+    }
+}
+
+/// TS `salesDefaultsDecisionSchema` input (sales defaults decide).
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PostingSalesDecisionInput {
+    pub expected_version: i64,
+    pub action: String,
+    pub reason: String,
+}
+
+/// Normalized sales-defaults decision writer input.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SalesDefaultsDecisionInput {
+    pub expected_version: i64,
+    pub action: String,
+    pub reason: String,
+}
+
+impl PostingSalesDecisionInput {
+    pub fn into_setup(self) -> Result<SalesDefaultsDecisionInput, BusinessError> {
+        if self.expected_version < 1 {
+            return Err(validation_failed("Use a positive expected version."));
+        }
+        if !matches!(self.action.as_str(), "approve" | "reject") {
+            return Err(validation_failed("Use a known review action."));
+        }
+        let reason = trimmed(&self.reason, 10, 2000)
+            .ok_or_else(|| validation_failed("Use a reason of 10 to 2000 characters."))?;
+        Ok(SalesDefaultsDecisionInput {
+            expected_version: self.expected_version,
+            action: self.action,
+            reason,
+        })
+    }
+}
+
+/// Retained prepare/decide result (TS `{id,status,version}`).
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SalesDefaultsResult {
+    pub id: String,
+    pub status: String,
+    pub version: i64,
+}
+
+/// TS `salesPostingDecisionSchema` envelope: strict `{contextKey,input}`
+/// with no envelope-level `expectedVersion` (the version rides in input).
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PostingDecisionEnvelope<T> {
+    pub context_key: String,
+    pub input: T,
+}
+
+/// Parse and shape-validate a decision envelope: malformed JSON is
+/// `INVALID_JSON`, every strict-schema failure is `VALIDATION_FAILED`.
+pub fn parse_posting_decision_envelope<T: serde::de::DeserializeOwned>(
+    body: &[u8],
+) -> Result<PostingDecisionEnvelope<T>, BusinessError> {
+    let value: Value = serde_json::from_slice(body).map_err(|_| invalid_json())?;
+    let envelope: PostingDecisionEnvelope<T> = serde_json::from_value(value)
+        .map_err(|_| validation_failed("Invalid sales defaults decision request."))?;
+    if !valid_context_key(&envelope.context_key) {
+        return Err(validation_failed("contextKey must be a SHA-256 hex image."));
+    }
+    Ok(envelope)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1290,5 +1506,195 @@ mod tests {
             PostingKind::Rate.writer_lock(),
             "finance_lock_writer_rate_rowx"
         );
+        assert_eq!(
+            PostingKind::Defaults.operation(),
+            "finance.sales-defaults.prepare"
+        );
+        assert_eq!(
+            PostingKind::Decision.operation(),
+            "finance.sales-defaults.decide"
+        );
+        assert_eq!(
+            PostingKind::Defaults.writer_lock(),
+            "finance_lock_sales_defaults_rowx"
+        );
+        assert_eq!(
+            PostingKind::Decision.writer_lock(),
+            "finance_lock_sales_defaults_rowx"
+        );
+        assert_eq!(PostingKind::Rate.operation(), "money.rate.confirm");
+    }
+
+    #[test]
+    fn rate_input_transforms_and_rejections_pin_ts_schema() {
+        let body = format!(
+            r#"{{"expectedVersion":0,"contextKey":"{KEY}","input":{{"currency":"THB","effectiveDate":"2026-01-02","currencyPerUsd":"36.5000","note":"  Opening rate  "}}}}"#
+        );
+        let envelope: PostingEnvelope<PostingRateInput> =
+            parse_posting_envelope(body.as_bytes()).unwrap();
+        let setup = envelope.input.into_setup().unwrap();
+        assert_eq!(setup.currency, "THB");
+        assert_eq!(setup.effective_date, "2026-01-02");
+        // The quote rides verbatim (positivity is the writer guard).
+        assert_eq!(setup.currency_per_usd, "36.5000");
+        assert_eq!(setup.note, "Opening rate");
+
+        // Absent note defaults to "".
+        let body = format!(
+            r#"{{"expectedVersion":0,"contextKey":"{KEY}","input":{{"currency":"THB","effectiveDate":"2026-01-02","currencyPerUsd":"36.5"}}}}"#
+        );
+        let envelope: PostingEnvelope<PostingRateInput> =
+            parse_posting_envelope(body.as_bytes()).unwrap();
+        assert_eq!(envelope.input.into_setup().unwrap().note, "");
+
+        for (label, input) in [
+            // No uppercase transform for manual rates.
+            ("lowercase", r#"{"currency":"thb","effectiveDate":"2026-01-02","currencyPerUsd":"36.5"}"#),
+            ("usd", r#"{"currency":"USD","effectiveDate":"2026-01-02","currencyPerUsd":"1"}"#),
+            ("unknown-iso", r#"{"currency":"ZZZ","effectiveDate":"2026-01-02","currencyPerUsd":"36.5"}"#),
+            ("bad-date", r#"{"currency":"THB","effectiveDate":"2023-02-29","currencyPerUsd":"36.5"}"#),
+            ("bad-quote", r#"{"currency":"THB","effectiveDate":"2026-01-02","currencyPerUsd":"36.5.1"}"#),
+            ("quote-too-many-whole", r#"{"currency":"THB","effectiveDate":"2026-01-02","currencyPerUsd":"123456789012345678901"}"#),
+            ("quote-too-many-decimals", r#"{"currency":"THB","effectiveDate":"2026-01-02","currencyPerUsd":"1.1234567890123456789"}"#),
+            ("negative", r#"{"currency":"THB","effectiveDate":"2026-01-02","currencyPerUsd":"-1"}"#),
+        ] {
+            let body = format!(
+                r#"{{"expectedVersion":0,"contextKey":"{KEY}","input":{input}}}"#
+            );
+            let error = match parse_posting_envelope::<PostingRateInput>(body.as_bytes()) {
+                Ok(envelope) => envelope.input.into_setup().unwrap_err(),
+                Err(error) => error,
+            };
+            assert_eq!(error.kind, FailureKind::InvalidInput, "{label}");
+            assert_eq!(error.code, "VALIDATION_FAILED", "{label}");
+        }
+    }
+
+    #[test]
+    fn sales_defaults_and_decision_inputs_pin_ts_schema() {
+        let body = format!(
+            r#"{{"expectedVersion":0,"contextKey":"{KEY}","input":{{"chartId":"c1","currency":"thb","receivableAccountId":"a1","revenueAccountId":"a2","reason":"  Primary sales ledger  "}}}}"#
+        );
+        let envelope: PostingEnvelope<PostingSalesDefaultsInput> =
+            parse_posting_envelope(body.as_bytes()).unwrap();
+        let setup = envelope.input.into_setup().unwrap();
+        assert_eq!(setup.currency, "THB");
+        assert_eq!(setup.reason, "Primary sales ledger");
+        assert_eq!(setup.tax_account_id, None);
+        let serialized = serde_json::to_string(&setup).unwrap();
+        assert!(!serialized.contains("taxAccountId"), "{serialized}");
+
+        for input in [
+            r#"{"chartId":"","currency":"THB","receivableAccountId":"a1","revenueAccountId":"a2","reason":"Primary sales ledger"}"#,
+            r#"{"chartId":"c1","currency":"THBX","receivableAccountId":"a1","revenueAccountId":"a2","reason":"Primary sales ledger"}"#,
+            r#"{"chartId":"c1","currency":"THB","receivableAccountId":"a1","revenueAccountId":"a2","taxAccountId":"","reason":"Primary sales ledger"}"#,
+            r#"{"chartId":"c1","currency":"THB","receivableAccountId":"a1","revenueAccountId":"a2","reason":"short"}"#,
+        ] {
+            let body = format!(
+                r#"{{"expectedVersion":0,"contextKey":"{KEY}","input":{input}}}"#
+            );
+            let envelope: PostingEnvelope<PostingSalesDefaultsInput> =
+                parse_posting_envelope(body.as_bytes()).unwrap();
+            assert_eq!(
+                envelope.input.into_setup().unwrap_err().code,
+                "VALIDATION_FAILED",
+                "{input}"
+            );
+        }
+
+        // Decision envelope has no top-level expectedVersion.
+        let body = format!(
+            r#"{{"contextKey":"{KEY}","input":{{"expectedVersion":2,"action":"approve","reason":"  Reviewed and approved  "}}}}"#
+        );
+        let envelope: PostingDecisionEnvelope<PostingSalesDecisionInput> =
+            parse_posting_decision_envelope(body.as_bytes()).unwrap();
+        let setup = envelope.input.into_setup().unwrap();
+        assert_eq!(setup.expected_version, 2);
+        assert_eq!(setup.action, "approve");
+        assert_eq!(setup.reason, "Reviewed and approved");
+
+        for body in [
+            "{".to_owned(),
+            format!(
+                r#"{{"expectedVersion":0,"contextKey":"{KEY}","input":{{"expectedVersion":1,"action":"approve","reason":"Reviewed and approved"}}}}"#
+            ),
+            format!(
+                r#"{{"contextKey":"not-hex","input":{{"expectedVersion":1,"action":"approve","reason":"Reviewed and approved"}}}}"#
+            ),
+            format!(
+                r#"{{"contextKey":"{KEY}","input":{{"expectedVersion":0,"action":"approve","reason":"Reviewed and approved"}}}}"#
+            ),
+            format!(
+                r#"{{"contextKey":"{KEY}","input":{{"expectedVersion":1,"action":"hold","reason":"Reviewed and approved"}}}}"#
+            ),
+            format!(
+                r#"{{"contextKey":"{KEY}","input":{{"expectedVersion":1,"action":"reject","reason":"short"}}}}"#
+            ),
+            format!(
+                r#"{{"contextKey":"{KEY}","input":{{"expectedVersion":1,"action":"reject","reason":"Reviewed and rejected","bogus":1}}}}"#
+            ),
+        ] {
+            let error = match parse_posting_decision_envelope::<PostingSalesDecisionInput>(
+                body.as_bytes(),
+            ) {
+                Ok(envelope) => envelope.input.into_setup().unwrap_err(),
+                Err(error) => error,
+            };
+            assert_eq!(error.kind, FailureKind::InvalidInput, "{body}");
+            let expected = if body == "{" {
+                "INVALID_JSON"
+            } else {
+                "VALIDATION_FAILED"
+            };
+            assert_eq!(error.code, expected, "{body}");
+        }
+    }
+
+    #[test]
+    fn rate_and_decision_guards_skip_the_supply_history_guard() {
+        // Rate/decide are not initial-setup kinds: configured+history only
+        // fails on the context image, never the history code.
+        let other = "b".repeat(64);
+        assert!(supply_require_command(
+            PostingKind::Rate,
+            PurchaseVerdict::granted(),
+            true,
+            true,
+            KEY,
+            KEY,
+        )
+        .is_ok());
+        let error = supply_require_command(
+            PostingKind::Rate,
+            PurchaseVerdict::granted(),
+            true,
+            true,
+            KEY,
+            &other,
+        )
+        .unwrap_err();
+        assert_eq!(error.code, "COMMERCE_POSTING_CONTEXT_CHANGED");
+        assert!(sales_require_command(
+            PostingKind::Decision,
+            PurchaseVerdict::granted(),
+            KEY,
+            KEY,
+        )
+        .is_ok());
+        assert!(sales_require_command(
+            PostingKind::Defaults,
+            PurchaseVerdict::granted(),
+            KEY,
+            KEY,
+        )
+        .is_ok());
+        let error = sales_require_command(
+            PostingKind::Defaults,
+            PurchaseVerdict::denied("PACKAGE_INACTIVE"),
+            KEY,
+            &other,
+        )
+        .unwrap_err();
+        assert_eq!(error.code, "PACKAGE_INACTIVE");
     }
 }

@@ -1,6 +1,7 @@
 //! Owner-local HTTP ingress for the native R3 Finance purpose-bound posting
-//! prerequisites: the supply view + chart/account/period creates and the
-//! sales setup view + chart/account/period creates.
+//! prerequisites: the supply view + chart/account/period/rate creates and
+//! the sales setup view + chart/account/period/rate/defaults creates and
+//! defaults decide.
 //!
 //! Transport facts only: registered Host/Holding target with exact origin,
 //! one bounded Idempotency-Key, bounded strict
@@ -16,8 +17,10 @@ use crate::adapters::finance_setup::{
     PeriodResult,
 };
 use crate::adapters::native_r3_posting_prereq::{
-    data_unavailable, parse_posting_envelope, PostingAccountInput, PostingChartInput, PostingKind,
-    PostingPeriodInput,
+    data_unavailable, parse_posting_decision_envelope, parse_posting_envelope, ConfirmRateInput,
+    PostingAccountInput, PostingChartInput, PostingKind, PostingPeriodInput, PostingRateInput,
+    PostingSalesDecisionInput, PostingSalesDefaultsInput, RateResult, SalesDefaultsDecisionInput,
+    SalesDefaultsPrepareInput, SalesDefaultsResult,
 };
 use erpx_platform_runtime_server::public::http_support::{
     get, header, routing::post, serde_json, to_bytes, HeaderMap, HeaderValue, IntoResponse, Json,
@@ -92,6 +95,27 @@ pub trait PostingPrereqHttpBackend: Send + Sync {
         &'a self,
         request: PostingPrereqCreateHttpRequest<'a, CreatePeriodInput>,
     ) -> PostingPrereqHttpFuture<'a, PeriodResult>;
+
+    fn confirm_supply_rate<'a>(
+        &'a self,
+        request: PostingPrereqCreateHttpRequest<'a, ConfirmRateInput>,
+    ) -> PostingPrereqHttpFuture<'a, RateResult>;
+
+    fn confirm_sales_rate<'a>(
+        &'a self,
+        request: PostingPrereqCreateHttpRequest<'a, ConfirmRateInput>,
+    ) -> PostingPrereqHttpFuture<'a, RateResult>;
+
+    fn prepare_sales_defaults<'a>(
+        &'a self,
+        request: PostingPrereqCreateHttpRequest<'a, SalesDefaultsPrepareInput>,
+    ) -> PostingPrereqHttpFuture<'a, SalesDefaultsResult>;
+
+    fn decide_sales_defaults<'a>(
+        &'a self,
+        request: PostingPrereqCreateHttpRequest<'a, SalesDefaultsDecisionInput>,
+        default_id: &'a str,
+    ) -> PostingPrereqHttpFuture<'a, SalesDefaultsResult>;
 }
 
 pub struct PostingPrereqHttpTarget {
@@ -334,6 +358,7 @@ async fn create_inner(
     family: PostingFamily,
     kind: PostingKind,
     request: Request,
+    path_id: Option<String>,
 ) -> Result<Value, BusinessError> {
     let (backend, host, holding_slug) = {
         let parsed = state.target(request.headers(), slug)?;
@@ -443,6 +468,58 @@ async fn create_inner(
             )
             .map_err(|_| data_unavailable())?
         }
+        (PostingFamily::Supply, PostingKind::Rate) => {
+            let envelope: crate::adapters::native_r3_posting_prereq::PostingEnvelope<
+                PostingRateInput,
+            > = parse_posting_envelope(&body)?;
+            let input = envelope.input.into_setup()?;
+            serde_json::to_value(
+                backend
+                    .confirm_supply_rate(create_request!(input, envelope.context_key))
+                    .await?,
+            )
+            .map_err(|_| data_unavailable())?
+        }
+        (PostingFamily::Sales, PostingKind::Rate) => {
+            let envelope: crate::adapters::native_r3_posting_prereq::PostingEnvelope<
+                PostingRateInput,
+            > = parse_posting_envelope(&body)?;
+            let input = envelope.input.into_setup()?;
+            serde_json::to_value(
+                backend
+                    .confirm_sales_rate(create_request!(input, envelope.context_key))
+                    .await?,
+            )
+            .map_err(|_| data_unavailable())?
+        }
+        (PostingFamily::Sales, PostingKind::Defaults) => {
+            let envelope: crate::adapters::native_r3_posting_prereq::PostingEnvelope<
+                PostingSalesDefaultsInput,
+            > = parse_posting_envelope(&body)?;
+            let input = envelope.input.into_setup()?;
+            serde_json::to_value(
+                backend
+                    .prepare_sales_defaults(create_request!(input, envelope.context_key))
+                    .await?,
+            )
+            .map_err(|_| data_unavailable())?
+        }
+        (PostingFamily::Sales, PostingKind::Decision) => {
+            let default_id = path_id.as_deref().ok_or_else(missing)?;
+            let envelope: crate::adapters::native_r3_posting_prereq::PostingDecisionEnvelope<
+                PostingSalesDecisionInput,
+            > = parse_posting_decision_envelope(&body)?;
+            let input = envelope.input.into_setup()?;
+            serde_json::to_value(
+                backend
+                    .decide_sales_defaults(
+                        create_request!(input, envelope.context_key),
+                        default_id,
+                    )
+                    .await?,
+            )
+            .map_err(|_| data_unavailable())?
+        }
         _ => return Err(missing()),
     };
     Ok(value)
@@ -455,7 +532,18 @@ async fn create_response(
     kind: PostingKind,
     request: Request,
 ) -> Response {
-    match create_inner(&state, &slug, family, kind, request).await {
+    create_response_with_id(state, slug, family, kind, request, None).await
+}
+
+async fn create_response_with_id(
+    state: Arc<PostingPrereqHttpState>,
+    slug: String,
+    family: PostingFamily,
+    kind: PostingKind,
+    request: Request,
+    path_id: Option<String>,
+) -> Response {
+    match create_inner(&state, &slug, family, kind, request, path_id).await {
         Ok(data) => bounded(serde_json::json!({"data": data})),
         Err(error) => error_response(error),
     }
@@ -573,6 +661,67 @@ async fn sales_period_handler(
     .await
 }
 
+async fn supply_rate_handler(
+    State(state): State<Arc<PostingPrereqHttpState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    create_response(
+        state,
+        slug,
+        PostingFamily::Supply,
+        PostingKind::Rate,
+        request,
+    )
+    .await
+}
+
+async fn sales_rate_handler(
+    State(state): State<Arc<PostingPrereqHttpState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    create_response(
+        state,
+        slug,
+        PostingFamily::Sales,
+        PostingKind::Rate,
+        request,
+    )
+    .await
+}
+
+async fn sales_defaults_prepare_handler(
+    State(state): State<Arc<PostingPrereqHttpState>>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    create_response(
+        state,
+        slug,
+        PostingFamily::Sales,
+        PostingKind::Defaults,
+        request,
+    )
+    .await
+}
+
+async fn sales_defaults_decide_handler(
+    State(state): State<Arc<PostingPrereqHttpState>>,
+    Path((slug, default_id)): Path<(String, String)>,
+    request: Request,
+) -> Response {
+    create_response_with_id(
+        state,
+        slug,
+        PostingFamily::Sales,
+        PostingKind::Decision,
+        request,
+        Some(default_id),
+    )
+    .await
+}
+
 /// Owner-local router; composition mounts it on the private native API and
 /// repoints the commerce `posting-setup`/`sales-posting-setup` branches here.
 pub fn posting_prerequisites_router(
@@ -604,6 +753,10 @@ pub fn posting_prerequisites_router_with_origin_policy(
             post(supply_period_handler),
         )
         .route(
+            "/api/v1/holdings/{holding_slug}/commerce/posting-setup/rates",
+            post(supply_rate_handler),
+        )
+        .route(
             "/api/v1/holdings/{holding_slug}/commerce/sales-posting-setup",
             get(sales_posting_setup_handler),
         )
@@ -618,6 +771,18 @@ pub fn posting_prerequisites_router_with_origin_policy(
         .route(
             "/api/v1/holdings/{holding_slug}/commerce/sales-posting-setup/periods",
             post(sales_period_handler),
+        )
+        .route(
+            "/api/v1/holdings/{holding_slug}/commerce/sales-posting-setup/rates",
+            post(sales_rate_handler),
+        )
+        .route(
+            "/api/v1/holdings/{holding_slug}/commerce/sales-posting-setup/defaults",
+            post(sales_defaults_prepare_handler),
+        )
+        .route(
+            "/api/v1/holdings/{holding_slug}/commerce/sales-posting-setup/defaults/{default_id}/decide",
+            post(sales_defaults_decide_handler),
         )
         .with_state(Arc::new(state)))
 }
@@ -847,6 +1012,100 @@ mod tests {
                 Ok(period_result())
             })
         }
+
+        fn confirm_supply_rate<'a>(
+            &'a self,
+            request: PostingPrereqCreateHttpRequest<'a, ConfirmRateInput>,
+        ) -> PostingPrereqHttpFuture<'a, RateResult> {
+            self.record(format!(
+                "supply-rate:{}:{}:{}:{}:{}",
+                request.key.as_str(),
+                request.context_key,
+                request.input.currency,
+                request.input.currency_per_usd,
+                request.input.note
+            ));
+            Box::pin(async move {
+                self.guard_supply(PostingKind::Rate, KEY)?;
+                Ok(RateResult {
+                    id: "fx-key-0001".into(),
+                    currency: request.input.currency.clone(),
+                    effective_date: request.input.effective_date.clone(),
+                    currency_per_usd: request.input.currency_per_usd.clone(),
+                    confirmed_at: 100,
+                })
+            })
+        }
+
+        fn confirm_sales_rate<'a>(
+            &'a self,
+            request: PostingPrereqCreateHttpRequest<'a, ConfirmRateInput>,
+        ) -> PostingPrereqHttpFuture<'a, RateResult> {
+            self.record(format!(
+                "sales-rate:{}:{}",
+                request.input.currency, request.input.effective_date
+            ));
+            Box::pin(async move {
+                self.guard_sales(PostingKind::Rate, KEY)?;
+                Ok(RateResult {
+                    id: "fx-key-0002".into(),
+                    currency: request.input.currency.clone(),
+                    effective_date: request.input.effective_date.clone(),
+                    currency_per_usd: request.input.currency_per_usd.clone(),
+                    confirmed_at: 200,
+                })
+            })
+        }
+
+        fn prepare_sales_defaults<'a>(
+            &'a self,
+            request: PostingPrereqCreateHttpRequest<'a, SalesDefaultsPrepareInput>,
+        ) -> PostingPrereqHttpFuture<'a, SalesDefaultsResult> {
+            self.record(format!(
+                "sales-defaults:{}:{}:{}:{}:{:?}:{}",
+                request.input.chart_id,
+                request.input.currency,
+                request.input.receivable_account_id,
+                request.input.revenue_account_id,
+                request.input.tax_account_id,
+                request.input.reason
+            ));
+            Box::pin(async move {
+                self.guard_sales(PostingKind::Defaults, KEY)?;
+                Ok(SalesDefaultsResult {
+                    id: "sales-defaults-key-0001".into(),
+                    status: "draft".into(),
+                    version: 1,
+                })
+            })
+        }
+
+        fn decide_sales_defaults<'a>(
+            &'a self,
+            request: PostingPrereqCreateHttpRequest<'a, SalesDefaultsDecisionInput>,
+            default_id: &'a str,
+        ) -> PostingPrereqHttpFuture<'a, SalesDefaultsResult> {
+            self.record(format!(
+                "sales-decide:{}:{}:{}:{}",
+                default_id,
+                request.input.expected_version,
+                request.input.action,
+                request.input.reason
+            ));
+            let default_id = default_id.to_owned();
+            Box::pin(async move {
+                self.guard_sales(PostingKind::Decision, KEY)?;
+                Ok(SalesDefaultsResult {
+                    status: if request.input.action == "approve" {
+                        "approved".into()
+                    } else {
+                        "rejected".into()
+                    },
+                    id: default_id,
+                    version: request.input.expected_version + 1,
+                })
+            })
+        }
     }
 
     fn fake_state(mode: FakeMode) -> (Arc<FakeBackend>, Arc<PostingPrereqHttpState>) {
@@ -910,6 +1169,24 @@ mod tests {
     fn period_body() -> String {
         format!(
             r#"{{"expectedVersion":0,"contextKey":"{KEY}","input":{{"name":"2026","startDate":"2026-01-01","endDate":"2026-12-31"}}}}"#
+        )
+    }
+
+    fn rate_body() -> String {
+        format!(
+            r#"{{"expectedVersion":0,"contextKey":"{KEY}","input":{{"currency":"THB","effectiveDate":"2026-01-02","currencyPerUsd":"36.5000","note":" Opening "}}}}"#
+        )
+    }
+
+    fn defaults_body() -> String {
+        format!(
+            r#"{{"expectedVersion":0,"contextKey":"{KEY}","input":{{"chartId":"c1","currency":"thb","receivableAccountId":"a1","revenueAccountId":"a2","reason":" Primary sales ledger "}}}}"#
+        )
+    }
+
+    fn decision_body() -> String {
+        format!(
+            r#"{{"contextKey":"{KEY}","input":{{"expectedVersion":1,"action":"reject","reason":" Reviewed and rejected "}}}}"#
         )
     }
 
@@ -1143,5 +1420,235 @@ mod tests {
             value["error"]["code"],
             "FINANCE_POSTING_PREREQUISITES_QUERY_INVALID"
         );
+    }
+
+    #[tokio::test]
+    async fn post_rates_forward_key_context_and_normalized_input() {
+        let (backend, state) = fake_state(FakeMode::Ok);
+        let response = supply_rate_handler(
+            State(state),
+            Path("acme".to_owned()),
+            post_request(
+                Some("rate-key-0001"),
+                "/api/v1/holdings/acme/commerce/posting-setup/rates",
+                &rate_body(),
+            ),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let (_status, value) = payload(response).await;
+        assert_eq!(value["data"]["id"], "fx-key-0001");
+        assert_eq!(value["data"]["currency"], "THB");
+        assert_eq!(value["data"]["effectiveDate"], "2026-01-02");
+        assert_eq!(value["data"]["currencyPerUsd"], "36.5000");
+        assert_eq!(value["data"]["confirmedAt"], 100);
+        assert_eq!(
+            backend.calls.lock().unwrap().as_slice(),
+            [format!("supply-rate:rate-key-0001:{KEY}:THB:36.5000:Opening")]
+        );
+
+        let (backend, state) = fake_state(FakeMode::Ok);
+        let response = sales_rate_handler(
+            State(state),
+            Path("acme".to_owned()),
+            post_request(
+                Some("rate-key-0002"),
+                "/api/v1/holdings/acme/commerce/sales-posting-setup/rates",
+                &rate_body(),
+            ),
+        )
+        .await;
+        let (_status, value) = payload(response).await;
+        assert_eq!(value["data"]["id"], "fx-key-0002");
+        assert_eq!(
+            backend.calls.lock().unwrap().as_slice(),
+            ["sales-rate:THB:2026-01-02"]
+        );
+    }
+
+    #[tokio::test]
+    async fn post_defaults_prepare_and_decide_forward_inputs() {
+        let (backend, state) = fake_state(FakeMode::Ok);
+        let response = sales_defaults_prepare_handler(
+            State(state),
+            Path("acme".to_owned()),
+            post_request(
+                Some("defaults-key-0001"),
+                "/api/v1/holdings/acme/commerce/sales-posting-setup/defaults",
+                &defaults_body(),
+            ),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let (_status, value) = payload(response).await;
+        assert_eq!(value["data"]["id"], "sales-defaults-key-0001");
+        assert_eq!(value["data"]["status"], "draft");
+        assert_eq!(value["data"]["version"], 1);
+        assert_eq!(
+            backend.calls.lock().unwrap().as_slice(),
+            ["sales-defaults:c1:THB:a1:a2:None:Primary sales ledger"]
+        );
+
+        let (backend, state) = fake_state(FakeMode::Ok);
+        let response = sales_defaults_decide_handler(
+            State(state),
+            Path(("acme".to_owned(), "default-1".to_owned())),
+            post_request(
+                Some("decide-key-0001"),
+                "/api/v1/holdings/acme/commerce/sales-posting-setup/defaults/default-1/decide",
+                &decision_body(),
+            ),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let (_status, value) = payload(response).await;
+        assert_eq!(value["data"]["id"], "default-1");
+        assert_eq!(value["data"]["status"], "rejected");
+        assert_eq!(value["data"]["version"], 2);
+        assert_eq!(
+            backend.calls.lock().unwrap().as_slice(),
+            ["sales-decide:default-1:1:reject:Reviewed and rejected"]
+        );
+    }
+
+    #[tokio::test]
+    async fn post_rate_and_decision_envelope_rejections_pin_codes() {
+        let cases: Vec<(&str, String, &str)> = vec![
+            (
+                "sales-rate-usd",
+                format!(
+                    r#"{{"expectedVersion":0,"contextKey":"{KEY}","input":{{"currency":"USD","effectiveDate":"2026-01-02","currencyPerUsd":"1"}}}}"#
+                ),
+                "VALIDATION_FAILED",
+            ),
+            (
+                "sales-rate-lowercase",
+                format!(
+                    r#"{{"expectedVersion":0,"contextKey":"{KEY}","input":{{"currency":"thb","effectiveDate":"2026-01-02","currencyPerUsd":"36.5"}}}}"#
+                ),
+                "VALIDATION_FAILED",
+            ),
+            (
+                "prepare-short-reason",
+                format!(
+                    r#"{{"expectedVersion":0,"contextKey":"{KEY}","input":{{"chartId":"c1","currency":"THB","receivableAccountId":"a1","revenueAccountId":"a2","reason":"short"}}}}"#
+                ),
+                "VALIDATION_FAILED",
+            ),
+        ];
+        for (label, body, code) in &cases {
+            let (backend, state) = fake_state(FakeMode::Ok);
+            let handler = match *label {
+                "sales-rate-usd" | "sales-rate-lowercase" => sales_rate_handler(
+                    State(state),
+                    Path("acme".to_owned()),
+                    post_request(Some("rate-key-0001"), "/rates", body),
+                )
+                .await,
+                _ => sales_defaults_prepare_handler(
+                    State(state),
+                    Path("acme".to_owned()),
+                    post_request(Some("defaults-key-0001"), "/defaults", body),
+                )
+                .await,
+            };
+            let (status, value) = payload(handler).await;
+            assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{label}");
+            assert_eq!(value["error"]["code"], *code, "{label}");
+            assert!(backend.calls.lock().unwrap().is_empty(), "{label}");
+        }
+
+        // Decision envelope rejects a top-level expectedVersion (strict,
+        // no envelope version field in TS `salesPostingDecisionSchema`).
+        let (backend, state) = fake_state(FakeMode::Ok);
+        let body = format!(
+            r#"{{"expectedVersion":0,"contextKey":"{KEY}","input":{{"expectedVersion":1,"action":"approve","reason":"Reviewed and approved"}}}}"#
+        );
+        let response = sales_defaults_decide_handler(
+            State(state),
+            Path(("acme".to_owned(), "default-1".to_owned())),
+            post_request(Some("decide-key-0001"), "/decide", &body),
+        )
+        .await;
+        let (status, value) = payload(response).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(value["error"]["code"], "VALIDATION_FAILED");
+        assert!(backend.calls.lock().unwrap().is_empty());
+
+        // Missing Idempotency-Key is rejected before the body on new routes.
+        let (backend, state) = fake_state(FakeMode::Ok);
+        let response = sales_defaults_prepare_handler(
+            State(state),
+            Path("acme".to_owned()),
+            post_request(None, "/defaults", &defaults_body()),
+        )
+        .await;
+        let (status, value) = payload(response).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(value["error"]["code"], "COMMAND_KEY_REQUIRED");
+        assert!(backend.calls.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn post_rate_and_decide_guard_failures_pin_status_and_code() {
+        let (_backend, state) = fake_state(FakeMode::PurchaseDenied);
+        let response = sales_rate_handler(
+            State(state),
+            Path("acme".to_owned()),
+            post_request(
+                Some("rate-key-0001"),
+                "/api/v1/holdings/acme/commerce/sales-posting-setup/rates",
+                &rate_body(),
+            ),
+        )
+        .await;
+        let (status, value) = payload(response).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        assert_eq!(value["error"]["code"], "PACKAGE_REQUIRED");
+
+        let (_backend, state) = fake_state(FakeMode::PurchaseDenied);
+        let response = sales_defaults_decide_handler(
+            State(state),
+            Path(("acme".to_owned(), "default-1".to_owned())),
+            post_request(
+                Some("decide-key-0001"),
+                "/api/v1/holdings/acme/commerce/sales-posting-setup/defaults/default-1/decide",
+                &decision_body(),
+            ),
+        )
+        .await;
+        let (status, value) = payload(response).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        assert_eq!(value["error"]["code"], "PACKAGE_REQUIRED");
+
+        let (_backend, state) = fake_state(FakeMode::SalesContextChanged);
+        let response = sales_defaults_prepare_handler(
+            State(state),
+            Path("acme".to_owned()),
+            post_request(
+                Some("defaults-key-0001"),
+                "/api/v1/holdings/acme/commerce/sales-posting-setup/defaults",
+                &defaults_body(),
+            ),
+        )
+        .await;
+        let (status, value) = payload(response).await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(value["error"]["code"], "SALES_POSTING_CONTEXT_CHANGED");
+
+        let (_backend, state) = fake_state(FakeMode::SupplyContextChanged);
+        let response = supply_rate_handler(
+            State(state),
+            Path("acme".to_owned()),
+            post_request(
+                Some("rate-key-0001"),
+                "/api/v1/holdings/acme/commerce/posting-setup/rates",
+                &rate_body(),
+            ),
+        )
+        .await;
+        let (status, value) = payload(response).await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(value["error"]["code"], "COMMERCE_POSTING_CONTEXT_CHANGED");
     }
 }

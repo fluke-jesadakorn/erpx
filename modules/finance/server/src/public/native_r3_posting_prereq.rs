@@ -4,14 +4,16 @@
 //! for the purpose capabilities, locks, the `contextKey` image and the
 //! `finance_setup` writes; consumers never import adapter internals.
 pub use crate::adapters::native_r3_posting_prereq::{
-    data_unavailable, invalid_json, parse_posting_envelope, sales_context_changed,
-    sales_require_command, sales_view, supply_context_changed, supply_history_requires_review,
-    supply_require_command, supply_view, valid_context_key, validation_failed, AccountRef,
-    ChartRef, PeriodRef, PostingAccountInput, PostingAccountView, PostingChartInput,
-    PostingChartView, PostingEnvelope, PostingKind, PostingPeriodInput, PostingPeriodView,
-    PostingRateView, PurchaseVerdict, RateRef, SalesDefaultRef, SalesDefaultView,
-    SalesPostingSetupView, SalesViewFacts, SupplyPostingPrerequisitesView, SupplyViewFacts,
-    SALES_CAPABILITY, SUPPLY_CAPABILITIES,
+    data_unavailable, invalid_json, parse_posting_decision_envelope, parse_posting_envelope,
+    sales_context_changed, sales_require_command, sales_view, supply_context_changed,
+    supply_history_requires_review, supply_require_command, supply_view, valid_context_key,
+    validation_failed, AccountRef, ChartRef, ConfirmRateInput, PeriodRef, PostingAccountInput,
+    PostingAccountView, PostingChartInput, PostingChartView, PostingDecisionEnvelope,
+    PostingEnvelope, PostingKind, PostingPeriodInput, PostingPeriodView, PostingRateInput,
+    PostingRateView, PostingSalesDecisionInput, PostingSalesDefaultsInput, PurchaseVerdict,
+    RateRef, RateResult, SalesDefaultRef, SalesDefaultView, SalesDefaultsDecisionInput,
+    SalesDefaultsPrepareInput, SalesDefaultsResult, SalesPostingSetupView, SalesViewFacts,
+    SupplyPostingPrerequisitesView, SupplyViewFacts, SALES_CAPABILITY, SUPPLY_CAPABILITIES,
 };
 pub use crate::adapters::native_r3_posting_prereq_pg::{
     BridgePostingPrereqSessionPort, PgPostingPrereqBackend, PostingPrereqPurchasePort,

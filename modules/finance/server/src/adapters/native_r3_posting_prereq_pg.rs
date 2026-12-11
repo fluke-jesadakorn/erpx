@@ -38,7 +38,10 @@
 //! writers under the supplied command key; a pre-existing receipt
 //! switches the purchase purpose to `history` and skips the
 //! history/context guards, as TS replay does (the writer itself
-//! replays the stored result).
+//! replays the stored result). Rate confirms (`finance.approve`) and
+//! sales-defaults prepare/decide run owner-local writers in this file
+//! (decide reject settles existing work, approve is new-work); rate and
+//! sales-defaults writer locks are taken beside the setup lock.
 use super::document_history::{
     FinanceCapabilityPurpose, FinanceEnforcementMode, FinancePurchasedAccess,
 };
@@ -47,16 +50,17 @@ use super::finance_setup::{
     PeriodResult, create_account, create_chart, create_period, lock_finance_setup_sources,
 };
 use super::native_r3_posting_prereq::{
-    AccountRef, ChartRef, PeriodRef, PostingKind, PurchaseVerdict, RateRef, SALES_CAPABILITY,
-    SUPPLY_CAPABILITIES, SalesDefaultRef, SalesViewFacts, SupplyViewFacts, data_unavailable,
-    sales_context_changed, sales_require_command, sales_view, supply_context_changed,
-    supply_require_command, supply_view,
+    AccountRef, ChartRef, ConfirmRateInput, PeriodRef, PostingKind, PurchaseVerdict, RateRef,
+    RateResult, SALES_CAPABILITY, SUPPLY_CAPABILITIES, SalesDefaultRef, SalesDefaultsDecisionInput,
+    SalesDefaultsPrepareInput, SalesDefaultsResult, SalesViewFacts, SupplyViewFacts,
+    data_unavailable, sales_context_changed, sales_require_command, sales_view,
+    supply_context_changed, supply_require_command, supply_view,
 };
 use super::native_r3_posting_prereq_http::{
     PostingPrereqCreateHttpRequest, PostingPrereqHttpBackend, PostingPrereqHttpFuture,
     PostingPrereqViewHttpRequest,
 };
-use super::sales_invoice_create::SalesInvoiceCommandActor;
+use super::sales_invoice_create::{SalesInvoiceCommandActor, authority_json, fingerprint, receipt};
 use erpx_platform_runtime_server::public::http_support::{HeaderMap, HeaderName, header};
 use erpx_platform_runtime_server::public::postgres::{
     DatabasePool, PgTransactionError, PgUnitOfWork, PgWorkFuture, TransactionOptions,
@@ -388,6 +392,15 @@ pub const MONEY_SQL: &str = "SELECT 'settings' kind,to_jsonb(s)::text source FRO
 pub const DEFAULTS_SQL: &str = "SELECT d.id,d.company_id,d.chart_id,d.currency,d.receivable_account_id,d.revenue_account_id,d.tax_account_id,d.status,d.reason,d.created_by,d.reviewed_by,d.review_reason,d.version,d.created_at,d.updated_at,to_jsonb(d)::text source FROM finance_sales_defaults d WHERE d.company_id=$1 ORDER BY d.id";
 pub const COMMERCE_STATE_SQL: &str = "SELECT EXISTS(SELECT 1 FROM commerce_settings WHERE company_id=$1) configured, EXISTS(SELECT 1 FROM commerce_orders WHERE company_id=$1) OR EXISTS(SELECT 1 FROM commerce_stock_moves m JOIN commerce_warehouses w ON w.id=m.warehouse_id WHERE w.company_id=$1) OR EXISTS(SELECT 1 FROM commerce_stock s JOIN commerce_warehouses w ON w.id=s.warehouse_id WHERE w.company_id=$1 AND (s.quantity_milli<>0 OR s.value_minor<>0)) OR EXISTS(SELECT 1 FROM commerce_goods_valuations WHERE company_id=$1) history";
 pub const RECEIPT_SQL: &str = "SELECT record_id FROM command_receipts WHERE command_id=$1 AND operation=$2 AND actor_id=$3 AND authority_json::jsonb->>'companyId'=$4";
+pub const RATE_INSERT_SQL: &str = "INSERT INTO company_fx_rates(id,company_id,currency,effective_date,currency_per_usd,confirmed_by,confirmed_at,note) VALUES($1,$2,$3,$4::date,$5::numeric,$6,$7,$8)";
+pub const RATE_WRITER_LOCK_SQL: &str = "LOCK TABLE company_fx_rates IN ROW EXCLUSIVE MODE";
+pub const SALES_DEFAULTS_WRITER_LOCK_SQL: &str = "LOCK TABLE finance_sales_defaults IN ROW EXCLUSIVE MODE";
+pub const PREPARE_DEFAULTS_INSERT_SQL: &str = "INSERT INTO finance_sales_defaults(id,company_id,chart_id,currency,receivable_account_id,revenue_account_id,tax_account_id,reason,created_by,status,version,created_at,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,'draft',1,$10,$10)";
+pub const DECIDE_DEFAULT_ROW_SQL: &str = "SELECT chart_id,currency,receivable_account_id,revenue_account_id,tax_account_id,reason,created_by,status,version FROM finance_sales_defaults WHERE id=$1 AND company_id=$2 FOR UPDATE";
+pub const SUPERSEDE_DEFAULTS_SQL: &str = "UPDATE finance_sales_defaults SET status='superseded',version=version+1,updated_at=$1 WHERE company_id=$2 AND currency=$3 AND status='approved' AND id<>$4";
+pub const DECIDE_DEFAULT_UPDATE_SQL: &str = "UPDATE finance_sales_defaults SET status=$1,reviewed_by=$2,review_reason=$3,version=$4,updated_at=$5 WHERE id=$6 AND company_id=$7";
+pub const DEFAULTS_ACCOUNTS_TWO_SQL: &str = "SELECT a.id,a.control_kind,a.category,a.status,c.status chart_status FROM finance_accounts a JOIN finance_charts c ON c.id=a.chart_id WHERE a.company_id=$1 AND a.chart_id=$2 AND a.currency=$3 AND a.id IN ($4,$5) FOR SHARE OF a,c";
+pub const DEFAULTS_ACCOUNTS_THREE_SQL: &str = "SELECT a.id,a.control_kind,a.category,a.status,c.status chart_status FROM finance_accounts a JOIN finance_charts c ON c.id=a.chart_id WHERE a.company_id=$1 AND a.chart_id=$2 AND a.currency=$3 AND a.id IN ($4,$5,$6) FOR SHARE OF a,c";
 
 #[derive(Clone, Debug)]
 struct ChartRow {
@@ -894,14 +907,23 @@ fn company_scope_required() -> BusinessError {
 }
 
 /// Create authority gate in TS order: `finance.read`, then the command
-/// permission (`finance.write`), then Company scope. The family codes
-/// differ (`COMPANY_FINANCE_REQUIRED` supply, `COMPANY_SCOPE_REQUIRED`
-/// sales) exactly as the TS owners throw them.
+/// permission (`finance.write` for creates, `finance.approve` for rate and
+/// decision), then Company scope. The family codes differ
+/// (`COMPANY_FINANCE_REQUIRED` supply, `COMPANY_SCOPE_REQUIRED` sales)
+/// exactly as the TS owners throw them.
 fn require_create_authority(
     session: &PostingPrereqSession,
     sales: bool,
 ) -> Result<(), BusinessError> {
-    if !session.has_permission("finance.read") || !session.has_permission("finance.write") {
+    require_command_authority(session, sales, "finance.write")
+}
+
+fn require_command_authority(
+    session: &PostingPrereqSession,
+    sales: bool,
+    permission: &str,
+) -> Result<(), BusinessError> {
+    if !session.has_permission("finance.read") || !session.has_permission(permission) {
         return Err(permission_required());
     }
     let actor = &session.actor;
@@ -1319,6 +1341,7 @@ async fn create_unit<T, F>(
     key: erpx_platform_shared_server::public::CommandKey,
     context_key: String,
     now: i64,
+    non_replay_purpose: FinanceCapabilityPurpose,
     run: &F,
 ) -> PgResult<T>
 where
@@ -1327,9 +1350,23 @@ where
         &SalesInvoiceCommandActor,
         erpx_platform_shared_server::public::CommandKey,
         i64,
+        Vec<String>,
     ) -> PgWorkFuture<'c, T, BusinessError>,
 {
     lock_finance_setup_sources(connection).await?;
+    let writer_lock = match kind {
+        PostingKind::Rate => Some(RATE_WRITER_LOCK_SQL),
+        PostingKind::Defaults | PostingKind::Decision => {
+            Some(SALES_DEFAULTS_WRITER_LOCK_SQL)
+        }
+        _ => None,
+    };
+    if let Some(sql) = writer_lock {
+        sqlx::query(sql)
+            .execute(&mut *connection)
+            .await
+            .map_err(|_| data_unavailable())?;
+    }
     let company_id = session.actor.company_id.clone();
     let replay = receipt_exists(connection, key.as_str(), kind.operation(), &session.actor).await?;
     let capabilities: &[&str] = if sales {
@@ -1348,7 +1385,7 @@ where
     let purpose = if replay {
         FinanceCapabilityPurpose::History
     } else {
-        FinanceCapabilityPurpose::NewWork
+        non_replay_purpose
     };
     let verdict = purchase_verdict(&accesses, capabilities, purpose)?;
     verdict.require()?;
@@ -1363,7 +1400,14 @@ where
             supply_require_command(kind, verdict, configured, history, &expected, &context_key)?;
         }
     }
-    let result = run(connection, &session.actor, key, now).await?;
+    let result = run(
+        connection,
+        &session.actor,
+        key,
+        now,
+        session.person_user_ids.clone(),
+    )
+    .await?;
     let current = sessions
         .resolve(&host, &holding_slug, &headers)
         .await
@@ -1380,6 +1424,371 @@ where
             supply_context_changed().into()
         });
     }
+    Ok(result)
+}
+
+/// TS decide purchase purpose: approve is new-work, reject settles
+/// existing work (replay is switched to history by `create_unit`).
+fn decide_non_replay_purpose(action: &str) -> FinanceCapabilityPurpose {
+    if action == "reject" {
+        FinanceCapabilityPurpose::SettleExisting
+    } else {
+        FinanceCapabilityPurpose::NewWork
+    }
+}
+
+/// Regex-validated quote spellings of zero (`decimalUnits(quote,18) <= 0`
+/// in the TS application writer, after the family guards).
+fn rate_is_zero(quote: &str) -> bool {
+    !quote.is_empty() && quote.bytes().all(|byte| byte == b'0' || byte == b'.')
+}
+
+fn sales_account_ids_distinct(
+    receivable: &str,
+    revenue: &str,
+    tax: Option<&str>,
+) -> bool {
+    receivable != revenue
+        && tax.is_none_or(|value| value != receivable && value != revenue)
+}
+
+async fn command_replay<T: serde::de::DeserializeOwned>(
+    connection: &mut PgConnection,
+    command: &erpx_platform_shared_server::public::CommandKey,
+    operation: &str,
+    request_hash: &str,
+) -> PgResult<Option<T>> {
+    let row = sqlx::query(
+        "SELECT operation,request_hash,result_json FROM command_receipts WHERE command_id=$1 FOR UPDATE",
+    )
+    .bind(command.as_str())
+    .fetch_optional(&mut *connection)
+    .await
+    .map_err(|_| data_unavailable())?;
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    let saved_operation: String = text(&row, "operation")?;
+    let saved_hash: String = text(&row, "request_hash")?;
+    if saved_operation != operation || saved_hash != request_hash {
+        return Err(BusinessError::new(
+            FailureKind::Conflict,
+            "IDEMPOTENCY_CONFLICT",
+            "This command key belongs to a different request.",
+        )
+        .into());
+    }
+    let raw: Option<String> = row.try_get("result_json").map_err(|_| data_unavailable())?;
+    raw.and_then(|value| serde_json::from_str::<T>(&value).ok())
+        .map(Some)
+        .ok_or_else(|| data_unavailable().into())
+}
+
+/// TS `validateDefaults` (sales.ts): distinct accounts first, then active
+/// same-chart/same-currency receivable/revenue(/tax) role checks.
+async fn validate_sales_accounts(
+    connection: &mut PgConnection,
+    company_id: &str,
+    chart_id: &str,
+    currency: &str,
+    receivable_account_id: &str,
+    revenue_account_id: &str,
+    tax_account_id: Option<&str>,
+) -> PgResult<()> {
+    if !sales_account_ids_distinct(receivable_account_id, revenue_account_id, tax_account_id) {
+        return Err(BusinessError::invalid(
+            "SALES_ACCOUNTS_INVALID",
+            "Choose distinct receivable, revenue and VAT accounts.",
+        )
+        .into());
+    }
+    let invalid = || {
+        BusinessError::invalid(
+            "SALES_ACCOUNTS_INVALID",
+            "Use active accounts on one Company ledger: trade receivables, revenue and output VAT.",
+        )
+    };
+    let rows = match tax_account_id {
+        Some(tax) => {
+            sqlx::query(DEFAULTS_ACCOUNTS_THREE_SQL)
+                .bind(company_id)
+                .bind(chart_id)
+                .bind(currency)
+                .bind(receivable_account_id)
+                .bind(revenue_account_id)
+                .bind(tax)
+                .fetch_all(&mut *connection)
+                .await
+        }
+        None => {
+            sqlx::query(DEFAULTS_ACCOUNTS_TWO_SQL)
+                .bind(company_id)
+                .bind(chart_id)
+                .bind(currency)
+                .bind(receivable_account_id)
+                .bind(revenue_account_id)
+                .fetch_all(&mut *connection)
+                .await
+        }
+    }
+    .map_err(|_| data_unavailable())?;
+    let expected = if tax_account_id.is_some() { 3 } else { 2 };
+    if rows.len() != expected {
+        return Err(invalid().into());
+    }
+    let find = |id: &str| rows.iter().find(|row| text(row, "id").ok().as_deref() == Some(id));
+    let receivable = find(receivable_account_id).ok_or_else(invalid)?;
+    let revenue = find(revenue_account_id).ok_or_else(invalid)?;
+    let tax = tax_account_id.and_then(|id| find(id));
+    let active = rows.iter().all(|row| {
+        text(row, "status").ok().as_deref() == Some("active")
+            && text(row, "chart_status").ok().as_deref() == Some("active")
+    });
+    if !active
+        || text(receivable, "control_kind").ok() != Some("receivable".to_owned())
+        || text(revenue, "category").ok() != Some("revenue".to_owned())
+        || tax_account_id.is_some_and(|_| {
+            tax.is_none_or(|row| {
+                text(row, "category").ok() != Some("liability".to_owned())
+                    || text(row, "control_kind").ok() != Some("none".to_owned())
+            })
+        })
+    {
+        return Err(invalid().into());
+    }
+    Ok(())
+}
+
+/// TS `confirmManualRate` writer inside the posting command: positivity
+/// (after the family purchase/context guards), replay, insert + receipt.
+async fn confirm_rate_writer(
+    connection: &mut PgConnection,
+    actor: &SalesInvoiceCommandActor,
+    key: &erpx_platform_shared_server::public::CommandKey,
+    input: &ConfirmRateInput,
+    now: i64,
+) -> PgResult<RateResult> {
+    if rate_is_zero(&input.currency_per_usd) {
+        return Err(BusinessError::invalid(
+            "INVALID_FX_RATE",
+            "The manual rate must be positive.",
+        )
+        .into());
+    }
+    let id = format!("fx-{}", key.as_str());
+    let operation = PostingKind::Rate.operation();
+    let input_json = serde_json::to_string(input).map_err(|_| data_unavailable())?;
+    let request_hash = fingerprint(actor, operation, &id, &input_json);
+    if let Some(saved) =
+        command_replay::<RateResult>(connection, key, operation, &request_hash).await?
+    {
+        return Ok(saved);
+    }
+    sqlx::query(RATE_INSERT_SQL)
+        .bind(&id)
+        .bind(&actor.company_id)
+        .bind(&input.currency)
+        .bind(&input.effective_date)
+        .bind(&input.currency_per_usd)
+        .bind(&actor.user_id)
+        .bind(now)
+        .bind(&input.note)
+        .execute(&mut *connection)
+        .await
+        .map_err(|_| data_unavailable())?;
+    let result = RateResult {
+        id: id.clone(),
+        currency: input.currency.clone(),
+        effective_date: input.effective_date.clone(),
+        currency_per_usd: input.currency_per_usd.clone(),
+        confirmed_at: now,
+    };
+    receipt(
+        connection,
+        actor,
+        &authority_json(actor),
+        key.as_str(),
+        operation,
+        &request_hash,
+        &id,
+        &serde_json::to_value(&result).map_err(|_| data_unavailable())?,
+        1,
+        now,
+    )
+    .await?;
+    Ok(result)
+}
+
+/// TS `prepareDefaults`: replay, account validation, draft insert + receipt.
+async fn prepare_sales_defaults_writer(
+    connection: &mut PgConnection,
+    actor: &SalesInvoiceCommandActor,
+    key: &erpx_platform_shared_server::public::CommandKey,
+    input: &SalesDefaultsPrepareInput,
+    now: i64,
+) -> PgResult<SalesDefaultsResult> {
+    let id = format!("sales-defaults-{}", key.as_str());
+    let operation = PostingKind::Defaults.operation();
+    let input_json = serde_json::to_string(input).map_err(|_| data_unavailable())?;
+    let request_hash = fingerprint(actor, operation, &id, &input_json);
+    if let Some(saved) =
+        command_replay::<SalesDefaultsResult>(connection, key, operation, &request_hash).await?
+    {
+        return Ok(saved);
+    }
+    validate_sales_accounts(
+        connection,
+        &actor.company_id,
+        &input.chart_id,
+        &input.currency,
+        &input.receivable_account_id,
+        &input.revenue_account_id,
+        input.tax_account_id.as_deref(),
+    )
+    .await?;
+    sqlx::query(PREPARE_DEFAULTS_INSERT_SQL)
+        .bind(&id)
+        .bind(&actor.company_id)
+        .bind(&input.chart_id)
+        .bind(&input.currency)
+        .bind(&input.receivable_account_id)
+        .bind(&input.revenue_account_id)
+        .bind(input.tax_account_id.as_deref())
+        .bind(&input.reason)
+        .bind(&actor.user_id)
+        .bind(now)
+        .execute(&mut *connection)
+        .await
+        .map_err(|_| data_unavailable())?;
+    let result = SalesDefaultsResult {
+        id: id.clone(),
+        status: "draft".into(),
+        version: 1,
+    };
+    receipt(
+        connection,
+        actor,
+        &authority_json(actor),
+        key.as_str(),
+        operation,
+        &request_hash,
+        &id,
+        &serde_json::to_value(&result).map_err(|_| data_unavailable())?,
+        1,
+        now,
+    )
+    .await?;
+    Ok(result)
+}
+
+/// TS `decideDefaults`: replay, row lock + draft/version check, independent
+/// approver (same-person aliases included), account validation, supersede
+/// on approve, decision update + receipt.
+async fn decide_sales_defaults_writer(
+    connection: &mut PgConnection,
+    actor: &SalesInvoiceCommandActor,
+    key: &erpx_platform_shared_server::public::CommandKey,
+    default_id: &str,
+    input: &SalesDefaultsDecisionInput,
+    person_user_ids: &[String],
+    now: i64,
+) -> PgResult<SalesDefaultsResult> {
+    let operation = PostingKind::Decision.operation();
+    let input_json = serde_json::to_string(input).map_err(|_| data_unavailable())?;
+    let request_hash = fingerprint(actor, operation, default_id, &input_json);
+    if let Some(saved) =
+        command_replay::<SalesDefaultsResult>(connection, key, operation, &request_hash).await?
+    {
+        return Ok(saved);
+    }
+    let row = sqlx::query(DECIDE_DEFAULT_ROW_SQL)
+        .bind(default_id)
+        .bind(&actor.company_id)
+        .fetch_optional(&mut *connection)
+        .await
+        .map_err(|_| data_unavailable())?;
+    let version_conflict = || {
+        BusinessError::new(
+            FailureKind::Conflict,
+            "VERSION_CONFLICT",
+            "Refresh the sales defaults before review.",
+        )
+    };
+    let row = row.ok_or_else(|| PgTransactionError::Business(version_conflict()))?;
+    let status: String = text(&row, "status")?;
+    let version: i64 = integer(&row, "version")?;
+    if status != "draft" || version != input.expected_version {
+        return Err(version_conflict().into());
+    }
+    let created_by: String = text(&row, "created_by")?;
+    if created_by == actor.user_id || person_user_ids.iter().any(|id| id == &created_by) {
+        return Err(BusinessError::new(
+            FailureKind::Forbidden,
+            "INDEPENDENT_APPROVER_REQUIRED",
+            "A different Finance approver must review these defaults.",
+        )
+        .into());
+    }
+    let chart_id: String = text(&row, "chart_id")?;
+    let currency: String = text(&row, "currency")?;
+    let receivable: String = text(&row, "receivable_account_id")?;
+    let revenue: String = text(&row, "revenue_account_id")?;
+    let tax: Option<String> = opt_text(&row, "tax_account_id")?;
+    validate_sales_accounts(
+        connection,
+        &actor.company_id,
+        &chart_id,
+        &currency,
+        &receivable,
+        &revenue,
+        tax.as_deref(),
+    )
+    .await?;
+    let next_status = if input.action == "approve" {
+        "approved"
+    } else {
+        "rejected"
+    };
+    let next_version = input.expected_version + 1;
+    if input.action == "approve" {
+        sqlx::query(SUPERSEDE_DEFAULTS_SQL)
+            .bind(now)
+            .bind(&actor.company_id)
+            .bind(&currency)
+            .bind(default_id)
+            .execute(&mut *connection)
+            .await
+            .map_err(|_| data_unavailable())?;
+    }
+    sqlx::query(DECIDE_DEFAULT_UPDATE_SQL)
+        .bind(next_status)
+        .bind(&actor.user_id)
+        .bind(&input.reason)
+        .bind(next_version)
+        .bind(now)
+        .bind(default_id)
+        .bind(&actor.company_id)
+        .execute(&mut *connection)
+        .await
+        .map_err(|_| data_unavailable())?;
+    let result = SalesDefaultsResult {
+        id: default_id.to_owned(),
+        status: next_status.into(),
+        version: next_version,
+    };
+    receipt(
+        connection,
+        actor,
+        &authority_json(actor),
+        key.as_str(),
+        operation,
+        &request_hash,
+        default_id,
+        &serde_json::to_value(&result).map_err(|_| data_unavailable())?,
+        next_version,
+        now,
+    )
+    .await?;
     Ok(result)
 }
 
@@ -1534,6 +1943,35 @@ impl PostingPrereqHttpBackend for PgPostingPrereqBackend {
     ) -> PostingPrereqHttpFuture<'a, PeriodResult> {
         self.create_period(request, true)
     }
+
+    fn confirm_supply_rate<'a>(
+        &'a self,
+        request: PostingPrereqCreateHttpRequest<'a, ConfirmRateInput>,
+    ) -> PostingPrereqHttpFuture<'a, RateResult> {
+        self.confirm_rate(request, false)
+    }
+
+    fn confirm_sales_rate<'a>(
+        &'a self,
+        request: PostingPrereqCreateHttpRequest<'a, ConfirmRateInput>,
+    ) -> PostingPrereqHttpFuture<'a, RateResult> {
+        self.confirm_rate(request, true)
+    }
+
+    fn prepare_sales_defaults<'a>(
+        &'a self,
+        request: PostingPrereqCreateHttpRequest<'a, SalesDefaultsPrepareInput>,
+    ) -> PostingPrereqHttpFuture<'a, SalesDefaultsResult> {
+        self.prepare_defaults(request)
+    }
+
+    fn decide_sales_defaults<'a>(
+        &'a self,
+        request: PostingPrereqCreateHttpRequest<'a, SalesDefaultsDecisionInput>,
+        default_id: &'a str,
+    ) -> PostingPrereqHttpFuture<'a, SalesDefaultsResult> {
+        self.decide_defaults(request, default_id)
+    }
 }
 
 impl PgPostingPrereqBackend {
@@ -1547,7 +1985,9 @@ impl PgPostingPrereqBackend {
             request,
             PostingKind::Chart,
             sales,
-            move |connection, actor, key, now| {
+            "finance.write",
+            FinanceCapabilityPurpose::NewWork,
+            move |connection, actor, key, now, _ids| {
                 let actor = actor.clone();
                 let input = input.clone();
                 Box::pin(async move { create_chart(connection, &actor, &key, &input, now).await })
@@ -1565,7 +2005,9 @@ impl PgPostingPrereqBackend {
             request,
             PostingKind::Account,
             sales,
-            move |connection, actor, key, now| {
+            "finance.write",
+            FinanceCapabilityPurpose::NewWork,
+            move |connection, actor, key, now, _ids| {
                 let actor = actor.clone();
                 let input = input.clone();
                 Box::pin(async move { create_account(connection, &actor, &key, &input, now).await })
@@ -1583,7 +2025,9 @@ impl PgPostingPrereqBackend {
             request,
             PostingKind::Period,
             sales,
-            move |connection, actor, key, now| {
+            "finance.write",
+            FinanceCapabilityPurpose::NewWork,
+            move |connection, actor, key, now, _ids| {
                 let actor = actor.clone();
                 let input = input.clone();
                 Box::pin(async move { create_period(connection, &actor, &key, &input, now).await })
@@ -1591,11 +2035,91 @@ impl PgPostingPrereqBackend {
         )
     }
 
+    fn confirm_rate<'a>(
+        &'a self,
+        request: PostingPrereqCreateHttpRequest<'a, ConfirmRateInput>,
+        sales: bool,
+    ) -> PostingPrereqHttpFuture<'a, RateResult> {
+        let input = request.input.clone();
+        self.create(
+            request,
+            PostingKind::Rate,
+            sales,
+            "finance.approve",
+            FinanceCapabilityPurpose::NewWork,
+            move |connection, actor, key, now, _ids| {
+                let actor = actor.clone();
+                let input = input.clone();
+                Box::pin(async move {
+                    confirm_rate_writer(connection, &actor, &key, &input, now).await
+                })
+            },
+        )
+    }
+
+    fn prepare_defaults<'a>(
+        &'a self,
+        request: PostingPrereqCreateHttpRequest<'a, SalesDefaultsPrepareInput>,
+    ) -> PostingPrereqHttpFuture<'a, SalesDefaultsResult> {
+        let input = request.input.clone();
+        self.create(
+            request,
+            PostingKind::Defaults,
+            true,
+            "finance.write",
+            FinanceCapabilityPurpose::NewWork,
+            move |connection, actor, key, now, _ids| {
+                let actor = actor.clone();
+                let input = input.clone();
+                Box::pin(async move {
+                    prepare_sales_defaults_writer(connection, &actor, &key, &input, now).await
+                })
+            },
+        )
+    }
+
+    fn decide_defaults<'a>(
+        &'a self,
+        request: PostingPrereqCreateHttpRequest<'a, SalesDefaultsDecisionInput>,
+        default_id: &str,
+    ) -> PostingPrereqHttpFuture<'a, SalesDefaultsResult> {
+        let input = request.input.clone();
+        let purpose = decide_non_replay_purpose(&input.action);
+        let default_id = default_id.to_owned();
+        self.create(
+            request,
+            PostingKind::Decision,
+            true,
+            "finance.approve",
+            purpose,
+            move |connection, actor, key, now, ids| {
+                let actor = actor.clone();
+                let input = input.clone();
+                let default_id = default_id.clone();
+                Box::pin(async move {
+                    decide_sales_defaults_writer(
+                        connection,
+                        &actor,
+                        &key,
+                        &default_id,
+                        &input,
+                        &ids,
+                        now,
+                    )
+                    .await
+                })
+            },
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
     fn create<'a, T, F>(
         &'a self,
         request: PostingPrereqCreateHttpRequest<'a, impl Send + 'a>,
         kind: PostingKind,
         sales: bool,
+        permission: &'static str,
+        non_replay_purpose: FinanceCapabilityPurpose,
         run: F,
     ) -> PostingPrereqHttpFuture<'a, T>
     where
@@ -1605,6 +2129,7 @@ impl PgPostingPrereqBackend {
                 &SalesInvoiceCommandActor,
                 erpx_platform_shared_server::public::CommandKey,
                 i64,
+                Vec<String>,
             ) -> PgWorkFuture<'c, T, BusinessError>
             + Send
             + Sync
@@ -1618,7 +2143,7 @@ impl PgPostingPrereqBackend {
             let session = self
                 .resolve(request.host, request.holding_slug, request.headers)
                 .await?;
-            require_create_authority(&session, sales)?;
+            require_command_authority(&session, sales, permission)?;
             let pool = self.pool_for(request.holding_slug)?;
             let purchases = self.purchases.clone();
             let sessions = self.sessions.clone();
@@ -1653,6 +2178,7 @@ impl PgPostingPrereqBackend {
                             key,
                             context_key,
                             now,
+                            non_replay_purpose,
                             &*run,
                         )
                         .await
@@ -2073,6 +2599,108 @@ mod tests {
                 .code,
             "FINANCE_POSTING_PREREQUISITES_SESSION_REQUIRED"
         );
+    }
+
+    #[test]
+    fn posting_prereq_rate_zero_decide_purpose_and_distinct_pins() {
+        for zero in ["0", "0.0", "00.000"] {
+            assert!(rate_is_zero(zero), "{zero}");
+        }
+        for positive in ["0.001", "1", "10.0", "36.5000"] {
+            assert!(!rate_is_zero(positive), "{positive}");
+        }
+        assert!(!rate_is_zero(""));
+        assert_eq!(
+            decide_non_replay_purpose("reject"),
+            FinanceCapabilityPurpose::SettleExisting
+        );
+        assert_eq!(
+            decide_non_replay_purpose("approve"),
+            FinanceCapabilityPurpose::NewWork
+        );
+        assert!(sales_account_ids_distinct("a1", "a2", None));
+        assert!(sales_account_ids_distinct("a1", "a2", Some("a3")));
+        assert!(!sales_account_ids_distinct("a1", "a1", None));
+        assert!(!sales_account_ids_distinct("a1", "a2", Some("a1")));
+        assert!(!sales_account_ids_distinct("a1", "a2", Some("a2")));
+        // Approve authority uses finance.approve, never finance.write.
+        let approver = session(&["finance.read", "finance.approve"]);
+        assert!(require_command_authority(&approver, false, "finance.approve").is_ok());
+        assert!(require_command_authority(&approver, true, "finance.approve").is_ok());
+        assert_eq!(
+            require_command_authority(&approver, false, "finance.write")
+                .unwrap_err()
+                .code,
+            "PERMISSION_REQUIRED"
+        );
+        assert_eq!(
+            require_command_authority(&approver, true, "finance.write")
+                .unwrap_err()
+                .code,
+            "PERMISSION_REQUIRED"
+        );
+    }
+
+    #[test]
+    fn posting_prereq_rate_and_defaults_statements_are_pinned_with_exact_binds() {
+        assert_eq!(
+            RATE_INSERT_SQL,
+            "INSERT INTO company_fx_rates(id,company_id,currency,effective_date,currency_per_usd,confirmed_by,confirmed_at,note) VALUES($1,$2,$3,$4::date,$5::numeric,$6,$7,$8)"
+        );
+        assert_eq!(
+            PREPARE_DEFAULTS_INSERT_SQL,
+            "INSERT INTO finance_sales_defaults(id,company_id,chart_id,currency,receivable_account_id,revenue_account_id,tax_account_id,reason,created_by,status,version,created_at,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,'draft',1,$10,$10)"
+        );
+        assert_eq!(
+            SUPERSEDE_DEFAULTS_SQL,
+            "UPDATE finance_sales_defaults SET status='superseded',version=version+1,updated_at=$1 WHERE company_id=$2 AND currency=$3 AND status='approved' AND id<>$4"
+        );
+        assert_eq!(
+            DECIDE_DEFAULT_UPDATE_SQL,
+            "UPDATE finance_sales_defaults SET status=$1,reviewed_by=$2,review_reason=$3,version=$4,updated_at=$5 WHERE id=$6 AND company_id=$7"
+        );
+        for (sql, binds) in [
+            (RATE_INSERT_SQL, 8),
+            (RATE_WRITER_LOCK_SQL, 0),
+            (SALES_DEFAULTS_WRITER_LOCK_SQL, 0),
+            (PREPARE_DEFAULTS_INSERT_SQL, 11),
+            (DECIDE_DEFAULT_ROW_SQL, 2),
+            (SUPERSEDE_DEFAULTS_SQL, 4),
+            (DECIDE_DEFAULT_UPDATE_SQL, 7),
+            (DEFAULTS_ACCOUNTS_TWO_SQL, 5),
+            (DEFAULTS_ACCOUNTS_THREE_SQL, 6),
+        ] {
+            assert_eq!(sql.matches('$').count(), binds, "{sql}");
+        }
+        assert!(DECIDE_DEFAULT_ROW_SQL.contains("FOR UPDATE"));
+        assert!(DEFAULTS_ACCOUNTS_TWO_SQL.contains("FOR SHARE OF a,c"));
+        assert!(RATE_WRITER_LOCK_SQL.contains("company_fx_rates"));
+        assert!(SALES_DEFAULTS_WRITER_LOCK_SQL.contains("finance_sales_defaults"));
+    }
+
+    #[tokio::test]
+    async fn posting_prereq_fail_closed_rate_never_reaches_owner_calls() {
+        let backend = PgPostingPrereqBackend::fail_closed();
+        let headers = HeaderMap::new();
+        let key = erpx_platform_shared_server::public::CommandKey::new("rate-key-0001").unwrap();
+        let context_key = "a".repeat(64);
+        let error = backend
+            .confirm_supply_rate(PostingPrereqCreateHttpRequest {
+                host: "acme.example.test",
+                holding_slug: "acme",
+                headers: &headers,
+                key: &key,
+                context_key: &context_key,
+                input: ConfirmRateInput {
+                    currency: "THB".into(),
+                    effective_date: "2026-01-02".into(),
+                    currency_per_usd: "36.5".into(),
+                    note: String::new(),
+                },
+            })
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, "FINANCE_POSTING_PREREQUISITES_UNAVAILABLE");
     }
 
     #[tokio::test]
