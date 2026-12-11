@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { WorkContext } from "@erpx/identity-access-server/public/authorization";
 import { createLearningExecutiveEvidence, createLearningWork } from "@erpx/learning-server/application/learning";
@@ -62,8 +62,8 @@ describe("Learning certificate consumption and revocation", () => {
 
 describe("Talent recruitment lifecycle with injected semantic ports", () => {
   it("retires the TS talentWorkItems export (native talent_work owns the mapping)", async () => {
-    const domain = await readFile(new URL("../../../modules/talent/server/src/domain/talent.ts", import.meta.url), "utf8");
-    expect(domain).not.toContain("talentWorkItems");
+    // The TS domain file itself is deleted, not just the export.
+    await expect(readFile(new URL("../../../modules/talent/server/src/domain/talent.ts", import.meta.url), "utf8")).rejects.toThrow();
     const rs = await readFile(new URL("../../../modules/talent/server/src/domain/talent_work.rs", import.meta.url), "utf8");
     expect(rs).toContain("pub fn talent_work_items(");
   });
@@ -141,7 +141,6 @@ import {talentCandidatePrivacySourceEntry} from '@erpx/talent-server/public/rule
 import {talentProductPresentationOptions} from '@erpx/talent-server/public/product-presentation-request';
 import {HireHandoffPage} from '@erpx/talent-ui/components/hire-handoff-page';
 import {CandidatePrivacyPage} from '@erpx/talent-ui/components/candidate-privacy-page';
-import {POST as talentPOST} from '@erpx/product-recruit-ui/routes/api/v1/holdings/[holdingSlug]/talent/route';
 const sourceActor:WorkContext={holdingId:'holding',holdingSlug:'holding',holdingName:'Actual Holding',companyId:'company',branchId:null,departmentId:null,userId:'source-company-reviewer',name:'Source reviewer',email:'reviewer@example.test',assignmentId:'private-assignment-marker',role:'holding_owner',assignmentScope:'holding',inherited:false,modules:['people'],assignments:[],workspaces:[],scope:{kind:'holding',holdingId:'holding',holdingSlug:'holding',holdingName:'Actual Holding',companyId:'company'}};
 function productSourceEnvironment(){vi.stubEnv('ERPX_PRODUCT_ROUTING','enabled');vi.stubEnv('ERPX_PRODUCT_SSO','enabled');vi.stubEnv('ERPX_PRODUCT_ENVIRONMENT','development');vi.stubEnv('ERPX_ENVIRONMENT','local');}
 describe('Actual Talent source-only Server product presentation',()=>{
@@ -157,19 +156,54 @@ describe('Actual Talent source-only Server product presentation',()=>{
 });
 const privacySource={candidate:{id:'actual-private-candidate',status:'active',version:1,retentionUntil:'2027-09-30',privacyHold:false},actions:{hold:true,release:false,withdraw:true,erase:false},history:[],purchase:{newWork:false,settleExisting:true,history:true,revision:'minimal-privacy-source-revision'}};
 describe('Bounded Company candidate privacy without contact disclosure',()=>{
- it('returns validation errors for malformed/non-object JSON and dispatches only the exact privacy command',async()=>{
-  const url='https://recruit.example.test/api/v1/holdings/holding/talent',context={params:Promise.resolve({holdingSlug:'holding'})},request=(body:string,key='original-key',origin='https://recruit.example.test')=>new Request(url,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',...(key?{'Idempotency-Key':key}:{})},body});
-  sourcePage.learningActor=sourceActor;sourcePage.privacyCommand.mockReset().mockResolvedValue({id:'actual-private-candidate',status:'active',version:2,privacyHold:true});
-  try{
-   const malformed=await talentPOST(request('{'),context);expect(malformed.status).toBe(422);expect(await malformed.json()).toMatchObject({error:{code:'INVALID_JSON'}});
-   const nonObject=await talentPOST(request('null'),context);expect(nonObject.status).toBe(422);expect(await nonObject.json()).toMatchObject({error:{code:'INVALID_BODY'}});
-   const wrongOrigin=await talentPOST(request(JSON.stringify({entity:'candidate-privacy',id:'actual-private-candidate',action:'hold',expectedVersion:1,reason:'Preserve evidence'}),'original-key','https://attacker.test'),context);expect(wrongOrigin.status).toBe(403);
-   const missingKey=await talentPOST(request(JSON.stringify({entity:'candidate-privacy',id:'actual-private-candidate',action:'hold',expectedVersion:1,reason:'Preserve evidence'}),''),context);expect(missingKey.status).toBe(422);
-   const acceptedRequest=request(JSON.stringify({entity:'candidate-privacy',id:'actual-private-candidate',action:'hold',expectedVersion:1,reason:'Preserve evidence'}));
-   const accepted=await talentPOST(acceptedRequest,context);
-   expect(accepted.status).toBe(200);expect(accepted.headers.get('Cache-Control')).toBe('private, no-store');expect(sourcePage.privacyCommand).toHaveBeenCalledExactlyOnceWith(acceptedRequest,sourceActor,'actual-private-candidate',{action:'hold',expectedVersion:1,reason:'Preserve evidence'},'original-key');
-   const extra=await talentPOST(request(JSON.stringify({entity:'candidate-privacy',id:'actual-private-candidate',action:'hold',expectedVersion:1,reason:'Preserve evidence',companyId:'foreign'})),context);expect(extra.status).toBe(422);expect(sourcePage.privacyCommand).toHaveBeenCalledOnce();
-  }finally{sourcePage.learningActor=undefined;}
+ it('pins the native candidate-privacy dispatch after the TS talent POST deletion',()=>{
+  // Justification: the TS singular talent POST handler and its app
+  // re-export are deleted; the native dispatcher
+  // (talent_dispatcher_http_router, mounted in composition) is now the
+  // only implementation of POST /api/v1/holdings/{holdingSlug}/talent
+  // and covers origin/key/body validation in its own Rust tests (see
+  // tests/unit/talent/talent-route-gone.test.ts). Vitest cannot invoke
+  // the Rust router, so this case pins the same native contract by
+  // source instead of importing the deleted handler.
+  const root=resolve(__dirname,'../../..'),read=(p:string)=>readFileSync(resolve(root,p),'utf8');
+  expect(existsSync(resolve(root,'products/recruit/ui/src/routes/api/v1/holdings/[holdingSlug]/talent/route.ts'))).toBe(false);
+  expect(existsSync(resolve(root,'apps/recruit/src/app/api/v1/holdings/[holdingSlug]/talent/route.ts'))).toBe(false);
+  const d=read('modules/talent/server/src/adapters/talent_dispatcher_http.rs');
+  expect(d).toContain('pub fn talent_dispatcher_http_router(');
+  expect(d).toContain('post(exact_talent_command)');
+  // Malformed and non-object JSON bodies fail closed in strict_body.
+  expect(d).toContain('async fn strict_body');
+  expect(d).toContain('serde_json::from_slice(&bytes).map_err(|_| malformed())?');
+  expect(d).toContain('if !value.is_object()');
+  // A foreign Origin is forbidden; a missing Idempotency-Key is rejected.
+  expect(d).toContain('"ORIGIN_FORBIDDEN"');
+  expect(d).toContain('FailureKind::Forbidden => StatusCode::FORBIDDEN');
+  expect(d).toContain('"COMMAND_KEY_REQUIRED"');
+  // Only the exact candidate-privacy command is dispatched: exactly
+  // entity/id/action/expectedVersion/reason, a registered privacy action,
+  // otherwise 422 VALIDATION_FAILED (extra keys such as companyId fail).
+  expect(d).toContain('"candidate-privacy" => dispatch_candidate_privacy');
+  expect(d).toContain('const PRIVACY_ACTIONS: [&str; 4] = ["hold", "release", "withdraw", "erase"]');
+  expect(d).toContain('let keys_exact = object.len() == 5');
+  expect(d).toContain('["entity", "id", "action", "expectedVersion", "reason"]');
+  expect(d).toContain('validation_failed("Review the candidate privacy request.")');
+  // The accepted command forwards entity/id-stripped fields with the
+  // original Idempotency-Key and answers private, no-store.
+  expect(d).toContain('TalentLifecycleHttpCommand::CandidatePrivacyChange');
+  expect(d).toContain('"action": body.get("action")');
+  expect(d).toContain('"expectedVersion": body.get("expectedVersion")');
+  expect(d).toContain('"reason": body.get("reason")');
+  expect(d).toContain('idempotency_key: key.to_owned()');
+  expect(d).toContain('(header::CACHE_CONTROL, "private, no-store")');
+  // Composition mount, gateway path, lifecycle privacy branch, and the
+  // browser sender still targeting the exact singular path.
+  const composition=read('platform/composition/src/private_development_api.rs');
+  expect(composition).toContain('erpx_talent_server::public::talent_dispatcher_http::talent_dispatcher_http_router(');
+  expect(composition).toContain('talent_dispatcher_targets.push(');
+  const paths=JSON.parse(read('scripts/local/native-api-paths.json')) as {holdingPaths:{method:string;path:string}[]};
+  expect(paths.holdingPaths).toContainEqual({method:'POST',path:'talent'});
+  expect(read('modules/talent/server/src/adapters/talent_http.rs')).toContain('get(read_candidate_privacy).post(change_candidate_privacy)');
+  expect(read('modules/talent/ui/src/lib/command.ts')).toContain('send(`/api/v1${base}/talent`');
  });
  it('offers original preservation and withdrawal separately from independent erasure and retained history',()=>{const html=renderToStaticMarkup(createElement(CandidatePrivacyEditor,{base:'/holdings/holding',data:privacySource}));expect(html).toContain('Preserve candidate contact');expect(html).toContain('Withdraw recruitment processing');expect(html).not.toContain('Independently erase withdrawn contact');const historyOnly=renderToStaticMarkup(createElement(CandidatePrivacyEditor,{base:'/holdings/holding',data:{...privacySource,purchase:{...privacySource.purchase,settleExisting:false}}}));expect(historyOnly).toContain('Preserve candidate contact');expect(historyOnly).not.toContain('Withdraw recruitment processing');expect(html).not.toMatch(/@example|Consent evidence|Legal name|Phone/);});
  it('keeps original hold and independent reviewer state in every rendered action',()=>{const held=renderToStaticMarkup(createElement(CandidatePrivacyEditor,{base:'/holdings/holding',data:{...privacySource,candidate:{...privacySource.candidate,status:'withdrawn',privacyHold:true},actions:{hold:false,release:true,withdraw:false,erase:false}}}));expect(held).toContain('Release candidate preservation hold');expect(held).not.toContain('Independently erase withdrawn contact');const independent=renderToStaticMarkup(createElement(CandidatePrivacyEditor,{base:'/holdings/holding',data:{...privacySource,candidate:{...privacySource.candidate,status:'withdrawn'},actions:{hold:false,release:false,withdraw:false,erase:true}}}));expect(independent).toContain('Independently erase withdrawn contact');});
