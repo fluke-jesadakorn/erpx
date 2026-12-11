@@ -2,7 +2,6 @@ import 'server-only';
 import {workOperationsSettlementSources} from '@erpx/operations-server/public/work-package-obligation-sources';
 import type {SqlDatabase} from '@erpx/platform-runtime-server/public/runtime/types';
 import {workSocialNativePostPredicate} from '@erpx/collaboration-server/adapters/work-social-source';
-import {socialTaskOriginGuard} from './read-tail-sql';
 import {nativeInboxSqlFragment} from './native-inbox-statements';
 import {nativeCollaborationLock,COLLABORATION_LOCK_WORK_TASK_SOCIAL_SOURCES,COLLABORATION_LOCK_WORK_TASK_SOCIAL_AUDIENCE} from './native-collaboration-lock';
 import {nativeOwnerReadFirst} from './native-owner-read';
@@ -21,7 +20,7 @@ export async function workTaskSocialPurchaseSource(database:SqlDatabase,companyI
 }
 
 /** Fixed native task alias for the owner list statement, before LIMIT. */
-async function workTaskSocialPurchasePredicate(){return socialTaskOriginGuard('EXISTS(','origin',' JOIN social_posts post ON post.id=origin.post_id AND post.company_id=t.company_id WHERE origin.task_id=t.id AND '+(await workSocialNativePostPredicate('post'))+')');}
+async function workTaskSocialPurchasePredicate(){return (await nativeInboxSqlFragment('system','work_task_social_purchase_predicate_head'))+(await workSocialNativePostPredicate('post'))+')';}
 
 /** Closed existing-task source facts for private evidence consumers. Origins
  * without a live same-Company post remain in the witness rather than silently

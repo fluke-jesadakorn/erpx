@@ -32,7 +32,11 @@ describe('Collaboration read-tail r34 parameterized families', () => {
 
   test('all five call sites use the shared head and dropped their inline heads', () => {
     expect(policy).toContain("socialTaskOriginGuard('NOT EXISTS(','task_read_origin',");
-    expect(purchase).toContain("socialTaskOriginGuard('EXISTS(','origin',");
+    // W329: the purchase-source call site now fetches the native-owned
+    // work_task_social_purchase_predicate_head fragment; the shared TS
+    // guard stays for the remaining queued/policy call sites.
+    expect(purchase).toContain("'work_task_social_purchase_predicate_head'");
+    expect(purchase).not.toContain('socialTaskOriginGuard');
     expect(policy).not.toContain('NOT EXISTS(SELECT 1 FROM social_task_origins task_read_origin');
     expect(purchase).not.toContain('EXISTS(SELECT 1 FROM social_task_origins origin JOIN');
   });

@@ -1643,6 +1643,16 @@ pub fn plan_values_statement(
         "social_following_person_exists" => "EXISTS(SELECT 1 FROM social_follows f WHERE f.principal_id=? AND f.target_type='person' AND f.target_id=p.author_id)",
         "social_task_origin_post_exists" => "EXISTS(SELECT 1 FROM social_task_origins origin WHERE origin.task_id=t.id AND origin.post_id=post.id)",
         "work_task_social_file_revisions_agg" => "(SELECT jsonb_agg(to_jsonb(revision) ORDER BY revision.id) FROM social_post_revisions revision JOIN social_posts post ON post.id=revision.post_id WHERE post.company_id=t.company_id AND EXISTS(SELECT 1 FROM social_task_origins origin WHERE origin.task_id=t.id AND origin.post_id=post.id))",
+        // Social purchase-actor fragment heads (read-tail-sql.ts family).
+        // The owner owns the fixed head/close bytes; the caller splices only
+        // its registered predicate/body and binds in the original order:
+        // feature = head+predicate, exists = head+predicate+")",
+        // cte = head+body+close.
+        "social_purchase_actor_feature_head" => "SELECT 1 FROM social_purchase_actor WHERE ",
+        "social_purchase_actor_exists_head" => "EXISTS(SELECT 1 FROM social_purchase_actor WHERE ",
+        "social_purchase_actor_cte_head" => "WITH social_purchase_actor AS MATERIALIZED(SELECT ",
+        "social_purchase_actor_cte_close" => ") ",
+        "work_task_social_purchase_predicate_head" => "EXISTS(SELECT 1 FROM social_task_origins origin JOIN social_posts post ON post.id=origin.post_id AND post.company_id=t.company_id WHERE origin.task_id=t.id AND ",
         "social_home_comments_page" => "WITH list AS (SELECT c.id,c.post_id,c.body,c.author_id,c.author_name,c.created_at,c.mentions_json,c.rich_content_json,c.author_kind,c.parent_comment_id,parent.author_name AS parent_author_name,c.created_at::text AS page_key FROM social_comments c LEFT JOIN social_comments parent ON parent.id=c.parent_comment_id AND parent.post_id=c.post_id WHERE c.post_id=? AND c.state='published') SELECT * FROM list  ORDER BY page_key DESC,id DESC LIMIT ?",
         "social_home_comments_page_cursor" => "WITH list AS (SELECT c.id,c.post_id,c.body,c.author_id,c.author_name,c.created_at,c.mentions_json,c.rich_content_json,c.author_kind,c.parent_comment_id,parent.author_name AS parent_author_name,c.created_at::text AS page_key FROM social_comments c LEFT JOIN social_comments parent ON parent.id=c.parent_comment_id AND parent.post_id=c.post_id WHERE c.post_id=? AND c.state='published') SELECT * FROM list WHERE (page_key,id) < (?,?) ORDER BY page_key DESC,id DESC LIMIT ?",
         // Work Social guard reads, byte-identical to the retired TS literals
@@ -2825,6 +2835,58 @@ mod tests {
             assert_eq!(planned.sql, sql, "{kind}");
             assert_eq!(planned.sql.matches('?').count(), binds, "{kind}");
         }
+    }
+
+    #[test]
+    fn social_purchase_actor_fragments_are_owner_owned_bytes() {
+        let cases = [
+            (
+                "social_purchase_actor_feature_head",
+                "SELECT 1 FROM social_purchase_actor WHERE ",
+            ),
+            (
+                "social_purchase_actor_exists_head",
+                "EXISTS(SELECT 1 FROM social_purchase_actor WHERE ",
+            ),
+            (
+                "social_purchase_actor_cte_head",
+                "WITH social_purchase_actor AS MATERIALIZED(SELECT ",
+            ),
+            ("social_purchase_actor_cte_close", ") "),
+            (
+                "work_task_social_purchase_predicate_head",
+                "EXISTS(SELECT 1 FROM social_task_origins origin JOIN social_posts post ON post.id=origin.post_id AND post.company_id=t.company_id WHERE origin.task_id=t.id AND ",
+            ),
+        ];
+        let mut planned = Vec::new();
+        for (kind, sql) in cases {
+            let stmt = super::plan_values_statement(kind, &read_input(kind, &[]))
+                .expect("registered kind")
+                .expect("planned statement");
+            assert_eq!(stmt.sql, sql, "{kind}");
+            assert_eq!(stmt.sql.matches('?').count(), 0, "{kind}");
+            assert_eq!(stmt.values.len(), 0, "{kind}");
+            planned.push(stmt.sql);
+        }
+        // Compositions reproduce the read-tail-sql.ts helpers byte for byte:
+        // socialPurchaseActorFeature/Exists/Cte and the work-task
+        // purchase predicate guard instantiation.
+        assert_eq!(
+            format!("{}PREDICATE", planned[0]),
+            "SELECT 1 FROM social_purchase_actor WHERE PREDICATE"
+        );
+        assert_eq!(
+            format!("{}PREDICATE)", planned[1]),
+            "EXISTS(SELECT 1 FROM social_purchase_actor WHERE PREDICATE)"
+        );
+        assert_eq!(
+            format!("{}BODY{}", planned[2], planned[3]),
+            "WITH social_purchase_actor AS MATERIALIZED(SELECT BODY) "
+        );
+        assert_eq!(
+            format!("{}post.native_social)", planned[4]),
+            "EXISTS(SELECT 1 FROM social_task_origins origin JOIN social_posts post ON post.id=origin.post_id AND post.company_id=t.company_id WHERE origin.task_id=t.id AND post.native_social)"
+        );
     }
 
     #[test]
