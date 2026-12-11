@@ -1484,10 +1484,8 @@
 @source "../../../../modules/identity-access/server/src/adapters/native-account-http.ts";
 @source "../../../../modules/identity-access/server/src/adapters/native-account-security.ts";
 @source "../../../../modules/identity-access/server/src/adapters/native-control-read-plan.ts";
-@source "../../../../modules/identity-access/server/src/adapters/native-directory-connection.ts";
 @source "../../../../modules/identity-access/server/src/adapters/native-directory-operations.ts";
 @source "../../../../modules/identity-access/server/src/adapters/native-iam-routes.ts";
-@source "../../../../modules/identity-access/server/src/adapters/native-iam-session-probe.ts";
 @source "../../../../modules/identity-access/server/src/adapters/native-identity-write.ts";
 @source "../../../../modules/identity-access/server/src/adapters/native-lane-10/client.ts";
 @source "../../../../modules/identity-access/server/src/adapters/native-lane-11/client.ts";

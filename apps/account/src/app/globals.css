@@ -925,7 +925,6 @@
 @source "../../../../modules/identity-access/server/src/adapters/account-preference-snapshot.ts";
 @source "../../../../modules/identity-access/server/src/adapters/account-profile-native.ts";
 @source "../../../../modules/identity-access/server/src/adapters/account-profile.ts";
-@source "../../../../modules/identity-access/server/src/adapters/account-quick-access-request.ts";
 @source "../../../../modules/identity-access/server/src/adapters/account-quick-access.ts";
 @source "../../../../modules/identity-access/server/src/adapters/account-recovery.ts";
 @source "../../../../modules/identity-access/server/src/adapters/account-security.ts";
@@ -984,7 +983,6 @@
 @source "../../../../modules/identity-access/server/src/adapters/native-account-security.ts";
 @source "../../../../modules/identity-access/server/src/adapters/native-control-read-plan.ts";
 @source "../../../../modules/identity-access/server/src/adapters/native-directory-operations.ts";
-@source "../../../../modules/identity-access/server/src/adapters/native-iam-session-probe.ts";
 @source "../../../../modules/identity-access/server/src/adapters/native-identity-write.ts";
 @source "../../../../modules/identity-access/server/src/adapters/native-lane-10/client.ts";
 @source "../../../../modules/identity-access/server/src/adapters/native-lane-11/client.ts";
