@@ -1032,6 +1032,37 @@ mod tests {
     }
 
     #[test]
+    fn stories_actors_carry_the_scope_read_stories_branches_on() {
+        // `read_stories` selects its department predicate from
+        // `actor.department_id` and its branch predicate from
+        // `actor.branch_id`, both scoped to `actor.company_id`.
+        let department = SocialScope::new("company", "user", "assignment", "User", 10)
+            .unwrap()
+            .branch(Some("branch"))
+            .unwrap()
+            .department(Some("department"))
+            .unwrap()
+            .actor();
+        assert_eq!(department.company_id, "company");
+        assert_eq!(department.branch_id.as_deref(), Some("branch"));
+        assert_eq!(department.department_id.as_deref(), Some("department"));
+
+        let branch = SocialScope::new("company", "user", "assignment", "User", 10)
+            .unwrap()
+            .branch(Some("branch"))
+            .unwrap()
+            .actor();
+        assert_eq!(branch.branch_id.as_deref(), Some("branch"));
+        assert_eq!(branch.department_id, None);
+
+        let holding = SocialScope::new("company", "user", "assignment", "User", 10)
+            .unwrap()
+            .actor();
+        assert_eq!(holding.branch_id, None);
+        assert_eq!(holding.department_id, None);
+    }
+
+    #[test]
     fn replay_record_ids_follow_the_command_key_for_new_rows() {
         let key = CommandKey::new("social-key-0001").unwrap();
         assert_eq!(

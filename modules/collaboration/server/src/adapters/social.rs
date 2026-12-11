@@ -621,6 +621,15 @@ pub struct StoryRow {
     pub created_at: i64,
 }
 
+/// Retained `listStories` audience projection: `Branch` only when the
+/// story row carries a non-empty branch id, otherwise `Holding`.
+fn story_audience(branch_id: Option<&str>) -> &'static str {
+    match branch_id {
+        Some(id) if !id.is_empty() => "Branch",
+        _ => "Holding",
+    }
+}
+
 /// Published stories visible to the actor, newest first (the retained
 /// `social_stories` owner read, LIMIT 20). The scope predicate mirrors the
 /// retained `socialPostScope` split: department actors see their department
@@ -666,11 +675,7 @@ pub async fn read_stories(
                 title: row.try_get(3)?,
                 body: row.try_get(4)?,
                 theme: row.try_get(5)?,
-                audience: if row.try_get::<Option<String>, _>(6)?.is_some() {
-                    "Branch"
-                } else {
-                    "Holding"
-                },
+                audience: story_audience(row.try_get::<Option<String>, _>(6)?.as_deref()),
                 version: row.try_get(7)?,
                 created_at: row.try_get(8)?,
             })
@@ -1714,6 +1719,48 @@ mod tests {
         let rows = mention_rows(r#"[{"kind":"person","targetId":"user","label":"User"}]"#).unwrap();
         assert_eq!(rows[0].kind, MentionKind::Person);
         assert_eq!(rows[0].label, "User");
+    }
+
+    #[test]
+    fn story_audience_matches_retained_list_stories_truthiness() {
+        assert_eq!(story_audience(Some("branch-1")), "Branch");
+        assert_eq!(story_audience(None), "Holding");
+        assert_eq!(story_audience(Some("")), "Holding");
+    }
+
+    #[test]
+    fn story_row_serializes_with_list_stories_camel_case_keys() {
+        let value = serde_json::to_value(StoryRow {
+            id: "story-1".into(),
+            author_id: "user-2".into(),
+            author_name: "Two".into(),
+            title: "Launch".into(),
+            body: "Hello".into(),
+            theme: "sage".into(),
+            audience: "Branch",
+            version: 3,
+            created_at: 42,
+        })
+        .unwrap();
+        let object = value.as_object().unwrap();
+        let keys: Vec<&str> = object.keys().map(String::as_str).collect();
+        assert_eq!(
+            keys,
+            [
+                "audience",
+                "authorId",
+                "authorName",
+                "body",
+                "createdAt",
+                "id",
+                "theme",
+                "title",
+                "version",
+            ]
+        );
+        assert_eq!(value["audience"], "Branch");
+        assert_eq!(value["version"], 3);
+        assert_eq!(value["createdAt"], 42);
     }
 
     #[test]
