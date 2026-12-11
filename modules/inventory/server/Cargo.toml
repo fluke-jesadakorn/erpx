@@ -109,7 +109,3 @@ path = "tests/options_postgres.rs"
 [[test]]
 name = "count_page_postgres"
 path = "tests/count_page_postgres.rs"
-
-[[test]]
-name = "count_page_postgres"
-path = "tests/count_page_postgres.rs"

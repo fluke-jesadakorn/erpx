@@ -284,6 +284,18 @@
       "path": "landed-costs/{id}"
     },
     {
+      "method": "GET",
+      "path": "stock-counts/page"
+    },
+    {
+      "method": "GET",
+      "path": "stock-counts"
+    },
+    {
+      "method": "GET",
+      "path": "stock-counts/{id}"
+    },
+    {
       "method": "POST",
       "path": "landed-costs"
     },
