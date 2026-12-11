@@ -167,6 +167,7 @@ impl SalesServiceProductsView {
 
 /// TS `authorityImage(actor)`: JSON of the WorkContext identity fields,
 /// with absent branch/department/authority/iam as `null`.
+#[allow(clippy::too_many_arguments)]
 pub fn authority_image(
     company_id: &str,
     branch_id: Option<&str>,
