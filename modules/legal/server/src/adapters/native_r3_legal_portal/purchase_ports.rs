@@ -11,11 +11,12 @@
 //! ([`PgPortalScheduledShapes`]: built-artifact release scopes plus the
 //! artifact stamp, engineering attestation plus browser-database or
 //! native-roster identity). Cross-owner facts still arrive through those
-//! nested ports: composition must supply and mount them, and the roster
-//! fence fragment is still rejected by `domain::valid_purchase_fragment`
-//! (which bans `/*` comments), so roster shapes fail closed at portal
-//! composition until the domain validator allows the exact fence. Every
-//! other fragment this adapter returns passes [`valid_purchase_fragment`];
+//! nested ports: composition must supply and mount them. The exact
+//! native-roster fence fragment is admitted by
+//! [`valid_purchase_fragment`] (the byte-exact roster allowlist in
+//! `domain`); every other `/*` comment stays banned there, so non-exact
+//! roster shapes still fail closed at portal composition. Every other
+//! fragment this adapter returns passes [`valid_purchase_fragment`];
 //! an unresolved mode or a missing/hostile nested fact fails closed
 //! (`None`), never open.
 
@@ -23,13 +24,15 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use super::application::PortalPurchasePorts;
-use super::domain::{PortalEnforcementMode, valid_purchase_fragment};
+use super::domain::{
+    BUILT_ROLLOUT_ACTIVE_TEMPLATE, PortalEnforcementMode, valid_purchase_fragment,
+};
 
 /// Exact facts composition still owes before every branch is live.
 pub const PURCHASE_PORT_BLOCKERS: &[&str] = &[
     "composition mount of PgPortalCapabilityCatalog (legal_commercial censuses package legal v1 with no dependencies for legal.contracts, legal.matters, legal.obligations, legal.documents and legal.access; needs mod.rs/public re-export plus PgPortalPurchasePorts::with_ports wiring; default UnavailablePortalCapabilityCatalog still fails closed)",
     "composition supply of the release artifact stamp to PgPortalScheduledShapes (built shape renders acceptedReleasePredicate legal and prod scopes only for a validated release-<64hex> stamp; the current artifact is unbuilt so the legal-owned unbuilt prod shape serves)",
-    "composition supply of the engineering attestation (run, source fingerprint, manifest digest, roster or browser-database identity) to PgPortalScheduledShapes; the native-roster fence fragment additionally fails domain::valid_purchase_fragment (/* banned in domain sql_fragment_shape_ok) until that validator allows the exact fence, so roster shapes fail closed at portal composition",
+    "composition supply of the engineering attestation (run, source fingerprint, manifest digest, roster or browser-database identity) to PgPortalScheduledShapes; the exact native-roster fence fragment is admitted by domain::valid_purchase_fragment (byte-exact roster allowlist), so roster shapes serve once attestation facts are supplied, while any non-exact /* comment still fails closed at portal composition",
     "portal-original-read finance deferred-effect flush and snapshot/purchase locks (composition transaction ports; see ENFORCED_PREDICATE_BLOCKERS)",
 ];
 
@@ -243,51 +246,10 @@ fn valid_attestation(attestation: &PortalEngineeringAttestation) -> bool {
         && valid_roster_identity(&attestation.identity)
 }
 
-/// Built-artifact rollout CASE (copied from the legal-owned native read
-/// plan census of PMS `ROLLOUT_ACTIVE`): the legal branch uses the legal
-/// release scope and revisions table, the else branch the hotel scope
-/// with its THB currency probes; `__LEGAL_RELEASE__` is substituted
-/// with the validated artifact stamp. Lead dedupe: share this template
-/// with `native_read_plan` instead of keeping two copies.
-const BUILT_ROLLOUT_ACTIVE_TEMPLATE: &str = r#"(CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND EXISTS(SELECT 1 FROM company_release_acceptances release
-    JOIN company_legal_release_revisions revision ON revision.company_id=release.company_id
-    JOIN (SELECT "company_id","status","version" FROM company_business_acceptance) setup ON setup.company_id=release.company_id
-    WHERE release.company_id=f.company_id AND release.revoked_at IS NULL
-    AND release.scope_version='legal-th-operations-v1' AND release.software_version='__LEGAL_RELEASE__'
-    AND release.configuration_revision=revision.revision AND setup.status='accepted' AND setup.version=release.setup_version
-    AND release.id=(SELECT latest.id FROM company_release_acceptances latest WHERE latest.company_id=release.company_id AND latest.scope_version=release.scope_version ORDER BY latest.created_at DESC,latest.id DESC LIMIT 1)
-    
-    AND NOT EXISTS(SELECT 1 FROM (VALUES ('legal_workflows','legal.manage'),('legal_content','legal.manage'),('legal_access','organization.manage'),('legal_documents','legal.manage'),('legal_ai','legal.manage'),('legal_release','organization.manage'),('legal_operations','organization.manage')) AS required(id,permission) WHERE NOT EXISTS(
-      SELECT 1 FROM company_release_gate_reviews gate JOIN (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) reviewer ON reviewer.id=gate.assignment_id
-      WHERE gate.company_id=release.company_id AND gate.release_id=release.id AND gate.criterion_id=required.id
-      AND gate.state='passed' AND gate.permission=required.permission AND reviewer.user_id=gate.reviewer_id
-      AND reviewer.company_id=release.company_id AND reviewer.scope_kind='holding'
-      AND iam_assignment_active(reviewer.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
-      AND iam_principal_active(reviewer.user_id,reviewer.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
-      AND iam_role_allows(reviewer.role,reviewer.company_id,required.permission)
-      AND NOT iam_same_person(gate.reviewer_id,release.requested_by,release.company_id)))) ELSE (f.rollout_state='pilot' OR (f.rollout_state='available' AND EXISTS(SELECT 1 FROM company_release_acceptances release
-    JOIN company_release_revisions revision ON revision.company_id=release.company_id
-    JOIN (SELECT "company_id","status","version" FROM company_business_acceptance) setup ON setup.company_id=release.company_id
-    WHERE release.company_id=f.company_id AND release.revoked_at IS NULL
-    AND release.scope_version='thai-hotel-v1-crm-analytics' AND release.software_version='__LEGAL_RELEASE__'
-    AND release.configuration_revision=revision.revision AND setup.status='accepted' AND setup.version=release.setup_version
-    AND release.id=(SELECT latest.id FROM company_release_acceptances latest WHERE latest.company_id=release.company_id AND latest.scope_version=release.scope_version ORDER BY latest.created_at DESC,latest.id DESC LIMIT 1)
-    AND (SELECT count(*) FROM (SELECT "id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision" FROM organization_nodes) branch WHERE branch.company_id=release.company_id AND branch.kind='branch' AND branch.status='active')=1 AND (SELECT NOT EXISTS(SELECT 1 FROM (SELECT "id","company_id","name","base_currency","accounting_basis","status","version","created_by","created_at","updated_at" FROM finance_charts) c WHERE c.company_id=scope_company.id AND c.base_currency<>'THB')
-    AND NOT EXISTS(SELECT 1 FROM (SELECT "company_id","chart_id","currency","receivable_account_id","payable_account_id","revenue_account_id","inventory_account_id","clearing_account_id","cogs_account_id","input_tax_account_id","output_tax_account_id","cash_account_id" FROM commerce_settings) c WHERE c.company_id=scope_company.id AND c.currency<>'THB')
-    AND NOT EXISTS(SELECT 1 FROM (SELECT "company_id","currency" FROM pos_settings) c WHERE c.company_id=scope_company.id AND c.currency<>'THB')
-    AND NOT EXISTS(SELECT 1 FROM (SELECT "id","company_id","branch_id","name","business_date","state","config_json","version","created_by","updated_at" FROM pms_properties) c WHERE c.company_id=scope_company.id AND c.config_json::jsonb->>'currency' IS DISTINCT FROM 'THB')
-    AND NOT EXISTS(SELECT 1 FROM (SELECT "id","company_id","name","country_code","currency","frequency","timezone","calendar_json","status","created_by","created_at","updated_at","overtime_multiplier_bps","proration_method","schedule_enabled","pay_delay_days","schedule_anchor_date","schedule_version" FROM hr_pay_groups) c WHERE c.company_id=scope_company.id AND c.status='active' AND (c.country_code<>'TH' OR c.currency<>'THB'))
-    FROM (SELECT release.company_id::text AS id) scope_company)
-    AND NOT EXISTS(SELECT 1 FROM (VALUES ('documentation','organization.manage'),('hotel','pms.approve'),('crm_analytics','commerce.approve'),('marketing_analytics','records.write'),('restaurant','pos.approve'),('procurement','organization.manage'),('hr','people.manage'),('thai_payroll','payroll.approve'),('ai','organization.manage'),('money_access','finance.approve'),('release','organization.manage'),('operations','organization.manage'),('hotel_signoff','pms.approve'),('payroll_signoff','payroll.approve'),('finance_signoff','finance.approve')) AS required(id,permission) WHERE NOT EXISTS(
-      SELECT 1 FROM company_release_gate_reviews gate JOIN (SELECT "id","user_id","role","modules_json","company_id","branch_id","valid_from","valid_until","revoked_at","version","scope_kind","scope_node_id","parent_id","source","source_id" FROM assignments) reviewer ON reviewer.id=gate.assignment_id
-      WHERE gate.company_id=release.company_id AND gate.release_id=release.id AND gate.criterion_id=required.id
-      AND gate.state='passed' AND gate.permission=required.permission AND reviewer.user_id=gate.reviewer_id
-      AND reviewer.company_id=release.company_id AND reviewer.scope_kind='holding'
-      AND iam_assignment_active(reviewer.id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
-      AND iam_principal_active(reviewer.user_id,reviewer.company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
-      AND iam_role_allows(reviewer.role,reviewer.company_id,required.permission)
-      AND NOT iam_same_person(gate.reviewer_id,release.requested_by,release.company_id)))))) END)"#;
-
+/// The built rollout template itself is the single shared
+/// `domain::BUILT_ROLLOUT_ACTIVE_TEMPLATE`, also reconstructed by the
+/// domain roster validator; only its `__LEGAL_RELEASE__` substitution
+/// with the validated artifact stamp is local here.
 fn built_scheduled_fragment_for(company_expr: &str, stamp: &str) -> String {
     format!(
         "EXISTS(SELECT 1 FROM company_feature_rollouts f WHERE f.company_id={company_expr} AND f.module_id='legal' AND {})",

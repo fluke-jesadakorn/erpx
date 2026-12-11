@@ -230,9 +230,14 @@ const ROSTER_ENG_VERSION_SEP: &str = "' AND engineering.software_version='";
 const ROSTER_ENG_MANIFEST_SEP: &str = "' AND engineering.release_manifest_sha256='";
 const ROSTER_ENG_TAIL: &str = "' AND engineering.enabled AND engineering.expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint))) FROM (SELECT ";
 const ROSTER_ENG_COMPANY_TAIL: &str = "::text company_id) engineering_subject)";
-/// The accepted-branch template, byte-identical to
-/// `BUILT_ROLLOUT_ACTIVE_TEMPLATE` in `purchase_ports`.
-const ROSTER_BUILT_TEMPLATE: &str = r#"(CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND EXISTS(SELECT 1 FROM company_release_acceptances release
+/// Built-artifact rollout CASE (copied from the legal-owned native read
+/// plan census of PMS `ROLLOUT_ACTIVE`): the legal branch uses the legal
+/// release scope and revisions table, the else branch the hotel scope
+/// with its THB currency probes; `__LEGAL_RELEASE__` is substituted
+/// with the validated artifact stamp. Single shared definition: rendered
+/// by `purchase_ports` and reconstructed byte-for-byte by the exact
+/// roster validator below.
+pub(super) const BUILT_ROLLOUT_ACTIVE_TEMPLATE: &str = r#"(CASE WHEN f.module_id='legal' THEN f.rollout_state IN ('pilot','available') AND EXISTS(SELECT 1 FROM company_release_acceptances release
     JOIN company_legal_release_revisions revision ON revision.company_id=release.company_id
     JOIN (SELECT "company_id","status","version" FROM company_business_acceptance) setup ON setup.company_id=release.company_id
     WHERE release.company_id=f.company_id AND release.revoked_at IS NULL
@@ -326,7 +331,7 @@ fn is_exact_roster_engineering_fragment(value: &str) -> bool {
     let Some(mut rest) = value.strip_prefix(ROSTER_ENG_PREFIX) else {
         return false;
     };
-    let parts: Vec<&str> = ROSTER_BUILT_TEMPLATE.split("__LEGAL_RELEASE__").collect();
+    let parts: Vec<&str> = BUILT_ROLLOUT_ACTIVE_TEMPLATE.split("__LEGAL_RELEASE__").collect();
     if parts.len() != 3 {
         return false;
     }
@@ -886,7 +891,7 @@ mod tests {
         company: &str,
     ) -> String {
         let stamp = format!("release-{fingerprint}");
-        let template = ROSTER_BUILT_TEMPLATE.replace("__LEGAL_RELEASE__", &stamp);
+        let template = BUILT_ROLLOUT_ACTIVE_TEMPLATE.replace("__LEGAL_RELEASE__", &stamp);
         let allowed: Vec<String> = entries
             .iter()
             .map(|(token, oid)| {
