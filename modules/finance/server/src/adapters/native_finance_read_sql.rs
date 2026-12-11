@@ -1198,15 +1198,6 @@ const READ_INVOICE_REPORT_CHARTS: NativeReadStatement = NativeReadStatement {
     scope: "holding",
 };
 
-pub const RD_INVOICE_ACCOUNTS: &str = "finance_rd_invoice_accounts";
-const SQL_RD_INVOICE_ACCOUNTS: &str = "SELECT * FROM finance_accounts WHERE company_id=? AND chart_id=? ORDER BY code";
-const READ_INVOICE_ACCOUNTS: NativeReadStatement = NativeReadStatement {
-    kind: RD_INVOICE_ACCOUNTS,
-    sql: SQL_RD_INVOICE_ACCOUNTS,
-    bind_count: 2,
-    scope: "holding",
-};
-
 pub const RD_INVOICE_LINE_HISTORY: &str = "finance_rd_invoice_line_history";
 const SQL_RD_INVOICE_LINE_HISTORY: &str = "SELECT source_version,origin_kind,COUNT(*) line_count,SUM(subtotal_minor) subtotal_minor,SUM(tax_minor) tax_minor,MIN(created_at) created_at FROM finance_invoice_line_versions WHERE invoice_id=? AND company_id=? GROUP BY source_version,origin_kind ORDER BY source_version";
 const READ_INVOICE_LINE_HISTORY: NativeReadStatement = NativeReadStatement {
@@ -14725,7 +14716,6 @@ const READS: &[NativeReadStatement] = &[
     READ_CONTRACT_WORKSPACE_PERIODS,
     READ_CONTRACT_WORKSPACE_CORRECTIONS,
     READ_INVOICE_REPORT_CHARTS,
-    READ_INVOICE_ACCOUNTS,
     READ_INVOICE_LINE_HISTORY,
     READ_INVOICE_THAI_DOCUMENTS,
     READ_INVOICE_PAYMENT_REVERSAL,
@@ -16923,7 +16913,6 @@ mod tests {
             RD_CONTRACT_WORKSPACE_PERIODS,
             RD_CONTRACT_WORKSPACE_CORRECTIONS,
             RD_INVOICE_REPORT_CHARTS,
-            RD_INVOICE_ACCOUNTS,
             RD_INVOICE_LINE_HISTORY,
             RD_INVOICE_THAI_DOCUMENTS,
             RD_INVOICE_PAYMENT_REVERSAL,
@@ -17119,7 +17108,7 @@ mod tests {
             assert_eq!(read.sql.matches('?').count(), read.bind_count, "{kind}");
             assert_eq!(read.scope, "holding", "{kind}");
         }
-        assert_eq!(READS.len(), 1057);
+        assert_eq!(READS.len(), 1056);
         assert!(!is_read("finance_stmt_1"));
         assert!(read_statement("finance_stmt_1").is_none());
     }
@@ -17730,7 +17719,6 @@ mod tests {
     fn invoice_reads_match_retired_owner_statements() {
         let expected: &[(&str, &str, usize)] = &[
             (RD_INVOICE_REPORT_CHARTS, SQL_RD_INVOICE_REPORT_CHARTS, 1),
-            (RD_INVOICE_ACCOUNTS, SQL_RD_INVOICE_ACCOUNTS, 2),
             (RD_INVOICE_LINE_HISTORY, SQL_RD_INVOICE_LINE_HISTORY, 2),
             (
                 RD_INVOICE_THAI_DOCUMENTS,

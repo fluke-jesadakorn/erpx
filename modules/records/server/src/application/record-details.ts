@@ -24,7 +24,7 @@ import type {commercePermissions} from '@erpx/commerce-server/public/commerce';
 import type {bankWorkspace} from '@erpx/finance-server/public/finance';
 import type {bankStatementDetail} from '@erpx/finance-server/public/finance';
 import type {financeChartListNative} from '@erpx/finance-server/public/finance';
-import type {listAccounts} from '@erpx/finance-server/public/finance';
+import type {NativeChartAccounts} from "@erpx/finance-ui/public/server";
 import type {aging} from '@erpx/finance-server/public/finance';
 import type {trialBalance} from '@erpx/finance-server/public/finance';
 import type {statements} from '@erpx/finance-server/public/finance';
@@ -120,7 +120,7 @@ interface RecordDetailsPorts<Effect> {
     bankWorkspace(...args: Parameters<typeof bankWorkspace>): PortResult<ReturnType<typeof bankWorkspace>, Effect>;
     bankStatementDetail(...args: Parameters<typeof bankStatementDetail>): PortResult<ReturnType<typeof bankStatementDetail>, Effect>;
     financeChartListNative(...args: Parameters<typeof financeChartListNative>): PortResult<ReturnType<typeof financeChartListNative>, Effect>;
-    listAccounts(...args: Parameters<typeof listAccounts>): PortResult<ReturnType<typeof listAccounts>, Effect>;
+    listAccounts(actor: WorkContext, chartId: string): Promise<NativeChartAccounts["accounts"]>;
     aging(...args: Parameters<typeof aging>): PortResult<ReturnType<typeof aging>, Effect>;
     trialBalance(...args: Parameters<typeof trialBalance>): PortResult<ReturnType<typeof trialBalance>, Effect>;
     statements(...args: Parameters<typeof statements>): PortResult<ReturnType<typeof statements>, Effect>;
