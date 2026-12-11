@@ -614,6 +614,8 @@ pub mod inventory_landed_cost_commands;
 pub mod inventory_owner_commands_http;
 #[cfg(any(feature = "existing-business", feature = "private-field-api"))]
 pub mod inventory_reorder_commands;
+#[cfg(any(feature = "existing-business", feature = "private-field-api"))]
+pub mod inventory_reorder_reads;
 pub mod inventory_reservation_alerts;
 #[cfg(any(feature = "existing-business", feature = "private-field-api"))]
 pub mod inventory_stock_http;

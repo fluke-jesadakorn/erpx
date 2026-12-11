@@ -16,7 +16,7 @@ import {nativeSalesPricingCommand} from '@erpx/sales-ui/public/native-sales-pric
 import {pricingWorkspace} from "@erpx/sales-server/public/sales-pricing";
 import {nativeQueueDeliveryNotification,nativeRetryCustomerNotification,nativeUpdateCustomerNotificationSettings} from "@erpx/sales-ui/public/native-sales-notification-commands";
 import {nativeSalesNotificationReconcile,salesNotificationReconciliationInput} from "@erpx/sales-ui/public/native-sales-notification-reconciliation";
-import { inventoryReorderPolicyActionSchema, inventoryReorderPolicySchema, listInventoryReorderPolicies } from "@erpx/inventory-server/public/inventory-reorder-policies";
+import { inventoryReorderPolicyActionSchema, inventoryReorderPolicySchema, } from "@erpx/inventory-server/public/inventory-reorder-policies";
 import {nativeReorderCommand} from "@erpx/inventory-ui/lib/native-inventory-command";
 import {commercePostingSetup,initializeCommercePostingSetup,commercePostingSetupSchema} from "@erpx/commerce-server/public/posting-setup";
 import {supplyPostingPrerequisites,createSupplyPostingChart,createSupplyPostingAccount,createSupplyPostingPeriod,confirmSupplyPostingRate,supplyPostingChartSchema,supplyPostingAccountSchema,supplyPostingPeriodSchema,supplyPostingRateSchema} from "@erpx/finance-server/public/supply-posting-prerequisites";
@@ -60,7 +60,7 @@ export async function GET(_request:Request,context:Context) {
     const actor=await requireWorkContext(holdingSlug);if(path.length===2&&path[1]==='prerequisites')return Response.json({data:await supplyPostingPrerequisites(actor)},{headers:{'Cache-Control':'private, no-store'}});if(path.length!==1)throw new ApiError(404,'NOT_FOUND','Workflow action not found.');
     return Response.json({data:await commercePostingSetup(actor)},{headers:{'Cache-Control':'private, no-store'}});
   }}catch(e){return errorResponse(e);}
-  try{const {holdingSlug,path}=await context.params;const actor=await requireWorkContext(holdingSlug);if(path[0]==='orders'&&path[1])throw new ApiError(404,'NOT_FOUND','Workflow action not found.');return Response.json(canonicalDestinationLinks({data:path[0]==='pricing'?await pricingWorkspace(actor):path[0]==="reorder-policies"?await listInventoryReorderPolicies(actor):await commerceOverview(actor)}),{headers:{"Cache-Control":"private, no-store"}});}catch(e){return errorResponse(e);}
+  try{const {holdingSlug,path}=await context.params;const actor=await requireWorkContext(holdingSlug);if(path[0]==='orders'&&path[1])throw new ApiError(404,'NOT_FOUND','Workflow action not found.');return Response.json(canonicalDestinationLinks({data:path[0]==='pricing'?await pricingWorkspace(actor):await commerceOverview(actor)}),{headers:{"Cache-Control":"private, no-store"}});}catch(e){return errorResponse(e);}
 }
 export async function POST(request:Request,context:Context) {
   try{

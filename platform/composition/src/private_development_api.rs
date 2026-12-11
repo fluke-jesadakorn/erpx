@@ -11542,6 +11542,7 @@ async fn assemble_checked(
             let mut transfer_targets = Vec::new();
             let mut landed_cost_targets = Vec::new();
             let mut landed_cost_detail_targets = Vec::new();
+            let mut reorder_read_targets = Vec::new();
             let mut reorder_targets = Vec::new();
             let mut transit_read_targets = Vec::new();
             for (holding_id, companies) in &config.inventory_availability_reads {
@@ -11646,6 +11647,21 @@ async fn assemble_checked(
                             }),
                         },
                     );
+                    reorder_read_targets.push(
+                        erpx_inventory_server::public::native_reorder_reads::ReorderReadTarget {
+                            host: holding.host.clone(),
+                            holding_slug: holding.registration.slug.clone(),
+                            backend: Arc::new(
+                                crate::inventory_reorder_reads::InventoryReorderReadBackend {
+                                    policy: config.policy.clone(),
+                                    scopes: Arc::new(FieldServiceReadScopeHeaders),
+                                    authorizer: authorizer.clone(),
+                                    holding: holding_id.clone(),
+                                    company: company.clone(),
+                                },
+                            ),
+                        },
+                    );
                     reorder_targets.push(InventoryReorderHttpTarget {
                         host: holding.host.clone(),
                         holding_slug: holding.registration.slug.clone(),
@@ -11738,6 +11754,14 @@ async fn assemble_checked(
                         landed_cost_detail_targets,
                     )
                     .map_err(|_| "PRIVATE_API_INVENTORY_LANDED_COST_CONFIGURATION_INVALID")?,
+                );
+            }
+            if !reorder_read_targets.is_empty() {
+                router = router.merge(
+                    erpx_inventory_server::public::native_reorder_reads::router(
+                        reorder_read_targets,
+                    )
+                    .map_err(|_| "PRIVATE_API_INVENTORY_REORDER_READ_CONFIGURATION_INVALID")?,
                 );
             }
             if !reorder_targets.is_empty() {

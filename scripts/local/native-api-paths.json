@@ -306,6 +306,10 @@
     {
       "method": "GET",
       "path": "inbox/notices/{id}"
+    },
+    {
+      "method": "GET",
+      "path": "commerce/reorder-policies"
     }
   ],
   "platform": [
