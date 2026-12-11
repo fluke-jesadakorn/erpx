@@ -174,6 +174,7 @@
     "./public/streamed-file-contract": "./src/public/streamed-file-contract.ts",
     "./public/support-ticket-portal-files": "./src/public/support-ticket-portal-files.ts",
     "./public/task-private-read-sources": "./src/public/task-private-read-sources.ts",
+    "./public/upload-validation": "./src/public/upload-validation.ts",
     "./public/work-read-facts": "./src/public/work-read-facts.ts",
     "./public/workflow-approvals-facts": "./src/public/workflow-approvals-facts.ts"
   },

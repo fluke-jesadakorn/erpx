@@ -258,22 +258,12 @@ describe('Organization owner-local read tail', () => {
     ]);
   });
 
-  it('shares one canonical alias=organization_nodes projection across the IAM snapshot source map', async () => {
-    const {identitySnapshotSources} = await import('../../../modules/organization/server/src/adapters/identity-snapshot-sources');
-    const p = identitySnapshotSources();
-    const keys = [
-      'access_diagnosis_organization_nodes_from',
-      'attachments_finance_facts_organization_nodes_from',
-      'authorization_organization_nodes_from',
-      'executive_main_evidence_sources_organization_nodes_from',
-      'executive_metric_projections_organization_nodes_from',
-      'iam_service_organization_nodes_from',
-      'member_directory_organization_nodes_from',
-      'user_management_organization_nodes_from',
-      'workflow_role_facts_organization_nodes_from',
-    ] as const;
-    const expected = 'FROM (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) organization_nodes';
-    for (const key of keys) expect(p[key]).toBe(expected);
+  it('retired: the IAM snapshot TS producer is absent; the spaced organization_nodes projection is retained', async () => {
+    expect(retiredAdapter('identity-snapshot-sources.ts')).toBe('');
+    expect(retiredPublic('identity-snapshot-sources.ts')).toBe('');
+    expect(retiredAdapter('identity-snapshot-sources.ts')).not.toContain('identitySnapshotSources');
+    const spaced = await import('../../../modules/organization/server/src/adapters/organization-nodes-spaced-projections');
+    expect(spaced.ORG_NODES_SPACED_CLAUSE('FROM','organization_nodes')).toBe('FROM (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) organization_nodes');
   });
 
   it('shares one canonical alias=organization_nodes projection across the collaboration notification snapshot source map', async () => {
@@ -288,27 +278,18 @@ describe('Organization owner-local read tail', () => {
     for (const key of keys) expect(p[key]).toBe(expected);
   });
 
-  it('shares one canonical alias=organization_nodes projection across the IAM and collaboration snapshot source maps', async () => {
+  it('shares one canonical alias=organization_nodes projection across the collaboration snapshot source map', async () => {
     const spaced = await import('../../../modules/organization/server/src/adapters/organization-nodes-spaced-projections');
-    const {identitySnapshotSources} = await import('../../../modules/organization/server/src/adapters/identity-snapshot-sources');
     const {collaborationNotificationSnapshotSources} = await import('../../../modules/organization/server/src/adapters/collaboration-notification-snapshot-sources');
-    const id = identitySnapshotSources();
     const cn = collaborationNotificationSnapshotSources();
     const projection = spaced.ORG_NODES_SPACED_CLAUSE('FROM','organization_nodes');
-    const keys = [
-      'access_diagnosis_organization_nodes_from',
-      'authorization_organization_nodes_from',
-      'member_directory_organization_nodes_from',
-      'user_management_organization_nodes_from',
-      'workflow_role_facts_organization_nodes_from',
-    ] as const;
-    for (const key of keys) expect(id[key]).toBe(projection);
     for (const key of [
       'organization_channels_organization_nodes_from',
       'organization_node_channels_organization_nodes_from',
       'people_roster_facts_organization_nodes_from',
     ] as const) expect(cn[key]).toBe(projection);
     expect(projection).toBe('FROM (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) organization_nodes');
+    expect(retiredAdapter('identity-snapshot-sources.ts')).toBe('');
   });
 
   it('shares one canonical alias=l staff_levels projection across the people/payroll final-owner source map', async () => {
@@ -353,70 +334,31 @@ describe('Organization owner-local read tail', () => {
     expect(firstOp).toBe('JOIN (SELECT "id","company_id","branch_id","department_id","title","level_id","reports_to_position_id","is_ceo","active","version","created_by","created_at","updated_at","requirements","roster_required" FROM organization_positions) op');
   });
 
-  it('shares one canonical spaced-column projection per alias across the IAM snapshot source maps', async () => {
+  it('retired: the IAM snapshot spaced-projection map is absent; collaboration spaced projections retained', async () => {
     const c = await import('../../../modules/organization/server/src/adapters/organization-nodes-spaced-projections');
-    const {identitySnapshotSources} = await import('../../../modules/organization/server/src/adapters/identity-snapshot-sources');
     const {collaborationNotificationSnapshotSources} = await import('../../../modules/organization/server/src/adapters/collaboration-notification-snapshot-sources');
-    const id = identitySnapshotSources();
     const cn = collaborationNotificationSnapshotSources();
-    const nFromClause = c.ORG_NODES_SPACED_CLAUSE('FROM','n');
-    const bFromClause = c.ORG_NODES_SPACED_CLAUSE('FROM','b');
-
-    const nFrom = [
-      'access_diagnosis_organization_nodes_n_from',
-      'authorization_organization_nodes_n_from',
-      'executive_authority_source_organization_nodes_n_from',
-      'executive_metric_projections_organization_nodes_n_from',
-      'executive_report_sources_organization_nodes_n_from',
-      'user_management_organization_nodes_n_from',
-      'work_role_selection_facts_organization_nodes_n_from',
-      'workflow_command_authority_organization_nodes_n_from',
-    ] as const;
-    for (const key of nFrom) expect(id[key]).toBe(nFromClause);
+    expect(retiredAdapter('identity-snapshot-sources.ts')).toBe('');
+    expect(retiredPublic('identity-snapshot-sources.ts')).toBe('');
+    expect(retiredAdapter('identity-snapshot-sources.ts')).not.toContain('identitySnapshotSources');
     expect(readdirSync(resolve(__dirname, '../../../modules/organization/server/src/adapters'))).not.toContain('learning-talent-snapshot-sources.ts');
     expect(readdirSync(resolve(__dirname, '../../../modules/organization/server/src/public'))).not.toContain('learning-talent-snapshot-sources.ts');
-    expect(cn.organization_channels_organization_nodes_n_from).toBe(nFromClause);
-
-    const groups: Array<[Record<string,string>, readonly string[], string]> = [
-      [id, ['authorization_organization_nodes_c_join','directory_projection_facts_organization_nodes_c_join','executive_authority_source_organization_nodes_c_join','executive_connection_facts_organization_nodes_c_join','executive_report_sources_organization_nodes_c_join','organization_change_assignment_organization_nodes_c_join','profile_membership_organization_nodes_c_join'], c.ORG_NODES_SPACED_C_JOIN],
-      [id, ['access_diagnosis_organization_nodes_b_from','authorization_organization_nodes_b_from','executive_authority_source_organization_nodes_b_from','executive_report_sources_organization_nodes_b_from','work_role_selection_facts_organization_nodes_b_from','workflow_command_authority_organization_nodes_b_from'], bFromClause],
-      [id, ['authorization_organization_nodes_n_join','executive_main_evidence_sources_organization_nodes_n_join','executive_report_sources_organization_nodes_n_join','finance_delegation_organization_nodes_n_join','gpo_rules_organization_nodes_n_join','iam_my_access_organization_nodes_n_join'], c.ORG_NODES_SPACED_N_JOIN],
-      [id, ['authorization_organization_nodes_b_join','executive_main_evidence_sources_organization_nodes_b_join','executive_metric_projections_organization_nodes_b_join','executive_report_sources_organization_nodes_b_join','iam_api_organization_nodes_b_join'], c.ORG_NODES_SPACED_B_JOIN],
-    ];
-    for (const [map, keys, value] of groups) for (const key of keys) expect(map[key]).toBe(value);
-
-    expect(nFromClause).toBe('FROM (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) n');
+    expect(cn.organization_channels_organization_nodes_n_from).toBe(c.ORG_NODES_SPACED_CLAUSE('FROM','n'));
+    expect(c.ORG_NODES_SPACED_CLAUSE('FROM','n')).toBe('FROM (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) n');
     expect(c.ORG_NODES_SPACED_C_JOIN).toBe('JOIN (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) c');
-    expect(bFromClause).toBe('FROM (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) b');
+    expect(c.ORG_NODES_SPACED_CLAUSE('FROM','b')).toBe('FROM (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) b');
     expect(c.ORG_NODES_SPACED_N_JOIN).toBe('JOIN (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) n');
     expect(c.ORG_NODES_SPACED_B_JOIN).toBe('JOIN (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) b');
   });
 
-  it('shares the C_FROM projection, staff-levels join and branch-active guard literals', async () => {
+  it('retired: the IAM snapshot and shared read-tail TS producers are absent; spaced C_FROM literal retained', async () => {
     const spaced = await import('../../../modules/organization/server/src/adapters/organization-nodes-spaced-projections');
-    const shared = await import('../../../modules/organization/server/src/adapters/organization-read-tail-sources');
-    const {identitySnapshotSources} = await import('../../../modules/organization/server/src/adapters/identity-snapshot-sources');
-    const id = identitySnapshotSources();
-    const cFromClause = spaced.ORG_NODES_SPACED_CLAUSE('FROM','c');
-
-    const cFrom = [
-      'payroll_cancellation_grant_organization_nodes_c_from',
-      'work_role_selection_facts_organization_nodes_c_from',
-      'workflow_command_authority_organization_nodes_c_from',
-    ] as const;
-    for (const key of cFrom) expect(id[key]).toBe(cFromClause);
-
-    const lJoin = [
-      'executive_report_sources_staff_levels_l_join',
-      'gpo_rules_staff_levels_l_join',
-      'operations_staff_policy_facts_staff_levels_l_join',
-    ] as const;
-    for (const key of lJoin) expect(id[key]).toBe(shared.STAFF_LEVELS_L_JOIN);
-
-    expect(cFromClause).toBe('FROM (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) c');
-    expect(shared.STAFF_LEVELS_L_JOIN).toBe('JOIN (SELECT "id", "company_id", "code", "name", "rank", "active", "version", "created_at", "updated_at", "level_number" FROM staff_levels) l');
-    expect(shared).not.toHaveProperty('NODE_BRANCH_ACTIVE_EXISTS');
-    expect(shared).not.toHaveProperty('NODE_BRANCH_ACTIVE');
+    expect(retiredAdapter('identity-snapshot-sources.ts')).toBe('');
+    expect(retiredPublic('identity-snapshot-sources.ts')).toBe('');
+    expect(retiredAdapter('organization-read-tail-sources.ts')).toBe('');
+    expect(retiredAdapter('organization-read-tail-sources.ts')).not.toContain('STAFF_LEVELS_L_JOIN');
+    expect(retiredAdapter('organization-read-tail-sources.ts')).not.toContain('NODE_BRANCH_ACTIVE');
+    expect(spaced.ORG_NODES_SPACED_CLAUSE('FROM','c')).toBe('FROM (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) c');
   });
 
   it('delegates the evaluation active-id read to the native lane-24 client and placement to the owner', async () => {
@@ -438,14 +380,14 @@ describe('Organization owner-local read tail', () => {
     expect(retiredAdapter('org-sources.ts')).not.toContain('activeIdByCompanySource');
   });
 
-  it('retired: department absence guard TS helper is absent; native Rust owner keeps the guard', async () => {
-    const shared = await import('../../../modules/organization/server/src/adapters/organization-read-tail-sources');
-    expect(shared).not.toHaveProperty('departmentSnapshotMissing');
+  it('retired: department absence guard TS helper is absent; native Rust owner keeps the guard', () => {
+    expect(retiredAdapter('organization-read-tail-sources.ts')).toBe('');
+    expect(retiredAdapter('organization-read-tail-sources.ts')).not.toContain('departmentSnapshotMissing');
   });
 
-  it('retired: attachment version guard TS helper is absent; native Rust owner keeps the guard', async () => {
-    const shared = await import('../../../modules/organization/server/src/adapters/organization-read-tail-sources');
-    expect(shared).not.toHaveProperty('ownerVersionGuardSource');
+  it('retired: attachment version guard TS helper is absent; native Rust owner keeps the guard', () => {
+    expect(retiredAdapter('organization-read-tail-sources.ts')).toBe('');
+    expect(retiredAdapter('organization-read-tail-sources.ts')).not.toContain('ownerVersionGuardSource');
   });
 
   it('retired: the people-payroll verified-context TS projections are absent', () => {
@@ -535,7 +477,7 @@ describe('Organization read-tail r30 native cutover — finance starter node lis
       }
     };
     walk(srcRoot);
-    expect(total).toBe(52);
+    expect(total).toBe(49);
     expect(total).toBeLessThan(189);
     // The shared read literal was fully deleted from people-lifecycle-facts.ts
     // after both former consumers moved to the native owner, so the file KPI

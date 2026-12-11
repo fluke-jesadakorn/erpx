@@ -49,10 +49,14 @@ describe('Assets read-tail r33 projection-from head family',()=>{
  it('retires the package settlement TS sources to the native obligation plans',async()=>{
   const {assetProjectionFromSql}=await import('../../../modules/assets/server/src/adapters/asset-scope-tuple');
   const assetSourceProbeSql=(from:string,where:string)=>assetProjectionFromSql("1",` ${from}`,` WHERE ${where}`);
-  const {talentSettlementPlacements}=await import('@erpx/organization-server/public/talent-settlement-sources');
+  // W296 retired the organization TS placements export; the native Assets
+  // placements!() macro inlines the identical bytes.
+  const placements='SELECT id,company_id,branch_id,kind,status FROM organization_nodes';
+  const nativeRead=readFileSync(resolve(__dirname,'../../../modules/assets/server/src/public/native_read.rs'),'utf8');
+  expect(nativeRead).toContain('"SELECT id,company_id,branch_id,kind,status FROM organization_nodes"');
+  expect(nativeRead).toContain('source_valid FROM operational_assets asset');
   const exists=(from:string,where:string)=>`EXISTS(${assetSourceProbeSql(from,where)})`;
   const sourceExists=(source:string,alias:string,where:string)=>exists(`(${source}) ${alias}`,where);
-  const placements=talentSettlementPlacements;
   const branchPred="branch.id=asset.branch_id AND branch.company_id=asset.company_id AND branch.kind IN ('branch','headquarters')";
   const departmentPred="department.id=asset.department_id AND department.company_id=asset.company_id AND department.branch_id=asset.branch_id AND department.kind='department'";
   const projection=`asset.*,COALESCE(${sourceExists(placements,"branch",branchPred)} AND (asset.department_id IS NULL OR ${sourceExists(placements,"department",departmentPred)}),false) source_valid`;

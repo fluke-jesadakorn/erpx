@@ -1,4 +1,3 @@
-import { lastAuditOwnerProjectionSources as organizationLastAuditProjectionSources } from "@erpx/organization-server/public/last-audit-owner-projection-sources";
 import { PP_RD19_ACTIVE_ENGAGEMENT_EXISTS_SQL } from './pp-read-tail-r19-sources';
 import { hospitalityOwnerProjectionSources as identity_accessProjectionSources } from "@erpx/identity-access-server/public/hospitality-owner-projection-sources";
 import { hospitalityOwnerProjectionSources as organizationProjectionSources } from "@erpx/organization-server/public/hospitality-owner-projection-sources";

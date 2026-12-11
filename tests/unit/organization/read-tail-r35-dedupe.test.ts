@@ -101,13 +101,17 @@ describe('Organization read-tail r35 bare owner projection family', () => {
     ]) {
       for (const src of [finalRoot, lastAudit, org, platform, talent]) expect(src).not.toContain(sql);
     }
-    for (const src of [finalRoot, lastAudit, org, platform, talent]) expect(src.split('ownerProjection(').length - 1).toBeGreaterThanOrEqual(1);
+    for (const src of [finalRoot, lastAudit, org, platform]) expect(src.split('ownerProjection(').length - 1).toBeGreaterThanOrEqual(1);
+    // W296 retired the talent placements TS literal; only the native lock stays.
+    expect(talent).not.toContain('ownerProjection(');
+    expect(talent).not.toContain('talentSettlementPlacements');
+    expect(talent).not.toContain('SELECT id,company_id,branch_id,kind,status FROM organization_nodes');
 
     const { ORG_NODES_SOURCE, ORG_POSITIONS_SOURCE } = await import('../../../modules/organization/server/src/adapters/org-sources');
     const { finalRootOwnerProjectionSources } = await import('../../../modules/organization/server/src/adapters/final-root-owner-projection-sources');
     const { lastAuditOwnerProjectionSources } = await import('../../../modules/organization/server/src/adapters/last-audit-owner-projection-sources');
     const { platformOwnerProjectionSources } = await import('../../../modules/organization/server/src/adapters/platform-owner-projection-sources');
-    const { talentSettlementPlacements } = await import('../../../modules/organization/server/src/adapters/talent-settlement-sources');
+    const ownerWrite = read('organization_owner_write.rs');
     expect(ORG_NODES_SOURCE).toBe(ownerProjection('"id","kind","slug","display_name","parent_id","company_id","branch_id","status","hierarchy_revision"','organization_nodes'));
     expect(ORG_POSITIONS_SOURCE).toBe(ownerProjection('"id","company_id","branch_id","department_id","title","level_id","reports_to_position_id","is_ceo","active","version","created_by","created_at","updated_at","requirements","roster_required"','organization_positions'));
     expect(finalRootOwnerProjectionSources.department_heads).toBe(ownerProjection('"department_id","company_id","person_id","version","updated_by","updated_at"','department_heads'));
@@ -115,7 +119,9 @@ describe('Organization read-tail r35 bare owner projection family', () => {
     expect(finalRootOwnerProjectionSources.staff_levels).toBe(ownerProjection('"id","company_id","code","name","rank","active","version","created_at","updated_at","level_number"','staff_levels'));
     expect(lastAuditOwnerProjectionSources.spending_approval_templates).toBe(ownerProjection('"company_id","version","exceptions_json","reason","updated_by","updated_at"','spending_approval_templates'));
     expect(platformOwnerProjectionSources.company_business_acceptance).toBe(ownerProjection('"company_id","status","version"','company_business_acceptance'));
-    expect(talentSettlementPlacements).toBe(ownerProjection('id,company_id,branch_id,kind,status','organization_nodes'));
+    expect(ownerWrite).toContain('ORG_LOCK_TALENT_SETTLEMENT_PLACEMENTS');
+    expect(ownerWrite).toContain('org_lock_talent_settlement_placements');
+    expect(talent).not.toContain('talentSettlementPlacements');
   });
 
   test('locks and native-read-tail guarantees are retained', () => {

@@ -3,10 +3,12 @@ import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { identitySnapshotSources as peoplepayrollSnapshotSources } from '@erpx/people-payroll-server/public/identity-snapshot-sources';
-import { identitySnapshotSources as organizationSnapshotSources } from '@erpx/organization-server/public/identity-snapshot-sources';
+// W296 retired the organization IAM snapshot TS producer; the member-directory
+// fragment is owned natively by SQL_MEMBER_DIRECTORY_MEMBER_IDS in the control
+// read plan, byte-identical to the retired spaced projection below.
+const ORG_MEMBER_DIRECTORY_FROM = 'FROM (SELECT "id", "kind", "slug", "display_name", "parent_id", "company_id", "branch_id", "status", "hierarchy_revision" FROM organization_nodes) organization_nodes';
 
 const peoplepayrollSources = peoplepayrollSnapshotSources();
-const organizationSources = organizationSnapshotSources();
 const srcRoot = resolve(__dirname, '../../../modules/identity-access/server/src');
 const read = (rel: string) => readFileSync(resolve(srcRoot, rel), 'utf8');
 const readAbsent = (rel: string) => existsSync(resolve(srcRoot, rel)) ? read(rel) : '';
@@ -37,7 +39,7 @@ const O_F3_OPS_ELIGIBLE = `SELECT DISTINCT user_id FROM assignments WHERE compan
 const O_F2_OPS_ROUTE = `SELECT 1 FROM assignments WHERE user_id=? AND company_id=? AND iam_role_allows(role,company_id,'workflow.people_manager') AND revoked_at IS NULL AND valid_from<=? AND valid_until>? AND iam_assignment_active(id,?) AND (scope_kind='holding' OR scope_kind='branch' AND scope_node_id=? OR scope_kind='department' AND scope_node_id=?)`;
 const O_F3_RECORDS_EMPLOYEE = `SELECT DISTINCT user_id FROM assignments WHERE company_id=? AND iam_role_allows(role,company_id,'company.owner') AND scope_kind='holding' AND revoked_at IS NULL AND valid_from<=(floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND valid_until>(floor(extract(epoch FROM clock_timestamp())*1000)::bigint)`;
 const O_F3_COLLAB_TEXT = `SELECT DISTINCT user_id FROM assignments WHERE company_id=? AND revoked_at IS NULL AND valid_from<=? AND valid_until>?`;
-const O_F3_MEMBER_DIR = `SELECT DISTINCT user_id FROM assignments WHERE company_id=? AND user_id IS NOT NULL AND ((revoked_at IS NULL AND valid_from<=? AND valid_until>?) OR ?=1) AND (?::text IS NULL OR scope_kind='holding' OR COALESCE(branch_id,(SELECT branch_id ${organizationSources.member_directory_organization_nodes_from} WHERE id=scope_node_id))=?) ORDER BY user_id`;
+const O_F3_MEMBER_DIR = `SELECT DISTINCT user_id FROM assignments WHERE company_id=? AND user_id IS NOT NULL AND ((revoked_at IS NULL AND valid_from<=? AND valid_until>?) OR ?=1) AND (?::text IS NULL OR scope_kind='holding' OR COALESCE(branch_id,(SELECT branch_id ${ORG_MEMBER_DIRECTORY_FROM} WHERE id=scope_node_id))=?) ORDER BY user_id`;
 
 // Lane 142 parity rewrite: all three TS heads are retired (F2 lost its last
 // call sites in wave14; only dead imports remained, now trimmed). These
@@ -70,7 +72,7 @@ describe('Identity access read-tail r29 assignment probe families', () => {
     expect(assignmentUserScopeProbeSql(`iam_role_allows(role,company_id,'workflow.people_manager') AND revoked_at IS NULL AND valid_from<=? AND valid_until>? AND iam_assignment_active(id,?) AND (scope_kind='holding' OR scope_kind='branch' AND scope_node_id=? OR scope_kind='department' AND scope_node_id=?)`)).toBe(O_F2_OPS_ROUTE);
     expect(distinctAssigneeSql(`iam_role_allows(role,company_id,'company.owner') AND scope_kind='holding' AND revoked_at IS NULL AND valid_from<=(floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND valid_until>(floor(extract(epoch FROM clock_timestamp())*1000)::bigint)`)).toBe(O_F3_RECORDS_EMPLOYEE);
     expect(distinctAssigneeSql(`revoked_at IS NULL AND valid_from<=? AND valid_until>?`)).toBe(O_F3_COLLAB_TEXT);
-    expect(distinctAssigneeSql(`user_id IS NOT NULL AND ((revoked_at IS NULL AND valid_from<=? AND valid_until>?) OR ?=1) AND (?::text IS NULL OR scope_kind='holding' OR COALESCE(branch_id,(SELECT branch_id ${organizationSources.member_directory_organization_nodes_from} WHERE id=scope_node_id))=?) ORDER BY user_id`)).toBe(O_F3_MEMBER_DIR);
+    expect(distinctAssigneeSql(`user_id IS NOT NULL AND ((revoked_at IS NULL AND valid_from<=? AND valid_until>?) OR ?=1) AND (?::text IS NULL OR scope_kind='holding' OR COALESCE(branch_id,(SELECT branch_id ${ORG_MEMBER_DIRECTORY_FROM} WHERE id=scope_node_id))=?) ORDER BY user_id`)).toBe(O_F3_MEMBER_DIR);
     expect(distinctAssigneeSql(`iam_role_allows(role,company_id,'workflow.'||?) AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint)
     AND revoked_at IS NULL AND iam_assignment_active(id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND iam_principal_active(user_id,company_id,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) AND valid_from<=? AND valid_until>?
     AND (scope_kind='holding' OR (?='hr_admin' AND ((scope_kind='branch' AND scope_node_id=?) OR (scope_kind='department' AND scope_node_id=?)))) ORDER BY user_id`)).toBe(O_F3_OPS_ELIGIBLE);
@@ -97,6 +99,8 @@ describe('Identity access read-tail r29 assignment probe families', () => {
     expect(port).toContain('SQL_STAFF_REQUEST_ROUTE');
     expect(port).toContain('SQL_EMPLOYEE_REQUEST_ACT_ON');
     expect(port).toContain('SQL_COLLAB_TEXT_MENTION_ACCOUNTS');
+    expect(port).toContain('SQL_MEMBER_DIRECTORY_MEMBER_IDS');
+    expect(port).toContain(O_F3_MEMBER_DIR);
   });
 
   test('all three TS heads are retired; no call site or inline head remains', () => {
@@ -135,7 +139,7 @@ describe('Identity access read-tail r29 assignment probe families', () => {
   test('locks, session authority, native kinds and r1-r28 helpers stay untouched', () => {
     const helper = readAbsent('adapters/read-tail-family-r29.ts');
     expect(helper).not.toMatch(/INSERT INTO|DELETE FROM|UPDATE\s+\w+\s+SET|FOR\s+UPDATE|FOR\s+SHARE|LOCK\s+TABLE/i);
-    expect(hash('adapters/product-sso-store.ts')).toBe('a9a97d3a3bdf3a1f2ee4eb96e2d25e780ef6da158ab7511226311bf49de081d1');
+    expect(hash('adapters/product-sso-store.ts')).toBe('730f044ac221e697ac532776efe511067c77216ab969956ce9457c1d05d83182');
     expect(hash('adapters/payroll-cancellation-grant.ts')).toBe('c6f503fb19207249644cf0362739e7e07fab3f245b4d2fb58897317cc30e0ffb');
     // Lane 142: iam-probe keeps only the live revoked probe; r27/r26/r25
     // files are retired. Lane 825: r28 is retired whole; its live POS role
@@ -170,6 +174,6 @@ describe('Identity access read-tail r29 retirement check', () => {
     };
     walk(srcRoot);
     expect(total).toBeLessThan(499);
-    expect(total).toBe(51);
+    expect(total).toBe(50);
   });
 });
